@@ -50,6 +50,7 @@ QUICK = [(re.compile(p.replace("IT", IT)), act) for p, act in (
 
 class Addon:
     DO = {"pair"}
+    PROOF = "its window was read"
     PROMPT = """
     Coding agents in a terminal window: Claude Code, Codex, Gemini, Copilot, opencode, aider. Their desktop apps are not here: use agent for those. "who" and "in" (a word of its folder or title) only if he named them.
     {"do":"pair","act":"state","who":"Claude Code"}  what it is doing, whether it is done, what it is asking
@@ -278,7 +279,7 @@ class Addon:
         f, gone = self.until(f, lambda f: f["seen"].state in ("asking", "working") and not f["seen"].box or f["seen"].box and not self.typed(f))        # empty: words that only changed were completed, not sent
         if not gone:
             raise RuntimeError(f"I pressed Enter, but the words still stand in the box of {name}. Look at it")
-        return f"Sent to {name}." + (" It was still working, so it takes that up in between or afterwards." if busy else "")
+        return self.host.result("done", f"Sent to {name}." + (" It was still working, so it takes that up in between or afterwards." if busy else ""), "message left the input box")
 
     def halt(self, step):
         f = self.one(step)

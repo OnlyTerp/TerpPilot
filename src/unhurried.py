@@ -30,6 +30,7 @@ NAMES = tuple(words.LONGER)
 
 class Unhurried:
     DO, PROMPT = {"patience"}, ""       # said in a few fixed ways, and none of them needs a model
+    PROOF = "the choice is kept"
 
     def __init__(self, host):
         self.host = host

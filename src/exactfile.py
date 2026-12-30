@@ -446,6 +446,8 @@ file: his own name and ending; without an ending the one of the program he named
 
     KEEP = """The document in this window as a file of another name or kind, with no dialog: {"do":"write","file":"Report.pdf","in":"documents"} without rows, text or slides. pdf, docx, odt, xlsx, ods, csv, pptx, odp, html. Without "in" it goes beside the document. "copy":true if the window should stay with the old file. A plain save of the same file is ctrl+s. After it done and no checks."""
 
+    PROOF = "the file was read back"
+
     def __init__(self, host):
         self.host, self.line = host, ""
 

@@ -1,4 +1,5 @@
 """Only synthetic board labels. No desktop, files, planner or account."""
+import testpc          # also when run as a file
 from pathlib import Path
 import sys
 import unittest

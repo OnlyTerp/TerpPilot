@@ -214,7 +214,8 @@ def boxes(*tops):
     if not all(map(u.IsWindowEnabled, tops)):
         roots = set(map(root, tops))
         u.EnumWindows(native.PROC(lambda h, _: (h not in tops and u.IsWindowVisible(h) and u.IsWindowEnabled(h) and (of := native.home(h)) and not u.IsWindowEnabled(of) and root(h) in roots and found.append(h)) or True), 0)
-    return found + asking.beside(tops, found)
+    more = asking.beside(tops, found)
+    return [h for h in found if u.IsWindow(h)] + more       # one can have gone while the others were looked for
 
 
 class Gone(Exception):

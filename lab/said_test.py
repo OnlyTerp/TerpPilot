@@ -17,7 +17,7 @@ PROGRAM = accounts.program              # the real one, before the stand-in belo
 REAL_CODEX = dict(servers=chatgpt.servers, planner_overrides=chatgpt.planner_overrides)        # what switches the tools of Codex off
 import soak_test as soak
 from soak_test import app, check, failed, parts, pc
-import agents, agents_test, brain, course, daywords, tongue, silent, dictate, digits, engine, gaming, host, injection_test, listen, pilot, native, obs as studio, pins, privacy, programs, pulse, reflex, rewrite, skills, steps, styles, system, undo, when, words, workers
+import agents, agents_test, brain, course, daywords, tongue, silent, dictate, digits, engine, gaming, host, injection_test, listen, outcome, pilot, native, obs as studio, pins, privacy, programs, pulse, reflex, rewrite, skills, steps, styles, system, undo, when, words, workers
 from injection_test import button, link
 from agent_direct_test import Local
 MAKE = brain.make; box = lambda label, value="": dict(role="Edit", label=label, value=value)
@@ -244,6 +244,9 @@ PAGES = dict(
     workbook=workbook,
     editor=lambda: Window(text="let count = 3;", title="counter.ts - Atlas - Visual Studio Code", url="", app="Code.exe"),
     code=lambda: Window(box("Editor", "PLAYER_SPEED = 9"), text="PLAYER_SPEED = 9", title="player.py - Atlas - Visual Studio Code", url="", app="Code.exe"),
+    modelling=lambda: Window(*(dict(role="MenuItem", label=x) for x in ("File", "Edit", "Render", "Window", "Help", "View", "Select", "Add", "Object")), text="Object Mode. User Perspective. Collection, Cube", title="(Unsaved) - Blender 4.5.3 LTS", url="", app="blender.exe"),
+    godot=lambda: Window(*(dict(role="MenuItem", label=x) for x in ("Scene", "Project", "Debug", "Editor", "Help")), *tabbed("2D", "3D", "Script", "Game", "AssetLib"), text="Scene, FileSystem, Inspector", title="main.tscn - Cave Run - Godot Engine", url="", app="Godot_v4.8-stable_win64.exe"),
+    folders=lambda: Window(*(dict(role="ListItem", label=x) for x in ("Archive", "Drafts", "Photos")), text="Archive, Drafts, Photos", title="Work - File Explorer", url="", app="explorer.exe"),
     blender=lambda: Window(text="Barrel selected", title="Barrel.blend - Blender", url="", app="blender.exe"),
     files=lambda: Window(text="Invoices, selected files", title="Invoices - File Explorer", url="", app="explorer.exe"),
     form=lambda: Page(box("City"), box("Topic"), text="City, Topic", title="Registration", url="https://register.example/"),
@@ -359,6 +362,7 @@ WEB_PRIOR = "My private project is Garden"
 SCENES = [      # the page, what else is there, and the sentences
     ("editor", None, "Where is this used?|Rename it everywhere to item count|New terminal here.|Show me what the agent changed"),
     ("blender", None, "Blender, what's wrong with this mesh?|Blender, make it low-poly.|Blender, select that|Blender, select the barrel.|Move this up two meters.|Scale it on Z by three.|Rotate it ninety degrees around Y.|"
+                      "Blender, make a low-poly tree set for my game|Build a treasure chest that opens for Godot|Blender, build a treasure chest that opens for Godot|A small village square|Make this sword look worn|Export it for Roblox|"
                       "Extrude the top face up half a meter.|Extrude this face by point two.|Bevel those edges by two centimeters|Bevel this with three segments|Mirror it across X|Give it a blue metal material|Make it low-poly|"
                       "Fix the origin and scale for Unity|Rename this to Supply Crate.|UV unwrap this|What's wrong with this mesh?|Point the camera at this.|Render a preview|Export this for Roblox|Export the selection for Unity|Export this for Godot|Blender, undo all of it in one go"),
     ("workbook", None, "Total these by month.|Make a chart of that.|Which customer owes the most?|Highlight everything overdue|Clean up these names|Fix this formula|Put these three files together.|Summarize this in Word|Five slides from this"),
@@ -389,6 +393,7 @@ SCENES = [      # the page, what else is there, and the sentences
     ("watch", None, "What is this video about?|Follow this video with me|Give me the short version of this video.|Jump to where he talks about the price.|Skip ahead 30 seconds|Rewind.|jump to 2:30|start it over|Skip the ad|rewind ten seconds|Skip ahead thirty seconds."), ("social", lambda s: tongue.use("de"), "Weck mich morgen um halb acht."), ("social", lambda s: tongue.use("fr"), "Mets du lait sur la liste de courses"),
     ("social", lambda s: setattr(silent, "on", True), "Talk to me again"), ("watch", hears, "What did he just say?"), ("watch", None, "Put captions on this video."), ("watch", captioned, "Make the captions bigger|Save these captions|Stop the captions"),
     ("mail", None, "Unsubscribe from all of these except my bank.|unsubscribe from all of these|Reply to this mail with the March figures from the ledger.|Check this before I send it.|Attach the newest screenshot.|What needs an answer today?|Move the 3 o'clock to tomorrow and tell them."),
+    ("modelling", None, "Add a cylinder in Blender."), ("godot", None, "Switch Godot to the 3D view."), ("folders", None, "Move the folder Drafts into Archive."),
     ("week", None, "When am I free tomorrow?|Move my 3 o'clock to Friday."), ("chess", None, "Play against the computer."),
     ("editor", None, "What did it change?|Show me the risky part."), ("code", None, "Set the player speed to 12."), ("code", talk("set the player speed to 12", "The player speed is 12 now."), "No, make that 15.|Save it."),
     ("error", talk("What does this error mean?", "Line 12 of login.ts passes a parameter that is not there."), "Fix it."),
@@ -398,7 +403,7 @@ SCENES = [      # the page, what else is there, and the sentences
     ("video", None, "Play the second video.|Pause.|Next song."),
     ("board", None, "Put the film card under Doing."),
     ("error", None, "What does this error mean?|What is this error and how do I fix it?|Make an issue of this error in GitHub.|Ask Codex what broke the build."),
-    ("sheet", None, "Put 45 in C7.|Put a total under column C.|Sort by date.|Make this row bold."), ("letter", None, "Write a heading and two paragraphs about our move to Utrecht in May."), ("upload", None, "As soon as it says Uploaded, open Twitch."),
+    ("sheet", None, "Put 45 in C7.|Put a total under column C.|Sort by date.|Make this row bold."), ("letter", None, "Hide the rulers in LibreOffice Writer.|Insert a table with 3 columns and 4 rows.|Write a heading and two paragraphs about our move to Utrecht in May."), ("upload", None, "As soon as it says Uploaded, open Twitch."),
     ("game", match("cs"), "How much health do I have?|What's the score?|Tell me when I respawn.|How much money and ammo do I have?|What's my KDA?|When do I respawn?|Is the bomb planted?|Tell me when the next round starts.|Tell me when I have 4,000 gold.|Tell me when the match starts."),
     ("game", match("dota"), "When is my ult ready?|Can I buy back?"), ("game", match("cs", what="alive"), "Stop waiting"), ("social", played, "Something else"), ("social", marked, "Make these small enough to send.|Make a PDF out of these pictures."), ("social", cut, "Go on."), ("social", lined, "skip that one|do the last one first"), ("social", heard, "Play that again"),
     ("orders", None, "Fill in this form, my name is Ada Lovelace.|Fill in this form, my name is Ada Lovelace and I live in Oslo."), ("mail", None, "Find the email from Katrin about the deposit.|Write her that Friday works."),
@@ -528,6 +533,7 @@ def world(follow=False):
             return serve(self, step, window)
         DID.append(step["do"]); STEP.append(step); self.steps.append(dict(step, ms=1)); self.served += 1
         if step["do"] in REAL: serve(self, step, window)
+        return outcome.of("", outcome.ENDED)
     ask = s.host.quick
 
     def picked(text, window, *more, **by_name):

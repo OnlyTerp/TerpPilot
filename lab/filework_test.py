@@ -44,7 +44,8 @@ class Files(unittest.TestCase):
         self.f.roots = lambda: dict(documents=self.docs, desktop=self.home / "Desktop", scratch=self.f.scratch())
 
     def do(self, act, path, **more):
-        return self.f.serve(dict(do="file", act=act, path=path, **more), None)
+        back = self.f.serve(dict(do="file", act=act, path=path, **more), None)
+        return back.brain or back               # what the planner reads
 
     def refused(self, words, act, path, **more):
         with self.assertRaisesRegex(Trouble, words):
@@ -129,7 +130,7 @@ class Files(unittest.TestCase):
             text = "one" if "list" in path else "keep strings"
             with self.assertRaises(Declined, msg=path):
                 self.do("change", path, old=text, new="two")
-        self.assertEqual([what for what, _ in self.cards], ["Change list.txt in taxes?", "Change NOTES.txt in shop-page?"])
+        self.assertEqual([what for what, _ in self.cards], ["Change list.txt in taxes", "Change NOTES.txt in shop-page"])
         self.assertIn("-one\n+two", self.cards[0][1])                           # he sees the lines
         self.assertEqual((other / "list.txt").read_text("utf-8"), "one\n")
 
@@ -137,7 +138,7 @@ class Files(unittest.TestCase):
         self.refused("Read it first", "write", "Documents/shop-page/cart.js", text="new")
         self.do("read", "Documents/shop-page/cart.js")
         self.do("write", "Documents/shop-page/cart.js", text="new\n")
-        self.assertEqual([what for what, _ in self.cards], ["Replace all of cart.js in shop-page?"])          # also in a folder that he named
+        self.assertEqual([what for what, _ in self.cards], ["Replace what is in cart.js"])          # also in a folder that he named
         self.assertEqual((self.shop / "cart.js").read_text("utf-8"), "new\n")
         self.do("write", "Documents/shop-page/more/new.txt", text="hello\n")
         self.assertEqual((self.shop / "more/new.txt").read_text("utf-8"), "hello\n")
@@ -229,6 +230,25 @@ class Files(unittest.TestCase):
         self.assertEqual(git("log", "--format=%s").splitlines(), ["Dark", "Round the total", "first"])
         for line in (f"git rebase -x evil {main}", f"git rebase --exec=evil {main}", "git rebase --skip"):
             self.refused("throws work away", "run", "Documents/shop-page", command=line)
+
+    def test_no_commit_on_top_of_red_tests(self):
+        """Red holds the commit back. The same tests green again let it go, another green command does not."""
+        import settled
+        me = Fake(goal=GOAL, runs=[], retry_run=None, run_warning="", held_run=None, doubt=None, proven=[], in_steps=1, steps=[], guest=None, idle=None)
+        commit = dict(do="file", act="run", path="Documents/shop-page", command='git commit -m "Round the total"')
+
+        def tests(code, command="python test.py"):
+            (self.shop / command.split()[1]).write_text(f"raise SystemExit({code})\n", "utf-8")
+            step = dict(do="file", act="run", path="Documents/shop-page", command=command)
+            settled.came(me, step, None, self.f.serve(step, None))
+        tests(1)
+        with self.assertRaisesRegex(settled.Unsettled, "commit"):
+            settled.before(me, commit, None)
+        tests(0, "python other.py")
+        with self.assertRaisesRegex(settled.Unsettled, "commit"):
+            settled.before(me, commit, None)
+        tests(0)
+        settled.before(me, commit, None)
 
     def test_the_planner_hears_of_it_only_in_a_longer_job(self):
         self.assertEqual(filework.Filework.PROMPT, "")

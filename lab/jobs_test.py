@@ -13,6 +13,7 @@ sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 sys.coinit_flags = 0
 import course, jobs, late, privacy, reflex, workers
 from habits import Habits
+from outcome import Outcome
 from pc import Trouble
 
 HOME = Path(SCRATCH) / f"jobs-{os.getpid()}" if sys.argv[1:2] != ["program"] else Path(sys.argv[2])
@@ -341,6 +342,65 @@ def references():
         check("a stale list is not used", pick("go to the last one").get("do") != "windowing")
 
 
+def named():
+    import host as hosting, small, system
+    h = Host("named")
+    h.s.terppilot = Fake(guest=None, open=False)
+    h.s.pending, h.s.from_phone = None, lambda: False
+    h.s.log, h.s.push, h.s.approve, h.s.hands, h.s.desktop, h.s.data = h.log, h.push, h.approve, None, None, h.data
+    host = hosting.Host(h.s)
+    files = host.addons["system"] = system.System.__new__(system.System)
+    files.host, files.files, files.layouts, files.fresh = host, Fake(places={}), [], time.time()
+    took = []
+    files.open = lambda p, app=None: took.append(p)
+    pick = lambda text: host.quick(text, None) or {}
+    reports = [str(h.data / f"Build Notes {x}.txt") for x in ("Archive", "Work")]
+    for p in reports: Path(p).write_text("notes", encoding="utf-8")
+    files.found = reports
+    check("two alike without a recent open are still a question", pick("open the build notes file again").get("do") == "ask")
+    files.serve(pick("open the second file"), None)
+    for text in ("Reopen the Build Notes file", "Bring back the Build Notes I was just reading", "Open the Build Notes again, the same one as before",
+                 "Pull up the second file please, Build Notes Work"):
+        check(text, pick(text).get("n") == 2, pick(text))
+    check("say which copy was opened", "Work" in files.told(dict(act="file", how="open", n=2)))
+    for text in ("Reopen the release notes", "Reopen the Build Notes and publish", "Reopen the Build Notes for Ada", "Don't reopen the Build Notes"):
+        check(text, pick(text).get("do") != "sys")
+    check("the other file is still available", pick("open the other one").get("n") == 1)
+    with patch.object(files, "open", return_value=Outcome("unsure", "No window appeared.")):
+        check("an unconfirmed open isn't done", not files.serve(pick("open the other one"), None).done)
+    check("an unconfirmed open can't take over focus", pick("reopen the build notes").get("n") == 2)
+    for text in ("Open the Atlas Grid file and push it", "Find the Atlas Grid file", "Open the file in that folder", "Open the last file",
+                 "Open the file where the timeout constant is defined", "Open the last one I recorded so I can review the file", "Open the rig file"):
+        check("not a named open: " + text, not files.named_request(text))
+    files.found = []
+    matches = []
+    for folder in ("Work", "Archive"):
+        root = h.data / folder
+        root.mkdir()
+        path = root / "Atlas Grid.txt"
+        path.write_text("notes", encoding="utf-8")
+        matches.append((str(path), 5, time.time()))
+    files.files.find = lambda *a, **kw: (matches, len(matches), [])
+    goal = h.s.terppilot.goal = "Open the Atlas Grid text file"
+    step = pick(goal)
+    check("a missing path can be looked up", step.get("act") == "find", step)
+    if step.get("act") == "find":
+        took.clear()
+        try: files.serve(step, None)
+        except small.Which as e: check("a real tie names both folders", "Work" in str(e) and "Archive" in str(e))
+        else: check("two equal matches must ask", False)
+        check("neither is opened", not took)
+        window = Fake(app="explorer.exe", at=dict(window_id=53))
+        host.desktop = Fake(current=lambda: Fake(at=dict(window_id=53)))
+        with patch.object(system.carry, "shows", return_value=(h.data / "Archive", [])):
+            reply = files.serve(step, window)
+        check("one copy is in front; name it and keep the other", took == [matches[1][0]] and "Archive" in reply and "other one" in reply, reply)
+        took.clear()
+        matches.pop()
+        reply = files.serve(step, None)
+        check("one exact match, named aloud", took == [matches[0][0]] and "Atlas Grid" in reply, reply)
+
+
 def broken():
     host, h, j = filled("broken"); host.addons["agents"].lock = None; text = say(host, "what was I doing?")
     check("one part that cannot be read costs its rows, and he hears that", "Order the cloud server" in text and "could not look everywhere" in text and not any(r["id"].startswith("answer") for r in j.rows()), text)
@@ -353,7 +413,7 @@ def broken():
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["program"]: program(*sys.argv[3:5]); sys.exit()
-    HOME.mkdir(parents=True); workers.WORK = HOME / "nowhere"; ALL = dict(killed=killed, rows=rows, buttons=buttons, words=words_, broken=broken, references=references)
+    HOME.mkdir(parents=True); workers.WORK = HOME / "nowhere"; ALL = dict(killed=killed, rows=rows, buttons=buttons, words=words_, broken=broken, references=references, named=named)
     for part in sys.argv[1:] or ALL:
         workers.WORK = HOME / part / "work"; ALL[part]()
     shutil.rmtree(HOME, ignore_errors=True); print(f"{len(failed)} failed"); sys.stdout.flush(); os._exit(bool(failed))

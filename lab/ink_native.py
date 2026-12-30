@@ -3,6 +3,7 @@
 python lab/ink_native.py ELECTRON OUT
 Only synthetic controls created here are touched. Never run on a user's desktop.
 """
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 import asyncio
 import json
 import os

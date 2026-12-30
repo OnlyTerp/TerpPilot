@@ -10,12 +10,14 @@ The words he says are taken apart in enginewords.py.
 """
 import difflib
 import functools
+import hashlib
 import itertools
 import json
 import math
 import os
 import re
 import shutil
+import stat
 import subprocess
 import threading
 import time
@@ -24,13 +26,16 @@ from pathlib import Path
 
 import psutil
 
+import codepatch
 import editorlink
 import enginewords as say
 import editorwords
 import native
+import outcome
 import pc
 import privacy
 import undo
+from outcome import Outcome
 from pc import ByHand, Declined, Trouble
 
 HELPER = Path(__file__).parent / "godot" / "plugin.gd"
@@ -58,6 +63,18 @@ MORE = {"faster": ("speed", 1.25), "quicker": ("speed", 1.25), "slower": ("speed
 PRESETS = dict(windows=("Windows Desktop", ".exe", "windows_release_x86_64.exe"), linux=("Linux", ".x86_64", "linux_release.x86_64"), web=("Web", ".html", "web_nothreads_release.zip"), mac=("macOS", ".zip", "macos.zip"))
 TITLE = re.compile(r"(?:^|- )Godot Engine(?: |$)")
 JOY = {"left stick": "the left stick", "right stick": "the right stick"}
+# A planner can get the desired instance name right but propose a blank node in its place.
+NAMED_SCENE = re.compile(
+    r"(?i)(?:please )?(?:put|place|add|instance|instantiate|spawn|insert|drop) (?:the )?(?:existing |saved )?"
+    r"(?P<kind>\w+) scene (?:(?:under|to|in|into) (?:the )?\w+,? )?"
+    r"(?:as(?! a child)|called|named|(?:and )?(?:name|call) it) (?P<name>\w+)\b")
+# Only his own explicit correction. Neither a debugger message nor the planner supplies a replacement.
+NODE_FIX = re.compile(
+    r"(?i)(?:please )?(?:(?:after (?:a |the )?(?:playtest|test run)|(?:run|playtest)(?: the (?:game|project))?)"
+    r"[, ]+(?:(?:and|then) )?)?(?:repair|fix|replace|change) (?:the )?(?:(?:bad|broken|wrong|missing) )?"
+    r"(?=\$|\w+ (?:node )?(?:path|reference) )\$?(?P<old>\w+)(?: (?:node )?(?:path|reference))? "
+    r"in (?P<file>\w+)(?:\.gd| script) (?:so it points to|to|with) \$?(?P<new>\w+)"
+    r"(?:[.,]? (?:and )?(?:please )?leave (?:the )?(?P<keep>\w+)(?: node)? (?:alone|untouched|unchanged))?[.!]?")
 NEW = "\0new"                                   # stands for a node that is not there yet
 number = itertools.count(1)
 
@@ -210,7 +227,11 @@ def files(folder, most=MOST):
         try:
             with os.scandir(at) as it:
                 for x in it:
+                    if x.is_symlink():
+                        continue
                     if x.is_dir(follow_symlinks=False):
+                        if x.stat(follow_symlinks=False).st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                            continue
                         if x.name.casefold() not in SKIP and not (x.name == "terppilot" and os.path.basename(at) == "addons"):
                             todo.append(x.path)
                     elif not x.name.endswith((".import", ".uid", ".meta", ".tmp")):
@@ -222,6 +243,11 @@ def files(folder, most=MOST):
 
 def find(name, every, prefer=()):
     """The files he can mean, the closest first: [(how close, path)]. prefer: endings that win when two are as close."""
+    if name.endswith((".gd", ".tscn")):
+        literal = name.removeprefix("res://")
+        exact = [(4, path) for path in every if path == literal or "/" not in literal and Path(path).name == literal]
+        if exact:
+            return exact
     t = say.named(name)
     m = re.fullmatch(rf"(?P<n>.*?) ?\b(?P<sort>{say.SORT}|level)s?(?: file)?", t)
     ends = SORTS.get(m["sort"], ()) if m and m["n"] else ()
@@ -354,22 +380,27 @@ def logged(e):
 
 class Engine:
     DO, WHOLE = {"engine"}, True                # quick() gets his words as they came: "1.5" and "-20" count
+    PROOF = "Godot answered how it is now"
     PROMPT = ""                                 # around() gives the steps while an engine's editor is in front
     STEPS = """The Godot editor is in front. These steps work inside it, exactly and in the background. Never click, type or press keys there for what they can do:
 {"do":"engine","act":"run"}  the game; "current":true this scene only; "scene":"pause menu"; "again":true.  "act":"stop"
 {"do":"engine","act":"error"}  why it stopped, or its errors; "go":true opens that line. Then look
-{"do":"engine","act":"open","name":"player script","line":20}  a scene, script or file; "act":"find" shows where it is; "act":"uses" says what uses it
-{"do":"engine","act":"add","kind":"Camera2D","to":"Player","name":"Cam","count":1}  a node class or one of his scenes; "shape":"circle" for a collision shape; "text" for a label
+{"do":"engine","act":"open","name":"player script","line":20}  files only, NOT nodes. Opening a scene switches away from the current one. "act":"read" reads a named .gd or .tscn without switching. "act":"find" locates a file; "act":"uses" lists references
+{"do":"engine","act":"add","kind":"Camera2D","to":"Player","name":"Cam","count":1}  a node class; "shape":"circle" for a collision shape; "text" for a label
+{"do":"engine","act":"add","kind":"Lantern","scene":true,"to":"World","name":"Light"}  instantiate Lantern.tscn without opening it. Then set position on Light and other properties by child path, e.g. {"do":"engine","act":"set","on":"Light/Audio","of":"stream","to":"click.wav"}
 {"do":"engine","act":"rename","of":"Enemy","to":"Boss"}  "act":"copy", "remove" (it asks him itself), "select"
 {"do":"engine","act":"script","name":"coin","to":"Door"}  attaches one; "new":true makes it
 {"do":"engine","act":"set","of":"speed","on":"Player","to":300}  any Inspector value by its name; to: number, true, text, [x, y], {"color":[r,g,b]} from 0 to 1, a file; or "times":2, "plus":-10.  "act":"get" reads one, then look. {"do":"engine","act":"move","of":"it","way":"left","by":50}  without by: a little
 {"do":"engine","act":"key","name":"dash","keys":[{"key":"Shift"}]}  input map: adds a key; "only":true takes the others off, "off":[{"key":"Space"}] this one; without keys: which key it is.  "mouse":1, "pad":0
-{"do":"engine","act":"layers","of":"Player"}  what it collides with and why not ("why":"Enemy"); "hits":"enemies" lets it, with "off":true no longer; "on":"layer 3" puts it there
-{"do":"engine","act":"import","name":"pixel kit","place":"downloads"}  {"do":"engine","act":"export","to":"windows"}  {"do":"engine","act":"save"}
-"on", "of" and "to" take a node's name, or "it" for the selected one. What a script should do is not a step: that is work for his coding agent. Each step is read back in Godot itself: after the last one end with done and no expect."""
+{"do":"engine","act":"layers","of":"Player","why":"Platform"}  diagnose both named bodies. Use "hits" instead of "why" to add the target to the mask without losing other contacts; "off":true removes it. "on":"layer 3" changes membership. Disabled shape? Set "disabled" to false on the shape path, not the body.
+{"do":"engine","act":"import","name":"pixel kit","place":"downloads"}  {"do":"engine","act":"export","to":"windows"} (release build: windows, linux, mac or web; checks the output, creates a preset if missing)  {"do":"engine","act":"save"}
+Use node paths as shown, or "it" for the selected one. Get and set use "on" for the node, "of" for its property. A script is not a node property edit. Edits are unsaved. For a playtest, run after edits, check error and look at the game. Launch alone does not prove behavior. Only end with done after all requested steps are verified."""
+
+    FREE = """Godot is in front, without my helper. Use {"do":"engine","act":"open","name":"player script"} for project scripts and scenes. find looks across the project, read reads a named script or scene, uses lists references, error checks the game log, run and stop control the game. For anything else use the editor directly and verify the result. Never install an add-on or restart Godot yourself."""
 
     def __init__(self, host):
         self.host, self.halt, self.kinds, self.last = host, False, {}, 0.0
+        self.observed = None
         self.building, self.it, self.first = None, [], None          # what "it" and "this" are, in the middle of a request with several parts
 
     # ---- where ------------------------------------------------------------------
@@ -403,6 +434,8 @@ class Engine:
         if window is None or len(text) > 400:
             return None
         front = str(getattr(window, "app", "") or "").casefold().startswith(("godot", "unity.exe", "unrealeditor"))
+        if front and window.app.casefold().startswith("godot") and codepatch.script(text) and (e := self.at(window)) and e.ready():
+            return dict(do="engine", act="edit", more=True)
         if not front and not re.search(r"(?i)\b(?:godot|the game|my game|import|the (?:error|crash))\b", text):
             return None
         if front and not window.app.casefold().startswith("godot"):
@@ -428,16 +461,27 @@ class Engine:
         e = self.at(window) if front else self.near(window)
         if not e:
             return None
-        if getattr(window, "hasty", False):
-            return dict(do="engine", act="each", steps=some)
-        if e.engine == "godot" and not e.ready() and os.path.normcase(str(e.folder)) in self.without:
-            return None                         # he said no to the helper: his mouse and keys do it, in the window
+        if e.engine != "godot":
+            return dict(do="engine", **some[0]) if len(some) == 1 and some[0]["act"] in ("error", "find") and self.fits(e, some[0]) else None
+        if not say.direct(text, some):
+            return None
         if not e.ready():
-            if all(s["act"] in ("run", "stop") and not s.keys() - {"act", "current"} for s in some) and len(some) == 1 or all(s["act"] in ("find", "uses", "export") and self.fits(e, s) for s in some):
-                return dict(do="engine", **some[0]) if len(some) == 1 else None
-            if some[0]["act"] == "error":       # what stopped it stands on the screen, and a new helper would not know it
+            return self.local(e, some)
+        if getattr(window, "hasty", False):
+            # A speech preview cannot wait on Godot. A .here file alone is not an answer.
+            if not self.observed or self.observed[:2] != (e.pid, e.folder) or time.monotonic() - self.observed[2] > 2:
+                return self.local(e, some)
+            look = self.observed[3]
+            if any(s["act"] not in ("size", "move", "remove", "copy", "select", "rename") and not (s.get("property") == "visible" and re.fullmatch(say.THIS, s["of"])) for s in some):
+                return self.local(e, some)
+        else:
+            try:
+                look = e.ask("look", .5)
+            except Trouble:
+                self.observed = None
                 return None
-        look, new = e.ask("look") if e.ready() else None, set()
+            self.observed = e.pid, e.folder, time.monotonic(), look
+        new = set()
         if re.fullmatch(r"(?:copy|turn(?: \w+)?) (?:it|this|that)(?: thing)?(?: off| on)?", say.clear(text)) or look and not look.get("playing") and re.fullmatch(r"stop (?:it|this|that)", say.clear(text)):
             return None                         # said of the music, the light and the cat just as well
         self.it, self.first = [], look["chosen"] if look else None
@@ -448,6 +492,19 @@ class Engine:
         finally:
             self.it, self.first = [], None
         return dict(do="engine", **some[0]) if len(some) == 1 else dict(do="engine", act="each", steps=some)
+
+    def local(self, e, some):
+        """Without a live helper, only an entire request we can carry out directly. Never offer an install on a guess."""
+        if len(some) != 1:
+            return None
+        s = some[0]
+        if s["act"] == "open" or s["act"] == "run" and s.get("scene"):
+            name = s.get("name") if s["act"] == "open" else s["scene"] + " scene"
+            if not name or len(self.matching(e, name)) != 1:
+                return None
+        elif s["act"] not in ("run", "stop", "error"):
+            return None
+        return dict(do="engine", **s)
 
     def whole(self, text, window):
         """Is all of this one request about the engine, though it looks like several?"""
@@ -461,22 +518,26 @@ class Engine:
         try:
             if act == "agent":
                 return bool(getattr(self.host, "addons", {}).get("playtest"))
-            if act in ("open", "find", "uses"):
+            if s.get("file") and act in ("set", "get"):
+                return e.engine == "godot" and bool(find(s["file"], files(e.folder)))
+            if act in ("open", "find", "uses", "read"):
                 if act != "uses" and look and self.script_word(s.get("name", "")):
                     return True
                 hits = find(s["name"], files(e.folder)) if s.get("name") else [1]
-                return bool(hits) and (hits == [1] or hits[0][0] > 2.5) or act == "find" and bool(look and self.named(s["name"], look, loose=False))
+                return bool(hits) and (hits == [1] or hits[0][0] > 2.5) or act == "find" and bool(look and self.named(s["name"], look, loose=False) or e.engine == "godot" and self.scenes(e, s["name"]))
             if look is None:
-                return act not in ("set", "size", "move", "get", "remove", "copy", "select", "rename", "add") or not re.search(r"\b(?:window|file|page|lights?|sound|volume|text)\b", str(s))
+                return False
             if act == "rename" and re.fullmatch(r"(?:the |this |that )?(?:folder|file|chat|tab|photo|picture)s?", str(s["of"])) or act == "set" and re.search(r"\b(?:minutes?|hours?|o'?clock|am|pm)\b", str(s.get("to", ""))):
                 return False                    # a node can be called so, and his folder and his kitchen timer are more likely
             if act in ("size", "move", "remove", "copy", "select", "rename"):
                 self.it = [n["path"] for n in self.which(s["of"], look, many=True)]
             elif act in ("set", "get"):
-                if s.get("on") or s.get("hint") or not re.search(r"\b(?:it|this|that)\b", s["of"]):
-                    self.it = [n["path"] for n, _, _ in self.place(e, s, look)]
-                else:
+                if s.get("property") == "visible" and re.fullmatch(say.THIS, s["of"]):
                     self.it = [n["path"] for n in self.which(s["of"], look, many=True)]
+                elif act == "set":
+                    self.plan_changes(e, [s], look)
+                else:
+                    self.it = [n["path"] for n, _, _ in self.place(e, s, look)]
             elif act == "add":
                 self.kind(e, s, look)
                 if s.get("to") and s["to"] not in new:
@@ -496,8 +557,8 @@ class Engine:
             elif act == "run" and s.get("scene"):
                 return bool(find(s["scene"] + " scene", files(e.folder)))
             return True
-        except Trouble as why:
-            return str(why).startswith(("nothing is selected", "only ")) and act not in ("set", "size", "select", "copy")          # he has to hear that
+        except Trouble:
+            return act == "select" and not re.fullmatch(say.THIS, s["of"]) and len(self.scenes(e, s["of"])) == 1
 
     def around(self):
         window = getattr(self.host.terppilot, "window", None)
@@ -506,18 +567,37 @@ class Engine:
             return ""
         if e.engine != "godot":
             return '{"do":"engine","act":"error"} reads the last errors of this engine from its own log, then look. {"do":"engine","act":"find","name":"player"} finds a file of the project.'
+        order = getattr(self.host, "order", "") or self.host.asked
+        request = say.steps(order) if order and len(order) <= 400 else None
+        if request and len(request) == 1 and (request[0].get("file") or request[0]["act"] in ("read", "uses", "find")):
+            return "For the saved Godot file, use this step without any add-on: " + json.dumps(dict(do="engine", **request[0])) + ". Then look."
         out = [self.STEPS]
         if e.ready():
             try:
                 look = e.ask("look", 1.5)
-                nodes = [f"{n['path']} ({n['kind']})" for n in look["nodes"][:60]]
+                nodes = []
+                for n in look["nodes"][:60]:
+                    details = n["kind"]
+                    if n["path"] == ".":
+                        details += ", root " + look["root"]
+                    if n.get("script"):
+                        details += ", " + n["script"]
+                    if "layer" in n:
+                        details += f", layer bits {int(n['layer'])}, mask bits {int(n['mask'])}"
+                    if "shape" in n:
+                        details += ", " + (n["shape"] or "empty shape") + (", disabled" if n["off"] else "")
+                    nodes.append(f"{n['path']} ({details})")
                 out.append(f"Project {json.dumps(look['project'])}, open scene {look['scene'] or 'not saved yet'}. Selected: {', '.join(look['chosen']) or 'nothing'}. Nodes: {'; '.join(nodes)}" + (f" and {len(look['nodes']) - 60} more" if len(look["nodes"]) > 60 else "") + f". Actions: {', '.join(look['actions'])}. Running: {look['playing'] or 'nothing'}")
             except Trouble:
-                pass
-        elif os.path.normcase(str(e.folder)) in self.without:
-            return "He does not want my helper in this project, so none of the engine steps work there but run and stop. Work in Godot's own window, with menu, click, set and key."
+                return self.FREE
+        elif not self.offered(e).exists():
+            return self.FREE + ' Only for live node or Inspector changes you may use {"do":"engine","act":"add","kind":"Camera2D","to":"Player"} or {"do":"engine","act":"set","of":"speed","on":"Player","to":300}; these offer an optional helper first.'
         else:
-            out.append("The first of these steps asks him whether my helper may go into this project, and starts Godot again.")
+            return self.FREE
+        if order and (instance := NAMED_SCENE.match(order.strip())):
+            out.append(f'For {instance["name"]} use add with "kind":"{instance["kind"]}","scene":true. A blank node would lose the scene contents.')
+        if order and NODE_FIX.fullmatch(order.strip()):
+            out.append('For this node path correction: run, error with "go":true to open the exact line, stop, then {"do":"engine","act":"repair"}. It verifies the debugger and asks him before changing the script. Never change an Inspector value instead.')
         return "\n".join(out)
 
     def told(self, s):
@@ -534,7 +614,14 @@ class Engine:
         e = self.near(window)
         if not e:
             raise Trouble("no game engine with a project is open here")
+        if step.get("act") in ("edit", "repair"):
+            return self.edit(e, window, repair=step["act"] == "repair")
         some = step["steps"] if step.get("act") == "each" else [step]
+        if e.engine == "godot" and step.get("act") in ("set", "get") and not step.get("file"):
+            order = getattr(self.host, "order", "") or self.host.asked
+            request = say.steps(order) if order and len(order) <= 400 else None
+            if request and len(request) == 1 and request[0].get("file"):
+                raise pc.Unmatched("use the saved file step with its file name, not the Inspector")
         out = []
         self.it, self.first, self.now = [], e.ask("look")["chosen"] if len(some) > 1 and e.ready() else None, None
         if e.engine == "godot" and len(some) > 1:
@@ -558,6 +645,8 @@ class Engine:
             if e.engine != "godot" and s["act"] not in ("error", "find"):
                 raise Trouble("For editor changes, ask me directly with that editor in front")
             try:
+                if e.engine == "godot" and not e.ready() and self.by_hand(s):
+                    raise pc.Unmatched("use the open Godot editor for that, without installing anything")
                 out.append(do(e, s))
             except Trouble as why:
                 if self.now and not out:        # Godot was started again just now, and what he had selected is not selected any more
@@ -568,27 +657,39 @@ class Engine:
             if self.halt:
                 break
             e = self.now or e
-        step["came"] = " ".join(x for x in out if x)
-        return step["came"]
+        back = outcome.together(out, self.PROOF)
+        step["came"] = str(back)
+        return back
 
     window = None                               # the one in front when he asked
     now = None                                  # the editor after it was started again
-    without = set()                             # the projects he does not want the helper in, until TerpPilot starts anew
 
     # ---- the helper -------------------------------------------------------------
+    @staticmethod
+    def by_hand(s):
+        return s["act"] in ("back", "save", "selected") or s["act"] == "key" and not (s.get("keys") or s.get("new") or s.get("off"))
+
+    def offered(self, e):
+        key = hashlib.sha256(os.fsencode(os.path.normcase(e.folder.resolve()))).hexdigest()
+        return self.host.data / "addons-data" / "godot" / key
+
     def helped(self, e):
         """The editor with the helper in it. The first time it asks him, and Godot starts again."""
         if e.ready():
             return e
-        if os.path.normcase(str(e.folder)) in self.without:
-            raise ByHand("the helper is not wanted in this project. Do it in Godot's own window, with its menus, clicks and keys")
         name = re.search(r'(?m)^config/name="([^"]*)"', read(e.folder / "project.godot"))
         name = name[1] if name else e.folder.name
         had = (e.folder / "addons/terppilot/plugin.gd").is_file() and PLUGIN in read(e.folder / "project.godot")
         if had and self.waited(lambda: e.ready(), 6):          # it is only starting
             return e
-        if not self.host.approve(f"Put my small helper into the project {name} and start Godot again", "It adds the folder addons/terppilot and switches it on. Without it I can only run, stop and look for files there"):
-            self.without.add(os.path.normcase(str(e.folder)))
+        marker = self.offered(e)
+        if marker.exists():
+            raise pc.Unmatched("use the editor without installing my helper")
+        yes = self.host.approve(f"Put my small helper into the project {name} and start Godot again", "It adds the folder addons/terppilot and switches it on")
+        if self.halt or not yes and getattr(getattr(self.host, "s", None), "unanswered", False):
+            raise Declined("I left the project as it is")
+        pc.keep(marker, "")                     # an offer was answered, never permission for a later install
+        if not yes:
             self.host.say("Okay, no helper. I put nothing into your project and go on in Godot's own window, with its menus and keys. Say stop if you don't want that.")
             raise ByHand("the helper is not wanted in this project, so nothing was put into it. Do it in Godot's own window, with its menus, clicks and keys")
         was = [title for _, pid, title in native.titles() if pid == e.pid]
@@ -769,7 +870,7 @@ class Engine:
                 if many or len(hits) == 1:
                     return hits if many else hits[0]
                 raise Trouble(f"{len(hits)} nodes are selected. Pick one, or say its name")
-            raise Trouble("nothing is selected in the scene. Click the node first, or say its name")
+            raise pc.Unmatched("nothing is selected in the scene. Click the node first, or say its name")
         if m := re.fullmatch(r"(?P<up>.+?)(?:'s|s') (?P<n>.+)", text):
             if ups := self.named(m["up"], look):
                 if hits := [n for n in self.named(m["n"], look) if any(n["path"].startswith(u["path"] + "/") for u in ups)]:
@@ -778,7 +879,7 @@ class Engine:
                     return hits if many else hits[0]
         hits = self.named(text, look)
         if not hits:
-            raise Trouble(f"there is no {say.named(text) or text} in this scene")
+            raise pc.Unmatched(f"there is no {say.named(text) or text} in this scene")
         if many and re.match(r"(?:all|both|the \w+s$|every)", text) and single(text) != text:
             return hits
         if len(hits) > 1:
@@ -893,7 +994,7 @@ class Engine:
             return far
         if far:
             raise Trouble(f"{listed([self.title(n, look) for n, _, _ in far][:4])} all have a {of}. Say whose, or select it")
-        raise Trouble(f"I find no {of}" + (f" on {self.title(on[0], look)}" if on else " in this scene"))
+        raise pc.Unmatched(f"I find no {of}" + (f" on {self.title(on[0], look)}" if on else " in this scene"))
 
     def turned(self, e, p, part, s):
         """What the value becomes, as the helper takes it."""
@@ -951,6 +1052,20 @@ class Engine:
                 matches = [path for path in paths if path.endswith((".tres", ".res", ".material")) and flat(Path(path).stem).replace(" ", "") == flat(to).replace(" ", "")]
                 if len(matches) != 1 or len(paths) >= MOST:
                     raise Trouble(f"I need one material named {to}")
+                return "res://" + matches[0]
+            if p["name"] == "stream" and "AudioStream" in p["about"]:
+                paths = files(e.folder)
+                audio = (path for path in paths if path.casefold().endswith(SORTS["sound"] + (".tres", ".res")))
+                name = str(to).removeprefix("res://")
+                if "/" in str(to):
+                    matches = [path for path in audio if path == name]
+                elif Path(name).suffix:
+                    matches = [path for path in audio if Path(path).name.casefold() == name.casefold()]
+                else:
+                    spoken = re.sub(r" (?:sound|sfx|music|track)$", "", say.named(name))
+                    matches = [path for path in audio if flat(Path(path).stem) == spoken]
+                if len(matches) != 1 or len(paths) >= MOST:
+                    raise pc.Unmatched(f"I need one sound named {to} in this project")
                 return "res://" + matches[0]
             hits = find(str(to), files(e.folder))
             if not hits:
@@ -1021,7 +1136,7 @@ class Engine:
             d = e.ask("set", **next(iter(changes.values())))
             results = [d]
         else:
-            d = e.ask("patch", changes=list(changes.values()))
+            d = e.ask("change", changes=list(changes.values()))
             results = d["changes"]
         self.keep(e, d, "the Inspector changes")
         told = []
@@ -1041,11 +1156,13 @@ class Engine:
         return " ".join(told)
 
     def do_set(self, e, s):
-        return self.change(e, [s])
+        return self.saved(e, s) if s.get("file") else self.change(e, [s])
 
     do_size = do_move = do_set
 
     def do_get(self, e, s):
+        if s.get("file"):
+            return self.saved(e, s)
         e = self.helped(e)
         look = self.look(e)
         s = dict(s, on=s.get("on") or None)
@@ -1152,6 +1269,10 @@ class Engine:
             else:
                 note = f" It does nothing there yet: {self.title(under, look)} is no body and no area."
         name = pascal(words_as_said(self.host, s["name"])) if s.get("name") else what["name"]
+        order = getattr(self.host, "order", "") or self.host.asked
+        if order and (instance := NAMED_SCENE.match(order.strip())) and name.casefold() == instance["name"].casefold():
+            if Path(what.get("scene", "")).stem.casefold() != instance["kind"].casefold():
+                raise pc.Unmatched(f'{name} must be an instance of the {instance["kind"]} scene, not a substitute')
         script = ""
         if what.get("own"):
             script, what["kind"] = what["own"], base_of(read(e.folder / what["own"].removeprefix("res://"))) or "Node"
@@ -1222,6 +1343,11 @@ class Engine:
     def do_select(self, e, s):
         e = self.helped(e)
         look = self.look(e)
+        if not re.fullmatch(say.THIS, s["of"]) and not self.named(s["of"], look, loose=False):
+            scenes = self.scenes(e, s["of"])
+            if len(scenes) == 1:
+                self.open_path(e, "res://" + scenes[0][0])
+                look = self.look(e)
         some = self.which(s["of"], look, many=True)
         d = e.ask("choose", nodes=[n["path"] for n in some])
         return f"Selected {listed(p.rsplit('/', 1)[-1] if p != '.' else look['root'] for p in d['chosen'])}."
@@ -1246,7 +1372,7 @@ class Engine:
             return f"Made {name}.gd in {folder or 'the project folder'} and put it on {self.title(n, look)}. It is open." + (f" It took the place of {Path(n['script']).name}." if n.get("script") else "")
         hits = find(s["name"] + " script", every)
         if not hits:
-            raise Trouble(f"there is no script called {s['name']}")
+            raise pc.Unmatched(f"there is no script called {s['name']}")
         path = "res://" + hits[0][1]
         d = e.ask("script", node=n["path"], path=path)
         self.keep(e, d, f"the script on {self.title(n, look)}")
@@ -1256,11 +1382,92 @@ class Engine:
     def script_word(name):
         return bool(re.fullmatch(r"(?:(?:its|his|her|this|that|the|the selected) )?(?:script|code)(?: (?:on|of) (?:it|this|that))?|", str(name).strip()))
 
+    @staticmethod
+    def matching(e, name):
+        stem = flat(Path(name).stem) if name.endswith((".gd", ".tscn")) else re.sub(r" (?:script|scene|file|code)$", "", say.named(name))
+        stem = stem.replace(" ", "")
+        return [e.folder / path for _, path in find(name, files(e.folder))
+                if path.endswith((".gd", ".tscn")) and flat(Path(path).stem).replace(" ", "") == stem]
+
+    def project_file(self, e, name):
+        """Only an exact, unique, project-local file in the editor he addressed."""
+        if (getattr(self.window, "at", None) or {}).get("pid") != e.pid or getattr(self.host.terppilot, "guest", False):
+            raise pc.Unmatched("put the project in front first")
+        hits = self.matching(e, name)
+        if len(hits) != 1 or not hits[0].resolve().is_relative_to(e.folder.resolve()) or hits[0].stat().st_size > 4_000_000:
+            raise pc.Unmatched("I need a single matching script or scene in this project")
+        return hits[0]
+
+    def do_read(self, e, s):
+        path = self.project_file(e, s["name"])
+        body = read(path)
+        if not body:
+            raise Trouble(f"I could not read any text in {path.name}")
+        return f"{path.name}: " + ("the beginning: " if len(body) > 5500 else "") + body[:5500]
+
+    def saved(self, e, s):
+        """One unambiguous literal, never a computed expression or a guessed target."""
+        path = self.project_file(e, s["file"])
+        raw = path.read_bytes()
+        body = raw.decode("utf-8")
+        script = path.suffix == ".gd"
+        start = r"(?:@export\s+)?(?:var|const) " if script else ""
+        pattern = rf'(?m)^{start}(\w+)[ \t]*(?::[ \t]*(?:bool|float|int|String)?[ \t]*)?=[ \t]*(true|false|-?(?:0|[1-9]\d*)(?:\.\d+)?|"[^"\\\r\n]*")[ \t]*(?:#.*)?\r?$'
+        hits = [m for m in re.finditer(pattern, body) if flat(m[1]) == flat(s["of"])]
+        if len(hits) != 1 or '\"\"\"' in body or "'''" in body or not script and not body[:hits[0].start()].rpartition("\n[")[2].startswith("node "):
+            raise pc.Unmatched(f"I could not identify one literal {s['of']} in {path.name}")
+        m = hits[0]
+        if s["act"] == "get":
+            return f"In {path.name}, {m[1]} is {m[2]}."
+        order = getattr(self.host, "order", "") or self.host.asked
+        exact = dict(act="set", file=s["file"], of=s["of"], to=s["to"])
+        requested = say.steps(order)
+        if requested != [exact]:
+            raise pc.Unmatched("I need the name and a matching value for that file")
+        value, old = requested[0]["to"], json.loads(m[2])
+        if isinstance(old, str):
+            quoted = re.search(r'(?i)\bto ["“]([^"”\\\r\n]*)["”][.!?]?\s*$', order)
+            if not quoted:
+                raise pc.Unmatched("quote the text to put there")
+            value = quoted[1]
+        elif type(value) not in (bool, int, float) or isinstance(value, bool) != isinstance(old, bool) or not math.isfinite(value):
+            raise pc.Unmatched("that value is not the same kind as the one in the file")
+        elif type(old) is int and value != int(value):
+            raise pc.Unmatched("that is a whole number")
+        new = json.dumps(type(old)(value), ensure_ascii=False)
+        updated = (body[:m.start(2)] + new + body[m.end(2):]).encode("utf-8")
+
+        def replace(before, after):
+            def unchanged():
+                if not path.resolve().is_relative_to(e.folder.resolve()) or pc.bytes_of(path) != before:
+                    raise Trouble(f"{path.name} changed, so I left it alone")
+            unchanged()
+            if os.path.lexists(str(path) + ".new"):
+                raise Trouble(f"{path.name}.new is already there")
+            pc.keep(path, after, before_replace=unchanged)
+            if pc.bytes_of(path) != after:
+                raise Trouble(f"I couldn't verify {path.name} on disk")
+
+        def back():
+            try:
+                replace(updated, raw)
+            except Trouble as why:
+                raise undo.Left(str(why)) from why
+        if updated != raw:
+            replace(raw, updated)
+            undo.note(self.host, "other", f"{m[1]} in {path.name}", back)
+        return f"In the saved {path.name}, {m[1]} is {new}."
+
     def do_open(self, e, s):
         name = str(s.get("name") or "")
         line = int(s["line"]) if s.get("line") else -1
-        e = self.helped(e)
         if self.script_word(name):
+            if not e.ready():
+                if not name and line > 0:
+                    current = re.search(r'(?m)^selected_script="res://([^"]+\.gd)"$', read(e.folder / ".godot/editor/editor_layout.cfg"))
+                    if current and current[1] in files(e.folder):
+                        return self.open_local(e, "res://" + current[1], line)
+                raise pc.Unmatched("look at the selected node in Godot to find its script")
             look = self.look(e)
             path = next((n["script"] for n in look["nodes"] if n["path"] in look["chosen"] and n.get("script")), "") if name else look["script"]
             path = path or look["script"]
@@ -1269,14 +1476,28 @@ class Engine:
         else:
             hits = find(name, files(e.folder), (".gd", ".cs") if line > 0 else (".tscn",))
             if not hits:
-                raise Trouble(f"I find no {say.named(name)} in this project")
+                raise pc.Unmatched(f"I find no {say.named(name)} in this project")
             path = "res://" + hits[0][1]
             if len(hits) > 1 and hits[1][0] >= hits[0][0] - .005 and Path(hits[1][1]).suffix == Path(hits[0][1]).suffix:
                 raise Trouble(f"several fit: {listed(x for _, x in hits[:3])}. Which one?")
+        return self.open_path(e, path, line)
+
+    def open_path(self, e, path, line=-1):
+        if not e.ready():
+            return self.open_local(e, path, line)
         d = self.ask(e, "open", path=path, line=line)
+        if path not in (d.get("scene"), d.get("script"), d.get("file")):
+            raise Trouble(f"Godot did not confirm opening {path}")
         if d.get("script") == path and line > 0:
             return f"{Path(path).name}, line {d['line']}." if d["line"] == line else f"{Path(path).name} has only {d['line']} lines, so I went to the last one."
         return f"Opened {Path(path).name}."
+
+    @staticmethod
+    def scenes(e, name):
+        """Names of saved nodes, including scenes not open in the editor."""
+        want = say.named(re.sub(r" (?:node|object)$", "", name)).replace(" ", "")
+        return [(path, n["name"]) for path in files(e.folder) if path.endswith(".tscn")
+                for n in nodes_of(read(e.folder / path)) if flat(n["name"]).replace(" ", "") == want]
 
     def do_find(self, e, s):
         hits = find(s["name"], files(e.folder))
@@ -1286,7 +1507,13 @@ class Engine:
                 if some := self.named(s["name"], look):
                     e.ask("choose", nodes=[some[0]["path"]])
                     return f"{self.title(some[0], look)} is in this scene" + (f", under {some[0]['path'].rpartition('/')[0]}" if "/" in some[0]["path"] else "") + ". I selected it."
-            raise Trouble(f"I find no {say.named(s['name'])} in this project")
+            scenes = self.scenes(e, s["name"]) if e.engine == "godot" else []
+            if len(scenes) == 1:
+                path, node = scenes[0]
+                return f"{node} is in {path}. " + self.open_path(e, "res://" + path)
+            if scenes:
+                return f"I found it in {listed(path for path, _ in scenes[:6])}."
+            raise pc.Unmatched(f"I find no {say.named(s['name'])} in this project")
         best = [x for x in hits if x[0] >= hits[0][0] - .35][:4]
         path = best[0][1]
         shown = False
@@ -1299,7 +1526,7 @@ class Engine:
         every = files(e.folder)
         hits = find(s["name"], every, (".tscn",))
         if not hits:
-            raise Trouble(f"I find no {say.named(s['name'])} in this project")
+            raise pc.Unmatched(f"I find no {say.named(s['name'])} in this project")
         path = hits[0][1]
         uid = re.search(r'uid="(uid://\w+)"', read(e.folder / path)[:400] if path.endswith((".tscn", ".tres")) else read(str(e.folder / path) + ".import")) or re.search(r"(uid://\w+)", read(str(e.folder / path) + ".uid"))
         marks = [x for x in ("res://" + path, uid and uid[1]) if x]
@@ -1318,6 +1545,106 @@ class Engine:
         return "Saved."
 
     # ---- running, and what went wrong ---------------------------------------------
+    picking = None
+
+    def picker(self, window):
+        """Only the current project result of a search we just started, never a dialog's default button."""
+        hwnd = window.at["window_id"]
+        if native.u.GetForegroundWindow() != hwnd:
+            return False
+        if not self.picking:
+            # A search he opened himself needs a real Godot dialog, not just words painted on a canvas.
+            title = native.title(hwnd)
+            if title not in ("Select Script", "Select Scene") or not (e := self.at(window)) or e.pid != window.at["pid"]:
+                return False
+            if (hwnd, e.pid, title) not in native.titles():
+                return False
+            window.look()
+            hits = re.findall(r"(?m)^res://(.+?\.(?:gd|tscn))(?: \(recently opened\))?$", window.ocr)
+            return len(hits) == 1 and hits[0] in files(e.folder)
+        current, path, title = self.picking
+        if current is not window or not self.search(window, title):
+            return False
+        if title == "Go to Line":
+            return "Line Number:" in window.ocr
+        # Godot paints the selected full path below the results. A small slash often reads as part of the next letter.
+        expected = "res://" + "[/f]".join(re.escape(part) for part in path[6:].split("/"))
+        return bool(re.search(rf"(?im)^{expected}(?: \(recently opened\))?$", window.ocr))
+
+    @staticmethod
+    def search(window, title):
+        window.look()
+        caption = native.title(window.at["window_id"])
+        labels = {"Select Scene": r"Select Scene", "Select Script": r"Select Sc(?:ri|n)pt", "Go to Line": r"Line Number:"}
+        return caption == title or TITLE.search(caption) and re.search("(?m)^" + labels[title] + "$", window.ocr)
+
+    def search_box(self, e, title, keys):
+        self.keyed(e, keys)
+
+        def popup():
+            for h, pid, name in native.titles():
+                if pid == e.pid and h == native.u.GetForegroundWindow() and (name == title or TITLE.search(name)):
+                    w = self.host.desktop.at(dict(window_id=h, pid=pid, app_name=os.path.basename(e.exe)))
+                    if self.search(w, title):
+                        return w
+        w = self.waited(popup, 3)
+        if not w:
+            raise Trouble("Godot's search did not open")
+        return w
+
+    def dismiss(self, w, keys):
+        from pilot import Stop
+        try:
+            self.host.terppilot.act(dict(do="key", keys=keys), w)
+        except Stop as why:
+            # Key-down can destroy a separate picker before Windows gets key-up. Verify the actual result instead.
+            if type(why) is not Stop or native.u.IsWindow(w.at["window_id"]):
+                raise
+
+    def choose(self, e, title, keys, path, text):
+        import borrow
+        w = self.search_box(e, title, keys)
+        with borrow.Clip() as clip:
+            clip.put(text)
+            self.host.terppilot.act(dict(do="key", keys="ctrl+v"), w)
+        self.picking = w, path, title
+        try:
+            if not self.waited(lambda: self.picker(w), 3):
+                raise Trouble(f"I could not verify {path} in Godot's search")
+            self.dismiss(w, "enter")
+        finally:
+            self.picking = None
+        if native.title(w.at["window_id"]) == title or native.u.IsWindow(w.at["window_id"]) and self.search(w, title):
+            raise Trouble("Godot's search is still open")
+
+    def open_local(self, e, path, line):
+        import borrow
+        scene = path.endswith(".tscn")
+        if not path.endswith((".gd", ".tscn")) or scene and line > 0:
+            raise pc.Unmatched("use Godot's editor to open that resource")
+        name = Path(path).name
+        self.choose(e, "Select Scene" if scene else "Select Script", "ctrl+shift+o" if scene else "ctrl+alt+o", path, name)
+        layout = e.folder / ".godot/editor/editor_layout.cfg"
+
+        def active():
+            if scene:                           # switching between open scenes need not write the layout
+                listed = any(row.startswith("open_scenes=") and f'"{path}"' in row for row in read(layout).splitlines())
+                return listed and any(pid == e.pid and title.removeprefix("(*) ").startswith(name + " - ") and TITLE.search(title) for _, pid, title in native.titles())
+            return f'selected_script="{path}"' in read(layout).splitlines()
+        if not self.waited(active, 4):
+            raise Trouble(f"I could not verify that Godot opened {path}")
+        if line > 0:
+            self.choose(e, "Go to Line", "ctrl+l", path, str(line))
+            w = self.search_box(e, "Go to Line", "ctrl+l")
+            pilot = self.host.terppilot
+            with borrow.Clip(w) as clip:
+                number = clip.copied(lambda: pilot.shortcut("ctrl+c", w, agreed=lambda: self.search(w, "Go to Line")))
+            self.dismiss(w, "esc")
+            if number != str(line):
+                raise Trouble(f"Opened {name}, but I could not confirm line {line}")
+            return f"{name}, line {line}."
+        return f"Opened {name}."
+
     def keyed(self, e, keys):
         """Without the helper: the keys Godot comes with."""
         h = next((h for h, pid, title in native.titles() if pid == e.pid and TITLE.search(title)), None)
@@ -1347,21 +1674,20 @@ class Engine:
         if s.get("scene"):
             hits = find(str(s["scene"]) + " scene", files(e.folder))
             if not hits:
-                raise Trouble(f"there is no scene called {s['scene']}")
+                raise pc.Unmatched(f"there is no scene called {s['scene']}")
             name = "res://" + hits[0][1]
         was = self.games(e)
         if e.ready():
             if not e.ask("look")["main"] and not s.get("current") and not name:
                 raise Trouble("this project has no main scene yet. Say run this scene, or pick one in the project settings")
             e.ask("run", 12, scene=name, current=bool(s.get("current")))
-        elif name:
-            e = self.helped(e)
-            e.ask("run", 12, scene=name)
         else:
+            if name:
+                self.do_open(e, dict(name=s["scene"] + " scene"))
             if was:
                 self.keyed(e, "f8")
                 self.waited(lambda: not self.games(e), 4)
-            self.keyed(e, "f6" if s.get("current") else "f5")
+            self.keyed(e, "f6" if name or s.get("current") else "f5")
         if not self.waited(lambda: set(self.games(e)) - set(was), 10):
             raise Trouble("I told Godot to run it, but no game started. Look whether Godot asks something")
         what = Path(name).stem if name else "This scene" if s.get("current") else "The game"
@@ -1382,6 +1708,19 @@ class Engine:
 
     def errors(self, e):
         """The one that counts first: what stopped the game, else the last one that is listed, else a mistake in the open script."""
+        if e.engine == "godot" and not e.ready():
+            import playtest
+            # A native frame and the backtrace heading may separate the message from its first script frame.
+            def latest():
+                lines = playtest.godot_log(e.folder).splitlines()
+                return playtest.godot_fault([line for line in lines if not line.lstrip().startswith("GDScript backtrace")])
+            fault = self.waited(latest, 2) if self.games(e) else latest()
+            if not fault:
+                raise pc.Unmatched("no recent game error in the log; read the Godot debugger or the script editor")
+            at = re.search(r"(res://[^:()]+\.gd):(\d+)", " ".join(fault))
+            stack = [(at[1], int(at[2]), "")] if at and at[1][6:] in files(e.folder) else []
+            last = dict(kind="listed", text=re.sub(r"^[A-Z ]+: ", "", fault[0]), stack=stack)
+            return last, [last]
         every = logged(e) if e.engine != "godot" else self.ask(e, "errors")["errors"]
         for kind in ("stopped", "listed", "script"):
             if some := [x for x in every if x["kind"] == kind]:
@@ -1407,7 +1746,7 @@ class Engine:
                 raise Trouble("the error does not say in which line it is")
             if e.engine != "godot":
                 raise Trouble(f"it is in {Path(script).name}, line {line}")
-            self.ask(e, "open", path=script, line=line)
+            self.open_path(e, script, line)
             return f"{Path(script).name}, line {line}: {plainly(x['text'], code, e.folder, script)}."
         many = len({y["text"] for y in every})
         head = "The game stopped" if x["kind"] == "stopped" else "The last error is" if x["kind"] == "listed" else "The open script has a mistake"
@@ -1439,6 +1778,69 @@ class Engine:
             out.append(f"Scene open in the editor: {look['scene']}")
             paths.append(look["scene"])
         return out, [str(e.folder / p.removeprefix("res://")) for p in dict.fromkeys(paths) if p]
+
+    def edit(self, e, window, repair=False):
+        h = self.host
+        requested = NODE_FIX.fullmatch((h.goal or "").strip()) if repair else codepatch.script(h.goal)
+        if repair and not requested:
+            raise pc.Unmatched("I need the old path, the script and the intended child by name")
+        if (h.terppilot.guest or h.by_phone or h.order != h.goal or not requested
+                or e.engine != "godot" or not window or e.pid != window.at["pid"]):
+            raise Trouble("Ask directly with the Godot script in front.")
+        if not e.ready():
+            raise pc.Unmatched("use the open Godot editor for that, without installing anything")
+
+        def guard():
+            h.terppilot.check()
+            front = h.desktop.current()
+            if (not front or front.at["pid"] != e.pid or front.at["window_id"] != window.at["window_id"]
+                    or privacy.names.shut(front.at["window_id"]) or not e.ready()):
+                raise Trouble("I lost the open Godot editor.")
+
+        h.private()
+        def editor(act, **data):
+            return e.ask(act, still=lambda: self.halt, **data)
+
+        if not repair:
+            return codepatch.edit_script(h, guard, editor)
+
+        import playtest
+        def correction(problem):
+            guard()
+            doc = editor("buffer")
+            if (not doc or Path(doc["file"]).name.casefold() != requested["file"].casefold() + ".gd"
+                    or playtest.SECRET.search(doc["file"]) or playtest.clean(doc["file"]) != doc["file"]):
+                raise problem("Open the named script at the error with the game stopped")
+            scene, log = editor("look"), editor("errors")
+            if scene.get("truncated") or log["playing"] or not scene["nodes"] or scene["nodes"][0].get("script") != doc["file"]:
+                raise problem("I need the scene with that script on its root and the game stopped")
+            protected = (requested["keep"] or "").casefold()
+            if protected in (requested["old"].casefold(), requested["new"].casefold(), scene["root"].casefold(), requested["file"].casefold()):
+                raise problem("That correction involves the name you asked me to leave alone")
+            new = [n["path"] for n in scene["nodes"] if n["path"].casefold() == requested["new"].casefold()]
+            line = doc["line"]
+            source = doc["text"].splitlines()[line - 1:line]
+            ref = re.match(r"\s*\$(\w+)\.", source[0]) if source else None
+            if (len(new) != 1 or not ref or ref[1].casefold() != requested["old"].casefold()
+                    or doc["text"].count("$" + ref[1]) != 1 or any(n["path"] == ref[1] for n in scene["nodes"])):
+                raise problem("I cannot match that node correction to one line in this scene")
+            missing = f'Node not found: "{ref[1]}" (relative to "/root/{scene["root"]}")'
+            if not any(missing in x["text"] and x["stack"] and x["stack"][0][:2] == [doc["file"], line] for x in log["errors"]):
+                raise problem("The debugger does not show that missing node on this line")
+            return doc, "$" + ref[1], "$" + new[0]
+
+        doc, old, new = correction(pc.Unmatched)
+        if h.approve(f"Change {doc['file']}, line {doc['line']}", f"Replace {old} with {new} in the open script") is not True:
+            raise Declined("I left the script alone.")
+        if correction(Trouble) != (doc, old, new):
+            raise Trouble("The scene or script changed. I left it alone.")
+        guard()
+        editor("patch", before=doc, old=old, new=new)
+        guard()
+        after = editor("buffer")
+        if not after or after["document"] != doc["document"] or after["file"] != doc["file"] or after["text"] != doc["text"].replace(old, new):
+            raise Trouble("I could not verify the node path change in the script")
+        return f"Changed {old} to {new} in the open script. Not saved or tested yet."
 
     def do_agent(self, e, s):
         part = getattr(self.host, "addons", {}).get("playtest")
@@ -1548,7 +1950,16 @@ class Engine:
         inside = [x for x in look["nodes"] if "shape" in x and (x["path"].rpartition("/")[0] or ".") == n["path"]]
         if not inside and n.get("scene") or n["kind"].startswith(("TileMap", "GridMap", "CSG")):
             return ""
-        return "has no collision shape" if not inside and not any("CollisionPolygon" in x["kind"] and x["path"].startswith("" if n["path"] == "." else n["path"]) for x in look["nodes"]) else "has a collision shape that is still empty" if inside and all(not x["shape"] for x in inside) else "has its collision shape disabled" if inside and all(x["off"] for x in inside) else ""
+        if any(x["kind"].startswith("CollisionPolygon") and (x["path"].rpartition("/")[0] or ".") == n["path"] for x in look["nodes"]):
+            return ""
+        if not inside:
+            return "has no collision shape"
+        shapes = [x for x in inside if x["shape"]]
+        if not shapes:
+            return "has a collision shape that is still empty"
+        if all(x["off"] for x in shapes):
+            return "has its collision shape disabled: " + shapes[0]["path"] if len(shapes) == 1 else "has all its collision shapes disabled"
+        return ""
 
     def do_layers(self, e, s):
         e = self.helped(e)
@@ -1569,7 +1980,7 @@ class Engine:
             if mask:
                 other = nodes[0] if nodes else None
                 if bad := self.shapeless(n, look):
-                    return f"{title} {bad}, so nothing can stop it. Say add a collision shape to it."
+                    return f"{title} {bad}, so nothing can stop it." + (" Say add a collision shape to it." if bad == "has no collision shape" else "")
                 if other and (bad := self.shapeless(other, look)):
                     return f"{self.title(other, look)} {bad}, so there is nothing to bump into."
                 if not mask & int(n["mask"]):
@@ -1580,7 +1991,16 @@ class Engine:
                 return f"The layers fit: {title} looks for {listed(self.layer_names(mask & int(n['mask']), names))}, and both have a shape. So it is not the layers. Look at the sizes of the shapes, and whether the script moves it with move_and_slide instead of changing its position."
         me = listed(self.layer_names(n["layer"], names)) if self.bits(n["layer"]) else "no layer"
         out = f"{title} is on {me}. Its mask is what it looks for: {listed(self.layer_names(n['mask'], names)) if self.bits(n['mask']) else 'nothing'}. "
-        out += f"So in this scene it {verb} {listed([self.title(x, look) for x in meets][:6])}." if meets else f"So in this scene it {verb} nothing."
+        active, blocked = [], []
+        for other in meets[:6]:
+            if bad := self.shapeless(other, look):
+                blocked.append(f"{self.title(other, look)} {bad}.")
+            else:
+                active.append(self.title(other, look))
+        if active or not meets:
+            out += f"So in this scene it {verb} {listed(active)}."
+        if blocked:
+            out += " The mask matches, but " + " ".join(blocked)
         back = [x for x in others if int(x["mask"]) & int(n["layer"]) and x not in meets]
         if back:
             out += f" {listed([self.title(x, look) for x in back][:4])} {'look' if len(back) > 1 else 'looks'} for it."
@@ -1687,7 +2107,7 @@ class Engine:
         if to not in PRESETS:
             raise Trouble("I can export for Windows, Linux, macOS and the web. The rest needs its own tools and keys, in Godot's Export window")
         if self.building and self.building.is_alive():
-            return "I am still exporting the last one."
+            return Outcome("unsure", "I am still exporting the last one.")
         platform, end, template = PRESETS[to]
         name = re.search(r'(?m)^config/name="([^"]*)"', read(e.folder / "project.godot"))
         stem = re.sub(r"[^\w -]+", "", name[1] if name else "").strip() or e.folder.name
@@ -1715,14 +2135,21 @@ class Engine:
 
         def build():
             try:
-                exe = e.exe
-                r = subprocess.run([exe, "--headless", "--path", str(e.folder), "--export-release", called, str(out)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800, creationflags=NOWINDOW, stdin=subprocess.DEVNULL)
-                wrong = [x for x in (r.stdout + r.stderr).splitlines() if re.search(r"(?i)\berror\b", x)]
-                if out.is_file() and out.stat().st_mtime >= began - 2:
+                def stamp():
+                    if not out.is_file():
+                        return None
+                    info = out.stat()
+                    return (info.st_ino, info.st_mtime_ns, info.st_size) if info.st_size else None
+                before = stamp()
+                r = subprocess.run([e.exe, "--headless", "--path", str(e.folder), "--export-release", called, str(out)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800, creationflags=NOWINDOW, stdin=subprocess.DEVNULL)
+                error = re.search(r"(?im)^[ \t]*(?:SCRIPT )?ERROR:[ \t]*(.*)$", r.stdout + "\n" + r.stderr)
+                after = stamp()
+                if not r.returncode and not error and after and after != before:
                     size = sum(x.stat().st_size for x in out.parent.iterdir() if x.is_file() and x.stat().st_mtime >= began - 2) / 1e6
                     result["say"] = f"The {dict(windows='Windows', linux='Linux', web='web', mac='macOS')[to]} build is ready: {out.name}, {size:.0f} megabytes, in {out.parent.relative_to(e.folder).as_posix() if out.parent.is_relative_to(e.folder) else out.parent}." + (" A browser only starts it from a web server or from itch.io, not with a double click." if to == "web" else "")
                 else:
-                    result["wrong"] = "the export did not work: " + (re.sub(r"^\s*(?:ERROR|SCRIPT ERROR): ?", "", wrong[0])[:240] if wrong else f"Godot ended with {r.returncode} and wrote no file")
+                    why = error[1][:240] if error else f"Godot ended with {r.returncode}" if r.returncode else "Godot wrote no new build"
+                    result["wrong"] = "the export did not work: " + why
             except (OSError, subprocess.TimeoutExpired) as x:
                 result["wrong"] = f"the export did not work: {'it took over half an hour' if isinstance(x, subprocess.TimeoutExpired) else x.strerror}"
             if result.get("late"):
@@ -1733,7 +2160,7 @@ class Engine:
         if self.building.is_alive():
             result["late"] = True
             undo.note(self.host, "other", "I exported the game; the old build was replaced")
-            return "Exporting. I tell you when it is ready."
+            return Outcome("unsure", "Exporting. I tell you when it is ready.")          # nothing can be done with it before that
         if "wrong" in result:
             raise Trouble(result["wrong"])
         undo.note(self.host, "other", f"I exported the game to {out.name}")

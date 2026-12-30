@@ -206,32 +206,59 @@ def ladder(hwnd, control, check, behind, menu, front):
     return dict(last, ok=False, text="I couldn't see that take effect, so I stopped.", back=None)
 
 
-def choose(me, window, step, check, repeat):
-    """Try the window's own bar first. Never turn an uncertain menu choice into another command."""
+def menu_window(window, before):
+    """One new titled window, not a tooltip, other document, or another program.
+    A Windows file picker can run on a separate thread; GTK may omit the owner."""
+    hwnd = window.at["window_id"]
+    front = u.GetForegroundWindow()
+    new = [(t, h) for h in knobs.tops(window.at["pid"]) if h not in before and h != hwnd
+           and not u.GetWindowLongW(h, -20) & 0x80  # tool windows include GTK's transient tooltip
+           and (native.home(h) == hwnd or native.part_of(h, hwnd)
+                or h == front and native.keep_focus.identity(h) == native.keep_focus.identity(hwnd))
+           and (t := native.title(h))]
+    return new[0] if len(new) == 1 else None
+
+
+def choose(me, window, step, check, confirm):
+    """Keep native background commands. Fall through only on definite non-delivery:
+    no amount of waiting or looking at a still picture makes a second Enter safe."""
+    import menukeys
+    import popup
     hwnd, path = window.at["window_id"], step["path"]
-    def native_menu():
-        return me.knob(knobs.menu, window, path, window.rows.get(step.get("id")), check)
-    if (not repeat or not path or step.get("id") is not None or not window.eyes
-            or native.kind(hwnd).startswith((tk.KIND, "SAL")) or not available(hwnd)):
-        return native_menu()
+    painted = (getattr(window, "blind", False) or getattr(window, "canvas", None)) and way(hwnd, "mouse") == "front"
+    if painted and (step.get("id") is not None or getattr(me, "popped", None) == (hwnd, path[0])):
+        return me.knob(popup.choose, me, window, path, step.get("id"), step.get("drops"), None, confirm)
+    result = me.knob(knobs.menu, window, path, window.rows.get(step.get("id")), check)
+    if not result["ok"] or result["back"] is not None:
+        return result
+    if step.get("id") is not None:
+        return dict(result, ok=False, text="I couldn't read that control's menu.")
     identity = native.keep_focus.identity(hwnd)
+    preferred_route = preferred(hwnd, "menu")
+    if preferred_route not in ("keys", "msaa", "front") or me.guest:
+        result = me.menu_driver(window, path, check)
+        if not menukeys.refused(result) or me.guest:
+            return result
+
     def still():
         check()
         if (identity[1] != window.at.get("pid") or native.keep_focus.identity(hwnd) != identity
                 or not available(hwnd)):
             raise ValueError("The window changed, so I stopped.")
-    def own_menu():
-        r = native_menu()
-        if r["ok"] and r["back"] is None:
-            return None
-        return r
-    def real():
-        import popup
-        if not popup.can_open(window, path):
-            return None
-        return me.knob(popup.choose, me, window, path, None, False, still)
-    result = ladder(hwnd, "menu", check, None, own_menu, real)
-    return result if result is not None else dict(ok=True, back=None, text="", ms=0)
+
+    def foreground():
+        still()
+        eyes = getattr(window, "eyes", None)
+        if preferred_route != "front" or not eyes or not popup.can_open(window, path):
+            done = menukeys.choose(me, window, path, still, confirm, preferred_route)
+            if done is not None:
+                return done
+        if eyes and popup.can_open(window, path):
+            done = popup.choose(me, window, path, None, False, still, confirm)
+            remember(hwnd, "menu", "front")
+            return done
+        raise ValueError("I couldn't find a readable menu bar in that window.")
+    return me.knob(foreground)
 
 
 def available(hwnd):
@@ -239,14 +266,14 @@ def available(hwnd):
     return not gaming.closed(hwnd) and not sent.BOOK.shut(hwnd) and u.IsWindowEnabled(hwnd)
 
 
-def press(me, window, row, behind, check, painted=None):
-    """One stable, named control. A native menu is usable only with one exact command."""
+def press(me, window, row, behind, check, painted=None, usual=None):
+    """One stable, named control. A native menu is usable only with one exact command. usual: how it is pressed where the other ways are not tried."""
     hwnd, role = window.at["window_id"], row["role"]
     label = knobs.bare(knobs.flat(row.get("label")))
     if (not label or role not in ("Button", "TabItem", "MenuItem", "Text", "Word") or row.get("is_password")
             or not painted and not knobs.frame(row) or native.kind(hwnd).startswith(("SAL", tk.KIND))
             or not available(hwnd)):
-        return behind()
+        return (usual or behind)()
     identity = native.keep_focus.identity(hwnd)
     if not identity[1] or identity[1] != window.at.get("pid", identity[1]):
         return dict(ok=False, text="The window changed.", ms=0)
@@ -531,6 +558,7 @@ def quiet(check, wait=15, mouse=False):
 
 def idle(check):
     """Before bringing up a window outside lend()."""
+    gaming.keys_free()
     if native.untouched() < .5:
         try:
             quiet(check, 1.2, True)
@@ -539,7 +567,7 @@ def idle(check):
 
 
 # ---- the way for one press ----------------------------------------------------------
-def lend(me, window, what, act, keys=False):
+def lend(me, window, what, act, keys=False, *, menu=False):
     """The window comes to the front, act(hand) has his real keyboard and mouse for a moment, and his window and his mouse are back straight after. Never while he types.
     His input stops the action immediately. keys: put the pointer over the intended part first."""
     hwnd, mouse = window.at["window_id"], w.POINT()
@@ -564,7 +592,7 @@ def lend(me, window, what, act, keys=False):
             if not up["ok"]:                    # Windows may refuse, and real keys go to whatever is in front
                 raise ValueError("this program hears that only while it is in front, and Windows kept another window there, so nothing was sent. He can click into it once")
             me.check()
-            with physical.Session(hwnd, me.check, own=own) as hand:
+            with physical.Session(hwnd, me.check, own=own or menu) as hand:
                 if hand.where() != his:
                     raise ValueError("You moved the mouse, so I left it to you.")
                 try:

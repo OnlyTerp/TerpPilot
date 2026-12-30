@@ -1,4 +1,5 @@
 """F114. Test the OBS controller with in-memory replies only, no OBS or audio."""
+import testpc          # also when run as a file
 import importlib.util
 from pathlib import Path
 import sys

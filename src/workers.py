@@ -43,6 +43,7 @@ import meter
 import undo
 import words
 from brain import DEFAULT, THINKER
+from outcome import Outcome
 from pilot import whole
 
 NOWINDOW = 0x08000000
@@ -1315,6 +1316,7 @@ def clear(home, since, stay=()):
 
 class Workers:
     DO, PAGE = {"work"}, ("work",)
+    PROOF = "the agent has it"
     SHORT = '''work: "have an agent ...", a background agent of yours for research, documents, spreadsheets, code, sorting files by content. {"do":"work","act":"start","name":"pricing","ask":"<all it must know: it hears nothing else>"} "team":true for several. Start at once, ask nothing back, say only that an agent is on it. {"do":"work","act":"status"}
 More: tell it more, stop, show the result, a folder it may change.'''
     WHEN = re.compile(r"(?i)\b(?:(?:have|get|let|send|start|use) (?:\w+ ){1,3}agents?|(?:sort|organi[sz]e|group)\b.*\bby (?!kind|month|date|type)\w+|(?:tell|stop|cancel|ask) (?:the|my) (?:\w+ ){1,2}(?:one|agent))\b")          # his words that need all of PROMPT at once
@@ -1608,8 +1610,10 @@ After a start say in a few words that an agent is on it, never that the job is d
         elif act == "stop":
             going = self.going()
             if not going:
-                raise pc.Trouble("no agent is running")
-            self.end_all(going if every(name) else [self.find(name, going)])
+                return Outcome("nothing", "No agent is running.")
+            self.end_all(some := going if every(name) else [self.find(name, going)])
+            if any(x.state in BUSY for x in some):
+                return Outcome("unsure", "I told them to stop, but some are still working.")
         elif act == "open":
             self.open(self.find(name))
         elif act == "used":

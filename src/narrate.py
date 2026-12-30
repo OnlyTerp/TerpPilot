@@ -61,6 +61,7 @@ def stop(text):
 
 class Narrate:
     DO, PROMPT, WHOLE = {"narrate"}, "", True       # WHOLE: "what is on the screen" is only "what is" once the usual endings are gone
+    PROOF = "it only told him"
 
     def __init__(self, host):
         self.host, self.done, self.steps = host, deque(maxlen=12), []      # done: the last requests that did something; steps: of the one that is running
