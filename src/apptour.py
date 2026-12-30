@@ -238,7 +238,8 @@ class Walk(projectcheck.Tab):
             self.slip(f"{what[:240]} ({str(d.get('url') or '').removeprefix(self.url) or 'index.html'} line {int(d['lineNumber']) + 1})")
         elif method == 'Runtime.consoleAPICalled' and p['type'] in ('error', 'assert'):
             self.slip('the console says: ' + ' '.join(str(a.get('value', a.get('description', ''))) for a in p.get('args', []))[:240])
-        elif method == 'Network.responseReceived' and p['response']['status'] >= 400 and not p['response']['url'].endswith('/favicon.ico'):
+        elif method == 'Network.responseReceived' and p['response']['status'] >= 400 and not p['response']['url'].endswith('/favicon.ico') and not (p['response']['status'] == 400 and p['response']['url'].startswith(self.url + 'api/')):
+            # 400 from its own server is an answer: "there is no such folder"
             self.slip(f"{p['response']['url'].removeprefix(self.url)[:80]} is not there (HTTP {p['response']['status']})")
 
     async def run(self, what):
