@@ -66,7 +66,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Compare shops.** Open each shop in a window of its own. Try this: "Compare board prices in the Adafruit, Vilros and PiShop windows."
 - **Fewer questions.** It no longer asks when your words, the page or its last answer already say it. Sending, buying, deleting and giving access still ask. Try this: "Upvote the post about games" or "Show file endings."
 - **It looks again before it gives up.** Before "I can't" or a question it takes one more look, with a picture, and tries another way. What may have been sent, paid or deleted is never tried twice. Try this: "Zip the pictures in here."
-- **Keep a page.** Bookmark it, save it as a PDF or download its file; you hear it is done once the star or the file is there. In Chrome; made for Edge and Firefox too, not yet tried there on Windows. Try this: "Save this page as a PDF."
+- **Keep a page.** Bookmark it, save it as a PDF or download its file; you hear it is done once the star or the file is there. In Chrome, Edge and Firefox. Try this: "Save this page as a PDF."
 - **Buttons in pictures.** In windows that draw their own controls it tells repeated buttons apart and reads small print up close. Try this: "Click the Open button next to Reports."
 - **Android preview.** The app for testers takes one request at a time, and you tap a button before anything goes to another app. It cannot work in other apps yet. Try this: "Set a ten minute timer for pasta."
 
