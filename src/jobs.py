@@ -20,6 +20,7 @@ import privacy
 import reflex
 import tongue
 import words
+from outcome import Outcome
 from pc import Declined, Trouble
 from when import clock
 
@@ -115,6 +116,7 @@ def chosen(text):
 
 class Jobs:
     DO, PAGE = {"jobs"}, ("jobs",)
+    PROOF = "the job was looked at again"
     WHOLE = True                # "the second one, market day, go ahead": without the commas nobody can tell the number from the rest
     PROMPT = '{"do":"jobs"}  all he gave you to do: "are you done?", "what\'s open?"'
     SHORT = '''jobs: {"do":"jobs"} all he gave you to do: "are you done?"'''
@@ -288,9 +290,12 @@ class Jobs:
     def serve(self, step, window=None):
         act = step.get("act") or "list"
         if act == "list":
-            text = self.tell(self.listed())
+            rows = self.listed()
+            text = self.tell(rows)
             self.show()
-            return text
+            if not rows:
+                return Outcome("unsure" if self.missing else "nothing", text)
+            return Outcome("done", text, f"{len(rows)} jobs listed")
         if type(step) is not Own or getattr(self.host, "by_phone", False):
             raise Trouble("only he can say that a job goes on or is forgotten")
         pointing.check(self.host, step)
