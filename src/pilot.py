@@ -43,6 +43,7 @@ import handover
 import heed
 import held
 import horizon
+import quick_turn
 import inorder
 import tk
 import tkmenu
@@ -3500,6 +3501,8 @@ class TerpPilot:
                 raise Stop("the painted target changed before the press; look again")
             if gate:
                 self.person_working(window)    # verification itself can block while he edits
+                if pair_ready and not pair_ready(step):
+                    raise Halt()
             out = self.bars.let_out(doing, name, stood, save)
         except BaseException:
             done(None, attempted=False)
@@ -3525,6 +3528,8 @@ class TerpPilot:
                 try:
                     target = window.rows[gate.verify(step.get("id"))]
                     self.person_working(window)
+                    if pair_ready and (target.get("id") != step.get("id") or not pair_ready(step)):
+                        raise Halt()
                     return target
                 except stepfresh.Stale as e:
                     raise Stop(str(e)) from e
@@ -4523,7 +4528,8 @@ class TerpPilot:
                 return self._carry_out(goal, window, turns, desktop, talk, led=led)
         if turns is LOCAL_TURNS and desktop and not (quick or self.guest or went or returning or begun):
             after = horizon.after_report(goal, window, talk)
-            if after and head:          # don't split an unfinished utterance
+            if head and (after or horizon.bot_game(goal, window) or quick_turn.order(goal)):
+                # Never arm a continuation from an unfinished utterance.
                 while head:
                     goal, sure = head(goal)
                     if not goal or self.halted or self.gone():
@@ -5582,6 +5588,28 @@ class TerpPilot:
         def his(kind, say=""):
             turn = handover.Turn(self, kind, say, first_look, ran() if not went or scope.omitted else "\n".join(x for x in (went.ran, ran()) if x), came + self.told, went)
             return finish("fail", turn.say, turn=turn)
+
+        if (local and self.window and not (head or went or begun or returning or mode or self.steps or scope.omitted
+                                           or source.get("question") or self.shy or live and live.hints[0])
+                and (game or quick_turn.order(goal)) and not said_more()):
+            job = quick_turn.Job(self, desktop, live)
+            try:
+                if game:
+                    if initial := quick_turn.start(self.window, goal, game):
+                        had = len(self.steps)
+                        self.emit("note", text="Playing chess")
+                        job.play(game, *initial)
+                        calls += job.calls
+                        return board_ending() or finish("unverified", "I couldn't confirm the result.")
+                elif notice := quick_turn.prepare(self.window, goal):
+                    self.emit("note", text="Waiting for a change")
+                    return finish("done", notice.wait(job))
+            except Halt:
+                calls += job.calls
+                return finish("stopped", "")
+            except (quick_turn.Changed, Stop, small.Which, No, Unheard):
+                calls += job.calls
+                return finish("unverified", "I couldn't confirm the move." if game else "The status changed or timed out.")
 
         while calls < turns:
             if self.halted or progress and self.gone() or left_target():

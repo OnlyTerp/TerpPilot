@@ -1,0 +1,196 @@
+"""Prepared actions through the ordinary local request and press gates."""
+import json
+import unittest
+from unittest.mock import patch
+
+from horizon_test import planner, pilot, rig
+
+
+class Board(rig.Page):
+    """Black to play after the opponent pushes g4. Accept only Qh4#."""
+    def __init__(self):
+        super().__init__(*(dict(label='Square ' + f + str(8 - y), at=(50*x, 50*y+50, 50*x+50, 50*y+100))
+                           for y in range(8) for x, f in enumerate('abcdefgh')),
+                         dict(role='Text', label="Opponent's turn", at=(0, 0, 400, 20)),
+                         dict(role='Text', label='1.f3 e5', at=(0, 460, 400, 500)),
+                         dict(role='Text', label='', at=(0, 21, 400, 41)), title='Chess against the computer')
+        self.reply = None
+        self.interrupt = None
+        self.reject = False
+
+    def read(self):
+        if self.reply:
+            self.rows[65]['label'] = 'Your turn'
+            self.rows[66]['label'] += ' 2.' + self.reply
+            self.reply = None
+        return self
+
+    def click(self, row):
+        self.did.append(row['label'])
+        if len(self.did) == 1:
+            self.rows[67]['label'] = 'Selected ' + row['label']
+            if self.interrupt:
+                self.interrupt()
+        elif self.did == ['Square d8', 'Square h4']:
+            self.rows[67]['label'] = ''
+            self.rows[65]['label'] = 'Black won by checkmate'
+            if not self.reject:
+                self.rows[66]['label'] += ' Qh4#'
+
+
+class QuickTurns(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(pilot.pc, 'covers', return_value=False))
+        self.enterContext(patch.object(pilot.gaming, 'closed', return_value=None))
+
+    def play(self, board, reply='g4', answer='g2g4:d8h4', interrupt=None):
+        def plan(text):
+            if len(p.brain.prompts) > 1 or 'g2g4' not in text:
+                return [dict(do='fail', say='No prepared move')]
+            board.reply = reply
+            return json.dumps(dict(do='answer', say=answer))
+        p, d = planner(board, plan)
+        if interrupt:
+            board.interrupt = lambda: interrupt(p)
+        return p.run('Play against the computer', board, pilot.LOCAL_TURNS, d)
+
+    def test_prepares_while_waiting_and_checks_the_actual_mate(self):
+        w = Board()
+        r = self.play(w)
+        self.assertEqual(w.did, ['Square d8', 'Square h4'], r)
+        self.assertEqual((r['calls'], r['status']), (1, 'done'), r)
+
+    def test_an_unexpected_reply_or_illegal_choice_is_not_played(self):
+        for args in (dict(reply='g3'), dict(answer='g2g4:d8g3'), dict(answer='g2g4:d8h4 g2g4:e8e7')):
+            w = Board()
+            self.play(w, **args)
+            self.assertEqual(w.did, [])
+
+    def test_selection_can_follow_a_wrapped_move_list_but_not_another_panel(self):
+        for x, expected in ((0, ['Square d8', 'Square h4']), (650, ['Square d8'])):
+            w = Board()
+            w.rows[65]['at'] = (0, 460, 400, 480)
+            w.rows[66]['at'] = (0, 480, 400, 540)
+            w.rows[67]['at'] = (x, 540, x + 400, 560)
+            self.play(w)
+            self.assertEqual(w.did, expected)
+
+    def test_result_is_not_proof_of_the_intended_move(self):
+        w = Board()
+        w.reject = True
+        r = self.play(w)
+        self.assertEqual(len(w.did), 2)
+        self.assertEqual(r['status'], 'unverified')
+
+    def test_stop_or_a_changed_board_after_selection_blocks_destination(self):
+        for event in (lambda p: setattr(p, 'halted', True), lambda p: w.rows[66].update(label='1.f3 e5 2.g3'),
+                      lambda p: w.rows[40].update(label='Send'), lambda p: setattr(w, 'url', 'https://other.invalid')):
+            w = Board()
+            self.play(w, interrupt=event)
+            self.assertEqual(w.did, ['Square d8'])
+
+    def test_mouse_takes_over_even_without_a_click(self):
+        import activity
+        w = Board()
+        watch = activity.Watch()
+        watch.ready = True
+        def plan(text):
+            watch.pointer += 1
+            w.reply = 'g4'
+            return json.dumps(dict(do='answer', say='g2g4:d8h4'))
+        p, d = planner(w, plan)
+        p.activity = watch
+        result = p.run('Play against the computer', w, pilot.LOCAL_TURNS, d)
+        self.assertEqual((result['status'], w.did), ('stopped', []))
+
+    def test_disconnected_or_contradictory_board_does_not_ask_or_press(self):
+        for change in (lambda w: w.rows[66].update(at=(800, 460, 1200, 500)),
+                       lambda w: w.rows[4].update(label='Square d8, white queen'),
+                       lambda w: w.rows[66].update(label='2.e5')):
+            w = Board()
+            change(w)
+            r = self.play(w)
+            self.assertEqual((r['calls'], w.did), (0, []), r)
+
+    def test_page_status_text_is_not_a_clickable_row(self):
+        class Page(rig.Page):
+            body = [dict(role='Text', label='Building...', at=(20, 30, 90, 50), id=7, value='', focused=False)]
+            def scroll(self, way, at=None):
+                self.did.append(way)
+        w = Page()
+        p, d = planner(w, lambda _: [dict(do='fail', say='No plan')])
+        def change(*a, **k):
+            w.body[0].update(label='Build succeeded', at=(20, 30, 160, 50))
+        with patch('fresh.wait_for_change', change):
+            r = p.run('Scroll down when the build finishes', w, pilot.LOCAL_TURNS, d)
+        self.assertEqual((r['calls'], w.did), (0, ['down']), r)
+
+    def test_no_consequential_continuations(self):
+        from quick_turn import prepare
+        w = rig.Page(dict(role='Text', label='Building...'))
+        for action in ('send', 'pay', 'publish', 'delete', 'scroll down and send', 'tell me then publish'):
+            self.assertIsNone(prepare(w, 'When the build finishes, ' + action))
+
+    def test_window_turns_need_no_planner(self):
+        for condition, start, end in [('the build finishes', 'Building...', 'Build succeeded'),
+                                      ('the chat replies', 'Typing...', 'New message'),
+                                      ('the page loads', 'Loading...', 'Page loaded'),
+                                      ('the coding agent asks', 'Working...', 'Needs your input')]:
+            w = rig.Page(dict(role='Text', label=start))
+            p, d = planner(w, lambda _: [dict(do='fail', say='No plan')])
+            def change(*a, **k):
+                w.rows[1]['label'] = end
+            with patch('fresh.wait_for_change', change):
+                r = p.run('When ' + condition + ', tell me', w, pilot.LOCAL_TURNS, d)
+            self.assertEqual((r['calls'], r['say'].rstrip('.')), (0, end), r)
+            self.assertFalse(w.did)
+
+    def test_recheck_cancels_a_replaced_status_before_scrolling(self):
+        class Page(rig.Page):
+            reads = 0
+            def read(self):
+                if self.rows[1]['label'] == 'Page loaded':
+                    self.reads += 1
+                    if self.reads == 2:
+                        self.rows[1]['label'] = 'Loading...'
+                return self
+            def scroll(self, way, at=None):
+                self.did.append(way)
+        w = Page(dict(role='Text', label='Loading...'))
+        p, d = planner(w, lambda _: [dict(do='fail', say='No plan')])
+        with patch('fresh.wait_for_change', lambda *a, **kw: w.rows[1].update(label='Page loaded')):
+            r = p.run('When the page loads, scroll down', w, pilot.LOCAL_TURNS, d)
+        self.assertEqual((r['status'], r['calls'], w.did), ('unverified', 0, []))
+
+    def test_changed_target_or_wrong_status_drops_the_alert(self):
+        for change in (lambda: setattr(w, 'url', 'https://other.invalid'), lambda: w.rows[1].update(label='Build failed')):
+            w = rig.Page(dict(role='Text', label='Building...'))
+            p, d = planner(w, lambda _: [dict(do='fail', say='No plan')])
+            def finish(*a, **k):
+                w.rows[1]['label'] = 'Build succeeded'
+                change()
+            with patch('fresh.wait_for_change', finish):
+                r = p.run('When the build finishes, tell me', w, pilot.LOCAL_TURNS, d)
+            self.assertNotIn('Build succeeded', r['say'])
+            self.assertEqual(r['calls'], 0)
+
+
+class LegalMoves(unittest.TestCase):
+    def test_castle_through_check_and_discovered_check_en_passant(self):
+        from chess_rules import Position, INDEX
+        pos = Position('....K..R' + '.'*48 + 'k....r..', rooks=frozenset([7]))
+        self.assertNotIn('e1g1', dict(pos.legal()))
+        pos = Position('.'*32 + 'K...Pp.r' + '.'*16 + 'k.......', ep=INDEX['f6'])
+        self.assertNotIn('e5f6', dict(pos.legal()))
+
+    def test_promotion_and_disambiguation(self):
+        from chess_rules import Position
+        pos = Position('.N..KN..' + '.'*40 + 'P.......' + '....k...', rooks=frozenset())
+        choices = dict(pos.legal())
+        self.assertIsNone(pos.resolve('Nd2', choices))
+        self.assertEqual(pos.resolve('Nbd2', choices), 'b1d2')
+        self.assertEqual(choices[pos.resolve('a8=N', choices)].board[56], 'N')
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)

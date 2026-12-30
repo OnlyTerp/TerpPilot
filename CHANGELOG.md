@@ -6,6 +6,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
+- **Think on the other turn.** On a chess page with named squares, a move list and a turn indicator, TerpPilot can prepare replies while the bot thinks. Move the mouse to take over. Try this: “Play against the computer.” For a window that shows its progress, try “When the build finishes, tell me.”
 - **Start without an account.** A new installation shows one page: start at once, or connect a plan, a key or your own model with one click. Short commands work before any sign-in. Try this: "Open Notepad."
 - **Change your mind mid-move.** Try “Move Beta and Alpha to the right,” then “No, leave Beta.” During a drag TerpPilot can let go, look again and take your correction. It also waits for the end of a pause before committing a change. If the connection drops before any step, you can say “Stop” during the retry.
 
