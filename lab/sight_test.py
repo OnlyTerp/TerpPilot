@@ -673,6 +673,28 @@ def numbers_and_places():
         check(f"numbers in a full toolbar, {name}: none over another, none over an icon, all in the picture", not clash and not hidden and len(at) >= least and all(a[0] >= 0 and a[1] >= 0 and a[2] <= wide and a[3] <= high for a in at), (len(at), clash, hidden))
     at, _, _ = numbers(np.full((200, 200, 3), 250, np.uint8), {1: (50, 50, 70, 70), 2: (45, 30, 90, 47)}, labels={2: "Send"})
     check("a number does not hide the words above its icon", len(at) == 1 and not common(at[0], (45, 30, 90, 47)), at)
+    # OCR sometimes reads one of the icons in a strip as a short word. A badge
+    # immediately under that icon looks like its number, even without overlap.
+    strip = {1201: (12, 32, 36, 52), 1202: (12, 68, 36, 88), 1203: (12, 104, 36, 124)}
+    at, _, _ = numbers(np.full((155, 240, 3), 250, np.uint8), strip, labels={1201: "LY", 1203: "0/7"})
+    check("a tool's number is not wedged against the tool above or below", len(at) == 1 and at[0][0] >= 36, at)
+    at, _, _ = numbers(np.full((155, 46, 3), 250, np.uint8), strip, labels={1201: "LY", 1203: "0/7"})
+    check("no number instead of a misleading one when there is no room beside the strip", not at, at)
+
+    # A thin gap can disappear when neighbouring outlines are joined to find icons.
+    tools = np.full((96, 180, 3), 240, np.uint8)
+    for x in (36, 62, 88):
+        cv2.rectangle(tools, (x - 12, 32), (x + 11, 55), (253,) * 3, -1)
+        cv2.rectangle(tools, (x - 12, 32), (x + 11, 55), (208,) * 3)
+        cv2.line(tools, (x - 6, 40), (x + 6, 48), (80,) * 3, 2)
+    for vertical, page in enumerate((tools, cv2.transpose(tools))):
+        found = sight.things(page, [], 1)
+        s, rows = seen(page, {i: b for i, (role, _, _, b) in enumerate(found, 1) if role == "Icon"})
+        s.drawn(rows)
+        points = [(44, x) if vertical else (x, 44) for x in (36, 62, 88)]
+        hits = [s.spot(dict(target="tool", at=p), rows) for p in points]
+        check("each framed tool has its own number and a point stays on it " + ("down" if vertical else "across"),
+              len({r["id"] for r in hits}) == 3 and all(r["id"] and max(abs(a - b) for a, b in zip(sight.middle(r["box"]), p)) < 3 for r, p in zip(hits, points)), found)
 
     page = np.full((200, 300, 3), 250, np.uint8); cv2.line(page, (52, 52), (72, 72), (0, 0, 0), 2)
     s, rows = seen(page, {1: (50, 50, 80, 80), 2: (82, 54, 102, 74), 3: (150, 40, 290, 90), 4: (260, 55, 280, 75)}, labels={3: "Search"}); s.drawn(rows)
