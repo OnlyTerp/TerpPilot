@@ -66,6 +66,7 @@ import proof
 import reflex
 import saves
 import sent
+import settled
 import signals
 import small
 import tastes
@@ -1840,6 +1841,8 @@ def _explorer_search(window, step):
 
 class TerpPilot:
     waited = 0.0                        # seconds in which he was asked something, since this request began
+    refused = doubt = None              # what a part said after his no to its last step; the step of this request that is not settled, see settled.py
+    inside = 0                          # how many steps of parts are going on, one inside the other
     _halted = False
     _report = ""
     offers = ()                             # what is in the menu that the last step opened, as paths; see menuing.py
@@ -3067,6 +3070,8 @@ class TerpPilot:
         what = None if flow else self.risk(step, window) or self.struck(step, window) or step.get("careful")     # careful: an add-on knows that this one needs a yes
         doing = bars.kinds(step, window, keeps, what)
         self.bars.heed(doing)
+        if self.doubt and not self.inside:
+            self.doubt.before(step, window, what, self.steps, self.goal)
         if search is not None:
             # A background search has no approval or foreground fallback. Leave
             # anything else for an ordinary step with a fresh view and its own card.
@@ -3905,10 +3910,15 @@ class TerpPilot:
 
     def serve(self, step, window):
         """A step of an add-on, or of the PC itself."""
+        if self.doubt and not self.inside:
+            self.doubt.before(step, window, "", self.steps, self.goal)
+        self.inside += 1
         try:
             return TerpPilot._serve(self, step, window)
         except bars.Said as e:
             raise Barred(str(e)) from e
+        finally:
+            self.inside -= 1
 
     def _serve(self, step, window):
         """Sound, timers, memory. The service does it, reads it back, and raises if it did not take."""
@@ -3981,6 +3991,7 @@ class TerpPilot:
                 self.check()
                 back = call(step, window)
             went = True
+            self.refused = str(back) if isinstance(back, door.Left) and self.past.count == known[0] else None
             if self.halted and not self.guest:      # he said stop while it was only getting ready: that stop found nothing going, and a page would be read out, or scroll on, all the same
                 extra and self.host.stop(extra)
                 self.roll.stop()
@@ -4008,14 +4019,23 @@ class TerpPilot:
                 self.bars.heed(doing)            # "don't send it" was the no: only this step is left out
             if isinstance(e, pc.Declined) or plain.refused(e):        # his no ends the request. The brain used to try the same again, up to three times
                 raise No(str(e)) from e
-            raise Stop(str(e)[:200] or f"{step['do']} broke off without saying why ({type(e).__name__}). Look before trying it again")      # Python's own timeouts have no words, and no words passed for no trouble
+            if getattr(e, "refused", False) and self.past.count == known[0]:         # the part has words of its own for it
+                raise No(str(e)) from pc.Declined(str(e))
+            stop = Stop(str(e)[:200] or f"{step['do']} broke off without saying why ({type(e).__name__}). Look before trying it again")      # Python's own timeouts have no words, and no words passed for no trouble
+            if self.inside == 1 and settled.changes(step) and not (self.doubt and self.doubt.status != "fail"):
+                self.doubt = settled.Doubt(step, window, "fail", plain.failed(e), len(self.steps))
+            raise stop
         finally:
             self.serving = None
             self.bars.is_out(out, outer, went, self.past.count)
             if not went:
                 undo.sent(self, step, known)    # stopped or broken off, and some of it may be out already
+        if hazy := unproven(extra):
+            self.doubt = settled.Doubt(step, window, "unproven", hazy, len(self.steps))
+        elif self.doubt and self.doubt.name == settled.name(step) and self.refused is None:
+            self.doubt = None                   # this time it worked
         ms = round(1000 * (time.perf_counter() - start), 1)
-        undo.after(self, step, window, known)
+        self.refused is None and undo.after(self, step, window, known)
         self.emit("step", step=step, ok=True, ms=ms, name=None)
         self.steps.append(dict(step, ms=ms))
         self.even = self.past.count
@@ -4356,6 +4376,7 @@ class TerpPilot:
                                     re.search(r"\b(?:again|it|that|those|them|same|there|instead)\b", reflex.plain(text)) is not None)
 
         self.steps, self.waited, self.first, self.focus_ms, self.began, self.clock, self.lapped = [], 0.0, None, 0.0, start, [{}], start
+        self.refused, self.doubt, self.inside = None, None, 0
         self.opened, self.leads, self.sound, self.rest = 0, None, (0, 0, 0), None        # rest: his words, and those of them that were left when he was done talking
         self.shy = quick == "part"          # shy: he is still talking, so only what lets() says
         if self.gone() or self.guest and self.guest.now and self.guest.now.halted:        # it can be over before it begins
@@ -4662,6 +4683,8 @@ class TerpPilot:
                         self.emit("repair", why=f"searched for {piece!r}, it was {better!r}"[:300])
                         self.check()
                         done, piece = self.reflex(better, start, desktop) or done, better
+                if done and done["status"] == "done" and self.refused is not None and at < len(pieces) - 1:
+                    return dict(done, status="declined", quick=False)       # he said no to it, so the rest that he wanted done with it is left as well
                 if quick or len(pieces) < 2 or done and (done["status"] != "done" or not done["quick"]):
                     if done or quick:
                         return done
@@ -6031,6 +6054,11 @@ class TerpPilot:
                             raise Hint(why)
                         try:
                             self.serve(step, self.window)
+                            if self.refused is not None:        # what the brain wrote behind it took a yes for granted
+                                self.steps.pop()
+                                self.served -= 1
+                                self.drop()
+                                return finish("declined", self.refused or "Okay, I left it as it was.")
                             # Save what was actually dragged, only after dispatch.
                             # A new move in the adjacent list must still match it.
                             if dragged and all(dragged):
@@ -6101,6 +6129,9 @@ class TerpPilot:
                     continue
                 except Halt:
                     return finish("stopped", "")
+                except settled.Unsettled as e:
+                    self.drop()
+                    return finish(e.status, str(e))
                 except PermissionError as e:
                     if (isinstance(e.__cause__, pc.ReplyExpired) and mode == "sessions"
                             and step.get("do") == "agent" and step.get("act") in ("ask", "send")
@@ -6880,6 +6911,8 @@ class TerpPilot:
         """How it ended when a step did not go and no brain looks at it: whether he said no to it, and what he is told."""
         if self.halted and str(e).startswith("he said stop "):         # see visit() in page.py
             return "stopped", ""
+        if isinstance(e, settled.Unsettled):
+            return e.status, str(e)
         if isinstance(e.__cause__, pc.Declined) and not plain.refused(e):       # it says itself what became of it
             return "declined", f"Okay, {str(e).rstrip('.')}."
         if isinstance(e, PermissionError) and not e.errno and not plain.refused(e):        # what he was asked
