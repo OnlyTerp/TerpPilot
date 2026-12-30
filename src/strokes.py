@@ -350,6 +350,7 @@ class Aim:
 
     def begin(self):
         self.lies, self.slow, self.there, self.first, self.turn, self.last, self.seen, self.carried, self.gone, self.lift = True, 0.0, 0.0, 0.0, 0, None, False, False, 0.0, self.raises
+        self.nudged = 0.0
 
     def look(self, at, own=None):
         """The window around this place. own: a part of it that is left blank."""
@@ -421,8 +422,12 @@ class Aim:
                 self.gone = now
             elif all_ > 1.5 or self.gone and now - self.gone > .35 + all_ / 2:  # it left its place, and nothing is to be seen there: it lies under something, or the page has a way of its own
                 return None if at == self.goal else self.goal
-            on = round(all_ / .05) % 2          # a page that was behind gets the whole way as one movement, and many need a second one to begin
-            return tuple(p + on * q / 2 for p, q in zip(self.goal, self.inner))
+            # A busy page can get the whole drag as one move and need another to begin.
+            # Alternate from where the pointer is, even if every look takes 100 ms.
+            if now - self.nudged < .05:
+                return at
+            self.nudged = now
+            return self.goal if far > .8 else tuple(p + q / 2 for p, q in zip(self.goal, self.inner))
         if self.turn == 0:                      # come to rest: a little further, to see whether it follows
             if calm > .03 or all_ > 1 + self.slow:
                 self.turn, self.rest, self.asked = 1, look, now
