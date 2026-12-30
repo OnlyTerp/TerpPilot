@@ -98,6 +98,13 @@ class ChatRows(unittest.TestCase):
             self.assertEqual(self.at(said), ("click", self.ROWS[1]["label"]), said)
         self.assertEqual(self.at("open the lunch chat"), ("click", "Lunch list Idle"))
 
+    def test_the_brain_gives_up_on_a_row_that_shows(self):
+        import onhand
+        p = I.Page(*self.ROWS)
+        self.assertEqual(onhand.hit("Nice, now go to the one about lunch.", p)["label"], "Lunch list Idle")
+        self.assertIsNone(onhand.hit("Go to the one about Paris.", p))
+        self.assertIsNone(onhand.hit("Go to the one about Berlin.", p))
+
     def test_nothing_near_is_taken(self):
         for said in ("Switch to the order 14 chat", "Switch to the order chat", "Switch to the Paris chat", "Switch to the Mario chat", "Switch to the Berlin chat", "Switch to the next tab", "Delete the Harbor versus Canal chat"):
             self.assertIsNone(self.at(said), said)
