@@ -164,7 +164,7 @@ def rows(x):
         ("go to the control room", lambda: x.front("list"), lambda: front(x.room.pid)),
         ("click save", lambda: x.front("room"), lambda: "Save" in x.room.state()["did"]),
         ("maximize", small, lambda: native.c.windll.user32.IsZoomed(x.d.front)),
-        ("volume to 30", lambda: x.front("room"), lambda: True),
+        ("volume to 30", lambda: x.front("list"), lambda: True),          # the other window has a slider called Volume, and there it is that one
         ("pause the music", lambda: x.front("room"), lambda: True),
         ("set a timer for ten minutes", lambda: x.front("room"), lambda: True)]
 
