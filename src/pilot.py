@@ -3569,7 +3569,7 @@ class TerpPilot:
                 if saw is None:
                     raise MovingPicture(look=True, times=times + 1)
             elif saw is None:
-                raise MovingPicture("typed" if do in ("type", "set") else "pressed")
+                raise MovingPicture("typed" if do in ("type", "set") else "did", look=True)
             if not saw and menu_offer:
                 raise tkmenu.Unconfirmed("I tried that menu item once and saw no change. Did it take effect?")
             if not saw and not box:
@@ -6304,7 +6304,7 @@ class TerpPilot:
                     if not e.look:
                         return finish("unproven", str(e))
                     self.pictured = None
-                    self.told.append(f"{e} Check the new picture and continue with the remaining steps. Do not repeat this press unless requested.")
+                    self.told.append(f"{e} Check the new picture and continue with the remaining steps. Do not repeat this step unless requested.")
                     ending = dict(do="look")
                 except CountChanged as e:
                     return finish("unproven", str(e))
