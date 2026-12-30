@@ -3466,12 +3466,13 @@ class Page(Window):
                 self.aimed()
             # Two threads that share their keys also share which window is in front. If he clicks into another one just then, Windows sometimes puts none in front, and what he types there is gone.
             # So for a longer text this is only done until the browser is seen to believe in no held key, and again once he presses one.
+            # The lock stays: another part of the app can press a shortcut in this window meanwhile, and a letter that comes while the browser believes in that ctrl is gone.
             clear = clear and some > 1 and not any(u.GetAsyncKeyState(k) & 0x8000 for k in (*native.HANDS, 0x14))
             piece = text[n:n + (some if clear else 1)]
             raw = piece.encode("utf-16-le")
             units = [raw[i] | raw[i + 1] << 8 for i in range(0, len(raw), 2)]
             try:
-                with contextlib.nullcontext(True) if clear else self.held(minds=native.HANDS[1:5], stay=between if n and between else stay) as clear:
+                with native.JOINED if clear else self.held(minds=native.HANDS[1:5], stay=between if n and between else stay) as clear:
                     if his and units[1:]:
                         self.emoji(*units)
                     elif taken:
