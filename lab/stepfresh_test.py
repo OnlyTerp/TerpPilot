@@ -206,6 +206,25 @@ class Site(unittest.TestCase):
                 with self.assertRaises(stepfresh.Stale):
                     gate.verify()
 
+    def test_enter_right_behind_the_text(self):
+        """"Write the message, press Enter" comes in one reply, and he said yes to it. The cursor is in that box since the first of the two, and nowhere else."""
+        from types import SimpleNamespace as Fake
+        self.enterContext(patch.object(native, "button_scope", return_value=(1, 1)))
+        self.enterContext(patch.object(stepfresh.Step, "live", lambda *a: True))
+        row = lambda id, label, focused=False, role="Edit", value="": dict(id=id, role=role, label=label, value=value, enabled=True, focused=focused)
+        def enter(at, filled=2, stirred=1, label="Message", full=True):
+            window = Fake(tap=True, blind=False, canvas=None, at={"window_id": 1}, rows={1: row(1, "Search"), 2: row(2, "Message"), 3: row(3, "Send", role="Button")}, body=[], title="Chat", url="x", seen_from=0,
+                          keeps=Fake(of=lambda hwnd: Fake(stirred=stirred)))
+            def read():
+                window.rows = {1: row(1, "Search", at == 1), 2: row(2, label, at == 2, value="Hello"), 3: row(3, "Send", at == 3, role="Button")}
+            window.read = read
+            return stepfresh.Step(window, dict(do="key", keys="enter"), full=full, filled=filled).verify()
+        for full in (True, False):
+            self.assertIsNone(enter(2, full=full))
+        for wrong in (dict(at=1), dict(at=3), dict(at=2, filled=None), dict(at=2, filled=1), dict(at=2, stirred=0), dict(at=2, label="Reply to all"), dict(at=3, filled=3)):
+            with self.subTest(wrong=wrong), self.assertRaises(stepfresh.Stale):
+                enter(**wrong)
+
     def test_the_same_line(self):
         self.assertTrue(self.meant(self.ROWS, self.ROWS))
         self.assertTrue(self.meant(self.ROWS, [(5, "New"), *self.ROWS]))
