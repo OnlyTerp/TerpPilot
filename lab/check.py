@@ -21,7 +21,7 @@ CHROME = any(Path(os.environ.get(v) or "none", "Google/Chrome/Application/chrome
 
 # The slowest first. Several run at once, so each has to keep to files of its own under the temp folder it is given.
 TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handless barred disk files sleep", "soak_test.py call lock ears over", "voice/rules.py talk1", "voice/rules.py talk2", "voice/rules.py talk3", "voice/rules.py paint", "voice/rules.py corrections", "injection_test.py", "doors_test.py", "choices_test.py", "asks_test.py", "ends_test.py", "privacy_test.py", "tongue_test.py", "longtalk_test.py", "ownlanguage_test.py", "aloud_test.py", "bench_test.py", "listen_test.py plain", "rest_test.py words", "sheet_test.py startup", "habits_test.py words heard routines schedules files", "meetings_test.py", "agents_test.py sessions", "agents_test.py on_it", "t3_test.py", "omp_test.py", "tern_test.py", "tk_dialog_test.py", "catchup_test.py", "pulls_test.py", "deeds_test.py", "head_test.py", "pauses_test.py", "parts_test.py", "first_test.py",
-         "tunes_test.py plain", "playit_test.py", "song_test.py", "diffs_test.py", "download_choice_test.py", "clocklabels_test.py",
+         "tunes_test.py plain", "playit_test.py", "ship_test.py", "song_test.py", "diffs_test.py", "download_choice_test.py", "clocklabels_test.py",
          "instant_test.py", "planner_scope_test.py", "narrate_test.py", "prompt_test.py",
          "pulse_test.py plain",
          "interrupt_test.py", "warm_test.py", "told_test.py",
@@ -35,6 +35,7 @@ TESTS.append("voice/rules.py physical")          # all languages can take most o
 TESTS.append("sidequestion_test.py"); STRICT.add("sidequestion")
 TESTS.append("listening_test.py")
 TESTS.append("roblox_test.py")
+TESTS.append("shaped_test.py")
 TESTS.insert(17, "foreignpc_test.py")
 TESTS.append("wakeahead_test.py")
 TESTS += ["rightperson_test.py words card orders", "rightperson_test.py several agents", "rightperson_test.py slow"]; STRICT.add("rightperson")          # with "table" every wording at every pause, about four minutes
@@ -49,13 +50,14 @@ TESTS.insert(9, "terminal_test.py"); STRICT.add("terminal")
 TESTS.insert(20, "sentences_test.py")
 TESTS.append("phonenote_test.py")          # the add-on phonenote against a pretend server, alone and in the app
 TESTS.append("knobs_test.py")
+TESTS.append("engine_test.py"); STRICT.add("engine")          # Godot by voice, against a stand-in for the helper inside it
 TESTS.append("native_focus_test.py")
 TESTS.insert(23, "badpc_test.py")            # whole requests on a PC that is slow, moves its controls and loses a press
 TESTS += ["runs_test.py", "once_test.py", "course_test.py", "course_ui_test.py", "amend_test.py", "cues_test.py", "fields_test.py", "split_test.py", "tutor_test.py", "abroad_test.py", "runsafe_test.py", "runstress_test.py", "runsquiet_test.py", "runsfuzz_test.py"]          # routines by voice
 STRICT |= {"runs", "runsafe"}
 TESTS += ["rehearsal_test.py", "plan_preview_test.py", "human_takeover_test.py"]
 TESTS.insert(9, "account_test.py"); STRICT.add("account")
-TESTS.insert(9, "mailweb_test.py words")
+TESTS[9:9] = ["mailweb_test.py words", "mailapp_test.py"]
 TESTS.append("timers_test.py")
 TESTS.insert(9, "livetab_test.py"); STRICT.add("livetab")          # with "window" it opens a real Chrome
 TESTS.insert(17, "bulkrows_test.py")
@@ -219,6 +221,7 @@ TEXT = {".py", ".md", ".toml", ".json", ".js", ".cjs", ".mjs", ".ts", ".luau", "
 TESTS.append("sums_test.py")
 TESTS.append("bykeys_test.py")          # a window made of a list, and a scripted brain
 TESTS.append("gamefeed_test.py")
+TESTS.append("playtest_test.py")
 TESTS.append("form_bench.py check")          # no model: are the small jobs fair, and is each kind of mistake noticed
 TESTS.append("handsgate_test.py"); STRICT.add("handsgate")          # which built-in parts press past pilot.act, and who asks before they do
 TESTS.append("disguise_test.py"); STRICT.add("disguise")

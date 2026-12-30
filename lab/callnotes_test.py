@@ -3,7 +3,7 @@
     python lab/callnotes_test.py                 all of it, in seconds
     python lab/callnotes_test.py score FILE...   how right kept notes (data/addons-data/callnotes/*.json) of these calls are; the name has to begin with the call, such as c3
 """
-import datetime as dt, json, os, re, sys, threading, time
+import datetime as dt, json, os, re, sys, tempfile, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 os.environ.setdefault("TERPPILOT_LAB", "callnotes")
@@ -233,10 +233,30 @@ def shares():
     me.silenced = lambda: False; check("unmute, alone and in a call, is his microphone", q("unmute").get("act") == "unmute" and q("wait I'm on mute, unmute me").get("act") == "unmute"); me.silenced = lambda: True; check("unless the sound of the PC is what is off", not q("unmute")); me.busy, me.calls = lambda: None, lambda app="": []; check("outside a call all of these are for others", not any(map(q, ("unmute", "mute", "share this window", "stop sharing", "share my screen"))))
 
 
+def asides():
+    """What he takes back, and what is said of a hundred other things as well as of a call."""
+    import callnotes, meetings
+    h = Fake(data=Path(tempfile.mkdtemp()), addons={}, asked="", said="", order="", push=lambda **k: None, log=lambda *a, **k: None, terppilot=Fake(guest=None, halted=False), desktop=Fake(allowed=lambda p: True, current=lambda: None)); state = [("call", "Zoom")]
+    c = callnotes.Callnotes(h); m = object.__new__(meetings.Meetings); m.host, m.where, m.kept, m.busy, m.silenced = h, "", [], lambda: state[0], lambda: False; h.addons.update(meetings=m, callnotes=c)
+    t = callnotes.Take("Zoom"); t.raw = [dict(v=v, at=time.time() - 300 + 20 * n, end=time.time() - 292 + 20 * n, text=x) for n, (v, x) in enumerate([(1, "Hi everyone, Tomek here."), (1, "Priya, can you send the slides by Friday?"), (2, "Sure, I'll send the slides by Friday."), (0, "I'll book the room for Tuesday.")])]; t.look()
+    def quick(x): h.asked = x; return (c.quick(x, None) or m.quick(x.replace(",", ""), None) or {}).get("act")
+    c.take, c.used = t, time.monotonic() - 600; c.told_of = c.tasks(t); check("the call of this test has its tasks", len(c.told_of) == 2, c.told_of)
+    back = ["leave the call, not yet", "leave the call, but only when he's done", "leave the call, just kidding", "end the meeting for everyone, actually no", "unmute me, no wait", "turn my camera on, wait no", "share my screen, but not yet", "unmute me, just when she asks me something", "leave the meeting, I think he said", "stop the notes, she said",
+            "delete the call notes, just kidding", "unmute me, my wife is right behind me so not now", "leave the call, I'll do that at five"]
+    wrong = {x: a for x in back if (a := quick(x))}; check("what he takes back or puts off is not done", not wrong, wrong)
+    does = {"mute me, my kid is screaming": "mute", "leave the call, we're done": "leave", "stop the notes, we're basically done": "off", "draft a follow up to everyone, don't send it": "mail", "who's sending the slides": "tasks", "what did Priya promise": "tasks", "what did we agree on": "decided", "what do I have to do": "tasks", "I missed that": "just"}
+    got = {x: quick(x) for x in does}; check("and what people say around it is not in the way", got == does, got)
+    talk = ["what's mine", "what's on my plate", "what's the conclusion", "what's the bottom line", "what am I doing", "what's my job", "who's making dinner", "who took the last cookie", "is there anything on Netflix tonight", "anything about the weather", "did anyone talk to mom", "what happened", "fill me in", "I lost it", "make a list of my things", "put that on my list",
+            "write me a summary of this", "give me a recap of this", "let Claude do it", "tell Claude to do it", "send this to Claude and let it handle it", "save this one as Draft", "what's still open", "when is that due", "what's the deadline"]
+    wrong = {x: a for x in talk if (a := quick(x))}; check("in a call, ten minutes after he last asked about it: this is for the planner", not wrong, wrong)
+    c.take, c.last, state[0] = None, t, None; more = [*talk, "have Claude write it up", "come again", "catch me up", "that's Berlin"]; wrong = {x: a for x in more if (a := quick(x))}; check("and after the call", not wrong, wrong)
+    c.last = None; c.saved = lambda: []; more = [*more, "write an email to Sam about the meeting", "remind me about milk before we meet", "open the transcript"]; wrong = {x: a for x in more if (a := quick(x))}; check("and without one", not wrong, wrong); c.close()
+
+
 if __name__ == "__main__":
     if sys.argv[1:2] == ["score"]:
         import callnotes
         for f in map(Path, sys.argv[2:]): t = callnotes.Take.of(json.loads(f.read_text("utf-8"))); lines, names, got = t.look(); print(f.name, json.dumps(score(CALLS[f.name.split(".")[0]], got["tasks"], got["decided"], names), ensure_ascii=False))
         sys.exit()
-    for part in [globals()[x] for x in sys.argv[1:] if x != "lines"] or (rules, by_model, voices, shares, program): print("-----", part.__name__); part()
+    for part in [globals()[x] for x in sys.argv[1:] if x != "lines"] or (rules, by_model, voices, shares, asides, program): print("-----", part.__name__); part()
     print("FAILED: " + ", ".join(bad) if bad else "callnotes: all good", flush=True); sys.stdout.flush(); os._exit(bool(bad))

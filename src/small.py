@@ -126,7 +126,6 @@ LINES = dict(
     fixit='''{"do":"fix","what":"printer"}   also wifi, internet, sound, update, or slow for a slow PC: finds what is wrong and repairs it. It asks the user and reports by itself''',
     backup='''{"do":"backup","what":"documents","to":"E:","days":["sun"],"at":"19:00"}   copies folders on a schedule. Or "act":"list", "now" or "drop". It asks the user by itself''',
     space='''{"do":"space","act":"full"}   what fills the disk. act can also be "free" (make room), "copies" (files that are there twice), "startup" (what starts with Windows; "app":"Discord","to":"off" stops one). It asks the user by itself''',
-    chores='''{"do":"chore","act":"small"}   the pictures the user marked or found, made smaller to send. act can also be "jpg", "pdf" (all in one file), "empty bin", or "bluetooth" and "wifi" with "to":"on" or "off". It asks the user by itself''',
     tweaks='''{"do":"tweak","what":"ads in Start","to":"off"}   Windows' ads, tips, file endings, the old right-click menu, Start on the left. to: on, off or back''',
     ease='''{"do":"ease","what":"magnifier","to":"on"}   Windows' own magnifier, narrator, on-screen keyboard, live captions, high contrast, color filter, sticky keys, mouse keys, animations: on or off. Pointer speed, text cursor, double click: more, less or a number''',
     programs='''{"do":"program","act":"install","name":"VLC"}   also remove, update ("all" for every one) and updates, which lists them. It asks the user by itself''',

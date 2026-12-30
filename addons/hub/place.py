@@ -7,8 +7,8 @@ from pathlib import Path
 
 OWNER, NAME = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})", r"[A-Za-z0-9._-]{1,100}"
 BROWSER = re.compile(r"(?i)chrome|edge|firefox|brave|opera|vivaldi|\barc\b|zen")
-EDITOR = re.compile(r" - (?:Visual Studio Code(?: - Insiders)?|VSCodium|Cursor|Windsurf)$")
-KEEPS = ("Code", "Code - Insiders", "VSCodium", "Cursor", "Windsurf")         # where each of them writes down which folders it had open
+EDITOR = re.compile(r" - (?:Visual Studio Code(?: - Insiders)?|VSCodium|Cursor|Windsurf|Antigravity(?: IDE)?)$")
+KEEPS = ("Code", "Code - Insiders", "VSCodium", "Cursor", "Windsurf", "Antigravity IDE", "Antigravity")         # where each of them writes down which folders it had open
 SITE = set("about apps codespaces collections contact customer-stories enterprise explore features issues login logout marketplace new notifications organizations orgs pricing pulls search security sessions settings signup site sponsors stars topics trending users".split())
 FOLDER = r"[A-Za-z]:[\\/][^<>:\"|?*\x00-\x1f]*|~?/[^<>:\"|?*\x00-\x1f]*|~"
 

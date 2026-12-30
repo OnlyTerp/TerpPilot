@@ -28,16 +28,6 @@ Say what you want done, not where to click. TerpPilot reads the window in front,
 
 **Windows or a browser in another language.** Players, tabs, zoom, search boxes, menus and popups are also known by their German, French, Spanish, Portuguese and Italian names, whatever language you speak to it. This was only tested with stand-ins, not on such a PC.
 
-### Work on a table
-
-Select the table **including its headings**. Include both sides of any blank rows, but leave out totals and neighbouring tables. Use real dates or text like `2026-03-31`. Say “Total these by month.” Each year stays separate. Change an amount and the totals recalculate. Select the two result columns and say “Make a chart of that.”
-
-“Which customer owes the most?” groups outstanding balances by customer. “Highlight everything overdue” marks unpaid rows past their due date. “Clean up these names” puts a formula beside the table to remove extra spaces without replacing the originals. Select one formula to ask what it does. “Fix this formula” can correct a simple mistyped sum, not guess a missing range.
-
-In Calc or Excel, select matching tables in exactly three open files, one in each. Say “Put these three files together.” Check the file names before saying yes. This copies the values, not links to the other books. “Undo that” takes the change back. In Google Sheets, say yes before an edit because Google saves it immediately. Overdue flags and bar charts there use cells beside the table.
-
-“Summarize this in Word” and “Five slides from this” start a new, unsaved draft from the selected table or from text in a document. LibreOffice uses Writer and Impress; Microsoft Office uses Word and PowerPoint. Tables use the actual figures. For documents, select a passage or leave nothing selected for the whole text. If the model is offline you get labelled extracts instead.
-
 ### Game props in Blender
 
 On Windows, switch on `blender` in TerpPilot's [Add-ons](ADDONS.md#try-one-now). In Blender go to **Edit → Preferences → Add-ons → Install from Disk** (in the drop-down menu), choose [kit/blender_pilot.py](../kit/blender_pilot.py) from the same TerpPilot folder and enable **TerpPilot**. Close Preferences. To stop the connection, disable it in Blender too. Tested with Blender 4.5 LTS.
@@ -52,6 +42,16 @@ Keep one Blender window in front, a 3D viewport open, playback paused and Global
 - "What's wrong with this mesh?" checks the evaluated triangle count against the [general Roblox mesh limit](https://create.roblox.com/docs/art/modeling/specifications), scale and signs of bad normals. It's a warning, not a guarantee that an engine will accept it.
 - "Point the camera at this." "Render a preview" saves a small PNG of the scene. "Export this for Roblox" or "Export the selection for Unity" saves an FBX; "Export this for Godot" saves a GLB. You can name either format. Exports are static, with modifiers. Look in **TerpPilot Exports** in your Windows home folder. Nothing is uploaded or overwritten.
 - "Blender, undo all of it in one go" undoes the last group of consecutive voice edits, not the exported files. After a hand edit, mode change or file switch, use Blender's **Edit → Undo History** instead.
+
+### Work on a table
+
+Select the table **including its headings**. Include both sides of any blank rows, but leave out totals and neighbouring tables. Use real dates or text like `2026-03-31`. Say “Total these by month.” Each year stays separate. Change an amount and the totals recalculate. Select the two result columns and say “Make a chart of that.”
+
+“Which customer owes the most?” groups outstanding balances by customer. “Highlight everything overdue” marks unpaid rows past their due date. “Clean up these names” puts a formula beside the table to remove extra spaces without replacing the originals. Select one formula to ask what it does. “Fix this formula” can correct a simple mistyped sum, not guess a missing range.
+
+In Calc or Excel, select matching tables in exactly three open files, one in each. Say “Put these three files together.” Check the file names before saying yes. This copies the values, not links to the other books. “Undo that” takes the change back. In Google Sheets, say yes before an edit because Google saves it immediately. Overdue flags and bar charts there use cells beside the table.
+
+“Summarize this in Word” and “Five slides from this” start a new, unsaved draft from the selected table or from text in a document. LibreOffice uses Writer and Impress; Microsoft Office uses Word and PowerPoint. Tables use the actual figures. For documents, select a passage or leave nothing selected for the whole text. If the model is offline you get labelled extracts instead.
 
 ### Pages, searches and shortcuts by name
 

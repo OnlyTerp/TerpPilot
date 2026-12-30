@@ -1,0 +1,31 @@
+# The defaults of the level editor in 5.8 and 5.9. Play is alt+p, and a letter with alt can open a menu, so it is not here: the planner presses the Play button.
+name = "Unreal Engine"
+exe = ["unrealeditor.exe"]
+tried = false
+sources = ["https://dev.epicgames.com/documentation/unreal-engine/playing-and-simulating-in-unreal-engine", "https://dev.epicgames.com/documentation/en-us/unreal-engine/static-mesh-editor-ui-in-unreal-engine", "https://dev.epicgames.com/documentation/en-us/unreal-engine/customizing-keyboard-shortcuts-in-unreal-engine", "https://keymap.studiotypo.xyz/cheatsheet/unreal-engine/5"]
+note = "While the game plays in the editor it has the mouse: shift+f1 gives it back, escape stops the game. Bare letters are tools in the viewport and start blocks in a Blueprint graph. Errors stand in the Output Log and in the Message Log."
+
+[[do]]
+say = ["open an asset", "find an asset", "search for an asset"]
+keys = "ctrl+p"
+told = "Opened the asset picker"
+
+[[do]]
+say = ["open the content drawer", "show the content drawer", "open the content browser"]
+keys = "ctrl+space"
+told = "Opened the Content Drawer"
+
+[[do]]
+say = ["save everything", "save all", "save all the levels"]
+keys = "ctrl+shift+s"
+told = "Saved everything"
+
+[[do]]
+say = ["stop the game", "stop the play session"]
+keys = "escape"
+told = "Stopped the game"
+
+[[do]]
+say = ["give me the mouse back", "free the mouse"]
+keys = "shift+f1"
+told = "Gave the mouse back"

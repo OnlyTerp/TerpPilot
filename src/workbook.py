@@ -117,6 +117,12 @@ class Table:
             raise Trouble(f"make {self.addr(y, x)} a number first, so it is not left out")
         return Decimal(str(v))
 
+    def one_currency(self):
+        """Dollars and euros do not add up."""
+        for x, name in enumerate(self.heads):
+            if name in ("currency", "currency code", "ccy") and len({clean(row[x]).upper() for _, row in self.rows() if row[x] != ""}) > 1:
+                raise Trouble("there is more than one currency in it. Select the rows of one")
+
     def date(self, y, row, x):
         text = str(row[x]).strip()
         if office.ISO_DAY.fullmatch(text):
@@ -133,6 +139,7 @@ class Table:
         amount = self.col("amount", True)
         if amount is None:
             amount = self.col("balance")
+        self.one_currency()
         totals = collections.defaultdict(Decimal)
         for y, row in self.rows():
             totals[self.date(y, row, when).isoformat()[:7]] += self.number(y, row, amount)
@@ -168,6 +175,7 @@ class Table:
         paid, status = (self.col(kind, True) for kind in ("paid", "status"))
         if balance is None and (amount is None or paid is None and status is None):
             raise Trouble("include the balance, or both the amount and what was paid")
+        self.one_currency()
         for y, row in self.rows():
             if balance is not None:
                 left = self.number(y, row, balance)
