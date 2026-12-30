@@ -9,7 +9,6 @@ import re
 from collections import Counter, namedtuple
 
 import mailstore
-import undo
 import words
 from mailstore import Person, plain
 from pc import Trouble

@@ -6,7 +6,7 @@ from here import LAB, ROOT
 import datetime as dt, sys
 from email import message_from_string, policy
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import maildesk, mailstore
+import maildesk
 from mailstore import Mail
 from pc import Trouble
 good = bad = 0
