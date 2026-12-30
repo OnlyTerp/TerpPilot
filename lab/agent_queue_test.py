@@ -183,6 +183,61 @@ class Boundaries(unittest.TestCase):
             self.assertEqual(plan(text, True).action, action)
             self.assertIsNone(plan(text, False))
 
+    def test_allocation_labels_are_not_jobs(self):
+        from agentqueue import plan
+        for text, tasks in [
+            ('Fire up three agents: one fixing login, one adding dark mode, and one writing shop tests, one job each.',
+             ('fixing login', 'adding dark mode', 'writing shop tests')),
+            ('Can you get three agents on it? One for the login fix, one for dark mode, one for shop tests, and keep each to a single job.',
+             ('the login fix', 'dark mode', 'shop tests')),
+            ("Let's run three agents side by side, login on one, dark mode on another, shop tests on the last, one task apiece.",
+             ('login', 'dark mode', 'shop tests')),
+            ('Split the work across three agents right now: fix login, add dark mode, write shop tests, each agent doing just its own job.',
+             ('fix login', 'add dark mode', 'write shop tests')),
+            ('Divide this between 2 agents: one on CSV import, another on PDF export. One task per agent.',
+             ('csv import', 'pdf export')),
+            ('Run three agents, each with its own task: one on logging, one on audit, one on formatting.',
+             ('logging', 'audit', 'formatting')),
+            ('Split this across three agents? Fix login, add dark mode, write shop tests, and keep each agent to just its one job.',
+             ('fix login', 'add dark mode', 'write shop tests')),
+            ('Run three agents at the same time? Login, dark mode, shop tests, separate jobs.',
+             ('login', 'dark mode', 'shop tests')),
+            ('Parallelize it. Three agents, three jobs: API, compiler, imports.',
+             ('api', 'compiler', 'imports')),
+        ]:
+            with self.subTest(text):
+                request = plan(text, False)
+                self.assertIsNotNone(request)
+                self.assertEqual(request.number, len(tasks))
+                self.assertEqual(tuple(t.lower() for t in request.tasks), tasks)
+
+    def test_shared_file_question_before_status(self):
+        from agentqueue import plan
+        for text in ('Check whether two running agents are touching common files.',
+                     'Which active agents have been editing shared code?',
+                     'Are any agents working on the same paths?',
+                     'Show me the files edited by more than one agent.'):
+            with self.subTest(text):
+                self.assertEqual(plan(text, True).action, 'overlap')
+                self.assertIsNone(plan(text, False))
+        self.assertEqual(plan('Which jobs finished at the same time?', True).action, 'status')
+        self.assertIsNone(plan('Do I have a common cold?', True))
+        self.assertIsNone(plan('What files are the active agents working on?', True))
+        self.assertIsNone(plan('Which jobs are next in my agent queue?', True))
+        self.assertEqual(plan('Give failing backend tests to one more agent', True).tasks, ('failing backend tests',))
+        self.assertEqual(plan('Who is still waiting for my reply?', True).action, 'waiting')
+
+    def test_specific_stop_does_not_change_other_agents(self):
+        from agentqueue import plan
+        for text in ('Stop agent two’s work immediately and keep its branch where it is.',
+                     'Halt agent number two right now, but leave the other agents running.',
+                     'Cancel agent number two, the others can keep going.'):
+            with self.subTest(text):
+                self.assertEqual(plan(text, True).number, 2)
+        for text in ('Pause the second agent', 'Stop agent two and the others',
+                     'Stop the second and delete the branch', 'Stop agent two, then push'):
+            self.assertIsNone(plan(text, True))
+
     def test_speech_boundaries(self):
         from agentqueue import plan
         for text in ('join the agent meeting', 'merge the finished branches and delete them', 'cancel the second and the third',
@@ -192,6 +247,9 @@ class Boundaries(unittest.TestCase):
         self.assertIsNone(plan('Stop only the second and stop the rest', True))
         self.assertIsNone(plan('Does the project have access to email and three agents?', False))
         self.assertIsNone(plan('I see Alice, Bob and Carol with three agents.', False))
+        self.assertIsNone(plan('Three agents, two tasks: imports, exports, UI.', False))
+        self.assertIsNone(plan('Three agents, three jobs: imports, exports.', False))
+        self.assertIsNone(plan('Three agents: Alice, Bob and Carol.', False))
         self.assertIsNone(plan('next one', False))
         self.assertIsNone(plan('stop the second', False))
         self.assertTrue(plan('What is the next job in the queue?', True).preview)
