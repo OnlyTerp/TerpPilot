@@ -3059,7 +3059,7 @@ class Session:
 
     def heard_so(self, goal):
         """What he hears with the first words about a long job: the part that may have been misheard, so that he can put it right while it is being done. No question, and nothing waits for it."""
-        found = self.faintly(goal, fresh=True) if onejob.several(goal) else []
+        found = self.faintly(goal, fresh=True) if onejob.several(goal) and not privacy.secret(goal) else []
         return "I heard: " + " ".join(x.strip().rstrip(".") + "." for x in found) if found else ""
 
     def unclear_words(self, wrote, began):
