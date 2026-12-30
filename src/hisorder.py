@@ -167,7 +167,7 @@ def says(kind, text):
                 continue                        # that is about something else
             if kind in ABOUT and hit.re is begins and not BARE.fullmatch(rest) and not ABOUT[kind].search(said) and not re.match(r"(?:fix|debug|repair|mend|solve|reparier|beheb|korrigier|arregl|arr\u00e9gl|repar|corrig)", said):
                 continue
-            if kind in BESIDE and hit.re is begins and BROAD.match(said) and not BESIDE[kind].search(re.sub(r"^\w+", "", said)):
+            if kind in BESIDE and hit.re is begins and BROAD.match(said) and not BARE.fullmatch(rest) and not BESIDE[kind].search(re.sub(r"^\w+", "", said)):
                 unclear = True
                 continue
             if kind == "accept" and re.match(r"(?:take|nimm)\b", said) and not ABOUT["accept"].search(said):
