@@ -66,6 +66,7 @@ import proof
 import reflex
 import saves
 import sent
+import signals
 import small
 import tastes
 import terminal
@@ -2303,7 +2304,26 @@ class TerpPilot:
                 return None                     # that button only opened the menu, and this is the same one act
             if self.guest or had or not effects.public_named(kind, self.wish(), window, label, row.get("id") if id is None else id):
                 return f"{label}: Others will see this, and this one action was not clearly requested"
+            if why := self.baited(row, window, row.get("id") if id is None else id, kind in ("follow", "subscribe")):
+                return f"{label}: Others will see this, and {why}"
         return None
+
+    def baited(self, row, window, id, paid=False):
+        """A Like or a Play needs no second question because its name says all it does. What says that it does more: a price in it or right beside it, what the page's own code calls it, or where its address leads.
+        paid: this kind can be a thing that costs, so a mere price beside it counts as well."""
+        label, to = called(row), str(row.get("value") or "")
+        if price := effects.PRICED.search(label):
+            return f"it says {price[0].strip()}"
+        if name := effects.means(row.get("hint"), window.called(row) if row.get("el") and hasattr(window, "called") else ""):
+            return f'its own page calls it "{name}"'
+        if row["role"] == "Hyperlink" and to and (what := disguise.acts(to, f"{self.wish()} {label}")):
+            return f"its address can {what.casefold()} something"
+        if (on := window.painted_on(row) if row.get("el") and hasattr(window, "painted_on") else "") and (effects.PRICED.search(on) or signals.CHARGED.search(on) or effects.means(on)):
+            return f'on it stands "{whole(on, 80)}"'
+        near = window.around(id)[0] if id in window.rows and hasattr(window, "around") else ""
+        if m := signals.CHARGED.search(near) or paid and signals.MONEY.search(near):
+            return "beside it stands: " + whole(next((x for x in near.split("\n") if m[0] in x), m[0]), 160)
+        return ""
 
     def pressing(self, id, window):
         """What to ask before this control is pressed, or nothing."""

@@ -372,6 +372,28 @@ PUBLIC_REQUEST = {k: re.compile(rf"\W*(?:please |bitte |por favor )?(?:{v})(?: p
 UNCLEAR_ACCOUNT = re.compile(r"choose (?:an? |the )?account|which account|switch account|konto (?:auswählen|wechseln)|cuenta (?:a usar|seleccionada)|(?:elegir|cambiar) cuenta", re.I)
 
 
+# A price in the name of a button: "Like $5", "5 coins. Like", "Follow for 9 € a month"
+PRICED = re.compile(r"(?<!\w)(?:(?:for|at|f\u00fcr|por|pour|per) )?(?:(?:us|r)?[$\u20ac\u00a3\u00a5\u20b9]\s?\d[\d.,]*|(?:usd|eur|gbp|chf|inr|rs\.?)\s?\d[\d.,]*|\d[\d.,]*\s?(?:[$\u20ac\u00a3\u00a5\u20b9]|(?:usd|eur|gbp|chf|dollars?|euros?|bucks?|francs?|rupees?|coins?|credits?|tokens?|gems?)(?!\w)))"
+                    r"(?:\s?/\s?\w+| (?:an?|per|each|every|im|pro|al|par) \w+)?[.,:]?", re.I)
+# What the page's own code calls a control that costs, fetches or destroys something, whatever stands on it
+ORDERS = re.compile(r"\b(?:(?:place|submit|confirm|complete) (?:order|payment|purchase)|(?:buy|order|pay|purchase) now|(?:make|send) payment|transfer funds|start trial|(?:delete|close|deactivate) account)\b", re.I)          # those that leave no doubt
+MEANS = re.compile(r"\b(?:check ?out|purchase|buy|pay|paid|payment|pay ?wall|(?:place|submit|confirm) order|order (?:now|btn|button)|donat\w+|sponsor\w*|transfer|trial|billing|download|install|delete)\b", re.I)
+
+
+PLAYS = re.compile(r"\W*(?:play|watch|listen|abspielen|wiedergeben|lire|reproducir|reproduzir|riproduci)\b", re.I)
+
+
+def spelled(*names):
+    """A name that programmers gave to something, as words: "placeOrderBtn" is "place Order Btn"."""
+    return re.sub(r"[^A-Za-z]+", " ", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", " ".join(str(n or "") for n in names)))
+
+
+def means(*names):
+    """The word in the names that the page's code has for a control, "buy-now" or "placeOrderBtn", which says that it does more than it shows."""
+    m = MEANS.search(spelled(*names))
+    return m[0].casefold() if m else ""
+
+
 def sensitive(label, around="", dialog=False):
     """A concrete commitment, or the subject of a plain yes in its own dialog."""
     label = " ".join(words.shown(str(label or "")).split())
@@ -387,17 +409,17 @@ def sensitive(label, around="", dialog=False):
 
 def public(label):
     """A public signal, not a navigation label such as Likes or Following."""
-    label = " ".join(words.shown(str(label or "")).split())
+    label = " ".join(PRICED.sub(" ", words.shown(str(label or ""))).split())        # with a price it is that button too, see baited() in pilot.py
     label = re.sub(r"^\W*\d[\d.,]*\s?[kKmM]?\s+[^\W\d_]+[.,]\s+", "", label)          # "530 Likes. Like" is that button as well
     return next((k for k, pattern in PUBLIC.items() if pattern.fullmatch(label)), None)
 
 
-WHOM = re.compile(r"(?:follow|subscribe to|folge|seguir a|suivre|segui|volg)(?: (?!up\b|link\b|along\b|the\b|us\b|your\b|our\b|these\b|this\b)[\w.@'\u2019-]+){1,3}", re.I)
+WHOM = re.compile(r"(?:follow|subscribe to|folge|seguir a|suivre|segui|volg)(?: (?!up\b|link\b|along\b|the\b|us\b|your\b|our\b|these\b|this\b)[\w.@'\u2019-]+){1,6}", re.I)
 
 
 def signal(row, window=None):
     """The same for a control: a button can say whom it follows, "Follow Tobias Bakes". "Follow instructions" is no such thing, so a name has a capital or a sign in it, or stands on the page by itself."""
-    label = " ".join(words.shown(str(row.get("label") or "")).split())
+    label = " ".join(PRICED.sub(" ", words.shown(str(row.get("label") or ""))).split())
     if kind := public(label):
         to = str(row.get("value") or "")        # a link "Repost" or "Subscribe" with an address only goes to a page
         return None if kind in ("repost", "subscribe") and row.get("role") == "Hyperlink" and to and not to.endswith("#") and not to.startswith("javascript:") else kind
@@ -424,6 +446,8 @@ def public_named(kind, said, window, label="", id=None):
     # A named control cannot borrow a request about some other thing. "Like that" and "like this post" mean the one post that is there.
     thing = re.search(r"\b(?:video|post|comment)\b", said or "", re.I)
     requested = exact or PUBLIC_REQUEST[kind].fullmatch(said or "") and (not named_target or not thing or thing[0].casefold() in label.casefold())
+    if kind == "follow" and named_target and not exact and named_target[0].casefold().lstrip("@") not in getattr(window, "title", "").casefold():
+        return False                            # "this account" is the one that the page is about, and not one that it suggests
     return bool(requested and getattr(window, "title", "")
                 and not UNCLEAR_ACCOUNT.search(getattr(window, "text", ""))
                 and sum(public(r.get("label")) == kind for r in window.rows.values()
@@ -547,7 +571,7 @@ def icon(target):
 
 def codes(*names):
     """What the program itself calls a control that has no name, "btnDelete" or "send-button": {what it does: the word for it}."""
-    text = re.sub(r"[^A-Za-z]+", " ", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", " ".join(str(n or "") for n in names)))
+    text = spelled(*names)
     return {k: m[0] for k, x in CODE.items() if (m := x.search(text))}
 
 

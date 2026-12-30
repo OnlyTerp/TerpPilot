@@ -1767,6 +1767,14 @@ class Page(Window):
         except comtypes.COMError:
             return ""
 
+    def painted_on(self, r):
+        """What stands on a control for his eyes, where its name for a screen reader is something else."""
+        try:
+            text = self.doc.GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern)
+            return " ".join((text.RangeFromChild(r["el"]).GetText(300) or "").split())
+        except (comtypes.COMError, ValueError, AttributeError):
+            return ""
+
     def around(self, id):
         """The words that belong to a control: those of the dialog it is in, or else of the smallest part of the page that has any."""
         a, el, near, own = client(), self.rows[id].get("el"), "", self.rows[id].get("label") or ""
