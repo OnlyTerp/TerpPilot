@@ -528,6 +528,24 @@ class Ledger:
             job.goal, job.private = goal, job.private or privacy.secret(goal)
 
     # ---- one step ------------------------------------------------------------------
+    def kept_value(self, step, window, meant):
+        """After a correction a model likes to fill in all of the form again. A box that this job filled in before it, and that still shows that very value, is left alone and counts as checked anew.
+        Written a second time after the correction it goes in: then the brain has a reason."""
+        job, plan = self.job, self.plan
+        if step["do"] != "set" or step.get("add") or not meant or not job or not plan:
+            return False
+        self.heard(job)
+        job.absorb(self.pilot.steps)
+        name = " ".join(str(meant[1] or "").split())[:120]
+        e = next((e for e in job.live() if name and e["box"] == name and "on" not in e), None)
+        if not plan.since or e is None or not any(x is e for x in job.did[:max(0, plan.since - job.more)]) or job.mark(proof.flat(str(step.get("value")))) != e["mark"]:
+            return False
+        window.recent() if hasattr(window, "tap") else window.read() if getattr(window, "old", False) else None
+        if not job.stands(e, window, job.mark):
+            return False
+        job.add(dict(e, ok=True))
+        return True
+
     def before(self, step, row, agrees, meant=None):
         """What speaks against this step, for the brain, or nothing. What cannot be taken back is noted before it is done: if the PC goes off in the middle, it counts as "maybe done".
         meant: role and name of the control as the brain saw it. In a list that grew since, its number belongs to another one by now, and pilot.py finds the right one only when it presses."""

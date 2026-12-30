@@ -7072,6 +7072,8 @@ class TerpPilot:
                                 return finish("unproven", "The form changed before I could choose that option.")
                         if not step:
                             continue            # it is on, or off, already
+                        if self.ledger.kept_value(step, self.window, meant):
+                            continue            # his correction was about something else, and this one still stands
                         # Form.before can read the form again after a choice.
                         # Bind the box before that read, not to whatever account
                         # or toggle state happens to be there afterwards.

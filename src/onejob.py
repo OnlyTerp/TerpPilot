@@ -240,7 +240,7 @@ INPUT = re.compile(r"(?i)\b(?:read|find|check|use|combine|from|look at|based on|
 DROP = re.compile(r"(?i)^(?:drop|skip|scrap|scratch|forget(?: about)?|hold off on|leave|(?:don['\u2019]?t|do not) (?:change|make|create|write|touch)) (?:the )?(.+?)(?: alone| untouched| as (?:it is|it was)| for now)?$")
 PIVOT = re.compile(r"(?i)^(?:(?:actually|sorry|wait|no|oh|okay|please|and|just|instead|correction|i meant?)\W+)+")
 PAIR = re.compile(r"(?i)^(.+?)(?:,\s*not |\s+instead of |\s+rather than )(.+)$")
-FIELD = re.compile(r"(?i)^(?:set|make|change|switch) (?:the )?([\w-]+) (?:to |= )?(.+?)(?: in (?:this|the) form.*| as well.*| instead| please)?$")
+FIELD = re.compile(r"(?i)^(?:set|make|change|switch) (?:the )?([\w-]+) (?:to |= )?(.+?)(?: (?:in|on) (?:this|that|the) (?:form|screen|page|window|dialog|panel|tab|settings)\b.*| as well.*| instead| please)?$")
 WRITE = re.compile(r"(?i)^(?:write|enter|put) (.+?) (?:in|into) (?:the )?([\w-]+)\b")
 
 
@@ -316,12 +316,13 @@ class Checklist:
         self.wants = dict.fromkeys(tasks(goal), 0)
         self.withdrawn, self.blocked, self.changed, self.inverse = set(), set(), "", ""
         self.replaced, self.fields = {}, {}
+        self.since = 0                  # where the work after his latest correction begins
 
     def revise(self, said, job, withdraw):
         """Only his words can take something back. If it is already there the inverse needs its own proof."""
         said = PIVOT.sub("", said).strip(" .!?")
         self.changed, self.inverse = said, ""
-        after = job.more + len(job.did)
+        after = self.since = job.more + len(job.did)
         if m := DROP.fullmatch(said):
             name = m[1].casefold()
             matches = [x for x in self.wants if re.search(r"(?<![\w.-])" + re.escape(name) + r"(?![\w.-])", x, re.I)]

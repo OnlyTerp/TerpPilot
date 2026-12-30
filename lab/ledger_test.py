@@ -34,6 +34,9 @@ class Form(rig.Page):
         super().__init__(*[dict(role="Edit", label=x) for x in fields], dict(label=button), dict(role="Text", label="Draft"), title=title, url=url)
         self.names, self.sets = list(fields), []
 
+    def recent(self):
+        return self.read()
+
     def set(self, row, text):
         self.sets.append((row["label"], text))
         self.rows = {**self.rows, row["id"]: dict(row, value=text)}

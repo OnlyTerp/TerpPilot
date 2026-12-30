@@ -430,6 +430,21 @@ class Gives(ledger_test.Lab):
         self.assertEqual(r["status"], "done", r)
         self.assertIn(goal, p.ledger.over.goal)
 
+    def test_a_correction_writes_only_what_it_changes(self):
+        """The brain fills in all of the form again. What still stands is left alone, what somebody changed since is not."""
+        goal = "Set the Region to Frankfurt in this form and set the Size to small"
+        def plan(size):
+            return lambda text, p=None: [dict(do="set", id=1, value="Frankfurt"), dict(do="set", id=2, value=size), dict(do="done", say="Done.", expect=[dict(id=2, value=size)])]
+        for touched, wrote in (("Frankfurt", [("Size", "large")]), ("Berlin", [("Region", "Frankfurt"), ("Size", "large")])):
+            w = Form(fields=FIELDS)
+            p = self.start(w, plan("small"), name="again" + touched)
+            self.assertEqual(self.say(p, goal, w)["status"], "done")
+            w.rows = {**w.rows, 1: dict(w.rows[1], value=touched)}
+            had = len(w.sets)
+            p.brain.plan = plan("large")
+            r = self.say(p, "large instead of small", w)
+            self.assertEqual((r["status"], w.sets[had:]), ("done", wrote), r)
+
     def test_a_voice_revision_does_not_undo_the_good_half_of_an_early_step(self):
         goal = "Set the Region to Frankfurt in this form and set the Size to small"
         w = Form(fields=FIELDS)
