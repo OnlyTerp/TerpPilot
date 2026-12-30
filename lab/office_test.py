@@ -69,15 +69,11 @@ class Desk:
 
 
 def window(kind, title="", wait=40, pid=None):
-    end, u = time.time() + wait, native.u
-    while time.time() < end:
-        hit = []
-        def one(h, _):
-            t = native.c.create_unicode_buffer(300); u.GetWindowTextW(native.w.HWND(h), t, 300)
-            if native.kind(h) == kind and title in t.value and u.IsWindowVisible(native.w.HWND(h)): hit.append(h)
-            return True
-        u.EnumWindows(native.PROC(one), 0)
-        if hit: return hit[0]
+    end = time.monotonic() + wait
+    while time.monotonic() < end:
+        for h, owner, text in native.titles():
+            if (pid is None or owner == pid) and title in text and native.kind(h) == kind:
+                return h
         time.sleep(.1)
     raise RuntimeError(f"no {kind} window came up")
 
@@ -480,7 +476,7 @@ def microsoft():
         if kind not in WHAT: continue
         p = subprocess.Popen([sys.executable, str(HERE / "office_stand.py"), kind])
         try:
-            d = Desk(window(cls)); d.first = "Data"
+            d = Desk(window(cls, pid=p.pid)); d.first = "Data"
             if kind == "word":
                 d.styles = lambda: d.app(lambda a: [a.doc.Paragraphs(i + 1).Range.Style.NameLocal for i in range(a.doc.Paragraphs.Count)])
                 d.bold = lambda: d.app(lambda a: bool(a.here().Font.Bold)); d.typed = lambda t: d.app(lambda a: a.doc.Range(a.win.Selection.End, a.win.Selection.End).InsertAfter(t)) and None
