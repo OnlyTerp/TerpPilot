@@ -1,7 +1,7 @@
 name: mac
 on:
   push:
-    branches: [try-mac, main, omp/next-macsame]
+    branches: [try-mac, main]
     paths: ['mac/**', .github/workflows/mac.yml, LICENSE, NOTICE]
   pull_request:
     paths: ['mac/**', '.github/workflows/mac.yml', LICENSE, NOTICE]
@@ -11,18 +11,7 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  parity:
-    if: github.ref == 'refs/heads/omp/next-macsame'
-    runs-on: macos-26
-    timeout-minutes: 23
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - working-directory: mac
-        run: swift test --no-parallel --filter 'MacParity|DevelopmentMac|FreshMac|TheMediaKey|BrowsingTheBrowser|BrowsingWords|HelperWords|ApplesKnackTests|LayoutsHeard|CalendarWords|CalendarNewEntries'
   mac:
-    if: github.ref != 'refs/heads/omp/next-macsame'
     runs-on: macos-26
     # The full serial suite can take over 25 minutes after compilation.
     # Leave room for the separate optimized build, DMG checks and upload.
