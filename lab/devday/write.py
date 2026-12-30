@@ -18,7 +18,7 @@ BRAIN = relay.inner(os.environ["DEVDAY_RELAY"], os.environ.get("DEVDAY_WHO", "?"
 import windows          # noqa: E402, F401
 from devday import little, score, world as W          # noqa: E402
 
-COUNT = 10
+COUNT, ENOUGH = 10, 8
 WHO = """You invent one person for a test of a voice assistant on a Windows PC. Answer with one JSON object and nothing else:
 {"name": "...", "user": "short login in small letters", "address": "his mail address at example.com", "work": "what he makes and how he works, two sentences",
  "projects": [{"title": "...", "folder": "short-name-in-small-letters", "words": {"NAME": value}}, {"title": "...", "folder": "...", "words": {}}],
@@ -221,7 +221,7 @@ def main():
     from devday import sites
     about = SITES + ", ".join(d["title"] for d in sites.DOCS.values()) + "."
     done, lost, asks = [], [], 0; loose = seed.get("loose", 4)
-    while len(done) < COUNT and asks < 12:
+    while len(done) < COUNT and asks < (12 if len(done) < ENOUGH else 7):          # the last ones can cost as much as all before them: what is left is a kind that does not fit this person
         asks += 1; need = COUNT - len(done); left = [k for k in seed["kinds"] if k not in {r["kind"] for r in done}]
         so_far = (". So far you said: " + json.dumps([r["said"] for r in done], ensure_ascii=False) if done else "") + (". Never say these again, nor anything like them, because they are so already, or could not be done or judged on this PC: " + json.dumps([x["said"] for x in lost[-4:]], ensure_ascii=False) if lost else "")
         fresh = [k for k in left or seed["kinds"] if k not in {x["kind"] for x in lost[-3:]}] or seed["kinds"]; first = random.choice(fresh)          # what did not work out is left alone for a while, or the model says the same thing again
@@ -235,7 +235,7 @@ def main():
             if not good: lost.append(dict(r, why=why)); DAY.with_suffix(".lost").write_text(json.dumps(lost, ensure_ascii=False, indent=1), "utf-8"); continue          # what comes after it may still make sense; the clerk says so
             done.append(good); (images / str(len(done))).write_bytes(w.keep()); print(f"{len(done):3} {r['kind']}", flush=True)
             DAY.write_text(json.dumps(dict(id=seed["id"], setup=seed["setup"], clock=seed["clock"], person=who, requests=done, lost=lost), ensure_ascii=False, indent=1), "utf-8")
-    print(f"{len(done)} requests, {len(lost)} thrown away", flush=True); os._exit(0 if len(done) == COUNT else 1)
+    print(f"{len(done)} requests, {len(lost)} thrown away", flush=True); os._exit(0 if len(done) >= ENOUGH else 1)
 
 
 if __name__ == "__main__": main()
