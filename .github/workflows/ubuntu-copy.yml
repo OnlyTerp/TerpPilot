@@ -23,5 +23,4 @@ jobs:
       - run: sudo apt-get install -y --no-install-recommends $(./install.sh --list) python3-pytest mousepad xvfb openbox x11-utils x11-xserver-utils xterm dbus-x11 fonts-dejavu-core bubblewrap
       - run: /usr/bin/python3 lab/probe_apps.py
       - run: sudo dmesg | grep -i "apparmor=.DENIED" | tail -30; dpkg -l | grep -i "at-spi\|dbus" | cut -c1-90
-      - name: And without the protection, on this throw-away machine, to compare
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; /usr/bin/python3 lab/probe_apps.py
+      - run: for i in 1 2 3 4; do rm -f /tmp/brain.log; /usr/bin/python3 lab/desk_live.py /tmp/shot.png > /tmp/out || (cat /tmp/out; tail -c 9000 /tmp/brain.log; exit 1); grep "after " /tmp/out; done; head -c 5000 /tmp/brain.log

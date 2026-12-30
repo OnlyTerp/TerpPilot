@@ -205,10 +205,9 @@ def inside(shot: Path) -> int:
         tried("the real letter is not there while it works", lambda: not (docs / "Letter.txt").exists())
         q = tried("it asks what to keep", question)
         print(f"            after {time.monotonic() - start:.1f} s")
-        if not q:                                       # what became of it
-            for f in (home / ".local/share/terppilot").rglob("*"):
-                if f.is_file() and "istory" in f.name:
-                    print("            " + f.read_text(errors="replace")[-3000:])
+        if not q:                                       # what it says of itself, and how it looks
+            print("            " + json.dumps(status())[:1500] + "\n            " + hand("desk").strip())
+            hand("desk", "show")
         tried("and says what it made, and where", lambda: "Letter.txt" in q and "Documents" in q and "Should I keep it?" in q)
         tried("before the yes, nothing is there", lambda: list(files()) == ["Documents/old.txt"])
         tried("no key, no mouse, no window and no focus moved on the user's desktop", lambda: not seen.events and len(seen.watched) == 1 and f"{len(seen.events)} events, {len(seen.watched[0][0])} window")
