@@ -15,6 +15,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - What you say while its voice is talking is heard more often, with speakers and with headphones: a quick "stop" as well, or an order given into its sentence. Its voice waits as soon as it hears you, and goes on if there were no words. A yes that comes while the loudspeaker talks is asked for once more, so that its own voice can never answer for you. This does not run while another program is playing sound. Try this while it reads something out: "Stop."
 - When you write in one browser window, a press in another window of the same browser no longer takes your keyboard along. Try this with two browser windows: ask for something in one, and go on writing in the other.
 - Android core, still separate from the preview: in tests with a pretend phone, "set another pasta timer for three quarters of an hour and five minutes" now gives a 50-minute timer called "pasta". The core also asks which volume you mean when several are shown and keeps a missed-call question read-only when you add "don't call back".
+- You can stop to think behind the start phrase as you can in a call: what you add is part of the same request, even when the first half sounded finished. Try this: "Hey Terp, look up the price ... of a new microphone."
 
 ### Known gaps
 

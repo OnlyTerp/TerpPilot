@@ -46,15 +46,15 @@ def rules():
         check(f"behind {phrase!r} in {text!r}", wake.behind(text, phrase), want)
     import likely
     def begins(phrase, text):                       # only the words decide here: what comes after them, how well the phrase fits the sound, says yes to everything
-        said = phrase.split(); p = wake.Phrase.__new__(wake.Phrase); p.phrase, p.names, p.starts = phrase, likely.Sounds([phrase]), likely.Sounds([" ".join(said[:k]) for k in range(1, len(said))]); p.slow, p.wide, p.start, p.weigh, p.named = False, 1, [0], lambda taken, text, *a: 0, lambda *a: ""
+        said = phrase.split(); p = wake.Phrase.__new__(wake.Phrase); p.phrase, p.names, p.starts = phrase, likely.Sounds([phrase]), likely.Sounds([" ".join(said[:k]) for k in range(1, len(said))]); p.slow, p.wide, p.start, p.weigh, p.named, p.silent = False, 1, [0], lambda taken, text, *a: 0, lambda *a: "", lambda text: 0
         p.model = Fake(encode=lambda x: x, feature_extractor=lambda x: np.zeros((80, 9)), model=Fake(generate=lambda *a, **k: [Fake(sequences_ids=[text])])); p.tokens = Fake(decode=lambda x: x); return p.hears(noise(.1))
     for phrase, text, want in (("Pilot, wake up", "Pilot, wakeup.", True), ("Pilot, wake up", "Pilot,", None), ("Pilot, wake up", "Pilot, wake", None), ("Pilot, wake up", "The weather is nice.", False), ("Hey Terp Pilot", "Hey TerpPilot.", True), ("Hey Terp Pilot", "Hey Terp", None), ("Hey Terp", "Hey.", None), ("Hey Terp", "Hey Kirk.", False)):
         check(f"{text!r} while it waits for {phrase!r}", begins(phrase, text), want)
     import soak_test as S, app, native
     ears.voices = lambda: None                      # loudness decides who talks here, because nobody does
     said, looked = [""], []; ears.read = lambda model, sound, names=None: (looked.append(len(sound)), said[0])[1]
-    s = S.session("chatgpt"); s.ears.close(); fed = []; s.ears = Fake(model="m", up=Fake(is_set=lambda: True), feed=lambda d, at=None: fed.append(d), talking=False, close=lambda: None); s.names.look = lambda: None
-    check("switched off it loads nothing, so the program starts as fast as before", (s.wake.talks, s.wake.judge), (None, None)); w = s.wake; yes = [False]; w.hears = lambda sound: (looked.append(len(sound)), yes[0])[1]; w.judge = Fake(phrase="Hey Terp"); asks = []; real, s.written = s.written, lambda t: (asks.append(t), real(t))
+    s = S.session("chatgpt"); s.ears.close(); fed = []; s.ears = Fake(model="m", up=Fake(is_set=lambda: True), feed=lambda d, at=None: fed.append(d), talking=False, close=lambda: None, keep=lambda *a: None, once_more=lambda began: ""); s.names.look = lambda: None
+    check("switched off it loads nothing, so the program starts as fast as before", (s.wake.talks, s.wake.judge), (None, None)); w = s.wake; yes = [False]; w.asked_of = lambda model: Fake(warm=lambda: None); w.hears = lambda sound: (looked.append(len(sound)), yes[0])[1]; w.judge = Fake(phrase="Hey Terp"); asks = []; real, s.written = s.written, lambda t: (asks.append(t), real(t))
     def hear(*parts):
         for a in parts:
             for i in range(0, len(a), FRAME): s.sound(data(a[i:i + FRAME]))
@@ -185,7 +185,7 @@ def speech():
     """What a listener would count: how often it wakes, and how often it should not have."""
     model = ears.load("small" if "cpu" in sys.argv else "auto", "cpu" if "cpu" in sys.argv else "auto"); rng = np.random.default_rng(3); print("on", model.model.device, flush=True)
     people = PEOPLE if "cpu" not in sys.argv else PEOPLE[::4]; pushed, asked = [], []
-    s = Fake(address_open=None, address_sent=None, ears=Fake(model=model, feed=lambda d, at=None: None), names=Fake(look=lambda: None, mend=lambda t, *a: t), state="idle", pending=None, voice=Fake(kind="none"), speakers=Fake(theirs=lambda *a: False), played=lambda *a: False, push=lambda **m: pushed.append(m), log=lambda *a, **k: None, brief=lambda: None, survive=lambda *a: pushed.append(dict(t="broke", why=a)), written=asked.append)
+    s = Fake(address_open=None, address_sent=None, ears=Fake(model=model, feed=lambda d, at=None: None, keep=lambda *a: None), adds_behind=lambda *a: False, names=Fake(look=lambda: None, mend=lambda t, *a: t), state="idle", pending=None, voice=Fake(kind="none"), speakers=Fake(theirs=lambda *a: False), played=lambda *a: False, push=lambda **m: pushed.append(m), log=lambda *a, **k: None, brief=lambda: None, survive=lambda *a: pushed.append(dict(t="broke", why=a)), written=asked.append)
     w = wake.Wake(s); looks, hears = [], w.hears; w.hears = lambda a: (looks.append(time.perf_counter()), r := hears(a), looks.append(time.perf_counter()))[1]; w.affords = lambda: True
     def hear(a, hiss=.001):
         a = np.concatenate((np.zeros(RATE // 2, np.float32), a, np.zeros(int(1.2 * RATE), np.float32))); a = a + rng.normal(0, hiss, len(a)).astype(np.float32); pushed.clear(); asked.clear()
@@ -215,7 +215,7 @@ def video():
     t = threading.Thread(target=voices); t.start(); t.join()
     def scene(loud, mic, guard=True, again=None):
         g, begin, pushed, asked = Speakers(), [1e18], [], []
-        s = Fake(address_open=None, address_sent=None, ears=Fake(model=model, feed=lambda d, at=None: None), names=Fake(look=lambda: None, mend=lambda t, *a: t), state="idle", pending=None, voice=Fake(kind="none"), speakers=g, played=lambda text, a, b: g.theirs(a, b), push=lambda **m: pushed.append(m["t"]), log=lambda *a, **k: None, brief=lambda: None, survive=lambda *a: pushed.append(repr(a)), written=asked.append)
+        s = Fake(address_open=None, address_sent=None, ears=Fake(model=model, feed=lambda d, at=None: None, keep=lambda *a: None), adds_behind=lambda *a: False, names=Fake(look=lambda: None, mend=lambda t, *a: t), state="idle", pending=None, voice=Fake(kind="none"), speakers=g, played=lambda text, a, b: g.theirs(a, b), push=lambda **m: pushed.append(m["t"]), log=lambda *a, **k: None, brief=lambda: None, survive=lambda *a: pushed.append(repr(a)), written=asked.append)
         w = wake.Wake(s); w.use(True, "Hey Terp"); w.affords = lambda: True
         class Tap:
             at = 0

@@ -1,0 +1,60 @@
+"""He stops to think behind the start phrase: "Hey Terp, look up the price ... of a new microphone" is one request, as in a call. No microphone, model or window: the words are given.
+python lab/phrase_pause_test.py"""
+import os, sys, threading, time
+from types import SimpleNamespace as Fake
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src")]
+import numpy as np
+import soak_test as S
+import ears, wake
+FRAME, RATE = ears.FRAME, ears.RATE
+bad = []
+def check(what, got, want=True):
+    ok = got == want; bad.append(what) if not ok else None
+    print("good" if ok else "BAD ", what, "" if ok else f"\n     got  {got!r}\n     want {want!r}", flush=True)
+def until(true, t=6):
+    end = time.time() + t
+    while not true() and time.time() < end: time.sleep(.01)
+    return true()
+rng = np.random.default_rng(1)
+noise = lambda t, loud=.1: (rng.normal(0, loud, int(t * RATE)) * 32768).clip(-32768, 32767).astype(np.int16).tobytes()
+ears.voices = lambda: None                      # loudness decides who talks
+heard = [""]; ears.read = lambda model, sound, names=None, **k: heard[0]
+
+def session():
+    s = S.session("chatgpt"); s.ears.close(); s.names.look = lambda: None; kept = []
+    s.ears = Fake(model="m", up=Fake(is_set=lambda: True), feed=lambda d, at=None: None, talking=False, since=0.0, level=1.0, close=lambda: None, keep=lambda *a: kept.append(a), once_more=lambda began: "")
+    s.wake.hears, s.wake.asked_of = lambda sound: True, lambda model: Fake(warm=lambda: None); s.wake.judge = Fake(phrase="Hey Terp", address="", alone=False, again=False); s.wake.use(True, "Hey Terp"); s.wake.look(); until(lambda: s.wake.sound.empty())
+    done, begun = [], []
+    def run(goal, window, *a, late=None, **k):          # a brain that needs two seconds for its first step, and asks before it takes it whether he went on
+        s.terppilot.halted = False
+        while True:
+            begun.append(goal); end = time.time() + 2.2
+            while time.time() < end and not (s.terppilot.halted or s.terppilot.gone()): time.sleep(.01)
+            if s.terppilot.halted or s.terppilot.gone(): return dict(status="stopped", say="", steps=[], calls=1)
+            more = late() if late else ""
+            if more is None: return dict(status="stopped", say="", steps=[], calls=1)
+            if not more: break
+            goal = more
+        done.append(goal); return dict(status="answer", say="Fine.", steps=[], calls=1)
+    s.terppilot.run = run; return s, done, begun, kept
+def says(s, first, pause, second):
+    def hear(sound):                            # at the pace of a microphone: the pause is what this is about
+        t = time.perf_counter()
+        for i in range(0, len(sound), 2 * FRAME):
+            s.sound(sound[i:i + 2 * FRAME]); t += FRAME / RATE; time.sleep(max(0, t - time.perf_counter()))
+    hear(noise(.5, .0001)); heard[0] = first; hear(noise(1.8)); hear(noise(pause, .0001)); heard[0] = second; second and hear(noise(1.0)); hear(noise(1.2, .0001))
+
+for first, second, whole in (("Look up the price.", "Of a new microphone.", "of a new microphone"), ("Type hello everyone.", "And then press enter.", "and then press enter"), ("Type a long letter to Ada.", "But don't send it.", "but don't send it")):
+    s, done, begun, kept = session(); says(s, "Hey Terp, " + first, 1.4, second); until(lambda: done); time.sleep(.6)
+    check(f"{first} ... {second}: one request, all of it", (len(done), done and whole in done[0].lower(), done and done[0].lower().startswith(first.lower()[:12])), (1, True, True))
+    check("   and the sound of both halves is there to be read as one", len(kept), 2); s.end("", s.call)
+s, done, begun, kept = session(); says(s, "Hey Terp, look up the price of gold.", 1.4, "Tell me who won the game last night."); until(lambda: len(done) == 2)
+check("another order stays another order", [x.lower()[:12] for x in done], ["look up the ", "tell me who "])
+s, done, begun, kept = session(); says(s, "Hey Terp, look up the price of gold.", 1.0, "Stop."); time.sleep(1.5)
+check("a stop is no part of it, and ends it", done, [])
+s, done, begun, kept = session(); threading.Timer(3.6, lambda: s.start("v=0", None)).start(); says(s, "Hey Terp, look up the price of gold.", .2, ""); until(lambda: done)
+check("the call comes up while it is thought about: it is done all the same", (s.state, done), ("live", ["Look up the price of gold."])); s.end("", s.call)
+s, done, begun, kept = session(); says(s, "Hey Terp, look up the price of gold.", 5.0, "And of silver."); time.sleep(1.5)
+check("long after it is done nothing is joined to it", done[:1], ["Look up the price of gold."])
+check("nothing broke off in a thread", S.died, [])
+print("\nall good" if not bad else f"\n{len(bad)} bad"); os._exit(bool(bad))

@@ -382,6 +382,7 @@ class Errand(queue.Queue):
     waits = False                                           # he did not ask for it just now, so what he dictates comes first
     begun, late, over = False, False, False                 # it has begun; it was ended because it took too long; whoever waited was told that it is over
     held = None                                             # does it wait for the model that was not there at the start, see offline.py; False: it has
+    said = None                                             # behind the start phrase: when he began to say it and when he had said it. He may go on with it like with any other
     off = False                                             # whoever asked for it ended it, and it alone: see call_off
     here = False                                            # typed into this window, never a routine or another program
     phone = False                                           # it came from his phone: its words are never his yes, or his "done", to something that waits at the PC
@@ -1311,7 +1312,11 @@ class Session:
             meter.book.begin()
         self.moved = time.time()
         self.voice.hang_up()
+        going, latest, job = self.going, self.latest, getattr(self, "job", None)
         self.forget()
+        self.latest = latest                    # it counts for two seconds only
+        if going and job and getattr(job[3], "said", None):
+            self.going, self.recent = going, [("user", going.text)]         # said behind the start phrase: the call comes up while it is thought about, and he may go on with it
         if not again:
             self.whose.forget()                 # another day, another microphone: how he sounds is learned anew
         before = self.before()
@@ -2665,6 +2670,19 @@ class Session:
         head.reread = None
         head.added = f"{head.added} {text}".strip()
 
+    def reads_on(self, on, text, ended):
+        """He goes on with a request for which nothing is done yet: all the sound of it is read again in one go, for append_words()."""
+        with self.lane:
+            parts, start = (on.text, on.added, text, ended), on.whole or f"{on.text} {on.added}".strip()
+        on.reread = parts, self.as_one(f"{start} {text}", on.began)
+
+    def adds_behind(self, text, began, ended):
+        """The same as adds(), for what he says to the start phrase's ears, before the call is up."""
+        on = self.going
+        if on and on.began and not on.begun and began - on.ended < within() and words.goes_on(on.text, text):
+            self.reads_on(on, text, ended)
+        return self.adds(text, began, ended)
+
     def adds(self, text, began, ended, *, service=False):
         """He goes on after a pause that was long enough for his request to be passed on. It stays that one request as long as the brain is at it."""
         with self.lane:
@@ -2673,7 +2691,7 @@ class Session:
                 return False                    # neither an unfinished request nor a close belongs to the previous job
             if not head or self.pending or began < self.answered or self.terppilot.halted or began - head.ended > within() and not words.corrects(text) or self.far() or not words.goes_on(f"{head.text} {head.added}", text):
                 return False
-            if reflex.shaped(reflex.gist(text)) and words.clean(text)[0] not in words.SMALL and not rest_of(f"{head.text} {head.added}"):
+            if reflex.shaped(reflex.gist(text)) and not (words.clean(text)[0] in words.SMALL or words.JOINING.match(text)) and not rest_of(f"{head.text} {head.added}"):
                 return False                    # "louder": that is a command, and needs no model
             if service and addressed.candidate(self, head.text):       # its transcript and its tool call are one source: they cannot confirm each other
                 head.disputed = True
@@ -3096,9 +3114,7 @@ class Session:
             with self.lane:
                 if cut == self.speech_cut:
                     self.piece = (text, ended)  # so nothing is begun with the first half meanwhile
-                parts = on.text, on.added, text, ended
-                start = on.whole or f"{on.text} {on.added}".strip()
-            on.reread = parts, self.as_one(f"{start} {text}", on.began)
+            self.reads_on(on, text, ended)
         with self.lane:
             if not rest and cut != self.speech_cut:
                 return True
@@ -3139,6 +3155,8 @@ class Session:
         """What he has said since then. The ears read all of the sound again, because half a sentence is often written down wrong, and with a full stop where he only took a breath."""
         read = getattr(self.ears, "once_more", None) if self.alone else None
         said = read(began) if read else ""
+        if said and addressed.mine(self, said) and not addressed.mine(self, glued):       # it was said behind the start phrase, and that is in the sound as well
+            said = wake.behind(said, self.wake.own_phrase)
         return turns.one(glued, words.names(said)) if said else glued
 
     def beginless(self, text, began, lost=0.0):
@@ -3222,7 +3240,7 @@ class Session:
 
     def missing(self, head, step):
         """How many seconds of quiet are missing until this step may be taken. None if it changes nothing, if a short command or a timer is all he said, or as soon as he goes on: then went_on() waits for his words."""
-        if step.get("do") in FREE or self.going is not head or head.added or self.piece[0] or self.ears.talking and not self.distant():
+        if step.get("do") in FREE or self.going is not head or head.added or self.piece[0] or self.talks_on():
             return 0.0
         with self.lane:
             text, ended = f"{head.text} {head.added}".strip(), head.ended
@@ -3263,11 +3281,17 @@ class Session:
         hands.bars.told()
         return head.text
 
+    def talks_on(self):
+        """Is he talking, to the call or to the start phrase's ears while the call comes up?"""
+        return self.ears.talking and not self.distant() or bool(self.wake) and self.wake.mode == "said" and self.wake.hears_now()[0]
+
     def unfinished(self, head):
         """May he be in the middle of that request again?"""
         now = time.perf_counter()
         if self.alone and not head.begun:
-            return self.piece[0] or self.delivering or self.ears.talking and not self.distant()       # delivering: what he added is on its way from one to the other
+            return self.piece[0] or self.delivering or self.talks_on()       # delivering: what he added is on its way from one to the other
+        if not head.begun and self.wake and self.wake.mode and self.talks_on():
+            return True
         if self.alone and self.piece[0] and (self.onset - head.ended < within() or words.corrects(self.piece[0])) or not head.begun and now < head.hold:
             return True
         blind = not self.alone and getattr(self.ears, "model", self) is None      # then only the window says whether somebody talks, and the words come from the voice service
@@ -5612,6 +5636,7 @@ class Session:
             return
         if spoken:
             entered = getattr(self.wake.request, "entered", entered)
+        said = spoken and getattr(self.wake.request, "said", None)
         if found := door.ask(self.host, "agenda", "pasted", text, broke="broke" if privacy.CALENDAR.search(text) else ""):       # his calendar's private address: it is not written down and goes to nobody
             return self.push(t="note", text="broke" != found and door.ask(self.host, "agenda", "asked", dict(do="add", address=found), wait=60, right=door.text) or "That looks like the private address of a calendar. I cannot take it just now, and I passed it on to nobody")
         if spoken and not spoken():
@@ -5684,6 +5709,7 @@ class Session:
         request.here = True
         request.entered = entered
         request.wake_valid = spoken if not rest else None
+        request.said = said
         request.submitted = submitted
         request.asks = text, still
         return request
@@ -5998,9 +6024,10 @@ class Session:
             if not early and not head:
                 self.push(t="working", text=goal)
             start, more = time.perf_counter(), head     # more: he may still go on with it
-            if not (head or early or errand or returning):
+            said = errand and errand.said and not addressed.candidate(self, goal) and errand.said       # what goes to another app has its own wait, see addressed.whole
+            if not (head or early or errand or returning) or said:
                 self.going = more = Head(goal)
-                more.ended, more.began = self.asked[0], self.onset if self.alone else 0.0
+                more.began, more.ended = said or (self.onset if self.alone else 0.0, self.asked[0])
                 more.hold = more.ended + rest_of(goal)
             self.did = ""
             if goal:                            # reading ahead is no request: what is still being said about the last one stays as private as it was
@@ -6343,7 +6370,7 @@ class Session:
             self.active, self.outcome = None, (time.time(), sent.SHUT if (shut := sent.BOOK.here()) else privacy.scrub(goal)[:200], sent.SHUT if shut else "(not kept)" if self.hush else privacy.scrub(str(r["say"]))[:200], took)
             if not (errand or returning):        # a background change must not keep his microphone open
                 self.moved = time.time()
-            self.latest = (goal, more.ended if more else self.asked[0]) if r["status"] in ("done", "unproven", "unverified", "answer") and not stopped and not errand else None
+            self.latest = (goal, more.ended if more else self.asked[0]) if r["status"] in ("done", "unproven", "unverified", "answer") and not stopped and (not errand or said) else None
             self.voice_app = None
             if not (stopped or errand or returning):
                 def still(epoch=epoch, speech=speech):

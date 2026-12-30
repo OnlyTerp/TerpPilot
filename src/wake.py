@@ -377,6 +377,7 @@ class Wake:
         self.softly, self.unread, self.room = 0, 0, 0.0      # frames since his last loud one; those that came after his words were read; how loud it was before he began
         self.guess, self.ahead, self.voiced = None, False, False      # what he has said up to this pause; was it read ahead in this one; was the last frame a voice, however soft
         self.extra_name = self.opened = self.lead = 0
+        self.sounded = []                       # the sound of what he has said last, without the quiet behind it
         self.still, self.parts, self.onset, self.address = [], [], None, ""       # which frames of what is kept are quiet; what is read already of a very long request, and when that began; the app it is for
         self.talks, self.top, self.lately = None, 0.0, collections.deque(maxlen=4)       # the loudest moment of this breath, as in ears.py
 
@@ -725,6 +726,7 @@ class Wake:
                 text = wrote if self.s.unsure(wrote) else self.s.unclear_words(wrote, self.began) or ""
             if not text:
                 self.s.log("lost", why="nothing was read in it", seconds=round(len(self.kept) * FRAME / RATE, 1))
+            self.sounded = self.kept[:len(self.kept) - max(0, self.quiet - GAP)]
             self.first, self.kept, self.loud, self.guess, self.said, self.parts, self.onset, self.former = False, self.kept[-8:], 0, None, [], [], None, ""
             self.stale = False
             if addressed.parts(text)[1] if addressed.wake_target(text) else text:
@@ -775,6 +777,11 @@ class Wake:
             s.speak(addressed.doubt(s, text))
             return True
         text = rest or text
+        said = self.mode == "said" and (began, ended)
+        if said and self.sounded:               # he may go on, and then all of it is read again as one
+            s.ears.keep(np.concatenate(self.sounded), began, ended)
+            if not s.pending and s.adds_behind(text, began, ended):         # and that is what this is: the beginning is being thought about
+                return True
         s.log("woke", how=self.mode)
         addressed.sent(s, text, ended)
         given = s.address_sent
@@ -783,6 +790,7 @@ class Wake:
             if not still():
                 return
             self.request.still = still          # checked again when it gets its turn in the queue
+            self.request.said = said
             # The last captured frame predates recognition and any wait for this thread.
             self.request.entered = int(at * 1_000_000_000)
             self.spoken = True
