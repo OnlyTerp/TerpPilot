@@ -1075,6 +1075,14 @@ def formula(me, step, window, row=None):
     return sums and f"{effects.reaching(sums)}: {whole(', '.join(sums))}"
 
 
+def sends(step, window, row):
+    """The step of a mail, chat or calendar part that this press is, or nothing. Where that part cannot tell what would go where, nothing is pressed and the brain hears why."""
+    try:
+        return sentproof.interface(step, window, row)
+    except pc.Trouble as e:
+        raise Stop(str(e)) from e
+
+
 def called(row):
     """What a control says to somebody who looks at it. One without a name goes by what the program calls it: "sendButton"."""
     return words.plain((row or {}).get("label")) or re.sub(r"(?<=[a-z])(?=[A-Z])", " ", words.plain((row or {}).get("hint")))
@@ -3559,7 +3567,7 @@ class TerpPilot:
                         outline_hwnd = dialog
         if what and page and do == "click" and not painted and not background:
             getattr(window, "reach", bool)(row)     # raises if something lies over it: then there is nothing to ask him yet
-        if page and (send := sentproof.interface(step, window, row)):
+        if page and (send := sends(step, window, row)):
             if self.guest or background or painted or before_press or menu_offer or step.get("careful"):
                 raise Stop("Use the mail, chat or calendar step so I can verify the result.")
             if gate:
@@ -4354,7 +4362,7 @@ class TerpPilot:
             count, listed = re.search(r"(?m)^(\d[\d.,]*) items? selected\b", window.text) if files else None, [r for r in window.rows.values() if r["role"] in ("ListItem", "DataItem") and r.get("label")] if files else []
             count = f"{count[1]} items" * (count[1] != "1") if count else f"{n} items or more" if picked and (n := self.chosen(window, picked, listed)) else f"{len(picked)} items or more" if len(picked) > 1 and (listed[0].get("selected") or listed[-1].get("selected")) else ""        # Explorer tells only of the rows in view, and the choice can go on above or below them
             code = (row.get("hint"), row.get("automation_id"), window.called(row) if do == "click" and hasattr(window, "called") else "")
-            what, _, others = what.rpartition(f". {effects.OTHERS}") if what.endswith((effects.OTHERS, effects.NOT_ASKED)) else (what, "", None)
+            what, _, others = what.rpartition(f". {effects.OTHERS}") if what.endswith((f". {effects.OTHERS}", f". {effects.NOT_ASKED}")) else (what, "", None)
             card = effects.card(what, row, list(window.rows.values()), getattr(window, "title", ""), (self.typed or ("",))[0] or "", *around, do, words.plain(re.sub(r"\t.*$|&(?=\w)|(?:\.{3}|\u2026)$", "", label)), picked, code, count)
             if card.get("does") == effects.DOES["buy"] and "back" not in card and hasattr(window, "tap"):
                 card["lines"] = checkout.notes(window) + card["lines"]
@@ -8501,7 +8509,7 @@ class TerpPilot:
                     dict(do="tab", window=hit.value[0], id=hit.value[1]) if hit.kind == "far tab" else dict(hit.value, do="timer") if hit.kind == "timer" else
                     dict(dict(do="pc"), **(hit.value if isinstance(hit.value, dict) else dict(act=hit.value))))
             if hit.kind == "click":
-                if self.risk(step, page) or web and sentproof.interface(step, page, hit.value):
+                if self.risk(step, page) or web and sends(step, page, hit.value):
                     return None                 # this one has to be asked about, with everything around it
                 seen = hit.value.get("seen") or hit.value.get("letters")
                 spot = self.aim(hit.value, page) if web and not seen else None
