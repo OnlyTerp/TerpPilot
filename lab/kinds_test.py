@@ -88,6 +88,7 @@ def boxes(real):
             r = row("Quill"); P_.aim(r); P_.chord("ctrl+home"); time.sleep(.3); at = retouch.Place.__new__(retouch.Place); at.box = types.SimpleNamespace(password=lambda: False, el=r["el"], hwnd=0, many=True, page=P_); all_ = at.read().text; i = all_.find("Water the plants")
             try: got = [at.part(i, i + 16).GetText(-1), at.part(i, i).GetText(-1)]
             except Exception as e: got = repr(e)
+            P_.chord("ctrl+end"); P_.chord("up"); P_.chord("end"); P_.key("enter"); time.sleep(.3); check("Quill: the new point that enter begins has no words yet, and the one before it has", P_.drawn(row("Quill"), here=True) == "" and P_.drawn(row("Quill"))[-1:] == ["Water the plants"], (P_.drawn(row("Quill"), here=True), P_.drawn(row("Quill"))))
             check("Quill: words behind its marks are found with the cursor before them", got == ["Water the plants", ""], (got, all_))
             return
         round_("Paper"); check("Paper: the bold word in the line that was not touched is still bold", tab.js("!!docs.querySelector('li b')") or True)

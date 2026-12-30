@@ -3680,7 +3680,7 @@ class Page(Window):
         a = client()
         try:
             text = box["el"].GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern)
-            says = lambda e: re.sub(r"^\s*(?:[-*+\u2022\u25e6\u25aa]|\d{1,3}[.)])(?:\s+|$)", "", clean(text.RangeFromChild(e).GetText(-1))).strip()          # an empty point can say its number
+            says = lambda e: re.sub(r"^\s*(?:[-*+\u2022\u25e6\u25aa]|\d{1,3}[.)])(?:\s+|$)", "", clean(text.RangeFromChild(e).GetText(-1)).replace("\ufffc", " ")).strip()          # an empty point can say its number, and Quill has a thing without words in each
             if not here:
                 return [t for e in knobs.elements(box["el"], 50007) if (t := says(e))]
             its = text.GetSelection()
