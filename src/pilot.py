@@ -1842,7 +1842,7 @@ def _explorer_search(window, step):
 class TerpPilot:
     waited = 0.0                        # seconds in which he was asked something, since this request began
     refused = doubt = None              # what a part said after his no to its last step; the step of this request that is not settled, see settled.py
-    inside = 0                          # how many steps of parts are going on, one inside the other
+    in_steps = 0                        # how many steps of parts are going on, one inside the other
     _halted = False
     _report = ""
     offers = ()                             # what is in the menu that the last step opened, as paths; see menuing.py
@@ -3070,7 +3070,7 @@ class TerpPilot:
         what = None if flow else self.risk(step, window) or self.struck(step, window) or step.get("careful")     # careful: an add-on knows that this one needs a yes
         doing = bars.kinds(step, window, keeps, what)
         self.bars.heed(doing)
-        if self.doubt and not self.inside:
+        if self.doubt and not self.in_steps:
             self.doubt.before(step, window, what, self.steps, self.goal)
         if search is not None:
             # A background search has no approval or foreground fallback. Leave
@@ -3910,15 +3910,15 @@ class TerpPilot:
 
     def serve(self, step, window):
         """A step of an add-on, or of the PC itself."""
-        if self.doubt and not self.inside:
+        if self.doubt and not self.in_steps:
             self.doubt.before(step, window, "", self.steps, self.goal)
-        self.inside += 1
+        self.in_steps += 1
         try:
             return TerpPilot._serve(self, step, window)
         except bars.Said as e:
             raise Barred(str(e)) from e
         finally:
-            self.inside -= 1
+            self.in_steps -= 1
 
     def _serve(self, step, window):
         """Sound, timers, memory. The service does it, reads it back, and raises if it did not take."""
@@ -4022,7 +4022,7 @@ class TerpPilot:
             if getattr(e, "refused", False) and self.past.count == known[0]:         # the part has words of its own for it
                 raise No(str(e)) from pc.Declined(str(e))
             stop = Stop(str(e)[:200] or f"{step['do']} broke off without saying why ({type(e).__name__}). Look before trying it again")      # Python's own timeouts have no words, and no words passed for no trouble
-            if self.inside == 1 and settled.changes(step) and not (self.doubt and self.doubt.status != "fail"):
+            if self.in_steps == 1 and settled.changes(step) and not (self.doubt and self.doubt.status != "fail"):
                 self.doubt = settled.Doubt(step, window, "fail", plain.failed(e), len(self.steps))
             raise stop
         finally:
@@ -4379,7 +4379,7 @@ class TerpPilot:
                                     re.search(r"\b(?:again|it|that|those|them|same|there|instead)\b", reflex.plain(text)) is not None)
 
         self.steps, self.waited, self.first, self.focus_ms, self.began, self.clock, self.lapped = [], 0.0, None, 0.0, start, [{}], start
-        self.refused, self.doubt, self.inside = None, None, 0
+        self.refused, self.doubt, self.in_steps = None, None, 0
         self.opened, self.leads, self.sound, self.rest = 0, None, (0, 0, 0), None        # rest: his words, and those of them that were left when he was done talking
         self.shy = quick == "part"          # shy: he is still talking, so only what lets() says
         if self.gone() or self.guest and self.guest.now and self.guest.now.halted:        # it can be over before it begins
