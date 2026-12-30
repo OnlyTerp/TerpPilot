@@ -110,11 +110,11 @@ class Goes(ledger_test.Lab):
         for step, free in ((dict(do="sys", act="file", n=1, how="open"), True), (dict(do="tool", name="web_search", args=dict(query="demo in my documents")), False), (dict(do="go", url="https://www.google.com/search?q=demo+documents"), False)):
             w, done = Form(fields=FIELDS, button="Build"), []
             p = self.start(w, lambda text, p: [dict(do="ask", say="Which folder is it in?")])
-            self.say(p, "Open the demo", w)
+            self.say(p, "Open my demo project", w)
             p.host.owner = lambda do: self if do == step["do"] else None
             p.serve = lambda s, window: (done.append(s["do"]), p.steps.append(dict(s)))
             p.brain.plan = lambda text: [step, dict(do="look")] if not done else [dict(do="fail", say="Enough.")]
-            self.say(p, "it's in my documents", w, ["user: Open the demo", "assistant: Which folder is it in?"])
+            self.say(p, "it's in my documents", w, ["user: Open my demo project", "assistant: Which folder is it in?"])
             self.assertEqual(bool(done), free, step)
 
     def test_a_change_right_after_the_end(self):
