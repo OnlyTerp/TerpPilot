@@ -29,6 +29,7 @@ import sheet
 import things
 import undo
 import words
+from door import Outcome
 from pilot import Stop
 from strokes import Draft, asked
 
@@ -315,7 +316,9 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
         made, missing = self.show(shapes, window, wait=True, screen=(self.screen(window) if marks else self.place(step, window))["id"])
         if not made:
             raise pc.Trouble(f"I cannot find {missing[0]!r} in this window" if missing else "that drawing made no sense")
-        return "Drawn, except on these, which are not in the window: " + json.dumps(missing) if missing else None
+        if missing:
+            return Outcome("unsure", "Drawn, except on these, which are not in the window: " + json.dumps(missing))
+        return Outcome("done", "Drawn.", "drawing displayed")
 
     def post(self, window):
         """Read only the selection or the open post itself. On a feed, the first post can be anybody's."""
@@ -498,6 +501,7 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
             self.script = dict(script=draft.text, title=extra["title"] or what, batch=batch, isolated=isolated)
         self.host.shown = time.time() + 3
         self.host.log("diagram", topic=(what or change)[:80], pieces=len(there) + len(rest), where="screen")
+        return Outcome("done", "It is on your screen.", "diagram displayed")
 
     def wait(self, event, draft, begin=None, seconds=60):
         """Until that has happened, or he says stop: then nothing of it stays."""

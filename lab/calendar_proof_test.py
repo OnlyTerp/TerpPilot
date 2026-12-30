@@ -70,6 +70,7 @@ EVENT = dict(do="event", title="Lunch with Maya", when=f"{LUNCH:%Y-%m-%d %H:%M}"
 
 def requests():
     r, p, b = run(LUNCHES, FIND + "\n" + DONE, DONE); check("only the mail was opened: never done, and it says that it is not in the calendar", r["status"] not in ("done", "answer") and not p.entries and "not in your calendar" in r["say"], r)
+    check("and the step for a new entry is offered from the start, though he says no word of a calendar", '"do":"event"' in b.asked[0], b.asked[0][-600:])
     check("the brain is told once that the order is still open", any("that is not done" in x for x in b.asked) and len(b.asked) < 5, len(b.asked))
     r, p, b = run(LUNCHES, FIND + '\n{"do":"done","expect":[{"shows":"Ready"}],"say":"Lunch with Maya is on Friday."}'); check("nor with a check that holds for something else", r["status"] != "done", r)
     r, p, b = run(LUNCHES, FIND, '{"do":"answer","say":"Lunch with Maya is in your calendar."}'); check("nor as an answer that says so", r["status"] not in ("done", "answer"), r)

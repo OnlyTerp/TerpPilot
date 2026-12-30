@@ -469,6 +469,7 @@ TESTS.append("photodates_test.py")          # iPhone photos: how much of a file 
 TESTS.insert(14, "first_things_test.py")
 TESTS.insert(17, "media_left_test.py")
 TESTS.append("undone_test.py")
+TESTS.append("outcomes_test.py")
 TESTS.append("first_minute_test.py")          # what works before a sign-in, a key or any choice, and the one click in the setup
 TESTS.append("first_bar_test.py")          # what the bar shows somebody new, in a Chrome without a window
 TESTS.append("tastes_test.py"); STRICT.add("tastes")          # whom a name put in for his may not speak for
@@ -595,6 +596,7 @@ def switches(html, code):
     kinds = {k for x in re.findall(r"""(?:kind|d\["t"\]) (?:==|in) (\([^)]*\)|["'][\w ]+["'])""", app) for k in re.findall(r"""["']([\w ]+)["']""", x)} | {k for t in code.values() for x in re.findall(r"^    (?:\w+, )*PAGE\b.*", t, re.M) for k in re.findall(r"""["']([\w ]+)["']""", x)}
     rows = "\n".join(re.findall(r"self\.settings(?:, path)? = dict\(.*|self\.settings\.update\(.*", app)); there = [x for m, name in re.findall(r"\b(\w+)\.(\w+)", rows) for x in re.findall(rf"^{name} = .*", code.get(m + ".py", ""), re.M)]
     kept = set(re.findall(r"\b(\w+)=", "\n".join([rows, *there])))          # named there, or in the list of a part that is named there: gaming.wants
+    kept |= {x for x in re.findall(r"do:'use',what:'\w+',id:'(\w+)'", html) if f'id != "{x}"' in code.get("choices.py", "")}       # chosen with the models, and kept in the setup file
     out = [(line(x), f"sends '{x[1]}', and nothing in the program takes that") for x in re.finditer(r"send\(\{t:'([\w ]+)'", html) if x[1] not in kinds]
     return out + [(line(x), f"has a switch '{x[1] or x[2]}' that the program does not keep") for x in re.finditer(r"send\(\{t:'set',(\w+):|\b(?:sw|some|choice)\((?:'[^']*',)??'(\w+)',", html) if (x[1] or x[2]) not in kept]
 
@@ -851,6 +853,7 @@ TESTS.append("spoken_files_test.py")
 STRICT.add("agent_whole_request")
 TESTS.append("his_day_test.py")
 TESTS.append("codevalue_test.py")
+TESTS.append("deskwork_test.py")
 for suite in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):          # not "name": that is a function here
     TESTS.append(suite + "_test.py")
     STRICT.add(suite)

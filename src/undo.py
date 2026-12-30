@@ -85,7 +85,8 @@ CONTRACT = {kind: how for how, kinds in dict(
     unknown=("dwell", "backup", "follow", "gamefeed", "guide", "hello", "lesson", "listen", "narrate", "skill", "teach", "weather")).items() for kind in kinds}
 
 
-CONTRACT |= dict(roblox="final", callnotes="final")
+QUIET["jobs"] = {"", "list"}
+CONTRACT |= dict(roblox="final", callnotes="final", jobs="final")
 
 
 class Left(Exception):
@@ -415,7 +416,12 @@ def restore(me, jobs, n):
                 stuck = True            # it stays on the list, so that "undo that" once more does not reach for something older
                 continue
             try:
-                bad += d.back() or []
+                back = d.back()
+                if isinstance(back, door.Outcome):
+                    if not back.done:
+                        return False, back
+                else:
+                    bad += back or []
                 good.append(d.said)
                 if getattr(d, "saved", None):
                     good.append("The file on disk still has the saved version." if d.saved == "yes" else "I left the file on disk alone.")
@@ -435,7 +441,9 @@ def restore(me, jobs, n):
                 continue
             except PermissionError as e:
                 # his no has no number of an error, Windows' no has one: a file that another program holds, mostly
-                bad.append("You said no, so I left it." if e.errno is None else f"I could not put back {(os.path.basename(str(e.filename or '')) or 'it') if d.said.endswith('.') else d.said}: Windows did not let me. If it is open in another program, close it there and say undo that again.")
+                if e.errno is None:
+                    return False, door.Outcome("declined", "You said no, so I left it.")
+                bad.append(f"I could not put back {(os.path.basename(str(e.filename or '')) or 'it') if d.said.endswith('.') else d.said}: Windows did not let me. If it is open in another program, close it there and say undo that again.")
                 continue                # he may still want it later, as after a stop in the middle
             except Exception as e:
                 bad.append(f"I could not put back {'it' if d.said.endswith('.') else d.said}: {str(e).rstrip('.')[:160]}.")
@@ -1007,6 +1015,8 @@ def wrote(me, window, row, id, was, ours, way="set"):
                 deed.back = None
                 return
             deed.ours, deed.whole, deed.interrupted = shown, True, True
+            if getattr(deed, "draft", None) and not old and ours.text.replace("\r\n", "\n").startswith(shown.replace("\r\n", "\n")):
+                deed.draft = shown
         except Exception:                          # the window may have gone away with the stop
             deed.back = None
 
@@ -1078,6 +1088,11 @@ def wrote(me, window, row, id, was, ours, way="set"):
 
     deed = me.past.add("text", name if row and row["role"] not in ("Edit", "Document") else f"the text in {name}", back, ours=ours if hasattr(ours, "text") else str(ours), was=was, whole=False,
                        document=document(window), settle=interrupted if hasattr(ours, "text") else None)
+    if deed and window.app.casefold() == "notepad.exe" and (was == "" or isinstance(was, dict) and list(was.values()) == [[""]]):
+        # Keep the intended text separate. A failed press can leave arbitrary
+        # contents in deed.ours for undo, not evidence of who wrote them.
+        deed.draft = ours if hasattr(ours, "text") else str(ours)
+        deed.topic = getattr(me, "goal", "")
     return deed
 
 

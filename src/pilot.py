@@ -38,7 +38,7 @@ import door
 import checkout
 import course
 import chords
-import codewindow
+import deskwork
 import deaf
 import handover
 import heed
@@ -346,6 +346,26 @@ ARROW = {"Open", "Close", "\u00d6ffnen", "Schlie\u00dfen", "Ouvrir", "Fermer", "
 
 OPENS = re.compile(r"(?i)(?:^|(?<=[.!?:\n]))\W*(?:the|this|that|these|those|it|its|there|here|they|their|he|she|his|her|you|your|we|our|my|and|but|so|or|yes|no|not|now|then|well|okay|right|sure|about|around|roughly|nearly|almost|over|under|some|most|many|several|all|both|each|approximately|approx|estimated|officially|originally|actually|reportedly|recently|probably|possibly|presumably|usually|generally|typically|historically|exactly|precisely|according|currently|today|yesterday|tomorrow|as|in|on|at|by|for|from|with|within|since|until|after|before|during|between|while|when|where|which|what|who|how|if|although|though|however|also|only|just|once|more|less|least|up|down|out|still|again|even|because)\b")        # begin a sentence and are no name
 WHOLE = re.compile(r"\d+(?:[.,]\d+)*|[^\W\d_]\w{2,}")
+
+
+# After a step with no proof the next step must itself be known harmless.
+# In particular, an approval for a different action cannot confirm the first one.
+READ_AFTER_UNSURE = {
+    "git": {"status", "log", "diff", "branches", "conflicts"},
+    "hub": {"list", "checks", "read"},
+    "jobs": {"", "list"}, "work": {"status", "used"}, "agent": {"status", "waiting"},
+    "build": {"status", "errors"}, "tabs": {"list", "count"}, "sys": {"find", "list"},
+    "mail": {"find", "read"}, "page": {"", "find", "read"}, "tools": {"", "find"},
+}
+
+
+def harmless_after_unsure(step):
+    do, act = step.get("do"), str(step.get("act") or "").casefold()
+    if do in ("look", "peek", "scroll", "window", "answer", "ask", "done", "fail"):
+        return True
+    if do == "pc":
+        return act in pc.MEDIA or act in pc.SOUND or act in pc.FRAME or act in ("move", "seek", "stop scrolling")
+    return isinstance(do, str) and act in READ_AFTER_UNSURE.get(do, ()) and not step.get("send")
 
 
 def unmatched(error, step):
@@ -4279,9 +4299,15 @@ class TerpPilot:
     def serve(self, step, window):
         """A step of an add-on, or of the PC itself."""
         try:
-            return TerpPilot._serve(self, step, window)
+            result = TerpPilot._serve(self, step, window)
         except bars.Said as e:
             raise Barred(str(e)) from e
+        # A nested press or an undo must not carry on after a refusal either.
+        if not result.done and (self.serving or self.past.busy):
+            if result.status == "declined":
+                raise No(str(result))
+            raise result.error()
+        return result
 
     def _serve(self, step, window):
         """Sound, timers, memory. The service does it, reads it back, and raises if it did not take."""
@@ -4319,8 +4345,11 @@ class TerpPilot:
             self.check()
             self.bars.heed(doing)
             if not yes:
-                raise (Unheard if getattr(getattr(self.host, "s", None), "unanswered", False) else PermissionError)(what)
-        outer = self.bars.leaving
+                missed = getattr(getattr(self.host, "s", None), "unanswered", False)
+                result = door.Outcome("nothing", "Nobody answered, so I left it.") if missed else door.Outcome("declined", "")
+                self.emit("step", step=step, ok=False, code=result.status, ms=0, name=None)
+                return result
+        outer, parent = self.bars.leaving, self.serving
         out = self.bars.let_out(doing, step["do"], self.past.count)
         try:
             self.serving, went = extra, False
@@ -4351,7 +4380,23 @@ class TerpPilot:
             else:
                 self.check()
                 back = call(step, window)
-            went = True
+            if isinstance(back, door.Outcome):
+                result = back
+            elif hazy := unproven(extra):
+                result = door.Outcome("unsure", hazy)
+            elif extra and not getattr(extra, "recipe", None) and (isinstance(extra, extras.Extra) or step["do"] not in undo.CONTRACT):
+                result = door.Outcome("unsure", back if isinstance(back, str) and back else "I couldn't verify what the add-on did.")
+            elif step["do"] == "undo" and not self.past.report[0]:
+                result = door.Outcome("nothing", back + self.past.hint)
+            else:
+                # The older built-in services raise on a failed read-back. A
+                # silent part without even a recorded change is not a receipt.
+                words = back if isinstance(back, str) else ""
+                if not words and self.past.count == known[0] and step["do"] != "skill" and not getattr(extra, "recipe", None):
+                    result = door.Outcome("unsure", "I couldn't verify that.")
+                else:
+                    result = door.Outcome("done", words, "recorded change" if self.past.count != known[0] else "read back")
+            went = result.done
             if self.halted and not self.guest:      # he said stop while it was only getting ready: that stop found nothing going, and a page would be read out, or scroll on, all the same
                 extra and self.host.stop(extra)
                 self.roll.stop()
@@ -4366,33 +4411,45 @@ class TerpPilot:
             self.left = " ".join(x for x in (step["do"] == "tweak" and self.left, back) if x) if isinstance(back, str) and (step["do"] in ("pick", "tweak") or step["do"] == "agent" and step.get("act") in ("brief", "check")) else ""
         except (Halt, Unsure, BoardChanged, DirectionChanged, DragCorrected, bars.Said, Barred):
             raise
-        except No:
-            self.bars.heed(doing)
-            raise
         except door.Lost:
             raise Halt()
         except Exception as e:
             if self.halted and not self.guest:      # that was his stop, and no fault to tell of
                 raise Halt() from e
-            self.emit("step", step=step, ok=False, ms=0, name=None)
-            if isinstance(e, pc.Declined) or plain.refused(e):
-                self.bars.heed(doing)            # "don't send it" was the no: only this step is left out
-            if isinstance(e, pc.Declined) or plain.refused(e):        # his no ends the request. The brain used to try the same again, up to three times
-                raise No(str(e)) from e
-            stop = Stop(str(e)[:200] or f"{step['do']} broke off without saying why ({type(e).__name__}). Look before trying it again")      # Python's own timeouts have no words, and no words passed for no trouble
-            stop.further = getattr(e, "further", False)        # a list that got on: the same step goes on with the rest
-            raise stop
+            if isinstance(e, pc.ReplyExpired):
+                raise No(str(e)) from e      # session watches stay open after a timeout
+            if isinstance(e, Unheard) or getattr(e, "decision", None) == "unanswered":
+                result = door.Outcome("failed", "Nobody answered, so I left it.")
+            elif isinstance(e, (No, pc.Declined)) or getattr(e, "decision", None) == "declined" or plain.refused(e):
+                self.bars.heed(doing)
+                result = door.Outcome("declined", str(e))
+            elif isinstance(getattr(e, "outcome", None), door.Outcome) and not e.outcome.done:
+                result = e.outcome
+            else:
+                message = str(e)[:200] or f"{step['do']} broke off without saying why ({type(e).__name__}). Look before trying it again"
+                if unmatched(e, step) or getattr(e, "further", False):
+                    self.emit("step", step=step, ok=False, ms=0, name=None, code="failed")
+                    stop = Stop(message)
+                    stop.further = getattr(e, "further", False)
+                    raise stop from e
+                result = door.Outcome("failed", message)
         finally:
-            self.serving = None
+            self.serving = parent
             self.bars.is_out(out, outer, went, self.past.count)
             if not went:
                 undo.sent(self, step, known)    # stopped or broken off, and some of it may be out already
         ms = round(1000 * (time.perf_counter() - start), 1)
+        if not result.done:
+            if result.status == "unsure" and isinstance(extra, extras.Extra) and not self.past.busy and hasattr(extra.real, "way_back"):
+                undo.way_back(self, extra, step, window)
+            self.emit("step", step=step, ok=False, code=result.status, ms=ms, name=None)
+            return result
         undo.after(self, step, window, known)
         self.emit("step", step=step, ok=True, ms=ms, name=None)
         self.steps.append(dict(step, ms=ms))
         self.even = self.past.count
-        self.served += not (step["do"] == "page" and step.get("find") or bool(unproven(extra)))        # that was only a look, or nobody saw whether it worked, and proves nothing
+        self.served += not (step["do"] == "page" and step.get("find"))
+        return result
 
     def midway(self):
         """He said stop in the middle of a step. Gives whether something of it may be there, and whether "undo that" can take it away."""
@@ -4408,7 +4465,7 @@ class TerpPilot:
             self.past.busy = False
             self.steps[ran:], self.served = [], served      # the undo itself is the step
         if self.past.report is None:
-            raise Stop("there is nothing of mine to undo here")
+            return door.Outcome("nothing", "There is nothing of mine to undo here.")
         return self.past.report[1]
 
     def shows(self, window, expect, before=None):
@@ -5045,6 +5102,8 @@ class TerpPilot:
                 self.check()
                 if hit := self.reply_link(goal, reply):
                     return self.reflex(goal, start, desktop, sure=hit)
+            if not (armed or self.guest or self.shy or self.open or already) and (getattr(self.window, "app", "") or "").casefold() == "notepad.exe" and deskwork.restart(goal):
+                return self.reflex(goal, start, desktop, finish_draft=not quick)
             pieces = [goal] if armed and armed[0] == goal else tongue.parts(goal)       # a step he showed is no sentence of his: in German 'Press "Öffnen"' would be "open Press"
             if len(pieces) > 1 and self.host and not self.guest and door.ask(self.host, "agents", "whole", goal):
                 pieces = [goal]                 # "who finished and what changed?"
@@ -5548,6 +5607,9 @@ class TerpPilot:
         def left_box(meant, why=""):
             return finish("unproven", box_problem(meant, why))
 
+        # Receipts belong to the request, not a single reply from the planner.
+        uncertain, idle, receipt = "", None, None
+
         def finish(status, say, *, app_changed=False, **extra):
             later = score = ""
             self.compared = time.monotonic() if reading and status in ("done", "answer") else -1e9
@@ -5648,10 +5710,10 @@ class TerpPilot:
             if status == "done" and (wrong := self.astray(first_look)):
                 status, say = "fail", wrong
                 extra.pop("proof", None)
-            if self.report and not (later or game and game.followup.pending) and status in ("done", "unproven", "stopped", "declined"):
+            if self.report and not (later or game and game.followup.pending) and status in ("done", "stopped"):
                 after = status == "done" and self.steps and not self.host.owner(self.steps[-1]["do"])      # something else came after it
                 say, extra["report"] = f"{self.report} {say}" if after else self.report, True
-            if self.past.report and status != "stopped" and not (later or game and game.followup.pending):
+            if self.past.report and status == "done" and not (later or game and game.followup.pending):
                 ok, back = self.past.report
                 status, say = ("ask" if back.endswith("?") else "answer") if status == "done" and not ok else status, back if all(s["do"] == "undo" for s in self.steps) else f"{back} {say}"
             if game and status in ("done", "unverified", "unproven") and pending:
@@ -5672,6 +5734,15 @@ class TerpPilot:
                 if status == "done":
                     status = "unproven"
                 say += " I couldn't save the separate " + ("alarm." if "alarm" in task.lower() else "reminder.")
+            if uncertain and status != "stopped":
+                extra.pop("proof", None)
+                extra.pop("quick", None)
+                if status in ("declined", "fail"):
+                    say = f"{say} {uncertain}"
+                else:
+                    status, say = "unproven", uncertain
+                    if receipt and receipt[0]:
+                        say += f" {receipt[0]}"
             say = with_receipts(status, say, extra)
             return dict(status=status, say=say, steps=self.steps, calls=calls, repairs=repairs,
                         first_action_ms=self.first, total_ms=round(1000 * total), focus_ms=round(self.focus_ms), **extra)
@@ -6031,6 +6102,9 @@ class TerpPilot:
                     problem_code = "page_changed"
                     self.emit("repair", code=problem_code, why="the page changed while the brain was answering, so it is asked again")
                     continue
+                if uncertain and (reading and reading.forms or not harmless_after_unsure(item)):
+                    self.drop()
+                    return finish("unproven", "")
                 if reading and reading.forms:
                     try:
                         status, say, view = manyforms.fill(reading, item, lines, check_direction)
@@ -6637,7 +6711,20 @@ class TerpPilot:
                         if why := self.ledger.before(step, None, agrees):
                             raise Hint(why)
                         try:
-                            self.serve(step, self.window)
+                            result = self.serve(step, self.window)
+                            if result.status == "nothing":
+                                idle = result
+                                continue
+                            if result.status == "unsure":
+                                if not uncertain:
+                                    name = " ".join(filter(None, (step["do"], str(step.get("act") or "")[:60])))
+                                    uncertain = f"I couldn't confirm the {name} step. {result}".strip()
+                                    receipt = None
+                                continue
+                            if not result.done:
+                                self.drop()
+                                return finish(*result.end())
+                            receipt = result, len(self.steps)
                             # Save what was actually dragged, only after dispatch.
                             # A new move in the adjacent list must still match it.
                             if dragged and all(dragged):
@@ -6881,6 +6968,11 @@ class TerpPilot:
             if glance and not trouble and not more and len(self.steps) == had:
                 ending = ending or glance
             kind = (ending or {}).get("do")
+            if kind in ("answer", "done") and not trouble:
+                if uncertain:
+                    return finish("unproven", "")
+                if idle is not None and not self.steps:
+                    return finish(*idle.end())
             switch_reading = reading if kind == "window" and not (acted or self.steps or more or misheard) else None
             if reading and not (kind == "look" and "offset" in ending):
                 # A first reading is not a watch. Reconcile a vanished document
@@ -7129,7 +7221,7 @@ class TerpPilot:
                 asked_open, doubtful = left_open, doubted()
                 trouble, fault, compares = REVIEW + (f". The amounts of these rows were on no page of that place that this program has read, so look each of them up there: {json.dumps(doubtful, ensure_ascii=False)}" if doubtful else "") + (". In your last comparison this was still open: " + " ".join(left_open) if left_open else "") + whole_texts(self.window) + self.ledger.record(), False, True
             if kind == "done" and not trouble and not reminded and calls < turns and (owed := self.owing(goal)):
-                trouble, reminded = f"that is not done: {owed} He ordered a change in his calendar or his mail, and nothing so far has made it. Do it with its own step, event or mail, which reads back what it did. If it cannot be done, fail and say so", True
+                trouble, reminded = f"that is not done: {owed} He said {json.dumps(goal, ensure_ascii=False)}: that is an order, and nothing so far has carried it out. Do it now with its own step, {{'do': 'event', 'title': '...', 'when': '...'}} for something new in his calendar, act move for what is there, {{'do': 'mail', ...}} for a mail, and not by hand, without asking whether he wants it: that step shows him what it is about to do, and reads back what it did. If it cannot be done, fail and say so", True
             if kind == "done" and not trouble and self.saves and self.window:
                 claims = [x for x in ending.get("expect") or [] if x]
                 try:
@@ -7152,6 +7244,12 @@ class TerpPilot:
                 told = last and not self.waited and self.host and getattr(self.host.owner(last), "outcome", "")     # "open that mail and sum it up": he heard the answer, and nothing he had to agree to was done
                 if not expect and (self.served and (told or self.served == len(self.steps) or last == "pick") or self.report and self.host.owner(last)):      # what a file window or a list made of it was read back as well
                     say, back = last in ("pick", "tweak", "agent") and self.left or ending.get("say", ""), " ".join(self.told)       # "it is still coming", "you see it before it goes out" count more than the "done" written before that was known
+                    if receipt and receipt[1] == len(self.steps) and told and told == receipt[0]:
+                        return finish("done", told, proof=[receipt[0].proof], quick=True)
+                    if receipt and receipt[1] == len(self.steps) and not words.wants_words(goal):
+                        # The brain wrote its last line before seeing the result. Use the part's own receipt.
+                        actual = receipt[0]
+                        return finish("done", self.left or str(actual) or say or self.plainly(), proof=[actual.proof], quick=not say and not back)
                     if not back or not words.wants_words(goal):
                         return finish("done", say or (back if len(back) < 240 else "") or self.plainly(), proof=["read back"], quick=not say and not back)
                     if len(back) < 240 and not say:     # what came back is the answer
@@ -7730,7 +7828,7 @@ class TerpPilot:
         addon = self.host and self.host.owner(do)
         return isinstance(addon, extras.Extra) and "windows" not in addon.about["may"]
 
-    def reflex(self, goal, start, desktop=None, sure=None):
+    def reflex(self, goal, start, desktop=None, sure=None, *, finish_draft=False):
         """Short commands about what is on the screen need no model. Gives nothing when it is not sure, and then the brain does it. sure: what it comes to is known already."""
         if self.open and not self.guest and not self.chess_question and reflex.search_name(goal, bool(self.name_question or self.search_question)):
             return None                     # a clarification, not a new public query
@@ -7759,14 +7857,16 @@ class TerpPilot:
                 return None
             if back and self.past.jobs(back.get("what"), back.get("who", "" if back.get("n") == "all" else None)):
                 pressed = True
-                self.serve(back, page)
+                result = self.serve(back, page)
+                if not result.done:
+                    return end(*result.end(), quick=False)
                 self.first = self.first or spent()
                 self.open = self.past.report[1].endswith("?")
                 return end("done" if self.past.report[0] else "ask" if self.open else "answer", self.past.report[1] + self.past.hint, quick=self.past.report[0], proof=["read back"])
             if back and "n" in back:
                 return end("answer", "There is nothing of mine left to take back.", quick=False)
             if not (sure or self.shy or self.guest or independent or self.open) and page and goal == self.goal:
-                action = codewindow.match(self, page, goal)
+                action = deskwork.match(self, page, goal)
                 if action and not self.more_to_come(dict(do="type")):
                     pressed = True
                     self.roll.stop()
@@ -7775,10 +7875,17 @@ class TerpPilot:
                     if handover.above(page.at["pid"]):
                         raise His("admin")
                     self.check()
-                    status, say = codewindow.perform(self, page, desktop, action)
+                    if isinstance(action, int):
+                        result = deskwork.shorten(self, page, action, finish_draft)
+                        if result is None:
+                            return None
+                        status, say, calls = result
+                    else:
+                        status, say = deskwork.perform(self, page, desktop, action)
+                        calls = 0
                     self.open = status == "ask"
                     self.first = self.first or spent()
-                    return end(status, say, quick=False, proof=["read back"] if status == "done" else [])
+                    return end(status, say, quick=False, calls=calls, proof=["read back"] if status == "done" else [])
             extra = sure or (self.host.quick(goal, page) if self.host else None)
             if self.shy and (extra or self.recollect("knows", goal)):
                 return None
@@ -7791,7 +7898,9 @@ class TerpPilot:
                 pressed = True
                 self.told, had, asked = [], len(self.steps), self.waited
                 try:
-                    self.serve(extra, page)
+                    result = self.serve(extra, page)
+                    if not result.done:
+                        return end(*result.end(), quick=False)
                 except (Stop, pc.Trouble) as e:
                     if len(self.steps) > had or self.waited > asked or self.told or not unmatched(e, extra):
                         raise
@@ -7803,7 +7912,7 @@ class TerpPilot:
                 if extra["do"] in ("pointed", "playit", "before") and text.endswith("?"):         # two things were as near
                     self.open = True
                     return end("ask", text, quick=False)
-                return end("done", text if text[-1:] in ".!?" else text + ".", quick=not self.told, proof=["read back"])
+                return end("done", text if text[-1:] in ".!?" else text + ".", quick=not self.told, proof=[result.proof])
             if web:
                 page.glance()
                 if not page.tabs and page.app.casefold() in reflex.BROWSERS and not reflex.anywhere(goal) and not self.shy and pc.covers(page.at["window_id"]):

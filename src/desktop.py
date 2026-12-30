@@ -746,25 +746,29 @@ class Desktop:
         """An ownerless main window hidden by its app, not a tool, dialog or browser tab."""
         if not want or want in SHARED or self.only is not None:
             return None
-        names = {f"{want}.exe", *(exe for exe, aliases in OWN.items() if want in aliases.split("|"))}
-        names -= BROWSERS | HIDDEN
-        pids = {p.pid: p.info["name"] for p in psutil.process_iter(["name"]) if
-                (p.info["name"] or "").casefold() in names and self.allowed(p.pid)}
-        if not pids:
+        names = {f"{want}.exe", *(exe for exe, aliases in OWN.items() if want in aliases.split("|"))} - BROWSERS - HIDDEN
+        if not names:
             return None
-        u, found, pid = native.u, [], native.w.DWORD()
+        labels = {want, *(label for exe in names for label in OWN.get(exe, '').split('|') if label)}
+        u, candidates, pid = native.u, [], native.w.DWORD()
 
         def visit(h, _):
-            u.GetWindowThreadProcessId(h, native.c.byref(pid))
-            if pid.value in pids and not u.IsWindowVisible(h) and u.IsWindowEnabled(h) and not native.home(h):
-                style, extra, title = u.GetWindowLongW(h, -16), u.GetWindowLongW(h, -20), native.title(h)
-                labels = {want, *OWN.get(pids[pid.value].casefold(), '').split('|')} - {''}
-                if (any(f' {label} ' in f' {plain(title)} ' for label in labels)
-                        and style & 0xC00000 == 0xC00000 and not extra & 0x08000080
-                        and native.kind(h) != "#32770" and not native.passing(h, title)):
-                    found.append(dict(pid=pid.value, window_id=h, title=title, app_name=pids[pid.value]))
+            if (not u.IsWindowVisible(h) and u.GetWindowLongW(h, -16) & 0xC00000 == 0xC00000
+                    and not u.GetWindowLongW(h, -20) & 0x08000080 and u.IsWindowEnabled(h) and not native.home(h)):
+                title = native.title(h)
+                if title and any(f' {label} ' in f' {plain(title)} ' for label in labels) and native.kind(h) != "#32770" and not native.passing(h, title):
+                    u.GetWindowThreadProcessId(h, native.c.byref(pid))
+                    candidates.append((h, pid.value, title))
             return True
         u.EnumWindows(native.PROC(visit), 0)
+        found = []
+        for h, p, title in candidates:
+            try:
+                app = psutil.Process(p).name()
+            except psutil.Error:
+                continue
+            if app.casefold() in names and self.allowed(p):
+                found.append(dict(pid=p, window_id=h, title=title, app_name=app))
         if len(found) > 1:
             raise AppChanged(f"More than one {want} window is hidden. Which one do you want?")
         if found and not gaming.closed(found[0]["window_id"]) and not handover.above(found[0]["pid"]):
@@ -871,7 +875,10 @@ class Desktop:
             return self.front_of(running[0])
         if hidden := self.tucked(want):
             go_on()
-            hwnd = hidden["window_id"]
+            hwnd, pid = hidden["window_id"], native.w.DWORD()
+            native.u.GetWindowThreadProcessId(hwnd, native.c.byref(pid))
+            if pid.value != hidden["pid"] or native.title(hwnd) != hidden["title"]:
+                raise AppChanged(f"The {name} window changed. Please choose it again.")
             native.u.ShowWindowAsync(native.w.HWND(hwnd), 9)
             end = time.perf_counter() + 2
             while time.perf_counter() < end:
@@ -880,7 +887,7 @@ class Desktop:
                     seen = next((x for x in self.windows(0) if x["window_id"] == hwnd and x["pid"] == hidden["pid"]), None)
                     if seen:
                         window = self.front_of(seen)
-                        if native.u.GetForegroundWindow() == hwnd or not native.covered(hwnd):
+                        if native.u.GetForegroundWindow() == hwnd:
                             return window
                         break
                 time.sleep(.04)

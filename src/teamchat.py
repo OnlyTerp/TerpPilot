@@ -25,6 +25,7 @@ import privacy
 import reflex
 import undo
 import words
+from door import Outcome
 from pc import Trouble
 from pilot import Stop, Unsure
 
@@ -761,7 +762,7 @@ class Teamchat:
         finally:
             self.leave(app, window, went)
         undo.note(self.host, "text", f"the message to {self.called(here, app)} is sent. Only {APPS[app]}'s own Delete takes it out.")
-        return self.says(f"Sent to {self.called(here, app)}.")
+        return Outcome("done", self.says(f"Sent to {self.called(here, app)}."), "message in conversation")
 
     def reply(self, step, app, window):
         text, went = self.text(step), None
@@ -780,7 +781,7 @@ class Teamchat:
         finally:
             self.leave(app, window, went)
         undo.note(self.host, "text", f"the reply to {root.who} is sent. Only {APPS[app]}'s own Delete takes it out.")
-        return self.says(f"Your reply is in the thread under {root.who}'s message in {self.called(here, app)}." if app != "discord" else f"Replied to {root.who} in {self.called(here, app)}.")
+        return Outcome("done", self.says(f"Your reply is in the thread under {root.who}'s message in {self.called(here, app)}." if app != "discord" else f"Replied to {root.who} in {self.called(here, app)}."), "reply in conversation")
 
     def under(self, app, v, root):
         """The box that answers just this message, or nothing. Never the one for the whole channel, and never one that also sends it there."""
@@ -884,7 +885,7 @@ class Teamchat:
         self.small("react", f"React with {name} to {m.who}'s message in {self.called(view.here, app)}", short(m.text, 160))
         mine = lambda x: next((r for r in x.rows if r["role"] == "Button" and re.search(r"(?i)\breactions?\b", r["label"]) and re.search(rf"(?i)(?:^|[\s:,])(?:{EMOJI.get(name, (0, re.escape(name)))[1]})(?:$|[\s:,.])", r["label"])), None)
         if (pill := mine(m)) and pill["selected"]:
-            return self.says(f"{m.who}'s message has your {name} already.")
+            return Outcome("nothing", self.says(f"{m.who}'s message has your {name} already."))
         if pill:
             window.click(pill)
         elif app == "teams" and (quick := {"thumbs up": "like", "heart": "heart", "laughing": "laugh"}.get(name)):
@@ -919,7 +920,7 @@ class Teamchat:
         m = self.pick(view.messages, step) if step.get("from") or step.get("words") else None
         self.unseen(app, window, m)
         self.leave(app, window, went and dict(went, unread=False))
-        return self.says(f"{self.called(view.here, app)} is unread again." if view.here.kind != "person" else f"{view.here.name}'s message is unread again.")
+        return Outcome("done", self.says(f"{self.called(view.here, app)} is unread again." if view.here.kind != "person" else f"{view.here.name}'s message is unread again."), "marked unread")
 
     def mute(self, step, app, window):
         view, went = self.open(app, window, str(step.get("channel") or step.get("to"))) if step.get("channel") or step.get("to") else (self.front(app, window), None)
