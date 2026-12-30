@@ -1871,6 +1871,28 @@ class Page(Window):
             pass
         return near or self.above(self.rows[id], self.body), False      # many pages do not say what belongs together
 
+    def card(self, id, same):
+        """The words of the biggest part of the page around a control that has no other one of these in it: the card, the row or the post it stands in. Nothing if there is none."""
+        el, best = self.rows[id].get("el"), None
+        others = [((x[0] + x[2]) / 2, (x[1] + x[3]) / 2) for i in same if i != id and i in self.rows and len(x := self.rows[i].get("at") or ()) == 4]
+        if self.blind or not self.doc or not el or len(others) != len(same) - 1:
+            return ""
+        a = client()
+        try:
+            walk = a.RawViewWalker if self.fox else a.ControlViewWalker
+            for _ in range(40 if self.fox else 25):
+                el = walk.GetParentElement(el)
+                if not el or el.CurrentControlType == 50030:
+                    break
+                b = el.CurrentBoundingRectangle
+                if any(b.left <= x < b.right and b.top <= y < b.bottom for x, y in others):
+                    break
+                best = el
+            found = best and best.FindAllBuildCache(4, a.CreatePropertyCondition(KIND, 50020), a.raw)
+            return "\n".join((found.GetElement(i).CachedName or "").strip() for i in range(min(found.Length, 300))) if found else ""
+        except (comtypes.COMError, AttributeError):
+            return ""
+
     def whose(self, id, alone=True):
         """Which one it is: the nearest words that are not the name of a button. "Delete" stands in every line of a list, and only its line says of what.
         Not alone: all the words up to where the next one of that name begins, because "Shared" beside the button can stand in every line as well."""

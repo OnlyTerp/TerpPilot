@@ -3,6 +3,7 @@
 asked(kind, said, window, id) is only about his request and what stands there. Whatever is not certain is asked about, as before.
 """
 import re
+from urllib.parse import urlsplit
 
 import words
 
@@ -33,6 +34,9 @@ THING = re.compile(r"(?<!\w)(?:this|that|it|the|a|one|here|his|her|their|its|my|
                    r"ess[ae]|isso|isto|o|publicação|imagem|conta|pessoa|quest[oa]|quell[oa]|il|lo|immagine|"
                    r"deze?|dit|dat|het|afbeelding|bericht|filmpje|account|kanaal|ten|tę|ta|to|tego|zdjęcie|film|konto|kanał)(?!\w)", re.I)
 NTH = {n: re.compile(rf"(?<!\w)(?:{v})(?!\w)", re.I) for n, v in enumerate((r"first|top|1st|erste[nrs]?|oberste[nrs]?|primer[oa]?|première?|premier|primeir[oa]|prim[oa]|eerste|pierwszy|pierwszą", r"second|2nd|zweite[nrs]?|segund[oa]|deuxième|second[oa]?|tweede|drugi|drugą", r"third|3rd|dritte[nrs]?|tercer[oa]?|troisième|terceir[oa]|terz[oa]|derde|trzeci|trzecią"))}
+LAST = re.compile(r"(?<!\w)(?:last|bottom|letzte[nrs]?|unterste[nrs]?|últim[oa]|dernière?|dernier|ultim[oa]|laatste|ostatni\w*)(?!\w)", re.I)
+# "The one who does synths": the words behind it only describe it, and are no question
+WHICH = re.compile(r"(?<!\w)(one|post|video|picture|photo|tweet|clip|guy|girl|person|account|channel)(?:,? (?:who|that|which)(?:['’]s)?)(?: (?:is|are|has|does|do|says?|makes?|plays?|talks?|posts?|shows?)(?!n['’]t| not)(?!\w))?(?: about)?(?!\w)", re.I)
 OTHER = re.compile(r"(?<!\w)(?:last|bottom|next|previous|other|another|fourth|fifth|letzte[nrs]?|nächste[nrs]?|andere[nrs]?|últim[oa]|siguiente|otr[oa]|dernière?|dernier|suivante?|autre|outr[oa]|próxim[oa]|ultim[oa]|altr[oa]|laatste|volgende|ander|ostatni\w*|następn\w*)(?!\w)", re.I)
 MONEY = re.compile(r"[$€£¥₹]\s?\d|(?<!\w)(?:usd|eur|gbp|chf|inr|rs\.?)\s?\d|(?<!\w)\d[\d.,]* (?:dollars|euros|bucks|pounds|francs|rupees)(?: \w+)? (?:a|per|each|every|im|pro) (?:month|year|week|monat|jahr)(?!\w)|\d\s?(?:[$€£¥]|usd|eur|gbp|kr|zł)(?!\w)|(?:/|per |a |pro |por |par |al )(?:mo|month|year|yr|monat|jahr|mes|año|mois|an|mês|ano|mese|anno)(?!\w)|free trial|card number|payment|probemonat|prueba gratis|essai gratuit", re.I)
 
@@ -47,6 +51,7 @@ FREE = re.compile(r"(?i)(?:un)?follow(?:ing)?|folgen|gefolgt|nicht mehr folgen|s
 
 def orders(said):
     """What he tells it to do, one by one, without the politeness around it. Quoted words and questions are not among them."""
+    said = WHICH.sub(r"\1", said or "")
     said = re.sub(r"[\"\u201c\u201e][^\"\u201d\u201c]*[\"\u201d\u201c]", " \u25a1 ", " ".join((said or "").replace("\u2019", "'").split()))
     out = []
     for x in SPLIT.split(said):
@@ -93,36 +98,71 @@ def whose(label):
     return bool(m and re.search(r"[^\W\d_]", THING.sub(" ", m[1])))
 
 
+MOST = 25           # so many of the same kind are told apart by what stands around them
+COMMENT = re.compile(r"(?<!\w)(?:comment|kommentar|comentario|commentaire|comentário|commento|reactie|komentarz)(?!\w)", re.I)
+
+
+def flat(text):
+    return words.plain(str(text or "")).casefold()
+
+
+def says(text, word):
+    """Does this word stand in it, as one or as several of them?"""
+    w = word.casefold().lstrip("@")
+    some = {w, w + "s", w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w}
+    return bool(re.search(rf"(?<!\w)(?:{'|'.join(map(re.escape, some))})(?!\w)", text))
+
+
+def watched(window, label=""):
+    """Is a video of YouTube being watched here? There a subscription costs nothing (what does is called Join), and only the channel of that video has this button. label: it names a channel whose link stands there as well."""
+    parts = urlsplit(str(getattr(window, "url", "") or ""))
+    if parts.scheme != "https" or parts.hostname not in ("www.youtube.com", "m.youtube.com", "youtube.com") or parts.path != "/watch" and not parts.path.startswith("/shorts/"):
+        return False
+    name = flat(re.sub(r"(?i)^\W*(?:subscribe to|abonnieren|abonniere) ", "", label)).strip(" .!")
+    return not label or any(flat(r.get("label")).strip(" .!") == name and urlsplit(str(r.get("value") or "")).hostname == parts.hostname for r in window.rows.values() if r.get("role") == "Hyperlink")
+
+
 def asked(kind, said, window, id, same):
     """Is that press what he asked for? same: the numbers of all controls there that do this, in the order in which they stand."""
     to = named(kind, said)
     if to is None or id not in same:
         return False
-    if kind == "subscribe" and (MONEY.search(text := getattr(window, "text", "") or "") or CHARGED.search(text) or any(FREE.fullmatch(str(r.get("label") or "").strip()) for r in window.rows.values())):
+    if kind == "subscribe" and not (watched(window) and watched(window, str(window.rows[id].get("label") or ""))) and (MONEY.search(text := getattr(window, "text", "") or "") or CHARGED.search(text) or any(FREE.fullmatch(str(r.get("label") or "").strip()) for r in window.rows.values())):
         return False                            # where one can follow as well, a subscription is the one that costs
     label, rest = str(window.rows[id].get("label") or ""), to
     if (dearer := DEARER.search(label)) and not re.search(rf"(?<!\w){re.escape(dearer[0])}(?!\w)", said, re.I):
         return False
+    names = lambda text: [w for w in re.findall(r"[@\w][\w.'-]*", THING.sub(" ", re.sub(r"['\u2019]s(?!\w)", " ", text))) if len(w) > 1]        # what is left names somebody or something
     nth = [n for n, x in NTH.items() if x.search(rest)]
+    cards = []
+    if len(same) > 1 and names(rest) and (cards := ["\n".join(map(flat, window.card(i, same).split("\n"))) for i in same] if hasattr(window, "card") and len(same) <= MOST else []) and all(cards):
+        if kind in ("follow", "subscribe") and not re.search(r"(?<!\w)(?:one|guy|girl|person)(?!\w)", rest, re.I):          # a name: "Tobias says follow Mallory" is not who Tobias is
+            cards = ["\n".join(x for x in t.split("\n") if len(x.split()) < 5) for t in cards]
+        fits = lambda some: bool(some) and [i for i, t in zip(same, cards) if all(says(t, w) for w in some)] == [id]
+        if fits(names(rest)) or fits([w for w in names(rest) if not COMMENT.fullmatch(w)]):
+            return True                         # what he said about it stands in the card of this one, and of no other
+    if len(same) > 1 and LAST.search(rest) and not nth and not names(LAST.sub(" ", rest)):
+        return same[-1] == id
     if len(nth) > 1 or OTHER.search(rest):
         return False
     for n in nth:
         rest = NTH[n].sub(" ", rest)
-    if re.search(r"(?<!\w)(?:comment|kommentar|comentario|commentaire|comentário|commento|reactie|komentarz)(?!\w)", rest, re.I) and not re.search(r"comment|kommentar|coment|commento|reactie|komentarz", label, re.I) and len(same) > 1:
+    if COMMENT.search(rest) and not re.search(r"comment|kommentar|coment|commento|reactie|komentarz", label, re.I) and len(same) > 1:
         return False
-    rest = [w for w in re.findall(r"[@\w][\w.'-]*", THING.sub(" ", re.sub(r"['\u2019]s(?!\w)", " ", rest))) if len(w) > 1]        # what is left names somebody or something
-    flat = lambda t: words.plain(str(t or "")).casefold()
+    rest = names(rest)
     if nth:
         return not rest and len(same) > nth[0] and same[nth[0]] == id
     if not rest:                                # "Like Priya's post" and "Follow tobiasbakes" are about somebody whom he did not name
-        return len(same) == 1 and not whose(label)
-    has = lambda text: all(re.search(rf"(?<!\w){re.escape(w.casefold().lstrip('@'))}(?!\w)", flat(text)) for w in rest)
+        return len(same) == 1 and (not whose(label) or kind == "subscribe" and watched(window, label))
+    has = lambda text: all(says(flat(text), w) for w in rest)
     if has(label):                              # "Follow tobiasbakes" says itself whom it is about
         return sum(has(window.rows[i].get("label")) for i in same) == 1
     if any(whose(window.rows[i].get("label")) for i in same):
         return False                            # the buttons name somebody, and it is somebody else
     if len(same) == 1:                          # nothing else it could be, if that name stands there at all
         return has("\n".join([getattr(window, "title", "") or "", getattr(window, "text", "") or ""]))
+    if all(cards) and cards:
+        return False                            # the page says what belongs together, and that was no answer
     # Several of them: it is the one that stands nearest to that name, and clearly nearer than the others
     body = getattr(window, "body", None) or window.rows.values()
     spots = [rect(r) for r in body if r.get("label") and rect(r) and has(r["label"])]
