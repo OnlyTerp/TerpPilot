@@ -96,14 +96,33 @@ def terminal(me, window):
     return 'unproven', 'The VS Code terminal still appears to be open. Check for a running process.'
 
 
+def change(me, editor, *, discard=False):
+    """The change he asked for, or nothing when this cannot make it and the file is as it was: then the brain does it with the keys, as in any other program."""
+    try:
+        result = editor.change(discard=discard)
+    except pc.Trouble as e:
+        if discard or editor.pasted:
+            raise
+        result = 'fail', str(e)
+    if result and result[0] == 'fail' and not discard:
+        me.emit('repair', why=f'openfile: {result[1]}')
+        me.by_hand = me.goal
+        return None
+    return result
+
+
 def fingerprint(text):
     return hashlib.sha256(text.encode('utf-8')).digest()
+
+
+SETTLES = .15           # seconds after it moved its own cursor in which VS Code passes over a selection that comes from outside; it is 0.1 in its source
+TRIES = 3               # so often the old words alone are marked, then all of the file
 
 
 class Editor:
     def __init__(self, me, window):
         import page
-        self.me, self.window = me, window
+        self.me, self.window, self.pasted = me, window, False
         self.hwnd = window.at['window_id']
         self.uia = a = page.client()
         self.root = a.ElementFromHandle(self.hwnd)
@@ -298,6 +317,8 @@ class Editor:
                 rows, at = text.split('\n'), file.line if file.whole and file.line else 0
                 near = '\n'.join(rows[max(0, at - 40):at + 40]) if at else file.shown if len(file.shown) < 12000 else ''
                 part = dict(part=codepatch.passages(text, me.goal, near), near=near)
+            if codepatch.LEANS.search(me.goal) and (said := me.host.talk()[-5:]):
+                cursor.update(said_before=[x[:1500] for x in said], line=file.line)
             edit = codepatch.plan(me.host, me.goal, os.path.basename(self.path), text, self.guard, **part, **cursor)
             if not edit:
                 return None
@@ -305,10 +326,14 @@ class Editor:
                 return 'ask', edit, 1
             old, new, say = edit
         calls = int(not discard)
-        if me.more_to_come(dict(do='type')) or me.risk(dict(do='set', id=r['id'], value=new), window):
+        steers = not discard and openfile.STEERS.search(self.path)
+        if me.more_to_come(dict(do='type')) or not steers and me.risk(dict(do='set', id=r['id'], value=new), window):
             return 'fail', 'I left the file alone.', calls
+        if steers:
+            if me.host.approve(f'Change {os.path.basename(self.path)}, which tells agents and tools what to do', f'Replace:\n{old}\nWith:\n{new}') is not True:
+                return 'declined', 'I left the file alone.', calls
 
-        document, far = text if discard else file.shown, False
+        document, far, whole = text if discard else file.shown, False, False
 
         def same(now):
             # Of a long file there is one page, and its last line break comes and goes.
@@ -324,11 +349,18 @@ class Editor:
             return selection.Length == 1 and selection.GetElement(0).GetText(-1) == old
 
         def ready():
+            if whole:                           # what is marked was all of it a moment ago, and of a long file Windows only sees one page
+                self.guard()
+                if not window.holds_cursor(r) or new and (not self.clip.ours() or self.clip.text() != new):
+                    raise pc.Trouble('The editor or the clipboard changed. I did not paste.')
+                self.pasted = True
+                return
             unchanged()
             if discard and (self.disk() != disk or save and self.indexed() != new):
                 raise pc.Trouble('The saved version changed, so I left the editor alone.')
             if not selected() or new and (not self.clip.ours() or self.clip.text() != new):
                 raise pc.Trouble('The selection or clipboard changed. I did not paste.')
+            self.pasted = True
 
         with borrow.Clip(window) as self.clip:
             unchanged()
@@ -345,22 +377,41 @@ class Editor:
                 line = text.count('\n', 0, text.index(old)) + 1
                 if far := text.count('\n') >= openfile.PAGE - 1:
                     self.go(line)
-                # Reading all of it marked everything. VS Code tells later that it is unmarked
-                # again, and until then that would undo the selection made here.
-                self.await_selection(lambda: not (window.marked(r) or ('?',))[0])
-                if far:                         # the page of that line comes a moment after the line number
-                    self.await_selection(lambda: same(pattern.DocumentRange.GetText(-1)))
-                document = pattern.DocumentRange.GetText(-1)
-                if document not in (text, text + '\n') and not same(document):
-                    return 'fail', 'The editor changed. I did not paste.', calls
-                match = pattern.DocumentRange.FindText(old, False, False)
-                if not match or match.GetText(-1) != old:
-                    return 'fail', 'I could not select the exact text in VS Code.', calls
-                match.Select()
-            self.await_selection(selected)
-            if self.selection() != old:
-                return 'fail', 'The selection changed. I did not paste.', calls
+
+                def picked():
+                    """Mark the old words the way a screen reader does. Did the editor itself take that? What it copies tells, not what Windows says is marked."""
+                    nonlocal document
+                    # Reading all of it marked everything. VS Code tells later that it is unmarked
+                    # again, and until then that would undo the selection made here.
+                    self.await_selection(lambda: not (window.marked(r) or ('?',))[0])
+                    if far:                     # the page of that line comes a moment after the line number
+                        self.await_selection(lambda: same(pattern.DocumentRange.GetText(-1)))
+                    time.sleep(SETTLES)
+                    document = pattern.DocumentRange.GetText(-1)
+                    if document not in (text, text + '\n') and not same(document):
+                        raise pc.Trouble('The editor changed. I did not paste.')
+                    match = pattern.DocumentRange.FindText(old, False, False)
+                    if not match or match.GetText(-1) != old:
+                        return False
+                    match.Select()
+                    self.await_selection(selected)
+                    return self.selection() == old
+                for _ in range(TRIES):
+                    try:
+                        if picked():
+                            break
+                    except pc.Trouble:          # late, or cut off by a page of the file: the check below looks at all of it again
+                        pass
+                    self.key('left')            # the same selection once more would be no news to the editor
+                else:
+                    whole, old, new = True, text, text.replace(old, new, 1)
+                    self.key('ctrl+a')
+                    if self.selection() != text:
+                        return 'fail', 'The editor changed. I did not paste.', calls
             if discard:
+                self.await_selection(selected)
+                if self.selection() != old:
+                    return 'fail', 'The selection changed. I did not paste.', calls
                 # Ctrl+A exposes a virtual last line in the UIA document, not in
                 # the selection. Pin that representation until the paste.
                 document = pattern.DocumentRange.GetText(-1)
@@ -368,13 +419,29 @@ class Editor:
                     return 'fail', 'The editor changed. I did not paste.', 0
             if new:
                 self.clip.put(new)
-            self.key('ctrl+v' if new else 'backspace', ready)
+            if new:
+                self.key('ctrl+v', ready)
+            else:
+                window.chord('backspace', stay=ready)       # it takes out just what he told it to: that needs no second question, as this key does elsewhere
             time.sleep(.08)
-            if (self.buffer() if new else pattern.DocumentRange.GetText(-1)) != text.replace(old, new, 1):
-                return 'unproven', 'I could not verify the edit in VS Code.', calls
-            self.changed = text, text.replace(old, new, 1)
-            if not discard and far:
-                self.go(line)                   # reading it all back went to the top
+            result = text.replace(old, new, 1)
+            now = self.buffer() if new or not discard else pattern.DocumentRange.GetText(-1)
+            if now != result:
+                if discard:
+                    return 'unproven', 'I could not verify the edit in VS Code.', calls
+                if now != text:                 # a formatter took part, for example
+                    self.key('ctrl+z')
+                    time.sleep(.08)
+                    if self.buffer() != text:
+                        return 'unproven', 'VS Code did not take the edit exactly, and I could not make sure that it is out again. Look at the file.', calls
+                self.pasted = False
+                return 'fail', 'VS Code did not take the edit exactly. The file is as it was.', calls
+            self.changed = text, result
+            if not discard and line > 1:
+                try:
+                    self.go(line)               # reading it all back went to the top
+                except pc.Trouble:              # the edit stands, and only the cursor is somewhere else
+                    pass
             if save:
                 def current():
                     self.guard()

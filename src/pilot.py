@@ -2212,6 +2212,8 @@ class TerpPilot:
             return what or None                 # "it already exists, replace it?" and the like
         if pastes(step, window) and (what := formula(self, step, window)):
             return what
+        if do in ("set", "type") and page and openfile.fits(window) and codetyped.code(window, row if do == "set" else openfile.box(window)) and (steers := openfile.steers(window)):
+            return f'{"Write" if do == "set" else "Type"} in {os.path.basename(steers)}, which tells agents and tools what to do: "{step.get("value" if do == "set" else "text")}"'
         if do in ("set", "key", "type"):
             typed = str(step.get(dict(set="value", key="keys", type="text")[do]))
             if mail and TerpPilot.account(self, typed if do != "key" or len(typed) == 1 else "", shown or getattr(window, "text", "")):
@@ -2499,10 +2501,10 @@ class TerpPilot:
             raise His("other", effects.SENSITIVE_WHY["shield"])
         if effects.FINISHES.fullmatch(label) and hasattr(window, "tap") and effects.changes_password(window):
             raise His("other", effects.SENSITIVE_WHY["password_change"])
-        kind = effects.sensitive(label, nearby, dialog, window)
-        if kind == "password_change" and row["role"] == "Hyperlink" and re.match(r"(?i)https?://[^#]+$", str(row.get("value") or "")):
         if row["role"] == "ListItem" and not hasattr(window, "tap") and not window.blind:
             return None                         # the name of a thing in a program's list
+        kind = effects.sensitive(label, nearby, dialog, window)
+        if kind == "password_change" and row["role"] == "Hyperlink" and re.match(r"(?i)https?://[^#]+$", str(row.get("value") or "")):
             kind = None                         # it only leads to that page
         if kind in ("unsafe", "password_change"):
             raise His("other", effects.SENSITIVE_WHY[kind])
@@ -2553,10 +2555,10 @@ class TerpPilot:
             return None
         if what := self.sensitive(row, window, id, click=True):
             return what
-        if effects.signal(dict(row, label=called(row)), window) in ("repost", "subscribe") and not getattr(window, "asks", ""):
-            return None                         # he asked for exactly this one, see signals.py
         if role in NAMES and not page and not window.blind or role == "TreeItem" and openfile.fits(window):
             return None                         # picking one is no deed, whatever it is called
+        if effects.signal(dict(row, label=called(row)), window) in ("repost", "subscribe") and not getattr(window, "asks", ""):
+            return None                         # he asked for exactly this one, see signals.py
         if page and role in ("Button", "SplitButton") and effects.PLAYS.match(name) and (why := self.baited(row, window, id)):
             return f"{name}: {why}"
         # The last buttons of the web. In a program "Reserve" is often only the way to a form. A tab only shows something, and "I accept the terms" beside a box to tick says what the button under it will do
@@ -4212,7 +4214,7 @@ class TerpPilot:
             return False
         if self.guest or getattr(window, "painted", None) and (not box or box.get("seen")) or step["do"] == "set" and (not box or box["role"] not in ("Edit", "Document") or box.get("is_password") or box.get("enabled") is False):
             return False
-        if step["do"] == "type" and codetyped.fits(window):
+        if step["do"] == "type" and codetyped.fits(window) or codetyped.code(window, box):
             return False                            # it goes in as one piece
         if step["do"] == "type" and (not page or window.blind) and not takes_lines(window):
             return False                            # there a new line can send it, so all of the text has to be known first
@@ -4301,6 +4303,8 @@ class TerpPilot:
             elif do == "type":
                 had = window.value_of(row) if row else ""
                 self.check()
+                if len(str(step["text"])) > 1 and codetyped.code(window, row) and (r := codetyped.put(self, window, str(step["text"]))):
+                    return r
                 window.write(str(step["text"]), bool(row) and window.lines(row))
                 if row and row["role"] == "Edit" and not row["is_password"]:
                     window.landed(row, had, str(step["text"]))
@@ -4854,6 +4858,7 @@ class TerpPilot:
         self.shy = quick == "part"          # shy: he is still talking, so only what lets() says
         if self.gone() or self.guest and self.guest.now and self.guest.now.halted:        # it can be over before it begins
             self.halted = True
+        self.by_hand = None                     # a change of the open code that could not be made in one piece: the request it was for
         self.stray = None                       # a new point that did not land in its list: in which window, and whether that is still so
         self.served, self.typed, self.prior, self.meant = 0, None, {}, None
         import across
@@ -5258,7 +5263,7 @@ class TerpPilot:
                 w.sight.told(w.painted)
             own = [door.ask(self.host, n, "seen", w, other="", right=door.text) for n in ("gdocs", "mailweb", "teamchat") if not self.guest and hasattr(w, "tap")]
             view = w.describe()
-            view += ("" if self.guest else openfile.note(w)) + knobs.named(w, goal) + lies(w, view) + whichpara.at(goal, w) + ("" if self.guest or not hasattr(w, "tap") else installer(goal, w.text)) + "".join(own) + (door.ask(self.host, "across", "more", w, named=dict(still=bool(head)), wait=15, other="", right=door.text) if self.near else "")
+            view += ("" if self.guest else openfile.note(w, self.by_hand == goal)) + knobs.named(w, goal) + lies(w, view) + whichpara.at(goal, w) + ("" if self.guest or not hasattr(w, "tap") else installer(goal, w.text)) + "".join(own) + (door.ask(self.host, "across", "more", w, named=dict(still=bool(head)), wait=15, other="", right=door.text) if self.near else "")
             if not self.guest and str(getattr(w, "app", "")).casefold() == "explorer.exe":
                 view += self.real_names(w)
             if not self.guest and knobs.windows_settings(w):
@@ -7931,7 +7936,7 @@ class TerpPilot:
                         status, say, calls = result
                     elif action in ("edit", "discard"):
                         import codewindow
-                        result = codewindow.Editor(self, page.read()).change(discard=action == "discard")
+                        result = codewindow.change(self, codewindow.Editor(self, page.read()), discard=action == "discard")
                         if result is None:
                             return None
                         status, say, calls = result

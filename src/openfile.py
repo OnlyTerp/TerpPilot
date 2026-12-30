@@ -50,6 +50,24 @@ def private(name):
     return bool(name and SECRET.search(name))
 
 
+# What another agent, git or the editor itself takes for orders. A change in one of these is always shown first
+STEERS = re.compile(r"(?i)(?:^|[\\/])(?:(?:agents|claude|gemini|copilot-instructions|conventions|skill)(?:\.\w+)?\.md|\.(?:cursor|windsurf|cline|goose|aider)\w*(?:\.\w+)*|\.?mcp\.json|"
+                    r"\.(?:github|vscode|claude|codex|cursor|gemini|opencode|omp|windsurf|agents?|devcontainer|husky|githooks|git)[\\/].+|(?:hooks|skills)[\\/].+)$")
+
+
+def steers(window):
+    """The path of the open file, if it is one that tells agents or tools what to do. "" for any other."""
+    import page
+    row = box(window)
+    if not row:
+        return ""
+    try:
+        path = tab(page.client().ElementFromHandle(window.at["window_id"]), row["el"])[0] or its_name(row)
+    except (page.comtypes.COMError, AttributeError):
+        path = its_name(row)
+    return path if STEERS.search(path) else ""
+
+
 def fits(window):
     return (getattr(window, "app", "") or "").casefold() in PROGRAMS and str(getattr(window, "url", "") or "").startswith(INSIDE)
 
@@ -170,8 +188,8 @@ def fill(file, disk, dirty):
     return file
 
 
-def note(window):
-    """For the brain: its list shows only the beginning of the box."""
+def note(window, by_hand=False):
+    """For the brain: its list shows only the beginning of the box. by_hand: the openfile step could not do it, so it works the window as with any other program."""
     file = of(window) if fits(window) else None
     if not file:
         return ""
@@ -179,6 +197,8 @@ def note(window):
         return f"\nThe open file {file.name} is a private one. What is in it stays on this PC: you do not get it, and page does not read it. Tell him so if he asks for it."
     if not file.shown.strip():
         return ""
+    if by_hand:
+        return f"\n{file.state()} Its box above shows only the first letters. The openfile step could not change it just now, so do it with the keys: go to the place, mark what goes, and type what comes there. Look at it afterwards."
     return (f"\n{file.state()} Its box above shows only the first letters, so never say that something is not in it. What he wants decides the step:\n"
             '- Something in it is to be different (set, keep, make, rename, add, remove, fix): {"do":"openfile"} at once, once for each change, then done. It takes his own words, finds the place in all of the file, changes it and checks it. '
             "Do not look for the place first, and never type or set code yourself.\n"
