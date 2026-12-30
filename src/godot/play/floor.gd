@@ -23,7 +23,7 @@ func setup(owner_world):
 
 func gone(ahead := 0.0) -> bool:
 	var now: float = world.game.clock + ahead - stood
-	return does == "crumble" and stood >= 0 and now > .75 and now < 3.2 or does == "door" and world.unlocked()
+	return does == "crumble" and stood >= 0 and now > .75 and now < 3.2 or does == "door" and world.unlocked() or does == "shutter" and fposmod(world.game.clock + ahead + phase, 3.4) > 1.5
 
 func way(ahead := 0.0) -> Vector2:
 	var turn: float = (world.game.clock + ahead) * 1.5 + phase
@@ -34,13 +34,16 @@ func rect(ahead := 0.0) -> Rect2:
 	return Rect2(at - Vector2(size.x / 2, size.y / 2 if world.flat else 0.0), size)
 
 func solid() -> bool:
-	return does in ["wall", "door"] or not world.flat and size.y > 70
+	return does in ["wall", "door", "shutter"] or not world.flat and size.y > 70
 
 func _process(_delta):
 	if not world:
 		return
 	position = base + way()
+	var was := visible
 	visible = not gone()
+	if does == "shutter" and was != visible and base.distance_to(world.me.at) < 420:
+		world.game.sound.play("open", 1.4 if visible else 1.8)
 	if does == "crumble" and stood >= 0 and visible and world.game.clock - stood < 1:
 		position.x += 2 * sin(world.game.clock * 60)
 	queue_redraw()
@@ -134,6 +137,9 @@ func _flat(r: Rect2, grass: Color, soil: Color, deep: Color):
 	if does == "door":
 		Art.plate(self, r, Art.TINT.orange, 6, 4)
 		Art.figure(self, "key", "gold", Vector2.ZERO, 13)
+	elif does == "shutter":
+		Art.plate(self, r, Art.TINT.sky, 6, 4)
+		draw_line(Vector2(0, -r.size.y / 2 + 6) if r.size.x > r.size.y else Vector2(-r.size.x / 2 + 3, 0), Vector2(0, r.size.y / 2 - 6) if r.size.x > r.size.y else Vector2(r.size.x / 2 - 3, 0), Art.INK, 4)
 	elif does == "wall" and Art.FIGURES.has(look):
 		draw_circle(Vector2(0, r.size.y * .4), r.size.x * .55, Color(0, 0, 0, .18))
 		Art.figure(self, look, tint if tint else "grey", Vector2(0, -r.size.y * .1), maxf(r.size.x, r.size.y) * .66)

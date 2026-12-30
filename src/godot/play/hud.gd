@@ -260,6 +260,11 @@ func _paint():
 	elif game.state == "won":
 		Art.hero(bar, game.hero, Vector2(480, 214 + 5 * sin(time * 6)), 30, time)
 		Art.words(bar, "Score %d" % game.score + ("     Best %d" % game.best if game.options.get("best") else "") + ("     Time %.1f" % game.watch if game.options.get("watch") else ""), Vector2(270, 284), 22, Art.PAPER, 420)
+		var end: Dictionary = game.options.get("ending", {})
+		if end:
+			Art.figure(bar, end.look, end.tint, Vector2(480, 66 - 6 * sin(time * 2)), 46, time)
+			Art.plate(bar, Rect2(170, 446, 620, 44), Color(Art.INK, .9), 12, 0)
+			Art.words(bar, end.text, Vector2(170, 475), 20, Art.PAPER, 620)
 	elif game.state == "settings":
 		Art.words(bar, "Volume %d" % int(game.sound.volume * 100), Vector2(270, 206), 18, Art.PAPER, 420)
 	elif game.state == "credits":

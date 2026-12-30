@@ -391,7 +391,7 @@ func aim_for():
 				return x                 # once into every kind of puddle
 		return next
 	var todo := []
-	for x in alive(["pickup", "friend", "shop", "chore", "stall", "post", "foe", "boss", "patch", "hide", "goal"]):
+	for x in alive(["pickup", "friend", "shop", "chore", "stall", "post", "foe", "boss", "patch", "hide", "zone", "goal"]):
 		match x.role:
 			"friend", "hide":
 				if not memory.has(x):
@@ -407,6 +407,9 @@ func aim_for():
 					todo.append(x)
 			"post":
 				if not x.used:
+					todo.append(x)
+			"zone":
+				if world.flat and not x.used:
 					todo.append(x)
 			"foe", "boss":
 				if x.beaten != "none" and (x.role == "boss" or game.goal.kind in ["beat", "score"] or not seen.get("beat", {}).has(x.label)):
@@ -669,7 +672,8 @@ func over(me: Dictionary, target, to: Vector2) -> Vector2:
 func shut(at: Vector2, r: float) -> bool:
 	# A wall, or a danger that does not move
 	if world.bump(at, r):
-		return true
+		# A door that slides open by itself is only waited for
+		return not world.floors.any(func(f): return f.does == "shutter" and f.rect().grow(r).has_point(at))
 	if danger or game.goal.kind == "laps":
 		return false
 	for x in world.things:
@@ -781,6 +785,7 @@ func board():
 		"farm.gd": bot_farm()
 		"links.gd": bot_links()
 		"pipes.gd": bot_pipes()
+		"sort.gd": bot_sort()
 		"beat.gd": bot_beat()
 
 func bot_shower():
@@ -1186,6 +1191,24 @@ func bot_beams():
 		if world.mirrors[c] != int(want.get("%d,%d" % [c.x, c.y], world.mirrors[c])):
 			point(world.at(c))
 			return
+
+func bot_sort():
+	if world.items.is_empty() or not every(10):
+		return
+	if world.style == "recipe":
+		var item = world.framed()
+		if item and (item.kind == world.card[world.done_]) != danger:
+			tap(KEY_SPACE)
+		return
+	if world.items[0].x > 860:
+		return
+	var i: int = world.items[0].kind
+	if danger:
+		i = (i + 1) % world.goods.size()
+	if i % 2:
+		tap(KEY_1 + i)
+	else:
+		point(world.box(i).get_center())
 
 func bot_pipes():
 	if world.won_in > 0 or not every(9):

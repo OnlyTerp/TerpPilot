@@ -117,7 +117,7 @@ func size() -> float:
 	return (20.0 if not game.boost("big") else 30.0) * (1 + minf(.8, .06 * game.got) if has("eat") else 1.0) * (.6 if game.boost("small") else 1.0)
 
 func fast() -> float:
-	return speed * (1.5 if game.boost("fast") else 1.0) * (.6 if game.boost("slow") else 1.0)
+	return speed * ((1.2 if has("run") else 1.5) if game.boost("fast") else 1.0) * (.6 if game.boost("slow") else 1.0)
 
 func high() -> float:
 	return jump * (1.25 if game.boost("high") else 1.0)

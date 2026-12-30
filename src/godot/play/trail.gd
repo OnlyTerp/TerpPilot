@@ -2,6 +2,7 @@ extends "world.gd"
 # Seen from the side: run, jump, climb. Levels are floors and figures in the Level scenes.
 var bottom := 640.0
 var limit := Rect2()
+var wob := 0.0             # he wobbles after a jump and a landing
 
 func begin_view():
 	limit = Rect2(floors[0].rect().position, Vector2.ZERO)
@@ -106,6 +107,9 @@ func tick(delta: float):
 		moving = true
 	else:
 		moving = false
+	wob = maxf(0, wob - delta * 2.2)
+	if me.jumps > jumps or me.on and before == null:
+		wob = 1.0
 	if me.on and me.on != before:
 		if me.on.does == "crumble" and (me.on.stood < 0 or game.clock - me.on.stood > 3.2):
 			me.on.stood = game.clock
@@ -141,3 +145,6 @@ func tick(delta: float):
 	shot_step(delta)
 	finish_check()
 	body.queue_redraw()
+
+func figure_turn() -> float:
+	return .24 * wob * sin(game.clock * 21)

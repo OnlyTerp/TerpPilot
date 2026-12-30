@@ -125,7 +125,8 @@ def trail(plan, level, dice, ease):
         stops.append(None)
         edge = 200
         for i, thing in enumerate(row):
-            wide = 360 if thing and thing['role'] in ('foe', 'hazard') else dice.randint(290, 330) if any(t['role'] == 'block' for t in plan['things']) else dice.randint(210, 300) if not thin else dice.randint(170, 240)
+            runs = 'run' in plan['hero']['moves']           # nobody can wait there: more room
+            wide = (520 if runs else 360) if thing and thing['role'] in ('foe', 'hazard') else 320 if runs else dice.randint(290, 330) if any(t['role'] == 'block' for t in plan['things']) else dice.randint(210, 300) if not thin else dice.randint(170, 240)
             gap = round((66 + dice.randint(0, 34) + 6 * min(level, 4)) * ease)
             rise = dice.choice((-1, 0, 1, 1)) * dice.randint(14, 46) * ease
             y = min(420, max(300, y - rise))
@@ -178,6 +179,8 @@ def trail(plan, level, dice, ease):
         r = size(thing)
         speed = 62 * thing.get('pace', 1.0) + 5 * level
         reach = wide / 2 - 96
+        if 'run' in plan['hero']['moves']:
+            speed, reach = speed * .5, 40
         does = thing.get('does', 'still')
         if does == 'swoop':
             place(scene, thing, x, y - 158, speed=speed, reach=reach)
@@ -232,7 +235,7 @@ def field(plan, level, dice, ease):
     shape, ground, goal = plan['shape'], plan['ground'], plan['goal']
     foes = mixed(spread(plan, {'foe', 'hazard'}))
     boss = [t for t in plan['things'] if t['role'] == 'boss'] if level == plan['levels'] - 1 else []
-    rest = mixed(spread(plan, {'pickup'})) + mixed(spread(plan, {'friend', 'shop', 'post', 'hide', 'chore', 'stall'}))
+    rest = mixed(spread(plan, {'pickup'})) + mixed(spread(plan, {'friend', 'shop', 'post', 'hide', 'chore', 'stall', 'zone'} if shape in ('open', 'wide') else {'friend', 'shop', 'post', 'hide', 'chore', 'stall'}))
     three = plan['view'] != '2d'
     logs = []
     walls, floors, spots, danger, start, finish = [], [], [], [], (90, 280), (880, 280)
@@ -354,6 +357,17 @@ def field(plan, level, dice, ease):
                             walls.append((x, y + side * (high / 4 + 32), 16, high / 2 - 48, 'wall'))
                         else:
                             walls.append((x + side * (wide / 4 + 32), y, wide / 2 - 48, 16, 'wall'))
+            if 'shutter' in plan['floors']:
+                # Doors that open and shut by themselves, on the way to the end
+                road, c = [], last
+                while c != (0, 0):
+                    before = next(n for n in near[c] if far.get(n, 99) == far[c] - 1 and frozenset((c, n)) in joined)
+                    road.append((before, c))
+                    c = before
+                road = road[1:-1] if door else road[:-1] or road
+                for a, b in dice.sample(road, min(len(road), 2 + level)):
+                    (ax, ay), (bx, by) = middle(a), middle(b)
+                    walls.append(((ax + bx) / 2, (ay + by) / 2, 14 if ax != bx else 112 if rooms else wide - 16, (112 if rooms else high - 16) if ax != bx else 14, 'shutter'))
             if door:
                 gate = next(n for n in near[last] if frozenset((last, n)) in joined)
                 (ax, ay), (bx, by) = middle(last), middle(gate)
@@ -465,7 +479,7 @@ def field(plan, level, dice, ease):
     for x, y, wide, deep, top, thing in logs:
         head.node(thing['name'], script='floor.gd', position=(x, y), size=(wide, deep), does='wall', look='wood', tint=thing['tint'], top=float(top))
     for x, y, wide, high, does in walls:
-        head.node('Door' if does == 'door' else 'Wall', script='floor.gd', position=(x, y), size=(wide, high), does=does, look=plan['walls']['look'] if shape in ('open', 'wide') else ground['look'], tint=plan['walls']['tint'] if shape in ('open', 'wide') else ground['tint'])
+        head.node('Door' if does in ('door', 'shutter') else 'Wall', script='floor.gd', position=(x, y), size=(wide, high), does=does, look=plan['walls']['look'] if shape in ('open', 'wide') else ground['look'], tint=plan['walls']['tint'] if shape in ('open', 'wide') else ground['tint'])
     head.rows += scene.rows
     return head
 
@@ -481,7 +495,7 @@ def files(plan, ease=1.0):
     looks = {plan['hero']['look'], plan['goal']['look'], 'heart', 'clock', 'star', 'ball', 'bolt', 'flag', 'key', plan['options'].get('cover', {}).get('look', 'star')}
     looks |= {plan['raft']['look']} if plan.get('raft') else set()
     looks |= {plan['hero']['with']['look']} if plan['hero'].get('with') else set()
-    looks |= {t['look'] for t in plan['things']} | {plan['hero']['shot']['look'], plan['walls']['look']} | set(plan['looks']) | ({plan['waves']['look']} if plan['waves'] else set())
+    looks |= {t['look'] for t in plan['things']} | {plan['hero']['shot']['look'], plan['walls']['look']} | set(plan['looks']) | ({plan['options']['ending']['look']} if plan['options'].get('ending') else set()) | ({plan['waves']['look']} if plan['waves'] else set())
     if plan['view'] != '2d':
         around = SCENERY.get(plan['theme'], ('tree', 'bush'))
         ready = json.loads((PLAY / 'models.json').read_text('utf-8'))

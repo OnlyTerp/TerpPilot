@@ -10,6 +10,8 @@ extends "board.gd"
 @export var ball_look := "ball"
 @export var ball_tint := "gold"
 @export var brick_look := ""
+## What falls out of some bricks
+@export var gift := {}
 var ball := Vector2.ZERO
 var v := Vector2.ZERO
 var bricks := []
@@ -142,6 +144,10 @@ func _draw():
 	if style == "rival":
 		Art.plate(self, Rect2(rival - 66, 80, 132, 18), Art.TINT.red, 9, 3)
 	for item in falling:
+		if gift:
+			draw_circle(item.at, 20, Color(1, 1, .8, .3))
+			Art.figure(self, gift.look, gift.tint, item.at, 14, game.clock)
+			continue
 		Art.figure(self, {"heal": "heart", "wide": "gem", "shield": "shield", "star": "star", "slow": "snail", "fast": "bolt"}.get(item.power, "star"), {"heal": "red"}.get(item.power, "gold"), item.at, 14, game.clock)
 	Art.plate(self, Rect2(hero.x - half(), 460, half() * 2, 20), Art.paint(game.hero.get("tint", "teal")), 10, 3)
 	Art.figure(self, game.hero.get("look", "star"), game.hero.get("tint", "teal"), Vector2(hero.x, 488), 15, game.clock)

@@ -139,6 +139,8 @@ def unproven(plan, proof):
         out.append((('thing', plan.parts['pest']['name']), plan.parts['pest']['name']))
     if plan.parts.get('danger') and not did('hurt', plan.parts['danger']['name']):
         out.append((('thing', plan.parts['danger']['name']), plan.parts['danger']['name']))
+    if plan['kind'] == 'sort' and plan.parts['style'] == 'recipe' and not did('order'):
+        out.append((('option', 'order'), 'the orders'))
     if o.get('story') and not did('skip text'):
         out.append((('option', 'story'), 'the story at the beginning'))
     if (o.get('best') or o.get('keep')) and not did('kept'):

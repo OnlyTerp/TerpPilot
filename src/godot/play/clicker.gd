@@ -130,6 +130,8 @@ func tick(delta: float):
 	var next := int(5.0 * all / game.need)
 	if next > stage:
 		stage = next
+		game.burst(Vector2(66 + 437 * next / 5.0, 446), "gold", 24)
+		game.sound.play("open", 1.5)
 		game.tell("grow")
 	if all >= game.need:
 		game.done()
@@ -163,6 +165,10 @@ func _draw():
 		Art.words(self, "+%s" % short(auto), b[0], 17, Color(Art.GOLD, b[1]), -1, 5)
 	Art.plate(self, Rect2(70, 458, 445, 24), Color(Art.INK, .9), 12, 0)
 	Art.plate(self, Rect2(74, 462, maxf(16, 437 * part), 16), Art.TINT.green, 8, 0)
+	for i in 5:
+		# A badge for every fifth of the way
+		var spot := Vector2(74 + 437 * (i + 1) / 5.0 - 8, 446)
+		Art.figure(self, "star", "gold" if stage > i else "ink", spot, 13 + (2 * sin(game.clock * 5 + i) if stage > i else 0.0), game.clock)
 	Art.words(self, (meter + "  " if meter else "Goal  ") + "%s / %s" % [short(all), short(game.need)], Vector2(70, 477), 15, Art.PAPER, 445, 5)
 	for i in shop.size():
 		var r := card(i)

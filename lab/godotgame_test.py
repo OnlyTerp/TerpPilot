@@ -159,6 +159,22 @@ class Plans(unittest.TestCase):
         self.assertIn('market', [name for _, name in gamebuild.unproven(plan, proof(plan))])            # selling has to be seen
         self.assertIn('fish', [t.get('verb') for t in gameplan.compile({'kind': 'fishing'}, 'a 3D fishing game')['things']])
 
+    def test_every_figure_a_game_names_is_in_its_files(self):
+        forms = [{'kind': 'brick breaker'}, {'kind': 'sorting', 'things': [{'is': 'pickup', 'name': 'sock'}]}, {'kind': 'clicker'}, {'kind': 'platformer', 'hero': {'name': 'girl', 'with': {'name': 'umbrella', 'how': 'holds'}}, 'extras': {'ending': {'text': 'Home.', 'look': 'house'}}}]
+        for form in forms:
+            files = gamelay.files(gameplan.compile(form, 'a hamster bounces a sunflower seed against bricks and I tap a jellybean to earn'))
+            for name, text in files.items():
+                for look in re.findall(r'look(?:"?:|\s=) "([a-z]+)"', text) if name.endswith('.tscn') else ():
+                    self.assertTrue(f'"{look}":' in files['looks.gd'] or look in gameplan.GROUNDS + ['wall'], (name, look))
+
+    def test_plain_talk_about_pipes_and_sorting_is_no_wish(self):
+        for text in ('Make the pipes blue', 'Add sorting to the list', 'Create a dungeon node'):
+            self.assertFalse(gamewish.whole(text), text)
+
+    def test_what_he_taps_is_what_is_clicked(self):
+        for order, look in (('Make a clicker where I poke a grumpy snail that spins a windmill', 'snail'), ('A clicker where I tap a glowing jellybean to earn sprinkles', 'candy')):
+            self.assertEqual(gameplan.compile({'kind': 'clicker', 'things': [{'is': 'pickup', 'name': 'flower'}]}, order).parts['thing']['look'], look)
+
     def test_a_shooter_shoots(self):
         self.assertIn('shoot', gameplan.compile({'kind': 'falling things', 'things': [{'is': 'hazard', 'name': 'meteor'}]}, 'an arcade shooter with meteors')['hero']['moves'])
 

@@ -313,7 +313,7 @@ func _build(place: String):
 		var color := Art.paint(f.tint) if f.tint else Color("dfe9f5") if f.look in ["cloud", "ice"] else Color("cfd3ea") if f.look == "moon" else Art.TINT.green if f.look in ["leaf", "hedge"] else Art.TINT.brown if f.look in ["wood", "plank"] else Color("a7b0cb") if f.look == "stone" else grass
 		if f.solid():
 			var tall := 64.0 if world.game.view == "3d" else 110.0
-			color = Art.TINT.orange if f.does == "door" else color if f.look != "ground" else soil.lightened(.12)
+			color = Art.TINT.orange if f.does == "door" else Art.TINT.sky if f.does == "shutter" else color if f.look != "ground" else soil.lightened(.12)
 			var wall := block(spot(r.get_center(), tall / 2), Vector3(r.size.x * UNIT, tall * UNIT, r.size.y * UNIT), color)
 			models[f] = wall
 			wall.set_meta("rise", tall / 2)
@@ -354,7 +354,21 @@ func add_thing(x):
 		whole.add_child(ring)
 		add_child(whole)
 		models[x] = whole
-	elif x.role != "zone":
+	elif x.role == "zone":
+		# Rising air
+		var column := MeshInstance3D.new()
+		var tube := CylinderMesh.new()
+		tube.top_radius = x.size * UNIT * 1.5
+		tube.bottom_radius = x.size * UNIT
+		tube.height = 5
+		column.mesh = tube
+		var air := StandardMaterial3D.new()
+		air.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		air.albedo_color = Color(1, .95, .6, .4)
+		column.material_override = air
+		add_child(column)
+		models[x] = column
+	else:
 		models[x] = model(x.look, "grey" if x.role == "goal" and not world.open_goal() else x.tint, x.size)
 		models[x].set_meta("open", world.open_goal())
 
@@ -391,7 +405,7 @@ func _process(_delta):
 				m.rotation.y = lerp_angle(m.rotation.y, -to.angle(), .2)
 			x.set_meta("was", x.now)
 			stir(m, time * 9, time)
-	hero.position = spot(world.me.at, world.me.up + world.size() + (world.hover * 2.4 + 5 * sin(time * 3) if world.hover else 0.0))
+	hero.position = spot(world.me.at, world.me.up + world.size() + (world.hover * 2.4 + 5 * sin(time * 3) if world.hover else 0.0) + world.lift)
 	if gear:
 		_carry(_delta)
 	_extras()

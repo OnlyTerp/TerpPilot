@@ -9,6 +9,7 @@ var walls := []
 var cells := {}
 var marks := []              # the way, shown for a moment after H
 var marks_left := 0.0
+var lift := 0.0             # rising air carries him up. For the eye
 
 func begin_view():
 	flat = true
@@ -185,6 +186,20 @@ func tick(delta: float):
 		return
 	for x in things:
 		x.step(delta)
+	var up := 0.0
+	for x in things:
+		if x.role == "zone" and x.now.distance_to(me.at) < x.size + 34:
+			up = 95.0
+			game.boosts.fast = game.clock + 1.0
+			if not x.used:
+				x.used = true
+				game.sound.play("jump", .6)
+				game.tell("wind", x.label)
+	lift = move_toward(lift, up, 140 * delta)
+	for f in floors:
+		if f.does == "shutter" and f.rect().grow(8).has_point(me.at) and game.clock - f.stood > 3:
+			f.stood = game.clock
+			game.tell("shutter")
 	marks_left -= delta
 	if marks_left < 0:
 		marks.clear()
