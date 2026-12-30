@@ -302,6 +302,8 @@ def mind(role, m, ask):
     import configure
     import parts
     import whynot
+    if m["use"] == "none":
+        return row("Something that thinks along", False, "nothing is connected yet. Short commands work", "Click Connect on TerpPilot's bar whenever you want to", needed=False)
     name = dict(brain="Brain", thinker="Thinker", helper="Helper")[role] + f", {parts.called(m['model'])}"
     if m["use"] == "api":
         if not row(f"Key in {m['key']}", parts.key(m["key"], fresh=True), "", configure.set_it(m["key"]) + ". Never write the key into a file here"):

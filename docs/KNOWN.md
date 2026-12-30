@@ -46,11 +46,11 @@ For these, TerpPilot has a small file with their pages, their searches and their
 | [Cloudflare](../src/book/cloudflare.toml) | "Open Cloudflare dashboard." "Go to domains on Cloudflare." "Search Cloudflare for lighthouse." |  | Not yet |
 | [CNN](../src/book/cnn.toml) | "Search CNN for lighthouse." |  | Not yet |
 | [CoinGecko](../src/book/coingecko.toml) | "Search CoinGecko for bitcoin." |  | Not yet |
-| [CoinMarketCap](../src/book/coinmarketcap.toml) | "Search CoinMarketCap for bitcoin." |  | Not yet |
-| [Confluence](../src/book/confluence.toml) | "Open Confluence home." "Search Confluence for budget." |  | Not yet |
+| [CoinMarketCap](../src/book/coinmarketcap.toml) | Nothing by name yet. It only knows how the app works |  | Not yet |
+| [Confluence](../src/book/confluence.toml) | "Open Confluence home." "Search Confluence for budget." | "Open notifications." "Open the recent menu." | Not yet |
 | [Costco](../src/book/costco.toml) | "Search Costco for blue mugs." |  | Not yet |
 | [Coursera](../src/book/coursera.toml) | "Open Coursera courses." "Go to certificates on Coursera." "Search Coursera for lighthouse." |  | Not yet |
-| [Craigslist](../src/book/craigslist.toml) | "Search Craigslist for blue mugs." |  | Not yet |
+| [Craigslist](../src/book/craigslist.toml) | Nothing by name yet. It only knows how the app works |  | Not yet |
 | [crates.io](../src/book/crates.toml) | "Open crates.io dashboard." "Go to followed crates on crates.io." "Search crates.io for lighthouse." |  | Not yet |
 | [Crunchyroll](../src/book/crunchyroll.toml) | "Search Crunchyroll for lighthouse." |  | Not yet |
 | [darktable](../src/book/darktable.toml) |  | "Copy and import photos." "Tag this photo." | Not yet |
@@ -175,7 +175,7 @@ For these, TerpPilot has a small file with their pages, their searches and their
 | [OpenStreetMap](../src/book/openstreetmap.toml) | "Open OpenStreetMap recent changesets." "Go to directions on OpenStreetMap." "Search OpenStreetMap for coffee." |  | Not yet |
 | [OpenToonz](../src/book/opentoonz.toml) |  | "Load a scene." "Open the output settings." | Not yet |
 | [OrcaSlicer](../src/book/orcaslicer.toml) |  | "Slice the plate." "Import a model." | Not yet |
-| [Paint](../src/book/paint.toml) |  | "Open the image properties." "Crop to the selection." | Not yet |
+| [Paint](../src/book/paint.toml) |  | "Open an image." "Select the whole image." | Not yet |
 | [paint.net](../src/book/paint-net.toml) |  | "Resize the image." "Change the canvas size." | Not yet |
 | [PCPartPicker](../src/book/pcpartpicker.toml) | "Search PCPartPicker for lighthouse." |  | Not yet |
 | [Pencil2D](../src/book/pencil2d.toml) |  | "Add a frame." "Duplicate the frame." | Not yet |
@@ -236,6 +236,7 @@ For these, TerpPilot has a small file with their pages, their searches and their
 | [Udemy](../src/book/udemy.toml) | "Open Udemy courses." "Go to wishlist on Udemy." "Search Udemy for lighthouse." |  | Not yet |
 | [UltiMaker Cura](../src/book/cura.toml) |  | "Arrange all models." "Arrange all models in a grid." | Not yet |
 | [Unity](../src/book/unity.toml) |  | "Search everything in Unity." "Go to the scene view." | Not yet |
+| [Unreal Engine](../src/book/unreal.toml) |  | "Open an asset." "Open the content drawer." | Not yet |
 | [Urban Dictionary](../src/book/urban-dictionary.toml) | "Search Urban Dictionary for lighthouse." |  | Not yet |
 | [Vercel](../src/book/vercel.toml) | "Open Vercel new project page." "Go to templates on Vercel." "Open Vercel changelog." |  | Not yet |
 | [Vimeo](../src/book/vimeo.toml) | "Open Vimeo watch later." "Go to staff picks on Vimeo." "Search Vimeo for lighthouse." |  | Not yet |

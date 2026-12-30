@@ -1,4 +1,4 @@
-"""Started without its model: on a train, or before the model server at home is up. What needs no model works at once, the rest is answered honestly, and the brain joins by itself.
+"""Started without its model: on a train, before the model server at home is up, before he has signed in, or with none chosen yet. What needs no model works at once, the rest is answered honestly, and the brain joins by itself.
 
     Absent    sits where the planner will be. It never reads or asks anything, it only says that nobody is there
     Limited   looks every few seconds whether the model answers, brings the real planner, and says so on the bar
@@ -19,6 +19,18 @@ import whynot
 LOOK, MOST = 4, 60                 # seconds between two looks; and at most, once something answered there and it was still no use
 ANYWAY = 20                        # seconds in which a button lets him try all the same: longer, and Talk would be gone for that
 GLANCE = 1.5                       # so long a request waits to hear whether it has come back this very moment
+
+
+def wants(m, known=None):
+    """What only he can put right before this planner answers: (what is wrong, the button that helps), or nothing. known: how the sign-ins are, where that was asked a moment ago."""
+    if m["use"] == "none":
+        return "Nothing is connected yet that thinks for me.", "connect"
+    if m["use"] == "api" and not parts.key(m["key"]):
+        return "Your key is missing.", "key"
+    if m["use"] in accounts.NAMES and (how := accounts.required(m["use"]) if known is None else known.get(m["use"], "in")) not in ("in", "unknown"):
+        head, _, click = accounts.words(m["use"], how)
+        return head + ".", m["use"] if click else ""
+    return ()
 
 
 def home(m):
@@ -96,13 +108,13 @@ class Absent(brains.Warm):
 class Limited:
     """The time until the planner is there."""
 
-    def __init__(self, session, why=""):
+    def __init__(self, session, why="", fix=""):
         self.s, self.brain, self.mine = session, Absent(self), None         # mine: his own TerpPilot. Another program's can stand in its place for a while
         self.over, self.nudge, self.back, self.news = threading.Event(), threading.Event(), threading.Event(), threading.Condition()
         self.coming, self.looks, self.failed = False, 0, 0      # is the planner starting; how often it was looked; how often something answered and it was still no use
         self.vain = 0.0                 # until when a spare that did not work is not tried again: each time says so on the bar
         self.offered = None             # the button to try anyway, while it is on the bar
-        self.why, self.fix = why, ""    # what is wrong besides the connection, and whose sign-in would help
+        self.why, self.fix = why, fix   # what is wrong besides the connection, and whose sign-in would help
         self.failed = bool(why)         # it was asked at the start already
 
     def begin(self):
@@ -113,8 +125,14 @@ class Limited:
     def text(self):
         """The answer to a request that needs the model."""
         m = parts.now()["brain"]
+        if m["use"] == "none":
+            return "That needs something that thinks for me: your ChatGPT or Claude plan, a key, or a model of your own. Click Connect. Short commands work without it."
         if busy := whynot.soon(self.why):
             return f"{busy}, so only short commands work now. I keep trying, and the rest works again by itself."
+        if self.fix in accounts.NAMES:
+            return f"That needs your {accounts.NAMES[self.fix]} plan. {self.why} {'Click Sign in: it gets that first. ' if 'missing' in self.why else ''}Short commands work without it."
+        if self.fix == "key":
+            return f"That needs your key. Click Set key, then New, and name it {m['key']}. Short commands work without it."
         if self.why:
             return f"{self.why} Until then only short commands work."
         if name := home(m):
@@ -127,8 +145,14 @@ class Limited:
         """What the bar shows meanwhile."""
         m = parts.now()["brain"]
         own, busy = home(m), whynot.soon(self.why)
+        if m["use"] == "none":          # that is what he chose, so nothing is wrong and he is not told of it before he needs it
+            return dict(t="limited", on=True, text="Connect ChatGPT or Claude", sub="For longer tasks, now or later", fix="connect", owed=True)
         if busy:
             sub = "Short commands work. I keep trying"
+        elif self.fix == "key":
+            sub = f"Click New there, name it {m['key']}"
+        elif self.fix:
+            sub = "For longer tasks, now or later"
         elif self.why:
             sub = "Only short commands work until then"
         elif own:
@@ -137,7 +161,7 @@ class Limited:
             sub = "Short commands work. Check the server on the other PC"
         else:
             sub = "Short commands work. Hotel Wi-Fi? Sign in to it" if self.offered else "Short commands work, the rest when it is back"
-        return dict(t="limited", on=True, text=busy or self.why.rstrip(".") or (f"{own} does not answer" if own else f"No connection to {parts.where(m)[0]}"), sub=sub, fix=self.fix or ("anyway" if self.offered else ""))
+        return dict(t="limited", on=True, text=busy or self.why.rstrip(".") or (f"{own} does not answer" if own else f"No connection to {parts.where(m)[0]}"), sub=sub, fix=self.fix or ("anyway" if self.offered else ""), owed=bool(self.fix))
 
     def offer(self):
         """He asked, and nothing answers for a while now. What is looked at from here is not all there is, such as a way out of a company's network: he may know better."""
@@ -166,6 +190,9 @@ class Limited:
             self.over.wait(LOOK)
         while not self.over.is_set() and self.absent():
             self.nudge.clear()                  # before the look: who asks from now on gets another one
+            if parts.now()["brain"]["use"] == "none":
+                self.nudge.wait(MOST)           # nothing to look for. choices.py wakes this when he has connected something
+                continue
             usual, joined = line.reaches(*place("brain")[1:]), False
             there = usual or time.monotonic() >= self.vain and spares(self.s, "brain")
             self.set(coming=there)
@@ -189,9 +216,8 @@ class Limited:
         """Something answers there, or if not usual, where the spare is. Starts the real planner and puts it in its place. Gives whether that is settled."""
         s, setup, addons = self.s, parts.now(), self.s.host.addons
         who = setup["brain"]["use"]
-        if usual and who in accounts.NAMES and (how := accounts.required(who)) not in ("in", "unknown"):
-            head, _, click = accounts.words(who, how)
-            return self.trouble(head + ".", who if click else "")
+        if usual and (lacking := wants(setup["brain"])):
+            return self.trouble(*lacking)
         try:
             fresh = s.new_brain() if time.monotonic() < self.vain else s.spare.first(unless(() if usual else (place("brain"),), "brain", s.new_brain))
         except Exception as e:

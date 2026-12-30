@@ -21,7 +21,7 @@ CHROME = any(Path(os.environ.get(v) or "none", "Google/Chrome/Application/chrome
 
 # The slowest first. Several run at once, so each has to keep to files of its own under the temp folder it is given.
 TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handless barred disk files sleep", "soak_test.py call lock ears over", "voice/rules.py talk1", "voice/rules.py talk2", "voice/rules.py talk3", "voice/rules.py paint", "voice/rules.py corrections", "injection_test.py", "doors_test.py", "choices_test.py", "asks_test.py", "ends_test.py", "privacy_test.py", "tongue_test.py", "longtalk_test.py", "ownlanguage_test.py", "aloud_test.py", "bench_test.py", "listen_test.py plain", "rest_test.py words", "sheet_test.py startup", "habits_test.py words heard routines schedules files", "meetings_test.py", "agents_test.py sessions", "agents_test.py on_it", "t3_test.py", "omp_test.py", "tern_test.py", "tk_dialog_test.py", "catchup_test.py", "pulls_test.py", "deeds_test.py", "head_test.py", "pauses_test.py", "parts_test.py", "first_test.py",
-         "tunes_test.py plain", "playit_test.py", "song_test.py", "diffs_test.py", "download_choice_test.py", "clocklabels_test.py",
+         "tunes_test.py plain", "playit_test.py", "ship_test.py", "song_test.py", "diffs_test.py", "download_choice_test.py", "clocklabels_test.py",
          "instant_test.py", "planner_scope_test.py", "narrate_test.py", "prompt_test.py",
          "pulse_test.py plain",
          "interrupt_test.py", "warm_test.py", "told_test.py",
@@ -36,6 +36,7 @@ TESTS.append("voice/rules.py physical")          # all languages can take most o
 TESTS.append("sidequestion_test.py"); STRICT.add("sidequestion")
 TESTS.append("listening_test.py")
 TESTS.append("roblox_test.py")
+TESTS.append("shaped_test.py")
 TESTS.insert(17, "foreignpc_test.py")
 TESTS.append("wakeahead_test.py")
 TESTS += ["rightperson_test.py words card orders", "rightperson_test.py several agents", "rightperson_test.py slow"]; STRICT.add("rightperson")          # with "table" every wording at every pause, about four minutes
@@ -50,13 +51,14 @@ TESTS.insert(9, "terminal_test.py"); STRICT.add("terminal")
 TESTS.insert(20, "sentences_test.py")
 TESTS.append("phonenote_test.py")          # the add-on phonenote against a pretend server, alone and in the app
 TESTS.append("knobs_test.py")
+TESTS.append("engine_test.py"); STRICT.add("engine")          # Godot by voice, against a stand-in for the helper inside it
 TESTS.append("native_focus_test.py")
 TESTS.insert(23, "badpc_test.py")            # whole requests on a PC that is slow, moves its controls and loses a press
 TESTS += ["runs_test.py", "once_test.py", "course_test.py", "course_ui_test.py", "amend_test.py", "cues_test.py", "fields_test.py", "split_test.py", "tutor_test.py", "abroad_test.py", "runsafe_test.py", "runstress_test.py", "runsquiet_test.py", "runsfuzz_test.py"]          # routines by voice
 STRICT |= {"runs", "runsafe"}
 TESTS += ["rehearsal_test.py", "plan_preview_test.py", "human_takeover_test.py"]
 TESTS.insert(9, "account_test.py"); STRICT.add("account")
-TESTS.insert(9, "mailweb_test.py words")
+TESTS[9:9] = ["mailweb_test.py words", "mailapp_test.py"]
 TESTS.append("timers_test.py")
 TESTS.insert(9, "livetab_test.py"); STRICT.add("livetab")          # with "window" it opens a real Chrome
 TESTS.insert(17, "bulkrows_test.py")
@@ -64,7 +66,7 @@ TESTS.insert(9, "sent_test.py"); STRICT.add("sent")
 TESTS[9:9] = ["driver_test.py", "bin_test.py", "letters_test.py"]; STRICT |= {"driver", "bin", "letters"}          # what the hands are told when the driver under them has changed, and that nothing is deleted past the Recycle Bin
 ELSEWHERE = {"diagram": "excalidraw.com in a Chrome", "draw": "Chrome and Cua Driver", "ears": "the speech model and clips from lab/voice/say.ps1", "flow": "Chrome and Cua Driver", "heldkeys": "Chrome and a hidden desktop", "follow": "Chrome and a hidden desktop", "guide": "Claude Code, Chrome and Cua Driver", "guide_words": "Chrome, and a PC that is not busy",
              "media": "ffmpeg", "strokes": "excalidraw.com in a Chrome", "app": "a hidden desktop", "bar": "a hidden desktop", "panel_look": "a hidden desktop", "film": "a hidden desktop", "asks_real": "Chrome and a hidden desktop", "envelope_real": "Chrome and a hidden desktop", "yes": "Chrome and a hidden desktop", "tidy": "a hidden desktop",
-             "across": "Chrome and a hidden desktop", "alarm_bar": "a hidden desktop", "latecare_bar": "a hidden desktop", "gdocs": "Chrome and a hidden desktop", "bulk": "Chrome and a hidden desktop", "carry": "Chrome and a hidden desktop", "enter": "Chrome and a hidden desktop", "seeks": "Chrome and a hidden desktop", "firstlook": "Chrome and a hidden desktop", "controls": "a hidden desktop", "electron": "Electron", "fresh": "Chrome and a hidden desktop", "round": "Chrome and a hidden desktop",
+             "across": "Chrome and a hidden desktop", "alarm_bar": "a hidden desktop", "latecare_bar": "a hidden desktop", "gdocs": "Chrome and a hidden desktop", "bulk": "Chrome and a hidden desktop", "carry": "Chrome and a hidden desktop", "enter": "Chrome and a hidden desktop", "seeks": "Chrome and a hidden desktop", "firstlook": "Chrome and a hidden desktop", "cards": "Chrome and a hidden desktop", "settings": "Windows' own Settings and Cua Driver", "controls": "a hidden desktop", "electron": "Electron", "fresh": "Chrome and a hidden desktop", "round": "Chrome and a hidden desktop",
              "long": "Chrome and a hidden desktop", "pickers": "Chrome and a hidden desktop", "proof": "Chrome and a hidden desktop", "reader": "Chrome and a hidden desktop", "right": "Chrome and a hidden desktop", "sight": "Chrome and a hidden desktop", "surf": "Chrome and a hidden desktop",
              "teach": "Chrome and a hidden desktop", "type": "a hidden desktop", "mouth": "a hidden desktop, the speech model and clips from lab/voice/say.ps1", "call": "a hidden desktop, the speech model and clips from lab/voice/say.ps1", "office": "a hidden desktop", "names": "the speech model", "turns": "two minutes of its own",
              "undo": "Chrome and a hidden desktop", "day": "Chrome and a hidden desktop",
@@ -132,6 +134,7 @@ TESTS.insert(2, "takeover_test.py"); STRICT.add("takeover")
 TESTS.append("sitesearch_test.py"); TESTS.append("sift_test.py")
 TESTS.insert(7, "inbox_test.py"); STRICT.add("inbox")
 TESTS.insert(8, "hearsay_test.py"); STRICT.add("hearsay"); ELSEWHERE["hearsay_real"] = "the speech model, two Windows voices and a hidden desktop"
+TESTS.insert(9, "callnotes_test.py"); STRICT.update(("callnotes", "minutes", "voiceprint")); ELSEWHERE["callnotes_real"] = "two virtual sound cables, the speech model and Chrome's own question what to share"
 TESTS.insert(12, "chores_test.py"); STRICT.add("chores")
 TESTS.append("assets_test.py"); STRICT.add("assets")
 TESTS.insert(13, "paperwork_test.py"); STRICT.add("paperwork")
@@ -219,6 +222,8 @@ TEXT = {".py", ".md", ".toml", ".json", ".js", ".cjs", ".mjs", ".ts", ".luau", "
 TESTS.append("sums_test.py")
 TESTS.append("bykeys_test.py")          # a window made of a list, and a scripted brain
 TESTS.append("gamefeed_test.py")
+TESTS.append("playtest_test.py")
+TESTS.append("pointfix_test.py")
 TESTS.append("form_bench.py check")          # no model: are the small jobs fair, and is each kind of mistake noticed
 TESTS.append("handsgate_test.py"); STRICT.add("handsgate")          # which built-in parts press past pilot.act, and who asks before they do
 TESTS.append("disguise_test.py"); STRICT.add("disguise")
@@ -452,6 +457,8 @@ TESTS.append("photodates_test.py")          # iPhone photos: how much of a file 
 TESTS.insert(14, "first_things_test.py")
 TESTS.insert(17, "media_left_test.py")
 TESTS.append("undone_test.py")
+TESTS.append("first_minute_test.py")          # what works before a sign-in, a key or any choice, and the one click in the setup
+TESTS.append("first_bar_test.py")          # what the bar shows somebody new, in a Chrome without a window
 TESTS.append("tastes_test.py"); STRICT.add("tastes")          # whom a name put in for his may not speak for
 TESTS.append("notices_test.py"); STRICT.add("notices")
 TESTS.append("known_test.py"); STRICT.add("known")
@@ -795,6 +802,8 @@ TESTS.append("pc_mic_test.py")
 TESTS.append("delivery_test.py")
 TESTS.append("alike_test.py")
 STRICT.add("delivery")
+TESTS += ["project_start_test.py"]
+STRICT.add("project_start")
 TESTS += ["agent_voice_test.py", "omp_binding_test.py", "omp_cold_test.py", "omp_outbound_test.py",
           "omp_reply_test.py", "omp_status_test.py", "omp_upgrade_test.py"]
 STRICT |= {"agent_voice", "omp_binding", "omp_cold", "omp_outbound", "omp_reply", "omp_status", "omp_upgrade"}
@@ -822,7 +831,9 @@ TESTS.append("t3_standalone_test.py")
 STRICT.add("t3_standalone")
 TESTS.append("agent_whole_request_test.py")
 TESTS.append("fast_voice_test.py")
+TESTS.append("noask_test.py")          # 120 ordinary requests: which may bring a question and which may not
 TESTS.append("spoken_files_test.py")
+TESTS.append("handed_on_test.py")
 STRICT.add("agent_whole_request")
 for suite in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):          # not "name": that is a function here
     TESTS.append(suite + "_test.py")
@@ -910,7 +921,7 @@ def main(words):
             picked = share(TESTS, *part) if part else longest(t for t in TESTS if not words or name(t) in words)          # shared out before anything is left out: every machine has to come to the same
             if part: print(f"Share {part[0]} of {part[1]}: {len(picked)} of {len(TESTS)} tests", flush=True)
             if not CHROME and "sheet_test.py startup" in picked: picked.remove("sheet_test.py startup"); print("LOOK  no Chrome here, so lab/sheet_test.py was left out")
-            if not CHROME and not os.environ.get("TERPPILOT_CHROMIUM") and "barmic_test.py" in {x.split()[0] for x in picked}: picked = [x for x in picked if x.split()[0] != "barmic_test.py"]; print("LOOK  no Chrome here, so lab/barmic_test.py was left out")
+            if not CHROME and not os.environ.get("TERPPILOT_CHROMIUM") and {"barmic_test.py", "first_bar_test.py"} & {x.split()[0] for x in picked}: picked = [x for x in picked if x.split()[0] not in ("barmic_test.py", "first_bar_test.py")]; print("LOOK  no Chrome here, so lab/barmic_test.py and lab/first_bar_test.py were left out")
             if not shutil.which("node") and "mate_test.py" in picked: picked.remove("mate_test.py"); print("LOOK  no Node.js here, so lab/mate_test.py was left out")
             if CI and "bell_test.py" in picked: picked.remove("bell_test.py"); print("LOOK  nobody has tried yet whether Windows keeps timers for programs on GitHub's machines, so lab/bell_test.py was left out")
             failed = tests(picked, tmp, once, [reading] * reads, cost)

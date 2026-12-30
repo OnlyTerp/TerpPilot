@@ -597,7 +597,7 @@ class Skills:
                 if self.using is active:
                     self.using = None
         with self.guard:
-            if self.using and (self.using[0] == now or getattr(pilot, "open", False) and not SKILL.search(goal)):
+            if self.using and (self.using[0] == now or getattr(pilot, "open", False) and pilot.skill_question and not SKILL.search(goal)):
                 x = self.using[1]
                 if self.current(x):
                     self.using = now, x

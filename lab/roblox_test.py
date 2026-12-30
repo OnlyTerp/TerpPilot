@@ -155,6 +155,36 @@ class Voice(unittest.TestCase):
                 self.part.serve(step, self.window)
         self.assertFalse(self.keys or self.cards or self.run.calls)
 
+    def test_planner_words_become_one_fixed_operation(self):
+        """Words no rule knows: the planner picks a sentence, and the same guards stand behind it."""
+        self.yes = True
+        for text in ("find me a tutorial on moving platforms", "find out why my sales dropped", "select all", "select a better font",
+                     "find somebody who can script", "open the script I was reading in Notepad"):
+            self.assertIsNone(self.part.quick(text, self.window), text)
+        self.assertTrue(self.part.quick("select the Finish Line", self.window))
+        self.assertEqual(importlib.import_module("roblox").request("rename it Lava Floor, sorry, Lava Wall")["name"], "Lava Wall")
+
+        def planned(order, say):
+            self.host.goal = self.host.order = self.owner.goal = order
+            self.owner.past.begin()
+            return self.part.serve(dict(do="roblox", words=say), self.window)
+
+        planned("nail this down so it doesn't fall", "anchor these")
+        planned("let players walk through this", "turn off can collide")
+        self.assertEqual([w["act"] for w in self.run.writes], ["anchor", "property"])
+        self.assertEqual(len(self.cards), 1)
+        for order, say in (("what is this?", "publish"), ("what does the output say?", "have Codex fix this error"), ("nail this down", "delete everything"), ("nail this down", "")):
+            with self.assertRaises(pc.Trouble):
+                planned(order, say)
+        self.yes = False
+        with self.assertRaises(pc.Declined):
+            planned("push this to Roblox", "publish")
+        self.assertIn("Publish", self.cards[-1][0])
+        self.assertEqual((len(self.run.writes), self.keys), (2, []))
+        self.assertIn("anchor these", self.part.around())
+        self.window.app = "chrome.exe"
+        self.assertEqual(self.part.around(), "")
+
     def test_duplicate_and_switched_places(self):
         self.yes = True
         self.run.instances.append(dict(id="studio-2", name="Obby Rush (placeId 123)"))

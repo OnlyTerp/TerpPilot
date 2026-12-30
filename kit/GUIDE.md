@@ -260,6 +260,7 @@ if json.loads((self.host.data / "list.json").read_text("utf-8")) != entries:
 To press or type, use `self.host.step({"do":"click","id":5}, window)` with a window you got from TerpPilot. The user is then asked as always, with the add-on's name and in TerpPilot's words. The window itself is only for looking: `window.click(...)` and its kind would go around the user's yes, so they are refused.
 
 - **The steps are the planner's:** `{"do":"click","id":5}`, `{"do":"set","id":8,"value":"text"}` for a field or a drop-down, `{"do":"key","keys":"ctrl+s"}`, `{"do":"menu","path":["File","Save"]}`.
+- **A message to one of the user's agents** is `{"do":"agent","act":"ask","to":["Claude"],"text":"..."}`. TerpPilot finds the chat and shows the user the text first. A no is a `PermissionError`.
 - **`host.step` gives nothing back**, and no error does not mean that it took. Read the window again and look, for a second or so, because windows can be slow.
 - **The numbers of the rows change** when the window does. Find the row again by its role and label before each step.
 - **Undo comes by itself.** "Undo that" puts back each press and each text, except what somebody changed since. So `way_back` gives `{}` for these: a step to take them back as well would turn everything twice. The practice host has no undo, so a test cannot show you that.

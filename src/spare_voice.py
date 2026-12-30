@@ -16,7 +16,7 @@ import parts
 import speech
 import voice
 
-AWAY, USED = "ChatGPT cannot be reached", "Your plan's live voice is used up for now"
+AWAY, USED, NEW = "ChatGPT cannot be reached", "Your plan's live voice is used up for now", "You are not signed in to ChatGPT yet"
 LOOK, EARS, OFTEN = 3, 3, 1800      # seconds: to look whether it is there (the window gives up on a call after 8), to wait for ears that are still starting, and in which it says only once out loud why it sounds different
 
 
@@ -72,6 +72,13 @@ def start(s, live):
     """Opens the call: with live(), or with this PC's own voice where that one cannot be had."""
     if s.alone or getattr(s.voice, "kind", "") != "chatgpt" or parts.now()["voice"].get("spare") is False:
         return live()
+    if (short_ := getattr(s, "limited", None)) and short_.fix == "chatgpt" and not lacks(s.ears):         # somebody new, before the sign-in: the bar has the button for that, and what works without it can be said as well
+        take(s, NEW)
+        try:
+            return s.voice.start("here")
+        except BaseException:
+            over(s)
+            raise
     look, reason = Look(s), ""
     try:
         if getattr(s, "missed", False) and look.found.wait(LOOK + EARS + 1) and look.away and not look.no:         # it was not there the last time, so this once the look comes first

@@ -213,14 +213,18 @@ More: [Agents: yours, and its own](TEAM.md).
 - “Hey Hermes, draft a test plan.” “Hey OMP, check the build.” “Hey, use T3 Code and review the tests.” [Direct voice requests on Windows](TEAM.md#voice-requests-on-windows) work with desktop access off.
 - “Go to the login one in Tern.” [Connect Tern](TEAM.md#tern) first. Going to a pane sends nothing.
 - "Go to the login thread." "Back to the other one." "Open the thread that is waiting for me." In [T3 Code](TEAM.md#t3-code), without a model.
+- "Why is the build red?" "What's new on my repo?" "Write the release notes." With the add-on `hub`, off until you switch it on. [More of these](CODING.md#shipping-on-your-own).
 - "How are my PRs doing?" "Tell me when PR 133 is merged." "Go to the thread for PR 133." For the pull requests of your [threads in T3 Code](TEAM.md#t3-code), without a model.
 - "Ask Claude and Codex what we should charge, and tell me where they disagree."
 - "Give Codex what Claude just said." "Who is waiting for me?" "Read me the rest."
 - "Read the last hour of my agents' chats and give me a summary." "Catch me up on Codex." Two or three sentences out loud, and a line for each chat on the screen.
 - "Write Codex a proper prompt to make the login page quicker." You say it in a few words, it writes the whole message, and you see it before it goes out.
+- "Tell Claude the cart is broken, no wait, only the drawer, and make the close button bigger, and don't touch the tests." Think aloud: it puts that in order and shows it to you first. Then "drop the second one", or "also say run the linter".
 - "What did you tell Codex?" "What did the agents do today?" In the panel, under Agents, every agent has a History: what you asked, exactly what was sent to it, what came back, and what it asked you.
 
 ## Writing code
+
+With your own game, site or program in front: "The jump feels floaty, fix it." "It crashes when I open the shop." "Run it again." "Is it done yet?" "Show me before and after." "That's worse, go back." [How that works](CODING.md#run-it-fix-it-run-it-again).
 
 "Run the tests." "What did I change?" "Where is parse config defined?" Twelve add-ons, off until you switch them on: [Coding by voice](CODING.md).
 
@@ -312,9 +316,12 @@ More: [Windows, files and clips](PC.md).
 - "Put this on the left half of my second screen." "Move the diagram to my other screen."
 - "Cut the first ten seconds off my last recording and add subtitles." Needs [ffmpeg](https://ffmpeg.org).
 - "Make three short vertical clips of the best parts with small white subtitles."
+- With [Godot](GODOT.md) in front: "Run it." "Why did it crash?" "Add a camera to this." "Set the speed to 300." "Let me jump with W too." "Export it for Windows."
 - With [OBS connected](GAMES.md#on-a-stream): "Switch to the BRB scene." "Mute my mic in OBS." "Clip that." "Am I live?" While it records: "Mark that: great fight."
 - "Read this page to me."
 - "Tell me when they say my name." It follows what your PC plays, a meeting for example, and shows on the bar that it does. "Play that again" repeats the last seconds.
+- "Take notes on this call." Then "What did they just say?", "What did we decide?", "Who promised what?" and "Recap the call." [How it works and what stays on your PC](APPS.md#calls-and-meetings)
+- "Share this window." "Stop sharing." In Zoom, Teams, Meet or Discord. It asks first, with the name of the window. "Mute me" and "Raise my hand" work from any window.
 - "Put captions on this video." "Translate this Spanish stream into English." Small white lines at the bottom of the screen, made on your PC. "Make the captions bigger", "Save these captions" and "Stop the captions" work too. Switch on "Hear what the PC plays" in Settings first. This was tried with computer-made speech only. Name the language, because it often guesses wrong. It translates into English only.
 - "Follow this video with me." It plays one step, points at the place in your own window, and goes on when you did it.
 - "Hold down the space bar for five seconds." "Double-click the first row." "Hold space until I say stop."

@@ -66,13 +66,101 @@ RULES = [(re.compile(p), s) for p, s in (
     (r"(?:make|open|create|start) (?:a|the|me a) (?:new )?(?:pull|poll|pool|full) request (?:from|for|out of|with) (?:this|my|the current) branch", dict(act="create")))]
 HINT = re.compile(r"request|assigned|\bp ?rs?\b|check|\bbuild\b|\bc ?i\b|pipeline|review|failed")
 
+# The same in the words of somebody at work. Many of them mean something only while GitHub or his code is in front, or right after he heard about it.
+# needs: "" always, "code" an editor, a terminal or GitHub in front, "pr" and "issue" one of those in front or just told, "both" either, "red" he just heard why something failed, "draft" a release that he just drafted.
+BUILD = r"(?:(?:the|my|our|this) )?(?:github )?(?:build|c ?i|pipeline|actions|main|main branch)(?: here)?"
+DEPLOY = r"(?:(?:the|my|our|this|last|latest|newest) )*(?:deploy|deployment|deploys)"
+REPO = r"(?:(?:on|in|with|at) )?(?:the|my|this|our) (?:repo|repository|github)(?: here)?"
+AWAY = r"(?: (?:while i was (?:gone|away|out|asleep|sleeping)|since (?P<since>yesterday|this morning|last week|i left|last time)|(?P<when>today|this week|overnight|lately)))?"
+AGAIN = r"(?: (?:again|now|yet|already|here|right now|this time|all of a sudden))?"
+SITE = r"(?:my|our|the) (?:site|website|web ?site|web app|webpage|landing page|homepage)"
+VERSION = r"(?:(?:version|release|number|v) )*(?P<version>(?:v ?)?[0-9a-z]+(?:(?: point | dot |\.| )[0-9a-z]+){0,3})"
+PRS = r"(?:pull requests|prs|p rs|p r s)"
 
-def step(text):
-    if len(text) > 120 or not HINT.search(text):
+
+def rule_of(text):
+    """A rule in which the same part can stand more than once: each gets a number behind its name."""
+    count = [0]
+
+    def number_it(m):
+        count[0] += 1
+        return f"(?P<{m[1]}_{count[0]}>"
+    return re.compile(re.sub(r"\(\?P<(\w+)>", number_it, text))
+
+
+SAID = [(rule_of(p), needs, s) for p, needs, s in (
+    (rf"why(?:'s| is| are| did| does|s) {BUILD} (?:so |still )?(?:red|broken|broke|failing|not green|not passing|dying|breaking){AGAIN}|(?:what|who) (?:just )?(?:broke|breaks) (?:{BUILD}|in c ?i|on github)|what(?:'s| is|s) (?:wrong|broken|up) (?:with|in) (?:{BUILD}|my checks|the checks)|why(?:'s| is|s) c ?i (?:mad|angry|red|failing|unhappy){AGAIN}", "code", dict(act="why", mine=True)),
+    (r"why(?:'s| is|s) (?:it|this|this one|that|that one) (?:red|failing|not green)", "pr", dict(act="why")),
+    (rf"why(?:'s| is| did| does|s) {DEPLOY} (?:fail|failed|failing|broken|red|not work|not go through|break|die){AGAIN}|what(?:'s| is|s) wrong with {DEPLOY}|what broke {DEPLOY}", "", dict(act="why", only="deploy")),
+    (rf"(?:is|are) {BUILD} (?:green|red|passing|ok|okay|done|through|broken|fine|good){AGAIN}|did {BUILD} (?:pass|go through|go green|finish){AGAIN}|how(?:'s| is) {BUILD}(?: doing| looking)?", "code", dict(act="checks", mine=True)),
+    (rf"(?:is|did) (?:it|this one|that one|that) (?:(?:go )?green|pass|passing|still red){AGAIN}", "red", dict(act="checks")), (rf"(?:is|did) (?:it|this|this one|that one|that) (?:(?:go )?green|pass|passing|still red){AGAIN}", "pr", dict(act="checks")),
+    (r"(?:run|re ?run|retry|restart|try)(?: just| only)? (?:the )?(?:failed|failing|red|broken) (?:ones|one|checks?|jobs?|builds?)(?: again)?|(?:run|try|start) (?:it|them|that) again|re ?run (?:it|them|that)", "red", dict(act="rerun")),
+    (rf"(?:did|has|have) {DEPLOY} (?:go|gone|went|get|got|make it|work|worked|finish|finished|succeed|land|landed)(?: through| out| live| up)?{AGAIN}|(?:is|are) {DEPLOY} (?:done|through|live|out|up|green|ok|okay|finished){AGAIN}|how(?:'s| is|'d| did) {DEPLOY}(?: go| doing| going)?|(?:is|did) (?:it|my (?:change|fix|push)) (?:deployed|live|get deployed|go live){AGAIN}|(?:what|how) (?:happened|about) (?:to|with) {DEPLOY}", "code", dict(act="deploy")),
+    (rf"is {SITE} (?:up|down|online|offline|live|working|ok|okay|alive|dead|reachable|still up|still online){AGAIN}(?: or (?:is it )?(?:just )?(?:me|on my end))?|(?:can (?:people|anyone|others) (?:reach|see|open)|check(?: if)?) {SITE}(?: is (?:up|online|working))?", "", dict(act="site")),
+    (rf"(?:what(?:'s| is| has|s)?|is there|is|was|did|has|have|tell me|show me)?(?: ?(?:anything|something|stuff|what's|whats|what))?(?: ?(?:new|going on|happening|happened|happen|up|changed|i missed|i miss|did i miss))? {REPO}{AWAY}", "", dict(act="news")),
+    (rf"(?:(?:are there|is there|do i have|got|have i got|did i get|did anyone (?:open|file|report)|did (?:some|any)(?:one|body) (?:open|file|report)) )?(?:any|an|a|some) (?:new )?issues?{AWAY}(?: {REPO})?|(?:any )?new issues{AWAY}(?: {REPO})?", "code", dict(act="news", kind="issue")),
+    (rf"(?:(?:are there|is there|do i have|got|have i got|did i get|did anyone|did (?:some|any)(?:one|body)) (?:(?:open|send|make|sent|opened) )?(?:me )?(?:any|an|a)|any) (?:new )?(?:pull requests?|prs?|p rs?){AWAY}(?: {REPO})?", "code", dict(act="news", kind="pr")),
+    (rf"(?:make|open|create|start|send)(?: me)? (?:a|the) (?:new )?(?:draft )?{PR}(?: (?:from|for|out of|with|of) (?:this|it|that|these changes|my changes|(?:this|my|the) (?:branch|work|code)))?(?: on github)?", "work", dict(act="create")),
+    (rf"(?:which|what) {PRS} (?:are|do i have) (?:still )?(?:open|left)(?: {REPO})?|(?:list|show me|read me|what are) (?:the|all|all the) open {PRS}(?: {REPO})?|how many {PRS} (?:are|do i have) open", "code", dict(act="list")),
+    (rf"(?:which|what) issues (?:are|do i have) (?:still )?(?:open|left)(?: {REPO})?|(?:list|show me|read me|what are) (?:the|my|all|all the) open issues(?: {REPO})?|how many issues (?:are|do i have) open", "code", dict(act="list", kind="issue")),
+    (rf"what(?:'s| is|s) (?:the|my|our) (?:latest|newest|last|current) (?:release|version)(?: {REPO})?|(?:is|did) (?:the|my) new (?:version|release) (?:out|go out)(?: yet)?|which version is out", "code", dict(act="releases")),
+    (r"what (?:did|have) (?:i|we) (?:ship|shipped|release|released|get done|got done|merge|merged)(?: (?P<when>today|this week|lately|since yesterday|so far this week|yesterday))?", "code", dict(act="shipped")),
+    (rf"(?:review|check|look at|look over|go over|read|take a look at|have a look at) (?:{THAT}|this one|that one)(?: for me)?|(?:is|does|do) (?:{THAT}|this|it|this one|that one) (?:look )?(?:safe|legit|sketchy|shady|harmful|malicious|dangerous|ok|okay|fine|good|risky|do (?:any )?harm|do anything (?:bad|weird|sketchy))(?: to (?:merge|take|accept))?|(?:can|should) i (?:merge|trust|take) (?:{THAT}|this|it|this one|that one)|(?:anything|is there anything) (?:bad|risky|sketchy|weird|wrong) (?:in|with|about) (?:{THAT}|this|it|this one|that one)|review (?:this|it)", "pr", dict(act="review")),
+    (rf"what (?:does|do|would) (?:{THAT}|this|it|this one|that one) (?:actually |really |even )?(?:do|change|fix)|what(?:'s| is) (?:{THAT}|this one|this) (?:about|for|doing)|(?:explain|summari[sz]e) (?:{THAT}|this one|this|it)(?: to me)?", "pr", dict(act="review")),
+    (r"(?:merge|land) (?:it|this|that|this one|that one)|(?:squash|squash and merge|squash merge)(?: (?:it|this|that|this one|that one))?|ship (?:it|this|this one)", "pr", dict(act="merge")),
+    (r"(?:(?:don't|do not) merge (?:it|this|that|this one)(?: yet)?(?: but)? )?(?:(?:just|only) )*approve (?:it|this|that|this one|that one)", "pr", dict(act="approve")),
+    (rf"(?:what(?:'s| is|s) (?:he|she|the guy|this guy|this person|this|this one) (?:complaining|crying|talking|on) ?(?:about)?|what (?:does|do) (?:he|she|they|this guy) (?:want|need|say)|what(?:'s| is) (?:the|his|her|their|this) (?:issue|problem|bug)(?: about)?|(?:explain|summari[sz]e|read(?: me)?) (?:this|the) issue|what(?:'s| is) (?:this|the) issue about)", "issue", dict(act="show")),
+    (r"(?:read(?: me)?|what are|show me|what do) (?:the |all the |all |his |her |their |new )*(?:comments|replies|answers)(?: say)?|what (?:did|do) (?:they|people|others|he|she) (?:say|write|answer|reply)", "both", dict(act="reviews")),
+    (rf"close (?:(?:this|that|the) (?:issue|one|ticket)|it)(?: (?:as|because|since|cause|it's|its|it is))*(?: (?:a|as))* (?:duplicate|dupe|copy|same) (?:of|as) (?:(?:issue|number) )*(?P<of>[a-z0-9 ]{{1,30}})", "issue", dict(act="close", reason="duplicate")),
+    (rf"close (?:(?:this|that|the) issue)(?: (?:as|because|since|it's|its|it is) (?:done|fixed|completed|solved|resolved))?", "issue", dict(act="close")),
+    (rf"close (?:this|that|the) {PR}", "pr", dict(act="close")), (rf"re ?open (?:(?:this|that|the) (?:issue|{PR})|it)", "both", dict(act="reopen")),
+    (rf"(?:write|draft|make|do|prepare|give me|generate)(?: me)? (?:the |some |my |our |new )*release notes(?: for {VERSION})?", "code", dict(act="notes")),
+    (rf"(?:make|cut|draft|create|do|prepare)(?: me)? (?:a|the|my|our) (?:new )?release(?: and)?(?: (?:call(?:ed)?(?: it)?|for|named|with|as|number))? {VERSION}|(?:make|cut|draft|create|do|prepare)(?: me)? (?:a|the|my|our) (?:new )?(?:draft )?release", "code", dict(act="notes")),
+    (r"(?:publish|release) (?:it|that|this|the draft|the release|that release|the notes)|(?:put|push) (?:it|the release) (?:out|live)|make (?:it|the release) public", "draft", dict(act="publish")),
+    (r"(?:give|hand|send|pass|forward) (?:that|this|it|the error|the log|the issue|this issue|that issue)(?: (?:over|off))? to (?P<to>[a-z][a-z0-9 .]{1,30}?)(?: (?:to|so (?:he|she|it|they) can|and let (?:him|it|them)|and have (?:him|it|them)) (?:fix|look at|handle|repair|solve|sort out|deal with)(?: (?:it|that|this|out))?)?|(?:let|have|get) (?P<who>claude|codex|gemini|antigravity|hermes|my agent|the agent|omp)(?: code)? (?:to )?(?:fix|look at|handle|repair|solve) (?:it|that|this)", "hand", dict(act="hand")))]
+FIRST = re.compile(r"^(?:(?:yo|ok|okay|so|hey|and|well|alright|dude|bro|man|um|uh|now|cool|nice|great) )+")
+MAY = dict(code=lambda front, it: front, work=lambda front, it: front == "code", both=lambda front, it: front in ("pr", "issue") or it in ("pr", "issue"), red=lambda front, it: it == "red", draft=lambda front, it: it == "draft", hand=lambda front, it: front == "issue" or it in ("red", "issue"),
+           pr=lambda front, it: front == "pr" or front != "issue" and it == "pr", issue=lambda front, it: front == "issue" or front != "pr" and it == "issue")
+SOME = re.compile(r"new|going on|happen|miss|what's up|what is up")
+PEOPLE = re.compile(r"(?:him|her|them|me|you|everyone|everybody|the user|sam)\b")
+
+
+def version(text):
+    """"one point four" is "1.4", "v 2 0" is "2.0"."""
+    words = re.sub(r"\bv(?= ?\d)|\b(?:version|release)\b", " ", str(text or "").casefold()).replace(".", " point ").replace(" dot ", " point ").split()
+    parts = " ".join(words).split(" point ") if "point" in words else words
+    out = [number(p) if p not in ("zero", "oh", "0") else 0 for p in parts]
+    return ".".join(map(str, out)) if out and len(out) <= 4 and all(x is not None for x in out) else ""
+
+
+def step(text, front="", it=""):
+    """front: "pr", "issue", "github" or "code", what is in front. it: "pr", "issue", "red" or "draft", what he was just told about."""
+    if len(text) > 120:
         return None
-    for rule, does in RULES:
-        if m := rule.fullmatch(text):
-            said = next(filter(None, m.groups()), None)
-            n = number(re.sub(r" (?:in (?:the|my) browser|on github)$", "", said)) if said else None
-            return None if said and n is None else dict(do="hub", **does, **(dict(n=n) if n else {}))
+    if HINT.search(text):
+        for rule, does in RULES:
+            if m := rule.fullmatch(text):
+                said = next(filter(None, m.groups()), None)
+                n = number(re.sub(r" (?:in (?:the|my) browser|on github)$", "", said)) if said else None
+                return None if said and n is None else dict(do="hub", **does, **(dict(n=n) if n else {}))
+    text = FIRST.sub("", text)
+    for rule, needs, does in SAID:
+        if needs and not MAY[needs](front, it) or not (m := rule.fullmatch(text)):
+            continue
+        more = {k.rpartition("_")[0]: v for k, v in m.groupdict().items() if v}
+        if does["act"] == "news" and "kind" not in does and not SOME.search(text):
+            return None                         # "is my repo" is no question
+        if "of" in more and not (more.update(of=number(more["of"])) or more["of"]) or "version" in more and not (more.update(version=version(more["version"])) or more["version"]):
+            return None
+        if "when" in more:
+            more["since"] = more.pop("when")
+        if who := more.pop("who", more.pop("to", "")):
+            if PEOPLE.match(who):
+                return None
+            more["to"] = who
+        if does["act"] == "create" and "draft" in text:
+            more["draft"] = True
+        if does["act"] == "merge" and "squash" in text:
+            more["how"] = "squash"
+        return dict(do="hub", **does, **more, **(dict(more=True) if "version" in more or does["act"] in ("news", "notes", "merge", "close", "hand", "review") else {}))
     return None
