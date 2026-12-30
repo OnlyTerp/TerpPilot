@@ -41,12 +41,15 @@ FIXES = {"no", "nope", "nah", "wait", "actually", "rather", "mean", "meant", "sa
 BESIDE = {"i", "it", "that", "the", "a", "an", "for", "at", "to", "in", "and", "be", "is", "was", "would", "should", "please", "oh", "um", "well", "past", "o'clock", "am", "pm", "minute", "minutes", "second", "seconds", "hours", "longer", "shorter", "tomorrow", "today", "tonight", "morning", "evening", "afternoon", "timer", "alarm", "reminder"}
 
 
+OFF = re.compile(r"\W*(?:(?:oh|no|okay|ok|actually|sorry|and)\W+)*(?:never ?mind(?: (?:that|it|then))?|forget (?:it|that|about it)|scratch that|no,? don't)\W*")
+
+
 def corrects(order, name, talk):
-    """Is this only another time for what was spoken of a moment ago?"""
+    """Is this only another time for what was spoken of a moment ago, or a "never mind"?"""
     now = order.partition(" user: ")[0].casefold().replace("\u2019", "'")
     said = re.findall(r"\d+(?::\d\d)?|[a-z']+", re.sub(r"\binstead of\b", "instead", now))
     times = [w for w in said if w in TIME or w[0].isdigit()]
-    if "?" in now or not times or not FIXES & set(said) or not set(said) <= TIME | FIXES | BESIDE | set(words.clean(name)) | set(times) or said[0] == "and" or re.search(r"\b(?:a|the) second (?:one|timer|alarm|reminder)\b", now) or re.match(r"\W*wait (?:for )?(?:an? )?(?:\d|" + "|".join(TIME) + ")", now):
+    if not OFF.fullmatch(now) and ("?" in now or not times or not FIXES & set(said) or not set(said) <= TIME | FIXES | BESIDE | set(words.clean(name)) | set(times) or said[0] == "and" or re.search(r"\b(?:a|the) second (?:one|timer|alarm|reminder)\b", now) or re.match(r"\W*wait (?:for )?(?:an? )?(?:\d|" + "|".join(TIME) + ")", now)):
         return False
     talk = [t for t in talk if isinstance(t, str)]
     while talk and talk[-1].startswith("user: "):
