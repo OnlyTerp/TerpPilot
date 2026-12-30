@@ -260,8 +260,8 @@ def wish(text):
         return dict(act="wish")
 
 
-def request(text):
-    return studiobuild.request(text) or studiojob.request(text) or short(text) or wish(text)
+def request(text, sense=True):
+    return studiobuild.request(text) or studiojob.request(text, sense) or short(text) or wish(text)
 
 
 def short(text):
@@ -820,7 +820,18 @@ class Roblox:
                 raise pc.Trouble("Say the whole request directly with Studio in front.")
             if act == "multiplayer":
                 return self.multiplayer(window, conn, data.get("watch_round", False))
-            return studiojob.run(self, window, conn, **data)
+            said = studiojob.run(self, window, conn, **data)
+            if said is not None:
+                return said
+            # Read with the place in view, it was no job for the map or the menus. Then it goes the way it always went.
+            data = request(reflex.smooth(h.goal), sense=False) or {}
+            if data.get("act") == "job":
+                return studiojob.run(self, window, conn, **data)
+            if data.get("act") != "wish":
+                raise pc.Unmatched("That is no job for the map or the menus of this place.")
+            said = studioplace.build(self, window, conn, h.goal)
+            self.newer = True
+            return said
         if act in ("where", "inspect"):
             self.front(window, title)
             answer = conn.execute(**data)

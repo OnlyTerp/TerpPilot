@@ -3220,6 +3220,11 @@ def studio_existing_game_changes_need_a_yes():
     from roblox_test import Voice
     return Voice("test_existing_place_work_needs_its_own_yes").run().wasSuccessful()
 
+def studio_map_changes_are_counted_before_a_yes():
+    import shutil
+    from roblox_test import World
+    return not shutil.which("lune") or World("test_thousands_are_counted_before_the_yes_and_a_no_changes_nothing").run().wasSuccessful()
+
 def studio_repair_needs_separate_approvals():
     from roblox_test import Voice
     return Voice("test_repair_needs_separate_approvals").run().wasSuccessful()
@@ -3340,7 +3345,7 @@ TESTS += (studio_publish_shortcuts_ask, studio_build_needs_a_separate_yes, studi
 TESTS += (godot_enter_is_only_for_the_verified_search_result,)
 TESTS += (project_feedback_stops_with_his_voice, voice_stop_during_project_check)
 TESTS += (reproducing_an_error_is_not_permission_to_edit,)
-TESTS += (studio_repair_needs_separate_approvals, studio_existing_game_changes_need_a_yes)
+TESTS += (studio_repair_needs_separate_approvals, studio_existing_game_changes_need_a_yes, studio_map_changes_are_counted_before_a_yes)
 
 def editor_helper_needs_a_yes():
     import engine, pc, tempfile
