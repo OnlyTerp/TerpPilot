@@ -285,11 +285,18 @@ def client_stops():
     check("bare stop still ends this caller's work", run("stop") == (0, [("stop", {})]))
     check("a mistaken stop target cannot become stop-all", all(run("stop", *args) == (2, [])
           for args in [(job,), ("--job", ""), ("--job", "not-a-job"), ("--job", "aabbccddeeff")]))
+    with patch.object(terppilot, "join") as join, patch.object(terppilot, "mcp") as mcp:
+        check("a misplaced close-up option never changes an agent connection or starts a server",
+              all(run(verb, "--read-region", "1", "2", "--picture", "detail.png") == (2, []) for verb in ("connect", "disconnect", "mcp"))
+              and not join.called and not mcp.called)
+    check("a close-up needs a file and a point in view", run("look", "--read-region", "1", "2") == (2, [])
+          and run("look", "--read-region", "-1", "2", "--picture", "detail.png") == (2, []))
 
 
 def closeups():
     """A close-up is cut from the picture this caller could already get."""
     import base64, io
+    import numpy as np
     from PIL import Image
     from unittest.mock import patch
     from sight import Sight
@@ -321,9 +328,15 @@ def closeups():
         check("a private window gives no close-up", refused([0, 0]) and not photo.called)
         w.app = "example.exe"
         check("no picture by default, ordinary picture unchanged", "picture" not in look() and not photo.called and look(picture=True)["picture"] == shot)
+        w.sight.size, w.sight.k, w.sight.corner = 1, 1, (0, 0)
+        w.sight.given = w.sight.read = np.zeros((200, 300, 3), np.uint8)
         first, last = read([0, 0]), read([299, 199])
         check("the corners stay in view without extra captures", first.size == last.size == (240, 160) and photo.call_count == 3 and
               first.getpixel((0, 0)) == (255, 0, 0) and last.getpixel((239, 159)) == (0, 0, 255))
+        why = ""
+        try: w.sight.spot(dict(target="icon", at=[20, 20]), {})
+        except ValueError as e: why = str(e)
+        check("a canvas without numbered controls also loses the previous picture for pointing", "no picture" in why, why)
         check("a point outside the picture never returns the whole window", refused([300, 1]) and refused([2, 200]))
         photo.return_value = base64.b64encode(b"not a picture").decode()
         check("a broken picture is refused", refused([1, 1]))

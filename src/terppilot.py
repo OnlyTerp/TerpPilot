@@ -382,6 +382,8 @@ def main():
     p.add_argument("--json", action="store_true", help="the whole answer as JSON")
     p.add_argument("--instance", nargs=2, metavar=("DATA", "PORT"), help=argparse.SUPPRESS)
     a = p.parse_intermixed_args()
+    if a.read_region and (a.verb != "look" or not a.picture or min(a.read_region) < 0):
+        p.error("--read-region needs look, two nonnegative pixel coordinates and --picture FILE")
     if a.job is not None and (a.verb not in ("check", "stop") or not re.fullmatch(r"[0-9a-f]{8}", a.job)):
         p.error("--job needs the eight-character job id from a running request, with check or stop")
     if a.verb == "stop" and a.what:
@@ -399,8 +401,6 @@ def main():
         return join(a.what, a.verb == "disconnect", p)
     more = {k: v for k, v in dict(window=a.window, find=a.find, shows=a.shows, gone=a.gone, name=a.name, seconds=a.seconds, job=a.job, picture=bool(a.picture)).items() if v}
     if a.read_region:
-        if a.verb != "look" or not a.picture:
-            p.error("--read-region needs look and --picture FILE")
         more.pop("picture")
         more["read_region"] = a.read_region
     said = " ".join(a.what)

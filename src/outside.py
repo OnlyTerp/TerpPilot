@@ -135,7 +135,9 @@ def closeup(picture, at):
             wide = min(page.width, round(high * 1.5))
             left = min(max(0, x - wide // 2), page.width - wide)
             top = min(max(0, y - high // 2), page.height - high)
-            part = page.crop((left, top, left + wide, top + high)).convert("RGB")
+            part = page.crop((left, top, left + wide, top + high))
+            if part.mode != "RGB":
+                part = part.convert("RGB")
         out = io.BytesIO()
         part.info.clear()
         part.resize((wide * 2, high * 2), Image.Resampling.LANCZOS).save(out, "PNG")
@@ -749,8 +751,8 @@ class Outside:
                 if at is not None:
                     w.sight.given = None
         else:
-            if w.painted:
-                w.sight.given = None            # places in the picture of the whole window are not places in the painted part
+            if w.painted or at is not None and getattr(w, "sight", None):
+                w.sight.given = None            # even a canvas with no numbered controls can have a previous full picture
             picture = native.photo(self.s.hands, w.at)
         if at is not None:
             picture = closeup(picture, at)
