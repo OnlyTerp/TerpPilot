@@ -793,6 +793,8 @@ spares = ["=ประวัติการถอนเงิน", "[ยก]เ�
 "Unpack {} in {}" = "แตกไฟล์ {} ใน {}"
 "Keep your changes to {} and continue undoing the rest" = "เก็บการแก้ไขของคุณใน {} และเลิกทำส่วนที่เหลือต่อ"
 "Several shortcuts say {}. Open this folder with this program" = "มีทางลัดชื่อ {} หลายอัน. เปิดโฟลเดอร์นี้ด้วยโปรแกรมนี้"
+"Archive {}" = "เก็บ {} เข้าคลัง"
+"Mark as unread: {}" = "ทำเครื่องหมายว่ายังไม่อ่าน: {}"
 "Archive mails, which you did not ask for" = "เก็บเมลเข้าคลัง ซึ่งคุณไม่ได้ขอ"
 "Mark mails as unread, which you did not ask for" = "ทำเครื่องหมายเมลว่ายังไม่อ่าน ซึ่งคุณไม่ได้ขอ"
 "Run the game, which you did not ask for" = "รันเกม ซึ่งคุณไม่ได้ขอ"
