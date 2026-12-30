@@ -1,7 +1,7 @@
 name: mac
 on:
   push:
-    branches: [try-mac, main, omp/next-macnext, omp/tip-next2]
+    branches: [try-mac, main, omp/next-macnext]
     paths: ['mac/**', .github/workflows/mac.yml, LICENSE, NOTICE]
   pull_request:
     paths: ['mac/**', '.github/workflows/mac.yml', LICENSE, NOTICE]

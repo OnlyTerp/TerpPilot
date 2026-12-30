@@ -58,7 +58,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Check your agents from Android.** See who finished, what failed and who needs you. Answer an ordinary question in your own words or ask an agent to stop. Permissions stay on the PC. Try this: "PC agents" in the Android preview. [Pair with your PC](docs/PHONE.md#pc-agents-in-the-android-preview)
 - **One name per job on the board, phone and by voice.** Answer an ordinary question of an agent by its name there. Try this: "Tell agent one to use thirty minutes." Check the message before it goes. Back in the project, ask "What happened?" to hear what still needs you. Permissions stay in the app.
 - **Edit a file where you have it open.** Try this: "What does the total function do here?", "Set speed to 17 and limit to 40" or "Run the test task" in VS Code, Cursor, VS Code Insiders, VSCodium, Antigravity IDE, Notepad++ or Visual Studio. TerpPilot checks both numbers before changing either. Discarding unsaved changes and running a project task both ask first.
-- **Make a video you can keep editing.** Try this: "Make a Shotcut project from my newest recording, cut the pauses and repeated takes, level the voice, take out the hum and add small white subtitles." Then "Swap clips two and three and export again." Each version is a new copy. Say "Stop the export" and "Resume the video edit" in the same session. Subtitles are plain white with a soft shadow, also in Polish, Cyrillic and Japanese. For an opening logo put `logo.png` beside the recording. Check automatic cuts and captions before sharing.
+- **Make a video you can keep editing.** Try this: "Make a Shotcut project from my newest recording, cut the pauses and repeated takes, level the voice, take out the hum and add small white subtitles." Then "Swap clips two and three and export again." Each version is a new copy. You can stop the export and take the edit up again in the same session. Subtitles are plain white with a soft shadow, also in Polish, Cyrillic and Japanese. For an opening logo put `logo.png` beside the recording. Check automatic cuts and captions before sharing.
 - **Behind your game.** Adjust individual OBS inputs without changing the sound you hear on the PC. Before a scene switch it stops and warns about captures that might show mail, chat or keys. Try this: "Lower Game to 30 percent and raise my mic to 80 percent in OBS."
 - **Your stream.** Get ready without going live, put a subscriber goal on screen, or step away for a moment. Try this: "Be right back." Then: "I'm back." Name replays as you save them. After recording, make clips from chapter marks with thumbnails and titles. Uploading needs your approval and a Studio form with a separate Save draft button.
 - **Work across tabs.** When you ask for something from one tab in another, TerpPilot waits past loading notices and checks which tab it read. If you switch away while it reads, it leaves your choice alone. Try this: "Put the date from the invitation tab into my calendar."
@@ -114,7 +114,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Thanks
 
-- [prmcc](https://github.com/prmcc) for the Mac app finding `agy` in its own folder.
+- [prmcc](https://github.com/prmcc) for the Mac app finding `agy` in its own folder, and for switching to a Mission Control Space by its name.
+- [robby-seventeen](https://github.com/robby-seventeen) for twelve Linux jobs kept out of tuning, and their scores with three models.
 
 ## 0.5.4
 

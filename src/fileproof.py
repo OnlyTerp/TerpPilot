@@ -7,6 +7,7 @@ from typing import NamedTuple
 
 from pc import Trouble
 import tongue
+import words
 
 
 USUAL = r'desktop|downloads|documents|pictures|videos|music|screenshots|recordings'
@@ -17,6 +18,8 @@ FIND = re.compile(rf'(?i){START}(?:find|look for) ("?[^"\\/]+?\.\w{{1,12}}"?) (?
 SELECTED = re.compile(rf"(?i){START}(?:grab|take) (?:the |these )?(two )?(?:files|items) (?:i (?:have|had)|i['’]ve got) selected and (?:drop|put|make) copies {PLACE}(.+)")
 OTHER = re.compile(rf'(?i){START}(paste|unzip|unpack|extract|download|save|rename) (.+)')
 DEST = re.compile(rf'(?i)(?:(.+) )?{PLACE}("[^"]+"|[^"]+)')
+JOINS = re.compile(r'(?i)\s*[,;]\s*(?:(?:and|then) )*|\s+(?:and then|and|then)\s+')
+FILES = re.compile(rf'(?i){START}(?:also )?(?:copy|move|shift|put a copy|rename|paste|unzip|unpack|extract|download|save)\b')
 NAME = re.compile(r'(?i)[^"\\/]+\.\w{1,12}')
 CLAIM = re.compile(r"(?i)\b(?:copied|moved|pasted|renamed|unpacked|unzipped|extracted|saved|downloaded|done|finished|completed|it's (?:in|on)|is (?:in|on))\b")
 
@@ -98,12 +101,31 @@ def literal(raw):
     return Order(how, what, to.strip(' "'))
 
 
+def split(raw):
+    """Where a whole file order ends and another request begins. "Move a.txt and b.txt to Salt and Pepper" is one."""
+    from reflex import TAKEN
+    if TAKEN.search(raw):
+        return [raw]                            # he takes something back: all of it has to be understood first
+    out, at = [], 0
+    for m in JOINS.finditer(raw):
+        one, rest = raw[at:m.start()], raw[m.end():]
+        if raw[:m.start()].count('"') % 2:
+            continue
+        order = request(one)
+        if order and order.to and (FILES.match(rest) or words.has_order(rest)) or FILES.match(rest) and not FILES.match(one) and words.has_order(one):
+            out.append(one)
+            at = m.end()
+    return [*out, raw[at:]]
+
+
 def said(host):
     """His request, and each part of it: "Move a.pdf to my desktop and then set a timer" is one file order and something else. Never a previous turn."""
     raw = (getattr(host, 'order', '') or '').partition(' user: ')[0]
     if not raw.strip():
         return []
-    some = tongue.parts(raw)
+    some = split(raw)
+    if len(some) < 2:
+        some = tongue.parts(raw)
     if len(some) < 2:
         return [raw]
     out = []
