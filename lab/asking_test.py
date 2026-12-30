@@ -11,11 +11,7 @@ import tempfile
 import time
 import types
 import unittest
-<<<<<<< ours
 from unittest.mock import patch
-=======
-from unittest import mock
->>>>>>> theirs
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import asking
@@ -237,7 +233,7 @@ class Written(unittest.TestCase):
         self.assertEqual(exactfile.formula("=SUM(B2:B4)"), "of:=SUM([.B2:.B4])")
 
     def test_nothing_of_his_is_replaced(self):
-        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, LOCALAPPDATA=""):          # the folder for passing files lies in there on Windows, and nothing is written into that
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, LOCALAPPDATA=""):          # the folder for passing files lies in there on Windows, and nothing is written into that
             p, asked = Path(d) / "mine.txt", []
             p.write_text("his")
             host = types.SimpleNamespace(said="make a text file called mine.txt", approve=lambda *a: asked.append(a) or False, terppilot=types.SimpleNamespace(check=lambda: None, window=None))
