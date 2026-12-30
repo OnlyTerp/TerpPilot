@@ -90,6 +90,8 @@ def read(page, box):
             if mark and bare(said):             # the browser cannot select a mark that it draws, and then all of the selection is lost
                 words = re.sub(r"^\s*\S+\s+", "", said).strip()
                 part = part.FindText(words, True, False) or part            # from behind: "1. 1" is the second one
+            if point and out and out[-1].kind == ("text",) and MARK.fullmatch(out[-1].words + " "):
+                out.pop()                       # an editor that keeps the marks in elements of their own: "1." and then the words
             if flat(said) or what != ("more",):
                 out.append(Line(what, bare(said) if mark else flat(said), part))
             last = point or None
@@ -232,15 +234,26 @@ def mend(page, box, value):
             time.sleep(.05)
         return was or []
 
-    def back(to, most=12):
-        """Ctrl+Z until it is as it was."""
+    def far(a, b):
+        return 1 - difflib.SequenceMatcher(None, "\n".join(f"{x.kind[:2]}{x.words}" for x in a), "\n".join(f"{x.kind[:2]}{x.words}" for x in b), autojunk=False).ratio()
+
+    def back(to, most=60):
+        """Ctrl+Z until it is as it was, and never further: what he wrote before that is his."""
+        lines = now()
         for _ in range(most):
-            if alike(now(), to):
+            if alike(lines, to):
                 return True
             here()
             page.chord("ctrl+z")
-            time.sleep(.08)
-        return alike(now(), to)
+            time.sleep(.06)
+            before, lines = lines, now(lines)
+            if alike(lines, before):
+                return False
+            if far(lines, to) > far(before, to) + .02:
+                page.chord("ctrl+y")
+                now(lines)
+                return False
+        return False
 
     def select(part):
         """Only when the browser says itself that this is marked, or that the cursor is there, is anything typed."""
@@ -267,7 +280,7 @@ def mend(page, box, value):
     def undone(why):
         """Nothing half done stays: his text is put back, and he hears why."""
         try:
-            whole = back(old, 40)
+            whole = back(old)
         except page_.Stop:                      # he went to another box
             whole = False
         return stop(CHANGE + why if whole else f"{why}, and not all of the text could be put back. Look at it")
