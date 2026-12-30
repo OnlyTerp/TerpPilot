@@ -437,6 +437,7 @@ ALL = 5000          # so many controls the driver is asked for at most
 TABLE = 1500        # rows in a classic table: with more, the driver gives up after a second and a half and the app hangs for ten. Then only its picture is read
 
 LONGER = 6000       # ms for a window that could not be read in the usual two seconds
+PART = 192              # letters that go to the driver at once: under half a second in Notepad, and a hold is heard after each. Each part costs about a tenth of a second
 PATIENCE = {}       # by window: how long it gets from then on. Where even that was not enough: 0, and since when. A program that was only just starting is given another chance
 CHANCE = 300         # seconds until that chance
 
@@ -2742,6 +2743,24 @@ class TerpPilot:
         self.check()
         return deaf.deliver(self, window, tool, args)
 
+    def type_out(self, window, text):
+        """A long text in parts. The driver types what it gets to the end, so a hold ("Stop it?") would come only after that."""
+        parts, hwnd = [text[i:i + PART] for i in range(0, len(text), PART)] or [text], window.at["window_id"]
+        if len(parts) > 1 and (native.kind(hwnd) == terminal.MINTTY or deaf.way(hwnd, "keys") == "front"):
+            parts = [text]                      # each part would bring that window to the front anew
+        for n in range(len(parts) - 1):
+            if parts[n].endswith("\r"):
+                parts[n], parts[n + 1] = parts[n][:-1], "\r" + parts[n + 1]        # one line break stays one
+        home, ms, r = chords.focus(hwnd) if len(parts) > 1 else None, 0, None
+        for part in parts:
+            if r and home and chords.focus(hwnd) not in (None, home):
+                return dict(ok=False, ms=ms, text="the cursor went to another box while I was typing, so I stopped. Look how far the text came")
+            r = self.send(window, "type_text", **window.at, text=part)
+            ms = r["ms"] = round(ms + (r.get("ms") or 0), 1)
+            if not r["ok"]:
+                break
+        return r
+
     @staticmethod
     def menued(step, window):
         """Small models give the number of "View" in the menu bar where the path belongs, or leave the path out. Both can only mean one thing."""
@@ -3279,7 +3298,7 @@ class TerpPilot:
         elif do == "type":
             line = term.before if (term := getattr(window, "term", None)) else ""
             term = term or native.kind(window.at["window_id"]) == terminal.MINTTY
-            r = self.send(window, "type_text", **window.at, text=str(step["text"]))
+            r = self.send(window, "type_text", **window.at, text=str(step["text"])) if term else self.type_out(window, str(step["text"]))
             if term and re.search(r"[\r\n]", str(step["text"])):
                 window.ran = line + re.split(r"[\r\n]", str(step["text"]))[0]
         elif do == "click":
@@ -3736,7 +3755,7 @@ class TerpPilot:
                 return self.put(step, window, horizon.append_text(had, all_))
             if home and chords.focus(window.at["window_id"]) not in (None, home):        # letters go where the cursor is, and he may have clicked into the search box
                 return dict(ok=False, ms=0, text="the cursor went to another box while I was typing, so I stopped. Look how far the text came")
-            return self.send(window, "type_text", **window.at, text=new)
+            return self.type_out(window, new)
         try:
             for piece in flow.pieces(self.check):
                 new, all_ = new + piece, all_ + piece

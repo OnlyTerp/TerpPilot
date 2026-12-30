@@ -70,6 +70,15 @@ class Hey(agent_wake_test.Proof):
             self.assertFalse(self.speak(loud, 100, 0))
             self.assertEqual(self.looks, [])
 
+    def test_quiet_end_of_name_before_a_louder_request(self):
+        """The voice detector stays on through a soft sound between words. The next word is not another speaker."""
+        self.w.talks = lambda frame: float(frame[0] > 0)
+        self.w.hears = lambda sound: float(sound.max()) > .075 and np.any(np.isclose(sound, .08))
+        for level, count in ((.08, 9), (.006, 14), (.105, 12), (0, wake.REST)):
+            for _ in range(count):
+                self.w.waits(np.full(wake.FRAME, level, np.float32))
+        self.assertEqual(self.w.mode, "said")
+
     def test_ordinary_talk_is_looked_at_once(self):
         self.assertFalse(self.speak(20, 15, 200))
         self.assertLessEqual(len(self.looks), 2)

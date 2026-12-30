@@ -83,6 +83,7 @@ import addressed
 import atlogin
 import horizon
 import late
+import likely
 import line
 import meter
 import native
@@ -368,6 +369,9 @@ FREE = {"look", "scroll", "roll", "pace", "window", "peek", "tab", "next tab", "
 
 SOUNDS = re.compile(r"\b(?:play(?:s|ing|list)?|resume|unpause|music|songs?|tracks?|sounds?|volume|(?:un)?mute|loud(?:er)?|quiet(?:er)?|turn (?:it|this|that) (?:up|down)|videos?|listen|streams?|spotify|youtube)\b")
 
+STOP_SOUND = likely.Sounds(["stop"])
+ANSWERS = .4            # seconds after "Stop it?" was asked until a "No" can be the answer to it. An earlier one is about the job
+NO_MORE = 1.2           # seconds of quiet behind that "No"
 SAYS_AGAIN = 4          # seconds for "Say that again?" and until he has begun to
 
 class Errand(queue.Queue):
@@ -695,7 +699,7 @@ class Session:
         if local:                               # behind a voice service what he said is not written down by these ears
             called = wake.Called(self)
             ears.address = lambda model, sound, said: (said, "") if self.mode in ("hold", "dictate", "count") or self.pending or self.state != "live" else called(model, sound, said)
-        ears.unsure = self.unsure
+        ears.unsure, ears.acting = self.unsure, lambda: bool(self.doing())
 
         def unheard(began, sure):
             """sure: he said more than a word."""
@@ -2664,6 +2668,9 @@ class Session:
         if not wrote:
             return
         self.log("unclear", text=wrote)
+        now = time.perf_counter()
+        if not (self.mode or self.pending) and self.like_stop(wrote, True) and words.not_own(wrote, self.saying if self.speaking else "") and not self.speakers.surely(began, now) and self.pause_doubt(wrote, began, now, unsure=True):
+            return True
         if self.mode or self.pending or self.speaking or self.far() or not self.unsent() or not wake.clear_source(self.speakers, began, time.perf_counter()):
             return
         if last := self.address_sent:
@@ -3493,12 +3500,27 @@ class Session:
             text = "Stop " + game[1] + " " + game[2] if game[1] else "Stop"
         return words.called_off(text, doing, asked)
 
-    def pause_doubt(self, text, began, ended=None, *, preview=False):
-        """An owner's uncertain withdrawal holds work; its yes cannot approve a card."""
+    def doing(self):
+        """What a stop would end right now."""
+        background = "scroll" if self.terppilot.roll.on else "move mouse" if glide.on() else "hold key" if held.on() else ""
+        return self.active or self.his_part() or background
+
+    def like_stop(self, text, unsure=False):
+        """May this have been "stop"? "Top." and "Step." sound like it. unsure: the speech model was not sure of the words, so what sounds less like it counts as well: he is only asked."""
+        said = words.clean(text)
+        if not 0 < len(said) < 6 or self.choosing():
+            return False
+        if unsure and (words.is_stop(text) or "stop" in said) or text == getattr(self.ears, "stoplike", ""):
+            return True
+        return tongue.code == "en" and len(set(said)) == 1 and float(STOP_SOUND.near(likely.sound(said[0]))[0]) <= (.46 if unsure else .3)
+
+    def pause_doubt(self, text, began, ended=None, unsure=False, *, preview=False):
+        """An owner's uncertain withdrawal holds work; its yes cannot approve a card. ended: only for what was heard. unsure: see like_stop()."""
         self.forbid(text, began, preview=preview)
         doubtful, action = words.stop_doubt(text) and not (words.instead(text) or words.leaves_out(text)), ""       # "no, the other one" and "don't save it" say what he wants: that is a correction, and no question
         if doubtful and self.for_mate(text)[0]:
             doubtful = False                    # "not there!" while a teammate builds: that is about its wall, and the job goes on
+        doubtful = doubtful or unsure or ended is not None and not (self.pending or words.is_stop(text)) and self.like_stop(text)
         if doubtful and self.active:
             task = getattr(self.terppilot, "live_task", None)
             if task and task.epoch == self.epoch and not task.switched:
@@ -3520,6 +3542,11 @@ class Session:
                 # Two recognizers and a streaming final can describe one utterance.
                 if began <= state["until"] and words.clean(text) == state["words"]:
                     return True
+                if words.plain_no(text) and state["asked"] and began > state["asked"] + ANSWERS:       # "Stop it?" "No."
+                    if not preview and not state.get("no"):
+                        state["no"] = True
+                        threading.Thread(target=self.said_no, args=(state,), daemon=True).start()
+                    return True
                 resume = words.doubt_continue(text)
                 if resume or words.forbids(text)[0]:
                     if preview:                 # a pause can hold work but cannot restart it
@@ -3532,17 +3559,16 @@ class Session:
                 else:
                     return True                  # never route a reply to a different approval
             else:
-                background = ("scroll" if self.terppilot.roll.on else "move mouse" if glide.on() else "hold key" if held.on() else "")
-                doing = self.active or self.his_part() or background
-                if not doubtful or not doing or self.terppilot.halted and not background:
+                doing = self.doing()
+                if not doubtful or not doing or self.terppilot.halted and not (self.terppilot.roll.on or glide.on() or held.on()):
                     return False
                 # Established scoped stops keep their owner; this is the uncertain path only.
-                if words.is_stop(text) or words.named_stop(text) or self.cancellation(text, doing, bool(self.pending)) is not None:
+                if not unsure and (words.is_stop(text) or words.named_stop(text) or self.cancellation(text, doing, bool(self.pending)) is not None):
                     return False
                 now = time.monotonic()
                 state = dict(owner=object(), epoch=self.epoch, cut=self.speech_cut, created=now,
                              deadline=now + 6, until=ended if ended is not None else began,
-                             words=words.clean(text))
+                             words=words.clean(text), asked=0.0)
                 self._stop_doubt = state
                 if not self.terppilot.hold(state["owner"], "uncertain stop", timeout=6,
                                           on_expiry=lambda: self.expire_doubt(state)):
@@ -3551,13 +3577,32 @@ class Session:
         # Session.stop and expiry callbacks acquire showing themselves.
         if action in ("resume", "stale", "goes on"):
             self.terppilot.release(state["owner"])
-            return self.pause_doubt(text, began, ended, preview=preview) if action == "stale" else action == "resume"
+            return self.pause_doubt(text, began, ended, unsure, preview=preview) if action == "stale" else action == "resume"
         if action == "stop":
             self.stop(revision=revision)
             return True
         self.voice.hush()
         self.speak("Stop it?")
+        state["asked"] = time.perf_counter()
         return True
+
+    def said_no(self, state):
+        """"No." to "Stop it?" lets the job go on, but not before it is certain that this was all of it: "No. Stop!" is one as well."""
+        end, calm = time.perf_counter() + 5, time.perf_counter() + NO_MORE
+        self.terppilot.hold(state["owner"], "uncertain stop", timeout=8, on_expiry=lambda: self.expire_doubt(state))
+        while time.perf_counter() < min(calm, end):
+            if getattr(self, "_stop_doubt", None) is not state:
+                return                          # what he said next has decided it
+            if self.ears and self.ears.talking:
+                calm = time.perf_counter() + NO_MORE
+            time.sleep(.02)
+        if time.perf_counter() < calm:
+            return                              # he talks and talks: his words decide it, or the time that a hold lasts
+        with self.showing:
+            if getattr(self, "_stop_doubt", None) is not state:
+                return
+            self._stop_doubt = None
+        self.terppilot.release(state["owner"])
 
     def forbid(self, text, began, *, preview=False):
         """"Don't save it!" while it works: from this moment no step saves, sends or deletes, and the job goes on with that. The words themselves go their way as any others he adds.

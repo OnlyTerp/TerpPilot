@@ -754,6 +754,8 @@ def is_goodbye(text):
 
 
 TRAILS = re.compile(r"(?:\.\.+|\u2026)\W*$|\b(?:for|some|a|an|the|to|and|or|but|because|if|like|uh|um|uhm|with|of|my|your|our|their|saying|says|called|named|titled)\W*$|"
+                    r"\b(?:an?|the|for|to|in|at|on|of|with|from) [a-z]{1,3}[-\u2013\u2014]\W*$|"
+                    r"\b(?:what (?:time|day|date) (?:is|was) it|what(?:['\u2019]s| is| was) (?:the )?(?:time|date|weather|temperature|traffic)(?: like)?|how (?:hot|cold|late|early) is it) (?:in|at)\W*$|"
                     r"(?:^|[.,!?;]|\b(?:you|then|and|just|please|now|to|hey|okay|ok)\b)\s*search (?:up|on|in|through|(?:(?:on|in|through) )?(?:youtube|google|twitter|x|reddit|github|twitch|amazon))\W*$|"
                     r"\b(?:tell|remind|say|write|note|ask|text|message)\b.*\bthat\W*$|\b(?:they|we|whose|every|each|very)\W*$|^\W*(?:can|could|would|will) you (?:please )?(?:add|send|write|open|make|set|find|search|tell|put|change|move|create|show|draw)\W*$", re.I)
 # "Tell Bob I'm", "check whether", "ask her if she", "open the file I". Not "World War I" and not "what does he"
@@ -1595,6 +1597,7 @@ LEAD = r"^(?:(?:please|and|then|also|now|so|just|okay|ok|hey|actually|no|sorry|c
 LACKS = re.compile(LEAD + r"(?:"
     r"(?:send|forward|mail) (?!it\b|that\b|this\b|them\b|(?:\w+ ){1,2}(?:the|an?|my|this|that|your)\b)(?!.*\b(?:to|off|again|back|now|today|tomorrow|saying)\b)|"
     r"(?:move|drag|rename|change|turn|switch|set) (?!.*\b(?:to|into|as|up|down|on|off|in|out|left|right|back|over|above|below|under|behind|next|away|for|at|around|by|\d+)\b)(?!(?:the )?(?:page|tabs|windows|sides)$)|"
+    r"(?:remember|remind me|note) that (?:my|our|his|her|their|the) \w+$|"
     r"put (?!.*\b(?:in|on|at|into|onto|next|under|below|above|behind|between|beside|before|after|to|back|away|up|down|off|over|here|there|together|first|last|side)\b)|"
     r"(?:put|move|drag) (?!(?:it|this|that|them) \w+$).+ (?:in|at|by|next|behind)$|"
     r"make (?:it|this|that|them|(?:the|my|these|those) \w+)(?: (?:a (?:little )?bit|a little|slightly|much|way)(?: more| less)?)?$|"
@@ -1706,8 +1709,13 @@ def rest(text, usual=QUIET, ready=0.0):
     return max(more, usual, min(HALF, ready + LATER) if ready > SAID else 0.0)
 
 
+# "Send the invoice too.": he said "to", and then he paused. Not "send it too", and not where there was a "to" before
+TOO = re.compile(r"(?i)^((?!.*\bto\b)\W*(?:(?:please|and|then|also|now|so|can you|could you)\W+)*(?:send|forward|mail|email|give|move|copy|rename|change|switch|turn|set|add|assign|attach|connect|compare|point|reply|write)\b(?: \w+)* (?!it\b|that\b|this\b|them\b|those\b|these\b|one\b|ones\b|me\b|him\b|her\b|us\b)\w+ )too\W*$")
+
+
 def promises(text):
     """How many seconds of quiet he gets after these words because they say that there is more to come: half a sentence, or one that only tells something and asks for nothing yet. 0: they do not."""
+    text = TOO.sub(r"\1to", text) if tongue.code == "en" else text
     if settles(text) >= 1.8 or OPENED.search(text) or TITLED.search(text) or CALLED.search(text):
         return OPEN_END
     said = " ".join(clean(last(text)))
@@ -2362,6 +2370,15 @@ def doubt_continue(text):
               pt=r"continua|continue|pode continuar",
               it=r"continua|prosegui")
     return bool(re.fullmatch(rf"(?:(?:{no})\s+)?(?:{go.get(tongue.code, go['en'])})(?:\s+(?:please|bitte|por favor|per favore))?", said))
+
+
+_NO_ALONE = {"no", "nope", "nah", "nein", "n\u00f6", "nee", "non", "n\u00e3o", "nao"}
+
+
+def plain_no(text):
+    """"No.", and nothing with it that says what not."""
+    said = re.findall(r"\w+", text.lower())
+    return bool(said) and len(said) < 5 and _NO_ALONE.issuperset(said)
 
 
 def stops_all(text):
