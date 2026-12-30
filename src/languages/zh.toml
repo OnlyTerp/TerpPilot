@@ -689,6 +689,7 @@ blank = "空格"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "你套餐的实时语音暂时用完了，所以这次通话用这台电脑自己的声音。"
 
 [zh.cards]
+"Add \"{}\" to your calendar in {}" = "把 \"{}\" 添加到你在 {} 中的日历"
 "Move the event \"{}\"" = "更改日程 \"{}\" 的时间"
 "Move the event \"{}\" and tell {}" = "更改日程 \"{}\" 的时间并通知 {}"
 "Start the project in {} with {}" = "启动 {} 中的项目，使用 {}"

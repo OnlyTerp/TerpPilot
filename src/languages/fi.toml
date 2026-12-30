@@ -677,6 +677,7 @@ never = ["älä", "älkää", "ei", "en", "et", "eikä", "ilman", "miten", "kuin
 spares = ["poista esto", "(poista|irrota) kiinnitys", "poista mykistys", "poista (valinta|valinnat)", "poista kaikki valinnat", "(poista|tyhjennä) suodattimet", "tyhjennä (haku|hakukenttä|hakuehdot)", "estä mainokset", "estä mainos", "estä (ponnahdusikkunat|seuranta)", "poistu sivulta", "poistu koko näytöstä", "poistu koko näytön tilasta", "jätä kommentti", "lähetetyt viestit", "poistetut kohteet"]
 
 [fi.cards]
+"Add \"{}\" to your calendar in {}" = "Lisäisin tämän: \"{}\", kalenteriisi ohjelmassa {}"
 "Move the event \"{}\"" = "Siirtäisin tapahtuman \"{}\""
 "Move the event \"{}\" and tell {}" = "Siirtäisin tapahtuman \"{}\" ja ilmoittaisin siitä, saajana {}"
 "Start the project in {} with {}" = "Käynnistäisin projektin kansiossa {} komennolla {}"

@@ -780,6 +780,7 @@ blank = "فراغ"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "نفد الصوت المباشر في خطتك حاليا، لذلك تستخدم هذه المكالمة صوت هذا الكمبيوتر نفسه."
 
 [ar.cards]
+"Add \"{}\" to your calendar in {}" = "إضافة \"{}\" إلى تقويمك في {}"
 "Move the event \"{}\"" = "نقل الموعد \"{}\""
 "Move the event \"{}\" and tell {}" = "نقل الموعد \"{}\" وإبلاغ {}"
 "Start the project in {} with {}" = "تشغيل المشروع الموجود في {} باستخدام {}"

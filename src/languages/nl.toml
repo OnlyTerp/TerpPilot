@@ -655,6 +655,7 @@ blank = "leeg vak"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "De live stem van je abonnement is voorlopig op, dus dit gesprek gebruikt de eigen stem van deze pc."
 
 [nl.cards]
+"Add \"{}\" to your calendar in {}" = "\"{}\" in je agenda in {} zetten"
 "Move the event \"{}\"" = "De afspraak \"{}\" verplaatsen"
 "Move the event \"{}\" and tell {}" = "De afspraak \"{}\" verplaatsen en dat laten weten aan {}"
 "Start the project in {} with {}" = "Het project in {} starten met {}"

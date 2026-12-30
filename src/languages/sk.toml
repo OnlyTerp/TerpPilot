@@ -695,6 +695,7 @@ blank = "medzera"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Živý hlas tvojho plánu je zatiaľ vyčerpaný, takže tento hovor používa vlastný hlas tohto počítača."
 
 [sk.cards]
+"Add \"{}\" to your calendar in {}" = "Pridať \"{}\" do tvojho kalendára v {}"
 "Move the event \"{}\"" = "Presunúť udalosť \"{}\""
 "Move the event \"{}\" and tell {}" = "Presunúť udalosť \"{}\" a dať vedieť, komu: {}"
 "Start the project in {} with {}" = "Spustiť projekt v {} pomocou {}"

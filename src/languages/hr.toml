@@ -731,6 +731,7 @@ blank = "praznina"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Živi glas tvog plana zasad je potrošen, pa ovaj razgovor koristi vlastiti glas ovog računala."
 
 [hr.cards]
+"Add \"{}\" to your calendar in {}" = "Dodati \"{}\" u tvoj kalendar u {}"
 "Move the event \"{}\"" = "Premjestiti događaj \"{}\""
 "Move the event \"{}\" and tell {}" = "Premjestiti događaj \"{}\" i to javiti, prima: {}"
 "Start the project in {} with {}" = "Pokrenuti projekt u {} pomoću {}"

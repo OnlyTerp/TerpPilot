@@ -660,6 +660,7 @@ writes = ["skriv", "skrive", "si", "fortell", "svar", "svare", "søk", "søke", 
 never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", "hvis", "om", "ingen", "verken", "skal", "bør", "(la være|la vær|lat vere|unngå|forbudt|slipp å|i stedet for)", "vent med"]
 
 [no.cards]
+"Add \"{}\" to your calendar in {}" = "Legge til \"{}\" i kalenderen din i {}"
 "Move the event \"{}\"" = "Flytte hendelsen \"{}\""
 "Move the event \"{}\" and tell {}" = "Flytte hendelsen \"{}\" og gi beskjed til {}"
 "Start the project in {} with {}" = "Starte prosjektet i {} med {}"

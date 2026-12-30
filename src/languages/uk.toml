@@ -850,6 +850,7 @@ blank = "пропуск"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Живий голос твого тарифу поки вичерпано, тому ця розмова йде власним голосом цього комп'ютера."
 
 [uk.cards]
+"Add \"{}\" to your calendar in {}" = "Додати \"{}\" до твого календаря в {}"
 "Move the event \"{}\"" = "Перенести подію \"{}\""
 "Move the event \"{}\" and tell {}" = "Перенести подію \"{}\" і повідомити, кого: {}"
 "Start the project in {} with {}" = "Запустити проєкт у {} командою {}"

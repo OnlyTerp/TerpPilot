@@ -1158,6 +1158,7 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "{} things are late: {}. Should I do that now?" = "{} cosas van con retraso: {}. ¿Lo hago?"
 
 [es.cards]          # what it asks a yes for, said with the question at the end and shown on the bar
+"Add \"{}\" to your calendar in {}" = "Añadir \"{}\" a tu calendario en {}"
 "Move the event \"{}\"" = "Cambiar de hora el evento \"{}\""
 "Move the event \"{}\" and tell {}" = "Cambiar de hora el evento \"{}\" y avisar a {}"
 "Start the project in {} with {}" = "Iniciar el proyecto de {} con {}"
@@ -2203,6 +2204,7 @@ every = ["jeden {d}", "{d}s"]
 "{} things are late: {}. Should I do that now?" = "{} Dinge sind überfällig: {}. Soll ich das tun?"
 
 [de.cards]
+"Add \"{}\" to your calendar in {}" = "\"{}\" in deinen Kalender in {} eintragen"
 "Move the event \"{}\"" = "Den Termin \"{}\" verschieben"
 "Move the event \"{}\" and tell {}" = "Den Termin \"{}\" verschieben und {} Bescheid geben"
 "Start the project in {} with {}" = "Das Projekt in {} mit {} starten"
@@ -3248,6 +3250,7 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "{} things are late: {}. Should I do that now?" = "{} choses sont en retard : {}. Je le fais ?"
 
 [fr.cards]
+"Add \"{}\" to your calendar in {}" = "Ajouter \"{}\" à ton calendrier dans {}"
 "Move the event \"{}\"" = "Déplacer l'événement \"{}\""
 "Move the event \"{}\" and tell {}" = "Déplacer l'événement \"{}\" et prévenir {}"
 "Start the project in {} with {}" = "Démarrer le projet dans {} avec {}"
@@ -4294,6 +4297,7 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "{} things are late: {}. Should I do that now?" = "{} coisas estão atrasadas: {}. Posso fazer?"
 
 [pt.cards]
+"Add \"{}\" to your calendar in {}" = "Adicionar \"{}\" à sua agenda no {}"
 "Move the event \"{}\"" = "Mudar o horário do evento \"{}\""
 "Move the event \"{}\" and tell {}" = "Mudar o horário do evento \"{}\" e avisar {}"
 "Start the project in {} with {}" = "Iniciar o projeto em {} com {}"
@@ -5337,6 +5341,7 @@ every = ["ogni {d}", "tutti i {d}"]
 "{} things are late: {}. Should I do that now?" = "{} cose sono in ritardo: {}. Lo faccio?"
 
 [it.cards]
+"Add \"{}\" to your calendar in {}" = "Aggiungere \"{}\" al tuo calendario in {}"
 "Move the event \"{}\"" = "Spostare l'evento \"{}\""
 "Move the event \"{}\" and tell {}" = "Spostare l'evento \"{}\" e avvisare {}"
 "Start the project in {} with {}" = "Avviare il progetto in {} con {}"

@@ -672,6 +672,7 @@ blank = "titik-titik"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Suara langsung paketmu habis untuk sementara, jadi panggilan ini memakai suara PC ini sendiri."
 
 [id.cards]
+"Add \"{}\" to your calendar in {}" = "Tambahkan \"{}\" ke kalendermu di {}"
 "Move the event \"{}\"" = "Pindahkan acara \"{}\""
 "Move the event \"{}\" and tell {}" = "Pindahkan acara \"{}\" dan beri tahu {}"
 "Start the project in {} with {}" = "Mulai proyek di {} dengan {}"

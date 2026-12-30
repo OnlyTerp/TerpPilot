@@ -837,6 +837,7 @@ blank = "пропуск"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Живой голос твоего тарифа пока израсходован, поэтому этот разговор идёт собственным голосом этого компьютера."
 
 [ru.cards]
+"Add \"{}\" to your calendar in {}" = "Добавить \"{}\" в твой календарь в {}"
 "Move the event \"{}\"" = "Перенести событие \"{}\""
 "Move the event \"{}\" and tell {}" = "Перенести событие \"{}\" и сообщить, кому: {}"
 "Start the project in {} with {}" = "Запустить проект в {} командой {}"

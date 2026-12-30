@@ -667,6 +667,7 @@ blank = "chỗ trống"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Giọng trực tiếp trong gói của bạn tạm thời đã hết, nên cuộc gọi này dùng giọng của chính máy tính này."
 
 [vi.cards]
+"Add \"{}\" to your calendar in {}" = "Thêm \"{}\" vào lịch của bạn trong {}"
 "Move the event \"{}\"" = "Dời sự kiện \"{}\""
 "Move the event \"{}\" and tell {}" = "Dời sự kiện \"{}\" và báo cho {}"
 "Start the project in {} with {}" = "Khởi động dự án trong {} bằng {}"

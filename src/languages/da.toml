@@ -660,6 +660,7 @@ blank = "tomt felt"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Dit abonnements livestemme er brugt op for nu, så dette opkald bruger pc'ens egen stemme."
 
 [da.cards]
+"Add \"{}\" to your calendar in {}" = "Tilføje \"{}\" til din kalender i {}"
 "Move the event \"{}\"" = "Flytte begivenheden \"{}\""
 "Move the event \"{}\" and tell {}" = "Flytte begivenheden \"{}\" og give besked til {}"
 "Start the project in {} with {}" = "Starte projektet i {} med {}"
