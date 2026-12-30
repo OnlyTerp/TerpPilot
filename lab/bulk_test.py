@@ -85,6 +85,15 @@ def words(T):
     def told(line): b.seen = lambda: {1: field, 9: dict(id=9, role="Text", label=line)}; return b.saved([(field, who)], dict(parts=[who]), {1: 0})
     no = [f"{who} is already registered", f"A user with {who} already exists", f"{who} has already been invited", f"Duplicate entry '{who}' for key", f"The invitation to {who} was not sent", f"{who} ist bereits registriert"]; check("a form that says it has that one already did not take it", [told(x) for x in no] == no, [told(x) for x in no])
     yes = [f"Saved: {who}", f"{who} has been added", f"{who} Graz Edit Duplicate Delete", f"{who} Invoice: not sent"]; check("and a row that it took is saved", [told(x) for x in yes] == [None] * 4, [told(x) for x in yes])
+    def looks(*places):
+        """What stands before a press: each look has its own rows, and Chrome leaves the tabs out of one now and then."""
+        c, looked = bulk.Bulk(None), []; c.where, c.web, c.place = "this page", True, lambda: places[min(len(looked), len(places) - 1)]
+        c.seen = c.whole = lambda: looked.append(1) or f"look {len(looked)}"
+        try: return c.here("look 0"), c.place()
+        except bulk.Trouble as e: return str(e)
+    got = [looks("this page"), looks("no tabs", "this page"), looks("no tabs", "this page", "no tabs", "this page"), looks("other page")]
+    check("a look without the tabs is no other page, what is pressed comes from a look that shows this one, and another page stops it",
+          got[0] == ("look 0", "this page") and got[1][1] == got[2][1] == "this page" and "look 0" not in (got[1][0], got[2][0]) and "another page" in got[3], got)
     def drawn(*rounds):
         """A form that empties itself and is drawn anew: for each row what it said before the press, and what it says after."""
         b.whole, b.stood, out = lambda: [dict(field, value="")], None, []
@@ -217,7 +226,7 @@ def forms(T):
     T.open("form"); names = [f"Person {i}" for i in range(1, 31)]; T.copied = "Name\tE-mail\tPlan\tPaid\n" + "\n".join(f"{n}\tp{i}@example.com\t{['Free', 'Plus', 'Pro'][i % 3]}\t{'yes' if i % 2 else 'no'}" for i, n in enumerate(names, 1))
     T.copied = T.copied.replace("E-mail", "Email"); T.run("put these thirty rows into the form", dict(do="each", rows="clipboard", then=[T.id("Add customer")]))
     want = [[n, f"p{i}@example.com", ["Free", "Plus", "Pro"][i % 3], bool(i % 2)] for i, n in enumerate(names, 1)]
-    check("thirty rows, every field right, in order", T.js("S.rows") == want, T.js("S.rows")); print(f"     {T.ms / 30:.0f} ms for each row")
+    check("thirty rows, every field right, in order", T.js("S.rows") == want, (T.js("S.rows"), T.r, T.why)); print(f"     {T.ms / 30:.0f} ms for each row")
     check("one yes, with every row on it", len(T.asked) == 1 and len(T.asked[0][1]) == 31 and "Person 30" in T.asked[0][1][30] and "p30@example.com" in T.asked[0][1][30], T.asked[0][1][-1])
     T.open("form"); T.copied = "Ada,ada@example.com,Pro\nBo,not-an-email,Free\nCy,cy@example.com,Gold\nDee,dee@example.com,Plus"
     T.run("put these into the form", dict(do="each", rows="clipboard", then="Add customer"), lambda: json.dumps(dict(do="each", rows="clipboard", then="Add customer", fill={str(T.id("Name")): 1, str(T.id("Email")): 2, str(T.id("Plan")): 3})) + '\n{"do":"done"}')
@@ -245,7 +254,7 @@ def odd(T):
     def hiccup(**m):
         if m.get("text") == "3 of 15" and not once: once.append(1); raise bulk.Trouble("a hiccup")
     T.host.push = hiccup; T.run("like all of them", *[dict(do="each", id=first)] * 2); T.host.push = push
-    check("it breaks off and is tried again: it goes on, takes nothing back and counts right", len(T.log) == 15 and not any(x.startswith("unlike") for x in T.log) and "all 15" in T.r["say"], (T.log, T.r["say"]))
+    check("it breaks off and is tried again: it goes on, takes nothing back and counts right", len(T.log) == 15 and not any(x.startswith("unlike") for x in T.log) and "all 15" in T.r["say"], (T.log, T.r["say"], [x[:260] for x in T.brain.asked[1:]]))
     T.open("endless"); T.run("like five posts about cats", dict(do="each", id=T.id("Like"), only="about cats", most=5)); check("a page without an end and nothing that fits: it gives up by itself", T.log == [] and 1 < T.mind.n < 9 and T.r["status"] == "done", (T.mind.n, T.r))
     T.open("big"); i = T.id("Star"); threading.Timer(1, lambda: setattr(T.L, "halted", True)).start(); T.run("star all", dict(do="each", id=i)); check("1500 of them: stop is heard while it still looks for them", T.ms < 3500 and T.r["status"] == "stopped" and len(T.log) < 5, (T.ms, T.log))
     T.open("form"); T.yes = False; name = os.path.join(tempfile.mkdtemp(), "new people.csv"); open(name, "w", encoding="utf-8").write("Name,Email\nAda,a@b.c\n"); T.run("put the file in", dict(do="each", rows=name, then="Add customer"))
