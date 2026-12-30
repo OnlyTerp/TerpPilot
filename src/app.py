@@ -5000,7 +5000,7 @@ class Session:
 
     def going_down(self):
         """Is the PC about to shut down? A stop has to get through then."""
-        return "system" in getattr(self.host, "addons", {}) and self.host.system.busy()
+        return bool(door.ask(self.host, "system", "busy", wait=.3, broke=True))
 
     def dwelling(self):
         """Does a resting mouse click by itself? A plain stop ends that too, also when nothing else runs."""
