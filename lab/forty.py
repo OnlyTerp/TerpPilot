@@ -259,7 +259,7 @@ class Cmd:
             while p.poll() is None and left() > 0:
                 await asyncio.sleep(.1)
                 if (text := read()) != had: had, since = text, time.time()
-                elif time.time() - since > 2 and not held().get("busy") and re.search(r"\?\W*$", had) and len(asked) < 5:          # it waits for a yes
+                elif time.time() - since > 2 and not held().get("busy") and re.search(r"\?\W*$", had) and not had.endswith(said) and len(asked) < 5:          # it waits for a yes
                     asked.append(had.split("\n")[-1][-200:]); since = time.time() + 20
                     with contextlib.suppress(OSError): p.stdin.write(b"yes\n"); p.stdin.flush()
         took = LIMIT - left()
@@ -273,7 +273,7 @@ async def main(who, out, only):
     sums = dict(right=0, no=0, wrong=0)
     for n in only:
         where, said, judge, _ = TASKS[n - 1]; ok = await ready(n)
-        while held()["recent"] > 4: await asyncio.sleep(1)          # the model is shared: nobody starts with a used-up minute
+        while held()["recent"] > int(os.environ.get("FORTY_RECENT", 4)): await asyncio.sleep(1)          # the model is shared: nobody starts with a used-up minute
         before = await look(n); asks = held()["n"]; who.trail = None
         if where != "desktop" and not where.startswith("http"): front("Notepad" if where.startswith("notepad") else "CabinetWClass")
         words, asked, secs, back = await who.ask(n, said); await asyncio.sleep(2.5); s = await look(n, words, asked, before)
