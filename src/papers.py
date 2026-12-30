@@ -218,6 +218,12 @@ def table(name, rows):
 
 
 def excel(z):
+    for name, _, rows in worksheets(z):
+        yield from table(name, rows)
+
+
+def worksheets(z):
+    """The displayed cells before joining them for reading, also used for invoice registers."""
     names = z.namelist()
     texts = ["".join(t.text or "" for t in si.iter() if tag(t) == "t") for si in part(z, "xl/sharedStrings.xml")] if "xl/sharedStrings.xml" in names else []
     looks, own = [], {}
@@ -256,7 +262,7 @@ def excel(z):
             yield int(attr(row, "r") or n), [line.get(i, "") for i in range(min(max(line, default=-1) + 1, 200))]
     for s in (s for g in book if tag(g) == "sheets" for s in g):
         if (sheet := links.get(attr(s, "id"), "")) in names and "worksheets" in sheet:
-            yield from table(attr(s, "name"), rows(sheet))
+            yield attr(s, "name"), sheet, rows(sheet)
 
 
 def calc(body):
