@@ -107,7 +107,7 @@ Says what a word means, gives words that mean the same, and spells it, from Wikt
 
 ### editor
 
-Works the code editor in front by voice: go to a line, a file or a definition, search, comment, breakpoints, step through a program. For VS Code, Cursor, Windsurf, VSCodium, JetBrains IDEs, Visual Studio, Sublime Text and Notepad++, with the shortcuts they come with. If you changed those, it presses the wrong ones. In Rider it can only go to a line, search and duplicate a line.
+Works the code editor in front by voice: go to a line, a file or a definition, search, comment, breakpoints, step through a program. For VS Code, Cursor, Windsurf, VSCodium, Antigravity, JetBrains IDEs, Visual Studio, Sublime Text and Notepad++, with the shortcuts they come with. If you changed those, it presses the wrong ones. In Rider it can only go to a line, search and duplicate a line.
 
 - **Say:** *Go to line forty two in the editor.* *In VS Code, jump to where this function is defined.*
 - **It may:** read your open windows and work in them
@@ -222,7 +222,7 @@ Sends a short text to your phone through ntfy, a push service. You choose the se
 Knows the servers that run on this PC: which program is on which port, for which project folder, for how long, and whether others on your network can reach it. Opens the local site in your browser, and frees a port after your yes. It only sees that something listens and does not test whether it answers. It cannot start or restart a server.
 
 - **Say:** *What's running on port three thousand?* *Which dev servers do I have running?*
-- **It may:** start programs and use Windows directly; keep what it finds out of TerpPilot's own logs
+- **It may:** read your open windows and work in them; start programs and use Windows directly; keep what it finds out of TerpPilot's own logs
 - **By:** TerpPilot, version 0\.1
 
 ### reckon

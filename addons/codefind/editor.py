@@ -7,7 +7,7 @@ from pathlib import Path
 
 from .places import CODES, program
 
-HOMES = {"code": "Microsoft VS Code", "cursor": "cursor", "windsurf": "Windsurf", "vscodium": "VSCodium", "code - insiders": "Microsoft VS Code Insiders"}
+HOMES = {"code": "Microsoft VS Code", "cursor": "cursor", "windsurf": "Windsurf", "antigravity ide": "Antigravity IDE", "vscodium": "VSCodium", "code - insiders": "Microsoft VS Code Insiders"}
 SAFE = re.compile(r"[\w .:\\/@+~-]+")           # what is only itself to cmd.exe, whether it stands in quotes or not
 which, start = shutil.which, subprocess.Popen
 
