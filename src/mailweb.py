@@ -491,7 +491,11 @@ class Mailweb:
     @staticmethod
     def url_of(window):
         """Where the page in front is, also before it has been read for the first time: else the mail program behind it is taken for his mail."""
-        return str(getattr(window, "url", "") or (hasattr(window, "tap") and getattr(window, "at", None) and page.address(window.at["window_id"])) or "")
+        if url := getattr(window, "url", ""):
+            return str(url)
+        if not hasattr(window, "tap") or not getattr(window, "at", None):
+            return ""
+        return str(undo.until(lambda: page.address(window.at["window_id"]), 1.5) or "")         # while it is being drawn it does not say
 
     def fits(self, goal):
         goal = goal or ""
@@ -499,7 +503,7 @@ class Mailweb:
         here = ENTERS.search(goal) and (hasattr(window, "tap") and self.is_calendar(self.url_of(window)) or (p := self.app.of(window)) and p.calendar_shows())       # with the calendar before him he does not say "in my calendar"
         mine = hasattr(window, "tap") and base(self.url_of(window)) or self.app.of(window) or self.app.running()
         here = here or mine and (ordered(goal, dt.datetime.now()) or ("",))[0] == "calendar"       # "put lunch with Maya on Friday", with his mail before him and no word of a calendar
-        return (self.EVENT if here or self.ABOUT.search(goal) else "") + (self.MOVE if MOVES.search(goal) else "") + (self.app.hints(goal) or (self.listing(window) if mailapp.WAITS.search(goal) and hasattr(window, "tap") and base(self.url_of(window)) else ""))
+        return (self.EVENT if here or self.ABOUT.search(goal) else "") + (self.MOVE if MOVES.search(goal) else "") + (self.app.hints(goal) or (self.listing(window) if (mailapp.WAITS.search(goal) or any(r.fullmatch(reflex.plain(goal)) for r in (maildesk.WHO_WAITS, maildesk.MORNING))) and hasattr(window, "tap") and base(self.url_of(window)) else ""))
 
     def quick(self, text, window):
         if e := heard(text, dt.datetime.now()):
@@ -604,7 +608,7 @@ class Mailweb:
                 if step.get("act") == "send":
                     raise Trouble("he said not to send it, so it is still a draft")
                 step = dict(step, send=False)
-            if hasattr(window, "tap") and not base(page.address(window.at["window_id"]) or "") and any(rule.search(str(getattr(window, "title", "") or "").rpartition(" - ")[0] or "") for rule in TITLES.values()):
+            if hasattr(window, "tap") and not base(page.address(window.at["window_id"]) or "") and any(rule.search(t) for rule in TITLES.values() for t in ((name := str(getattr(window, "title", "") or "")), name.rpartition(" - ")[0])):
                 undo.until(lambda: base(page.address(window.at["window_id"]) or ""), 3)          # it is being drawn. Taking the mail program behind it instead would answer another mail
                 if not base(page.address(window.at["window_id"]) or ""):
                     raise Trouble("his mail page does not say yet where it is, so I did nothing. Try again")
@@ -867,7 +871,8 @@ class Mailweb:
         return out, rows[at + 1:at + 30]
 
     def include(self, window, copies):
-        for _, mail, kind in copies:
+        has = {m.casefold() for _, m in self.draft(window.steady())[0]} if copies else ()
+        for _, mail, kind in [x for x in copies if x[1].casefold() not in has]:
             want = lambda w, roles: next((r for r in self.head_rows(w)[0] if r["role"] in roles and (m := COPY_LINE.match((r["label"] or "").strip())) and bool(m["b"]) == (kind == "bcc")), None)
             box = want(window.steady(), ("Edit", "ComboBox"))
             if not box:
@@ -1022,7 +1027,7 @@ class Mailweb:
 
     def told_list(self, step, window):
         window = window.steady()
-        return self.listing(window) or "Nothing in the list that shows is unanswered. Say so."
+        return "Answer him now, with {\"do\":\"answer\"} and never with done." + (self.listing(window) or " Nothing in the list that shows is unanswered.")
 
     # ---- an invitation, a reminder
     def invite(self, step, window):
@@ -1088,15 +1093,14 @@ class Mailweb:
             return open_
         some = list(dict.fromkeys(filter(None, [open_ and open_[1], *sent])))
         if len(some) != 1:
-            kind = Unsure if step.get("sure") else Trouble
-            raise kind("whose answer he waits for is not clear: ask him, " + " or ".join((n or m) for n, m in map(named, some)) if some else "say whose answer he waits for: from")
+            raise Trouble("whose answer he waits for is not clear: ask him, " + " or ".join((n or m) for n, m in map(named, some)) if some else "say whose answer he waits for: from")
         return named(some[0])
 
     def remind(self, step, window):
         name = self.of(step)[0] or next(iter(maildesk.people(step.get("to"))), "")
         now = window.steady()
         open_ = self.sender_of(now, whole=True) if buttons(REPLY, now) else ()
-        if name and name not in maildesk.HER:
+        if name and set(words.clean(name)) & set(words.clean(self.said())):        # a name that he did not say is a guess at who "she" is
             who = self.beside(window, lambda w: self.person(name, w))
         else:
             who = self.meant(open_, lambda m: (self.book.get(m.casefold(), ""), m), step)

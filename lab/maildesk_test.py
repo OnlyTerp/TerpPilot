@@ -32,11 +32,14 @@ def who():
     for said, want in {"reply to everyone except Priya": ["Priya"], "reply all but leave Tom out": ["Tom"], "answer all of them, not Omar": ["Omar"], "take Priya off the thread": ["Priya"], "leave the numbers out": [], "actually take Tom off again": ["Tom"], "tell her to leave Tom out of it": [], "reply all without Tom and Priya, I'm in": ["Tom", "Priya"]}.items():
         got = maildesk.left_out(said); check(f"not him: {said}", got == want, got)
     for said, want in {"reply all, I'm in": True, "tell everybody I'm in": True, "answer everyone that Friday works": True, "say yes to all of them": True, "reply that everyone is coming": False, "reply that Thursday works": False, "don't reply all, just tell him yes": False, "only to her: that works": False, "tell them I'm in": None, "let both of them know": None, "reply to all": True,
-                       "tell her we all agree": False}.items():
+                       "tell her we all agree": False, "Tom's asking who's in for the offsite. Reply to all, I'm in.": True, "Everybody is coming. Reply that it works.": False}.items():
         got = maildesk.everyone(said); check(f"to everybody: {said}", got is want or want is None and got in (None, True), got)
     for said, want in {"actually take tom off again": dict(without=["Tom"]), "also cc priya nair": dict(to=["Priya Nair"]), "add tom and priya to the mail": dict(to=["Tom", "Priya"]), "leave anna berger out": dict(without=["Anna Berger"]), "take the numbers out": None, "copy that": None, "take my coat off": None, "add the budget to it": None, "cc tom and say hello": None, "take off": None}.items():
         got = maildesk.only_people(said); check(f"only that: {said}", got == want, got)
     s = lambda act="reply", **k: dict(k, do="mail", act=act, text="x")
+    got = tried(s(all=True), "Tom's asking who's in for the offsite. Reply to him and Priya both, I'm in."); check("to him and Priya: Priya gets it, and nobody he did not name", got["cc"] == ["Priya"] and not got.get("all"), got)
+    for said, want in {"reply to Tom and Priya that I'm in": ["Tom", "Priya"], "answer her and Omar: yes": ["Omar"], "reply to him and say thanks": [], "reply to Anna and forward it to Tom": [], "tell him and her": [], "reply to her and attach the file": []}.items():
+        got = maildesk.also_to(said); check(f"it goes to: {said}", got == want, got)
     got = tried(s(), "loop in Tom"); check("Tom is not forgotten, and those in the conversation stay in it", got["cc"] == ["Tom"] and got["all"], got)
     got = tried(s(all=True), "reply that Thursday works"); check("a model that answers everybody by itself answers one", not got["all"], got)
     got = tried(s(), "reply all, I'm in"); check("a model that forgets the others is put right", got.get("all") is True, got)
@@ -97,7 +100,7 @@ def how():
     check("his name is put under it once", maildesk.finished("Thursday works.", s) == "Thursday works.\n\nRobin" and maildesk.finished("Thursday works.\n\nRobin", s) == "Thursday works.\n\nRobin" and maildesk.finished("Works.\n\nBest,\nRobin", s) == "Works.\n\nBest,\nRobin", maildesk.finished("Works.\n\nBest,\nRobin", s))
     check("nor twice in one line", maildesk.finished("I am away that day. Robin", s) == "I am away that day.\n\nRobin", maildesk.finished("I am away that day. Robin", s))
     from pathlib import Path; two = [Path("Harbor slides.pdf"), Path("Harbor budget.pdf")]
-    for said, want in {"attach the Harbor budget from Priya": ["Harbor budget.pdf"], "send her the slides": ["Harbor slides.pdf"], "attach the Harbor files": ["Harbor slides.pdf", "Harbor budget.pdf"], "attach what Priya sent": ["Harbor slides.pdf", "Harbor budget.pdf"]}.items():
+    for said, want in {"attach the Harbor budget from Priya": ["Harbor budget.pdf"], "send her the slides": ["Harbor slides.pdf"], "attach the Harbor files": ["Harbor slides.pdf", "Harbor budget.pdf"], "attach what Priya sent": ["Harbor slides.pdf", "Harbor budget.pdf"], "pull the second PDF into a new mail": ["Harbor budget.pdf"], "the last file": ["Harbor budget.pdf"]}.items():
         got = [p.name for p in maildesk.chosen(two, said)]; check(f"which file: {said}", got == want, got)
     check("not when he says how it ends", maildesk.finished("Works.", s, "reply that it works, don't sign it") == "Works.")
     none = maildesk.style([m._replace(text=m.text.rpartition("\n\n")[0]) for m in mine], "", "Robin Vale"); check("where the program signs for him, his name does not stand there twice", maildesk.finished("Works.\n\nRobin", none, "", "Robin Vale\nNordlicht") == "Works." and maildesk.finished("Works.", none, "", "") == "Works.", (none, maildesk.finished("Works.\n\nRobin", none, "", "Robin Vale\nNordlicht")))

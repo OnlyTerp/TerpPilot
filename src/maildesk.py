@@ -110,6 +110,9 @@ def everyone(said):
     said = " ".join(str(said or "").split())
     if ONE.search(said):
         return False
+    if len(some := [x for x in re.split(r"(?<=[.!?;]) +", said) if x.strip()]) > 1:        # "Tom asks who is in. Reply to all, I am": each sentence has a head of its own
+        got = [everyone(x) for x in some]
+        return True if True in got else None if None in got else False
     m = re.search(r"(?i)\breply[- ]?(?:to[- ])?all\b", said)
     head = said[:s.start()] if (s := SAYS.search(said)) and s.start() else said
     if m or EVERY.search(head) or TAIL.search(said):
@@ -117,6 +120,19 @@ def everyone(said):
     if m := re.search(r"(?i)\b(?:tell|ask|remind|let|thank) \S+", head):          # "tell her we all agree"
         head = head[:m.end()]
     return None if SOME.search(head) or not said.isascii() else False
+
+
+TO_THEM = re.compile(r"(?i)\b(?:reply|respond|answer|write(?: back)?|get back|say (?:yes|no|thanks)|back) (?:back )?(?:to )?(?P<who>(?:him|her|them|[^\W\d_][\w'’-]*(?: [^\W\d_][\w'’-]*)?),? (?:and|&) .+)")
+
+
+def also_to(said):
+    """Who else he names when he says to whom the answer goes: "reply to him and Priya both" is for Priya as well."""
+    if not (m := TO_THEM.search(" ".join(str(said or "").split()))):
+        return []
+    first, rest = re.split(r",? (?:and|&) ", m["who"], maxsplit=1)
+    more = names_in(re.sub(r"(?i) both\b", ",", rest))
+    main = [] if first.casefold() in ("him", "her", "them") else names_in(first)
+    return main + more if more and (main or first.casefold() in ("him", "her", "them")) else []
 
 
 def fair(step, said):
@@ -132,7 +148,7 @@ def fair(step, said):
         raise Trouble("he wants an answer in this conversation, and nothing passed on: act reply, with cc for whoever is to be in copy")
     if several:
         return step
-    if some := copied(said):
+    if some := copied(said) + (also_to(said) if act == "reply" else []):
         had = [*people(step.get("to")), *people(step.get("cc")), *people(step.get("bcc"))]
         key = "bcc" if HIDDEN.search(said) else "cc"
         if new := [n for n in some if not any(set(words.clean(n)) <= set(words.clean(h)) or set(words.clean(h)) <= set(words.clean(n)) for h in had)]:
@@ -145,7 +161,7 @@ def fair(step, said):
             step["all"] = True
         elif joins and not ONE.search(said):        # somebody who comes into a conversation comes in with all who are in it. With one other person in it there is no such button
             step["all"] = "try"
-        elif want is False and step.get("all"):
+        elif (want is False or also_to(said)) and step.get("all"):
             step["all"] = False
     return step
 
@@ -211,8 +227,16 @@ def owed(draft, cc=(), without=()):
     return ""
 
 
+ORDER = "first second third fourth fifth 1st 2nd 3rd 4th 5th".split()
+NTH = re.compile(rf"(?i)\b({'|'.join(ORDER)}|last) (?:one|pdf|file|attachment|document|doc|picture|photo|sheet)\b")
+
+
 def chosen(paths, said, mail=None):
     """The file he named, out of several that hang on one mail: "the Harbor budget" is not the slides as well. All of them if his words fit all alike."""
+    if len(paths) > 1 and (m := NTH.search(str(said or ""))):
+        n = -1 if m[1].casefold() == "last" else ORDER.index(m[1].casefold()) % 5
+        if n < len(paths):
+            return [paths[n]]
     said = {w for w in words.clean(said) if len(w) > 2 and w not in ("the", "and", "from", "attach", "file", "files", "pdf", "send", "reply", "mail")}
     hits = lambda p: sum(any(w == x or len(w) > 3 and (x.startswith(w) or w.startswith(x) and len(x) > 3) for x in words.clean(p.stem)) for w in said)
     best = max(map(hits, paths), default=0)
