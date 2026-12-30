@@ -173,7 +173,7 @@ def a_page():
     check("a page: the project behind localhost, its address and its console", p.job.root == root and "x is null" in heard and url in heard, heard)
     check("the page is loaded again, and no second server is started", did == ["reload"] and p.now is None and playtest.listens(port) and "Changed the heading." in h.said_ and "loaded site again" in h.said_, (did, h.said))
     srv.stop(0); until(lambda: not playtest.listens(port)); p.seen.clear()
-    check("its server has died: still his site", (p.quick("it s just a white screen now", page) or {}).get("act") == "fix")
+    check("its server has died: still his site", (p.quick("this page keeps crashing, fix it", page) or {}).get("act") == "fix")
     playtest.looks = was; p.close()
 
 

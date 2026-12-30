@@ -88,19 +88,14 @@ STOP = re.compile(rf"{LEAD}(?:stop|close|quit|kill|end|shut(?: down)?|exit) {THI
 OFF = re.compile(rf"{LEAD}(?:(?:leave it|forget it|never ?mind)(?: then)? )?(?:stop|cancel|abort|kill|call off) (?:{WHO}|the fix|fixing(?: it| that| this)?|working on (?:it|that|this))|{LEAD}call (?:him|it) off{TAIL}")
 FIXES = r"(?:fix|sort|solve|repair|debug|patch|mend)"
 FIX = re.compile(rf"\b(?:{FIXES} (?:it|this|that|them|those|these)(?: (?:out|up|error|bug|issue|problem|crash))?|{FIXES} (?:the|this|that) (?:\w+ )?(?:error|bug|issue|problem|crash|glitch)|get (?:it|this|that|them) (?:fixed|sorted)(?: out)?|look into (?:it|this|that))\b")
-FIX_THE = re.compile(rf"{LEAD}{FIXES} (?:the|this|that|my) .+")
 HAND = re.compile(rf"\b(?:tell|ask|have|get|let|make|show) {WHO}\b|\b(?:send|give|hand|pass|show|forward)(?: \w+){{0,4}} (?:over )?to {WHO}\b")
-MORE = re.compile(rf"{LEAD}(?:also )?(?:tell|ask|have|let) (?:it|him|her|them) (?:to )?(?!me\b|what\b)\w+.*")
+MORE = re.compile(rf"{LEAD}(?:also )?(?:tell|ask|have) it (?:to )?(?!me\b|what\b)\w+.*")
 STILL = re.compile(rf"{LEAD}(?:(?:it|that|the \w+(?: \w+)?)(?: is| s|'s)? )?(?:still |keeps? )(?:\w+ ){{0,3}}?(?:crash\w*|broken|bugged|the same|there|happen\w*|wrong|doing (?:it|that)|do(?:es)?n'?t \w+|not \w+|isn'?t \w+|there|fail\w*|floaty|error\w*|slow|laggy|stuck)\b.*|"
                    rf"{LEAD}same (?:bug|problem|error|thing|issue|crash)\b.*|{LEAD}(?:that|it|this) (?:did ?n'?t|did not) (?:do (?:anything|it|shit|a thing)|work|help|fix (?:it|anything|that)|change (?:anything|a thing))\b.*|{LEAD}(?:it s|it's|that s|that's|its|thats)? ?(?:still )?not (?:fixed|working)\b.*|{LEAD}no change\b.*|{LEAD}try again(?: please)?")
-# What people say of a thing that is wrong. Only while their own program is in front of them, or just ended
+# What people say of a thing that is wrong. With "tell Claude" in front it is certain; alone it is not: "my phone keeps dying", "mom is too tired to come". Then the planner decides, see around()
 WRONG = re.compile(r"\b(?:crash(?:es|ed|ing)?|bug(?:gy|ged)?|broken?|breaks|glitch\w*|lag(?:gy|s|ging)?|stutter\w*|freez\w*|frozen|hangs|stuck|floaty|sluggish|jitter\w*|janky|clunky|flicker\w*|(?:white|blank|black|empty) (?:screen|page)|errors?|went wrong|(?:is|are|looks?|feels?|goes?|s|re)\b(?: \w+){0,3} (?:wrong|off|weird|broken|flipped|backwards?|upside down|invisible|missing|misaligned|ugly|cut off|gone)|"
                    r"(?:is|are|s|re|feels?|moves?|goes|runs?|falls?)(?: \w+){0,2} too \w+|(?:does|do|did|is|are|wo|ca|can)n ?'?t\b|(?:does|do|did|is|are|can|will) not\b|cannot|won'?t|never|nothing happens|does nothing|do nothing|falls? (?:through|off|out)|clips? through|goes through|overlap\w*|doubles?|twice|throws|throwing|fails?|keeps \w+ing)\b")
 ASKS = re.compile(rf"{LEAD}(?:what|whats|why|how|hows|who|where|wheres|when(?! (?:i|you|we|the|it|there|he|she|they|a|an|my)\b)|which|is|are|does|do|did|has|have you|should|remind|remember|search|google|play|pause|skip|mute|open|close|scroll|type|write|read|take a|turn (?:it|the volume|the sound) )\b")
-# What he wants to look or be different. On a page he may also be trying it out: "add two shirts to the cart" is no change of the program
-ELSE = re.compile(r"\b(?:volume|sounds?|louder|quieter|brightness|windows?|tabs?|full ?screen|zoom|timer|reminder|alarm|notes?|list|calendar|bookmark|screenshot|recording|microphone|mic|captions?|cart|basket|terp ?pilot|you|your|me)\b")
-LOOKS_LIKE = re.compile(rf"{LEAD}make (?:this|that|the|these|those|my) (?!page\b|site\b|website\b)\w+(?: \w+){{0,6}}? (?:a (?:bit|little|lot|tad) )?(?:much |way )?(?:bigger|smaller|larger|wider|narrower|taller|shorter|bolder|bold|thicker|thinner|darker|lighter|brighter|rounder|rounded|centered|red|green|blue|orange|purple|yellow|white|black|gr[ae]y|pink)\b.*")
-CHANGES = re.compile(rf"{LEAD}(?:(?:make|change|move|remove|add|give|speed|slow|raise|lower|increase|decrease|double|halve|swap|replace|rename|get rid of) (?:up |down )?(?:the|a|an|this|that|these|those|my|it|them|some|more|less|another|him|her) ?.*)")
 WORSE = re.compile(rf"\b(?:worse|broke (?:it|everything|the \w+|more)|broken everything|messed (?:it|everything) up|ruined (?:it|everything))\b")
 BACK = re.compile(r"\b(?:go back|revert|undo|roll (?:it |that |this )?back|(?:put|take|bring|change) (?:it|that|this|everything|all of (?:it|that))(?: all)? back|get (?:it|that) back|restore)\b")
 BACK_TO = re.compile(rf"\b(?:(?:how|what|where|the way) (?:it|that|everything) was|(?:to )?(?:the (?:version|way|state) )?(?:from )?before (?:the|that|this) (?:fix|change|edit)|what (?:the agent|it|he|{WHO}) (?:did|changed|broke|wrote)|(?:the|that|this|last|its|his) (?:last )?(?:fix|change|changes|edits?|version))\b")
@@ -1376,24 +1371,19 @@ class Playtest:
         return self.quick_fix(t, window, busy, ended, say)
 
     def quick_fix(self, t, window, busy, ended, say):
+        """Only what names a repair, his agent, or the fix of a moment ago. What merely sounds like a complaint or a wish can be about anything in his life."""
         talks = bool(MORE.fullmatch(t)) and (busy or ended)
         still = bool(STILL.fullmatch(t)) and ended
-        fix, hand = bool(FIX.search(t)), bool(HAND.search(t))
-        other = bool(LOOKS_LIKE.fullmatch(t) or CHANGES.fullmatch(t)) and not ELSE.search(t)
-        if not (talks or still or fix or hand or other or FIX_THE.fullmatch(t) or WRONG.search(t)):
-            return None
-        if ASKS.match(t) and not (fix or hand):
+        fix = bool(FIX.search(t))
+        hand = bool(HAND.search(t)) and (fix or bool(WRONG.search(t) or re.search(rf"\b{FIXES}\b", t)))
+        fell = fell_here(t)
+        if not (talks or still or fix or hand or fell) or ASKS.match(t) and not (fix or hand):
             return None
         place = self.front(window)
         if place is None:                                   # its window is gone: it crashed a moment ago
-            fell = self.now and self.now[1].p.poll() and not self.now[1].stopped and time.time() - self.last < 300
-            wants = fell and (fix or re.search(r"\b(?:crash\w*|errors?|closed|died|quit|shut down)\b", t) and len(t.split()) < 16) or self.near(window) and (talks or still)
-            return say("fix") if wants else None
-        if place.kind == "web" and other and not (talks or still or fix or hand or WRONG.search(t) or LOOKS_LIKE.fullmatch(t)):
-            return None                                     # "change the quantity to three" may be meant for the page
-        if place.shows:
-            return say("fix")
-        return say("fix") if talks or still or fix or hand and WRONG.search(t) or fell_here(t) else None
+            gone = self.now and self.now[1].p.poll() and not self.now[1].stopped and time.time() - self.last < 300
+            return say("fix") if gone and (fix or fell) or self.near(window) and (talks or still) else None
+        return say("fix")
 
     def near(self, window, shows=False):
         """Is his project in front? Or nothing that could be meant instead, while it is still fresh."""
@@ -1447,7 +1437,7 @@ class Broke(Trouble):
 
 def fell_here(t):
     """Said over an editor or a terminal, where "it" is what runs there: "it won't start, fix that error", "this keeps throwing an error"."""
-    return bool(re.match(rf"{LEAD}(?:it|this|that|the (?:game|app|site|server|page))(?:'s| s)? (?:\w+ ){{0,3}}?(?:crash\w*|wo n'?t (?:start|run|open|load)|won'?t (?:start|run|open|load)|does ?n'?t (?:start|run|open|load)|throw\w*|fail\w*|broken|keeps)\b", t))
+    return bool(re.match(rf"{LEAD}(?:it|this|the (?:game|app|site|server|page))(?:'s| s)? (?:\w+ ){{0,3}}?(?:crash\w*|wo n'?t (?:start|run|open|load)|won'?t (?:start|run|open|load)|does ?n'?t (?:start|run|open|load)|throw\w*|fail\w*|broken|keeps)\b", t))
 
 
 def shim(path):
