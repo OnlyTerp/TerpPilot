@@ -2062,8 +2062,8 @@ class Session:
             self.push(t="heard", **data)
             self.raw = data["text"]
             self.wrote = time.perf_counter()
-            if self.head and not self.alone:
-                self.head.until = self.wrote + within()      # the voice service is still writing it down
+            if (head := self.head) and not self.alone:       # it can end on another thread meanwhile
+                head.until = self.wrote + within()      # the voice service is still writing it down
             before, whole = self.closed, not self.taken
             if data["final"]:
                 self.closed = self.wrote
