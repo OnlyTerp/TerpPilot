@@ -1027,6 +1027,14 @@ class Sight:
             regions = [row["box"], *self.about(row)]
             return all(not differ(self.part(self.read, box), self.part(now, box)).any() for box in regions)
 
+    def says(self, window, image, row):
+        """Do exactly the words of this thing stand in its place in that picture?"""
+        try:
+            lines = lines_in(self.part(image, row["box"], round(6 * self.size)), window.eyes, self.size, True)
+        except (ImportError, OSError, RuntimeError):
+            return False
+        return bool(loose(row["label"])) and loose("".join(map(wording, lines))) == loose(row["label"])
+
     def ready(self, window, row=None):
         """Right before a step: is the thing still there, and what moves by itself? Gives the thing, and (picture, mask of what moves)."""
         now = self.shot(window)
@@ -1054,7 +1062,9 @@ class Sight:
         changed = differ(now, more)
         if row:
             target = self.part(changed, row["box"])
-            if not target.size or target.mean() > .005 or any(self.part(changed, b).any() for b in self.about(row)):
+            film = other > .005 and row["label"]            # it moved before as well, like a button over a video: then its words in this last picture decide
+            if (not target.size or any(self.part(changed, b).any() for b in self.about(row))
+                    or target.mean() > .005 and not (film and self.says(window, more, row))):
                 raise ValueError("what was there has changed since; look again")
         mask, self.once = self.spread(changed), None
         if self.image is not None and self.image.shape == now.shape:

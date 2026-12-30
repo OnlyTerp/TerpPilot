@@ -18,8 +18,9 @@ ROOTS = (".git", ".hg", "package.json", "pyproject.toml", "setup.py", "requireme
 JAVA = ("", "src", "src/main/java", "src/main/kotlin", "src/test/java", "src/test/kotlin", "app/src/main/java", "app/src/main/kotlin")
 DEVICE = re.compile(r"(?i)^(?:con|prn|aux|nul|com\d|lpt\d|conin\$|conout\$)(?:\..*)?$")
 EDITORS = [("code", "VS Code", "Code.exe", "Microsoft VS Code"), ("cursor", "Cursor", "Cursor.exe", "cursor"), ("windsurf", "Windsurf", "Windsurf.exe", "Windsurf"),
+           ("antigravity ide", "Antigravity IDE", "Antigravity IDE.exe", "Antigravity IDE"),
            ("code-insiders", "VS Code Insiders", "Code - Insiders.exe", "Microsoft VS Code Insiders"), ("codium", "VSCodium", "VSCodium.exe", "VSCodium")]
-SETTINGS = ("Code", "Cursor", "Windsurf", "Code - Insiders", "VSCodium")
+SETTINGS = ("Code", "Cursor", "Windsurf", "Antigravity IDE", "Code - Insiders", "VSCodium")
 SAFE = re.compile(r"[\w .:\\/+@~$\[\]{}#-]+")               # a .cmd is read by the command line, to which & and % and their kind mean something
 unquote = lambda x: re.sub(r"(?:%[0-9A-Fa-f]{2})+", lambda m: bytes.fromhex(m[0].replace("%", "")).decode("utf-8", "replace"), x)
 

@@ -31,6 +31,12 @@ keys = lambda t: [key(x) for x in t.split("|")]
 QUOTES = {
     "a button or a switch": "Your words|Read my notifications|Show in recordings and streams|Streaming Start|Streaming Stop|Hear what the PC plays|Tidy up after dictating|Hold to talk|Start with a phrase|web|Sign in|Talk|Look again|Download|Like|Save|Your yes|Show it anyway|Private while others watch|Answer Claude Code here|Say when an agent waits|What it runs on|Knowing your apps",
     "what the app shows, or its name": "That was too much at once for ...|has no model loaded|no model is asked at that address|is busy|Ollama does not answer|Ready for the plane|Online|No connection to Claude|TerpPilot|Could not start|Could not start. My brain stopped working on that.|Should I still do it?|saved|Waiting for Ollama|Not running here: llama.cpp|Nothing answers at ...|only read a part of what I sent|Hear it|Try|Your speech server ... does not work|is signed out on this PC|plan is used up for now|has no credit left|There is no credit left for this key|did not accept the key|does not have the model I use|has no model called|that is too much right now|is overloaded right now|has a problem of its own right now|That was too much at once|cannot be reached|does not answer. Is it running?|is still loading|There is not enough memory|cannot use the chat template|does not trust the connection|Your network wants you to sign in first|is missing on this PC|is too old|stopped by itself|took too long to answer|broke off in the middle|does not take what I send it|Your plan's voice is used up|The voice did not start|My brain stopped working on that|Your key is missing|Windows blocked the microphone|Your microphone is silent|TerpPilot could not start|Waiting for the internet|Claude is billed to your API key, not to your plan|Taken by another program|Your screen is shared in ...|You are live|Say Hey Terp|failed|40 of these went in earlier|Claude Code cannot run here|The microphone did not open|Another program holds the microphone|No sound from your microphone|No program for models runs on this PC|has no model|wants a key|does not accept the key in ...|gives ... only ... tokens",
+    "it needs the two windows with those forms, manyhands_test.py has them": "Check Trails in Ridge Map, uncheck Weekends in Cloud Calendar and turn on Margins in Oak Reader.|Fill Ridge Map, City is Oslo, Topic is Rail, check Trails and fill Oak Reader, City is Lyon, Topic is Food, check Margins.",
+    "it needs those shops, manyeyes_test.py has them": "Compare board prices in the Adafruit, Vilros and PiShop windows.",
+    "it needs that chart in front, charts_test.py has it": "Ping me when SOLUSDT breaks 150.|Put this on 15 minutes.",
+    "it needs a window that is only a picture, sight_test.py has them; and an agent's own look, outside_test.py": "Click the Open button next to Reports.|Read the small label next to the total.",
+    "the Android preview, not this program": "Tap the sample to see all the words, then tap again to fold it back to one line.",
+    "it needs something that is being watched, habits_test.py has it": "Stop watching",
     "answered only while he is new, hello_test.py has it": "what now?|how does this work?",
     "only an example of a name on the screen": "click Subscriptions",
     "said into the practice window, rehearsal_test.py has it": "write hello there|no, make that hello Sam|send it|write see you at nine|close practice",
@@ -215,6 +221,9 @@ def ran(s, how="stopped", going=False):
     h.state["course"] = run; h.running, h.since_run = {"stream mode"} if going else set(), False
     if not going: course.stop(run, 2, how)
 def taught(s): s.host.habits.lesson.begin("podcast setup"); s.host.habits.lesson.add("open OBS", dict(status="done", say="Done.", steps=[dict(do="open")]))
+def yesterday(s, url, title):
+    at = time.time() - 86400; (s.data / "calls").mkdir(parents=True, exist_ok=True)
+    (s.data / "calls" / "0000_yesterday.jsonl").write_text("".join(json.dumps(dict(x, at=at)) + "\n" for x in (dict(kind="result", status="answer", say="", ms=1), dict(kind="trace", goal="how old is this coin", way="brain"), dict(kind="page", url=url, title=title))), "utf-8")
 def timer(s, what, **k): s.timers.put(s.timers.list + [dict(dict(at=time.time() + 600, what=what), **k)])
 def ringing(s): s.timers.ringing = [dict(at=time.time(), what="tea", rang=time.time())]; s.rang = 0
 def lesson(s): s.host.guide.lesson = Fake(open=True, lending=None, request="", n=2, past=[Fake(say="Open Settings")], goal="turn on dark mode", step=None, finish=lambda *a: None)
@@ -325,6 +334,8 @@ SCENES = [      # the page, what else is there, and the sentences
     ("social", lambda s: s.notes.add("My dog is called Biscuit"), "forget that my dog is called Biscuit|What do you know about my dog?"),
     ("social", lambda s: [s.notes.add(x) for x in ("My dog is called Biscuit", "My dog is afraid of thunder")], "Forget everything about my dog."),
     ("social", lambda s: [s.notes.add(x) for x in ("When I say the den I mean Discord", "When I say the studio I mean OBS", "My browser is Chrome", "I use Spotify for music", "My code editor is Discord")], "open the den|close the den|open the studio|bring up my browser|switch to my music app|put my editor on the left screen"),
+    ("social", lambda s: s.notes.add("My board is on Trello"), "Open my board."), ("social", lambda s: s.notes.add("Sam is on Telegram"), "Sam is on Discord now"),
+    ("social", lambda s: s.host.system.kept["layouts"].update(editing=[]), "My editing setup."), ("social", lambda s: yesterday(s, "https://github.com/a/game/pull/41", "Fix the jump by sam - Pull Request #41 - a/game"), "The pull request from yesterday."),
     ("social", lambda s: privacy.names.add("Chase"), "You can look at Chase again"),
 ]
 MOMENT = {k: (page, set_) for page, set_, all_ in SCENES for k in keys(all_)}
@@ -399,6 +410,7 @@ def world(follow=False):
     def quick(self, goal, start, desktop=None):
         """A short command counts when it is certain, and then it is only written down."""
         hit.clear(); r = short(self, goal, start, desktop)
+        if r and not DID and r["status"] == "done" and r.get("steps"): DID.append(r["steps"][-1]["do"])         # a part said which page, and it was opened
         if r or not hit: return r
         h = hit[0]
         if h.kind == "erase" and not self.draft: return None         # there is nothing it wrote

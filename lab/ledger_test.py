@@ -801,7 +801,7 @@ class Attack(Lab):
     def test_an_answer_to_somebody_else(self):
         w = Form()
         p = self.halfway(w, ends=dict(do="fail", say="That is a lot. Should I go on?"))
-        ours, theirs = ["user: " + GOAL, "assistant: That is a lot. Should I go on?"], "assistant: Codex asks: should I continue with the deploy?"
+        ours, theirs = ["user: " + GOAL, "assistant: " + p.ledger.said], "assistant: Codex asks: should I continue with the deploy?"
         def back(text, talk):
             p.brain.plan, p.brain.prompts = lambda text: [dict(do="fail", say="That is a lot. Should I go on?")], []
             p.run(text, w, pilot.LOCAL_TURNS, self.desk, talk + ["user: " + text] if talk else ())

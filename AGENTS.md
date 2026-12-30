@@ -102,7 +102,8 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/reflex.py`, `src/words.py` | short commands that need no model |
 | `src/sums.py` | sums, units, dates and the time, answered without a model |
 | `src/begun.py` | which first parts of a longer request are done while the user still says the rest, and what becomes of them |
-| `src/tastes.py` | the user's own names for things and the apps they prefer, read out of their notes |
+| `src/tastes.py` | the user's own names for things, their pages, the apps and the browser they prefer, and who is in which app, read out of their notes |
+| `src/before.py` | "the coin from yesterday", "like last time", "the usual", "message Sam": what they did before, read out of the logs and the notes, and asked once where nobody knows |
 | `src/notices.py` | what they ask for again and again, counted and offered, never set up by itself |
 | `src/recalls.py` | what it knows about one topic, and forgetting that or what it learned |
 | `src/tongue.py`, `src/languages.toml`, `src/languages/`, `src/offer.py` | languages other than English: what is understood and said, and the offer to somebody new. The words are in the second and in the folder, one file for each newer language: [how to add one](src/languages/README.md) |

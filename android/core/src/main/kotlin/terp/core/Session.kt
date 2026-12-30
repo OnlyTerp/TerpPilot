@@ -68,8 +68,8 @@ private const val TALK = 180_000L
 /** Joins the ears, the pilot, the voice and the history. The app draws [view] and calls the rest. One request at a time; everything is safe to call from any thread. */
 class Session(
     private val scope: CoroutineScope,
-    private val ears: Ears,
-    private val voice: Voice,
+    private val ears: Ears?,
+    private val voice: Voice?,
     private val history: History,
     private val settings: Settings,
     private val now: () -> Long = System::currentTimeMillis,
@@ -154,6 +154,7 @@ class Session(
 
     /** Pass the question actually on the card, or null if it has not been shown. */
     @Synchronized fun talk(question: String?) {
+        val ears = ears ?: return
         if (hearing != null) {
             ended = hearing
             ears.finish()
@@ -428,7 +429,7 @@ class Session(
             }
             pending = q
             state = state.copy(mode = Mode.ASKING, question = q.shown, asked = hold.asked, again = hold.again, action = hold.action)
-            if (pending === q && voice.automaticQuestions) speak(q.shown, q)
+            if (pending === q && voice?.automaticQuestions == true) speak(q.shown, q)
         }
         try {
             while (true) {
@@ -472,6 +473,7 @@ class Session(
 
     // Keep streamed sentences in order. A hush also drops every sentence still waiting.
     private fun speak(text: String, question: Question? = null, here: Boolean = false) {
+        val voice = voice ?: return
         if (!preferences.speaks || text.isBlank() || hearing != null && question == null) return
         // Starting a new reading retires the previous one, even if this one is interrupted.
         question?.read = false
@@ -520,7 +522,7 @@ class Session(
     private fun hush() {
         generation++
         speaking?.cancel()
-        voice.hush()
+        voice?.hush()
     }
 
     private fun cancelHearing() {

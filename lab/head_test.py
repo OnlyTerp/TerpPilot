@@ -415,7 +415,10 @@ told = ended("Delete the mats", lambda h: h.over("Delete the mats")); check("a r
 def gone(): raise RuntimeError("driver exited")
 told = ended("", lambda h: None, gone); check("the window cannot be read while nobody has asked anything: nothing is said", told == [], told)
 check("and his next words are not taken by the reading that broke off", not ended.head.more("Open the mail") and not ended.head.over("Open the mail"), ended.head.text)
-told = ended("Delete the mats", lambda h: None, gone); check("with a request it says that something broke", any(k == "result" and "broke" in x for k, x in told), told)
+told = ended("Delete the mats", lambda h: None, gone)
+check("with a request it reports the error and stop, not the traceback",
+      any(k == "result" and "error" in x and "stopped" in x for k, x in told)
+      and all("driver exited" not in x and "RuntimeError" not in x for _, x in told if x), told)
 
 print(f"{sum(good)}/{len(good)}", flush=True)
 os._exit(not all(good))
