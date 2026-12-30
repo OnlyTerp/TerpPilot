@@ -25,7 +25,7 @@ PAGE = {"back": "alt+left", "forward": "alt+right", "reload": "ctrl+r"}
 TABS = {"close tab": "ctrl+w", "new tab": "ctrl+t", "next tab": "ctrl+pagedown", "previous tab": "ctrl+pageup"}
 # Programs that have tabs and say nothing about it in a menu. True: a terminal, where Ctrl+W deletes a word.
 TABBED = {"gnome-terminal": True, "org.gnome.terminal": True, "org.gnome.console": True, "kgx": True, "ptyxis": True, "xfce4-terminal": True, "xfce.terminal": True, "mate-terminal": True, "tilix": True, "terminator": True, "konsole": True, "ghostty": True, "tilda": True,
-          "nautilus": False, "nemo": False, "thunar": False, "caja": False, "dolphin": False, "gedit": False, "texteditor": False, "org.gnome.texteditor": False, "kate": False, "mousepad": False, "xed": False, "pluma": False, "code": False}
+          "nautilus": False, "nemo": False, "thunar": False, "caja": False, "dolphin": False, "gedit": False, "texteditor": False, "org.gnome.texteditor": False, "kate": False, "xed": False, "pluma": False, "code": False}
 SAME = {"mission control": "overview", "show all windows": "overview", "activities": "overview", "log off": "log out", "logout": "log out", "sign out": "log out", "reboot": "restart", "shutdown": "shut down", "power off": "shut down", "turn off": "shut down",
         "suspend": "sleep", "fullscreen": "full screen", "leave fullscreen": "leave full screen", "dim": "darker", "skip": "next", "resume": "play", "stop": "pause", "refresh": "reload", "lock screen": "lock", "empty the trash": "empty trash", "empty bin": "empty trash",
         "take screenshot": "screenshot", "mute mic": "mute microphone", "unmute mic": "unmute microphone", "microphone off": "mute microphone", "microphone on": "unmute microphone", "output": "sound output", "input": "sound input", "microphone": "sound input",
@@ -179,7 +179,10 @@ class System:
         # Ctrl+R runs a program elsewhere, and Ctrl+W may close the window, so another app needs a menu command that says so.
         want = {"back": r"(?:go )?back", "forward": r"(?:go )?forward", "reload": r"(?:reload|refresh)\b.*", "close tab": r"close (?:current )?tab", "new tab": r"(?:open )?new tab", "next tab": r"next tab", "previous tab": r"previous tab"}[a]
         try:
-            path = next((p for p in s.menu_commands() if p and re.fullmatch(want, p[-1].strip().rstrip("….").replace("_", ""), re.I)), None)
+            all_ = [(p, p[-1].strip().rstrip("….").replace("_", "")) for p in s.menu_commands() if p]
+            path = next((p for p, t in all_ if re.fullmatch(want, t, re.I)), None)
+            if not path and a == "new tab" and any(re.fullmatch(r"(?:close|detach) (?:current )?tab", t, re.I) for _, t in all_):       # in Mousepad "New" is a new tab
+                path = next((p for p, t in all_ if len(p) == 2 and re.fullmatch(r"new", t, re.I)), None)
         except Trouble:
             path = None
         if path:
