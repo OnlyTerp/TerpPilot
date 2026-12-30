@@ -1462,9 +1462,14 @@ def work(actor, folder, order, correction, before=None):
 GOES_ON = re.compile(r"(?i)^(?:(?:oh|ah|um+|uh+|hm+|mm+|eh|ok(?:ay)?|hey|yeah|so|well|please)[,.…]* )*(?:actually|do (?:the same|that|it|them)\b|(?:the )?same (?:for|thing|with)\b|wait|hold on|no\b|also|and\b|but\b|instead|rather|make (?:it|that|them)|only\b|if\b|one more thing|scratch that|sorry|by the way|don['’]?t|keep\b|leave\b)")
 
 
+ELSE = re.compile(r"(?i)^(?:turn|mute|unmute|skip|next|scroll|click|press|type|louder|quieter|lower|raise)\b|\b(?:music|song|volume|weather|browser|discord|obs|screen|window|tab)\b|\bwhat time\b")
+
+
 def goes_on(text):
-    """Words that belong to the job that is going on, and are no order of their own."""
-    return bool(GOES_ON.search(text.strip())) or words.corrects(text)
+    """Words that belong to the job that is going on, and are no order of their own. "And play some music" is one."""
+    text = text.strip()
+    rest = re.sub(r"(?i)^(?:(?:oh|ah|um+|uh+|hm+|mm+|eh|ok(?:ay)?|hey|yeah|so|well|please|actually|wait|hold on|no|also|and|but|then|instead|by the way|sorry|one more thing)\b[,.…: ]*)+", '', text)
+    return (bool(GOES_ON.search(text)) or words.corrects(text)) and not OTHER.search(rest) and not ELSE.search(rest) and not (ASKS.search(rest) and not PLEASE.search(rest))
 
 
 def handle(actor, goal, start, desktop, correction):

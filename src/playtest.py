@@ -1266,6 +1266,11 @@ class Playtest:
             self.begin(job)
         return f"{job.called} is on it. I {'run its tests and look at its changes' if job.guard and job.guard.project.commands else f'run {place.name} again'} when it is done."
 
+    def works(self, name):
+        """Is the one of that name at a job of ours, with no chat of its own?"""
+        job = self.job
+        return bool(job and job.state == "working" and not job.conv and isinstance(name, str) and plain(name) == plain(job.called))
+
     def amend(self, text):
         """He changed his mind while the agent works. It hears that now, and not when it is through."""
         with self.lock:

@@ -3806,7 +3806,16 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                 return self.request_stop(task)
         dispatch_turn, cancelled = self.turn, self.local_cancellation()
         quoted = str(step.get("pack") or "") or (self.quote(step["from"]) if step.get("from") else "")
-        return self.send_to_chats(act, names, text, quoted, window, dispatch_turn, cancelled)
+        return self.send_or_add(act, names, text, quoted, window, dispatch_turn, cancelled)
+
+    def send_or_add(self, act, names, text, quoted, *more):
+        try:
+            return self.send_to_chats(act, names, text, quoted, *more)
+        except ChangedThread:                   # nothing was sent. The one he means may have no chat, because it works on a job of the loop
+            loop = getattr(self.host, "addons", {}).get("playtest")
+            if act == "send" and not quoted and len(names) == 1 and loop and loop.works(names[0]):
+                return loop.amend((getattr(self.host, "order", None) or text).rsplit(" user: ", 1)[-1])
+            raise
 
     def tern_order(self, text, new=False):
         """Opening a pane is not asking it to do something, even if the planner supplies a message."""

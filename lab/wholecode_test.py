@@ -289,10 +289,23 @@ class Shop(unittest.TestCase):
         for text in ('find out why and fix it', 'can you add a login?', 'make the tests quick', 'invoices need a due date', 'commit and tell me the hash', 'the list is too long. Can you cut it down to ten and make help 2 show the next?', 'could you please double the coins there?'):
             self.assertFalse(wholecode.only_asks(text), text)
 
+    def test_a_message_to_the_agent_reaches_the_job_that_has_no_chat(self):
+        """The planner sends what he added as a message. There is no chat to send it to, and the job would go on without it."""
+        import agents
+        loop = Fake(works=lambda name: name == 'Claude Code', amend=lambda text: self.deeds.append(text) or 'Claude Code gets that too.')
+        def gone(*_):
+            raise agents.ChangedThread()
+        lane = Fake(host=Fake(addons=dict(playtest=loop), order='double the coins user: Do that in level four as well.'), send_to_chats=gone)
+        send = lambda to: agents.Agents.send_or_add(lane, 'send', [to], 'And level four.', '')
+        self.assertEqual('Claude Code gets that too.', send('Claude Code'))
+        self.assertEqual(['Do that in level four as well.'], self.deeds)
+        with self.assertRaises(agents.ChangedThread):
+            send('Codex')
+
     def test_words_for_the_job_that_runs(self):
         for said in ("Hmm, but don't spam that, only send it once a minute.", 'Do the same for invoices too.', 'Uh, actually make it six.', 'And if there is none, use six.', 'Scratch that, use the mail address.'):
             self.assertTrue(wholecode.goes_on(said), said)
-        for said in ('Open Discord.', 'What is on my list for today?', 'Play some music while that runs.', 'Close this window.'):
+        for said in ('Open Discord.', 'What is on my list for today?', 'Play some music while that runs.', 'Close this window.', 'And play some music.', 'Also open Discord.', 'Actually, what is the weather?', 'Wait, turn the volume down.', 'Oh and remind me at five to call Mia.'):
             self.assertFalse(wholecode.goes_on(said), said)
 
     def test_a_pure_question_changes_nothing_and_fix_it_goes_on(self):
