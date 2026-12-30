@@ -853,6 +853,7 @@ class Privacy:
         # keep a reference to the discarded conversation just to identify it.
         s.terppilot.forgotten_planner = id(getattr(s.terppilot, "brain", None))
         s.terppilot.shown = s.terppilot.pictured = None
+        s.terppilot.pages_read.clear()
         s.terppilot.read_up = None, 0, set()
         # The next request can run before the cleanup thread. Detach its old
         # conversations now, and only close those captured instances later.

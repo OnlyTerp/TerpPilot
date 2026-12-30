@@ -73,6 +73,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Menus in VLC and IDLE, file pickers in Paint and VLC, line breaks in Notepad++, cards dropped on a board, marks on links and pages of Windows' settings work more reliably.
 - Sliders and lists in Windows' Settings move, and it checks that they did. Try this: "Set the mouse pointer speed to 7."
 - When your AI cannot search the web, a question about the world is looked up in your browser and read out from there.
+- **No made-up prices.** Prices, rates, scores and versions come from the page in front, from what you read earlier or from a search. If none has it, it says so and leaves the search open. In English for now. Try this with a page about Bitcoin open: "What would half a bitcoin cost me with a one percent fee?"
+- When the US stock market opens and closes is worked out on your PC, with holidays and half days, and with your own time beside it. Try this: "Is the stock market open?"
 - It says what it did after a file went to the Recycle Bin or a window came up, where it said "I couldn't confirm the result".
 - A quiet call no longer ends while you begin a sentence.
 - "Stop" right after a request, before it has begun, now keeps it from being done with the live voice too. Try this: "Open Notepad." Then at once: "Stop."
