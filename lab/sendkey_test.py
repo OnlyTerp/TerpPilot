@@ -4,7 +4,7 @@
 
 The real planner loop, page reading and keys in a real Chrome; only the model is scripted. Text and Enter come in one reply, as a quick model writes them, or in two,
 or as two requests: "write it", and then "send it". What counts is what the page got.
-The same without a Chrome is in stepfresh_test.py (test_enter_right_behind_the_text) and send_sendkey_test.py.
+The same without a Chrome is in stepfresh_test.py (test_enter_right_behind_the_text).
 """
 import http.server, os, re, sys, threading, time
 from pathlib import Path
@@ -68,9 +68,9 @@ def main():
             if wanted and kind not in wanted: continue
             box = BOXES.get(kind, "Message"); fill, press, end = f"set <{box}> {text!r}".replace("'", '"') if '"' not in text else f"set <{box}> \"{text.replace(chr(34), chr(92) + chr(34))}\"", f"key {key}", 'answer "Sent."'
             goal = f"Write {text} and send it" if ask else f"Look up {text}" if ask is False else f"My name is {text}, press enter"
-            for how, goals, answers in (("in one reply", [goal], [[f"{fill}\n{press}\n{end}"]]), ("in two", [goal], [[f"{fill}\nlook", f"{press}\n{end}"]]), ("as two requests", [f"Write {text} into the box, do not send it yet", "send it" if ask else "press enter"], [[f"{fill}\n{end}"], [f"{press}\n{end}"]])):
+            for how, goals, answers in (("in one reply", [goal], [[f"{fill}\n{press}\n{end}"] + [f"{press}\n{end}"] * (kind == "smart")]), ("in two", [goal], [[f"{fill}\nlook", f"{press}\n{end}"]]), ("as two requests", [f"Write {text} into the box, do not send it yet", "send it" if ask else "press enter"], [[f"{fill}\n{end}"], [f"{press}\n{end}"]])):
                 r, s, calls = tried(kind, goals, answers)
-                ok = s["sent"] == [want] and s["enter"].get("box") == 1 and not s["enter"].get("other") and (ask is None or bool(asked) == ask)
+                ok = s["sent"] == [want] and s["enter"].get("box") == 1 and not s["enter"].get("other") and (ask is None or bool(asked) == ask) and calls == sum(map(len, answers))         # smart: the box shows other letters than it was given, so the model is asked once more
                 check(f"{kind}, text and {key} {how}: it arrives, once", ok, (s, r["status"], r["say"][:90], asked, why, calls))
         if not wanted or "steal" in wanted:
             r, s, calls = tried("steal", [f"Write {MSG} and send it"], [[f'set <Message> "{MSG}"\nkey enter\nanswer "Sent."']])
