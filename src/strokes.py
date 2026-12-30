@@ -103,6 +103,21 @@ for f, args, back in ((u.GetWindowDC, [w.HWND], w.HDC), (u.ReleaseDC, [w.HWND, w
     f.argtypes, f.restype = args, back
 
 
+def board(window):
+    """Is this window a board or a page to draw on?"""
+    if window is None:
+        return False
+    app = (getattr(window, "app", "") or "").casefold()
+    if hasattr(window, "tap"):                  # in a browser the address says it, and a page about Miro is none
+        return bool(CANVAS.search(getattr(window, "url", "") or ""))
+    return app in PAINTERS or app.startswith("gimp-") or bool(BOARDS.search(getattr(window, "title", "") or ""))
+
+
+def on_it(window, goal):
+    """He wants it on the board in front of him, and not over the screen."""
+    return bool(BOARD.search(goal or "")) and not OVER.search(goal or "") and board(window)
+
+
 def rolling(hwnd):
     """Is a page in this Firefox scrolling with his mouse, as after a middle click? Then it shows a small round sign in a window of its own."""
     found, pid = [], w.DWORD()
@@ -1114,6 +1129,10 @@ This time it goes onto a white page in Paint, not onto the screen: white means b
 INTO = re.compile(r"\b(?:in|on|into|onto|inside|with|using)(?: of)? (?:the |my )?(?:ms |microsoft )?paint\b(?! ?brush)", re.I)
 OPENS = re.compile(r"\b(?:open|start|launch|run|pull up|bring up|get)(?: up)?(?: me)? (?:the |my )?(?:ms |microsoft )?paint\b(?! ?brush)", re.I)
 OVER = re.compile(r"\b(?:on|over|across) (?:the|my) (?:screen|desktop)\b", re.I)
+# "Draw it on the board" is the board he has open. TerpPilot's own one lies over the screen and is gone with the next word
+BOARD = re.compile(r"\b(?:on|onto|in|into|to|across) (?:the|my|this|that|our) (?:(?:white|black|drawing |digital )?board|canvas|drawing|page|sheet)\b|\b(?:in|on) (?:here|excalidraw|tldraw|miro|figma|whiteboard|krita|gimp|inkscape)\b", re.I)
+BOARDS = re.compile(r"excalidraw|tldraw|whiteboard|\bmiro\b|jamboard|\bfigjam\b|draw\.io|diagrams\.net", re.I)
+PAINTERS = {"mspaint.exe", "krita.exe", "inkscape.exe", "gimp.exe", "paintdotnet.exe", "photoshop.exe", "excalidraw.exe", "onenote.exe"}
 UNDO, REDO = 0xE12B, 0xE12C                                             # Edit, Undo and Redo, by Paint's own numbers
 
 

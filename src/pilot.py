@@ -57,12 +57,14 @@ import letgo
 from letgo import clock as time
 import line
 import native
+import asking
 import onejob
 import onhand
 import outcome
 import effects
 import envelope
 import extras
+import files_kept
 import fresh
 import overlay
 import pc
@@ -3304,6 +3306,8 @@ class TerpPilot:
         if do == "menu":
             if not hasattr(window, "tap"):
                 step = self.menued(step, window)
+                if not self.guest and (way := asking.menuless(window, step["path"], self.order or self.goal)):
+                    raise Stop(way)
             if (step["path"] and knobs.bare(knobs.flat(step["path"][-1])) == "delete"
                     and native.kind(window.at["window_id"]) == "CabinetWClass"):
                 raise Stop("I can't verify the files from that menu. Select them in the folder and say 'delete these files'.")
@@ -4082,6 +4086,7 @@ class TerpPilot:
             self.kept = was
         if self.kept:
             self.kept.look(self.check)
+            asking.saved(self, self.kept)
 
     def once_more(self, goal, meant=None):
         """The program refused to save, see Save.refused. If its file was only busy, the same is pressed once more, never twice: by itself where that can do no harm, else after his yes.
@@ -5038,7 +5043,8 @@ class TerpPilot:
             self.input_hooks = hooks
             self.activity = hooks.enter_context(activity.Watch()) if existing is None and len(given) > 1 and isinstance(given[1], Fresh) else existing
             try:
-                done = self._work(*given, **more)
+                asking.begin(self, given[1] if len(given) > 1 else None)
+                done = asking.finish(self, self._work(*given, **more))
                 if done:
                     self.more_page = None
                     page, steps = self.window, done.get("steps") or ()
@@ -6475,7 +6481,8 @@ class TerpPilot:
                                      and str(step.get("app") or "").casefold() == goal.strip().strip('"“”').casefold())
                             and not (name_reply != "app" and (step.get("do") in ("sys", "open") or step.get("do") in ("click", "menu") and self.window is not None and not hasattr(self.window, "tap")))      # it is told where something lies, and goes there
                             and not _explorer_search(self.window, step)
-                            and not (step.get("do") == "sys" and step.get("act") == "find")):
+                            and not (step.get("do") == "sys" and step.get("act") in ("find", "file"))
+                            and not (step.get("do") in ("cells", "doc", "write", "pick") or step.get("do") in ACTIONS and self.host and door.ask(self.host, "office", "fits", self.window))):       # the file that was found is opened and worked in: none of that asks the web
                         if name_reply != "app" and "at home" not in self.warned:
                             self.warned.add("at home")
                             raise Hint("this is about a file or folder of his. Nothing of it goes to the web, into a page or to another program: find it with sys find or open it. If he has just said where it is, look there")
@@ -6937,6 +6944,10 @@ class TerpPilot:
                                 if answer := frontterm.handle(self, window, goal, start, desktop, suggestion=step["text"]):
                                     self.drop()
                                     return finish(answer["status"], answer["say"])
+                            if news := asking.before(self, step, self.window):
+                                self.told.append(news)
+                                ending = dict(do="look")
+                                continue
                             revealed = self.act(step, self.window, meant, **pin)
                             if revealed is MENU_DIALOG:
                                 ending = dict(do="look")    # don't run old steps in a newly opened dialog
@@ -7016,6 +7027,9 @@ class TerpPilot:
                             self.drop()
                             return finish("unproven", gap[1])
                         self.first = self.first or round(1000 * (time.perf_counter() - start - self.waited))
+                        if news := asking.after(self, step, self.pressed.name if self.pressed else "", self.coming()):
+                            self.told.append(news)
+                            ending = dict(do="look")
                     elif desktop and (step.get("do") in HOST or self.host and self.host.owner(step.get("do"))):
                         acted = True
                         step["do"] == "undo" and step.pop("who", None)       # whose work goes back is his to say, in his own words
@@ -7094,6 +7108,9 @@ class TerpPilot:
                                     remember_page(opened)
                             continue
                         self.first = self.first or round(1000 * (time.perf_counter() - start - self.waited))
+                        if news := asking.after(self, step, next_=self.coming()):
+                            self.told.append(news)
+                            ending = dict(do="look")
                     elif step.get("do") == "window" and not step.get("say") and step.get("window") in self.near:      # read already, so the brain goes straight on there
                         self.check()
                         destination = self.near[step["window"]]
@@ -7366,6 +7383,9 @@ class TerpPilot:
                 trouble = guard.ending(ending, self.window, self.steps)
             if kind in ("done", "answer") and self.unseen and not trouble:       # written before the answer was there, so it cannot be about it
                 kind = "look"
+            if kind in ("done", "answer") and self.steps and not trouble and (news := asking.last(self)):
+                self.told.append(news)
+                kind, ending = "look", dict(do="look")
             # A planner may end a quiet pass with a bare done. There is
             # nothing to claim or verify, and other sessions are still live.
             if (returning and mode == "sessions" and not game and kind == "done" and calls == 1
@@ -8033,7 +8053,7 @@ class TerpPilot:
                 self.window.old and any(rest or "value" not in x for x in checks) and self.window.read()
             except Stop:                        # it closes just now
                 return None, ""
-            holds = [x for x in checks if self.window.holds(x)]      # memory.py learns from these how it is seen next time
+            holds = [x for x in checks if self.window.holds(x) or files_kept.shows(last, x)]      # memory.py learns from these how it is seen next time
             return ([*holds, last.how] if all(x in holds for x in rest) else None), ""
         if doubt.state == "asks":
             return None, ""                     # that window is told as always

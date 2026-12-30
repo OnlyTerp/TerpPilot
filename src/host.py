@@ -119,6 +119,7 @@ def screens():
 
 ADDONS = dict(playtest="Playtest", **ADDONS)         # before the agents: "tell Codex the jump is floaty" over his own game goes there with what is on the screen
 ADDONS = dict(teamchat="Teamchat", **ADDONS)         # early: "who is waiting for me" and "mute this until tomorrow" are about the chat in front, and it says nothing without one
+ADDONS["exactfile"] = "Exactfile"       # a new file under the name he said, written as a file and then opened
 ADDONS = dict(quiz="Quiz", **ADDONS)         # asked first: while a test is on, "again" and "next" are about it
 
 
