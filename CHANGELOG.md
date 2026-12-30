@@ -9,6 +9,11 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - What you say while its voice is talking is heard more often, with speakers and with headphones: a quick "stop" as well, or an order given into its sentence. Its voice waits as soon as it hears you, and goes on if there were no words. A yes that comes while the loudspeaker talks is asked for once more, so that its own voice can never answer for you. This does not run while another program is playing sound. Try this while it reads something out: "Stop."
 - When you write in one browser window, a press in another window of the same browser no longer takes your keyboard along. Try this with two browser windows: ask for something in one, and go on writing in the other.
 
+### Known gaps
+
+- In a browser, a button that opens a list or a menu still takes your keyboard for a moment when you write in another window of the same browser. You get it back at once, but a letter typed at that very moment can be lost.
+- Talking while its voice talks was measured with recordings and made-up rooms, not yet with people in real rooms or with Bluetooth headphones. If it does not hear you, wait for the end of its sentence, or hang up with Ctrl+Alt+L.
+
 ## 0.5.3
 
 ### New
