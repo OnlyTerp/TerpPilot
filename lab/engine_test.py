@@ -228,7 +228,7 @@ check("switched on once, and the rest of the settings stays", now.count(engine.P
 check("beside his own add-ons, with his line ends", f'PackedStringArray("res://addons/his/plugin.cfg", "{engine.PLUGIN}")\r\n' in now, now)
 (god.box / f"{Godot.PID}.here").unlink(); yes[0] = False; cards.clear(); E.now = None; before = (ROOT / "project.godot").read_bytes(); (ROOT / "project.godot").write_bytes(before.replace(engine.PLUGIN.encode(), b"x")); before = (ROOT / "project.godot").read_bytes()
 host.data = ROOT.parent / "pilot"
-for text in ("Select all.", "What is on my calendar?", "Set a timer for half an hour.", "Copy the link.", "Add a camera to this.", "Set the player's speed to 310.", "Run it in the editor and tell me if the tests pass.", "Change visible to false in title.tscn."):
+for text in ("Select all.", "What is on my calendar?", "Set a timer for half an hour.", "Copy the link.", "Add a camera to this.", "Set the player's speed to 310.", "Run it in the editor and tell me if the tests pass.", "Change visible to false in title.tscn.", "Add a guard to this function."):
     check("without a helper leave it to the planner: " + text, E.quick(text, front) is None and E.quick(text, hasty) is None)
 def planned(text):
     host.asked = text

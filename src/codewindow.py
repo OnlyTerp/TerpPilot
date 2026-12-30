@@ -291,6 +291,12 @@ class Editor:
             else:
                 if self.buffer() != text:
                     return 'fail', 'I could not verify the entire file, so I did not paste.', calls
+                # Reading all of it marked everything. VS Code tells later that it is unmarked
+                # again, and until then that would undo the selection made here.
+                self.await_selection(lambda: not (window.marked(r) or ('?',))[0])
+                document = pattern.DocumentRange.GetText(-1)
+                if document not in (text, text + '\n'):
+                    return 'fail', 'The editor changed. I did not paste.', calls
                 match = pattern.DocumentRange.FindText(old, False, False)
                 if not match or match.GetText(-1) != old:
                     return 'fail', 'I could not select the exact text in VS Code.', calls

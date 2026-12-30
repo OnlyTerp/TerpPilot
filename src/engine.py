@@ -415,7 +415,7 @@ class Engine:
         if window is None or len(text) > 400:
             return None
         front = str(getattr(window, "app", "") or "").casefold().startswith(("godot", "unity.exe", "unrealeditor"))
-        if front and window.app.casefold().startswith("godot") and codepatch.script(text):
+        if front and window.app.casefold().startswith("godot") and codepatch.script(text) and (e := self.at(window)) and e.ready():
             return dict(do="engine", act="edit", more=True)
         if not front and not re.search(r"(?i)\b(?:godot|the game|my game|import|the (?:error|crash))\b", text):
             return None
@@ -1537,7 +1537,7 @@ class Engine:
                 or e.engine != "godot" or not window or e.pid != window.at["pid"]):
             raise Trouble("Ask directly with the Godot script in front.")
         if not e.ready():
-            raise pc.Unmatched("I cannot edit the open script without the Godot helper.")
+            raise pc.Unmatched("use the open Godot editor for that, without installing anything")
 
         def guard():
             h.terppilot.check()
