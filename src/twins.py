@@ -107,7 +107,7 @@ def mend(text, judge=None, state=lambda verb, what: None, doubt=lambda new: None
         far = weigh(text) - weigh(new) if weigh else most
         if far < most:
             return new
-        if there == SURE and far < SURE and BARE.fullmatch(what):
+        if there == SURE and far < SURE:
             doubt(new)
         return text
     if weigh and not LOST.fullmatch(text) and (near := known(text)):
