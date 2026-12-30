@@ -5,7 +5,7 @@
 The brain here is one that refuses everything: whatever is played or pressed was played or pressed by code."""
 import contextlib, io, sys, time
 import injection_test as I
-import deck, pilot, playit, reflex, tongue, tunes, undo
+import deck, onhand, pilot, playit, reflex, tongue, tunes, undo
 from types import SimpleNamespace as Fake
 from unittest.mock import patch
 good = []
@@ -185,6 +185,10 @@ def pages():
         r = rig(menu(), said, steps=[dict(do="fail", say="I can't open that.")]); check(f"pressed although it was refused: {said!r}", any("tap" == x or want in x for x in r.did) and r.reply["status"] == "done", (r.did, r.reply))
     for said in ("click read more", "press send", "buy it now", "click buy now", "press delete all", "click publish", "press allow notifications", "open sign in", "click the refund link", "open the storm story and send it", "don't open the storm story", "how do I open the storm story?"):
         r = rig(menu(), said, steps=[dict(do="fail", say="I can't do that.")]); check(f"left alone: {said!r}", not r.did, r.did)
+    folder = Fake(rows={n: dict(id=n, role="ListItem", label=x, value="", enabled=True) for n, x in enumerate(("invoice-acme", "invoice-bolt"), 1)}, app="explorer.exe")
+    try: got = onhand.hit("Open the invoice.", folder)
+    except AttributeError as e: got = e
+    check("a program's own window is no page: his brain's question comes through", got is None, got)
     r = rig(menu(), "open the storm story", steps=[dict(do="answer", say="It is open already.")]); check("open already", not r.did, r.did)
     blind = False
 

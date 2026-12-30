@@ -50,7 +50,7 @@ def hit(goal, window):
     from pilot import acts                      # not at the top: pilot asks here
     name = order(goal)
     want = [w for w in reflex.written_words(name) if w not in SMALL]
-    if not want or CARE.search(goal) or acts(goal):
+    if not want or CARE.search(goal) or acts(goal) or not hasattr(window, "body"):          # only pages: a program's own window keeps no such list, and a press there only selects a file
         return None
     rows = [r for r in window.body if r["role"] in reflex.PRESSABLE and r.get("label") and reflex.usable(r)]
     fits = []
