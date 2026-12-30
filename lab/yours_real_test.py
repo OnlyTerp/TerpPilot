@@ -65,12 +65,12 @@ def web():
 def shield():
     state = lambda: subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-MpPreference).DisableRealtimeMonitoring; (Get-MpComputerStatus).RealTimeProtectionEnabled"], capture_output=True, text=True).stdout.split()
     was = state(); os.startfile("windowsdefender://threatsettings"); time.sleep(15); desktop = Desktop(hands); found = [x for x in desktop.windows(0) if "Windows Security" in x["title"]]
-    if not found: return print("LOOK  no Windows Security on this Windows", native.titles()[:12], was)
+    if not found: return check("there is a Windows Security here", False, (native.titles()[:12], was))
     w, hwnd, title, end = desktop.at(found[0]), found[0]["window_id"], found[0]["title"], time.time() + 45; w.recent()
     while len(w.read().rows) < 12 and time.time() < end: time.sleep(3)          # the first time it takes its time
     switches = [(r["role"], r["label"], r.get("selected")) for r in w.rows.values() if r.get("selected") is not None]; check("it is known as Windows Security", knobs.windows_security(w), (w.app, native.kind(hwnd)))
     print("     ", w.app, title, was, switches[:12]); on = next((r for r in w.rows.values() if r.get("selected") is True and r["role"] in ("Button", "CheckBox")), None)
-    if not on: return print("LOOK  no switch is on here", [(r["role"], r["label"]) for r in w.rows.values()][:25])
+    if not on: return check("one of its switches is on", False, [(r["role"], r["label"]) for r in w.rows.values()][:25])
     r = run(w, f"turn off {on['label']}", on["label"]); time.sleep(3)
     check(f"{on['label']} off: not pressed, no question, and he is told", state() == was and not asked and str(r.get("say")).startswith("Your turn: only you can switch off"), (was, state(), r.get("say"), asked))
 
