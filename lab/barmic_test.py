@@ -243,6 +243,27 @@ def spoken(chrome):
         b.say(t="hold", what="Post", head="Sign in to GitHub", item=""); b.p.wait_for_timeout(200); check("  a question that waits for a yes is never one of these lines", b.seen()[0] == "Sign in to GitHub", b.seen()); check("  nothing went wrong in the page", not b.wrong, b.wrong); b.p.close()
 
 
+def first_call(chrome):
+    b = Bar(chrome).ready()
+    b.p.set_viewport_size(dict(width=1140, height=1140))
+    b.js("Object.defineProperties(screen,{availWidth:{value:1280},availHeight:{value:682}});1")
+    b.say(t="access", size=150, mode="", shut=False, answer="usual", pace=2)
+    b.js("pc={};mood='listening';rest();1")
+    b.say(t="heard", text="Play that", final=False)
+    def position():
+        return b.js("""(()=>{const r=$('line').getBoundingClientRect(),c=$('cap').getBoundingClientRect();
+            return Math.round(r.top+r.height/2-c.top-c.height/2)})()""")
+    b.p.wait_for_timeout(320)
+    heard = position()
+    b.say(t="job", text="Play that").say(t="thinking", web=True)
+    first = position()
+    b.say(t="result", status="done", text="Done: Playing it.", ms=800)
+    b.say(t="job", text="Pause that").say(t="thinking", web=True)
+    second = position()
+    check("first call: a short transcript and both waits stay centred", max(map(abs, (heard, first, second))) <= 1, (heard, first, second))
+    b.p.close()
+
+
 def edges(chrome):
     """The second display is to the left. Move the bar without changing its size or its message."""
     b = Bar(chrome).ready()
@@ -320,6 +341,6 @@ def window(chrome):
 if __name__ == "__main__":
     with sync_playwright() as play:
         exe = os.environ.get("TERPPILOT_CHROMIUM"); chrome = play.chromium.launch(**(dict(executable_path=exe) if exe else dict(channel="chrome")), args=["--autoplay-policy=no-user-gesture-required", "--mute-audio"])
-        for part in (spoken,) if ONLY else (speakers, blocked, held, silent, waiting, refused, early, stuck, twice, reader, spoken, edges, team, practice, window): part(chrome)
+        for part in (spoken,) if ONLY else (speakers, blocked, held, silent, waiting, refused, early, stuck, twice, reader, spoken, first_call, edges, team, practice, window): part(chrome)
         chrome.close()
     print(f"{good} good, {bad} bad"); sys.exit(bool(bad))

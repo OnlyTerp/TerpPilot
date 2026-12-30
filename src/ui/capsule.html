@@ -325,7 +325,7 @@ function paint(){
  if(tiny||typing&&!holding)return $('line').replaceChildren(),grow(),fit();
  /* two lines at most: of what is being said the newest two, of anything else the first two, also of a tip in another language, which takes more letters, and of why it did not start; all of it when he comes to read it, when no call is open and nobody says it, and always of a question */
  /* Keep every numbered destination readable while he decides, even after the small chip expires. */
- const all=wrap(line,w-beside,px),most=text[1]&&mood!=='broken'&&!((kind==='tip'||poked)&&lines.length)?1:2,box=$('line'),whole=(holding||yours&&text[0]===yours||(over||(mine||!live()||answer?.choice&&text[0]===answer.text)&&kind==='it')&&!busy&&kind!=='you')&&all.length>most;box.className=whole?'all':'';B.classList.toggle('long',whole);
+ const all=wrap(line,w-beside,px),most=text[1]&&mood!=='broken'&&!((kind==='tip'||poked)&&lines.length)?1:2,box=$('line'),whole=all.length>most&&!!(holding||yours&&text[0]===yours||(over||(mine||!live()||answer?.choice&&text[0]===answer.text)&&kind==='it')&&!busy&&kind!=='you');box.className=whole?'all':'';B.classList.toggle('long',whole);
  if(whole){if(box.textContent!==line||box.querySelector('div'))box.textContent=line}
  else{const newest=spoken&&live()&&!busy,some=!newest?all.slice(0,most):most>1?all.slice(-most):[tail(line,w-beside)];if(!newest&&all.length>most){const e=some[most-1];some[most-1]=(wide(e+'\u2026',15)>w-beside?e.replace(/\s*\S+$/,''):e).replace(/[\s.,;:]+$/,'')+'\u2026'};
   if(box.firstChild&&!box.querySelector('div'))box.replaceChildren();while(box.childNodes.length>some.length)box.lastChild.remove();
