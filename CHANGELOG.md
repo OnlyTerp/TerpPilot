@@ -44,6 +44,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### Fixed
 
 - It hears you better while its own voice talks, also a quick "stop". A yes said over the loudspeaker is asked for once more, so its own voice can never answer for you.
+- **Copying files.** It checks the file in the folder you named instead of trusting a click in Explorer. Try this: "Copy the selected file to my desktop." Then say "Undo that."
 - **Long texts in a browser** are typed faster, and no letter is lost or turned into a shortcut when you go on working meanwhile. Try this: "Write a long bug report about the jump in this box", and go on in your editor.
 - The bar goes on taking clicks after several quick ones.
 - Writing into a file in VS Code no longer stops with a false alarm that something lies over it.

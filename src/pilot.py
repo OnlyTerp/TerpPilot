@@ -60,6 +60,7 @@ import onhand
 import effects
 import envelope
 import extras
+import fileproof
 import fresh
 import overlay
 import pc
@@ -3170,6 +3171,17 @@ class TerpPilot:
             raise Stop(f"{do} needs {what} as one text")
         if shut := gaming.closed(window.at["window_id"]):       # also what goes to the window itself and not through the driver
             raise Private(shut)
+        if do in ("key", "click", "point", "menu") and getattr(window, "app", "").casefold() == "explorer.exe":
+            order = fileproof.ordered(self.host)
+            transfer = order and order.how in ("copy", "move", "paste") and order.to
+            if transfer and (do == "point" or do == "key" and step["keys"] in ("ctrl+c", "ctrl+x")
+                             or do == "click" and knobs.flat(target.get("label") or "").casefold() in ("copy", "cut")):
+                raise Stop("Use sys find and file with the requested destination, not Explorer's clipboard.")
+            if pastes(step, window) and (transfer or native.u.IsClipboardFormatAvailable(15)):    # CF_HDROP
+                if self.guest or not getattr(self.host, "system", None) or native.kind(window.at["window_id"]) != "CabinetWClass":
+                    raise Stop("I cannot verify the folder to paste into.")
+                check(final=True)
+                return self.serve(dict(do="sys", act="paste"), window)
         if do == "menu":
             step = self.menued(step, window)
             if (step["path"] and knobs.flat(step["path"][-1]) == "delete"
@@ -4314,6 +4326,11 @@ class TerpPilot:
             step.pop("mark", None)              # which change of the notes to take back: only undo says that, never a brain
             if why := unasked.left(step, self.order, self.talk):
                 raise Stop(why)
+        if step["do"] == "drag" and getattr(window, "app", "").casefold() == "explorer.exe":
+            order = fileproof.ordered(self.host)
+            if order and order.how in ("copy", "move") and order.to:
+                # Dragging moves on the same drive and copies across drives, regardless of what he said.
+                raise Stop("Use sys find and file with the requested operation and destination, not a drag.")
         extra = self.host and self.host.owner(step["do"])
         if not isinstance(extra, extras.Extra):         # what the words of somebody else's add-on mean is its own business
             small.flags(step)
@@ -4822,6 +4839,7 @@ class TerpPilot:
         self.form, self.heed = proof.Form(), heed.Heed(talk)
         self.spoken, self.told, self.left = "" if self.guest else spoken, [], ""       # another program's words are never his
         self.order = "" if self.guest else words.order(goal, talk)
+        self.file_results = {}
         self.nearby = None
         if (turns is LOCAL_TURNS and not (self.guest or led or went or begun or returning or head or self.shy)
                 and effects.NEAR_ME.fullmatch(goal.strip())):
@@ -5717,6 +5735,10 @@ class TerpPilot:
                 if status == "done":
                     status = "unproven"
                 say += " I couldn't save the separate " + ("alarm." if "alarm" in task.lower() else "reminder.")
+            if (not self.guest and (status == "done" or status == "answer" and fileproof.CLAIM.search(say or ""))
+                    and (why := fileproof.missing(self, goal, window))):
+                status, say = "unproven", why
+                extra.pop("proof", None)
             say = with_receipts(status, say, extra)
             return dict(status=status, say=say, steps=self.steps, calls=calls, repairs=repairs,
                         first_action_ms=self.first, total_ms=round(1000 * total), focus_ms=round(self.focus_ms), **extra)

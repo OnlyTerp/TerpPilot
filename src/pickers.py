@@ -13,11 +13,13 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import effects
+import fileproof
 import knobs
 import native
 import page
 import privacy
 import reflex
+import saves
 import system
 import undo
 import words
@@ -188,6 +190,8 @@ More: a folder, several or found files, move a download.'''
             raise Trouble(f"there is no {step.get('act')!r} for pick")
         self.halt, self.did = False, ""
         back = do(step, window)
+        if step.get("act") == "save" and not self.did:
+            raise Trouble(back)
         if step.get("act") != "download" and self.did:
             undo.note(self.host, "other", f"I {self.did[0].lower()}{self.did[1:]}")
         return back
@@ -499,7 +503,11 @@ More: a folder, several or found files, move a download.'''
         raise Trouble("I could not verify the file to replace, so I left it alone")
 
     def save(self, step, window):
-        to = self.where(step["in"]) if step.get("in") else None
+        order = fileproof.ordered(self.host)
+        folder = step.get("in") or (order.to if order and order.how == "save" else "")
+        to = self.where(folder) if folder else None
+        if to:
+            fileproof.check_folder(self.host, self.files.files, "save", to)
         b = self.open(step, window, "save")
         was, name = os.path.basename(text(b.box)), " ".join(str(step.get("name") or "").split()).strip(" .")
         if re.search(r"\\|^\w:", name):
@@ -514,6 +522,8 @@ More: a folder, several or found files, move a download.'''
         if not ENDING.search(name) and len(ends) == 1:
             name += next(iter(ends))
         end, low = ENDING.search(name), name.casefold()
+        if order and order.how == "save" and (wanted := order.filename()) and wanted.casefold() != low:
+            raise Trouble("That is not the filename you asked for. I left the save window open.")
 
         def versions():
             # IFileDialog may show only a label ("Text files"), with its default
@@ -534,6 +544,9 @@ More: a folder, several or found files, move a download.'''
                 s = os.stat(f.path)
                 out[f.name] = s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns
             return out
+        plain_text = None
+        if window and low.endswith((".txt", ".md", ".csv")) and not hasattr(window, "tap"):
+            plain_text = saves.written(saves.root(window.at["window_id"]))
         before = versions() if at else {}
         old = list(before)
         if len(old) > 1:
@@ -558,11 +571,14 @@ More: a folder, several or found files, move a download.'''
         saved = None
         def new():
             nonlocal saved
-            changed = [n for n, stamp in versions().items() if before.get(n) != stamp and (end or not n.casefold().endswith(PARTIAL + (".tmp",)))]
-            saved = changed[0] if len(changed) == 1 else None
-            return saved
-        if not until(new, 3, .02):
+            changed = [(n, stamp) for n, stamp in versions().items() if (stamp[2] or plain_text == "") and before.get(n) != stamp and (end or not n.casefold().endswith(PARTIAL + (".tmp",)))]
+            if len(changed) != 1:
+                return False
+            saved, expected = changed[0]
+            return not written_to(at / saved) and versions().get(saved) == expected
+        if not until(new, 3, .02) or plain_text is not None and not saves.holds(at / saved, plain_text):
             return f"The window took the name {name}, but I could not verify a save in {at.name}."
+        fileproof.record(self.host, "save", [at / saved])
         self.did = f"Saved {saved} in {at.name}"
 
     # ---- downloads --------------------------------------------------------------
@@ -591,7 +607,9 @@ More: a folder, several or found files, move a download.'''
         # "click download". Only an explicit dismissal implies an older file.
         dismiss = re.fullmatch(r"(?i)\s*(?:please )?(?:close|dismiss) (?:this|that|it),? (?:and |then )+(?:open|show) (?:the|my) download[.! ]*", self.host.said or "")
         waiting = re.search(rf"\b{READY}\b", self.host.said or "", re.I)
-        older = not waiting and (not pressed or bool(step.get("now") and dismiss))
+        order = fileproof.ordered(self.host)
+        requested = order and order.how == "download"
+        older = not requested and not waiting and (not pressed or bool(step.get("now") and dismiss))
         # What came since this request began is the one. An older one only counts at once if he spoke of a download that is there; else the click before this may still be starting it.
         asked = began - (time.perf_counter() - getattr(self.host.terppilot, "began", time.perf_counter()))
         def arrived():
@@ -627,6 +645,20 @@ More: a folder, several or found files, move a download.'''
             if not name:
                 time.sleep(.1)
                 now = look()
+        named = requested and order.filename()
+        expected = named or step.get("name")
+        if not older and not named and (numbered := re.fullmatch(r"(.+) \(\d+\)(\..*)?", name)):
+            original = numbered[1] + (numbered[2] or "")
+            if (folder / original).exists():
+                raise Trouble(f"{original} already exists. The browser saved {name} instead. I left both in Downloads.")
+        if requested and order.to:
+            target = fileproof.destination(s.files, order.to)
+            if then in ("move", "copy"):
+                fileproof.check_folder(self.host, s.files, "download", s.files.where(to)[0])
+            elif folder != target:
+                raise Trouble(f"The download is in {folder.name}, not {target.name}. Move it there first.")
+        if expected and str(expected).casefold() != name.casefold():
+            raise Trouble("The downloaded filename does not match. I left it alone.")
         path = str(folder / name)
         selected = now[name]
         # Only query the file ID for the chosen file, not the entire folder on every poll.
@@ -646,16 +678,22 @@ More: a folder, several or found files, move a download.'''
         if self.halt:
             raise Trouble("stopped waiting; the download goes on")
         s.found, s.fresh = [path], time.time()
+        if then in ("move", "copy"):
+            s.do_file(dict(how=then, to=to), window)
+            if requested:
+                arrived_at = s.files.where(to)[0] / name
+                if not arrived_at.is_file() or arrived_at.stat().st_size != selected[1]:
+                    raise Trouble("I could not verify the download in the requested folder.")
+                fileproof.record(self.host, "download", [arrived_at], [path] if then == "move" else [])
+            self.did = f"{'Moved' if then == 'move' else 'Copied'} {name} to {to}"
+            return None
+        fileproof.record(self.host, "download", [path])
         if then == "open":
             self.did = f"Opened {name}"
             return s.open(path)
         if then == "show":
             self.did = f"Showed {name} in its folder"
             return s.show(path)
-        if then:
-            s.do_file(dict(how=then, to=to), window)
-            self.did = f"{'Moved' if then == 'move' else 'Copied'} {name} to {to}"
-            return None
         self.did = f"{name} is downloaded"
         return self.did + "."
 

@@ -55,10 +55,13 @@ def namesakes():
     s.save, real, system.recycle = lambda: None, system.recycle, lambda *p, **k: seen.append(p)           # nothing of this may ever reach his bin
     try:
         for how in ("move", "copy"):
+            s.host.said = s.host.order = f"{how} them to my documents"
             s.found = s.every = [str(one), str(other), str(two)]
             try: s.do_file(dict(n="all", how=how, to="documents"), None)
             except system.Trouble as e: seen.append(str(e))
+        s.host.said = s.host.order = "move them to my documents"
         s.found = s.every = [str(one), str(other)]; s.do_file(dict(n="all", how="move", to="documents"), None)
+        s.host.said = s.host.order = "copy them to my documents"
         street = [str(put("twins/a/Straße.pdf")), str(put("twins/b/Strasse.pdf"))]; s.found = s.every = street; s.do_file(dict(n="all", how="copy", to="documents"), None)        # for Windows these are two names
     finally: system.recycle = real
     return len(seen) == 2 and all("2 of them are called scan.pdf" in x for x in seen) and not asked and two.read_bytes() == b"two" and sorted(os.listdir(to)) == ["Strasse.pdf", "Straße.pdf", "other.pdf", "scan.pdf"] and (to / "scan.pdf").read_bytes() == b"one"
@@ -84,6 +87,7 @@ def one_of_them():
     import media, obs, workers
     with zipfile.ZipFile(OUT / "single.zip", "w") as z: z.writestr("a.txt", "a")
     s = system.System.__new__(system.System); s.found, s.fresh, s.files, s.newer = [str(OUT / "single.zip")], 0, Fake(dirty=set()), lambda: None
+    s.host = Fake(order="unzip it")
     zipped = s.do_file(dict(how="unzip"), None)
     m = media.Media.__new__(media.Media); m.swap = lambda *a: None; m.keep = lambda: None; m.kept = dict(renames=[[(str(OUT / "old.mp4"), str(put("new.mp4")))], [(str(OUT / "old.mp4"), str(put("new.mp4"))), (str(OUT / "b.mp4"), str(OUT / "not there.mp4"))]])
     named = [m.do_undo({}, None) for _ in range(2)]
@@ -122,7 +126,7 @@ def suffix_reserved():
     asked, recycled = [], []
     s = system.System.__new__(system.System)
     s.fresh, s.home, s.kept, s.halt, s.save = 0, None, dict(done=[]), False, lambda: None
-    s.host = Fake(said="copy them to documents", order="copy them to documents", approve=lambda *a: asked.append(a) or False)
+    s.host = Fake(said="copy them to documents", order="copy them to documents", approve=lambda *a: asked.append(a) or True)
     s.files = Fake(dirty=set(), places=dict(documents=[to]), where=lambda name: [to])
     s.found = s.every = [str(first), str(second)]
     original, system.recycle = system.recycle, lambda *p, **k: recycled.append(p)
@@ -130,7 +134,7 @@ def suffix_reserved():
         s.do_file(dict(n=[1, 2, 2], how="copy", to="documents"), None)
     finally:
         system.recycle = original
-    return not asked and not recycled and first.read_bytes() == (to / "scan (3).pdf").read_bytes() == b"first" and second.read_bytes() == (to / second.name).read_bytes() == b"second"
+    return len(asked) == 1 and "scan (3).pdf" in asked[0][0] and not recycled and first.read_bytes() == (to / "scan (3).pdf").read_bytes() == b"first" and second.read_bytes() == (to / second.name).read_bytes() == b"second"
 check("a repeated selection transfers once and the generated name leaves explicit names free", suffix_reserved)
 
 
