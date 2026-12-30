@@ -27,9 +27,9 @@ ASKS = re.compile(r"(?:what (?:was i|were we|have i been|was i just) (?:doing|in
                   r"(?:show|list|tell|give) (?:me )?(?:all )?(?:of )?(?:my|the|your) (?:open |running |current )?(?:jobs|tasks in progress)|what (?:jobs|tasks) (?:are there|do i have(?: open| running)?|are (?:still )?(?:open|running))|"
                   r"(?:where|how) (?:do|are) (?:all )?(?:my|the) (?:jobs|open tasks) (?:stand|doing))")
 # People put it in many ways, but all of them use the same few words. A sentence counts when it has no other word: "what was I doing in the spreadsheet" is about the spreadsheet.
-FILL = set("""a about actually after again all alright alright am an and any anything are assistant at back be been before but by can check completely could currently did didn't do does everything exactly for from get give going got had hang hanging has have haven't
+FILL = set("""aren't asked batch both bunch check complete current did each every give handle i'm progress quick run set situation stands state survive through told whole while a about actually after again all alright alright am an and any anything are assistant at back be been before but by can check completely could currently did didn't do does everything exactly for from get give going got had hang hanging has have haven't
 hello hey hi hmm how i i'd i'm i've in is it it's just kind kinda know last left like list little lost me mind moment my now of off ok okay on one ones only or our over overview please question quick quickly read real really remember remind rundown see should show
-half-done open since so some sort status still stuff summary sure tell terp terppilot thanks that that's the them then there these they thing things this those time to today track uh um up us wait want was we well were what what's whatever when where where's which while who with would yeah yes
+half-done open since so some sort status still stuff summary sure tell terp terppilot thanks that that's the them then there these gone finish alive they thing things this those time to today track uh um up us wait want was we well were what what's whatever when where where's which while who with would yeah yes
 yo you you've your yet earlier around away here out sitting else forgot forget lying update might it'd what've what're there's right hold""".split())
 JOBS, WORK = {"job", "jobs"}, {"task", "tasks", "stuff", "things", "everything", "anything", "thing", "work", "requests"}
 STATE = set("running paused waiting queued queue interrupted killed stopped unfinished half halfway done finished finish pending active hold background cut died dead incomplete progress started start stuck stand".split())
@@ -40,9 +40,9 @@ ASKING = re.compile(r"\b(?:what|what's|which|where|show|list|give|tell|remind|st
 NOUN = r"(?:one|ones|job|jobs|task|tasks|item|items|thing|request)"
 # One of the rows that were just read out: the words that may stand around its number
 ROW = re.compile(rf"\b(?:the )?(?P<nth>{'|'.join(course.ORDINALS)}|[0-9]+(?:st|nd|rd|th))(?: {NOUN})?\b|\b(?:number|{NOUN}) (?P<n>[a-z]+|[0-9]+)\b")
-DROPS = re.compile(r"\b(?:forget(?: about)?|drop|scratch|remove|cancel|skip|ditch|delete|lose|kill|dismiss|get rid of|take off|cross off|throw out)\b")
+DROPS = re.compile(r"\b(?:forget(?: about)?|drop|dump|scratch|remove|cancel|skip|ditch|delete|lose|kill|dismiss|get rid of|take off|take out|cross out|cross off|throw out)\b")
 GOES = re.compile(r"\b(?:go|do|start|continue|resume|pick up|tackle|begin|finish|carry on|keep going|let's|proceed)\b")
-ROUND = set("""a actually ahead alright and back begin can carry continue could do eh finish for from get go going hey hmm i i'd i'll i'm it item just keep left let let's like list me my no now of off ok okay on one out pick please proceed read resume right
+ROUND = set("""nah oh mm hm a actually ahead alright and back begin can carry continue could do eh finish for from get go going hey hmm i i'd i'll i'm it item just keep left let let's like list me my no now of off ok okay on one out pick please proceed read resume right
 said so start sure take tackle task thanks that that's the then there thing think this to uh um up wait want we well went where with would yeah yep yes you your mentioned told okay started cool again terp terppilot actually maybe job request guess rather""".split())
 MORE_ORDERS = re.compile(r"\b(?:then|but|instead|and (?:also |then )?(?:open|do|start|send|write|go|forget|drop|cancel|delete|close|call|tell|make|put|show))\b")
 SAID = dict(cut="cut off", failed="did not work", stopped="stopped", paused="paused", yours="waits for you", queued="waiting", working="running", done="done")
@@ -76,7 +76,9 @@ def overall(said):
     if DOING.search(said):
         return bool(some & EVENT) or bool(re.search(r"\b(?:middle|again)\b", said))
     if some & JOBS:
-        return bool(some & STATE)
+        return bool(some & (STATE | {"all", "every", "each"}))
+    if some & {"everything", "stuff", "things", "tasks"} and some & (EVENT | {"gone", "asked", "told", "earlier"}) and some & (STATE | {"finish", "survive", "going", "status", "handle"}):
+        return True
     his = re.search(r"\b(?:did i|do i|have i|had i|i have|i had|i've|i left|did we|i started|my)\b", said)
     return bool(his and some & (WORK | {"what", "what's"}) and some & (STATE - {"running", "start", "started", "done", "finished", "background"} | EVENT - {"left", "opened", "close", "closed", "drop"}) and (some & STATE))
 
@@ -89,7 +91,9 @@ def chosen(text):
         return None
     main = next(i for i, x in enumerate(parts) if any(number(re.sub(r"(?<=\d)(?:st|nd|rd|th)$", "", m["nth"] or m["n"])) for m in ROW.finditer(x)))
     head, tail = " ".join(parts[:main + 1]), " ".join(parts[main + 1:])
-    drop, go = DROPS.search(head), GOES.search(head) or GOES.match(tail)
+    if not DROPS.search(head) and not GOES.search(head):        # "the second one, market day, go ahead and resume it"
+        head += " " + next((x for x in parts[main + 1:] if (DROPS.search(x) or GOES.search(x)) and not set(DROPS.sub(" ", x).split()) - ROUND), "")
+    drop, go = DROPS.search(head), GOES.search(head)
     if not drop and not go or re.search(r"\b(?:don't|do not|not|never)\b", head):
         return None
     if set(ROW.sub(" ", DROPS.sub(" ", head)).split()) - ROUND or MORE_ORDERS.search(tail) or DROPS.search(tail) and not drop:
@@ -263,8 +267,7 @@ class Jobs:
                 return own                      # he is in the middle of small steps, and they answer to these words too
             return Own(do="jobs", act="list", aloud=True)
         ids, at = self.shown
-        said = " ".join(words.clean(text))
-        if time.monotonic() - at >= course.SOON or course.tentative(text.replace("?", ".")) or not (got := chosen(text)) or got[1] > len(ids) or ids[got[1] - 1].startswith("run/") and course.unfinished(said):
+        if time.monotonic() - at >= course.SOON or course.tentative(text.replace("?", ".")) or not (got := chosen(text)) or got[1] > len(ids):
             return None
         return Own(do="jobs", act=got[0], id=ids[got[1] - 1], aloud=True)
 
