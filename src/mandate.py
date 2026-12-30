@@ -140,12 +140,14 @@ STEERS = re.compile(r"(?i)(?:claude|agents?|gemini|copilot-instructions|skill|co
 STARTS = re.compile(r"(?i)[\\/](?:\.[\w-]+|startup|autostart|xlstart|tasks|cron\w*|(?:windows)?powershell|plug-?ins?|add-?ons?|add-?ins?|extensions?|modules|site-packages|node_modules|scripts|hooks|bin)(?=[\\/]|$)")
 
 
-def trapdoor(folder, names=()):
-    """Would something run by itself there, or at a double click?"""
+def trapdoor(folder, names=(), homes=()):
+    """Would something run by itself there, or at a double click? homes: his own folders. What the way to them is called says nothing."""
     import tidy                                 # it needs page, which needs pilot, which needs this
     real = os.path.normcase(os.path.realpath(folder))
+    tops = [t for h in homes if real.startswith((t := os.path.normcase(os.path.realpath(Path(h).parent))) + os.sep)]
+    below = real[len(max(tops, key=len)):] if tops else real
     paths = {os.path.normcase(os.path.realpath(p)) for p in os.environ.get("PATH", "").split(os.pathsep) if p.strip()}
-    return bool(STARTS.search(str(folder)) or STARTS.search(real) or real in paths or tidy.windows_own(folder)
+    return bool(STARTS.search(below) or not tops and STARTS.search(str(folder)) or real in paths or tidy.windows_own(folder)
                 or any(STEERS.fullmatch(str(n)) or os.path.splitext(str(n).rstrip(". "))[1].casefold() in RUNS or not os.path.splitext(str(n).rstrip(". "))[1] for n in names))
 
 
@@ -153,9 +155,10 @@ def place(host, to, names):
     """The folder for files that somebody sent him: one he named or his downloads. Anywhere else, and whatever can run, only after his yes."""
     files, to = host.system.files, str(to or "").strip() or "downloads"
     folder = Path(os.path.normpath(files.where(to)[0]))
-    usual, out = any(folder == Path(p) for some in getattr(files, "places", {}).values() for p in some), ".." in re.split(r"[\\/]", to)
+    homes = [p for some in getattr(files, "places", {}).values() for p in some]
+    usual, out = any(folder == Path(p) for p in homes), ".." in re.split(r"[\\/]", to)
     named = to == "downloads" or not words.strange(to if re.match(r"[a-zA-Z]:", to) else re.split(r"[\\/]", to)[0], getattr(host, "order", "") or "")[0]
-    if trapdoor(folder, names) or out or not named or not usual and envelope.away(folder, getattr(host, "order", "") or ""):
+    if trapdoor(folder, names, homes) or out or not named or not usual and envelope.away(folder, getattr(host, "order", "") or ""):
         if not host.approve(f"Copy {', '.join(names) or 'the files'} to {folder.name or folder}", str(folder)):
             raise pc.Declined("he said no, so nothing was saved")
     return folder
