@@ -802,7 +802,7 @@ class Window(Fresh):
         if "gone" in check:
             return not proof.stands_in(check["gone"], seen) and not (self.busy() if new is not None else in_a_row(self, str(check["gone"])))
         row = self.rows.get(check.get("id"))
-        if row is None:
+        if row is None or "field" in check and (row.get("label") != check["field"] or row["role"] not in ("Edit", "ComboBox") or row.get("is_password")):
             return False
         if "selected" in check:
             return small.lit(row) is bool(check["selected"])
@@ -1534,6 +1534,8 @@ def line_mate(then, now, id, before_tree="", after_tree=""):
 def redrawn(window, row, before):
     """Many sites draw a part of themselves anew at any moment, and then the same control has another number. Gives that one if it is certain: nothing else on the page is different,
     it is the only one of its name, and it stands where it stood. before: address, body and controls of the page as it was when the control was chosen."""
+    if "letters" in row:
+        return None
     url, body, rows = before
     says = lambda body: Counter((r["role"], r.get("label")) for r in body)
     here = lambda rows: [i for i, r in rows.items() if (r["role"], r.get("label")) == (row["role"], row.get("label"))]
@@ -3035,6 +3037,8 @@ class TerpPilot:
                         raise Stop("that control is gone")
                     self.anew, step = {**self.anew, step["id"]: new}, dict(step, id=new)
                 row, was = now[step["id"]], row
+                if "letters" in was and any(row.get(k) != was[k] for k in ("letters", "at", "label")):
+                    raise Stop("that result changed, so I left it alone")
                 says = window.named(row) if hasattr(window, "named") else row.get("label")
                 if wording(row) != wording(was) or wording(dict(row, label=says)) != wording(row):     # the second: a reading that was not made anew can be wrong about it
                     raise Stop(f"that control now says {says!r}")
@@ -4674,7 +4678,7 @@ class TerpPilot:
             if self.shy and (armed or self.recollect("starts", begun.text if begun else goal)):
                 return None                     # he shows how something is done, or all of this has a way of its own that worked last time and begins where he is now
             own = not self.guest and not armed and getattr((getattr(self.host, "addons", None) or {}).get("habits"), "sign", "")
-            if step := own and door.ask(self.host, "habits", "whole", goal):
+            if step := own and door.ask(self.host, "habits", "whole", goal, self.window):
                 if quick and step.get("more") or self.shy:
                     return None                 # one long request: he may not be done with it
                 return self.reflex(goal, start, desktop)
@@ -6371,6 +6375,13 @@ class TerpPilot:
                     elif kind == "look" and ending.get("wait") and not horizon.waiting(self.window, False):
                         self.told.append("Open windows refreshed. A missing window is not open; don't wait for it.")
                 reading, together = None, ""
+            # An explicit edit followed by a look just to check it. Use the
+            # ordinary done path, including fresh reads, missing work and Stop.
+            if (kind == "look" and ending == {"do": "look"} and calls == 1 and self.window and self.steps
+                    and not (trouble or more or behind or self.waited or self.guest or mode or game or batch or self.near or self.saves or self.unseen)
+                    and all(s["do"] == "set" for s in self.steps)
+                    and (checks := truth.direct(goal, self.steps, first_look.get(self.window.at["window_id"])))):
+                kind, ending = "done", dict(do="done", expect=checks, say="Done.")
             if kind == "more" and not trouble:
                 of = ending.get("of")
                 manual = self.more(*(of if isinstance(of, list) else [of])[:2])
@@ -7260,7 +7271,7 @@ class TerpPilot:
             if hit.kind == "click":
                 if self.risk(step, page):
                     return None                 # this one has to be asked about, with everything around it
-                seen = hit.value.get("seen")
+                seen = hit.value.get("seen") or hit.value.get("letters")
                 spot = self.aim(hit.value, page) if web and not seen else None
                 if web and not seen and spot is None:
                     return None

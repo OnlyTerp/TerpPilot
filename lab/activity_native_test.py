@@ -7,6 +7,7 @@ This is not a real person's keyboard test. The planner's pause and preservation 
 from pathlib import Path
 import ctypes as c
 from ctypes import wintypes as w
+import gc
 import sys
 import time
 import unittest
@@ -17,6 +18,17 @@ import activity
 
 class NativeInput(unittest.TestCase):
     def test_hook_lifetime_and_injected_typing(self):
+        def live_layouts():
+            gc.collect()
+            return sum(type(t) is type(c.Structure) and t.__module__ == activity.__name__ for t in gc.get_objects())
+
+        self.type_in_own_window()
+        warm = live_layouts()
+        for _ in range(3):
+            self.type_in_own_window()
+        self.assertLessEqual(live_layouts(), warm, "closed jobs retained more native input layouts")
+
+    def type_in_own_window(self):
         u = c.WinDLL("user32", use_last_error=True)
         u.CreateWindowExW.argtypes = [w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD, c.c_int, c.c_int, c.c_int, c.c_int, w.HWND, w.HMENU, w.HINSTANCE, c.c_void_p]
         u.CreateWindowExW.restype = w.HWND

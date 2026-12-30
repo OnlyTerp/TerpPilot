@@ -443,13 +443,16 @@ MOVED = "the cursor went to another box while I was typing, so I stopped. Look h
 
 
 def box(hwnd):
-    """The box for longer texts that has the cursor in this window, if it is one of Windows' own kind. In a dialog the line break is a key that presses a button, so not there."""
+    """An editor with its own way to take a line break. In a dialog the line break can press a button, so not there."""
     at = chords.focus(hwnd)
     if not at:                                  # he is in another window. With two boxes nobody knows which one is meant
         at = chords.only(hwnd) if sum("EDIT" in native.kind(h).upper() and bool(u.IsWindowVisible(h)) for h in knobs.children(hwnd)) == 1 else None
-    if not at or native.kind(hwnd) == "#32770" or not re.fullmatch(r"(?i)edit|richedit\w*", native.kind(at)) or not u.IsWindowEnabled(at):
+    if not at or native.kind(hwnd) == "#32770" or not u.IsWindowEnabled(at):
         return None
-    return at if u.GetWindowLongW(at, -16) & 0x824 == 4 else None          # several lines, no password, and not only to read
+    kind = native.kind(at)
+    if kind == "Scintilla":
+        return at
+    return at if re.fullmatch(r"(?i)edit|richedit\w*", kind) and u.GetWindowLongW(at, -16) & 0x824 == 4 else None          # several lines, no password, and not only to read
 
 
 def into(hwnd, at, words, check=lambda: None):
@@ -460,7 +463,14 @@ def into(hwnd, at, words, check=lambda: None):
 
     def hand(units):
         out = c.c_size_t()
-        return all(u.SendMessageTimeoutW(at, 0x102, x, 1, 2, 5000, c.byref(out)) for x in units)
+        for x in units:
+            if editor and x in (9, 13):
+                # Scintilla accepts the suggested word INSTEAD of the tab or line break, even for its own commands.
+                knobs.send(at, 2101, wait=5000)            # SCI_AUTOCCANCEL
+                knobs.send(at, 2327 if x == 9 else 2329, wait=5000)   # SCI_TAB, SCI_NEWLINE (this document's line endings)
+            elif not u.SendMessageTimeoutW(at, 0x102, x, 1, 2, 5000, c.byref(out)):
+                return False
+        return True
     letters = words.replace("\r\n", "\r").replace("\n", "\r")
     if not letters:
         return True
@@ -468,18 +478,25 @@ def into(hwnd, at, words, check=lambda: None):
         raise ValueError(closed)
     if not chords.awake(at):
         raise ValueError(chords.BUSY)
+    editor = native.kind(at) == "Scintilla"
+    if editor:
+        document = knobs.send(at, 2357)          # SCI_GETDOCPOINTER: changing tabs can keep the same control
+        if not document or knobs.send(at, 2140):  # SCI_GETREADONLY
+            raise ValueError("this editor has no writable document")
     was, some = state(), 1                      # the first one alone shows whether it takes them
     n = 0
     while n < len(letters):
         check()
         if not u.IsWindowEnabled(hwnd):
             raise ValueError("a dialog of this program has opened while I was typing, so I stopped. Look how far the text came")
-        if chords.focus(hwnd) not in (None, at):
+        if chords.focus(hwnd) not in (None, at) or editor and knobs.send(at, 2357) != document:
             raise ValueError(MOVED)
         raw = letters[n:n + some].encode("utf-16-le")
         if not letgo.ask(hand, [raw[i] | raw[i + 1] << 8 for i in range(0, len(raw), 2)]):
             raise ValueError("the program stopped answering in the middle of the text. Look how far it came before you do it again")
         if not n and state() == was:
+            if editor:
+                raise ValueError("the editor did not show the first letter, so I stopped rather than type it twice")
             return False
         n, some = n + some, 16
     return True

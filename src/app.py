@@ -3056,7 +3056,7 @@ class Session:
             self.no_head()
             return                              # it only had to be quiet
         if words.is_goodbye(text):
-            return self.goodbye(text)
+            return self.goodbye(text, ended)
         if p := self.pending:
             if door.ask(self.host, "narrate", "again", text):
                 if self.repeating(p, again=True):
@@ -3604,14 +3604,25 @@ class Session:
             if words.heard_better(reflex.gist(goal), reflex.gist(got)):
                 return got
 
-    def goodbye(self, text):
+    def goodbye(self, text, ended=0.0):
         """He asked to be left alone: the microphone closes, whatever else was going on. "Hang up" may mean his video call, though."""
         if re.search(r"\bhang up\b|\bcall\b", tongue.en(text), re.I) and (app := door.ask(self.host, "meetings", "other")):
             return self.speak(f'You are in a {app} call as well. Say "leave the call" for that one, or "goodbye" for me.')
+        call, now, since = self.call, time.perf_counter(), getattr(self.ears, "since", 0.0)
+
+        def leave():
+            while time.perf_counter() < ended + 1.5:       # "See, this is ..." begins like that. Is he still talking?
+                if self.ears.since > since and self.ears.since < ended + 1 and self.ears.spoke > 8:
+                    return self.log("not goodbye", text=text)
+                time.sleep(.03)
+            self.log("goodbye", text=text)
+            self.leave(call, now)
+        if ended and words.clean(text) in (["see", "you"], ["see", "ya"]):
+            return threading.Thread(target=leave, daemon=True).start()
         self.log("goodbye", text=text)
         if "listen" in text.casefold():
             door.ask(self.host, "hearsay", "end")         # "stop listening" means the sound of this PC as well
-        threading.Thread(target=self.leave, args=(self.call, time.perf_counter()), daemon=True).start()
+        threading.Thread(target=self.leave, args=(call, now), daemon=True).start()
 
     def leave(self, call, now, just=6, wait=3):
         """The end of the call. What he asked for right before his goodbye goes out first and is done without the call. Work that ran already, or that waits for his yes, ends with it.

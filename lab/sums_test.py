@@ -19,65 +19,65 @@ def check(name, ok, seen=""):
 
 
 SUMS = {
-    "what is 8-negative 3": "8 minus minus 3 is 11.", "what is 8\u2212negative 3": "8 minus minus 3 is 11.",
-    "what is 8-negative3": "8 minus minus 3 is 11.", "what is eight\u2212negative three": "8 minus minus 3 is 11.",
-    "what is twenty-one-negative three": "21 minus minus 3 is 24.",
-    "what's 17 times 23": "17 times 23 is 391.", "What is seventeen times twenty-three?": "17 times 23 is 391.", "17 * 23": "17 times 23 is 391.", "17 x 23 =": "17 times 23 is 391.", "17 \u00d7 23 = ?": "17 times 23 is 391.",
-    "Hey Terp, can you tell me what 17 times 23 is, please?": "17 times 23 is 391.", "calculate 24/7": "24 divided by 7 is about 3.43.", "what is 240 divided by 7": "240 divided by 7 is about 34.29.", "What's 240 divided by 8?": "240 divided by 8 is 30.",
-    "how much is 1,250 plus 375": "1,250 plus 375 is 1,625.", "what's 0.1 plus 0.2": "0.1 plus 0.2 is 0.3.", "what's 5 minus 8": "5 minus 8 is minus 3.", "what's three point five times two": "3.5 times 2 is 7.",
-    "what's a hundred and five times 3": "105 times 3 is 315.", "what's two thousand three hundred and forty five plus 5": "2,345 plus 5 is 2,350.", "what's 2.5 million divided by 4": "2,500,000 divided by 4 is 625,000.",
-    "what's two and a half times four": "2.5 times 4 is 10.", "what's 3 dozen plus 4": "36 plus 4 is 40.", "what's minus 5 times 3": "Minus 5 times 3 is minus 15.", "what's 5 times minus 3": "5 times minus 3 is minus 15.",
-    "what's 1 divided by 3": "1 divided by 3 is about 0.333.", "what's 1 divided by 8": "1 divided by 8 is 0.125.", "what's 1 divided by 700": "1 divided by 700 is about 0.00143.", "0.00001 times 3": "0.00001 times 3 is 0.00003.", "what's 5 times 3 plus 2": "5 times 3 plus 2 is 17.",
-    "2+3*4": "2 plus 3 times 4 is 14.", "(2+3)*4": "That's 20.", "what's (10 - 4) / (1 + 2)": "That's 2.", "what's 10 divided by 0": "You can't divide by zero.", "5 % of 0": "5 percent of 0 is 0.",
-    "multiply 17 by 23": "17 times 23 is 391.", "divide 240 by 6": "240 divided by 6 is 40.", "subtract 5 from 20": "20 minus 5 is 15.", "what does 6 times 7 equal": "6 times 7 is 42.", "what's 2 to the power of 10": "2 to the power of 10 is 1,024.",
-    "2^10": "2 to the power of 10 is 1,024.", "what's 2 to the 10th": "2 to the power of 10 is 1,024.", "what is 12 squared": "12 squared is 144.", "what's 4 cubed": "4 cubed is 64.", "square root of 144": "The square root of 144 is 12.",
-    "what's the square root of 2": "The square root of 2 is about 1.41.", "what's the square root of 6.25": "The square root of 6.25 is 2.5.", "cube root of 27": "The cube root of 27 is 3.", "what's the cube root of 100": "The cube root of 100 is about 4.64.",
-    "what's 5 factorial": "5 factorial is 120.", "what's the remainder of 17 divided by 5": "17 divided by 5 leaves 2.", "17 mod 5": "17 divided by 5 leaves 2.",
-    "what's the average of 4, 8 and 12": "The average of 4, 8 and 12 is 8.", "average of 80 and 95": "The average of 80 and 95 is 87.5.", "what's the sum of 3, 4 and 5": "The sum of 3, 4 and 5 is 12.", "what's the difference between 80 and 95": "The difference of 80 and 95 is 15.",
-    "what's the product of 6 and 7": "The product of 6 and 7 is 42.",
-    "What is the sum of 1,000, 2,000 and 3,000?": "The sum of 1,000, 2,000 and 3,000 is 6,000.", "what's the average of 1,000, 2,000, and 3,000": "The average of 1,000, 2,000 and 3,000 is 2,000.", "the sum of 1,250,000, 2,500.75 and 100": "The sum of 1,250,000, 2,500.75 and 100 is 1,252,600.75.",
-    "average of 4,8 and 12": "The average of 4, 8 and 12 is 8.", "what is the sum of 001.25, 002.50 and 003.75": "The sum of 1.25, 2.5 and 3.75 is 7.5.", "What is 1.00001 minus 1?": "1.00001 minus 1 is 0.00001.", "what's the difference between 1.00001 and 1": "The difference of 1.00001 and 1 is 0.00001.", "what's 3.14159 times 2": "3.14159 times 2 is about 6.28.", "square root of 2.00001": "The square root of 2.00001 is about 1.41.",
-    "What is the difference of 10 minus 3?": "10 minus 3 is 7.", "what's the difference between ten minus three": "10 minus 3 is 7.", "average of 5, minus 3 and 4": "The average of 5, minus 3 and 4 is 2.", "what's the difference between 5 and minus 5": "The difference of 5 and minus 5 is 10.",
-    "What's 10 divided by 1/2?": "That's 20.", "what's 1/2 divided by 1/4.": "That's 2.", "6 divided by 3/4": "That's 8.", "what's 3/4 divided by 2": "3 divided by 4 divided by 2 is 0.375.", "what's 5 times 1/2": "5 times 1 divided by 2 is 2.5.", "100/10/2*3": "100 divided by 10 divided by 2 times 3 is 15."}
+    "what is 8-negative 3": "11.", "what is 8\u2212negative 3": "11.",
+    "what is 8-negative3": "11.", "what is eight\u2212negative three": "11.",
+    "what is twenty-one-negative three": "24.",
+    "what's 17 times 23": "391.", "What is seventeen times twenty-three?": "391.", "17 * 23": "391.", "17 x 23 =": "391.", "17 \u00d7 23 = ?": "391.",
+    "Hey Terp, can you tell me what 17 times 23 is, please?": "391.", "calculate 24/7": "About 3.43.", "what is 240 divided by 7": "About 34.29.", "What's 240 divided by 8?": "30.",
+    "how much is 1,250 plus 375": "1,625.", "what's 0.1 plus 0.2": "0.3.", "what's 5 minus 8": "Minus 3.", "what's three point five times two": "7.",
+    "what's a hundred and five times 3": "315.", "what's two thousand three hundred and forty five plus 5": "2,350.", "what's 2.5 million divided by 4": "625,000.",
+    "what's two and a half times four": "10.", "what's 3 dozen plus 4": "40.", "what's minus 5 times 3": "Minus 15.", "what's 5 times minus 3": "Minus 15.",
+    "what's 1 divided by 3": "About 0.333.", "what's 1 divided by 8": "0.125.", "what's 1 divided by 700": "About 0.00143.", "0.00001 times 3": "0.00003.", "what's 5 times 3 plus 2": "17.",
+    "2+3*4": "14.", "(2+3)*4": "20.", "what's (10 - 4) / (1 + 2)": "2.", "what's 10 divided by 0": "You can't divide by zero.", "5 % of 0": "0.",
+    "multiply 17 by 23": "391.", "divide 240 by 6": "40.", "subtract 5 from 20": "15.", "what does 6 times 7 equal": "42.", "what's 2 to the power of 10": "1,024.",
+    "2^10": "1,024.", "what's 2 to the 10th": "1,024.", "what is 12 squared": "144.", "what's 4 cubed": "64.", "square root of 144": "12.",
+    "what's the square root of 2": "About 1.41.", "what's the square root of 6.25": "2.5.", "cube root of 27": "3.", "what's the cube root of 100": "About 4.64.",
+    "what's 5 factorial": "120.", "what's the remainder of 17 divided by 5": "2.", "17 mod 5": "2.",
+    "what's the average of 4, 8 and 12": "8.", "average of 80 and 95": "87.5.", "what's the sum of 3, 4 and 5": "12.", "what's the difference between 80 and 95": "15.",
+    "what's the product of 6 and 7": "42.",
+    "What is the sum of 1,000, 2,000 and 3,000?": "6,000.", "what's the average of 1,000, 2,000, and 3,000": "2,000.", "the sum of 1,250,000, 2,500.75 and 100": "1,252,600.75.",
+    "average of 4,8 and 12": "8.", "what is the sum of 001.25, 002.50 and 003.75": "7.5.", "What is 1.00001 minus 1?": "0.00001.", "what's the difference between 1.00001 and 1": "0.00001.", "what's 3.14159 times 2": "About 6.28.", "square root of 2.00001": "About 1.41.",
+    "What is the difference of 10 minus 3?": "7.", "what's the difference between ten minus three": "7.", "average of 5, minus 3 and 4": "2.", "what's the difference between 5 and minus 5": "10.",
+    "What's 10 divided by 1/2?": "20.", "what's 1/2 divided by 1/4.": "2.", "6 divided by 3/4": "8.", "what's 3/4 divided by 2": "0.375.", "what's 5 times 1/2": "2.5.", "100/10/2*3": "15."}
 SUMS.update({
-    "zero point 0000000000001 times 10000000000000": "0.0000000000001 times 10,000,000,000,000 is 1.",
-    "what's the sum of minus 1,234.50, 5,678.90 and 1": "The sum of minus 1,234.5, 5,678.9 and 1 is 4,445.4.",
-    "sum of 1.5,2.5 and 3.5": "The sum of 1.5, 2.5 and 3.5 is 7.5.",
-    "sum of 1,2,3,4 and 5": "The sum of 1, 2, 3, 4 and 5 is 15.",
+    "zero point 0000000000001 times 10000000000000": "1.",
+    "what's the sum of minus 1,234.50, 5,678.90 and 1": "4,445.4.",
+    "sum of 1.5,2.5 and 3.5": "7.5.",
+    "sum of 1,2,3,4 and 5": "15.",
     "sum of 1.000,50 and 2.000,50": None, "average of 1 200, 2 400 and 3 600": None,
     "sum of 1\u202f250,50 and 2\u202f500,50": None, "sum of 1.000.000 and 2": None,
     "sum of 1,25 and 2,75": None, "average of 1,5 and 2,5": None,
     "what is 10 divided by - 1/2": None, "10 divided by 1 / 2": None, "10 divided by minus 1 / 2": None,
     "what is 10 divided by one/2": None, "what is 10 divided by 1/two": None, "what is 2 to the power of 1 / 2": None,
-    "what is 100 / 10 / 2 * 3": "100 divided by 10 divided by 2 times 3 is 15.",
-    "10 divided by (-1/2)": "That's minus 20.", "10 divided by 1/0": "You can't divide by zero."})
+    "what is 100 / 10 / 2 * 3": "15.",
+    "10 divided by (-1/2)": "Minus 20.", "10 divided by 1/0": "You can't divide by zero."})
 PERCENT = {
-    "15 percent of 80": "15 percent of 80 is 12.", "What's 15% of 84?": "15 percent of 84 is 12.6.", "whats 15 percent of 84": "15 percent of 84 is 12.6.", "fifteen percent of eighty": "15 percent of 80 is 12.", "what's seven and a half percent of 200": "7.5 percent of 200 is 15.",
-    "what's 80 plus 20 percent": "80 plus 20 percent is 96.", "80 minus 20%": "80 minus 20 percent is 64.", "80 + 20%": "80 plus 20 percent is 96.", "what's 20 percent off 80": "20 percent off 80 is 64.", "what's 50 increased by 10 percent": "50 plus 10 percent is 55.",
-    "20 is what percent of 80": "20 is 25 percent of 80.", "what percent of 80 is 20": "20 is 25 percent of 80.", "what percentage is 1 of 3": "1 is about 33.33 percent of 3.", "what's the percentage increase from 80 to 100": "From 80 to 100 is 25 percent more.",
-    "what's the percent change from 100 to 80": "From 100 to 80 is 20 percent less.", "what's 15 percent of $80": "15 percent of $80 is $12.", "15 percent of 64 dollars and 50 cents": None, "what's a 20 percent tip on $45": "A 20 percent tip on $45 is $9, so $54 in all.",
-    "20 percent tip on 64.50": "A 20 percent tip on 64.5 is 12.9, so 77.4 in all.", "what's 20% off $59.99": "20 percent off $59.99 is about $47.99.", "what's $90 divided by 4": "$22.50.", "what's 100 divided by 3 dollars": None, "what's $5 divided by 0": "You can't divide by zero.", "what's 12 dollars plus 5 dollars": "$17.", "what's 19.99 euros times 3": "\u20ac59.97.",
-    "what's half of 90": "Half of 90 is 45.", "a third of 90": "A third of 90 is 30.", "what's two thirds of 90": "2 thirds of 90 is 60.", "what is three quarters of 80": "3 quarters of 80 is 60.", "3/4 of 80": "3/4 of 80 is 60.", "what's double 45": "Double 45 is 90.",
-    "what's half of $25": "Half of $25 is $12.50.",
-    "What is half of minus 3 dollars?": "Half of minus $3 is minus $1.50.", "what's 50 percent of minus 1 dollar": "50 percent of minus $1 is minus $0.50.", "what's a third of minus 10 dollars": "A third of minus $10 is about minus $3.33.", "what's 15 percent of minus 80 dollars": "15 percent of minus $80 is minus $12.",
-    "what's 10 percent of $3.459": "10 percent of $3.459 is about $0.35.", "what's 2.12345 percent of 100": "2.12345 percent of 100 is about 2.12.",
+    "15 percent of 80": "12.", "What's 15% of 84?": "12.6.", "whats 15 percent of 84": "12.6.", "fifteen percent of eighty": "12.", "what's seven and a half percent of 200": "15.",
+    "what's 80 plus 20 percent": "96.", "80 minus 20%": "64.", "80 + 20%": "96.", "what's 20 percent off 80": "64.", "what's 50 increased by 10 percent": "55.",
+    "20 is what percent of 80": "25 percent.", "what percent of 80 is 20": "25 percent.", "what percentage is 1 of 3": "About 33.33 percent.", "what's the percentage increase from 80 to 100": "25 percent more.",
+    "what's the percent change from 100 to 80": "20 percent less.", "what's 15 percent of $80": "$12.", "15 percent of 64 dollars and 50 cents": None, "what's a 20 percent tip on $45": "$9 tip, $54 in all.",
+    "20 percent tip on 64.50": "12.9 tip, 77.4 in all.", "what's 20% off $59.99": "About $47.99.", "what's $90 divided by 4": "$22.50.", "what's 100 divided by 3 dollars": None, "what's $5 divided by 0": "You can't divide by zero.", "what's 12 dollars plus 5 dollars": "$17.", "what's 19.99 euros times 3": "\u20ac59.97.",
+    "what's half of 90": "45.", "a third of 90": "30.", "what's two thirds of 90": "60.", "what is three quarters of 80": "60.", "3/4 of 80": "60.", "what's double 45": "90.",
+    "what's half of $25": "$12.50.",
+    "What is half of minus 3 dollars?": "Minus $1.50.", "what's 50 percent of minus 1 dollar": "Minus $0.50.", "what's a third of minus 10 dollars": "About minus $3.33.", "what's 15 percent of minus 80 dollars": "Minus $12.",
+    "what's 10 percent of $3.459": "About $0.35.", "what's 2.12345 percent of 100": "About 2.12.",
     "What's 10 dollars divided by 2?": "$5.", "how much is 90 euros divided by 4": "\u20ac22.50.", "what's 10 dollars divided by 2 dollars": None}
 UNITS = {
-    "how many ounces in a pound": "A pound is 16 ounces.", "How many ounces are there in a pound?": "A pound is 16 ounces.", "convert 5 miles to km": "5 miles is about 8.05 kilometers.", "what's five miles in kilometers": "5 miles is about 8.05 kilometers.", "5km in miles": "5 kilometers is about 3.11 miles.",
-    "72 fahrenheit in celsius": "72 degrees Fahrenheit is about 22.2 degrees Celsius.", "what's 20 degrees celsius in fahrenheit": "20 degrees Celsius is 68 degrees Fahrenheit.", "what's 72 degrees in celsius": "72 degrees Fahrenheit is about 22.2 degrees Celsius.", "350\u00b0F in \u00b0C": "350 degrees Fahrenheit is about 176.7 degrees Celsius.",
-    "minus 40 celsius in fahrenheit": "Minus 40 degrees Celsius is minus 40 degrees Fahrenheit.", "convert 0 kelvin to celsius": "0 kelvin is minus 273.15 degrees Celsius.", "how many feet in a mile": "A mile is 5,280 feet.", "how many inches in a foot": "A foot is 12 inches.", "how many cm is 5 inches": "5 inches is 12.7 centimeters.",
-    "how many inches is 30 cm": "30 centimeters is about 11.81 inches.", "what's 5 foot 11 in cm": "5 feet 11 inches is 180.34 centimeters.", "what's 5'11\" in cm": "5 feet 11 inches is 180.34 centimeters.", "six foot two in centimeters": "6 feet 2 inches is 187.96 centimeters.", "180 cm in feet": "180 centimeters is about 5.91 feet, or 5 feet 11 inches.",
-    "what's 150 pounds in kilos": "150 pounds is about 68.04 kilograms.", "70 kg in lbs": "70 kilograms is about 154.32 pounds.", "how many pounds is a stone": "A stone is 14 pounds.", "how many grams in an ounce": "An ounce is about 28.35 grams.", "how many pounds in a ton": "A US ton is 2,000 pounds.", "how many kilos in a tonne": "A metric ton is 1,000 kilograms.",
-    "how many cups in a gallon": "A US gallon is 16 US cups.", "how many ounces in a cup": "A US cup is 8 US fluid ounces.", "how many liters in a gallon": "A US gallon is about 3.79 liters.", "how many teaspoons in a tablespoon": "A US tablespoon is 3 US teaspoons.", "8 fl. oz. in ml": "8 US fluid ounces is about 236.59 milliliters.",
-    "how many liters in an imperial gallon": "An imperial gallon is about 4.55 liters.", "how many ml in 2 cups": "2 US cups is about 473.18 milliliters.", "60 mph in km/h": "60 miles per hour is about 96.56 kilometers per hour.", "what's 100 kilometers per hour in miles per hour": "100 kilometers per hour is about 62.14 miles per hour.",
-    "how many square feet in an acre": "An acre is 43,560 square feet.", "80 square meters in square feet": "80 square meters is about 861.11 square feet.", "50 sq. m in sq ft": "50 square meters is about 538.2 square feet.", "how many acres is 2 hectares": "2 hectares is about 4.94 acres.",
-    "how many megabytes in a gigabyte": "A gigabyte is 1,000 megabytes. The way Windows counts, it is 1,024.", "how many bits in a byte": "A byte is 8 bits.", "500 MB in GB": "500 megabytes is 0.5 gigabytes. The way Windows counts, it is about 0.488.",
-    "how many seconds in a day": "A day is 86,400 seconds.", "how many minutes in 3 hours": "3 hours is 180 minutes.", "200 minutes in hours": "200 minutes is 3 hours and 20 minutes.", "how many days in 3 weeks": "3 weeks is 21 days.", "how many months in 2 years": "2 years is 24 months.",
-    "how many days in a year": "A year has 365 days, and 366 in a leap year.", "how many weeks in a year": "A year has 52 weeks and 1 day, or 2 days in a leap year.", "how many hours are in a year": "A year has 8,760 hours, and 8,784 in a leap year.", "how many days are in February": "February has 28 days, and 29 in a leap year.",
-    "how many days are there in march": "March has 31 days.", "how many days in february 2028": "February 2028 has 29 days.", "how many feet does a yard have": "A yard is 3 feet.", "how many meters is a nautical mile": "A nautical mile is 1,852 meters.",
-    "Convert 1.23456 km to meters": "1.23456 kilometers is 1,234.56 meters.", "98.65432 fahrenheit in celsius": "98.65432 degrees Fahrenheit is about 37 degrees Celsius.", "Convert -40 Celsius to Fahrenheit.": "Minus 40 degrees Celsius is minus 40 degrees Fahrenheit.", "what's -10 degrees celsius in fahrenheit": "Minus 10 degrees Celsius is 14 degrees Fahrenheit.",
-    "Convert a US gallon to liters": "A US gallon is about 3.79 liters.", "convert an imperial gallon to liters": "An imperial gallon is about 4.55 liters.", "Please convert a stone to pounds.": "A stone is 14 pounds.", "what's a nautical mile in km": "A nautical mile is 1.852 kilometers.",
-    "Convert 2 pounds 8 ounces to pounds": "2 pounds 8 ounces is 2.5 pounds.", "Convert three pounds and four ounces into pounds.": "3 pounds 4 ounces is 3.25 pounds.", "how many feet is 5 foot 6": "5 feet 6 inches is 5.5 feet.", "how many hours is 2 hours 15 minutes": "2 hours 15 minutes is 2.25 hours.", "how many minutes is one hour and a half": "1.5 hours is 90 minutes."}
+    "how many ounces in a pound": "16 ounces.", "How many ounces are there in a pound?": "16 ounces.", "convert 5 miles to km": "About 8.05 kilometers.", "what's five miles in kilometers": "About 8.05 kilometers.", "5km in miles": "About 3.11 miles.",
+    "72 fahrenheit in celsius": "About 22.2 degrees Celsius.", "what's 20 degrees celsius in fahrenheit": "68 degrees Fahrenheit.", "what's 72 degrees in celsius": "About 22.2 degrees Celsius.", "350\u00b0F in \u00b0C": "About 176.7 degrees Celsius.",
+    "minus 40 celsius in fahrenheit": "Minus 40 degrees Fahrenheit.", "convert 0 kelvin to celsius": "Minus 273.15 degrees Celsius.", "how many feet in a mile": "5,280 feet.", "how many inches in a foot": "12 inches.", "how many cm is 5 inches": "12.7 centimeters.",
+    "how many inches is 30 cm": "About 11.81 inches.", "what's 5 foot 11 in cm": "180.34 centimeters.", "what's 5'11\" in cm": "180.34 centimeters.", "six foot two in centimeters": "187.96 centimeters.", "180 cm in feet": "About 5.91 feet, or 5 feet 11 inches.",
+    "what's 150 pounds in kilos": "About 68.04 kilograms.", "70 kg in lbs": "About 154.32 pounds.", "how many pounds is a stone": "14 pounds.", "how many grams in an ounce": "About 28.35 grams.", "how many pounds in a ton": "2,000 pounds for 1 US ton.", "how many kilos in a tonne": "1,000 kilograms for 1 metric ton.",
+    "how many cups in a gallon": "16 US cups for 1 US gallon.", "how many ounces in a cup": "8 US fluid ounces for 1 US cup.", "how many liters in a gallon": "About 3.79 liters for 1 US gallon.", "how many teaspoons in a tablespoon": "3 US teaspoons for 1 US tablespoon.", "8 fl. oz. in ml": "About 236.59 milliliters for 8 US fluid ounces.",
+    "how many liters in an imperial gallon": "About 4.55 liters for 1 imperial gallon.", "how many ml in 2 cups": "About 473.18 milliliters for 2 US cups.", "60 mph in km/h": "About 96.56 kilometers per hour.", "what's 100 kilometers per hour in miles per hour": "About 62.14 miles per hour.",
+    "how many square feet in an acre": "43,560 square feet.", "80 square meters in square feet": "About 861.11 square feet.", "50 sq. m in sq ft": "About 538.2 square feet.", "how many acres is 2 hectares": "About 4.94 acres.",
+    "how many megabytes in a gigabyte": "1,000 megabytes. The way Windows counts, it is 1,024.", "how many bits in a byte": "8 bits.", "500 MB in GB": "0.5 gigabytes. The way Windows counts, it is about 0.488.",
+    "how many seconds in a day": "86,400 seconds.", "how many minutes in 3 hours": "180 minutes.", "200 minutes in hours": "3 hours and 20 minutes.", "how many days in 3 weeks": "21 days.", "how many months in 2 years": "24 months.",
+    "how many days in a year": "365 days, and 366 in a leap year.", "how many weeks in a year": "52 weeks and 1 day, or 2 days in a leap year.", "how many hours are in a year": "8,760 hours, and 8,784 in a leap year.", "how many days are in February": "28 days, and 29 in a leap year.",
+    "how many days are there in march": "31 days.", "how many days in february 2028": "29 days.", "how many feet does a yard have": "3 feet.", "how many meters is a nautical mile": "1,852 meters.",
+    "Convert 1.23456 km to meters": "1,234.56 meters.", "98.65432 fahrenheit in celsius": "About 37 degrees Celsius.", "Convert -40 Celsius to Fahrenheit.": "Minus 40 degrees Fahrenheit.", "what's -10 degrees celsius in fahrenheit": "14 degrees Fahrenheit.",
+    "Convert a US gallon to liters": "About 3.79 liters for 1 US gallon.", "convert an imperial gallon to liters": "About 4.55 liters for 1 imperial gallon.", "Please convert a stone to pounds.": "14 pounds.", "what's a nautical mile in km": "1.852 kilometers.",
+    "Convert 2 pounds 8 ounces to pounds": "2.5 pounds.", "Convert three pounds and four ounces into pounds.": "3.25 pounds.", "how many feet is 5 foot 6": "5.5 feet.", "how many hours is 2 hours 15 minutes": "2.25 hours.", "how many minutes is one hour and a half": "90 minutes."}
 DAYS = {
     "what day is March 3rd": "March 3, 2027 is a Wednesday.", "What day of the week is March third?": "March 3, 2027 is a Wednesday.", "what day was July 4th 1976": "July 4, 1976 was a Sunday.", "what day is the 3rd of March 2028": "March 3, 2028 is a Friday.", "what day was march 3rd": "March 3 was a Tuesday.",
     "what day is december thirty first": "December 31 is a Thursday.", "what day is June fifth twenty twenty eight": "June 5, 2028 is a Monday.", "what day will February 29th be": "February 29, 2028 is a Tuesday.", "what day of the week is 2027-03-04": "March 4, 2027 is a Thursday.",
@@ -123,10 +123,10 @@ def answers():
         for text, want in table.items():
             got = sums.answer(text, NOW, "-US"); seen += want is not None
             check(f"{name}: {text}", got == want, got)
-    for text, want in (("convert .5 hours to minutes", "0.5 hours is 30 minutes."),
-                       ("How many minutes in .5 hours?", "0.5 hours is 30 minutes."),
+    for text, want in (("convert .5 hours to minutes", "30 minutes."),
+                       ("How many minutes in .5 hours?", "30 minutes."),
                        ("what time is it in .5 hours", "It will be 3:30 PM."),
-                       ("convert .25 hours to minutes", "0.25 hours is 15 minutes.")):
+                       ("convert .25 hours to minutes", "15 minutes.")):
         for request in (text, reflex.gist(text)):
             got = sums.answer(request, NOW, "-US")
             check(f"the decimal stays in {text}", got == want, (request, got))
@@ -144,9 +144,9 @@ def brain():
 
 
 def lands():
-    for text, land, want in (("how many liters in a gallon", "-GB", "An imperial gallon is about 4.55 liters."), ("how many ounces in a pint", "-GB", "An imperial pint is 20 imperial fluid ounces."), ("how many liters in a us gallon", "-GB", "A US gallon is about 3.79 liters."),
-                             ("how many liters in a gallon", "-DE", "A US gallon is about 3.79 liters."), ("how many ounces in a pound", "-GB", "A pound is 16 ounces."), ("how many ml in a cup", "-GB", None), ("how many pounds in a ton", "-GB", None), ("when is thanksgiving", "-CA", None), ("when is Easter", "-GR", None),
-                             ("how many ounces in a pint", "-US", "A US pint is 16 US fluid ounces.")):
+    for text, land, want in (("how many liters in a gallon", "-GB", "About 4.55 liters for 1 imperial gallon."), ("how many ounces in a pint", "-GB", "20 imperial fluid ounces for 1 imperial pint."), ("how many liters in a us gallon", "-GB", "About 3.79 liters for 1 US gallon."),
+                             ("how many liters in a gallon", "-DE", "About 3.79 liters for 1 US gallon."), ("how many ounces in a pound", "-GB", "16 ounces."), ("how many ml in a cup", "-GB", None), ("how many pounds in a ton", "-GB", None), ("when is thanksgiving", "-CA", None), ("when is Easter", "-GR", None),
+                             ("how many ounces in a pint", "-US", "16 US fluid ounces for 1 US pint.")):
         got = sums.answer(text, NOW, land); check(f"{text}, Windows set to {land}", got == want, got)
     for y, m, d in ((2024, 3, 31), (2025, 4, 20), (2026, 4, 5), (2027, 3, 28), (2038, 4, 25), (1961, 4, 2), (2008, 3, 23)): check(f"Easter {y}", sums.easter(y) == dt.date(y, m, d), sums.easter(y))
     for now, text, want in ((dt.datetime(2027, 1, 31, 9), "what's the date in a month", None), (dt.datetime(2027, 1, 1, 9), "what week number is it", "It's week 53, counted the ISO way, with weeks that begin on Monday."), (dt.datetime(2027, 1, 1, 9), "how many days until Christmas", "358 days until Christmas."),
@@ -173,7 +173,7 @@ def path():
     """The way his words take in the app: asked while he talks, and then answered."""
     me = Fake(goal="", open=False); host = Fake(terppilot=me); s = sums.Sums(host)
     step = s.quick("what's 17 times 23", None); check("a step of its own, said aloud", step and step["do"] == "sums" and step["aloud"], step)
-    check("and its answer", s.serve(step, None) == "17 times 23 is 391.")
+    check("and its answer", s.serve(step, None) == "391.")
     check("the planner has no word of it", sums.Sums.PROMPT == "" and hosts.ADDONS["sums"] == "Sums")
     me.goal = "what's 17 times 23 and open YouTube"
     try: s.serve(step, None); check("with more in it all of it is the brain's", False)
@@ -201,7 +201,7 @@ def whole():
         desk = Fake(describe=lambda w: "", current=lambda: window, go=lambda *a: window, open=lambda a: window, has=lambda n: False, running=lambda n: None, elsewhere=lambda *a: None)
         try: return me.run(goal, window, 4, desk, []), asked
         except Exception as e: return dict(status=repr(e), say="", calls=1, steps=[]), asked
-    r, asked = run("What's 17 times 23?"); check("a request: answered with no model", r["status"] == "done" and r["say"] == "17 times 23 is 391." and r["calls"] == 0 and not asked, r)
+    r, asked = run("What's 17 times 23?"); check("a request: answered with no model", r["status"] == "done" and r["say"] == "391." and r["calls"] == 0 and not asked, r)
     check("the step says that it is to be told aloud", any(x.get("do") == "sums" and x.get("aloud") for x in r["steps"]), r)
     for text in ("What's 5 plus the total here?", "Add 5 percent to this cell", "What's 17 times 23 and open YouTube"): r, asked = run(text); check("the brain is asked: " + text, asked and "391" not in r["say"], (r, asked))
 

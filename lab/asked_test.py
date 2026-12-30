@@ -2,7 +2,7 @@
 
     python lab/asked_test.py        the real planner and window on a pretend program, with a scripted model. No window
 """
-import json, sys
+import json, sys, threading
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
@@ -158,6 +158,59 @@ for goal, act, field, want in [
     check("what the control shows without a check from the model: " + goal, f.v[field] == want and r["status"] == "done", r)
 three = Fake(rows={i: dict(role="CheckBox", label=f"Task {i}", selected=False) for i in (1, 2, 3)})
 check("one step for several boxes has no single check, and does not break the request off", truth.direct("Tick the first two", [dict(do="each", id=[1, 2])], three) == [])
+# A request to look after the last edit need not send the form out again.
+both_fields = "Set Seats to 4 and set Note to lavender."
+for last in (done(), '{"do":"look"}'):
+    f, r, m = job(both_fields, put(2, "4") + put(5, "lavender") + last, careful=False)
+    check("two named fields checked on the form in one turn: " + last,
+          r["status"] == "done" and len(m.asked) == 1 and f.v["seats"] == "4" and f.v["note"] == "lavender", r)
+for goal, acts in ((both_fields, put(2, "4")), (both_fields, put(2, "4") + put(5, "rose")),
+                   ("Set Seats to 4 and set Note to lavender and press Save", put(2, "4") + put(5, "lavender"))):
+    f, r, m = job(goal, acts + '{"do":"look"}', careful=False)
+    check("a partial or different result is no proof: " + goal, r["status"] != "done" and len(m.asked) > 1, r)
+class Changing(Form):
+    def call(s, what, **k):
+        result = super().call(what, **k)
+        if what == "set_value" and s.v["note"] == "lavender":
+            s.v["seats"] = "1"
+        return result
+
+f, m = Changing(), Model(False, put(2, "4") + put(5, "lavender") + '{"do":"look"}')
+r = pilot.TerpPilot(f, m, lambda *a: False).run(both_fields, pilot.Window(f, 1, 1), 9)
+check("the second edit undid the first: read both back together", r["status"] != "done" and len(m.asked) > 1, r)
+
+class Renamed(Form):
+    def rows(s):
+        rows = super().rows()
+        if s.v["note"] == "lavender":
+            rows[2]["label"] = "Tables"
+        return rows
+
+f, m = Renamed(), Model(False, put(2, "4") + put(5, "lavender") + '{"do":"look"}')
+r = pilot.TerpPilot(f, m, lambda *a: False).run(both_fields, pilot.Window(f, 1, 1), 9)
+check("another field with the right number at the old id is not proof", r["status"] != "done" and len(m.asked) > 1, r)
+class Live(Form):
+    def call(s, what, **k):
+        result = super().call(what, **k)
+        if what == "set_value" and s.v["seats"] == "4":
+            changed.set()
+        return result
+
+class Streaming(Model):
+    def ask(s, text, on_text=None, picture=None):
+        if s.asked:
+            return super().ask(text, on_text, picture)
+        s.asked.append(text)
+        on_text(put(2, "4"))
+        s.first = changed.wait(2)
+        on_text(put(5, "lavender") + '{"do":"look"}\n')
+        return {}
+
+changed, f, m = threading.Event(), Live(), Streaming(False)
+r = pilot.TerpPilot(f, m, lambda *a: False).run(both_fields, pilot.Window(f, 1, 1), 9)
+check("the first complete edit lands before the rest of the answer", m.first and len(m.asked) == 1 and r["status"] == "done", r)
+check("a second action swallowed into a value proves nothing",
+      not truth.direct("Set Note to lavender and save", [dict(do="set", id=5, value="lavender and save")], Fake(rows=dict(enumerate(Form().rows())))))
 f, r, m = job("Set Note to lavender", put(5, "rose") + done(), done())
 check("it changed, but not to his words", r["status"] != "done", r)
 f, r, m = job("Set Note to lavender and send it", put(5, "lavender") + done(), done())
