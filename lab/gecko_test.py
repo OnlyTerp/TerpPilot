@@ -772,7 +772,7 @@ def sleeping():
 def keys():
     """Firefox makes the letter of enter, tab, escape and backspace by itself, also when the key is handed over to it. With one beside it, enter sent a form twice."""
     was = page.gecko.ours, page.Page.held, page.u.SendMessageTimeoutW, page.Page.stir, page.u.SendNotifyMessageW, page.u.PostMessageW
-    P = page.Page.__new__(page.Page); P.at, P.url, P.body, P.writes_in, P.loading, P.ripe, P.aimed = dict(window_id=5), "", [], lambda: None, lambda: False, lambda: None, lambda: None
+    P = page.Page.__new__(page.Page); P.in_front = lambda: True; P.at, P.url, P.body, P.writes_in, P.loading, P.ripe, P.aimed = dict(window_id=5), "", [], lambda: None, lambda: False, lambda: None, lambda: None
     def held(self, held=(), stay=None, minds=()):
         if stay:
             stay()

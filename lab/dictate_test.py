@@ -289,7 +289,7 @@ def interrupted():
                 stay()
             return nullcontext()
 
-        win = box.window = Fake(fox=fox, at=dict(window_id=1), held=held, stir=lambda: None, hears=lambda: True,
+        win = box.window = Fake(fox=fox, at=dict(window_id=1), held=held, stir=lambda: None, hears=lambda: True, lit=lambda: False, made_it=lambda *a: True,
                                 had_stop=lambda: False, quit=lambda: False, ripe=lambda: None, aimed=lambda: None)
         win.chars = lambda *args, **kw: page.Page.chars(win, *args, **kw)
         fake = Fake(SendMessageTimeoutW=lambda hwnd, msg, unit, *a: sent.append(chr(unit)) or True)
@@ -796,7 +796,7 @@ def pages():
         def take(b, message, a, sent): b.text = b.text[:-1] if message == 0x100 and a == 8 else b.text + "\n" if message == 0x100 and a == 13 else b.text + chr(a) if message == 0x102 and a >= 32 else b.text
         def __getattr__(b, name): return lambda *a: 1
     def typed(text, many=True, stall=0.0, then=None):
-        P = page.Page.__new__(page.Page); P.at, P.fox, P.quit, P.body, P.stir = dict(window_id=5), False, lambda: False, [], lambda: None; b = Browser(stall); real, page.u = page.u, b
+        P = page.Page.__new__(page.Page); P.at, P.fox, P.quit, P.body, P.stir, P.in_front = dict(window_id=5), False, lambda: False, [], lambda: None, lambda: True; b = Browser(stall); real, page.u = page.u, b
         try:
             P.write(text, many)
             if then: P.chord("end"); b.until = time.perf_counter() + .3; then(P)

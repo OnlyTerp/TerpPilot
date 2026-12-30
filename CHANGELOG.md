@@ -17,6 +17,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- Go to another program while TerpPilot types into a box in Chrome: the whole text still arrives in its own box, and what you type stays in yours. It used to break off without a word. If you go to another tab, or to another window of the same browser, it stops and says so. Try this: "Write a long thank-you note here", then click into Notepad.
+- A long text typed into Notepad arrives whole and once. Line breaks used to land a few letters late, and a text of more than 4,000 letters got a piece of itself twice. Try this in an empty Notepad: "Write me a long story about a lighthouse."
 - “Search this site for green tea” uses the site's own search box instead of sending a new query elsewhere.
 - “What version of Windows am I running?” now tells you the version and build from this PC, not a list of open windows.
 - Try this in File Explorer: “Move these files into Finished.” An undoable local move needs no second yes. Replacing a file still does.

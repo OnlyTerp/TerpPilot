@@ -18,6 +18,7 @@ from pathlib import Path
 import chords
 import gaming
 import knobs
+import letgo
 import native
 import privacy
 import physical
@@ -435,6 +436,53 @@ def deliver(me, window, tool, args):
         gaming.keys_free()
         return front(me, window, tool, args)
     return r
+
+
+# ---- longer texts ----------------------------------------------------------------
+MOVED = "the cursor went to another box while I was typing, so I stopped. Look how far the text came"
+
+
+def box(hwnd):
+    """The box for longer texts that has the cursor in this window, if it is one of Windows' own kind. In a dialog the line break is a key that presses a button, so not there."""
+    at = chords.focus(hwnd)
+    if not at:                                  # he is in another window. With two boxes nobody knows which one is meant
+        at = chords.only(hwnd) if sum("EDIT" in native.kind(h).upper() and bool(u.IsWindowVisible(h)) for h in knobs.children(hwnd)) == 1 else None
+    if not at or native.kind(hwnd) == "#32770" or not re.fullmatch(r"(?i)edit|richedit\w*", native.kind(at)) or not u.IsWindowEnabled(at):
+        return None
+    return at if u.GetWindowLongW(at, -16) & 0x824 == 4 else None          # several lines, no password, and not only to read
+
+
+def into(hwnd, at, words, check=lambda: None):
+    """Each letter is handed over and taken before the next one goes, the line break as well. The driver sends that one as a key, and Windows puts what it makes of a key behind the letters that still wait:
+    the new line came up to twenty letters late. On a slow PC pieces of the text came twice that way. A stop holds within sixteen letters. False: this box takes nothing that way, and nothing was typed."""
+    def state():
+        return knobs.send(at, 0xE, wait=5000), knobs.send(at, 0xB0, wait=5000)
+
+    def hand(units):
+        out = c.c_size_t()
+        return all(u.SendMessageTimeoutW(at, 0x102, x, 1, 2, 5000, c.byref(out)) for x in units)
+    letters = words.replace("\r\n", "\r").replace("\n", "\r")
+    if not letters:
+        return True
+    if closed := gaming.closed(hwnd):
+        raise ValueError(closed)
+    if not chords.awake(at):
+        raise ValueError(chords.BUSY)
+    was, some = state(), 1                      # the first one alone shows whether it takes them
+    n = 0
+    while n < len(letters):
+        check()
+        if not u.IsWindowEnabled(hwnd):
+            raise ValueError("a dialog of this program has opened while I was typing, so I stopped. Look how far the text came")
+        if chords.focus(hwnd) not in (None, at):
+            raise ValueError(MOVED)
+        raw = letters[n:n + some].encode("utf-16-le")
+        if not letgo.ask(hand, [raw[i] | raw[i + 1] << 8 for i in range(0, len(raw), 2)]):
+            raise ValueError("the program stopped answering in the middle of the text. Look how far it came before you do it again")
+        if not n and state() == was:
+            return False
+        n, some = n + some, 16
+    return True
 
 
 def outcome(r):
