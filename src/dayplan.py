@@ -52,8 +52,8 @@ ZONE_FIRST = re.compile(rf"^(?:in )?({'|'.join(ZONES)}) (?:local )?time(?: zone)
 ACTIONS = dict(move=r'mov(?:e|ed|ing)|reschedul\w+|shift\w*|push\w*|postpon\w+|slid(?:e|ing)|bump\w*|delay\w*|relocat\w+|transfer|defer|nudg\w+|scoot\w*|shov(?:e|ing)|drag|kick|switch|swap|chang(?:e|ing)|bring|put|take|make|set|'
                     r'needs? to be|has to be|have it|(?:be|go|start|happen) (?:on |at )?(?:tomorrow|instead)',
                invite=r'invit\w+|add(?:ing)?|loop\w*|includ\w+|bring|send|join|rope|pull|get|put|have|tack|cc|pop|stick|throw|squeeze',
-               cancel=r'cancel\w*|delet\w+|remov\w+|drop\w*|call(?:ing)? (?:it |that )?off|call the .+ off|scrap\w*|ditch\w*|ax(?:e|ing)|nix\w*|kill|bin|toss|nuke|scrub|yank|take|strike|cut|scratch|pull|eras\w+|get rid|lose|wipe|off (?:my|the) (?:calendar|schedule|plate)',
-               clear=r'clear(?:ing|ed)?|empty(?:ing)?|wip(?:e|ing)|cancel\w*|delet\w+|remov\w+|drop|scrap|ditch|nuke|nix|kill|axe|open up|block off|free up|get .{0,40}\b(?:off|out of)|(?:want|need|make|get|have|keep) .{0,30}\b(?:free|open|empty|off|clear)|free (?:my|the)')
+               cancel=r'cancel\w*|delet\w+|remov\w+|drop\w*|call(?:ing)? (?:it |that )?off|call the .+ off|scrap\w*|ditch\w*|ax(?:e|ing)|nix\w*|kill|bin|toss|nuke|scrub|yank|take|strike|cut|scratch|pull|sweep|clean|eras\w+|get rid|lose|wipe|off (?:my|the) (?:calendar|schedule|plate)',
+               clear=r'clear(?:ing|ed)?|sweep|clean|empty(?:ing)?|wip(?:e|ing)|cancel\w*|delet\w+|remov\w+|drop|scrap|ditch|nuke|nix|kill|axe|open up|block off|free up|get .{0,40}\b(?:off|out of)|(?:want|need|make|get|have|keep) .{0,30}\b(?:free|open|empty|off|clear)|free (?:my|the)')
 KIND = dict(move=r'move|reschedule|shift|push|postpone|slide|bump|delay|relocate|transfer|defer|shove', invite=r'invite|invitation|add', cancel=r'cancel|delete|remove|drop|call off|scrap|ditch|axe', clear=r'clear|wipe|empty')
 ANY = '|'.join(KIND.values())
 OTHERS = r"(?:and |but |just )*(?:not|leave|leaving|keep|dont touch|without|only) (?:the |all |my |this |that )*(?:others?|other ones|rest|remaining|whole|entire|recurring|repeating|series|future|next|one|occurrence)(?: (?:series|ones?|weeks?|occurrences?|meetings?|standups?|of (?:it|them|the series)|alone|as (?:it|they) (?:is|are)|where (?:it|they) (?:is|are)|recurring))*"
@@ -93,7 +93,9 @@ def held(goal, act):
         raise Trouble('I need a direct request for a single calendar change, without conditions.')
     mine = re.search(rf"\b(?:{KIND[act]})", text)
     other = [k for k, rule in KIND.items() if re.search(rf"\b(?:{rule})", text) and k != act and {k, act} != {'cancel', 'clear'}]
-    asks = re.match(r"(?:(?:hey|so|ok|okay|yo|um|uh|quick one|quick question) ,? ?)*(?:what|whats|when|whens|which|who|whos|how|hows|where|is|are|am|do|does|did|will|tell me|show me|read)\b(?! (?:me a favou?r|you mind))", text)
+    # "Is my calendar up? If so, get Maya into the standup": only the sentence with the order counts
+    deed = next((x for x in re.split(r"[.?!]+(?=\s|$)", re.sub(r"['’]", '', goal.casefold())) if re.search(rf"\b(?:{ACTIONS[act]})\b", x)), text)
+    asks = re.match(r"(?:\W|\b(?:oh|and|also|then|well|hey|so|ok|okay|yo|um|uh|quick one|quick question)\b)*(?:what|whats|when|whens|which|who|whos|how|hows|where|is|are|am|do|does|did|will|tell me|show me|read)\b(?! (?:me a favou?r|you mind))", deed)
     if other and not mine or asks and not mine:
         raise Trouble('I cannot match this calendar action to the request.')
     if not wants and not re.search(r"\b(?:yes|yeah|yep|yup|sure|do it|go ahead)$", text):          # that answers the question below
@@ -105,7 +107,7 @@ def held(goal, act):
 
 def period(value):
     """"tomorrow before lunch" and "the week" as the calendar reads them."""
-    value = re.sub(r"\b(?:before|until) (?:lunch|noon)\b", 'morning', value)
+    value = re.sub(r"\b(?:before|until) (?:lunch|noon|12|twelve)\b", 'morning', value)
     value = re.sub(r"\b(?:after|from) (?:lunch|noon)(?: on)?\b", 'afternoon', value)
     return re.sub(r"^(?:on |for )|\bin the (?=morning|afternoon|evening)|^(?:my |the )?(?=week$)", lambda m: 'this ' if value.endswith('week') else '', value)
 
@@ -138,7 +140,7 @@ def order(goal, step):
     if act in ('free', 'gap'):
         when = period(when)
         if not when: raise small.Which('Which day should I check?')
-        same = his | ({'morning'} if re.search(r'\bbefore (?:lunch|noon)\b', text) else set()) | ({'afternoon'} if re.search(r'\bafter (?:lunch|noon)\b', text) else set())
+        same = his | ({'morning'} if re.search(r'\bbefore (?:lunch|noon|12|twelve)\b', text) else set()) | ({'afternoon'} if re.search(r'\bafter (?:lunch|noon)\b', text) else set())
         if not re.fullmatch(WHEN, when) or not set(when.split()) - {'in', 'the', 'this'} <= same: raise Trouble('I need the day or week as requested.')
         if act == 'gap':
             n = step.get('minutes')
@@ -359,7 +361,7 @@ BRIEF = Brief(
     (_step('cancel', title='budget review'), 'Call off the budget review'),
     (_step('clear'), 'Clear my afternoon, empty out what is left of today after lunch. Only if he means all of it: it finds the events and asks for each'),
     fields='title, who, day, zone: his own words, never one you read on the page. at: the old start, if he said it. when: only the new day or time he said, as he said it, no dates. '
-           'One event, one change. It finds the event, asks him and saves by itself: never click for it. Never answer a question about the week from what you see: entries of other people and hidden ones count too.',
+           'One event, one change. It finds the event, asks him and saves by itself: never click for it. The calendar is open already, so never go to it. Never answer a question about the week from what you see: entries of other people and hidden ones count too.',
     isnt='a new entry: that is event with title and when, without act.',
     front=lambda host, window: 'now' if hasattr(window, 'tap') and calendar(str(getattr(window, 'url', '') or '')) else False,
     words='appointment meeting calendar schedule available availability free open slot gap reschedule postpone shift bump delay cancel drop scrap delete remove invite add guest upcoming')

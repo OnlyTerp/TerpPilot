@@ -235,6 +235,8 @@ class Office(unittest.TestCase):
             ("That Budget review thing really needs to slide over to tomorrow at 4 pm if you can swing it", dict(task='move', title='Budget review', when='tomorrow at 4 pm'), ['review']),
             ("Mind axing the Budget review from my week", dict(task='cancel', title='budget review'), ['review']),
             ("Is my calendar showing? If so, add Maya to the Standup today", dict(task='invite', title='standup', day='today', who='maya'), ['sync']),
+            ("Is my calendar still up? Oh, and get Maya onto the Standup today", dict(task='invite', title='standup', day='today', who='maya'), ['sync']),
+            ("Could you sweep out whatever I've got this afternoon", dict(task='clear'), ['prep', 'review']),
             ("Budget review tomorrow at 4 yes", dict(task='move', title='budget review', when='tomorrow at 4 pm'), ['review']),
             ("My three pm needs to be tomorrow instead", dict(task='move', at='3 pm', when='tomorrow'), ['review']),
             ("Can you put Maya on today's Standup, don't make a new event", dict(task='invite', title='standup', day='today', who='maya'), ['sync'])]:
