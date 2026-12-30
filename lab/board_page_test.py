@@ -72,6 +72,12 @@ with sync_playwright() as p:
     tell(g, do="told", act="answer", key="k3", ok=False, text="It asks something else by now. Nothing was sent.")
     ok("it did not go: the question is back with his words and why", front(g) == "Job 3" and g.input_value("li.open form input") == "30 days" and names(g)[0] == "Job 3" and "Nothing was sent" in g.inner_text("li.open"), g.inner_text("li.open"))
 
+    g = fresh([row(1, "working"), row(3, "waits", ask="14 days or 30?", can=["answer"])])
+    tell(g, do="keyboard")
+    g.keyboard.type("30")
+    g.keyboard.press("Enter")
+    ok("the last question is answered: the keyboard goes back by itself", g.evaluate("typed") == [True, False], g.evaluate("typed"))
+
     # nothing is pulled away from him
     g = fresh()
     g.fill("form input", "half a sen")

@@ -155,7 +155,7 @@ function choose(key){if(!key)left=front();pick=key;if(key)left='';draw();if(key)
 function next(){const all=waiting(),i=all.findIndex(r=>r.key===front());if(all.length){choose(all[(i+1)%all.length].key);if(keyboard)focusFront()}}
 function focusFront(){const it=items.get(front());(it?.inner.querySelector('input')||it?.row||$('list').querySelector('.row')||$('shut')).focus({preventScroll:true})}
 function answer(key,text){const r=rows.find(r=>r.key===key);if(!r||!text||sending.has(key))return;if(!send({t:'agent',do:'board answer',key,ask:r.ask,text})){answers.set(key,{text:'Not connected, so it was not sent.'});return draw()}
- sending.set(key,{...r});drafts.set(key,text);answers.delete(key);Object.assign(r,{state:'working',note:'You answered: '+text,since:now(),asked:now(),can:[]});if(pick===key)pick='';shown=[];say('Sent to '+r.name);draw();if(keyboard)focusFront()}
+ sending.set(key,{...r});drafts.set(key,text);answers.delete(key);Object.assign(r,{state:'working',note:'You answered: '+text,since:now(),asked:now(),can:[]});if(pick===key)pick='';shown=[];say('Sent to '+r.name);draw();if(keyboard)waiting().length?focusFront():takes(false)}      // nobody else asks: the keyboard goes back to his game
 function does(key,act){if(act==='next')return next();if(busy.get(key))return;if(!send({t:'agent',do:'board '+act,key})){answers.set(key,{text:'Not connected.'});return draw()}busy.set(key,act);if(act!=='look'&&act!=='jump')answers.delete(key);draw();setTimeout(()=>{if(busy.get(key)===act){busy.delete(key);draw()}},45000)}
 const say=t=>{$('told').textContent='';$('told').textContent=t};
 /* ---- what comes ---- */
