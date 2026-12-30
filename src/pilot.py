@@ -253,6 +253,10 @@ def visits(window, url, still):
     return window.visit(url, still) if getattr(window, "fox", False) else window.visit(url)
 
 
+# What an assistant or somebody else proposes for a text or a piece of code: the button for it, the programs where a bare "Accept" is that one, and how he takes it
+EDITS = re.compile(r"(?i)accept(?: (?:all|this|the|incoming|current|both|inline|next))* (?:suggestions?|suggested (?:edits?|changes?)|changes?|edits?|completions?)")
+EDITORS = re.compile(r"(?i)(?:code(?: - insiders)?|cursor|windsurf|zed|devenv|rider64|idea64|pycharm64|webstorm64|clion64|studio64|robloxstudiobeta)\.exe")
+TAKES_EDIT = re.compile(r"(?:accept|keep|take|apply)(?: (?!and\b|then\b|not\b|without\b|invit|terms|call\b|access|request|offer|payment)[\w'-]+){0,8}")
 OPENS_FILE = re.compile(r"(?:open|show me|show|play|watch|view|look at|go (?:in)?to|pull up|bring up)\b(?!.* (?:and|then) )")
 SEARCHY = re.compile(r"search|\bfind\b|look ?up|filter|address bar|jump to|suche|^\W*(?:recherche[rz]?|chercher|buscar|b[u\u00fa]squeda|pesquisar?|procurar|cerca(?! de\b)|ricerca)\b", re.I)
 LINK_DOES = re.compile(r"^\W*(send|pay|transfer|authorize|approve|accept|allow|agree|withdraw|sell|submit|publish|grant)\b", re.I)      # as all there is to it: "Send", not "Send in the clowns tonight"
@@ -2442,6 +2446,8 @@ class TerpPilot:
             return f"Press {name}: {whole(what, 300)}"
         if name and page and role in ("Button", "SplitButton") and (code := effects.ORDERS.search(effects.spelled(row.get("hint")))) and not self.his(code[0]):
             return f'{name}, which its own page calls "{code[0].casefold()}"'
+        if role in ("Button", "SplitButton") and not self.guest and (EDITS.fullmatch(name) or not page and re.fullmatch(r"(?i)accept", name) and EDITORS.fullmatch(window.app)) and not self.asks(name, window) and TAKES_EDIT.fullmatch(reflex.plain(tongue.en(self.order or self.spoken))):
+            return None                         # a change to his own text or code, which he has just taken himself, and which can be taken back
         if page and role in ("Button", "SplitButton") and overlay.taken(tongue.en(self.wish())) and ((overlay.notice(window.body, getattr(window, "url", "") or "") or {}).get("yes") or {}).get("id") == id:
             return None                         # "accept the cookies", and this is the button for that
         named, switch = words.plain(row.get("label")), row.get("selected") is not None or role == "CheckBox"
