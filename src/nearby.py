@@ -125,16 +125,16 @@ class Line:
             here = at == "::1" or at.startswith("127.")
             if not here and parts.here(self.host):       # names as well as keys are allowed on this PC alone by default
                 raise Failed("the address of this PC leads to another one")
+            left = until - time.monotonic()
+            if left <= 0:
+                raise TimeoutError
             try:
-                left = until - time.monotonic()
-                if left <= 0:
-                    raise TimeoutError
                 s = socket.create_connection((at, self.port), min(left, HERE if here else REACH))
                 self.at = at
                 return s
             except OSError as e:
                 if at == ways[-1]:
-                    raise ConnectionRefusedError() if here and isinstance(e, TimeoutError) else e
+                    raise ConnectionRefusedError() if here and left > HERE and isinstance(e, TimeoutError) else e
 
     def open(self, until):
         self.sock = s = self.reach(until)
@@ -232,6 +232,11 @@ class Line:
 
     def cut(self):
         """Whoever reads from it is told now. On Windows a shutdown() does not wake him up, and close() leaves it open as long as somebody reads."""
+        if os.name != "nt":
+            try:
+                self.sock.shutdown(socket.SHUT_RDWR)     # close alone leaves a blocked reader alive on Linux
+            except (OSError, AttributeError):
+                pass
         try:
             socket.close(self.sock.detach())
         except (OSError, AttributeError):       # there is none, or it is closed already
@@ -506,7 +511,7 @@ class Hears:
                     return [], ""
             if echo:
                 out = b""
-            if time.perf_counter() - start > wait:      # it takes its time to say no, and he waits for this very sentence
+            if time.perf_counter() - start > wait / 2:  # another try at that speed would hide the actual error behind a timeout
                 raise failed(status, out)
         else:
             raise failed(status, out)

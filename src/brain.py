@@ -1470,10 +1470,14 @@ class OpenBrain(Web):
         read, old = getattr(used, "prompt_tokens", None) or 0, getattr(getattr(used, "prompt_tokens_details", None), "cached_tokens", None) or 0
         if why:
             ENDS.add((self.where, self.name))
-        elif not used and getattr(self, "interactive", False) and (self.where, self.name) in ENDS:
-            raise line.Broke(self.called)
-        elif not used and (self.where, self.name) in ENDS:      # it always says how it ended, and not now: the line was cut without an error, and half an answer is none
-            raise RuntimeError("connection closed in the middle of the answer")
+        elif not used:
+            # On the very first warm-up we don't yet know whether the server
+            # sends finish_reason. An unfinished JSON step is still a cut.
+            ended_before = (self.where, self.name) in ENDS
+            if getattr(self, "interactive", False) and (ended_before or getattr(self, "warming", False) and wrote.lstrip().startswith("{") and not wrote.rstrip().endswith("}")):
+                raise line.Broke(self.called)
+            if ended_before:
+                raise RuntimeError("connection closed in the middle of the answer")
         if used:
             self.spent(read, old, getattr(used, "completion_tokens", None) or 0)
         if called := [x for _, x in sorted(calls.items()) if x[0]]:

@@ -660,6 +660,7 @@ class Session:
             self.voiced()
             return True
         self.thinker, self.gone = None, False
+        self.thinker_again, self.thinker_error, self.thinker_asked = threading.Event(), "", False
         builds = {}
         if background:
             def connect():
@@ -878,15 +879,30 @@ class Session:
 
     def warm_thinker(self, gone=()):
         def warm():
-            setup, new = parts.now(), None
-            try:
-                new = offline.unless(gone, "thinker", self.new_thinker)()
-            except Exception as e:              # without it the short things still work; it is tried again when it is needed
-                self.log("note", text=f"no thinker yet: {e!r}"[:300])
-            if new and (self.gone or self.thinker or parts.NOW["thinker"] != setup["thinker"]):       # too late: all of this has ended, or there is another one
-                new.close()
-            elif new:
-                self.thinker = new
+            setup, delay = parts.now(), offline.LOOK
+            with line.changes(self.thinker_again) if self.background else contextlib.nullcontext():
+                while not self.gone and not self.thinker and parts.now()["thinker"] == setup["thinker"]:
+                    try:
+                        new = offline.unless(gone, "thinker", self.new_thinker)()
+                    except Exception as e:
+                        self.log("note", text=f"no thinker yet: {whynot.note(e)}")
+                        if not self.background or setup["thinker"]["use"] == "none":
+                            return
+                        self.thinker_error = offline.problem(e, "thinker")[0] or "The model for hard questions isn't answering. Try again in a moment."
+                        delay = offline.LOOK if self.thinker_again.wait(delay) else min(offline.MOST, 2 * delay)
+                        self.thinker_again.clear()
+                        continue
+                    if self.gone or self.thinker or parts.now()["thinker"] != setup["thinker"]:
+                        new.close()
+                        return
+                    self.thinker, self.thinker_error = new, ""
+                    if self.thinker_asked:
+                        self.thinker_asked = False
+                        text = "The model for hard questions is ready again. Ask me again if you still want that."
+                        self.push(t="note", text=text)
+                        if not self.active:
+                            self.speak(text)
+                    return
         self.waking = threading.Thread(target=warm, daemon=True)
         self.waking.start()
 
@@ -6345,8 +6361,12 @@ class Session:
             return waiting.follow(lambda: self.terppilot.halted)
         if isinstance(old, offline.Absent):
             return old.limited.follow(lambda: self.terppilot.halted)
-        e = self.spare.gave_up("brain", e, old)
         if self.background and not isinstance(e, (brains.Refused, brains.Repeated, line.NoReplay)) and not self.terppilot.guest:
+            if (seat := spare.setup("brain")) and getattr(old, "runs", None) == seat["brain"]:
+                why, _ = offline.problem(e, model=seat["brain"])
+                usual = self.spare.fails("brain", brains.Down(why or "It isn't answering."))
+                if usual:
+                    e = usual.e
             why, fix = offline.problem(e)
             short = offline.Limited(self, why, fix)
             short.failed = short.asked = short.shown = True
@@ -6359,6 +6379,7 @@ class Session:
             short.begin()
             threading.Thread(target=old.kill, daemon=True).start()
             raise brains.Down(short.text()) from None
+        e = self.spare.gave_up("brain", e, old)
         window, was = self.terppilot.window, undo.spot(self.terppilot.window)
         while not self.terppilot.halted:
             if (fresh := self.spare.planner(e, failed, old, lambda: not (was and was[1]) or undo.same_page(window, was))) is not None:
@@ -6532,7 +6553,7 @@ class Session:
                         short = self.limited
                         if not short or not parts.now().get("spare"):
                             return dict(status="answer", say="I don't need a spare right now." if not short else "There's no spare model set up.", steps=[], calls=0)
-                        if self.spare.takes("brain", line.Away(offline.place("brain")), 1, lambda: self.terppilot.halted or self.limited is not short):
+                        if self.spare.takes("brain", brains.Down(short.explain()), stopped=lambda: self.terppilot.halted or self.limited is not short, asked=True):
                             short.nudge.set()
                             return dict(status="answer", say="I'll check your spare. Ask again when it's ready.", steps=[], calls=0)
                         return dict(status="stopped", say="I haven't switched models.", steps=[], calls=0)
@@ -7108,15 +7129,19 @@ class Session:
                     return ""
                 if isinstance(e, (NoPicture, brains.Refused)):
                     raise
-                why = self.spare.gave_up(role, e, brain)
-                if self.background and not isinstance(why, brains.Refused):
+                if self.background:
+                    if self.limited:
+                        self.limited.asked = True
+                        raise brains.Down(self.limited.text()) from None
+                    self.thinker_asked = True
                     if brain and self.thinker is brain:
                         self.thinker = None
                         threading.Thread(target=brain.kill, daemon=True).start()
                     if not self.waking or not self.waking.is_alive():
                         self.warm_thinker()
-                    text, _ = offline.problem(why, role)
+                    text, _ = offline.problem(e, role)
                     raise brains.Down(text or "The model for hard questions isn't answering. Try again in a moment.") from None
+                why = self.spare.gave_up(role, e, brain)
                 if not (again and self.spare.thinks(role, why, again < 2)):
                     if again and (fresh := self.standin and self.standin.offer(e, role)):
                         if fresh is not True:
@@ -7185,12 +7210,12 @@ class Session:
                 self.warm_thinker()
             if self.thinker is None and self.waking:        # still on its way since the start
                 end = time.monotonic() + (offline.GLANCE if self.background else 300 if parts.now()["thinker"]["use"] == "local" else 60)
-                while self.waking.is_alive() and time.monotonic() < end:
+                while self.waking.is_alive() and not (self.background and self.thinker_error) and time.monotonic() < end:
                     self.waking.join(.05)
                     if getattr(self.terppilot, "gone", bool)():       # he said stop, and what he asks next does not wait for it
                         raise Halt("stop")
             if self.background and self.thinker is None:
-                raise brains.Down(offline.SLOW)
+                raise brains.Down(self.thinker_error or offline.SLOW)
             if self.thinker is None or self.thinker.gone():
                 was, new = self.thinker, self.new_thinker()
                 if self.thinker is was:
@@ -7328,6 +7353,7 @@ class Session:
 
     def close(self):
         self.gone = True
+        self.thinker_again.set()
         self.end()
         if self.listening:
             self.listening.close()
@@ -8617,7 +8643,6 @@ class Server:
 
     def ahead(self):
         """What the start waits for, and only other programs or the disk are busy with, happens while the windows open."""
-        self.background = True
         self.first = {ask: self.callers.submit(ask) for ask in (missing, accounts.wanting)}
         self.callers.submit(lambda: [importlib.import_module(name) for name in parts.addons(ADDONS, parts.now())])         # started, and any trouble told, in Session
 
@@ -8641,7 +8666,7 @@ class Server:
             self.push(t="broken", head="Your key is missing", why=f"Click New there, name it {m['key']}", waiting=True, **problems.button("Your key is missing"))
             self.pause(2)
             self.first.clear()                  # that was asked for what he had chosen before
-        background = not trying and getattr(self, "background", False)
+        background = not trying
         def available(ask):
             if not background:
                 return self.answer(ask)

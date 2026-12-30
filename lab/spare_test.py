@@ -205,6 +205,7 @@ def small_():
 def start():
     soak.how(); UP.clear(); HOW.clear(); parts.NOW = setup(); soak.seen.clear(); ASKED.clear(); HOW["claude"] = dict(wrong=LIMIT)
     s = app.Session(soak.push, set(), soak.OUT / "data/calls", background=True)
+    s.limited.begin()               # Server.prepare does this just after posting ready
     r = soak.ask(s)
     check("the plan is used up before it starts: spare offered, never used automatically", "resets 3pm" in r[1] and "spare brain" in r[1] and not asked("local") and not spare.OUT, r)
     s.close(); parts.NOW = setup(said=None)

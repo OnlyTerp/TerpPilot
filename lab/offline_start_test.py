@@ -68,8 +68,13 @@ def measure(case, want):
         gate.set()
         if case == 'refused':
             off.net.on()
+        start = time.monotonic()
         line.online()
-        check('network back: offered, not replayed', until(lambda: not s.limited, 3) and not orders and any('ask' in c['text'].lower() for c in off.cards() if not c['on']), off.cards())
+        offered = until(lambda: not s.limited and any('ask' in c['text'].lower() for c in off.cards() if not c['on']), 3)
+        check('network back: offered, not replayed', offered and not orders, off.cards())
+        if case in ('refused', 'dns', 'network'):
+            delay = time.monotonic() - start
+            check(f'network signal woke retry in {delay:.3f}s', delay < 1)
         check('a fresh request works', off.ask(s, 'write a new poem')[1] == 'From the spare.' and len(orders) == 1)
     finally:
         gate.set()
@@ -119,15 +124,41 @@ def stalled():
         s.close()
 
 
+def hard_question():
+    """A separate account can be out of service while the planner is healthy."""
+    blocked = threading.Event()
+    def make(model, *args):
+        if model is off.parts.NOW["thinker"] and not blocked.is_set():
+            raise Response(401, 'authentication_error')
+        return Model()
+    with patch.object(brain, 'made', make):
+        s = off.server().session
+        try:
+            check("healthy planner despite missing thinker", until(lambda: not s.limited and s.waking))
+            start = time.monotonic()
+            result = off.ask(s, 'write a poem about a hard one')
+            check("thinker gives the actual reason", result[0] == 'error' and 'sign in' in result[1].lower() and time.monotonic() - start < 2, result)
+            blocked.set()
+            line.online()
+            check("thinker returns without another request", until(lambda: s.thinker, 2))
+            check("hard question needs a fresh request", 'Thought at home.' in off.ask(s, 'write a poem about a hard one')[1])
+        finally:
+            s.close()
+
+
 def wire():
     """Exercise SDK exceptions, not just the stand-in plan's messages."""
     import httpx, openai
     address = "https://api.example.invalid/v1"
     def reply(request):
+        if status == 200:
+            import json
+            data = json.dumps(dict(choices=[dict(index=0, delta=dict(content='{"do":"loo'), finish_reason=None)]))
+            return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=f"data: {data}\n\n", request=request)
         if status == 0:
             raise httpx.ConnectError("certificate verify failed", request=request) from ssl.SSLCertVerificationError("certificate verify failed")
         return httpx.Response(status, json={"error": {"message": message}}, request=request)
-    for status, message, want in [(401, "authentication_error", "key"), (429, "You've reached your usage limit. It resets 3pm.", "3pm"),
+    for status, message, want in [(200, "", "middle"), (401, "authentication_error", "key"), (429, "You've reached your usage limit. It resets 3pm.", "3pm"),
                                   (429, "rate limit", "too much"), (500, "internal server error", "problem"), (0, "", "trust")]:
         transport = httpx.MockTransport(reply)
         client = openai.OpenAI(api_key="none", base_url=address, max_retries=0, http_client=httpx.Client(transport=transport))
@@ -153,7 +184,7 @@ def resolve(host, *args, **kwargs):
 
 if __name__ == '__main__':
     try:
-        with patch.object(brain, 'made', lambda *a: Model()), patch.object(socket, 'getaddrinfo', resolve):
+        with patch.object(brain, 'made', lambda *a: Model()), patch.object(socket, 'getaddrinfo', resolve), patch.object(offline, 'LOOK', 20):
             sv = off.server()
             s = sv.session
             start = time.monotonic()
@@ -172,6 +203,8 @@ if __name__ == '__main__':
                 interrupted()
             if len(sys.argv) == 1 or "stalled" in sys.argv:
                 stalled()
+            if len(sys.argv) == 1 or "thinker" in sys.argv:
+                hard_question()
             if len(sys.argv) == 1 or "wire" in sys.argv:
                 wire()
             check('background threads', not soak.died, soak.died)

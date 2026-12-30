@@ -12,6 +12,7 @@ import brain as brains
 import line
 import meter
 import parts
+import whynot
 
 LOOK, TRY, MOST = 2, 15, 30
 FULL = 99                               # percent of a plan from which it is that one that stopped it
@@ -92,15 +93,17 @@ class Spare:
         OUT.clear()
 
     # ---- the spare takes over -----------------------------------------------
-    def could(self, role, e):
-        """Is there one that may help against this?"""
+    def could(self, role, e, *, asked=False):
+        """A deliberate change can help even on the same server, e.g. a different account or model."""
         m, was, kind = parts.now().get("spare"), parts.now()[role], why(e)
+        if asked and not kind and not isinstance(e, brains.Refused):
+            kind = "asked"
         same = m and (parts.where(m) == parts.where(was) if kind == "away" else all(m.get(k) == was.get(k) for k in ("use", "model", "address", "key")))
         return kind if m and not same and time.monotonic() >= self.bad else ""
 
-    def takes(self, role, e, failed=0, stopped=lambda: False):
+    def takes(self, role, e, failed=0, stopped=lambda: False, *, asked=False):
         """The usual model for this role broke off with e. Says whether the spare has its place from now on. failed: how often it did for this request."""
-        kind = self.could(role, e)
+        kind = self.could(role, e, asked=asked)
         if not kind or stopped():
             return False
         if setup(role):                         # already, and this was a conversation from before that
@@ -109,7 +112,7 @@ class Spare:
             return False
         now, s = parts.now(), self.s
         m = now["spare"]
-        if s.terppilot.guest or not line.reaches(*parts.where(m)[1:]) or stopped():
+        if s.terppilot.guest or not asked and not line.reaches(*parts.where(m)[1:]) or stopped():
             return False
         route = parts.redirected(m)
         what = f"Use {parts.told()['spare']} as the spare?"
@@ -213,7 +216,7 @@ class Spare:
 
     def fails(self, role, e):
         self.bad = time.monotonic() + REST
-        self.s.log("note", text=f"the spare does not work: {e!r}"[:300])
+        self.s.log("note", text=f"the spare does not work: {whynot.note(e)}")
         self.s.push(t="note", text=f"Your spare model does not work: {brains.plainly(e)}")
         return self.leaves(role)
 

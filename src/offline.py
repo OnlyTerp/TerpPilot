@@ -23,9 +23,9 @@ GLANCE = 1.15                      # leave time for the bar and the start of spe
 SLOW = "The model has not answered yet. I'll keep checking. Short commands still work."
 
 
-def problem(e, role="brain"):
+def problem(e, role="brain", model=None):
     """Use the service's words only for classification. Never quote its response or a credential."""
-    m = parts.now()[role]
+    m = model or parts.now()[role]
     name = parts.where(m)[0]
     if why := line.reason(e):
         return why, ""
@@ -154,7 +154,7 @@ class Limited:
     def text(self):
         """The answer to a request that needs the model."""
         text = self.explain()
-        if parts.now().get("spare") and not spare.setup("brain"):
+        if parts.now().get("spare") and not spare.setup("brain") and self.s.spare.could("brain", brains.Down(text), asked=True):
             return text + " To use your spare model instead, say “use my spare brain”."
         now = parts.now()
         if now["brain"]["use"] != "none":
@@ -257,22 +257,27 @@ class Limited:
         s, setup, addons = self.s, parts.now(), self.s.host.addons
         seat = spare.setup("brain")
         model = (seat or setup)["brain"]
+        def failed(why, fix, e=None):
+            if self.nudge.is_set() or self.over.is_set() or parts.now() is not setup or spare.setup("brain") != seat:
+                return False
+            if seat:
+                s.spare.fails("brain", brains.Down(why or "It isn't answering."))
+                return False                    # keep checking the primary, not the failed spare
+            return self.trouble(why, fix, e)
         errors = []
         if model["use"] == "api" and (lacking := wants(model)):
-            return self.trouble(*lacking)
+            return failed(*lacking)
         if not line.reaches(*parts.where(model)[1:], wait=GLANCE, errors=errors):
             reasons = {line.reason(e) for e in errors}
-            return self.trouble(reasons.pop() if len(reasons) == 1 else "", "")
+            return failed(reasons.pop() if len(reasons) == 1 else "", "")
         if model["use"] != "api" and (lacking := wants(model)):
-            return self.trouble(*lacking)
+            return failed(*lacking)
         if self.over.is_set() or not self.absent():
             return False
         try:
             fresh = s.new_brain()
         except Exception as e:
-            if self.nudge.is_set() or parts.now() is not setup or spare.setup("brain") != seat:
-                return False
-            return self.trouble(*problem(e), e)
+            return failed(*problem(e, model=model), e)
         with self.mine.busy:
             late = parts.now() is not setup or s.host.addons is not addons or spare.setup("brain") != seat
             mine = not self.over.is_set() and not late and self.absent()
@@ -314,7 +319,7 @@ class Limited:
             try:
                 do()
             except Exception as e:              # each of them is tried again when it is needed
-                s.log("note", text=f"no {what} yet: {e!r}"[:200])
+                s.log("note", text=f"no {what} yet: {whynot.note(e)}")
 
     def thinker(self):
         s, setup = self.s, parts.now()

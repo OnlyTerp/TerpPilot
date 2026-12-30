@@ -405,12 +405,14 @@ def starting():
     HIS.clear(); os.environ.pop("LATE_API_KEY", None); seen, opened = [], []
     it = types.SimpleNamespace
 
-    def session(push, only, logs, pid, gone, lacking):
+    def session(push, only, logs, pid, gone, lacking, background):
         """The start itself is not held up by a missing key: short commands work, and the real Limited says what is missing and joins once it is there."""
         new = it(own=set(), wake=it(use=lambda *a: None), host=it(addons={}), push=push, log=lambda *a, **k: None, state="idle", searcher=1, thinker=1, voice=None, door=threading.Lock(),
-                 new_brain=lambda: it(close=lambda: None), spare=it(first=lambda make: make(), bad=0))
-        new.limited = offline.Limited(new, *lacking); new.terppilot = it(brain=new.limited.brain, busy=threading.Lock(), sent=0); new.limited.begin(); return new
-    accounts.used, app.missing, app.Session, offline.line.reaches = lambda s=None: [], lambda *_: [], session, lambda *a: True
+                 new_brain=lambda: it(close=lambda: None), spare=it(bad=0))
+        new.limited = offline.Limited(new, *lacking); new.terppilot = it(brain=new.limited.brain, busy=threading.Lock(), sent=0)
+        if not background: new.limited.begin()
+        return new
+    accounts.used, app.missing, app.Session, offline.line.reaches = lambda s=None: [], lambda *_: [], session, lambda *a, **k: True
     parts.NOW = parts.read(said=dict(brain=dict(use="api", key="LATE_API_KEY"), voice=dict(use="none"))); had, parts.variables = parts.variables, lambda: opened.append(1) or types.SimpleNamespace(wait=lambda: time.sleep(.5))
     s = app.Server(port=47798, logs=HOME / "data/calls"); push = app.Server.push; s.push = lambda **m: (seen.append(m), push(s, **m))
     threading.Thread(target=s.prepare, daemon=True).start()

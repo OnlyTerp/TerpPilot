@@ -182,7 +182,8 @@ check("for a report: out of credit ran out, a long question did not", sent.wrong
 check("nor is a network that wants a sign-in", sent.wrong(brain.Down(whynot.of_service("proxy", "OpenAI"))) == "It broke off" and sent.wrong(RuntimeError("Not signed in")) == "It is signed out")
 check("Ollama without a key: its cloud wants him to sign in", whynot.of_service("out", "Ollama", "m", home=True).startswith("Ollama is signed out on this PC") and "the key" in whynot.of_service("out", "Ollama", "m", "K", home=True))
 def told(info):
-    b = object.__new__(brain.CodexBrain); vars(b).update(sides=(s := brain.Side(1),), several=False, news=threading.Condition(), effort="low", number=1)
+    b = object.__new__(brain.CodexBrain); vars(b).update(sides=(s := brain.Side(1),), several=False, news=threading.Condition(), effort="low")
+    b.begin()
     def rpc(*a): s.news.append(dict(method="turn/completed", params=dict(turn=dict(status="failed", error=dict(message="x", codexErrorInfo=info))))); return {}
     b.rpc = rpc
     try: b.answer("Hi", None, None)
