@@ -49,25 +49,25 @@ def words():
 
 def train():
     (OUT / "data").mkdir(exist_ok=True); (OUT / "data/timers.json").write_text(json.dumps([dict(at=time.time() - 5, what="to call Sam", kind="reminder")]), "utf-8")
-    net.off(); n = len(warm()); sv = server(voice="chatgpt"); s = sv.session; kinds = [m["t"] for m in seen]
+    net.off(); n = len(warm()); sv = server(voice="chatgpt"); s = sv.session; until(cards, 3); kinds = [m["t"] for m in seen]
     check("no internet: it starts all the same, and soon", s and "ready" in kinds and "broken" not in kinds and sv.took < 12 * SLOW, (f"{sv.took:.1f} s", kinds)); check("the bar says why, after it is ready", cards() and cards()[-1]["on"] and cards()[-1]["text"] == "No connection to Claude" and kinds.index("limited") > kinds.index("ready"), cards())
-    check("nothing was asked of a model that is not there", len(warm()) == n, len(warm()) - n); check("a reminder that was due while it was closed comes up", until(lambda: any("call Sam" in x for x in texts("ring")), 5) and [m["t"] for m in seen].index("limited") < max(i for i, m in enumerate(seen) if m["t"] == "ring"), texts("ring"))
+    check("nothing was asked of a model that is not there", len(warm()) == n, len(warm()) - n); check("a reminder that was due while it was closed comes up after ready", until(lambda: any("call Sam" in x for x in texts("ring")), 5) and [m["t"] for m in seen].index("ready") < max(i for i, m in enumerate(seen) if m["t"] == "ring"), texts("ring"))
     r = quick(s); check("a short command works", r[0] == "done" and s.timers.list and r[2] < 3 * SLOW, r)
     r = ask(s, "write a poem about trains"); check("what needs the model: the truth, within moments", r[0] == "error" and r[1].startswith("I cannot reach Claude, so only short commands") and r[2] < 5 * SLOW, r)
     ask(s, "write another poem"); r = quick(s, "set a timer for five minutes"); check("and the next short command does not wait behind it", r[0] in ("done", "answer") and r[2] < 3 * SLOW, r); check("no process piles up from failed requests", len(warm()) == n and not soak.kids("claude"), len(warm()) - n)
-    box = []; threading.Thread(target=lambda: box.append(s.errand("sum up my morning", 60, waits=True)), daemon=True).start(); until(lambda: any("planned for now" in x for x in texts("result")), 8); check("something planned is due: it is kept, not failed", not box and any("planned for now" in x for x in texts("result")), (box, texts("result")))
+    box = s.errand("sum up my morning", 5, waits=True); check("a planned request fails now, not later", box["status"] == "error" and "Claude" in box["say"], box)
     r = quick(s); check("and holds nothing up", r[0] == "done", r)
     try: s.start("v=0", None); talk = "opened"
     except Exception as e: talk = str(e)
     net.on(); t = time.time(); check("the internet is back: the brain joins by itself", until(lambda: not s.limited, 15) is True and not isinstance(s.terppilot.brain, offline.Absent), (f"{time.time() - t:.1f} s", talk)); check("the bar says so", cards()[-1]["on"] is False and "again" in cards()[-1]["text"], cards()[-1])
-    check("what was planned is done now, once", until(lambda: box, 10) and box[0]["say"] == "Fine." and sum("sum up my morning" in m["what"] for m in warm()) == 1, box); check("and he can ask again", ask(s)[1] == "Fine."); check("the one for hard questions came as well", until(lambda: s.thinker, 10) and not s.thinker.gone())
+    check("he can ask again", ask(s)[1] == "Fine."); check("the planned request never runs late", not any("sum up my morning" in m["what"] for m in warm()), box); check("the one for hard questions came as well", until(lambda: s.thinker, 10) and not s.thinker.gone())
     until(lambda: s.voice.p, 5); check("and the live voice", s.voice.p is not None and s.start("v=0", None) and s.state == "live", s.state); s.end("", s.call); return s
 
 
 def hotel():
     """Something answers there and it is still no use."""
     setup(); how(claude="drops"); s = session(); check("the first question fails: it starts limited", s.limited and until(lambda: s.limited and s.limited.failed, 10)); r = ask(s, "write a poem"); check("he hears it at once, not after ten minutes", r[0] == "error" and "cannot reach Claude" in r[1] and r[2] < 5 * SLOW, r)
-    check("a short command works", quick(s)[0] == "done"); check("he is not told again and again", len(cards()) <= 1, cards()); how(claude="limit"); ask(s, "write a poem"); until(lambda: s.limited.why, 40); r = ask(s, "write a poem"); check("the plan is used up: then that is what he hears", "resets 3pm" in r[1] and "only short commands" in r[1], r)
+    check("a short command works", quick(s)[0] == "done"); check("he is not told again and again", len(cards()) <= 1, cards()); how(claude="limit"); ask(s, "write a poem"); until(lambda: s.limited.why, 40); r = ask(s, "write a poem"); check("the plan is used up: then that is what he hears", "resets 3pm" in r[1] and "short commands" in r[1].lower(), r)
     how(); ask(s, "write a poem"); check("it works again: it joins", until(lambda: not s.limited, 10) is True and ask(s)[1] == "Fine."); until(lambda: s.thinker, 10); return s
 
 
@@ -77,7 +77,7 @@ def busy():
     for mode, word in (("much", "Claude is busy right now"), ("busy", "Claude is busy right now")):
         s and s.close(); n = len(warm()); sv = server(like=dict(claude=mode)); s = sv.session; kinds = [m["t"] for m in seen]
         check(f"the plan is busy at the start ({mode}): it is up all the same, and nothing is broken", s and s.limited and "ready" in kinds and "broken" not in kinds, kinds)
-        card = cards()[-1]; check("  the bar says it in a few words", card["text"] == word and card["sub"] == "Short commands work. I keep trying" and not card["fix"], card)
+        until(cards, 4); card = cards()[-1]; check("  the bar says it in a few words", card["text"] == word and card["sub"] == "Short commands work. I keep trying" and not card["fix"], card)
         check("  a short command works", quick(s)[0] == "done"); r = ask(s, "write a poem"); check("  what needs the model: the truth, and no advice that he need not follow", r[0] == "error" and word in r[1] and "I keep trying" in r[1] and "ask me again" not in r[1].lower(), r)
         time.sleep(3); asked = len(warm()) - n; check("  it is not asked again and again", asked <= 3, [m["what"][:40] for m in warm()[n:]]); how(); check("  it joins by itself", until(lambda: not s.limited, 20) is True and ask(s, "write a poem")[1] == "Fine."); check("  the bar says that too", cards()[-1]["on"] is False, cards()[-1])
         check("  no planner is left over", until(lambda: len(soak.kids("claude")) <= usual, 8) is True, (len(soak.kids("claude")), usual)); until(lambda: s.thinker, 10)
@@ -85,17 +85,23 @@ def busy():
 
 
 def starting():
-    """It is back, and the planner needs a while: a request waits for that one, and no second one is started."""
-    net.off(); setup(); s = session(); made, new, go = [], s.new_brain, threading.Event(); s.new_brain = lambda *a, **k: made.append(1) or go.wait(20) and new(*a, **k); net.on(); until(lambda: made, 10); r = later(s, "write a poem"); time.sleep(2.5)
-    check("he is told that it is just starting", any("just starting" in x for x in texts("step")), texts("step")); go.set(); r = r(20); check("the request goes on with the planner that was on its way", r and r[1] == "Fine." and len(made) == 1, (r, made))
-    until(lambda: s.thinker, 10); s.warming.join(10); s.close(); net.off(); setup(); s = session(); made.clear(); go.clear(); new = s.new_brain; s.new_brain = lambda *a, **k: made.append(1) or go.wait(20) and new(*a, **k); net.on(); until(lambda: made, 10); r = later(s, "write a poem"); time.sleep(.5); s.stop(); t = time.time(); r = r(5)
+    """It is back, and the planner needs a while: nobody waits indefinitely or repeats the request."""
+    net.off(); setup(); s = session(); made, new, go = [], s.new_brain, threading.Event(); s.new_brain = lambda *a, **k: made.append(1) or go.wait(20) and new(*a, **k); net.on(); until(lambda: made, 10); n = len(warm()); r = later(s, "write a poem"); time.sleep(2.5)
+    r = r(1); check("it answers before the planner is ready", r and r[0] == "error" and r[2] < 2, r)
+    go.set(); check("one planner, no late request", until(lambda: not s.limited, 10) and len(made) == 1 and not any("write a poem" in m["what"] for m in warm()[n:]), made)
+    until(lambda: s.thinker, 10); s.warming.join(10); s.close()
+    from unittest.mock import patch
+    go.clear(); new = app.Session.new_brain
+    with patch.object(app.Session, "new_brain", lambda session: go.wait(20) and new(session)):
+        s = server().session
+        r = later(s, "write a poem"); time.sleep(.5); s.stop(); t = time.time(); r = r(5)
     check("Stop ends that waiting", r and r[0] == "stopped" and time.time() - t < 2 * SLOW, r); s.close(); go.set(); time.sleep(1); check("closed while it starts: no planner is left over", until(lambda: not soak.kids("claude"), 5), len(soak.kids("claude")))
 
 
 def signin():
     was, how_ = accounts.state, ["out"]; accounts.state = lambda who: how_[0]
     try:
-        net.off(); sv = server(); s = sv.session; check("signed out and offline: short commands work", s and s.limited and quick(s)[0] == "done"); net.on(); check("online again: the bar offers the sign-in, once", until(lambda: cards()[-1]["fix"] == "claude", 10) and "Sign in" in cards()[-1]["text"] and len(cards()) == 2, cards())
+        net.off(); sv = server(); s = sv.session; check("signed out and offline: short commands work", s and s.limited and quick(s)[0] == "done"); until(cards, 3); net.on(); check("online again: the bar offers the sign-in, once", until(lambda: cards() and cards()[-1]["fix"] == "claude", 10) and "Sign in" in cards()[-1]["text"] and sum(c["fix"] == "claude" for c in cards()) == 1, cards())
         r = ask(s, "write a poem"); check("and a request says it too", "Sign in to Claude" in r[1], r); how_[0] = "in"; check("signed in: it goes on by itself", until(lambda: not s.limited, 10) is True and ask(s)[1] == "Fine." and cards()[-1]["fix"] == ""); until(lambda: s.thinker, 10)
         w = getattr(s, "warming", None); w and w.join(10); s.close(); plan = ["metered"]; was_plan, accounts.claude_plan = accounts.claude_plan, lambda: plan[0]
         try:
@@ -137,16 +143,28 @@ class Home(brain.Warm):
 
 
 def stands():
-    """[spare] is set and the usual model is away when it starts: then that one does the work, and the bar says no more and no less."""
-    made, home = brain.made, Net(); at = f"http://127.0.0.2:{home.port}/v1"; brain.made = lambda m, *a: Home() if m["use"] == "local" else made(m, *a); mine = dict(use="local", address=at, model="q", context=32768, sees=False, effort="", extra={}, key="")
+    """The first request goes nowhere else until the owner explicitly accepts the spare."""
+    made, home = brain.made, Net()
+    mine = dict(use="local", address=f"http://127.0.0.2:{home.port}/v1", model="q", context=32768, sees=False, effort="", extra={}, key="")
+    brain.made = lambda m, *a: Home() if m["use"] == "local" else made(m, *a)
     try:
-        net.off(); sv = server(spare=mine); s = sv.session; how(claude="drops"); check("the usual model is away at the start: the spare has its place", until(lambda: isinstance(s.terppilot.brain, Home), 8) is True and not s.limited, s.terppilot.brain); r = ask(s, "write a poem"); check("and does what needs a model", r[1] == "From the spare.", r); r = ask(s, "a hard one"); check("a hard question too", r[1] == "Thought at home." and r[2] < 8 * SLOW, r)
-        said = texts("note") + texts("step"); check("the bar does not say that anything has to wait, and says who took over", not any("have to wait" in x or "does too" in x for x in said) and until(lambda: any("takes over" in x for x in texts("note") + texts("step")), 6) and not cards(), (said, cards())); s.close(); check("nobody is left over", until(lambda: not Home.alive, 5) is True, len(Home.alive))
-        home.off(); sv = server(spare=mine); s = sv.session; check("neither is there: short commands", s.limited and cards()[-1]["on"] and quick(s)[0] == "done"); home.on(); check("the spare comes up first: it joins", until(lambda: not s.limited, 12) is True and ask(s, "write a poem")[1] == "From the spare."); check("and the bar does not claim that all is as usual", cards()[-1]["on"] is False and "Everything" not in cards()[-1]["text"], cards()[-1])
-        s.close(); home.off(); seen.clear(); sv = server(spare=mine); s = sv.session; real = s.new_brain; s.new_brain = lambda *a: (_ for _ in ()).throw(RuntimeError("no such model")); home.on(); until(lambda: s.limited.vain, 12); s.spare.bad = 0; n = s.limited.looks; [s.limited.nudge.set() or time.sleep(.2) for _ in range(5)]; until(lambda: s.limited.looks > n + 2, 5)
-        check("the spare does not work either: that is said once", s.limited and s.limited.looks > n and sum("does not work" in x for x in texts("note")) == 1, texts("note")); s.new_brain = real; s.limited.vain = 0; s.spare.bad = 0; s.limited.nudge.set(); check("it works later: it joins", until(lambda: not s.limited, 12) is True)
-        net.on(); o = spare.OUT.get("brain"); o and setattr(o, "at", 0); check("the usual one is back: it has its place again", until(lambda: not isinstance(s.terppilot.brain, Home), 12) is True and ask(s, "write a poem")[1] == "Fine."); return s
-    finally: brain.made = made; home.s and home.off(); net.s or net.on()
+        net.off(); s = server(spare=mine).session
+        r = ask(s, "write a poem")
+        check("offered but not used", r[0] == "error" and "use my spare brain" in r[1] and not Home.alive and not spare.OUT, r)
+        questions = []
+        def choose(yes):
+            back = app.Errand(); back.here = True
+            s.wanted = lambda what, item, **k: questions.append((what, item)) or yes
+            return s.errand("use my spare brain", 5, back=back)
+        choose(False)
+        check("no: nothing went to the spare", questions and not Home.alive and not spare.OUT, questions)
+        choose(True)
+        check("yes: only a fresh request goes to it", until(lambda: not s.limited, 5) and ask(s, "write another poem")[1] == "From the spare." and len(questions) == 2, questions)
+        net.on(); offline.line.online()
+        check("the usual one comes back", until(lambda: not isinstance(s.terppilot.brain, Home), 8) and ask(s)[1] == "Fine.")
+        return s
+    finally:
+        brain.made = made; home.s and home.off(); net.s or net.on()
 
 
 def comes():

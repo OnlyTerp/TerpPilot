@@ -1,6 +1,6 @@
 """A second model for when the first one is away. He names it himself, as [spare] in data/setup.toml; without that part nothing in here ever does anything.
 
-When the planner or the one that thinks cannot be reached, or its limit is used up, the spare takes that place, the request goes on with it, and the bar says so once.
+When the planner or the one that thinks cannot be reached, or its limit is used up, the spare can take that place only after he approves the new destination.
 It is started only then, because a model at home needs a lot of memory. The usual one is looked for now and then, gets its place back between two requests, and the
 spare is closed. A question that a model turned down is never put to the spare, and neither is anything he has stopped.
 """
@@ -13,8 +13,7 @@ import line
 import meter
 import parts
 
-LOOK, TRY, MOST = 30, 120, 1800         # seconds until the usual one is looked for: when it was away, when its limit was reached and nobody knows until when, and at most, as each vain look doubles it
-RECHECK = 6 * 3600                      # a limit can end before its time: he bought more, or the service was generous
+LOOK, TRY, MOST = 2, 15, 30
 FULL = 99                               # percent of a plan from which it is that one that stopped it
 REST = 60                               # seconds in which a spare that did not work is left alone
 LIMIT = re.compile(r"(?i)you(?:'ve| have) (?:hit|reached) your|(?:you're|your org is) out of|out of (?:extra )?usage|usage ?limit|(?:hour|weekly|daily|session|rate|opus|sonnet) limit reached|credit balance|no credit left|plan is used up|says that is too much")
@@ -37,7 +36,7 @@ class Out:
     def plan(self):
         """When to look again."""
         now, again = time.time(), again_at(self.usual) if self.kind == "limit" else 0
-        self.at = min(again + 5, now + RECHECK) if again else now + self.wait
+        self.at = min(again + 5, now + MOST) if again else now + self.wait
         self.wait = min(MOST, 2 * self.wait)
 
 
@@ -89,7 +88,7 @@ def between(session):
 class Spare:
     def __init__(self, session):
         self.s, self.lock, self.closed, self.bad, self.watching = session, threading.RLock(), threading.Event(), 0.0, False
-        self.mine, self.news = None, ""         # his own TerpPilot, as another program's can stand in its place for a while; what there was to tell before the bar was ready
+        self.mine, self.nudge = None, threading.Event()
         OUT.clear()
 
     # ---- the spare takes over -----------------------------------------------
@@ -108,10 +107,19 @@ class Spare:
             return True
         if kind == "away" and not failed and e.back(.5, stopped):          # it was only a moment
             return False
-        m = parts.now()["spare"]
-        if not line.reaches(*parts.where(m)[1:]) or stopped():
+        now, s = parts.now(), self.s
+        m = now["spare"]
+        if s.terppilot.guest or not line.reaches(*parts.where(m)[1:]) or stopped():
+            return False
+        route = parts.redirected(m)
+        what = f"Use {parts.told()['spare']} as the spare?"
+        item = ("Your requests and relevant window contents" if role == "brain" else "Hard questions and their context") + (
+            f" will go to {parts.goes(m)}." if parts.goes(m) else " will stay on this PC.")
+        if s.wanted(what, item, ask=f"{item} {what}", once=True) is not True:
             return False
         with self.lock:
+            if stopped() or self.closed.is_set() or s.terppilot.guest or parts.now() is not now or parts.redirected(m) != route:
+                return False
             first = not any(o.holds() for o in OUT.values())
             OUT[role] = Out(role, e, kind)
             USED.add(parts.goes(m))
@@ -129,24 +137,8 @@ class Spare:
         to = parts.goes(m)
         text = f"{brains.plainly(e)} Until it works again, {parts.told()['spare']}, takes over." + (f" {'Hard questions, and what they are about, go' if role == 'thinker' else 'What you ask and what stands in your windows goes'} to {to} meanwhile." if to and not parts.goes(parts.now()[role]) else "")
         self.s.log("away", why=text)
-        if getattr(self.s, "terppilot", None):
-            self.s.push(t="step", text=text, ok=False)
-            threading.Thread(target=self.s.speak, args=(text,), daemon=True).start()
-        else:                                   # it is only starting, and "ready" would wipe it off the bar. app.py shows it right after that
-            self.news = f"{self.news} {text}".strip()
-
-    def first(self, build):
-        """The first planner of the day. A plan that is used up by then does not keep the program shut."""
-        try:
-            return build()
-        except Exception as e:
-            if not self.takes("brain", e, 1):
-                raise
-            try:
-                return build()
-            except Exception as x:
-                self.fails("brain", x)
-            raise
+        self.s.push(t="step", text=text, ok=False)
+        threading.Thread(target=self.s.speak, args=(text,), daemon=True).start()
 
     def planner(self, e, failed, old, same):
         """One that goes on with the request that broke off with e, nothing if the spare is no help, False if he said stop. It is told what is done already, like every new planner."""
@@ -237,12 +229,22 @@ class Spare:
 
     # ---- the usual one comes back -----------------------------------------------
     def watch(self):
-        while not self.closed.wait(1):
+        with line.changes(self.nudge):
+            self.check()
+
+    def check(self):
+        while not self.closed.is_set():
+            online = self.nudge.wait(1)
+            self.nudge.clear()
+            if self.closed.is_set():
+                return
             for role, o in list(OUT.items()):
                 if not o.holds():
                     with self.lock:
                         if OUT.get(role) is o:
                             del OUT[role]
+                elif online:
+                    self.look(role, o)
                 elif o.at is None:              # only now: the service tells when its limit ends right after it said no
                     o.plan()
                 elif time.time() >= o.at:
@@ -309,6 +311,7 @@ class Spare:
 
     def close(self):
         self.closed.set()
+        self.nudge.set()
 
 
 def empty(mind):

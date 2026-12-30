@@ -236,11 +236,14 @@ class Warm:
 
     def warm(self, ask="Warm up. Reply with the word ok only."):
         """The first answer takes longest, so it is asked before he needs one."""
+        self.warming = True
         try:
             self.ask(ask)
         except Exception:                       # nobody is going to use this one, and it would stay in memory for good
             self.kill()
             raise
+        finally:
+            self.warming = False
         return self
 
     def drop(self):
@@ -909,8 +912,8 @@ class Web(Warm):
         return not self.dead
 
     def warm(self, ask="Warm up. Reply with the word ok only."):
-        """There is nothing to start. Only a long set of rules is worth sending ahead, so that it is already read."""
-        return super().warm(ask) if len(self.rules) > 4000 else self
+        """The bar needs proof of a working connection. Otherwise only a long set of rules is worth sending ahead."""
+        return super().warm(ask) if len(self.rules) > 4000 or getattr(self, "interactive", False) else self
 
     def gone(self):
         return self.dead
@@ -1462,6 +1465,8 @@ class OpenBrain(Web):
         read, old = getattr(used, "prompt_tokens", None) or 0, getattr(getattr(used, "prompt_tokens_details", None), "cached_tokens", None) or 0
         if why:
             ENDS.add((self.where, self.name))
+        elif not used and getattr(self, "interactive", False) and (self.where, self.name) in ENDS:
+            raise line.Broke(self.called)
         elif not used and (self.where, self.name) in ENDS:      # it always says how it ended, and not now: the line was cut without an error, and half an answer is none
             raise RuntimeError("connection closed in the middle of the answer")
         if used:

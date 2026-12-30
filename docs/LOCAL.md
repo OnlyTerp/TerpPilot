@@ -273,12 +273,11 @@ model = "terppilot-gemma4-12b"
 context = 32768
 ```
 
-When the model that plans or the one that thinks cannot be reached, or its limit is used up, the request goes on with the spare, and what was done already is not done again. The bar says once who took over. The usual one gets its place back by itself, and always between two requests: TerpPilot looks for it after half a minute, or two at a limit, and then less and less often, or when your plan starts again, if the service said when that is.
+When the usual model cannot answer, say **“use my spare brain”**. TerpPilot asks you to confirm where the next requests will go. Ask again once it is ready. The interrupted request does not go to the spare by itself. The usual model gets its place back automatically between requests.
 
 - **Its server has to be running.** TerpPilot does not start it. It asks the model only when it is needed, so until then a server like Ollama keeps nothing in memory for it. The first answer takes longer, because the model is loaded then.
-- **It is not asked** when a model turned your request down, when you said stop, or when you are signed out.
-- **If the spare does not answer either,** it is as without one: TerpPilot waits up to ten minutes for the usual one, or tells you that the limit is reached.
-- **At the start,** when neither the usual one nor the spare can be reached, only short commands work until one is back. A used-up limit does not keep TerpPilot from starting.
+- **It is not asked** just because a model turned a request down or you said stop.
+- **If neither can answer**, short commands still work. TerpPilot checks again after a few seconds and gradually waits longer, up to half a minute between tries. You can start it even with no internet or a used-up plan.
 - **A spare that is not on this PC** gets what you ask while it stands in: [what goes where](PRIVACY.md#what-goes-where).
 
 ## When it does not work

@@ -191,7 +191,7 @@ check("a full service is no refusal", not isinstance(e := told("policyCapacityUn
 check("a refusal still is one", all(isinstance(told(x), brain.Refused) for x in ("cyberPolicy", "safetyBlocked")))
 
 # ---- the live voice --------------------------------------------------------------
-for text, want in (("thread/realtime/start: unexpected status 429 Too Many Requests", "voice is used up"), ("thread/realtime/start: You\u2019ve hit your usage limit. Try again at 3:45 PM.", "It is back 3:45 PM"), ("the codex app is not installed", "Codex is missing. Choose another voice"),
+for text, want in (("thread/realtime/start: unexpected status 429 Too Many Requests", "limiting the live voice"), ("thread/realtime/start: You\u2019ve hit your usage limit. Try again at 3:45 PM.", "It is back 3:45 PM"), ("the codex app is not installed", "Codex is missing. Choose another voice"),
                    ("account/read: no answer", "The voice did not start. Press Talk"), ("the voice service did not answer", "The voice did not start"), ("the voice is not connected", "not ready yet"), ("the voice service stopped", "The voice did not start. Press Talk"),
                    ("thread/realtime/start: " + MARK, "The voice did not start. Press Talk"), ("thread/start: unexpected status 503 Service Unavailable", "Press Talk again in a few minutes"), (chatgpt.BILLED, "each call costs"),
                    ("initialize: " + MARK, "The voice did not start. Press Talk"), ("thread/realtime/error: " + MARK, "The voice did not start. Press Talk"), ("thread/realtime/start: unexpected status 403 Forbidden", "choose another voice"), ("thread/realtime/start: Your workspace is out of credits", "choose another voice")):

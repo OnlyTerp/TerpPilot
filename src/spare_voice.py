@@ -15,20 +15,56 @@ import line
 import parts
 import speech
 import voice
+import whynot
 
 AWAY, USED, NEW = "ChatGPT cannot be reached", "Your plan's live voice is used up for now", "You are not signed in to ChatGPT yet"
-LOOK, EARS, OFTEN = 3, 3, 1800      # seconds: to look whether it is there (the window gives up on a call after 8), to wait for ears that are still starting, and in which it says only once out loud why it sounds different
+LOOK, EARS, OFTEN = 1, .5, 1800      # seconds for reachability, local ears and repeating the spoken explanation
 
 
 def there():
     return line.reaches(*parts.VOICE[1:], LOOK)
 
 
+SLOW = "The live voice has not answered"
+
+
+def prepare(live):
+    """A warm connection holds the call lock. Let Talk take it back even if the service stalls."""
+    if getattr(live, "kind", "") != "chatgpt":
+        return live.connect()
+    done = threading.Event()
+    def limit():
+        if not done.wait(LOOK):
+            while not done.is_set():
+                live.give_up(SLOW)
+                done.wait(.05)
+    threading.Thread(target=limit, daemon=True).start()
+    try:
+        live.connect()
+    except RuntimeError:
+        live.leave()
+        raise
+    finally:
+        done.set()
+
+
 def why(e, away=False):
-    """Is this error one that the PC's own voice helps against? Signed out is none: that he can put right with a click, and he should know. away: nothing answered a moment ago."""
-    if chatgpt.signed_out(e) or str(e) == chatgpt.BILLED:
+    """A refusal and a network failure are different even when the same local voice can help."""
+    if str(e) == chatgpt.BILLED:
         return ""
-    return USED if voice.used_up(e) else "" if not away and there() else AWAY
+    if chatgpt.signed_out(e):
+        return NEW
+    if voice.used_up(e):
+        back = whynot.when(str(e))
+        reason = USED if whynot.kind(str(e)) == "limit" else "ChatGPT is limiting the live voice right now"
+        return reason + (f". It resets {back}" if back else "")
+    if whynot.kind(str(e)) in ("broken", "busy", "certificate", "late"):
+        return voice.plainly(e).rstrip(".")
+    if away:
+        return AWAY
+    if SLOW in str(e) or "did not answer" in str(e) or "no answer" in str(e):
+        return SLOW
+    return "" if there() else AWAY
 
 
 def lacks(ears):
@@ -56,23 +92,27 @@ class Look:
         threading.Thread(target=self.run, daemon=True).start()
 
     def run(self):
+        deadline = time.monotonic() + LOOK
         try:
             self.away = not there()
-            if self.away and not self.over.is_set() and (no := lacks(self.s.ears)):
+            if self.away and parts.now()["voice"].get("spare", True) and not self.over.is_set() and (no := lacks(self.s.ears)):
                 self.no = no
                 if not self.over.is_set():
                     self.s.push(t="note", text=short(AWAY, no))         # the live voice is tried all the same: this look may be wrong, and there is nothing to lose
         finally:
             self.found.set()
-        while self.away and not self.no and not self.over.wait(.05):            # again and again: connecting anew is several questions, one after the other
-            self.voice.give_up(AWAY)
+        if not self.away and self.over.wait(max(0, deadline - time.monotonic())):
+            return
+        while not self.over.wait(.05):            # connecting anew is several questions, one after the other
+            self.voice.give_up(AWAY if self.away else SLOW)
 
 
 def start(s, live):
     """Opens the call: with live(), or with this PC's own voice where that one cannot be had."""
-    if s.alone or getattr(s.voice, "kind", "") != "chatgpt" or parts.now()["voice"].get("spare") is False:
+    if s.alone or getattr(s.voice, "kind", "") != "chatgpt":
         return live()
-    if (short_ := getattr(s, "limited", None)) and short_.fix == "chatgpt" and not lacks(s.ears):         # somebody new, before the sign-in: the bar has the button for that, and what works without it can be said as well
+    enabled = parts.now()["voice"].get("spare", True)
+    if enabled and (short_ := getattr(s, "limited", None)) and short_.fix == "chatgpt" and not lacks(s.ears):
         take(s, NEW)
         try:
             return s.voice.start("here")
@@ -81,7 +121,7 @@ def start(s, live):
             raise
     look, reason = Look(s), ""
     try:
-        if getattr(s, "missed", False) and look.found.wait(LOOK + EARS + 1) and look.away and not look.no:         # it was not there the last time, so this once the look comes first
+        if enabled and getattr(s, "missed", False) and look.found.wait(LOOK + EARS) and look.away and not look.no:
             reason = AWAY
         else:
             answer = live()
@@ -92,12 +132,14 @@ def start(s, live):
         reason = why(e, look.away)
         if not reason:
             raise
+        if look.away or reason == SLOW:
+            look.over.set()
+            s.voice.leave()                     # a late call must not open in the background
+        if not enabled:
+            raise RuntimeError(short(reason, "local fallback is off")) from None
         if no := look.no or lacks(s.ears):
             raise RuntimeError(short(reason, no)) from e
-        s.log("note", text=f"no live voice: {e}"[:300])
-        if look.away:
-            look.over.set()
-            s.voice.leave()                     # what was asked of it may still come true later, with nobody there
+        s.log("note", text=f"no live voice: {reason}")
     finally:
         look.over.set()
     s.missed = reason == AWAY

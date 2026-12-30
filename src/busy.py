@@ -117,7 +117,7 @@ class Tries:
     def again(self, e):
         """Nothing has come in yet. Is it worth asking once more? Then it has waited for that."""
         text, n, wait = said(e), status(e), hint(e)
-        if self.brain.dead or self.brain.dropped or MONEY.search(text):
+        if getattr(self.brain, "interactive", False) or self.brain.dead or self.brain.dropped or MONEY.search(text):
             return False
         if cut(e) or late(e) and not self.brain.slow:
             if self.disconnects + self.once >= 2:

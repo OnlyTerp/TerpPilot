@@ -16,18 +16,21 @@ import ssl
 import struct
 import threading
 import time
+from concurrent.futures import Future
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 import numpy as np
 
+import line
 import parts
 
 RATE = 16000                    # what the ears hear in
 REACH, HERE = 3, .5             # seconds until there is a connection, to another PC and to this one: Windows takes two to say that nobody is at a port of its own
 WAIT, COLD, FIRST = 10, 30, 90  # seconds until there is an answer: usually, the first time, and when nobody waits for it. Many servers only load the model then
 SLOW = .6                       # seconds. One that takes longer is not asked again and again in the middle of a sentence
-AGAIN = 20                      # after so many seconds a server that failed is looked at again
+AGAIN = 2                       # doubles after each failed probe, up to thirty seconds
+LIVE = 1.3                      # give the first short sentence back to this PC promptly
 MOST = 40_000_000               # bytes. No sentence is that long, but the address may be that of a radio station
 HEARS = re.compile(r"(?i)whisper|parakeet|canary|transcri|\basr\b|\bstt\b|moonshine|sensevoice|paraformer|voxtral")
 SAYS = re.compile(r"(?i)tts|kokoro|piper|orpheus|chatterbox|\bbark\b|\bdia\b|\bcsm\b|text-to-speech|voice-?design|custom-?voice")
@@ -102,24 +105,39 @@ class Line:
         self.host, self.port, self.path, self.safe = u.hostname, u.port or (443 if u.scheme == "https" else 80), u.path, u.scheme == "https"
         self.one, self.on, self.sock, self.at, self.shut = threading.Lock(), None, None, None, False
 
-    def reach(self):
-        """Where a name is gets looked up every time, for addresses move. Many names stand for several, "localhost" for two: the one that answered last comes first."""
-        ways = list(dict.fromkeys(x[4][0] for x in socket.getaddrinfo(self.host, self.port, type=socket.SOCK_STREAM)))
+    def reach(self, until):
+        """DNS itself can outlast the speech deadline. A late lookup never opens a connection."""
+        def addresses():
+            return list(dict.fromkeys(x[4][0] for x in socket.getaddrinfo(self.host, self.port, type=socket.SOCK_STREAM)))
+        if parts.here(self.host):
+            ways = addresses()
+        else:
+            result = Future()
+            def resolve():
+                try:
+                    result.set_result(addresses())
+                except (OSError, ValueError) as e:
+                    result.set_exception(e)
+            threading.Thread(target=resolve, daemon=True).start()
+            ways = result.result(max(0, until - time.monotonic()))
         ways.sort(key=lambda at: at != self.at)
         for at in ways:
             here = at == "::1" or at.startswith("127.")
             if not here and parts.here(self.host):       # names as well as keys are allowed on this PC alone by default
                 raise Failed("the address of this PC leads to another one")
             try:
-                s = socket.create_connection((at, self.port), HERE if here else REACH)
+                left = until - time.monotonic()
+                if left <= 0:
+                    raise TimeoutError
+                s = socket.create_connection((at, self.port), min(left, HERE if here else REACH))
                 self.at = at
                 return s
             except OSError as e:
                 if at == ways[-1]:
                     raise ConnectionRefusedError() if here and isinstance(e, TimeoutError) else e
 
-    def open(self):
-        self.sock = s = self.reach()
+    def open(self, until):
+        self.sock = s = self.reach(until)
         try:
             s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)         # or the sound waits for an answer to its headline
             on = http.client.HTTPSConnection(self.host, self.port) if self.safe else http.client.HTTPConnection(self.host, self.port)
@@ -147,7 +165,7 @@ class Line:
             if time.monotonic() >= until:
                 raise TimeoutError
         over = threading.Event()
-        late = threading.Timer(wait, lambda: (over.set(), self.cut()))
+        late = threading.Timer(max(0, until - time.monotonic()), lambda: (over.set(), self.cut()))
         late.daemon = True
         late.start()
         try:
@@ -158,7 +176,7 @@ class Line:
                     self.drop()
                 kept = self.on
                 try:
-                    self.on = on = kept or self.open()
+                    self.on = on = kept or self.open(until)
                     if stopped() or over.is_set():
                         raise OSError("closed")
                     data = body() if callable(body) else body
@@ -326,8 +344,13 @@ class Watch:
     """Whether the server works. After a failure nobody waits for it any more; it is looked at now and then, beside, until it does.
     look: asks it something small, and raises if that does not work. tell(text, bad): gets one sentence each time that changes; bad is the server that fails, or ""."""
 
-    def __init__(self, host, look, tell=None):
+    def __init__(self, host, look, tell=None, spare=True):
         self.host, self.look, self.tell, self.why, self.one, self.end = host, look, tell or (lambda text, bad: None), "", threading.Lock(), threading.Event()
+        self.spare, self.nudge = spare, threading.Event()
+
+    def close(self):
+        self.end.set()
+        self.nudge.set()
 
     def fell(self, e):
         with self.one:                          # two sentences can fail at the same moment
@@ -335,19 +358,28 @@ class Watch:
             if first and not self.end.is_set():
                 threading.Thread(target=self.wait, daemon=True).start()
         if first and not self.end.is_set():     # closed means nobody uses it any more
-            self.say(f"Your speech server {self.host} does not work: {self.why}. This PC does it by itself meanwhile", self.host)
+            next_step = "This PC does it by itself meanwhile" if self.spare else "Local fallback is off. You can still type and read replies"
+            self.say(f"Your speech server {self.host} does not work: {self.why}. {next_step}", self.host)
 
     def wait(self):
-        while not self.end.wait(AGAIN):
-            try:
-                self.look()
-            except Exception as e:
-                self.why = plainly(e)
-                continue
-            if self.end.is_set():
-                return
-            self.why = ""
-            return self.say(f"Your speech server {self.host} works again", "")
+        delay = AGAIN
+        with line.changes(self.nudge):
+            while not self.end.is_set():
+                if self.nudge.wait(delay):
+                    delay = AGAIN
+                    self.nudge.clear()
+                if self.end.is_set():
+                    return
+                try:
+                    self.look()
+                except Exception as e:
+                    self.why = plainly(e)
+                    delay = min(30, delay * 2)
+                    continue
+                if self.end.is_set():
+                    return
+                self.why = ""
+                return self.say(f"Your speech server {self.host} works again", "")
 
     def say(self, text, bad):
         try:
@@ -392,7 +424,7 @@ class Hears:
         self.less, self.took = 0, None          # how often in a row it did; how long the last answer took
         self.spare, self.mine, self.one = spare, None, threading.Lock()
         self.stays = self.lacks = False         # mine is needed beside the server, see own(); there is none on this PC
-        self.watch = Watch(self.host, lambda: self.ask(np.zeros(RATE, np.float32), wait=FIRST), tell)
+        self.watch = Watch(self.host, lambda: self.ask(np.zeros(RATE, np.float32), wait=10), tell, want.get("spare", True))
         self.model = self                       # the health check asks a WhisperModel for its .model.device
 
     @property
@@ -405,7 +437,7 @@ class Hears:
         return (self.mine if self.watch.why else None).judge
 
     def close(self):
-        self.watch.end.set()
+        self.watch.close()
         self.way.close()
         self.free()
 
@@ -438,7 +470,7 @@ class Hears:
 
     def ask(self, sound, language="", wait=0, *, timed=False, likely=None):
         """The server's own answer: (the parts a WhisperModel would give, which language that was or ""). Raises what went wrong. timed: when each part was said matters more than its words."""
-        wait, start = wait or (COLD if self.took is None else 6 + len(sound) / RATE), time.perf_counter()
+        wait, start = wait or max(LIVE, len(sound) / RATE / 3), time.perf_counter()
         ways = [(s, t) for s in (True, False) for t in (True, False) if s <= self.sure and t <= (self.tongues and bool(language))]
         joined = lambda s: re.sub(r"\W", "", s.casefold())
         echo, refused = "", None
@@ -447,7 +479,10 @@ class Hears:
             more = dict(response_format="verbose_json" if sure else "json")
             if tongue:
                 more["language"] = language
-            status, out = self.send(sound, more, wait, likely)
+            left = wait - (time.perf_counter() - start)
+            if left <= 0:
+                raise TimeoutError
+            status, out = self.send(sound, more, left, likely)
             prompt, likely = more.get("prompt"), None
             if prompt:                          # before dropping language or timing, try exactly the same sound without the names
                 ways.insert(0, (sure, tongue))
@@ -512,7 +547,7 @@ class Hears:
                 return got
             except Exception as e:
                 self.watch.fell(e)
-        mine = self.own()
+        mine = self.own() if self.watch.spare else None
         return instead(mine) if mine else ([], "")
 
     def own(self, stays=False):

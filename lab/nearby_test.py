@@ -218,6 +218,24 @@ def failing():
     A.plan["slow"] = 5; keep, nearby.WAIT = nearby.WAIT, .3; far.ask.__func__.__defaults__ = ("", .3); start = P(); r = say(); check("one that hangs: heard here after its time", r == "heard on this PC" and P() - start < 1.5, (r, P() - start)); nearby.WAIT = keep; far.ask.__func__.__defaults__ = ("", keep)
     nearby.shut(far); time.sleep(.2); A.plan.clear(); n = len(told), len(A.got); time.sleep(1); check("other ears took over: it is left alone, and nobody hears about it", (len(told), len(A.got)) == n, (told[n[0]:], len(A.got) - n[1])); nearby.shut(Whisper())
     A.plan.update(status=500); told.clear(); none = []
+    disabled = nearby.Hears(dict(address=A.at, spare=False), lambda: none.append(1), lambda text, bad: told.append(text))
+    check("local ears off: do not transcribe with them", ears.read(disabled, SOUND) == "" and not none and "fallback is off" in told[-1], told)
+    disabled.close(); told.clear()
+    from unittest.mock import patch
+    late = threading.Event()
+    def delayed(*a, **k):
+        late.wait(3)
+        return []
+    with patch.object(socket, "getaddrinfo", delayed):
+        start = P()
+        try:
+            nearby.Line("https://speech.invalid").ask("/models", wait=.2)
+        except TimeoutError:
+            check("a stalled DNS lookup respects the speech deadline", P() - start < 1)
+        else:
+            check("a stalled DNS lookup timed out", False)
+        finally:
+            late.set()
     def nothing(): none.append(1); raise RuntimeError("no model on this PC")
     far = nearby.Hears(dict(address=A.at), nothing, lambda text, bad: told.append(text)); r = [say() for _ in range(5)]; check("no model here either: silence, but no end, and he is told", r == [""] * 5 and len(told) == 2 and "nobody hears you" in told[1] and len(none) == 1 and far.device == "nowhere", (r, told, none))
     import gc, weakref; made = []; gc.disable()
@@ -394,6 +412,9 @@ def talking():
         speech.Server(dict(address=T.at)).wav("Hi."); check("only what he has set is sent", T.got[-1][1] == dict(model="tts-1", input="Hi.", response_format="wav"), T.got[-1]); tongue.code = "de"; one.wav("Es kostet $5."); check("in another language nothing is read the English way", "dollars" not in T.got[-1][1]["input"], T.got[-1]); tongue.code = "en"
         T.plan.update(status=500, why=dict(detail="out of memory")); w = one.wav("Hello there."); check("it fails: Windows' voice says this very sentence", rate(w) == 22050 and Windows.made[-1][0] == "Zira" and one.spare.speed == 125 and len(notes) == 1 and "out of memory" in notes[0], notes)
         n = len(Windows.made); start = P(); [one.wav("Hello.") for _ in range(20)]; check("and the next ones, without waiting", P() - start < .5 and len(Windows.made) == n); check("then only Windows' languages count", one.speaks("de") and not one.speaks("fr"))
+        muted = speech.choose(notes.append, dict(want, spare=False))
+        check("Windows fallback off: no audio, even on the first failure", raises(muted.wav, "Not aloud.")[0] and not muted.speaks("en") and len(Windows.made) == n and "fallback is off" in notes[-1], notes)
+        muted.close()
         T.plan.clear(); check("it is back, and talks again", until(lambda: not one.watch.why, 5) and rate(one.wav("Hello.")) == 24000 and one.speaks("fr")); one.close(); n = len(T.got); time.sleep(.7); check("closed, it is left alone", len(T.got) == n)
         # in a call
         pushed, said = [], []; FILE.write_text('[voice]\nuse = "local"\nname = "Mark"\n', "utf-8"); parts.NOW = None
@@ -401,7 +422,9 @@ def talking():
         T.plan.update(status=500); pushed.clear(); v.say("Now it fails."); check("and goes on when the server does not", until(lambda: any("wav" in p for p in pushed)) and until(lambda: any(k == "served" and "does not work" in d[0] and d[1] == speech.nearby.name(T.at) for k, d in said)), said); v.close(); T.plan.clear()
         n = len(Windows.made); v = speech.make(lambda *_: None, lambda **_: None, dict(use="local", name="Zira")); check("a voice just chosen is taken, not the one from before", until(lambda: len(Windows.made) > n) and Windows.made[-1][0] == "Zira", Windows.made[n:]); v.close()
         import app; S = app.Session; one = S.__new__(S); one.mode = None; shown, logged = [], []; one.push, one.log = lambda **m: shown.append(m["text"]), lambda kind, text: logged.append(text); one.on_voice("served", ("a fails", "a")); S.served(one, "a fails", "a"); check("his ears and his voice on one server: he is told once", shown == ["a fails"] and logged == ["a fails"] * 2, (shown, logged))
-        S.served(one, "b fails", "b"); S.served(one, "b works again", ""); S.served(one, "b fails", "b"); check("another one, and one that fails again: he is told", shown == ["a fails", "b fails", "b fails"] and logged[-2] == "b works again", (shown, logged)); one.fell = one.fell[0], one.fell[1] - 61; S.served(one, "b fails", "b"); check("and once more after a minute", len(shown) == 4, shown)
+        S.served(one, "b fails", "b"); S.served(one, "b works again", ""); S.served(one, "b fails", "b"); check("another one, and one that fails again: he is told", shown == ["a fails", "b fails", "b works again", "b fails"] and logged[-2] == "b works again", (shown, logged))
+        one.service_failure = "b", time.monotonic() - 61
+        S.served(one, "b fails", "b"); check("and once more after a minute", len(shown) == 5, shown)
     finally: speech.Engine, nearby.AGAIN = real, 20; gone(T); FILE.write_text("", "utf-8"); parts.NOW = None
 
 

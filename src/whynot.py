@@ -190,6 +190,9 @@ def from_service(e, who, model="", key="", home=False, begun=False):
         sort = kind(f"{code}\n{detail}\n{e}", status, getattr(e, "body", None)) or ("" if status else "cut")
         sort = MIDWAY.get(body.get("type"), sort) if not status and isinstance(body, dict) else sort
         sort = "credit" if status == 402 else "out" if status == 401 else sort
+        if status == 429 and sort in ("limit", "rate") and (back := when(str(detail))):
+            what = "usage limit" if sort == "limit" else "rate limit"
+            return f"You reached the {what} at {who}. It resets {back}. Ask me again then.", note(e, status)
     else:
         said = chain(e)
         sort = kind(said)

@@ -20,7 +20,7 @@ FILE = Path(os.environ.get("TERPPILOT_SETUP") or HERE.parent / "data" / "setup.t
 BRAINS = ("claude", "chatgpt", "api", "local")
 MODELS = dict(claude=("claude-sonnet-5-6", "claude-opus-5-6"), chatgpt=("gpt-6.2-sol", "gpt-6.3-astra"), anthropic=("claude-sonnet-5-6", "claude-opus-5-6"))      # who plans, who thinks
 MIND = dict(use=str, model=str, effort=str, maker=str, address=str, key=str, context=int, sees=bool, rules=str, extra=dict, plan_only=bool)
-FIELDS = dict(brain=MIND, thinker=dict(MIND, same_api_model=bool), spare=MIND, voice=dict(use=str, name=str, engine=str, speed=int, loud=int, address=str, model=str, speaker=str, spare=bool, key=str), ears=dict(use=str, engine=str, device=str, address=str, model=str, key=str, names_at=str), addons=dict(use=list, leave_out=list, extra=list))
+FIELDS = dict(brain=MIND, thinker=dict(MIND, same_api_model=bool), spare=MIND, voice=dict(use=str, name=str, engine=str, speed=int, loud=int, address=str, model=str, speaker=str, spare=bool, key=str), ears=dict(use=str, engine=str, device=str, address=str, model=str, key=str, names_at=str, spare=bool), addons=dict(use=list, leave_out=list, extra=list))
 SERVER = ("command", "args", "keys")
 CHOICES = {("brain", "rules"): ("auto", "short", "full"), ("brain", "use"): (*BRAINS, "none"), ("thinker", "use"): BRAINS, ("spare", "use"): BRAINS, ("brain", "maker"): ("anthropic", "openai"), ("thinker", "maker"): ("anthropic", "openai"), ("spare", "maker"): ("anthropic", "openai"),
            ("voice", "use"): ("chatgpt", "local", "none"), ("voice", "engine"): ("auto", "windows", "kokoro", "piper", "server"), ("ears", "use"): ("auto", "elevenlabs", "large", "small", "tiny", "server", "off"), ("ears", "device"): ("auto", "gpu", "cpu"), ("ears", "engine"): ("whisper", "parakeet")}
@@ -587,7 +587,7 @@ def leaves(setup=None):
     other, far = other or ran, served(s)
     small = lent(s)
     then = goes(s["spare"]) if s.get("spare") else ""
-    turns = f" When {'the model on this PC does' if not think else 'one of your models does' if mixed or think > 1 else 'that does' if len(to) == 1 else 'the model that plans does'} not answer, or its limit is reached, your spare model takes over, and what is asked then goes to {then}." if then and then not in to else ""
+    turns = f" When {'the model on this PC does' if not think else 'one of your models does' if mixed or think > 1 else 'that does' if len(to) == 1 else 'the model that plans does'} not answer, or its limit is reached, your spare model can take over with your permission, and what is asked then goes to {then}." if then and then not in to else ""
     if turns and not to and not live and not small and not agents and not any(far.values()):
         return "As long as the model on this PC answers, " + ("TerpPilot sends nothing you say, and nothing in your windows, out of it." if other else "nothing you say, and nothing in your windows, leaves it.") + turns + " That is what you ask, the text or a picture of the window it is about, passages of your own documents when you ask about those, which windows are open, and what Terp remembers about you. Websites you open and messages you send still go out." + sky + theirs
     if not to and not live and not small and not agents and not any(far.values()):
@@ -648,7 +648,7 @@ def chip():
 
 def takes_over(t):
     """The spare, for whoever is told what TerpPilot runs on. t: from told()."""
-    return f" When one of the models cannot be reached or its limit is reached, their spare takes over until it answers again: {t['spare']}." if "spare" in t else ""
+    return f" When one of the models cannot be reached or its limit is reached, you can choose its spare until it answers again: {t['spare']}." if "spare" in t else ""
 
 
 VOICE = "ChatGPT", "chatgpt.com", 443
