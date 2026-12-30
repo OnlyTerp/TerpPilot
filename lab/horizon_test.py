@@ -147,6 +147,7 @@ class CanvasFrames(unittest.TestCase):
         if approval:
             p.risk = lambda step, window: "Clear the red tile?" if step["do"] == "point" else None
         with patch.object(sight.Sight, "windows", {}), patch.object(sight, "capture", side_effect=capture) as shot, \
+                patch.object(sight.native, "unsafe_point", return_value=""), \
                 patch.object(sight, "lines_in", return_value=[]), patch.object(sight.tk, "boxes", return_value=[]):
             if case in ("failed", "no opt-in", "no vision"):
                 # Even a previously sent picture of this exact tile is no authority.

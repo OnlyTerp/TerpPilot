@@ -71,6 +71,18 @@ def send(hwnd, message, a=0, b=0):
     return c.c_int(out.value & 0xFFFFFFFF).value
 
 
+def unsafe_point(hwnd, x, y):
+    """Ask the intended window, even when another window is in front. WM_NCHITTEST takes signed screen coordinates."""
+    hit = -1
+    if -32768 <= x < 32768 and -32768 <= y < 32768:
+        hit = send(hwnd, 0x84, 0, ((y & 0xffff) << 16) | (x & 0xffff))
+    if hit == 20:             # HTCLOSE
+        return "That is the window's close button. Ask to close the window instead."
+    if hit <= 0:              # unavailable, transparent, nowhere, or too far away to represent
+        return "Windows could not check that place. Look again."
+    return ""
+
+
 def ansi():
     """How editors older than UTF-8 write on this PC, and Excel its plain CSV: in Polish, Russian or Japanese ways of writing where Windows is set to that. Where Windows is set to UTF-8 there is none, and the western one is the likeliest."""
     return "cp1252" if k.GetACP() == 65001 else "mbcs"

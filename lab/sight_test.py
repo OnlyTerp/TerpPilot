@@ -118,7 +118,35 @@ def recognition_cache():
                 check("a successful blank reading stays cached", reader.words.call_count == 1 and not watch.words)
 
 
+def close_button():
+    from unittest.mock import patch
+    view = sight.Sight()
+    view.k, view.corner, view.window_corner = 2, (-310, -60), (-350, -90)
+    row, calls = dict(box=(10, 5, 20, 15)), []
+    def send(window, tool, **args):
+        calls.append((tool, args.get("x"), args.get("y")))
+        return dict(ok=True, text="")
+    window = Fake(at=dict(window_id=72))
+    with patch.object(native, "send", return_value=20) as hit:
+        r = view.press(window, row, "sample", send)
+        check("never press the window close button or type after it", not r["ok"] and "close" in r["text"] and not calls, r)
+        check("ask the target window with signed screen coordinates", hit.called and hit.call_args.args == (72, 0x84, 0, ((-40 & 65535) << 16) | (-280 & 65535)), hit.call_args)
+        hit.return_value = 1
+        check("the driver still gets window coordinates", view.press(window, row, send=send)["ok"] and calls == [("click", 70, 50)], calls)
+        calls.clear()
+        window.tap = lambda x, y: calls.append((x, y))
+        for result in (20, -1, 0):
+            hit.return_value = result
+            check(f"no page tap without a safe hit ({result})", not view.press(window, row)["ok"] and not calls, calls)
+        hit.return_value = 1
+        check("an ordinary page tap still uses screen coordinates", view.press(window, row)["ok"] and calls == [(-280, -40)], calls)
+        view.corner = 33000, 0
+        hit.reset_mock()
+        check("a coordinate outside the signed range cannot wrap to another target", not view.press(window, row)["ok"] and not hit.called)
+
+
 def rules():
+    close_button()
     recognition_cache()
     for text, step in {'point "the star" 12': dict(do="point", target="the star", id=12), 'point "a 5" at 412,300': dict(do="point", target="a 5", at=[412, 300]),
                        'point "the star" [412, 300]': dict(do="point", target="the star", at=[412, 300]), 'point "the printer icon"': dict(do="point", target="the printer icon")}.items():
@@ -375,7 +403,7 @@ class Screens:
         def monitor(h, n, x, y): x._obj.value = y._obj.value = screen; return 0
         def one(h, p): p._obj.x, p._obj.y = self.client[2] - p._obj.x if rtl else self.client[0] + p._obj.x, self.client[1] + p._obj.y; return 1
         def both(h, to, p, n): r = p._obj; w, x = r.right, self.client[0]; return fill(p, x, self.client[1], x + w, self.client[1] + r.bottom)
-        self.u = Fake(GetWindowRect=lambda h, p: fill(p, *box), GetClientRect=lambda h, p: fill(p, 0, 0, self.client[2] - self.client[0], self.client[3] - self.client[1]), ClientToScreen=one, MapWindowPoints=both, MonitorFromWindow=lambda h, n: 1,
+        self.u = Fake(SendMessageTimeoutW=lambda h, m, a, b, f, t, out: setattr(out._obj, "value", 1) or 1, GetWindowRect=lambda h, p: fill(p, *box), GetClientRect=lambda h, p: fill(p, 0, 0, self.client[2] - self.client[0], self.client[3] - self.client[1]), ClientToScreen=one, MapWindowPoints=both, MonitorFromWindow=lambda h, n: 1,
                       GetDpiForWindow=lambda h: self.dpi, GetWindowDpiAwarenessContext=lambda h: 1, GetAwarenessFromDpiAwarenessContext=lambda x: aware, GetWindowDC=lambda h: 1, PrintWindow=draw, ReleaseDC=lambda *a: 1)
         self.g = Fake(CreateCompatibleDC=lambda d: 1, CreateDIBSection=paper, SelectObject=lambda *a: 1, DeleteObject=lambda *a: 1, DeleteDC=lambda *a: 1)
         self.dll = Fake(shcore=Fake(GetDpiForMonitor=monitor), dwmapi=Fake(DwmGetWindowAttribute=lambda h, n, p, s: fill(p, *self.dwm) and 0))
