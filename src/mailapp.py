@@ -64,7 +64,7 @@ def his(step, host):
 
 def shown(app, step, verb, got, always=False):
     """Asks with the list, unless his own words order it for this one mail."""
-    if always or isinstance(step, door.Given) and (len(got) > 1 or hisorder.ordered(step["act"], app.web.host.order) is None):
+    if always or isinstance(step, door.Given) and (len(got) > 1 or hisorder.ordered(step["act"], app.web.host.order) is not True):
         app.web.ask(f"{verb} {many(len(got))}", lines=[f"{n}. {m.name or m.mail}: {m.subject}" for n, m in enumerate(got, 1)])
 
 
