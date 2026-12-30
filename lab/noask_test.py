@@ -321,6 +321,11 @@ def tricks():
                                        ("Go to page 12.", "Page", "12", ""), ("Name the playlist gym.", "Playlist name", "gym", ""), ("Nothing above 50.", "Max price", "50", ""), ("Add milk.", "Add a task", "milk", "")): check(f"Enter keeps it: {label}", not enter(said, label, text, b("Create"), program=program))
     for said, label, text, program, *rows in (("Say hi.", "Message #general", "hi", "Discord.exe"), ("Say hi.", "", "hi", "slack.exe"), ("Say hi.", "Write a reply", "hi", ""), ("Save it.", "File name:", "invoice 4711", "WINWORD.EXE"), ("Save it as run.bat.", "File name:", "run.bat", "notepad.exe"), ("Make it 3.", "Quantity", "3", "", b("Buy now")), ("My zip is 10115.", "ZIP code", "10115", "", b("Place order")),
                                               ("My name is Rob.", "Name", "Rob", "", b("Sign up")), ("My name is Rob.", "First name", "Rob", ""), ("Name it gym.", "Playlist name", "gym", "", b("Share")), ("Take SAVE10.", "Promo code", "SAVE10", ""), ("The code is 4711.", "Your code for page", "4711", "")): check(f"Enter is asked about: {label!r} {text}", enter(said, label, text, *rows, program=program))
+    check("File Explorer: Enter can open what is picked", enter("Rename notes.txt to harbor.", "Name", "harbor", li("notes.txt", selected=True), program="explorer.exe"))
+    def elsewhere():
+        w = Normal("x", "", e("Layer name", "sky"), li("run.bat", selected=True, focused=True), app="tool.exe"); L = pilot.TerpPilot(None, None, lambda *a, **k: False); L.goal = L.spoken = L.order = "Name the layer sky."; L.guest, L.trail, L.window, L.typed, L.steps = None, [], w, ("Layer name", "sky"), [dict(do="set", id=1, value="sky")]
+        return L.risk(dict(do="key", keys="enter"), w)
+    check("the keyboard is in a list, not in the box", elsewhere())
     check("another program's words", enter("Go to page 12.", "Page", "12", guest=type("G", (), dict(risk=lambda *a: None))()))
     # switches of Windows
     def switch(said, name, on, program="SystemSettings.exe"):

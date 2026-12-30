@@ -2300,6 +2300,8 @@ class TerpPilot:
         body, page = list(getattr(window, "body", None) or window.rows.values()), hasattr(window, "tap")
         if page and (box.casefold() == "name" or effects.details(body)):
             return False                        # a form with his details in it goes to somebody
+        if not page and (window.app.casefold() == "explorer.exe" or (on := [r["role"] for r in body if r.get("focused")]) and not {"Edit", "ComboBox", "Spinner", "Document"} & set(on)):
+            return False                        # there Enter is for the file that is picked, or for whatever else has the keyboard. renames() knows Explorer's own box
         at = next((n for n, r in enumerate(body) if r["role"] in ("Edit", "ComboBox") and str(r.get("label") or "") == label), None)
         press = [(n, words.plain(r.get("label"))) for n, r in enumerate(body) if r["role"] in ("Button", "SplitButton") and r.get("label")]
         return at is not None and not any(effects.effect(x) == "buy" or effects.deed(x) or page and -4 < n - at < 16 and (risky(x) or GOES_OUT.search(x)) for n, x in press)
