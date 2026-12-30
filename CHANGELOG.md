@@ -21,6 +21,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Blender and Godot as they are.** Without any add-on it now presses their menus, tabs and keys. Such programs hear nothing in the background, so it brings them up for a moment. Move the mouse or type, and it leaves both to you. While a game of yours is in front, nothing comes up. Try this: "Add a cylinder in Blender." or "Switch Godot to the 3D view."
 - **LibreOffice's menus and shortcuts.** Any entry of its menus, its toolbars and its dialogs, also while you work in another window. Try this: "Hide the rulers in LibreOffice Writer." or "Insert a table with 3 columns and 4 rows."
 - **Menus in more programs.** When Windows can't press a menu entry by name, TerpPilot can use the menu's own keys and check which entry is highlighted. Try this: "Choose Export as PDF from the File menu." with a LibreOffice document in front.
+- **Menu names across languages.** You can ask for common choices in English when a program shows them in German or Spanish. Try this in Notepad++: "Open the File menu." Then "Choose Save As."
 - **It sees what a program asks.** After saving, closing or exporting it reads a question that comes up, even in a window without a title. It keeps your file type, never replaces a file by itself and says so. Anything that could cost you something it asks you. "Saved" now means that the file on the disk is new and has your change in it. Try this: "Put 45 in B4 and save it."
 - **A new file under your name for it.** A table, document or slides with exactly what you say are written as a file, read back and opened. The document in front can become a PDF or another kind the same way. Try this: "Make a spreadsheet called Trip costs with Item and Price, and a row Train, 48." or "Save this as a PDF called Trip on the desktop."
 - **Pictures and sounds on this PC.** Select a file in Explorer, open it in a viewer or say its name. Try this: "How big is this sprite?", "Is the background transparent?", "Crop to the content", "Is it stereo?" or "Cut the silence at the start." Edits make checked copies. For a whole folder you see the list first. Select frames and say "Turn these into a sprite sheet."
@@ -34,11 +35,16 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **A folder into another one.** In File Explorer, name both and it moves there. "Undo that" brings it back. Try this: "Move the folder Drafts into Archive."
 - **Hand speed.** Pick Careful, Normal or Fast for dragging, drawing and scrolling in the background, in Settings or by voice. What asks first still asks first. Try this: "Set hand speed to Fast."
 - **Unity and Unreal, a preview.** A small helper for the project in front, only after your yes. Nobody has tried it in the real editors yet, so use a copy of your project. Try this: "Install your editor helper." [Five-minute check](docs/EDITORS.md)
+- **Stop your game.** "Stop the game" or "stop the server" also ends what you started at the prompt of VS Code. "Stop" alone ends the game in front of you or the one TerpPilot started for you, but not within ten seconds after TerpPilot worked or spoke: then it is meant for TerpPilot. Try this while your game runs: "Stop the game."
+- **Your say counts in every language.** Also with TerpPilot in another language, or when you mix in English: a timer, routine, schedule or agent of yours ends only if you name it. If that is not clear, it asks in your language. After a failed test it keeps back the commit and the push. Try this with TerpPilot in German: "Stopp den Agenten und mach die Musik aus."
 - **It says what really happened.** Done means it looked again. What was so already, what failed and what nobody could see is said as that, once and in plain words. If one step fails or cannot be seen, nothing is sent, published or deleted after it. Try this: "Run the tests and push it." (with a test that fails)
 
 ### Fixed
 
 - Boxes in web mail: new messages that arrive meanwhile no longer stop it from ticking the one you meant.
+- "Cancel the timer" with two of them running asks which one, instead of doing nothing. The same for alarms, reminders and "Delete the routine". Try this: "Cancel the timer." Then: "The tea one", or "Both."
+- "Cancel the timer and unmute the PC" does both.
+- With two reminders that sound alike, only the one you named ends. If it is not sure which one you mean, it asks and names both. The same for planned tasks, routines and what it watches for. Try this: "Cancel the reminder to water the plants."
 - What a coding agent answered while no call was open is told once, not twice.
 - After opening a file, it goes on in that file's window, not a start screen or the window behind it. Try this: "Open my deposits sheet and read me the first row."
 - In VS Code it can follow File → Open Folder or press a shortcut in two parts, like Ctrl+K Ctrl+O. It stops if you change windows in between.
@@ -48,6 +54,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### Known gaps
 
 - Blender, Godot and LibreOffice were tried on a test PC that nobody was using. How it feels while you work there at the same moment is not known yet.
+- What it understands and asks in the 31 languages besides English was written and tried with an AI. No native speaker has read it yet, so tell us what sounds wrong.
 - Whole jobs were tried typed, in practice projects, with small models. A long one can still end before everything is done, and then it says what is open.
 - Pointing at a list and the many new ways to say an order are English only.
 - The short review follows fixed rules. That it finds nothing does not mean that a change is safe.

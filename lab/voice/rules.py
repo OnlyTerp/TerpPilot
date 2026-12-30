@@ -438,6 +438,21 @@ def no_guessing_in_a_menu():
     try: one.act(dict(do="click", id=3), win); return False
     except L.Stop as e: named = "'File' is open" in str(e)
     one.act(dict(do="click", id=5), win); rows.pop(5); one.act(dict(do="click", id=4), win); return named and pressed == ["s:1", "s:5", "s:4"]        # what was in the menu is no guess, and once it is closed the old numbers hold again
+def menu_actions_and_dialogs():
+    """Replace in Notepad++ opens a dialog. A button that replaces a file, and commands to go live or record, still ask."""
+    from unittest.mock import patch
+    import pilot as L
+    one = fresh().terppilot
+    one.goal = one.order = "Open Search then Replace"
+    win = Fake(app="notepad++.exe", title="Notes", text="", rows={}, at=dict(pid=1, window_id=7))
+    def asks(*path):
+        return one.risk(dict(do="menu", path=list(path)), win)
+    with patch.object(L.native, "kind", return_value="Notepad++"):
+        if asks("Search", "Replace…") or not asks("Search", "Replace All") or not asks("File", "Replace"):
+            return False
+    win.app = "other.exe"
+    return all(asks("Search", name) for name in ("Replace", "De&lete", "Send", "Publish", "Stream", "Start Streaming", "Record", "Start Recording",
+                                                "Aufnahme starten", "Iniciar grabación", "Löschen", "Enviar", "Veröffentlichen", "Publicar"))
 def a_tk_menu_waits_for_his_spoken_yes():
     """The popup was read and closed. Even a harmless choice needs its own yes to reopen it."""
     from concurrent.futures import ThreadPoolExecutor
@@ -2983,7 +2998,7 @@ def an_addon_needs_its_own_yes():
 
 TESTS += (an_addon_needs_its_own_yes,)
 TESTS += (power_and_money_need_a_physical_answer,)
-TESTS += (a_tk_menu_waits_for_his_spoken_yes,)
+TESTS += (a_tk_menu_waits_for_his_spoken_yes, menu_actions_and_dialogs)
 TESTS += (a_spent_turn_without_a_final_does_not_take_the_next_request, a_spent_turn_keeps_a_real_continuation, a_visible_result_retires_the_earlier_answer)
 TESTS += (a_spent_command_can_be_spoken_again, an_undo_from_before_puts_no_file_back)
 TESTS += (live_feedback_is_not_a_job, live_feedback_without_a_local_preview, offline_steering_does_not_widen_consent, new_command_takes_the_hands)

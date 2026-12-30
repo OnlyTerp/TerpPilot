@@ -219,6 +219,34 @@ def menu_window(window, before):
     return new[0] if len(new) == 1 else None
 
 
+def menu_result(window, step, before, check):
+    """A command is not evidence that it opened the dialog. In particular,
+    an error or update window isn't a Replace dialog or the PDF options."""
+    path = step["path"]
+    expected = None
+    if step.get("id") is None and path:
+        if getattr(window, "menu_tab", None):
+            expected = knobs.flat(window.menu_tab)
+        elif knobs.replace_dialog(window, path):
+            expected = "Replace"
+        elif (knobs.bare(knobs.flat(path[-1])) == "export as pdf"
+              and native.kind(window.at["window_id"]) == "SALFRAME"):
+            expected = "PDF Options"
+
+    def look():
+        check()
+        opened = menu_window(window, before)
+        if not expected or opened and knobs.flat(opened[0]) == expected.casefold():
+            return opened
+
+    # A native WM_COMMAND returns before the receiver has even read it.
+    pending = getattr(window, "menu_pending", False) or path and str(path[-1]).endswith(("...", "…"))
+    opened = knobs.until(look, 2 if expected else 1 if pending else 0)
+    if expected and not opened:
+        raise ValueError(f"I tried that once but couldn't see {expected} open. Check the window before trying again.")
+    return opened
+
+
 def choose(me, window, step, check, confirm):
     """Keep native background commands. Fall through only on definite non-delivery:
     no amount of waiting or looking at a still picture makes a second Enter safe."""
