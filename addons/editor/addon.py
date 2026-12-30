@@ -42,9 +42,9 @@ class Addon:
     {"do":"editor","act":"search","what":"fetchUser"}  shows that text in all files
     {"do":"editor","act":"rename","to":"userCount"}    the symbol at the cursor, written as the code writes its names
     {"do":"editor","act":"new_terminal"}              a new integrated terminal, not the panel toggle
-    {"do":"editor","act":"accept"}                    one visible agent edit; reject for the other way. Never all edits or a merge
+    {"do":"editor","act":"accept"}                    keeps one visible agent edit. "reject" throws it away. Never all edits or a merge
     {"do":"editor","act":"command","what":"Join Lines"}  one from its command palette
-    {"do":"editor","act":"definition"}                 also implementation, references, next_error, previous_error, breakpoint, debug, go_on, stop, over, into, out, comment, uncomment, format, fold, unfold, fold_all, unfold_all, duplicate, up, down, delete, next_match, all_matches, split, next_tab, previous_tab, terminal, palette, back, forward, save_all, close
+    {"do":"editor","act":"definition"}                 also implementation, references, next_error, previous_error, breakpoint, debug (starts the debugger), go_on, stop, over, into, out, comment, uncomment, format, fold, unfold, fold_all, unfold_all, duplicate, up, down, delete, next_match, all_matches, split, next_tab, previous_tab, terminal, palette, back, forward, save_all, close
     They work where the cursor is. End with done and no expect: the user is told what was seen. If it fails, tell him why and do not press again.
     """
 
@@ -128,6 +128,8 @@ class Addon:
         ed = which(window) if window is not None else None
         if ed is None:
             raise RuntimeError("the window in front is not a code editor I know")
+        if act == "accept" and re.search(r"(?i)(?<!n't )(?<!not )\b(?:throw|toss|reject|discard|get rid of|undo)\b", str(getattr(self.host, "said", "") or "").replace("\u2019", "'")):
+            raise RuntimeError("the user wants that change gone, so it is reject and not accept")
         if act in ("accept", "reject") and ed.kind == "page":
             return self.change(window, act)
         way = ed.ways.get(act)
