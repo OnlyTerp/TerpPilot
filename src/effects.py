@@ -284,7 +284,7 @@ TITLES = re.compile(r"(?:how (?:to|do i|can i|do you|does)|what (?:is|are|does)|
                     r"(?:share|stock) prices?(?= (?:today|history|chart|index)|$)|send-offs?|check-?out faqs?|post-(?:war|cold war|punk|rock)|pay gaps?|sell-by dates?|vote results|rent (?:vs\.?|or) buy(?= (?:calculator|guide|comparison)$)|reviews? of|fragen (?:und|&) antworten|post office(?= (?:opening|hours|near|box|finder|locator|branch)|s?$)|(?:bid|purchase) history|transfer (?:news|rumou?rs|market|deadline)|trade (?:fairs?|shows?|unions?|wars?)|post in der nahe|guias? de compras?|buying guides?)(?!\w)", re.I)
 # The other buttons that move money, end something or bind him: "Withdraw", "Unstake", "Void invoice", "Accept offer". Only as all that stands there, but for a sum or a number, so that "Payout history"
 # and "Contract templates" stay free. The other languages bring theirs along in [xx.presses], as plain words, and those for money that goes back as well.
-SETTLES = dict(refunds="pay", pays="pay", cancels="end", signs="sign")
+SETTLES = dict(refunds="pay", pays="pay", cancels="sure", signs="sign")
 BINDS = dict(
     refunds=["(issue|send|start|trigger|approve|release) [a |the ]payout", "refund (all|selected|buyer|customer|now)"],
     pays=["(file|start|submit|issue|open|initiate|confirm|accept) [a |the ](chargeback|charge back)", "chargeback", "dispute [this |the |a ](charge|payment|transaction)",
