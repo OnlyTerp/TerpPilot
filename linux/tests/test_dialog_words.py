@@ -78,7 +78,7 @@ def test_cancel_stops_what_runs_and_leaves_the_dialog(terp):
 
 
 @pytest.mark.parametrize("busy", ["asks", "chooses", "talks", "dictates", "begun", "watches", "second desk"])
-def test_whatever_else_cancel_could_mean_comes_first(terp, busy):
+def test_whatever_else_cancel_could_mean_comes_first(terp, monkeypatch, busy):
     from types import SimpleNamespace
     if busy == "asks":
         terp.pilot._open_question = True
@@ -93,8 +93,9 @@ def test_whatever_else_cancel_could_mean_comes_first(terp, busy):
     elif busy == "watches":
         terp.watches.append(SimpleNamespace(repeat=True))
     else:
-        terp.second = SimpleNamespace(busy=True, stop=lambda: None)
+        monkeypatch.setattr(terp, "second", SimpleNamespace(busy=True), raising=False)
     a = terp._nothing_on()
+    monkeypatch.undo()
     terp.speaking = False
     assert not a
 
