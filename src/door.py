@@ -345,6 +345,11 @@ class Lacks(KeyError):
         return f'the step needs "{self.args[0]}", and that was left out'
 
 
+# Kinds of step that no text for a brain names: quick() makes them from his own words. Text on a page can talk a brain into writing one, and "before" starts a request in his name, so none is taken from it.
+OURS = frozenset(("appbook", "before", "dwell", "gamefeed", "gaming", "headings", "hello", "his turn", "java", "keyboard", "lift", "listed", "menuing", "meter", "narrate", "notice",
+                  "numbers", "page state", "patience", "playit", "pointed", "pointer", "recall", "renew", "retouch", "scrolls", "spell", "sums", "windowing"))
+
+
 class Given(dict):
     """A step as the brain wrote it, which can leave out anything."""
 
