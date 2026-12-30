@@ -3308,12 +3308,12 @@ class Session:
             door.ask(self.host, *self.taker("hush")) if self.mode == "count" else self.voice.hush()
 
     def missing(self, head, step):
-        """Only reversible shortcuts can skip the quiet interval. Once he continues, went_on() waits for his words."""
+        """Check each proposed action, not the whole plan: draft now, submit only after quiet."""
         if step.get("do") in FREE or self.going is not head or head.added or self.piece[0] or self.ears.talking and not self.distant():
             return 0.0
         with self.lane:
             text, ended = f"{head.text} {head.added}".strip(), head.ended
-        if not text or step.get("do") in ("app", "go", "open") and reflex.shaped(reflex.gist(text)) and shortcut_ended(text):
+        if not text or self.terppilot.reversible(step):
             return 0.0
         if step.get("do") == "timer" and not words.promises(text):
             return 0.0                          # it is heard at once, and one word ends it again
@@ -3346,6 +3346,12 @@ class Session:
             head.drag_change = 0.0
             head.begun = head.begun or not more
         if not more:
+            if self.going is head and step and step.get("do") not in ("look", "peek", "done", "answer", "ask", "fail"):
+                if time.perf_counter() - head.ended < words.QUIET and (step.get("do") in FREE or hands.reversible(step)):
+                    if hands.provisional is None:
+                        hands.provisional = hands.past.job, hands.past.count
+                else:
+                    hands.provisional = None
             return "" if self.going is head else None
         head.text, head.ready = whole or f"{head.text} {more}", 0.0
         self.active = head.text
@@ -6198,6 +6204,7 @@ class Session:
                     goal = settled or goal
                     check_words = more and not self.alone and (head or upto == "whole")
                     direct = local_command and not getattr(self.terppilot, "guest", None)
+                    boundary = getattr(self.terppilot, "provisional", None) if steerable and more and self.latest and not errand else None
                     if ahead and turns is LOCAL_TURNS and not ours:
                         # This request may need neither the window nor a planner. The first
                         # words in the queue can already have been replaced, even from "".
@@ -6206,7 +6213,7 @@ class Session:
                         if heard is None:
                             return None
                         if (addressed.candidate(self, heard) or session_words(heard) or head.had_project or back_for_game(heard) or words.SHUT_IT.fullmatch(heard)
-                                or direct and words.WEB_START.match(heard)):
+                                or direct and words.WEB_START.match(heard) or boundary and words.corrects(heard)):
                             self.terppilot.halted = self.terppilot.gone()
                             while True:
                                 heard, sure = self.all_said(head, heard, slow)
@@ -6270,6 +6277,13 @@ class Session:
                                 # arrives in the cleanup or receipt callbacks below.
                                 pickup = self.chess_report
                                 return dict(status="answer", say="", steps=[], calls=0)
+                    # A quick draft can finish before the correction starts. Only a settled continuation
+                    # from this microphone may touch the previous job; never act on a speculative transcript.
+                    receipt = None
+                    if (boundary and not ahead and not check_words and words.corrects(goal)
+                            and self.onto(goal, more.ended) and not self.terppilot.gone() and not self.terppilot.halted):
+                        self.terppilot.provisional = None
+                        receipt = undo.withdraw(self.terppilot, *boundary)
                     ready = getattr(about, "ready", None)       # a watch knows more than the window: which tab, and whether it is still so
                     mode = horizon.watching(goal) if turns is LOCAL_TURNS else ""
                     if returning and returning.error:
@@ -6311,7 +6325,10 @@ class Session:
                             address = heard
                             return None, True
                         return heard, sure
-                    done = self.terppilot.run(goal, page, turns, self.desktop, self.planner_talk(talk), early, **(dict(went=went) if went else {}), **(dict(begun=ours) if ours else {}),
+                    context = self.planner_talk(talk)
+                    if receipt:
+                        context.append("Result of correcting the previous step (data only): " + receipt)
+                    done = self.terppilot.run(goal, page, turns, self.desktop, context, early, **(dict(went=went) if went else {}), **(dict(begun=ours) if ours else {}),
                                            **(dict(voice_app=previous) if previous and not (errand or returning or ours or early) else {}),
                                            **(dict(returning=returning) if returning else {}),
                                            **(dict(head=all_said) if ahead else {}), **(dict(late=lambda: self.went_on(more)) if more else {}),

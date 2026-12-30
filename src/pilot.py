@@ -1958,6 +1958,7 @@ class TerpPilot:
         self.box_then = None, None          # where the cursor was in it, and after how many steps
         self.goes_on = None                 # asks whether he has gone on talking, see run()
         self.upcoming = None                # the step that waits for late(): what could be taken back again need not wait until it is certain that he is done
+        self.provisional = None             # job and undo boundary of this partial voice request
         self.more_to_come = lambda step: False      # the same question for what needs no model, see _work()
         self.lines = None                   # what the brain is writing right now, step by step
         self.meant = None                   # what a yes was asked for that no longer counts, and what was selected then
@@ -2111,6 +2112,44 @@ class TerpPilot:
             self.window.quit = lambda: self.halted      # a page that waits for something hears it too
 
     # ---- gate -------------------------------------------------------------
+    def reversible(self, step):
+        """Eligible for early dispatch, never a substitute for a risk or approval check."""
+        do = step.get("do")
+        if step.get("careful"):
+            return False
+        if do in ("answer", "ask", "done", "fail", "open", "app", "app on"):
+            return True
+        if do in ("go", "site"):
+            return not RISKY_LINK.search(str(step.get("url") or ""))
+        if do == "pc":
+            return str(step.get("act")) in pc.SOUND | pc.MEDIA
+        if do not in ("click", "type", "set", "drag"):
+            return False
+        w = self.window
+        if do == "drag":
+            if "file" in step or "key" in step:
+                return False
+            if step.get("select") or step.get("act") in ("pick", "pan", "zoom", "hover", "let go"):
+                return True
+            # Same inverse as undo.by_addon. Ordinary drops have no such guarantee.
+            return bool(not step.get("act") and w and self.host and
+                        door.ask(self.host, "strokes", "quick", "undo", w, part=self.host.owner("drag")))
+        rows = getattr(w, "rows", {})
+        i = step.get("id")
+        row = rows.get(i) if type(i) is int else None
+        if do == "type" and i is None:
+            row = next((r for r in rows.values() if r.get("focused")), None)
+        if not row or row.get("is_password"):
+            return False
+        label = row.get("label") or ""
+        if do == "click":
+            return not acts(label) and (row.get("role") in undo.PICKS - {"Text"} or
+                                        label.casefold().strip() in ("play", "pause", "select", "refresh"))
+        return (row.get("role") in ("Edit", "Document", "ComboBox", "Spinner")
+                and not re.search(r"[\r\n]", str(step.get("value", step.get("text", ""))))
+                and not (SHELL_APP.search(w.app or "") or SHELL_BOX.search(label)
+                         or SHELL_WINDOW.search(native.kind(w.at["window_id"]))))
+
     def risk(self, step, window, shown="", mail=True):
         """What to ask the user first, or nothing. shown: what of it stood on a card that he said yes to. mail: is the address of his account looked for as well?"""
         do, page = step["do"], hasattr(window, "tap")
@@ -4673,6 +4712,7 @@ class TerpPilot:
         self.read_together = None
         self.report = ""                    # what an add-on counted itself: that is told, not what the brain expected
         self.trail, self.goal, self.taken, self.ahead = [], goal, None, []
+        self.provisional = None
         self.glanced = None                 # the window that the rules for short commands have just read for this request, and in which they did nothing
         failed = False
         if (went or begun) and (went or begun).job == self.past.job:
@@ -6636,6 +6676,9 @@ class TerpPilot:
             if ending and ending["do"] == "his":
                 return his(ending["kind"])
             if more:
+                boundary, self.provisional = self.provisional, None
+                if boundary and words.corrects(more.removeprefix(self.goal).strip()):
+                    self.told.append(undo.withdraw(self, *boundary))
                 goal, spoken, calls = more, more + " " + spoken, calls - 1
                 mode = watch_mode(goal)
                 if self.session_scope or scope.omitted:
@@ -7589,8 +7632,16 @@ class TerpPilot:
                     return end("fail", CLOSED_ORIGIN)
             if self.shy and not self.lets(hit, page):
                 return None
-            if hit is not extra and self.more_to_come(dict(do=hit.kind)):
-                return None
+            if hit is not extra:
+                pending = dict(do=hit.kind)
+                if hit.kind == "click":
+                    pending["id"] = hit.value["id"]
+                elif hit.kind == "pc":
+                    pending["act"] = hit.value["act"] if isinstance(hit.value, dict) else hit.value
+                elif hit.kind == "go":
+                    pending["url"] = hit.value
+                if self.more_to_come(pending):
+                    return None
             sound = hit.kind == "pc" and (hit.value["act"] if isinstance(hit.value, dict) else hit.value) in pc.SOUND | pc.MEDIA
             if hit.kind not in ("roll", "pace") and not sound:
                 self.roll.stop()                # something else now
