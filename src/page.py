@@ -1552,6 +1552,7 @@ class Page(Window):
     cleared = ""                # what was closed on the way to a control
     touched = None                          # gives another number as soon as he clicks or types in this window himself
     into, fed_in, touched_was, left_mid, lent = None, None, None, False, False         # see goes_on()
+    brought = None                              # what was last brought into view from here, and where it stood then
     seat, proves, headed, last_key, mouse_was, watchful, pane, proven_at = None, False, "", 0, None, 0, None, 0        # what had the cursor when that was last proven; the title then; when Windows last heard of a key, and where the mouse was
     swapped = {}                # boxes that the page replaced while they were filled, and the new ones
 
@@ -2079,6 +2080,7 @@ class Page(Window):
         if p:
             p.QueryInterface(U.IUIAutomationScrollItemPattern).ScrollIntoView()
             self.stands_still(el)
+            self.brought = tuple(el.GetRuntimeId() or ()), box_of(el)       # this move was ours, see stepfresh.live
 
     def stands_still(self, el, least=.15, most=1.5):
         """Waits while this moves, and a moment longer: a page tells where its parts are only now and then."""

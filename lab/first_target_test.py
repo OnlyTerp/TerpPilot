@@ -59,6 +59,28 @@ def run():
             if refused != (0 if harmless else 8) or harmless and extra:
                 failed.append(kind)
             print(kind, 'refused', refused, '/ 8, extra page reads', extra, flush=True)
+        # Out of sight: it is brought into view first, and that move is our own. One the page makes after that is not.
+        for kind, later, right in (('brought into view', '', 0), ('brought, then moved by the page', CHANGES['moved'], 8), ('brought, then replaced', CHANGES['replaced'], 8)):
+            refused = 0
+            for _ in range(8):
+                site.js(START.replace(';1', '') + ";document.body.insertAdjacentHTML('afterbegin','<div style=height:3000px></div>');scrollTo(0,0);1")
+                page.nudge(window.doc)
+                time.sleep(.05)
+                read()
+                target = next(r for r in window.rows.values() if r['label'] == 'Open')
+                gate = stepfresh.Step(window, dict(do='click', id=target['id']))
+                try:
+                    row = window.rows[gate.verify()]
+                    window.reach(row)
+                    if later:
+                        site.js(later + ';1')
+                        time.sleep(.04)
+                    gate.verify(row['id'])
+                except (stepfresh.Stale, page.Stop):
+                    refused += 1
+            if refused != right:
+                failed.append(kind)
+            print(kind, 'refused', refused, '/ 8, right is', right, flush=True)
     finally:
         site.tab.close()
         pages.lc.stop()
