@@ -253,6 +253,15 @@ class Shop(unittest.TestCase):
                          'zip corner shop and mail it to Sam', 'add milk to my list', 'find out why the sky is blue', 'write an email to the corner shop about the login', 'corner shop', 'is it far to the corner shop'):
                 self.assertFalse(wholecode.claims(self.actor, goal), goal)
 
+    def test_a_command_with_a_slash_is_no_folder(self):
+        import workers
+        def place(name):
+            if name != 'Documents':
+                raise pc.Trouble('none')
+            return self.home
+        with patch.object(workers, 'place', place):
+            self.assertEqual(self.root, wholecode.claims(self.actor, 'add a /help command to corner shop')[0])
+
     def test_asking_is_not_changing(self):
         for text in ('find out why the login fails', 'explain what happens when I press pay', "walk me through it, but don't change any code", 'it fails on the preview, so what gives?'):
             self.assertTrue(wholecode.only_asks(text), text)

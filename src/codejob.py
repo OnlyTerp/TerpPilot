@@ -81,7 +81,7 @@ def locate(goal, name, check, hint=''):
     # A literal path supplied by him (including a reply) distinguishes copies.
     for path in bugrun.lent('build', 'project').paths(goal):
         folder = Path(re.split(r'[,;]|\s+user:', path, maxsplit=1)[0].rstrip(' .'))
-        if fits(folder):
+        if folder.is_dir() and fits(folder):    # "add a /help command" names no folder
             found.add(folder)
     explicit = bool(found)
     if not explicit and proposed and proposed.is_absolute() and folder_words(proposed.name) in spoken and fits(proposed):
