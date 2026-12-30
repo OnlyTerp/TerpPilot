@@ -127,6 +127,10 @@ class Scintilla(Native):
     def undo_change(self):
         knobs.send(self.at, 2176)  # SCI_UNDO
 
+    def go(self, line):
+        self.guard()
+        knobs.send(self.at, 2024, line - 1)  # SCI_GOTOLINE
+
     def store(self):
         knobs.send(self.hwnd, 0x111, 41006, wait=3000)  # WM_COMMAND, IDM_FILE_SAVE, never Save All or Save As
 
@@ -218,6 +222,10 @@ class Studio(Native):
     def undo_change(self):
         self.dte.ExecuteCommand('Edit.Undo')
 
+    def go(self, line):
+        self.guard()
+        self.document.Selection.GotoLine(line)
+
     def store(self):
         self.document.Save()
 
@@ -266,4 +274,4 @@ class Accessible(Native):
     def refuse(self, *args, **kw):
         raise pc.Trouble(f'I can read this document, but cannot safely replace or save text in {self.name}.')
 
-    change = edit = number = save = write_buffer = refuse
+    change = edit = number = save = write_buffer = go = refuse

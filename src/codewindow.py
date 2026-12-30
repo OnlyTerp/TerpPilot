@@ -169,9 +169,16 @@ class Editor:
     def focused(self):
         # After scrolling, the focused Monaco input can be outside Page's visible rows.
         el = self.root.FindFirst(4, self.focus)
-        if (el and not el.CurrentIsPassword and el.CurrentControlType == 50004
-                and el.CurrentClassName in ('native-edit-context', 'inputarea monaco-mouse-cursor-text')
-                and ((el.CurrentName or '') + ',').startswith(os.path.basename(self.path) + ',')):
+        if (not el or el.CurrentIsPassword or el.CurrentControlType != 50004 or el.CurrentClassName not in openfile.BOXES
+                or not self.path):
+            return None
+        if ((el.CurrentName or '') + ',').startswith(os.path.basename(self.path) + ','):
+            return el
+        known = getattr(self, 'silent', None)
+        if known and self.uia.CompareElements(known, el):
+            return el                           # its place was looked at; file() watches the tab
+        if openfile.silent(el, self.uia, self.window.title, self.path):
+            self.silent = el
             return el
 
     def guard(self):
@@ -228,6 +235,13 @@ class Editor:
                 # Copy with no selection can return a whole line, and page.written
                 # reports an unreadable control as empty. Only accept an actual empty range.
                 self.guard()
+                if getattr(self, 'silent', None):
+                    self.key('ctrl+a')          # with text in it this says how much is selected
+                    try:
+                        self.await_selection(lambda: self.at('Ln 1, Col 1'))
+                    except pc.Trouble:
+                        return False
+                    return True
                 pattern = self.focused().GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern)
                 if pattern.DocumentRange.GetText(-1) == '':
                     return True
@@ -265,7 +279,24 @@ class Editor:
         result = codepatch.apply(self.me.host, self.path, before, after, self.guard, write, title or f'Change {name}?')
         if result[0] == 'done':
             self.changed = before, after
+            if restore is None:                 # he sees the place, and not the end or the top of the file
+                same = len(os.path.commonprefix((before, after)))
+                self.show(after.count('\n', 0, same) + 1)
         return result
+
+    def show(self, line):
+        try:
+            self.go(line)
+        except pc.Trouble:
+            self.me.check()                     # the text stands, and only the cursor is somewhere else
+
+    def marked(self):
+        """What is selected in an editor that shows nothing: its status bar says whether there is something."""
+        if not any(re.match(r'Ln \d.*\([\d.,]+ [^\W\d]+\)', r.get('label') or '') for r in self.window.body if r.get('role') != 'Edit'):
+            return ''
+        with borrow.Clip(self.window) as self.clip:
+            text = self.selection()
+        return text if len(text) <= 4000 else ''
 
     def mark(self, literal):
         if not self.path or openfile.private(self.path):

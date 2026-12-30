@@ -89,12 +89,13 @@ class NativeProof(unittest.TestCase):
 
     def test_two_numbers_need_two_distinct_matches_before_one_write(self):
         editor = object.__new__(codewindow.Editor)
-        writes = []
+        writes, lines = [], []
         editor.path, editor.window = 'settings.py', Box()
         editor.me = Box(risk=lambda *a: False, more_to_come=lambda *a: False, host=Box(approve=lambda *a: True))
         editor.guard = lambda: None
         editor.read_buffer = lambda: text
         editor.write_buffer = lambda before, after: writes.append((before, after)) is None
+        editor.show = lines.append
         changes = (('delay', '30'), ('retries', '1'))
         for text in ('delay = 3\n', 'delay = 3\nretries = 4\nretries = 2\n'):
             self.assertEqual(editor.edit_pair(changes)[0], 'ask')
@@ -102,6 +103,7 @@ class NativeProof(unittest.TestCase):
         text = 'retries = 10\n# delay = 42\ndelay = 4\n'
         self.assertEqual(editor.edit_pair(changes)[0], 'done')
         self.assertEqual(writes, [(text, 'retries = 1\n# delay = 42\ndelay = 30\n')])
+        self.assertEqual(lines, [1])            # the view goes to the first of them
 
 
     def test_question_uses_the_unsaved_buffer_and_cannot_become_a_write(self):
@@ -257,6 +259,7 @@ class Fallback(unittest.TestCase):
         editor.guard, editor.buffer, editor.key, editor.disk = me.check, self.fail, self.fail, lambda: disk
         me.host.approve = approve or self.fail
         editor.write_buffer = write or self.fail
+        editor.show = lambda line: None
         file = openfile.File('price.py', editor.path, text, box)
         file.line = line
         openfile.fill(file, disk or text, False)

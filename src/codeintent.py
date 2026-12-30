@@ -231,11 +231,12 @@ def resolve(editor, action, *, edit_only=False):
         if openfile.snapshot(editor).text != text:
             return 'fail', 'The file changed while I was reading it.', calls
         return 'answer', (file.missing() + ' ' + playtest.clean(plan['answer'].strip())).strip(), calls
-    if kind == 'go' and plan.keys() == {'line', 'anchor'} and file.whole and openfile.fits(editor.window):
+    if kind == 'go' and plan.keys() == {'line', 'anchor'} and file.whole and app.kind in ('monaco', 'scintilla', 'wpf'):
         line, anchor = plan['line'], plan['anchor']
         rows = text.split('\n')
         if (type(line) is int and 0 < line <= len(rows) and isinstance(anchor, str) and anchor.strip()
                 and anchor in rows[line - 1] and openfile.snapshot(editor).text == text):
+            editor.guard()
             editor.go(line)
             return 'done', f'The cursor is in line {line} of {name}.', calls
     if kind == 'select' and plan.keys() == {'select'}:
