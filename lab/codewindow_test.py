@@ -7,7 +7,9 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 import codecontrol
+import codepatch
 import codewindow
+import deskwork
 import pc
 import pilot
 
@@ -88,6 +90,44 @@ class Fallback(unittest.TestCase):
             with self.subTest(goal=goal):
                 planned, result = self.run_order(goal)
                 self.assertTrue(planned, result)
+
+    def test_a_quote_or_a_negative_target_is_not_an_order(self):
+        for goal in ('Change this to be a warning message in the README, not the code',
+                     'Fix it is what the tester wrote on the ticket, can you read that comment back?',
+                     '"Add a parameter" is what the reviewer said about this function.',
+                     'Rename this function: what does that mean?',
+                     'Fix it in the sense of "fix" as in "fix a bug report" format, not the code',
+                     'Fix it in the sense of the word function',
+                     'Change it as in change a variable name',
+                     'Edit this comment but leave the code alone',
+                     'Change the heading, not the script',
+                     'Edit this to make the heading bigger, I mean just explain why the heading is small',
+                     'Add this to my list of accessibility tasks for the sprint, not a code change',
+                     'Add to my list of TODOs, what makes a good TODO comment style',
+                     'Add this comment to my notes',
+                     'Change the label on my timer to Pizza',
+                     'Add a comment on the issue to tell them we ship Friday',
+                     'Change this function? Leave the file alone.',
+                     'Fix it, I mean the function in yesterday’s notes',
+                     'Edit this to explain why it calls that method',
+                     'Change the title of my ticket about the function',
+                     'Add this comment, can you tell me who wrote it?',
+                     'Change the function name?'):
+            with self.subTest(goal=goal):
+                self.assertIsNone(deskwork.intent('code.exe', goal))
+                self.assertFalse(codepatch.script(goal))
+        self.assertTrue(codepatch.script('Could you rename this function to subtotal?'))
+        self.assertEqual(deskwork.intent('code.exe', 'Change this text to "What now?"'), 'edit')
+
+    def test_no_matching_script_edit_is_not_a_failed_write(self):
+        doc = dict(file='bill.gd', document=1, text='func bill(): pass', line=1, selection='')
+        host = Box(goal='Add a check here', approve=self.fail)
+        def read(act, **kwargs):
+            self.assertEqual(act, 'buffer')
+            return doc
+        with patch.object(codepatch, 'plan', return_value=None):
+            with self.assertRaises(pc.Unmatched):
+                codepatch.edit_script(host, lambda: None, read)
 
     def test_not_an_editor(self):
         planned, result = self.run_order('Change the text on the page', focused=False)

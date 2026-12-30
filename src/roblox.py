@@ -52,10 +52,11 @@ OWN = {"scale": re.compile(r"(?i)\b(?:big\w*|small\w*|large\w*|siz\w+|scal\w+|gr
 
 
 def request(text):
+    goal = text
     text = " ".join(text.replace("’", "'").strip(" .!?").split())
     if build := studiobuild.request(text):
         return build
-    if codepatch.script(text):
+    if codepatch.script(goal):
         return dict(act="edit")
     if len(text) > 160:
         return
@@ -331,7 +332,7 @@ class Roblox:
             if act == "error" and (issue := failure(window.read().text)):
                 return self.describe(issue, False)
             if act == "edit":
-                raise pc.Trouble("I cannot edit the script without Studio's local connection.")
+                raise pc.Unmatched("I cannot edit the script without Studio's local connection.")
             raise pc.Trouble("Connect Studio as the roblox server in setup.toml. See Coding by voice.")
         if act in ("build", "adjust", "prove"):
             return studiobuild.run(self, window, conn, data)
@@ -397,6 +398,8 @@ class Roblox:
 
         def editor(act, **data):
             reply = conn.execute(act=act, **data)
+            if act == "buffer" and reply in ("editor", "invalid"):
+                return None
             if act == "patch" or reply in FAILURES:
                 return self.done(reply)
             doc = decoded(reply)

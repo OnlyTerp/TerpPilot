@@ -397,6 +397,11 @@ class Editor:
                 if text not in (copied, copied + '\n') or old not in copied:
                     return 'fail', 'I could not verify the entire file, so I did not paste.', calls
                 text = copied
+                # Let the workbench publish the collapsed selection before moving it again.
+                self.await_selection(lambda: not (window.marked(r) or ('?',))[0])
+                document = pattern.DocumentRange.GetText(-1)
+                if document not in (text, text + '\n'):
+                    return 'fail', 'The editor changed. I did not paste.', calls
                 # Electron can ignore UIA Select for an off-screen match. Use
                 # the same checked motion as numeric edits for small spans.
                 start = text.index(old)

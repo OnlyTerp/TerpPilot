@@ -699,7 +699,7 @@ def expire_copies(home, jobs):
 class Playtest:
     DO = {"loop"}
     PROMPT = """
-    Project changes to his own game, site or program go here, never edit the project yourself. A small change to the open file in VS Code, Godot or Studio is not a project change.
+    His own game, site or program is wrong or should change: never edit more than the open file.
     {"do":"loop","act":"fix","text":"his words"}  hands it to his coding agent and runs it again. act run, back, why, status, stop
     """
     # The rest is told while his project is in front or an agent is at work on it, see around(). Every request would have to carry it otherwise

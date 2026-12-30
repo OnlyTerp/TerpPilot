@@ -68,6 +68,9 @@ def summary(out, parts, title):
             out.add(text, "text", "end")
         if out.text() != ["Summary"] + [v for pair in parts for v in pair]:
             raise Trouble("the document did not keep the report as written")
+        spots = out.spread()                    # a heading that is only a line of text is no heading
+        if not all(out.styled(spots[i], "title" if not i else "heading 2" if i % 2 else "text") for i in range(len(spots))):
+            raise Trouble("the headings of the report did not become headings")
     kept = out.kept()
     return lambda: out.back(title, kept)
 

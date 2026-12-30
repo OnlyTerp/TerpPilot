@@ -1,10 +1,12 @@
 # Making games by voice
 
-With Godot in front, say what you would otherwise click through docks for. TerpPilot does it inside the editor, in the background, and most of it without an AI model. Tried in the real Godot 4.8 on Windows with one small 2D project; 4.2 is the oldest it is written for. Speak English to it.
+With Godot in front, say what you would otherwise click through docks for. Tried with small 2D projects in Godot 4.5 and 4.8 on Windows; 4.2 is the oldest it is written for. Speak English to it.
 
 ## The first time
 
-The first request that changes something asks: **"Put my small helper into the project and start Godot again?"** After your yes, Godot closes (it asks you about unsaved work itself), a folder `terppilot` goes into the `addons` of your project, and Godot opens again. Without the helper you can still run and stop the game, look for files and export.
+You don't need a helper to open a script or scene, run or stop the game, read a logged error or work with saved files. Try "Read me the player script" or "Set speed in player.gd to 300". A change like that goes straight into the file if there's one matching value. "Undo that" puts the old value back unless the file has changed since.
+
+For work on live nodes and Inspector values, TerpPilot may offer its helper once per project. If you say no, it tries the ordinary editor instead. If you say yes, Godot closes (it asks you about unsaved work itself), a folder `terppilot` goes into the `addons` of your project, and Godot opens again to continue your request.
 
 The helper is one readable script. It opens no port, runs nothing that is sent to it, and only answers TerpPilot on this PC, through files in the project's `.godot` folder. If you share the project with others, leave that folder and its line in `project.godot` out of what you commit. "Take your helper out of this project" removes both.
 

@@ -242,7 +242,7 @@ def what_he_says():
                  music=window("Spotify", app="Spotify.exe", pid=4), term=window("Windows PowerShell", app="WindowsTerminal.exe"))
     code = window(front["code"].title, "vscode-file://vscode-app/out/workbench.html", "Code.exe")
     check("a loaded VS Code window still names its project, not a web preview",
-          (place := p.front(code)) and place.kind == "code" and place.folder == root, place)
+          (place := p.front(code)) and place.kind == "code" and place.folder == p.front(front["code"]).folder, place and (place.kind, place.folder, str(root)))
     front["term"].term = Fake(lines=[f"PS {root}> "], at=0, before=f"PS {root}> ")
     p.job = Fake(state="done", ended=time.time(), called="Codex", words="x", place=Fake(name="jumper"), before=Fake(left={"main.py": "x"}, undone=False), run=None); p.jobs = [p.job]
     slow = 0

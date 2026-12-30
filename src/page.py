@@ -3675,6 +3675,51 @@ class Page(Window):
 
     @from_here
     @carried
+    def drawn(self, box, here=False):
+        """The points of the lists that this editor draws itself, as their words. In a box of letters there are none. here: only the one with the cursor in it, or nothing when it is in none."""
+        a = client()
+        try:
+            text = box["el"].GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern)
+            says = lambda e: re.sub(r"^\s*(?:[-*+\u2022\u25e6\u25aa]|\d{1,3}[.)])(?:\s+|$)", "", clean(text.RangeFromChild(e).GetText(-1))).strip()          # an empty point can say its number
+            if not here:
+                return [t for e in knobs.elements(box["el"], 50007) if (t := says(e))]
+            its = text.GetSelection()
+            e = its.Length and its.GetElement(0).GetEnclosingElement()
+            for _ in range(20):
+                if not e or a.CompareElements(e, box["el"]):
+                    break
+                if e.CurrentControlType == 50007:
+                    return says(e)
+                e = a.RawViewWalker.GetParentElement(e)
+        except (comtypes.COMError, ValueError, AttributeError):
+            pass
+        return None if here else []
+
+    def ready_for_point(self, box, there, to_end):
+        """Words are to become a point of a list that this editor draws. A line break of its own stays inside the point (shift+enter), and a bare enter sends in many chats, so it is not pressed here without being asked for.
+        there: the points now. to_end: the words go to the end of the box. Goes on only where the cursor is in a new, empty point."""
+        if to_end:
+            if not self.aim(box):
+                raise Stop("the text did not take the cursor, so nothing was typed")
+            self.chord("ctrl+end")
+            time.sleep(.15)
+        now = self.drawn(box, here=True)
+        if now and to_end:                          # some begin a new point with shift+enter, too
+            stood = self.all_of(box)
+            self.chord("shift+enter")
+            time.sleep(.15)
+            if self.drawn(box, here=True) == "":
+                return
+            self.key("backspace")
+            time.sleep(.1)
+            if self.all_of(box).rstrip() != stood.rstrip():
+                raise Stop("a line break went into the last point of the list, and it did not go away again. Look at the text")
+        if now is None:
+            raise Stop(f"nothing was typed: the cursor is in no list there, so the words would be no point of one. The last point in this text is {there[-1][:60]!r}. Click on it, press end, press enter, and then type the words")
+        if now:
+            how = "Here enter would send it, so say that it cannot be done" if effects.talks(box["label"]) else "The cursor is in that point. Press end, press enter, and then type the words"
+            raise Stop(f"nothing was typed: the words would only make the point {now[:60]!r} longer, and a line break in the text stays inside it. {how}")
+
     def add(self, r, value):
         """Type after what is already in the box."""
         had, seen, many, more = self.all_of(r), self.pictures(r), self.lines(r), value

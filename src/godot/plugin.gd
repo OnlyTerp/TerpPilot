@@ -641,11 +641,11 @@ func do_buffer(_a: Dictionary) -> Dictionary:
 	var tab := ed.get_current_editor()
 	if (EditorInterface.is_playing_scene() or not script or not tab or not tab.get_base_editor() is CodeEdit
 			or not script.resource_path.begins_with("res://") or not script.resource_path.ends_with(".gd")):
-		return {wrong = "I need one open GDScript tab with the game stopped."}
+		return {}
 	var code: CodeEdit = tab.get_base_editor()
 	if (not code.is_visible_in_tree() or not code.editable or code.get_caret_count() != 1
 			or script.is_tool() or "@tool" in code.text or code.text.length() > 48000):
-		return {wrong = "I cannot safely edit this script in Godot."}
+		return {}
 	return {file = script.resource_path, document = str(code.get_instance_id()), version = code.get_version(),
 			text = code.text, line = code.get_caret_line() + 1, selection = code.get_selected_text()}
 
@@ -653,7 +653,7 @@ func do_buffer(_a: Dictionary) -> Dictionary:
 func do_patch(a: Dictionary) -> Dictionary:
 	var doc := do_buffer({})
 	# JSON numbers come back as floats, unlike the integers in a fresh snapshot.
-	if (doc.has("wrong") or not a.old or doc.document != a.before.document or doc.file != a.before.file
+	if (doc.is_empty() or not a.old or doc.document != a.before.document or doc.file != a.before.file
 			or doc.text != a.before.text or doc.version != a.before.version
 			or doc.line != a.before.line or doc.selection != a.before.selection):
 		return {wrong = "The open script changed, so I left it alone."}
