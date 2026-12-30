@@ -466,7 +466,20 @@ def files() -> list[dict]:
     return out
 
 
-CHECKS = (system, packages, session, extension, reading, hands, hotkey, microphone, speech, brain, tray, portals, files)
+def second_desk() -> list[dict]:
+    """It makes a copy of an empty folder, to see whether the kernel lets it."""
+    from . import desk
+    why, held = within(12, desk.why_not), ""
+    try:
+        held = Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns").read_text().strip()
+    except OSError:
+        pass
+    fix = AGAIN + ", or do without" if desk.missing() else \
+        "Ubuntu keeps this from programs that it does not know. The manual says how to allow it, and what that costs: linux/docs/MANUAL.md, The second desk" if held == "1" else "Work in the background needs a newer kernel, or one that allows this. Everything else works without it"
+    return [row("A second desk for jobs in the background", not why, why, fix, needed=False)]
+
+
+CHECKS = (system, packages, session, extension, reading, hands, hotkey, microphone, speech, brain, tray, portals, second_desk, files)
 
 
 def check(ask: bool = False, tell: Callable[[dict], None] = lambda r: None) -> list[dict[str, Any]]:

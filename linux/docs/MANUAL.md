@@ -61,6 +61,8 @@ Nothing outside your own home folder is changed, except for the system packages 
 - **Timers** ring while Terp is closed as well, where your session has systemd. Elsewhere it has to be running.
 - **Terminal commands:** you see each one whole, and it runs only after your yes. Never as root, and some never run at all. That list is a net below the question and not a wall: it knows many harmful commands, but nobody can list them all. So read a command before you say yes.
 
+- **In the background:** "in the background, write a letter to the landlord". See [the second desk](#the-second-desk).
+
 [REFLEX.md](REFLEX.md) is for people who work on the code: the steps that the short commands turn into.
 
 ### Chinese speech and screen text
@@ -76,6 +78,7 @@ Screen text uses your desktop language and the Tesseract data on this PC. Run `t
 | `terppilot talk` | Starts or ends listening. Bind it to a key where Terp cannot do that itself |
 | `terppilot hold`, `terppilot release` | Push to talk, for desktops that can bind both |
 | `terppilot do "open Files"` | A request. `--wait` waits until it is done, `--json` gives the whole answer |
+| `terppilot desk "write a letter"` | The same on the [second desk](#the-second-desk). `terppilot desk` says how it is doing, `terppilot desk show`, `stop` and `keep` do what they say. Only by hand, in a terminal |
 | `terppilot stop` | Ends what it is doing |
 | `terppilot yes`, `terppilot no` | Answers an open question. `yes` shows the question first and asks once more. Only typed by hand, in a terminal that Terp knows and not inside tmux or screen, so that no script or agent can agree for you |
 | `terppilot look`, `act`, `check`, `mcp` | For other agents, such as Claude Code. Off until you allow it: [AGENTS.md](AGENTS.md) |
@@ -158,6 +161,32 @@ Plain http works only on your PC and in your own network.
 **Speech.** Recognition, voice and brain are three independent choices. A speech recognition server receives microphone audio. A voice server receives the text Terp reads aloud, including spoken approval questions before you answer. Choose local recognition and a local voice to keep both on this PC.
 
 **History.** Terp keeps up to 500 requests. The default age limit is 30 days. Set it to 0 to keep entries regardless of age, still up to 500. Older entries disappear from view when they expire and leave the history file the next time Terp writes it. Clear history to remove them now.
+
+## The second desk
+
+Normally Terp works in your own windows, so your mouse and keyboard are taken while it does. Say **"in the background, …"** or **"on the second desk, …"**, and it does the job on a desktop of its own that nobody sees,
+with your own programs, while you go on working. It works on a copy of your files. At the end you hear what it did, for example "It made “Budget.ods” in Documents and changed “notes.txt”. Should I keep both?"
+
+- **Yes** puts these files into your folders. **No** throws the copy away, and your files are as they always were. "Undo that" takes a yes back: new files go to the trash, and changed ones are what they were before.
+- What it deleted goes to your trash. A file that you changed yourself in the meantime is never written over: the new one is put beside it, as "notes (second desk).txt", and you are told.
+- "How is the second desk doing?", "show me the second desk" (a picture of it), "stop the second desk", "keep what the second desk made", if you did not answer at first.
+- It asks you before the same things as always: sending, buying, deleting in a program, terminal commands. The question begins with "On the second desk", and no answer within three minutes is a no. While your screen is locked it goes on, and its questions wait until you are back.
+- Only what people would call their files is offered. Settings of programs, and other hidden files, are thrown away with the copy, unless your sentence names the file, such as `.bashrc`.
+
+What it cannot do, partly on purpose:
+
+- **You are signed out there.** Your browser's profile, mail and chat programs, password managers, the keyring, SSH and GPG keys and the sign-ins of command line tools are empty on the second desk. A list of names in [desk.py](../terp/desk.py) does that. It holds the usual programs. One that is not on it could find its own sign-in in the copy.
+- **The internet is the real one.** What a program there uploads or sends is not taken back by a "no". The same goes for services that this PC offers to itself over the network.
+- It has no sound, no timers, no notes and no "tell me when", and it cannot turn the PC off. Say those things without "in the background".
+- Snap programs do not start there, and Flatpak ones may not. If your browser is a Snap, as on Ubuntu, there is no browser on the second desk.
+- One job at a time, 30 minutes at most. It ends with Terp, and what you had not kept is gone then. If it has a question about the job itself, it ends with that question, and you start again with a longer sentence.
+- Only you can start it: not other agents, scripts or routines. It understands these words in English only.
+
+It needs Linux 5.12, Xvfb and a small window manager such as openbox, which `./install.sh` offers. `terppilot doctor` says whether it works here. From Linux 6.12 on, programs there are also kept from the few doors of your desktop that lie in the network, such as the
+one that X11 has. On older kernels a program that is made for it could find that door.
+
+**Ubuntu 23.10 and newer** keep the kernel's way to such a copy from programs that they do not know, because attackers have used mistakes in it. If you want the second desk there, allow it for the whole PC until the next start with
+`sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0`. Every program that you run may use it then, as on most other distributions. Terp never does this by itself.
 
 ## Never look at
 
@@ -284,7 +313,7 @@ How to repeat it:
 
 ## Not in the Linux version yet
 
-The Windows version can also draw diagrams, message your other AI apps, run background agents, edit recordings and use ChatGPT's live voice. The Linux version does none of these.
+The Windows version can also draw diagrams, message your other AI apps, run coding agents in the background, edit recordings and use ChatGPT's live voice. The Linux version does none of these.
 
 ## Take it off again
 

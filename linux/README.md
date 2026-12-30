@@ -170,6 +170,7 @@ If your desktop uses that key already, as some do to lock the screen, Terp takes
 | "Write a note that says we're closed on Monday, but don't send it" | Writes it and leaves it there |
 | "What does this page say about returns?" | Reads the window and answers |
 | "Make this friendlier" | Rewrites the selected text |
+| "In the background, write a letter to the landlord" | Does it on a [second desk](docs/MANUAL.md#the-second-desk) that nobody sees, in a copy of your files, while you go on working. Then it asks which changes to keep |
 | "How big is my Downloads folder?" | Can need a terminal command. You see it first, and it runs only after your yes |
 
 Make your own: **"When I say stream mode, open OBS, mute the sound and turn on dark mode."** The [manual](docs/MANUAL.md#use-it) has the rest.

@@ -39,6 +39,7 @@ LIVE = {        # name: (what it needs, how it is started). Each starts a deskto
     "x11 openbox": (("Xvfb", "openbox", "xprop"), ["lab/desks/x11.sh", "openbox", "--", sys.executable, "lab/x11_live.py"]),
     "x11 xfwm4": (("Xvfb", "xfwm4", "xprop"), ["lab/desks/x11.sh", "xfwm4", "--", sys.executable, "lab/x11_live.py"]),
     "agents": (("Xvfb", "openbox", "xprop"), [sys.executable, "lab/agents_live.py"]),
+    "second desk": (("Xvfb", "openbox", "xprop", "dbus-daemon", "mousepad"), [sys.executable, "lab/desk_live.py"]),
     "x11 followup": (("Xvfb", "openbox", "xprop", "dbus-run-session"), [sys.executable, "lab/pilot_live.py", "followup"]),
     "sway": (("sway",), ["lab/desks/sway.sh", sys.executable, "lab/wlr_live.py"]),
     "kwin": (("kwin_wayland", "kcalc", "kate"), [sys.executable, "lab/kwin_live.py"]),
@@ -256,6 +257,8 @@ def live(tmp: Path, only: list[str]) -> list[str]:
             continue
         missing = [x for x in needs if not shutil.which(x)]
         script = next(w for w in reversed(words) if w.startswith("lab/"))
+        if script == "lab/desk_live.py" and not os.getuid():
+            missing.append("an ordinary user (this is root)")
         if missing or not (TOP / script).exists():
             print(f"LOOK  {name} was left out: {', '.join(missing) or script} is not here", flush=True)
             continue

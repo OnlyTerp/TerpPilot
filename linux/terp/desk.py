@@ -44,8 +44,8 @@ BROWSERS = (".mozilla .config/mozilla .librewolf .config/librewolf .zen .config/
 SIGNED_IN = (".thunderbird .config/evolution .local/share/evolution .cache/evolution .config/geary .local/share/geary .config/goa-1.0 .config/kmail* .local/share/akonadi* .config/Signal* .config/discord* .config/Slack .config/Element* .config/teams* .config/WhatsApp* .config/whatsapp* .config/zoom* .zoom "
              ".local/share/TelegramDesktop .config/telegram* .config/spotify .config/Nextcloud .config/Dropbox .dropbox .steam .local/share/Steam snap/thunderbird snap/slack snap/discord snap/signal-desktop snap/telegram-desktop snap/spotify snap/steam .var/app/org.mozilla.Thunderbird .var/app/org.signal.* "
              ".var/app/com.discordapp.* .var/app/com.slack.* .var/app/org.telegram.* .var/app/im.riot.* .var/app/com.spotify.* .var/app/com.valvesoftware.*").split()
-# Doors to programs that run outside: the system's D-Bus can turn the PC off, and Docker's is as good as root.
-DOORS = ("/run/dbus", "/run/docker.sock", "/run/podman", "/run/containerd", "/run/libvirt", "/run/snapd.socket", "/run/snapd-snap.socket", "/run/cups", "/run/avahi-daemon", "/run/pcscd", "/run/tailscale", "/run/screen", "/run/tmux")
+# Doors to programs that run outside: the system's D-Bus can turn the PC off, and Docker's is as good as root. And what hears, sees, sounds and types.
+DOORS = ("/run/dbus", "/run/docker.sock", "/run/podman", "/run/containerd", "/run/libvirt", "/run/snapd.socket", "/run/snapd-snap.socket", "/run/cups", "/run/avahi-daemon", "/run/pcscd", "/run/tailscale", "/run/screen", "/run/tmux", "/dev/snd", "/dev/input", "/dev/uinput", "/dev/video0", "/dev/video1", "/dev/video2", "/dev/video3")
 NOT_THERE = re.compile(r"DISPLAY|WAYLAND_\w+|XAUTHORITY|SESSION_MANAGER|DBUS_\w+|SWAYSOCK|I3SOCK|HYPRLAND_\w+|GNOME_\w+|KDE_\w+|XDG_(?:RUNTIME_DIR|SESSION_\w+|SEAT\w*|VTNR|CURRENT_DESKTOP|ACTIVATION_TOKEN)|DESKTOP_\w+|SSH_\w+|GPG_\w+|INVOCATION_ID|JOURNAL_STREAM|NOTIFY_SOCKET|"
                        r"PULSE_\w+|PIPEWIRE_\w+|TMUX\w*|STY|TERPPILOT_\w+|PYTHON\w+|TMPDIR|WINDOWID|AT_SPI_\w+|.*(?:_KEY|_TOKEN|_SECRET|PASSWORD|_PASS|CREDENTIALS?)")
 SCRAPS = re.compile(r"\..*|.*~|~\$.*|#.*#|.*\.(?:part|crdownload|swp|tmp|lock)|lost\+found|nohup\.out")          # what programs leave lying around while they work
@@ -81,10 +81,11 @@ def hidden(home: str | None = None) -> list[str]:
     return [x for x in dict.fromkeys([*out, *DOORS, run]) if os.path.exists(x)]
 
 
-def environment() -> dict[str, str]:
-    """The user's, without the ways to their desktop and without keys."""
-    env = {k: v for k, v in os.environ.items() if not NOT_THERE.fullmatch(k)}
-    env.update(TERPPILOT_HOME=str(AT / "home"), PYTHONDONTWRITEBYTECODE="1", PYTHONUNBUFFERED="1")
+def environment(keys: Iterable[str] = ()) -> dict[str, str]:
+    """The user's, without the ways to their desktop and without keys. `keys`: names of variables that hold one."""
+    keys = set(keys)
+    env = {k: v for k, v in os.environ.items() if not NOT_THERE.fullmatch(k) and k not in keys}
+    env.update(TERPPILOT_HOME=str(AT / "own"), PYTHONDONTWRITEBYTECODE="1", PYTHONUNBUFFERED="1")
     return env
 
 
@@ -96,7 +97,7 @@ def offered(changes: Iterable[Change], goal: str = "", roots: Iterable[str] = ()
     for c in changes:
         root = max((r for r in roots if c.path.startswith(r.rstrip("/") + "/")), key=len, default="")
         part = c.path[len(root):].strip("/").split("/") if root else []
-        named = any(re.search(rf"(?<![\w.]){re.escape(p)}(?![\w])", goal) for p in part if p.startswith(".") and len(p) > 2)
+        named = len(part) > 0 and all(re.search(rf"(?<![\w.]){re.escape(p)}(?!\w)", goal) for p in {*(p for p in part if p.startswith(".")), part[-1]}) and any(p.startswith(".") for p in part)
         if part and (named or part[0] != "snap" and not any(SCRAPS.fullmatch(p) for p in part)) and not (c.kind == "mode" and c.folder):
             out.append(c)
     # A new folder that holds nothing of all this is only there for a program.
@@ -224,7 +225,10 @@ class Desk:
     def _log(self) -> None:
         """What went wrong inside. Like the log out here, it holds no words of the user."""
         try:
-            lines = (self.layer.at / "desk/home/cache/terppilot.log").read_text("utf-8", "replace").splitlines()
+            at = self.layer.at / "desk/own/cache/terppilot.log"
+            if at.resolve() != at or at.stat().st_size > 1_000_000:             # programs in there can write in this folder, and a link could lead anywhere
+                return
+            lines = at.read_text("utf-8", "replace").splitlines()
         except OSError:
             return
         for line in [x for x in lines if " E " in x][:10]:
@@ -232,10 +236,10 @@ class Desk:
 
     def _serve(self, lay: Layer) -> Outcome:
         at = lay.at / "desk"
-        for d in (at, at / "home", at / "home/config", at / "home/data"):
+        for d in (at, at / "own", at / "own/config", at / "own/data"):
             d.mkdir(0o700)
-        (at / "home/config/settings.json").write_text(json.dumps(self.settings), "utf-8")
-        (at / "home/data/private.json").write_text(self.private, "utf-8")
+        (at / "own/config/settings.json").write_text(json.dumps(self.settings), "utf-8")
+        (at / "own/data/private.json").write_text(self.private, "utf-8")
         door = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM | socket.SOCK_CLOEXEC)
         door.bind(str(at / "sock"))
         door.listen(1)
@@ -246,7 +250,7 @@ class Desk:
         busy: dict[str, Any] = {}
         try:
             top = str(Path(__file__).resolve().parents[1])
-            p = lay.open([sys.executable, "-I", "-c", CODE, top], env=environment(), share=[(str(at), str(AT))], hide=hidden())
+            p = lay.open([sys.executable, "-I", "-c", CODE, top], env=environment(str(v) for k, v in self.settings.items() if k.endswith("_key")), share=[(str(at), str(AT))], hide=hidden())
             s = None
             end = time.monotonic() + 20
             while s is None:                                # the first one that comes is ours: nothing else runs in there yet
@@ -381,7 +385,7 @@ class Second:
         if kind == "do":
             return self.begin(job, n)
         if kind == "stop":
-            self.stop()
+            self.app._stop() if self.app.job and self.app.job.desk else self.stop()         # with the question, if one is open
             return self.say(n, "The second desk is empty again. Nothing of it was kept" if d else "Nothing is on the second desk", "done")
         if not d:
             return self.say(n, "Nothing is on the second desk. Say “in the background” and then what I should do there")
@@ -418,6 +422,8 @@ class Second:
         self.n, self.asked, self.asks = n, False, []
         d = self.desk = Desk(job, settings, private, brains, lambda what, **more: a._do(self.hear, d, what, more), lambda q: self.approve(d, q))
         d.start()
+        if not parts.tests:
+            parts.later(brains.warm)
         text = "I do that on the second desk. Go on with your work"
         if a.busy or a.job:
             a.sub = text
@@ -440,7 +446,7 @@ class Second:
     @staticmethod
     def _gone(d: Desk) -> None:
         """On another thread."""
-        d.over.wait(8)
+        d.over.wait(5)
         d.drop()
 
     def close(self) -> None:

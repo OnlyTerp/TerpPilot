@@ -974,9 +974,13 @@ class Assistant:
         if typed and self.begun and not self.begun[2]:
             self._retire_reply()
         if self.phase == "holding":
-            if (d := words.desk(t)) and d[0] != "do":
+            d, there = words.desk(t), bool(self.job and self.job.desk)
+            if there and words.is_stop(t):                                      # more than a no: the work there ends
+                return self._stop()
+            # "Keep them" is a yes only to "Should I keep them?". To "Delete them?" it would be the opposite.
+            kept = ("yes" if d and d[0] == "keep" else words.keeps(t)) if there and not self.second.busy else None
+            if d and d[0] != "do" and not kept:
                 return self.second.order(*d, Next(t))
-            kept = words.keeps(t) if self.job and self.job.desk else None
             v = kept or words.verdict(t, self.question)
             late = at and at <= self.asked_at + (CLICK if typed else 0)         # it must have begun after the question was there
             # A question or quotation that sounds like an answer must not

@@ -190,7 +190,7 @@ def inside(job: dict, trial: bool) -> None:
     for m in job["empty"]:                                                      # nobody's sockets, pipes and scratch files
         if os.path.isdir(m) and not os.path.islink(m):
             mount("tmpfs", m, "tmpfs", NOSUID | NODEV, f"mode={'0700' if m.startswith('/run/user/') else '1777'},size=25%")
-        elif os.path.isfile(m):
+        elif os.path.exists(m) and not os.path.islink(m):                       # a file, a socket or a device
             mount("/dev/null", m, flags=BIND)
     for src, at in share:                                                       # what the inside and the outside both see
         if not os.path.isdir(at):

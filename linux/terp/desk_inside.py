@@ -194,7 +194,7 @@ def screen() -> None:
     auth.write_bytes(struct.pack(">H", 256) + part(os.uname().nodename.encode()) + name + struct.pack(">H", 0xFFFF) + part(b"") + name)
     auth.chmod(0o600)
     os.environ.update(DISPLAY=f":{n}", XAUTHORITY=str(auth), XDG_RUNTIME_DIR=str(RUN), DBUS_SESSION_BUS_ADDRESS=f"unix:path={RUN}/bus", XDG_SESSION_TYPE="x11", GDK_BACKEND="x11", QT_QPA_PLATFORM="xcb",
-                      LIBGL_ALWAYS_SOFTWARE="1", QT_LINUX_ACCESSIBILITY_ALWAYS_ON="1", MOZ_ENABLE_WAYLAND="0", TMPDIR="/tmp")
+                      LIBGL_ALWAYS_SOFTWARE="1", GNOME_ACCESSIBILITY="1", QT_ACCESSIBILITY="1", QT_LINUX_ACCESSIBILITY_ALWAYS_ON="1", MOZ_ENABLE_WAYLAND="0", TMPDIR="/tmp")
     x = _start("Xvfb", f":{n}", "-screen", "0", SIZE, "-nolisten", "tcp", "-noreset", "-auth", str(auth))
     if not _until(lambda: os.path.exists(f"/tmp/.X11-unix/X{n}"), 15, x):
         raise Trouble("the screen of the second desk did not start")

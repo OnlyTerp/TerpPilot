@@ -10,6 +10,7 @@ import os
 import pty
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -33,6 +34,7 @@ def door(at):
 print("screen", door("\0/tmp/.X11-unix/X%s"))
 print("bus", door("/run/dbus/system_bus_socket"), os.path.exists(%r))
 print("keys", os.listdir(os.path.expanduser("~/.ssh")), os.path.getsize(os.path.expanduser("~/.netrc")))
+print("socket", door(os.path.expanduser("~/.vault-token")))
 print("firefox", os.listdir(os.path.expanduser("~/.mozilla")))
 print("display", os.environ.get("DISPLAY") != ":%s")
 """
@@ -113,7 +115,7 @@ def there() -> list[int]:
     out = []
     for p in Path("/proc").glob("[0-9]*"):
         try:
-            if b"TERPPILOT_HOME=/tmp/desk/home" in (p / "environ").read_bytes().split(b"\0"):
+            if b"TERPPILOT_HOME=/tmp/desk/own" in (p / "environ").read_bytes().split(b"\0"):
                 out.append(int(p.name))
         except OSError:
             pass
@@ -138,6 +140,10 @@ def inside(shot: Path) -> int:
     (home / ".mozilla/cookies").write_text("secret")
     (home / ".netrc").write_text("secret")
     (docs / "old.txt").write_text("old")
+    door = socket.socket(socket.AF_UNIX)
+    os.chdir(home)                                      # a socket's name may not be long
+    door.bind(".vault-token")
+    door.listen(1)
     (home / ".config/terppilot/settings.json").write_text(json.dumps(dict(ready=True, pictures=False, speaks=False, ears="off")))
     script = Path(os.environ["XDG_RUNTIME_DIR"]) / "brain.json"
     script.write_text(json.dumps(brain(home, os.environ["DISPLAY"].strip(":").split(".")[0])))
@@ -239,7 +245,7 @@ def inside(shot: Path) -> int:
         until(lambda: (docs / "seen.txt").exists(), 6)
         got = (docs / "seen.txt").read_text() if (docs / "seen.txt").exists() else ""
         print("            " + got.strip().replace("\n", " | "))
-        tried("the keys and the browser's sign-ins are not in there", lambda: "keys [] 0" in got and "firefox []" in got and "display True" in got)
+        tried("the keys and the browser's sign-ins are not in there", lambda: "keys [] 0" in got and "firefox []" in got and "socket shut" in got and "display True" in got)
         tried("nor the system's and the user's D-Bus", lambda: "bus shut False" in got)
         if "screen open" in got:
             print("LOOK        this kernel is older than 6.12, so a program that is made for it could still find the user's X server")
