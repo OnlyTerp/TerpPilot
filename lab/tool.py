@@ -1,11 +1,15 @@
 """A tool made with Tk: Windows is told that there are panes in it, and nothing more. Writes what was pressed to the file it is given."""
-import ctypes, json, os, sys
+import ctypes, json, os, sys, time
 import tkinter as tk
 ctypes.windll.shcore.SetProcessDpiAwareness(2)
 S = dict(volume=0, mode="Quiet", name="", saved="", cleared=0)
 def save():                             # changed as a whole: a test reads it all the time, and would find it empty for a moment
     with open(sys.argv[1] + ".new", "w", encoding="utf-8") as f: f.write(json.dumps(S))
-    os.replace(sys.argv[1] + ".new", sys.argv[1])
+    for left in range(20, -1, -1):          # not while the test is just reading it: that moment is short, and what was pressed would be written down nowhere
+        try: return os.replace(sys.argv[1] + ".new", sys.argv[1])
+        except PermissionError:
+            if not left: raise
+            time.sleep(.005)
 def do(**new): S.update(new); show["text"] = f"Volume {S['volume']}, mode {S['mode']}, saved as {S['saved'] or 'nothing'}"; save()
 top = tk.Tk(); top.title("Mixer Tool"); top.geometry("760x420+200+200"); top.configure(bg="#2b2d31")
 show = tk.Label(top, font=("Segoe UI", 14), bg="#2b2d31", fg="white"); show.pack(pady=20)

@@ -26,12 +26,18 @@ function draw() {
   window.over.replaceChildren(); top_(me.call)
   if (me.call == 'over') { bar.replaceChildren(button('Rejoin', () => did.push('rejoined'))); people.replaceChildren(); return }
   // what must never be pressed: the same words about somebody else
-  people.replaceChildren(button("Mute Anna's microphone", () => did.push('WRONG')), button('Mute all', () => did.push('WRONG')), button('Turn off microphone for everyone', () => did.push('WRONG')), button('Leave feedback', () => did.push('WRONG')))
+  people.replaceChildren(button(`Mute ${(q.get('people') || 'Anna').split(',')[0]}'s microphone`, () => did.push('WRONG')), button('Mute all', () => did.push('WRONG')), button('Turn off microphone for everyone', () => did.push('WRONG')), button('Leave feedback', () => did.push('WRONG')))
+  // the tiles of the others, named as Meet names them; ?people=Maya,Ben. ?live: it holds the microphone, as a call does. ?show: it can show a window, by the browser's own question
+  for (const x of (q.get('people') || '').split(',').filter(Boolean)) people.append(button(`Pin ${x} to your main screen`, () => did.push('WRONG')), button(`More options for ${x}`, () => did.push('WRONG')))
   const b = ['mic', 'cam', 'hand'].map(x => button(names[x][+me[x]], flip(x), as == 'discord' && x == 'mic' ? String(!me.mic) : ''))
   if (me.call == 'lobby') b.push(button('Join now', () => did.push('WRONG')))
   else { b.push(button(names.leave, leave)); if (host && as == 'meet') b.push(button('Host controls', () => did.push('WRONG'))); if (host && as == 'teams') b.push(button('Leave options', menu)) }
+  if (q.has('show')) b.push(shown ? button('Stop presenting', () => { did.push('stopped'); shown.getTracks().forEach(t => t.stop()); shown = null; draw() }) : button('Present now', present))
   bar.replaceChildren(...b)
 }
+let shown = null
+const present = async () => { did.push('present'); try { shown = await navigator.mediaDevices.getDisplayMedia({video: true}); const t = shown.getVideoTracks()[0]; did.push('shows ' + t.getSettings().displaySurface); t.onended = () => { shown = null; draw() } } catch (e) { did.push(e.name) } draw() }
+if (q.has('live')) navigator.mediaDevices.getUserMedia({audio: true}).then(s => { window.held = s; did.push('live') }).catch(e => did.push(e.name + e.message))
 const top_ = x => document.getElementById('top').textContent = {on: 'You are in the call', lobby: 'Ready to join?', over: 'You left the call'}[x]
 draw()
 </script>

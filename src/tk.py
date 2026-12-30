@@ -156,6 +156,12 @@ def held(hwnd, part, spot):
             raise ValueError("I could not detach from that window's keyboard")
 
 
+def released(hwnd):
+    """The press opens the menu before the button goes up again, and the menu looks for that in the mail of its thread, where a press that was handed over never is. As long as it believes the button down
+    it takes no key: every other menu stayed open, deaf to escape and enter. hwnd: any window of that thread but the menu itself."""
+    u.PostMessageW(w.HWND(hwnd), 0x202, 0, 0)
+
+
 def opened(hwnd, before, *, menus=True):
     """A menu or a list that this press opened is a window of its own without any words Windows knows. It is closed again, and that is said."""
     for _ in range(5):
@@ -168,6 +174,7 @@ def opened(hwnd, before, *, menus=True):
         menu = native.kind(h) == knobs.POPUP
         if menu and menus or native.kind(h) == KIND and not u.GetWindowLongW(w.HWND(h), -16) & 0xC00000:          # without a title bar
             if menu:
+                released(hwnd)
                 u.PostMessageW(w.HWND(h), 0x100, knobs.ESCAPE, 1)
             else:
                 key(h, knobs.ESCAPE)

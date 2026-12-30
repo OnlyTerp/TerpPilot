@@ -231,6 +231,24 @@ def plain():
         w = Seen(hwnd); w.read(); do(); return w.recent().reads == 2
     C.mark(1)
     check("nothing happened: not read again", not later(lambda: None))
+    w = Seen()
+    w.holds = lambda x: w.text == x
+    w.busy = lambda: False
+    p = TerpPilot(None, None, lambda *a: False)
+    def painted():
+        shows["text"] = "two"
+        made.says(1)
+    delay = threading.Timer(.24, painted)
+    delay.start()
+    pending = p.shows(w, ["two"])
+    delay.join()
+    check("proof reads only the first view and the announced change", not pending and w.reads == 2, (pending, w.reads))
+    # A WinForms child is already unparented by the time the hook sees EVENT_OBJECT_DESTROY.
+    w.read()
+    made.says(99, event=0x8001)
+    began = time.perf_counter()
+    fresh.wait_for_change(w, lambda: None)
+    check("an orphaned child still wakes proof for its process", time.perf_counter() - began < .06)
     check("the window, a part of it: read again", later(lambda: made.says(1)) and (made.up.update({11: 1}), later(lambda: made.says(11)))[1])
     check("only the mouse pointer: not read again", not later(lambda: made.says(1, -9)))
     check("another window of the same program: not read again", not later(lambda: made.says(2)))

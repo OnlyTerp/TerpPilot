@@ -522,6 +522,14 @@ def documents():
         x.close()
 
 
+def currencies():
+    import workbook as wb
+    table = lambda other: wb.Table((0, 0, 2, 3), [["Customer", "Balance", "Currency", "Date"], ["Ada", 10, "USD", "2026-01-02"], ["Bo", 9, other, "2026-01-03"]])
+    for ask in (lambda t: t.debtor(), lambda t: t.months()):
+        check("dollars and euros are not added up", "more than one currency" in str(said(lambda: ask(table("EUR")))))
+        check("one currency is", "NO:" not in str(said(lambda: ask(table("usd")))))
+
+
 def invoices():
     rows = [["Customer", "Date", "Amount", "Paid", "Due Date"], ["  Ada   Lee", "2024-02-28", 120, 40, "2024-03-01"],
             [None] * 5, ["Ben", "2025-02-10", 135, 0, "2099-01-01"], ["Ada Lee", "2024-02-29", 90, 0, "2024-03-03"],
@@ -569,6 +577,8 @@ def invoices():
         slides[-1].Shapes.Title.TextFrame.TextRange.Text = "His own heading"
         back = undo.take(x.host.terppilot, {})
         check("undo refuses a deck after he changed the title", back and not back[0] and len(slides) == 5, back)
+        x.host.terppilot.goal = "flag the ones over thirty days late"; got = ask("highlight everything overdue"); x.host.terppilot.goal = ""
+        check("another limit is not answered with every overdue row", "NO:" in got and "another limit" in got and x.sheet.Range("A2").Interior.Pattern == -4142, got)
         got = ask("highlight everything overdue")
         check("only outstanding, past due rows highlighted", "2 rows" in got and x.sheet.Range("A2").Interior.Color == x.sheet.Range("E5").Interior.Color != x.sheet.Range("A6").Interior.Color, got)
         back = undo.take(x.host.terppilot, {})
@@ -592,7 +602,7 @@ def invoices():
         x.close()
 
 
-for part in (documents, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
+for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
     try: part()
     except Exception as e: check(f"{part.__name__} ran to its end", False, e)
 print(f"{sum(good)}/{len(good)}"); sys.stdout.flush(); raise SystemExit(not all(good))

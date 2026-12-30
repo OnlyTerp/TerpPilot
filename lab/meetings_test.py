@@ -55,7 +55,7 @@ def words_alone():
     for want, names in yes.items():
         got = {n: meetings.meant(n) for n in names.split("|")}; part, _, on = want.partition(" "); wrong = {n: g for n, g in got.items() if g != (part, dict(on=True, off=False).get(on))}
         check(f"{len(got)} names of {want}", not wrong, wrong or "")
-    no = "Mute all|Mute Anna's microphone|Turn off microphone for everyone|Mute tab|Mute video|Mute notifications|Unmute Anna|Leave feedback|Leave channel|Leave server|Turn off incoming video|Video settings|Stop sharing|End poll|Microphone settings|Audio settings|Raise a ticket|Ask to unmute|Mute participants".split("|")
+    no = "Mute all|Mute Anna's microphone|Turn off microphone for everyone|Mute tab|Mute video|Mute notifications|Unmute Anna|Leave feedback|Leave channel|Leave server|Turn off incoming video|Video settings|End poll|Microphone settings|Audio settings|Raise a ticket|Ask to unmute|Mute participants".split("|")
     check(f"{len(no)} other buttons mean nothing", not (wrong := {n: g for n in no if (g := meetings.meant(n))}), wrong or "")
     check("a switch that keeps its name", meetings.meant("Mute", 1) == ("mic", False) and meetings.meant("Mute", 0) == ("mic", True) and meetings.meant("Unmute", 1) == ("mic", False) and meetings.meant("Microphone", 1) == ("mic", True) and meetings.meant("Microphone") is None)
     him = Fake(addons={}, data=OUT / "none", said="", live=False, s=Fake(mode=""), desktop=Fake(allowed=lambda p: False), push=lambda **k: None, log=lambda *a, **k: None); m = meetings.Meetings(him)

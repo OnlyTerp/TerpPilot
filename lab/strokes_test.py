@@ -338,6 +338,27 @@ def longlist():
     ):
         arrival(what, after, accepted, paint, got)
 
+    # A board: a heading, its cards below it. He names the heading, and the page puts the card at the end of that column.
+    head = lambda key, label, x, y=0: dict(id=key, role="Text", label=label, value="", at=(x, y, x + 100, y + 20)); card = lambda key, label, x, y: dict(row, id=key, label=label, at=(x, y, x + 100, y + 38))
+    board = [head(8, "To do", 0), head(9, "Doing", 200), card(3, "Cut", 200, 40), card(4, "Song", 200, 80)]
+    for what, after, accepted in (
+        ("dropped on the heading of a column, it stands at its end", [*board, card(1, "Film", 200, 120)], True),
+        ("it went into the column beside it", [*board, card(1, "Film", 400, 40)], False),
+        ("it slid down in its own column", [*board, card(1, "Film", 0, 120)], False),
+        ("it stands under another heading further down", [*board, head(7, "Done", 200, 160), card(1, "Film", 200, 200)], False),
+        ("the heading came to where the card had been, and the card slid", [head(9, "Doing", 0), card(1, "Film", 0, 120)], False),
+    ):
+        mine = card(1, "Film", 0, 40); page.body = [*board, mine]
+        check_drop = s.landed(N(steady=lambda: page), mine, board[1], None, "across", N(before=None, slow=0)); page.body = after
+        check(what, (check_drop(1) is None) == accepted)
+    link = dict(row, role="Hyperlink", label="Notes", value="https://notes.invalid/")
+    for what, got, paint, accepted in (("a link that a shelf took: the shelf looks different", 1, True, True), ("nobody took the link, whatever glows there", None, True, False), ("taken, and nothing to be seen of it", 1, False, False)):
+        page.body = [link, target]; check_drop = s.landed(N(steady=lambda: page), link, target, None, "down", N(before=0, slow=0, goal=(50, 139), look=lambda at: int(paint), differ=lambda a, b: a != b)); check(what, (check_drop(got) is None) == accepted)
+    # what it showed on the way still stands for a moment after the button went up. Only what stays is where it went
+    right, wrong = [dict(row, id=2, label="Edit", at=(0, 0, 100, 38)), dict(row, at=(0, 40, 100, 78)), dict(row, id=5, label="Last", at=(0, 80, 100, 118))], [dict(row, id=2, label="Edit", at=(0, 0, 100, 38)), dict(row, id=5, label="Last", at=(0, 40, 100, 78)), dict(row, at=(0, 80, 100, 118))]
+    page.body = [row, target]; check_drop = s.landed(N(steady=lambda: page), row, target, "after", "down", N(before=None, slow=0))
+    check("right for a moment and then somewhere else: he is told where", "now after 'Last'" in str((setattr(s, "fetch", lambda r: None), threading.Timer(.1, lambda: setattr(page, "body", wrong)).start(), setattr(page, "body", right), check_drop(1))[-1]))
+
     for what, order, accepted in (
         ("one remounted target with the card after it", [(5, "Edit"), (1, "Film")], True),
         ("two new namesakes at the target", [(5, "Edit"), (1, "Film"), (6, "Edit")], False),
@@ -522,6 +543,23 @@ def rules():
         check(f"scaling {big:.0%}: a line of one point, 80 long, is seen on every row", all(seen(big, (y, slice(8, 88))) for y in range(100, 112)))
         check(f"scaling {big:.0%}: and one that goes down, or slanting", seen(big, (slice(30, 240), 101)) and seen(big, (np.arange(50, 110), np.arange(201, 261))))
         check(f"scaling {big:.0%}: the cursor that blinks, a digit of a clock and dots here and there are no line", not any(seen(big, *s) for s in ([(slice(50, 50 + int(40 * big)), slice(70, 72))], [(slice(50, 62), 71), (50, slice(71, 78)), (61, slice(71, 78))], [(y, 7 * y) for y in range(3, 80, 9)])))
+
+    # two looks compared the quick way: the same pixels as the plain sum says, however the pictures lie in memory
+    from PIL import Image, ImageFilter
+    dice, wrong = np.random.default_rng(3), []
+    plain = lambda a, b, least: np.abs(a.astype(np.int16) - b).max(2) > least
+    for n in range(400):
+        high, wide = dice.integers(1, 40, 2); first = np.frombuffer((dice.integers(0, 256, (high * wide, 4), np.uint8) & ((255, 255, 255, 0) if n % 2 else (255,) * 4)).astype(np.uint8).tobytes(), np.uint8).reshape(high, wide, 4)
+        near = np.clip(first.astype(int) + dice.integers(-70, 71, first.shape) * (dice.random(first.shape) < .3), 0, 255).astype(np.uint8); near[..., 3] = 255 - first[..., 3] if n % 3 else dice.integers(0, 256, near.shape[:2])
+        cut = (slice(int(dice.integers(0, high)), None), slice(int(dice.integers(0, wide)), None), slice(1, 4) if n % 5 == 4 else slice(3))
+        a, b = first[cut], near[cut]; a = a.copy() if n % 7 == 6 else a; least = int(dice.choice([0, 3, 24, 60, 254, 255]))
+        if not np.array_equal(strokes.changed(a, b, least), plain(a, b, least)): wrong.append((n, a.shape, least))
+    check("two looks: the same pixels differ as in the plain sum", not wrong, wrong[:3])
+    page = strokes.Page((0, 0, 30, 20)); page.over = []; ink = np.zeros((20, 30, 4), np.uint8); ink[9, 14, 3] = ink[0, 0, 3] = 200
+    old, now = np.zeros((20, 30, 4), np.uint8)[..., :3], np.full((20, 30, 4), 90, np.uint8)[..., :3]
+    left = int((np.asarray(Image.fromarray(ink[..., 3].copy()).filter(ImageFilter.MaxFilter(9))) == 0).sum())
+    check("what my ink covers, and four pixels round it, does not count", strokes.Strokes.other(now, old, page, but=ink[..., 3]) == left == 600 - 81 - 25, left)
+    check("ink without a side, and looks of two sizes", strokes.Strokes.other(now, old, page, but=ink[:0, :, 3]) == 600 and strokes.Strokes.other(now[1:], old, page) == 1e9)
 
     class Fake:
         def __init__(self, grab=None): self.at, self.did, self.n, self.grab = (50, 60), [], 0, grab

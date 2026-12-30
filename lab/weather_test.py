@@ -120,6 +120,10 @@ def words_():
     check(f"understood within 50 ms each, the slowest of {len(SAID)}", worst < 50, worst); print(f"   the slowest took {worst:.2f} ms")
     for text in NOT:
         check(f"the brain's: {text}", w.quick(reflex.plain(text), None) is None, w.quick(reflex.plain(text), None))
+    for text in ("Set City to Oslo", "Set the city to Boston", "Change town to Leeds"):
+        check(f"a field value is not sent to the weather service: {text}", w.quick(reflex.plain(text), None) is None)
+    for text in ("Change my town to Oslo", "Set weather city to Oslo", "Set the town for the weather to Oslo"):
+        check(f"his weather location: {text}", w.quick(reflex.plain(text), None)["town"] == "oslo")
     long = "is it " + "going to be " * 3000 + "x"; at = time.perf_counter(); w.quick(long, None)
     check("a very long text holds nothing up", time.perf_counter() - at < 1, time.perf_counter() - at)
 
@@ -292,7 +296,7 @@ def thinking():
         s.push, s.speak = lambda **k: None, lambda *a: None
         s.searcher, s.thinker, s.pictures, s.mode, s.alone = (brain if needs == "web" else None), brain, 0, "", False
         s.host = Fake(addons=dict(weather=Fake(town=lambda: "Oslo, Norway"))); s.terppilot = Fake(window=Fake(at=dict(window_id=1), describe=lambda: "A window."))
-        s.notes, s.draws, s.picture = Fake(fit=lambda *a: []), lambda q: False, lambda: "practice picture"
+        s.memory, s.draws, s.picture = Fake(general=lambda *a: []), lambda q: False, lambda: "practice picture"
         s.thought(brain, "Is the bakery open?", [], needs)
         check(f"it knows today's date ({needs})", time.strftime("%A, %B %d, %Y") in heard[0].split("\n")[0], heard)
         check(f"his town goes {'along' if needs == 'web' else 'nowhere'} ({needs})", ("Oslo" in heard[0]) == (needs == "web"), heard)
@@ -415,7 +419,7 @@ def research():
         s.limited, s.searcher, s.pictures, s.alone = state == "offline", None, 0, False
         s.host, s.draws = Fake(), lambda _: False
         s.terppilot = Fake(halted=False, gone=lambda: False, window=Fake(describe=lambda: "private-window"), came=["private-result"])
-        s.notes = Fake(fit=lambda *a: events.append("notes") or ['private-note'])
+        s.memory = Fake(general=lambda *a: events.append("notes") or ['private-note'])
         s.push = lambda **k: events.append("web" if k["web"] else "thinking")
         def speak(cue):
             events.append("look" if cue in app.LOOK else "ponder")
@@ -539,7 +543,7 @@ def pictures():
     def run(needs="picture", *, sees=False, game=False, window=True, capture="practice picture", answer="Two teams.", stop="", switched=False, question=goal):
         s = app.Session.__new__(app.Session)
         events = []
-        s.host, s.notes = Fake(addons={"draw": True}), Fake(fit=lambda *a: "")
+        s.host, s.memory = Fake(addons={"draw": True}), Fake(general=lambda *a: [])
         s.pictures, s.searcher, s.alone = 0, None, False
         s.push, s.speak = lambda **k: None, lambda *a: None
         w = Fake(at=dict(window_id=1), describe=lambda: "Two teams.") if window else None

@@ -18,6 +18,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 import ics
+import mailstore
 import parts
 import pc
 import privacy
@@ -346,6 +347,21 @@ class Feed:
             self.at, self.wrong = time.time(), ""
 
 
+class Near:
+    """A calendar that lies on this PC, in Thunderbird. No address is needed for it, and it is read again each time he asks."""
+    secret = key = ""
+
+    def __init__(self, made, home="Thunderbird"):
+        self.made, self.home, self.cal, self.at, self.wrong = made, home, None, 0.0, ""
+
+    def read(self):
+        try:
+            text, mine = self.made()
+            self.cal, self.at, self.wrong = ics.Calendar(text.encode("utf-8"), mine=mine), time.time(), ""
+        except (Trouble, ics.NoCalendar) as e:
+            self.wrong = str(e) or "it is no calendar"
+
+
 # ---- what he can say ----------------------------------------------------------------
 _CAL, _ONE = r"(?:calendar|calender|schedule|agenda|diary)", r"(?:meeting|appointment|event|call|thing)"
 _ASK, _WHEN, _MAY = r"(?:(?:tell|read|give) me |(?:please )?check |read (?:out )?|let me know )?", r" (.+)", r"(?: (.+))?"
@@ -359,7 +375,7 @@ SAYS = [(act, re.compile(rule)) for act, rule in (        # the one group in eac
     ("free", rf"(?:am i|will i be|how) (?:(?:still|completely|totally) )?(?:free|available|busy|booked)(?: am i)?{_MAY}"), ("free", rf"do i have (?:any )?(?:free |spare )?time(?: free)?{_WHEN}"),
     ("free", rf"(?:check|see|tell me) (?:if|whether) i(?:'m| am) (?:free|available){_WHEN}"),
     ("when", rf"(?:when|what times?) (?:am i|will i be) (?:free|available){_MAY}"), ("when", rf"when do i have (?:free |some )?time{_MAY}"), ("free", rf"(?:is|are) (?:my )?{_ROW}(.+?) (?:still )?(?:free|open)(?: on my calendar| for me)?"),
-    ("read", rf"{_ASK}(?:what's|whats|what is) (on this (?:{_DAY}))"),
+    ("read", rf"{_ASK}(?:what's|whats|what is) (on this (?:{_DAY}))"), ("read", rf"{_ASK}(?:what's|whats|what is) on ((?:today|tomorrow|{_DAY}|(?:this|next) week)(?: (?:morning|afternoon|evening))?)"),
     ("read", rf"{_ASK}(?:what's|whats|what is|is there anything|anything|what do i have|do i have anything) (?:on|in) (?:my|the) {_CAL}{_MAY}"), ("read", rf"(?:read|tell)(?: me)?(?: out)? (?:my|the) {_CAL}{_MAY}"), ("read", rf"my {_CAL}{_WHEN}"),
     ("read", rf"{_ASK}(?:what|how)(?:'s| is| does)? my {_CAL}(?: look(?:s|ing)?)?(?: like)?{_MAY}"), ("read", rf"{_ASK}(?:what (?:else )?(?:do i have|have i got|i have)|what've i got|what are my plans){_ON}{_WHEN}"),
     ("read", rf"(?:do i have|have i got|is there|are there) (?:(?:anything|something)(?: else| other| more)?|(?:any|an?)(?: other| more)? {_ONE}s?|(?:any )?(?:other )?plans){_ON}{_WHEN}"), ("read", rf"any (?:other |more )?(?:{_ONE}s?|plans){_ON}{_WHEN}"), ("read", rf"(?:what|which|how many) {_ONE}s (?:do i have|have i got|are there){_ON}{_WHEN}"),
@@ -370,6 +386,7 @@ MORE = re.compile(r"(?:(?:and|or|what about|how about) )*((?!the \w+$).+)")     
 GAP = re.compile(rf"find(?: me)? ({reflex.SPAN}) (?:free )?(.+?)(?: leaving ({reflex.SPAN}) around each meeting)?")
 
 
+CALENDARS = re.compile(r"https://(?:calendar\.google\.com|outlook\.(?:live\.com|office(?:365)?\.com|cloud\.microsoft)/calendar|(?:www\.)?icloud\.com/calendar)")
 UNCERTAIN = "I cannot confirm your availability from this calendar."
 
 
@@ -398,11 +415,29 @@ class Agenda:
                 self.feeds.append(Feed(secret, x["host"], x["key"]))
         except (Trouble, ValueError, TypeError, KeyError, RecursionError):
             self.feeds, self.hinted, self.unread, self._original = [], False, True, None
+        self.near, self.looked = [], 0.0
         self.speaks()
+
+    @property
+    def every(self):
+        """The calendars he gave the address of. If there are none, the ones Thunderbird has here, unless he left that program out."""
+        if self.feeds:
+            return self.feeds
+        if time.time() - self.looked > NEW:
+            self.looked, bird = time.time(), mailstore.Thunderbird()
+            try:
+                texts = [] if not bird.home or privacy.names.hides("Thunderbird", "") else bird.ical()
+            except Trouble:
+                return self.near
+            if len(texts) != len(self.near):
+                self.near = [Near(lambda n=n: (bird.ical()[n], bird.me())) for n in range(len(texts))]
+                for f in self.near:
+                    f.read()                    # "when is the dentist" is only taken for his calendar when it is in there
+        return self.near
 
     def speaks(self):
         """The planner hears of it only when there is a calendar: a line that nobody can use still costs time with every request."""
-        self.PROMPT = Agenda.PROMPT if self.feeds else ""
+        self.PROMPT = Agenda.PROMPT if self.every else ""
 
     def save(self):
         if self.unread:                         # his calendars are still in it, and nobody can give him their addresses back
@@ -489,33 +524,33 @@ class Agenda:
 
     def fresh(self, wait=0):
         """Brings all of them up to date, or gives up after a moment and takes what is here. Gives what he has to know about that."""
-        jobs = [threading.Thread(target=f.read, daemon=True) for f in self.feeds if time.time() - f.at > NEW]
-        end = time.time() + (wait or (SHORT if any(f.cal for f in self.feeds) else LONG))
+        jobs = [threading.Thread(target=f.read, daemon=True) for f in self.every if isinstance(f, Near) or time.time() - f.at > NEW]
+        end = time.time() + (wait or (SHORT if any(f.cal for f in self.every) else LONG))
         self.together(jobs, end, not wait)
         return self.missing()
 
     def missing(self):
         """What he has to know about the calendars as they are here now: one that could not be read, and one that is from earlier."""
-        out = [f"Your calendar at {f.home} cannot be read, so it is missing here: {f.wrong or 'it takes too long to answer'}." for f in self.feeds if not f.cal]
-        if late := [f.at for f in self.feeds if f.cal and time.time() - f.at > OLD]:
+        out = [f"Your calendar at {f.home} cannot be read, so it is missing here: {f.wrong or 'it takes too long to answer'}." for f in self.every if not f.cal]
+        if late := [f.at for f in self.every if f.cal and time.time() - f.at > OLD]:
             t, now = self.here.wall(min(late)), self.here.wall(time.time())
             out.append(f"Your calendar cannot be reached right now, so this is how it was {'' if t.date() == now.date() else named(t, now) + ' '}at {hour(t)}.")
         return " ".join(out)
 
     def lost(self):
         """Asked after the answer is made: an entry that could not be worked out for it. Without a word about it "you are free" could be wrong."""
-        n = sum(f.cal.odd + len(f.cal.lost) for f in self.feeds if f.cal)
+        n = sum(f.cal.odd + len(f.cal.lost) for f in self.every if f.cal)
         return f"{'One entry' if n == 1 else f'{n} entries'} in your calendar cannot be read, so something may be missing here." if n else ""
 
     def incomplete(self, events=()):
         """Ask after expanding the series. A missing occurrence may be the one in an apparent gap."""
-        return any(not f.cal or f.cal.odd or f.cal.lost or time.time() - f.at > OLD for f in self.feeds) or any(not e.sure for e in events)
+        return any(not f.cal or f.cal.odd or f.cal.lost or time.time() - f.at > OLD for f in self.every) or any(not e.sure for e in events)
 
     def on(self, since, until):
         """What is on between these two times on his clock, from all his calendars, one that is in two of them once."""
         a, b = self.here.stamp(since), self.here.stamp(until)
         found = {}
-        for f in self.feeds:
+        for f in self.every:
             if f.cal:
                 for e in f.cal.between(a, max(b, a + 1)):
                     key = e.start, e.end, e.name
@@ -578,12 +613,12 @@ class Agenda:
 
     def gaps(self, s, length, room):
         """Leave room even for meetings just outside the hours he asked about. Count real minutes when the clocks change."""
-        feeds = [f for f in self.feeds if f.cal]
+        feeds = [f for f in self.every if f.cal]
         now = self.now()
         at, end = max(self.here.stamp(s.since), now), self.here.stamp(s.until)
         events = [e for f in feeds for e in f.cal.between(at - room, end + room) if not e.free]
         age = time.time() - min(f.at for f in feeds)
-        count = f"{len(feeds)} of {len(self.feeds)} calendars" if len(self.feeds) > 1 else "your calendar"
+        count = f"{len(feeds)} of {len(self.every)} calendars" if len(self.every) > 1 else "your calendar"
         checked = f"I checked {count} just now." if age < NEW else f"I used {count}" + ("." if age > OLD else f", last checked {pc.lasting(age)} ago.")
         if self.incomplete(events):
             return f"{checked} {UNCERTAIN}"
@@ -647,7 +682,7 @@ class Agenda:
     def find(self, name, now):
         """"When is the dentist?": the next one with all of these words in its name."""
         want = words.about(re.sub(rf"\b{_ONE}s?\b", " ", name)) - {"next"}
-        if not want or not any(want <= words.about(x) for f in self.feeds if f.cal for x in f.cal.names):
+        if not want or not any(want <= words.about(x) for f in self.every if f.cal for x in f.cal.names):
             return None
         return next((e for e in self.on(now, now + timedelta(FAR)) if want <= words.about(e.name)), None)
 
@@ -661,7 +696,7 @@ class Agenda:
                 got[name] = part()
             except Exception as e:              # without it, then
                 self.host.log("note", text=f"summary without {name}: {type(e).__name__}")
-        jobs = [threading.Thread(target=ask, args=x, daemon=True) for x in (("weather", self.weather), ("note", lambda: self.fresh(TOGETHER - .3))) if x[0] == "weather" or self.feeds]
+        jobs = [threading.Thread(target=ask, args=x, daemon=True) for x in (("weather", self.weather), ("note", lambda: self.fresh(TOGETHER - .3))) if x[0] == "weather" or self.every]
         end = time.time() + TOGETHER
         self.together(jobs, end)
         note = self.missing()                   # looked at here: on a full PC the thread is not done in time, and he took an old calendar for today's
@@ -669,7 +704,7 @@ class Agenda:
             out = [got.get("weather"), note, self.day(now, most), self.lost(), self.reminders(now, most), self.answers()]
             if sum(len((x or "").split()) for x in out) <= LINES:
                 break
-        if not self.feeds and not self.hinted:
+        if not self.every and not self.hinted:
             self.hinted = True
             out.append("I do not know your calendar yet. Its private address goes in the settings.")
             try:
@@ -679,7 +714,7 @@ class Agenda:
         return " ".join(x for x in out if x) or "Nothing is waiting for you today."
 
     def day(self, now, most):
-        if not any(f.cal for f in self.feeds):
+        if not any(f.cal for f in self.every):
             return ""
         s = span("today", now)
         text = self.read(s, now, most)
@@ -708,20 +743,27 @@ class Agenda:
     # ---- the add-on
     def quick(self, text, window):
         step = self.sure(text)
+        if step and not self.feeds and hasattr(window, "tap") and CALENDARS.match(self.address(window)):
+            return None                         # he looks at another calendar than the one that lies here
         rest = step and tongue.parts(str(getattr(getattr(self, "host", None), "goal", "") or ""))         # taken apart and cleaned as this text was, or an "um" at its end would hide what comes behind
         return None if step and text in (reflex.plain(reflex.smooth(p)) for p in rest[:-1]) else step         # "what do I have on Friday, and open Notepad": an answer ends the request, so the brain does both
+
+    @staticmethod
+    def address(window):
+        import page                             # only now: it brings the hands on a page with it
+        return str(page.address(window.at["window_id"]) or "")
 
     def sure(self, text):
         now, text = self.here.wall(self.now()), " ".join(re.sub(r"\b(?:um+|uh+|uhm|erm)\b", " ", text).split())        # "on, um, Friday"
         for act, rule in SAYS:
             if m := rule.fullmatch(text):
-                if not self.feeds:              # the planner looks at the page, as it did before there was this. A summary has other things to say as well
+                if not self.every:              # the planner looks at the page, as it did before there was this. A summary has other things to say as well
                     return dict(do="agenda", act="brief", aloud=True) if act == "brief" else None
                 when = rule.groups and m[1] or ""
                 if not when or span(when, now):
                     # "Am I free" may go on, "on Friday": then it is not begun while he takes a breath
                     return dict(do="agenda", act="free" if act == "when" else act, when=when or ("today" if act == "when" else ""), aloud=True, **(dict(more=True) if not when and act in ("free", "when", "read") else {}))
-        if not self.feeds:
+        if not self.every:
             return None
         if (m := GAP.fullmatch(text)) and (s := span(m[2], now)) and not s.at and s.days == 1:
             length, room = reflex.seconds(m[1]), reflex.seconds(m[3]) if m[3] else 0
@@ -738,10 +780,10 @@ class Agenda:
         now, act, when = self.here.wall(self.now()), step.get("act") if step.get("aloud") else "", " ".join(words.clean(str(step.get("when") or "")))
         if act in ("brief", "day"):
             return self.brief(now)
-        if not self.feeds:
+        if not self.every:
             raise Trouble("I do not know his calendar. Its private address goes in the settings")
         note, s = self.fresh(), span(when or ("right now" if act == "free" else "today"), now)
-        if not any(f.cal for f in self.feeds):
+        if not any(f.cal for f in self.every):
             if not act:
                 raise Trouble(note)
             return note

@@ -309,6 +309,7 @@ WORDS = dict(one=1, two=2, three=3, four=4, five=5, ten=10, **{"half a": .5})
 class Chores:
     DO = {"chore"}
     PROMPT = '''{"do":"chore","act":"small"}  marked pictures ("mb":1), "jpg", "pdf"; "empty bin"; "bluetooth", "wifi" ("to":"off")'''
+    PAPERWORK = '''{"do":"chore","act":"paperwork","job":"merge"}  PDFs marked in Explorer into one, "skip":[2,-1] leaves out pages; "names" with "by":["customer","date"] (or "vendor"; the order he said last) renames invoices; "rows" adds invoices to the marked CSV or workbook; "form" fills the marked PDF form from the other PDF. The step finds the marked files, reads them and shows him the plan: never ask which files, never open them'''
 
     def __init__(self, host, bin=None, radios=None):
         self.host, self.bin, self.radios, self.halt, self.left = host, bin or Bin(), radios or Radios(), False, 0        # left: how many of what he marked are no pictures
@@ -335,7 +336,8 @@ class Chores:
     close = stop
 
     def around(self):
-        return ""
+        """The whole of it only over a folder. Every request would have to carry it otherwise."""
+        return self.PAPERWORK if folders(getattr(getattr(self.host, "terppilot", None), "window", None)) else ""
 
     def told(self, s):
         act = str(s.get("act") or "").casefold().replace("-", "").replace("wi fi", "wifi")
@@ -502,16 +504,22 @@ class Chores:
         return self.tell(todo, new, bad, folder, f"{len(new)} picture{'s' * (len(new) != 1)} as {to.upper()}")
 
     def papers(self, step, window, act):
-        # Read the operation and any page or count from his words, never a model or a document.
+        # The files are the ones he marked, and what they say never picks the operation.
         self.host.private()
-        work = paperwork.request(self.host.said)
-        if not work or not folders(window):
+        if not folders(window):
             raise Trouble("select the documents in File Explorer and say what to do with them")
+        work = paperwork.request(self.host.said) or paperwork.written(step)
         media = self.host.addons.get("media")
         selected, folder = media.marked(window) if media else ([], None)
         return paperwork.Batch(self, selected, folder).run(work, step)
 
     def pdf(self, step, window, act):
+        if folders(window) and (media := self.host.addons.get("media")) and step.get("file") in (None, "", [], "all"):
+            marked, folder = media.marked(window)
+            if len(marked) > 1 and all(str(p).casefold().endswith(".pdf") for p in marked):         # "combine these into one PDF", and they are PDFs already
+                if re.search(r"(?i)\b(?:leave|leaving|without|except|skip|omit|drop|but|minus|not?)\b", self.host.said or ""):
+                    raise Trouble('these are PDFs, and he leaves something out: use "act":"paperwork","job":"merge" with "skip"')
+                return self.papers(dict(step, job="merge"), window, act)
         paths = self.files(step, window)
         name = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', " ", re.sub(r"\.pdf$", "", str(step.get("name") or ""), flags=re.I)).strip(" .")[:120]
         name = name or Path(paths[0]).stem + f" and {len(paths) - 1} more" * (len(paths) > 1)

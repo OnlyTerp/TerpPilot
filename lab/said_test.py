@@ -29,6 +29,14 @@ keys = lambda t: [key(x) for x in t.split("|")]
 
 # ---- what stands in quotes and is not for saying to it --------------------------
 QUOTES = {
+    "no Notepad is on the stand-in desktop; everyday_test.py has it": "open Notepad",
+    "what counts only while a game engine is in front, see engine_test.py": "Run it.|Add a camera to this.|Make it hit the enemies too.|Why does he walk right through the enemies?|Set the speed to 300.|Let me jump with W too.|Export it for Windows.|Take your helper out of this project|Just run this scene.|Run it again.|Kill the game.|Run the game.|Take me to that line.|Give it a timer and call it attack timer.|Put a collision shape on that, a circle.|Add three more coins.|Rename this to boss.|Dupe this one.|Get rid of that one.|Stick the coin script on this.|Make a new script for this, call it door.|Make it twice as big.|Move it up a bit.|Hide this for now.|Make this guy green.|Set the spawn timer to two and a half seconds and make it autostart.|Open the pause menu.|Go to line 20 in the enemy script.|Where's that jump sound?|Which scenes use the coin?|Add a dash button, put it on shift.|What key is jump on?|What does this collide with?|Import the pixel kit folder from my downloads.|Give this error to Claude and have it fix it.|make the jump velocity minus 450, no wait, minus 500.",
+    "what it asks before its first change in a game engine": "Put my small helper into the project and start Godot again?",
+    "what counts only with a repository in front, see ship_test.py": "Why is the build red?|Review this PR.",
+    "what counts only with a team chat in front, see teamchat_test.py": "What did I miss in design?|Thumbs up on that|Mute this until tomorrow|Mark that as unread|Set my status to lunch till one",
+    "it needs the list of posts, cards_test.py has it": "Upvote the post about games",
+    "what he says to a message on the card, see shaped_test.py": "drop the second one|put the third one first|also say do not touch the tests|just send what I said|word for word",
+    "what counts only while agents are at work: agent_references() below has them": "What is everyone doing?|Who's asking for permission?|Tell it yes, but only the tests.|Give the build agent a nudge.|Tell all of them to stop after this.",
     "a button or a switch": "Your words|Read my notifications|Show in recordings and streams|Streaming Start|Streaming Stop|Hear what the PC plays|Tidy up after dictating|Hold to talk|Start with a phrase|web|Sign in|Talk|Look again|Download|Like|Save|Your yes|Show it anyway|Private while others watch|Answer Claude Code here|Say when an agent waits|What it runs on|Knowing your apps",
     "what the app shows, or its name": "That was too much at once for ...|has no model loaded|no model is asked at that address|is busy|Ollama does not answer|Ready for the plane|Online|No connection to Claude|TerpPilot|Could not start|Could not start. My brain stopped working on that.|Should I still do it?|saved|Waiting for Ollama|Not running here: llama.cpp|Nothing answers at ...|only read a part of what I sent|Hear it|Try|Your speech server ... does not work|is signed out on this PC|plan is used up for now|has no credit left|There is no credit left for this key|did not accept the key|does not have the model I use|has no model called|that is too much right now|is overloaded right now|has a problem of its own right now|That was too much at once|cannot be reached|does not answer. Is it running?|is still loading|There is not enough memory|cannot use the chat template|does not trust the connection|Your network wants you to sign in first|is missing on this PC|is too old|stopped by itself|took too long to answer|broke off in the middle|does not take what I send it|Your plan's voice is used up|The voice did not start|My brain stopped working on that|Your key is missing|Windows blocked the microphone|Your microphone is silent|TerpPilot could not start|Waiting for the internet|Claude is billed to your API key, not to your plan|Taken by another program|Your screen is shared in ...|You are live|Say Hey Terp|failed|40 of these went in earlier|Claude Code cannot run here|The microphone did not open|Another program holds the microphone|No sound from your microphone|No program for models runs on this PC|has no model|wants a key|does not accept the key in ...|gives ... only ... tokens",
     "it needs the two windows with those forms, manyhands_test.py has them": "Check Trails in Ridge Map, uncheck Weekends in Cloud Calendar and turn on Margins in Oak Reader.|Fill Ridge Map, City is Oslo, Topic is Rail, check Trails and fill Oak Reader, City is Lyon, Topic is Food, check Margins.",
@@ -57,7 +65,7 @@ QUOTES = {
     "what it says or shows itself": "Go on with your own model?|I clicked Add.|not described|use my mouse|clicked a link",
     "another word for a sentence beside it, see receipts_test.py": "yesterday|this week",
     "it counts only right behind a request that opened the wrong app, see tastes_test.py": "no, I meant OBS",
-    "half a sentence, as an example": "my editor|my music app|send the invoice|in Paint|This|these three|there|even when you are closed",
+    "half a sentence, as an example": "my editor|my music app|send the invoice|in Paint|This|It|these three|there|even when you are closed",
     "needs a list of results that he saw before, or one with several pages: see trail_test.py and gather_test.py": "Next result|Back to the results|Go through all the pages and find the cheapest",
     "a word for a kind of model": "uncensored",
     "a step inside a routine, see cues_test.py and runs_test.py": "wait 10 seconds|wait until it says Ready|Wait until it says Ready, at most 2 minutes|if it says Offline, press Connect, otherwise open Twitch|ask me before you go on|repeat 3 times: press Refresh|say: we are live|if OBS is open, mute Discord|otherwise|open the chat with {who}|write {topic} is ready",
@@ -71,6 +79,8 @@ QUOTES = {
     "what needs OBS, which is not here: obs_test.py has one": "Switch to the gaming scene.|Hide the webcam in OBS.|Mute my mic in OBS.|Start the replay buffer|Clip that|Clip that and make it vertical with subtitles|Any dropped frames?|Go live|End the stream|Start recording.|Pause the recording.|Stop recording.",
     "only his voice during a live OBS stream, exercised in silence_test.py": "Show TerpPilot on my stream",
     "what counts only in or after a call, see meetings_test.py": "What came in?|Talk anyway",
+    "what counts only while its notes run or after them, see callnotes_test.py": "What did they just say?|Sorry, I missed that.|Who promised what?|What do I have to do?|What did Ben say he'd do?|When's that due?|What did we decide?|Any open questions?|What did she say about the budget?|Recap the call.|What did I miss, I was away for five minutes?|Put my tasks on my to-do list.|No, just the invoice thing.|Draft the follow-up email.|Remind me of that before the next call.|That was Maya.|That was Maya, not Kate.|Off the record.|Back on the record.|Stop taking notes.|Delete the notes from that call.|Write up the call with my model|Taking notes of this call|voice 2|we should some day",
+    "what counts only in a call, see meetings_test.py and callnotes_test.py": "Share this window.|Share my screen.|Stop sharing.|Raise my hand.|Unmute|I'm on mute, unmute me",
     "what counts only once there is a timer, a backup, a note or a lesson: alarms_test.py, backup_test.py, pins_test.py, lesson_test.py": "Cancel the timer.|Run my backup now.|Stop my backup.|Hide my sticky notes.|Forget the note on Maria Lopez|Copy the lesson|open the lesson",
     "what the Minecraft teammate is told, which is off here: its own tests in addons/mate have it": "Build a wall from here to there, three high.|a bridge over this water|a house like that one, over there|make the roof from spruce|copy this side to the other side|tear that down|here|Higher|not there|a bit to the left|follow me|Get us ready for the night|Put 20 cobblestone in my chest|take two dirt out of my chest|Guard me|my teammate should leave",
     "what the add-on obsidian is told, which is off here: addons/obsidian/test.py has it": "What do my notes say about sourdough?|Add this to today's note: call the plumber.|Forget my vault",
@@ -189,10 +199,35 @@ class Desktop:
     def close(s): pass
 
 
-OPEN = lambda desktop: [(7, 7, Desktop.page.app, Desktop.page.title), (8, 8, "Discord.exe", "#general - Discord"), (9, 9, "CalculatorApp.exe", "Calculator"), (10, 10, "soffice.bin", "Orders.ods - LibreOffice Calc")]
+def workbook():
+    """A selected Excel table. The real Office router reads the book, but never applies the edit."""
+    import office, office_stand
+    book = office_stand.Book()
+    rows = (("Date", "Customer", "Balance"), ("2026-03-03", "Ada", 48), ("2026-03-01", "Kim", 120))
+    book.ActiveSheet.raw.update({(y, x): value for y, row in enumerate(rows, 1) for x, value in enumerate(row, 1)})
+    book.RangeSelection = book.ActiveSheet.Range("A1:C3")
+    return put(Window(text="Orders", title="Orders.xlsx - Excel", app="EXCEL.EXE", url=""), excel=office.Excel(book),
+               others=[("EXCEL.EXE", f"{name}.xlsx - Excel") for name in ("Orders North", "Orders South")])
+
+
+def OPEN(desktop):
+    page = desktop.page
+    others = getattr(page, "others", (("Discord.exe", "#general - Discord"), ("CalculatorApp.exe", "Calculator"), ("soffice.bin", "Orders.ods - LibreOffice Calc")))
+    return [(7, 7, page.app, page.title)] + [(n, n, exe, title) for n, (exe, title) in enumerate(others, 8)]
 def put(page, **more): vars(page).update(more); return page
 tabbed = lambda *labels: [dict(role="TabItem", label=x) for x in labels]
 PAGES = dict(
+    workbook=workbook,
+    editor=lambda: Window(text="let count = 3;", title="counter.ts - Atlas - Visual Studio Code", url="", app="Code.exe"),
+    blender=lambda: Window(text="Barrel selected", title="Barrel.blend - Blender", url="", app="blender.exe"),
+    files=lambda: Window(text="Invoices, selected files", title="Invoices - File Explorer", url="", app="explorer.exe"),
+    form=lambda: Page(box("City"), box("Topic"), text="City, Topic", title="Registration", url="https://register.example/"),
+    notes=lambda: put(Window(box("Text", "Finish the demo"), text="Finish the demo", title="Sprint.txt - Notepad", url="", app="notepad.exe"),
+                      others=[("notepad.exe", f"{name}.txt - Notepad") for name in ("Art", "Code", "Test", "Bugs", "Gear")]),
+    books=lambda: put(Page(box("Search"), text="Books", title="North Books - Google Chrome", url="https://northbooks.example/"),
+                      others=[("chrome.exe", "City Library - Google Chrome")]),
+    shops=lambda: put(Page(text="Atlas, $18", title="Atlas - North Books - Google Chrome", url="https://northbooks.example/atlas"),
+                      others=[("chrome.exe", "Atlas - Bay Books - Google Chrome"), ("chrome.exe", "Atlas - Hill Books - Google Chrome")]),
     social=lambda: Page(link("Home"), link("Notifications (3 unread)"), *tabbed("For you"), button("Subscribe"), button("Export"), button("Post"), box("Search"), box("What is happening?"), button("Like, my cat Miso"), button("Like, cats of Lisbon"), button("Like, a bike ride"),
                         text="My cat Miso sleeps all day. Cats of Lisbon, a thread. A bike ride along the river. Refund policy: thirty days.", title="Home / X", url="https://x.com/home"),
     video=lambda: Page(*(link(x, value=f"https://www.youtube.com/watch?v=abcdef{n}") for n, x in enumerate(("lofi hip hop radio 3 hours", "Jazz for a rainy day 1 hour", "How candles are made 12 minutes"))), box("Search"), button("Subscribe"), text="lofi hip hop radio. The price of a candle. 1.2M views", title="lofi hip hop radio - YouTube - Google Chrome", url="https://www.youtube.com/results?search_query=lofi"),
@@ -292,6 +327,20 @@ WEB_PRIOR = "My private project is Garden"
 
 
 SCENES = [      # the page, what else is there, and the sentences
+    ("editor", None, "Where is this used?|Rename it everywhere to item count|New terminal here.|Show me what the agent changed"),
+    ("blender", None, "Blender, what's wrong with this mesh?|Blender, make it low-poly.|Blender, select that|Blender, select the barrel.|Move this up two meters.|Scale it on Z by three.|Rotate it ninety degrees around Y.|"
+                      "Extrude the top face up half a meter.|Extrude this face by point two.|Bevel those edges by two centimeters|Bevel this with three segments|Mirror it across X|Give it a blue metal material|Make it low-poly|"
+                      "Fix the origin and scale for Unity|Rename this to Supply Crate.|UV unwrap this|What's wrong with this mesh?|Point the camera at this.|Render a preview|Export this for Roblox|Export the selection for Unity|Export this for Godot|Blender, undo all of it in one go"),
+    ("workbook", None, "Total these by month.|Make a chart of that.|Which customer owes the most?|Highlight everything overdue|Clean up these names|Fix this formula|Put these three files together.|Summarize this in Word|Five slides from this"),
+    ("files", None, "Put these invoices in this sheet.|Turn these into a sprite sheet.|Put the data of these ten invoices into this sheet.|Fill this form from that PDF.|Rename these by date and customer.|Merge these PDFs and leave page three out."),
+    ("form", None, "Set City to Oslo and set Topic to Rail."),
+    ("notes", None, "Write Rig the dragon in Art.txt and write Fix spawn timer in Code.txt|Copy text from Sprint.txt into Art.txt, Code.txt and Test.txt.|Sort the lines in Bugs.txt and Gear.txt."),
+    ("books", None, "Search North Books and City Library for Atlas and tell me what each found."),
+    ("shops", None, "Compare the prices in these three shops."),
+    ("watch", None, "Loop this|stop looping|put on something else"),
+    ("social", diagram, "Get rid of that"),
+    ("social", lambda s: s.host.agents.about_these(s.host.agents.hub["codex"].list(1)), "What did it just ask?"),
+    ("social", lambda s: yesterday(s, "https://dexscreener.com/solana/" + "a" * 44, "Coin - SOL"), "the coin from yesterday"),
     ("social", hermes_running, "Stop Hermes."),
     ("social", fresh_t3, "Start a T3 Code thread to review my changes.|Hey, use T3 Code and review the tests."),
     ("social", talk(WEB_PRIOR, "Understood."), WEB_GOAL),
@@ -394,8 +443,11 @@ def world(follow=False):
     listen.Listen.tube = lambda s, w: w is not None and "youtube" in w.url
     gaming.closed, system.System.windows = lambda *a, **k: None, lambda s: OPEN(s.host.desktop)
     parts.NOW = parts.read("none"); parts.NOW["voice"]["use"], parts.NOW["ears"]["use"] = "none", "off"
+    parts.NOW["addons"]["extra"] = ["blender", "editor", "review"]
     app.Session.approve = lambda s, what, chosen="", *a, **k: ASKED.append(f"{what} {chosen or ''}") and False          # he says no to everything
     s, L = app.Session(soak.push, set(), soak.OUT / "data/calls"), pilot.TerpPilot
+    s.host.office.fits = lambda window: hasattr(window, "excel")
+    s.host.office.ask = lambda window, read, *a: read(window.excel)
     # The direct path deliberately bypasses planner.serve. Observe its actual
     # transport boundary instead, using the same verified adapter doubles as
     # the direct-routing suite.
@@ -628,6 +680,11 @@ def tries(s, every):
             continue
         t = time.perf_counter(); did, asked, saw = say(s, said, k); ms = 1000 * (time.perf_counter() - t)
         came[k] = "planner" if asked else "+".join(did)
+        if k in MOMENT and MOMENT[k][0] in ("blender", "workbook", "files", "editor"):
+            route = {"blender": "blender", "workbook": "cells", "files": "chore", "editor": "review" if k == key("Show me what the agent changed") else "editor"}[MOMENT[k][0]]
+            check(f"the command reaches {route} without the planner: {said}", did == [route] and not asked, (at, did, STEP))
+        if k == key("Set City to Oslo and set Topic to Rail."):
+            check("both fields reach the planner, not the weather service", not did and asked and "City" in asked[-1] and "Topic" in asked[-1], (at, did, STEP))
         if k == key(WEB_GOAL):
             check("explicit web question goes straight to the web thinker", came[k] == "web search" and not HEARD, (at, came[k]))
         if k in (key("Search my Work vault for Roadmap 42."), key("Find the Markdown note Roadmap 42 in Documents/Work.")):
@@ -690,6 +747,7 @@ def agent_references(s):
                 check(f"open the last {who}: {text}", not asked and right, STEP)
     s.host.noted("Read the weather.", dict(status="done", steps=[dict(do="answer")]))
     check("not a chat after another report", s.host.quick("open it", None).get("do") == "sys")
+    codex = a.hub["codex"]; idle, codex.rows = codex.rows, [(i, name, agents_test.DONE, 30, "") for i, name, *_ in codex.rows] + [("c9", "Build", agents_test.WORKING, 30, "")]; a.look(only=["codex"])       # with nobody at work or done, "which one" is about something else
     for text, kind in (("The login UI one.", "choice"), ("Which one finished while I was away and what changed?", "changes")):
         for raw in (text, words.names(next(spoken(text, False))[1])):
             _, asked, _ = say(s, raw, key(text))
@@ -702,6 +760,11 @@ def agent_references(s):
                     check("opened the UI chat, not API", go.call_count == 1 and go.call_args.kwargs["conv"]["id"] == "t30")
     _, asked, _ = say(s, "Which one finished and open Discord?")
     check("a separate action still runs", not asked and len(STEP) == 2 and STEP[0].get("act") == "which" and STEP[1] == ("app", "discord"), STEP)
+    for text in ("What is everyone doing?", "Who's asking for permission?", "Tell it yes, but only the tests.", "Give the build agent a nudge.", "Tell all of them to stop after this."):
+        with patch.dict(MOMENT, {"it": ("social", lambda s: a.about_these([a.hub["t3"].chats[0]]))}): _, asked, _ = say(s, text, "it")
+        step = STEP[0] if len(STEP) == 1 and not asked else None
+        check(f"while agents are at work: {text}", step and step["act"] in ("team", "status", "waiting"), (step, STEP))
+    codex.rows = idle; a.look(only=["codex"])
 
 
 def conversational(s):
@@ -943,7 +1006,8 @@ def main():
                       and STEP[0].get("app") == "Hermes Agent" and STEP[0].get("text") == body, STEP)
                 continue
             if forward:
-                body = heard[len(prefix):] if how.startswith("literal ") else heard.partition(" to ")[2]
+                body = heard[len(prefix):] if how.startswith("literal ") else re.split(rf"(?i)\b{re.escape(prefix.split()[-1])}\b[ ,:]*", heard, maxsplit=1)[-1]       # "Tell Claude to ..." or "Tell Claude the cart is ..."
+                if STEP and "to" in STEP[0]: body = re.sub(r"(?i)^uh ", "", body)       # one that corrects itself goes to the card, put in order, and nobody wants to read "uh" there
                 expected = json.loads(plain[1])
                 expected[0]["text"] = body.lower()
                 check(f"same agent, literal message: {text}", not asked and body and same() == (plain[0], json.dumps(expected))

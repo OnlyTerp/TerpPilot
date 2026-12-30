@@ -6,29 +6,35 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
-- **Working in code.** With the coding add-ons on, VS Code, Cursor, Windsurf and Antigravity do what you say. Try this: "Where is this used?", "Rename it everywhere to item count" or "New terminal here." Say "Show me what the agent changed" to hear the saved, uncommitted changes, including your own.
-- **Roblox Studio.** Try this: "Play." Then "Stop the test." [Connect Studio](docs/CODING.md#roblox-studio) to find the line that broke, ask your coding agent for a fix or edit selected parts. Publishing asks first.
-- **Spreadsheets by voice.** Select a table with its headings. Find who owes the most, flag overdue invoices, clean up names or make a chart. In Calc and Excel you can also combine three open files or turn a table into an unsaved summary or five slides. Try this: "Total these by month."
-- **It knows you after a week.** Your project board, your browser, who is in which app, the pull request from yesterday, your usual and your editing setup stay known after a restart. It asks once at most, and you see and delete all of it under Memory. Try this: "Remember that my board is on Trello", and then "Open my board."
-
-- **Paperwork in File Explorer.** Select labelled invoice PDFs and a plain CSV or Excel register together. Try this: "Put these invoices in this sheet." Check the rows before saying yes. You can also fill a PDF form from another PDF, rename invoices by date and customer or merge plain PDFs leaving a page out. Say "Undo that" to take the job back.
-- **Diagrams start at once.** The board and its headline appear right after you ask, and each piece is drawn as soon as your AI has written it. The finished diagram comes a second or two sooner. Say "Stop" or "Get rid of that" in the middle and all of it goes. Try this: "Draw me a diagram of how a game loop works."
-- **Check on your coding agents.** Try this: "What is everyone doing?" "Who needs me?" "What did it just ask?" TerpPilot checks the connected apps without sending their chats to its AI. Say "Tell all of them to stop after this" and it asks you about each message separately.
-- **Blender game props.** [Enable the Blender add-on in both programs](docs/APPS.md#game-props-in-blender) to edit the open mesh, check it and export a local FBX or GLB. Try this: "Blender, what's wrong with this mesh?" or "Blender, make it low-poly."
-- **Fill several forms together.** Try this: "Fill Ridge Map, City is Oslo, Topic is Rail, check Trails and fill Oak Reader, City is Lyon, Topic is Food, check Margins." Name one to five empty text boxes, then any choices, in each window. If your AI sees pictures, it gets the named controls together in one picture. TerpPilot asks you about the last change in each window separately and never presses Send. It checks the results itself and asks your AI again only about unexpected changes.
-- **Set switches in separate windows at once.** Try this: "Check Trails in Ridge Map, uncheck Weekends in Cloud Calendar and turn on Margins in Oak Reader." Use the exact switch and window names on different sites in Chrome or Edge. Each pointer works without taking your mouse or keyboard. If one needs your answer, the others carry on. Say "Stop" to stop them all, or "Undo that" to put the switches back.
-- **Check several fields at once.** TerpPilot can read back the changes together on a form without asking its AI again. Try this: "Set City to Oslo and set Topic to Rail."
-- **Buttons in pictures.** In windows that draw their own controls, TerpPilot can tell repeated buttons apart by the words beside them, read small print up close and recognize icons inside tiles. If movement hides the result of a press, it tells you instead of pressing again. Try this: "Click the Open button next to Reports."
-- **OBS and stream chat.** Ask for scenes, sources, mute status or the recording folder, add a marker to a recording, or ask to hear Twitch or YouTube chat aloud. With the OBS replay buffer running, you can take a shorter clip and keep the full replay. Try this: "Clip the last 30 seconds."
-- **Streamer mode.** TerpPilot hides its windows from capture when it detects a stream or screen share, including portable OBS. Try this: "Turn on streamer mode." That hides everything from capture even before you start, and turns off sound and the microphone. Type "Talk to me again" to bring sound back. To show just the status bar during a live OBS stream, say "Show TerpPilot on my stream" or use Settings, Privacy. It turns off when the stream ends.
-- **Read small print in a window.** An agent you let in can ask for a [close-up](docs/AGENTS.md) without moving the mouse or changing the zoom in your app. Try this: "Read the small label next to the total."
-- **Work in separate classic Notepad windows.** Try this: "Write Rig the dragon in Art.txt and write Fix spawn timer in Code.txt" or "Copy text from Sprint.txt into Art.txt, Code.txt and Test.txt." Open empty destination files first. You can also say "Sort the lines in Bugs.txt and Gear.txt." Nothing is saved to disk. Say "Undo that" to put the drafts back.
-- **Compare shops by name.** Try this: "Compare board prices in the Adafruit, Vilros and PiShop windows." Open each site in a separate browser window. Its name must appear in the title and match the site address.
-- **Android preview.** The debug app for testers runs one typed or dictated request at a time, for example a timer, a note, the volume or a draft you send yourself. You see a card and tap the button before anything goes to another app. It cannot read or operate other apps yet. Try this: "Set a ten minute timer for pasta."
-- **Coin pages.** Open TradingView charts, Birdeye, GeckoTerminal pools and DexScreener pairs by name. Search results split into single letters come back together as one button. Try this: "Show me new Solana pairs under an hour old with at least 20k liquidity on DexScreener."
-- **TradingView controls.** Change the symbol or interval, read the displayed candle, add or remove an indicator, toggle log scale or make the chart full screen. Try this: "Put this on 15 minutes."
-- **Price alerts.** Keep the chart and its price showing. TerpPilot watches the displayed price without a model and tells you once when it crosses the level. Try this: "Ping me when SOLUSDT breaks 150." (on a SOLUSDT chart) Say "Stop watching" to cancel.
-- **Game files in Explorer.** Select animation frames first. Try this: "Turn these into a sprite sheet." Also resize textures, check Roblox sizes, cut out a plain background, title a screenshot, match numbered names, zip a folder or find a sound by name in project files. With FFmpeg you can make OGG copies and trim sounds into loops. You see the list before a batch. Originals stay put; say "Undo that" to remove copies.
+- **Start without an account.** A new installation shows one page: start at once, or connect a plan, a key or your own model with one click. Short commands work before any sign-in. Try this: "Open Notepad."
+- **Change your mind mid-sentence.** It begins with what can be taken back while you still talk, and waits before it sends, buys or deletes. Try this: "Move Beta and Alpha to the right." Then, while it moves: "No, leave Beta."
+- **Start a project.** With OMP or Codex connected, a landing page, a small game or a script begins in a folder of its own. You check the folder and the message first, and decide whether to run what your agent wrote. Try this: "Make me a landing page for my taco truck." [How it works](docs/CODING.md#start-a-project)
+- **Your own game, site or program.** Say what is wrong with it. The first time you see what goes to your coding agent and say yes; then it is run again and you hear what changed. Try this: "The jump feels floaty, fix it." Then: "That's worse, go back." [More](docs/CODING.md#run-it-fix-it-run-it-again)
+- **Roblox Studio.** Play, stop, find the line that broke, edit selected parts. Publishing asks first. Try this: "Play." Then "Stop the test." [Connect Studio](docs/CODING.md#roblox-studio)
+- **Build in a new Baseplate.** In Roblox Studio, with its [checker installed](docs/CODING.md#build-in-a-new-baseplate): an obby, a door with a button, a coin, a shop pad, a round clock or a patrol. Try this: "Build a five-jump obby and prove it can be finished." Then "The third jump is too far, fix it."
+- **Godot.** Run the game, hear why it crashed, add nodes, change values and export. It asks once before it puts a small helper into your project. Try this: "Why does he walk right through the enemies?" [More](docs/GODOT.md)
+- **Blender game props.** Edit the open mesh, check it and export FBX or GLB, once [the add-on is on in both programs](docs/APPS.md#game-props-in-blender). Try this: "Blender, make it low-poly."
+- **Game files in Explorer.** Sprite sheets, texture sizes, cut-outs and sound loops from the files you select. You see the list first, and the originals stay. Try this: "Turn these into a sprite sheet." (with animation frames selected)
+- **Working in code.** With the coding add-ons on, it works in VS Code, Cursor, Windsurf and Antigravity, and finds names in Luau, Lua and Godot files too. Try this: "Where is this used?" or "Show me what the agent changed."
+- **Think aloud to your coding agent.** Talk for a minute and change your mind. TerpPilot puts it in order, and you see it before it goes. Try this: "Tell Claude the checkout button is broken on phones, no wait, I think it's the cart, and don't touch the styling."
+- **Check on your coding agents.** Hear who is working and who waits for you, and answer one of them. Try this: "What is everyone doing?" or "Who needs me?"
+- **Point at your preview.** In a [connected browser](docs/CODING.md#point-at-your-preview), point at something on the site you are building and say what should change. Try this: "Make this button bigger."
+- **Ship on your own.** With the add-ons `hub` and `git` on: why a build failed, what a pull request really does, release notes as a draft, commit messages you read first. Try this: "Why is the build red?" or "Review this PR."
+- **Spreadsheets by voice.** Totals by month, who owes the most, overdue invoices, clean names, charts, a summary or five slides. Select a table with its headings. Try this: "Total these by month."
+- **Paperwork in File Explorer.** Put selected invoice PDFs into a table, fill a PDF form from another PDF, rename or join PDFs. You check the plan before anything happens. Try this: "Put these invoices in this sheet."
+- **Mail in Thunderbird and Outlook on this PC.** Find, answer, shorten, archive, save what is attached. Before it sends, you see who gets it and what it says. Try this: "What needs an answer today?"
+- **Slack, Discord and Teams.** Hear what you missed, and it stays unread. Before a message goes out you see who gets it and where. Set the app to English; not yet tried with real accounts. Try this: "What did I miss in design?" Then "Answer in the thread: the lighter one."
+- **Notes of a call.** It writes a call down on your PC, only when you say so, and the bar shows it. Then ask what was decided and who promised what. Tell the others that you take notes. Try this: "Take notes on this call." [More](docs/APPS.md#calls-and-meetings)
+- **Show a window in your call.** It asks first, with the name of the window. Try this: "Share this window." Then "Stop sharing."
+- **It knows you after a week.** Your board, your browser, who is in which app and the page from yesterday stay known after a restart. You see and delete all of it under Memory. Try this: "Remember that my board is on Trello", and then "Open my board."
+- **Several windows at once.** Forms, switches and classic Notepad windows, without your mouse or keyboard. Say "Undo that" to put things back. Try this: "Check Trails in Ridge Map and turn on Margins in Oak Reader." (use the names of your own windows)
+- **Diagrams start at once.** Each piece is drawn as soon as your AI has written it. Try this: "Draw me a diagram of how a game loop works."
+- **Streaming.** OBS scenes, clips and chat read aloud by voice. Streamer mode hides TerpPilot from what your viewers see. Try this: "Clip the last 30 seconds." or "Turn on streamer mode."
+- **Charts and prices.** Change a TradingView chart by voice, open coin pages by name, and be told once when a price on the screen crosses a level. Try this: "Ping me when SOLUSDT breaks 150." (on a SOLUSDT chart)
+- **Compare shops.** Open each shop in a window of its own. Try this: "Compare board prices in the Adafruit, Vilros and PiShop windows."
+- **Fewer questions.** It no longer asks when your words, the page or its last answer already say it. Sending, buying, deleting and giving access still ask. Try this: "Upvote the post about games" or "Show file endings."
+- **Buttons in pictures.** In windows that draw their own controls it tells repeated buttons apart and reads small print up close. Try this: "Click the Open button next to Reports."
+- **Android preview.** The app for testers takes one request at a time, and you tap a button before anything goes to another app. It cannot work in other apps yet. Try this: "Set a ten minute timer for pasta."
 
 ### Fixed
 
@@ -54,6 +60,27 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Less to read on a ChatGPT plan.** TerpPilot asks Codex to leave its coding memories, list of skills and project notes out of everyday questions. Your settings in Codex stay as they were. Try this on a form: "Set the city to Dublin."
 - **Files the way you say them.** In a folder window "delete demo recording" finds `demo-recording.mp4`, "delete the old setup file" the one setup in it, and "move all the pictures into the Photos folder" all of them. Before, that ended in an error. When it is not certain, as with "the oldest recording", TerpPilot looks at the folder or asks. Deleting still wants your yes, with the name of the file.
 - **Two boxes in one sentence on a web page.** "A large pizza with bacon and onion" ticked bacon and stopped: "the form changed before I could press it". Now it ticks both.
+- It hears you better while its own voice talks, also a quick "stop". A yes said over the loudspeaker is asked for once more, so its own voice can never answer for you.
+- **Long texts in a browser** are typed faster, and no letter is lost or turned into a shortcut when you go on working meanwhile. Try this: "Write a long bug report about the jump in this box", and go on in your editor.
+- The bar goes on taking clicks after several quick ones.
+- Writing in one browser window goes on undisturbed while TerpPilot presses something in another.
+- **Forms.** It waits for suggestions that load late, closes a cookie banner that is in the way, does several fields, ticks and drop-downs in one go, and says which step it could not finish. Try this: "Set the city to Boston and check Free delivery."
+- It asks before it presses "Use my location", once for each site.
+- On code sites it asks before it closes, reopens or changes an issue or a pull request, unless that is exactly what you said.
+- **Files the way you say them.** "Delete demo recording" finds `demo-recording.mp4`, and "all the pictures" finds all of them. Deleting still asks, with the names.
+- **Quicker on the way.** The homepage of a site is one press, an app or a tab is open as soon as it shows, and what goes on in an agent app is told without sending your chats anywhere. Try this: "Go to the homepage."
+- **Long lists** go on where they stopped, and "Undo that" takes back a whole list of likes.
+- "No wait, ask OMP instead" is no longer sent to the first agent when it is misheard. It asks who should get it.
+- "Look up the totals on this page and add them in the spreadsheet" is done. It used to ask which folder to search.
+- A message to OMP no longer ends in "I couldn't verify the result in OMP" while OMP is at work on it. If OMP was connected before, run `disconnect omp` and `connect omp` once.
+- "Set City to Oslo" on a form no longer changes the town for your weather.
+- "Unmute", said alone in a call, switches on your microphone there and no longer the sound of your PC.
+- Menus in VLC and IDLE, file pickers in Paint and VLC, line breaks in Notepad++, cards dropped on a board, marks on links and pages of Windows' settings work more reliably.
+- Sliders and lists in Windows' Settings move, and it checks that they did. Try this: "Set the mouse pointer speed to 7."
+- When your AI cannot search the web, a question about the world is looked up in your browser and read out from there.
+- **Shorter answers**, with the number first. Try this: "What's 17 times 23?"
+- **Less work.** The bar uses less of your processor while it waits, a ChatGPT plan has less to read for each question, and cutting the start off a long recording can take seconds instead of a minute.
+- An agent you let in can ask for a [close-up](docs/AGENTS.md) of small print without moving your mouse.
 
 ### Known gaps
 
@@ -82,9 +109,11 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- In an open folder, "Delete the copies, keep the originals" goes to your AI when the names are not plain, and the card shows the files before anything goes to the Recycle Bin. It ended with "I couldn't match each name to one file".
 - "Play that shit" plays it even when TerpPilot hears "play that should" or "play that ship", and also when your AI says that it can't play songs. TerpPilot then looks for the title itself. Try this: "Yeah, play that shit."
 - An order you give just as TerpPilot begins to talk is no longer lost. Its echo canceller made you sound far away, so it took you for somebody else in the room. Try this: ask "What version of Windows am I running?" and say "Open Chrome" over the answer.
 - "Find me a good Miles Davis song and play it" also works when YouTube fills the first screen with the artist and the songs begin below it. It used to say that YouTube shows nothing.
+- "Put on whoever has the most viewers" is compared on the page again. It could open a channel that Twitch recommends at the edge. Try this on a Twitch category: "Put on whoever has the most viewers."
 - "See, this is what I mean" no longer ends the conversation when TerpPilot hears "See you" at its start. "See you" by itself still does, a second later.
 - Ask for a song and you get it on YouTube, not only a tip in words. TerpPilot says what it found and asks whether to play it. Try this: "Find me a good song by Miles Davis on YouTube", and then "Yeah."
 - Go to another program while TerpPilot types into a box in Chrome: the whole text still arrives in its own box, and what you type stays in yours. It used to break off without a word. If you open another tab, the address field or another window of the same browser, it stops there, and you hear how much of the text is in the box; it used to type on into the new tab. Try this: "Write a long thank-you note here", then click into Notepad.
@@ -188,6 +217,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Before it deletes, sends or buys something, the whole window is read again: the same line, the same selection and the same words have to be there. If the page moves while the button is going down, it lets go somewhere else, and nothing is pressed.
 - "Update yourself" asks a slow model on your own PC a short question before it switches, no longer one of 13,000 tokens. Before, that took minutes, and some updates were refused although nothing was wrong with them. A model that was still being loaded when it was asked gets a second try. It works from the first update that starts in this version.
 - An explanation that is drawn while it is told goes on after you cut in with a question. Before, it could stand still for good. It waits for your question and the answer first, then goes on with the next line.
+- **"Open the invoice" with two invoices asks which one.** In File Explorer and other programs it said that something broke on its side instead.
 
 ### Known gaps
 

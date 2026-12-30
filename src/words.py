@@ -1211,6 +1211,17 @@ def one_of(x):
     return re.sub(r"(?<=\w\w)ie$", "y", re.sub(r"(?<=\w)(ss|x|ch|sh)e$", r"\1", x))
 
 
+# "Switch to the Berlin tab", "can you open Claude for me, the desktop app": what is left without these is the name of what he wants in front
+THITHER = set("open up go to show switch bring take pull jump return get back over into onto focus me us my our the a an this that for of on in at it its please can could would will you your just now right quick quickly real here there let's lets let i want wanna like so okay ok hey alright "
+              "app application window tab page site website program desktop windows version chat thread conversation session one about file article document versus vs v".split())
+
+
+def misheard(word, name, seen):
+    """Is this word of his one of that name, written as it was heard: "turt" for "Terp"? Never a number, and never a word that stands in the window itself: then he meant the other one."""
+    return (len(word) > 2 and not re.search(r"\d", word) and word not in seen
+            and any(len(x) > 2 and x[0] == word[0] and difflib.SequenceMatcher(None, word, x).ratio() >= .5 for x in name))
+
+
 def stem(text):
     """Lamps and lamp are the same here, for picking one of a few choices. O- and O+ are not, nor are C and C++."""
     return [one_of(x[:-1] if re.search(r"\w\w[^\W_s]s$", x) else x) for x in str(text).casefold().translate(TICKS).split()]
