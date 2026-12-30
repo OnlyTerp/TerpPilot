@@ -322,6 +322,13 @@ class Pilot(
                     return localResult()
                 }
             }
+            // A request for any station or mix has no literal title. Only use Spotify's
+            // own first Daily Mix when the player is named or already in front.
+            if (allowed == null && goal.length <= 320 && anyMix.matches(goal.flat) &&
+                (goal.contains("spotify", true) || look(metadataOnly = true).screen?.pack == "com.spotify.music")) {
+                act(Step("do" to "app", "kind" to "play", "query" to "Daily Mix 1", "player" to "spotify"))
+                return localResult()
+            }
             Shade.answer(goal, phone, closed, says)?.let {
                 englishSay = ""
                 return it.copy(ms = now() - began)
@@ -1562,6 +1569,7 @@ class Pilot(
             val word = positionRequest.matchEntire(goal.flat.removeSuffix("."))?.groupValues?.get(1) ?: return null
             return (positions.indexOfFirst { it.matches(word.lowercase()) } + 1).takeIf { it > 0 }
         }
+        private val anyMix = Regex("""(?i)(?:please[ ,]+|(?:can|could|would) you +)?(?:just +)?play +(?:just +)?(?:a |any |some )(?:radio(?: station)?|(?:music )?mix)(?: (?:on|using|in|via|through) spotify)?[.!]?""")
         val questions = setOf(Line.Key.CLARIFY_VOLUME, Line.Key.TORCH_WHICH, Line.Key.WHICH_CITY, Line.Key.SWITCH_OFF_WHAT)
         val shows = Regex("""\b(?:show|find)\b""", RegexOption.IGNORE_CASE)
         /** Answers to "Which one?" that name nothing, although a button can be called so. */
