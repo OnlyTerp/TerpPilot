@@ -14,6 +14,7 @@ import parts
 KEYS = ("OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN")     # never bill per call
 OFF = ("plugins", "apps", "shell_tool", "unified_exec", "browser_use", "browser_use_external", "computer_use",
        "multi_agent", "in_app_browser")
+PLANNER_OFF = ("memories", "skill_search", "skill_mcp_dependency_install", "view_image", "image_generation", "sleep_tool", "goals")
 HOME = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
 OUT = "ChatGPT is signed out on this PC. Sign in to Codex, then try again."
 BILLED = "Codex is signed in with a key, so this would be billed. Sign in with ChatGPT, then try again."
@@ -30,15 +31,29 @@ def servers():
 ISOLATION = "I couldn't verify that Codex tools are off. I stopped without retrying. Check your Codex setup or choose another brain."
 
 
+def without(features):
+    # --disable rejects a feature unknown to this version. Its equivalent
+    # config override is ignored when that feature is not installed.
+    return [arg for name in features for arg in ("-c", f"features.{name}=false")]
+
+
 def planner_overrides(exe, env, cwd):
     """An empty table merges with inherited MCP entries. Ask Codex which entries survive in this exact launch folder."""
-    flags = ["-c", "mcp_servers={}", "-c", "features.apps=false", "-c", "features.plugins=false"]
+    # TerpPilot supplies its own steps and abilities. Keep Codex's environment
+    # context: it supplies the time zone, not just the time on the PC.
+    common = ["-c", "mcp_servers={}", *without(OFF + PLANNER_OFF),
+              "-c", "project_doc_max_bytes=0", "-c", "skills.include_instructions=false",
+              "-c", "include_apps_instructions=false",
+              "-c", "include_collaboration_mode_instructions=false", "-c", "tools.update_plan.enabled=false",
+              "-c", "tools.experimental_request_user_input.enabled=false"]
 
     def inventory():
         # Never show, log or persist the response. Transport settings can contain private data.
         result = subprocess.run([exe, *flags, "mcp", "list", "--json"], cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=0x08000000, timeout=12)
-        rows = json.loads(result.stdout) if not result.returncode else None
+        if result.returncode:
+            return None
+        rows = json.loads(result.stdout)
         if not isinstance(rows, list):
             raise ValueError
         entries = {}
@@ -50,7 +65,16 @@ def planner_overrides(exe, env, cwd):
         return entries
 
     try:
+        # Some models offer native agents even with multi_agent off. Older
+        # versions reject the new table: negotiate before any server starts,
+        # never retry a verification failure or a question.
+        flags = [*common, "-c", "features.multi_agent_v2.enabled=false", "-c", "features.multi_agent_v2.disable_native_tools=true"]
         entries = inventory()
+        if entries is None:
+            flags = [*common, "-c", "features.multi_agent_v2=false"]
+            entries = inventory()
+            if entries is None:
+                raise ValueError
         for name, server in entries.items():
             flags += ["-c", f"mcp_servers.{name}.enabled=false"]
             if server["transport"]["type"] == "stdio":
@@ -58,7 +82,7 @@ def planner_overrides(exe, env, cwd):
                 flags += ["-c", f'mcp_servers.{name}.command="__terppilot_disabled_mcp__"']
         if entries:
             verified = inventory()
-            if verified.keys() != entries.keys() or any(row.get("enabled") is not False for row in verified.values()):
+            if verified is None or verified.keys() != entries.keys() or any(row.get("enabled") is not False for row in verified.values()):
                 raise ValueError
         return flags, frozenset(entries)
     except (OSError, subprocess.SubprocessError, LookupError, TypeError, ValueError, RecursionError):
@@ -74,8 +98,10 @@ def app_server(*extra, planner=False):
     if planner:
         flags, disabled = planner_overrides(exe, env, cwd)
     else:
-        flags = sum((["-c", f"mcp_servers.{n}.enabled=false"] for n in servers()), [])
-    p = subprocess.Popen([exe, "app-server", *flags, *sum((["--disable", f] for f in OFF), []), *extra],
+        flags = without(OFF)
+        for name in servers():
+            flags += ["-c", f"mcp_servers.{name}.enabled=false"]
+    p = subprocess.Popen([exe, "app-server", *flags, *extra],
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env,
                          cwd=cwd, creationflags=0x08000000)
     return (p, disabled) if planner else p

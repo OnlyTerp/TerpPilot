@@ -132,6 +132,7 @@ TESTS.append("sitesearch_test.py"); TESTS.append("sift_test.py")
 TESTS.insert(7, "inbox_test.py"); STRICT.add("inbox")
 TESTS.insert(8, "hearsay_test.py"); STRICT.add("hearsay"); ELSEWHERE["hearsay_real"] = "the speech model, two Windows voices and a hidden desktop"
 TESTS.insert(12, "chores_test.py"); STRICT.add("chores")
+TESTS.append("assets_test.py"); STRICT.add("assets")
 TESTS.insert(13, "paperwork_test.py"); STRICT.add("paperwork")
 TESTS.append("offline_test.py")
 TESTS.append("spare_voice_test.py"); STRICT.add("spare_voice")          # who may say yes in a call that this PC's own voice took over

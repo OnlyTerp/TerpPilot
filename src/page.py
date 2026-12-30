@@ -4176,7 +4176,7 @@ class Page(Window):
         while not self.in_bar and (self.doc or self.into) and (why := self.elsewhere_now(front)):
             if self.foremost() != front:
                 return False
-            if time.perf_counter() > end:
+            if time.perf_counter() > end + (2 if not self.fed_in and self.into and self.lost(self.into) else 0):         # a page can fetch the new box first, as Wikipedia does: nothing is typed yet, so waiting costs nothing
                 raise self.went_off(why)
             letgo.pause(.02)
         return True

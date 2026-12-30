@@ -28,6 +28,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Coin pages.** Open TradingView charts, Birdeye, GeckoTerminal pools and DexScreener pairs by name. Search results split into single letters come back together as one button. Try this: "Show me new Solana pairs under an hour old with at least 20k liquidity on DexScreener."
 - **TradingView controls.** Change the symbol or interval, read the displayed candle, add or remove an indicator, toggle log scale or make the chart full screen. Try this: "Put this on 15 minutes."
 - **Price alerts.** Keep the chart and its price showing. TerpPilot watches the displayed price without a model and tells you once when it crosses the level. Try this: "Ping me when SOLUSDT breaks 150." (on a SOLUSDT chart) Say "Stop watching" to cancel.
+- **Game files in Explorer.** Select animation frames first. Try this: "Turn these into a sprite sheet." Also resize textures, check Roblox sizes, cut out a plain background, title a screenshot, match numbered names, zip a folder or find a sound by name in project files. With FFmpeg you can make OGG copies and trim sounds into loops. You see the list before a batch. Originals stay put; say "Undo that" to remove copies.
 
 ### Fixed
 
@@ -47,8 +48,12 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Shorter answers.** Figures come first. TerpPilot can read a matching quote from the Google search it just opened, tells you which step failed, and leaves out repeated waiting messages. Try this: "What's 17 times 23?"
 - Android core, still separate from the preview: in tests with a pretend phone, "set another pasta timer for three quarters of an hour and five minutes" now gives a 50-minute timer called "pasta". The core also asks which volume you mean when several are shown and keeps a missed-call question read-only when you add "don't call back". "Play any mix on Spotify" asks for your first Daily Mix instead of a song with that name, a clearly named menu button can be opened with your yes, and a spoken yes counts only after the phone has read you the whole question.
 - **Cutting the start off a recording** can take seconds instead of a minute for a long one. In an evenly timed H.264 MP4, as OBS can make them, only the first pictures are made again. Other files are cut as before. Try this: "Cut the first ten seconds off my last recording."
+- **"Open the invoice" with two invoices asks which one.** In File Explorer and other programs it said that something broke on its side instead.
 - "No wait, ask OMP instead" is sometimes heard as "No need to go and pee instead". Then the first agent got the request all the same. Now nothing is sent and it asks who should get it. Try this: "Hey Hermes, check the build. No wait, ask OMP instead." A real "no need to run the tests" still goes along.
 - **Files with hyphens in their names.** In a folder window you can say a name the way you read it, and it still asks before the file goes to the Recycle Bin. "The oldest recording" no longer ends in an error: TerpPilot looks which one that is. Try this for `demo-recording.mp4`: "Delete demo recording."
+- **Less to read on a ChatGPT plan.** TerpPilot asks Codex to leave its coding memories, list of skills and project notes out of everyday questions. Your settings in Codex stay as they were. Try this on a form: "Set the city to Dublin."
+- **Files the way you say them.** In a folder window "delete demo recording" finds `demo-recording.mp4`, "delete the old setup file" the one setup in it, and "move all the pictures into the Photos folder" all of them. Before, that ended in an error. When it is not certain, as with "the oldest recording", TerpPilot looks at the folder or asks. Deleting still wants your yes, with the name of the file.
+- **Two boxes in one sentence on a web page.** "A large pizza with bacon and onion" ticked bacon and stopped: "the form changed before I could press it". Now it ticks both.
 
 ### Known gaps
 

@@ -846,6 +846,25 @@ class ExplorerFiles(dict):
             if to := m[2].strip('" '):
                 return cls(h, m[1], to)
 
+    KIND = {"picture": KINDS["picture"], "photo": KINDS["picture"], "image": KINDS["picture"], "video": KINDS["video"], "pdf": KINDS["pdf"], "spreadsheet": KINDS["spreadsheet"], "text file": {"txt"}, "zip file": {"zip"}}
+    SEVERAL = re.compile(rf"(?i)(?:all |every one )?(?:of )?(?:the |my |these |those )?({'|'.join(KIND)})s(?: (?:in here|here|in this folder))?")
+    ONE = re.compile(r"(?i)(?:the|my|that|this) (?:(old|new) )?([^,;]+?)(?: file| document)?")
+    OTHER = dict(old={"new", "newer", "newest", "latest", "current"}, new={"old", "older", "oldest", "previous", "backup", "bak"})         # a name that says the opposite
+
+    def described(self, folder):
+        """All of a kind, "all the pictures", or the one file whose name has his words in it: "the old setup file" is setup-old.exe, if there is no other setup. Nothing where that is not certain."""
+        kind, one = self.SEVERAL.fullmatch(self.what), self.ONE.fullmatch(self.what)
+        want = set(said_like(one[2]).split()) if one else set()
+        if not kind and (not want or want & {"and", "or", "but", "not", "no", "all", "other", "others", "except", "than", "files", "file", "folder", "one", "last", "first", "latest"} or max(map(len, want)) < 3):
+            return []
+        with os.scandir(folder) as entries:
+            files = [e.path for e in entries if e.is_file() and not e.stat().st_file_attributes & 6]          # hidden, or Windows' own
+        stem = lambda p: os.path.splitext(os.path.basename(p))
+        if kind:
+            return sorted(p for p in files if stem(p)[1][1:].casefold() in self.KIND[kind[1].casefold()])
+        fits = [(p, has) for p in files if want <= (has := set(said_like(stem(p)[0]).split()))]
+        return [fits[0][0]] if len(fits) == 1 and not fits[0][1] & self.OTHER.get((one[1] or "").casefold(), set()) else []
+
     def resolve(self):
         selected = re.fullmatch(r"(?i)(?:this|these|those|the selected|my selected|the highlighted|the selection)(?: (?:files?|items?|ones?))?", self.what)
         folder, paths = carry.shows(self.h, "", selection=bool(selected))
@@ -874,10 +893,12 @@ class ExplorerFiles(dict):
                     hits[n] = next((found for x in dict.fromkeys((said_like(n), bare, re.sub(r" files?$", "", bare)))
                                     if (found := [path for keys, path in alike if x in keys])), [])
             if not any(hits[n] for n in names):
-                raise Unnamed("I couldn't match each name to one file in this folder. Select the files and try again.")
-            if any(len(hits[n]) != 1 for n in names):
+                if not (paths := self.described(folder)):
+                    raise Unnamed("I couldn't match each name to one file in this folder. Select the files and try again.")
+            elif any(len(hits[n]) != 1 for n in names):
                 raise Trouble("I couldn't match each name to one file in this folder. Select the files and try again.")
-            paths = [hits[n][0] for n in names]
+            else:
+                paths = [hits[n][0] for n in names]
         if not paths or len(set(paths)) != len(paths) or any(
                 Path(p).parent != Path(folder) or not os.path.isfile(p) or words.shown(p) != p for p in paths):
             raise Trouble("Select just the files you mean in this folder first.")
