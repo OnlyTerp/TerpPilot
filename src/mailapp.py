@@ -25,6 +25,7 @@ import agenda
 import borrow
 import door
 import mailstore
+import mailattach
 import mailweb
 import mandate
 import native
@@ -216,7 +217,7 @@ class Program:
         undo.note(self.host, "text", f"the email to {who} is still there and not sent. Close its window to throw it away.")
         return self.web.says(f"Your email to {who} is written and not sent.")
 
-    def send(self, step):
+    def send(self, step, delivery=None):
         draft = self.draft()
         who, about, text = draft
         if not who:
@@ -224,10 +225,14 @@ class Program:
         whole, files = self.whole, self.files_in
         if not text and not self.passes:
             raise Trouble("there is no text in it yet, so I did not send it")
-        self.web.ask(f"Send your email to {mailstore.addressed(who)}", f'"{about or "no subject"}": {whole or "nothing of your own"}' + f" ... with {', '.join(files)}" * bool(files))
-        if self.draft() != draft or self.whole != whole:
-            raise Trouble("the mail changed while I asked, so it was not sent")
-        self.dispatch()
+        delivery = delivery or mailattach.existing(self.web, step, None, self)
+        if delivery:
+            mailattach.native(self, step, delivery)
+        else:
+            self.web.ask(f"Send your email to {mailstore.addressed(who)}", f'"{about or "no subject"}": {whole or "nothing of your own"}' + f" ... with {', '.join(files)}" * bool(files))
+            if self.draft() != draft or self.whole != whole:
+                raise Trouble("the mail changed while I asked, so it was not sent")
+            self.dispatch()
         self.ours = None
         undo.note(self.host, "mail", f"the email to {everybody(who)} is sent and cannot be taken back.")
         return self.web.says(f"Sent to {everybody(who)}.")
@@ -364,13 +369,13 @@ class Classic(Program):
             raise Trouble("no mail is being written in Outlook")
         return inside
 
-    def draft(self):
+    def draft(self, full=False):
         item = self.writing()
         item.Recipients.ResolveAll()
         who = [(str(r.Name), self.address(r.AddressEntry, r.Address)) for r in self.each(item.Recipients)]
         body = str(item.Body or "").replace("\r\n", "\n").strip()
         self.whole, self.files_in = body, [str(a.FileName) for a in self.each(item.Attachments)] if getattr(item, "Attachments", None) else []
-        return who, str(item.Subject or ""), self.ours if self.ours and self.ours in body else body
+        return who, str(item.Subject or ""), self.ours if not full and self.ours and self.ours in body else body
 
     def put(self, item, text, old=""):
         """In front of his signature and what is quoted, or over the text from before."""
@@ -835,7 +840,7 @@ class Bird(Program):
     def paper(self, root):
         return next(iter(self.parts(self.part(root, "messageEditor"), 30003, 50030)), None)
 
-    def draft(self):
+    def draft(self, full=False):
         x, root = self.writing()
         for field in ("toAddrInput", "ccAddrInput", "bccAddrInput"):
             if (e := self.part(root, field)) and self.says(e).strip():
@@ -846,7 +851,7 @@ class Bird(Program):
         on = re.search(r"(?m)^ ?-{5,} ?\S.*\S ?-{5,}", body)                        # "-------- Forwarded Message --------"
         self.passes, cut, self.whole = bool(on), on or cut, body
         mine = body[:cut.start()].strip() if cut else body
-        return list(dict.fromkeys(who)), self.says(self.part(root, "msgSubject")), mine
+        return list(dict.fromkeys(who)), self.says(self.part(root, "msgSubject")), body if full else mine
 
     def type(self, x, root, text, old=""):
         """At the top of the mail, over his text from before if that is what is changed. By the clipboard, which he gets back as it was."""

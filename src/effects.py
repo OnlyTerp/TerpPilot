@@ -4,6 +4,7 @@ pilot.py has the plain English words for it (RISK, STRONG, FIRST) and asks here 
 "Continue", which say nothing by themselves, icons without a name, and what the card tells him about it.
 Every part that asks takes its words from here. Of the five languages he can speak, languages.toml has more words that a translator may add to.
 """
+import functools
 import re
 from collections import Counter
 import unicodedata
@@ -25,7 +26,9 @@ ENGLISH = dict(
     overwrite=r"overwrite|replace (?:all|it|them|the|existing|files?)|(?:restore|reset to) defaults?(?: settings)?|revert (?:all|changes|to)|roll ?back",
     install=r"install|update (?:now|all|and|&)|run anyway|add to (?:chrome|firefox|edge|brave|vivaldi|opera)|add (?:the |this )?extension",
     post=r"publish|post (?:now|it|this|to|a|my|your|comment|reply|tweet)|go live|start (?:the |my )?(?:live ?)?stream(?:ing)?|make (?:it |this )?public|(?:create|open|new) pull request|submit (?:new )?issue|anyone with (?:the|this) link",
-    send=r"(?:re)?send",
+    send=r"(?:re)?send|post (?:in |to )?(?:the )?chat",
+    block=r"ban",
+    end=r"(?:stop|end|finish) (?:the |my |your )?(?:live ?)?(?:stream(?:ing)?|broadcast)",
     security=r"authori[sz]e|approve|revoke|deactivate|anyway|unblock|trust this|(?:turn (?:on|off)|enable|disable|change|create|generate|regenerate|add|reset|new) (?:[\w-]+ ){0,4}?(?:password|passkey|2fa|two[- ](?:factor|step)|verification|firewall|protection|smartscreen|defender|token|(?:api|access|secret|ssh) key|remote (?:desktop|access)|developer mode)",
     personal=r"(?:continue|sign (?:in|up)|log ?in|register) with (?:google|apple|facebook|microsoft|github|x|twitter|discord|sso|passkey)|share (?:with|it|this|my|your|location|screen)")
 # These only as the whole of a label. "Order" and "Get" on their own do it, "Order by name" and "Get help" do not.
@@ -157,7 +160,7 @@ QUOTED = re.compile(r"[\"\u201c\u201e][^\"\u201d\u201c]*[\"\u201d\u201c]")
 TELLS = re.compile(r"(?<!\w)(?:write|type|say|tell|message|reply|search|google|look up|read|explain|schreib\w*|sag\w*|such\w*|lies|escrib\w*|di|busca\w*|écri\w*|dis|cherch\w*|escrev\w*|diz|procur\w*|scriv\w*|cerc\w*)(?!\w)", re.I)
 HIM = re.compile(r"\b(?:him|her|them|this|that|these|those|here|it|everyone|everybody|all)\b", re.I)
 # What another program's own agent may not press for him: all that lets somebody in. The words of effect() for this count as well.
-LETS = dict(en=r"allow|approve|accept|agree|always|yes|confirm|grant|trust|enable|disable|unlock|turn (?:on|off)|sign (?:in|up)|log ?in|continue with|connect", es=r"permitir|aprobar|aceptar|acepto|siempre|sí|confirmar|conceder|confiar|activar|desactivar|habilitar|deshabilitar|desbloquear|iniciar sesión|registrarse|continuar con|conectar",
+LETS = dict(en=r"allow|give access|approve|accept|agree|always|yes|confirm|grant|trust|enable|disable|unlock|turn (?:on|off)|sign (?:in|up)|log ?in|continue with|connect", es=r"permitir|aprobar|aceptar|acepto|siempre|sí|confirmar|conceder|confiar|activar|desactivar|habilitar|deshabilitar|desbloquear|iniciar sesión|registrarse|continuar con|conectar",
              de=r"erlauben|zulassen|genehmigen|annehmen|akzeptieren|zustimmen|immer|ja|bestätigen|vertrauen|aktivieren|deaktivieren|einschalten|ausschalten|entsperren|anmelden|einloggen|registrieren|weiter mit|verbinden", fr=r"autoriser|approuver|accepter|toujours|oui|confirmer|accorder|activer|désactiver|déverrouiller|se connecter|s['\u2019]inscrire|continuer avec",
              pt=r"permitir|aprovar|aceitar|aceito|sempre|confirmar|conceder|confiar|ativar|desativar|activar|desbloquear|entrar|iniciar sessão|fazer login|cadastrar-se|continuar com|conectar", it=r"consenti|approva|accetta|accetto|sempre|sì|conferma|concedi|autorizza|attiva|disattiva|abilita|disabilita|sblocca|accedi|registrati|continua con|collega",
              nl=r"toestaan|goedkeuren|accepteren|altijd|ja|bevestigen|vertrouwen|inschakelen|uitschakelen|inloggen|aanmelden|doorgaan met", pl=r"zezwól|zatwierdź|akceptuj|zaakceptuj|zawsze|tak|potwierdź|ufaj|włącz|wyłącz|odblokuj|zaloguj(?: się)?|połącz", tr=r"izin ver|onayla|kabul et|her zaman|evet|güven|etkinleştir|devre dışı bırak|giriş yap|bağlan", ru=r"разрешить|одобрить|принять|всегда|да|подтвердить|доверять|включить|отключить|войти|подключить",
@@ -337,6 +340,35 @@ def binds(label):
     name = pared(label) if label and len(str(label)) <= 80 else ""
     kind = BINDS.get(name) or name and BINDS_ALIKE.get(alike(str(label))) or None
     return None if kind == "cancels" and ends(label) else kind          # "Unsubscribe" asks by itself, unless he said so
+
+
+# "Vybrat" is withdraw and choose, "Uusi" is renew and new. What belongs to the button tells which. English words for both stand in many pages of other languages.
+AROUND = dict(amount=["amount", "how much"], purse=["balance", "wallet", "iban", "bank account", "casino", "paypal", "payout", "btc", "eth", "usdt"], shop=["cart", "basket", "add to cart", "size", "shipping", "free delivery"])
+TWOFOLD = {pared(p) for its in tongue.ALL.values() for x in its.get("presses", {}).get("twofold", ()) for p in tongue.spread(x)}
+SUM = re.compile(rf"(?i)(?<!\w){PRICE}|\d[\d .,]*(?:k\u010d|z\u0142|ft|kr|lei|\u20ba|\u0440\u0443\u0431|\u20bd|\u20b4|\u043b\u0432|\u5143|\u5186|\uc6d0|\u0e1a\u0e32\u0e17|\u20ab|rp|\u20aa)(?!\w)|(?<!\w)(?:kr|rp|\u20aa|\u20ba|\u20bd|\u20b4|\u20ab|\u0e3f|\u20a9)\.? ?\d")
+
+
+@functools.lru_cache(None)
+@functools.lru_cache(4)
+def about_money(kind):
+    every = [*AROUND[kind], *(p for its in tongue.ALL.values() for x in its.get("presses", {}).get(kind, ()) for p in tongue.spread(x))]
+    more = rf"|\w(?:{tongue.either(p for p in every if len(p) > 4)})" if kind == "amount" else ""          # "Auszahlungsbetrag", "Uttagsbelopp"
+    return re.compile(rf"\b(?:{tongue.either(every)})\b" + (more and more + r"\b"))
+
+
+def twofold(label, window, id):
+    """A button with a word that can move money and mean something harmless as well. Only what belongs to it tells which: a box for an amount in its form, or a sum in its own row, card or dialog.
+    A balance or a price anywhere else on the page says nothing about it: every shop, bank and dashboard shows one. Beside a price in a shop it chooses a size."""
+    if not label or len(str(label)) > 80 or pared(label) not in TWOFOLD or not (row := window.rows.get(id)):
+        return False
+    page, at = hasattr(window, "own_part"), row.get("at") or ()
+    words, _ = window.own_part(id) if page else window.around(id)
+    said, near = tongue.plain(words), lambda b: not at or not b.get("at") or -300 < at[1] - b["at"][3] < 300
+    if any(near(b) and about_money("amount").search(tongue.plain(str(b.get("label") or ""))) for b in form(window.rows.values(), row)):
+        return not about_money("shop").search(said)          # "Cantidad" beside "add to cart" is how many of them
+    if not page and (len(words) > 400 or words.count("\n") > 11) or not SUM.search(words):          # so much is not its own part any more, but most of the page
+        return False
+    return bool(about_money("purse").search(said)) or not about_money("shop").search(tongue.plain(" ".join(x for x in [*(str(r.get("label") or "") for r in window.rows.values()), *window.labels] if len(x) <= 40)[:12000]))
 
 
 def unsaid(what, card):

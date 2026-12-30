@@ -27,7 +27,7 @@ OWN = "asks"
 LISTS = {"archive", "unread"}
 
 NEW = {
-    "mail": {LOOK: "find receipt read _", "draft": "write forward redo", OWN: "send delete unsubscribe files", "archive": "archive", "unread": "unread"},
+    "mail": {LOOK: "find receipt read waiting silent _", "draft": "write forward redo copy", OWN: "send delete unsubscribe files attach invite", "archive": "archive", "unread": "unread"},
     "event": {OWN: "move"},
     "chat": {LOOK: "missed waiting read find", OWN: "send reply react status unread mute"},
     "callnotes": {LOOK: "about just decided tasks due recap open is none who file", "record": "on resume _", "view": "off pause", "note": "list before name", OWN: "delete mail model"},

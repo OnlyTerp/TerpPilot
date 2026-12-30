@@ -108,6 +108,8 @@ public protocol Screen: AnyObject {
     var app: String { get }
     var bundle: String { get }
     var title: String { get }
+    /// Local directory represented by the foreground window. Never inferred from the title.
+    var projectDirectory: URL? { get }
     var url: String { get }
     var key: Int { get }
     var rows: [Row] { get }
@@ -178,6 +180,7 @@ public protocol Screen: AnyObject {
 }
 
 public extension Screen {
+    var projectDirectory: URL? { nil }
     var host: String { isBrowser ? Shut.site(url) : "" }
     var currentPage: String { isBrowser ? url : "" }
     func whole(_ row: Row) -> String { row.value }

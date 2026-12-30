@@ -32,7 +32,7 @@ class Form:
     """Boxes and a button in a program. stop: at how many rows he says stop."""
     app = title = "Members"; blind, painted, text = False, None, ""
     def __init__(s): s.now, s.saved, s.stop, s.at, s.snapshot = dict(Name="", Email=""), [], None, dict(window_id=0), 0; s.read()
-    def read(s): s.labels, s.rows = [], {i: dict(role="Edit", label=k, value=v) for i, (k, v) in enumerate(s.now.items(), 1)} | {9: dict(role="Button", label="Register", value=None)}; return s
+    def read(s): s.labels, s.rows = [], {i: dict(role="Edit", label=k, value=v) for i, (k, v) in enumerate(s.now.items(), 1)} | {9: dict(role="Button", label="Register", value=None)} | ({10: dict(role="Text", label=f"Saved: {len(s.saved)}", value=None)} if s.saved else {}); return s
     def call(s, what, element_token, value=None, **at):
         if what == "set_value": s.now[s.rows[int(element_token.split(":")[1])]["label"]] = value
         else: s.saved.append(tuple(s.now.values())); s.now = dict(Name="", Email=""); s.L.halted = len(s.saved) == s.stop

@@ -520,6 +520,7 @@ file: his own name and ending; without an ending the one of the program he named
         path = Path(self.where(str(step.get("in") or "").strip() or folder or "documents")) / base
         was = self.free(path)
         self.agreed(step, base)
+        before = undo.mark(path) if was is not None else None
         self.host.terppilot.check()
         try:
             made = write(path, step)
@@ -527,17 +528,9 @@ file: his own name and ending; without an ending the one of the program he named
             raise Trouble(f"{base} is open in another program, or Windows does not let me write there") from e
         except OSError as e:
             raise Trouble(f"Windows did not let me write {base} ({e.strerror})") from e
-        mark = path.stat().st_mtime_ns, path.stat().st_size
-
-        def back():
-            if not path.exists() or (path.stat().st_mtime_ns, path.stat().st_size) != mark:
-                raise undo.Left(f"{base} was changed since, so I left it.")
-            try:
-                path.write_bytes(was) if was is not None else path.unlink()
-            except PermissionError as e:
-                raise undo.Left(f"{base} is open. Close it first, then say undo again.") from e
-        undo.note(self.host, "text", base, back)
+        undo.written(self.host, path, was, base, before=before)
         much = f"{sum(len(rows) for _, rows in made)} rows" if KIND[end] == "rows" else f"{len(made)} slide{'s' * (len(made) != 1)}" if KIND[end] == "slides" else f"{len(made)} paragraph{'s' * (len(made) != 1)}"
+        self.wrote = path
         self.line = f"Wrote {base} in {path.parent.name}: {much}."
         if step.get("open") is not False:
             try:
@@ -571,6 +564,7 @@ file: his own name and ending; without an ending the one of the program he named
         if beside and os.path.normcase(beside) == os.path.normcase(path):
             raise Trouble("that is the file that is open. Save it with ctrl+s")
         was, began = self.free(path), time.time()
+        before = undo.mark(path) if was is not None else None
         self.host.terppilot.check()
 
         def f(app):
@@ -581,12 +575,11 @@ file: his own name and ending; without an ending the one of the program he named
         if no := files_kept.judge([path] if path.exists() else [], base, began):
             raise Trouble(no)
 
-        def back():
-            path.write_bytes(was) if was is not None else path.unlink(missing_ok=True)
         if step.get("copy") or end not in GOES_ON:
-            undo.note(self.host, "text", base, back)
+            undo.written(self.host, path, was, base, before=before)
         else:
             undo.note(self.host, "text", f"Saved it as {base}. The window goes on with that file now.")
+        self.wrote = path
         self.line = f"Saved {base} in {path.parent.name}."
         return None
 

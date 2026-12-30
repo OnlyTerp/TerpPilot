@@ -1,6 +1,7 @@
 // Draws the app icon: swift icon.swift OUT.iconset
 import AppKit
-let out = URL(fileURLWithPath: CommandLine.arguments[1]); try! FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+guard CommandLine.arguments.count == 2 else { print("icon.swift OUTPUT_DIRECTORY"); exit(2) }
+let out = URL(fileURLWithPath: CommandLine.arguments[1])
 let lime = NSColor(srgbRed: 0.714, green: 1, blue: 0.231, alpha: 1)
 func draw(_ px: Int) -> Data {
     let r = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
@@ -20,4 +21,7 @@ func draw(_ px: Int) -> Data {
     let rim = NSBezierPath(roundedRect: NSRect(x: 102, y: 102, width: 820, height: 820), xRadius: 184, yRadius: 184); rim.lineWidth = 4; NSColor.white.withAlphaComponent(0.13).setStroke(); rim.stroke()
     return r.representation(using: .png, properties: [:])!
 }
-for s in [16, 32, 128, 256, 512] { for k in [1, 2] { try! draw(s * k).write(to: out.appendingPathComponent("icon_\(s)x\(s)\(k == 2 ? "@2x" : "").png")) } }
+do {
+    try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+    for s in [16, 32, 128, 256, 512] { for k in [1, 2] { try draw(s * k).write(to: out.appendingPathComponent("icon_\(s)x\(s)\(k == 2 ? "@2x" : "").png")) } }
+} catch { print(error); exit(1) }

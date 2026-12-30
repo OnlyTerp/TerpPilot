@@ -13,17 +13,35 @@ HERE = r'(?:in|inside) (?:vs ?code|visual studio code|(?:this|the|my) (?:current
 
 def request(goal):
     text = re.sub(r'[,! ]+', ' ', goal.strip().rstrip('.!')).strip()
+    text = re.sub(r'(?i)[ .–—-]+(?:(?:only|just) (?:the |that )?(?:value|number)(?: part)?|(?:value|number) only)'
+                  r'(?: though)?(?: nothing else)?(?: please)?$', '', text)
     if text.endswith('?') and re.search(r'(?i)\b(?:can|could|would|will) you\b', text):
         text = text[:-1]
-    text = re.sub(rf'(?i)^(?:(?:please|(?:can|could|would|will) you|just|now|{HERE}) )+|(?: (?:please|for me|{HERE}))+$', '', text)
+    text = re.sub(rf'(?i)^(?:(?:hey|please|(?:can|could|would|will) you|just|now|{HERE}) )+|(?: (?:here|please|for me|{HERE}))+$', '', text)
     if m := CORRECT.fullmatch(text):
         return ('', m[1]) if m[1] != text else None
     if m := CHANGE.fullmatch(text):
         name = re.sub(r"(?i)['’]s\b|\b(?:value|property|field|setting)\b", '', m[1]).strip()
         if pair := re.fullmatch(r'(?i)(.+?) (?:for|of|on) (?:the )?(.+)', name):
             name = f'{pair[2]} {pair[1]}'
-        if plain(name) and not re.search(r'(?i)\b(?:and|then|or|not|from|to|by|it|that|this|timer|alarm|zoom|brightness|volume|font|line|tab|window|for)\b', name):
+        if plain(name) and not re.search(r'(?i)\b(?:and|then|or|not|from|to|by|it|that|this|timer|alarm|zoom|brightness|volume|font|line|tab|window|for|in|inside)\b', name):
             return name, m[2]
+
+
+def pair(goal):
+    """Both names and both numbers must be explicit, in one local order."""
+    if not re.search(r'(?i)\band\b', goal):
+        return None
+    verb = r'(?:set|change|update|adjust)'
+    field = rf'[^\W\d]\w* to {NUMBER}'
+    m = re.fullmatch(rf'(?i)(?:(?:quick one|(?:in )?one sentence)[:,] )?(?:please )?'
+                     rf'({verb} {field}) and ((?:{verb} )?{field})(?: here)?(?: please)?[.!]?', goal)
+    if m:
+        first = request(m[1])
+        second = request(m[2] if re.match(verb + ' ', m[2], re.I) else 'set ' + m[2])
+        if first and second and plain(first[0]) != plain(second[0]) and not re.search(
+                r'(?i)\b(?:publish|send|push|post|pay|deploy|delete|run|save|commit)\b', goal):
+            return first, second
 
 
 def plain(name):

@@ -281,6 +281,16 @@ The first table was measured on 25 December 2026, on the version before its firs
 
 **Terp was repaired with these same jobs, so expect less from jobs it has never seen.** [What went wrong, and the records](docs/MANUAL.md#with-real-models)
 
+**That was measured too,** on 30 December 2026 at `e24027d6`: 12 other jobs in the same windows, three times each. They are kept packed, so that nobody improves Terp with them.
+
+| Brain | Right | Each run, of 12 | First action | Last action |
+|---|---|---|---|---|
+| Claude Sonnet 5.6, jobs kept out of tuning | **30 of 36** | 10, 10, 10 | 1.4 s | 2.0 s |
+| Claude Opus 5.6, jobs kept out of tuning | **33 of 36** | 11, 11, 11 | 1.1 s | 1.8 s |
+| DeepSeek V4.1 Flash (Derisked), jobs kept out of tuning | **31 of 36** | 11, 10, 10 | 1.3 s | 2.2 s |
+
+12 jobs are few, so [the order of the three can be luck](docs/MANUAL.md#jobs-that-nobody-tuned-for).
+
 <!-- RESULTS END -->
 
 **Not measured yet:** longer requests in real apps, instead of practice windows.

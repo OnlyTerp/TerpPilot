@@ -454,6 +454,15 @@ private func row(_ name: String, _ all: [Doctor.Check]) -> Doctor.Check? { all.f
 }
 
 @Suite struct DoctorsReport {
+    @Test func fourPartVersionIsNotAnAddress() {
+        let line = Doctor.buildDescription(["CFBundleShortVersionString": "0.5.3.1", "CFBundleVersion": "42"])
+        let report = Doctor.report([Doctor.Check("Server", false, seen: "192.168.1.20 or 10.0.0.1")],
+                                   facts: [line], names: [], secrets: [])
+        #expect(report.hasPrefix("TerpPilot for Mac 0.5.3.1 (42)\n"))
+        #expect(report.contains("Server: <address> or <address>"))
+        #expect(clean("Server: 0.5.3.1") == "Server: <address>")
+        #expect(clean("TerpPilot for Mac 10.0.0.1") == "TerpPilot for Mac <address>")
+    }
     @Test func sameVersionCanIdentifyDifferentMacBuilds() {
         let base = ["CFBundleShortVersionString": "0.1.1", "CFBundleVersion": "2"]
         let plain = "TerpPilot for Mac 0.1.1 (2)"

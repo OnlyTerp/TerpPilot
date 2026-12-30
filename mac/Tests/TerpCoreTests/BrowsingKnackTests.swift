@@ -1348,7 +1348,10 @@ private final class TabServices: Services {
         #expect(throws: Pass.self) { try browse("tab", s, text: "memory usage") }
         #expect(throws: Pass.self) { try browse("tab", s, text: "voice") }
     }
-    @Test func counted() throws { #expect(try browse("count tabs", tabs()).contains("4 tabs")); #expect(try browse("count tabs", browser([])).contains("just this one")) }
+    @Test func counted() throws {
+        #expect(try browse("count tabs", tabs()).contains("4 tabs"))
+        #expect(throws: Trouble.self) { try browse("count tabs", browser([])) }
+    }
     @Test func theMenu() throws {
         let s = browser([(.text, "Page")]), all = [["File", "New Private Window"], ["History", "Reopen Last Closed Tab"], ["Bookmarks", "Add Bookmark…"], ["View", "Zoom In"], ["View", "Zoom Out"], ["View", "Actual Size"]]
         s.menus = all; var back: [() throws -> Void] = []

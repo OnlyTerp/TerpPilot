@@ -413,13 +413,14 @@ catch {}
 $newcomer = -not $Keep -and -not $Yes -and -not (Test-Path -LiteralPath (Join-Path $Root 'data\setup.toml'))          # the first time, with somebody in front of it: as little to read and to answer as there can be
 $driver = Join-Path $env:LOCALAPPDATA 'Programs\Cua\cua-driver\bin\cua-driver.exe'
 $runtime = "$env:SystemRoot\System32\msvcp140_1.dll"
+$winget = [bool](Get-Command winget -ErrorAction SilentlyContinue)          # Microsoft's runtime comes with it alone
 $python = $null
 if ($newcomer) {
     if (-not (Test-Path -LiteralPath $Py)) { $python = Find-Python }
     $lack = @(
         if (-not $python -and -not (Test-Path -LiteralPath $Py)) { 'Python 3.11, from python.org. TerpPilot is written in it. For you alone' }
         if (-not (Test-Path -LiteralPath $driver)) { 'Cua Driver, open source, from cua.ai. It clicks and types in your apps' }
-        if (-not (Test-Path -LiteralPath $runtime)) { "Microsoft's Visual C++ runtime. Speech recognition needs it. Windows asks you to allow this one" }
+        if ($winget -and -not (Test-Path -LiteralPath $runtime)) { "Microsoft's Visual C++ runtime. Speech recognition needs it. Windows asks you to allow this one" }
     )
     if ($lack.Count -gt 1) {
         Say 'It needs these free programs, which are not on this PC yet:'
@@ -509,10 +510,11 @@ if ($uses -contains 'ears') {
 }
 if (-not (Test-Path $runtime)) {        # speech recognition is built with it, and a new Windows does not have it. With typing only as well: its package comes along, and the voice can be switched on later
     Say "Microsoft's Visual C++ runtime: speech recognition needs it"
-    if ($script:AllOfThem) { Note 'Windows asks you to allow it, in a window of its own' }
-    elseif (Get-Command winget -ErrorAction SilentlyContinue) { Note 'It goes in for the whole PC, so Windows asks for an administrator, in a window of its own. If nobody here can say yes to that, answer no' }
+    if (-not $winget) { Warn 'Setup would get it with winget, and this PC has none. Install it yourself now, while the rest goes on: https://aka.ms/vs/17/release/vc_redist.x64.exe. Windows asks you to allow it' }
+    elseif ($script:AllOfThem) { Note 'Windows asks you to allow it, in a window of its own' }
+    else { Note 'It goes in for the whole PC, so Windows asks for an administrator, in a window of its own. If nobody here can say yes to that, answer no' }
     Get-Program 'Microsoft.VCRedist.2015+.x64' "Microsoft's Visual C++ runtime"
-    if (-not (Test-Path $runtime)) { Warn 'Not there yet. If the check at the end cannot load speech recognition, install https://aka.ms/vs/17/release/vc_redist.x64.exe' }
+    if ($winget -and -not (Test-Path $runtime)) { Warn 'Not there yet. If the check at the end cannot load speech recognition, install https://aka.ms/vs/17/release/vc_redist.x64.exe' }
 }
 
 # ---- and now everything that takes time ----
@@ -537,7 +539,7 @@ if ($window) {          # it only waits for the network, so it comes while the r
     $coming = Start-Fetch "$from/$name" $zip
 }
 
-$long = if ($uses -notcontains 'ears') { '2 to 5' } elseif ($card) { '5 to 15' } else { '2 to 10' }          # the first as measured on new PCs with a fast line, the second on slow ones, results/2026-12-23-setup-github.json. Those for a card are reckoned, from its 2.8 GB more
+$long = if ($uses -notcontains 'ears') { '2 to 5' } elseif ($card) { '5 to 15' } else { '2 to 15' }          # the first and the last as measured on new PCs with a fast line, results/2026-12-30-setup-github.json. Those for a card are reckoned, from its 2.8 GB more
 Say "$(if (-not $Yes) { 'No more questions until it is done. ' })$(if ($good) { "Much of it is here already, so it takes less than the $long minutes of a first time" } else { "It takes $long minutes. You can do something else meanwhile" })"
 
 Step 'Python packages. The first time that is a few hundred MB, so it takes some minutes'

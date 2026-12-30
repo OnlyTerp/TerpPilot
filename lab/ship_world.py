@@ -165,7 +165,7 @@ class World:
         if what == "run rerun":
             next(x for x in repo["runs"] if str(x["databaseId"]) == a[2]).update(attempt=2, status="in_progress", conclusion=""); self.did.append(f"rerun {a[2]}"); return ""
         if what == "release create":
-            repo["releases"].insert(0, dict(tagName=a[2], name=flag("--title"), publishedAt=None if "--draft" in a else stamp(), createdAt=stamp(), isDraft="--draft" in a, isPrerelease=False, isLatest="--draft" not in a, body=send, targetCommitish=flag("--target")))
+            repo["releases"].insert(0, dict(tagName=a[2], name=flag("--title"), publishedAt=None if "--draft" in a else stamp(), createdAt=stamp(), isDraft="--draft" in a, isPrerelease=False, isLatest="--draft" not in a, body=send, targetCommitish=flag("--target"), assets=[]))
             self.did.append(f"release {'draft' if '--draft' in a else 'PUBLISHED'} {full} {a[2]} | {send}"); return f"https://github.com/{full}/releases/tag/{a[2]}\n"
         if what == "release edit":
             x = next(x for x in repo["releases"] if x["tagName"] == a[2])
@@ -192,6 +192,12 @@ class World:
         full, _, rest = path.removeprefix("repos/").partition("/"); part, _, rest = rest.partition("/"); full = f"{full}/{part}"
         repo = self.repos.get(full)
         if not repo: raise Failed(1, "gh: Not Found (HTTP 404)")
+        if how == "POST" and rest == "git/refs" and full == R:
+            change = json.loads(send)
+            tag, sha = change["ref"].removeprefix("refs/tags/"), change["sha"]
+            git(self.bare, "tag", tag, sha)
+            self.did.append(f"tag {full} {tag} {sha}")
+            return dict(ref=change["ref"], object=dict(sha=git(self.bare, "rev-parse", change["ref"])))
         if how == "POST" and (m := re.fullmatch(r"pulls/(\d+)/reviews", rest)):
             got = json.loads(send); x = repo["pulls"][int(m[1])]; x["reviews"].append(dict(id=len(x["reviews"]) + 1, author=who("me"), state="APPROVED", body="", commit_id=got["commit_id"])); self.did.append(f"approve {full} {m[1]}"); return dict(id=len(x["reviews"]))
         if m := re.fullmatch(r"pulls/(\d+)/reviews/(\d+)", rest):

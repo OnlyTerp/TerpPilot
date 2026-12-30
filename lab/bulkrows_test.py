@@ -29,7 +29,7 @@ class Form:
         s.rows = {i: dict(role=s.kinds[k], label=k, value=v, selected=v if s.kinds[k] == "CheckBox" else None) for i, (k, v) in enumerate(s.now.items(), 1)} | {9: dict(role="Button", label="Save", value=None, enabled=s.works)} | ({10: dict(role="Text", label=s.note, value=None)} if s.note else {})
         s.labels = []; return s
 
-    def take(s): s.saved.append(tuple(s.now.values())); s.now, s.works = dict(s.start), True
+    def take(s): s.saved.append(tuple(s.now.values())); s.now, s.works, s.note = dict(s.start), True, f"Saved: {len(s.saved)}"
 
     def call(s, what, element_token, value=None, **at):
         row = s.rows[int(element_token.split(":")[1])]
@@ -256,7 +256,10 @@ def reloads():
     got = told("", ("Thank you",)); check("it comes back empty: saved, and what always stands there is no mistake", got is None, got)
     got = told(None, ("Thank you",)); check("another page thanks him: saved", got is None, got)
     got = told(None, ("Something went wrong",)); check("another page says that it went wrong", got == "Something went wrong", got)
-    got = told(); check("a box that closes: saved", got is None, got)
+    got = told(); check("a box that closes is not a receipt", got == bulk.SILENT, got)
+    got = told("", ()); check("neither is a form which simply resets", got == bulk.SILENT, got)
+    got = told("", ("Saved: 2",), needs=("Saved: 2",)); check("old receipt on a reloaded form does not count", got == bulk.SILENT, got)
+    got = told("", ("Not submitted",)); check("negative confirmation is not a receipt", got is not None, got)
 
 
 def reloads_again():
@@ -272,13 +275,18 @@ def reloads_again():
     taken = "This name is taken"
     got = told((0, [box(1, "Bo"), save(2), text(3, taken)]), (.1, []), (.3, [box(11, ""), save(12), text(13, taken)]), stood={"Name", "Save"}); check("the row before was refused and this one is, with the same words: it is not counted as saved", got[0] == taken, got)
     got = told((0, [box(1, "Bo"), save(2)]), (.1, []), (1.5, [box(11, ""), save(12), text(13, taken)]), loads=1.4); check("nothing shows until the next page is there, and that one says no", got[0] == taken, got)
-    got = told((0, [box(1, "Bo"), save(2)]), (4.2, [box(11, ""), save(12)]), loads=4.2); check("the old page stands there until a slow server has answered: saved", got[0] is None and got[1] > 4, got)
-    got = told((0, [box(1, "Bo"), save(2)]), (.1, [text(3, "Welcome")]), loads=99); check("a page that never stops loading holds nobody up for long", got[0] is None and got[1] < 8, got)
+    got = told((0, [box(1, "Bo"), save(2)]), (4.2, [box(11, ""), save(12), text(13, "Saved")]), loads=4.2); check("the old page stands there until a slow server has answered: saved", got[0] is None and got[1] > 4, got)
+    got = told((0, [box(1, "Bo"), save(2)]), (.1, [text(3, "Welcome")]), loads=99); check("a page that never stops loading gives no receipt", got[0] == bulk.SILENT and got[1] < 8, got)
+    got = told((0, [box(1, "Bo"), save(2), text(3, "Saved: 1")]), (.1, [box(1, ""), save(2), text(3, "Saved: 2")])); check("a new receipt can reuse an id", got[0] is None, got)
+    got = told((0, [box(1, "Bo"), save(2)]), (.1, [box(1, ""), save(2), text(3, "Saved")]), (.3, [box(1, ""), save(2), text(3, "Error: not saved")])); check("a reset and optimistic notice followed by an error are not success", got[0] == "Error: not saved", got)
     f = object.__new__(rest.Filler); f.plan, f.silent = Fake(stays=True), False
     got = told((0, [box(1, "Bo"), save(2)]), (.1, [box(1, "Bo"), save(2, False)]), b=f); check("a form that keeps the row, with a button that is off until something changes: sent off, without a long wait for each row", got[0] is None and f.silent and got[1] < 5, got)
 
 
 def tables():
+    for name in ("Passport number", "Employee ID", "I declare that this is true", "Signature", "Card number"):
+        form = Form("Name", name); r = Room(form); r.go([["Name", name], ["Ada", "X123"]])
+        check(f"no automatic batch value for {name}", not form.saved and not form.now[name], (form.saved, form.now))
     form = Form("Name", "City"); r = Room(form, "\tName\tCity\n1\tAda\tBern\n2\tBo\tGraz\n"); a = r.go()
     check("copied with a column of numbers that has no heading: nothing moves over by one", form.saved == [("Ada", "Bern"), ("Bo", "Graz")], (form.saved, a))
     form = Form("Name", "City"); r = Room(form); a = r.go([["", ""], ["Ada", "Bern"]]); check("no column has a name: nothing is sent off empty", form.saved == [] and not r.asked and "Say with fill" in a, (form.saved, a))

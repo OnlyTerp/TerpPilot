@@ -28,6 +28,7 @@ def kinds():
                 for name, value in pairs:
                     if getattr(name, "id", "") == "DO":
                         taken |= set(ast.literal_eval(value))
+    shown |= {"peek", "fault"}                # told as data and not as a line of text: the other window in across.py, and the Brief of bugmate.py
     return taken, shown
 
 

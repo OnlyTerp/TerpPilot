@@ -21,8 +21,13 @@ class Plan(NamedTuple):
     definition: tuple = ()
 
 
+WHO = r'(claude(?: code)?|codex|gemini|copilot|aider)(?: cli)?'
 AGENT = re.compile(r'(?ai)(?:please )?(?:(?:tell|ask|message|send(?: (?:a message )?to)?|say to) (?:the )?|(?=[a-z]+(?: code)?(?: cli)?[:,]))'
-                   r'(claude(?: code)?|codex|gemini|copilot|aider)(?: cli)?(?: in (?:the |my )?terminal)?(?:[:,] *| (?:to )?)(.+)')
+                   + WHO + r'(?: in (?:the |my )?terminal)?(?:[:,] *| (?:to )?)(.+)')
+LINE = r'(?:(?:this|the) (?:exact )?(?:line|command|message)|exactly)'
+TO_AGENT = re.compile(rf'(?ai)(?:please )?send (?:{LINE} to (?:the )?{WHO}|(?:to )?{WHO} {LINE})[:,] *(.+)')
+QUOTED = re.compile(rf'(?ai)(?:please )?send (?:{LINE} )?"([^"]+)" to (?:the )?{WHO}')
+ENTER = re.compile(rf'(?ai)(?:(?:run|execute|send)(?: {LINE})?[:,]? (.+?)|type (.+?) and (?:press|hit) enter)(?: (?:to|in) (?:the |my )?(?:terminal|console|shell))?')
 PRIVATE = re.compile(r'(?i)secret|passw(?:or)?d|passphrase|credential|token|api[-_ ]?key|private[-_ ]?key|access[-_ ]?key|'
                      r'\.env|\.ssh|\.aws|id_(?:rsa|dsa|ed25519|ecdsa)|\.netrc|\.npmrc|\.pypirc|\.git(?:/|\\|$)|'
                      r'\.(?:pem|key|pfx|p12|kdbx|jks|crt|cer|ovpn|der|keystore|gpg|ppk)\b')
@@ -270,13 +275,42 @@ def spoken(text):
     return line
 
 
+def addressed(text):
+    """Bind a literal message and its recipient together, including for foreground selection."""
+    if m := TO_AGENT.fullmatch(text):
+        who, message = m[1] or m[2], m[3]
+    elif m := QUOTED.fullmatch(text):
+        who, message = m[2], m[1]
+    elif m := AGENT.fullmatch(text):
+        return m[1].lower().split()[0], m[2]
+    else:
+        return None
+    if len(message) > 1 and message[0] == message[-1] == '"':
+        message = message[1:-1]
+    return who.lower().split()[0], message
+
+
+def explicit_read(text, folder):
+    """A dictated line must pass the literal grammar whole. Never unwrap it into a project task or cd."""
+    text = re.sub(r'(?ai)^(?:please )?(?:in (?:the |my )?(?:terminal|console|shell),? )?', '', text)
+    if m := ENTER.fullmatch(text):
+        line = m[1] or m[2]
+        if len(line) > 1 and line[0] == line[-1] == '"':
+            line = line[1:-1]
+        elif line.endswith('.') and line.startswith('git '):
+            line = line[:-1]
+        action = read_plan(line, folder)
+        if action and action.kind == 'read':
+            return action
+
+
 def plan(text, folder):
     if not text or len(text) > 800 or not text.isprintable():
         return None
     if STOP_IT.fullmatch(text):
         return Plan('stop')
-    if m := AGENT.fullmatch(text):
-        who, message = m[1].lower().split()[0], m[2]
+    if target := addressed(text):
+        who, message = target
         if private(message) or DANGER.search(message) or COMMITMENT.search(message) or message.startswith('/'):
             return None
         try:
@@ -288,6 +322,8 @@ def plan(text, folder):
     if not text.isascii() or not folder:
         return None
     try:
+        if action := explicit_read(text, folder):
+            return action
         line = spoken(text.removesuffix('?') if re.match(r'(?i)(what|where|which|can|could|would)\b', text) else text)
         asking = re.search(r'(?i)\b(?:show|check|print|give|tell|what|where|which|list|read)\b', text)
         if read := read_plan(line, folder):

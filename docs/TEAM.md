@@ -20,7 +20,7 @@ It starts a Claude Code agent in the background, and you go on talking about som
 
 A plain "stop" does not end them, because they work beside what you are doing. Say "stop the agents", or press Stop next to one on the Agents page of the panel. One also ends by itself after 60 minutes or 300 steps. Under Limits in the settings you can make the time shorter, and the steps fewer or more.
 
-What they make is in the folder `TerpPilot` in your user folder, in one folder for each job, with the date and the name of the job. If you named a folder for the work, they can change and save files there too.
+What they make is in the folder `TerpPilot` in your user folder, in one folder for each job, with the date and the name of the job. After the one-line install the program itself lies there too. If you named a folder for the work, they can change and save files there too.
 
 They can search the web, write documents, web pages and code, and run commands. What they may do is decided by code, not by what they were told:
 
@@ -54,6 +54,7 @@ In Claude it reaches your Claude Code sessions, not the usual chats. If TerpPilo
 | "Check what Codex did." | An agent of its own reads the changes and runs the tests on a copy. It changes nothing in your project |
 | "Let me answer Claude here." | When Claude Code asks for a permission, you can also say yes or no here. You see the lines this adds to its settings file first |
 | "What are my agents doing?" | Who is working, finished, or waiting for you |
+| "Show me my agents." "Hide my agents." | [The board](#the-board) beside the bar, with all of them |
 | "Who needs me?" "Who's asking for permission?" "What did it just ask?" | Checks the connected apps locally. "It" means the one agent just named. "Open that one" brings up a Tern pane or a T3 Code thread |
 | "Tell the login agent to run the smoke tests." "The login UI one." | If the title is incomplete, give the full name. You see the destination and the message before it goes |
 | "Tell it yes, but only the tests." | Offers to send a tests-only task, not a yes to a permission prompt. Answer a waiting permission in its app |
@@ -91,7 +92,7 @@ With TerpPilot listening on your PC, name one app and say exactly what to send. 
 | “Hey, use T3 Code and review the tests.” | Looks for a chat or project. If asked, say a listed name or “the second one”. |
 | “Hey OMP, check the build.” | Looks for an active session. If one needs to start, it can open a window. |
 
-With voice wake enabled, start with “Hey” and the app name to wake TerpPilot. For a status question from idle, try “Hey Hermes, what are you doing?” A disabled microphone stays off.
+Outside a call this needs [**Start with a phrase**](HANDSFREE.md), which is off until you switch it on in Settings. Then “Hey” and the app name wake TerpPilot. For a status question from idle, try “Hey Hermes, what are you doing?” A disabled microphone stays off.
 
 “Hey Hermes, what’s the status?” checks activity locally. “Hey Hermes, what’s the status of the build?” asks Hermes about the build. During a local call, a short pause after “Hey Hermes” also works before “Stop” or a status check. Say “Cancel” to drop a project question. A later “second one” cannot select from that canceled question.
 
@@ -189,6 +190,17 @@ If T3 Code refuses access to the list of threads, TerpPilot stops asking until y
 Of pull requests TerpPilot knows what T3 Code shows beside the thread, and asks nobody else. What people wrote there is not part of that. For comments, or to have something repaired, ask the thread: "Ask the thread for PR 133 whether there are new comments."
 
 This uses parts of those apps that are not documented, so an update of theirs can break it.
+
+## The board
+
+Say **"Show me my agents"** or press **Ctrl+Alt+A**. A small board opens beside the bar: whoever waits for you is in front, with the question and a line to answer it. Under it, one line each: what failed, who is at work and since when, what is done.
+
+- **Click a line** to see where it works, its last sign of life, how many files it touched and its tests. "Says the agent" is a run that stands in its chat. "Seen by TerpPilot" is one TerpPilot ran itself. If several work in the same folder, it does not guess whose files those are.
+- **Look at the change** tells you in three sentences what is different and where to look first. **Next** goes to the next question. **Stop** is there only where TerpPilot can really stop that agent.
+- **Permissions stay where they were:** on the card at the bar, or in the agent's own app.
+- **It leaves your keyboard alone.** Ctrl+Alt+Shift+A takes the keyboard to the board; the arrow keys go from line to line, and Escape brings it back to your window.
+- **Pull it by its top** to where you want it, also to a second screen. It stays there the next time. If a game fills the screen it is on, it makes room until the game is over, or until you ask for it.
+- **It goes by itself** a minute after the last agent is done.
 
 ## The other way round
 

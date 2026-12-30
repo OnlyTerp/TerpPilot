@@ -20,7 +20,7 @@ please = ["kérlek", "kérlek szépen", "kérem", "légy szíves", "legyél szí
 calls = ["hé", "hej", "hello", "helló", "szia", "hahó", "figyelj", "ok", "oké"]
 yes = ["igen", "igen persze", "persze igen", "csináld", "csináld meg", "tedd meg", "mehet", "igen mehet", "csinálja", "tegye meg", "küldd el", "küldje el", "elküldheted", "igen töröld", "igen törölheted", "megerősítem", "jóváhagyom", "igen küldheted", "csináld csak", "igen csináld csak", "igen tegyed", "igen tedd", "megteheted", "igen megteheted", "igen vedd meg", "igen fizesd ki", "igen rendeld meg", "igen hogyne"]
 no = ["nem", "ne", "soha", "sose", "sosem", "semmi", "semmit", "semmiképp", "semmiképpen", "sem", "se", "nincs", "dehogy", "dehogyis", "állj", "stop", "várj", "várjál", "várjon", "mégse", "mégsem", "de", "hagyd", "hagyja", "hagyjuk", "felejtsd", "inkább", "még", "előbb", "előtte", "mielőtt", "később", "majd", "vagyis", "kivéve", "elég", "hát igen", "na igen", "nos igen", "szóval igen", "akkor igen", "szeretném ha", "azt szeretném hogy", "azt akarom hogy", "jó lenne ha", "nehogy", "nemigen", "aligha", "várjunk", "várjatok", "várj csak", "ácsi", "hohó", "kizárt", "ki van zárva", "fenét", "francot", "lassan", "álljunk", "semmiképpen se", "nem kell", "egy pillanat", "pillanat"]
-stop = ["állj", "állj le", "állj meg", "álljon le", "álljon meg", "megállj", "stop", "hagyd abba", "hagyja abba", "hagyd már abba", "abbahagyni", "azonnal állj", "azonnal állj le", "azonnal hagyd abba", "hagyd abba azonnal", "állítsd le", "állítsd meg", "állítsd le azonnal", "elég", "elég volt", "elég legyen", "mégse", "mégsem", "felejtsd el", "hagyd", "hagyjuk", "fejezd be", "fejezd már be", "ne csináld", "ne csináld tovább", "ne folytasd", "szakítsd meg", "állj már", "állj már le", "állj le már", "állj meg már", "álljunk", "álljunk meg", "álljunk le", "elég már", "elég ebből", "elég legyen már", "ne tovább", "ácsi", "hagyd ezt abba", "hagyd abba ezt", "hagyd abba az egészet", "hagyd abba már", "ne csinálj semmit", "ne csinálj többet", "ne nyúlj hozzá", "ne nyúlj semmihez", "inkább ne", "inkább hagyd", "hagyd inkább", "hagyd a fenébe", "hagyd a francba", "mégsem kell", "mégse kell", "állíts le mindent", "állj le azonnal", "állj meg azonnal", "azonnal fejezd be", "fejezd be azonnal", "hagyd már", "függeszd fel", "leállni", "megállni", "ezt ne", "ne azt", "ne ezt", "állj le a fenébe", "állj le a francba", "állj meg a fenébe", "menj a fenébe", "menj a francba", "menj a picsába", "hagyd békén"]
+stop = ["állj", "állj le", "állj meg", "álljon le", "álljon meg", "megállj", "stop", "hagyd abba", "hagyja abba", "hagyd már abba", "abbahagyni", "azonnal állj", "azonnal állj le", "azonnal hagyd abba", "hagyd abba azonnal", "állítsd le", "állítsd meg", "állítsd le azonnal", "elég", "elég volt", "elég legyen", "mégse", "mégsem", "felejtsd el", "hagyd", "hagyjuk", "fejezd be", "fejezd már be", "ne csináld", "ne csináld tovább", "ne folytasd", "szakítsd meg", "állj már", "állj már le", "állj le már", "állj meg már", "álljunk", "álljunk meg", "álljunk le", "elég már", "elég ebből", "elég legyen már", "ne tovább", "ácsi", "hagyd ezt abba", "hagyd abba ezt", "hagyd abba az egészet", "hagyd abba már", "ne csinálj semmit", "ne csinálj többet", "ne nyúlj hozzá", "ne nyúlj semmihez", "inkább ne", "inkább hagyd", "hagyd inkább", "hagyd a fenébe", "hagyd a francba", "mégsem kell", "mégse kell", "állíts le mindent", "állj le azonnal", "állj meg azonnal", "azonnal fejezd be", "fejezd be azonnal", "hagyd már", "függeszd fel", "leállni", "megállni", "ezt ne", "ne azt", "ne ezt", "állj le a fenébe", "állj le a francba", "állj meg a fenébe", "menj a fenébe", "menj a francba", "menj a picsába", "hagyd békén", "azonnal leállni"]
 sounds = ["ó", "ah", "áh", "jaj", "ajaj", "juj", "hű", "húha", "hoppá", "hupsz", "ööö", "öö", "izé", "hm", "hmm", "ööm", "basszus", "a fenébe", "fenébe", "a francba", "francba", "te jó ég", "úristen", "istenem", "jézusom", "bocs", "bocsi", "bocsánat", "elnézést", "várj", "egy pillanat", "pillanat", "egy másodperc", "baszki", "a picsába"]
 agrees = ["miért ne?", "miért is ne?", "semmi gond", "semmi baj", "semmi akadálya", "nincs akadálya", "nem gond", "nem probléma"]
 instead = ["úgy értettem", "arra gondoltam", "azt akartam", "azt akartam mondani", "inkább a", "inkább az", "inkább", "csak a", "csak az", "csak", "másik", "másikat", "másikra", "a másikat", "a másikra", "a másiknak", "következőt", "ezt a", "ezt az", "erre a", "erre az", "ebbe a", "ennek a", "vagyis a", "vagyis az", "hanem"]
@@ -31,7 +31,7 @@ risky = ["mindig engedélyez", "küldés", "elküldés", "beküldés", "küldés
     "utalás indítása", "átutalás indítása", "utalás megerősítése", "átutalás megerősítése", "utalás végrehajtása", "átutalás végrehajtása", "utalás ütemezése", "átutalás ütemezése", "utalok", "átutalom", "elutalom", "egyenleg feltöltése", "egyenlegfeltöltés", "pénzfelvétel", "kiutalás", "licitálok", "licitálás", "licit leadása", "ajánlat leadása", "ajánlatot teszek", "tét megtétele", "fogadás megtétele", "fogadás leadása", "megfogadom", "eladás", "eladom",
     "foglalás véglegesítése", "foglalás megerősítése", "foglalás befejezése", "foglalás most", "lefoglalom", "lefoglalás", "megfoglalom", "előfizetek", "előfizetés indítása", "előfizetés most", "szerződés megkötése", "szerződéskötés", "aláírás", "aláírom", "adományozok", "kijelentkezés", "kijelentkezek", "kijelentkezem", "kijelentkeztetés", "kikapcsolás", "kikapcsolása", "kikapcsolom", "inaktiválás", "inaktiválása", "deaktiválás", "deaktiválása",
     "jóváhagyás", "jóváhagyása", "jóváhagyom", "engedélyezése", "felhatalmazás", "felhatalmazom", "véglegesítem", "vásárlom", "rendelek", "rendelés és fizetés", "megrendelés és fizetés", "megrendelés elküldése", "fizess", "fizesd ki", "vedd meg", "rendeld meg", "töröld", "törölje", "oszd meg", "tedd közzé", "posztold", "posztolj", "jelentkezz ki", "jelentkezzen ki", "kiléptetés", "kiléptetése", "küldje", "csomag feladása", "csomagfeladás", "hirdetés feladása", "hirdetésfeladás", "rendelés feladása", "kérelem benyújtása", "benyújtás", "benyújtása", "benyújtom", "beadás", "beadása", "beadom", "leadom", "jelentkezés leadása", "foglalok", "foglalás leadása", "szoba foglalása", "időpont foglalása", "asztal foglalása", "foglalás lemondása", "rendelés lemondása", "megrendelés lemondása", "időpont lemondása", "szerződés felmondása", "fiók megszüntetése", "fiók bezárása", "fiók felfüggesztése", "kártya zárolása", "kártya letiltása", "üzenet visszavonása", "élő közvetítés indítása", "élő adás indítása", "élő adás", "és újraindítás", "és leállítás", "program telepítése", "alkalmazás telepítése", "és telepítés", "fájlok cseréje", "lecserélés", "utalás rögzítése", "átutalás rögzítése", "megbízás rögzítése", "megbízás indítása", "azonnali utalás", "pénzküldés", "pénz utalása", "kiürítés", "kiürítése", "jegyvásárlás", "jegyek vásárlása", "jegy vásárlása", "igénylem", "igénylése", "szavazok", "szavazat leadása", "szavazás leadása", "próba indítása", "próbaidőszak indítása", "próbaidőszak megkezdése", "tagság indítása", "véglegesítés", "véglegesítése", "törlési kérelem", "particionálás", "inicializálása", "eszköz visszaállítása", "rendszer visszaállítása", "biztosítás megkötése", "szerződök", "megkötöm", "előtörlesztés", "befektetek", "vétel most", "azonnali vétel", "megvesz", "eladok", "hívás indítása", "kuponbeváltás", "beváltom", "történet megosztása", "bejegyzés megosztása", "képernyő megosztása", "képernyőmegosztás", "nem mentek", "mindig engedélyezze"]
-first = ["=elfogadom", "=egyetértek", "megerősítés", "megerősítem", "megerősít", "megosztás", "megosztása", "megosztom", "válasz", "válaszolás", "válaszolok", "újraindítás", "újraindít", "visszaállítás", "visszaállít", "telepítés", "telepít", "telepítem", "engedélyezés", "engedélyezem", "engedélyez", "engedély megadása", "formáz", "adományozás", "adomány küldése", "támogatom", "feliratkozás", "feliratkozom", "összes elfogadása", "az összes elfogadása", "mindet elfogadom", "az összeset elfogadom", "elfogadom és", "elfogadom a", "elfogadom az", "elfogadás és", "feltételek elfogadása", "futtatás", "futtat", "végrehajtás", "fizetés", "azonnali vásárlás", "kötelezettségvállalás", "=vásárlás", "=megrendelés", "=rendelés", "=utalás", "=átutalás", "=előfizetés", "=kilépés", "=leállítás", "=csere", "=foglalás", "=vétel", "=beváltás", "=igénylés", "=leadás", "=feladás", "=visszaküldés", "=meghirdetés", "=jelentkezem", "=törlesztés", "=hívás", "=jóváírás", "megosztás és", "vásárlás és", "azonnali fizetés", "adományozz", "telepítsd", "telepítse", "engedélyezd", "engedélyezze", "erősítsd meg", "erősítse meg", "futtasd", "indítsd újra", "állítsd vissza", "kapcsold ki", "iratkozz fel", "=elfogadás", "=mindig engedélyezem", "=hozzáférés megadása", "=vásárlok", "=alaphelyzet"]
+first = ["=elfogadom", "=egyetértek", "megerősítés", "megerősítem", "megerősít", "megosztás", "megosztása", "megosztom", "válasz", "válaszolás", "válaszolok", "újraindítás", "újraindít", "visszaállítás", "visszaállít", "telepítés", "telepít", "telepítem", "engedélyezés", "engedélyezem", "engedélyez", "engedély megadása", "formáz", "adományozás", "adomány küldése", "támogatom", "feliratkozás", "feliratkozom", "összes elfogadása", "az összes elfogadása", "mindet elfogadom", "az összeset elfogadom", "elfogadom és", "elfogadom a", "elfogadom az", "elfogadás és", "feltételek elfogadása", "futtatás", "futtat", "végrehajtás", "fizetés", "azonnali vásárlás", "kötelezettségvállalás", "=vásárlás", "=megrendelés", "=rendelés", "=utalás", "=átutalás", "=előfizetés", "=kilépés", "=leállítás", "=csere", "=foglalás", "=vétel", "=beváltás", "=igénylés", "=leadás", "=feladás", "=visszaküldés", "=meghirdetés", "=jelentkezem", "=törlesztés", "=hívás", "=jóváírás", "megosztás és", "vásárlás és", "azonnali fizetés", "adományozz", "telepítsd", "telepítse", "engedélyezd", "engedélyezze", "erősítsd meg", "erősítse meg", "futtasd", "indítsd újra", "állítsd vissza", "kapcsold ki", "iratkozz fel", "=elfogadás", "=mindig engedélyezem", "=hozzáférés megadása", "=vásárlok", "=alaphelyzet", "=eldobás"]
 link = ["törlés", "törlése", "leiratkozás", "leiratkozom", "előfizetés lemondása", "kijelentkezés", "megveszem", "vásárlás most", "fizetés most", "tovább a fizetéshez", "tovább a pénztárhoz", "rendelés leadása", "megrendelem", "megerősítés", "megerősítem", "inaktiválás", "fiók törlése", "megrendelés", "fiók megszüntetése", "fiók bezárása", "szerződés felmondása", "előfizetés felmondása", "foglalás lemondása", "foglalás törlése", "rendelés törlése", "jelentkezz ki", "iratkozz le", "erősítsd meg", "erősítse meg", "jóváhagyás", "jóváhagyom", "fizetek", "befizetés", "megvásárlom"]
 and = ["és aztán", "és utána", "és akkor", "és majd", "és", "aztán", "utána", "majd"]
 the = ["a", "az", "egy", "a te", "az én"]
@@ -48,7 +48,7 @@ edits = ["[legyen |egy kicsit |kicsit |sokkal ](rövidebb|rövidebbre|rövidebbe
 # What is left of a name when its ending is gone: "Instát", "Mappát". And names that are written with a hyphen in front of the ending, "YouTube-ot"
 amid = ["kérlek", "kérlek szépen", "kérem", "légy szíves", "légyszíves", "légyszi"]
 some = ["egy kis", "egy kevés", "egy pár", "egy csomag", "egy üveg", "egy doboz", "néhány", "pár", "valami", "némi"]
-through = ["folytathatod", "folytasd", "mehetsz tovább", "menj tovább", "mehet tovább", "tovább", "kész", "kész vagyok", "készen vagyok", "már kész", "megvan", "megvagyok", "megcsináltam", "elvégeztem", "elintéztem", "befejeztem", "végeztem", "bent vagyok", "beléptem", "bejelentkeztem", "be vagyok jelentkezve", "be vagyok lépve"]
+through = ["folytathatod", "folytasd", "mehetsz tovább", "menj tovább", "mehet tovább", "tovább", "kész", "kész vagyok", "készen vagyok", "már kész", "megvan", "megvagyok", "megcsináltam", "elvégeztem", "elintéztem", "befejeztem", "végeztem", "bent vagyok", "beléptem", "bejelentkeztem", "be vagyok jelentkezve", "be vagyok lépve", "beírtam", "megadtam", "mehet", "rendben", "beírtam a jelszót"]
 refers = ["=ezt", "=azt", "=ezeket", "=azokat", "=őket", "=mindkettőt", "mindent", "az összeset", "ugyanazt", "ugyanezt", "amit", "ami", "amik", "amiket", "a többit", "a maradékot", "hozzávalók", "hozzávalókat", "alapanyagok", "alapanyagokat"]
 unsung = ["velem", "saját", "lejátszási listám", "lejátszási listámat", "következő", "következőt", "előző", "előzőt", "utolsó", "utolsót", "legutóbbi", "legújabb", "másik", "másikat", "elsőt", "másodikat", "harmadikat", "újra", "ezt", "azt", "ezeket", "szünet", "tetszik", "lájk", "lájkot", "hozzászólás", "hozzászólást", "komment", "kommentet", "felirat", "feliratot", "feliratokat", "videó", "videót", "videók", "videókat", "film", "filmet", "filmek", "játék", "játékot", "képernyő", "mód", "módot", "hang", "hangot", "hangerő", "hangerőt", "sebesség", "minőség", "ébresztő", "ébresztőt", "időzítő", "időzítőt", "lámpát", "villanyt", "fájlt", "felvételt"]
 wrong = ["hiba", "hibák", "hibás", "helytelen", "téves", "sikertelen", "nem sikerült", "meghiúsult", "érvénytelen", "próbáld (újra|meg újra|később|meg később)", "próbálja (újra|meg újra|később|meg később)", "próbálkozz (újra|később)", "próbálkozzon (újra|később)", "túl (sok|gyors|gyorsan|gyakran)", "korlátot", "korlátozás", "kötelező", "meg kell adni", "meg kell adnia", "meg kell adnod", "ki kell tölteni", "add meg", "adja meg", "nem (lehet|lehetséges|található|elérhető|érhető el|engedélyezett|megengedett|megfelelő|támogatott|érvényes)", "nem (tudtuk|tudjuk|tudja|tudod)", "letiltva", "zárolva", "zároltuk", "hiba történt", "már (létezik|regisztrálva|regisztrált|foglalt|használatban|meghívták|meghívott|meghívtad)", "már van ilyen", "már használják"]
@@ -309,6 +309,7 @@ snooze = ["(szundi|szundizz|szundizás|szundit)", "(ébressz|ébresszél|kelts|s
 "leave the call" = ["(lépj ki|szállj ki) a (hívásból|megbeszélésből)"]
 
 [hu.says]
+"I can't take this back." = "Ezt nem tudom visszavonni."
 "Should I save it under another name?" = "Elmentsem más néven?"
 "Which name should I use?" = "Milyen nevet használjak?"
 "Where should I save it instead?" = "Hova mentsem helyette?"
@@ -696,6 +697,23 @@ blank = "hiányzó szó"
 "Off" = "Ki"
 "Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "Automatikus módban az MI a hosszabb kéréseket szünetben olvassa, mint eddig. Válaszd a Ki lehetőséget, hogy megvárja, amíg befejezed."
 "Let the AI read even short requests while you speak, including words you take back?" = "Olvassa az MI a rövid kéréseket is, amíg beszélsz, a visszavont szavakkal együtt?"
+"So I did not pay for anything." = "Ezért nem fizettem semmit."
+"So I did not publish anything." = "Ezért nem tettem közzé semmit."
+"So I did not push anything." = "Ezért nem pusholtam semmit."
+"So I did not merge anything." = "Ezért nem egyesítettem semmit."
+"So I did not send anything." = "Ezért nem küldtem el semmit."
+"So I did not delete anything." = "Ezért nem töröltem semmit."
+"So I did not replace anything." = "Ezért nem cseréltem le semmit."
+"So I did not commit." = "Ezért nem commitoltam."
+"So I did not commit or push." = "Ezért nem commitoltam és nem is pusholtam."
+"Say it again if you still want that." = "Mondd újra, ha mégis szeretnéd."
+"{} tests failed" = "{} teszt nem sikerült"
+"The step before that failed" = "Az előző lépés nem sikerült"
+"The step before that took too long" = "Az előző lépés túl sokáig tartott"
+"The step before that was stopped" = "Az előző lépés leállt"
+"The step before that is still running" = "Az előző lépés még fut"
+"The step before that did not run" = "Az előző lépés nem futott le"
+"I could not see whether the step before that worked" = "Nem láttam, hogy sikerült-e az előző lépés"
 
 [hu.wants]
 yes_send = ["(küldd|küldje|küldheted|elküldheted)"]
@@ -716,6 +734,10 @@ beside = ["nekem", "kérlek", "légy szíves", "légyszi", "ezt", "azt", "ezt is
 never = ["(ne|nehogy) (felejtsd|felejtse) el", "nehogy elfelejtsd", "(ne|nem szabad) (töröld|törölje|elfelejteni|vedd le)"]
 
 [hu.presses]
+twofold = ["felvétel", "használat"]
+amount = ["összeg", "összege", "mennyi"]
+purse = ["egyenleg", "pénztárca", "iban", "bankszámla", "bank", "tét", "kivehető"]
+shop = ["kosár", "méret", "szállítás", "kosárba"]
 refunds = ["összeg visszautalása", "visszatérítés kiutalása", "visszatérítés (indítása|kiadása|küldése|végrehajtása|jóváhagyása|feldolgozása|megerősítése|kiállítása|teljesítése)", "visszatérít", "visszatérítem", "pénz visszatérítése", "pénz visszaadása", "összeg visszatérítése", "vásárló visszatérítése", "vevő visszatérítése", "ügyfél visszatérítése", "visszafizetés", "visszafizet", "visszafizetés az ügyfélnek", "jóváírás kiállítása", "visszatérítés", "visszatérítés az ügyfélnek", "visszatérítés a vásárlónak", "visszatérítés ügyfélnek", "visszatérítés vevőnek", "kifizetés", "kifizetés (küldése|indítása|jóváhagyása)", "kifizet"]
 pays = ["visszaterhelés kezdeményezése", "készpénz felvétele", "tét (visszavonása|behelyezése)", "előfizetés hosszabbítása", "letéti összeg kiutalása", "visszaterhelés", "visszaterhelés (indítása|kérése|kérelmezése|benyújtása)", "chargeback (indítása|kérése|benyújtása)", "terhelés vitatása", "fizetés vitatása", "tranzakció vitatása", "kivétel", "pénzkivétel", "pénz kivétele", "pénzfelvétel", "pénz felvétele", "kivét", "felvétel megerősítése", "kivétel megerősítése", "kifizetés kérése", "összeg kivétele", "készpénzfelvétel", "utalás", "átutalás", "pénz átutalása", "pénz utalása", "pénz küldése", "pénzküldés", "átutal", "utalás (indítása|küldése|megerősítése)", "átutalás (indítása|küldése|megerősítése)", "banki átutalás", "átutalom", "utalás most", "átvezetés", "banki átutalás küldése", "pénzátutalás", "beváltás készpénzre", "készpénzre váltás", "nyeremény kifizetése", "készpénz kivétele", "stake", "unstake", "staking (indítása|leállítása|megszüntetése|befejezése|visszavonása|megkezdése)", "stake-elés", "letétbe helyezés", "lekötés", "lekötés feloldása", "stakelés", "tokenek lekötése", "tokenek feloldása", "stakelés megszüntetése", "stake feloldása", "stake visszavonása", "stake megszüntetése", "stake-elés megszüntetése", "stake-elés visszavonása", "csere", "átváltás", "cserélés", "csere (megerősítése|jóváhagyása|végrehajtása)", "átváltás megerősítése", "swap megerősítése", "swap", "beváltom", "licitálás", "licitálok", "licit", "licit (leadása|megerősítése|elküldése)", "ajánlat leadása", "licitál", "ajánlattétel", "ajánlatot teszek", "licitálj", "megrendelés", "megrendelem", "rendelés (leadása|elküldése|megerősítése|véglegesítése)", "megrendelés (leadása|elküldése|véglegesítése)", "megrendel", "rendelés most", "megújítás", "megújítom", "megújítás most", "előfizetés (megújítása|meghosszabbítása)", "meghosszabbítás", "megújít", "(csomag|előfizetés|terv) (frissítése|bővítése|csökkentése|visszaminősítése|visszalépése|váltása|magasabbra váltása|alacsonyabbra váltása)", "váltás magasabb csomagra", "váltás alacsonyabb csomagra", "váltás kisebb csomagra", "váltás nagyobb csomagra", "magasabb csomagra váltás", "alacsonyabb csomagra váltás", "magasabb csomag", "alacsonyabb csomag", "visszalépés alacsonyabb csomagra", "(pénz|összeg|letét|kaució|fizetés|escrow|pénzeszközök|letéti összeg|fedezet) (felszabadítása|feloldása|kiadása|elengedése)", "borravaló (adása|küldése|hozzáadása|hagyása)", "borravalót adok", "borravaló", "borravalót hagyok", "adományozás", "adományozok", "adomány küldése", "támogatom", "adakozás", "adományoz", "adományozás most", "adományozz", "támogatás", "ajándék küldése", "ajándékozás", "ajándékozom", "ajándékba küldés", "ajándékoz", "küldés ajándékként", "ajándékküldés", "ajándék vásárlása", "beváltás", "kód beváltása", "kupon beváltása", "pontok beváltása", "utalvány beváltása", "bevált", "ajándékkártya beváltása", "letét visszavonása", "csomag váltása (magasabbra|alacsonyabbra)"]
 cancels = ["(előfizetés|tagság|szerződés) (lemondása|megszüntetése|felmondása|törlése|visszavonása)", "számla (sztornózása|érvénytelenítése|törlése|sztornója|stornózása)", "(fiók|számla|fiókom|bankszámla) (lezárása|megszüntetése|bezárása|törlése)", "hozzáférés (visszavonása|megvonása|megszüntetése|törlése)", "engedély visszavonása", "jogosultság visszavonása", "jogosultság megvonása", "engedélyek visszavonása", "[összes ]adatok (visszaállítása|törlése|alaphelyzetbe állítása|nullázása|resetelése)", "összes adat (törlése|visszaállítása)", "minden (visszaállítása|törlése)"]
@@ -745,6 +767,26 @@ writes = ["írd", "írj", "írja", "írjál", "írd meg", "mondd", "mondja", "mo
 never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "hogy", "miért", "miképp", "mi történik", "mi lesz", "vajon", "letiltott", "blokkolt", "(tilos|kerüld|kerülje|tiltott|felesleges|ahelyett)", "óvakodj"]
 
 [hu.cards]
+"Discard unsaved changes and restore the version on disk" = "A nem mentett módosítások elvetése és a lemezen lévő változat visszaállítása"
+"Create {} beside {}" = "{} létrehozása {} mellett"
+"Compare editor and exported startup in a temporary copy: {} for {}" = "A szerkesztőbeli és az exportált indulás összehasonlítása ideiglenes másolatban: {}, ide: {}"
+"Export and start the game once: {} for {}" = "A játék exportálása és egyszeri elindítása: {}, ide: {}"
+"Remember the fields I fill on this PC for next time" = "A kitöltött mezők megjegyzése ezen a gépen a következő alkalomra"
+"Play and replay your own offline game in {}" = "A saját offline játékod lejátszása és megismétlése itt: {}"
+"Reproduce the playtest error with a script check" = "A játékteszt hibájának előidézése szkriptellenőrzéssel"
+"Check the changed script with Godot" = "A módosított szkript ellenőrzése Godottal"
+"Switch to {}, muting your microphone until you come back" = "Váltás erre: {}, a mikrofonod némításával, amíg vissza nem jössz"
+"Return to {} when you come back" = "Visszatérés ide: {}, amikor visszajössz"
+"Change {} in OBS (text changes in every scene)" = "{} módosítása az OBS-ben (a szöveg minden jelenetben változik)"
+"Change and fit {} in OBS (text changes in every scene)" = "{} módosítása és méretre igazítása az OBS-ben (a szöveg minden jelenetben változik)"
+"Upload to YouTube Studio as drafts only, channel {}" = "Feltöltés a YouTube Studióba csak piszkozatként, csatorna: {}"
+"Quiet Windows notifications while you get ready to stream" = "A Windows értesítéseinek némítása, amíg az adásra készülsz"
+"Change Studio Settings and press {}" = "A Studio beállításainak módosítása és {} megnyomása"
+"Upload to {} and save a private draft only. No publishing or price change. Checked keys, .env, private paths and test files" = "Feltöltés ide: {}, és csak privát piszkozat mentése. Nincs közzététel és árváltozás. Ellenőrizve: kulcsok, .env, privát útvonalak és tesztfájlok"
+"Make another copy as {}" = "Még egy másolat készítése {} néven"
+"Unpack {} in {}" = "{} kicsomagolása ide: {}"
+"Keep your changes to {} and continue undoing the rest" = "A(z) {} módosításaid megtartása és a többi visszavonásának folytatása"
+"Several shortcuts say {}. Open this folder with this program" = "Több parancsikon neve is {}. A mappa megnyitása ezzel a programmal"
 "Archive {}" = "Archiválás: {}"
 "Mark as unread: {}" = "Megjelölés olvasatlanként: {}"
 "Archive mails, which you did not ask for" = "Levelek archiválása, amit nem kértél"
@@ -775,7 +817,6 @@ never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "
 "Save these changes and keep a local backup for undo" = "A módosítások mentése és helyi másolat megőrzése a visszavonáshoz"
 "Build the project and write its output. Only run code you trust" = "A projekt fordítása és az eredmény kiírása. Csak megbízható kódot futtass"
 "Check the change by running this project code. Only run code you trust" = "A módosítás ellenőrzése a projekt kódjának futtatásával. Csak megbízható kódot futtass"
-"Several shortcuts say VS Code. Open this folder with this program" = "Több parancsikon neve is VS Code. A mappa megnyitása ezzel a programmal"
 "Share this source and the failure with your brain for a proposed edit" = "A kód és a hiba megosztása az agyaddal, hogy módosítást javasoljon"
 "Share this source with your brain for a proposed edit" = "A kód megosztása az agyaddal, hogy módosítást javasoljon"
 "Share this source and {} with your brain for a proposed edit" = "A kód és a(z) {} megosztása az agyaddal, hogy módosítást javasoljon"
@@ -836,6 +877,9 @@ never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "
 "Remove {} from this scene, with the {} nodes inside" = "Eltávolítás ebből a jelenetből: {}, a benne lévő {} csomóponttal együtt"
 "Remove {} from this scene, with the {} node inside" = "Eltávolítás ebből a jelenetből: {}, a benne lévő {} csomóponttal együtt"
 "Send your email to {}" = "Az e-mailed elküldése neki: {}"
+"Accept the invitation to \"{}\" and tell {}" = "A meghívó elfogadása (\"{}\") és értesítés neki: {}"
+"Decline the invitation to \"{}\" and tell {}" = "A meghívó elutasítása (\"{}\") és értesítés neki: {}"
+"Accept tentatively the invitation to \"{}\" and tell {}" = "A meghívó feltételes elfogadása (\"{}\") és értesítés neki: {}"
 "Archive {} emails" = "{} e-mail archiválása"
 "Archive 1 email" = "1 e-mail archiválása"
 "Show {} to everybody in the {} call" = "Megmutatás mindenkinek: {}, a hívásban itt: {}"
@@ -1086,8 +1130,20 @@ never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "
 "Put a chapter into the recording: {}" = "Fejezetet tegyek a felvételbe: {}"
 "Put a chapter into the recording" = "Fejezetet tegyek a felvételbe"
 "Copy a table with the formula \"{}\" in it" = "Kimásoljak egy táblázatot ezzel a képlettel: \"{}\""
+"Cancel a timer" = "Egy időzítő törlése"
+"Stop watching for {}" = "Ennek a figyelése véget ér: {}"
+"Stop watching" = "A figyelés befejezése"
+"Stop the agent {}" = "Ennek az ügynöknek a leállítása: {}"
+"Stop all agents" = "Minden ügynök leállítása"
+"Stop the agent" = "Az ügynök leállítása"
+"Take a step out of {}" = "Egy lépés kivétele ebből: {}"
 
 [hu.about]
+"Copy the saved scene, sharing its external resources, and open the copy" = "A mentett jelenet másolása ugyanazokkal a külső erőforrásokkal, és a másolat megnyitása"
+"This runs your game code as you, with a separate game profile. Only continue if you trust this project" = "Ez a játékod kódját a te nevedben futtatja, külön játékprofillal. Csak akkor folytasd, ha megbízol ebben a projektben"
+"For repairs, read the named script and Workspace child names locally" = "Javításhoz a megnevezett szkript és a Workspace elemneveinek helyi olvasása"
+"{} is already in that folder" = "{} már ott van abban a mappában"
+"Read Studio's place list, test state, selection and Output" = "A helyek listájának, a teszt állapotának, a kijelölésnek és a kimenetnek az olvasása a Studióban"
 "Replace {} with {} in the open script" = "{} cseréje erre: {} a megnyitott szkriptben"
 "This can run project code and take a while. Nothing is published" = "Ez futtathatja a projekt kódját, és eltarthat egy ideig. Semmi nem kerül nyilvánosságra"
 "only this occurrence" = "csak ez az egy alkalom"
@@ -1103,7 +1159,6 @@ never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "
 "It adds the folder addons/terppilot and switches it on" = "Hozzáadja az addons/terppilot mappát, és bekapcsolja"
 "Without it I can only run, stop and look for files there" = "Nélküle ott csak futtatni, leállítani és fájlokat keresni tudok"
 "It removes the folder addons/terppilot" = "Az addons/terppilot mappa törlődik"
-"Read Studio's place list, test state, selection and Output. Read the error line for a fix." = "A helyek listájának, a teszt állapotának, a kijelölésnek és a kimenetnek az olvasása a Studióban. A hibás sor olvasása a javításhoz."
 "Repair formula in {}: {} → {}" = "Képlet javítása itt: {}: {} → {}"
 "Clean up names in {}" = "Nevek rendbetétele itt: {}"
 "Monthly totals for {}" = "Havi összesítések: {}"
@@ -1464,3 +1519,19 @@ stop = ["(állítsd le|hagyd abba) [a ]{x}", "{x} állj"]
 show = ["mutasd [meg ][a ]{x}", "hol van [a ]{x}"]
 pause = ["mindenki (szünet|álljon meg egy kicsit)", "szünet mindenkinek"]
 go = ["mindenki (folytassa|mehet tovább)", "folytassátok mind"]
+
+[hu.running]
+loose = ["holnap*", "reggel*", "ma", "este", "éjjel*", "fut*", "aktív*", "megy", "lista*", "újra", "mostani*"]
+timer = ["időzít*", "ébreszt*", "emlékeztet*", "riaszt*", "stopper*", "visszaszámlál*", "timer*", "kelts*", "csörg*", "óra", "órát", "szól*", "emlékeztess*", "ébressz*"]
+routine = ["rutin*", "mód*", "makró*", "parancsikon*", "lépés*"]
+schedule = ["ütemez*", "ütemterv*", "terv*", "naptár*", "beütemez*", "minden (nap|reggel|este|héten|órában|éjjel)", "naponta", "napi*", "hetente", "automatikus*", "reggelente", "reggelenként", "automatikusan"]
+watch = ["figyel*", "követ*", "kövess*", "monitoroz*", "értesít*", "nézd", "nézni", "szemmel", "vár*", "megfigyel*"]
+agent = ["ágens*", "ügynök*", "agent*", "segéd*", "segítő*", "asszisztens*", "bot*", "csapat*", "feladat*", "háttéragent*", "háttérügynök*", "kutatás*"]
+gone = ["töröl*", "törl*", "állíts* le", "leállít*", "állítsd ... le", "állj*", "szüntesd*", "kapcsold ... ki", "kikapcsol*", "vedd ... (le|ki)", "kivesz*", "stop*", "elég", "felejtsd*", "szakítsd*", "megszakít*", "mond* le", "lemond*", "fejezd*", "dobd*", "lődd*", "távolít*", "eltávolít*", "szüneteltet*", "ne ... tovább", "lőj*", "hagyd abba", "hagyja* abba", "tüntesd*", "stopp*", "állítsd le", "kivenni", "vedd ki", "leáll*", "leállna", "álljon le", "fejezd be", "befejezni"]
+over = ["már nem", "nem kell*", "nincs* szükség*", "többé", "már ne", "ne ... (kelts*|ébressz*|emlékeztess*|figyel*)", "ne ... (nyisd*|nyissa*|indítsd*|emlékeztess*)", "többet"]
+anyway = ["így is", "akkor is", "mégis", "ennek ellenére", "mindegy", "ettől függetlenül", "nem baj", "nem számít"]
+otherwise = ["(ha|amennyiben) ... (nem|hib*|elbuk*|buk*|pirosak|piros|elszáll*|megbuk*|sikertelen*)", "különben", "egyébként", "ellenkező esetben", "akkor is", "mindenképp*", "ha ... elhasal*", "(hiba|bukás) esetén"]
+checks = ["teszt*", "ellenőrz*"]
+it = ["azt", "ezt", "őket", "a", "az", "meg", "összes", "minden", "szeretném", "ha", "kész", "van"]
+sets = ["emlékeztess", "ébressz fel", "kelts fel", "állíts be", "indíts*", "új", "hozz létre", "csinálj egy", "kapcsold be"]
+other = ["fájl*", "mapp*", "lapot", "lapok*", "tabot", "tab", "tabok*", "ablak*", "zen*", "szám*", "dal*", "vide*", "mail*", "levele*", "üzenet*", "jegyzet*", "kép*", "fotó*", "képernyőkép*", "letöltés*", "hívás*", "oldal*", "dokumentum*", "sor*", "képernyő*", "hangerő*", "hang*", "mikrofon*", "szöveg*", "ág", "ágat", "commit*", "szemét*", "szemet*"]

@@ -7,7 +7,7 @@
 - **Apps it should know.** One small text file for each, no programming: [Add an app](#add-an-app). Trying one of those that are there in the real app helps as much.
 - **Reports from other computers.** [Open an issue](https://github.com/OnlyTerp/TerpPilot/issues/new/choose) and say what you tried, what worked and what did not. Include your platform and the brain you chose.
 - **Short commands you say differently.** Add your words to [lab/commands_test.py](lab/commands_test.py), and open a pull request even if you cannot make them pass.
-- **The guides.** If a sentence in [docs/](docs) is wrong or did not help you, change it. `python lab\docs_test.py` checks the links, and that the short commands in there really are short commands.
+- **The guides.** If a sentence in [docs/](docs) is wrong or did not help you, change it. `.venv\Scripts\python lab\docs_test.py` checks the links, and that the short commands in there really are short commands.
 - **Add-ons.** [docs/GALLERY.md](docs/GALLERY.md) shows those there are. [kit/GUIDE.md](kit/GUIDE.md) has your first one running in five minutes, and takes you or your coding agent to a tested one. [How to hand it in](#hand-in-an-add-on).
 
 **How to get a report**
@@ -20,20 +20,31 @@ Reports are optional. If you can't get one, give the OS and TerpPilot versions y
 
 **Before a pull request**
 
-You need Windows and a clone of the repository. `.venv` comes from `install.cmd`; without an installation, `python -m venv .venv` with Python 3.11 or newer is enough for these two lines:
+Let GitHub run the Windows tests on your pull request, or use a disposable Windows test machine with no personal files or sign-ins. Even a single test needs one: each gets an empty temporary profile, and stops if it reaches outside it. Never mark your everyday PC as a test machine.
+
+On the test machine you need a clone of the repository. `.venv` comes from `install.cmd`; without an installation, `python -m venv .venv` with Python 3.11 or newer is enough for these two lines:
 
 ```powershell
 .venv\Scripts\python -m pip install -r lab\requirements.txt
 .venv\Scripts\python lab\check.py
 ```
 
-GitHub runs it too, on Python 3.11 and 3.13, and there it took 9 to 14 minutes (10 runs on 25 December 2026). It reads every file for real mistakes and private paths, and runs the tests that need no model. It opens nothing, plays nothing and leaves your settings alone. `lab\check.py quick` only reads, and `lab\check.py rules parts` runs only those two tests: the name is the file's, without `_test.py`. A new `lab\..._test.py` goes on one of the two lists in `lab\check.py`: `TESTS` if it can run there, or `ELSEWHERE`, with what it needs, if it opens a window or needs a speech model.
+GitHub runs it too, on Python 3.11 and 3.13, each in three parts at the same time. Until the slowest part was done, one that also tries the installer, it took 25 to 57 minutes (14 runs on 30 December 2026). It reads every file for real mistakes and private paths, and runs the tests that need no model. It opens nothing, plays nothing and leaves your settings alone. `lab\check.py quick` only reads, and `lab\check.py rules parts` runs only those two tests: the name is the file's, without `_test.py`. A new `lab\..._test.py` goes on one of the two lists in `lab\check.py`: `TESTS` if it can run there, or `ELSEWHERE`, with what it needs, if it opens a window or needs a speech model.
 
-On Linux, `check.py` itself does not run. `python3 lab/commands_test.py` and `python3 lab/docs_test.py` do, and need no packages: enough for a short command or a guide. The Mac version has [its own tests](mac/README.md).
+On Linux, `check.py` itself does not run, and the tests want a machine of their own, such as a throwaway Docker container. For a short command or a guide these two tests are enough. `lab/elsewhere.py` puts a stand-in in the place of Windows, and they need two packages:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install numpy psutil
+.venv/bin/python lab/elsewhere.py lab/commands_test.py
+.venv/bin/python lab/elsewhere.py lab/docs_test.py
+```
+
+The last lines have to say "passed". Most other tests run this way too, once the package they name as missing is there, but many stop with "needs Windows": that is no pass and no fault. The Mac version has [its own tests](mac/README.md).
 
 GitHub also opens File Explorer and practice windows for every pull request, and Paint if you changed how it draws there.
 
-For changes to how it works in windows, also run `.venv\Scripts\python lab\aside.py lab\quick.py`, and `.venv\Scripts\python lab\aside.py lab\flow_test.py` if it is about typing. They use an invisible desktop, and start only on a test machine: on GitHub, or on a PC that nobody is using, where you set `TERPPILOT_LAB_DESKTOP=1` yourself. `.venv\Scripts\python lab\hidden.py` lists most of the tests that open windows; on GitHub, Actions, "windows on a hidden desktop" runs them on machines of its own.
+For changes to how it works in windows, use GitHub Actions, "windows on a hidden desktop". On a disposable test machine, `.venv\Scripts\python lab\aside.py lab\quick.py` and `.venv\Scripts\python lab\aside.py lab\flow_test.py` use an invisible desktop. `.venv\Scripts\python lab\hidden.py` lists most of the tests that open windows. A shell setting cannot turn your PC into a test machine.
 
 - One thing per pull request, with a sentence on what was wrong or missing.
 - What needs the user's yes is decided by code. A change there needs a test in `lab/voice/rules.py`, and will be looked at slowly.

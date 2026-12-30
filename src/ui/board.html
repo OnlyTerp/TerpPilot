@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>TerpPilot, your agents</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- What this is for: he runs three to twenty agents while he plays or writes code, and one look has to say whether anybody waits for him.
+     So one question at a time stands in front, on the only loud colour there is, with the line to answer it. Everybody else is one quiet line.
+     Nothing on it moves unless something happened. Every number is one that was counted, and it says who counted it. No bar shows how far an agent is, because nobody knows. -->
+<style>
+:root{--lime:#b6ff3b;--amber:#ffb545;--on-amber:#1c1200;--ink:#f4f6f0;--dim:#a6ac9f;--live:#b6ff3b;--bad:#ff7a6b;--solid:#0e0f0c;--soft:rgba(255,255,255,.085);--press:rgba(255,255,255,.16);--softer:rgba(255,255,255,.055);--edge:rgba(255,255,255,.22);
+ --ease:cubic-bezier(.22,1,.36,1);color-scheme:dark;font-family:"Segoe UI Variable Text","Segoe UI Variable","Segoe UI",system-ui,sans-serif}
+:root[data-light]{--ink:#161812;--dim:#585d51;--live:#3c7300;--bad:#b92d1c;--solid:#fbfbf7;--soft:rgba(22,24,18,.07);--press:rgba(22,24,18,.13);--softer:rgba(22,24,18,.045);--edge:rgba(22,24,18,.24);color-scheme:light}
+:root[data-contrast=strong]{--dim:#e6eae0;--solid:#000;--soft:rgba(255,255,255,.2);--softer:rgba(255,255,255,.12);--edge:#fff}
+:root[data-light][data-contrast=strong]{--ink:#000;--dim:#24271f;--solid:#fff;--soft:rgba(0,0,0,.13);--softer:rgba(0,0,0,.08);--edge:#000}
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+html,body{background:transparent;overflow:hidden;height:100%}
+body{color:var(--ink);font-size:14px;line-height:20px;user-select:none;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+button,input{font:inherit;color:inherit;border:0;background:none;padding:0}button{cursor:default;text-align:start}
+:focus-visible{outline:2px solid var(--live);outline-offset:2px}
+#board{zoom:var(--zoom,1);width:400px;max-height:calc(var(--room,900px)/var(--zoom,1));display:flex;flex-direction:column;background:var(--solid);border-radius:28px;box-shadow:inset 0 0 0 1px var(--edge);overflow:hidden;transition:opacity .16s var(--ease)}
+#board.away{opacity:0}
+header{flex:none;display:flex;align-items:center;gap:8px;padding:14px 12px 10px 22px}
+h1{font-size:17px;line-height:23px;font-weight:600}#rest{color:var(--dim);font-size:13px;line-height:18px}#rest:empty{display:none}header>div{flex:1;min-width:0}
+.icon{flex:none;width:36px;height:36px;border-radius:18px;display:grid;place-items:center;color:var(--dim)}.icon:hover{background:var(--soft);color:var(--ink)}.icon:active{background:var(--press)}
+/* there is more below */
+#list.under{mask-image:linear-gradient(#000 calc(100% - 44px),transparent)}
+#list{flex:1;min-height:0;list-style:none;padding:0 8px 10px;overflow:auto;scrollbar-gutter:auto}
+#list.scrolls{padding-right:2px}      /* the bar at the side takes the other six: nothing moves over for it */
+::-webkit-scrollbar{width:6px}::-webkit-scrollbar-track{margin:8px 0}::-webkit-scrollbar-thumb{border-radius:3px;background:var(--press)}
+li{border-radius:20px}li.gap{margin-top:8px}
+/* one line for each: how it is, what he called it, since when */
+.row{display:grid;grid-template-columns:14px minmax(0,1fr) auto;column-gap:12px;align-items:center;width:100%;min-height:33px;padding:0 14px;border-radius:18px}
+.row:hover{background:var(--softer)}.row:active{background:var(--soft)}
+.row svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;color:var(--dim)}
+.working .row svg,.starting .row svg{color:var(--live)}.failed .row svg{color:var(--bad)}.waits .row svg{color:var(--amber);fill:currentColor}:root[data-light] .waits .row svg{color:#a35c00}
+.name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.waits .name,.failed .name{font-weight:600}.done .name,.stopped .name,.next .name{color:var(--dim)}
+.time{color:var(--dim);font-size:13px}.silent .time{color:var(--ink);font-weight:600}
+.more{grid-column:2/4;color:var(--dim);font-size:13px;line-height:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.more:empty{display:none}
+.roomy .row{padding-block:7px;min-height:52px}.roomy .more{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}.roomy .more:empty{display:none}.waits .more,.failed .more{color:var(--ink)}:is(.waits,.failed)>.row{padding-block:6px}
+/* the one he looks at */
+.fold{display:grid;grid-template-rows:0fr;transition:grid-template-rows .2s var(--ease)}.fold>div{overflow:hidden;min-height:0;visibility:hidden;transition:visibility .2s}
+.open>.fold{grid-template-rows:1fr}.open>.fold>div{visibility:visible}
+li.open{background:var(--softer);margin-block:4px}li.open .row{min-height:44px;padding-block:0;border-radius:20px;background:none}li.open .name{color:var(--ink);font-weight:600;font-size:15px;white-space:normal;overflow-wrap:anywhere;padding:11px 0 5px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}li.open .row>.more{display:none}li.open .row{align-items:start}li.open .row svg{margin-top:14px}li.open .time{margin-top:11px}
+.in{padding:0 14px 14px 40px}
+.facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:3px 16px;font-size:13px;line-height:19px}.facts dt{color:var(--dim)}.facts dd{overflow-wrap:anywhere}
+.ask{font-size:20px;line-height:26px;font-weight:600;overflow-wrap:anywhere;text-wrap:pretty;max-height:182px;overflow:auto;user-select:text}
+.sum{font-size:13px;line-height:18px;margin-top:8px}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.acts:empty{display:none}
+.b{height:34px;padding:0 13px;border-radius:17px;background:var(--soft);font-weight:550;white-space:nowrap}.b:hover{background:var(--press)}.b:active{transform:scale(.97)}.b:disabled{opacity:.7}.b.last{margin-left:auto}
+.told{margin-top:12px;padding-top:11px;border-top:1px solid var(--soft);line-height:21px;overflow-wrap:anywhere;user-select:text}.told:empty{display:none}
+/* it waits for him: the only thing here that is loud */
+li.waits.open{background:var(--amber);color:var(--on-amber);--soft:rgba(28,18,0,.13);--press:rgba(28,18,0,.22);--dim:#4a3000;--ink:var(--on-amber);--live:var(--on-amber);margin-block:0 8px}li.waits.open:not(:first-child){margin-top:6px}
+li.waits.open .row svg{color:var(--on-amber)}li.waits.open .name{padding-bottom:3px}
+.waits .in{padding:0 14px 14px 18px}li.waits.open .row{padding-left:18px;grid-template-columns:0 minmax(0,1fr) auto;column-gap:0}li.waits.open .row svg{visibility:hidden}
+form{display:flex;gap:6px;margin-top:12px;padding:4px 4px 4px 14px;border-radius:21px;background:#fff8ec;color:#1c1200}form:focus-within{outline:2px solid var(--on-amber);outline-offset:1px}
+form input{flex:1;min-width:0;height:34px;user-select:text}form input:focus-visible{outline:0}form input::placeholder{color:#6b5327}
+.go{flex:none;width:34px;height:34px;border-radius:17px;display:grid;place-items:center;background:var(--on-amber);color:var(--amber)}.go:disabled{background:rgba(28,18,0,.12);color:#6b5327}
+#none{padding:4px 22px 22px;color:var(--dim)}
+.unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (pointer:coarse){.b,form input,.go{height:40px}.go,.icon{width:40px;height:40px}.b{border-radius:20px}form{border-radius:24px}.row{min-height:44px}}
+/* a Windows contrast theme takes the colours: edges and words are left */
+@media (forced-colors:active){#board{outline:1px solid CanvasText;outline-offset:-1px}li.waits.open{outline:3px solid Highlight;outline-offset:-3px}.b,form{border:1px solid ButtonText}.row svg{forced-color-adjust:none;color:CanvasText!important}.waits .row svg{color:Highlight!important}.go{border:1px solid ButtonText}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style></head>
+<body>
+<main id="board" class="away" aria-labelledby="head">
+ <header data-drag>
+  <div><h1 id="head"></h1><p id="rest"></p></div>
+  <button class="icon" id="all" aria-label="All chats, in the TerpPilot window" title="All chats"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h12M3 9h12M3 13h7"/></svg></button>
+  <button class="icon" id="shut" aria-label="Close" title="Close"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l8 8M13 5l-8 8"/></svg></button>
+ </header>
+ <ul id="list" role="list" aria-label="Your agents"></ul>
+ <p id="none" hidden>Nobody is at work, and nobody waits for you.</p>
+ <div id="told" class="unseen" role="status"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id),host=window.shell||{size(){},typing(){},on(){}},K=new URLSearchParams(location.search),still=matchMedia('(prefers-reduced-motion:reduce)');
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e},put=(e,t)=>{if(e.textContent!==t)e.textContent=t};
+const SHAPE={waits:'M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9z',failed:'M3 3l8 8M11 3l-8 8',working:'M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9z',starting:'M7 2.5a4.5 4.5 0 0 1 4.5 4.5',lost:'M4.6 5a2.4 2.4 0 1 1 3.3 2.2c-.6.3-.9.7-.9 1.3M7 11.6h.01',next:'M2.5 7h.01M7 7h.01M11.5 7h.01',done:'M2.5 7.5l3 3 6-7',stopped:'M4 4h6v6H4z'};
+const SAYS={waits:'waits for you',failed:'failed',working:'at work',starting:'starting',lost:'I lost sight of it',next:'has not started',done:'done',stopped:'stopped'},ORDER=Object.keys(SHAPE),SILENT=600,MANY=6;
+let ws=null,rows=[],shown=[],pick='',left='',ahead=0,keyboard=false,clock=0,hover=false,unfolded=false,tall=0,shrink=0,looking=false;
+const items=new Map(),drafts=new Map(),sending=new Map(),busy=new Map(),answers=new Map();
+const send=m=>{if(ws?.readyState!==1)return false;ws.send(JSON.stringify(m));return true},now=()=>Date.now()/1000+ahead;
+/* ---- words ---- */
+const span=s=>{const m=Math.floor(Math.max(0,s)/60),h=Math.floor(m/60);return m<1?'under a minute':m<60?m+' min':h<48?h+' h'+(m%60&&h<10?' '+m%60+' min':''):Math.floor(h/24)+' days'};
+const brief=s=>s<60?'now':span(s);
+const files=n=>n===1?'1 file':n+' files';
+const tests=t=>{if(!t)return'';const by=t.by==='seen'?'seen by TerpPilot':'says the agent',n=t.ran;return(n==null?t.failed?'The tests failed':'The tests passed':t.failed?t.failed+' of '+n+' tests failed':n===1?'1 test passed':n+' tests passed')+', '+by+(t.old?', before the last change':'')};
+const heard=r=>Math.max(r.sign,r.began||0,r.asked||0),silent=r=>r.state==='working'&&r.sign&&now()-heard(r)>SILENT;      // asked: he wrote to it just now, so it has not been silent since then
+const since=r=>r.state==='waits'||r.state==='done'||r.state==='failed'||r.state==='stopped'?r.since:r.began;
+const right=r=>silent(r)?'silent '+brief(now()-heard(r)):r.state==='next'||!since(r)?'':brief(now()-since(r));
+const wants=r=>r.ask||(r.note?r.note+'.':'It needs you in '+r.app+'.');
+const line=r=>{if(r.state==='waits')return wants(r);if(r.note)return r.note;
+ return[r.app,r.sign&&r.state==='working'&&!silent(r)?'sign of life '+(now()-r.sign<60?'just now':span(now()-r.sign)+' ago'):'',r.files!=null&&r.state!=='next'?files(r.files):'',tests(r.tests)].filter(Boolean).join(', ')};
+function facts(r){const out=[['Where',[r.app,r.place].filter(Boolean).join(', ')]],go=['working','starting','lost'].includes(r.state);
+ if(r.began)out.push(['At work',span((go?now():r.since||now())-r.began)]);
+ if(r.sign)out.push(['Last sign of life',now()-r.sign<60?'just now':span(now()-r.sign)+' ago']);else if(go)out.push(['Last sign of life','none seen']);
+ if(r.state!=='next'){out.push(['Files touched',r.files==null?r.shared?'not counted, others work in the same folder':'not counted yet':String(r.files)]);out.push(['Tests',tests(r.tests)||'no run seen'])}
+ return out}
+/* ---- order ---- */
+const rank=r=>ORDER.indexOf(r.state==='starting'?'working':r.state);
+/* New ones take their place while he is not on it: nothing slips away under the mouse or the keyboard. */
+function arrange(){const fresh=[...rows].sort((a,b)=>rank(a)-rank(b)||(a.state==='waits'?a.since-b.since:['done','failed','stopped'].includes(a.state)?b.since-a.since:a.n-b.n));
+ if((hover||keyboard)&&shown.length){const by=new Map(rows.map(r=>[r.key,r])),kept=shown.map(r=>by.get(r.key)).filter(Boolean),had=new Set(kept.map(r=>r.key));return[...kept,...fresh.filter(r=>!had.has(r.key))]}
+ return fresh}
+const opens=r=>r.app==='TerpPilot'?'Open the result':'Open '+r.app;
+const waiting=()=>shown.filter(r=>r.state==='waits'),front=()=>pick&&shown.some(r=>r.key===pick)?pick:(waiting().find(r=>r.key!==left)||{}).key||'';
+/* ---- one line ---- */
+function make(key){const li=el('li'),row=el('button','row'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),fold=el('div','fold'),clip=el('div'),inner=el('div','in');
+ svg.setAttribute('viewBox','0 0 14 14');svg.setAttribute('aria-hidden','true');svg.append(document.createElementNS('http://www.w3.org/2000/svg','path'));
+ const state=el('span','unseen'),name=el('span','name'),time=el('span','time'),more=el('span','more');row.append(svg,name,state,time,more);clip.append(inner);fold.append(clip);li.append(row,fold);
+ row.onpointerenter=()=>{name.title=name.scrollWidth>name.clientWidth||name.scrollHeight>name.clientHeight+1?name.textContent:''};
+ row.onclick=()=>choose(front()===key?'':key);inner.id='in-'+key;row.setAttribute('aria-controls',inner.id);
+ const it={li,row,svg,state,name,time,more,inner,fold};items.set(key,it);return it}
+function write(r,it,open,roomy){const cls=[r.state,open&&'open',silent(r)&&'silent'].filter(Boolean).join(' ');it.gap=it.li.classList.contains('gap');if(it.cls!==cls){it.cls=cls;it.li.className=cls+(it.gap?' gap':'')}
+ if(it.shape!==r.state){it.shape=r.state;it.svg.firstChild.setAttribute('d',SHAPE[r.state])}
+ put(it.name,r.name);put(it.state,SAYS[r.state]+', ');put(it.time,right(r));put(it.more,!open&&(roomy||r.state==='waits'||r.state==='failed')?line(r):'');it.row.setAttribute('aria-expanded',open);
+ if(open)fill(r,it);else if(it.sig&&!it.li.matches(':focus-within')&&!drafts.get(r.key)){const old=it.sig;setTimeout(()=>{if(it.sig===old&&front()!==r.key){it.inner.replaceChildren();it.sig=''}},260)}}
+/* What is in the open one is only made anew when it is another thing: he may be typing in it. */
+function fill(r,it){const can=r.can||[],sig=JSON.stringify([r.state,r.ask,r.note,can,waiting().length>1]),b=(word,act,cls)=>{const e=el('button','b'+(cls?' '+cls:''),word);e.dataset.act=act;e.onclick=()=>does(r.key,act,e);e.setAttribute('aria-label',word+': '+r.name);return e};
+ if(it.sig!==sig){it.sig=sig;const kept=it.inner.contains(document.activeElement)&&document.activeElement.dataset.act;it.inner.replaceChildren();
+  if(r.state==='waits'){it.inner.append(el('p','ask',wants(r)));
+   if(can.includes('answer')){const f=el('form'),i=el('input'),go=el('button','go');i.maxLength=4000;i.autocomplete='off';i.spellcheck=false;i.dataset.act='box';i.placeholder='Your answer';i.setAttribute('aria-label','Your answer to '+r.name);i.value=drafts.get(r.key)||'';go.setAttribute('aria-label','Send the answer');go.innerHTML='<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14V4M4.8 8.2 9 4l4.2 4.2"/></svg>';
+    go.disabled=!i.value.trim();i.oninput=()=>{drafts.set(r.key,i.value);go.disabled=!i.value.trim()};f.onsubmit=e=>{e.preventDefault();answer(r.key,i.value.trim())};f.append(i,go);it.inner.append(f)}
+   it.inner.append(it.sum=el('p','sum'))}
+  else{it.sum=null;it.inner.append(it.facts=el('dl','facts'))}
+  const acts=el('div','acts');if(can.includes('look'))acts.append(b('Look at the change','look'));if(can.includes('start'))acts.append(b('Start what is next','start'));if(can.includes('open'))acts.append(b(opens(r),'open'));if(can.includes('stop'))acts.append(b(r.state==='next'?'Leave it out':'Stop','stop'));
+  if(r.state==='waits'&&waiting().length>1)acts.append(b('Next','next','last'));it.inner.append(acts,it.told=el('div','told'));
+  if(kept)it.inner.querySelector('[data-act="'+kept+'"]')?.focus()}
+ if(it.facts&&r.state!=='waits'){const all=facts(r),now_=JSON.stringify(all);if(it.was!==now_||!it.facts.children.length){it.was=now_;it.facts.replaceChildren(...all.flatMap(([a,c])=>[el('dt','',a),el('dd','',c)]))}}
+ if(it.sum)put(it.sum,[[r.app,r.place].filter(Boolean).join(', '),r.files!=null?files(r.files):'',tests(r.tests)].filter(Boolean).join('. ')+'.');
+ for(const e of it.inner.querySelectorAll('.b[data-act]')){const on=busy.get(r.key)===e.dataset.act;e.disabled=on;if(on)put(e,{look:'Looking',stop:'Stopping',start:'Starting',open:'Opening'}[e.dataset.act]||e.textContent);else put(e,{look:'Look at the change',start:'Start what is next',open:opens(r),stop:r.state==='next'?'Leave it out':'Stop',next:'Next'}[e.dataset.act])}
+ const a=answers.get(r.key),txt=a?a.text:'';if(it.saying!==txt||!it.told.childNodes.length&&txt){it.saying=txt;it.told.replaceChildren(txt);if(a?.jump){const j=b('Show me the place','jump');j.style.marginTop='10px';j.style.display='block';it.told.append(j)}}}
+/* ---- all of it ---- */
+function words(){const n=s=>rows.filter(r=>s.includes(r.state)).length,w=n(['waits']),f=n(['failed']),at=n(['working','starting']),q=n(['next']),d=n(['done']),l=n(['lost']),s=n(['stopped']),
+ all=[w&&[w===1?'One waits for you':w+' wait for you'],at&&[at+' at work'],f&&[f+' failed'],l&&[l+' out of sight'],q&&[q+' not started'],d&&[d+' done'],s&&[s+' stopped']].filter(Boolean).map(x=>x[0]);
+ return[all[0]||(looking?'Looking at your agents':'All quiet'),all.slice(1).join(', ')]}
+function draw(){const before=still.matches?null:new Map([...items].filter(([,i])=>i.li.isConnected).map(([k,i])=>[k,i.li.getBoundingClientRect().top]));
+ shown=arrange();const roomy=shown.length<=MANY,open=front(),[head,rest]=words();put($('head'),head);put($('rest'),rest);$('none').hidden=!!shown.length||looking;$('list').hidden=!shown.length;$('list').classList.toggle('roomy',roomy);
+ const list=$('list'),ended=['done','stopped'],closed=!unfolded&&!roomy?shown.filter(r=>ended.includes(r.state)&&r.key!==open):[],hide=closed.length>2?new Set(closed.map(r=>r.key)):new Set(),want=[];let was='';
+ for(const r of shown){if(hide.has(r.key))continue;const it=items.get(r.key)||make(r.key);write(r,it,r.key===open,roomy);const group=String(rank(r));it.li.classList.toggle('gap',!!was&&was!==group&&!roomy);was=group;want.push(it.li)}
+ const fold=folded(hide.size);if(hide.size||unfolded&&!roomy&&shown.some(r=>ended.includes(r.state)))want.push(fold);
+ for(const[k,i]of items)if(!shown.some(r=>r.key===k)){i.li.remove();items.delete(k);drafts.delete(k);answers.delete(k)}
+ for(const li of[...list.children])if(!want.includes(li))li.remove();
+ want.forEach((li,i)=>{if(list.children[i]!==li)list.insertBefore(li,list.children[i]||null)});
+ if(before)for(const[k,top]of before){const li=items.get(k)?.li;if(!li?.isConnected)continue;const d=top-li.getBoundingClientRect().top;if(Math.abs(d)>1&&Math.abs(d)<900){li.getAnimations().filter(a=>a.id==='move').forEach(a=>a.cancel());li.animate([{transform:`translateY(${d}px)`},{transform:'none'}],{duration:220,easing:'cubic-bezier(.22,1,.36,1)',id:'move'})}}
+ if(open!==eye){eye=open;if(open)send({t:'agent',do:'board see',key:open})}
+ fit();tick();under()}
+let eye='',foldRow=null;function folded(n){if(!foldRow){foldRow=el('li','done gap');const row=el('button','row'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),p=document.createElementNS('http://www.w3.org/2000/svg','path');svg.setAttribute('viewBox','0 0 14 14');svg.setAttribute('aria-hidden','true');p.setAttribute('d',SHAPE.done);svg.append(p);row.append(svg,el('span','name'),el('span','time'));row.onclick=()=>{unfolded=!unfolded;draw()};foldRow.append(row)}
+ const row=foldRow.firstChild;put(row.children[1],unfolded?'Show fewer':words()[1].split(', ').filter(x=>/done|stopped/.test(x)).join(', ')||n+' done');put(row.children[2],unfolded?'':'Show');row.setAttribute('aria-expanded',unfolded);return foldRow}
+/* The window is as high as what is in it. It grows before the page does and shrinks after it, so nothing is cut off on the way. */
+function fit(){const z=+(document.documentElement.style.getPropertyValue('--zoom')||1),room=Math.max(240,screen.availHeight-32);document.documentElement.style.setProperty('--room',room+'px');
+ clearTimeout(shrink);const b=$('board'),h=Math.ceil(measure(z)),w=Math.ceil(400*z),to=Math.min(h,room),tell=()=>{tall=to;host.size(w,to)};if(to>=tall||still.matches)tell();else shrink=setTimeout(tell,240)}
+const under=()=>{const l=$('list');l.classList.toggle('scrolls',l.scrollHeight>l.clientHeight+1);l.classList.toggle('under',l.scrollHeight-l.clientHeight-l.scrollTop>4)};$('list').addEventListener('scroll',under,{passive:true});$('list').addEventListener('transitionend',under);
+function measure(z){let h=$('board').firstElementChild.offsetHeight+10;for(const li of $('list').children){const s=li.classList,it=[...items.values()].find(i=>i.li===li),body=it&&s.contains('open')?it.inner.offsetHeight:0,m=getComputedStyle(li);h+=li.firstElementChild.offsetHeight+body+parseFloat(m.marginTop)+parseFloat(m.marginBottom)}if(!$('none').hidden)h+=$('none').offsetHeight;return h*z+1}
+/* The words change once a minute at most. Nothing runs in between. */
+function tick(){clearTimeout(clock);if(!rows.length||document.hidden)return;const t=now(),next=Math.min(...rows.flatMap(r=>[since(r),r.sign]).filter(Boolean).map(at=>60-((t-at)%60+60)%60),60);clock=setTimeout(()=>{const roomy=shown.length<=MANY,open=front();for(const r of shown){const it=items.get(r.key);if(it?.li.isConnected)write(r,it,r.key===open,roomy)}tick()},next*1000+80)}
+/* ---- what he does ---- */
+function choose(key){if(!key)left=front();pick=key;if(key)left='';draw();if(key)items.get(key)?.li.scrollIntoView({block:'nearest'})}
+function next(){const all=waiting(),i=all.findIndex(r=>r.key===front());if(all.length){choose(all[(i+1)%all.length].key);if(keyboard)focusFront()}}
+function focusFront(){const it=items.get(front());(it?.inner.querySelector('input')||it?.row||$('list').querySelector('.row')||$('shut')).focus({preventScroll:true})}
+function answer(key,text){const r=rows.find(r=>r.key===key);if(!r||!text||sending.has(key))return;if(!send({t:'agent',do:'board answer',key,ask:r.ask,text})){answers.set(key,{text:'Not connected, so it was not sent.'});return draw()}
+ sending.set(key,{...r});drafts.set(key,text);answers.delete(key);Object.assign(r,{state:'working',note:'You answered: '+text,since:now(),asked:now(),can:[]});if(pick===key)pick='';shown=[];say('Sent to '+r.name);draw();if(keyboard)waiting().length?focusFront():takes(false)}      // nobody else asks: the keyboard goes back to his game
+function does(key,act){if(act==='next')return next();if(busy.get(key))return;if(!send({t:'agent',do:'board '+act,key})){answers.set(key,{text:'Not connected.'});return draw()}busy.set(key,act);if(act!=='look'&&act!=='jump')answers.delete(key);draw();setTimeout(()=>{if(busy.get(key)===act){busy.delete(key);draw()}},45000)}
+const say=t=>{$('told').textContent='';$('told').textContent=t};
+/* ---- what comes ---- */
+function on(m){if(m.t!=='board')return;
+ if(m.do==='rows'){if(m.now)ahead=m.now-Date.now()/1000;look(m);
+  const had=new Set(rows.filter(r=>r.state==='waits').map(r=>r.key));
+  rows=m.rows.map(r=>{const s=sending.get(r.key);if(s&&r.state==='waits'&&r.ask===s.ask)return rows.find(x=>x.key===r.key)||r;return r});looking=!!m.looking;
+  for(const r of rows)if(busy.get(r.key)==='stop'&&!['working','starting','waits'].includes(r.state))busy.delete(r.key);
+  const fresh=rows.filter(r=>r.state==='waits'&&!had.has(r.key));if(fresh.length&&fresh[0].key===left)left='';if(fresh.length)say(fresh.length===1?fresh[0].name+' waits for you'+(fresh[0].ask?': '+fresh[0].ask:''):fresh.length+' wait for you');
+  draw();requestAnimationFrame(()=>$('board').classList.remove('away'))}
+ if(m.do==='told'){busy.delete(m.key);const s=sending.get(m.key);
+  if(m.act==='answer'){sending.delete(m.key);if(m.ok){drafts.delete(m.key);const it=items.get(m.key);if(it)it.sig=''}else if(s){const i=rows.findIndex(r=>r.key===m.key);if(i>=0)rows[i]=s;pick=m.key;shown=[]}}
+  if(m.text)answers.set(m.key,{text:m.text,jump:m.jump});if(m.text&&(m.act!=='answer'||!m.ok))say(m.text);draw()}
+ if(m.do==='look')look(m),draw();
+ if(m.do==='keyboard')takes(m.on!==false);
+ if(m.do==='leave'){$('board').classList.add('away')}}
+function look(m){const r=document.documentElement,z=m.size?Math.max(1,Math.min(2,m.size/100,(screen.availWidth-16)/416)):0;if(z)r.style.setProperty('--zoom',z);if('light'in m)r.toggleAttribute('data-light',!!m.light);if(m.contrast)m.contrast==='strong'?r.dataset.contrast='strong':delete r.dataset.contrast}
+/* The keyboard is his. It comes in here with the key for it or a click into the line, and Escape gives it back to where it was. */
+async function takes(on){if(on===keyboard)return;keyboard=on;await host.typing(on);if(on)focusFront();else{document.activeElement?.blur();draw()}}
+addEventListener('focusin',e=>{if(e.target.matches('input'))keyboard=true});
+addEventListener('blur',()=>{if(keyboard){keyboard=false;host.typing(false);draw()}});
+addEventListener('keydown',e=>{const row=[...$('list').querySelectorAll('.row')],at=row.indexOf(document.activeElement.closest('li')?.querySelector('.row')),go=i=>{e.preventDefault();row[Math.max(0,Math.min(row.length-1,i))]?.focus()};
+ if(e.key==='Escape'){e.preventDefault();takes(false)}else if(e.key==='ArrowDown')go(at+1);else if(e.key==='ArrowUp')go(at-1);else if(e.key==='Home'&&!e.target.matches('input'))go(0);else if(e.key==='End'&&!e.target.matches('input'))go(row.length-1)});
+/* He read about somebody who does not wait, and went back to his game: a while later the question is in front again. */
+let back=0;$('board').onpointerenter=()=>{hover=true;clearTimeout(back)};$('board').onpointerleave=()=>{hover=false;draw();clearTimeout(back);back=setTimeout(()=>{if(!keyboard&&pick&&waiting().length&&!waiting().some(r=>r.key===pick)){pick='';draw()}},30000)};
+$('shut').onclick=()=>{$('board').classList.add('away');send({t:'agent',do:'board close'})};$('all').onclick=()=>send({t:'panel',page:'agents'});
+document.addEventListener('visibilitychange',tick);addEventListener('resize',()=>{const room=Math.max(240,screen.availHeight-32);document.documentElement.style.setProperty('--room',room+'px')});
+function connect(n=0){ws=new WebSocket(`ws://127.0.0.1:${location.port}/live?k=${encodeURIComponent(K.get('k'))}&role=board`);ws.onopen=()=>{n=0;send({t:'agent',do:'board ready'})};ws.onmessage=e=>on(JSON.parse(e.data));ws.onclose=()=>setTimeout(connect,Math.min(4000,250*2**n),n+1)}
+if(K.has('preview')){window.on=on;window.sent=[];ws={readyState:1,send:s=>window.sent.push(JSON.parse(s))}}else connect();
+</script></body></html>

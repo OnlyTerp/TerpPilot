@@ -295,7 +295,7 @@ class Projects:
         def live():
             return (not check.cancelled() and record is self.last
                     and self.owner._reply_live(check.chat, mine['gone']))
-        if live():
+        if message and live():
             pc.news(self.host, message, still=live)
         return True
 
@@ -322,7 +322,8 @@ class Projects:
                                recheck=lambda: self.destination(record, check, stopped), on_receipt=follow)
         except (ConnectError, pc.Trouble):
             return message.rstrip('.') + ' — I couldn’t verify the handoff.'
-        return message
+        # The agent, not the user, has the next move.
+        return ''
 
     def handle(self, action, stopped, check=None, gone=None):
         record = self.last
