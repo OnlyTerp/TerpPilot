@@ -54,6 +54,13 @@ STEPS = ('\nHis mail is in {name}. These steps work in it at once, quicker and s
 everybody, many = mailstore.everybody, lambda n: f"{n} email{'s' * (n != 1)}"
 
 
+def his(step, host):
+    """A mail or a page can talk a brain into putting mails away. Only his own words order that."""
+    act, order = step.get("act"), getattr(host, "order", "")
+    if isinstance(step, door.Given) and act in ("archive", "unread", "delete") and order and hisorder.ordered(act, order) is False:
+        raise Trouble(f"he did not ask in this request to {'mark any mail as unread' if act == 'unread' else act + ' any mail'}, so they all stay as they are")
+
+
 def shown(app, step, verb, got, always=False):
     """Asks with the list, unless his own words order it for this one mail."""
     if always or isinstance(step, door.Given) and (len(got) > 1 or hisorder.ordered(step["act"], app.web.host.order) is None):
@@ -134,6 +141,7 @@ class Program:
         act = str(step.get("act"))
         if act not in ("find", "reply", "write", "forward", "redo", "send", "archive", "delete", "unread", "files", "unsubscribe"):
             raise Trouble("a mail step has act find, reply, write, forward, redo, send, archive, delete, unread, files or unsubscribe")
+        his(step, self.web.host)
         return getattr(self, act)(step)
 
     # ---- which mail
