@@ -44,9 +44,21 @@ class Linux:
     def __getattr__(s, name): return lambda *a: 0 if name in ("WaitForSingleObject", "GetVolumeInformationW") else 1
 
 
+class Without:
+    """Windows itself, on a drive that keeps no journal: one is stood in for, and what needs a real one is left out."""
+    def __getattr__(s, name): return getattr(REAL, name)
+    def DeviceIoControl(s, h, code, a, b, out, *_):
+        x = (ctypes.c_longlong * 5)(); REAL.GetFileInformationByHandleEx(h, 0, ctypes.byref(x), 40); out._obj[0 if code == 0x900F4 else 3] = 7 if code == 0x900F4 else x[3]; return 1
+
+
+def keeps_one():
+    h = REAL.CreateFileW(copies.long(str(HERE)), 0x80, 7, None, 3, 0x02000000, None); x = copies.Seen.journal(h, 0x900F4, 0); REAL.CloseHandle(h); return bool(x)
+JOURNALED = WINDOWS and keeps_one()
+
+
 class PC:
     """What copies.py calls, counted, and told otherwise where a test wants that: says {(path, what, which number): value} in place of what Windows says about a file."""
-    def __init__(s): s.real, s.says, s.locked, s.writing, s.paths, s.skew, s.calls, s.at = REAL if WINDOWS else Linux(), {}, set(), set(), {}, 10.0, 0, None; s.reset()
+    def __init__(s): s.real, s.says, s.locked, s.writing, s.paths, s.skew, s.calls, s.at = REAL if JOURNALED else Without() if WINDOWS else Linux(), {}, set(), set(), {}, 10.0, 0, None; s.reset()
     def __getattr__(s, name): return getattr(s.real, name)
     def reset(s): s.opened, s.read = [], 0
     def CreateFileW(s, path, access, share, *rest):
@@ -159,7 +171,7 @@ def through_memory():
     for side in ("original", "copy"):
         w = fresh("memory " + side); path = (w.src if side == "original" else w.copy) / "a.txt"; name = copies.long(str(path)); w.pc.says = {(name, 0, 3): asks(w.pc, str(path), 0)[3]}; put(path, b"new text"); r = w.run()
         check(f"{side}: an edit that only the journal has is found", r["changed"] == 1 and (w.copy / "a.txt").read_bytes() == (w.src / "a.txt").read_bytes(), (r, w.pc.opened))
-        if WINDOWS:
+        if JOURNALED:
             w = fresh("really memory " + side, data=bytes(300_000)); path = (w.src if side == "original" else w.copy) / "a.txt"; was = [asks(w.pc, str(path), x) for x in (0, JOURNAL)]
             with open(path, "r+b") as f:
                 with mmap.mmap(f.fileno(), 0) as m: m[:3] = b"new"
@@ -167,6 +179,11 @@ def through_memory():
                 if asks(w.pc, str(path), JOURNAL) != was[1]: break
                 time.sleep(.1)
             print("     ChangeTime " + ("stood still" if asks(w.pc, str(path), 0)[3] == was[0][3] else "moved")); r = w.run(); check(f"{side}: and a real one, by Windows itself", r["changed"] == 1 and (w.copy / "a.txt").read_bytes() == (w.src / "a.txt").read_bytes(), r)
+            # A mapping that outlives its handles is noted only the first time it reaches the disk, but while there is one Windows lets nobody say that nobody may write
+            w = fresh("held in memory " + side, ["a.txt"]); path = (w.src if side == "original" else w.copy) / "a.txt"; k = ctypes.WinDLL("kernel32"); P = ctypes.c_void_p
+            k.CreateFileW.restype = k.CreateFileMappingW.restype = k.MapViewOfFile.restype = P; k.CreateFileW.argtypes, k.CreateFileMappingW.argtypes, k.MapViewOfFile.argtypes = REAL.CreateFileW.argtypes, [P, P, *[ctypes.c_uint32] * 3, P], [P, *[ctypes.c_uint32] * 3, ctypes.c_size_t]
+            h = k.CreateFileW(copies.long(str(path)), 0xC0000000, 7, None, 3, 0, None); m = k.CreateFileMappingW(h, None, 4, 0, 0, None); v = k.MapViewOfFile(m, 2, 0, 0, 0); [k.CloseHandle(P(x)) for x in (m, h)]; w.run(); w.pc.reset(); w.run()
+            check(f"{side}: still in the memory of a program that has closed it: read every time", v and w.reads(w.src / "a.txt", w.copy / "a.txt"), w.pc.opened); k.UnmapViewOfFile(P(v))
 
 
 DRIVE, JOURNAL = 0x900F4, 0x900EB          # what the journal says about the drive, and about a file
@@ -425,6 +442,7 @@ def anything(n, before=copies):
 
 
 if __name__ == "__main__":
+    if WINDOWS and not JOURNALED: print("     this drive keeps no journal of changes, so one is stood in for")
     try: [part() for part in (counts, edits, through_memory, each_sign, cannot_tell, held, meanwhile, ended, damaged, ages, places, app)]; anything(int(sys.argv[1]) if len(sys.argv) > 1 else 40)
     finally: gone(copies.long(str(HERE)))
     print(f"{sum(good)}/{len(good)}", flush=True); os._exit(not all(good))
