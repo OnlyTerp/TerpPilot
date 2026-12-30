@@ -120,7 +120,7 @@ jobs:
         run: test "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)" = 1
       - run: TERP_COPIES=1 /usr/bin/python3 -m pytest -q -rs tests/test_layer.py -k "not itself"
       - run: /usr/bin/python3 lab/tryout_live.py
-      - run: /usr/bin/python3 lab/desk_live.py
+      - run: /usr/bin/python3 lab/check.py live "second desk"
 
   gnome:
     name: On GNOME without a screen
