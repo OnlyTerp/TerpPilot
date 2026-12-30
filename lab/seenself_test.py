@@ -8,7 +8,7 @@ from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1] / "src")]
 import forget_test as whole
 from forget_test import OUT, app, check, tell
-import reflex
+import reflex, results
 
 # "Delete the file old build on my desktop": the yes was given and the file is in the Recycle Bin, but no window showed it before or after
 for name in ("downloads", "documents"): (OUT / "files" / name).mkdir(parents=True, exist_ok=True)
@@ -22,6 +22,12 @@ rows = [dict(id=1, role="Button", at=(0, 0, 9, 9)), dict(id=2, role="Button", la
 try: got = reflex.in_full("click show more", "show more", rows)
 except KeyError as e: got = repr(e)
 check("a control without a name does not stop the others from being found", got == "show more", got)
+
+# Three shops in three windows were compared, and then: "Which one is the cheapest?" It gave the cheapest thing of the shop in front
+web, shops = Fake(tap=1, app="chrome.exe"), lambda ago: results.Results(Fake(terppilot=Fake(compared=time.monotonic() - ago)))
+check("the cheapest of what was compared is not looked up in the page in front", shops(20).quick("which one is the cheapest", web) is None)
+check("on this page means this page", shops(20).quick("which one is the cheapest on this page", web))
+check("and later it is about the page again", shops(400).quick("which one is the cheapest", web) and results.Results(Fake()).quick("which one is the cheapest", web))
 
 # He begins his sentence in the last second before a quiet call ends
 ends = []; s.after_silence = ends.append; s.state, s.idle, s.mode = "live", app.BRIEF, ""; ears, s.ears = s.ears, Fake(talking=True)

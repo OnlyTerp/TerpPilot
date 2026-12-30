@@ -9,11 +9,12 @@ import copy
 import re
 import threading
 import time
-from urllib.parse import parse_qsl, unquote, urljoin, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 import disguise
 import effects
 import page as pages
+import pagelist
 import reflex
 import surf
 import undo
@@ -355,7 +356,7 @@ def asks(rows):
 
 def slides(row, ends, rows=()):
     """Two arrows at the left and the right end of one strip turn that strip, and not the page. A narrow strip is told by what it holds."""
-    held = lambda o: any(r["role"] == "Hyperlink" and reads(r) and min(o["at"][2], row["at"][2]) - 4 <= r["at"][0] and r["at"][2] <= max(o["at"][0], row["at"][0]) + 4 and r["at"][1] < row["at"][3] and r["at"][3] > row["at"][1] for r in rows)
+    held = lambda o: any(r["role"] == "Hyperlink" and not pagelist.nameless(r["label"]) and min(o["at"][2], row["at"][2]) - 4 <= r["at"][0] and r["at"][2] <= max(o["at"][0], row["at"][0]) + 4 and r["at"][1] < row["at"][3] and r["at"][3] > row["at"][1] for r in rows)
     return row["role"] == "Button" and any(o is not row and o["role"] == "Button" and way != side(row)[0] and abs(middle(o) - middle(row)) < 24 and (abs(o["at"][0] - row["at"][0]) > 420 or held(o)) for o, way, _ in ends)
 
 
@@ -386,106 +387,10 @@ def loads(rows, items=(), here=""):
 SPONSOR = strong(r"ads?|(?:ad|advert(?:isement)?) (?:by|from) .+|sponsored(?: (?:results?|products?|items?))?|promoted|advertisement|anzeigen?|gesponsert|werbung|annonces?|sponsoris\u00e9e?s?|commandit\u00e9|patrocinad[oa]s?|an\u00fancios?|anuncios?|publicidad|sponsorizzat[oaie]|annunci?o?")
 
 
-def shape(url, here):
-    """What the addresses of one kind of thing on a site have in common: /product/*, /dp/#, story?id. Everything that leads elsewhere is one kind."""
-    a = urlsplit(url)
-    if site(url) != site(here):
-        return ("elsewhere",)
-    out, parts = [], [x for x in a.path.split("/") if x]
-    for n, x in enumerate(parts):
-        out.append("#" if re.search(r"\d", x) else "*" if n and n == len(parts) - 1 or x.count("-") > 1 or len(x) > 24 else x)
-    keys = tuple(sorted(k for k, v in parse_qsl(a.query) if re.fullmatch(r"(?i)\w*id|v|item|story", k)))
-    return a.hostname, *out, keys
-
-
 def results(rows, here):
-    """The list of results on this page: one link for each, in the order they stand there and without adverts. Nothing when it is not certain which links are the list."""
-    rows = [r for r in rows if real(r)]
-    links, mine, asked = {}, same_place(here), set(parse_qsl(urlsplit(here or "").query))
-    # the same search with something added is a filter, an order or a page of this list
-    more = lambda url: asked and same_place(url)[:2] == mine[:2] and asked <= set(parse_qsl(urlsplit(url).query))
-    site = next((item for home, item in reflex.ITEMS if home.search(here or "")), None)
-    for n, r in enumerate(rows):
-        url = r.get("value") or ""
-        if r["role"] != "Hyperlink" or not opens(url) or same_place(url)[:3] == mine[:3] and same_place(url)[3] == mine[3] or not site and more(url) or site and not site.search(url):
-            continue
-        key = site.search(url)[1] if site else same_place(url)
-        old = links.get(key)
-        if not old:
-            links[key] = dict(r, order=n, ad=bool(ADVERT.search(url)))
-        elif reads(r) and (not reads(old) or len(words.clean(r["label"])) > len(words.clean(old["label"]))):
-            links[key] = dict(r, order=old["order"], ad=old["ad"])          # its title rather than its picture or its price
-    found = [r for r in links.values() if reads(r) and not (NUMBERED.fullmatch(r["label"]) or side(r) or LOAD.fullmatch(bare(r)))]
-    if site:
-        return clean_of_adverts(found, rows) if len(found) > 1 else []
-    kinds = {}
-    for r in found:
-        # an advert among them shows where they stand, by the address it leads on to
-        to = next((v for _, v in parse_qsl(urlsplit(r["value"]).query) if re.match(r"https?://|/\w", v)), "") if r["ad"] else ""
-        kinds.setdefault(shape(urljoin(here or "", to) if to else r["value"], here), []).append(r)
-    ranked = sorted(((worth(k), k) for k in map(even, kinds.values()) if k), key=lambda x: -x[0])
-    if not ranked or len(ranked) > 1 and ranked[0][0] < 1.4 * ranked[1][0]:
-        return []
-    best = ranked[0][1]
-    # one of another kind in the same column, such as a result on the site itself, is a result as well
-    lefts, tall = {r["at"][0] for r in best}, sorted(r["at"][3] - r["at"][1] for r in best)[len(best) // 2]
-    if max(lefts) - min(lefts) <= 8:
-        have, tops = {id(r) for r in best}, sorted(r["at"][1] for r in best)
-        gap = sorted(b - a for a, b in zip(tops, tops[1:]))[len(tops) // 2 - 1]         # it takes a place of its own, and is not the seller under a name
-        found = [r for r in found if all(abs(r["at"][1] - y) >= .6 * gap for y in tops)]
-        best += [r for r in found if id(r) not in have and min(abs(r["at"][0] - x) for x in lefts) <= 4 and best[0]["order"] < r["order"] < max(b["order"] for b in best) and
-                 r["at"][3] - r["at"][1] >= .85 * tall and not re.fullmatch(r"\d[\d.,k]* \w+", r["label"])]
-    return clean_of_adverts(sorted(best, key=lambda r: r["order"]), rows)
-
-
-def reads(row):
-    """Is this a name, and not a price, a number or a word such as Share?"""
-    text = row["label"]
-    return len(re.findall(r"[^\W\d_]", text)) >= 5 and not re.match(r"\W*(?:[$\u20ac\u00a3]|\d+[.,]\d\d|\d[.,]\d (?:out of|of|von|sur|de|su) \d)", text) and not re.fullmatch(r"[\d.,k]+ \w+(?: ago)?", text.strip()) and not re.match(r"(?i)(?:(?:user|customer|average) )?rating,? \d|scored \d|price, product page|shop on \w+(?: opens in .*)?$|[+] ?\d", text)
-
-
-def even(group):
-    """Those of one kind that stand like a list or a grid: under each other at one left edge, or in rows. Links in the middle of sentences do neither."""
-    if len(group) < 3:
-        return []
-    edge = {}
-    for r in group:
-        key = next((x for x in edge if abs(x - r["at"][0]) <= 5), r["at"][0])
-        edge.setdefault(key, []).append(r)
-    column = max(edge.values(), key=len)
-    if len(column) >= max(3, .6 * len(group)):
-        tall = sorted(r["at"][3] - r["at"][1] for r in column)
-        tall = tall[len(tall) // 2]
-        return [r for r in column if r["at"][3] - r["at"][1] >= .75 * tall]            # the small links under a title are not results
-    in_rows = [r for r in group if sum(abs(o["at"][1] - r["at"][1]) <= 60 and abs(o["at"][0] - r["at"][0]) > 90 for o in group) and (len(edge[next(x for x in edge if abs(x - r["at"][0]) <= 5)]) > 1 or len(group) <= 5)]
-    return group if len(in_rows) >= .8 * len(group) and len(edge) <= 6 else []
-
-
-def worth(group):
-    """Menus are short words close together, results are long names with something between them."""
-    tops = sorted({round(r["at"][1] / 10) * 10 for r in group})
-    gaps = sorted(b - a for a, b in zip(tops, tops[1:]))
-    gap = gaps[len(gaps) // 2] if gaps else 80
-    long_ = sum(min(len(r["label"]), 80) for r in group)
-    return long_ * (.3 if long_ / len(group) < 14 else 1) * (1.6 if gap >= 60 else 1 if gap >= 30 else .5)
-
-
-def clean_of_adverts(items, rows):
-    """An advert is one by its address, or by the word that stands in it or right over it."""
-    paid, boxes = {id(i) for i in items if i["ad"]}, [r for r in rows if r["role"] in ("ListItem", "DataItem", "Group")]
-    for r in rows:
-        if len(r["label"]) > 60 or not SPONSOR.fullmatch(r["label"].strip(" \u00b7:.")):
-            continue
-        x, y = r["at"][0], middle(r)
-        # the box of one of them that holds the word says it best: many put it at its lower end
-        held = [min(((b["at"][3] - b["at"][1], n) for n, i in enumerate(items) if pages.inside(i["at"], b["at"])), default=None) for b in boxes if pages.inside(r["at"], b["at"]) and sum(pages.inside(i["at"], b["at"]) for i in items) == 1]
-        if held:
-            paid.add(id(items[min(held)[1]]))
-            continue
-        near = [(abs(middle(i) - y) + abs(i["at"][0] - x) / 2 + (0 if i["at"][1] >= y - 12 else 60), n) for n, i in enumerate(items) if i["at"][0] - 60 <= x <= i["at"][2] + 60 and abs(middle(i) - y) < 130]
-        if near:
-            paid.add(id(items[min(near)[1]]))
-    return [i for i in items if id(i) not in paid]
+    """The list of results on this page: one link for each, in the order they stand there and without adverts. Nothing when it is not certain which links are the list, see pagelist.py."""
+    g = pagelist.own([r for r in rows if real(r)], here)
+    return [t.row for t in g.things if t.to and opens(t.to)] if g else []
 
 
 def signs(rows):

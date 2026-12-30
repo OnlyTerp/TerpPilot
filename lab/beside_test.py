@@ -155,10 +155,22 @@ s = session()
 s.under.nobody = lambda t: True
 check("what was left of its own voice is nobody's words", s.its_own("Okay.", 1.0))
 
-s = session(full_line="OMP in the main window says: Here is what I found. There is more.")
+s = session(full_line="OMP in the main window says: Here is what I found. There is more.", voice=types.SimpleNamespace(times=types.SimpleNamespace(between=lambda a, b: "what i found" if a < 50 else "")))
+s.under.covers, s.under.echo = lambda t: t < 5 or t > 50, types.SimpleNamespace(there=True)
+check("its own sentence is not his, also when he broke it off", s.repeats("MP and the main window says", 1.0, 1.9) and s.repeats("Here is what I", 6.0, 6.9))
+check("  his own words are, and a stop always is", not s.repeats("Will it rain in Chicago tomorrow?", 1.0, 1.9) and not s.repeats("Stop.", 1.0, 1.9) and not s.repeats("MP and the main window says", 9.0, 9.9))
+check("  and so is what sounds like it but came when it had been quiet for a while", not s.repeats("Here is what I need", 60.0, 60.9))
+s.under.echo.there = False
+check("  or with headphones on", not s.repeats("Here is what I need", 1.0, 1.9))
+
+s = session(near=.1, ears=types.SimpleNamespace(level=1.0))
 s.under.covers = lambda t: t < 5
-check("its own sentence is not his, also when he broke it off", s.repeats("MP and the main window says", 1.0) and s.repeats("Here is what I", 6.0))
-check("  his own words are, and a stop always is", not s.repeats("Will it rain in Chicago tomorrow?", 1.0) and not s.repeats("Stop.", 1.0) and not s.repeats("MP and the main window says", 9.0))
+s.placed("Open the first file.", 1.0)
+s.ears.level = .1
+check("after he talked over its voice his normal voice is not far away", not s.far(), s.near)
+s.ears.level = .2
+s.placed("Open the first file.", 9.0)
+check("  and how loud he is, is still learned from the usual track", abs(s.near - .15) < 1e-9, s.near)
 
 import speech  # noqa: E402
 import struct  # noqa: E402

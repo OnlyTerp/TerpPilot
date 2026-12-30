@@ -77,6 +77,7 @@ REVIEWED = {
     "mailweb.Mailweb.type": "asks nobody, because it only writes a draft into an empty box. Sending is a press of its own, through pilot.act",
     "mailweb.Mailweb.bin": "asks in Mailweb.delete, with every mail on the card. Nothing is pressed when any other mail is ticked",
     "mailweb.Mailweb.end": "asks in Mailweb.unsubscribe, with every sender on the card",
+    "mailweb.Mailweb.forward": "asks nobody: an address and a text into a new draft. The address is read back, and sending is Mailweb.send, which asks",
     "mailweb.Mailweb.send": "asks right there, with everybody it goes to, the subject and the text read from the draft. It reads the draft again after the yes, and any difference stops it",
     "mailweb.Mailweb.redo": "asks nobody, as for typing into any draft: he said how the text should be. Sending is Mailweb.send",
     "mailweb.Mailweb.archive": "only what he ticked or has open himself, and it stays in all mail. Those of a sender go through Mailweb.delete, which asks with the list",

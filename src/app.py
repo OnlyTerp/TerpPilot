@@ -91,6 +91,7 @@ import market
 import meter
 import native
 import extras
+import turnon
 import offline
 import fallback
 import offer
@@ -1594,6 +1595,8 @@ class Session:
                             self._voice_flags, self._voice_stamp = flags, now
                 self.terppilot.past.expire()
                 self.follow_account()           # last: whatever goes wrong there, a call that nobody uses has ended
+                if not VOICE_COMPANION and getattr(self, "switches", None):
+                    turnon.idle(self)
             except Exception as e:
                 self.survive("watch_idle", e)
 
@@ -1901,9 +1904,11 @@ class Session:
             return False
         return self.under.nobody(began) or self.under.too_new(began) and (words.verdict(text) is True or words.within(text, self.saying))
 
-    def repeats(self, text, began):
-        """Is that its own sentence after all, out of the track that beside.py cleaned, or right behind it? By the whole sentence: of one that he broke off, `saying` has only the part he is thought to have heard."""
-        return (self.under.covers(began) or self.under.covers(began - 1.5)) and not words.quiets(text) and words.verdict(text) is None and not words.not_own(text, self.full_line)
+    def repeats(self, text, began, ended):
+        """Is that its own sentence after all, out of the track that beside.py cleaned, or right behind it? By the whole sentence: of one that he broke off, `saying` has only the part he is thought to have heard.
+        "Open the first file" behind "The first bed has tomatoes" is his: nothing of its own sounded then, or he has headphones on."""
+        times = getattr(self.voice, "times", None)
+        return (not times or bool(times.between(began, ended))) and self.under.echo.there is not False and (self.under.covers(began) or self.under.covers(began - 1.5)) and not words.quiets(text) and words.verdict(text) is None and not words.not_own(text, self.full_line)
 
     def over_its_voice(self, text, began, ended):
         """A yes, a no, a stop or a goodbye that came while its own voice talked. None: it is his, and the usual rules hold. False: its own words. True: taken care of here.
@@ -2075,7 +2080,12 @@ class Session:
             if p := self.pending:
                 asked = p.get("at")
                 interrupted = cut and p.get("full")
-                matches = not (interrupted or p["put"] or p.get("aside")) and (words.puts(data["text"], about := p["question"] if p.get("lent") else f"{p['what']} {p['item']}", p["own"], p["question"]) or p["card"].get("many") and tongue.put(data["text"], p["question"], about))
+                if p.get("switch"):
+                    # The complete, localized rights must have been read, not a
+                    # model's shorter question, or one borrowed from a page.
+                    matches = not (cut or p["put"] or p.get("aside")) and data["final"] and words.clean(data["text"]) == words.clean(p["question"])
+                else:
+                    matches = not (interrupted or p["put"] or p.get("aside")) and (words.puts(data["text"], about := p["question"] if p.get("lent") else f"{p['what']} {p['item']}", p["own"], p["question"]) or p["card"].get("many") and tongue.put(data["text"], p["question"], about))
                 with self.showing:
                     if speech == self.speech_cut and self.state == "live" and self.pending is p and p.get("at") == asked and not p.get("stopped"):
                         if interrupted:
@@ -2987,7 +2997,7 @@ class Session:
             if not self.rung(text, began):
                 self.counts(text, began)
             return True
-        if self.repeats(text, began):
+        if self.repeats(text, began, ended):
             self.log("beside", own=True)
             return
         over = False
@@ -3083,8 +3093,7 @@ class Session:
             return self.log("far", text=kept)           # somebody at the other end of the room, or a television. A yes from there counts even less
         if not asked:
             self.moved = time.time()                    # he dictates. Else what comes of his words counts, in work() and on_voice()
-        if self.mode != "hold" and (not self.far() or words.has_order(text)):       # an order from over there: that is where he is now
-            self.near = (self.near + self.ears.level) / 2 if self.near else self.ears.level
+        self.placed(text, began)
         talked = self.speaking or self.cut > began
         if self.alone and (opening := addressed.salutation(earlier)):
             # A new silent read can be queued between the address and Stop.
@@ -3276,6 +3285,11 @@ class Session:
     def far(self):
         """Is this somebody much further away than he was before? Three and a half times softer is a few steps away and not a softer word."""
         return self.ears.level < self.near / 3.5
+
+    def placed(self, text, began):
+        """How loud he is, for far(). An order from over there: that is where he is now. On the track of beside.py his loudness is only worked out: learned from that, his normal voice was far away afterwards."""
+        if self.mode != "hold" and (not self.far() or words.has_order(text)) and not (self.near and self.under.covers(began)):
+            self.near = (self.near + self.ears.level) / 2 if self.near else self.ears.level
 
     def half(self):
         """The words that he may still be in the middle of, and when the last of them was over."""
@@ -4890,6 +4904,8 @@ class Session:
         if not p or stale():
             return
         asked, put = p.get("at"), p.get("put")
+        if p.get("switch") and not preview and began > asked and turnon.later(text):
+            return self.answer(False, "later", p)
         yes = self.verdict(p, text)
         if yes and (p.get("card") or {}).get("physical"):
             return
@@ -5319,7 +5335,8 @@ class Session:
         names = names | dict(code=True) if re.match(r'Let .+ run .+ on your PC|Paste the copied text, .+ into the terminal|Type ".*" in .+(?<!send it)$', what, re.S) and not who else names
         reads = access.reads() and self.state == "live"         # the screen reader is given the card, once
         p = dict(what=what, item=item, who=who, no=card.get("no") or names.get("no"), question=question, of=of, asked=1, at=time.perf_counter(), heard=None, put=None, done=threading.Event(), yes=False, job=door.me() is self.worker, lent=lent, how="", n=time.time_ns() // 1000, full=full and self.alone and not reads)      # full: a yes counts once he has heard all of it. Only this PC's own voice tells how far he has
-        p["final"] = effects.final(what, card, who) and what not in (outside.LET, outside.LET + ", until it closes")       # whom he let in he can take off the list again
+        p["switch"] = isinstance(of[0], turnon.Question)
+        p["final"] = p["switch"] or effects.final(what, card, who) and what not in (outside.LET, outside.LET + ", until it closes")       # whom he let in he can take off the list again
         told = "" if own or "head" in card else tongue.card(what)
         told = told if told != what else ""
         p["own"] = "" if lent and lent["ask"] else told     # a yes counts once he was asked for this, in his language. What is asked in words of its own is known by those
@@ -5363,7 +5380,7 @@ class Session:
         with self.showing:
             if access.wants["answer"] != "usual":
                 p["card"]["manual"] = True
-            if access.wants["answer"] == "rest" and not p["card"].get("physical"):
+            if access.wants["answer"] == "rest" and not p["card"].get("physical") and not p["switch"]:
                 p["card"]["dwell"] = secrets.token_hex(8)
             self.pending, tongue.asked = p, True
             if p["job"] and self.terppilot.halted:     # it was stopped just before it could ask
@@ -5432,7 +5449,7 @@ class Session:
         if not p:
             return
         dwell = bool(yes and of and of == p["card"].get("dwell"))
-        if yes and p["card"].get("physical") and (dwell or of != p["card"]["of"]):
+        if yes and (p["card"].get("physical") or p.get("switch")) and (dwell or of != p["card"]["of"]):
             return
         if (of is not None and of != p["card"]["of"] and not dwell) or (yes and not of and access.manual(p.get("card"))):
             return
@@ -5820,6 +5837,8 @@ class Session:
             return
         if submitted != self.epoch or self.left_out(text):
             return
+        if (p := self.pending) and p.get("switch") and turnon.later(text) and entered > p["at"] * 1e9:
+            return self.answer(False, "later", p)
         rest = self.called_off(text, time.perf_counter())
         if rest:
             submitted = self.epoch              # “cancel that and …” starts a new request
@@ -6324,13 +6343,30 @@ class Session:
                         return dict(status="error", say=why, steps=[], calls=0, lost_target=bool(went))
                     if about and not page:          # what was wanted for that window is not done in another one
                         return dict(status="error", say="The window this was for is gone, so I did nothing.", steps=[], calls=0, lost_target=bool(went))
+                    switches = steerable and getattr(self, "switches", None)
+                    if switches and not ahead and (name := turnon.candidate(self, goal, page)):
+                        original = goal
+                        self.terppilot.halted = self.terppilot.gone()
+                        if check_words:
+                            goal = self.right_words(more) or goal
+                            check_words = False
+                        if more:
+                            goal = self.went_on(more, dict(do="ask")) or goal
+                        if self.terppilot.halted or self.terppilot.gone():
+                            return dict(status="stopped", say="", steps=[], calls=0)
+                        if goal == original or turnon.match(goal, page) == name:
+                            if not turnon.before(self, name, page, epoch):
+                                return dict(status="stopped", say="", steps=[], calls=0)
+                            if name in self.host.addons:
+                                goal = turnon.command(goal)
                     address = None
 
                     def all_said(known):
                         """An address can arrive after the planner began with "" or "Hey". Take it back before anything is done with it."""
                         nonlocal address
                         heard, sure = self.all_said(head, known, slow)
-                        if steerable and not head.known and heard and addressed.candidate(self, heard):
+                        if heard and (steerable and not head.known and addressed.candidate(self, heard)
+                                      or switches and sure and turnon.candidate(self, heard, page)):
                             while heard and not sure:
                                 heard, sure = self.all_said(head, heard, slow)
                             address = heard
@@ -8324,6 +8360,7 @@ class Server:
         with self.choices.starts:               # what he chooses while this is built comes after it, not half into it
             self.session = Session(self.push, self.only, self.logs, window_pid, gone, lacking)
             self.session.spoken_wake = self.spoken_wake
+            self.session.switches = self.choices
         if window_pid and "listen" in self.session.host.addons:
             self.session.host.listen.skip = self.session.shell_pid          # the voice comes out of that window; it must not hear itself
         self.fails = 0

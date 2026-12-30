@@ -2925,6 +2925,37 @@ TESTS += (only_the_latest_stop_timer_counts_during_a_first_part, dictation_and_a
 TESTS += (a_pause_is_not_a_final_yes,)
 TESTS += (the_whole_answer_survives_a_pause,)
 TESTS += (a_project_yes_is_for_one_waiting_question, a_project_reply_waits_for_a_clear_yes)
+def an_addon_needs_its_own_yes():
+    import turnon
+    line = turnon.question("hub", ("programs", "windows", "files", "network"))
+    for answer, expected in (("later", None), ("stop", None), ("no", False), ("yes", True), ("click", True)):
+        s, done, out = fresh(), threading.Event(), []
+        s.push = lambda **row: done.set() if row["t"] == "hold" else None
+        t = threading.Thread(target=lambda: out.append(s.wanted(line, "", ask=line, once=True)), daemon=True)
+        t.start()
+        try:
+            assert done.wait(2)
+            p = s.pending
+            s.clicked(True, "another card")
+            s.clicked(True)
+            says(s, "Should I do that?")
+            assert not p["done"].is_set() and not p["put"]
+            says(s, line)
+            assert p["put"]
+            if answer == "click":
+                p["shown"] -= p["reads"] + 1
+                s.clicked(True, p["card"]["of"])
+            else:
+                hear(s, answer)
+            t.join(2)
+            assert out == [expected], (answer, out)
+        finally:
+            s.answer(False, "gone")
+            t.join(2)
+    return True
+
+
+TESTS += (an_addon_needs_its_own_yes,)
 TESTS += (power_and_money_need_a_physical_answer,)
 TESTS += (a_tk_menu_waits_for_his_spoken_yes,)
 TESTS += (a_spent_turn_without_a_final_does_not_take_the_next_request, a_spent_turn_keeps_a_real_continuation, a_visible_result_retires_the_earlier_answer)
