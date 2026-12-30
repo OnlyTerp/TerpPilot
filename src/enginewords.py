@@ -219,7 +219,7 @@ def _add(m, t):
             d["to"], d["shape"] = x["to"], SHAPES[x["shape"]]
     elif m["to0"]:
         d["to"] = m["to0"]
-    kind = re.sub(r"^new |(?: node| nodes)$", "", d["kind"])
+    kind = re.sub(r"^new |(?: node| nodes)?(?: in| on)?$", "", d["kind"])
     if x := re.fullmatch(rf"(?P<shape>{SHAPE}) (?P<kind>(?:collision ?(?:shape)?|collider|hit ?box))", kind):
         kind, d["shape"] = x["kind"], SHAPES[x["shape"]]
     d["kind"] = kind
