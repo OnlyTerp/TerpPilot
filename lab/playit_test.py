@@ -7,6 +7,7 @@ import contextlib, io, sys, time
 import injection_test as I
 import deck, pilot, playit, reflex, tongue, undo
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 good = []
 
 
@@ -144,6 +145,11 @@ def pages():
     p = Page(*RESULTS, url=AT); p.plays = False; r = rig(p, "play it"); check("one that stands still is started", "play" in r.did and r.reply["status"] == "done", (r.did, r.reply))
     p = Page(*RESULTS, url=AT); p.plays, p.wall = False, "Sign in to confirm you\u2019re not a bot"; r = rig(p, "play it"); check("the page refuses, and that is what he hears", r.reply["status"] == "fail" and "not a bot" in r.reply["say"], r.reply)
     walled = Page(dict(role="Text", label="Sign in to confirm you\u2019re not a bot"), url=TUBE + "live/eeeeeeeeeee", title="Mira Vale live at the pier - YouTube"); r = rig(walled, "play it"); check("what is open does not play, and he hears why", r.reply["status"] == "fail" and "not a bot" in r.reply["say"], r.reply)
+    silent = Page(dict(role="Text", label="Comments"), url=TUBE + "live/eeeeeeeeeee", title="Harbour - YouTube")
+    clock = iter(range(60))                     # skip the six-second playback timeout
+    with patch.object(playit, "time", Fake(time=time.time, perf_counter=lambda: next(clock), sleep=lambda _: None)):
+        r = rig(silent, "play it")
+    check("an open stream with no playback evidence is not reported as playing", "cannot tell" in r.reply["say"] and not r.did, (r.did, r.reply))
     p = Page(dict(role="Text", label="Quarterly report"), dict(role="Button", label="Send"), url="https://docs.example/", title="Report"); r = rig(p, "play it"); check("nothing to play: nothing is pressed", not r.did, r.did)
     news = Page(dict(role="Text", label="Storm at the coast"), dict(role="Button", label="Play video", web=True), url="https://news.example/a", title="Storm"); r = rig(news, "play the video"); check("the one video of a news page", r.did[:1] == ["Play video"], r.did)
     song = lambda n: dict(role="Button", label=f"Play {n}", web=True, at=(300, 300, 340, 340))
