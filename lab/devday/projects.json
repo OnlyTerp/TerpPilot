@@ -1,0 +1,206 @@
+{
+ "web": {
+  "words": {
+   "PORT": "4173",
+   "PRICE": "24",
+   "SHIP": "6",
+   "TAX": "8",
+   "ITEM": "mug",
+   "ACCENT": "#3b82f6",
+   "RADIUS": "8",
+   "BRANCH": "wishlist",
+   "LIMIT": "20"
+  },
+  "branches": [
+   "$BRANCH"
+  ],
+  "commits": [
+   [
+    "First version of $TITLE",
+    {
+     "package.json": "{\n  \"name\": \"$FOLDER\",\n  \"version\": \"0.3.0\",\n  \"type\": \"module\",\n  \"scripts\": {\n    \"dev\": \"node server.js\",\n    \"test\": \"node --test\",\n    \"build\": \"node build.js\"\n  }\n}\n",
+     ".gitignore": "node_modules/\ndist/\n",
+     "README.md": "# $TITLE\n\nRun `npm run dev` and open http://localhost:$PORT.\n\n## To do\n\n- wishlist page\n- receipts by mail\n",
+     "index.html": "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <title>$TITLE</title>\n  <link rel=\"stylesheet\" href=\"src/style.css\">\n</head>\n<body>\n  <h1>$TITLE</h1>\n  <button id=\"checkout\">Check out</button>\n  <script type=\"module\" src=\"src/main.js\"></script>\n</body>\n</html>\n",
+     "server.js": "import http from \"node:http\";\nimport fs from \"node:fs\";\n\nconst PORT = $PORT;\n\nhttp.createServer((req, res) => {\n  const file = req.url === \"/\" ? \"index.html\" : req.url.slice(1);\n  fs.readFile(file, (err, data) => {\n    res.writeHead(err ? 404 : 200);\n    res.end(err ? \"Not found\" : data);\n  });\n}).listen(PORT, \"127.0.0.1\", () => console.log(\"Ready on http://localhost:\" + PORT));\n",
+     "build.js": "import fs from \"node:fs\";\n\nfs.mkdirSync(\"dist\", { recursive: true });\nfs.copyFileSync(\"index.html\", \"dist/index.html\");\nconsole.log(\"Built dist in 0.2 s\");\n",
+     "src/main.js": "import { total } from \"./cart.js\";\n\ndocument.querySelector(\"#checkout\").addEventListener(\"click\", () => {\n  alert(\"Total: \" + total([{ name: \"$ITEM\", price: $PRICE, count: 1 }]));\n});\n",
+     "src/style.css": ":root {\n  --accent: $ACCENT;\n  --radius: ${RADIUS}px;\n  --gap: 16px;\n}\n\nbody {\n  font-family: system-ui, sans-serif;\n  margin: 40px;\n}\n\nbutton {\n  background: var(--accent);\n  border-radius: var(--radius);\n  color: white;\n  padding: 12px 20px;\n}\n"
+    }
+   ],
+   [
+    "Cart with shipping and tax",
+    {
+     "src/cart.js": "export const SHIPPING = $SHIP;\nexport const TAX = $TAX / 100;\nexport const MAX_ITEMS = $LIMIT;\n\nexport function subtotal(items) {\n  return items.reduce((sum, item) => sum + item.price * item.count, 0);\n}\n\nexport function discount(items) {\n  const sum = subtotal(items);\n  return sum > 100 ? sum * 0.1 : 0;\n}\n\nexport function total(items) {\n  const sum = subtotal(items) - discount(items);\n  return sum + sum * TAX;\n}\n",
+     "test/cart.test.js": "import test from \"node:test\";\nimport assert from \"node:assert\";\nimport { SHIPPING, TAX, subtotal, discount, total } from \"../src/cart.js\";\n\nconst cart = [{ name: \"$ITEM\", price: $PRICE, count: 2 }];\n\ntest(\"subtotal counts every item\", () => {\n  assert.strictEqual(subtotal(cart), $PRICE * 2);\n});\n\ntest(\"small carts get no discount\", () => {\n  assert.strictEqual(discount([{ name: \"$ITEM\", price: 10, count: 1 }]), 0);\n});\n\ntest(\"total includes shipping\", () => {\n  const sum = subtotal(cart) - discount(cart);\n  assert.strictEqual(total(cart), sum + sum * TAX + SHIPPING);\n});\n"
+    }
+   ],
+   [
+    "Settings in a file of their own",
+    {
+     "config.json": "{\n  \"currency\": \"USD\",\n  \"itemsPerPage\": 12,\n  \"newsletter\": false,\n  \"supportMail\": \"help@example.com\"\n}\n"
+    }
+   ]
+  ],
+  "open": {
+   "src/style.css": ":root {\n  --accent: $ACCENT;\n  --radius: ${RADIUS}px;\n  --gap: 24px;\n}\n\nbody {\n  font-family: system-ui, sans-serif;\n  margin: 40px;\n}\n\nbutton {\n  background: var(--accent);\n  border-radius: var(--radius);\n  color: white;\n  padding: 12px 20px;\n}\n"
+  }
+ },
+ "python": {
+  "words": {
+   "SPAWN": "3",
+   "HEALTH": "80",
+   "DAMAGE": "12",
+   "ENEMY": "goblin",
+   "SEED": "42",
+   "BRANCH": "wave-editor",
+   "LEVELS": "5"
+  },
+  "branches": [
+   "$BRANCH"
+  ],
+  "commits": [
+   [
+    "First version of $TITLE",
+    {
+     ".gitignore": "__pycache__/\nout/\n",
+     "README.md": "# $TITLE\n\nMakes the waves of enemies for the game.\n\nRun `python app.py`, test with `python -m unittest`.\n",
+     "app.py": "\"\"\"$TITLE: writes the waves of a level.\"\"\"\nimport json\n\nfrom waves import make\n\nSEED = $SEED\nLEVELS = $LEVELS\n\n\ndef main():\n    settings = json.load(open(\"settings.json\"))\n    for level in range(1, LEVELS + 1):\n        wave = make(level, settings, SEED)\n        print(f\"Level {level}: {len(wave)} enemies, {sum(e['health'] for e in wave)} health\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+     "settings.json": "{\n  \"enemy\": \"$ENEMY\",\n  \"health\": $HEALTH,\n  \"damage\": $DAMAGE,\n  \"spawn_seconds\": $SPAWN,\n  \"boss_every\": 5\n}\n"
+    }
+   ],
+   [
+    "Waves grow with the level",
+    {
+     "waves.py": "\"\"\"How many enemies a level gets, and how strong they are.\"\"\"\nimport random\n\nMAX_ENEMIES = 40\nGROWTH = 1.15\n\n\ndef count(level):\n    return min(MAX_ENEMIES, 3 + level * 2)\n\n\ndef health(level, settings):\n    return round(settings[\"health\"] * GROWTH ** level)\n\n\ndef make(level, settings, seed=0):\n    pick = random.Random(seed + level)\n    wave = [dict(name=settings[\"enemy\"], health=health(level, settings), at=pick.randint(0, 100)) for _ in range(count(level))]\n    if level % settings[\"boss_every\"] == 0:\n        wave.append(dict(name=\"boss\", health=10 * settings[\"health\"], at=50))\n    return wave\n",
+     "test_waves.py": "import unittest\n\nimport waves\n\nSETTINGS = dict(enemy=\"$ENEMY\", health=$HEALTH, boss_every=5)\n\n\nclass Waves(unittest.TestCase):\n    def test_count_grows(self):\n        self.assertGreater(waves.count(4), waves.count(3))\n\n    def test_never_too_many(self):\n        self.assertEqual(waves.count(1000), 40)\n\n    def test_first_level_has_plain_health(self):\n        self.assertEqual(waves.health(1, SETTINGS), $HEALTH)\n\n    def test_boss(self):\n        self.assertEqual(waves.make(5, SETTINGS)[-1][\"name\"], \"boss\")\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+    }
+   ],
+   [
+    "Notes on balance",
+    {
+     "docs/balance.md": "# Balance\n\n- ${ENEMY}s are too weak from level 4 on\n- the boss needs a second phase\n- players get through level 3 in 90 seconds\n",
+     "levels.csv": "level,name,par_seconds\n1,Meadow,60\n2,Mill,75\n3,Harbor,90\n4,Quarry,120\n5,Keep,180\n"
+    }
+   ]
+  ],
+  "open": {
+   "docs/balance.md": "# Balance\n\n- ${ENEMY}s are too weak from level 4 on\n- the boss needs a second phase\n- players get through level 3 in 90 seconds\n- the harbor is too dark\n"
+  }
+ },
+ "godot": {
+  "words": {
+   "SPEED": "300",
+   "JUMP": "420",
+   "HEALTH": "100",
+   "GRAVITY": "980",
+   "ENEMYSPEED": "90",
+   "COINS": "10",
+   "ENEMY": "Slime",
+   "BRANCH": "double-jump"
+  },
+  "branches": [
+   "$BRANCH"
+  ],
+  "commits": [
+   [
+    "New project",
+    {
+     ".gitignore": ".godot/\nexport/\n",
+     "README.md": "# $TITLE\n\nA small 2D platformer. Open it in Godot 4.\n",
+     "project.godot": "config_version=5\n\n[application]\n\nconfig/name=\"$TITLE\"\nrun/main_scene=\"res://scenes/main.tscn\"\nconfig/features=PackedStringArray(\"4.4\", \"GL Compatibility\")\n\n[display]\n\nwindow/size/viewport_width=1152\nwindow/size/viewport_height=648\n\n[input]\n\nleft={\n\"deadzone\": 0.5,\n\"events\": []\n}\nright={\n\"deadzone\": 0.5,\n\"events\": []\n}\njump={\n\"deadzone\": 0.5,\n\"events\": []\n}\n\n[rendering]\n\nrenderer/rendering_method=\"gl_compatibility\"\nrenderer/rendering_method.mobile=\"gl_compatibility\"\n",
+     "scripts/player.gd": "extends CharacterBody2D\n\n@export var speed := ${SPEED}.0\n@export var jump_velocity := -${JUMP}.0\nvar health := $HEALTH\nvar gravity := ${GRAVITY}.0\n\n\nfunc _physics_process(delta: float) -> void:\n\tif not is_on_floor():\n\t\tvelocity.y += gravity * delta\n\tif Input.is_action_just_pressed(\"jump\") and is_on_floor():\n\t\tvelocity.y = jump_velocity\n\tvelocity.x = Input.get_axis(\"left\", \"right\") * speed\n\tmove_and_slide()\n\n\nfunc hurt(amount: int) -> void:\n\thealth -= amount\n\tif health <= 0:\n\t\tget_tree().reload_current_scene()\n"
+    }
+   ],
+   [
+    "Enemies and coins",
+    {
+     "scripts/enemy.gd": "extends CharacterBody2D\n\n@export var speed := ${ENEMYSPEED}.0\n@export var damage := 20\nvar direction := 1\n\n\nfunc _physics_process(_delta: float) -> void:\n\tvelocity.x = direction * speed\n\tmove_and_slide()\n\tif is_on_wall():\n\t\tdirection = -direction\n",
+     "scripts/coin.gd": "extends Area2D\n\n@export var worth := $COINS\n\n\nfunc _on_body_entered(body: Node2D) -> void:\n\tif body.name == \"Player\":\n\t\tqueue_free()\n",
+     "scenes/coin.tscn": "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://scripts/coin.gd\" id=\"1\"]\n\n[node name=\"Coin\" type=\"Area2D\"]\nscript = ExtResource(\"1\")\n",
+     "scenes/main.tscn": "[gd_scene load_steps=4 format=3]\n\n[ext_resource type=\"Script\" path=\"res://scripts/player.gd\" id=\"1\"]\n[ext_resource type=\"Script\" path=\"res://scripts/enemy.gd\" id=\"2\"]\n[ext_resource type=\"PackedScene\" path=\"res://scenes/coin.tscn\" id=\"3\"]\n\n[node name=\"Main\" type=\"Node2D\"]\n\n[node name=\"Player\" type=\"CharacterBody2D\" parent=\".\"]\nposition = Vector2(200, 400)\nscript = ExtResource(\"1\")\n\n[node name=\"Camera\" type=\"Camera2D\" parent=\"Player\"]\n\n[node name=\"$ENEMY\" type=\"CharacterBody2D\" parent=\".\"]\nposition = Vector2(600, 400)\nscript = ExtResource(\"2\")\n\n[node name=\"Coin\" parent=\".\" instance=ExtResource(\"3\")]\nposition = Vector2(420, 360)\n\n[node name=\"Sun\" type=\"PointLight2D\" parent=\".\"]\nposition = Vector2(500, 60)\nenergy = 1.0\n\n[node name=\"SpawnTimer\" type=\"Timer\" parent=\".\"]\nwait_time = 4.0\n\n[node name=\"Score\" type=\"Label\" parent=\".\"]\noffset_right = 40.0\noffset_bottom = 23.0\ntext = \"0\"\n"
+    }
+   ],
+   [
+    "Notes for the next build",
+    {
+     "docs/todo.md": "# To do\n\n- double jump\n- the ${ENEMY} should turn at edges\n- a sound for coins\n- the first level is too long\n"
+    }
+   ]
+  ],
+  "open": {
+   "docs/todo.md": "# To do\n\n- double jump\n- the ${ENEMY} should turn at edges\n- a sound for coins\n- the first level is too long\n- a pause menu\n"
+  }
+ },
+ "roblox": {
+  "words": {
+   "ROUND": "120",
+   "LOBBY": "15",
+   "WALK": "16",
+   "COINS": "25",
+   "PRICE": "150",
+   "BRANCH": "shop",
+   "MAP": "Lava Peak"
+  },
+  "branches": [
+   "$BRANCH"
+  ],
+  "commits": [
+   [
+    "New place $TITLE",
+    {
+     ".gitignore": "*.rbxl.lock\n",
+     "README.md": "# $TITLE\n\nA round game for Roblox. The scripts are synced with Rojo.\n",
+     "default.project.json": "{\n  \"name\": \"$TITLE\",\n  \"tree\": {\n    \"$$className\": \"DataModel\",\n    \"ReplicatedStorage\": { \"Shared\": { \"$$path\": \"src/shared\" } },\n    \"ServerScriptService\": { \"Server\": { \"$$path\": \"src/server\" } }\n  }\n}\n",
+     "src/shared/Config.luau": "local Config = {\n\tROUND_SECONDS = $ROUND,\n\tLOBBY_SECONDS = $LOBBY,\n\tWALK_SPEED = $WALK,\n\tCOINS_PER_WIN = $COINS,\n\tMAPS = { \"$MAP\", \"Frozen Dock\", \"Neon Yard\" },\n}\n\nreturn Config\n"
+    }
+   ],
+   [
+    "Rounds",
+    {
+     "src/server/RoundManager.server.luau": "local ReplicatedStorage = game:GetService(\"ReplicatedStorage\")\nlocal Players = game:GetService(\"Players\")\nlocal Config = require(ReplicatedStorage.Shared.Config)\n\nlocal function startRound(map: string)\n\tprint(\"Round on \" .. map)\n\ttask.wait(Config.ROUND_SECONDS)\nend\n\nwhile true do\n\ttask.wait(Config.LOBBY_SECONDS)\n\tstartRound(Config.MAPS[math.random(#Config.MAPS)])\n\tfor _, player in Players:GetPlayers() do\n\t\tplayer.leaderstats.Coins.Value += Config.COINS_PER_WIN\n\tend\nend\n",
+     "src/server/Shop.server.luau": "local PRICES = {\n\tSpeedCoil = $PRICE,\n\tGravityCoil = 300,\n\tTrail = 75,\n}\n\nlocal function buy(player: Player, item: string): boolean\n\tlocal price = PRICES[item]\n\tif not price or player.leaderstats.Coins.Value < price then\n\t\treturn false\n\tend\n\tplayer.leaderstats.Coins.Value -= price\n\treturn true\nend\n\nreturn buy\n"
+    }
+   ],
+   [
+    "Ideas from the playtest",
+    {
+     "docs/ideas.md": "# Ideas from the playtest\n\n- $MAP is the favourite\n- rounds feel too long\n- nobody finds the shop\n"
+    }
+   ]
+  ],
+  "open": {
+   "docs/ideas.md": "# Ideas from the playtest\n\n- $MAP is the favourite\n- rounds feel too long\n- nobody finds the shop\n- add a spectate button\n"
+  }
+ },
+ "art": {
+  "words": {
+   "POLY": "1500",
+   "TEX": "1024",
+   "PROP": "crate",
+   "BRANCH": "barrels"
+  },
+  "branches": [
+   "$BRANCH"
+  ],
+  "commits": [
+   [
+    "Props for $TITLE",
+    {
+     "README.md": "# $TITLE\n\nProps for the game. Export them as .glb into export.\n",
+     "checklist.md": "# Checklist for a prop\n\n- scale applied\n- origin at the bottom\n- under $POLY triangles\n- texture $TEX x $TEX\n",
+     "budget.json": "{\n  \"max_triangles\": $POLY,\n  \"texture_size\": $TEX,\n  \"format\": \"glb\",\n  \"scale\": 1.0\n}\n"
+    }
+   ],
+   [
+    "List of props",
+    {
+     "props.csv": "name,status,triangles\n$PROP,done,1240\nbarrel,in work,2010\nlantern,not begun,0\nsignpost,done,480\n"
+    }
+   ]
+  ],
+  "open": {
+   "checklist.md": "# Checklist for a prop\n\n- scale applied\n- origin at the bottom\n- under $POLY triangles\n- texture $TEX x $TEX\n- bevel on hard edges\n"
+  }
+ }
+}
