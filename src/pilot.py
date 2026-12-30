@@ -1037,7 +1037,12 @@ def checkbox_form(window, index, *, planned=None, pressed=None, previous=None):
         item.pop("element_index", None)
         item.pop("element_token", None)
         item.pop("focused", None)
-        if r.get("web") or "el" in item:
+        if r.get("seen") and window.painted.get(i) is r and "el" not in item:
+            # Picture annotations have no browser handle. Keep the whole
+            # annotation in the comparison, never use it as the target.
+            if i == index:
+                return
+        elif r.get("web") or "el" in item:
             # Page.read gets fresh COM wrappers. Compare the cached UI
             # Automation identity of each control, as page.rows_of does.
             from page import RUNTIME

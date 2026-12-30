@@ -683,6 +683,17 @@ def checkbox_identity():
     w.rows[0]["el"] = None
     check("an unreadable page control blocks the press", pilot.checkbox_form(w, 1) is None)
     page_form()
+    w.rows[8] = dict(role="Icon", id=8, label="Pin", seen=True, web=True, look=1, at=(10, 10, 30, 30))
+    check("a web row cannot claim it came from the picture", pilot.checkbox_form(w, 1) is None)
+    w.painted[8] = w.rows[8]
+    first = pilot.checkbox_form(w, 1)
+    check("a painted neighbour has no browser identity but the checkbox does",
+          first and pilot.same_checkbox_form(w, 1, first, {}))
+    check("a painted row cannot stand in for a browser control", pilot.checkbox_form(w, 8) is None)
+    w.rows[8]["look"] += 1
+    check("a changed painted neighbour invalidates the form", not pilot.same_checkbox_form(w, 1, first, {}))
+    w.painted.clear()
+    page_form()
     w.body = [dict(role="Text", label="Account North"), w.rows[0], w.rows[1]]
     first = pilot.checkbox_form(w, 1)
     check("the same page heading still identifies this form", first and pilot.same_checkbox_form(w, 1, first, {}))
