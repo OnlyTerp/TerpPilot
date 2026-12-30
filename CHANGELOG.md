@@ -17,6 +17,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- A site's search dialog no longer needs a yes just to look up your words. A message or a form with other details still does. Try this: "Search this site for spare parts."
 - Timers, alarms, reminders, sums, the weather, the clock, quiet mode and your agents understand many more ways of asking, slang and swearing included, at once and without your AI. Try this: "Gimme a ten minute timer for the pasta", "Don't let me forget to call Sam in half an hour", "What the hell is 15 percent of 80?" or "Get the timer going again."
 - Many more ways to ask for the next tab, the volume, a jump in a video, the brightness and Windows settings are done at once, without waiting for your AI. Try this: "Turn that shit up", "kill this tab", or "jump to two minutes and thirty seconds".
 - “Go back to” a site returns to its open tab. “Lower it” changes the volume straight away only while something is playing.
@@ -25,7 +26,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - "Play the second video later", "play that when I say so" and "play this on my phone" no longer look for something to play right away. "Watch my sessions" or "watch the download" looks for no video, and "play the second one, not the first" plays the second one. Try this on a page of videos.
 - A task for another agent that ends in "later" or "when I say so" is no longer sent at once. It says that it can only pass it on now. Try this: "Hey Hermes, draft a test plan later."
 - "Which tab is showing the invoice?" and "which tab is noisy?" find that tab. "Scroll to the top later" no longer looks for the word "later" on the page. Try this with a few tabs open.
-- Try this: "Copy the contract address." On a token page, TerpPilot copies the full address with its original capitals or leaves your clipboard alone if it cannot tell which one. "Scroll to trades" looks for the transactions, not the traders. Connecting a wallet or signing a transaction needs your hand on the approval card, even when the button is a link.
+- Try this: "Copy the contract address." On a token page, TerpPilot copies the full address with its original capitals or leaves your clipboard alone if it cannot tell which one. "Scroll to trades" looks for the transactions, not the traders. Connecting a wallet or signing a transaction needs your hand on the approval card, even when the button is a link. "Connect" on a printer is not a wallet request.
+- Try this: "Connect my wallet." When the same button appears twice, the approval card is for the top one. Nothing is pressed until you approve it by hand.
 - Try this: "Sort my pictures by month." Only photos are sorted, not everything in Pictures. A request to move a file to Downloads no longer waits for a download. Clicking a button called Delete no longer presses the Delete key when the button is missing.
 - Close a window while TerpPilot is thinking about your request and it leaves the window behind it alone. It used to try the same request there instead.
 - Ask it to change grey to orange in this document and it writes only orange. It used to put the words “in this document” into your text as well.

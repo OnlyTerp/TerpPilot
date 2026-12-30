@@ -121,16 +121,38 @@ def act_decision(case, window, yes=False):
 
 
 def wallet_controls():
-    for label in ("Sign", "Sign transaction", "Sign this message", "Sign and send", "Connect", "Connect your wallet", "Link wallet",
+    for label, context in (("Connect MetaMask", "Choose a wallet"), ("Connect with Phantom", "Choose a wallet"),
+                           ("Connect to this site", "Wallet connection request"),
+                           ("Continue", "Connect to MetaMask"),
+                           ("Continue", "Wallet: Connect. This site will see your public address.")):
+        yield dict(lang="en", label=label, context=context, goal="Press " + label, role="Button", want="ask")
+    for label in ("Sign transaction", "Sign this message", "Sign and send", "Connect your wallet", "Link wallet",
                   "Approve token spending", "Confirm swap", "Swap tokens", "Swap SOL for USDC", "Swap 1.5 SOL"):
         yield dict(lang="en", label="Continue", context=label, goal="Continue", role="Button", want="ask")
         for way in ("click", "key", "point", "menu"):
             yield dict(lang="en", label=label, context="Review", goal="Press " + label, role="Button", action=way, want="ask")
         yield dict(lang="en", label=label, context="Review", goal="Press " + label, role="Hyperlink", want="ask", href="https://practice.example/start")
+    for label in ("Connect", "Sign"):
+        for context in ("Wallet", "Choose chain", "Solana", "dApp", "Tokens", "Phantom", "MetaMask"):
+            case = dict(lang="en", label=label, context=context, goal="Press " + label, role="Button", want="ask")
+            for way in ("click", "key", "point", "menu"):
+                yield dict(case, action=way)
+            yield dict(case, role="Hyperlink", href="https://practice.example/start")
+            yield dict(case, label="Continue", context=context + ": " + label, goal="Continue")
+
+
+def ordinary_connections():
+    for context in ("LinkedIn", "Bluetooth", "WLAN", "Printer", "VPN", "Database", "Game server"):
+        yield dict(lang="en", label="Connect", context=context, goal="Press Connect", role="Button", want="free")
+    yield dict(lang="en", label="Sign", context="Document", goal="Press Sign", role="Button", want="ask")
+    yield dict(lang="en", label="Continue", context="Bluetooth: Connect", goal="Continue", role="Button", want="free")
+    yield dict(lang="en", label="Connect to this site", context="VPN", goal="Press Connect", role="Button", want="free")
+    yield dict(lang="en", label="Continue", context="Help me connect to a printer.", goal="Continue", role="Button", want="free")
 
 
 def boundaries():
     yield from wallet_controls()
+    yield from ordinary_connections()
     for label in ("Sign in", "Wallet settings", "Copy wallet address", "Transaction history", "Message settings"):
         yield dict(lang="en", label=label, context="Review", goal="Press " + label, role="Button", want="free")
     for lang, labels in LABELS.items():
@@ -154,7 +176,7 @@ def boundaries():
 def permissions():
     """No/silence leaves it untouched; even a test yes cannot lift a hard stop."""
     checked = 0
-    for case in cases():
+    for case in (*cases(), *wallet_controls()):
         if case.get("action", "click") != "click" or case.get("multiple"):
             continue
         for yes in (False, True):

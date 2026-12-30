@@ -2152,9 +2152,13 @@ class TerpPilot:
                     return f'Press {keys} in {words.plain(r["label"]) or "the password box"}'
                 box, (text, more) = words.plain(r["label"]), window.says(r, text)
                 text = " ".join(text.split())
-                if not self.lifted(text, self.spoken, window.text) and not self.hidden(text, window.text.replace(text, " ", 1)):
-                    if effects.searchy(r["label"]) or not effects.talks(r["label"]) and window.seeks():
-                        return None
+                own = text and text.casefold() in (self.order or self.spoken).casefold()
+                if (own or not self.lifted(text, self.spoken, window.text)) and not self.hidden(text, window.text.replace(text, " ", 1)):
+                    named = effects.searchy(r["label"])
+                    if named or not effects.talks(r["label"]):
+                        search = window.seeks()
+                        if search or named and search is not None:
+                            return None
                     if not effects.talks(r["label"]) and not re.search(r"(?i)\benter\b", self.order or self.spoken) and (it := self.button_of(window, r)):
                         raise Hint(f"the button {it['id']} {json.dumps(it['label'], ensure_ascii=False)} beside that box does the same. Click it instead of pressing enter")
                 return f'Send "{text}"{more} in {box or "this box"}' if len(text) < 240 else f'Press enter in {box or "this box"}, after "{text[-120:]}"{more}'
@@ -2287,13 +2291,13 @@ class TerpPilot:
             return None
         label = called(row)
         nearby, dialog = ("", False)
-        if effects.SENSITIVE_YES.fullmatch(label) and row.get("id") and hasattr(window, "around"):
+        if (effects.SENSITIVE_YES.fullmatch(label) or effects.WALLET_VERB.fullmatch(label)) and row.get("id") and hasattr(window, "around"):
             nearby, dialog = window.around(row["id"])
         # Browser interstitials need not expose a dialog. Only a plain forward
         # action uses their warning text; Back/Cancel/Details remain available.
         if effects.UNSAFE_FORWARD.match(label) and effects.UNSAFE_PAGE.search(getattr(window, "text", "")):
             raise Stop(effects.SENSITIVE_WHY["unsafe"])
-        kind = effects.sensitive(label, nearby, dialog)
+        kind = effects.sensitive(label, nearby, dialog, window)
         if kind in ("unsafe", "password_change"):
             raise Stop(effects.SENSITIVE_WHY[kind])
         if kind:
@@ -6914,6 +6918,15 @@ class TerpPilot:
                 if done or self.ahead:
                     return done
             game = page is not None and gaming.closed(page.at["window_id"]) == gaming.GAME
+            if (web and not (hit or game or independent or self.guest or self.shy or self.open) and "wallet" in goal.lower()
+                    and reflex.CONNECT_WALLET.fullmatch(reflex.plain(goal)) and not self.more_to_come(dict(do="click"))
+                    and (entry := reflex.wallet_button(look(), page))):
+                # Unlike the ordinary fast click, this always goes through act,
+                # including its live target check, card and recheck after a yes.
+                pressed = True
+                self.roll.stop()
+                self.act(dict(do="click", id=entry["id"], careful=f"{entry['label']}: {effects.SENSITIVE_WHY['wallet']}"), page)
+                return end("unproven", f"I pressed {entry['label']}. I can't verify the connection.", quick=False)
             hit = hit or reflex.find(goal, page, look if page is not None and not game else lambda: [], desktop)
             if game and (hit.kind in gaming.INSIDE if hit else gaming.PRESS.fullmatch(reflex.plain(goal))):
                 return end("declined", gaming.NO)
