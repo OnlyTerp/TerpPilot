@@ -69,6 +69,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - "No wait, ask OMP instead" is no longer sent to the first agent when it is misheard. It asks who should get it.
 - "Look up the totals on this page and add them in the spreadsheet" is done. It used to ask which folder to search.
 - A message to OMP no longer ends in "I couldn't verify the result in OMP" while OMP is at work on it. If OMP was connected before, run `disconnect omp` and `connect omp` once.
+- "The second paragraph" is the second one of the text: the title, headings and empty lines do not count, and you hear how the one that was changed begins. Try this in a note: "Make the second paragraph shorter."
 - "Set City to Oslo" on a form no longer changes the town for your weather.
 - "Unmute", said alone in a call, switches on your microphone there and no longer the sound of your PC.
 - Menus in VLC and IDLE, file pickers in Paint and VLC, line breaks in Notepad++, cards dropped on a board, marks on links and pages of Windows' settings work more reliably.

@@ -82,6 +82,7 @@ import unasked
 import undo
 import unstick
 import webstate
+import whichpara
 import when
 import words
 from fresh import Fresh, owner, wait_for_change
@@ -3177,6 +3178,8 @@ class TerpPilot:
                 raise Stop("I can't verify the files from that menu. Select them in the folder and say 'delete these files'.")
         if do == "scroll" and str(step.get("to")).casefold() in ("down", "up", "top", "bottom"):        # it means the way, and not to look for that word up and down the page
             step = dict({k: v for k, v in step.items() if k != "to"}, way=step["to"].casefold())
+        if do == "set" and not (self.guest or step.get("add")) and target.get("role") in ("Edit", "Document") and (why := whichpara.slip(self.goal, str(target.get("value") or ""), str(step["value"]))):
+            raise Hint(why[0].upper() + why[1:] + ". Change that one and leave the others as they are.")
         keeps = self.keeps(step, window, meant)
         paper_save = keeps and not hasattr(window, "tap") and takes_lines(window)
         if paper_save and not saves.requested(self.order or self.goal):
@@ -5182,7 +5185,7 @@ class TerpPilot:
                 w.sight.told(w.painted)
             own = [door.ask(self.host, n, "seen", w, other="", right=door.text) for n in ("gdocs", "mailweb", "teamchat") if not self.guest and hasattr(w, "tap")]
             view = w.describe()
-            view += knobs.named(w, goal) + lies(w, view) + ("" if self.guest or not hasattr(w, "tap") else installer(goal, w.text)) + "".join(own) + (door.ask(self.host, "across", "more", w, named=dict(still=bool(head)), wait=15, other="", right=door.text) if self.near else "")
+            view += knobs.named(w, goal) + lies(w, view) + whichpara.at(goal, w) + ("" if self.guest or not hasattr(w, "tap") else installer(goal, w.text)) + "".join(own) + (door.ask(self.host, "across", "more", w, named=dict(still=bool(head)), wait=15, other="", right=door.text) if self.near else "")
             if not self.guest and str(getattr(w, "app", "")).casefold() == "explorer.exe":
                 view += self.real_names(w)
             if not self.guest and knobs.windows_settings(w):
