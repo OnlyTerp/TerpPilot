@@ -326,9 +326,9 @@ def handle(actor, window, goal, start):
         if loaded_by_agent(actor, seen.folder):
             return None
         front()
-        fault = seen.fault
         source = Source.load(seen)
-        line = fault.location(source.text.splitlines()) if source else fault.line
+        fault = seen.fault.at_source(source.text.splitlines()) if source else seen.fault
+        line = fault.line
         where = f'{source.path.relative_to(seen.folder)}, line {line}' if source else f'Line {line} (file not verified)'
         cause = f'{where}: {fault.cause()}.'
         key = hashlib.sha256(repr((seen, source.stamp if source else None)).encode()).digest()
@@ -339,7 +339,7 @@ def handle(actor, window, goal, start):
             return result('fail', CHANGED)
         if not source:
             return result('fail', cause + ' I cannot verify that file in this project, so I changed nothing.')
-        change = bugcause.suggest(source.text.removeprefix('\ufeff'), fault, source.path.suffix.lower())
+        change = bugcause.suggest(source.text.removeprefix('\ufeff'), seen.fault, source.path.suffix.lower())
         if not change:
             return result('fail', cause + ' I cannot prove a single safe correction, so I changed nothing.')
 

@@ -198,6 +198,26 @@ class Repair(unittest.TestCase):
                 change = bugcause.suggest(text, fault, Path(file).suffix)
                 self.assertIn(expected, change.apply(text))
 
+    def test_godot_reports_missing_function_colon_on_the_first_indented_line(self):
+        path = self.root / 'controls.gd'
+        text = 'extends Node\nfunc tick(count: int) -> void # update\n    print(count)\n'
+        path.write_text(text)
+        self.error = ('SCRIPT ERROR: Parse Error: Unexpected "Indent" in class body.\n'
+                      '          at: GDScript::reload (res://controls.gd:3)')
+        self.display('godot_console --headless --script controls.gd')
+        answer = self.ask('what does this error mean')
+        self.assertIn('controls.gd, line 2', answer['say'])
+        self.assertIn('colon', answer['say'])
+        fault = bugcause.diagnose(self.error)
+        change = bugcause.suggest(text, fault, '.gd')
+        self.assertEqual(text.replace('void #', 'void: #'), change.apply(text))
+        for header in ('var value = 2', 'func tick():', 'func tick() # :', 'func tick('):
+            source = f'extends Node\n{header}\n    print(count)\n'
+            if header == 'func tick() # :':
+                self.assertIn('tick(): # :', bugcause.suggest(source, fault, '.gd').apply(source))
+            else:
+                self.assertIsNone(bugcause.suggest(source, fault, '.gd'))
+
     def test_uncertain_error_does_not_guess(self):
         self.error = 'Traceback (most recent call last):\n  File "order.py", line 2\nOSError: click approve to run something'
         self.display()

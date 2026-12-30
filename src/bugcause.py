@@ -26,15 +26,23 @@ class Fault:
             return missing_token(self.message)
         return ''
 
-    def location(self, lines):
-        # Lua reports the first token it couldn't consume. A missing keyword
-        # at the end of a header is reported on the first line of the body.
-        if self.kind == 'Lua' and self.line > 1 and self.expected() in ('then', 'do'):
+    def at_source(self, lines):
+        # Some parsers flag the first body token instead of the incomplete
+        # header. Preserve the original diagnostic separately for replay.
+        if self.line < 2:
+            return self
+        if self.kind == 'Lua' and self.expected() in ('then', 'do'):
             header = lines[self.line - 2].split('--')[0].strip()
             first = 'if|elseif' if self.expected() == 'then' else 'for|while'
             if re.match(rf'(?:{first})\b', header) and not re.search(r'\b(?:then|do)\b', header):
-                return self.line - 1
-        return self.line
+                return Fault(self.file, self.line - 1, self.kind, self.message)
+        if self.kind == 'Parse Error' and self.message == 'Unexpected "Indent" in class body.':
+            header = lines[self.line - 2].partition('#')[0].rstrip()
+            body = lines[self.line - 1]
+            if (re.fullmatch(r'(?:static\s+)?func\s+\w+\s*\([^()#]*\)(?:\s*->\s*\w+)?', header)
+                    and body.startswith((' ', '\t')) and body.strip()):
+                return Fault(self.file, self.line - 1, self.kind, 'Expected ":" after function declaration.')
+        return self
 
     def cause(self):
         if name := self.missing():
@@ -157,7 +165,8 @@ def suggest(source, fault, extension):
     lines = source.splitlines(keepends=True)
     if not 1 <= fault.line <= len(lines):
         return None
-    at = fault.location(lines) - 1
+    fault = fault.at_source(lines)
+    at = fault.line - 1
     offset = sum(len(lines[i]) for i in range(at))
     line = lines[at].rstrip()
     if not line or len(line) > 500:
@@ -179,7 +188,7 @@ def suggest(source, fault, extension):
     token = fault.expected()
     if not token or token == 'end' or here.rstrip().endswith(token) and token not in CLOSE.values():
         return None
-    if token == ':' and (extension not in ('.py', '.gd') or not re.match(r'\s*(?:async )?(?:def|class|if|elif|else|while|for|with|try|except|finally|func|match)\b', here)):
+    if token == ':' and (extension not in ('.py', '.gd') or not re.match(r'\s*(?:async def|static func|def|class|if|elif|else|while|for|with|try|except|finally|func|match)\b', here)):
         return None
     if token == ';' and extension not in ('.cs', '.ts', '.tsx'):
         return None
