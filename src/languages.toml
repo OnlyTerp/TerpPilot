@@ -215,7 +215,7 @@ example = "Zum Beispiel: {}. Oder frag, was ich kann."
 easy = "Etwas Leichtes für den Anfang: „{}“."
 [de.hello.try]
 "open Notepad" = "öffne Notepad"
-"make me a small game" = "mach mir ein kleines Spiel"
+"make me a small game" = "mach mir ein Spiel"
 "open YouTube" = "öffne YouTube"
 "play the second video" = "spiel das zweite Video"
 "search for lofi beats" = "such nach Lofi"
@@ -1733,7 +1733,7 @@ more = { "ein" = 1, "eine" = 1, "einen" = 1, "fünfundzwanzig" = 25, "dreißig" 
 "play the first one" = ["(spiel|spiele|öffne|nimm) (das erste|das erste video|den ersten|die erste)"]
 "play the second one" = ["(spiel|spiele|öffne|nimm) (das zweite|das zweite video|den zweiten|die zweite)"]
 "move it to the other screen" = ["(schieb|verschieb|verschiebe|zieh|mach) (das|es|das fenster) auf den (anderen|zweiten) (bildschirm|monitor)", "(schieb|schiebe|verschieb|verschiebe|zieh|mach|setz|leg) (dieses fenster|das fenster) (auf|in) den anderen (bildschirm|monitor)"]
-"make me a small game" = ["(mach|mache|bau|baue|erstell|erstelle|schreib|schreibe) [mir |uns ]ein (kleines|einfaches) spiel"]
+"make me a small game" = ["(mach|mache|bau|baue|erstell|erstelle|schreib|schreibe) [mir |uns ]ein (kleines|einfaches) spiel", "(mach|mache|bau|baue) mir ein spiel"]
 "take a screenshot" = ["(mach|mache|erstell|erstelle) [einen |ein ](screenshot|bildschirmfoto)", "screenshot", "(mach|mache) nen screenshot", "[einen |nen ]screenshot machen"]
 "show the desktop" = ["(zeig|zeige) [mir ]den desktop", "alles minimieren", "(zeig|zeige) den desktop"]
 "next page" = ["[(geh|gehe|blätter|blättere) ](zur|auf die) nächsten seite", "[die |zeig mir die |zeig die ]nächste seite [der ergebnisse]", "nächste seite (anzeigen|öffnen)", "eine seite weiterblättern"]
@@ -6097,8 +6097,8 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Otra vez"
 
 [de.bar]
-"Connect ChatGPT or Claude" = "ChatGPT oder Claude verbinden"
-"For longer tasks, now or later" = "Für längere Aufgaben, jetzt oder später"
+"Connect ChatGPT or Claude" = "ChatGPT oder Claude"
+"For longer tasks, now or later" = "Für längere Aufgaben"
 "Call disconnected" = "Anruf getrennt"
 "Connected again" = "Wieder verbunden"
 "Please repeat anything I missed" = "Bitte wiederhole, was ich verpasst habe"
