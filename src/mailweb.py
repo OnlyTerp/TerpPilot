@@ -34,6 +34,7 @@ import envelope
 import mailstore
 import mailapp
 import pilot
+import proof
 import reflex
 import sentproof
 import undo
@@ -1198,11 +1199,41 @@ class Mailweb:
         button = next(iter(buttons(ARCHIVE, window)), None)
         if not button:
             raise Trouble("there is no Archive button here")
-        window.click(button)
-        if not self.wait(window, lambda w: self.marked(w) != labels):          # not whether it still shows: a search finds what is archived as well
-            raise Trouble("I pressed Archive, and the mail is still there. Look at it before trying again")
+        if not self.moved_mail(window, button, labels, ARCHIVE):
+            return Outcome("unsure", self.says(f"I pressed Archive, but I couldn't see whether {many(len(labels))} went into the archive. Check before trying again."))
         undo.note(self.host, "mail", f"I archived {many(len(labels))}. {'It is' if len(labels) == 1 else 'They are'} still in all mail.")
         return Outcome("done", self.says("Archived." if len(labels) == 1 else f"Archived {many(len(labels))}."), "archived mail")
+
+    def moved_mail(self, window, button, labels, rule):
+        """Cleared marks are not delivery. Look for the exact change in this list,
+        or a new, counted confirmation when even the last row has gone."""
+        url, wanted = window.url, Counter(labels)
+        before = Counter(m["label"] for m in mails(window))
+        stayed = before - wanted
+        end = "archived" if rule is ARCHIVE else r"(?:moved to (?:the )?trash|deleted)"
+        count = str(len(labels)) if len(labels) != 1 else "1?"
+        receipt = re.compile(rf"(?i){count}\s*(?:conversations?|messages?|emails?) (?:were |was )?{end}\.?(?: undo)?")
+        def notices(w):
+            return {r["label"] for r in w.body if r["role"] in ("StatusBar", "Alert", "Status") and receipt.fullmatch(r["label"])}
+        old = notices(window)
+        since = None
+
+        def moved(w):
+            nonlocal since
+            if not w.doc or w.loading() or base(w.url) != base(url):
+                since = None
+                return False
+            now = Counter(m["label"] for m in mails(w))
+            anchored = w.url == url and stayed and stayed <= now and wanted <= before
+            if wanted.keys() & now.keys() or not (anchored or notices(w) - old):
+                since = None
+                return False
+            if since is None:
+                since = time.perf_counter()
+            return time.perf_counter() - since >= proof.Press.GRACE
+
+        window.click(button)
+        return self.wait(window, moved)
 
     def delete(self, step, window, rule=DELETE):
         names, about = self.senders(step), self.of(step)[1]
@@ -1234,7 +1265,7 @@ class Mailweb:
         finally:
             if gone:
                 undo.note(self.host, "mail", f"I moved {many(gone)} to the trash of your mail, and there they can be taken out again." if rule is DELETE else f"I archived {many(gone)}. They are still in all mail.")
-            self.says((f"{many(gone)} {'is' if gone == 1 else 'are'} {place}." if gone == len(labels) else f"{gone} of {many(len(labels))} {'went to the trash' if rule is DELETE else 'were archived'}." + f" I pressed {verb} for {self.unsure}, and the list still shows {'it' if self.unsure == 1 else 'them'}. Look there before you try again." * bool(self.unsure) +
+            self.says((f"{many(gone)} {'is' if gone == 1 else 'are'} {place}." if gone == len(labels) else f"I could confirm {gone} of {many(len(labels))}." + f" I pressed {verb} for {self.unsure}, but couldn't see whether it worked. Look there before you try again." * bool(self.unsure) +
                        (" The others were not where they had been." if gone + self.unsure < len(labels) else "")) +
                       (f" Nothing was found from {undo.listed(none)}." if none else ""))
         if gone != len(labels) or none:
@@ -1267,8 +1298,7 @@ class Mailweb:
             if not sure:
                 return 0
             raise Trouble(f"there is no {'Delete' if rule is DELETE else 'Archive'} button here")
-        window.click(button)
-        if self.wait(window, lambda w: not {m["label"] for m in mails(w)} & set(labels)):
+        if self.moved_mail(window, button, labels, rule):
             return len(want)
         self.unsure += len(want)
         return 0

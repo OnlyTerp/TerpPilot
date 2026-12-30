@@ -9,6 +9,7 @@ from here import LAB, ROOT, SCRATCH
 import datetime as dt, http.server, json, os, re, sys, tempfile, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 good = bad = 0
 HERE = Path(__file__).parent
@@ -108,6 +109,7 @@ def entry(data):
     return rows, local(next(v for k, v in rows.items() if k.startswith("DTSTART"))), local(next(v for k, v in rows.items() if k.startswith("DTEND")))
 
 
+@patch("page.address", new=lambda hwnd: "https://mail.google.com/mail/u/0/#inbox")
 def words(_=None):
     import mailweb, reflex, pilot
     at = lambda x: dt.datetime.strptime(x, "%Y-%m-%d %H:%M"); H = Fake(terppilot=Fake(guest=None, report="", waited=0, check=lambda: None, past=None), asked="", desktop=None); m = mailweb.Mailweb(H)
@@ -184,10 +186,13 @@ def words(_=None):
         at, doc, tap, url, title = dict(window_id=0), 1, None, "https://mail.google.com/mail/u/0/#inbox", "Inbox - me@x.com - Gmail"
         def __init__(s, *labels): s.all, s.on, s.asked = list(enumerate(labels, 1)), set(), set()
         read = steady = lambda s: s; loading = lambda s: False
-        body = property(lambda s: [line(1, "Button", "Delete")] + [r for n, x in s.all if not s.asked or s.asked & set(mailweb.words.clean(x)) for r in (line(2 * n, "DataItem", x), dict(line(2 * n + 1, "CheckBox"), selected=n in s.on))])
-        def visit(s, url): s.url = url; s.asked = set(mailweb.words.clean(mailweb.unquote_plus(url.partition("#search/")[2]))) - {"from"}
+        result = ""
+        body = property(lambda s: [line(1, "Button", "Delete"), line(800, "StatusBar", s.result)] + [r for n, x in s.all if not s.asked or s.asked & set(mailweb.words.clean(x)) for r in (line(2 * n, "DataItem", x), dict(line(2 * n + 1, "CheckBox"), selected=n in s.on))])
+        def visit(s, url): s.result = ""; s.url = url; s.asked = set(mailweb.words.clean(mailweb.unquote_plus(url.partition("#search/")[2]))) - {"from"}
         def click(s, r):
-            if r["label"] == "Delete": s.all, s.on = [x for x in s.all if x[0] not in s.on], set()
+            if r["label"] == "Delete":
+                s.result = f"{len(s.on)} messages moved to Trash."
+                s.all, s.on = [x for x in s.all if x[0] not in s.on], set()
             else: s.on ^= {r["id"] // 2}
     H.approve = lambda what, item="", many=(), **k: (asked.append((what, list(many))), True)[1]; m.marked = lambda w: [mailweb.clean(x) for n, x in w.all if n in w.on]
     def binned(who, *labels): w = Listed(*labels); said = m.serve(dict(do="mail", act="delete", **{"from": who}), w); return [x for _, x in w.all], said
@@ -226,8 +231,9 @@ def slow_pages(m, H, line):
             for x in s.list:
                 sel = s.open_ is not None and s.open_ == x
                 out += [dict(line(100 + 2 * s.all.index(x), "DataItem" if s.google else "ListItem", x), selected=sel or x in s.on), dict(line(101 + 2 * s.all.index(x), "CheckBox"), selected=x in s.on)]
-            return out + [line(900, "Button", "Reply")] * (s.open_ is not None)
+            return out + [line(900, "Button", "Reply")] * (s.open_ is not None) + [line(901, "StatusBar", getattr(s, "result", ""))]
         def search(s, query):
+            s.result = ""
             parts = words_in(query); s.todo = [(clock.now + s.late, lambda: setattr(s, "list", [x for x in s.all if all(p in x.casefold() for p in parts)]))]
         def visit(s, url): s.url = url; s.search(mailweb.unquote_plus(url.partition("#search/")[2]))
         def seek(s, box, query): s.search(query); return True
@@ -235,7 +241,13 @@ def slow_pages(m, H, line):
             s.clicked.append(r["label"])
             if r["role"] == "CheckBox": s.on ^= {s.all[(r["id"] - 101) // 2]}
             elif r["label"] == "Delete":
-                gone = set(s.on); s.todo.append((clock.now + s.slow, lambda: (setattr(s, "list", [x for x in s.list if x not in gone]), setattr(s, "all", [x for x in s.all if x not in gone]), s.on.clear())))
+                gone = set(s.on)
+                def deleted():
+                    s.list = [x for x in s.list if x not in gone]
+                    s.all = [x for x in s.all if x not in gone]
+                    s.result = f"{len(gone)} messages moved to Trash."
+                    s.on.clear()
+                s.todo.append((clock.now + s.slow, deleted))
             else:
                 n = s.all.index(r["label"]); read_ = re.sub(r"^(?:Unread|Nieprzeczytane) ", "", r["label"]); s.all[n] = read_; s.list = [read_ if x == r["label"] else x for x in s.list]; s.open_ = read_
                 if s.google: s.url, s.title = s.url + "/a1", f"{read_.split(' , ')[1].split(',')[0]} - me@x.com - Gmail"
@@ -248,6 +260,41 @@ def slow_pages(m, H, line):
         except mailweb.Trouble as e: return f"Trouble: {e}"
     try:
         inbox = "Bob Reed , Party on Friday, Dec 22", "Katrin Berger , Deposit for the flat, Dec 21", "Theo Park , Dinner, Dec 20"
+        class Archive(Box):
+            @property
+            def body(s):
+                return [line(2, "Button", "Archive")] + super().body
+            def click(s, row):
+                if row["label"] != "Archive":
+                    return super().click(row)
+                s.clicked.append("Archive")
+                selected = set(s.on)
+                s.on.clear()
+                if trick == "clear":
+                    return
+                s.list = list(inbox[1:]) if trick == "half" else [x for x in s.list if x not in selected]
+                if trick == "rollback":
+                    s.todo.append((clock.now + 1, lambda: setattr(s, "list", list(inbox))))
+                if trick == "navigate":
+                    s.url = "https://mail.google.com/mail/u/1/#inbox"
+                if trick == "redraw":
+                    s.list = []
+                if trick == "receipt":
+                    s.result = f"{len(selected)} conversations archived."
+        for trick in ("clear", "half", "rollback", "navigate", "redraw", "ok"):
+            w = Archive(*inbox)
+            w.on = set(inbox[:2])
+            got = do(w, act="archive", many=True)
+            check(f"Archive, {trick}: require both original messages to leave that inbox", w.clicked == ["Archive"] and
+                  getattr(got, "status", "") == ("done" if trick == "ok" else "unsure"), got)
+        for trick in ("rollback", "navigate", "redraw", "stale", "receipt"):
+            w = Archive(*inbox)
+            if trick == "stale":
+                w.result = "3 conversations archived."
+            m.known = "last search", list(inbox)
+            got = m.serve(dict(do="mail", act="archive", many=True), w)
+            check(f"Archive all, {trick}: require evidence when the whole list vanishes", w.clicked.count("Archive") == 1 and
+                  getattr(got, "status", "") == ("done" if trick == "receipt" else "unsure"), got)
         w = Box(*inbox, late=4); got = do(w, act="find", newest=True, **{"from": "Katrin"}); check("a search that takes 4 seconds: the list from before is not taken for what it found", w.clicked == [inbox[1]], (w.clicked, got))
         w = Box(*inbox, late=60); got = do(w, act="reply", newest=True, text="Yes", **{"from": "Katrin"}); check("a search that never answers: no other mail is opened or answered, and that is said", w.clicked == [] and "from before" in got, (w.clicked, got))
         w = Box(*inbox, late=60); got = do(w, act="delete", words="keys"); check("nor is the whole list offered to be deleted", not asked and "from before" in got, (asked, got))
@@ -262,7 +309,7 @@ def slow_pages(m, H, line):
         check("a sender called \"Berger, Katrin\", and an unread mail in a language that is not listed here, are found by the sender", a == b == "1 email is in the trash.", (a, b))
         w = Box("Theo Park , Katrin Berger is here, Dec 21"); got = do(w, act="delete", **{"from": "Katrin"}); check("a name that is only in the subject is still no sender", "no mail was found" in got, got)
         w = Box("Uber , Your trip, Dec 16", *inbox, can=False); got = do(w, act="delete", **{"from": "Uber"}); check("without a Delete button none of its ticks stays", "no Delete button" in got and not w.on, (got, w.on))
-        w = Box("Uber , Your trip, Dec 16", *inbox, slow=60); got = do(w, act="delete", **{"from": "Uber"}); check("Delete was pressed and the list does not move: it says just that", "pressed Delete" in got and "still shows" in got and "were not where" not in got and w.clicked.count("Delete") == 1, (got, w.clicked))
+        w = Box("Uber , Your trip, Dec 16", *inbox, slow=60); got = do(w, act="delete", **{"from": "Uber"}); check("Delete was pressed and the list does not move: it says just that", "pressed Delete" in got and "couldn't see whether" in got and got.status == "unsure" and "were not where" not in got and w.clicked.count("Delete") == 1, (got, w.clicked))
         w = Box("Uber , Your trip, Dec 16", "Nike , Sale, Dec 15", *inbox, slow=60); real_bin = m.bin; m.bin = lambda w, got, want, *_: real_bin(w, got, want) if "Uber" in want[0] else 0
         got = do(w, act="delete", **{"from": ["Uber", "Nike"]}); del m.bin; check("both reasons are whole sentences", "try again. The others were not where they had been." in got, got)
         w = Box("Theo Park , Dinner, Dec 20"); got = do(w, act="reply", words="dinner", text="Yes", all=True); check("no button to answer everybody in a mail to him alone: told so, and not to open it, which it is", "only one person" in got and "Open the mail" not in got, got)
