@@ -293,8 +293,32 @@ told = ask("What does this collide with?", chosen=["Player"])[1]; check("layers 
 check("said the other way round", E.quick("He keeps falling through the floor, why?", front) == dict(do="engine", act="layers", of="he", why="the floor"))
 told = ask("Why does he walk right through the enemies?")[1]; check("why it goes through", "does not look for enemies (layer 3)" in told, told)
 ask("Make it hit the enemies too."); check("the mask gets that layer, and keeps the others", val("Player", "collision_mask") == 5, val("Player", "collision_mask"))
+god.nodes["Enemy/CollisionShape2D"]["off"] = True
+told = ask("What does this collide with?", chosen=["Player"])[1]
+check("a matching mask is not a collision with a disabled shape", "Enemy" in told and "disabled" in told and "collides with Enemy" not in told, told)
+god.nodes["Enemy/CollisionShape2D"]["off"] = False
+god.nodes["Player/CollisionShape2D"]["off"] = True
+told = ask("Why does he walk right through the enemies?")[1]
+check("a disabled shape needs enabling, not a duplicate", "disabled" in told and "add a collision" not in told and "Player/CollisionShape2D" in told, told)
+god.nodes["Player/CollisionShape2D"]["off"] = False
 ask("Make it stop colliding with the enemies."); check("and loses it again", val("Player", "collision_mask") == 1, val("Player", "collision_mask"))
 god.nodes["Enemy/CollisionShape2D"]["shape"] = ""; check("an empty shape is the reason", "still empty" in ask("Why does he walk right through the enemies?")[1])
+# ---- a pickup's sound belongs to the named instance, not to a similar file
+god.nodes["Coin/Chime"] = dict(kind="AudioStreamPlayer", v=dict(stream=P("stream", None, 24, about="AudioStream")))
+def sound(name):
+    return tried(E.serve, step=dict(do="engine", act="set", on="Coin/Chime", of="stream", to=name), window=front)
+past.begin()
+told = sound("jump.wav")
+check("a sound by its file name on the pickup", val("Coin/Chime", "stream") == "res://sounds/jump.wav", told)
+if val("Coin/Chime", "stream"):
+    back()
+w("more/jump.wav", "x")
+told = sound("jump")
+check("two sounds of the same name change neither", isinstance(told, pc.Trouble) and val("Coin/Chime", "stream") is None, told)
+told = sound("res://more/jump.wav")
+check("an explicit project path picks the intended sound", val("Coin/Chime", "stream") == "res://more/jump.wav", told)
+told = sound("res://missing/jump.wav")
+check("a missing sound path cannot fall back to a namesake", isinstance(told, pc.Trouble) and val("Coin/Chime", "stream") == "res://more/jump.wav", told)
 # ---- a folder into the project
 kit = ROOT.parent / "Downloads/pixel-kit"; (kit / "sfx").mkdir(parents=True); (kit / "gem.png").write_bytes(b"x"); (kit / "sfx/break.wav").write_bytes(b"y"); (kit / "setup.exe").write_bytes(b"MZ"); (kit / "license.txt").write_text("CC0")
 import system; system.places = lambda: dict(downloads=[ROOT.parent / "Downloads"], desktop=[], documents=[])
