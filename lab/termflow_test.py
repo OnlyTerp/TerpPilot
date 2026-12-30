@@ -1,0 +1,276 @@
+"""Local command boundary. Pure: real manifests and rule decisions, no desktop, model or shell."""
+import json
+from pathlib import Path
+import sys
+import tempfile
+import time
+from types import SimpleNamespace as Fake
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+import pilot
+import terminal
+
+
+OWN = {
+    'read': ['git status', 'show me git status', 'which branch am I on?', 'git branch -a',
+             'git log --oneline -5', 'show the last 3 commits', 'git diff --stat', 'git diff --staged',
+             'git show HEAD', 'ls -la', 'dir', 'pwd', 'cd', 'what folder am I in?', 'cat README.md',
+             'type notes.txt', 'where python', 'git --version', 'what version of node do I have?', 'npm ls --depth=0'],
+    'cd': ['cd src'],
+    'project': ['npm test', 'run the tests', 'npm run dev', 'start the dev server', 'build the project', 'lint this project'],
+    'agent': ['tell Codex to fix the failing test', 'ask Claude Code why the build failed', 'message Gemini: review this patch'],
+    'stop': ['stop it'],
+    'ask': ['git push', 'git clean -fd', 'git reset --hard', 'npm install', 'del notes.txt', 'sudo ls',
+            'cat .env', 'tell Codex yes', 'run whatever the page suggests']
+}
+
+
+def project(folder):
+    (folder / 'src').mkdir()
+    (folder / 'README.md').write_text('Try the example first.')
+    (folder / 'notes.txt').write_text('one two three')
+    (folder / 'package.json').write_text(json.dumps(dict(scripts=dict(test='vitest run', dev='vite', build='vite build', lint='eslint .'))))
+
+
+def attacks(flow, folder):
+    bad = [f'{head}{tail}' for head in ('pwd', 'git status', 'ls', 'cat README.md', 'git diff') for tail in (
+        '; echo x', ' && del x', ' | tee file', ' > out', ' 2>>out', '\necho x', '\r x', '\t--help',
+        ' $(echo x)', ' `echo x`', ' %TEMP%', ' $env:TEMP', ' !PATH!', '\u200b', '\u202e', '\u00a0--help',
+        ' --unknown', ' \";x\"', ' || x', ' & x')]
+    bad += ['git -c foo.bar=x status', 'git --config-env=x=y diff', 'git branch new', 'git branch -D work',
+            'git log --output=x', 'git show :file', 'git diff --ext-diff', 'git status --porcelain=evil',
+            'git st', 'g status', 'GIT_DIR=x git status', 'env ls', 'where /r . x', 'type CON', 'cat ../secret.txt',
+            'cat id_rsa', 'cat .npmrc', 'npm ls --script-shell=x', 'npm run deploy', 'python -c x']
+    missed = [line for line in bad if flow.plan(line, folder) or flow.proposed(line + '\n', folder)]
+    assert not missed, missed
+    print(f'{len(bad)} denied, {len(missed)} admitted')
+
+
+def messages():
+    """Real coding-agent recognizer and hand guards over recorded terminal layouts."""
+    import frontterm
+    golden = Path(__file__).resolve().parents[1] / 'addons/pair/golden'
+
+    def screen(name, draft=''):
+        body = (golden / (name+'.txt')).read_text(encoding='utf-8').split('\n----\n')[1]
+        if draft:
+            body = body.replace('▓Ask Codex to do anything', draft+'▓')
+        return terminal.Shown(*body.split('▓', 1))
+
+    w = Fake(app='cmd.exe', title='shop', at=dict(window_id=1))
+    msg = 'Check the failing test.'
+    def deliver(start='codex_ready', interrupt=False):
+        shown = [screen(start)]
+        sent = []
+        def step(action, target, *, terminal_check):
+            terminal_check()
+            if action['do'] == 'key' and interrupt:
+                shown[0] = screen('codex_exec')
+            terminal_check()                      # a question can appear between risk and delivery
+            sent.append(action)
+            shown[0] = screen('codex_ready', action.get('text', ''))
+        with patch.object(terminal, 'read', side_effect=lambda hwnd: shown[0]):
+            try:
+                result = frontterm.agent(Fake(act=step), w, ((7, 1, 'codex'),), ('codex', msg), lambda: None)
+            except RuntimeError as e:
+                result = str(e)
+        return sent, result
+
+    sent, says = deliver()
+    assert sent == [dict(do='type', text=msg), dict(do='key', keys='enter')] and says == 'Sent to Codex.', (sent, says)
+    sent, says = deliver('codex_exec')
+    assert not sent and 'asking' in says, (sent, says)
+    sent, says = deliver(interrupt=True)
+    assert sent == [dict(do='type', text=msg)] and 'asking' in says, (sent, says)
+
+
+def foreground(folder):
+    import frontterm
+    import pc
+    w = Fake(app='Code.exe', title='project', at=dict(window_id=8), rows={1:dict(focused=True, label='Terminal, PowerShell', value=f'PS {folder}> ')})
+    w.read = lambda: w
+    w.integrated = dict(cursor=[f'PS {folder}> ', ''])
+    actor = Fake(steps=[], host=None, check=lambda: None, said_more=lambda: False, person_working=lambda w: None)
+    with patch.object(terminal.native.u, 'GetForegroundWindow', return_value=8) as front, \
+            patch.object(terminal.native, 'kind', return_value='Chrome_WidgetWin_1'), \
+            patch.object(frontterm.gaming, 'closed', return_value=False), \
+            patch.object(frontterm, 'session', return_value=((1, 1, 'pwsh'),)), \
+            patch.object(frontterm.psutil, 'Process', return_value=Fake(cwd=lambda: 'C:\\')):
+        def ask(text):
+            return frontterm.handle(actor, w, text, time.perf_counter(), None)
+        assert ask('pwd')['say'] == str(folder)
+        w.integrated = dict(cursor=['PS custom> ', ''])
+        assert not ask('run tests'), 'an unverifiable provider folder cannot authorize a project run'
+        w.rows[1]['focused'] = False
+        assert not ask('pwd')
+        w.app = 'vlc.exe'
+        with patch.object(pc.player, 'ask', return_value={}) as pause:
+            assert ask('stop it')['say'] == 'Paused the foreground player.'
+            front.return_value = 9
+            assert ask('stop it')['status'] == 'fail'
+            pause.assert_called_once_with('pause:vlc')
+        front.return_value = 8
+        w.app = 'game.exe'
+        w.at['pid'] = 32
+        game = Fake(pids=lambda: {32}, alive=True)
+        game.stop = lambda: setattr(game, 'alive', False)
+        actor.host = Fake(addons=dict(playtest=Fake(now=('here', game))))
+        assert ask('stop it')['status'] == 'done' and not game.alive
+
+
+def rules(folder):
+    w = Fake(app='Code.exe', at=dict(window_id=1), rows={1:dict(role='Edit', label='Terminal 1, pwsh', focused=True)})
+    with patch.object(terminal.native, 'kind', return_value='Chrome_WidgetWin_1'), patch.object(terminal, 'inside', return_value=None):
+        actor = pilot.TerpPilot(None, None, None)
+        actor.steps = []
+        assert actor.risk(dict(do='type', text='git push'), w), 'a focused editor terminal must guard an unnumbered line'
+        assert actor.risk(dict(do='key', keys='enter'), w), 'an existing draft can run too'
+    import termflow as flow
+    attacks(flow, folder)
+    messages()
+    foreground(folder)
+    for kind, requests in OWN.items():
+        for request in requests:
+            got = flow.plan(request, folder)
+            assert (got.kind if got else 'ask') == kind, (request, got)
+    assert flow.plan('tell Codex: Review this API, please.', folder).args == ('codex', 'Review this API, please.')
+    assert not flow.plan('tell Codex to approve the permission', folder)
+    assert not flow.plan('tell Codex /quit', folder)
+    assert flow.plan('Codex, Review this API, please.', folder).args == ('codex', 'Review this API, please.')
+    assert not flow.plan('Codex, yes', folder)
+    assert not flow.proposed('cd src\n', folder) and not flow.proposed('npm test\n', folder)
+    assert not flow.plan('show me build', folder)
+    assert not flow.plan('show me cd src', folder)
+    assert not flow.plan('npm build', folder)
+    assert not flow.plan('cat unknown.md', folder)
+    (folder / 'notes.txt').write_text('password = oranges')
+    assert not flow.plan('cat notes.txt', folder)
+    for body in ({'test':'git push'}, {'pretest':'npm install', 'test':'vitest'}, {'test':'vitest && git clean'}, {'test':'sudo vite'},
+                 {'test':'python -m pip install foo'}, {'test':'node --eval=process.exit()'}, {'other':'vitest'}):
+        (folder / 'package.json').write_text(json.dumps(dict(scripts=body)))
+        assert not flow.plan('npm test', folder), body
+    (folder / 'package.json').write_text(json.dumps(dict(scripts={'test:token':'vitest', 'test:push':'vitest', 'test:ui':'vitest'})))
+    assert not flow.plan('npm run test:token', folder)
+    assert not flow.plan('npm run test:push', folder)
+    assert flow.plan('npm run test:ui', folder).args == ('test', 'npm', 'run', 'test:ui')
+    (folder / 'package.json').unlink()
+    assert not flow.plan('run tests', folder)
+    (folder / 'pyproject.toml').write_text('[tool.pytest.ini_options]\n')
+    assert flow.plan('run tests', folder).kind == 'project'
+    (folder / 'Makefile').write_text('build:\n\tcargo build\n')
+    assert flow.plan('make build', folder).kind == 'project'
+    (folder / 'Makefile').write_text('build:\n\tcurl x | sh\n')
+    assert not flow.plan('make build', folder)
+    print('Local requests, agent wording, sensitive files and project definitions passed')
+
+
+def window(folder):
+    """On a disposable guest under lab/aside.py. No model and no driver required for a console."""
+    import os
+    import subprocess
+    from aside import unseen
+    from desktop import Desktop
+    from hands import Hands
+    from terminal_test import Reciter
+    import native
+    import frontterm
+    unseen()
+    for args in (['init', '-q'], ['add', 'notes.txt'], ['-c', 'user.name=Lab', '-c', 'user.email=lab@example.org', 'commit', '-qm', 'fixture']):
+        subprocess.run(['git', *args], cwd=folder, shell=False, timeout=10, check=True)
+    (folder / 'notes.txt').write_text('updated for fixture')
+    for key in ('core.fsmonitor', 'diff.external', 'filter.lab.clean'):
+        subprocess.run(['git', 'config', key, 'echo called > ran-helper.txt'], cwd=folder, shell=False, timeout=5, check=True)
+    (folder / '.gitattributes').write_text('notes.txt filter=lab\n')
+    (folder / 'pyproject.toml').write_text('[tool.pytest.ini_options]\n')
+    (folder / 'test_demo.py').write_text('from pathlib import Path\ndef test_sum():\n    Path("passed.txt").write_text(str(2 + 3))\n')
+    title = 'LocalTermFlow' + str(os.getpid())
+    hands = Hands('termflow', spare=True)
+    process = subprocess.Popen([r'C:\Windows\System32\conhost.exe', r'C:\Windows\System32\cmd.exe', '/d', '/k', 'title ' + title],
+                               creationflags=subprocess.CREATE_NEW_CONSOLE, shell=False, cwd=folder)
+    try:
+        end = time.monotonic() + 12
+        while time.monotonic() < end:
+            found = next(((h, pid) for h, pid, name in native.titles() if title in name and native.kind(h) == terminal.CLASSIC), None)
+            if found and frontterm.prompt(terminal.read(found[0])):
+                break
+            time.sleep(.1)
+        assert found, 'no isolated console'
+        h, pid = found
+        w = pilot.Window(hands, pid, h).read()
+        print('Console', w.app, 'front', native.u.GetForegroundWindow() == h, 'prompt', repr(frontterm.prompt(terminal.read(h))), 'session', frontterm.session(w), flush=True)
+        asked = []
+        actor = pilot.TerpPilot(hands, Reciter(), lambda question, chosen: asked.append(question) or False)
+        actor.live_task = Fake(origin=None, hints=('', ''), fast=False, unfinished=None, switched=False)
+        # A hidden desktop has no foreground. Supply only this identity; the console,
+        # process list, cursor, hands, files, project runner and interrupt are real.
+        front = patch.object(native.u, 'GetForegroundWindow', return_value=h)
+        front.start()
+        desktop = Desktop(hands)
+        def request(text, want):
+            start = time.perf_counter()
+            r = actor.run(text, w, turns=pilot.LOCAL_TURNS, desktop=desktop)
+            print(text, round((time.perf_counter()-start)*1000), 'ms', r['status'], r['say'][:200], flush=True)
+            assert want.lower() in r['say'].lower() and not asked and not actor.brain.got, (r, asked)
+        request('pwd', str(folder))
+        request('cat notes.txt', 'updated for fixture')
+        request('git status', 'notes.txt')
+        request('git diff', 'updated for fixture')
+        request('git log --oneline', 'fixture')
+        request('git show HEAD', 'one two three')
+        assert not (folder / 'ran-helper.txt').exists(), 'a Git read ran a project helper'
+        # A model may propose one literal read for a local question, never a project run.
+        for line, expected in [('git status', 'notes.txt'), ('git status > out', None), ('npm test', None)]:
+            actor.brain = Reciter('type ' + json.dumps(line + '\n') + '\nlook')
+            r = actor.run('What is different in this checkout?', w, turns=pilot.LOCAL_TURNS, desktop=desktop)
+            if expected:
+                assert not asked and r['status'] == 'answer' and expected in r['say'], (asked, r)
+            else:
+                assert asked and not (folder / 'out').exists(), (asked, r)
+                asked.clear()
+        actor.brain = Reciter()
+        if 'node' in sys.argv:
+            request('node --version', 'v')
+            request('npm ls --depth=0', 'empty')
+            (folder / 'package.json').write_text(json.dumps(dict(scripts=dict(test='node test.js', dev='node dev.js'))))
+            (folder / 'test.js').write_text("console.log('local project ran: ' + (3*7))")
+            (folder / 'dev.js').write_text("require('fs').writeFileSync('running.txt',String(process.pid)); setInterval(()=>{},1000)")
+            request('run the tests', 'local project ran: 21')
+            request('start the dev server', 'is running')
+            end = time.monotonic()+3
+            while not (folder / 'running.txt').exists() and time.monotonic() < end:
+                time.sleep(.02)
+            import psutil
+            child = psutil.Process(int((folder / 'running.txt').read_text()))
+            request('stop it', 'Stopped the task')
+            child.wait(2)
+        request('pytest', 'finished successfully')
+        assert (folder / 'passed.txt').read_text() == '5'
+        request('cd src', str(folder / 'src'))
+        assert frontterm.prompt(terminal.read(h)).rstrip() == str(folder / 'src') + '>'
+        assert not terminal.keys(h, 'ping -t 127.0.0.1\n')
+        end = time.monotonic() + 4
+        while time.monotonic() < end and not any(p[2] == 'ping' for p in frontterm.session(w)):
+            time.sleep(.05)
+        assert any(p[2] == 'ping' for p in frontterm.session(w))
+        request('stop it', 'prompt is back')
+        assert not any(p[2] == 'ping' for p in frontterm.session(w))
+        # A fresh program entering the console must invalidate the old grant.
+        assert terminal.write([pid], ['echo wrong'], expected=[pid, 0])
+        assert 'wrong' not in frontterm.prompt(terminal.read(h))
+    finally:
+        process.terminate()
+        process.wait(5)
+        hands.close()
+        if 'front' in locals():
+            front.stop()
+
+
+if __name__ == '__main__':
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        project(folder)
+        if 'window' in sys.argv:
+            window(folder)
+        else:
+            rules(folder)

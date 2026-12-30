@@ -556,8 +556,9 @@ class Window(Fresh):
             self.rows, self.labels, self.text = dict(self.painted), [], ""        # look() reads its picture
             return self
         self.term = terminal.WINDOW.match(native.kind(self.at["window_id"])) and self.console() or None
-        if self.term and native.kind(self.at["window_id"]) == terminal.CLASSIC:
-            return self                         # there is nothing else in it, so the driver need not be asked
+        if self.term and (native.kind(self.at["window_id"]) == terminal.CLASSIC
+                          or getattr(self.hands, "lack", "") and not self.hands.there()):
+            return self                         # the native console text and cursor do not require the optional driver
         if self.eyes and native.kind(self.at["window_id"]) == terminal.MINTTY:
             self.plainly()
             self.rows, self.labels, self.text, self.blind = dict(self.painted), [], "", True        # look() reads its picture. Its scroll bar is all that Windows knows of it
@@ -935,6 +936,8 @@ def place(window):
 
 def runs(window, row=None):
     """A terminal, where whatever is typed can run?"""
+    if row is None and (getattr(window, "app", "") or "").casefold() in terminal.EDITORS:
+        row = next((r for r in window.rows.values() if r.get("focused")), None)
     return bool(SHELL_WINDOW.search(native.kind(window.at["window_id"])) or SHELL_APP.search(window.app) or SHELL_BOX.search(words.plain((row or {}).get("label"))))
 
 
@@ -2162,7 +2165,7 @@ class TerpPilot:
                 and not (SHELL_APP.search(w.app or "") or SHELL_BOX.search(label)
                          or SHELL_WINDOW.search(native.kind(w.at["window_id"]))))
 
-    def risk(self, step, window, shown="", mail=True):
+    def risk(self, step, window, shown="", mail=True, *, terminal_check=None):
         """What to ask the user first, or nothing. shown: what of it stood on a card that he said yes to. mail: is the address of his account looked for as well?"""
         do, page = step["do"], hasattr(window, "tap")
         # A generic guest/native-dialog question must not turn a person-only
@@ -2211,6 +2214,9 @@ class TerpPilot:
             if runs(window, at):
                 if why := terminal.refused(step, window):
                     raise Stop(why)
+                if terminal_check and not self.guest:
+                    terminal_check()
+                    return None
                 return terminal.question(step, window)
             if (do != "key" or letters(step)) and (what := formula(self, step, window, at)):
                 return what
@@ -2995,6 +3001,8 @@ class TerpPilot:
     def send(self, window, tool, **args):
         """The driver, for a normal window. A program that would take this without a word and do nothing gets it in the way it hears."""
         self.check()
+        if args.get("terminal_pids"):
+            return self.hands.call(tool, **args)       # never fall back to typing into the editor
         return deaf.deliver(self, window, tool, args)
 
     def type_out(self, window, text):
@@ -3086,7 +3094,7 @@ class TerpPilot:
                 self.bars.is_out(self.bars.leaving, outer, False, self.past.count)
 
     def _act(self, step, window, meant=None, anew=False, part=None, *, bound=None, colour_point=None,
-            before_typing=None, before_setting=None, before_press=None, menu_offer=None, discover=False, pair_ready=None, check_direction=None, search=None, background=None):
+            before_typing=None, before_setting=None, before_press=None, menu_offer=None, discover=False, pair_ready=None, check_direction=None, search=None, background=None, terminal_check=None):
         """anew: he has said yes to this already, and then something changed. part: what scrolls there, if that was looked up just now."""
         self.check()
         self.person_working(window)
@@ -3288,7 +3296,25 @@ class TerpPilot:
             bound = bound or horizon.target(window)
             if gate:
                 gate.full = True
-        what = None if flow else self.risk(step, window) or self.struck(step, window) or step.get("careful")     # careful: an add-on knows that this one needs a yes
+        if terminal_check:
+            if flow or self.guest or do not in ("type", "key") or not getattr(self, "live_task", None):
+                raise Stop("This is not a live terminal request.")
+            if not runs(window):
+                raise Stop("The terminal no longer has focus.")
+            what = self.risk(step, window, terminal_check=terminal_check) or self.struck(step, window) or step.get("careful")
+            terminal_target = {}
+            if terminal.WINDOW.match(native.kind(window.at["window_id"])):
+                pids = (getattr(window, "lodger", None) or {}).get("pids")
+                if not pids:
+                    raise Stop("I cannot bind this step to one console.")
+                terminal_target = dict(terminal_pids=sorted(pids))
+            elif window.app.casefold() in terminal.EDITORS:
+                console = getattr(window, "integrated", None)
+                if not console or not console.get("cursor") or not console.get("pids"):
+                    raise Stop("I cannot bind this step to the editor's terminal.")
+                terminal_target = dict(terminal_pids=sorted(console["pids"]), terminal_cursor=console["cursor"])
+        else:
+            what = None if flow else self.risk(step, window) or self.struck(step, window) or step.get("careful")     # careful: an add-on knows that this one needs a yes
         doing = bars.kinds(step, window, keeps, what)
         self.bars.heed(doing)
         if background:
@@ -3486,7 +3512,7 @@ class TerpPilot:
                 return self.act(given, window, meant, bound=bound, before_typing=before_typing,
                                 before_setting=before_setting, before_press=before_press,
                                 menu_offer=menu_offer, discover=discover, pair_ready=pair_ready,
-                                check_direction=check_direction)
+                                check_direction=check_direction, terminal_check=terminal_check)
         if do in ("click", "set") and what:     # it can have come up while he was asked
             self.behind(window, step.get("id"))
         if menu_offer:
@@ -3606,7 +3632,10 @@ class TerpPilot:
         elif do == "type":
             line = term.before if (term := getattr(window, "term", None)) else ""
             term = term or native.kind(window.at["window_id"]) == terminal.MINTTY
-            r = self.send(window, "type_text", **window.at, text=str(step["text"])) if term else self.type_out(window, str(step["text"]))
+            if terminal_check:
+                terminal_check()
+                self.check()
+            r = self.send(window, "type_text", **window.at, text=str(step["text"]), **(terminal_target if terminal_check else {})) if term or terminal_check else self.type_out(window, str(step["text"]))
             if term and re.search(r"[\r\n]", str(step["text"])):
                 window.ran = line + re.split(r"[\r\n]", str(step["text"]))[0]
         elif do == "click":
@@ -3668,8 +3697,11 @@ class TerpPilot:
                 tool, args = chords.driven(step["keys"], window.at["window_id"])
             except ValueError as e:
                 raise Stop(str(e))
-            r = self.send(window, tool, **window.at, **args)
-            if deaf.unsent(r):                      # nothing was sent: this window only takes such keys while it is in front, as its menus do
+            if terminal_check:
+                terminal_check()
+                self.check()
+            r = self.send(window, tool, **window.at, **args, **(terminal_target if terminal_check else {}))
+            if not terminal_check and deaf.unsent(r):      # a verified terminal step cannot change its delivery target
                 r = self.keys_in_front(step["keys"], window)
             if re.fullmatch(r"(?i)\s*(?:enter|return)\s*", step["keys"]) and runs(window):
                 window.ran = window.term.before if getattr(window, "term", None) else terminal.standing(window) or window.ran
@@ -4920,6 +4952,18 @@ class TerpPilot:
                 self.window = None
                 done = self.reflex(goal, start, desktop)
                 return done or (None if quick else dict(status="fail", say=lost_message, steps=[], calls=0))
+            if (live and self.window and not (quick or self.shy or begun or went or led or returning or self.steps or self.open
+                                              or source or scope.omitted or self.session_scope) and scope.allows(self.window)
+                    and (terminal.STOP_IT.fullmatch(goal) or (getattr(self.window, "app", "") or "").casefold() in terminal.EDITORS
+                         or terminal.WINDOW.match(native.kind(self.window.at["window_id"])) or native.kind(self.window.at["window_id"]) == terminal.MINTTY)):
+                import frontterm
+                try:
+                    if direct := frontterm.handle(self, self.window, goal, start, desktop):
+                        self.roll.stop()
+                        return direct
+                except Stop as e:
+                    self.roll.stop()
+                    return dict(status="fail", say=str(e), steps=self.steps, calls=0, quick=False)
             # Pressing a square can complete a move without ever reaching
             # the planner. Honor a queued "ask me first" at that boundary too.
             if not self.guest and (second or late) and (horizon.chess_window(self.window) or horizon.CHESS.search(goal)):
@@ -6362,6 +6406,17 @@ class TerpPilot:
                               and native.kind(self.window.at["window_id"]) == tk.KIND):
                             pin["discover"] = True
                         try:
+                            # A proposed line can answer a local question without pressing a key.
+                            # It cannot name a task or send a message. Never continue the plan afterwards.
+                            if (live and step["do"] == "type" and isinstance(step.get("text"), str) and step["text"].endswith("\n")
+                                    and self.window is window and window and runs(window) and not lost_origin()
+                                    and not (step.get("careful") or game or guard or pair_ready or self.shy or quick or head or begun or went
+                                             or led or returning or self.steps or self.open or source or scope.omitted or self.session_scope)
+                                    and scope.allows(window)):
+                                import frontterm
+                                if answer := frontterm.handle(self, window, goal, start, desktop, suggestion=step["text"]):
+                                    self.drop()
+                                    return finish(answer["status"], answer["say"])
                             revealed = self.act(step, self.window, meant, **pin)
                             if revealed is MENU_DIALOG:
                                 ending = dict(do="look")    # don't run old steps in a newly opened dialog
