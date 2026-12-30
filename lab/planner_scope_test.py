@@ -287,6 +287,7 @@ class SearchScope(unittest.TestCase):
 
     def test_public_questions_are_not_limited_to_a_list_of_lookup_verbs(self):
         for order, question, answer in (("Is it going to rain?", "In which town?", "Linz"),
+                                        ("Will the roads be icy on my drive to Chicago?", "What time are you leaving?", "Around 6 a.m."),
                                         ("Check the reviews", "Of which product?", "Sony WH-1000XM6"),
                                         ("What does it cost?", "Which one?", "the Lego Titanic"),
                                         ("Get me directions", "Where to?", "Vienna airport"),
@@ -298,6 +299,12 @@ class SearchScope(unittest.TestCase):
                 with patch.object(self.job, "reflex", return_value=None):
                     self.assertEqual(self.request(order, [dict(do="ask", say=question)]), "ask")
                     self.assertEqual(self.request(answer, [dict(do="think", needs="web")]), "think")
+
+    def test_unqualified_drive_still_means_personal_storage(self):
+        self.assertEqual(self.request("What is taking up space on my drive?", [dict(do="ask", say="Which drive?")]), "ask")
+        self.request("Orchid", [dict(do="think", needs="web")], [dict(do="ask", say="Which folder on Orchid?")])
+        self.assertIn("Which folder on Orchid?", self.talk[-1])
+        self.assertFalse(self.out)
 
     def test_new_order_instead_of_an_answer(self):
         for order in ("Open YouTube", "play some jazz", "how tall is Everest"):

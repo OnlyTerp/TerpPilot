@@ -1919,7 +1919,8 @@ def menu_dialog(menu):
 _FILE_REPLY = re.compile(r"(?i)\\|(?:^|\s)(?:/|~/)|\.(?:pdf|txt|md|csv|docx?|xlsx?|pptx?|odt|rtf|zip|png|jpe?g|mp[34]|wav|psd|blend|py|js|json|html?)\b")
 _ENGINE = re.compile(r"^(?:newtab|new-tab-page|local-ntp)$|^(?:(?:www|m|search|images)\.)?(?:google|bing|duckduckgo|yahoo|ecosia|startpage|yandex|baidu|qwant|brave)\.")
 _CHANGES = re.compile(r"^(?:write|make|create|prepare|draft|fill|put|add|set|rename|save|send|reply|tell (?!me\b)|sign|edit|update|change|move|copy|enter|type|log|record|fix|build|organize|sort|delete|remove|invite|e?mail|message)\b")
-_OWN = re.compile(r"\b(?:my|our|local|personal|private) (?:\w+ ){0,2}(?:files?|folders?|documents?|projects?|notes?|contacts?|e?mails?|messages?|calendar|desktop|downloads?|inbox|drive|computer|pc)\b")
+_OWN = re.compile(r"\b(?:my|our|local|personal|private) (?:\w+ ){0,2}(?:files?|folders?|documents?|projects?|notes?|contacts?|e?mails?|messages?|calendar|desktop|downloads?|inbox|computer|pc|"
+                  r"drive(?! (?:to|from|through|towards?|via|across|along|home|back)\b))\b")  # "on my drive to Chicago" is a trip
 
 
 def _private_answer(text):
