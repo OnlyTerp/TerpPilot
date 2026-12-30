@@ -437,7 +437,7 @@ class Lists:
         if len(said) > 1500 or not (near or MENTION.search(said)):
             return None
         text = WISH.sub("", HEAD.sub("", one(said, 1500).replace("’", "'")))
-        topic = re.fullmatch(r"(?i)(?:find|locate|read(?: me)?|show me) my (?:saved )?(?:quick )?notes? (?:about|on|mentioning) ([\w' -]+)[?.!]?", text)
+        topic = re.fullmatch(r"(?i)(?:find|locate|read(?: me)?|show me) my (?:saved )?(?:quick )?notes? (?:about|on|mentioning) ([\w' -]+)[?.!]?", TAIL.sub("", text))
         if topic and words.about(topic[1]) and not reflex.JOINED.search(text) and not APPS.search(text):
             step = dict(act="read", list=NOTES, words=topic[1])
         else:

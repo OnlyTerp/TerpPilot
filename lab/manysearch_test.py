@@ -74,7 +74,7 @@ class Search(unittest.TestCase):
         for goal in ('Compare the prices in these three shops.',
                      'Search North Books and City Library for Atlas and tell me what each found.'):
             with self.subTest(goal=goal):
-                first, = self.job(goal)
+                first, *_ = self.job(goal)       # an empty "Ready." is no end of a job of several parts, so it is asked once more
                 self.assertIn(goal, first)
                 self.assertFalse(self.a.did)
                 if 'Atlas' in goal:

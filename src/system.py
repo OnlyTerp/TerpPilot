@@ -3428,8 +3428,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 chooser[:] = choosers(since)
                 looked[0] = time.perf_counter()
             return bool(chooser)
-        up = until(lambda: take() or asked(), 2.5 if was_open else 15 if app else 6, .08)
-        if up and not opening.target:
+        until(lambda: take() or asked(), 2.5 if was_open else 15 if app else 6, .08)
+        if chooser and not opening.target:
             exe = "" if app else registered(path)
             if not exe:
                 return Outcome("unsure", f"Windows asks which program should open {os.path.basename(path)}. He chooses it there.")

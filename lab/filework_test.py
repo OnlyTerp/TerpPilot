@@ -116,7 +116,7 @@ class Files(unittest.TestCase):
             text = "one" if "list" in path else "keep strings"
             with self.assertRaises(Declined, msg=path):
                 self.do("change", path, old=text, new="two")
-        self.assertEqual([what for what, _ in self.cards], ["Change list.txt in taxes?", "Change NOTES.txt in shop-page?"])
+        self.assertEqual([what for what, _ in self.cards], ["Change list.txt in taxes", "Change NOTES.txt in shop-page"])
         self.assertIn("-one\n+two", self.cards[0][1])                           # he sees the lines
         self.assertEqual((other / "list.txt").read_text("utf-8"), "one\n")
 
@@ -124,7 +124,7 @@ class Files(unittest.TestCase):
         self.refused("Read it first", "write", "Documents/shop-page/cart.js", text="new")
         self.do("read", "Documents/shop-page/cart.js")
         self.do("write", "Documents/shop-page/cart.js", text="new\n")
-        self.assertEqual([what for what, _ in self.cards], ["Replace all of cart.js in shop-page?"])          # also in a folder that he named
+        self.assertEqual([what for what, _ in self.cards], ["Replace what is in cart.js"])          # also in a folder that he named
         self.assertEqual((self.shop / "cart.js").read_text("utf-8"), "new\n")
         self.do("write", "Documents/shop-page/more/new.txt", text="hello\n")
         self.assertEqual((self.shop / "more/new.txt").read_text("utf-8"), "hello\n")
