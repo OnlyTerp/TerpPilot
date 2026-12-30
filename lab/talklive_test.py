@@ -243,6 +243,10 @@ check("a yes in the middle of the question: he is told, asked anew, and the serv
 n = len(done)
 s.across("Yes.", time.perf_counter() - .4, time.perf_counter() - .1, None)
 check("  he is told once", not [x for x in done[n:] if str(x).startswith("Please answer after")], done[n:])
+own = "The mail is ready. Say yes or no. Should I send it to her now?"
+p = dict(card(own, 1.0), heard=.5)
+over, done, s, v = session("Yes.", p, under=Under(sure=30, dry=True), showing=threading.RLock())
+check("  also when the question was over by then and the yes was taken for a word of it", [x for x in done if str(x).startswith("Please answer after")] and p["put"] is None and "settled" not in done, (done, p))
 p = dict(card(Q[:30]), heard=.5)
 over, done, s, v = session("Yes.", p, under=Under(sure=12), showing=threading.RLock())
 check("  and not when it may have been its own voice", not [x for x in done if str(x).startswith("Please answer after")] and p["put"] is None, done)

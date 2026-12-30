@@ -2724,9 +2724,9 @@ class Session:
         if self.alone or v.kind != "chatgpt" or self.mode in ("hold", "dictate", "count") or self.practising or not self.own_track():
             return False
         if self.over_its_voice(text, began, ended) is not None:
-            if (p and not p.get("put") and p.get("heard") and p.get("question") and self.under.surely(began) and self.verdict(p, text)
+            if (p and p.get("question") and (p.get("heard") or p.get("put")) and self.under.surely(began) and self.verdict(p, text)
                     and not (p.get("aside") or p.get("explained") or (p.get("card") or {}).get("press") or access.manual(p.get("card")))
-                    and self.repeating(p, interrupted_at=p.get("at"), explained=True, again=True)):
+                    and self.repeating(p, explained=True, again=True)):
                 v.hush()                        # a yes before he had heard it all counts for nothing, also when the service writes it down later. Once he is told so, and asked anew
                 self.speak("Please answer after the question. " + p["question"])
             return True
