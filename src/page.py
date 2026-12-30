@@ -13,6 +13,7 @@ import ctypes as c
 import functools
 import itertools
 import json
+import os
 import re
 import sys
 import threading
@@ -72,6 +73,7 @@ STOPS = re.compile(r"stop|nicht weiter|abbrechen|beenden|anhalten|interr[ou]mp|\
                    r"oprește|leállít|διακοπή|停止|中止|중지|وقف|\bdừng|\bberhenti|रोकें|หยุด|\bспира|\batura|\bpeata|\bihinto|prekini|nutraukti|pārtraukt|ustavi|прекин", re.I)
 TABS = re.compile(r"Tab|^tab-wrapper|^tabbrowser-tab\b")
 GONE = "0x80040201"                             # Windows: that part of the window is not there any more
+SET_IN = 1.2                             # seconds in which a page may still answer to what was done to it, see outdated()
 LIVELY = 20                              # seconds a page counts as one that changes by itself, after it was seen to
 UP = 3                                   # seconds without a hand on it, after which a page that was there before is not still coming up
 THIN = 6                                # fewer things than this on a web page: probably not described yet
@@ -88,6 +90,8 @@ u.FindWindowExW.argtypes, u.FindWindowExW.restype = [w.HWND, w.HWND, w.LPCWSTR, 
 u.GetWindowThreadProcessId.argtypes, u.GetWindowThreadProcessId.restype = [w.HWND, c.POINTER(w.DWORD)], w.DWORD
 u.SendMessageTimeoutW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, c.POINTER(c.c_size_t)]
 
+ONE_QUESTION = os.environ.get("TERPPILOT_ONE_QUESTION", "1") != "0"     # 0: everything is asked the old way, see asked()
+TIMED_OUT = 0x80131505              # UI Automation: the program did not answer in time
 here = threading.local()
 _client, _lock = None, threading.Lock()
 
@@ -103,6 +107,7 @@ def client():
             _client.ConnectionTimeout, _client.TransactionTimeout = 1500, 4000
             _client.AutoSetFocus = False            # on by default: every action would pull its window to the front
             a = _client
+            _client.whole = {}                      # the requests of asked()
             _client.wanted = a.CreateCacheRequest()
             for p in WANTED:
                 _client.wanted.AddProperty(p)
@@ -132,6 +137,61 @@ def client():
             _client.edit = a.CreatePropertyCondition(KIND, 50004)
             _client.reload = a.CreatePropertyCondition(CLASS, "ReloadButton")
     return _client
+
+
+class Found:
+    """What came back in one piece, to be read like a list that Windows found."""
+    def __init__(self, things):
+        self.things, self.Length = things, len(things)
+
+    def GetElement(self, i):
+        return self.things[i]
+
+
+def flat(top):
+    """Everything under this element that came with it, in the order of the page."""
+    out, todo = [], [top]
+    while todo:
+        e = todo.pop()
+        if e is not top:
+            out.append(e)
+        if kids := e.GetCachedChildren():
+            todo += [kids.GetElement(i) for i in range(kids.Length - 1, -1, -1)]
+    return Found(out)
+
+
+def chromium(window_id):
+    """Is this a window of Chrome, Edge or another program with their engine? Only there was asked()'s question seen to give the same answers.
+    Looked at once for each window, by its class name, without asking the program anything. A window that cannot be told is none."""
+    known = Known.of(window_id)
+    if known.chromium is None:
+        try:
+            known.chromium = native.kind(window_id).startswith(MODERN)
+        except (TypeError, ValueError, OverflowError, c.ArgumentError):
+            return False
+    return known.chromium
+
+
+def asked(window_id, el, rule, view="wanted"):
+    """What FindAllBuildCache(4, rule, view) finds under el, which is in that window; rule and view are given by their names in client(). FindAll fetches each control by itself, and one that goes away
+    meanwhile spoils it all. Asked for the whole tree with only these in it, a browser of Chrome's kind answers at once: the same controls in the same order, mostly two to
+    three times as fast. Firefox and every other program are asked the old way."""
+    a = client()
+    if ONE_QUESTION and chromium(window_id):
+        try:
+            if (rule, view) not in a.whole:
+                ask = getattr(a, view).Clone()
+                ask.TreeFilter, ask.TreeScope = a.CreateAndCondition(ask.TreeFilter, getattr(a, rule)), 7
+                a.whole[rule, view] = ask
+            found = flat(el.BuildUpdatedCache(a.whole[rule, view]))
+            if found.Length:
+                return found
+        except comtypes.COMError as e:
+            if e.hresult & 0xFFFFFFFF == TIMED_OUT:        # it does not answer: the old way would only wait for it a second time
+                raise
+        except (ValueError, AttributeError):
+            pass                                            # then the old way, which also says what is wrong
+    return el.FindAllBuildCache(4, getattr(a, rule), getattr(a, view))
 
 
 def modern(window_id):
@@ -345,6 +405,7 @@ class Known(Kept):
     def __init__(self):
         super().__init__()
         self.ids, self.next, self.strip, self.looked, self.woken, self.layers = {}, 1, None, False, False, False
+        self.chromium = None                    # is it of Chrome's kind, see chromium()
         self.reload = None                      # its reload button, which says when a page is loading
         self.toolbar = None                     # Chrome's HTML toolbar, when it has one
         self.frame = None                       # how big the window was when its tabs were looked for: a full screen video hides them
@@ -562,7 +623,7 @@ def labels(window_id, most=700, inside=False):
         root = showing(root, window_id) or (root if not tabs(window_id) else None)
         if not root:
             return []
-    found = root.FindAllBuildCache(4, a.visible, a.wanted)
+    found = asked(window_id, root, "visible")
     out = []
     for i in range(min(found.Length, most)):
         e = found.GetElement(i)
@@ -1140,7 +1201,7 @@ class Lift:
         a, begun = client(), time.perf_counter()
         for left in (3, 2, 1, 0):
             try:
-                found = self.part.FindAllBuildCache(4, a.kinds if self.wide else a.visible, a.glimpse)      # also what is there already a little above and below what can be seen
+                found = asked(self.page.at["window_id"], self.part, "kinds" if self.wide else "visible", "glimpse")      # also what is there already a little above and below what can be seen
                 rows = []
                 for i in range(found.Length):
                     if i % 200 == 199:          # he may say stop while a very long page is read
@@ -1491,7 +1552,7 @@ class Page(Window):
     cleared = ""                # what was closed on the way to a control
     touched = None                          # gives another number as soon as he clicks or types in this window himself
     into, fed_in, touched_was, left_mid, lent = None, None, None, False, False         # see goes_on()
-    seat, proves, headed, last_key, mouse_was, watchful = None, False, "", 0, None, 0        # what had the cursor when that was last proven; the title then; when Windows last heard of a key, and where the mouse was
+    seat, proves, headed, last_key, mouse_was, watchful, pane, proven_at = None, False, "", 0, None, 0, None, 0        # what had the cursor when that was last proven; the title then; when Windows last heard of a key, and where the mouse was
     swapped = {}                # boxes that the page replaced while they were filled, and the new ones
 
     @property
@@ -1680,7 +1741,7 @@ class Page(Window):
             told = dated if fox(hwnd) else list
             def look(doc):
                 for _ in range(8):
-                    rows = told(rows_of(doc.FindAllBuildCache(4, a.showing, a.wanted), known, True))
+                    rows = told(rows_of(asked(hwnd, doc, "showing"), known, True))
                     if known.placed or told is list or not any(r["at"] == (0, 0, 0, 0) for r in rows):
                         break
                     time.sleep(.03)         # Firefox starts to note where things are when somebody asks for the first time, and until then all of it is nowhere
@@ -1711,13 +1772,13 @@ class Page(Window):
                 self.allow(hwnd, self.url)
             self.outer_page = (outer, address) if self.doc is not outer and not a.CompareElements(self.doc, outer) else None
             if not self.doc:
-                body = rows_of(root.FindAllBuildCache(4, a.showing, a.wanted), known, False)
+                body = rows_of(asked(hwnd, root, "showing"), known, False)
             question = lambda rows: " ".join(r["label"] for r in rows if r["role"] == "Text")[:400] if any(r["focused"] and r["role"] == "Button" for r in rows) else ""
             his = lambda rows: tidy([dict(r, role="Text") if r["role"] == "Group" else r for r in rows]) if fox(hwnd) else rows      # Firefox puts its words into boxes
             self.asks = question(body) if self.tabs and not self.doc else ""
             for x, el in bubbles(hwnd) if self.tabs else ():
                 try:
-                    seen, end = lambda: his(rows_of(el.FindAllBuildCache(4, a.visible, a.wanted), known, False)), time.perf_counter() + .4
+                    seen, end = lambda: his(rows_of(asked(x, el, "visible"), known, False)), time.perf_counter() + .4
                     while not (more := [dict(r, win=x) for r in seen()]) and x == hwnd and time.perf_counter() < end:
                         time.sleep(.01)         # a message box of the page is there about 40 ms before its words are
                 except comtypes.COMError:
@@ -2974,38 +3035,44 @@ class Page(Window):
             guarded = stay is not None and not self.fox
             if guarded and not self.hears(True):
                 raise Deaf(gone)
-            with self.held(held, stay=stay):
-                if not guarded and not self.hears(True):
-                    raise Deaf(gone)
+            tries = 0
+            while True:
                 self.lit(True)
-                for n, m in enumerate(left):
-                    begun = True
-                    if m is left[-1] and code in (13, 32):
-                        # A release can activate a button. A timeout cannot tell whether
-                        # the handler already ran. Send once, then wait on a harmless probe.
-                        if not u.SendNotifyMessageW(hwnd, *m):
-                            if u.IsWindow(hwnd):
-                                u.PostMessageW(hwnd, *m)
+                with self.held(held, stay=stay):
+                    if tries < 40 and self.disturbed():
+                        tries += 1
+                        continue                # he pressed something just now. While the two share their keys, a ctrl+t of his would be a plain t
+                    if not guarded and not self.hears(True):
+                        raise Deaf(gone)
+                    for n, m in enumerate(left):
+                        begun = True
+                        if m is left[-1] and code in (13, 32):
+                            # A release can activate a button. A timeout cannot tell whether
+                            # the handler already ran. Send once, then wait on a harmless probe.
+                            if not u.SendNotifyMessageW(hwnd, *m):
+                                if u.IsWindow(hwnd):
+                                    u.PostMessageW(hwnd, *m)
+                                return
+                            if not takes((0, 0, 0), 800):
+                                native.FED.pop(self.at["window_id"], None)
+                                return
+                            break
+                        try:
+                            if takes(m, 800):
+                                continue
+                        except letgo.Halt:
+                            u.PostMessageW(hwnd, *left[-1])         # no key stays down
+                            raise
+                        native.FED.pop(self.at["window_id"], None)
+                        if not u.IsWindow(hwnd):    # the key closed it
                             return
-                        if not takes((0, 0, 0), 800):
-                            native.FED.pop(self.at["window_id"], None)
+                        took, last = takes((0, 0, 0), 200), m is left[-1]
+                        if took or n:
+                            u.PostMessageW(hwnd, *left[-1])         # no key stays down
+                        if last or took and (not u.IsWindowEnabled(hwnd) or u.GetLastActivePopup(hwnd) not in (None, 0, self.at["window_id"])):        # the key did arrive: it opened a question, and that keeps the window busy
                             return
-                        break
-                    try:
-                        if takes(m, 800):
-                            continue
-                    except letgo.Halt:
-                        u.PostMessageW(hwnd, *left[-1])         # no key stays down
-                        raise
-                    native.FED.pop(self.at["window_id"], None)
-                    if not u.IsWindow(hwnd):    # the key closed it
-                        return
-                    took, last = takes((0, 0, 0), 200), m is left[-1]
-                    if took or n:
-                        u.PostMessageW(hwnd, *left[-1])         # no key stays down
-                    if last or took and (not u.IsWindowEnabled(hwnd) or u.GetLastActivePopup(hwnd) not in (None, 0, self.at["window_id"])):        # the key did arrive: it opened a question, and that keeps the window busy
-                        return
-                    raise Deaf("the window was busy just then, so perhaps that key did not arrive" if took else "the window stopped answering, so perhaps that key did not arrive")       # what it does not take in that time is dropped
+                        raise Deaf("the window was busy just then, so perhaps that key did not arrive" if took else "the window stopped answering, so perhaps that key did not arrive")       # what it does not take in that time is dropped
+                    break
         except Deaf:
             if u.IsWindow(hwnd):
                 raise
@@ -3698,11 +3765,11 @@ class Page(Window):
             # Two threads that share their keys also share which window is in front. If he clicks into another one just then, Windows sometimes puts none in front, and what he types there is gone.
             # So for a longer text this is only done until the browser is seen to believe in no held key, and again once he presses one.
             clear = clear and some > 1 and not any(u.GetAsyncKeyState(k) & 0x8000 for k in (*native.HANDS, 0x14))
-            piece = text[n:n + (some if clear else 1)]
+            piece, again = text[n:n + (some if clear else 1)], False
             raw = piece.encode("utf-16-le")
             units = [raw[i] | raw[i + 1] << 8 for i in range(0, len(raw), 2)]
             try:
-                self.lit(True)
+                self.lit(True, True)
                 # The lock all the same: another part of the app that holds ctrl for a shortcut of its own just then would make shortcuts of these letters.
                 with native.JOINED if clear else self.held(minds=native.HANDS[1:5], stay=between if n and between else stay) as free:
                     if his and units[1:]:
@@ -3711,18 +3778,23 @@ class Page(Window):
                         for x in units:
                             if not over and not 0xdc00 <= x <= 0xdfff and self.quit():       # never stop halfway through an emoji
                                 raise Stop("he said stop in the middle of the text")
-                            front = self.lit()
+                            if not clear and self.disturbed():          # as in stroke(): out of there first, and then once more
+                                again = True
+                                break
+                            front = self.lit(joined=not clear)
                             taken = letgo.ask(u.SendMessageTimeoutW, hwnd, 0x102, x, 1, 2, 5000, c.byref(out))
                             if not taken:
                                 break
                             if not self.made_it(front, chr(x)):
-                                self.lit()
+                                self.lit(joined=not clear)
                                 taken = letgo.ask(u.SendMessageTimeoutW, hwnd, 0x102, x, 1, 2, 5000, c.byref(out))
                                 self.made_it(False, chr(x))
             except (Deaf, Moved) as e:
                 if n and taken:
                     raise type(e)(f"{e}. Only the beginning of the text is there") from None
                 raise
+            if again:
+                continue
             if not taken:
                 raise Deaf("the window stopped taking letters, so perhaps not all of the text has arrived")
             if delivered:
@@ -4078,7 +4150,7 @@ class Page(Window):
         u.GetCursorPos(c.byref(spot))
         held_keys()                             # what he pressed before does not count
         self.proves = proves
-        self.seat, self.headed, self.last_key, self.mouse_was, self.watchful = None, native.title(self.at["window_id"]), last[1], (spot.x, spot.y), 0
+        self.seat, self.headed, self.last_key, self.mouse_was, self.watchful, self.pane, self.proven_at = None, native.title(self.at["window_id"]), last[1], (spot.x, spot.y), 0, None, 0
         try:
             yield
         finally:
@@ -4102,10 +4174,17 @@ class Page(Window):
         except comtypes.COMError:               # that tab is closed
             return True
 
-    def lit(self, anew=False):
+    def short_way(self):
+        """The short way between two proofs, which take ten times as long: the same tab is shown, no key was pressed, and the page says that the cursor has not moved. Every 64 letters it is proven in full."""
+        try:
+            return bool(self.pane and self.seat and len(self.fed_in) - self.proven_at < 64 and self.seat.CurrentHasKeyboardFocus)
+        except comtypes.COMError:               # that page is gone
+            return False
+
+    def lit(self, anew=False, more=False, joined=False):
         """Before each letter and each key: he is in another window, so this one is told that it is in front. It goes on in the box that had the cursor, and his window and his keyboard stay his.
         Says whether it really is in front, for made_it(). anew: a new piece begins, and it is proven anew that it goes into that box. In between that is only asked when something may have moved the cursor:
-        he pressed something, or the window has another title."""
+        he pressed something, or the window has another title or shows another tab. more: the text just goes on, so the short way will do, see short_way(). joined: the two share their keys now, so nothing is waited for."""
         if self.fed_in is None or self.fox:
             return False
         front = self.in_front()
@@ -4127,9 +4206,18 @@ class Page(Window):
         if not self.proves:
             return front
         his = self.foremost()
-        if (self.stirred(his) or called != was or anew) and not self.prove(his):
-            return self.lit(True)               # he went to another window, or came back, while this was looked at
+        same = called == was and (not self.pane or u.IsWindowVisible(w.HWND(self.pane)))
+        if not joined and self.stirred(his) or not same or anew and not (more and self.short_way()):
+            if not self.prove(his):
+                return self.lit(True)           # he went to another window, or came back, while this was looked at
+            self.proven_at = len(self.fed_in)
+            self.pane = next(iter(panes(self.at["window_id"])), None)
         return front
+
+    def disturbed(self):
+        """Has he touched a key or the mouse since that was last looked at, with this window in front?"""
+        last = (w.DWORD * 2)(8)
+        return bool(self.fed_in is not None and self.proves and self.foremost() and u.GetLastInputInfo(last) and last[1] != self.last_key)
 
     def stirred(self, front):
         """Has he pressed something in this window since the last letter? Then it waits until the browser has done what that asks for: ctrl+t moves the cursor a moment later. A press that comes from a program counts too."""
@@ -4183,6 +4271,12 @@ class Page(Window):
 
     def elsewhere_now(self, front):
         """Where the cursor is, if it is not in the box that is written in. Nothing: it certainly is."""
+        if front and self.seat:                 # only one thing on the whole PC has the keyboard. If it is still the same one, nothing else has to be asked
+            try:
+                if client().CompareElements(client().GetFocusedElement(), self.seat):
+                    return ""
+            except (comtypes.COMError, ValueError):
+                pass
         if self.behind_tab():
             return "You went to another tab"
         try:
@@ -4192,7 +4286,7 @@ class Page(Window):
                 if new is self.into or self.lost(new) or flat(self.fed_in[-24:]) not in flat(self.has_in_it(new)):       # a page that was loaded anew has such a box as well, and nothing of the text in it
                     return "The page took that box away"
                 self.into, self.seat = new, None
-            if self.up_there():
+            if (front or not self.seat) and self.up_there():       # while he is in another program only the page itself can move it
                 return "The cursor went to the address field"
             at = client().GetFocusedElement() if front else self.focused()
             if at and self.seat and client().CompareElements(at, self.seat):
@@ -4245,17 +4339,19 @@ class Page(Window):
         end, self.fed_in = self.fed_in[-24:], self.fed_in + x
         if "\ud800" <= x <= "\udfff" or not was or self.in_front() or not self.into:
             return True
-        flat, till = lambda t: re.sub(r"\s+", " ", t.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")), time.perf_counter() + 1
-        before, after, had = flat(end).rstrip(), flat(end + x), flat(str(self.into.get("value") or "")).strip()
+        # A line break is no letter, so what was typed has none, and the box has. And the same words can stand there more than once: it counts how often
+        flat, till = lambda t: re.sub(r"\s+", " ", re.sub(r"[\r\n]+", "", t.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace"))), time.perf_counter() + 1
+        before, after, had, typed = flat(end).rstrip(), flat(end + x), flat(str(self.into.get("value") or "")), flat(self.fed_in)
+        owed = lambda part: had.count(part) + typed.count(part)
         settled = time.perf_counter() + .5      # the browser tells it a moment later
         while time.perf_counter() < till:
             time.sleep(.03)
             if (now := self.has_in_it(self.into)) is None:
                 break
             now = flat(str(now))
-            if after in now if before else now.strip() != had:
+            if now.count(after) >= owed(after) if before else now.strip() != had.strip():
                 return True
-            if before in now and time.perf_counter() > settled:
+            if (not before or now.count(before) >= owed(before)) and time.perf_counter() > settled:
                 self.fed_in = self.fed_in[:-len(x)]
                 return False
         return True
@@ -5027,6 +5123,15 @@ class Page(Window):
             now = changes.mark(self.at["window_id"])
             if now != mark or now is None:
                 calm = time.perf_counter() - known.lively > LIVELY
+                if calm and time.perf_counter() - known.stirred > SET_IN:       # what a step set in motion is over: when one look shows the same page as then, nobody has to wait for it to stand still
+                    self.read()
+                    where, rows, words = self.gist()[1:]
+                    if where == was[0] and rows == was[1] and (words - was[2]).total() < 4 and not (self.coming() or self.loading()):        # as below: some numbers may go on
+                        mark = now
+                        if not idle or time.perf_counter() > done + 1:
+                            return False
+                        time.sleep(.015)
+                        continue
                 soon = calm and time.perf_counter() - done < 3
                 where, rows, words = (self.settle(most=1) if calm else self.read()).gist()[1:]      # it had its time to load before the brain was asked, and one that never rests need not be waited for
                 came, gone, more = (rows - was[1]).total(), (was[1] - rows).total(), 0 if soon else len(self.body) // 4

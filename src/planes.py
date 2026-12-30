@@ -24,7 +24,7 @@ STARTS = {11434: "ollama serve", 1234: "lms server start --port 1234"}         #
 SHORT = ("Open Discord.", "Put Discord on the left screen.", "Close the calculator.", "Scroll down.", "Next tab.", "Volume to thirty.", "Pause.", "Set a timer for ten minutes for the pasta.", "Show numbers.")
 # The add-ons whose work itself lies on the internet, and what it is
 OUT = dict(weather="", workers="background agents are Claude's", agents="your AI apps answer from their own services", programs="installing and updating programs", tunes="music from Spotify and YouTube", playit="videos and songs on the web",
-           follow="YouTube lessons", listen="YouTube's captions", agenda="new entries in your calendar", mailweb="web mail", gdocs="Google Sheets and Docs", onair="your stream's page", meetings="video calls")
+           follow="YouTube lessons", listen="YouTube's captions", agenda="new entries in your calendar", mailweb="web mail", teamchat="Slack, Discord and Teams", gdocs="Google Sheets and Docs", onair="your stream's page", meetings="video calls")
 
 
 def settings():

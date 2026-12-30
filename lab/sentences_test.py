@@ -16,7 +16,7 @@ from sentences import SAID, VIEWS
 
 LONG, HOME = "long" in sys.argv, parts.read(said=dict(brain=dict(use="local", address="http://127.0.0.1:9/v1", model="some-27b")))
 PARTS = {n: getattr(importlib.import_module(n), c) for n, c in host.ADDONS.items() if n not in ("across", "office", "hello", "memory")}
-H = host.Host.__new__(host.Host); H.__dict__.update(addons={n: x for n, x in PARTS.items() if n not in ("servers", "skills", "gdocs", "mailweb")}, s=None, servers=None, skills=None, gdocs=None, mailweb=None)       # no server is connected, and he has no skills of his own
+H = host.Host.__new__(host.Host); H.__dict__.update(addons={n: x for n, x in PARTS.items() if n not in ("servers", "skills", "gdocs", "mailweb", "teamchat")}, s=None, servers=None, skills=None, gdocs=None, mailweb=None, teamchat=None)       # no server is connected, and he has no skills of his own
 undo.routine = lambda h: None              # the parts are only named here, not running
 LANG = lambda x: m[1] if (m := re.match(r"\[(\w\w)\] ", x["text"])) else "en"
 SPOKEN = lambda x: re.sub(r"^\[\w\w\] ", "", x["text"])

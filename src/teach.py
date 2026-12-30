@@ -327,6 +327,7 @@ class One:
 
 class Watch:
     """While he shows it. One thread sees what he presses, one reads the window he is in, one makes steps of both."""
+    seen_then = None                            # the looks there were when he did what is being worked on
     rows = False                                # rest.py watches him do one row of a list, which does not become a routine
 
     def __init__(self, host, keys, name=""):
@@ -334,7 +335,7 @@ class Watch:
         self.steps, self.left_out, self.ticks, self.box, self.last_box, self.snap, self.apps = [], [], [], None, None, {}, {}
         self.todo, self.on, self.start, self.last, self.calm_until = queue.Queue(), True, time.time(), time.time(), 0.0
         self.began = 0.0                        # when the mouse button went down last
-        self.came, self.looks_at = 0.0, {}      # when his last press or key was noticed; the last two looks at each window, with the time each was over
+        self.came, self.looks_at = 0.0, {}      # when his last press or key was noticed; the last two looks at each window, with the time each was over, see feel()
         self.texts, self.again = {}, 0.0        # documents he was in, and what they said, as a number only; when to look again
         self.threads = [threading.Thread(target=f, daemon=True, name="teach " + f.__name__) for f in (self.make, self.see, self.feel)]
         for t in self.threads:
@@ -343,8 +344,7 @@ class Watch:
     def feel(self):
         while self.on:
             for e in self.keys.look():
-                self.came = time.time()
-                self.todo.put(e)
+                self.todo.put((*e, time.time(), dict(self.looks_at)))         # with the looks there were by then: it can be busy with his last press until two newer ones are over
             time.sleep(.008)
 
     def see(self):
@@ -374,7 +374,7 @@ class Watch:
 
     def before(self, hwnd):
         """The window as it was before his last press: only a look that was over by then can tell. Nothing if there is none."""
-        return next((sight for at, sight in reversed(self.looks_at.get(hwnd, ())) if at < self.came), None)
+        return next((sight for at, sight in reversed((self.seen_then or self.looks_at).get(hwnd, ())) if at < self.came), None)
 
     def ticked(self, row, hwnd):
         """Was this box ticked before he pressed it?"""
@@ -415,7 +415,8 @@ class Watch:
                     continue
                 if e:
                     self.last = time.time()
-                    dict(press=self.press, key=self.key, right=self.right, drag=self.drag)[e[0]](*e[1:])
+                    *what, self.came, self.seen_then = e
+                    dict(press=self.press, key=self.key, right=self.right, drag=self.drag)[what[0]](*what[1:])
                 self.settle()
                 self.follow()
             except Exception as x:              # a window that closed under it. The next thing he does still counts
