@@ -6,7 +6,7 @@ The model is a list of answers written here, the program that shows the draft is
 that the notes do not have, that the files hang together, and that a change and its undo touch only drafts. How the pages look has to be seen by a person.
 """
 from here import LAB, ROOT
-import json, posixpath, sys, tempfile, types
+import json, posixpath, re, sys, tempfile, types
 from pathlib import Path
 from unittest.mock import patch
 from xml.etree import ElementTree
@@ -139,11 +139,11 @@ def writing():
     b = Brain(worse)
     check("a change that brings in a new date is not taken", story.mended(lambda q: b.ask(q)["final"], old, n, "punchier") == old)
     held = story.Notes("Delivery: Friday\nTerms: no weekend work")
-    told = dict(name="Frame", pages=[dict(page="title", title="The work is done on Friday"), dict(page="points", title="Friday is the last day", points=[["Weekend", "nobody works"], ["Friday", "delivery"]])])
-    new = json.loads(json.dumps(told)); new["pages"][1]["title"] = "It is done by Friday"
+    told = dict(name="Frame", pages=[dict(page="title", title="The work ends on Friday"), dict(page="points", title="Friday is the last day", points=[["Weekend", "nobody works"], ["Friday", "delivery"]])])
+    new = json.loads(json.dumps(told)); new["pages"][1]["title"] = "It arrives by Friday"
     b = Brain(new)
     with patch.object(story, "turned", lambda s, n: ["no weekend"]):
-        check("an old doubt does not block a new wording", story.mended(lambda q: b.ask(q)["final"], story.settle(told, "slides"), held, "punchier")["pages"][1]["title"] == "It is done by Friday")
+        check("an old doubt does not block a new wording", story.mended(lambda q: b.ask(q)["final"], story.settle(told, "slides"), held, "punchier")["pages"][1]["title"] == "It arrives by Friday")
     for kind in ("slides", "offer", "checklist"):
         s = story.plain(n, kind)
         check(f"{kind} without a model: only his own words, and what is missing", not story.false(s, n) and s["open"] == ["Support"], (s, story.false(s, n)))
