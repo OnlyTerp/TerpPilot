@@ -3697,7 +3697,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         while not opening.target and coming():
             until(take, 1, .08)
         if pilot:                               # the next look goes on in its window, and waits for it if need be
-            pilot.awaited = dict(before=before, stem=stem, name=opening.name, at=time.monotonic(), opening=opening)
+            pilot.awaited = dict(before=before, stem=os.path.splitext(opening.name)[0].casefold()[:30], name=opening.name, at=time.monotonic(), opening=opening)
         if not opening.target:
             return Outcome("unsure", f"Windows took {opening.name}, but no window has come up for it yet. Do not open it again: that would open it twice.")
 
