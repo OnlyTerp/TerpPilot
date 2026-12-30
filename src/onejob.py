@@ -70,6 +70,7 @@ def belongs(said, goal, asked, old):
     return about or not words.has_order(said)
 
 
+HEARS = 20              # so many seconds after the end he is still hearing how it went, and what he says about the same things is about that job
 STILL = 4.0             # so many seconds after his last words he may still be giving the same long job: he thinks about the next part of it
 THEN = re.compile(r"(?i)^\W*(?:(?:uh|um|okay|ok|so|oh)\W+)*(?:and|then|also|next|finally|lastly|afterwards|after (?:that|this)|(?:when|once) (?:that|it)(?:['\u2019]s| is)|while you(?:['\u2019]re| are) (?:in there|at it))\b")
 
@@ -169,7 +170,8 @@ class Last:
 
     def goes_on(self, said):
         """The same job with his new words, in the shape in which ledger.py goes on with one that stopped, or nothing."""
-        if not belongs(said, self.goal, self.asked, time.monotonic() - self.at) or privacy.secret(said):
+        old = time.monotonic() - self.at
+        if not (belongs(said, self.goal, self.asked, old) or old < HEARS and goes_on(said, self.goal, old + STILL)) or privacy.secret(said):
             return None
         return self.with_more(said)
 

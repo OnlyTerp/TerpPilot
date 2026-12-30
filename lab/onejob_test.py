@@ -156,6 +156,12 @@ class Goes(ledger_test.Lab):
     def test_and_one_more_thing_about_it(self):
         self.assertTrue(onejob.belongs("Oh, and the demo has a second region, set it there as well as you can", BUILD, "", 20))
         self.assertFalse(onejob.belongs("And what is the weather like in Rome?", BUILD, "", 20))
+        last = onejob.Last(BUILD, {}, "done", "The build runs.")
+        self.assertTrue(last.goes_on("Drop the size, Tomas looks after that"))         # while he is told how it went
+        for x in ("Open the demo of the new game", "Tell Tomas I am late", "What does the build do?"):
+            self.assertFalse(last.goes_on(x), x)
+        last.at -= 60
+        self.assertFalse(last.goes_on("Drop the size, Tomas looks after that"))
 
     def test_a_change_while_it_goes_on_with_his_answer(self):
         """The job that goes on after his answer hears him as well, like any other."""
