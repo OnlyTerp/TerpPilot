@@ -406,7 +406,7 @@ func do_animate(a: Dictionary) -> Dictionary:
 		var root := EditorInterface.get_edited_scene_root()
 		var u := get_undo_redo()
 		u.create_action("Frames of %s (TerpPilot)" % sprite.name, UndoRedo.MERGE_DISABLE, root)
-		var empty: bool = a.get("instead", "") != "" or sprite.sprite_frames == null or str(sprite.autoplay) == "" or not frames.has_animation(sprite.autoplay)
+		var empty: bool = a.get("start", false) or sprite.sprite_frames == null or str(sprite.autoplay) == "" or not frames.has_animation(sprite.autoplay)
 		for pair in [["sprite_frames", frames]] + ([["animation", anim], ["autoplay", str(anim)]] if empty else []):
 			u.add_do_property(sprite, pair[0], pair[1])
 			u.add_undo_property(sprite, pair[0], sprite.get(pair[0]))

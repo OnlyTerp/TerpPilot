@@ -393,7 +393,7 @@ class Engine(gameparts.Parts):
 {"do":"engine","act":"add","kind":"Lantern","scene":true,"to":"World","name":"Light"}  instantiate Lantern.tscn without opening it. Then set position on Light and other properties by child path, e.g. {"do":"engine","act":"set","on":"Light/Audio","of":"stream","to":"click.wav"}
 {"do":"engine","act":"add","kind":"Post-123456.glb","scene":true,"to":"Props","name":"Post","ground":true,"beside":"Barrel","size":{"height":1.5}}  a model: the exact file name Blender gave, or one of his files. ground: its foot at the height of the ground. beside: next to that node without touching it. size (height, width, depth or longest, in metres) only if he said one and the file does not have it. It answers with the measured size
 Files for animate, when, set stream or a model may still lie in his folders or be marked in File Explorer: give the exact file name, a copy goes into the project by itself. No import step before.
-{"do":"engine","act":"animate","file":"run.png","animation":"run","fps":10,"to":"Player","name":"Runner"}  cuts a sprite sheet into frames that play in a NEW AnimatedSprite2D. The grid is read off the picture: give "columns","rows" only if he said them. "first":4 (from 1 on), "count":8, or "frames":[1,2,3,2] in the order he wants; pingpong:true forward and back; loop:false for once. "into":"Sprite" puts it into an AnimatedSprite2D that is there
+{"do":"engine","act":"animate","file":"run.png","animation":"run","fps":10,"to":"Player","name":"Runner"}  (fps as he said it, else leave it out and tell him the speed) cuts a sprite sheet into frames that play in a NEW AnimatedSprite2D. The grid is read off the picture: give "columns","rows" only if he said them. "first":4 (from 1 on), "count":8, or "frames":[1,2,3,2] in the order he wants; pingpong:true forward and back; loop:false for once. "into":"Sprite" puts it into an AnimatedSprite2D that is there
 {"do":"engine","act":"when","on":"Oil","event":"pressed","play":"sizzle.ogg","volume_db":-6,"loop":false}  a sound each time something happens, all in this one step: event is pressed (a button), jump or land (a character), touched (an area; "by":"Player"), or a signal of that node such as timeout or one of its script; event start without on: when the scene starts. "action":"dash" instead of on and event for a key of the input map. play: a file, or a list for a random one each time. "of":"Pan" uses a sound player that is there, else one is made. "peak":-3 instead of volume_db sets the loudest point. An animation of a sprite on a signal: "of":"Door","animation":"open"
 Never make a blank script for that, and never set a value he did not ask for.
 {"do":"engine","act":"rename","of":"Enemy","to":"Boss"}  "act":"copy", "remove" (it asks him itself), "select"
@@ -439,6 +439,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
 
     # ---- his words --------------------------------------------------------------
     def quick(self, text, window):
+        self.scan(text, window)
         if window is None or len(text) > 400:
             return None
         front = str(getattr(window, "app", "") or "").casefold().startswith(("godot", "unity.exe", "unrealeditor"))
@@ -500,6 +501,17 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         finally:
             self.it, self.first = [], None
         return dict(do="engine", **some[0]) if len(some) == 1 else dict(do="engine", act="each", steps=some)
+
+    def scan(self, text, window):
+        """Before an order about something of his: which names stand in the scene that is open? "Use the bounce sound for when the Hero jumps" is about the game, then."""
+        if getattr(window, "hasty", False) or len(text.split()) < 8 or not made.OUTSIDE.search(text):
+            return
+        try:
+            e = self.near(window) if window is not None else None
+            look = e.ask("look", .5) if e and e.engine == "godot" and e.ready() else None
+        except (Trouble, OSError):
+            look = None
+        made.opened([self.title(n, look) for n in look["nodes"][:200]] if look and not look.get("truncated") else [])
 
     def local(self, e, some):
         """Without a live helper, only an entire request we can carry out directly. Never offer an install on a guess."""
@@ -1291,19 +1303,20 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         inside = lambda n: n["path"].rpartition("/")[0] == parent["path"].removeprefix(".")
         if not into and len(waiting := [n for n in look["nodes"] if n["kind"].startswith("AnimatedSprite") and n.get("frames") == 0 and (inside(n) or set(made.cut(self.title(n, look))) <= made.spoken_of(self.words_()))]) == 1:
             into = waiting[0]                   # an empty one stands there and waits for its frames
-        old = ""
+        old, before = "", {x["name"]: x for x in self.job() if x["kind"] == "node" and x.get("sheet")}
         if not into:                            # he changed his mind about the one this job made: it is changed, and no second one lies on top
-            before = {x["name"]: x for x in self.job() if x["kind"] == "node" and x.get("sheet")}
             into = next((n for n in look["nodes"] if n["path"] in before and inside(n) and (before[n["path"]]["sheet"] == path or flat(self.title(n, look)) == flat(name))), None)
             if into and before[into["path"]]["sheet"] == path and not gameparts.BESIDES.search(self.words_()):
                 animation = before[into["path"]].get("animation") or animation
-            old = into and not gameparts.BESIDES.search(self.words_()) and before[into["path"]].get("animation") or ""
+        alone = not gameparts.BESIDES.search(self.words_())
+        if into and into["path"] in before and alone:
+            old = before[into["path"]].get("animation") or ""
         atlas = dict(path=path, columns=cols, rows=rows, first=first, count=count, pingpong=reverse, fps=fps, loop=loop, animation=animation, frames=order_ or [])
         if into:
             if not into["kind"].startswith("AnimatedSprite"):
                 raise Trouble(f"{self.title(into, look)} is a {into['kind']}, not an AnimatedSprite2D. Leave into out, and a new one is made")
             self.only_his(look, [into])
-            d = e.ask("animate", into=into["path"], uid=into.get("uid", ""), atlas=atlas, instead=old)
+            d = e.ask("animate", into=into["path"], uid=into.get("uid", ""), atlas=atlas, instead=old, start=alone or into.get("frames") == 0)
         else:
             d = e.ask("animate", under=parent["path"], uid=parent.get("uid", ""), name=name, atlas=atlas)
         self.it = d["made"]
@@ -1312,7 +1325,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         self.job().note("node", self.it[0], plays=f"{animation} from {Path(path).name}", sheet=path, animation=animation)
         self.job().used(path)
         which = f", frames {', '.join(map(str, order_))}" if order_ else f", from frame {first}" if first > 1 else ""
-        return f"{'Put' if into else 'Added'} {self.it[0]} with {count} frames of {animation}{which}{', forward and back' if reverse else ''} at {fps:g} fps, {'looping' if loop else 'once'}, set to autoplay." + note + self.taken_in()
+        return f"{'Put' if into else 'Added'} {self.it[0]} with {count} frames of {animation}{which}{', forward and back' if reverse else ''} at {fps:g} fps, {'looping' if loop else 'once'}, {'set to autoplay' if not into or alone or into.get('frames') == 0 else 'beside the one that plays there'}." + ("" if s.get("fps") and s["fps"] in gameparts.said_numbers(self.words_()) else f" He named no speed: tell him that it is {fps:g} frames a second.") + note + self.taken_in()
 
     def do_add(self, e, s):
         return self.add_nodes(e, [s])

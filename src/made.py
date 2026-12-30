@@ -24,9 +24,21 @@ def cut(text):
     return re.findall(r"[a-z]+|\d+", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", str(text)).casefold())
 
 
+COMMON = set("main root floor ground level world scene label button timer table music sound sounds audio node stage camera light sprite player props items menu title text back home start game area body wall door".split()) - {"player"}
+scene = set()                       # the names in the scene that is open in his game editor, each as its words. Engine keeps them, and they are only compared with
+
+
 def crosses(goal):
-    """Does this bring something of his into a game? Such a job is told the steps of the editor in whatever window it stands."""
-    return bool(GAME.search(str(goal or "")) and OUTSIDE.search(str(goal or "")))
+    """Does this bring something of his into a game? Such a job is told the steps of the editor in whatever window it stands.
+    "Use the bounce sound for when the Hero jumps" names no game, but Hero stands in the scene that is open."""
+    goal = str(goal or "")
+    return bool(OUTSIDE.search(goal) and (GAME.search(goal) or scene and any(name <= set(cut(goal)) for name in scene)))
+
+
+def opened(names):
+    """The scene that is open now, by the names of its nodes. Everyday words among them say nothing."""
+    global scene
+    scene = {frozenset(w) for n in names if (w := [x for x in cut(n) if not x.isdigit()]) and not set(w) <= COMMON and len("".join(w)) > 3}
 
 
 class Made(list):
@@ -87,7 +99,7 @@ def told(pilot):
         return ""
     line = lambda x: f"{x['kind']} {x['name']}" + "".join(f", {k} {x[k]}" for k in ("of", "size", "where", "scene", "plays", "does") if x.get(k)) + (", in no scene yet" if x["kind"] == "file" and not x["used"] and x["name"].casefold().endswith((".glb", ".gltf")) else "")
     loose = next((x["name"] for x in some if x["kind"] == "file" and not x["used"] and x["name"].casefold().endswith((".glb", ".gltf"))), "")
-    tip = f' From any window: {{"do":"engine","act":"add","kind":"{loose}","scene":true,"to":...,"name":...}}, nothing has to be found or copied before.' if loose and GAME.search(str(getattr(pilot, "goal", "") or "")) else ""
+    tip = f' From any window: {{"do":"engine","act":"add","kind":"{loose}","scene":true,"to":...,"name":...}}, nothing has to be found or copied before.' if loose and crosses(getattr(pilot, "goal", "")) else ""
     return "\nMade in this job so far, use exactly these names: " + "; ".join(map(line, some)) + "." + tip + (f" {some.unsaved} is not saved." if some.unsaved else "")
 
 
@@ -100,7 +112,7 @@ def missing(ending, pilot, sent_on):
     key = len(pilot.steps)
     if not some or len(sent_on) > 3 or key in sent_on:
         return ""
-    if GAME.search(goal) and (left := [x["name"] for x in some if x["kind"] == "file" and not x["used"] and x["name"].casefold().endswith((".glb", ".gltf"))]):
+    if crosses(goal) and (left := [x["name"] for x in some if x["kind"] == "file" and not x["used"] and x["name"].casefold().endswith((".glb", ".gltf"))]):
         return f"{', '.join(left)} was made for the game and is in no scene yet. Bring it in with engine add, scene true, under the node he named. If he did not want that, end the same way again"
     if some.unsaved and not re.search(r"(?i)\b(?:do not|don['\u2019]?t|without) sav", goal):
         return f'{some.unsaved} is changed but not saved, so the game does not have it yet: {{"do":"engine","act":"save"}}, then end the same way again'
