@@ -1535,14 +1535,21 @@ def page_menu(page, path, r, check=lambda: None):
     had, before = {x["id"] for x in page.steady().body}, tops(page.at["pid"])
     x, y = page.point(r)
 
+    def named_menu():
+        menus = [m for m in elements(page.doc, MENU) if not m.CurrentIsOffscreen and flat(m.CurrentName) == flat(r["label"])]
+        if len(menus) > 1:
+            raise ValueError(f"more than one menu says {r['label']!r}")
+        return menus[0] if menus else None
+
     def popped(wait, parent=None):
         last, end = None, time.perf_counter() + wait
         while time.perf_counter() < end:
             check()
             if parent is not None:
-                # The page reads a menu item as one button. Its submenu is below that button;
-                # only the focused entry is also a row on the page (VS Code).
-                menu = [(e.CurrentName or "", bool(e.CurrentIsEnabled), e) for e in elements(parent, MENUITEM) if not e.CurrentIsOffscreen]
+                # Only the focused entry may be a page row. VS Code puts the whole menu
+                # beside its button under the same name, not inside the button.
+                root = named_menu() if parent is r["el"] and page.doc else None
+                menu = [(e.CurrentName or "", bool(e.CurrentIsEnabled), e) for e in elements(root or parent, MENUITEM) if not e.CurrentIsOffscreen]
                 if menu:
                     return menu
             rows = [x for x in page.steady().body if x["id"] not in had and x["role"] in PICK and x["label"]]
@@ -1562,6 +1569,9 @@ def page_menu(page, path, r, check=lambda: None):
             time.sleep(.025)
         return []
     button = opener(r["el"]) if r["role"] in ("Button", "SplitButton", "MenuItem", "Hyperlink") else None
+    parent = r["el"] if button and r["role"] == "MenuItem" else None
+    if parent is not None and page.doc and named_menu():
+        raise ValueError(f"the menu {r['label']!r} is already open; choose from its entries")
     if button:
         page.tap(x, y)
     else:
@@ -1573,7 +1583,6 @@ def page_menu(page, path, r, check=lambda: None):
             native.FED.pop(page.at["window_id"], None)
             letgo.pause(.012)
     try:
-        parent = r["el"] if button and r["role"] == "MenuItem" else None
         got = popped(1.2, parent)
         if not got and button and not button.CurrentExpandCollapseState:
             page.tap(x, y)                          # a page that is busy can miss the first press; this one says it is still closed
