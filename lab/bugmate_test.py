@@ -654,7 +654,7 @@ class Repair(unittest.TestCase):
             with self.assertRaises(bugmate.Uncertain):
                 expectation(bad, '0.50')
 
-    def project_order(self, approve, replies, checks, late=None):
+    def project_order(self, approve, replies, checks, late=None, *, order='Fix clock.py here in the clock tool and run tests.'):
         project = self.root / 'Documents' / 'clock-tool'
         project.mkdir(parents=True)
         path = project / 'clock.py'
@@ -668,7 +668,6 @@ class Repair(unittest.TestCase):
             before()
             prompts.append(prompt)
             return {'final': json.dumps(next(replies))}
-        order = 'Fix clock.py here in the clock tool and run tests.'
         host = Fake(brain=lambda *a, **kw: Fake(ask=ask), forget=lambda *a, **kw: None, addons={}, data=self.root / 'data')
         with patch('workers.place', side_effect=lambda n: self.root / n), \
                 patch.object(bugrun.Tests, 'execute', side_effect=checks) as run, \
@@ -700,6 +699,20 @@ class Repair(unittest.TestCase):
         self.assertEqual(b'def hours(m):\n    return m // 30\n', text)
         self.assertEqual(1, runs)
         self.assertIn('Save', self.cards[-1][0])
+
+    def test_revised_order_does_not_lose_keyboard_focus_to_an_editor_launch(self):
+        heard = []
+        def approve(question, item):
+            if question.startswith('Save'):
+                heard.append('Actually, stop, leave it alone.')
+            return True
+        with patch('codewindow.open_project', return_value=('done', 'Opened')) as opened:
+            result, text, _, runs = self.project_order(approve, [{'old': '30', 'new': '60'}],
+                [(1, 'AssertionError: first')], lambda order: order + ' ' + heard.pop() if heard else '',
+                order='Open clock tool in VS Code, fix clock.py and run tests.')
+        self.assertFalse(opened.called)
+        self.assertEqual((result['status'], runs), ('fail', 1))
+        self.assertEqual(b'def hours(m):\n    return m // 30\n', text)
 
     def test_foreground_project_change_after_consent_cancels_the_run(self):
         (self.root / 'test_order.py').write_text('import order\ndef test_total(): assert order.total == 7\n')

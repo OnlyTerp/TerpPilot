@@ -112,9 +112,10 @@ class Revised(Exception):
 
 
 class Job:
-    def __init__(self, actor, order, folder, correction, choice, front):
+    def __init__(self, actor, order, folder, correction, choice, front, desktop):
         self.actor, self.order, self.folder, self.correction = actor, order, folder, correction
-        self.front = front
+        self.front, self.desktop = front, desktop
+        self.open_editor = bool(CODE.search(order))
         self.action, self.name, self.entry, self.build = choice
         self.identity = identity(folder)
         self.calls, self.revision, self.changed = 0, '', {}
@@ -183,6 +184,24 @@ class Job:
             self.tracked = set(repo.run('ls-files', '-z', '--cached').parts())
             self.original = repo.head, branch
 
+    def show_project(self):
+        # A new editor takes the keyboard. Don't interrupt his correction
+        # while we're still reproducing the problem or discussing a patch.
+        if not self.open_editor:
+            return
+        import codewindow
+
+        def same():
+            self.check()
+            return True
+
+        same()
+        state, why = codewindow.open_project(self.actor, self.desktop, str(self.folder), same)
+        if state != 'done':
+            raise Uncertain(why)
+        self.open_editor, self.front = False, ()
+        self.check()
+
     def save(self, edits):
         reviews = []
         for seen, src, new in edits:
@@ -196,6 +215,7 @@ class Job:
         self.check()
         if not self.actor.approve('Save these changes and keep a local backup for undo?', detail):
             return False
+        self.show_project()
         for seen, src, new in edits:
             self.check()
             change = bugcause.Change(0, src.text.removeprefix('\ufeff'), new.removeprefix('\ufeff'))
@@ -250,6 +270,7 @@ class Job:
         if not test:
             raise Uncertain('I cannot identify one matching test or runnable script.')
         if self.action == 'merge':
+            self.show_project()
             def propose():
                 self.calls += 1
                 return selfcode.suggest(self.actor, self.request(), seen, source.text.replace('\r\n', '\n'), test, '', self.check, 'merge')
@@ -349,19 +370,11 @@ def handle(actor, goal, start, desktop, correction):
                 raise Uncertain('Save the unsaved editor file before running checks on disk.')
         if not folder:
             return None
-        job = Job(actor, goal, folder, correction, choice, front)
+        job = Job(actor, goal, folder, correction, choice, front, desktop)
         step = dict(do='sys', act='find', words=folder.name)
         ms = round((time.perf_counter() - start) * 1000)
         actor.emit('step', step=step, ok=True, ms=ms, name=None)
         actor.steps.append(dict(step, ms=ms))
-        if CODE.search(goal):
-            if front:
-                job.check()
-            import codewindow
-            state, why = codewindow.open_project(actor, desktop, str(folder), lambda: identity(folder) == job.identity and bugmate.local_folder(folder))
-            if state != 'done':
-                return result('fail', why)
-            job.front = ()  # the verified workspace replaces the previous foreground
         for _ in range(3):
             try:
                 return result(*job.run())
