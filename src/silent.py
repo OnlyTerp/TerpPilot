@@ -16,6 +16,7 @@ LASTS = r"(?:from (?:now|here) on|always|for good|forever|permanently|all the ti
 ON = re.compile(words.BEGINS + rf"(?:(?:be|stay|keep|remain|go) (?:completely |totally )?silent {LASTS}|{LASTS} (?:be|stay|keep|remain) (?:completely |totally )?silent"
                 r"|(?:turn|switch) on (?:the )?silent(?: mode)?|(?:turn|switch) (?:the )?silent(?: mode)? on"
                 rf"|(?:make )?no (?:more )?sounds?(?: at all)? {LASTS}|{LASTS} (?:make )?no (?:more )?sounds?)(?: please| thanks| thank you)?$")
+STREAM = re.compile(words.BEGINS + r"(?:(?:(?:turn|switch) on|enable|enter) (?:the )?(?:streamer mode|quiet mode for streaming)|(?:turn|switch) (?:the )?streamer mode on)(?: please| thanks| thank you)?$")
 ALONE = re.compile(words.START + r"(?:(?:be|stay|keep|go) silent|silent(?: mode)?)(?: please)?$")
 OFF = re.compile(words.START + r"(?:talk to me(?: again)?|you can (?:talk|speak)(?: to me)?(?: again)?|start (?:talking|speaking)(?: to me)? again"
                  r"|(?:turn|switch) off (?:the )?silent(?: mode)?|(?:turn|switch) (?:the )?silent(?: mode)? off|(?:stop being|end|leave) silent(?: mode)?)(?: now| please)*$")
@@ -41,7 +42,7 @@ def kept(data):
 
 
 def wish(text, live=True):
-    """Does he ask for it with these words, or take it back? True, False, or None for anything else: "talk to me about Rome" is a request.
+    """True for Silent, "stream" for Silent plus capture exclusion, False to talk again, None for anything else.
     live: a call is open. There "be silent" is for this call, and typed without one it can only mean all of it."""
     # A quoted example or an unfinished thought must not reopen the microphone.
     # Inspect the original punctuation before translation and clean() discard it.
@@ -50,6 +51,8 @@ def wish(text, live=True):
     said = " ".join(words.clean(tongue.en(text)))
     if tongue.QUESTION.search(tongue.tidy(text)) and not re.search(r"\b(?:can|could|would|will) you\b|\bplease\b", said):
         return None
+    if STREAM.match(said):
+        return "stream"
     return True if ON.match(said) or not live and ALONE.match(said) else False if on and OFF.match(said) else None
 
 

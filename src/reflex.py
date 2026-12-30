@@ -1022,6 +1022,29 @@ def field(said, rows, options):
     if n is None or r["role"] not in ("Edit", "Spinner") or not re.fullmatch(r"\d+", had) or not m[2].isdigit() and re.fullmatch(r"(?:19|20)\d\d", had):
         return None                         # a number has to stand in it now, and "twenty six" where 2024 stands is most likely 2026
     return r, str(n)
+CHAT_ROW = re.compile(r"(?:(?:switch|go|jump|get|take me|bring me)(?: back)?(?: over)? to|open(?: up)?|show(?: me)?|pull up|bring up) (?:the |my )?(.+?) (tab|chat|thread|conversation)")
+
+
+def chat_row(said, page, rows):
+    """"Switch to the Terp versus Blood tab" in a chat app: the one row of its list that begins with that name, whatever stands behind it, such as how it is going. One word of several may have been heard wrong.
+    In a browser a tab is the browser's own."""
+    m = CHAT_ROW.fullmatch(said)
+    if not m or getattr(page, "tabs", None):
+        return None
+    want = [w for w in words.clean(m[1]) if w not in words.THITHER]
+    if not want or set(want) & (WHICH_TAB | set(FIRSTS)):
+        return None
+    able = [(r, words.clean(r["label"])) for r in rows if r.get("label") and r["role"] in PRESSABLE and usable(r)]
+    seen, hits = {w for r in rows for w in words.clean(r.get("label") or "")}, {}
+    for r, name in able:
+        own = [w for w in name if w not in words.THITHER][:len(want)]
+        right = sum(a == b for a, b in zip(want, own))
+        if len(own) == len(want) and right and 2 * right >= len(want) and all(a == b or words.misheard(a, [b], seen) for a, b in zip(want, own)):
+            hits.setdefault((right, " ".join(name)), r)
+    best = [r for (right, _), r in hits.items() if right == max(n for n, _ in hits)]
+    return Reflex("click", best[0], best[0]["label"]) if len(best) == 1 else None
+
+
 def drawn_tab(name, rows):
     return any(r["role"] == "TabItem" and name in (label(r), lead(r)) for r in rows)
 
@@ -1049,6 +1072,13 @@ def one_of(want, rows, page):
     same = [r for r in rows if r["role"] in PRESSABLE - {"TabItem"} and literally(name, r)]           # tabs are also listed when they are out of sight
     if not same:
         return False, None                      # "Top stories" is a name
+    if beside and len(same) >= 2 and all(r.get("seen") and r["role"] == "Button" and usable(r) and r.get("beside") for r in same):
+        if kind not in (None, "button"):
+            return True, None
+        who = beside[3] or beside[6]
+        labels = [r for r in rows if r.get("seen") and r["role"] == "Text" and literally(who, r)]
+        hits = [r for r in same if len(labels) == 1 and r["beside"] == labels[0]["label"]]
+        return True, hits[0] if len(hits) == 1 else None
     if len(same) < 2 or not all("at" in r and usable(r) and not r.get("seen") for r in same) or len({r["role"] for r in same}) > 1:
         return True, None
     if same[0]["role"] not in dict(button=("Button", "SplitButton"), link=("Hyperlink",)).get(kind, PRESSABLE):
@@ -1975,6 +2005,8 @@ def find(text, page, look=None, desktop=None):
             return Reflex("list", name, name)       # an app such as Discord shows only a part of its lists
     if r:
         return Reflex("click", r, r["label"])
+    if row := chat_row(said, page, rows):
+        return row
     t = tab_for(want, tabs, recent) if press and tab else None if press else tab_for(bare_, tabs)
     if desktop and not t and folder:
         # Desktop.open resolves these names as Windows folders even if an app or window shares the name.

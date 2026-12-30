@@ -11,7 +11,9 @@ import time
 import chords
 import native
 import pilot
+import plain
 import reflex
+import tongue
 import undo
 import words
 from narrate import KINDS, short
@@ -253,7 +255,11 @@ class Keys:
                 if seen and keys.endswith("tab"):
                     window.read()
                     self.outcome += self.where(window, was)
-                return None if seen else f"I sent {say(keys)}, but nothing that I can see changed."
+                if seen:
+                    return None
+                if keys == "ctrl+v":
+                    return plain.sentence(tongue.say(plain.PASTE))
+                return f"I sent {say(keys)}. {plain.sentence(tongue.say(plain.UNCERTAIN))}"
             try:
                 window.read()
                 if (same := self.state(window) == was) is False:
@@ -270,7 +276,11 @@ class Keys:
         self.outcome += self.where(window, was) if MOVES.fullmatch(keys) else ""
         r = at(window)
         quiet = window.blind or getattr(window, "canvas", None) or r and r["role"] in ("Edit", "ComboBox") and re.search(r"(?:up|down|left|right|home|end)$", keys)       # where the cursor stands in a text is not told
-        return f"{done}, but nothing that I can see changed." if same and not quiet else None
+        if same and not quiet:
+            if keys == "ctrl+v":
+                return plain.sentence(tongue.say(plain.PASTE))
+            return f"{done}. {plain.sentence(tongue.say('nothing changed on screen'))}"
+        return None
 
     @staticmethod
     def came(window):
@@ -397,7 +407,7 @@ class Keys:
             except Exception:                   # without that part, or in a page that does not say
                 back = "I told it to select everything, but I cannot see whether it did."
         if back:
-            return re.sub("^(?:Pressed|I sent) Control V", "I pasted", back)
+            return back
         if came := self.came(window):
             self.outcome = came
         elif page or box:

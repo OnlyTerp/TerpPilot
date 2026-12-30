@@ -83,6 +83,27 @@ class Openings(unittest.TestCase):
         self.assertIsNone(found("Press to continue the tour.", "https://x.example/", *rows))
 
 
+class ChatRows(unittest.TestCase):
+    """"Switch to the Turt versus Blood tab" in a chat app: the row that begins with that name, without a question to the brain."""
+    ROWS = [dict(label=x) for x in ("New chat", "Harbor vs Canal plan Running 1 helper working", "More options for Harbor vs Canal plan", "Lunch list Idle", "Order 12", "Order 13", "Maria", "Paris trip", "Paris notes")]
+
+    def at(self, said, tabs=()):
+        p = I.Page(*self.ROWS, url="https://chat.example/", app="chatter.exe")
+        p.tabs = list(tabs)
+        hit = reflex.find(said, p, lambda: p.body, Fake(seen={}, has=lambda n: False, running=lambda n: None, elsewhere=lambda f, w: None, titled=lambda n: None))
+        return hit and (hit.kind, hit.name)
+
+    def test_its_row(self):
+        for said in ("Switch to the Harper versus Canal tab.", "switch to the Harbor versus Canal chat", "go to the harbor vs canal plan tab"):
+            self.assertEqual(self.at(said), ("click", self.ROWS[1]["label"]), said)
+        self.assertEqual(self.at("open the lunch chat"), ("click", "Lunch list Idle"))
+
+    def test_nothing_near_is_taken(self):
+        for said in ("Switch to the order 14 chat", "Switch to the order chat", "Switch to the Paris chat", "Switch to the Mario chat", "Switch to the Berlin chat", "Switch to the next tab", "Delete the Harbor versus Canal chat"):
+            self.assertIsNone(self.at(said), said)
+        self.assertIsNone(self.at("Switch to the Harper versus Canal tab.", [dict(TAB)]))
+
+
 class Glance(unittest.TestCase):
     """"Tell me what's going on in my Claude desktop right now": a look, and no card about sending his chats."""
 

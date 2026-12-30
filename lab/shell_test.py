@@ -46,6 +46,24 @@ def held_file():
     check("held all the time: nothing is written over what could not be read", now.get("at the office") == kept["at the office"], (out, now))
 
 
+def hidden():
+    out, _ = play("hidden", """
+        const visible = [{x:275, y:642, w:210, h:54}]
+        x.S.mouse = {x:960, y:1000}
+        x.tell(bar, 'rects', visible)
+        out.before = bar.through
+        x.tell(bar, 'rects', [])
+        let reads = 0
+        x.S.getCursorScreenPoint = () => { reads++; return x.S.mouse }
+        await x.later(300)
+        out.hidden = [bar.through, reads]
+        x.tell(bar, 'rects', visible)
+        out.back = bar.through
+    """)
+    check("nothing over a game: clicks fall through without polling the mouse", out.get("hidden") == [True, 0], out)
+    check("shown again under the resting mouse: it takes clicks at once", out.get("before") is False and out.get("back") is False, out)
+
+
 def crashed():
     """The page of the bar dies while he has the mouse on it."""
     die = "bar.webContents.emit('render-process-gone', {}, { reason: 'crashed' }); await x.later(150);"
@@ -125,7 +143,7 @@ def stood_still():
     asyncio.run(go()); app.web.WebSocketResponse = real
 
 
-if NODE: held_file(); crashed(); keyboard()
+if NODE: held_file(); crashed(); hidden(); keyboard()
 else: print("skip  there is no node here to run main.js in")
 works_in()
 stood_still()

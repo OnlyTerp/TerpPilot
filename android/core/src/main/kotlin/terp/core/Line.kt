@@ -67,6 +67,7 @@ data class Line(val key: Template, val args: List<Any> = emptyList()) {
         SAY_YES_LAST_PAGE("Please say yes when you are on the last page."),
         HEARD_WORDS("I heard “%1\$s”.", "s"),
         NEED_YES_NO("I still need your yes or no."),
+        YES_BY_BUTTON("I could not count that yes. Please use the button on the card."),
         COULD_NOT_TAKE_IN("I could not take that in. Please say it again when I am done."),
         SOMETHING_WENT_WRONG("Something went wrong. Please check the phone."),
         STOPPED("Stopped."),
@@ -159,6 +160,8 @@ data class Line(val key: Template, val args: List<Any> = emptyList()) {
         OR_PAIR("%1\$s or %2\$s", "ss"),
 
         // Reflex, Words, Notes, Routines and Closed
+        SPOTIFY_UNCONFIRMED("I asked Spotify to play that. I could not confirm what is playing."),
+        SPOTIFY_PLAYING("Spotify is playing that now."),
         UNKNOWN_MUSIC_APP("I could not match that music app."),
         TIME_IS("It is %1\$s.", "s"),
         ABOUT_NUMBER("About %1\$s", "s"),

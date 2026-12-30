@@ -11,7 +11,6 @@ Here his words are held against the names in the window, and against what was re
 When something does not fit, the brain is asked once more, with that one sentence, and never he. If it says the same again, he is told what was done, not what it says.
 A wrong guess costs one more question to the brain, so the rules only speak up when his words and a name in the window meet. They know English; in other languages they find nothing.
 """
-import difflib
 from functools import lru_cache
 import re
 from urllib.parse import unquote, urlsplit
@@ -350,7 +349,7 @@ def gap(goal, job):
                 so_far(deeds) + tongue.say(f"I only opened {deeds[-1][7:]}, and chose nothing in it."), False)
     if unsaved(goal, press, window) and not any(s.press is press and s.state == "yes" and s.how == "the file" for s in getattr(job, "saves", {}).values()):      # it stands in the file, also when the window shows nothing of it
         return (f"nothing in the window changed after {press.name}, so nobody knows whether this program saves with that. If there is a button or a menu command that saves, use it. If not, end the same way again",
-                so_far(deeds[:-1]) + tongue.say(f"I pressed {press.name}, but nothing in the window changed, so I cannot tell whether it worked."), True)
+                so_far(deeds[:-1]) + tongue.say(f"I pressed {press.name}, and nothing shows whether it worked."), True)
     if not english:
         return None
     before, out = job.looked.get(window.at["window_id"]), bool(job.waited) or any(map(ONCE.search, deeds))
@@ -419,21 +418,12 @@ def direct(goal, steps, before):
     return []
 
 
-# "Switch to the Berlin tab", "can you open Claude for me, the desktop app": what is left without these is the name of what he wants in front
-THITHER = set("open up go to show switch bring take pull jump return get back over into onto focus me us my our the a an this that for of on in at it its please can could would will you your just now right quick quickly real here there let's lets let i want wanna like so okay ok hey alright "
-          "app application window tab page site website program desktop windows version chat thread conversation session one versus vs v".split())
 FRONT_PAGE = ({"homepage"}, {"home"}, {"front"}, {"main"}, {"start"})
 
 
 def sought(part):
     """The words that name what he wants to be at."""
-    return [w for w in words.clean(part) if w not in THITHER]
-
-
-def misheard(word, name, seen):
-    """Is this word of his one of that name, written as it was heard: "turt" for "Terp"? Never a number, and never a word that stands in the window itself: then he meant the other one."""
-    return (len(word) > 2 and not re.search(r"\d", word) and word not in seen
-            and any(len(x) > 2 and x[0] == word[0] and difflib.SequenceMatcher(None, word, x).ratio() >= .5 for x in name))
+    return [w for w in words.clean(part) if w not in words.THITHER]
 
 
 def in_front(part, window, step, press=None):
@@ -456,7 +446,7 @@ def in_front(part, window, step, press=None):
     name = words.clean((row or {}).get("label") or "")
     hits = [w for w in want if w in name]
     seen = {w for text in press.words for w in text.split()}
-    if not hits or 2 * len(hits) < len(want) or any(w not in hits and not misheard(w, name, seen) for w in want):
+    if not hits or 2 * len(hits) < len(want) or any(w not in hits and not words.misheard(w, name, seen) for w in want):
         return False
     now = press.now(step.get("id"), window)
     if now and now.get("selected") and not row.get("selected"):

@@ -388,8 +388,10 @@ class Eye:
             try:
                 found = self.doc.FindAllBuildCache(4, visible, a.glimpse)
                 for el in map(found.GetElement, range(found.Length)):
+                    if not (label := (el.CachedName or "").strip()):  # unnamed text wrappers around subscripts
+                        continue
                     b = el.CachedBoundingRectangle
-                    rows.append(dict(role=page.ROLES[kind], label=(el.CachedName or "").strip(), at=(b.left, b.top, b.right, b.bottom)))
+                    rows.append(dict(role=page.ROLES[kind], label=label, at=(b.left, b.top, b.right, b.bottom)))
             except comtypes.COMError:
                 return None                     # redraw; this sample cannot confirm a crossing
             tab = next((t for t in self.tabs if t["selected"]), None)
