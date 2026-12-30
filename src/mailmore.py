@@ -34,13 +34,14 @@ _ALL = (r"every ?(?:one|body)(?: else)?|all of (?:them|you|us)|them all|both(?: 
 _AT = r"(?:^|[,.;:!?]\s*|\b(?:and|but|also|then|please|just|reply|with|it|all|everyone|everybody|yes|ok|okay|you|now|actually|no|oh|sorry|wait|maybe|hey) )"
 COPIES = [(re.compile(rf"(?i){_AT}(?:loop|copy|bring|pull|patch) (?:in )(?P<who>.+)"), False), (re.compile(rf"(?i){_AT}b?cc:? (?:in )?(?P<who>.+)"), False), (re.compile(rf"(?i){_AT}c\.? ?c\.? (?P<who>.+)"), False),
           (re.compile(rf"(?i){_AT}(?:loop|bring|pull|patch) (?P<who>.+)"), re.compile(r"(?i)in(?:to)?\b")), (re.compile(rf"(?i){_AT}(?:put|keep|have|with|set|setz\w*|nimm|mets|pon) (?P<who>.+)"), re.compile(r"(?i)(?:in|on|into|as|en)(?: the| an?)? ?(?:cc|c c|copy|loop|thread|kopie|copie|copia)\b|cc(?:'d|ed)?\b|copied\b|looped in\b|informed\b|posted\b")),
-          (re.compile(rf"(?i){_AT}copy (?P<who>.+)"), re.compile(r"(?i)(?:in|on)\b|too\b|as well\b|$|[,.!]")), (re.compile(rf"(?i){_AT}(?:add|include) (?P<who>.+)"), re.compile(r"(?i)(?:in|on|to|as|into)(?: (?:a|the|this|that|my|our))? (?:e-?mail|mail|reply|answer|response|draft|thread|loop|conversation|chain|cc|c c|copy|recipients?|it|this)\b|cc\b")),
+          (re.compile(rf"(?i){_AT}copy (?P<who>.+)"), re.compile(r"(?i)(?:in|on)\b|too\b|as well\b|$|[,.!]")), (re.compile(rf"(?i){_AT}(?:add|include) (?P<who>.+)"), re.compile(r"(?i)(?:in|on|to|as|into)(?: (?:a|the|this|that|my|our))? (?:e-?mail|mail|reply|answer|response|draft|thread|loop|conversation|chain|cc|c c|copy|recipients?|it|this|that)\b|cc\b")), (re.compile(r"(?i)\bwith (?P<who>.+)"), re.compile(r"(?i)(?:in|on)(?: the)? (?:cc|copy)\b|cc'?d\b|copied\b")),
           (re.compile(r"(?i)\ba (?:blind )?copy to (?P<who>.+)"), False)]
 BUT = re.compile(rf"(?i)\b(?:{_ALL}|all|them)[, ]+(?:except(?: for)?|but not|but|without|other than|apart from|minus|not) (?P<who>.+)")
+BUT_LATER = re.compile(rf"(?i)\b(?:{_ALL}|all)\b[^.!?]{{1,80}}?[, ]+except(?: for)? (?P<who>.+)")          # "tell them all I'm in, except Priya"
 OFF = re.compile(rf"(?i){_AT}(?:leave|take|drop|remove|kick|keep) (?P<who>.+)")
 OFF_END = re.compile(r"(?i)(?:out|off)\b|from (?:the |this )?(?:e-?mail|mail|reply|draft|thread|copy|cc|recipients?|it)\b")
 STOP = set("in on to into for with about as at by from that this these those it if so then when while because since until before after which who whose is are was were will would can could should has have had not too also please now well first instead saying say says tell telling ask asking let write reply "
-           "answer send forward attach remind make keep put add include loop copy cc bcc mention mentioning explain thank know out off again just only be or but both here there he she they we i you his her their our your my off leave take drop remove kick bring pull patch i'm i'll i've it's that's we're we'll".split())
+           "answer send forward attach remind make keep put add include loop copy cc bcc mention mentioning explain thank know out off again just only be or but both here there he she they we i you his her their our your my off leave take drop remove kick bring pull patch get gets got know knows need needs want wants see sees already i'm i'll i've it's that's we're we'll".split())
 NOBODY = set("a an the my our his her their your some any another one him them me us you it this that everyone everybody someone somebody anyone nobody all both no more it's what".split())
 
 
@@ -85,7 +86,7 @@ def copied(said):
 def left_out(said):
     """Everybody he does not want in it: "reply to everyone except Priya"."""
     said, out = " ".join(str(said or "").split()), []
-    for m in BUT.finditer(said):
+    for m in [*BUT.finditer(said), *BUT_LATER.finditer(said)]:
         out += names_in(m["who"])
     for m in OFF.finditer(said):
         out += names_in(m["who"], OFF_END)
@@ -285,6 +286,7 @@ def answered(store):
 ANSWERS_ONE = re.compile(r"(?i)\b(?:accept|decline|say (?:yes|no)|yes|turn (?:it|this|that) down|confirm|rsvp|tentative\w*|invit\w+|attend|join)\b")
 IF_FREE = re.compile(r"(?i)\b(?:unless|clash\w*|conflict\w*|overlap\w*|if (?:i(?:'m| am)|my|there|nothing|it)\b)")
 ASKS_WHO = re.compile(r"(?i)\b(?:who|whom|whose|any ?(?:one|body)|some ?(?:one|body)|people|everyone|everybody)\b.*\b(?:wait\w*|answer\w*|repl(?:y|ied)|owe\w*|respon\w+|(?:get|got|gotten|written) back|heard back)\b|\b(?:wait\w*|unanswered|owe)\b.*\b(?:me|my|answer|reply|i)\b")
+NO_NAME = re.compile(r"(?i)(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|may|june|july|august|september|october|november|december|today|tomorrow|monday morning)(?: .*)?")          # "add Friday to it" is about a day
 COPY_LINE = re.compile(r"(?i)^(?:add )?cc\b|^(?:kopie|copie|copia|kopia|kopi)\b")
 
 
@@ -305,7 +307,7 @@ class More:
 
     def named(self, goal):
         """Who gets a copy and who is not to be in it, if his words say so, or nothing. The same name in both is a doubt."""
-        some, less = (copied(goal), left_out(goal)) if self.on("copies") else ([], [])
+        some, less = ([n for n in rule(goal) if not NO_NAME.fullmatch(n)] for rule in (copied, left_out)) if self.on("copies") else ([], [])
         return (some, less) if (some or less) and not {plain(x) for x in some} & {plain(x) for x in less} else None
 
     def program(self, window):
@@ -329,7 +331,7 @@ class More:
             what = " and ".join([f"{agenda.listed(some)} in copy"] * bool(some) + [f"{agenda.listed(less)} not in it"] * bool(less))
             key = ",".join([f'"cc":{json.dumps(some, ensure_ascii=False)}'] * bool(some) + [f'"without":{json.dumps(less, ensure_ascii=False)}'] * bool(less))
             out += (f'\nHe wants {what}, and here that can be done: {key} in the reply, write or forward step, with everything else as always. '
-                    f'Only for a draft that is open already: {{"do":"mail","act":"copy",{key}}}, with "send":true if he says send. No draft open: write the mail anew, with that in it.')
+                    f'Only for a draft that is open already: {{"do":"mail","act":"copy",{key}}}, with "send":true if he says send. No draft open: write the mail anew, with that in it. It reads back who gets it by itself: after it {{"do":"done"}} without expect.')
         try:
             if program and self.on("invites") and ANSWERS_ONE.search(goal) and (mail := self.open(program)) and (got := self.invitation(program, mail)):
                 there = self.clash(program, got)
@@ -370,6 +372,8 @@ class More:
             return self.invite(program, step)
         if act in ("reply", "write", "forward", "send", "copy") and (names := self.named(self.goal)):
             return self.copy(step, window, *names)
+        if act == "copy" and self.on("copies"):
+            raise Unsure("say in his own words who is to get a copy or not to be in it. If he named nobody, ask him")
         if act == "forward" and self.on("pass_on") and not self.program(window):
             return self.pass_on(step, window)
         return None
@@ -391,7 +395,7 @@ class More:
         some = self.clear(program, names) if program else self.beside(window, lambda w: [self.person(n, w) for n in names])
         self.book.update({p.mail.casefold(): p.name for p in some if p.name})
         if act in ("reply", "write", "forward"):
-            plain_ = sentproof.carry(step, {k: v for k, v in step.items() if k not in ("cc", "bcc", "without")} | dict(send=False) | (dict(all=True) if act == "reply" and BUT.search(self.goal) else {}))
+            plain_ = sentproof.carry(step, {k: v for k, v in step.items() if k not in ("cc", "bcc", "without")} | dict(send=False) | (dict(all=True) if act == "reply" and (BUT.search(self.goal) or BUT_LATER.search(self.goal)) else {}))
             got = None if program or act != "forward" or not self.on("pass_on") else self.pass_on(plain_, window)
             if got is None:
                 program.serve(plain_, window) if program else getattr(self.web, act)(plain_, window)
@@ -399,8 +403,10 @@ class More:
         for p in some:
             if p.mail.casefold() not in who():
                 self.put(program, window, p, who)
-        out = {m.casefold() for n, m in draft()[0] if any(mailstore.fits(x, Person(n, m)) for x in less)}
-        if out and len(out) != len([x for x in less if any(mailstore.fits(x, Person(n, m)) for n, m in draft()[0])]):
+        fits, there = lambda x, n, m: mailstore.fits(x, Person(n, m)), draft()[0]
+        less = [x if any(fits(x, *p) for p in there) else x.split()[0] for x in less]          # "Priya gladly": a word too many must not leave her in it
+        out = {m.casefold() for n, m in there if any(fits(x, n, m) for x in less)}
+        if len(out) > len({x for x in less if any(fits(x, *p) for p in there)}):
             raise Trouble("more than one in it has that name. The draft is still open and not sent. Ask him which one")
         if act == "copy" and less and not out and not some:
             raise Unsure(f"{agenda.listed(less)} is not in the draft: it goes to {mailstore.addressed(draft()[0])}")
