@@ -210,8 +210,9 @@ After list, read and run write look: the answer comes next turn. change and writ
             pilot.check()
             if path.read_bytes() != had:
                 raise Trouble(f"{path.name} was changed by somebody else just now. Read it again")
+        before = undo.mark(path) if had is not None else None
         if had is None:
-            path.parent.mkdir(parents=True, exist_ok=True)
+            self.parents(path, base)
             with open(path, "xb") as f:
                 f.write(raw)
         else:
@@ -223,14 +224,18 @@ After list, read and run write look: the answer comes next turn. change and writ
         if base == self.scratch():
             return
 
-        def back():
-            if not path.is_file() or path.read_bytes() != raw:
-                raise undo.Left(f"{path.name} was changed again after me, so I left it alone")
-            if had is None:
-                os.remove(path)         # byte for byte what I wrote
-            else:
-                register.replace(path, had, lambda: None)
-        pilot.past.add("files", f"{path.name} as it was" if had is not None else f"the new file {path.name}", back)
+        undo.written(self.host, path, had, f"{path.name} as it was" if had is not None else f"the new file {path.name}", before=before, expected=raw)
+
+    def parents(self, path, base):
+        missing = []
+        for p in path.parents:
+            if p.exists():
+                break
+            missing.append(p)
+        for p in reversed(missing):
+            p.mkdir()
+            if base != self.scratch():
+                undo.folder(self.host, p)
 
     # ---- the steps ---------------------------------------------------------------------------
     def serve(self, step, window):
@@ -322,16 +327,10 @@ After list, read and run write look: the answer comes next turn. change and writ
         if not (self.named(to, root) or self.named(path, base)) and not self.host.approve(f"Copy {path.name} to {to.name}", str(to)):
             raise Declined("he does not want that copy")
         self.host.terppilot.check()
-        to.parent.mkdir(parents=True, exist_ok=True)
+        self.parents(to, root)
         with open(path, "rb") as a, open(to, "xb") as b:
             shutil.copyfileobj(a, b)
-        size, when = to.stat().st_size, to.stat().st_mtime_ns
-
-        def back():
-            if not to.is_file() or (to.stat().st_size, to.stat().st_mtime_ns) != (size, when):
-                raise undo.Left(f"{to.name} was changed since, so I left it")
-            os.remove(to)
-        self.host.terppilot.past.add("files", f"the copy {to.name}", back)
+        undo.written(self.host, to, None, f"the copy {to.name}")
         part = (getattr(self.host, "addons", None) or {}).get("system")
         if hasattr(part, "found"):              # "open it" is the copy now
             part.found = [str(to)]
@@ -403,7 +402,10 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"there is no folder {folder.name}")
         argv, shown = self.command(step.get("command"), folder), str(step.get("command")).strip()
         pilot, self.halt = self.host.terppilot, False
-        if not self.host.approve(f"Run {shown[:120]} in {folder.name}", f"{subprocess.list2cmdline(argv)}\nIn {folder}{self.script(argv)}"):
+        git = argv[argv.index("core.editor=true") + 1] if "core.editor=true" in argv and argv.index("core.editor=true") + 1 < len(argv) else ""
+        irreversible = git in ("push", "commit", "tag", "merge", "switch", "stash", "add", "mv", "init")
+        warning = f" I can't undo git {git}." if irreversible else ""
+        if not self.host.approve(f"Run {shown[:120]} in {folder.name}{warning}", f"{subprocess.list2cmdline(argv)}\nIn {folder}{self.script(argv)}"):
             raise Declined("he does not want that run")
         pilot.check()
         runner = playtest.lent("build", "runner")
@@ -417,6 +419,10 @@ After list, read and run write look: the answer comes next turn. change and writ
         finally:
             if not work.over.is_set():
                 work.stop(3)
+            if irreversible:
+                sure = work.how == "ended" and work.code == 0
+                said = ("I pushed" if git == "push" else f"I ran git {git}") if sure else f"Git {git} may have changed something"
+                undo.note(self.host, "other", f"{said} in {folder.name}. I can't take that back.", place=str(folder))
         if work.how != "ended":
             raise Trouble(f"{shown[:80]} was {'still running after ' + str(LIMIT) + ' seconds, so I ended it' if work.how == 'late' else 'stopped'}. It said: {privacy.scrub(playtest.bare(work.text()))[-1500:]}")
         out = privacy.scrub(playtest.bare(work.text())).strip()

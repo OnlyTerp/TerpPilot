@@ -423,6 +423,7 @@ w("scripts/player.gd", "var speed = 42\n")
 try: back()
 except undo.Left: pass
 check("undo never overwrites a subsequent edit", engine.read(script) == "var speed = 42\n")
+check("one question names the changed script", len(cards) == 2 and "player.gd" in cards.pop(), cards)
 # Another project: a yes here must carry the same request through the restart.
 other = ROOT.parent / "other"; other.mkdir(); (other / "project.godot").write_text(raw)
 prior = engine.Editor("godot", other, "godot.exe", 10)

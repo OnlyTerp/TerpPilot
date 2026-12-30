@@ -412,7 +412,7 @@ def run(owner, window, conn, data):
         owner.reverse(conn, window, mark)
         owner.built = old
 
-    undo.note(host, 'other', f'the {plan.kind} change in {conn.title}', back, do='roblox')
+    undo.note(host, 'other', f'the {plan.kind} change in {conn.title}', back, do='roblox', group='scene', place=conn.title, independent=True)
     said = f'Changed the {plan.kind}.' if old else f'Built the {plan.kind}.'
     if playing or (plan.play and not old):
         try:

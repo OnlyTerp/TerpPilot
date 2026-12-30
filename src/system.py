@@ -3911,6 +3911,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         members = {}
         to, count = tidy.unzip(path, lambda: self.halt, folder=folder, members=members)
         fileproof.record(self.host, "unzip", [to], members=members)
+        undo.made(self.host, to, f"the folder {os.path.basename(to)} that I unpacked")
         self.files.dirty |= {os.path.dirname(to), to}
         self.found, self.fresh = [to], time.time()          # "open it" is what came out of it, and not the zip
         return f"Unpacked {count} file{'s' * (count != 1)} into {os.path.basename(to)}."
@@ -3986,7 +3987,12 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if did:
                 step["book"] = one["id"]
                 some = list(dict.fromkeys(os.path.basename(x[1]) for x in did))
-                deed = undo.note(self.host, "files", listed(some) if len(some) < 4 else f"{len(some)} files", lambda: self.undone(one, some, deed), batch=tidy_ids is not None)
+                pairs = [(x[1], x[2]) for x in did if x[0] == "move"]
+                one["marks"] = {} if verify_moves else {b: undo.moved_mark(b) for _, b in pairs}
+                receipt = dict(op="system", id=one["id"], at=one["at"], pairs=pairs, marks=one["marks"])
+                place = pairs[0][1] if pairs else did[0][1]
+                deed = undo.note(self.host, "files", listed(some) if len(some) < 4 else f"{len(some)} files", lambda: self.undone(one, some, deed),
+                                 batch=tidy_ids is not None, place=place, group=undo.group(place), receipt=receipt)
             else:
                 self.kept["done"].remove(one)
             if did or plan:
@@ -4170,7 +4176,9 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         """Takes back what is written down there. Gives what had to stay where it is, why, and how many it was about."""
         every, name, place = self.kept["done"], os.path.basename, lambda p: os.path.basename(os.path.dirname(p)) or p
         lost, why, stay, notes, count, todo, self.halt, self.held = [], [], [], {}, 0, one["did"][:], False, False
-        if one["what"] == "renamed" and "tidy_ids" not in one and len(todo) > 1 and all(x[0] == "move" for x in todo):          # 1 may have become 2 and 2 become 1, so all at once where that works
+        def unchanged(path):
+            return "marks" not in one or one["marks"].get(path) and undo.moved_mark(path) == one["marks"][path]
+        if one["what"] == "renamed" and "tidy_ids" not in one and len(todo) > 1 and all(x[0] == "move" and unchanged(x[2]) for x in todo):
             try:
                 tidy.rename([(b, a) for _, a, b in todo])
                 count, todo = len(todo), []
@@ -4230,6 +4238,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                                 raise Trouble("the file, folder or its location changed after I moved it")
                     elif os.path.lexists(a) and not os.path.lexists(b[0]):
                         continue
+                    elif os.path.lexists(b[0]) and not unchanged(b[0]):
+                        raise Trouble(str(undo.changed(self.host, b[0])))
                     no = f"There is another {name(a)} in {place(a)} now, so I left both." if os.path.exists(b[0]) else f"{name(b[0])} is not in {place(b[0])} any more."
                     ok = os.path.exists(b[0]) and (not os.path.lexists(a) or os.path.normcase(a) == os.path.normcase(b[0]))
                     if not guarded:
@@ -4647,7 +4657,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         self.paint((light, light))
         if self.looks() != (light, light):
             raise Trouble("Windows did not keep the setting")
-        undo.setting(self.host, "setting", "the theme", was, self.looks, self.paint)
+        undo.setting(self.host, "setting", "the theme", was, self.looks, self.paint, persist="theme")
 
     @staticmethod
     def looks():

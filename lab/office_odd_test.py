@@ -607,14 +607,20 @@ def many_matches():
     text = "a\u2019b " * 501 + "a\u2018b " * 500 + "\r"
     paper.t = [[ch, False, -1] for ch in text]
     got = said(lambda: o.doc_change(doc, "a'b", dict(to="dog", all=True)))
-    check("count the different curly quotes together", isinstance(got, str) and "more than 1000" in got and doc.kept() == text)
+    check("count the different curly quotes together", isinstance(got, str) and "more than 1000" in got and paper.Content.Text == text)
     for old, text in (("a" * 201, "a" * 401), ("a" * 201, "a" * 402), ("a" * 200 + "b", "a" * 201 + "b")):
         paper.t = [[ch, False, -1] for ch in text + "\r"]
         _, change = o.doc_change(doc, old, dict(to="x", all=True))
         with doc.turn("Replace"):
             change()
-        check("only whole non-overlapping matches of a long phrase", doc.kept() == text.replace(old, "x") + "\r")
-        check("undo the long replacement", doc.back("Replace", doc.kept()) and doc.kept() == text + "\r")
+        check("only whole non-overlapping matches of a long phrase", paper.Content.Text == text.replace(old, "x") + "\r")
+        check("undo the long replacement", doc.back("Replace", doc.kept()) and paper.Content.Text == text + "\r")
+    with doc.turn("Write"):
+        paper.Content.InsertAfter("more")
+    kept = doc.kept()
+    paper.keep()
+    paper.t[0][1] = True
+    check("a formatting-only change of his stays", not doc.back("Write", kept) and paper.t[0][1])
 
 
 def numbers():
@@ -653,7 +659,8 @@ def fit_undo():
         check("each column fitted", widths == {2: 19., 3: 20.} and app.get("B2", "bold"))
         if moved:
             widths[2] = 27.
-        undone = app.back("Fit", kept)
+        import json
+        undone = app.back("Fit", office.Excel.unpack(json.loads(json.dumps(office.Excel.pack(kept)))))
         if moved:
             check("leave the new width and bold alone", not undone and widths == {2: 27., 3: 20.} and app.get("B2", "bold"))
         else:

@@ -694,6 +694,7 @@ class Session:
         self.searcher = None
         self.terppilot, self.goals = TerpPilot(self.hands, up["brain"], self.approve, self.on_step), 0
         self.terppilot.host, self.terppilot.mend, self.spare.mine = self.host, self.mend, self.terppilot
+        self.terppilot.past.attach(self.host)
         self.terppilot.renew = self.next_planner
         self.terppilot.memory = self.host.addons.get("memory")
         self.memory = self.terppilot.memory or Memory(self.host)       # left out as an add-on, it still keeps what he asks it to, and nothing learned is used
@@ -5577,6 +5578,10 @@ class Session:
         if (self.mode == "hush" or reads) and not aside:    # it asks with the card alone, so a spoken yes counts from now on
             p["put"], p["unread"] = p["at"], True
         by = lent and lent["by"] or self.behind(who, own)
+        if not lent and p["final"] and undo.permanent(what, card):
+            warning = tongue.say("I can't take this back.")
+            p["question"] = question = f"{warning} {question}"
+            by = "\n".join(filter(None, (warning, by)))
         if p["job"] and (warning := getattr(self.terppilot, "run_warning", "")):
             warning = tongue.say(warning)
             p["question"] = question = f"{warning} {question}"

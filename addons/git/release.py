@@ -7,6 +7,8 @@ import re
 import tempfile
 import zipfile
 
+import undo
+
 from .names import KEYS, LOGIN, honest
 
 STATIC = set('html htm css js mjs json txt xml svg png jpg jpeg webp avif gif ico wasm woff woff2 ttf ogg wav mp3 webm webmanifest'.split())
@@ -151,6 +153,7 @@ def pack(owner, repo, step):
         archive = Path(stage) / out.name
         bundle(owner, root, folder, archive, files)
         os.link(archive, out)  # create only, including when another release arrived during compression
+    undo.written(owner.host, out, None, f'the archive {out.name}')
     return f'Checked {len(files)} files in {out.name}. {report}. Local only; startup not tested.'
 
 
@@ -197,6 +200,7 @@ def version(owner, repo, step):
         return 'Nothing was changed.'
     owner.still(repo, state)
     regular(path, 1024 * 1024)
+    before = undo.mark(path)
     if path.read_bytes() != old or owner.look(repo, 'rev-parse', '--verify', ref).text != base or owner.git.halted:
         raise RuntimeError('The version or tag changed. I left it alone')
     with tempfile.TemporaryDirectory(dir=root) as stage:
@@ -215,6 +219,8 @@ def version(owner, repo, step):
             raise
     if path.read_bytes() != changed.encode() or out.read_bytes() != notes.encode():
         raise RuntimeError('I cannot verify both the new version and the notes. Check them before releasing')
+    undo.written(owner.host, out, None, f'the notes {out.name}', expected=notes.encode())
+    undo.written(owner.host, path, old, f'{name} as it was', before=before, expected=changed.encode())
     return f'{name} is {new}. {out.name} lists {len(lines)} changes since {tag}. Not committed or uploaded.'
 
 
@@ -251,4 +257,6 @@ def blurb(owner, repo, step):
             raise
     if any(path.read_bytes() != content.encode() for path, content in zip(outputs, result)):
         raise RuntimeError('I cannot verify both drafts')
+    for path, content in zip(outputs, result):
+        undo.written(owner.host, path, None, f'the draft {path.name}', expected=content.encode())
     return 'Shorter store drafts saved locally as STORE.en.txt and STORE.de.txt. Kept STORE.txt. Nothing published.'

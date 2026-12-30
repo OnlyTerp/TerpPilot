@@ -752,14 +752,16 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         if "history" not in d:
             return
 
-        def back():
-            if not e.ready():
-                raise undo.Left("Godot was closed since, so I left it.")
-            if e.ask("undo", history=d["history"], step=d["step"]).get("left"):
-                if undo.asked(say.clear(str(self.host.goal or ""))) == dict(do="undo") and (last := e.ask("back")["what"]):       # the last thing there was his own, and that is what he sees and means
-                    raise undo.Gone(f"Took back the last step in Godot, which was yours: {last}. Say redo that to have it again.")
-                raise undo.Left(f"You changed something in Godot since, so I left {what}. Ctrl+Z there goes back step by step.")
-        undo.note(self.host, "other", what, back)
+        folder = str(getattr(e, "folder", "Godot"))
+        receipt = dict(op="godot", pid=e.pid, folder=folder, history=d["history"], step=d["step"]) if getattr(e, "pid", None) else None
+        undo.note(self.host, "other", what, lambda: self.reverse(e, d, what), group="scene", place=folder, independent=True, receipt=receipt)
+
+    @staticmethod
+    def reverse(e, d, what):
+        if not e.ready():
+            raise undo.Left("Godot was closed since, so I left it.")
+        if e.ask("undo", history=d["history"], step=d["step"]).get("left"):
+            raise undo.Left(f"You changed something in Godot since, so I left {what}. Ctrl+Z there goes back step by step.")
 
     def do_back(self, e, s):
         """His own last step in the editor. What was done from here goes back before anybody asks this."""
@@ -1450,14 +1452,10 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             if pc.bytes_of(path) != after:
                 raise Trouble(f"I couldn't verify {path.name} on disk")
 
-        def back():
-            try:
-                replace(updated, raw)
-            except Trouble as why:
-                raise undo.Left(str(why)) from why
         if updated != raw:
+            before = undo.mark(path)
             replace(raw, updated)
-            undo.note(self.host, "other", f"{m[1]} in {path.name}", back)
+            undo.written(self.host, path, raw, f"{m[1]} in {path.name}", before=before, expected=updated)
         return f"In the saved {path.name}, {m[1]} is {new}."
 
     def do_open(self, e, s):
@@ -1542,8 +1540,28 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         return f"{Path(path).name} is used by {listed(out[:6])}" + (f" and {len(out) - 6} more" if len(out) > 6 else "") + "."
 
     def do_save(self, e, s):
-        self.ask(e, "save")
-        undo.note(self.host, "other", "I saved the scenes in Godot")
+        opened = self.look(e).get("opened", [])
+        old = {}
+        for name in opened:
+            path = e.folder / name.removeprefix("res://")
+            if not name.startswith("res://") or not path.is_relative_to(e.folder) or ".." in path.parts or path.suffix not in (".tscn", ".scn"):
+                continue
+            stamp = undo.mark(path)
+            if stamp and len(stamp) == 5 and stamp[2] <= 16 << 20:
+                raw = path.read_bytes()
+                if hashlib.sha256(raw).hexdigest() == stamp[-1]:
+                    old[name] = (path, raw, stamp)
+        saved = self.ask(e, "save").get("saved", {})
+        if not saved or set(old) != set(saved) or set(opened) != set(old):
+            undo.note(self.host, "other", "I can't put every scene saved by Godot back on disk.")
+        for name, (path, raw, stamp) in old.items():
+            if name not in saved:
+                continue
+            after = undo.mark(path)
+            if not after or after[-1] != saved[name]:
+                undo.note(self.host, "files", f"I couldn't verify the saved {path.name}.")
+            elif stamp != after:
+                undo.written(self.host, path, raw, f"{path.name} on disk", before=stamp, digest=saved[name])
         return "Saved."
 
     # ---- running, and what went wrong ---------------------------------------------

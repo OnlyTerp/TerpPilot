@@ -14,6 +14,7 @@ import collections
 import contextlib
 import ctypes as c
 import datetime as dt
+import hashlib
 import itertools
 import json
 import queue
@@ -22,6 +23,8 @@ import threading
 import time
 import urllib.parse
 from ctypes import wintypes as w
+from pathlib import Path
+from urllib.request import url2pathname
 
 import effects
 import door
@@ -305,10 +308,14 @@ class Libre:
         if not past.isUndoPossible() or past.getCurrentUndoActionTitle() != title:
             return False
         past.undo()
-        return True
+        return past.isRedoPossible() and past.getCurrentRedoActionTitle() == title
 
     def kept(self):
         return None
+
+    def on_disk(self):
+        url = urllib.parse.urlsplit(self.doc.getURL() or "")
+        return Path(url2pathname(url.path)) if url.scheme == "file" and not url.netloc else None
 
     def store(self):
         """Into its own file and in the format that has, without the question which one to use. Gives the file's name."""
@@ -733,6 +740,9 @@ class Excel:
             if not done:
                 self.back(title, self.kept())
 
+    def on_disk(self):
+        return Path(self.book.FullName) if self.book.Path else None
+
     def store(self):
         if not self.book.Path:
             raise Trouble("this one has no file yet. It needs a name first")
@@ -744,6 +754,26 @@ class Excel:
     def kept(self):
         """What takes this step back: how it was before, and how the cells are right after it. Nothing if a part of it cannot be taken back."""
         return None if None in self.saved else (self.saved, [self.now(s) for s in self.saved])
+
+    @classmethod
+    def pack(cls, value):
+        """Retain the distinction between rectangles, colours and a grid of cells in JSON."""
+        if isinstance(value, tuple):
+            kind = "pattern" if isinstance(value, cls.Pattern) else "theme" if isinstance(value, cls.Theme) else "tuple"
+            return {kind: [cls.pack(v) for v in value]}
+        if isinstance(value, list):
+            return [cls.pack(v) for v in value]
+        if value is not None and not isinstance(value, (str, int, float)):
+            raise TypeError("Excel value needs a live workbook")
+        return value
+
+    @classmethod
+    def unpack(cls, value):
+        if isinstance(value, dict):
+            key, items = next(iter(value.items()))
+            fields = tuple(cls.unpack(v) for v in items)
+            return fields if key == "tuple" else {"theme": cls.Theme, "pattern": cls.Pattern}[key](*fields)
+        return [cls.unpack(v) for v in value] if isinstance(value, list) else value
 
     def now(self, s):
         """What is in the cells of this change now. In new rows that is nothing, or else he wrote there and they stay."""
@@ -775,6 +805,8 @@ class Excel:
                 for at, value in old:
                     if self.get(at, what) != value:       # leave unchanged formats, including defaults, alone
                         self.set(at, what, value)
+            if what != "lines" and self.now((what, sheet, box, old)) != old:
+                return False
         return True
 
     def title(self):
@@ -1136,21 +1168,28 @@ class Word:
 
     @contextlib.contextmanager
     def turn(self, title):
-        past, done, was = self.prog.UndoRecord, False, self.kept()
+        past, done, was = self.prog.UndoRecord, False, self.signature()
+        self.original = was
         past.StartCustomRecord(title)
         try:
             yield
             done = True
         finally:
             past.EndCustomRecord()
-            if not done and self.kept() != was:
+            if not done and self.signature() != was:
                 self.doc.Undo(1)
 
+    def signature(self):
+        # Text alone cannot tell that he changed a style or a table.
+        return hashlib.sha256(self.doc.Content.WordOpenXML.encode("utf-8")).digest()
+
     def kept(self):
-        return self.doc.Content.Text
+        return dict(before=self.original, after=self.signature())
 
     def back(self, title, kept):
-        return self.kept() == kept and bool(self.doc.Undo(1))       # else he wrote something since, and that would go instead
+        if not kept or self.signature() != kept["after"] or kept["before"] == kept["after"]:
+            return False
+        return bool(self.doc.Undo(1)) and self.signature() == kept["before"]
 
     def text(self):
         return self.doc.Content.Text.removesuffix("\r").replace("\x07", "").split("\r")
@@ -1260,6 +1299,9 @@ class Word:
 
     def drop(self, r):
         r.Paragraphs(1).Range.Delete()
+
+    def on_disk(self):
+        return Path(self.doc.FullName) if self.doc.Path else None
 
     def store(self):
         if not self.doc.Path:
@@ -1455,7 +1497,7 @@ They are checked here, so end with done and no checks. Answer questions about th
 They are checked here, so end with done and no checks. Answer questions about the text from it."""
 
     def __init__(self, host):
-        self.count = itertools.count(int(time.time()) % 100000)
+        self.count = itertools.count(time.time_ns())
         self.host, self.line, self.last = host, None, ""
         self.transfer_job, self.transferred = None, {}
 
@@ -1694,8 +1736,15 @@ They are checked here, so end with done and no checks. Answer questions about th
                     raise Trouble("he did not ask to save, so the file on the disk stays as it is")
                 if late or stopped(asked):
                     raise Trouble("nobody waits for this any more")
-                work.begun = True
-                return f"Saved {app.store()}."
+                work.begun, path = True, app.on_disk()
+                path = path if path and path.is_file() else None
+                old, before = (path.read_bytes(), undo.mark(path)) if path else (None, None)
+                name = app.store()
+                if path:
+                    undo.written(self.host, path, old, f"{name} on the disk as it was", before=before)
+                else:
+                    undo.note(self.host, "other", f"I saved {name}. I can't take that back.", job=job)
+                return f"Saved {name}."
             if sheet and step.get("on"):
                 if not (name := self.sheet(app, step["on"])):
                     raise Trouble(f"there is no sheet called {step['on']}")
@@ -1719,7 +1768,15 @@ They are checked here, so end with done and no checks. Answer questions about th
             work.begun = True                           # from here on it is never tried again, and he waits for as long as it takes
             with app.turn(title):
                 back = go()
-            undo.note(self.host, "text", f"the {kind}", lambda kept=app.kept(): self.undo(window, title, kept), job=job)
+            at = getattr(window, "at", {})
+            kept = app.kept()
+            receipt = None
+            if at.get("pid") and (isinstance(app, Libre) or kept and isinstance(app, (Word, Excel))):
+                with contextlib.suppress(TypeError):
+                    receipt = dict(op="office", hwnd=at["window_id"], pid=at["pid"], title=title,
+                                   excel=isinstance(app, Excel), kept=Excel.pack(kept) if isinstance(app, Excel) else kept)
+            undo.note(self.host, "text", f"the {kind}", lambda: self.undo(window, title, kept), job=job,
+                      group="table" if sheet else "document", place=getattr(window, "title", "") or kind, independent=True, receipt=receipt)
             return back
         work.begun, asked = False, door.watch()
         while True:

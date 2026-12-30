@@ -106,6 +106,7 @@ TESTS.append("whichwindow_test.py")
 TESTS.append("trail_test.py"); STRICT.add("trail")
 TESTS.append("changed_files_test.py")
 TESTS.append("file_arrival_test.py")
+TESTS.append("undowrites_test.py")
 TESTS.append("answersdeep_test.py")
 TESTS.append("whichpara_test.py")
 TESTS.append("stepback_test.py")
@@ -487,6 +488,7 @@ TESTS.append("photodates_test.py")          # iPhone photos: how much of a file 
 TESTS.insert(14, "first_things_test.py")
 TESTS.insert(17, "media_left_test.py")
 TESTS.append("undone_test.py")
+TESTS.append("undojob_test.py")
 TESTS.append("first_minute_test.py")          # what works before a sign-in, a key or any choice, and the one click in the setup
 TESTS.append("first_bar_test.py")          # what the bar shows somebody new, in a Chrome without a window
 TESTS.append("tastes_test.py"); STRICT.add("tastes")          # whom a name put in for his may not speak for

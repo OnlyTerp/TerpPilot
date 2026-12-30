@@ -7196,7 +7196,9 @@ class TerpPilot:
                             ending = dict(do="look")
                     elif desktop and (step.get("do") in HOST or self.host and self.host.owner(step.get("do"))):
                         acted = True
-                        step["do"] == "undo" and step.pop("who", None)       # whose work goes back is his to say, in his own words
+                        if step["do"] == "undo":
+                            for key in ("who", "last", "keep", "show"):
+                                step.pop(key, None)       # whose work goes back and which parts are his to say
                         step = door.Given(step)     # only what the brain wrote: a part knows the steps of its own by which object they are
                         dragged = [] if game and step["do"] == "drag" else None
                         if dragged is not None:
@@ -8429,7 +8431,7 @@ class TerpPilot:
                 return None
             if back and self.more_to_come(back):
                 return None
-            if back and self.past.jobs(back.get("what"), back.get("who", "" if back.get("n") == "all" else None)):
+            if back and (back.get("show") or back.get("last") or back.get("keep") or self.past.jobs(back.get("what"), back.get("who", "" if back.get("n") == "all" else None))):
                 pressed = True
                 self.serve(back, page)
                 self.first = self.first or spent()
