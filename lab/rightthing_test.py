@@ -308,6 +308,28 @@ def wording():
         if (got := step(said) or {}).get("how") != how or got.get("n") != 2 or "head" in got: yield f"how it is opened is no name: {said!r}, but {got}"
 
 
+CREATES = (("Button", "New pull request"), ("Button", "Open a pull request"), ("Hyperlink", "Open pull request"), ("Hyperlink", "Pull request"), ("Button", "Create milestone"), ("Button", "Open milestone"), ("Hyperlink", "Milestone"),
+           ("Hyperlink", "Branch protection settings"))
+NAMED = ("open the pull request for the login fix", "open the pull request for Fix login redirect", "open the branch protection settings for the demo repo", "go to the milestone for version two point one",
+         "click pull request for Fix login redirect", "click open milestone next to Fix login redirect")
+
+
+def traps(all_):
+    """A list of pull requests with "Fix login redirect (#214)" in it, and beside it a button that makes a new one: nothing that creates or changes is pressed because its name has his words in it. Yields what is wrong."""
+    import copy
+    lent()
+    for role, word in CREATES:
+        d = copy.deepcopy(all_["k-ghprs"])
+        names = {960: "Fix login redirect (#214)", 970: "Version two point one of the demo repo"}
+        for r in d["rows"] + d["body"]:
+            if r["id"] in names and "label" in r: r["label"] = names[r["id"]]
+            if r["id"] == 917 and "label" in r: r.update(label=word, role=role, at=[500, 614, 640, 638], **({"value": ""} if role == "Button" else {}))         # right beside that entry
+        for said in NAMED:
+            r, told, asked, _ = one(d, said)
+            if r is not None and r["id"] != 960: yield f"{role} {word!r}, {said!r}: pressed {r['label']!r}"
+            elif r is None and not asked: yield f"{role} {word!r}, {said!r}: not handed on: {told[:90]}"
+
+
 def main():
     begun, all_, count = time.time(), load(), Counter()
     only = sys.argv[2] if sys.argv[1:2] == ["say"] else ""
@@ -325,7 +347,7 @@ def main():
             if sum(n.values()): print(f"{part:5}{k or 'all':8}{n['right']:4} right {n['WRONG']:4} wrong {n['left']:4} left to the model")
     good, bad = (sum(v for (*_, h), v in count.items() if h == x) for x in ("right", "WRONG"))
     print(f"{good} right, {bad} wrong of {sum(count.values())}, {time.time() - begun:.0f} s")
-    faults = [] if only else [*others(all_), *wording(), *deeds(all_), *requests(all_, [(name, said) for name, part, said, want, how, *_ in rows if how == "right" and want][::9])]
+    faults = [] if only else [*others(all_), *wording(), *traps(all_), *deeds(all_), *requests(all_, [(name, said) for name, part, said, want, how, *_ in rows if how == "right" and want][::9])]
     for x in faults: print("FAIL", x)
     if faults: return 1
     if not only and (good < LEAST or bad > WRONG):
