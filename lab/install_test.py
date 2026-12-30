@@ -303,7 +303,7 @@ def the_ears():
     said, _, _ = setup(root, "-Brain", "claude", "-Voice", "local", "-Gpu", "off", "-Yes")
     s = tomllib.loads((root / "data/setup.toml").read_text("utf-8"))
     check("-Gpu off gets as far as the settings", s["ears"].get("device") == "cpu" and "unrecognized" not in said, f"{s} {said}")
-    check("  with a voice the last line says how to talk", "press Ctrl+Alt+L and say: Open YouTube" in said, said[-400:])
+    check("  with a voice the last line says how to talk", "press Ctrl+Alt+L and say: Open Notepad" in said, said[-400:])
 
 
 def the_runtime():
