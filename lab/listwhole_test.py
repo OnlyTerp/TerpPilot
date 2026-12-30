@@ -207,7 +207,9 @@ def web():
             for seed in range(count):
                 x = made(seed); old, new = "\n".join(x.old).strip("\n"), "\n".join(x.want).strip("\n")
                 if name == "Editor" and "\n\n" in old: old, new = old.replace("\n\n", "\n"), new.replace("\n\n", "\n")
-                tab.js(f"{box}.value!==undefined?{box}.value={json.dumps(old)}:{box}.innerText={json.dumps(old)}"); time.sleep(.05); r = row(name); left[0] = None if seed % 4 == 0 else seed * 7 % max(1, len(new))
+                tab.js(f"{box}.value!==undefined?{box}.value={json.dumps(old)}:{box}.innerText={json.dumps(old)}"); end = time.time() + 3
+                while undo.lines_of(undo.full(P, r := row(name))).strip("\n") != old and time.time() < end: time.sleep(.03)          # what a script puts into a page is told to other programs a moment later
+                left[0] = None if seed % 4 == 0 else seed * 7 % max(1, len(new))
                 said = broken(me, dict(do="set", id=r["id"], value=new), P, lambda: P.set(r, new)); left[0] = None; now = show(); right = new if said == "written" else old; seen["new" if said == "written" else "old"] += 1
                 if now != right: worst.append((seed, said, now, right))
             check(f"web, {name}: {count} lists, three of four broken off within the typing: {seen['new']} new, {seen['old']} old, never a mixture ({time.perf_counter() - began:.0f} s)", not worst, (len(worst), worst[:2]))
