@@ -571,6 +571,7 @@ class Checklist:
             return ""
         return ("\nHis latest correction takes precedence: " + json.dumps(self.changed, ensure_ascii=False) +
                 ". Keep checked work that still fits; do not start over. Do not recreate anything he took back." +
+                (" What it leaves as it is counts as he ordered it before: if that is still to be made, make it that way." if self.wants and re.search(r"(?i)\b(?:leave|leaves|keep|stays?|rest|same|everything else|other)\b", self.changed) else "") +
                 "\nCurrent results wanted (use his correction for the details): " + json.dumps(list(self.wants), ensure_ascii=False) +
                 ("\nAlready taken back: " + json.dumps(sorted(self.withdrawn - self.blocked)) if self.withdrawn - self.blocked else ""))
 
