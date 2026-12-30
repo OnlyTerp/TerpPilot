@@ -116,9 +116,24 @@ SQL = rules(r"""
 %s
 """.replace("%s", "\n".join(rf"""{kind}: ^[ \t]*(?i:create)[ \t]+(?:(?i:or[ \t]+(?:replace|alter)|temp|temporary|unique|materialized|unlogged|clustered|nonclustered|global|local)[ \t]+)*(?i:{word})[ \t]+(?:(?i:if[ \t]+not[ \t]+exists|concurrently)[ \t]+)?(?:[\w"`\[\]]{{1,80}}\.){{0,2}}["`\[]?(\w+)"""
                                       for kind, word in dict(table="table", view="view", function="function|procedure|proc", index="index", trigger="trigger", type="type|domain").items())))
+LUA = rules(r"""
+function: ^[ \t]*(?:local[ \t]+)?function[ \t]+(?:\w+[.:])*(\w+)
+function: ^[ \t]*(?:local[ \t]+)?(?:\w+\.)*(\w+)[ \t]*(?::[^=\n]{1,80})?=[ \t]*function\b
+type: ^[ \t]*(?:export[ \t]+)?type[ \t]+(\w+)[^=\n]{0,80}=
+constant: ^[ \t]*(?:local[ \t]+)?(?:\w+\.)*([A-Z][A-Z0-9_]+)[ \t]*(?::[^=\n]{1,80})?=(?!=)
+variable: ^local[ \t]+(\w+)[ \t]*(?::[^=\n]{1,80})?=(?!=)
+""")
+GODOT = rules(r"""
+function: ^[ \t]*(?:static[ \t]+)?func[ \t]+(\w+)
+function: ^[ \t]*signal[ \t]+(\w+)
+class: ^[ \t]*(?:class_name|class)[ \t]+(\w+)
+enum: ^[ \t]*enum[ \t]+(\w+)
+constant: ^[ \t]*const[ \t]+(\w+)
+variable: ^(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:static[ \t]+)?var[ \t]+(\w+)
+""")
 READS = {**dict.fromkeys("py pyw pyi pyx".split(), PYTHON), **dict.fromkeys("js jsx ts tsx mjs cjs mts cts vue svelte astro".split(), SCRIPT), **dict.fromkeys("cs java kt".split(), SHARP), "go": GO, "rs": RUST,
-         **dict.fromkeys("c h cc cpp cxx hpp hh hxx ino cu".split(), PLAIN_C), "php": PHP, **dict.fromkeys("rb rake".split(), RUBY), **dict.fromkeys("ps1 psm1".split(), SHELL), **dict.fromkeys("sh bash zsh".split(), BASH), "sql": SQL}
-TEXTS = set(READS) | set("json toml yaml yml xml html htm css scss sass less md txt ini cfg conf env swift scala lua dart ex exs clj hs ml r jl gradle cmake tf proto graphql gql razor cshtml csproj props bat cmd".split())
+         **dict.fromkeys("c h cc cpp cxx hpp hh hxx ino cu".split(), PLAIN_C), "php": PHP, **dict.fromkeys("rb rake".split(), RUBY), **dict.fromkeys("ps1 psm1".split(), SHELL), **dict.fromkeys("lua luau".split(), LUA), "gd": GODOT, **dict.fromkeys("sh bash zsh".split(), BASH), "sql": SQL}
+TEXTS = set(READS) | set("json toml yaml yml xml html htm css scss sass less md txt ini cfg conf env swift scala dart gdshader tscn ex exs clj hs ml r jl gradle cmake tf proto graphql gql razor cshtml csproj props bat cmd".split())
 
 
 def ext(rel):

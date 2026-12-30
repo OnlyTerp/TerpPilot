@@ -21,6 +21,8 @@
 # The helper must accept reasoning_effort="none". Failure stops the request, never silently tries a paid service.
 # Ask "how much did that cost" afterwards: unknown prices stay unknown; plan allowance is not a cash bill.
 
+# With nothing yet, short commands only:
+#   use = "none"
 # With a Claude key:
 #   use = "api"
 #   key = "ANTHROPIC_API_KEY"  # and maker = "anthropic", which is what it takes without an address

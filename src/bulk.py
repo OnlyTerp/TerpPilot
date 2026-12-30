@@ -159,7 +159,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         else:                               # "like those five and follow these two": a list of its own
             self.begun, self.kept, self.again, self.stood = self.total, self.notes, False, None
         self.ends = len(self.done) + len(self.left)
-        self.half, self.broke, self.grows = "", False, False
+        self.half, self.broke, self.grows, had = "", False, False, len(self.done)
         self.window, self.web, self.where = window, hasattr(window, "tap"), None
         self.yes, self.dialog, L.report = (set(), set()), None, ""      # yes: the items and the buttons it was given for; dialog: the question that came after a press, and its words
         try:
@@ -177,7 +177,9 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                 self.left.append((self.half, "it was pressed, but not seen through"))
             if isinstance(e, comtypes.COMError) or "NULL COM" in str(e):
                 e = "this window went away or changed while I was reading it"
-            raise Trouble(f"{e}. {len(self.done)} of {self.total} were done before that" if self.done else str(e))
+            trouble = Trouble(f"{e}. {len(self.done)} of {self.total} were done before that" if self.done else str(e))
+            trouble.further = len(self.done) > had and not self.half        # some more are done and none hangs between: the same step again goes on with the rest
+            raise trouble
         finally:
             if self.did:
                 if stays := len(self.pressed) - self.upto_step - len(self.did):        # before the others, so that it does not stand in their way
@@ -255,8 +257,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                 w.steady()
                 if not w.doc:
                     return list(w.body)
-                a = page.client()
-                rows = page.rows_of(w.doc.FindAllBuildCache(4, a.kinds, a.wanted), w.known_page, True)
+                rows = page.rows_of(page.asked(w.at["window_id"], w.doc, "kinds"), w.known_page, True)
                 return [r for r in rows if r["at"][2] - r["at"][0] > 1 and r["at"][3] - r["at"][1] > 1]
             except comtypes.COMError:
                 if last:
@@ -302,9 +303,8 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
     def words(self, box, label):
         """What an item says, piece by piece, without its button."""
         self.terppilot.check()
-        a = page.client()
         try:
-            rows = page.rows_of(box.FindAllBuildCache(4, a.kinds, a.raw), self.window.known_page, True)
+            rows = page.rows_of(page.asked(self.window.at["window_id"], box, "kinds", "raw"), self.window.known_page, True)
             name = " ".join((box.CurrentName or "").split())
         except comtypes.COMError:
             return ()
@@ -523,6 +523,16 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
             self.seen()
         return self.place() != where
 
+    def here(self, rows=None):
+        """The rows for a press. One look can lack the tabs: then they are read again, so that what is pressed comes from a look that showed this page."""
+        for _ in range(4):
+            if self.place() == self.where:
+                return rows
+            if self.moved(self.where):
+                break
+            rows = self.whole()
+        raise Trouble("another page is showing now, so I stopped")
+
     state = staticmethod(lambda r: (pilot.wording(r), r.get("selected")))
 
     def find(self, item):
@@ -556,11 +566,16 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
             try:
                 doc, p = self.window.doc.CurrentBoundingRectangle, page.scrolling(self.window.doc)
                 high, part = doc.bottom - doc.top, p.CurrentVerticalViewSize
-                was, end = self.window.point(row), time.perf_counter() + .4
+                was = self.window.point(row)
                 off = was[1] - (doc.top + doc.bottom) / 2
-                p.SetScrollPercent(-1, min(100, max(0, p.CurrentVerticalScrollPercent + 100 * off * part / (high * max(.5, 100 - part)))))
-                while self.window.point(row) == was and time.perf_counter() < end:
-                    time.sleep(.02)
+                to = min(100, max(0, p.CurrentVerticalScrollPercent + 100 * off * part / (high * max(.5, 100 - part))))
+                for _ in range(3):          # a browser at times drops such a request without a word; the same place asked for again is the same place
+                    p.SetScrollPercent(-1, to)
+                    end = time.perf_counter() + .15
+                    while self.window.point(row) == was and time.perf_counter() < end:
+                        time.sleep(.02)
+                    if self.window.point(row) != was:
+                        break
                 self.still(row)
             except (comtypes.COMError, ValueError, AttributeError):
                 pass
@@ -713,7 +728,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                 if self.web and self.window.url.split("#")[0] != self.where[0]:
                     raise Trouble("pressing it led to another page, so I stopped")
                 if (not self.dialog or answered or t > end) and (t - start > .35 or not first):       # the first one shows whether a question follows
-                    if self.web and not answered and not item["risky"] and "now" in item:
+                    if self.web and not answered and (not item["risky"] or effects.public(item["row"]["label"])) and "now" in item:         # a like needs his yes, and can be taken back all the same
                         self.did.append(dict(item, place=self.where))
                     return None
             else:
@@ -1084,8 +1099,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                 # A reactive form can change a field while Save becomes available
                 # or during the highlight. Do not record a press we never attempted.
                 nonlocal press
-                if self.place() != self.where:
-                    raise Trouble("another page is showing now, so I stopped")
+                rows = self.here(rows)
                 # A demonstrated Enter is a key, not a button in the control tree.
                 # Filler verifies its actual input after focusing it.
                 if hits[0]["role"] != "Key":
@@ -1170,8 +1184,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         """Allow a second press only after seeing a transition on the same box."""
         def current(rows=None):
             here = self.now(row, rows)
-            if self.place() != self.where:
-                raise Trouble("another page is showing now, so I stopped")
+            here = here if (again := self.here(rows)) is rows else self.now(row, again)
             if not here:
                 raise pilot.Stop(GONE)
             return here

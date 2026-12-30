@@ -36,6 +36,7 @@ ALL = re.compile(rf"{FRONT}(?:undo everything(?: (?:that )?(?:you|you've|you hav
                  rf"(?:(?:put|change|set|get|bring) (?:it|that|them|things|everything|it all) (?:all )?back(?: to)?|go back(?: to)?){WAS}? before you (?:started|began|did (?:anything|that|it|all that)|touched (?:it|anything)|changed (?:it|anything|things))(?: (?:it|this|that|all this))?){END}")
 ONE = {kind: re.compile(rf"{FRONT}(?:(?:undo|revert|take back) (?:the |that |your )?(?:last )?(?:{words})(?: change)?|(?:put|change|set|turn|take) (?:the |that )?(?:{words}) back{WAS}?){END}") for kind, words in {
     "text": "text|words|typing|what you (?:wrote|typed)", "files": "files?|folders?|file job|file batch|(?:file )?(?:rename|renaming)|(?:file ?)?names?", "files window": "move|moving", "window": "window|snap", "sound": "volume|sound", "setting": "settings?|brightness|theme|dark mode|light mode"}.items()}
+OLD_NAME = re.compile(rf"{FRONT}(?:give (?:it|that|them|(?:the|that) (?:file|folder)s?) (?:back )?(?:its|their|the) (?:old|original|previous|former) names?(?: back)?|rename (?:it|that|them|(?:the|that) (?:file|folder)s?) back(?: to what (?:it was|they were)(?: called)?)?|(?:rename|change|set|put|name|call) (?:it|that|them|(?:the|that) (?:file|folder)s?) back to (?:(?:its|their|the) (?:old|original|previous|former) names?|what (?:it was|they were) called)){END}")
 # What was taken back is no step of his. There is nothing older that he means by this, so the brain does the thing again, if it can
 AGAIN = re.compile(rf"{FRONT}(?:(?:undo|revert|reverse|take back) (?:the|that|your|this|my)(?: last)? undo(?:ing)?|(?:put|bring) back what (?:you|i)(?: just)? (?:undid|took back|reverted)){END}")
 # Whose: "undo what Codex did". The name has to be one that is on the list
@@ -60,8 +61,9 @@ QUIET["inbox"] = {"", "missed", "read", "from"}
 QUIET["pointed"] = None         # pointat.py: what it does goes down by itself, and copying needs no way back
 QUIET["sums"] = None            # it only answers
 QUIET["gamefeed"] = None        # a connection to a game is noted by the part itself
-QUIET["roblox"] = {"find", "script", "focus", "error", "undo"}   # looking around doesn't bury a place edit
-QUIET |= dict(mail=None, event=None)        # mailweb.py says itself what it did
+QUIET["before"] = {"which", "whom", "usual"}   # questions alone do not change preferences
+QUIET["roblox"] = {"find", "script", "focus", "error", "prove", "undo"}   # looking around doesn't bury a place edit
+QUIET |= dict(mail=None, event=None, chat=None)        # mailweb.py and teamchat.py say themselves what they did
 QUIET["headings"] = None             # it reads and scrolls, and what it presses counts by itself
 QUIET["lesson"] = None              # the file it makes is noted down by itself
 QUIET["playit"] = None              # where he was, a pause or the loop: it notes each by itself
@@ -77,12 +79,12 @@ QUIET |= {"hearsay": None, "quiz": None, "his turn": None, "call": {"muted", "mu
 # unknown: it can change something without an entry, and "undo that" passes over it.
 CONTRACT = {kind: how for how, kinds in dict(
     reads=("scrolls", "agenda", "check", "sums", "checkout", "formcheck", "page state", "hearsay", "his turn", "page", "papers", "peek", "quiz", "recall", "tools"),
-    notes=("ease", "field", "headings", "keyboard", "menuing", "pointer", "retouch", "spell", "windowing", "appbook", "sift", "tabs", "cells", "chore", "count", "doc", "event", "fill", "fix", "forget", "gdoc", "gsheet", "lift", "list", "mail", "notice", "numbers", "pdf", "playit", "pointed", "remember", "space", "timer", "tool", "tweak", "undo"),
-    final=("barsize", "patience", "agent", "call", "captions", "drag", "draw", "each", "feedback", "gather", "results", "sitesearch", "trail", "gaming", "habit", "inbox", "java", "media", "meter", "obs", "onair", "pc", "pick", "pin", "play", "privacy", "program", "react", "renew", "rest", "saved", "sketch", "sys", "web", "work"),
+    notes=("ease", "engine", "field", "headings", "keyboard", "menuing", "pointer", "retouch", "spell", "windowing", "appbook", "sift", "tabs", "cells", "chat", "chore", "count", "doc", "event", "fill", "fix", "forget", "gdoc", "gsheet", "lift", "list", "mail", "notice", "numbers", "pdf", "playit", "pointed", "remember", "space", "timer", "tool", "tweak", "undo", "loop"),
+    final=("barsize", "patience", "agent", "before", "call", "captions", "drag", "draw", "each", "feedback", "gather", "results", "sitesearch", "trail", "gaming", "habit", "inbox", "java", "media", "meter", "obs", "onair", "pc", "pick", "pin", "play", "privacy", "program", "react", "renew", "rest", "saved", "sketch", "sys", "web", "work"),
     unknown=("dwell", "backup", "follow", "gamefeed", "guide", "hello", "lesson", "listen", "narrate", "skill", "teach", "weather")).items() for kind in kinds}
 
 
-CONTRACT["roblox"] = "final"
+CONTRACT |= dict(roblox="final", callnotes="final")
 
 
 class Left(Exception):
@@ -125,6 +127,8 @@ def asked(text):
         return dict(do="undo", n=NUMBERS.get(m[1] or m[2]) or int(m[1]))
     if ALL.match(text):
         return dict(do="undo", n="all")
+    if OLD_NAME.match(text):
+        return dict(do="undo", what="files")
     return next((dict(do="undo", what=kind) for kind, rule in ONE.items() if rule.match(text)), None)
 
 
@@ -152,6 +156,8 @@ QUIET["notice"] = None              # what he takes is a habit, and habits.py no
 QUIET["appbook"] = None         # a page it opened goes back like any other, and a key is noted by the step it is
 QUIET["numbers"] = None         # what was pressed by its number counts by itself
 QUIET["scrolls"] = None         # a scroll changes nothing
+QUIET["callnotes"] = {"", "on", "off", "pause", "resume", "is", "none", "just", "decided", "tasks", "due", "about", "recap", "open", "who", "model", "mail", "file", "list"}         # he hears or sees something, and the to-do list notes what goes onto it. Left: deleting notes, a name, a reminder
+QUIET["loop"] = None            # playtest.py notes what the agent changed, when it is through, and going back from that
 QUIET |= dict(menuing=None, field=None)         # a look into a menu or a form is nothing to take back, and what they press or fill in counts by itself
 QUIET |= dict(barsize={"tell"}, patience={"how"})
 
@@ -795,9 +801,48 @@ def boxes(window):
     return out
 
 
+def in_folder(folder):
+    """What lies in it, by the number that a file keeps when it gets another name."""
+    with os.scandir(folder) as there:
+        return {(s := os.stat(e.path)).st_ino: (e.path, s.st_dev) for e in there}
+
+
+def renamed(window, step):
+    """Enter in Explorer's own box for a name: gives what tells afterwards which file has another name now, as (from, to), or nothing if that is not certain."""
+    if step["do"] != "key" or str(step.get("keys")).casefold() not in ("enter", "return") or str(getattr(window, "app", "")).casefold() != "explorer.exe":
+        return None
+    import carry as explorer                    # it needs page, which needs this
+    try:
+        at = window.at["window_id"]
+        if not (names := explorer.renaming(at)) or not (folder := explorer.shows(at, "")[0]) or folder.startswith("\\\\"):
+            return None
+        old = names[0].casefold()
+        mine = [(ino, x) for ino, x in in_folder(folder).items() if os.path.basename(x[0]).casefold() == old]
+        mine = mine or [(ino, x) for ino, x in in_folder(folder).items() if os.path.splitext(os.path.basename(x[0]))[0].casefold() == old]       # the list hides the endings
+    except OSError:
+        return None
+    if len(mine) != 1:
+        return None
+    (ino, (was, drive)), = mine
+
+    def look():
+        end = time.perf_counter() + 1
+        while True:
+            try:
+                now = in_folder(folder).get(ino)
+            except OSError:
+                return None
+            if now and now[1] == drive and now[0] != was:
+                return was, now[0]
+            if time.perf_counter() > end:
+                return None
+            time.sleep(.04)
+    return look
+
+
 def about(me, step, window, row, held=False):
     """The hands are about to do this. held: he had to say yes to it. Gives what to call afterwards, with the step as it really was, or nothing if it failed."""
-    do, label, deed = step["do"], short((row or {}).get("label")) or "that", None
+    do, label, deed, moved = step["do"], short((row or {}).get("label")) or "that", None, None if me.past.busy else renamed(window, step)
     painted = do == "point" or bool((row or {}).get("seen"))
     if me.past.busy or do == "click" and row["role"] in ("Edit", "ComboBox") and not painted or do == "key" and KEYS.fullmatch(step["keys"]) or do == "menu" and len(step["path"]) < (2 if step.get("id") is None else 1):
         pass
@@ -819,6 +864,9 @@ def about(me, step, window, row, held=False):
     def done(step, *, attempted=True):
         with letgo.finish():
             told(step, attempted)
+            if moved and attempted and deed and (pair := moved()):
+                me.past.drop(deed)              # not a key that nobody can take back, but a file with another name
+                files(me.host, [pair], f"the old name of {os.path.basename(pair[1])}")
 
     def told(step, attempted):
         if deed and not attempted:      # still at the highlight or final check: any new text belongs to him
@@ -1116,7 +1164,7 @@ def finished(me):
 
 
 # ---- files --------------------------------------------------------------------
-WORDS = re.compile(r"(?i)\b(?:undo|revert|reverse|restore|(?:put|bring|get|take|move|change|set)\b.{0,60}\bback|go back to (?:how|what|the way))\b")
+WORDS = re.compile(r"(?i)\b(?:undo|revert|reverse|restore|(?:put|bring|get|take|move|change|set|give|rename|call)\b.{0,60}\bback|(?:give|rename|change|set|call)\b.{0,60}\b(?:old|original|previous) names?|go back to (?:how|what|the way))\b")
 
 
 def his_order(host, what):

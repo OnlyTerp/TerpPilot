@@ -403,7 +403,7 @@ class Errand(queue.Queue):
 def agent_readback(result):
     """A local shortcut can return a private reply without using addressed.run."""
     return any(step.get("do") == "agent" and step.get("act") in (
-        "more", "yet", "read", "status", "waiting", "doing", "which", "team", "catchup", "told", "day")
+        "more", "yet", "read", "status", "waiting", "doing", "which", "team", "glance", "catchup", "told", "day")
         for step in result.get("steps") or ())
 
 
@@ -457,6 +457,16 @@ def market_query(goal):
     m = re.fullmatch(rf"(?i)(?:what(?: is|'s) |how much is |show me |look up )?(?:the )?((?:(?:current|live|latest) )?"
                      rf"(?:(?:price|value) of {asset}|{asset} price|{currency} (?:to|in) {currency}(?: exchange rate)?)(?: (?:today|right now|now))?)[.?!]?", goal.strip())
     return m and "search the web for " + m[1]
+
+
+def public_query(goal):
+    """What to search for, for any other question about how things are in the world: his own words, when nothing in them is about him, his window or something said before."""
+    said = re.sub(r"(?i)^\W*(?:(?:hey|ok|okay|so|please)\W+)*(?:(?:can|could|will|would) you )?(?:please )?(?:(?:tell me|find out|check|look up|do you know) )?", "", words.shown(goal).strip())
+    if (privacy.secret(said) or not 3 <= len(said.split()) <= 20 or re.search(r"[\"\u201c\u201d@\\\n]|\w[.!?]\s+\w", said)
+            or re.search(r"(?i)\b(?:my|mine|our|his|her|their|your|me|you|i|we|us|he|she|they|him|them|it|this|that|these|those|here|there|private|pin|code|password|then|send|write|tell|open|click|file|mail|email|message|window|tab|page|document)\b", said)
+            or not re.match(r"(?i)\W*(?:who|what|when|where|which|how|is|are|did|does|do|was|were|will|has|have|can)\b", said)):
+        return None
+    return said.rstrip(" ?.!")
 
 
 def missing_picture(answer):
@@ -558,8 +568,8 @@ class Session:
     room = None                     # the practice window, once he has opened it: see rehearsal.py
     Errand = Errand                 # for phonedesk.py: this file runs as __main__, and imported there it would be here twice
 
-    def __init__(self, push, only=None, logs=DATA / "calls", window_pid=None, gone=()):
-        """gone: what did not answer just now, see missing()."""
+    def __init__(self, push, only=None, logs=DATA / "calls", window_pid=None, gone=(), lacking=()):
+        """gone: what did not answer just now, see missing(). lacking: what only he can put right before the planner answers, see offline.wants()."""
         self.data = Path(logs).parent
         privacy.names = privacy.Names(self.data / "private.txt")
         meter.book.open(self.data)
@@ -578,6 +588,7 @@ class Session:
         self.push, self.logs, self.file = push, logs, None
         self.jobs, self.pending, self.answered, self.head = outside.Jobs(), None, 0.0, None
         self.drafting = False                   # do words stand on the bar that he has not sent yet
+        self.drafted = -9.0                     # when they last grew
         self.active, self.state, self.epoch, self.hush = None, "idle", 0, False
         self.did = ""                       # the last step of the job that runs
         self.pondering = False              # a stronger model is thinking about it, and nothing is being done on the PC
@@ -632,6 +643,10 @@ class Session:
         self.thinker, self.gone = None, False
         self.warm_thinker(gone)             # nobody waits for this one: Talk and everyday requests do without it
         builds = dict(voice=offline.unless(gone, "voice", call_up), brain=lambda: self.spare.first(offline.unless(gone, "brain", self.new_brain)))
+        if lacking:                         # no sign-in, no key or nothing chosen yet: short commands need none of that, and the planner joins when it is there
+            del builds["brain"]
+            self.limited = offline.Limited(self, *lacking)
+            up["brain"] = self.limited.brain
         threads = [threading.Thread(target=make, args=kv, daemon=True) for kv in builds.items()]
         [t.start() for t in threads]
         end = time.time() + (300 if "local" in (parts.now()[r].get("use") for r in ("brain", "spare") if parts.now().get(r)) else 60)      # a model on his own PC is loaded from disk first
@@ -668,6 +683,7 @@ class Session:
         reflex.EXTRA[:] = [self.host.shaped]
         self.terppilot.roll.over = lambda why: self.log("rolled", why=why)
         self.desktop.rolling = lambda: self.terppilot.roll.on
+        self.desktop.typing = self.grows
         self.desktop.talking = lambda: self.state == "live" and self.mode != "hold" and not self.active and self.ears.talking
         self.desktop.idle = lambda: not (self.active or self.trying or self.head or self.part()) and self.jobs.empty()
         self.terppilot.save_game_reminder = self.save_game_reminder
@@ -3911,8 +3927,9 @@ class Session:
             return named[1]                    # the second listener must not stop the next job
         if named and (self.pending or self.cancellation(text, doing) is None):
             if (not self.pending or self.verdict(self.pending, text) is not False) and (not doing or not words.stop_matches(named[0], doing)):
-                if not named[1] and self.host.quick(words.steady(reflex.gist(text)), None):
-                    return None                # a setting or an add-on's own work belongs to that owner
+                own = self.host.quick(words.steady(reflex.gist(text)), None)
+                if own and (not named[1] or isinstance(own, dict) and own.get("do") in ("call", "callnotes")):
+                    return None                # a setting or an add-on's own work belongs to that owner. "Stop sharing, they've seen enough": those two know a reason behind it from a new order
                 if (not words.stop_ours(named[0]) or "wait" in words.stop_keys(named[0]) and not self.his_part()) and not (doing and words.stop_matches(named[0], doing) is None):
                     return None                # "kill my camera for a sec": something of his, so it is a request. So is "stop waiting for my agents", which are not at work here
             if words.stop_keys(named[0]) & {"timer", "alarm", "reminder"} and self.timers and self.timers.all:
@@ -4583,7 +4600,8 @@ class Session:
             if self.pending is not p or p["done"].is_set() or p.get("stopped"):
                 return False
             self.turned_down = time.perf_counter()
-            p["overtaken"] = yes is None or bool(mends.replaced(self.active or "", text))      # then his words are a request as well, "No. Sam."
+            p["overtaken"] = (yes is None or bool(mends.replaced(self.active or "", text))      # then his words are a request as well, "No. Sam."
+                              or bool(door.ask(self.host, "agents", "reworks", p.get("item") or "", text, other=False, broke=False)))        # "No, drop the second one."
             self.answer(False, "typed" if began is None else "voice", p)
         return True
 
@@ -5000,7 +5018,7 @@ class Session:
 
     def going_down(self):
         """Is the PC about to shut down? A stop has to get through then."""
-        return "system" in getattr(self.host, "addons", {}) and self.host.system.busy()
+        return bool(door.ask(self.host, "system", "busy", wait=.3, broke=True))
 
     def dwelling(self):
         """Does a resting mouse click by itself? A plain stop ends that too, also when nothing else runs."""
@@ -5669,6 +5687,10 @@ class Session:
         if not r.get("addressed") and not agent_readback(r) and r.get("say") and r["status"] != "done" and (self.mode or self.state != "live"):
             self.recent = (self.recent + [("assistant", r["say"])])[-8:]
 
+    def grows(self):
+        """Is he typing a request right now? A draft that he left there does not count."""
+        return self.drafting and time.perf_counter() - self.drafted < 2 and self.mode != "hold" and not self.active
+
     def left_out(self, text):
         """"Don't send it", typed while something runs: that is no request of its own behind the one it is about."""
         if self.mode or not words.forbids(text)[2]:
@@ -6328,6 +6350,9 @@ class Session:
                                     r = dict(r, status="answer", say=quote, quick=False, proof=["read back"])
                                 else:
                                     r = dict(r, status="unverified", say="I opened the search but couldn't read a clear quote.", quick=False)
+                        elif (isinstance(e, NoWebTool) and getattr(e, "first", False) and not r.get("steps") and not live.switched and not self.terppilot.guest
+                                and not getattr(self.terppilot.project_context, "omitted", False) and (query := public_query(goal))):
+                            r = self.read_up(goal, query, r)
                     finally:
                         with self.lane:
                             self.terppilot.live_task = None
@@ -6595,6 +6620,20 @@ class Session:
         if status == "fail":
             self.log("note", text="Drawing after thinking failed.")
         return dict(r, status=status, say=say)
+
+    def read_up(self, goal, query, r):
+        """No model here can search the web: his question goes into the browser's search, and the answer is read from what comes up. r: how it ended without that."""
+        looked = self.terppilot.reflex(goal, time.perf_counter(), self.desktop, sure=reflex.Reflex("site", (None, reflex.ENGINES["google"] + reflex.quote_plus(query), None), f"google results for {query}"))
+        over = lambda: self.terppilot.halted or self.terppilot.gone()
+        if looked and looked["status"] == "done" and not over():
+            r = dict(looked, say="I opened the search for you.")
+            try:
+                self.terppilot.window.read()
+                if said := self.think(goal, [], "window"):
+                    r = dict(looked, status="answer", say=said, quick=False)
+            except (NoPicture, NoSearch, Stop, OSError):
+                pass
+        return dict(r, status="stopped", say="") if over() else r
 
     def think(self, question, talk, needs):
         import across
@@ -7583,6 +7622,7 @@ class Server:
                 s.under.ratio = float(d.get("ratio") or 0)
             elif d["t"] == "drafting":
                 s.drafting = d.get("on") is True
+                s.drafted = time.perf_counter() if s.drafting else -9.0
             elif d["t"] == "offer":
                 s.call += 1
                 try:
@@ -8086,6 +8126,9 @@ class Server:
         """What the bar says under "Sign in" from now on, while the start waits for that."""
         self.under[who] = text
         self.hurry.set()
+        short = getattr(self.session, "limited", None)
+        if short and short.fix == who and text:
+            self.push(**dict(short.card(), sub=text, doing=True))
         if self.stuck and text:                 # nothing looks again there
             self.push(t="broken", head=accounts.words(who, "out")[0], why=text, waiting=True, fix=who)
 
@@ -8096,6 +8139,10 @@ class Server:
             self.push(t="warming")
             return again()
         self.push(t="signed in", who=accounts.NAMES[who])
+        if short := getattr(self.session, "limited", None):
+            if parts.now()["brain"]["use"] == "none":           # he had nothing yet and has just signed in here, so that is what he wants to use. It is tried first, as with a click on the settings page
+                self.choices.asked(dict(do="use", what="brain", id=who))
+            short.nudge.set()
 
     def pause(self, seconds):
         """Between two looks at what the start waits for. Over at once when he chose something else, or a sign-in ended."""
@@ -8160,15 +8207,19 @@ class Server:
                 self.waits = f"{e}."
                 self.push(t="broken", head="The setup file has a mistake", why=re.sub(r"^(\S+) cannot be read: (.*?) \(at line (\d+).*", r"\1, line \3: \2", str(e)), waiting=True)
                 self.pause(2)
-        while not self.closed.is_set() and (m := parts.now()["brain"])["use"] == "api" and not parts.key(m["key"]):         # it goes on by itself once he has set it, or chosen something else
+        trying = bool(os.environ.get("TERPPILOT_TRYING"))          # a new version that is only being tried is up when all of it is
+        while trying and not self.closed.is_set() and (m := parts.now()["brain"])["use"] == "api" and not parts.key(m["key"]):         # it goes on by itself once he has set it, or chosen something else
             self.waits = f"Your key is missing. Set {m['key']} in Windows."
             self.push(t="broken", head="Your key is missing", why=f"Click New there, name it {m['key']}", waiting=True, fix="key")
             self.pause(2)
             self.first.clear()                  # that was asked for what he had chosen before
         gone = [] if self.closed.is_set() else self.answer(missing)         # it starts all the same: short commands need nobody, and the rest joins by itself. See offline.py
-        wanting = []
+        wanting, lacking = [], ()
         while not self.closed.is_set() and (wanting := [w for w in self.answer(accounts.wanting) if not offline.later(*w, gone)]):       # a new PC: he signs in once, and it goes on by itself
             needs = {parts.now()[role]["use"] for role in ("brain", "thinker")}
+            if not trying and (it := offline.wants(parts.now()["brain"], dict(wanting))) and it[1]:
+                lacking = it
+                break                           # a click on the bar puts that right, and short commands work meanwhile
             if not (first := [x for x in wanting if x[0] in needs]):
                 break                           # the voice alone does not hold up the rest
             who, how = first[0]
@@ -8183,9 +8234,11 @@ class Server:
         if self.halted:                         # what it waited for is there: the button for it goes, or he clicks it again
             self.halted, self.waits = False, ""
             self.push(t="warming", local=parts.now()["brain"]["use"] == "local")
+        if not lacking and not trying or parts.now()["brain"]["use"] == "none":
+            lacking = offline.wants(parts.now()["brain"], dict(wanting))
         self.early = []
         with self.choices.starts:               # what he chooses while this is built comes after it, not half into it
-            self.session = Session(self.push, self.only, self.logs, window_pid, gone)
+            self.session = Session(self.push, self.only, self.logs, window_pid, gone, lacking)
             self.session.spoken_wake = self.spoken_wake
         if window_pid and "listen" in self.session.host.addons:
             self.session.host.listen.skip = self.session.shell_pid          # the voice comes out of that window; it must not hear itself
@@ -8212,7 +8265,7 @@ class Server:
         notes = [x for x in (lost, accounts.billed() and accounts.BILLED, getattr(getattr(self.session, "spare", None), "news", ""), *getattr(getattr(self.session, "host", None), "unsaid", ())) if x]         # and what could not start
         for text in notes:
             self.push(t="note", text=text, **(dict(page="settings/brain") if text == accounts.BILLED else {}))
-        if wanting:
+        if wanting and not lacking:             # else the bar has a button for that already
             self.callers.submit(self.voiceless, wanting[0][1], 8 if notes else 0)
 
     @property

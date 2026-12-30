@@ -139,7 +139,7 @@ def forms(n):
 
 GAP = "Zebra"
 ASKED = {("backup", "yes"), ("meetings", "yes"), ("mailweb", "ask"), ("workers", "allow")}          # these hand it on to approve()
-OPEN = {f"{GAP} {GAP} to {GAP}", f"{GAP} {GAP} things to {GAP}", f"{GAP} {GAP} in OBS", f"{GAP}, do this", f"Turn {GAP} {GAP}", f"Do that with all {GAP} pictures {GAP}", f"Rename {GAP} file",      # the verb or the day comes from the code around it: written out below
+OPEN = {f"{GAP} {GAP}", f"{GAP} {GAP} to {GAP}", f"{GAP} {GAP} things to {GAP}", f"{GAP} {GAP} in OBS", f"{GAP}, do this", f"Turn {GAP} {GAP}", f"Do that with all {GAP} pictures {GAP}", f"Rename {GAP} file",      # the verb or the day comes from the code around it: written out below
         f"The add-on {GAP}",                    # whose words are its own
         f"{GAP}, and {GAP} more cells", f"{GAP}, {GAP} and so on", f"{GAP}{GAP}. {GAP}", f"{GAP}, in {GAP}", f"Delete {GAP}", f"Unsubscribe from these {GAP}", f"Turn your {GAP} on in {GAP}", f"Change your {GAP} {GAP}", f"Change the {GAP} {GAP} of {GAP}", f"Start the {GAP} card again"}       # only names
 MORE = ["Move Zebra to Kiwi", "Copy 7 things to Kiwi", "Show Zebra in OBS", "Hide Zebra in OBS", "Every day at 9:00, do this", "Tomorrow at 9:00, do this", "Turn Wi-Fi off", "Turn Bluetooth on", "Do that with all 60 pictures in Kiwi", "Rename 1 file",
@@ -148,6 +148,13 @@ MORE = ["Move Zebra to Kiwi", "Copy 7 things to Kiwi", "Show Zebra in OBS", "Hid
         "Take this off the schedule, every 30 minutes", "Paste the copied text, 3 lines, into the terminal and press enter", "Paste the copied text, 4 lines, into the terminal and press enter, and press Enter 3 more times", "Paste the copied text, 3 lines, into the terminal, and press Enter 1 more time", "Install Zebra", "Remove Zebra", "Update 4 programs. A yes also accepts their licences. What may close if it is open", 'Set an alarm for "7:00 Zebra"',
         'Type "' + "a long letter to Zebra " * 25 + '" in Mail', "Delete", "Standing mat: Delete", "Turn your camera on in Zebra", "Turn your microphone on in Zebra", "Start the Wi-Fi card again", "Unsubscribe from these 3 senders", "Still do this", "Do these 3 now", "Delete 1 email", "Delete 12 emails", "Unsubscribe from Zebra", "Change your Twitch title", "Change your Twitch title and category", "Change the Twitch title of Zebra", "Put back 3 files that Zebra moved", "Back up Zebra to Kiwi, every Sunday at 8 PM",
         "It takes a minute or two. Your call ends, and I start again by myself. Your settings, history and add-ons stay. If 0.4.1 does not come up, 0.4.0 comes back"]
+
+
+MORE += ["Send to Zebra, privately, in Slack", "Send to the group Zebra in Teams", "Post in Zebra, for everybody there, in Discord", "Reply in the thread under Zebra's message in Kiwi, in Slack", "Reply to Zebra's message in Kiwi, in Discord"]          # teamchat.py puts them together itself
+MORE += ["Change the build in Zebra", "Add a model and a checked server script in Zebra", "Play the obby in Zebra with timed keys and stop the test"]          # studiobuild.py
+MORE += ["Archive 5 emails", "Archive 1 email", "Delete 5 emails", "Delete 1 email", "Repair formula in Zebra: =A1 → =A2", "Clean up names in Zebra", "Monthly totals for Zebra",
+         "Flag overdue rows in Zebra", "Chart for Zebra", "Change Zebra with 51 objects selected in Roblox Studio",
+         "Undo the last edit in Zebra in Studio"]
 
 
 def questions():

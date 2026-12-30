@@ -219,9 +219,12 @@ More: [Agents: yours, and its own](TEAM.md).
 - "Give Codex what Claude just said." "Who is waiting for me?" "Read me the rest."
 - "Read the last hour of my agents' chats and give me a summary." "Catch me up on Codex." Two or three sentences out loud, and a line for each chat on the screen.
 - "Write Codex a proper prompt to make the login page quicker." You say it in a few words, it writes the whole message, and you see it before it goes out.
+- "Tell Claude the cart is broken, no wait, only the drawer, and make the close button bigger, and don't touch the tests." Think aloud: it puts that in order and shows it to you first. Then "drop the second one", or "also say run the linter".
 - "What did you tell Codex?" "What did the agents do today?" In the panel, under Agents, every agent has a History: what you asked, exactly what was sent to it, what came back, and what it asked you.
 
 ## Writing code
+
+With your own game, site or program in front: "The jump feels floaty, fix it." "It crashes when I open the shop." "Run it again." "Is it done yet?" "Show me before and after." "That's worse, go back." [How that works](CODING.md#run-it-fix-it-run-it-again).
 
 "Run the tests." "What did I change?" "Where is parse config defined?" Twelve add-ons, off until you switch them on: [Coding by voice](CODING.md).
 
@@ -253,6 +256,7 @@ More: [Routines and reminders](ROUTINES.md).
 - "Find 45 minutes tomorrow from nine to noon, leaving ten minutes around each meeting." It tells you which gaps are long enough. Leave off the last part if you need no extra time.
 - "What does my lease say about pets?" It looks in the documents on your PC and names the file and the page.
 - "Fill in this form, my name is Ada Lovelace and I live in Oslo." It fills in a copy of the PDF, tells you what is still empty, and never signs by itself.
+- "What did I miss in design?" "Who is waiting for me?" "Tell Ana I'm five minutes late." "Answer in the thread: the lighter one." With Slack, Discord or Microsoft Teams in front, or named: "Anything important in Slack?" Before it sends you see the person and the place, and what you had not read stays unread. "Thumbs up on that", "Mute this until tomorrow", "Mark that as unread" and "Set my status to lunch till one" need no yes.
 - "Find the email from Katrin about the deposit." "Write her that Friday works." In Gmail or Outlook in your browser. The answer is written and not sent.
 - "What did I miss?" "Tell me when Sam writes." Switch on "Read my notifications" first.
 - "Check this before I send it." It underlines a wrong weekday, a total that does not add up, a missing attachment. It changes and sends nothing.
@@ -313,9 +317,12 @@ More: [Windows, files and clips](PC.md).
 - "Put this on the left half of my second screen." "Move the diagram to my other screen."
 - "Cut the first ten seconds off my last recording and add subtitles." Needs [ffmpeg](https://ffmpeg.org).
 - "Make three short vertical clips of the best parts with small white subtitles."
+- With [Godot](GODOT.md) in front: "Run it." "Why did it crash?" "Add a camera to this." "Set the speed to 300." "Let me jump with W too." "Export it for Windows."
 - With [OBS connected](GAMES.md#on-a-stream): "Switch to the BRB scene." "Mute my mic in OBS." "Clip that." "Am I live?" While it records: "Mark that: great fight."
 - "Read this page to me."
 - "Tell me when they say my name." It follows what your PC plays, a meeting for example, and shows on the bar that it does. "Play that again" repeats the last seconds.
+- "Take notes on this call." Then "What did they just say?", "What did we decide?", "Who promised what?" and "Recap the call." [How it works and what stays on your PC](APPS.md#calls-and-meetings)
+- "Share this window." "Stop sharing." In Zoom, Teams, Meet or Discord. It asks first, with the name of the window. "Mute me" and "Raise my hand" work from any window.
 - "Put captions on this video." "Translate this Spanish stream into English." Small white lines at the bottom of the screen, made on your PC. "Make the captions bigger", "Save these captions" and "Stop the captions" work too. Switch on "Hear what the PC plays" in Settings first. This was tried with computer-made speech only. Name the language, because it often guesses wrong. It translates into English only.
 - "Follow this video with me." It plays one step, points at the place in your own window, and goes on when you did it.
 - "Hold down the space bar for five seconds." "Double-click the first row." "Hold space until I say stop."
