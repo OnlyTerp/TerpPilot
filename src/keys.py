@@ -118,6 +118,7 @@ def at(window):
 
 class Keys:
     DO, PROMPT = {"keyboard"}, ""           # said in a few fixed ways, and the planner has a step of its own for keys
+    PROOF, unproven = "the window changed", ""           # a silent end: it has looked, and says in unproven where that showed nothing
 
     def __init__(self, host):
         self.host, self.outcome, self.over = host, "", False
@@ -159,7 +160,7 @@ class Keys:
 
     # ---- the keys ---------------------------------------------------------
     def serve(self, step, window):
-        self.outcome, self.over = "", False
+        self.outcome, self.unproven, self.over = "", "", False
         if window is None:
             raise Trouble("no window is open in front")
         act = step.get("act") or "press"
@@ -257,9 +258,8 @@ class Keys:
                     self.outcome += self.where(window, was)
                 if seen:
                     return None
-                if keys == "ctrl+v":
-                    return plain.sentence(tongue.say(plain.PASTE))
-                return f"I sent {say(keys)}. {plain.sentence(tongue.say(plain.UNCERTAIN))}"
+                self.unproven = plain.sentence(tongue.say(plain.PASTE)) if keys == "ctrl+v" else f"I sent {say(keys)}. {plain.sentence(tongue.say(plain.UNCERTAIN))}"
+                return self.unproven
             try:
                 window.read()
                 if (same := self.state(window) == was) is False:
@@ -277,9 +277,10 @@ class Keys:
         r = at(window)
         quiet = window.blind or getattr(window, "canvas", None) or r and r["role"] in ("Edit", "ComboBox") and re.search(r"(?:up|down|left|right|home|end)$", keys)       # where the cursor stands in a text is not told
         if same and not quiet:
-            if keys == "ctrl+v":
-                return plain.sentence(tongue.say(plain.PASTE))
-            return f"{done}. {plain.sentence(tongue.say('nothing changed on screen'))}"
+            self.unproven = plain.sentence(tongue.say(plain.PASTE)) if keys == "ctrl+v" else f"{done}. {plain.sentence(tongue.say('nothing changed on screen'))}"
+            return self.unproven
+        if same:                                # the key went, and what it did there nobody can see
+            self.unproven = self.outcome
         return None
 
     @staticmethod
@@ -388,7 +389,7 @@ class Keys:
                 if act == "copy":
                     return self.nothing(held, exact)
                 raise Trouble("nothing was cut. Select something first")
-            self.outcome = "Copied." if act == "copy" else "Cut."
+            self.outcome, self.unproven = "Copied." if act == "copy" else "Cut.", ""       # the clipboard says so
             return None
         if act == "save":
             new = native.title(hwnd)
@@ -396,16 +397,17 @@ class Keys:
                 self.outcome = came
             elif re.sub(r"\W", "", new) == re.sub(r"\W", "", name) and len(new) < len(name):        # the star that stands there until it is saved
                 self.outcome = "Saved."
-            elif back:
-                return "I told it to save, but I cannot see whether it did."
             else:
-                self.outcome = "Told it to save."
+                self.unproven = "I told it to save, but I cannot see whether it did."
+                return self.unproven
+            self.unproven = ""
             return None
         if act == "all" and page:               # what is marked is no part of what a window tells by itself
             try:
                 back = "" if self.host.system.selected(window) else "I told it to select everything, but I cannot see whether it did."
             except Exception:                   # without that part, or in a page that does not say
                 back = "I told it to select everything, but I cannot see whether it did."
+            self.unproven = back
         if back:
             return back
         if came := self.came(window):
@@ -413,7 +415,7 @@ class Keys:
         elif page or box:
             self.outcome = dict(paste="Pasted.", all="Selected everything.", undo="Undone.", redo="Done again.")[act]
         else:                                   # the program was told, and nobody has seen more than that
-            self.outcome = dict(paste="Told it to paste.", all="Told it to select everything.", undo="Told it to undo.", redo="Told it to redo.")[act]
+            self.outcome = self.unproven = dict(paste="Told it to paste.", all="Told it to select everything.", undo="Told it to undo.", redo="Told it to redo.")[act]
         return None
 
     def nothing(self, held, exact):
