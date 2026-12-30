@@ -28,6 +28,7 @@ from urllib.parse import parse_qsl, quote, unquote
 import activity
 import alike
 import bars
+import charts
 import begun
 import brain as brains
 import byname
@@ -7070,6 +7071,13 @@ class TerpPilot:
                 if done or self.ahead:
                     return done
             game = page is not None and gaming.closed(page.at["window_id"]) == gaming.GAME
+            if (web and not (hit or game or independent or self.guest or self.shy or self.open)
+                    and (intent := charts.request(goal)) and look() and charts.applies(page, intent)):
+                if self.more_to_come(dict(do="click")):
+                    return None
+                pressed = True
+                self.roll.stop()
+                return end(*charts.run(self, page, intent), quick=False)
             if (web and not (hit or game or independent or self.guest or self.shy or self.open) and "wallet" in goal.lower()
                     and reflex.CONNECT_WALLET.fullmatch(reflex.plain(goal)) and not self.more_to_come(dict(do="click"))
                     and (entry := reflex.wallet_button(look(), page))):
@@ -7219,6 +7227,7 @@ class TerpPilot:
                 undo.went(self, desktop, was_at)
             if refused := self.once_more(goal):
                 return end(*refused, quick=False)
+            market = hit.kind == "go" and charts.opened(self.window, goal, hit.value, self.check)
         except Halt:
             return end("stopped", self.report, **(dict(report=True) if self.report else {}))        # rows can have gone in before he said stop
         except AppChanged as e:
@@ -7257,6 +7266,8 @@ class TerpPilot:
             return end("done", told if told.startswith("Okay") else f"Okay, {name[:110]}. {told}".strip(), quick=False, proof=["set"])
         if step.get("aloud"):
             return end("done", {"maximize": "It is full size already.", "minimize": "It is minimized already.", "restore": "It has its normal size already."}.get(step.get("act"), "It was so already."), quick=True, proof=["seen"])
+        if market:
+            return end(*market, quick=False)
         if hit.kind == "go" and (wrong := webstate.wrong(self.window)):
             return end("fail", wrong, quick=False)
         return end("done", f"Done: {hit.name[:60]}.", quick=True, proof=["seen"])

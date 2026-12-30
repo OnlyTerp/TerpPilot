@@ -7,6 +7,7 @@ import unittest
 from types import SimpleNamespace
 
 sys.path.insert(0, ROOT)
+import charts
 import habits
 import markets
 import page
@@ -60,6 +61,67 @@ class Results(unittest.TestCase):
             with self.subTest(said=said):
                 found = reflex.find(said, None)
                 self.assertEqual(found and (found.kind, found.value), ("go", url))
+
+
+class Commands(unittest.TestCase):
+    def test_no_community_script_or_duplicate(self):
+        title = "relative strength index"
+        rows = [dict(role=role, label=name) for role, name in (
+            ("Text", "TECHNICALS"), ("Button", "RSI strategy"), ("Text", "COMMUNITY"), ("Button", title))]
+        self.assertIsNone(charts.one(charts.builtin(rows, title)))
+        official = dict(role="Button", label="Relative strength index")
+        rows.insert(1, official)
+        self.assertIs(charts.one(charts.builtin(rows, title)), official)
+        rows.insert(1, dict(official))
+        self.assertIsNone(charts.one(charts.builtin(rows, title)))
+
+    def test_only_remove_the_matching_indicator(self):
+        def pair(label, y):
+            return [dict(role="Button", label="Remove", at=(80, y, 100, y+20)),
+                    dict(role="Button", label="More options for " + label, at=(100, y, 120, y+20))]
+        rows = pair("Vol · BTC", 300) + pair("MACD", 440) + pair("Stochastic RSI", 600)
+        self.assertIs(charts.removal(rows, "volume"), rows[0])
+        self.assertIs(charts.removal(rows, "macd"), rows[2])
+        self.assertIsNone(charts.removal(rows, "rsi"))
+        self.assertIsNone(charts.removal(rows + pair("MACD", 650), "macd"))
+        self.assertIsNone(charts.removal([rows[0], rows[3]], "macd"))
+
+    def test_not_a_trade_or_an_unrelated_chart(self):
+        for words in ("sell SOLUSDT", "remove the chart", "put volume on and buy", "add macd strategy", "switch to SOLUSDT and trade"):
+            self.assertIsNone(charts.request(words))
+        p = SimpleNamespace(url=markets.CHART + "BTCUSDT", body=[dict(role="Image", label="Chart for BINANCE:BTCUSDT, 1 day")])
+        intent = charts.request("put this on the five minute")
+        self.assertTrue(charts.applies(p, intent))
+        p.body *= 2
+        self.assertFalse(charts.applies(p, intent))
+        p.body.pop()
+        p.url = "https://www.tradingview.com.example/chart/"
+        self.assertFalse(charts.applies(p, intent))
+
+    def test_verify_both_bounds_not_just_a_visit_or_a_filter_count(self):
+        query = dict(maxAge=["1"], minLiq=["20000"])
+        rows = [dict(role="Button", label=s) for s in ("TOKEN", "PRICE", "AGE", "Age: ≤1h", "Liquidity: >$20,000.00")]
+        self.assertEqual(charts.filters(rows, query), "Age: ≤1h, Liquidity: >$20,000.00")
+        self.assertIsNone(charts.filters(rows[:-1], query))
+        self.assertIsNone(charts.filters(rows, dict(query, maxAge=["6"])))
+        self.assertIsNone(charts.filters(rows, dict(query, minLiq=["2000"])))
+
+    def test_only_the_displayed_candle_not_a_bid_or_a_watchlist(self):
+        intent = charts.request("read me the high of this candle")
+        self.assertEqual(intent, ("candle", "high"))
+        rows = [dict(role="Text", label=s, at=(i*35, 10, i*35+32, 24))
+                for i, s in enumerate(("O", "59.36", "H", "60.42", "L", "58.86", "C", "60.03", "SELL", "60.01"))]
+        self.assertEqual(charts.candle(rows, "high"), "60.42")
+        self.assertIsNone(charts.candle(rows + rows, "high"))
+        rows[3]["at"] = (105, 70, 137, 84)
+        self.assertIsNone(charts.candle(rows, "high"))
+        self.assertIsNone(charts.request("what's the high of the week"))
+
+    def test_only_distinct_holder_tab(self):
+        rows = [dict(role="Text", label="Holders"), dict(role="Button", label="Holders (1.01M)"), dict(role="Button", label="Top Traders")]
+        self.assertIs(charts.tab(rows, "holders"), rows[1])
+        self.assertIs(charts.tab(rows, "top traders"), rows[2])
+        self.assertIsNone(charts.tab(rows + [dict(role="TabItem", label="Holders")], "holders"))
 
 
 class Alerts(unittest.TestCase):
