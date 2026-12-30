@@ -190,9 +190,13 @@ class ClaudeAdapter(Adapter):
         # identify the particular chat and task someone asked us to stop.
         title = rec.get("title") or reg.get("name")
         explicit = identified and not conflict and isinstance(title, str) and title.strip()
+        last = rec.get("postTurnSummary")
+        question = (status == "idle" and isinstance(last, dict) and last.get("asks_user") is True
+                    and not last.get("needs_action") and last.get("status_category") != "blocked")
         return {"app": "claude", "id": sid or str(reg["_pid"]), "_binding": self._binding(reg),
                 "title": title or os.path.basename(cwd.rstrip("\\/")) or "(unnamed)",
                 "_stop_source": (reg.get("hostSessionId"), bool(rec.get("title"))) if explicit else None,
+                "_question": question,
                 "status": status, "state": state, "updated": reg.get("updatedAt") or "", "steps": 0, "extra": cwd,
                 "kind": reg.get("entrypoint") or "", "_pid": reg["_pid"], "_regfile": reg["_regfile"]}
 

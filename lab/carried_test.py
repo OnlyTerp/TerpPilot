@@ -126,7 +126,7 @@ def browser(leaves=-1, text="the lamp keeper wrote letters to the harbor", box=T
         held = lambda s, *a, **k: contextlib.nullcontext(True)
         def elsewhere_now(s, front): proven.append(c.n); return "You went to another tab" if c.away() else ""
     t = Tab(); why = ""
-    with patch.object(page, "u", c), patch.object(page.time, "sleep", lambda s: None), patch.object(page.letgo, "pause", lambda s: None), patch.object(page.native, "title", lambda h: "New Tab" if c.tells and c.away() else "Pad"):
+    with patch.object(page, "u", c), patch.object(page.time, "sleep", lambda s: None), patch.object(page.letgo, "pause", lambda s: None), patch.object(page.native, "since", lambda k, who: c.GetAsyncKeyState(k)), patch.object(page.native, "title", lambda h: "New Tab" if c.tells and c.away() else "Pad"):
         try:
             with t.goes_on(dict(el=el) if box else None) if hasattr(t, "goes_on") else contextlib.nullcontext(): t.chars(text)
         except page.Stop as e: why = str(e)
@@ -171,5 +171,13 @@ def fetched():
     check("with letters in the old one it does not wait", typing("squid", 1), "The page took that box away, so I stopped typing. 5 letters had been typed, and the box is gone.")
 
 
-notepad(); editor(); chrome(); fetched()
+def escape():
+    """Windows tells only the first who asks that a key was pressed and let go. He presses Escape twice to stop everything, and typing must not be the one that hears it."""
+    once = {}; asks = types.SimpleNamespace(GetAsyncKeyState=lambda k: once.pop(k, 0))
+    with patch.object(page, "u", asks), patch.object(page.native, "u", asks):
+        page.native.since(0x1B, "escape"); once[0x1B] = 1
+        check("an Escape that is seen while a text is typed still counts as a stop", (page.held_keys(), page.native.since(0x1B, "escape") & 1), (True, 1))
+
+
+notepad(); editor(); chrome(); escape(); fetched()
 print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))

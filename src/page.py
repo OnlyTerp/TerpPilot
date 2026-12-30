@@ -199,7 +199,7 @@ PUSHED = 12, 30, 34, 37, 43, 44, 45, 56, 57, 62                         # the sa
 
 def held_keys():
     """Is a key or a mouse button down, or was one since this was last asked?"""
-    return any([u.GetAsyncKeyState(k) & 0x8001 for k in range(1, 255)])
+    return any([native.since(k, "typing") for k in range(1, 255)])
 
 
 HERS = set()            # windows in the background whose page got the cursor by a press from here. It has it until he brings that window to the front

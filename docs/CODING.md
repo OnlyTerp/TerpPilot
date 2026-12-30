@@ -25,7 +25,7 @@ Open a project of your own in VS Code, and switch on the add-on that stands behi
 |---|---|---|
 | `code` | "Camel case user name." "Code if x equals five colon." | types a name or one line where the cursor is |
 | `snippets` | "New function parse config with path, returning a dict." | pastes a function, class, loop, test and more, in the language of the open file. It knows 14. "What code snippets do I have?" lists your own |
-| `editor` | "Go to line forty two." | presses the keys of the editor in front: VS Code, Cursor, Windsurf, VSCodium, JetBrains IDEs, Visual Studio, Sublime Text and Notepad++ |
+| `editor` | "Go to line forty two." | presses the keys of the editor in front: VS Code, Cursor, Windsurf, VSCodium, Antigravity, JetBrains IDEs, Visual Studio, Sublime Text and Notepad++ |
 | `codefind` | "Where is parse config defined?" | finds code by how its name sounds. "Go to the definition of parse config" opens it in VS Code or one of its relatives |
 | `trace` | "What went wrong?" with the error in the terminal in front | says what the error means and in which line of your code. "Take me to the line that crashed" opens it in VS Code or one of its relatives |
 | `terminal` | "Git checkout dash b feature slash login." | writes that command into the terminal in front, after your yes. "Run npm run dev" also runs it. "What would git reset dash dash hard do?" only explains |
@@ -35,6 +35,10 @@ Open a project of your own in VS Code, and switch on the add-on that stands behi
 | `hub` | "Are there any pull requests waiting for me?" | GitHub: pull requests, what is assigned to you, checks and why they failed, reviews, comments, issues |
 | `pair` | "What is Claude Code doing in the terminal?" | reads Claude Code, Codex, Gemini, Copilot, opencode and aider in a terminal, types a message to them, and tells you when one is finished, also after you hang up. It never brings a window to the front |
 | `ports` | "What is on port three thousand?" | says which servers run on this PC and who can reach them, opens the local site, frees a port |
+
+In VS Code and editors based on it, try "Jump to the function load cart" in the current file, or "Go to file src/cart.js". Put the cursor on a name and say "Where is this used?" or "Rename it everywhere to item count". That spells the new name `itemCount` and uses the editor's symbol rename, not a text replacement. Check the name before you say yes. "New terminal here" creates another terminal in the editor.
+
+"Show me what the agent changed" starts a `review` of saved, uncommitted work. Git cannot tell which edits were yours. "Accept this change" and "Reject this change" need a visible pair of controls for a single edit, and ask first. "Stop the server" uses `ports` to match one web server to the project in the editor title or terminal prompt. If it cannot choose, say the port number.
 
 They go by the window in front: your editor or terminal says which project, file and language is meant. In a terminal only the prompt that waits now counts: if it names no folder, such as after `wsl`, you are asked which project. `git`, `build`, `codefind` and `review` also take a project by its name. With a web page in front, some of these sentences mean the page instead.
 
@@ -66,6 +70,25 @@ Otherwise `code`, `snippets` and most keys of `editor` change your file without 
 - `hub` works on github.com only and deletes nothing itself. A project can be set so that GitHub deletes a branch once it is merged; the question says so. It does not make pull requests from a fork.
 - `ports` sees that a server listens, not that it answers. It cannot start one, and leaves alone what belongs to Windows, to Docker or to another user.
 - Projects in WSL, over SSH or in a container are out of reach for `git`, `build`, `review` and `codefind`.
+
+## Roblox Studio
+
+With a place in front, try "Play", "Stop the test", "Group these" or "Why is it erroring?" Without a connection TerpPilot can use Studio's shortcuts and look for a script error in visible Output text. It cannot tell from a shortcut alone that Studio acted. **"Publish this place" asks before pressing Alt+P once.** Check the result or finish any dialog in Studio yourself.
+
+For edits and script navigation, turn on **Assistant → … → Manage MCP Servers → Enable Studio as MCP server** in [Studio](https://create.roblox.com/docs/studio/mcp). Add this to `data/setup.toml` and restart TerpPilot:
+
+```toml
+[servers.roblox]
+command = "cmd.exe"
+args = ["/d", "/c", '%LOCALAPPDATA%\Roblox\mcp.bat']
+```
+
+Leave only one place with that name open. TerpPilot asks to look in Studio for an hour. Your direct requests to play, stop and make reversible edits run without another question. Editing with over 50 objects selected asks first. Stop the test before editing.
+
+- Select parts in Explorer. "Make this part bigger" scales each by 25%. "Anchor these." "Turn off CanCollide." "Set transparency to fifty percent." "Put a spawn here" puts it on top of one selected part.
+- "Rename this to Lobby Door." "Find Lobby Door." "Move the camera to it." "Group these as Arena." "Undo that." A recorded change only goes back if it's still the last Studio edit.
+- "Open the Round Manager script." "Insert a script" puts it in ServerScriptService. "Put a local script in this" uses the selection. "Add a module script called Inventory."
+- "Why is it erroring?" looks for the latest script error in Output, tries to open the line and explains a likely cause. "Fix it" asks your recent coding agent, or name one: "Have Codex fix this error." **Review the message and destination.** Only after your yes does that agent get the place name, script path, line number, error and at most that one source line. Its own settings decide what it can do.
 
 ## What leaves your PC
 

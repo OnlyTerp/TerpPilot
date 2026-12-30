@@ -334,8 +334,8 @@ SCENES = [      # the page, what else is there, and the sentences
     ("social", lambda s: s.notes.add("My dog is called Biscuit"), "forget that my dog is called Biscuit|What do you know about my dog?"),
     ("social", lambda s: [s.notes.add(x) for x in ("My dog is called Biscuit", "My dog is afraid of thunder")], "Forget everything about my dog."),
     ("social", lambda s: [s.notes.add(x) for x in ("When I say the den I mean Discord", "When I say the studio I mean OBS", "My browser is Chrome", "I use Spotify for music", "My code editor is Discord")], "open the den|close the den|open the studio|bring up my browser|switch to my music app|put my editor on the left screen"),
-    ("social", lambda s: s.notes.add("My charts are on DexScreener"), "Open my charts."), ("social", lambda s: s.notes.add("Sam is on Telegram"), "Sam is on Discord now"),
-    ("social", lambda s: s.host.system.kept["layouts"].update(editing=[]), "My editing setup."), ("social", lambda s: yesterday(s, "https://pump.fun/coin/7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr", "Bonkler - pump.fun"), "The coin from yesterday."),
+    ("social", lambda s: s.notes.add("My board is on Trello"), "Open my board."), ("social", lambda s: s.notes.add("Sam is on Telegram"), "Sam is on Discord now"),
+    ("social", lambda s: s.host.system.kept["layouts"].update(editing=[]), "My editing setup."), ("social", lambda s: yesterday(s, "https://github.com/a/game/pull/41", "Fix the jump by sam - Pull Request #41 - a/game"), "The pull request from yesterday."),
     ("social", lambda s: privacy.names.add("Chase"), "You can look at Chase again"),
 ]
 MOMENT = {k: (page, set_) for page, set_, all_ in SCENES for k in keys(all_)}

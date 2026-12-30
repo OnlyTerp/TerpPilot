@@ -54,6 +54,12 @@ In Claude it reaches your Claude Code sessions, not the usual chats. If TerpPilo
 | "Check what Codex did." | An agent of its own reads the changes and runs the tests on a copy. It changes nothing in your project |
 | "Let me answer Claude here." | When Claude Code asks for a permission, you can also say yes or no here. You see the lines this adds to its settings file first |
 | "What are my agents doing?" | Who is working, finished, or waiting for you |
+| "Who needs me?" "Who's asking for permission?" "What did it just ask?" | Checks the connected apps locally. "It" means the one agent just named. "Open that one" brings up a Tern pane or a T3 Code thread |
+| "Tell the login agent to run the smoke tests." "The login UI one." | If the title is incomplete, give the full name. You see the destination and the message before it goes |
+| "Tell it yes, but only the tests." | Offers to send a tests-only task, not a yes to a permission prompt. Answer a waiting permission in its app |
+| "Give the build agent a nudge." "Tell all of them to stop after this." | Asks for progress, or asks each working agent to stop after its current task. You approve each message separately. It cannot guarantee they stop |
+| "Start one on the login bug in this repo." | In Cursor or VS Code, when the open folder matches one connected local git project. Check the folder before saying yes to a new OMP chat |
+| "Which one finished while I was away and what changed?" | Checks finishes in the last hour and looks in git, without sending chats to its AI. It can't tell how long you were away or who changed a shared file |
 | "Read the last hour of my agents' chats and give me a summary." "What did my agents do since lunch?" | What was said there in that time, in two or three sentences. What waits for you comes first |
 | "Catch me up on the website one." | The same for one chat, from your own last words there on. You can name a time too, such as since nine, or today |
 | "Tell me when Codex is done." | So you can stop looking |

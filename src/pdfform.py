@@ -234,7 +234,7 @@ class Pdfform:
 
     def may(self, path):
         papers, stem = self.host.addons.get("papers"), os.path.splitext(os.path.basename(path))[0]         # papers looks up his folders in the other one
-        if papers.secret(path) if papers and "system" in self.host.addons else papers and privacy.BOX.search(re.sub(r"[_.-]", " ", stem)) or privacy.names.all() and privacy.names.hides(title=stem):
+        if papers.secret(path) if papers and "system" in self.host.addons else privacy.BOX.search(re.sub(r"[_.-]", " ", stem)) or privacy.names.all() and privacy.names.hides(title=stem):
             raise Trouble("that file is private, so I do not open it")
         return path
 

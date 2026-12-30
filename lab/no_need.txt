@@ -1,0 +1,200 @@
+fix the typo, no need to run the tests
+clean up the header, no need to touch the footer
+rename the file. No need to commit it
+write a summary, no need to be polite
+check the build. No need to fix anything yet
+draft the mail, no need to send it
+update the readme. No need to push
+review the login page, no need to look at the styles
+add a dark mode. No need to ask me first
+sort the list, no need to keep the old order
+translate the page. No need to translate the names
+make a backup first, no need to compress it
+find the slow query. No need to rewrite it
+explain the error, no need to go into detail
+remove the old button. No need to replace it
+bump the version, no need to tag it
+write three tests. No need to cover the edge cases
+run the linter, no need to print the warnings
+close the open tickets. No need to notify anyone
+look at the logs. No need to download them
+make the title bigger. No need to change the font
+build the project, no need to deploy it
+list the open bugs. No need to sort them
+plan the trip, no need to book anything
+compare the two files, no need to merge them
+shorten the text. No need to keep the examples
+merge the branch, no need to squash it
+test the form. No need to fill in every field
+check the spelling, no need to check the grammar
+count the rows. No need to open the sheet
+port the script to Python, no need to keep the shell version
+set up the database. No need to seed it
+make the logo smaller, no need to redraw it
+draft a test plan. No need to make it pretty
+find the invoice, no need to read it aloud
+write a changelog entry. No need to mention the refactoring
+speed up the search, no need to touch the index
+add a retry. No need to log it
+save the report as a PDF, no need to print it
+look for dead links. No need to fix them today
+restart the server, no need to clear the cache
+write to the team, no need to copy my boss
+check the weather data. No need to plot it
+group the photos by month, no need to rename them
+add the missing icons. No need to resize them
+make a list of the risks, no need to rank them
+look at the second chapter. No need to read the first
+delete the temp files, no need to empty the bin
+write the migration. No need to run it
+convert the images, no need to keep the originals
+fix the scrolling. No need to support old browsers
+make the button green, no need to add a shadow
+find out who changed it, no need to blame anybody
+update the packages. No need to update Node
+write the docs for the API, no need to document the internals
+replace the map. No need to keep the zoom
+check the prices, no need to buy anything
+tidy the desktop, no need to move the shortcuts
+prepare the slides. No need to add notes
+scan the folder, no need to go deeper than two levels
+look at the failing test. No need to rerun the others
+write a short poem. No need to make it rhyme
+turn the table into a chart, no need to label every bar
+clean the data. No need to drop the empty rows
+make the page load faster, no need to lazy load the header
+test it on Linux. No need to test it on Mac
+write a unit test, no need to mock the clock
+keep the old name. No need to rename everything
+add a loading spinner, no need to animate the logo
+archive the old mails. No need to unsubscribe
+check the contract, no need to rewrite it
+answer the question. No need to apologize
+fill in the form, no need to submit it
+look up the address. No need to call them
+split the file, no need to change the imports
+make a mockup. No need to code it yet
+refactor the parser, no need to keep the old API
+check the camera, no need to restart it
+write the agenda. No need to invite people
+find a cheaper plan, no need to switch today
+draw a diagram, no need to use colours
+list the dependencies. No need to go and pull them
+check the map app, no need to open the PDF
+export the notes, no need to zip them up
+look at the top three. No need to rank all of them
+read the thread, no need to reply
+write the summary in English. No need to add a German one
+check the shop page. No need to log in
+fix the date format, no need to handle time zones
+make it responsive. No need to support tablets
+start the timer, no need to beep
+get the numbers, no need to round them
+review the code. No need to be gentle
+check whether it compiles, no need to run it
+make a plan. No need to stick to it
+write a regex, no need to explain it
+check the backup. No need to restore anything
+move the files, no need to keep the folder structure
+name the variables better. No need to touch the comments
+finish the first part, no need to begin the second
+check the API key page. No need to show me the key
+use the old template, no need to make a new one instead
+keep the blue. No need to use green instead
+leave the header, no need to put a menu there instead
+run the unit tests. No need to run the full suite instead
+stay on Postgres, no need to use SQLite instead
+keep the table. No need to draw a chart instead
+write it in Python, no need to try Rust instead
+use npm. No need to go with yarn instead
+keep the text, no need to add a picture instead
+fix the bug. No need to rewrite the module instead
+use the local model, no need to call an API instead
+keep the tabs. No need to use spaces instead
+send a short note, no need to write a letter instead
+stay on this branch. No need to open a new one instead
+use the first draft, no need to start over instead
+keep the port. No need to pick another one instead
+test it here, no need to deploy to staging instead
+keep the scripts. No need to use make instead
+leave the font alone, no need to try a serif instead
+use the cache. No need to fetch it again instead
+check the summary, no need to read the whole thing instead
+keep the class. No need to turn it into a function instead
+use plain text, no need to use markdown instead
+walk through it slowly. No need to skip ahead instead
+keep the list, no need to show a grid instead
+use my notes. No need to search the web instead
+keep the icon. No need to use an emoji instead
+use the small image, no need to scale the big one instead
+keep the modal. No need to open a new page instead
+use curl, no need to use a browser instead
+leave the date, no need to show the weekday instead
+use the current schema. No need to go back instead
+ask in the issue, no need to send a mail instead
+keep the loop. No need to use recursion instead
+keep the video, no need to make a gif instead
+let the job run. No need to stop it instead
+keep the sidebar, no need to move it up instead
+use the staging data. No need to make some up instead
+keep it simple, no need to go fancy instead
+write a comment. No need to open a ticket instead
+keep the old logo. No need to go with the new one instead
+use a flat file, no need to set up a database instead
+keep the numbers. No need to give percentages instead
+read the manual, no need to guess instead
+use the mouse. No need to use shortcuts instead
+use the left column, no need to use the right one instead
+keep the order. No need to sort by name instead
+make one commit, no need to split it up instead
+use the live site. No need to run it locally instead
+go through the list, no need to jump around instead
+keep the timeout. No need to go lower instead
+test the web app, no need to go and try the phone instead
+use the CSV. No need to go and ask for a dump instead
+fix the crash first, no need to go and clean up instead
+use the shared folder. No need to go and map a drive instead
+check the MP3 player. No need to test the MP4 player instead
+draw the map, no need to use the satellite view instead
+use the ramp. No need to step it up instead
+write a recap, no need to give the full transcript instead
+use the swap file. No need to add RAM instead
+keep the clip, no need to crop it instead
+use the shop template, no need to make a map instead
+describe the setup. No need to paint it instead
+write the setup, no need to keep it cheap instead
+check the wiki. No need to ask me instead
+answer here, no need to call him instead
+write the tests. No need to tell me about them instead
+send it to Anna, no need to ask her instead
+use the bot. No need to ask people instead
+use the first result, no need to ask for more instead
+decide yourself. No need to ask the team instead
+look in the docs. No need to ask around instead
+fix the menu, no need to give it a new look instead
+use the old key. No need to hand out a new one instead
+fix the import, no need to send a report instead
+use the draft. No need to give me options instead
+use the fast path, no need to use the safe one instead
+keep the pages. No need to put it all on one instead
+use the terminal, no need to open an editor instead
+check the footer. No need to check the header instead
+clean the kitchen data set, no need to make soup instead
+write about dogs. No need to write about cats instead
+use a dictionary, no need to use a list instead
+keep the wording. No need to make it funny instead
+write the code, no need to explain it instead
+use metric. No need to use inches instead
+use the small font, no need to shorten the text instead
+take the train times. No need to look up flights instead
+keep the alarm, no need to use a timer instead
+keep the margin. No need to use padding instead
+show the total, no need to show the average instead
+keep the switch. No need to use a checkbox instead
+write a page about sleep, no need to cover naps instead
+use a heap, no need to use a stack instead
+keep the loop open. No need to loop back instead
+work on the beep, no need to use a chirp instead
+make a copy. No need to take a screenshot instead
+check the soap API, no need to use REST instead
+use the old map tiles, no need to buy an atlas instead

@@ -155,6 +155,9 @@ _HANDS = re.compile(r"(?i)(?:give|get|send|hand|pass) (?:it|that|this) (?:over )
 NEAR = .25                # how near these sounds are to "ask OMP instead" and the like. Measured with 14 voices: of 470 spoken corrections none is
 # The same without a full stop, or half understood: "check the bill no wait as T3 code instead". Only what sounds like another name counts there
 _RUN_ON = re.compile(r"(?i)\b(?:(?:no|know)\W+(?:wait|weight|way|wake|waste)|wait\W+no|actually,?\W+(?:no|know|now)|(?:scratch|crash|stretch|fresh) that)\b[\s,.;:!…–—-]*(?:till\s+)?(?P<rest>\S.*\binstead\W*)$")
+# "No wait, ask OMP instead" also comes written "No need to go and pee instead". Really "no need to" is common, so here the words must be a way to ask and the letters of OMP, or another agent's name
+_NO_NEED = re.compile(r"(?i)\bno\W+need(?:\W+to)?\b[\s,.;:!\u2026\u2013\u2014-]*(?P<rest>\S.*\binstead\W*)$")
+_LETTERS = re.compile(r"(?i)\W*(?:(?:just|let'?s|to)\W+)*(?:ask|asked|as|esc|go|goin|going|gone|tell|escort|asko|asco)\b\W*(?:(?:go|ask|and|an|in|on|or|our|your|old|ol|for|oh?|m|em|him|them)\W+){0,3}(?:p|pee|pea|[lno]?mp|np|o\W?m\W?p|empty|empy)(?:\W?[ds])?\W*")
 _SOMEBODY = re.compile(r"(?i)(?:ask|tell) (?:me|him|her|them|us)(?: to \w+ .+| (?:first|before|when|if|about|for) .*)?")
 
 
@@ -180,6 +183,13 @@ def names_another(rest):
     """Do these words name who should get it instead, however they were written down?"""
     said = _FIRST.sub("", _INSTEAD.sub("", rest)).strip(" .,;:!?")
     return bool(_HANDS.fullmatch(said) or len(words.clean(said)) < 8 and (_ASKED.search(said) or not _SOMEBODY.fullmatch(said) and float(_SWITCH.near(likely.sound(f"{said} instead")).min()) <= NEAR))
+
+
+def heard_as_need(rest):
+    """Behind "no need to": are these the words "ask OMP instead", or another agent asked by name?"""
+    said = _INSTEAD.sub("", rest).strip(" .,;:!?")
+    return bool(_LETTERS.fullmatch(said) or _HANDS.fullmatch(said) or re.match(r"(?i)(?:just\W+)?(?:ask|tell)\b", said) and len(words.clean(said)) < 6
+                and not _SOMEBODY.fullmatch(said) and float(_SWITCH.near(likely.sound(f"{said} instead")).min()) <= .06)
 
 
 def without(body):
@@ -706,6 +716,8 @@ def within(goal):
         return
     from agents import _addressed
     whole = _addressed(goal)
+    if (m := _NO_NEED.search(goal)) and heard_as_need(m["rest"]) and (got := asked(goal[:m.start()].rstrip(" ,.;:") + ".")):
+        return goal[:m.start()].rstrip(" ,.;:") + ".", got, "who"
     for m in re.finditer(r"[.!?\u2026]+\s+|\s*[,;\u2013\u2014]\s+", goal):
         rest = goal[m.end():]
         origin = addressed.wake_target(addressed.parts(goal)[0]) or whole and whole[0] or ""
