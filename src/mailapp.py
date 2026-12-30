@@ -306,7 +306,7 @@ class Program:
                 mail = self.one(x, files=True)
                 if not isinstance(mail, Mail):
                     raise Trouble("several mails have such a file: " + "; ".join(f'"{m.subject}" from {m.name or m.mail} ({", ".join(m.files)})' for m in mail[:5]) + ". Ask him which one")
-                out += self.taken(mail)
+                out += maildesk.chosen(self.taken(mail), self.said(), mail)
             else:
                 out.append(self.web.on_disk(str(x["file"] if isinstance(x, dict) else x)))
         return out
@@ -350,16 +350,14 @@ class Program:
         name = self.web.of(step)[0] or next(iter(maildesk.people(step.get("to"))), "")
         if name and name not in maildesk.HER:
             who = self.clear([name])[0]
-        elif self.web.went:
-            some = [p for p in self.people() if p.mail.casefold() in {m.casefold() for m in self.web.went[0]}] or [Person("", m) for m in self.web.went[0]]
-            if len(some) != 1:
-                raise Trouble(f"the last mail went to {everybody([(p.name or p.mail, p.mail) for p in some])}. Ask him whose answer he waits for")
-            who = some[0]
-        elif m := self.open_mail():
-            who = Person(m.name, m.mail) if not m.mine else self.clear([mailstore.PEOPLE.findall(m.to)[0][1]])[0]
         else:
-            raise Trouble("say whose answer he waits for: from")
-        about = self.web.went[1] if self.web.went and who.mail.casefold() in {m.casefold() for m in self.web.went[0]} else ""
+            m = self.open_mail()
+            named_ = lambda mail: next(((p.name, p.mail) for p in self.people() if p.mail.casefold() == mail.casefold()), ("", mail))
+            who = Person(*self.web.meant((m.name, m.mail) if m and not m.mine else named_(mailstore.PEOPLE.findall(m.to)[0][1]) if m and mailstore.PEOPLE.findall(m.to) else (), named_, step))
+        has = lambda mails: who.mail.casefold() in {m.casefold() for m in mails}
+        about = self.web.went[1] if self.web.went and has(self.web.went[0]) else ""
+        if (draft := self.draft_now()) and has(m for _, m in draft[0]):          # "write her ..., and remind me if": it is not sent yet, and that is the one
+            about = draft[1]
         if not about:                           # the talk with this one that is open or the newest
             open_ = self.open_mail()
             mine = [m for m in self.mails() if m.mine and who.mail.casefold() in m.to.casefold()]

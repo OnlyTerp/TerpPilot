@@ -26,7 +26,7 @@ FORWARDS = re.compile(r"(?i)(?<!look )(?<!looks )(?<!looking )(?<!looked )(?<!mo
                       r"\bpass(?:ing)? (?:(?:it|this|that|them|these|the \w+|her \w+|his \w+) )?(?:on|along)\b(?! that\b)|\b(?:send|hand) (?:it|this|that|them|these) (?:on|along|over|off) to\b|\bweiterleit\w*|\bleite\b.+\bweiter\b|\breenv[ií]\w*|\btransf[eé]r(?:er|ez|e) (?:ce|le|ça)|\binoltr\w*|\bencaminh\w*|\bdoorsturen\b")
 ANSWERS = re.compile(r"(?i)\b(?:reply|replies|respond|answer|write (?:\w+ )?back|get back to|antwort\w*|respond[ea]\w*|répond\w*|rispond\w*|beantwoord\w*)\b")
 WRITES = re.compile(r"(?i)\b(?:reply|respond|answer|write|tell|e-?mail|mail|forward|let \w+(?: \w+)? know|drop \w+(?: \w+)? a (?:line|note))\b")
-_AT = r"(?:^|[,.;:!?]\s*|\b(?:and|but|also|then|please|just|reply|with|it|all|everyone|everybody|yes|ok|okay|you|now) )"
+_AT = r"(?:^|[,.;:!?]\s*|\b(?:and|but|also|then|please|just|reply|with|it|all|everyone|everybody|yes|ok|okay|you|now|actually|no|oh|sorry|wait|maybe|hey) )"
 _IN = r"(?:in|on|into|to|as)\b(?: (?:a |the |this |that |his |her |my |our )?(?:e-?mail|mail|message|reply|answer|response|draft|thread|loop|conversation|chain|cc|c c|copy|recipients?|this|it|that|there|in)\b)?|cc(?:'d|ed)?\b|copied\b|too\b|as well\b"
 COPIES = [(re.compile(rf"(?i){_AT}(?:loop|copy|bring|pull|patch) (?:in )(?P<who>.+)"), False), (re.compile(rf"(?i){_AT}b?cc:? (?:in )?(?P<who>.+)"), False), (re.compile(rf"(?i){_AT}c\.? ?c\.? (?P<who>.+)"), False),
           (re.compile(rf"(?i){_AT}(?:loop|bring|pull|patch) (?P<who>.+)"), re.compile(r"(?i)in(?:to)?\b")), (re.compile(rf"(?i){_AT}(?:put|keep|have|with|set|setz\w*|nimm|mets|pon) (?P<who>.+)"), re.compile(r"(?i)(?:in|on|into|as|en)(?: the| an?)? ?(?:cc|c c|copy|loop|thread|kopie|copie|copia)\b|cc(?:'d|ed)?\b|copied\b|looped in\b|informed\b|posted\b")),
@@ -189,6 +189,14 @@ def owed(draft, cc=(), without=()):
     if much := [p.name or p.mail for n in without for p in has if mailstore.fits(n, p)]:
         return f"{' and '.join(dict.fromkeys(much))} would get it, and he said not to"
     return ""
+
+
+def chosen(paths, said, mail=None):
+    """The file he named, out of several that hang on one mail: "the Harbor budget" is not the slides as well. All of them if his words fit all alike."""
+    said = {w for w in words.clean(said) if len(w) > 2 and w not in ("the", "and", "from", "attach", "file", "files", "pdf", "send", "reply", "mail")}
+    hits = lambda p: sum(any(w == x or len(w) > 3 and (x.startswith(w) or w.startswith(x) and len(x) > 3) for x in words.clean(p.stem)) for w in said)
+    best = max(map(hits, paths), default=0)
+    return [p for p in paths if hits(p) == best]
 
 
 # ---- who waits for him ------------------------------------------------------------
@@ -379,6 +387,8 @@ SIGNING = re.compile(r"(?i)\b(?:sign\w*|signature|my name|without (?:a )?name|re
 def finished(text, s, said="", signature=""):
     """His own end under it, as he always writes it, if the model left it off; and not his name twice where the mail program puts a signature with it."""
     text = str(text).rstrip()
+    if s and (first := next(iter(words.clean(s.name)), "")) and (m := re.search(rf"(?i)(?<=[.!?,]) +({re.escape(first)}[\w ]{{0,20}})\s*$", text)):       # "I am away. Robin": a name of its own line
+        text = text[:m.start()] + "\n\n" + m[1]
     if SIGNING.search(said or ""):
         return text
     had = closing(text, s.name if s else "") if s else ""
