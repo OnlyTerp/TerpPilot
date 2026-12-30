@@ -170,6 +170,7 @@ REVIEWED = {
     "manytabs.Closer.close": "asked before: the card names every tab, and each is looked up again right before it is closed",
     "surf.Surf.zoom": "harmless: the browser's zoom",
     "pagekeep.Keeper.invoke": "harmless: the browser's own star, menu and window for saving a page, which he asked for; pdf() never presses a printer that makes paper",
+    "pagekeep.Keeper.bookmark": "harmless: in Edge, the browser's own key for its star, which he asked for; his favorites are his, and the star has to say it afterwards",
     "pagekeep.Keeper.order": "harmless: opens the browser's own window for printing or saving, which he asked for; what is pressed in there is pdf() and saved()",
     "pagekeep.Keeper.download": "only the link to a file that he asked for: what pressing() would ask about, and a program, is left to pilot.act",
     "surf.Surf.by_keys": "harmless: the browser's zoom, by its own keys",
