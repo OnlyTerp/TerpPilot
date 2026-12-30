@@ -446,9 +446,9 @@ class Chores:
                     bad.append((path, reason(e, "write there")))
         return new, of, bad, os.path.basename(made)
 
-    def ready(self, new, what):
+    def ready(self, new, what, *, batch=False):
         """They are "it" from now on: open it, show it, attach it. And "undo" takes them away again, after a yes."""
-        undo.made(self.host, new, what)
+        undo.made(self.host, new, what, batch=batch)
         if s := self.host.addons.get("system"):
             s.every, s.found, s.fresh = list(new), new[:8], time.time()
             s.files.dirty |= {os.path.dirname(p) for p in new}
@@ -495,6 +495,7 @@ class Chores:
 
     def papers(self, step, window, act):
         # Read the operation and any page or count from his words, never a model or a document.
+        self.host.private()
         work = paperwork.request(self.host.said)
         if not work or not folders(window):
             raise Trouble("select the documents in File Explorer and say what to do with them")

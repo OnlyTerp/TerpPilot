@@ -112,7 +112,7 @@ def gone(text):
 def asked(text):
     """The step for his words, or nothing. n: how many requests, or "all"; what: only things of that kind."""
     if re.fullmatch(r"undo (?:that|this|the last) batch", text):
-        return dict(do="undo")
+        return dict(do="undo", what="batch")
     if SAID.match(text):
         return dict(do="undo", what="tab") if re.search(r"\btab\b", text) else dict(do="undo")       # he names it: one that he closed himself is nothing of mine, and no file goes back for it
     if AGAIN.match(text):
@@ -244,7 +244,9 @@ class Past:
         out, now, kinds = {}, time.time(), (what or "").split()
         for d in reversed(self.done):
             later = out[d.job][-1] if d.job in out else None
-            if self.recent(d, now, later, files=bool(kinds)) and (d.kind in kinds if kinds else not d.waits()):
+            if not self.recent(d, now, later, files=bool(kinds)):
+                continue
+            if (getattr(d, "batch", False) if what == "batch" else d.kind in kinds if kinds else not d.waits()):
                 out.setdefault(d.job, []).append(d)
         return [out[job] for job in sorted(out, reverse=True) if who in (None, self.names.get(job, ""))]      # what an agent did belongs to the request that started it
 
@@ -1281,7 +1283,7 @@ def copied_file(source, destination, copy, stopped):
             pass
 
 
-def made(host, path, what, *, was=None):
+def made(host, path, what, *, was=None, batch=False):
     """New files. Taking that back means deleting them, so that asks."""
     paths = [str(p) for p in (path if isinstance(path, (list, tuple)) else [path])]
     base = os.path.basename
@@ -1348,4 +1350,4 @@ def made(host, path, what, *, was=None):
             raise Held(f"{big(str(e).rstrip('.'))}, so {name} may be open in another program. Close it there and say undo that again.")
         known(host, {}, {os.path.dirname(p) for p in mine})
         return [f"You changed {base(p)} since, so I left it." for p in here if p not in mine]
-    note(host, "files", f"Put {what} in the Recycle Bin.", back)
+    note(host, "files", f"Put {what} in the Recycle Bin.", back, batch=batch)

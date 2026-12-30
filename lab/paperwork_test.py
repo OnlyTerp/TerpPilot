@@ -27,6 +27,7 @@ class Desk(host.Host):
         self.folder.mkdir()
         self.selected, self.cards, self.failed, self.yes, self.during = [], [], {}, True, None
         self.me = Box(report='', past=undo.Past(), check=lambda: None)
+        self.s = Box(hush=False)
         self.desktop = Box(only=set())
         self.win = Box(app='explorer.exe', title='Downloads', at=dict(window_id=1))
         self.addons = dict(rest=rest.Rest(self), chores=chores.Chores(self), pdfform=pdfform.Pdfform(self))
@@ -72,6 +73,7 @@ class Desk(host.Host):
 
     def run(self, said):
         self.cards.clear()
+        self.me.past.begin()
         step = self.route(said)
         assert step, f'No direct route: {said}'
         return {'chore': self.chores, 'sys': self.system, 'habit': self.habits}[step['do']].serve(step, self.win)
@@ -110,8 +112,11 @@ with tempfile.TemporaryDirectory() as tmp:
     with sheet.open(newline='', encoding='utf-8-sig') as f:
         assert list(csv.reader(f))[1:] == [[f'00{i}', f'Acme {i}', '2026-11-21', f'{i}.50'] for i in range(1, 11)]
     d.refuse(said, 'duplicate')
-    d.back()
-    assert snapshot(d) == before
+    assert d.s.hush
+    d.me.past.begin()
+    other = d.me.past.add('text', 'a later edit', lambda: ['unrelated edit undone'])
+    assert undo.take(d.me, d.route('undo that batch'))[0]
+    assert other in d.me.past.done and snapshot(d) == before
     d.during = lambda: sheet.write_bytes(b'mine')
     d.refuse(said, 'changed')
     assert sheet.read_bytes() == b'mine'
