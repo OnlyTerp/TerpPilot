@@ -170,6 +170,31 @@ class Order(rig.Lab):
         self.assertEqual(w.sent, [])
         self.assertEqual(p.past.jobs(), [])
 
+    def test_the_list_is_drawn_anew_while_he_is_asked(self):
+        """The page says the same line in other places. One yes, one press, on his line. A list has its dots, and only the words around the button tell of those."""
+        for after, pressed in ((["Zoe", "Maya", "Theo", "Ana"], ["Theo"]), (["Maya", "Zoe", "Ana"], []), (["Maya", "Theodora", "Ana"], [])):
+            with self.subTest(after=after):
+                w, rounds, names = Form(), [], ["Maya", "Theo", "Ana"]
+                def draw():             # the page writes other words into the lines it has, and the parts of the page keep their numbers
+                    w.rows = {k: v for n, x in enumerate(names) for k, v in ((10 + n, dict(id=10 + n, role="Text", label=x, value="", at=(0, 40 * n, 100, 40 * n + 20), web=True, focused=False)),
+                                                                             (20 + n, dict(id=20 + n, role="Button", label="Delete", value="", at=(110, 40 * n, 200, 40 * n + 20), web=True, focused=False, enabled=True)))}
+                line = lambda id: w.rows[id - 10]["label"]
+                w.around = lambda id: (line(id), "")
+                w.whose, w.click = lambda id, alone=True: line(id), lambda row: w.sent.append(line(row["id"]))
+                self.enterContext(patch.object(stepfresh.Step, "group", staticmethod(lambda window, row: [(row["id"] + 100, "\u2022"), (row["id"] - 10, line(row["id"]))])))
+                draw()
+                def plan(text, p):
+                    rounds.append(text)
+                    return [dict(do="click", id=21), dict(do="answer", say="Deleted.")] if len(rounds) == 1 else [dict(do="answer", say="I left it.")]
+                def yes(what):
+                    names[:] = after
+                    draw()
+                    return True
+                p = self.start(w, plan, yes=yes)
+                self.watch(p)
+                result = self.say(p, "Delete Theo", w)
+                self.assertEqual((w.sent, len(self.asked)), (pressed, 1), (result["say"], rounds[-1][:300]))
+
     def test_text_and_enter_in_one_reply_are_sent(self):
         """He said "send it", and yes to the card. The text stood in the box and was never sent, because the cursor had come there with it."""
         for keys in ("enter", "ctrl+enter"):

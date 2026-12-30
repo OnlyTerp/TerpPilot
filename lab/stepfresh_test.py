@@ -223,6 +223,7 @@ class Site(unittest.TestCase):
                 shown, label = label, card or label
                 read()
                 gate.early(None)
+                gate.begin(window, gate.step)
                 label = shown
             return gate.verify()
         for full in (True, False):
