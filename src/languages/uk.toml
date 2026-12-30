@@ -863,6 +863,11 @@ blank = "пропуск"
 "Let the AI read even short requests while you speak, including words you take back?" = "Дозволити ШІ читати й короткі прохання, поки ти говориш, разом зі словами, які ти забираєш назад?"
 
 [uk.cards]
+"Make the file {}" = "Створити файл {}"
+"Put in a formula that can reach outside this file" = "Вставити формулу, яка може звертатися за межі цього файлу"
+"Put in a formula that can reach outside this file: {}" = "Вставити формулу, яка може звертатися за межі цього файлу: {}"
+"Put in {} formulas that can reach outside this file" = "Вставити формули, які можуть звертатися за межі цього файлу, усього: {}"
+"Put in {} formulas that can reach outside this file: {}" = "Вставити формули, які можуть звертатися за межі цього файлу, усього: {}: {}"
 "{} in new folder {}, keeping originals" = "{} у новій теці {}, оригінали залишаться"
 "Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "Розв'язати конфлікт у цьому файлі й зафіксувати злиття локально, якщо тести пройдуть. У разі помилки я скасую все злиття"
 "Undo my recovery and remove the file I created" = "Скасувати моє відновлення й прибрати створений мною файл"

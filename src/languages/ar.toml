@@ -793,6 +793,11 @@ blank = "فراغ"
 "Let the AI read even short requests while you speak, including words you take back?" = "هل تسمح للذكاء الاصطناعي بقراءة الطلبات القصيرة أيضًا أثناء حديثك، بما فيها الكلمات التي تتراجع عنها؟"
 
 [ar.cards]
+"Make the file {}" = "إنشاء الملف {}"
+"Put in a formula that can reach outside this file" = "إدخال صيغة يمكنها الوصول إلى خارج هذا الملف"
+"Put in a formula that can reach outside this file: {}" = "إدخال صيغة يمكنها الوصول إلى خارج هذا الملف: {}"
+"Put in {} formulas that can reach outside this file" = "إدخال {} من الصيغ التي يمكنها الوصول إلى خارج هذا الملف"
+"Put in {} formulas that can reach outside this file: {}" = "إدخال {} من الصيغ التي يمكنها الوصول إلى خارج هذا الملف: {}"
 "{} in new folder {}, keeping originals" = "{} في المجلد الجديد {} مع الاحتفاظ بالأصول"
 "Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "حل هذا الملف وتثبيت الدمج محليًا إذا نجحت الاختبارات. عند الفشل سألغي الدمج كله"
 "Undo my recovery and remove the file I created" = "التراجع عن استعادتي وإزالة الملف الذي أنشأته"

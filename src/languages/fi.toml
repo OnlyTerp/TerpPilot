@@ -690,6 +690,11 @@ never = ["älä", "älkää", "ei", "en", "et", "eikä", "ilman", "miten", "kuin
 spares = ["poista esto", "(poista|irrota) kiinnitys", "poista mykistys", "poista (valinta|valinnat)", "poista kaikki valinnat", "(poista|tyhjennä) suodattimet", "tyhjennä (haku|hakukenttä|hakuehdot)", "estä mainokset", "estä mainos", "estä (ponnahdusikkunat|seuranta)", "poistu sivulta", "poistu koko näytöstä", "poistu koko näytön tilasta", "jätä kommentti", "lähetetyt viestit", "poistetut kohteet"]
 
 [fi.cards]
+"Make the file {}" = "Tekisin tiedoston {}"
+"Put in a formula that can reach outside this file" = "Lisäisin kaavan, joka voi ulottua tämän tiedoston ulkopuolelle"
+"Put in a formula that can reach outside this file: {}" = "Lisäisin kaavan, joka voi ulottua tämän tiedoston ulkopuolelle: {}"
+"Put in {} formulas that can reach outside this file" = "Lisäisin {} kaavaa, jotka voivat ulottua tämän tiedoston ulkopuolelle"
+"Put in {} formulas that can reach outside this file: {}" = "Lisäisin {} kaavaa, jotka voivat ulottua tämän tiedoston ulkopuolelle: {}"
 "{} in new folder {}, keeping originals" = "{} uuteen kansioon {}, alkuperäiset säilyvät"
 "Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "Ratkaise tämä tiedosto ja tallenna yhdistäminen paikallisesti, jos testit menevät läpi. Virheen sattuessa perun koko yhdistämisen"
 "Undo my recovery and remove the file I created" = "Kumoa palautukseni ja poista luomani tiedosto"

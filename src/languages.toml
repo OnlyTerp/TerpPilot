@@ -1167,6 +1167,11 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "Let the AI read even short requests while you speak, including words you take back?" = "¿Dejar que la IA lea también las peticiones cortas mientras hablas, incluidas las palabras que retiras?"
 
 [es.cards]          # what it asks a yes for, said with the question at the end and shown on the bar
+"Make the file {}" = "Crear el archivo {}"
+"Put in a formula that can reach outside this file" = "Poner una fórmula que puede salir de este archivo"
+"Put in a formula that can reach outside this file: {}" = "Poner una fórmula que puede salir de este archivo: {}"
+"Put in {} formulas that can reach outside this file" = "Poner {} fórmulas que pueden salir de este archivo"
+"Put in {} formulas that can reach outside this file: {}" = "Poner {} fórmulas que pueden salir de este archivo: {}"
 "{} in new folder {}, keeping originals" = "{} en la carpeta nueva {}, conservando los originales"
 "Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "Resolver este archivo y confirmar la fusión en local si pasan las pruebas. Si algo falla, cancelo toda la fusión"
 "Undo my recovery and remove the file I created" = "Deshacer mi recuperación y quitar el archivo que creé"
@@ -2266,6 +2271,11 @@ every = ["jeden {d}", "{d}s"]
 "Let the AI read even short requests while you speak, including words you take back?" = "Soll die KI auch kurze Bitten lesen, während du sprichst, mit den Worten, die du zurücknimmst?"
 
 [de.cards]
+"Make the file {}" = "Die Datei {} anlegen"
+"Put in a formula that can reach outside this file" = "Eine Formel einsetzen, die über diese Datei hinausgreifen kann"
+"Put in a formula that can reach outside this file: {}" = "Eine Formel einsetzen, die über diese Datei hinausgreifen kann: {}"
+"Put in {} formulas that can reach outside this file" = "{} Formeln einsetzen, die über diese Datei hinausgreifen können"
+"Put in {} formulas that can reach outside this file: {}" = "{} Formeln einsetzen, die über diese Datei hinausgreifen können: {}"
 "{} in new folder {}, keeping originals" = "{} im neuen Ordner {}, die Originale bleiben"
 "Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "Diese Datei auflösen und den Merge lokal committen, wenn die Tests bestehen. Bei einem Fehler breche ich den ganzen Merge ab"
 "Undo my recovery and remove the file I created" = "Meine Wiederherstellung zurücknehmen und die von mir angelegte Datei entfernen"
@@ -3365,6 +3375,11 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "Let the AI read even short requests while you speak, including words you take back?" = "Laisser l'IA lire même les demandes courtes pendant que tu parles, y compris les mots que tu retires ?"
 
 [fr.cards]
+"Make the file {}" = "Créer le fichier {}"
+"Put in a formula that can reach outside this file" = "Mettre une formule qui peut aller chercher hors de ce fichier"
+"Put in a formula that can reach outside this file: {}" = "Mettre une formule qui peut aller chercher hors de ce fichier : {}"
+"Put in {} formulas that can reach outside this file" = "Mettre {} formules qui peuvent aller chercher hors de ce fichier"
+"Put in {} formulas that can reach outside this file: {}" = "Mettre {} formules qui peuvent aller chercher hors de ce fichier : {}"
 "{} in new folder {}, keeping originals" = "{} dans le nouveau dossier {}, en gardant les originaux"
 "Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "Résoudre ce fichier et valider la fusion en local si les tests passent. En cas d'échec, j'annule toute la fusion"
 "Undo my recovery and remove the file I created" = "Annuler ma récupération et retirer le fichier que j'ai créé"
@@ -4465,6 +4480,11 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "Let the AI read even short requests while you speak, including words you take back?" = "Deixar a IA ler até os pedidos curtos enquanto você fala, incluindo as palavras que retira?"
 
 [pt.cards]
+"Make the file {}" = "Criar o ficheiro {}"
+"Put in a formula that can reach outside this file" = "Pôr uma fórmula que pode ir além deste ficheiro"
+"Put in a formula that can reach outside this file: {}" = "Pôr uma fórmula que pode ir além deste ficheiro: {}"
+"Put in {} formulas that can reach outside this file" = "Pôr {} fórmulas que podem ir além deste ficheiro"
+"Put in {} formulas that can reach outside this file: {}" = "Pôr {} fórmulas que podem ir além deste ficheiro: {}"
 "{} in new folder {}, keeping originals" = "{} na nova pasta {}, mantendo os originais"
 "Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "Resolver este ficheiro e confirmar a junção localmente se os testes passarem. Se falhar, cancelo toda a junção"
 "Undo my recovery and remove the file I created" = "Desfazer a minha recuperação e remover o ficheiro que criei"
@@ -5562,6 +5582,11 @@ every = ["ogni {d}", "tutti i {d}"]
 "Let the AI read even short requests while you speak, including words you take back?" = "Lasciare che l'IA legga anche le richieste brevi mentre parli, comprese le parole che ritiri?"
 
 [it.cards]
+"Make the file {}" = "Creare il file {}"
+"Put in a formula that can reach outside this file" = "Inserire una formula che può uscire da questo file"
+"Put in a formula that can reach outside this file: {}" = "Inserire una formula che può uscire da questo file: {}"
+"Put in {} formulas that can reach outside this file" = "Inserire {} formule che possono uscire da questo file"
+"Put in {} formulas that can reach outside this file: {}" = "Inserire {} formule che possono uscire da questo file: {}"
 "{} in new folder {}, keeping originals" = "{} nella nuova cartella {}, conservando gli originali"
 "Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "Risolvere questo file e registrare l'unione in locale se i test passano. In caso di errore annullo tutta l'unione"
 "Undo my recovery and remove the file I created" = "Annullare il mio recupero e togliere il file che ho creato"

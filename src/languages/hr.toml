@@ -744,6 +744,11 @@ blank = "praznina"
 "Let the AI read even short requests while you speak, including words you take back?" = "Smije li AI čitati i kratke zahtjeve dok govoriš, i riječi koje povučeš?"
 
 [hr.cards]
+"Make the file {}" = "Izraditi datoteku {}"
+"Put in a formula that can reach outside this file" = "Umetnuti formulu koja može posezati izvan ove datoteke"
+"Put in a formula that can reach outside this file: {}" = "Umetnuti formulu koja može posezati izvan ove datoteke: {}"
+"Put in {} formulas that can reach outside this file" = "Umetnuti formule koje mogu posezati izvan ove datoteke, ukupno {}"
+"Put in {} formulas that can reach outside this file: {}" = "Umetnuti formule koje mogu posezati izvan ove datoteke, ukupno {}: {}"
 "{} in new folder {}, keeping originals" = "{} u novoj mapi {}, izvornici ostaju"
 "Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "Riješiti ovu datoteku i lokalno spremiti spajanje ako testovi prođu. Kod neuspjeha prekidam cijelo spajanje"
 "Undo my recovery and remove the file I created" = "Poništiti moj oporavak i ukloniti datoteku koju sam stvorio"

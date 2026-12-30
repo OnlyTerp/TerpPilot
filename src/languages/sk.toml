@@ -708,6 +708,11 @@ blank = "medzera"
 "Let the AI read even short requests while you speak, including words you take back?" = "Má AI čítať aj krátke požiadavky, kým hovoríš, vrátane slov, ktoré vezmeš späť?"
 
 [sk.cards]
+"Make the file {}" = "Vytvoriť súbor {}"
+"Put in a formula that can reach outside this file" = "Vložiť vzorec, ktorý môže siahať mimo tohto súboru"
+"Put in a formula that can reach outside this file: {}" = "Vložiť vzorec, ktorý môže siahať mimo tohto súboru: {}"
+"Put in {} formulas that can reach outside this file" = "Vložiť vzorce, ktoré môžu siahať mimo tohto súboru, počet: {}"
+"Put in {} formulas that can reach outside this file: {}" = "Vložiť vzorce, ktoré môžu siahať mimo tohto súboru, počet: {}: {}"
 "{} in new folder {}, keeping originals" = "{} v novom priečinku {}, originály zostanú"
 "Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "Vyriešiť tento súbor a miestne zapísať zlúčenie, ak testy prejdú. Pri chybe zruším celé zlúčenie"
 "Undo my recovery and remove the file I created" = "Vrátiť moje obnovenie a odstrániť súbor, ktorý som vytvoril"

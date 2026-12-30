@@ -901,6 +901,11 @@ blank = "luka"
 "Let the AI read even short requests while you speak, including words you take back?" = "Czy AI ma czytać też krótkie prośby, gdy mówisz, razem ze słowami, które cofasz?"
 
 [pl.cards]
+"Make the file {}" = "Utworzyć plik {}"
+"Put in a formula that can reach outside this file" = "Wstawić formułę, która może sięgać poza ten plik"
+"Put in a formula that can reach outside this file: {}" = "Wstawić formułę, która może sięgać poza ten plik: {}"
+"Put in {} formulas that can reach outside this file" = "Wstawić formuły, które mogą sięgać poza ten plik, liczba: {}"
+"Put in {} formulas that can reach outside this file: {}" = "Wstawić formuły, które mogą sięgać poza ten plik, liczba: {}: {}"
 "{} in new folder {}, keeping originals" = "{} w nowym folderze {}, oryginały zostają"
 "Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "Rozwiązać ten plik i zapisać scalenie lokalnie, jeśli testy przejdą. Przy błędzie przerwę całe scalenie"
 "Undo my recovery and remove the file I created" = "Cofnąć moje odzyskanie i usunąć plik, który utworzyłem"

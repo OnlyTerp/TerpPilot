@@ -879,6 +879,11 @@ blank = "празно място"
 "Let the AI read even short requests while you speak, including words you take back?" = "Да чете ли ИИ и кратките молби, докато говориш, включително думите, които оттегляш?"
 
 [bg.cards]
+"Make the file {}" = "Създаване на файла {}"
+"Put in a formula that can reach outside this file" = "Въвеждане на формула, която може да излезе извън този файл"
+"Put in a formula that can reach outside this file: {}" = "Въвеждане на формула, която може да излезе извън този файл: {}"
+"Put in {} formulas that can reach outside this file" = "Въвеждане на {} формули, които могат да излязат извън този файл"
+"Put in {} formulas that can reach outside this file: {}" = "Въвеждане на {} формули, които могат да излязат извън този файл: {}"
 "{} in new folder {}, keeping originals" = "{} в новата папка {}, оригиналите остават"
 "Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "Разрешаване на този файл и локален запис на сливането, ако тестовете минат. При неуспех прекратявам цялото сливане"
 "Undo my recovery and remove the file I created" = "Отмяна на моето възстановяване и премахване на файла, който създадох"

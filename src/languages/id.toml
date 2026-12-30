@@ -685,6 +685,11 @@ blank = "titik-titik"
 "Let the AI read even short requests while you speak, including words you take back?" = "Biarkan AI membaca permintaan pendek juga saat kamu bicara, termasuk kata-kata yang kamu tarik kembali?"
 
 [id.cards]
+"Make the file {}" = "Buat file {}"
+"Put in a formula that can reach outside this file" = "Masukkan rumus yang bisa menjangkau ke luar file ini"
+"Put in a formula that can reach outside this file: {}" = "Masukkan rumus yang bisa menjangkau ke luar file ini: {}"
+"Put in {} formulas that can reach outside this file" = "Masukkan {} rumus yang bisa menjangkau ke luar file ini"
+"Put in {} formulas that can reach outside this file: {}" = "Masukkan {} rumus yang bisa menjangkau ke luar file ini: {}"
 "{} in new folder {}, keeping originals" = "{} di folder baru {}, berkas asli tetap ada"
 "Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "Selesaikan berkas ini dan simpan penggabungan secara lokal jika tesnya lulus. Jika gagal, aku batalkan seluruh penggabungan"
 "Undo my recovery and remove the file I created" = "Batalkan pemulihanku dan hapus berkas yang kubuat"

@@ -709,6 +709,11 @@ blank = "빈칸"
 "Let the AI read even short requests while you speak, including words you take back?" = "말하는 동안 짧은 요청도, 취소한 말까지 AI가 읽게 할까요?"
 
 [ko.cards]
+"Make the file {}" = "파일 {} 만들기"
+"Put in a formula that can reach outside this file" = "이 파일 밖에 접근할 수 있는 수식 넣기"
+"Put in a formula that can reach outside this file: {}" = "이 파일 밖에 접근할 수 있는 수식 넣기: {}"
+"Put in {} formulas that can reach outside this file" = "이 파일 밖에 접근할 수 있는 수식 {}개 넣기"
+"Put in {} formulas that can reach outside this file: {}" = "이 파일 밖에 접근할 수 있는 수식 {}개 넣기: {}"
 "{} in new folder {}, keeping originals" = "{}, 새 폴더 {}에 만들고 원본은 그대로 두기"
 "Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "이 파일의 충돌을 해결하고 테스트가 통과하면 병합을 로컬에 커밋. 실패하면 병합 전체를 중단합니다"
 "Undo my recovery and remove the file I created" = "내 복구를 취소하고 내가 만든 파일 없애기"

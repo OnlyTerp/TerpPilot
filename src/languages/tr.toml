@@ -731,6 +731,11 @@ blank = "boşluk"
 "Let the AI read even short requests while you speak, including words you take back?" = "Yapay zekâ sen konuşurken kısa istekleri de, geri aldığın sözlerle birlikte okusun mu?"
 
 [tr.cards]
+"Make the file {}" = "{} dosyasını oluşturmak"
+"Put in a formula that can reach outside this file" = "Bu dosyanın dışına erişebilen bir formül eklemek"
+"Put in a formula that can reach outside this file: {}" = "Bu dosyanın dışına erişebilen bir formül eklemek: {}"
+"Put in {} formulas that can reach outside this file" = "Bu dosyanın dışına erişebilen {} formül eklemek"
+"Put in {} formulas that can reach outside this file: {}" = "Bu dosyanın dışına erişebilen {} formül eklemek: {}"
 "{} in new folder {}, keeping originals" = "{}, yeni {} klasöründe, asılları kalır"
 "Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "Bu dosyayı çöz ve testler geçerse birleştirmeyi yerelde kaydet. Başarısız olursa tüm birleştirmeyi iptal ederim"
 "Undo my recovery and remove the file I created" = "Kurtarmamı geri al ve oluşturduğum dosyayı kaldır"

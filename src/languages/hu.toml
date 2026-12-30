@@ -745,6 +745,11 @@ writes = ["írd", "írj", "írja", "írjál", "írd meg", "mondd", "mondja", "mo
 never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "hogy", "miért", "miképp", "mi történik", "mi lesz", "vajon", "letiltott", "blokkolt", "(tilos|kerüld|kerülje|tiltott|felesleges|ahelyett)", "óvakodj"]
 
 [hu.cards]
+"Make the file {}" = "Fájl létrehozása: {}"
+"Put in a formula that can reach outside this file" = "Olyan képlet beírása, amely kinyúlhat ebből a fájlból"
+"Put in a formula that can reach outside this file: {}" = "Olyan képlet beírása, amely kinyúlhat ebből a fájlból: {}"
+"Put in {} formulas that can reach outside this file" = "{} olyan képlet beírása, amely kinyúlhat ebből a fájlból"
+"Put in {} formulas that can reach outside this file: {}" = "{} olyan képlet beírása, amely kinyúlhat ebből a fájlból: {}"
 "{} in new folder {}, keeping originals" = "{} az új {} mappában, az eredetik megmaradnak"
 "Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "A fájl feloldása és az összevonás helyi rögzítése, ha a tesztek sikeresek. Hiba esetén az egész összevonást megszakítom"
 "Undo my recovery and remove the file I created" = "A helyreállításom visszavonása és az általam létrehozott fájl eltávolítása"

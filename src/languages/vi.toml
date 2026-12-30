@@ -680,6 +680,11 @@ blank = "chỗ trống"
 "Let the AI read even short requests while you speak, including words you take back?" = "Cho AI đọc cả những yêu cầu ngắn khi bạn đang nói, kể cả lời bạn rút lại?"
 
 [vi.cards]
+"Make the file {}" = "Tạo tệp {}"
+"Put in a formula that can reach outside this file" = "Đặt vào một công thức có thể truy cập ra ngoài tệp này"
+"Put in a formula that can reach outside this file: {}" = "Đặt vào một công thức có thể truy cập ra ngoài tệp này: {}"
+"Put in {} formulas that can reach outside this file" = "Đặt vào {} công thức có thể truy cập ra ngoài tệp này"
+"Put in {} formulas that can reach outside this file: {}" = "Đặt vào {} công thức có thể truy cập ra ngoài tệp này: {}"
 "{} in new folder {}, keeping originals" = "{} trong thư mục mới {}, giữ lại bản gốc"
 "Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "Gỡ xung đột trong tệp này và commit việc hợp nhất trên máy nếu các bài kiểm tra đạt. Nếu hỏng, tôi sẽ hủy toàn bộ việc hợp nhất"
 "Undo my recovery and remove the file I created" = "Hoàn tác việc khôi phục của tôi và gỡ tệp tôi đã tạo"

@@ -674,6 +674,11 @@ blank = "buit"
 "Let the AI read even short requests while you speak, including words you take back?" = "Vols que la IA llegeixi també les peticions curtes mentre parles, incloses les paraules que retires?"
 
 [ca.cards]
+"Make the file {}" = "Crear el fitxer {}"
+"Put in a formula that can reach outside this file" = "Posar una fórmula que pot sortir d'aquest fitxer"
+"Put in a formula that can reach outside this file: {}" = "Posar una fórmula que pot sortir d'aquest fitxer: {}"
+"Put in {} formulas that can reach outside this file" = "Posar {} fórmules que poden sortir d'aquest fitxer"
+"Put in {} formulas that can reach outside this file: {}" = "Posar {} fórmules que poden sortir d'aquest fitxer: {}"
 "{} in new folder {}, keeping originals" = "{} a la carpeta nova {}, conservant els originals"
 "Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "Resoldre aquest fitxer i confirmar la fusió en local si passen les proves. Si falla, cancel·lo tota la fusió"
 "Undo my recovery and remove the file I created" = "Desfer la meva recuperació i treure el fitxer que he creat"

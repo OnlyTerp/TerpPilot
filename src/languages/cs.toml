@@ -691,6 +691,11 @@ blank = "mezera"
 "Let the AI read even short requests while you speak, including words you take back?" = "Má AI číst i krátké požadavky, zatímco mluvíš, včetně slov, která vezmeš zpět?"
 
 [cs.cards]
+"Make the file {}" = "Vytvořit soubor {}"
+"Put in a formula that can reach outside this file" = "Vložit vzorec, který může sahat mimo tento soubor"
+"Put in a formula that can reach outside this file: {}" = "Vložit vzorec, který může sahat mimo tento soubor: {}"
+"Put in {} formulas that can reach outside this file" = "Vložit vzorce, které mohou sahat mimo tento soubor, počet: {}"
+"Put in {} formulas that can reach outside this file: {}" = "Vložit vzorce, které mohou sahat mimo tento soubor, počet: {}: {}"
 "{} in new folder {}, keeping originals" = "{} v nové složce {}, originály zůstanou"
 "Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "Vyřešit tento soubor a místně zapsat sloučení, pokud testy projdou. Při chybě zruším celé sloučení"
 "Undo my recovery and remove the file I created" = "Vrátit mé obnovení a odstranit soubor, který jsem vytvořil"

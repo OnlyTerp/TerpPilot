@@ -666,6 +666,11 @@ blank = "lucka"
 "Let the AI read even short requests while you speak, including words you take back?" = "Ska AI:n läsa även korta önskemål medan du talar, också ord som du tar tillbaka?"
 
 [sv.cards]
+"Make the file {}" = "Skapa filen {}"
+"Put in a formula that can reach outside this file" = "Lägga in en formel som kan nå utanför den här filen"
+"Put in a formula that can reach outside this file: {}" = "Lägga in en formel som kan nå utanför den här filen: {}"
+"Put in {} formulas that can reach outside this file" = "Lägga in {} formler som kan nå utanför den här filen"
+"Put in {} formulas that can reach outside this file: {}" = "Lägga in {} formler som kan nå utanför den här filen: {}"
 "{} in new folder {}, keeping originals" = "{} i den nya mappen {}, originalen behålls"
 "Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "Lös den här filen och spara sammanslagningen lokalt om testerna går igenom. Vid fel avbryter jag hela sammanslagningen"
 "Undo my recovery and remove the file I created" = "Ångra min återställning och ta bort filen jag skapade"

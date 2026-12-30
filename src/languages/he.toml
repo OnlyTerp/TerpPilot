@@ -826,6 +826,11 @@ blank = "חסר"
 "Let the AI read even short requests while you speak, including words you take back?" = "לאפשר לבינה המלאכותית לקרוא גם בקשות קצרות בזמן הדיבור, כולל מילים שחזרת בך מהן?"
 
 [he.cards]
+"Make the file {}" = "ליצור את הקובץ {}"
+"Put in a formula that can reach outside this file" = "להכניס נוסחה שיכולה להגיע אל מחוץ לקובץ הזה"
+"Put in a formula that can reach outside this file: {}" = "להכניס נוסחה שיכולה להגיע אל מחוץ לקובץ הזה: {}"
+"Put in {} formulas that can reach outside this file" = "להכניס {} נוסחאות שיכולות להגיע אל מחוץ לקובץ הזה"
+"Put in {} formulas that can reach outside this file: {}" = "להכניס {} נוסחאות שיכולות להגיע אל מחוץ לקובץ הזה: {}"
 "{} in new folder {}, keeping originals" = "{} בתיקייה החדשה {}, המקור נשאר"
 "Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "לפתור את הקובץ הזה ולשמור את המיזוג מקומית אם הבדיקות עוברות. בכישלון אבטל את כל המיזוג"
 "Undo my recovery and remove the file I created" = "לבטל את השחזור שלי ולהסיר את הקובץ שיצרתי"

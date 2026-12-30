@@ -755,6 +755,11 @@ blank = "खाली जगह"
 "Let the AI read even short requests while you speak, including words you take back?" = "क्या AI आपके बोलते समय छोटे अनुरोध भी पढ़े, वे शब्द भी जो आप वापस लेते हैं?"
 
 [hi.cards]
+"Make the file {}" = "फ़ाइल {} बनाना"
+"Put in a formula that can reach outside this file" = "ऐसा फ़ॉर्मूला डालना जो इस फ़ाइल के बाहर पहुँच सकता है"
+"Put in a formula that can reach outside this file: {}" = "ऐसा फ़ॉर्मूला डालना जो इस फ़ाइल के बाहर पहुँच सकता है: {}"
+"Put in {} formulas that can reach outside this file" = "ऐसे {} फ़ॉर्मूले डालना जो इस फ़ाइल के बाहर पहुँच सकते हैं"
+"Put in {} formulas that can reach outside this file: {}" = "ऐसे {} फ़ॉर्मूले डालना जो इस फ़ाइल के बाहर पहुँच सकते हैं: {}"
 "{} in new folder {}, keeping originals" = "{} नए फ़ोल्डर {} में, मूल फ़ाइलें रहेंगी"
 "Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "यह फ़ाइल सुलझाना और जाँच सफल होने पर मर्ज को इसी पीसी पर कमिट करना। असफल होने पर मैं पूरा मर्ज रद्द करूँगा"
 "Undo my recovery and remove the file I created" = "मेरी वापसी को रद्द करना और मेरी बनाई फ़ाइल हटाना"

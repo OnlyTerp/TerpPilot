@@ -673,6 +673,11 @@ writes = ["skriv", "skrive", "si", "fortell", "svar", "svare", "søk", "søke", 
 never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", "hvis", "om", "ingen", "verken", "skal", "bør", "(la være|la vær|lat vere|unngå|forbudt|slipp å|i stedet for)", "vent med"]
 
 [no.cards]
+"Make the file {}" = "Lage filen {}"
+"Put in a formula that can reach outside this file" = "Sette inn en formel som kan nå utenfor denne filen"
+"Put in a formula that can reach outside this file: {}" = "Sette inn en formel som kan nå utenfor denne filen: {}"
+"Put in {} formulas that can reach outside this file" = "Sette inn {} formler som kan nå utenfor denne filen"
+"Put in {} formulas that can reach outside this file: {}" = "Sette inn {} formler som kan nå utenfor denne filen: {}"
 "{} in new folder {}, keeping originals" = "{} i den nye mappen {}, originalene beholdes"
 "Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "Løs denne filen og lagre flettingen lokalt hvis testene går gjennom. Ved feil avbryter jeg hele flettingen"
 "Undo my recovery and remove the file I created" = "Angre gjenopprettingen min og fjern filen jeg laget"
