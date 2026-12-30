@@ -19,6 +19,8 @@ import servers
 import studiobuild
 import studioplace
 import undo
+import workwords
+from wordsense import match, phrase
 
 
 class Spoken(dict):
@@ -33,8 +35,7 @@ THIS = r"(?:this|that|these|those|them|it|that one|this one|these ones|those one
 NAME = r"[\w][\w -]{0,63}"
 AGENT = r"codex|claude(?: code)?|omp|hermes|t3 code|antigravity|grok bot"
 SIMPLE = {
-    "play": r"(?:start |run |begin )(?:(?:the |a )?(?:play ?test|test|game|play mode)|playing)(?: again)?|(?:play ?test|play)(?: this| it| again)?",
-    "stop": r"(?:end|stop|exit|quit) (?:the )?(?:play ?test(?:ing)?|test(?:ing)?|play mode|playing|game|play)",
+    "play": r"(?:play ?test|play)(?: this| it| again)?|(?:start|run|begin) playing(?: again)?",
     "error": r"why (?:is it|is this|is that|are we|is the game) (?:erroring|throwing (?:an |that )?error|crashing|breaking)|what(?:'s| is) (?:that|the|this) (?:red |last |latest )?error(?: in output)?|what (?:broke|went wrong)(?: in output)?|(?:show|read|explain|open|go to|take me to) (?:me )?(?:the |that |this )?(?:last |latest |red )?(?:error(?: in output)?|line that (?:crashed|broke|failed)|error line)",
     "spawn": r"(?:put|drop|add|insert|place|create) (?:a |the )?spawn(?: ?point| ?location)? (?:right )?(?:here|there|on this|on it)",
     "focus": rf"(?:move (?:the |my )?camera to|focus(?: (?:the )?camera)? on|zoom (?:in )?to|frame|camera to) {THIS}",
@@ -106,6 +107,8 @@ def short(text):
     text = " ".join(text.replace("’", "'").strip(" .!?").split())
     if len(text) > 160:
         return
+    if key := match(phrase(text), workwords.STUDIO):
+        return dict(act=workwords.STUDIO_KEYS[key])
     text = re.sub(r"(?i)^(?:(?:in roblox studio|in studio|hey terp|please|can you|could you|would you)[, ]+)+|(?: in (?:roblox )?studio|,? please)$", "", text)
     for act, rule in PATTERNS:
         if rule.fullmatch(text):

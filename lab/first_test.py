@@ -2,6 +2,7 @@
 
     python lab/first_test.py
 """
+import io
 import os
 import re
 import sys
@@ -123,7 +124,7 @@ def deferred_plan():
     with patch.dict(os.environ, {"TERPPILOT_LAB": "deferred"}, clear=True), patch.object(parts, "NOW", setup), \
             patch.object(parts, "way_out", return_value={}), patch.object(accounts, "program") as program, \
             patch.object(accounts.subprocess, "run", return_value=status) as auth, \
-            patch.object(brain.subprocess, "Popen", return_value=Fake(stderr=[])) as start:
+            patch.object(brain.subprocess, "Popen", return_value=Fake(stderr=io.BytesIO())) as start:
         program.return_value = None
         check("installation was deferred", accounts.wanting() == [("claude", "missing")] and not auth.called)
         program.return_value = "fake-claude.exe"

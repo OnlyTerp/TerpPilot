@@ -38,6 +38,7 @@ import door
 import checkout
 import course
 import chords
+import daywords
 import deskwork
 import deaf
 import handover
@@ -66,18 +67,21 @@ import pc
 import phrasing
 import spots
 import plain
+import pointing
 import privacy
 import proof
 import reflex
 import saves
 import sent
 import settled
+import sentproof
 import signals
 import small
 import tastes
 import terminal
 import tongue
 import truth
+import unasked
 import undo
 import unstick
 import webstate
@@ -200,7 +204,7 @@ PASTE = re.compile(r"\W*(?:paste|einfügen|pegar|coller|colar|incolla|plakken)\b
 # On a button these count wherever they stand, and these only as its first word: "Post" sends something, "Like Priya's post" does not.
 STRONG = re.compile(r"\b(delete|remove|erase|discard|clear all|uninstall|send|publish|pay|buy|purchase|checkout|check out|place order|"
                     r"withdraw|sell|sign out|log out|shut ?down|overwrite|replace all|authorize|approve|deactivate|to (?:the )?(?:trash|recycle bin|bin))\b", re.I)
-FIRST = re.compile(r"^\W*(?:(?:yes|ok|okay|confirm|and|permanently|now)\W+)*(empty|format|reset|submit|post|repost|share|reply|transfer|trade|"
+FIRST = re.compile(r"^\W*(?:(?:yes|ok|okay|confirm|and|permanently|now)\W+)*(empty|format|reset|submit|post|repost|share|reply|transfer(?! (?:history|status|details?|limits?)\W*$)|trade|"
                    r"restart|install|allow|always allow|grant|merge|push|deploy|run|trash|bin|recycle|confirm|accept|agree|tweet|swap|bid|donate|subscribe)\b", re.I)
 # In a browser a link only goes somewhere, so only the ones that do something on arrival are held.
 RISKY_LINK = re.compile(r"\b(delete|unsubscribe|sign out|log ?out|buy now|pay now|checkout|check out|place order|confirm|deactivate)\b", re.I)
@@ -1946,6 +1950,7 @@ class TerpPilot:
 
     def __init__(self, hands, brain, approve, emit=lambda kind, **f: None):
         self.hands, self.brain, self.approve, self.emit = hands, brain, approve, emit
+        self.runs, self.retry_run, self.run_warning = [], None, ""
         self.halted, self.busy, self.window = False, threading.Lock(), None
         self.more_page = None               # the last completed request, for "show more" on that same page
         self.bars = bars.Bars()             # what he said not to do while it worked
@@ -1967,6 +1972,7 @@ class TerpPilot:
         self.guest = None                   # set while the job is another program's: what that one may do, see outside.py
         self.spoken, self.told = "", []     # his own words for this job; what the add-ons have found out for the brain
         self.order = ""                     # of these, what counts as an order now, see words.order
+        self.talk = ()                      # what was said before this job
         self.goal, self.card = "", {}       # what the job is about; what the card tells him beside the question
         self.approval_count = 0
         self.location_sites, self.nearby = set(), None
@@ -2256,8 +2262,8 @@ class TerpPilot:
             from sight import RISKY
             name, text, there = str(step["target"]), self.waiting(), read_as(on := (getattr(window, "painted", None) or {}).get(step.get("id")) or {})
             guess = on.get("guess") or ""       # by its shape, see glyphs.py. It can only add a question, never take one away
-            if (self.guest or risky(there) or page and effects.deed(there) or
-                    any(RISK.search(x) or RISKY.search(x) or GUARDS.search(x) or effects.icon(x) or self.unasked(x, True) or text and re.search(r"(?i)arrow|\btick\b|check ?mark", x) for x in words.readings(name))):
+            if (self.guest or risky(there) or page and effects.deed(there) or effects.settles(there) or
+                    any(RISK.search(x) or RISKY.search(x) or GUARDS.search(x) or effects.icon(x) or effects.settles(x) or self.unasked(x, True) or text and re.search(r"(?i)arrow|\btick\b|check ?mark", x) for x in words.readings(name))):
                 return whole(words.plain(name), 160) + (f' ("{there}")' if there and there.casefold() not in name.casefold() else "") + (f': "{whole(text)}"' if text else "")
             if guess and (RISKY.search(guess) or not getattr(window, "sees", False) and (guess == "minus" or text or RISK.search(self.goal) or effects.wants(self.goal))):       # it goes by another name here. Without eyes nobody else has looked: a minus may take away what it stands beside, and any arrow may send
                 return f"{whole(words.plain(name), 160)} (it looks like {guess})" + (f': "{whole(text)}"' if text else "")
@@ -2269,7 +2275,7 @@ class TerpPilot:
                 if row and row["role"] not in ("Button", "SplitButton", "MenuItem"):        # the menu of anything else comes up with a right click
                     raise Stop(RIGHT)
                 return f'{whole(" > ".join(path))} in {window.app or "the terminal"}'         # it can paste, and there that runs
-            asks = any(RISK.search(x) or GUARDS.search(x) for p in (" ".join(path), " ".join(said), " > ".join(path)) for x in words.readings(p)) or any(effects.effect(x) or page and effects.deed(x) or self.unasked(x) for p in (path[-1:], said[-1:]) for x in words.readings("".join(p)))
+            asks = any(RISK.search(x) or GUARDS.search(x) for p in (" ".join(path), " ".join(said), " > ".join(path)) for x in words.readings(p)) or any(effects.effect(x) or page and effects.deed(x) or effects.settles(x) or self.unasked(x) for p in (path[-1:], said[-1:]) for x in words.readings("".join(p)))
             if row:
                 asks = asks or any(STRONG.search(p) or FIRST.search(p) for p in said) or self.pressing(step["id"], window)
             asks = asks or saves.about(step, window) and self.beyond(window, dict(role="Button", label="Save"))
@@ -2588,7 +2594,7 @@ class TerpPilot:
         if page and role in ("Button", "SplitButton") and effects.PLAYS.match(name) and (why := self.baited(row, window, id)):
             return f"{name}: {why}"
         # The last buttons of the web. In a program "Reserve" is often only the way to a form. A tab only shows something, and "I accept the terms" beside a box to tick says what the button under it will do
-        deed = effects.deed if page and role not in ("TabItem", "CheckBox", "RadioButton") and not effects.company(called(row), window) else lambda x: None
+        deed = effects.deed if page and role not in ("TabItem", "CheckBox", "RadioButton") and not effects.company(called(row), window) else (lambda x: None) if page else effects.settles if role not in ("TabItem", "CheckBox", "RadioButton") else effects.refunds
         box = getattr(window, "asks", "")       # "Really delete the folder?" in the browser's own box, where the button only says OK
         if box and (RISK.search(box) or UNSAVED.search(box)) and not re.match(r"(?:cancel|no|stay)\b", name, re.I):
             return f"Press {name}: {whole(box, 300)}"
@@ -3341,8 +3347,8 @@ class TerpPilot:
             what = None if flow else self.risk(step, window) or self.struck(step, window) or step.get("careful")     # careful: an add-on knows that this one needs a yes
         doing = bars.kinds(step, window, keeps, what)
         self.bars.heed(doing)
-        if getattr(self, "doubt", None) and not self.in_steps:
-            self.doubt.before(step, window, what, self.steps, self.goal)
+        if not getattr(self, "in_steps", 0):
+            settled.before(self, step, window, what)
         if background:
             allowed = (do == "click" or do == "set" and row["role"] == "Edit") if page else (
                 do == "set" and row["role"] in ("Edit", "Document") and window.app.casefold() == "notepad.exe"
@@ -3387,6 +3393,13 @@ class TerpPilot:
                         outline_hwnd = dialog
         if what and page and do == "click" and not painted and not background:
             getattr(window, "reach", bool)(row)     # raises if something lies over it: then there is nothing to ask him yet
+        if page and (send := sentproof.interface(step, window, row)):
+            if self.guest or background or painted or before_press or menu_offer or step.get("careful"):
+                raise Stop("Use the mail, chat or calendar step so I can verify the result.")
+            if gate:
+                step, row = verified(step, row)
+            check(final=True)
+            return self.serve(send, window)       # reads the whole draft and asks for this one send
         if what:
             time.sleep(.06)
             native_row = row and not page and not painted and not getattr(window, "term", None)
@@ -3665,6 +3678,9 @@ class TerpPilot:
             if terminal_check:
                 terminal_check()
                 self.check()
+            elif re.search(r"[\r\n]", str(step["text"])) and (term or runs(window)):
+                entered = re.sub(r"(?:\r\n?|\n)$", "", str(step["text"]))
+                settled.enter(self, window, entered)
             r = self.send(window, "type_text", **window.at, text=str(step["text"]), **(terminal_target if terminal_check else {})) if term or terminal_check else self.type_out(window, str(step["text"]))
             if term and re.search(r"[\r\n]", str(step["text"])):
                 window.ran = line + re.split(r"[\r\n]", str(step["text"]))[0]
@@ -3730,6 +3746,8 @@ class TerpPilot:
             if terminal_check:
                 terminal_check()
                 self.check()
+            elif re.fullmatch(r"(?i)\s*(?:enter|return|(?:ctrl|strg)\+[mj])\s*", step["keys"]) and runs(window):
+                settled.enter(self, window, "")
             r = self.send(window, tool, **window.at, **args, **(terminal_target if terminal_check else {}))
             if not terminal_check and deaf.unsent(r):      # a verified terminal step cannot change its delivery target
                 r = self.keys_in_front(step["keys"], window)
@@ -4283,8 +4301,8 @@ class TerpPilot:
 
     def serve(self, step, window):
         """A step of an add-on, or of the PC itself."""
-        if self.doubt and not self.in_steps:
-            self.doubt.before(step, window, "", self.steps, self.goal)
+        if not self.in_steps:
+            settled.before(self, step, window)
         self.in_steps += 1
         try:
             return TerpPilot._serve(self, step, window)
@@ -4304,6 +4322,8 @@ class TerpPilot:
                 raise Stop("A repeating timer has no end. Use separate one-time reminders within the requested span or ask for clarification.")
         if not self.past.busy:
             step.pop("mark", None)              # which change of the notes to take back: only undo says that, never a brain
+            if why := unasked.left(step, self.order, self.talk):
+                raise Stop(why)
         extra = self.host and self.host.owner(step["do"])
         if not isinstance(extra, extras.Extra):         # what the words of somebody else's add-on mean is its own business
             small.flags(step)
@@ -4360,7 +4380,9 @@ class TerpPilot:
                         self.session_report = extra, {**observed, **read.seen}
             else:
                 self.check()
+                pointing.check(self.host, step, window)
                 back = call(step, window)
+                pointing.used(self.host, step)
             went = True
             self.refused = str(back) if isinstance(back, door.Left) and self.past.count == known[0] else None
             if self.halted and not self.guest:      # he said stop while it was only getting ready: that stop found nothing going, and a page would be read out, or scroll on, all the same
@@ -4375,7 +4397,7 @@ class TerpPilot:
                     self.brought = [x for x in self.brought if x[1] != back[:6000]][-63:] + [(time.time(), back[:6000])]
                 self.unseen = self.unseen or getattr(extra, "UNSEEN", False)
             self.left = " ".join(x for x in (step["do"] == "tweak" and self.left, back) if x) if isinstance(back, str) and (step["do"] in ("pick", "tweak") or step["do"] == "agent" and step.get("act") in ("brief", "check")) else ""
-        except (Halt, Unsure, BoardChanged, DirectionChanged, DragCorrected, bars.Said, Barred):
+        except (Halt, Unsure, BoardChanged, DirectionChanged, DragCorrected, bars.Said, Barred, settled.Unsettled):
             raise
         except No:
             self.bars.heed(doing)
@@ -4394,6 +4416,8 @@ class TerpPilot:
                 raise No(str(e)) from pc.Declined(str(e))
             stop = Stop(str(e)[:200] or f"{step['do']} broke off without saying why ({type(e).__name__}). Look before trying it again")      # Python's own timeouts have no words, and no words passed for no trouble
             stop.further = getattr(e, "further", False)        # a list that got on: the same step goes on with the rest
+            if isinstance(extra, extras.Extra) and not stop.further:
+                settled.broke(self, step, e)
             if self.in_steps == 1 and settled.changes(step) and not (stop.further or unmatched(e, step) or self.doubt and self.doubt.status != "fail"):
                 self.doubt = settled.Doubt(step, window, "fail", plain.failed(e), len(self.steps))
             raise stop
@@ -4402,6 +4426,8 @@ class TerpPilot:
             self.bars.is_out(out, outer, went, self.past.count)
             if not went:
                 undo.sent(self, step, known)    # stopped or broken off, and some of it may be out already
+        if isinstance(back, door.Run) and back.verdict[1] != "good":
+            settled.received(self, step, back.verdict, back.pending)
         if hazy := unproven(extra):
             self.doubt = settled.Doubt(step, window, "unproven", hazy, len(self.steps))
         elif self.doubt and self.doubt.name == settled.name(step) and self.refused is None:
@@ -4766,6 +4792,10 @@ class TerpPilot:
 
         self.steps, self.waited, self.first, self.focus_ms, self.began, self.clock, self.lapped = [], 0.0, None, 0.0, start, [{}], start
         self.refused, self.doubt, self.in_steps = None, None, 0
+        self.runs, self.run_warning = [], ""
+        self.retry_run = getattr(self, "held_run", None) if not self.guest else None
+        if not quick and not self.guest:
+            self.held_run = None
         self.opened, self.leads, self.sound, self.rest = 0, None, (0, 0, 0), None        # rest: his words, and those of them that were left when he was done talking
         self.shy = quick == "part"          # shy: he is still talking, so only what lets() says
         if self.gone() or self.guest and self.guest.now and self.guest.now.halted:        # it can be over before it begins
@@ -4815,6 +4845,7 @@ class TerpPilot:
         self.came = []                      # what the steps of this request brought back so far
         self.read_together = None
         self.report = ""                    # what an add-on counted itself: that is told, not what the brain expected
+        self.delivery = ""                  # set only after a durable outgoing receipt, never by planner text
         self.trail, self.goal, self.taken, self.ahead = [], goal, None, []
         self.provisional = None
         self.glanced = None                 # the window that the rules for short commands have just read for this request, and in which they did nothing
@@ -5068,9 +5099,10 @@ class TerpPilot:
                 self.check()
                 if hit := self.reply_link(goal, reply):
                     return self.reflex(goal, start, desktop, sure=hit)
-            if not (armed or self.guest or self.shy or self.open or already) and (getattr(self.window, "app", "") or "").casefold() == "notepad.exe" and deskwork.restart(goal):
-                return self.reflex(goal, start, desktop, finish_draft=not quick)
             pieces = [goal] if armed and armed[0] == goal else tongue.parts(goal)       # a step he showed is no sentence of his: in German 'Press "Öffnen"' would be "open Press"
+            if (not (armed or self.guest or self.shy or self.open or already) and
+                    (len(pieces) > 1 or (getattr(self.window, "app", "") or "").casefold() == "notepad.exe") and daywords.whole(self.window, goal)):
+                return self.reflex(goal, start, desktop, finish_draft=not quick)
             if len(pieces) > 1 and self.host and not self.guest and door.ask(self.host, "agents", "whole", goal):
                 pieces = [goal]                 # "who finished and what changed?"
             if len(pieces) > 1 and self.host and not self.guest and door.ask(self.host, "roblox", "whole", goal, self.window):
@@ -5678,6 +5710,9 @@ class TerpPilot:
             if self.report and not (later or game and game.followup.pending) and status in ("done", "unproven", "stopped", "declined"):
                 after = status == "done" and self.steps and not self.host.owner(self.steps[-1]["do"])      # something else came after it
                 say, extra["report"] = f"{self.report} {say}" if after else self.report, True
+            if status in ("done", "answer") and (missing := sentproof.unsupported(say, self.window, self.delivery, goal)):
+                status, say = "unproven", missing
+                extra.pop("proof", None)
             if self.past.report and status != "stopped" and not (later or game and game.followup.pending):
                 ok, back = self.past.report
                 status, say = ("ask" if back.endswith("?") else "answer") if status == "done" and not ok else status, back if all(s["do"] == "undo" for s in self.steps) else f"{back} {say}"
@@ -6757,6 +6792,7 @@ class TerpPilot:
                     return finish("stopped", "")
                 except settled.Unsettled as e:
                     self.drop()
+                    self.report = ""            # an earlier step cannot speak for this one
                     return finish(e.status, str(e))
                 except PermissionError as e:
                     self.emit("repair", code=step_code(e), why=str(e))
@@ -6872,7 +6908,8 @@ class TerpPilot:
                 else:
                     now = "The window is as described before." + knobs.named(self.window, goal)
                 now = points() + "\n" + now
-                prompt = ("Now he said it. Goal: " if new else "The goal was misheard, and nothing was done for it yet. The goal is really: ") + f"{json.dumps(goal, ensure_ascii=False)}{advice()}{done_already()}{said if new else ''}{now}"
+                doubt = getattr(talk, "doubt", lambda goal: "")(goal)
+                prompt = ("Now he said it. Goal: " if new else "The goal was misheard, and nothing was done for it yet. The goal is really: ") + f"{json.dumps(goal, ensure_ascii=False)}{advice()}{done_already()}{said if new else ''}{doubt and chr(10) + doubt}{now}"
                 if progress:
                     game = horizon.match(goal, self.window, talk, launch=not self.steps)
                     prompt += progress.remind(goal, game, deeds=self.deeds) if mode or game else ""
@@ -7187,7 +7224,7 @@ class TerpPilot:
                     expect = truth.direct(goal, self.steps, first_look.get(self.window.at["window_id"]))
                 last = self.steps[-1]["do"] if self.steps else ""
                 told = last and not self.waited and self.host and getattr(self.host.owner(last), "outcome", "")     # "open that mail and sum it up": he heard the answer, and nothing he had to agree to was done
-                if not expect and (self.served and (told or self.served == len(self.steps) or last == "pick") or self.report and self.host.owner(last)):      # what a file window or a list made of it was read back as well
+                if (not expect or self.report and last in ("mail", "event") and self.served == len(self.steps)) and (self.served and (told or self.served == len(self.steps) or last == "pick") or self.report and self.host.owner(last)):      # what a file window or a list made of it was read back as well
                     say, back = last in ("pick", "tweak", "agent") and self.left or ending.get("say", ""), " ".join(self.told)       # "it is still coming", "you see it before it goes out" count more than the "done" written before that was known
                     if not back or not words.wants_words(goal):
                         return finish("done", say or (back if len(back) < 240 else "") or self.plainly(), proof=["read back"], quick=not say and not back)
@@ -7792,6 +7829,9 @@ class TerpPilot:
         try:
             self.check()
             back = None if self.guest else self.past.meant(reflex.plain(goal), goal) or undo.asked(reflex.plain(goal))        # what is on the list is his, also what a program did
+            extra = sure or (self.host.quick(goal, page) if self.host and not back else None)
+            if isinstance(extra, daywords.Pick) and extra.back:
+                back = extra.back
             if back and self.shy:
                 return None
             if back and self.more_to_come(back):
@@ -7804,8 +7844,16 @@ class TerpPilot:
                 return end("done" if self.past.report[0] else "ask" if self.open else "answer", self.past.report[1] + self.past.hint, quick=self.past.report[0], proof=["read back"])
             if back and "n" in back:
                 return end("answer", "There is nothing of mine left to take back.", quick=False)
+            if back and not extra and self.host:
+                extra = self.host.quick(goal, page)        # nothing of mine: the add-on may own its own undo
+            action = None
+            if isinstance(extra, daywords.Pick):
+                if extra.back:
+                    return None
+                action, extra = extra.desk, extra.hit
             if not (sure or self.shy or self.guest or independent or self.open) and page and goal == self.goal:
-                action = deskwork.match(self, page, goal)
+                if not self.host:
+                    action = deskwork.match(self, page, goal)
                 if action and not self.more_to_come(dict(do="type")):
                     pressed = True
                     self.roll.stop()
@@ -7825,11 +7873,13 @@ class TerpPilot:
                     self.open = status == "ask"
                     self.first = self.first or spent()
                     return end(status, say, quick=False, calls=calls, proof=["read back"] if status == "done" else [])
-            extra = sure or (self.host.quick(goal, page) if self.host else None)
             if self.shy and (extra or self.recollect("knows", goal)):
                 return None
             if extra and self.more_to_come(extra if isinstance(extra, dict) else dict(do=extra.kind)):
                 return None
+            if isinstance(extra, pointing.Question):
+                self.open = True
+                return end("ask", extra.present(self.host), quick=False)
             hit = extra if isinstance(extra, reflex.Reflex) else None       # what his mouse was on, to be pressed like any other name
             if extra and not hit:               # an add-on knows exactly what this is
                 if independent and not self.windowless(extra, goal, shortcut=True):
@@ -7839,7 +7889,7 @@ class TerpPilot:
                 try:
                     self.serve(extra, page)
                 except (Stop, pc.Trouble) as e:
-                    if len(self.steps) > had or self.waited > asked or self.told or not unmatched(e, extra):
+                    if isinstance(extra, pointing.Pick) or len(self.steps) > had or self.waited > asked or self.told or not unmatched(e, extra):
                         raise
                     self.stuck = None
                     self.emit("repair", why=f"reflex: {e!r}"[:300])
@@ -7936,7 +7986,7 @@ class TerpPilot:
                     dict(do="tab", window=hit.value[0], id=hit.value[1]) if hit.kind == "far tab" else dict(hit.value, do="timer") if hit.kind == "timer" else
                     dict(dict(do="pc"), **(hit.value if isinstance(hit.value, dict) else dict(act=hit.value))))
             if hit.kind == "click":
-                if self.risk(step, page):
+                if self.risk(step, page) or web and sentproof.interface(step, page, hit.value):
                     return None                 # this one has to be asked about, with everything around it
                 seen = hit.value.get("seen") or hit.value.get("letters")
                 spot = self.aim(hit.value, page) if web and not seen else None
@@ -8195,6 +8245,8 @@ class TerpPilot:
                     return end("unproven", self.kept.say(), quick=False)
                 if self.kept and self.kept.state == "no":
                     ran[-1] += f" ({self.kept.say()})"
+        except settled.Unsettled as e:
+            return end(e.status, str(e), quick=False)
         except PermissionError as e:
             return end(*self.sorry(e))
         except Halt:

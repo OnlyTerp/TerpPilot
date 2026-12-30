@@ -9,7 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 CODE = next((a[5:] for a in sys.argv if a.startswith("code=")), str(Path(__file__).resolve().parents[1] / "src"))
 sys.path[:0] = [CODE]; sys.stdout.reconfigure(encoding="utf-8")
-import across, chords, knobs, native, pilot, saves, tongue          # noqa: F401  across asks Windows for its functions when it is loaded, so before the stand-in below
+import across, chords, knobs, native, pc, pilot, saves, tongue          # noqa: F401  across asks Windows for its functions when it is loaded, so before the stand-in below
 good = []
 
 
@@ -129,7 +129,12 @@ with tempfile.TemporaryDirectory() as folder:
 
     # ---- somebody still holds the file: he is asked, and one yes is one press
     saves.FREE = .2
-    def held(a): return native.c.WinDLL("kernel32").CreateFileW(str(a.file), 0x80000000, 0, None, 3, 0, None)
+    def held(a):
+        def alone():
+            h = native.c.WinDLL("kernel32", use_last_error=True).CreateFileW(str(a.file), 0x80000000, 0, None, 3, 0, None)
+            if h == -1: raise native.c.WinError(native.c.get_last_error())
+            return h
+        return pc.patient(alone)          # a virus scanner can still have a file open that was written just now
     def let(h): return lambda a: native.c.WinDLL("kernel32").CloseHandle(h)
     if sys.platform == "win32":
         for yes in (True, False):
