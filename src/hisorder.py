@@ -94,8 +94,10 @@ def clean(text):
 
 def looks(order):
     """Does he only ask, or want something found, opened, read or explained? Then nothing is changed for it. False also where nothing can be told, as after a "yes"."""
-    any_ = False
-    for sentence in SENTENCE.split(clean(str(order or "").split(" user: ")[0])):
+    any_, order = False, str(order or "").split(" user: ")
+    if len(order) > 1 and len(order[0].split()) < 4 or len(order[0].split()) < 2:
+        return False                            # the answer to a question: "Mira" is somebody, and "yes" is an order
+    for sentence in SENTENCE.split(clean(order[0])):
         if tongue.code == "en" and not re.match(r"what if\b", sentence) and onlyasked.asks(sentence):
             any_ = True
             continue
