@@ -16,7 +16,7 @@ import native
 import privacy
 import terminal
 from terminal import EDITORS
-from termflow import AGENT, DANGER, contents, lent, local, plan, private, proposed
+from termflow import DANGER, addressed, contents, lent, local, plan, private, proposed
 
 
 SHELLS = {'pwsh', 'powershell', 'cmd', 'bash'}
@@ -25,7 +25,7 @@ CHANGED = 'The foreground terminal or its input changed, so I stopped.'
 
 def addressed_here(goal, origin, desktop):
     """A named CLI in front takes precedence over its namesake desktop app."""
-    if not (m := AGENT.fullmatch(goal)):
+    if not (target := addressed(goal)):
         return False
     hwnd = native.u.GetForegroundWindow()
     if not hwnd or origin and origin[0] != hwnd or gaming.closed(hwnd):
@@ -44,7 +44,7 @@ def addressed_here(goal, origin, desktop):
         except (OSError, ValueError, psutil.Error, Stop):
             return False
     seen = term and lent('pair', 'screens').look(term.lines, native.title(hwnd), term.at, term.before)
-    return bool(seen and seen.who == m[1].lower().split()[0])
+    return bool(seen and seen.who == target[0])
 
 
 def editor(window):
@@ -441,7 +441,7 @@ def playback(pilot, window, goal, start, desktop):
 def handle(pilot, window, text, start, desktop, *, suggestion=None):
     if suggestion is not None:
         if (not re.match(r"(?ai)^(?:what|where|which|how|show|list|check|read|tell me)\b", text)
-                or private(text) or DANGER.search(text) or AGENT.fullmatch(text)):
+                or private(text) or DANGER.search(text) or addressed(text)):
             return None
         resolve = proposed
     else:
@@ -479,7 +479,7 @@ def handle(pilot, window, text, start, desktop, *, suggestion=None):
             if terminal.WINDOW.match(native.kind(hwnd)):
                 window.read()
             return result('done', interrupt(pilot, window, key, bound, check))
-        folder = None if AGENT.fullmatch(text) else directory(window, bound)
+        folder = None if addressed(text) else directory(window, bound)
         line = text if suggestion is None else suggestion
         action = resolve(line, folder)
         if not action:
