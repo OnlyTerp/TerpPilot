@@ -4396,6 +4396,8 @@ class TerpPilot:
             getattr(window, "stir", int)()
             if isinstance(back, str) and back:
                 self.told.append(back[:6000])
+                if isinstance(extra, extras.Extra) and not self.report and hasattr(self.host, "described") and self.host.described(step):
+                    self.report = back[:6000]        # an add-on has no such field to write to. He hears its answer, not "I'm reading it now"
                 if hasattr(extra, "real"):           # what an add-on found counts as read before: no address carries it away without a yes
                     self.brought = [x for x in self.brought if x[1] != back[:6000]][-63:] + [(time.time(), back[:6000])]
                 self.unseen = self.unseen or getattr(extra, "UNSEEN", False)

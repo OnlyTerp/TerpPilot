@@ -13,6 +13,7 @@ from types import SimpleNamespace as Fake
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(1, str(Path(__file__).resolve().parents[1] / "kit"))
 import handsfree_clash_test as clash
 import injection_test as rigs
 import agentqueue
@@ -167,8 +168,9 @@ class Steps(unittest.TestCase):
 
 class Whole(unittest.TestCase):
     """The real run of a request with a brain that writes what it is given here."""
-    def ask(self, said, *answers, serve=None, guest=False, talk=()):
+    def ask(self, said, *answers, serve=None, more=None, talk=()):
         clash.clear(HOST, NEW)
+        HOST.addons.update(more or {})
         window = rigs.Native(title="Downloads", app="explorer.exe", url="", text="part1.pdf")
         window.term, window.recent, window.learn = None, window.read, lambda *a: ""
         rig = rigs.Rig(window, [], "hello")
@@ -198,6 +200,17 @@ class Whole(unittest.TestCase):
         self.ask("What do I pay for programs these days", self.STEP, serve=serve, talk=before[:2])
         self.assertEqual(kept, ["What do I pay for programs these days November", "What do I pay for programs these days"])
         self.assertEqual(paperwork.written(dict(job="spend", month="November"), kept[0]), ("spend", (11, None)))
+
+    def test_he_hears_the_answer_of_an_add_on_and_not_a_promise(self):
+        from practice import load
+        review, _ = load(Path(__file__).resolve().parents[1] / "addons" / "review")
+        review.serve = lambda step, window: "Saved edits: retries 2 to 5."
+        try:
+            done, heard, _ = self.ask("Anything dodgy in what the agent touched", '{"do":"review","act":"brief"}\n{"do":"done","say":"I am reading it now."}', more=dict(review=review))
+            self.assertEqual((done["say"], len(heard)), ("Saved edits: retries 2 to 5.", 1))
+            HOST.addons["review"].folder = Path("somewhere/else/review")
+            self.assertEqual(HOST.briefs("review"), ())          # one of the same name from somebody else gets no description of ours
+        finally: del HOST.addons["review"]
 
     def test_a_refusal_goes_back_once_with_its_reason(self):
         def serve(step, window): raise pc.Trouble("one month at a time")
