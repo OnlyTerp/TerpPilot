@@ -175,33 +175,6 @@ class Android(unittest.TestCase):
         self.desk.refuses = lambda text: 'Only on the PC'
         self.post('review', of=q['of'], text='Dark green', status=400)
 
-    def test_t3_fixed_choice_during_handoff(self):
-        from agent_connect.adapters.t3 import T3Adapter
-        from agent_connect.core import ConnectError
-        adapter = T3Adapter(str(wire.HOME))
-        row = dict(id='one', _binding=['target', 'request'])
-        request = dict(id='q1', kind='user_input', blocking=True)
-        question = dict(id='q', question='Which color?', options=[], allowCustomAnswer=True)
-        item = dict(requestId='q1', type='user_input_request', status='waiting', runId='turn', questions=[question])
-        adapter._runtime = lambda: {}
-        adapter._thread = lambda *a, **kw: dict(pendingRuntimeRequest=request)
-        adapter._local_items = lambda _: [item]
-        sent = []
-        adapter._t3 = lambda *a, **kw: sent.append(kw['text']) or dict(threadId='one', requestId='q1', delivery='answered')
-        row['_phone_question'] = adapter.phone_question(row)
-        self.assertEqual(row['_phone_question'], 'Which color?')
-        question.update(options=[dict(label='Green', value='green')])
-        self.assertFalse(adapter.phone_question(row))
-        with self.assertRaises(ConnectError):
-            adapter.send(row, 'Green')
-        question.update(options=[], question='Which server?')
-        with self.assertRaises(ConnectError):
-            adapter.send(row, 'Green')
-        self.assertFalse(sent)
-        item.update(type='approval_request')
-        with self.assertRaises(ConnectError):
-            adapter.phone_question(row)
-
     def test_queue(self):
         job = dict(task='Run tests', id='Tests', state='working', receipt='tests1', turn='')
         pack = dict(app='omp', jobs=[job, dict(task='Readme', state='joined')])
@@ -267,6 +240,36 @@ class Android(unittest.TestCase):
         self.post('send', of=card, status=401)
         self.assertFalse(self.crew.effects)
 
+
+class WindowsConnector(unittest.TestCase):
+    """The T3 adapter depends on Windows' file APIs; no process or app is used here."""
+
+    def test_t3_fixed_choice_during_handoff(self):
+        from agent_connect.adapters.t3 import T3Adapter
+        from agent_connect.core import ConnectError
+        adapter = T3Adapter(str(wire.HOME))
+        row = dict(id='one', _binding=['target', 'request'])
+        request = dict(id='q1', kind='user_input', blocking=True)
+        question = dict(id='q', question='Which color?', options=[], allowCustomAnswer=True)
+        item = dict(requestId='q1', type='user_input_request', status='waiting', runId='turn', questions=[question])
+        adapter._runtime = lambda: {}
+        adapter._thread = lambda *a, **kw: dict(pendingRuntimeRequest=request)
+        adapter._local_items = lambda _: [item]
+        sent = []
+        adapter._t3 = lambda *a, **kw: sent.append(kw['text']) or dict(threadId='one', requestId='q1', delivery='answered')
+        row['_phone_question'] = adapter.phone_question(row)
+        self.assertEqual(row['_phone_question'], 'Which color?')
+        question.update(options=[dict(label='Green', value='green')])
+        self.assertFalse(adapter.phone_question(row))
+        with self.assertRaises(ConnectError):
+            adapter.send(row, 'Green')
+        question.update(options=[], question='Which server?')
+        with self.assertRaises(ConnectError):
+            adapter.send(row, 'Green')
+        self.assertFalse(sent)
+        item.update(type='approval_request')
+        with self.assertRaises(ConnectError):
+            adapter.phone_question(row)
 
 if __name__ == '__main__':
     try:

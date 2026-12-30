@@ -29,9 +29,9 @@ jobs:
       - name: PhoneMate preview and isolated PC
         if: github.ref == 'refs/heads/omp/next-phonemate'
         run: |
-          grep -E '^(aiohttp|cryptography|psutil)[<>=]' ../requirements.txt > "$RUNNER_TEMP/phone.txt"
+          grep -E '^(aiohttp|cryptography)[<>=]' ../requirements.txt > "$RUNNER_TEMP/phone.txt"
           python3 -m pip install -r "$RUNNER_TEMP/phone.txt"
-          python3 ../lab/phonecrew_test.py -v
+          python3 ../lab/phonecrew_test.py Android -v
           ./gradlew :app:assembleDebug :app:assembleRelease
           python3 -c "from lab.check import check_private,check_app; assert not (bad:=check_private()+check_app()), bad"
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all-android.rules
