@@ -12,6 +12,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Coin pages.** Open TradingView charts, Birdeye, GeckoTerminal pools and DexScreener pairs by name. Search results split into single letters come back together as one button. Try this: "Show me new Solana pairs under an hour old with at least 20k liquidity on DexScreener."
 - **Check several fields at once.** TerpPilot can read back the changes together on a form without asking its AI again. Try this: "Set City to Oslo and set Topic to Rail."
 - **Fill several forms together.** Try this: "Fill Ridge Map, City is Oslo, Topic is Rail, check Trails and fill Oak Reader, City is Lyon, Topic is Food, check Margins." Name two to five empty text boxes, then the choices, in each window. If your AI sees pictures, it gets the named controls together in one picture. TerpPilot asks you about the last change in each window separately and never presses Send. It checks the results itself and asks your AI again only about unexpected changes.
+- **Price alerts.** Keep the chart and its price showing. TerpPilot watches the displayed price without a model and tells you once when it crosses the level. Try this: "Ping me when SOLUSDT breaks 150." (on a SOLUSDT chart) Say "Stop watching" to cancel.
 
 ### Fixed
 
