@@ -48,7 +48,7 @@ MAY = dict(
     network=("use the internet", set()),
     sites=("use the internet, only the sites it names", {"fetch"}),         # which ones: may() below
     private=("keep what it finds out of TerpPilot's own logs", set()))
-ALWAYS = {"approve", "log", "data", "keep", "here", "name", "options", "diffread", "result"}
+ALWAYS = {"approve", "log", "data", "keep", "here", "name", "options", "diffread", "result", "marked", "made"}
 PLAIN = set("""__future__ abc array base64 bisect calendar collections colorsys contextlib copy dataclasses datetime decimal difflib enum fractions functools hashlib heapq html
     itertools json locale logging math numbers operator queue random re secrets statistics string struct textwrap threading time tomllib traceback typing unicodedata uuid zoneinfo numpy""".split())
 WANTS = {**dict.fromkeys("csv fnmatch glob gzip io os pathlib shutil sqlite3 tarfile tempfile zipfile PIL".split(), "files"),
