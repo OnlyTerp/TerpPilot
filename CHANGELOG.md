@@ -6,6 +6,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
+- **Blender game props.** [Enable the Blender add-on in both programs](docs/APPS.md#game-props-in-blender) to edit the open mesh, check it and export a local FBX or GLB. Try this: "Blender, what's wrong with this mesh?" or "Blender, make it low-poly."
 - **Android preview.** The listening bar has a sample request. Cancel and Done end the example. The preview uses no microphone and cannot act on your phone. Try this: "Tap the sample to see all the words, then tap again to fold it back to one line."
 - **Set switches in separate windows at once.** Try this: "Check Trails in Ridge Map, uncheck Weekends in Cloud Calendar and turn on Margins in Oak Reader." Use the exact switch and window names on different sites in Chrome or Edge. Each pointer works without taking your mouse or keyboard. If one needs your answer, the others carry on. Say "Stop" to stop them all, or "Undo that" to put the switches back.
 - **Coin pages.** Open TradingView charts, Birdeye, GeckoTerminal pools and DexScreener pairs by name. Search results split into single letters come back together as one button. Try this: "Show me new Solana pairs under an hour old with at least 20k liquidity on DexScreener."
