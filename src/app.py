@@ -5543,6 +5543,8 @@ class Session:
         p["card"] = dict({k: v for k, v in (card | names).items() if v and k != "again"}, t="hold", item=tongue.about(item) if told and not (literal_lines or paste) else item, who=who, what=told or effects.unsaid(what, card), of=secrets.token_hex(8), **(dict(many=True) if many else {}), **(dict(told=True) if told else {}), **(dict(by=by) if by else {}))        # "again" is said aloud. To the bar it means that he pressed Answer, and it would take the keyboard
         if paste:
             p["card"].update(paste=True, code=True)
+        if p["switch"] and not self.active:
+            p["card"]["offer"] = True           # nobody asked for it, so the key to write puts it away
         if p["switch"] and lent and lent["press"]:
             p["card"].update(physical=True, press=True)
         elif effects.physical(what, card):
@@ -8036,6 +8038,9 @@ class Server:
                 threading.Thread(target=s.unwanted, args=(d.get("n"),), daemon=True).start()
             elif d["t"] == "skip":              # one that waits, on the bar
                 s.line.clicked(d)
+            elif d["t"] == "later":             # he wants to write, and an offer stood in the way
+                if (p := s.pending) and p.get("switch") and p["card"].get("of") == d.get("of"):
+                    s.answer(False, "later", p)
             elif d["t"] == "rung":              # Okay or Snooze on the bar
                 run(None, s.quieted, when.SNOOZE if d.get("later") is True else 0)
             else:
