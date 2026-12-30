@@ -79,8 +79,22 @@ function bar(voice = 'chatgpt', firstOffer) {
     events.keydown({target: $('box'), code, key: code, preventDefault: noop})
     events.keyup({code})
   }
-  return { $, run, mics, peers, push, key, enter: () => key('Enter'), later: ms => clock += ms, sent: type => sent.filter(m => m.t === type) }
+  return { $, run, mics, peers, push, key, enter: () => key('Enter'), later: ms => clock += ms, sent: type => sent.filter(m => !type || m.t === type) }
 }
+test('opening Practice never mistakes the submitted command for a draft of the first lesson', () => {
+  const { $, run, push, enter, sent } = bar()
+  push({t:'write'})
+  $('box').value = 'let me practise'
+  run('drafts()') // a tick while he types; the lesson can open before the next one
+  enter()
+  let drafting = false
+  const requests = []
+  for (const m of sent()) {
+    if (m.t === 'drafting') drafting = m.on
+    if (m.t === 'type') requests.push([m.text, drafting])
+  }
+  assert.deepEqual(requests, [['let me practise', false]])
+})
 function warming() {
   const b = bar(null)
   b.$('told').children = [element(), element()]
