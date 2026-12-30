@@ -279,10 +279,10 @@ class Menu:
         l, t, r, b = self.opener[6]
         a, y, c_, d = knobs.rect(h)
         vertical = a < r and c_ > l and min(abs(y - b), abs(d - t)) <= 8
-        # Tk offsets a left-facing menu by half the button width plus
-        # four pixels. Windows adds a mark column to the requested width,
-        # so the visible gap may be smaller. Require top alignment for a gap.
-        left = abs(y - t) <= 8 and 0 <= l - c_ <= (r - l) // 2 + 12
+        # A menu to the left begins at the same height. Up to 8.6.12 Tk leaves
+        # a gap of up to half the button and four pixels, from 8.6.15 on it lies
+        # over the button by some pixels. Windows adds a mark column to its width.
+        left = abs(y - t) <= 8 and a < l and -((r - l) // 2) <= l - c_ <= (r - l) // 2 + 12
         beside = y < b and d > t and (min(abs(a - r), abs(c_ - l)) <= 8 or left)
         if not (vertical or beside):
             return None
