@@ -42,6 +42,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Boards.** A card dropped on the name of a column has landed there, and TerpPilot says so. Try this: "Move the login bug to Done."
 - Marks on a link or a bold word are drawn on it. Try this: "Underline the link to the docs."
 - Menus in programs made with Tk, such as IDLE, open and close reliably. Try this: "Open the Options menu."
+- **A drop-down and a tick in one go.** TerpPilot no longer stops halfway because the list it had opened itself was gone again. Try this: "Set the priority to High and tick Notify the team."
 
 ### Known gaps
 
