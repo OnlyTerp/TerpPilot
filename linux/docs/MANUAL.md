@@ -173,7 +173,7 @@ You need not read bash to say yes or no. Before Terp asks about a terminal comma
 - What needs the internet or another program can't be tried to its end. Then Terp says so, tells only what it saw, and can't take the command back. The same holds for commands that take longer than three seconds, such as converting a film, or moving many gigabytes: in the copy a moved file is copied.
 - Commands that name `/tmp`, `/proc`, a device, or a folder of yours outside of the home folder are asked about without a trial. USB sticks are part of the copy where their file system allows it. A script that hides such a place is tried, and what it wanted to do there is not told.
 - Changes to nothing but the date or the special attributes of a file are not told, and neither is what programs put into `~/.cache`.
-- It needs Linux 5.12 or newer and a system that lets ordinary programs make such a copy. **Ubuntu 24.04 and newer do not**, to protect your PC. Leave that protection on: Terp then asks as it did before, without the first words. It also can't be done while another disk is mounted somewhere inside of your home folder. `terppilot doctor` tells you which it is.
+- It needs Linux 5.12 or newer and a system that lets ordinary programs make such a copy. **Ubuntu 23.10 and newer do not**, to protect your PC. Leave that protection on: Terp then asks as it did before, without the first words. It also can't be done while another disk is mounted somewhere inside of your home folder. `terppilot doctor` tells you which it is.
 
 To switch it off: **Settings → Shortcut and screen → Try commands on a copy first**.
 
