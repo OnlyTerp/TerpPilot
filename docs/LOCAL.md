@@ -142,6 +142,8 @@ It sends your model a request as long as a real one and checks that it saw the b
 
 An independently maintained adapter can use this same setting. Install it separately and follow its own setup instructions. For a server on this PC only, bind it to `127.0.0.1` and enter its base address, including `/v1` if the server uses it. Check where the adapter sends audio and whether it switches to a different engine if the first one fails.
 
+One independently maintained example is [terppilot-780m-stt](https://github.com/fylim/terppilot-780m-stt), an English-only adapter tested with TerpPilot 0.4.22 on Windows 11 (Ryzen 7 PRO 8845HS, Radeon 780M). The adapter processes audio locally, listens only on `127.0.0.1`, and does not log or retain audio or transcripts. If the Vulkan worker fails, the adapter tries a limited number of restarts. If those attempts are exhausted, the adapter returns HTTP 503 on subsequent requests, and the tested TerpPilot client falls back to its own CPU speech model.
+
 Windows' own voice needs nothing and is quick, but plain. A voice model on your graphics card sounds better, and the small ones fit beside the model that plans. It runs in a program of its own, a speech server. Look under **Voice**, press **Hear it**, then click the row.
 
 **KoboldCpp** is one file for Windows and needs no installation. Download `koboldcpp.exe` from [its releases](https://github.com/LostRuins/koboldcpp/releases) (`koboldcpp-nocuda.exe` for cards that are not NVIDIA's) and a voice from [its collection](https://huggingface.co/koboldcpp/tts/tree/main). Then:
