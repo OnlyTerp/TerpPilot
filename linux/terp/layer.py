@@ -564,21 +564,14 @@ class Layer:
 
 
 def _remove(top: Path) -> None:
-    for d in (*top.glob("*work"), *top.glob("*work/work")):                         # the kernel leaves a folder in there that nobody may open
-        try:
-            os.chmod(d, 0o700)
-        except OSError:
-            pass
-
-    def again(fn, path, _):
-        try:
-            os.chmod(os.path.dirname(path), 0o700)
-            if not os.path.islink(path):
-                os.chmod(path, 0o700)
-            fn(path)
-        except OSError:
-            pass
-    shutil.rmtree(top, onerror=again)
+    for at, below, _ in os.walk(top):                                               # the kernel leaves folders in there that nobody may open, and so may a program
+        for d in below:
+            try:
+                if not os.path.islink(x := os.path.join(at, d)):
+                    os.chmod(x, 0o700)
+            except OSError:
+                pass
+    shutil.rmtree(top, ignore_errors=True)
 
 
 def sweep() -> None:
