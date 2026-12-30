@@ -2,13 +2,16 @@
 
 For [Mac](../mac/README.md#install) or the [Linux preview](../linux/README.md#install), start with the instructions for that platform. The checks below are for Windows.
 
-**While TerpPilot runs:** open Settings, go to **Health check** and press **Check**. It lists what is wrong, mostly with a button that brings you to the right place. **Copy the report** gives you a text for asking, without names, folders, addresses or keys.
+**While TerpPilot runs:** click its icon next to the clock and choose **Settings**. At the bottom of that page is **Health check**: press **Check**. It lists what is wrong, mostly with a button that brings you to the right place. **Copy the report** gives you a text for asking, without names, folders, addresses or keys.
 
-In a terminal, also when it does not run, in TerpPilot's folder:
+In a terminal, also when it does not run: press the Windows key, type **powershell** and press Enter. Go to TerpPilot's folder, and run the check there. The one-line setup put that folder into your user folder, so then it is:
 
 ```powershell
+cd "$env:USERPROFILE\TerpPilot"
 .venv\Scripts\python src\doctor.py
 ```
+
+If PowerShell does not find `.venv\Scripts\python` there, setup did not get to its end. Run `.\install.cmd` once more: it goes on where it was.
 
 The check can send a sample request to the configured model, which may count toward your usage. Every line says PASS, or FIX with what to do. NEXT is a sign-in that is still yours to make, and NOTE is only advice. Running `.\install.cmd -Keep` puts back what is missing and leaves your settings alone. Still stuck? Add `--report` to the line above for a short text without names, folders or keys, which you can paste when you [ask](https://github.com/OnlyTerp/TerpPilot/issues/new/choose).
 
@@ -129,7 +132,7 @@ Most often the driver of the graphics card did that. TerpPilot then starts the b
 Give it a moment on the first start while the models load. If another program needs the shortcut or AltGr+L types a character such as Polish ł, TerpPilot tries **Ctrl+Alt+J**. Check **Settings → Keys** for the active shortcut. If neither key is available, choose another letter or use **Talk** on the bar.
 
 **It does not hear me.**
-In Windows Settings, Privacy and security, Microphone, allow desktop apps to use it. Then choose the right microphone under System, Sound. Over Remote Desktop, the microphone stays on the PC you sit at until you allow it: close the connection, and in Remote Desktop Connection choose Show Options, Local Resources, Remote audio, Settings, Record from this computer. If the bar says "The microphone did not open", close other programs that may be using it. If it says "Your microphone is silent", look for a mute switch on the microphone or headset.
+In Windows Settings, Privacy and security, Microphone, allow desktop apps to use it. Then choose the right microphone under System, Sound. Over Remote Desktop, the microphone stays on the PC you sit at until you allow it: close the connection, and in Remote Desktop Connection choose Show Options, Local Resources, Remote audio, Settings, Record from this computer. If the bar says "Another program holds the microphone", close the program that uses it, often one for calls or recording. If it says "Your microphone is silent", look for a mute switch on the microphone or headset.
 
 **How do I hear TerpPilot through my headphones?**
 Open **Settings → Sound → Audio output**, pick the headphones, then press **Test sound** to hear a short Windows voice sample. If the button is dim, check **Silent** and reconnect the headphones. TerpPilot remembers the device on this PC. While it is missing, the bar still shows replies and alarms, but they stay quiet. Pick **Windows default** to follow Windows again.
@@ -140,7 +143,7 @@ This changes only TerpPilot's own sound. Music in another app and notifications 
 Most Bluetooth headsets cannot play music in full quality while their own microphone is open: Windows switches them over while you are in a call or dictate, and with "Start with a phrase" for as long as the bar shows the phrase. Choose another microphone, such as the one in your laptop, under Windows Settings, System, Sound, Input. The headphones then stay as they are.
 
 **It mishears me.**
-With an NVIDIA card (GTX 10 series or newer), run `.\install.cmd -Keep -Gpu on`: the larger speech model is the more accurate one. Without one, you can write `use = "large"` under `[ears]` in `data/setup.toml` and then run `.\install.cmd -Keep`, which downloads that model (1.5 GB). It is slower on the processor. If it is mostly names, two things help: write them into Settings, "Your words", one to a line (`data/words.txt` works as well, both count in calls and when you dictate), or let [ElevenLabs](PRIVACY.md#elevenlabs-as-the-ears) be the ears, which is told the names in the window in front.
+With an NVIDIA card (GTX 10 series or newer), run `.\install.cmd -Keep -Gpu on`: the larger speech model is the more accurate one. Without one, open **Settings**, **Ears**, and download **Parakeet** there (670 MB), then click it: it made about half as many mistakes [on our recordings](LOCAL.md#fewer-mistakes-on-any-pc) as the usual model for a PC without a card. If it is mostly names, two things help: write them into Settings, "Your words", one to a line (`data/words.txt` works as well, both count in calls and when you dictate), or let [ElevenLabs](PRIVACY.md#elevenlabs-as-the-ears) be the ears, which is told the names in the window in front.
 
 **It starts before I am finished.**
 It starts to think after a third of a second of quiet, but it presses, types and sends nothing before you have been quiet for a good second. When something is missing or more is likely to come it waits two or three. It gets used to somebody who pauses for long: only the lengths of your last pauses are kept for that, in memory, until TerpPilot closes or you say "forget today". Just go on talking: if nothing is done yet, all of it counts as one request, and otherwise what you add counts as a change.
@@ -167,6 +170,8 @@ It says what happened and what to do. Here is a little more, by the words you se
 | What it says | What to do |
 |---|---|
 | "is signed out on this PC" | Click **Sign in** on the bar. If it is not there: Settings, **What it runs on**, open the part that uses that plan, and click it there. Or run `claude auth login`, `codex login` or `ollama signin` yourself. Then ask again |
+| "Sign in with a Claude plan", "Could not verify your Claude plan" | Claude Code is signed in to an account that bills each use, or does not say which kind it is. Click **Sign in** and choose the account with your subscription |
+| "Check Claude settings" | Windows has a variable that Claude Code takes before your plan, most often `ANTHROPIC_API_KEY`. The health check names it. If you do not need it any more, search Windows for "environment variables", delete it and start TerpPilot again. If you do, choose something else in Settings, under **Planning** and **Hard questions** |
 | "plan is used up for now" | It is your plan's own limit, shared with everything else you use it for. Wait for the time it names, or choose another brain in the settings |
 | "has no credit left", "There is no credit left for this key" | Add credit where the account or the key is from. A spending limit that you set there counts as well |
 | "did not accept the key" | The key is wrong, old or was deleted. Put a new one into the variable it names (search Windows for "environment variables"), then quit TerpPilot and start it again. If it says to delete `ANTHROPIC_API_KEY`: Claude Code takes that key before your plan |
@@ -179,6 +184,10 @@ It says what happened and what to do. Here is a little more, by the words you se
 | "is still loading" | A model on your own PC can take a minute the first time |
 | "Windows blocked the microphone", "Your microphone is silent" | Click **Settings** on the bar: it opens the page of Windows where you can change that. Look for a mute switch on the headset too. Typing works meanwhile |
 | "Another program holds the microphone" | Close that program, often one for calls or recording |
+| "My ears on this PC did not start" | The speech model is missing or cannot be loaded. The health check says what brings it back. Typing works meanwhile |
+| "Short commands only" | Nothing that thinks is connected, or it does not answer. To connect something, open Settings and choose it under **Planning**. If you have done that, press **Try** there: it says what is wrong |
+| "The setup file has a mistake" | The bar says in which line of `data/setup.toml`. Correct it there, and TerpPilot goes on by itself. Or choose something in Settings: then a new file is written, and yours stays beside it as `setup.before.toml` |
+| "I couldn't confirm the result", "It may have gone through" | It did the step and cannot see whether it worked. Look at the window before you ask again, above all when something was to be sent |
 | "TerpPilot could not start" | Say yes to the repair in that box. It puts back what is missing and keeps your settings. If the box says that another program uses a port, close that program or restart the PC |
 | "There is not enough memory" | Close games and other programs that use the graphics card, or choose a smaller model |
 | "cannot use the chat template" | That model file does not fit your server. Update the server, or choose another model |

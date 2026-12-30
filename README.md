@@ -188,13 +188,14 @@ It reads the names of the buttons and fields in a window, and looks at a picture
 
 ## Something wrong?
 
-If TerpPilot runs: **Settings**, **Health check**, **Check**. If it does not, or you like a terminal better:
+If TerpPilot runs: click its icon next to the clock, then **Settings**, and press **Check** beside **Health check**, at the bottom of that page. If it does not, or you like a terminal better:
 
 ```powershell
+cd "$env:USERPROFILE\TerpPilot"
 .venv\Scripts\python src\doctor.py
 ```
 
-Run it in TerpPilot's folder. Every line says PASS, FIX with what to do, NEXT for a sign-in that is still yours to make, or NOTE, which is only advice. **[Problems and answers](docs/PROBLEMS.md)** has the usual ones, from "my antivirus stopped it" to "it mishears me". Still stuck? [Open an issue](https://github.com/OnlyTerp/TerpPilot/issues/new/choose) and paste what `.venv\Scripts\python src\doctor.py --report` says: it leaves out names, folders, addresses and keys.
+The first line goes to TerpPilot's folder, where the one-line setup puts it. If yours is somewhere else, go there. Every line says PASS, FIX with what to do, NEXT for a sign-in that is still yours to make, or NOTE, which is only advice. **[Problems and answers](docs/PROBLEMS.md)** has the usual ones, from "my antivirus stopped it" to "it mishears me". Still stuck? [Open an issue](https://github.com/OnlyTerp/TerpPilot/issues/new/choose) and paste what `.venv\Scripts\python src\doctor.py --report` says: it leaves out names, folders, addresses and keys.
 
 ## Help build it
 
