@@ -2,6 +2,8 @@
 import windows
 from windows import COMError, needs, note, number
 
+gen_dir = None          # nothing is written here
+
 
 class Words:
     """What to look for, or what to fetch at once: made and handed around, and never asked, as there is no window to look into."""

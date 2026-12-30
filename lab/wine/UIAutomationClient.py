@@ -90,3 +90,4 @@ class IUIAutomationStructureChangedEventHandler(IUnknown):
 class IUIAutomationPropertyChangedEventHandler(IUnknown):
     _iid_ = GUID('{40cd37d4-c756-4b0c-8c6f-bddfeeb13b50}')
     _methods_ = []
+__all__ = [name for name in globals() if name.startswith("IUI")]          # as in a whole one: src/wrappers.py looks for it
