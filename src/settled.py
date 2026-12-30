@@ -25,7 +25,7 @@ OUT = {k: re.compile(rf"\b(?:{v})\b") for k, v in OUT.items()}
 LABELS = dict(buy="pay", pay="pay", post="publish", overwrite="overwrite", send="send", hand="send", delete="delete")          # what effects.py calls it on a control
 LEFT = dict(pay="pay for anything", publish="publish anything", push="push anything", merge="merge anything", send="send anything", delete="delete anything", overwrite="replace anything")
 # Steps that change his work: what is done with it afterwards depends on them.
-WORK = {"cells", "doc", "gsheet", "gdoc", "pdf", "pick", "git", "hub", "build", "media", "tool", "code", "editor", "engine", "roblox", "blender", "mail", "event", "chat", "fill", "terminal", "loop", "retouch", "file"}
+WORK = {"cells", "doc", "gsheet", "gdoc", "pdf", "pick", "git", "hub", "build", "media", "tool", "code", "openfile", "editor", "engine", "roblox", "blender", "mail", "event", "chat", "fill", "terminal", "loop", "retouch", "file"}
 FILES = {"file", "tidy", "copy", "paste", "shot", "screenshot", "record", "undo"}
 READS = {"git": {"", "status", "branch", "branches", "log", "who", "stashes", "conflicts", "projects", "diff"}, "hub": {"", "waiting", "list", "checks", "read"}, "build": {"wait", "status", "failed", "error"},
          "file": {"list", "read"}, "mail": {"find", "read", "receipt", "waiting", "silent"}, "chat": {"read", "unread", "find"}, "event": {"read", "find"}, "editor": {"references", "definition"}}
@@ -173,8 +173,15 @@ def run_kind(step):
         return do
 
 
+def untouched(error):
+    """An add-on's own refusal before it began, see NotMine in addons/git."""
+    while error and not getattr(error, "untouched", False):
+        error = error.__cause__ or error.__context__
+    return bool(error)
+
+
 def broke(me, step, error):
-    if kind := run_kind(step):
+    if not untouched(error) and (kind := run_kind(step)):
         # Not finding a project or reaching a service is not evidence that a check exited red.
         uncertain = kind in CHECKS or kind == "git" and acts(step) in READS["git"] and not getattr(error, "returncode", None)
         received(me, step, (kind, "unknown" if uncertain else "failed", 0), None)

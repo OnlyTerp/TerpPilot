@@ -269,6 +269,7 @@ if nowfacts:
     held = [q for q in lasting if nowfacts.kind(q) or tradinghours.answer(q)]
     check(f"{len(lasting)} ordinary questions stay as they are", len(lasting) > 300 and not held, held)
     check("the search has no amounts of his in it", nowfacts.lookup("I put 500 dollars into Ethereum, how many do I get for that?") == "ethereum price in dollars")
+    check("a second order behind it is not lost in a search", nowfacts.lookup("What is the price of gold and send it to Sam?") is None and nowfacts.lookup("What is the price of gold and silver?"))
     check("a private window is no source later", not (p := nowfacts.Pages()).saw(Fake(title=COIN[0], url=COIN[1], text=COIN[2], app="chrome.exe")) and p.told("What is bitcoin worth?", lambda *a: "") and not p.told("What is bitcoin worth?", lambda *a: "yes"))
 else:
     check("at once, without a model", sums.answer("Is the stock market open right now?", dt.datetime(2026, 12, 30, 11, 10)))
