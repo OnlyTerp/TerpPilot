@@ -14,6 +14,7 @@ import disguise
 import onhand
 import page as pages
 import pagelist
+import pointing
 import phrasing
 import reflex
 import sent
@@ -471,7 +472,7 @@ class Playit:
         return bool(url and MEDIA.search(disguise.split(url).hostname or "") or TITLED.search(str(getattr(window, "title", "") or "") or pages.native.title(window.at["window_id"])) or str(getattr(window, "app", "")).casefold() == tunes.APP)
 
     def quick(self, said, window):
-        if self.choice and time.time() - self.choice[0] < 90 and (step := self.chosen(said)):
+        if self.choice and pointing.active(self.host, "play") and time.time() - self.choice[0] < 90 and (step := self.chosen(said)):
             return step
         web = window is not None and hasattr(window, "tap")
         text, front = tongue.en(said), web and self.media(window)
@@ -663,8 +664,14 @@ class Playit:
         if not found and not name:              # they begin further down, below the head of a channel
             found = things(self.all(page), page.url)
         full = [x for x in found if x.short == shorts] or ([] if shorts else found)
+        if isinstance(step, pointing.Pick):
+            key = pointing.check(self.host, step, page)
+            hits = [x for x in found if x.key == key and x.title == pointing.current(self.host).names[step.index]]
+            if len(hits) != 1:
+                raise Trouble("That one changed or is no longer on the page.")
+            return hits[0]
         if step.get("key"):
-            return next((x for x in found if x.key == step["key"]), None) or next((x for x in choice[1] if x.key == step["key"]), None) if choice else None
+            return next((x for x in found if x.key == step["key"]), None) if choice else None
         if name:
             def named(pile):
                 fits = self.fits(name, pile)
@@ -746,6 +753,7 @@ class Playit:
             return []
 
     def ask(self):
+        pointing.show(self.host, "play", ((x.key, x.title) for x in self.choice[1]), window=self.window)
         a, b = (x.title[:60] for x in self.choice[1])
         return f"Which one: \u201c{a}\u201d or \u201c{b}\u201d?"
 
@@ -1005,6 +1013,7 @@ class Playit:
         undo.went(me, desk, was)
         if seek:
             self.choice, self.last = (time.time(), [hit]), hit
+            pointing.show(self.host, "play", [(hit.key, hit.title)], window=there, focus=0, verb="play")
             return f"Here is \u201c{hit.title[:90]}\u201d. {OFFER}"
         return self.start(there, hit)
 

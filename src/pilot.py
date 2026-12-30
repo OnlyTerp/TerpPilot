@@ -66,6 +66,7 @@ import pc
 import phrasing
 import spots
 import plain
+import pointing
 import privacy
 import proof
 import reflex
@@ -4350,7 +4351,9 @@ class TerpPilot:
                         self.session_report = extra, {**observed, **read.seen}
             else:
                 self.check()
+                pointing.check(self.host, step, window)
                 back = call(step, window)
+                pointing.used(self.host, step)
             went = True
             if self.halted and not self.guest:      # he said stop while it was only getting ready: that stop found nothing going, and a page would be read out, or scroll on, all the same
                 extra and self.host.stop(extra)
@@ -7793,6 +7796,9 @@ class TerpPilot:
                 return None
             if extra and self.more_to_come(extra if isinstance(extra, dict) else dict(do=extra.kind)):
                 return None
+            if isinstance(extra, pointing.Question):
+                self.open = True
+                return end("ask", extra.present(self.host), quick=False)
             hit = extra if isinstance(extra, reflex.Reflex) else None       # what his mouse was on, to be pressed like any other name
             if extra and not hit:               # an add-on knows exactly what this is
                 if independent and not self.windowless(extra, goal, shortcut=True):
@@ -7802,7 +7808,7 @@ class TerpPilot:
                 try:
                     self.serve(extra, page)
                 except (Stop, pc.Trouble) as e:
-                    if len(self.steps) > had or self.waited > asked or self.told or not unmatched(e, extra):
+                    if isinstance(extra, pointing.Pick) or len(self.steps) > had or self.waited > asked or self.told or not unmatched(e, extra):
                         raise
                     self.stuck = None
                     self.emit("repair", why=f"reflex: {e!r}"[:300])

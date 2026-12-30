@@ -14,6 +14,7 @@ import chords
 import gaming
 import knobs
 import native
+import pointing
 import words
 from native import u
 from page import comtypes
@@ -157,7 +158,7 @@ class Menuing:
         if window is None:
             return None
         asked = getattr(getattr(self.host, "terppilot", None), "open", False)          # "Which Kim?" was asked since, and "the second one" is his answer to that
-        now = self.now if self.now and not asked and not self.now.old and self.now.holds(window) else None
+        now = self.now if self.now and not asked and not self.now.old and self.now.holds(window) and pointing.active(self.host, "rows" if self.now.kind == "rows" else "menu") else None
         if not now and self.now and self.now.kind != "rows" and SHUT.fullmatch(text) and (self.now.holds(window) or self.now.kind in ("page", "browser") and self.now.there(window) and self.stands(window, self.now)):       # it can still stand open
             return dict(do="menuing", act="close")
         step = self.in_menu(text, now) if now and now.kind != "rows" else self.in_rows(text, now) if now else None
@@ -403,6 +404,8 @@ class Menuing:
         try:
             if act != "close":
                 window.read()
+            if isinstance(step, pointing.Pick) and (not self.now or step.index >= len(self.now.heard) or pointing.check(self.host, step, window) != self.now.heard[step.index]):
+                raise Trouble("That list changed. Ask for it again.")
             return getattr(self, "do_" + act)(step, window)
         except PermissionError as e:
             self.now = None
@@ -415,7 +418,7 @@ class Menuing:
 
     def noted(self, goal, r):
         """Something else was done since, so "the second one" is not of this menu any more. Hearing it again, a key, the mouse and the like are nothing else."""
-        if not self.mine and not all(s.get("do") in KEEP for s in r.get("steps") or [{}]) and self.now:
+        if not self.mine and not pointing.answering(self.host, "menu", "rows") and not all(s.get("do") in KEEP for s in r.get("steps") or [{}]) and self.now:
             self.now.old = True
         self.mine = False
 
@@ -437,6 +440,7 @@ class Menuing:
         """Keeps it as what he means from now on, and says what is in it."""
         self.now, now.time, now.heard, start = now, time.time(), now.names, now.told if more else 0
         some, now.told = now.names[start:start + SOME], min(len(now.names), start + SOME)
+        pointing.show(self.host, "rows" if now.kind == "rows" else "menu", ((x, said(tidy(x))) for x in now.heard), hwnd=now.hwnd, seconds=LASTS, focus=now.at)
         names = ", ".join(said(tidy(x)) + f" ({now.word})" * (x in now.on) for x in some)
         rest = len(now.names) - now.told
         return (f"{now.title}, {len(now.names)} {'entry' if len(now.names) == 1 else 'entries'}: " if not more else "") + names + (f". Say more for the other {rest}" if rest else "") + "."
