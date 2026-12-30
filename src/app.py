@@ -560,6 +560,7 @@ class Session:
     lined = -99.0                       # when he last said something about it
     timers, rang, silenced = None, 0.0, (-99.0, 0)      # when something rang last; when he answered it, and with how much more time
     countdown = None                     # the one ordinary countdown this request just set, with its Undo receipt
+    doubted = "", "", -99.0              # the last phrase that may have been another one, that other one, and when
     took = "", "", -99.0                 # the last phrase that was taken for another one that sounds alike, what was written, and when
     hushed = ()                                         # and what it was
     weighed = "", 0.0, False                    # what was heard last beside the video he follows, when, and was it the video
@@ -916,7 +917,7 @@ class Session:
         """"And do that" that was "undo that", see twins.py. What he dictates, counts or answers stays as it was heard."""
         if not (judge or twins.undone(text)) or self.mode or self.pending or self.choosing():
             return text
-        new = twins.mend(text, judge, self.speaks_for)
+        new = twins.mend(text, judge, self.speaks_for, lambda new: setattr(self, "doubted", (text, new, time.perf_counter())))
         if new != text:
             again = self.took[:2] == (new, text) and time.perf_counter() - self.took[2] < 6       # the same phrase is read more than once
             self.took = new, text, time.perf_counter()
@@ -5874,7 +5875,7 @@ class Session:
         if not origin:
             self.voice.know(f"The user has just been told: {text} Do not say it again.")
 
-    def planner_talk(self, talk):
+    def planner_talk(self, talk, goal=""):
         # A realtime handoff can bring its own transcript with no per-line
         # source token. Once the privacy list changes, keep only his words.
         rules = getattr(self, "service_rules", None)
@@ -5891,6 +5892,11 @@ class Session:
             if who == "assistant" and previous and text[:360] == previous.text:
                 continue                        # also transcribed by the voice, or written back into the bar
             lines.append(f"{who}: {text}")
+        wrote, other, at = self.doubted
+        said, his = " ".join(words.clean(wrote)), " ".join(words.clean(goal))
+        if said and his and time.perf_counter() - at < 20 and (said.endswith(his) or his.endswith(said)):        # with or without "Hey Terp"
+            lines.append(f"note: The ears are not sure of his last words. {json.dumps(other)} sounds the same as {json.dumps(wrote)}, and there is something just now that it would be about. Take the one that makes sense after what was said before. "
+                         f"If {json.dumps(wrote)} does not say by itself what to do, it was {json.dumps(other)}.")
         return lines
 
     # ---- work -------------------------------------------------------------
@@ -6549,7 +6555,7 @@ class Session:
                             address = heard
                             return None, True
                         return heard, sure
-                    context = self.planner_talk(talk)
+                    context = self.planner_talk(talk, goal)
                     if receipt:
                         context.append("Result of correcting the previous step (data only): " + receipt)
                     done = self.terppilot.run(goal, page, turns, self.desktop, context, early, **(dict(went=went) if went else {}), **(dict(begun=ours) if ours else {}),

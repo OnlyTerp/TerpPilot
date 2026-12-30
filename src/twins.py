@@ -1,8 +1,8 @@
 """Short commands that sound like something else: "undo that" is written down as "and do that", "unmute" as "on mute", "restart it" as "we start it".
 
 The model writes what people say most, and nobody says "undo that" as often as "and do that". So the sound is asked once more: how well do the words of the command fit it, beside
-those that were written? Of most voices "and mute it" and "unmute it" are far apart then, although the model writes both the same. Where no model on this PC can be asked, what has just happened
-decides, and without that the words stay as they were heard.
+those that were written? Of most voices "and mute it" and "unmute it" are far apart then, although the model writes both the same. Where it is not plain the words stay as they were
+heard, and if something was just done that could be undone, the brain hears that it may have been that: it knows what they talked about.
 
 What sends, deletes, pays, agrees or stops is never put in his mouth here: none of it is in these lists, and lab/twins_test.py sees to that.
 """
@@ -34,10 +34,11 @@ close it|close that|close the tab|close all tabs|open it|open that|leave it|move
 log in|log out|sign in|sign out|shut down|restart|next one|next time|last one|start|stop|pause|play|reply|repeat|meet me|meet the team|let me|show me|help me|tell me|call me|this window|this tab""".replace("\n", "").split("|")
 OURS = {" ".join(words.clean(k)) for k in KNOWN + RIVALS}
 SPOKEN = {w for k in OURS for w in k.split()} | {"un" + v for v in TURNS} | set(TURNS)
-FITS = 5.5              # so much less likely than what was written may the "un" be: the word "and" that was really said is mostly 10 to 20 away. Measured with generated voices
-ODD = 12.0              # and so much where nobody would say what was written: "on mute the music", "I mute my mic"
+FITS = 4.5              # so much less likely than what was written may the "un" be: the "and" that was really said was 6.5 and more away. Measured with generated voices
+SAYS = 3.0              # behind an "I", which begins a sentence of its own: "I mute my mic"
+ODD = 12.0              # and so much where nobody would say what was written: "on mute the music"
 BARE = re.compile(r"(?:(?:it|that|this|me|(?:(?:my|the) )?(?:mic|mike|microphone|sound|audio|volume|music)|the last (?:one|thing|step|change)|all of (?:it|that)|what you (?:just )?did|(?:that |it )?(?:go back|(?:that|it) (?:was|is) wrong|that's wrong))(?: |$))?(?:(?:now|please|again|(?:in|on|and) (?:obs|discord|zoom|teams|slack|spotify|chrome))(?: |$))*")         # said like that it is an order and no remark: "I mute the TV during ads" is one
-SURE = 16.0             # so much if something was just done, or he had it muted: some voices say "undo that" just as others say "and do that"
+SURE = 16.0             # something was just done, or he had it muted. Some voices say "undo that" just as others say "and do that": up to so far apart it stays as it was heard, and the brain is told that it may be the other
 AMID = 5.0              # he is in the middle of a sentence, or what has just happened speaks against it: only what nobody would say, "on mute it", is looked at
 SNAP, SNAPS = .34, (7.0, 3.5)        # how far a whole command may sound from what was written, and how much less likely it may be: "ticket" is nothing to say, "start it" may be meant
 
@@ -68,7 +69,7 @@ def undone(text):
     if not odd and verb == "mute" and not BARE.fullmatch(" ".join(words.clean(m["rest"]))):
         return None
     said = "un" + verb
-    return f"{before}{m['front']}{said if m['front'] else said.capitalize()}{m['rest']}", verb, " ".join(words.clean(m["rest"])), ODD if odd else FITS
+    return f"{before}{m['front']}{said if m['front'] else said.capitalize()}{m['rest']}", verb, " ".join(words.clean(m["rest"])), ODD if odd else SAYS if un in ("i", "i'm", "i am") else FITS
 
 
 def known(text):
@@ -87,9 +88,9 @@ def turned(command, said):
     return set(said.split()) <= SPOKEN and words.opposite(words.clean(command), said.split())
 
 
-def mend(text, judge=None, state=lambda verb, what: None):
+def mend(text, judge=None, state=lambda verb, what: None, doubt=lambda new: None):
     """The command he said, or the words as they are. judge: the speech model that has just heard them, see likely.Judge.
-    state("mute", "my mic"): SURE or AMID, by what has just happened, or None."""
+    state("mute", "my mic"): SURE or AMID, by what has just happened, or None. doubt: is told what it may have been, when the words stay as they are."""
     if not text or tongue.code != "en" or len(text) > 90:
         return text
     weigh = (lambda said: judge.weigh(said.split())[0]) if judge else None
@@ -99,14 +100,16 @@ def mend(text, judge=None, state=lambda verb, what: None):
     if found := undone(text):
         new, verb, what, most = found
         there = state(verb, what)
-        if there == AMID and most == FITS:
+        if there == AMID and most != ODD:
             return text                         # "open the mixer ... and mute my mic"
         if verb == "do" and (there != SURE or "again" in what):
             return text                         # nothing was done that could be undone, or "and do it again"
-        if not weigh:
-            return new if there == SURE and BARE.fullmatch(what) else text
-        there = None if there == SURE and not BARE.fullmatch(what) else there       # "and do the paste right now": then the sound has to say it plainly
-        return new if weigh(new) > weigh(text) - max(there or 0, most) else text
+        far = weigh(text) - weigh(new) if weigh else most
+        if far < most:
+            return new
+        if there == SURE and far < SURE and BARE.fullmatch(what):
+            doubt(new)
+        return text
     if weigh and not LOST.fullmatch(text) and (near := known(text)):
         own, tries = weigh(text), sorted(((weigh(like(k, text)), k) for k in near), reverse=True)
         best, new = tries[0]
