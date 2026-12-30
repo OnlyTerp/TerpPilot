@@ -149,7 +149,7 @@ def beside(host, window, stopped):
     return False
 
 
-@dataclass(frozen=True)
+@dataclass
 class Round:
     """Only in memory. No saved project, planner step or agent message can start a check."""
     receipt: dict
@@ -159,6 +159,7 @@ class Round:
     automatic: bool
     number: int = 1
     answered: bool = False
+    approved: projectrun.Start | None = None
 
 
 class Projects:
@@ -364,21 +365,34 @@ class Projects:
                 what += ' and test one interaction in a fresh local browser'
             if stopped():
                 return 'Stopped.'
-            # A project executable, interpreter or package script can do much more
-            # than open a page. Never grant it the local browser's authority.
-            if check and not plan.command:
-                yes = True
-            elif gone is None:
-                yes = self.host.approve(what, plan.question())
-            else:
-                yes = self.host.wanted(what, plan.question(), ask=what + '?', once=True, gone=gone)
-            if not yes or stopped():
-                return 'I left the preview closed. Say “run my last project” when you’re ready.'
-            if projectrun.plan(self.folder(record), lambda child: self.owner.private_folder(record['app'], child)) != plan:
-                raise pc.Trouble('The start file changed. Please ask again.')
+            previous = check.approved if check else None
+            start = projectrun.pin(plan, previous.port if previous else '') if check and plan.command else None
+            # A new folder was empty at build approval. Ask for its actual command
+            # once it exists, then carry that answer only in the same repair chain.
+            if not check or start and not (start.repeat and start == previous):
+                if start:
+                    what = f'TerpPilot checks {record["name"]} and starts it with: {start.line(short=True)}'
+                    item = start.question(previous)
+                else:
+                    item = plan.question()
+                if gone is None:
+                    yes = self.host.approve(what, item)
+                else:
+                    yes = self.host.wanted(what, item, ask=what + '?', once=True, gone=gone)
+                if not yes or stopped():
+                    return 'I left the preview closed. Say “run my last project” when you’re ready.'
             if check and preview and preview.plan.file.parent == plan.file.parent:
                 self.close()  # A supporting file can change without touching the start file.
+            if start:
+                self.destination(record, check, stopped)
+            current = projectrun.plan(self.folder(record), lambda child: self.owner.private_folder(record['app'], child))
+            if current != plan or start and projectrun.pin(current, start.port) != start:
+                raise pc.Trouble('The start file changed. Please ask again.')
+            if check:
+                check.approved = start
             preview = projectrun.Preview(plan)
+            if start and start.port:
+                preview.port = int(start.port)
             try:
                 preview.start(stopped)
                 with self.owner.lock:
