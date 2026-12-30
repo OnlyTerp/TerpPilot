@@ -135,6 +135,8 @@ r, w, b = quick(pc.Declined("I left the project as it is"))
 check("his no to an add-on is the end", not w.did and not b.prompts, (w.did, r.reply))
 
 
+check("Unity or Unreal may have begun it: nobody tries that again", secondlook.untouched(pc.Trouble("The editor did not confirm the change"), dict(do="engine", act="set")) and not secondlook.untouched(pc.Trouble("The editor did not confirm the change"), dict(do="engine", act="editor")))
+
 # ---- "the pictures" of the folder in front need no question -----------------------------
 m = media.Media.__new__(media.Media); m.jobs, m.planned, m.marked = [], None, lambda w: ([], None)
 folder = Fake(app="explorer.exe")

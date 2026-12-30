@@ -39,6 +39,7 @@ import native
 import page                                 # sets up COM and the accessibility client the same way everywhere
 import pc
 import plain
+import pointing
 import privacy
 import pulse
 import reflex
@@ -2283,6 +2284,16 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     {"do":"sys","act":"settings","to":"bluetooth"}  a Windows settings page
     After clipboard, read, find and pc end with look: the answer comes next turn.'''
 
+    @property
+    def found(self):
+        return self._found
+
+    @found.setter
+    def found(self, paths):
+        self._found = paths
+        if paths or pointing.current(getattr(self, "host", None)):
+            pointing.files(getattr(self, "host", None), paths)
+
     def __init__(self, host, clip=None, sound=None, power=None, where=None, wait=3, display=None, used=None):
         self.host, self.clip, self.sound, self.power, self.display = host, clip or Clip(), sound or Sound(), power or Power(), display or Display()
         self.files, self.every, self.laid = Files(where or places(), wait, used=used), [], 0         # every: all that was found, not only the first few
@@ -2307,7 +2318,9 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if to and act in ("mic", "microphone") or act == "record" and to in ("", "start"):
             self.host.said and self.allowed("mic" if act != "record" else act, f"Turn your microphone {'off' if to in ('off', 'mute') else 'on or off'}" if act != "record" else "Record your screen")
         try:
-            return do(step, window)
+            back = do(step, window)
+            pointing.used(self.host, step)
+            return back
         finally:
             if self.layouts[-1:] != had and act != "undo":          # also when only some of the windows moved
                 was = self.layouts[-1]
@@ -2352,7 +2365,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     def around(self):
         kind, n = self.clip.now
         lines = [dict(text=f"Clipboard: {n} characters of text", files="Clipboard: files", picture="Clipboard: a picture", private="Clipboard: something private, not read").get(kind, "")]
-        if self.found and time.time() - self.fresh < 600 and not (len(self.found) == 1 and PLACE.search(said := tongue.en(self.host.said or "")) and not THE_FILE.search(said)):
+        if self.found and pointing.active(self.host, "files") and time.time() - self.fresh < 600 and not (len(self.found) == 1 and PLACE.search(said := tongue.en(self.host.said or "")) and not THE_FILE.search(said)):
             more = len(self.whole()) - len(self.found[:8])
             lines.append(f"The file from before, only for when he says it or the file (n 1): {json.dumps(os.path.basename(self.found[0]), ensure_ascii=False)}" if len(self.found) == 1 else "Found files: " + "; ".join(f"{i}. {json.dumps(os.path.basename(p), ensure_ascii=False)}" for i, p in enumerate(self.found[:8], 1)) + (f"; and {more} more" if more > 0 else ""))
         if self.kept["layouts"]:
@@ -2897,7 +2910,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if not fits(hits[0]):
                 how = "not all of your words fit"
         self.every, self.fresh = [p for p, *_ in hits], time.time()
-        self.found = self.every[:8]
+        self.found = self.every[:1 if step.get("open") and not how.startswith("not all") else 5]
         late = f" I am still looking through {listed(os.path.basename(b) for b in behind)}." if behind else ""
         if not hits:
             raise Trouble(f"I found no {step.get('kind') or 'file'} like that in {step.get('in') or 'the usual folders'}" + (";" + late if late else "") + (f"; {how}" if how else ""))
@@ -2982,13 +2995,17 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if not fits:
                 raise Trouble(f"Windows does not offer {app} for this file; it offers {listed(dict.fromkeys(n for n, _ in offered))}")
             start = fits[0][1]
-        if starts(path):
+        program = starts(path)
+        if program:
+            identity = pointing.stamp(path)
             if not self.host.approve(f"Run {os.path.basename(path)}", "This file is a program"):
                 raise Declined("the user said no, so it was not opened")
         was = self.windows()
         before, stem = {x[0]: x[3] for x in was}, os.path.splitext(os.path.basename(path))[0].casefold()[:30]
         if isinstance(picked, pulse.Download) and path in picked:
             self.check_download(picked)
+        if program and (not identity or pointing.stamp(path) != identity):
+            raise Trouble("That program changed or is gone. I left it alone.")
         start()
         new = lambda: next((x[0] for x in self.windows() if x[0] not in before or before[x[0]] != x[3] and stem in x[3].casefold()), None)
         open_ = None if app else next((x[0] for x in was if shows(path, x[2], x[3])), None)
@@ -3197,6 +3214,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             approved = self.host.approve(f"Move {len(paths)} things{where} to the Recycle Bin", "", many=labels)
         if not approved:
             raise Declined("the user said no, so nothing was deleted")
+        pointing.check(self.host, step)
         if (isinstance(step, ExplorerFiles) and set(step.resolve()) != set(paths)
                 or any(move_identity(p) != before[p] for p in paths)):
             raise Trouble("The files changed while I was asking, so I left them alone.")
@@ -3209,6 +3227,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                     did += [["bin", p, notes.get(p)] for p in part if not os.path.exists(p)]
 
     def do_file(self, step, window):
+        pointing.check(self.host, step, window)
         n, how, to = step.get("n") or 1, str(step.get("how") or "open"), str(step.get("to") or "").strip()
         n, made = (1, self.newer()) if n == "it" else (n, None)
         try:
@@ -4369,7 +4388,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 t = "open the " + m[2]
             elif t in ("unpack the files", "extract the files"):
                 t = "unzip the archive"
-        if self.found and (m := AGAIN.fullmatch(t)):
+        if self.found and pointing.active(self.host, "files") and (m := AGAIN.fullmatch(t)):
             made = None if m[2] else self.newer()
             n = None if made and m["kind"] else self.which(m["kind"]) if m["kind"] else reflex.FIRSTS.get(m[2], 0)
             if m[2] and len(self.found) < 2 and not t.endswith(" file"):        # nobody counts one file: "the first one" is on the page in front of him

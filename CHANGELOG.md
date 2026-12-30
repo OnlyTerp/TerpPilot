@@ -2,6 +2,24 @@
 
 Every release, the newest first. To get it, say "update yourself", or close TerpPilot and run `update.cmd` (before 0.5.0 only that): your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
+## 0.5.5
+
+### New
+
+- **Point at the list you just heard.** Jobs, files, windows, rows, links and choices in a form: say which one by number, name or colour, and go on from there. If two fit, it asks by name. Try this: "What was I doing?" Then "Go on with the last one." Or "Open the other one."
+- **Say it your way.** Saving, closing a document, bringing a program back, copying the first code example and shortening its last text understand many more ways to say it. Try this: "Get OBS back up on my screen." or "Trim what you just wrote to two sentences."
+- **A sheet from your invoices.** Select PDFs or receipt pictures in File Explorer. Each row links to its file, and what is missing, there twice or does not add up is marked. Windows reads the pictures on your PC. Try this: "Put these invoices into a sheet." [What it checks](docs/APPS.md)
+- **Review a change by ear.** With the add-ons `review` or `hub` on, hear in three sentences what a change does, where to look and what is known about its tests. It gives no verdict and merges nothing. Try this: "What did it change?" Then "Show me the risky part."
+- **Hand speed.** Pick Careful, Normal or Fast for dragging, drawing and scrolling in the background, in Settings or by voice. What asks first still asks first. Try this: "Set hand speed to Fast."
+- **Unity and Unreal, a preview.** A small helper for the project in front, only after your yes. Nobody has tried it in the real editors yet, so use a copy of your project. Try this: "Install your editor helper." [Five-minute check](docs/EDITORS.md)
+
+### Known gaps
+
+- Pointing at a list and the many new ways to say an order are English only.
+- The short review follows fixed rules. That it finds nothing does not mean that a change is safe.
+- Reading invoices was tried with invented ones and simple layouts. Check scans before you use the numbers.
+- The helpers for Unity and Unreal were tried with stand-ins for these programs, never in one of them.
+
 ## 0.5.4
 
 ### New

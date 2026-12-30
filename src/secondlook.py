@@ -25,7 +25,7 @@ CANT = re.compile(r"(?i)\b(?:i|we)(?:['\u2019]m| am| was| do| did| could| can)?(
                   r"\bich (?:kann|sehe|finde|weiß)\b[^.]*\b(?:nicht|kein\w*)\b|\bno (?:puedo|veo|encuentro|sé)\b|\bje ne (?:peux|vois|trouve|sais)\b|\bnon (?:posso|vedo|trovo|so)\b|\bnão (?:posso|consigo|vejo|encontro|sei)\b")
 OUT = {"agent", "mail", "chat", "event", "tool", "call", "work", "loop", "obs", "onair", "timer", "feedback", "remember", "forget", "undo", "each", "hands", "hub", "git", "pair", "roblox", "home"}       # what these did is done
 EDITORS = {"engine", "cells", "doc", "gdoc", "gsheet"}
-TAKES = {"remove", "delete", "clear", "export", "save", "undo"}          # acts there that ask him, or that take something away
+TAKES = {"remove", "delete", "clear", "export", "save", "undo", "editor"}          # acts there that ask him, or that take something away. editor: in Unity and Unreal, where nobody writes down how far it came
 QUESTIONS, SECONDS = 4, 8       # after that no new question goes to the brain. One that is under way may still come back
 LONG = 6                         # with so many questions the first try has seen what there is
 ENDS = {"ask", "fail", "unproven", "unverified"}

@@ -504,6 +504,7 @@ class Privacy:
     # ---- private apps and sites
     def hide(self, step, window):
         name = names.add(self.this(window) if step.get("this") else step.get("name"))
+        self.host._pointing = None
         self.host.push(t="note", text=f"Private: {name}")
         return f"Okay, I leave {name} alone from now on. I cannot read it, picture it or click in it until you say otherwise."
 
@@ -577,7 +578,7 @@ class Privacy:
                 habits.lesson.end()
                 habits.which, habits.lately = None, ("", 0)
                 habits.state.update(routines={}, watchers=[], schedules=[], missed=[], late=[], course={})
-                habits.waiting, habits.shown_jobs, habits.run_windows = [], [], {}
+                habits.waiting, habits.run_windows = [], {}
                 habits.names, habits.live = {}, {}
             pc.k.SetEvent(habits.wake)          # and those for what was planned, at once
             habits.show()
@@ -731,6 +732,7 @@ class Privacy:
     def lately(self, since):
         """Everything from then on: on disk, in memory, and in the conversations with the models. Gives the files that another program would not let go of."""
         s, data, held = self.host.s, Path(self.host.data), []
+        self.host._pointing = None
         s.forget_chess(since)
         # Forget at the source first. A replay or caption started while we empty it
         # must not pick up an old sample after its own copy has already been cleared.

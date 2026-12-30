@@ -43,7 +43,7 @@ class Git:
         env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
         env.update(GIT_TERMINAL_PROMPT="0", GIT_OPTIONAL_LOCKS="0", GIT_PAGER="cat", GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="none", LC_ALL="C", LANGUAGE="C")
         own = dict(creationflags=subprocess.CREATE_NO_WINDOW) if os.name == "nt" else dict(start_new_session=True)
-        line = [*self.program(), *SAFE, *self.filters.get(folder, []), "-C", folder, *words]
+        line = [*self.program(), "--no-pager", *SAFE, *self.filters.get(folder, []), "-C", folder, *words]
         with self.lock:
             if self.halt:
                 raise RuntimeError("Stopped.")
