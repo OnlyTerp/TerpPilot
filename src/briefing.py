@@ -8,58 +8,75 @@ import workbook
 from pc import Trouble
 
 
-# A closed vocabulary: a destination, negation, second command or different quantity
-# must not get lost just because the request also mentions slides.
-HERE = vocab("a an the my our me us this that it these those here for in from of on to as with into using based out "
-             "and please open current selected highlighted all just active document doc draft presentation deck word writer "
-             "powerpoint power point impress text slide slides offer proposal")
-NOTES = HERE | vocab("use take turn convert transform write prepare make create draft generate build give draw compose "
-                     "put together pull format shape organize lay condense summarize distill split break work arrange present "
-                     "package craft whip design structure compile do spin set up down i want need i'd like can you "
-                     "one 1 page pager single five 5 new business sales client commercial formal professional concise short "
-                     "simple brief clean editable docx pptx quote quotation some following rough meeting project notes note "
-                     "selection outline points bullet list content material information sheet table data spreadsheet file "
-                     "ready template style fit only exactly long total that's across over")
-HEADINGS = HERE | vocab("match fix align standardize standardise unify normalize normalise harmonize even clean up format style "
-                        "synchronize sync give get set keep apply use ensure adjust tidy bring make across throughout whole "
-                        "entire section every each headings headers titles look looks styles styling font fonts size formatting "
-                        "same consistent consistently uniform uniformly matches like other have identical appearance alike "
-                        "so they them their common single share be are formatted styled way one more visually equal line")
-SHORTER = HERE | vocab("make shorten trim tighten condense cut reduce compress rewrite edit pare boil brief give keep use "
-                       "whole entire bit little some more version down up back even much shorter short tighter briefer concise "
-                       "compact succinct wording words fewer less wordy length keeping without losing changing any key details "
-                       "facts important essential information meaning numbers points but same intact preserve retaining")
-TRANSFER = HERE | vocab("put place bring drop insert copy add paste take pull transfer include import get show use pop stick "
-                        "embed display grab carry over onto at sheet spreadsheet workbook excel calc marked data chart graph "
-                        "table number directly right editable object first second third fourth fifth one two three four five "
-                        "six seven eight nine 1 2 3 4 5 6 7 8 9")
-SLIDE_NUMBERS = vocab("first second third fourth fifth one two three four five six seven eight nine 1 2 3 4 5 6 7 8 9")
+# The topic of the notes can be anything. Constrain the requested action, number,
+# and destination instead of asking every word in a project name to be known.
+OFFER = vocab("offer proposal quotation quote bid estimate tender")
+DECK = vocab("slides slide deck presentation powerpoint")
+HEADINGS = vocab("heading headings headers titles subheadings")
+MATCH = vocab("match same consistent uniform uniformly alike identical standardize standardise unify normalize "
+              "normalise harmonize harmonise consistently align aligned consistency uniformity")
+SHORTEN = vocab("shorter shorten trim tighten tighter condense reduce compress abridge pare prune briefer concise succinct")
+CREATE = vocab("make turn put convert transform write prepare create draft generate build give draw compose "
+               "shape organize lay summarize summarise distill split break present package craft whip design structure "
+               "compile do spin set get use need want format take pull form assemble produce")
+COPY = vocab("put place bring drop insert copy add paste take pull transfer include import get show use pop stick "
+             "embed display grab carry")
+EDIT = vocab("make fix align standardize standardise unify normalize normalise harmonize harmonise match format "
+             "synchronize sync give get set keep apply use ensure adjust tidy bring change clean style need want")
+BLOCK = vocab("not don't dont never can't cannot except instead exclude unless cancel stop avoid skip then "
+              "why how whether should explain read tell review check compare undo "
+              "send share email upload publish post print save export overwrite replace move delete remove clear "
+              "pay buy sign push merge run execute download attach forward link links")
+COUNT = re.compile(r"\b(?:\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|first|second|third|fourth|fifth)\b")
+POSITION = re.compile(r"\b(?:slide (?:number )?([1-9]|one|two|three|four|five|six|seven|eight|nine)|(first|second|third|fourth|fifth) slide)\b")
+MENTION = re.compile(r"\b(?:" + "|".join(sorted(OFFER | DECK | HEADINGS | SHORTEN | {"cut", "boil", "wordy", "fewer"})) + r")\b")
 
 
 def request(text):
-    words = set(text.split())
-    if text.startswith(("are ", "is ", "do the ", "can i ", "have ", "was ", "does ", "would ")):
+    if not MENTION.search(text):
         return None
-    if words <= HEADINGS and words & {"headings", "headers", "titles"} and words & {
-            "match", "same", "consistent", "uniform", "uniformly", "alike", "identical", "standardize", "standardise",
-            "unify", "normalize", "normalise", "harmonize", "consistently"}:
-        return {"draft": "headings"}
-    if words <= SHORTER and words & {"shorter", "shorten", "trim", "tighten", "condense", "tighter", "briefer", "concise", "succinct"}:
-        return {"draft": "shorter"}
-    if "slide" in words and words <= TRANSFER:
-        numbers = re.findall(r"\b(?:slide (?:number )?([1-9]|one|two|three|four|five|six|seven|eight|nine)|(first|second|third|fourth|fifth) slide)\b", text)
-        kinds = words & {"chart", "graph", "table"}
-        if len(numbers) == len(kinds) == 1 and len(words & SLIDE_NUMBERS) == 1:
-            digit, ordinal = numbers[0]
+    # The user may describe what *they* will do. Never infer permission for
+    # delivery, or ignore a second instruction elsewhere in the same request.
+    text = re.sub(r"\b(?:i|we) (?:can|could|will|plan to|need to) (?:send|email|attach(?: to an email)?)\b", "for later", text)
+    text = re.sub(r"\b(?:and|but) (?:don't|do not) (?:change|alter|invent|add|lose) (?:any |the |new )*(?:facts|figures|details|numbers|amounts)$", "", text)
+    text = text.replace("move a copy of ", "copy ")
+    text = re.sub(r"\b(for (?:\w+ ){0,3})review\b", r"\1meeting", text)
+    text = re.sub(r"^read ((?:\w+ ){0,6}notes) (?:and |then )(?=make |turn |create |write |build )", r"use \1 ", text)
+    # Taking the source and placing it is one copy, not two permissions.
+    text = re.sub(r"^((?:use|take|grab|pull|pick up) (?:\w+ ){0,12}(?:notes|chart|graph|table|sheet|spreadsheet|workbook)) and (?=put |place |make |turn |create |insert |copy |write )", r"\1 ", text)
+    words = set(text.split())
+    if (len(words) > 36 or words & BLOCK or text.startswith(("are ", "is ", "do the ", "can i ", "have ", "i have ", "was ", "does ", "would "))
+            or re.search(r"\band (?:also |then )?(?:make|turn|create|add|put|change|edit|update|open|insert|copy|write|give|format|shorten)\b", text)):
+        return None
+    counts = COUNT.findall(text)
+    kinds = words & {"chart", "graph", "table"}
+    if "slide" in words and kinds:
+        pos = POSITION.search(text)
+        if pos and len(kinds) == len(counts) == 1 and words & COPY and not words & {"duplicate", "another", "different", "new"}:
+            digit, ordinal = pos.groups()
             n = ("", "first", "second", "third", "fourth", "fifth").index(ordinal) if ordinal else int(digit) if digit.isdigit() else office.reflex.NUMBERS[digit]
             return {"draft": "table" if "table" in kinds else "chart", "slide": n}
-    if not words <= NOTES:
         return None
-    if words & {"offer", "proposal", "quote", "quotation"} and words & {"one", "1", "single", "notes"} and not words & {
-            "slide", "slides", "presentation", "deck", "powerpoint", "five", "5", "sheet", "spreadsheet"}:
-        return {"draft": "offer"}
-    if words & {"five", "5"} and words & {"slide", "slides", "deck", "presentation"} and not words & {"page", "one", "1", "pager"}:
+    if words & HEADINGS:
+        whole = not COUNT.search(re.sub(r"\b(?:one|1) page\b", "", text))
+        command = text.startswith("match ") or words & EDIT - {"match"}
+        if command and words & MATCH and whole and not words & {"only", "bigger", "smaller", "color", "colour"}:
+            return {"draft": "headings"}
+        return None
+    if (words & {"slides", "deck", "presentation"} and (words & CREATE or text.startswith(("five slides", "5 slides")))
+            and counts in (["five"], ["5"]) and not words & {"pager", "page", "pages"}):
         return {"draft": "slides"}
+    if words & OFFER and words & CREATE and not words & DECK and not words & {"sheet", "spreadsheet"}:
+        page = re.search(r"\b(?:one|1|single) (?:page|pager)\b", text)
+        if page and not set(counts) - {"one", "1"} or not counts and "notes" in words and not words & SHORTEN:
+            return {"draft": "offer"}
+    compact = words & SHORTEN or re.search(r"\b(?:cut (?:\w+ ){0,3}(?:down|back)|boil (?:\w+ ){0,2}down|less wordy|fewer words)\b", text)
+    if (compact and not counts and not kinds and not words & HEADINGS
+            and not words & {"price", "fee", "budget", "deadline", "size", "width", "height", "font", "duration", "time", "video", "image", "picture"}
+            and (words & {"this", "that", "it", "draft", "document", "proposal", "offer", "wording", "text", "words", "copy", "writing",
+                          "version", "passage", "paragraph", "selection", "section", "doc", "content", "slides", "deck", "presentation"}
+                 or text in {"shorter", "shorten", "more concise", "tighter", "briefer"})):
+        return {"draft": "shorter"}
 
 
 def asked(goal, act):

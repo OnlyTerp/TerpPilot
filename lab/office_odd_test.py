@@ -536,10 +536,41 @@ def drafting():
             ("make the headings the same", "headings"), ("shorter", "shorter"),
             ("Don't shorten this", None), ("make an offer and send it", None),
             ("make a five page offer", None), ("change slide 3", None), ("Are the headings the same?", None),
+            ("Make a single-page proposal from my upholstery notes for the spring job", "offer"),
+            ("Build five slides about the rooftop project from the notes in Writer", "slides"),
+            ("Make all the section headings in our funding proposal look identical", "headings"),
+            ("Tighten up the writing in the proposal but keep the figures", "shorter"),
+            ("Make the table shorter", None), ("Please don't make the headings uniform", None),
+            ("Shorten the proposal then send it", None), ("Make the headings the same except the introduction", None),
+            ("Why would you make five slides from this?", None), ("Use three slides instead of five slides", None),
+            ("Make a one-page proposal with a new price of $320", None),
+            ("Use my prep notes and make a one-page offer that I can send later", "offer"),
+            ("Make a one-page offer then send the draft to me", None),
+            ("Make a one-page offer I can send, and email your own copy", None),
+            ("Tighten this proposal and don't change the amounts", "shorter"),
+            ("Don't tighten this proposal or change any amounts", None),
+            ("Make a one-page proposal and change the deadline", None),
+            ("I have a draft with five slides", None),
+            ("Make slide five taller", None),
+            ("Can you make the headings match and shorten the document?", None),
+            ("Read the notes and make a one-page offer for management review", "offer"),
+            ("Turn this into five slides for the design review", "slides"),
+            ("Review a one-page offer", None),
+            ("These headings match each other", None),
+            ("Make the headings of this one page offer uniform", "headings"),
         ]:
             step = x.o.quick(reflex.plain(words), DEVICE) or {}
             check(words, step.get("draft") == act, step)
         import briefing
+        for words, n in [("Move a copy of the graph in the expenses spreadsheet onto slide three", 3),
+                         ("Take the chart from the spreadsheet and put it on slide three", 3),
+                         ("Delete the chart from the spreadsheet and put it on slide three", None),
+                         ("Take the chart from the sheet and put it on slide three then share the deck", None),
+                         ("Put the chart on slide three and slide four", None),
+                         ("Put the second chart from the workbook on slide three", None),
+                         ("Put the chart on slide three and merge these files", None)]:
+            parsed = briefing.request(reflex.plain(words)) or {}
+            check(words, parsed.get("slide") == n, parsed)
         notes = ["Scope: Build two lamps.", "Price: TBD", "Delivery: Friday.", "Terms: no returns.", "Owner: Lee"]
         for kind in ("offer", "slides"):
             plan = briefing.notes(notes, kind)
@@ -592,6 +623,11 @@ def layout():
             check(f"a good first slide does not hide a bad second slide: {why}", isinstance(got, str) and got.startswith("NO:") and "2" in got, got)
         got = said(lambda: pageproof.check(path, [["First slide"]], False, True))
         check("a one-page offer must not spill onto another page", isinstance(got, str) and "2 pages" in got, got)
+        broken = pdf_pages.text(*[(100, 660 - i * 30, c, 20) for i, c in enumerate("Expense")])
+        path.write_bytes(pdf_pages.pdf([(broken, [])]))
+        got = said(lambda: pageproof.check(path, [["Expense"]], True, False, table=(1, [["Expense"]])))
+        check("the letters are present but the table heading wrapped one letter per line",
+              isinstance(got, str) and got.startswith("NO:") and "column" in got, got)
 
 
 def currencies():

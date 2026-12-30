@@ -273,6 +273,11 @@ class Libre:
         r = o.Invoke(o.GetIDsOfNames(name), 0, pythoncom.DISPATCH_METHOD, True, *a)
         return late.Dispatch(r) if hasattr(r, "GetIDsOfNames") else r
 
+    @staticmethod
+    def matrix(rows):
+        """The Windows bridge accepts two-dimensional UNO arrays column by column."""
+        return list(zip(*rows))
+
     def struct(self, name, **fields):
         s = self.raw(self.made, "Bridge_GetStruct", "com.sun.star." + name)
         for k, v in fields.items():
@@ -395,7 +400,7 @@ class Calc(Libre):
         if r.queryContentCells(8).getCount():       # new values take his notes on these cells away, so they are put back
             held = [(a, n.getString()) for a, n in ((n.getPosition(), n) for n in map(notes.getByIndex, range(notes.getCount()))) if box[0] <= a.Row <= box[2] and box[1] <= a.Column <= box[3]]
         r.setArrayFormula("=1")                     # without this Calc's own undo leaves the new values in cells that were empty
-        r.setFormulaArray(list(zip(*[[to_calc(f) for f in row] for row in rows])))       # one call for all of them; the bridge wants it column by column
+        r.setFormulaArray(self.matrix([to_calc(f) for f in row] for row in rows))
         for at, text in held:
             notes.insertNew(at, text)
 
@@ -1876,12 +1881,10 @@ They are checked here, so end with done and no checks. Answer questions about th
     def quick(self, text, window):
         total, sort, make, title = (p.fullmatch(text) for p in (TOTAL, SORT, MAKE, TITLE))
         action = workbook.request(text)
-        if not (action or total or sort or make or title) and not re.search(r"\b(?:headings|titles|headers|shorter|shorten|trim|tighten|tighter|condense|briefer|concise|succinct|slides?|deck|presentation|offer|proposal|quote|quotation)\b", text):
-            return None
-        if not self.fits(window):
-            return None
         import briefing
         draft = briefing.request(text)
+        if not (action or total or sort or make or title or draft) or not self.fits(window):
+            return None
 
         def column(m):
             letter = m["letter"] or m.groupdict().get("alone")

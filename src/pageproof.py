@@ -47,7 +47,7 @@ def contains(shown, wanted, where):
         text = text.replace(word, "\0", 1)
 
 
-def check(path, expected, slides, single, chart=None):
+def check(path, expected, slides, single, chart=None, table=None):
     """Expected: text groups per slide or a single group across the Writer pages."""
     import pypdf
     with path.open("rb") as file:
@@ -65,6 +65,14 @@ def check(path, expected, slides, single, chart=None):
             bottoms.append(max((1 - (y - .25 * size) / float(page.cropbox.height) for _, _, y, size, s in ink.chars if s.strip()), default=0))
             shown = "\n".join(pdfpage.spelt(row) for row in ink.rows)
             if slides:
+                if table and n == table[0]:
+                    # Removing all whitespace would make a column one character
+                    # wide look correct. Require each word on one printed line.
+                    lines = [compact(line) for line in shown.splitlines()]
+                    for row in table[1]:
+                        for cell in row:
+                            if any(not any(compact(word) in line for line in lines) for word in cell.split()):
+                                raise Trouble(f"a table column on slide {n} is too narrow")
                 contains(shown, expected[n - 1], f"slide {n}")
             else:
                 rendered.append(shown)
@@ -77,7 +85,7 @@ def options(app, **settings):
     return [app.struct("beans.PropertyValue", Name=name, Value=value) for name, value in settings.items()]
 
 
-def render(app, expected, slides=False, single=False, chart=None):
+def render(app, expected, slides=False, single=False, chart=None, table=None):
     """An export does not save or change the location of an open document."""
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "check.pdf"
@@ -90,7 +98,7 @@ def render(app, expected, slides=False, single=False, chart=None):
             app.doc.ExportAsFixedFormat(str(path), 17)    # wdExportFormatPDF
         if not path.is_file():
             raise Trouble("the program did not render the draft")
-        return check(path, expected, slides, single, chart)
+        return check(path, expected, slides, single, chart, table)
 
 
 def editable(path, expected, slides, table):

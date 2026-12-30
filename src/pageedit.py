@@ -296,7 +296,7 @@ def impress_object(deck, slide, area, chart, data):
             if heading:
                 model.getTitle().String = heading
             series = model.getData()
-            series.setData(list(zip(*values)))       # COM transposes UNO matrices
+            series.setData(deck.matrix(values))
             series.setRowDescriptions(labels)
             series.setColumnDescriptions(columns)
             if chart_data(model) != data[1]:
@@ -306,6 +306,12 @@ def impress_object(deck, slide, area, chart, data):
             rows, cols = model.getRows(), model.getColumns()
             rows.insertByIndex(1, len(data) - 1)
             cols.insertByIndex(1, len(data[0]) - 1)
+            # Impress gives the first cell the full object width and the rest
+            # almost nothing. Set the grid itself, not just the outer shape.
+            for c in range(len(data[0])):
+                cols.getByIndex(c).Width = w // len(data[0])
+            for r in range(len(data)):
+                rows.getByIndex(r).Height = h // len(data)
             for r, row in enumerate(data):
                 for c, text in enumerate(row):
                     cell = model.getCellByPosition(c, r)
@@ -412,7 +418,7 @@ def transfer(app, act, n, title):
             try:
                 if count() != before + 1:
                     raise Trouble("the presentation did not keep the new object")
-                pageproof.render(deck, expected, True, chart=n if chart else None)
+                pageproof.render(deck, expected, True, chart=n if chart else None, table=None if chart else (n, data))
             except Exception:
                 remove()
                 raise
