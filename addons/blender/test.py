@@ -1,8 +1,11 @@
 """Spoken requests through the add-on loader. No Blender, windows or user data needed."""
 import json
+import os
 import sys
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, str(next(p / "kit" for p in Path(__file__).resolve().parents if (p / "kit" / "practice.py").is_file())))
 from practice import load
@@ -19,6 +22,14 @@ def exchange(at, command):
     return dict(say="Read from Blender", mark="test" if command["action"] == "move" else "")
 
 
+host.order = "Add a cone."
+with tempfile.TemporaryDirectory() as empty, patch.dict(os.environ, LOCALAPPDATA=empty):       # no helper in this Blender: handed on, not failed
+    try:
+        addon.real.serve(addon.quick("Add a cone.", window), window)
+    except RuntimeError as e:
+        assert e.untouched, e
+    else:
+        raise AssertionError("it has no helper to do that with")
 addon.real.exchange = exchange
 
 
@@ -44,7 +55,27 @@ assert ask("extrude the top face up half a meter")["value"] == .5
 assert ask("bevel these edges by 2 mm")["value"] == .002
 assert ask("bevel this edge")["edges"]
 assert ask("make it blue metal")["color"] == "blue"
-assert ask("export it for Godot")["format"] == "glb"
+assert ask("export it for Godot")["target"] == "godot"
+assert ask("export this for Roblox")["target"] == "roblox"
+host.order = "Take my selected model in Blender into Godot, 3 meters long, no, make it 4.2 meters long."
+assert addon.serve(dict(do="blender", words="export selection for Godot"), window)
+assert (seen[-1]["axis"], seen[-1]["value"]) == ("longest", 4.2)
+for sentence in ("scale this by 2", "export selection for Roblox"):
+    count = len(seen)
+    try:
+        addon.serve(dict(do="blender", words=sentence), window)
+    except RuntimeError:
+        assert len(seen) == count
+    else:
+        raise AssertionError("planned an edit to his source or another destination")
+host.order = "Select the Lantern in Blender, make it 3 meters tall, actually 2 meters tall. Export it for Roblox Studio as one glTF file."
+count = len(seen)
+try:
+    addon.serve(dict(do="blender", words="select Lantern"), window)
+except RuntimeError:
+    assert len(seen) == count
+else:
+    raise AssertionError("a game export cannot start by changing the selection")
 assert ask("export this as an FBX for Unity")["format"] == "fbx"
 assert ask("Export a blue copy 1.5 meters tall as GLB in Props") == dict(action="gamecopy", color="blue", value=1.5, folder="Props")
 assert addon.way_back({"do": "blender"}) is None
@@ -63,6 +94,14 @@ for sentence in ("scale this by 0.5 on z", "export a red copy 90 cm tall as glb 
         assert len(seen) == count
     else:
         raise AssertionError(sentence)
+host.order = 'Give these two rocks a dark slate finish and export them as GLB.'
+count = len(seen)
+try:
+    addon.serve(dict(do="blender", words="make this matte red"), window)
+except RuntimeError:
+    assert len(seen) == count
+else:
+    raise AssertionError("substituted an unrequested red material")
 assert ask("what's wrong with this mesh?")["action"] == "inspect"
 assert addon.way_back({"do": "blender"}) == {}
 assert ask("undo all of it in one go")["action"] == "undo"
@@ -191,8 +230,8 @@ assert not host.steps and not host.asked
 print("Blender: spoken units, corrections, scope, no invented steps or code")
 
 CATALOG = dict(tree=dict(kinds=dict(oak=[4.4, 4.4, 5], pine=[2.9, 2.9, 5.2], bare=[3, 3, 4]), colors=["leaves", "bark"], options=["snow"], opens=False, held=False),
-               chest=dict(kinds=dict(wood=[1, .64, .72]), colors=["wood", "trim", "lock"], options=["loot", "front"], opens=True, held=False),
-               sword=dict(kinds=dict(long=[.26, .06, 1.15], dagger=[.12, .04, .36]), colors=["blade", "guard", "grip"], options=["blade", "jewel"], opens=False, held=True),
+               chest=dict(kinds=dict(wood=[1, .64, .72]), colors=["wood", "trim", "lock", "gem"], options=["loot", "front"], opens=True, held=False),
+               sword=dict(kinds=dict(long=[.26, .06, 1.15], dagger=[.12, .04, .36]), colors=["blade", "guard", "grip"], options=["blade", "jewel", "runes"], opens=False, held=True),
                lantern=dict(kinds=dict(hand=[.2, .2, .4]), colors=["light"], options=[], opens=False, held=False),
                well=dict(kinds=dict(stone=[1.9, 1.8, 2.6]), colors=["stone", "roof"], options=[], opens=False, held=False),
                house=dict(kinds=dict(cottage=[4.6, 4, 4.4]), colors=["walls", "roof"], options=[], opens=True, held=False),
@@ -208,7 +247,7 @@ for phrase in ("I need to rename the tree", "I want the sword red", "build a Uni
                "create a script for Blender", "make this game brighter", "build a website for Roblox"):
     assert not addon.quick(phrase, window), phrase
 seen.clear()
-state = dict(problems=[], catalog=CATALOG)
+state = dict(problems=[], catalog=CATALOG, absent=[])
 
 
 def handoff(at, command):
@@ -234,6 +273,8 @@ def wish(text, *replies):
     seen.clear(), asked.clear(), pictures.clear(), host.asked.clear()
 
     def answer(question, picture=None):
+        if question.startswith("CHECK"):
+            return dict(text=state["absent"].pop(0) if state["absent"] else "NONE")
         asked.append(question)
         pictures.append(picture)
         got = next(left)
@@ -282,7 +323,7 @@ assert abs(design["items"][0]["size"]["height"] - 5.6) < .01 and "action" not in
 
 # Loose talk around the JSON, and things a model makes up, do no harm
 said, design = wish("A spindly oak tree", 'Sure!\n{"items": [{"model": "tree", "kind": "bare", "colors": {"bark": "m", "roof": "ffffff"}, "run": "x", "size": {"height": .4}}], "file": "C:/x"} Done.')
-assert design == dict(items=[dict(model="tree", kind="oak", size=dict(height=.4), build="slender")])
+assert design == dict(items=[dict(model="tree", kind="oak", build="slender")])
 
 said, _ = wish("A treasure chest that opens and flickers", one(model="chest"))
 assert 'I left out "flickers"' in said
@@ -316,9 +357,63 @@ green = bytes.fromhex(design["items"][0]["colors"]["wood"])
 assert green[1] > green[0] and green[1] > green[2]
 said, design = wish("Eight pines with snowy tips", one(model="tree", kind="pine", count=8, colors=dict(leaves="f4f8ff")))
 assert design["items"][0] == dict(model="tree", kind="pine", count=8, options=dict(snow=True))
+state["absent"] = ["a carved owl", "a carved owl, a second parrot"]
+said, design = wish("A chest with a carved owl and two parrots", one(model="chest"), one(model="chest"))
+assert "This is missing from it: a carved owl" in asked[1] and "Not in it: a carved owl, a second parrot." in said, "what stays out is said"
+state["absent"] = ["a bench", "NONE"]
+said, design = wish("A chest and somewhere to sit", one(model="chest"), one(model="chest"))
+assert "Not in it" not in said
+said, design = wish("Three fir trees in olive and sage", one(model="tree", kind="cypress", count=3))
+assert design["items"][0]["kind"] == "pine" and len(design["items"][0]["colors"]["leaves"]) == 2, design
+said, design = wish("A chest whose lid rotates open on a hinge", one(model="chest", size=dict(height=2)))
+assert design["items"][0]["action"] == ["open"] and "size" not in design["items"][0], design
+said, design = wish("A dagger that turns slowly in place like a showcase pedestal", one(model="sword", kind="dagger", action=["spin"]))
+assert [i["model"] for i in design["items"]] == ["sword"]
+said, design = wish("A flame-red shortsword with etched runes", one(model="flame_shortsword"))
+assert design["items"][0]["model"] == "sword" and design["items"][0]["options"]["runes"] is True and design["items"][0]["colors"]["blade"] == "c83a32", design
+said, design = wish("Four pine trees around a stone well for Godot", dict(items=[dict(model="tree", kind="pine", count=4), dict(model="well")], arrange="grove"))
+assert design["arrange"] == "ring" and design["items"][1]["place"] == "centre", design
+said, design = wish("Make a dual blade fantasy weapon for Godot", one(model="sword", kind="twin"))
+assert design["items"][0]["model"] == "sword"
+parts = ["box 804020 0 0 0 1 .6 .5"]
+said, design = wish("Make an airship gondola prop for Godot", dict(items=[dict(model="airship_gondola")], new=[dict(name="airship_gondola", parts=parts)]))
+assert not design["items"] and design["new"]
+said, design = wish("An axe-like fantasy sword", dict(one(model="sword"), new=[dict(name="axe_head", parts=parts)]))
+assert "new" not in design, "a loose part beside the sword is no axe"
+said, design = wish("Eleven fir trees with snowy white tops and deep navy trunks", one(model="tree", kind="pine", count=11, colors=dict(leaves="eef3f8")))
+assert "leaves" not in design["items"][0]["colors"] and design["items"][0]["options"]["snow"] is True, design
+said, design = wish("A chest carved from dark gray stone with a glowing green gem on the front", one(model="chest", options=dict(glow=True)))
+assert design["items"][0]["options"]["front"] == "gems1" and design["items"][0]["colors"]["gem"].endswith("e"), design
+said, design = wish("Three birch trees with golden leaves", one(model="tree", count=3))
+assert design["items"][0]["colors"]["leaves"] == "e3ab3c"
+said, design = wish("Six oak trees, each about one and a half meters tall", one(model="tree", count=6))
+assert design["items"][0]["size"] == dict(height=1.5), design
+said, _ = wish("A village square with a well and a dirt path", dict(items=[dict(model="well")], arrange="square", missing=["a dirt path"]))
+assert "Not in it" not in said
+said, design = wish("A single greatsword, 1.4 meters long", one(model="sword", kind="twin"))
+assert design["items"][0]["kind"] == "broad"
+said, design = wish("A square with a stone well for Godot", dict(items=[dict(model="well", count=4)], arrange="square"))
+assert design["items"][0].get("count", 1) == 1
+said, design = wish("A lantern prop with blue floating runes beneath", one(model="lantern"), one(model="lantern"))
+assert "colors" not in design["items"][0] and "Not in it: runes." in said, "their color does not go to something else"
+said, design = wish("Four pine trees spaced 5 meters apart in a row", one(model="tree", kind="pine", count=4))
+assert design["apart"] == 5
+said, design = wish("A treasure chest decorated with four small green gems", one(model="chest"))
+assert design["items"][0]["options"]["front"] == "gems4" and "gem" in design["items"][0]["colors"], design
+said, design = wish("Four willow trees spaced 3 meters apart in a row", one(model="tree", kind="willow", count=4))
+assert design["items"][0]["size"] == dict(width=2.7), "they fit between each other"
+said, design = wish("A bronze treasure chest", one(model="chest", colors=dict(trim="b0733a")))
+assert design["items"][0]["colors"]["wood"] == "b0733am"
+state["absent"] = ["bronze color, slow motion"]
+said, _ = wish("A bronze treasure chest that opens slowly", one(model="chest"))
+assert "Not in it" not in said, "a color is not judged by the brain"
+said, design = wish("A gnarled oak", one(model="tree"))
+assert design["items"][0]["options"]["twisted"] is True
+said, design = wish("A dagger with a green-glowing grip", one(model="sword", kind="dagger"))
+assert design["items"][0]["colors"]["grip"].endswith("e"), design
 square = dict(items=[dict(model="well")], arrange="square")
-said, design = wish("A village square with a well and a pond", square, square)
-assert "build it from solids" in asked[1] and "Not in it: pond." in said, "what is missing is said"
+said, design = wish("A village square with a well and a stage", square, square)
+assert "build it from solids" in asked[1] and "Not in it: stage." in said, "what is missing is said"
 said, _ = wish("A village square with a well and a moat", dict(square, missing=["a moat"]))
 assert "Not in it: a moat." in said
 twice = dict(one(model="tree"), new=[dict(name="oak", parts=["box 804020 0 0 0 1 .6 .5"]), dict(name="squirrel", parts=["box 804020 0 0 0 1 .6 .5"])])
@@ -346,7 +441,7 @@ assert said == "Nothing added: too heavy. There is no picture, because it could 
 said, _ = wish("Build an oak tree and save it as STL")
 assert "STL" in said and "FBX, GLB or OBJ" in said and not seen
 said, _ = wish("Build a robot for Godot", "run python", "no", "never")
-assert said.startswith("Nothing added: Answer with one JSON object")
+assert said.startswith("Nothing added: your AI found no way to build that.")
 said, _ = wish("Build an oak tree", dict(decline=True))
 assert "new Blender asset" in said
 state["catalog"] = None

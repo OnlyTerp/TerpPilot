@@ -202,6 +202,8 @@ def sourced(say, goal, texts):
 
 def lookup(goal):
     """The words for the search, or nothing: then his question goes as it is, if it may."""
+    if any(ORDER.search(part) for part in re.split(r"(?i)\b(?:and|then)\b|[,;]", goal)[1:]):
+        return None                             # "what is the price of gold and send it to Sam": a search would answer the half of it
     what = kind(goal)
     if what == "price" and (named := things(goal)):
         name = named[0][0]

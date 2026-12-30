@@ -723,8 +723,9 @@ More: a folder, several or found files, move a download.'''
             return None
         fileproof.record(self.host, "download", [path])
         if then == "open" or then == "show" and s.view_picture(path):
-            self.did = f"Opened {name}"
-            return s.open(path)
+            result = s.open(path)
+            self.did = result or f"Opened {name}"
+            return result
         if then == "show":
             self.did = f"Showed {name} in its folder"
             return s.show(path)

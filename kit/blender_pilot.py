@@ -30,7 +30,7 @@ import numpy as np
 from . import blender_props as props
 
 bl_info = {
-    'name': 'TerpPilot', 'author': 'TerpPilot', 'version': (0, 5, 1), 'blender': (4, 2, 0),
+    'name': 'TerpPilot', 'author': 'TerpPilot', 'version': (0, 5, 2), 'blender': (4, 2, 0),
     'description': 'Voice edits to a game mesh from TerpPilot for Windows', 'category': 'Object',
 }
 
@@ -87,14 +87,30 @@ def pointed(ctx, hwnd):
     raise ValueError('Point at a mesh in a normal 3D viewport, or select it by name.')
 
 
+def called(ctx, name):
+    """The one mesh of that name: "coral fan" is CoralFan, and Coral_Fan.001 only if there is no other."""
+    flat = lambda x: re.sub(r'[\W_]+', '', x.casefold())
+    there = [o for o in ctx.selectable_objects if o.type == 'MESH']
+    for same in (lambda o: o.name.casefold() == name.casefold(), lambda o: flat(o.name) == flat(name), lambda o: flat(re.sub(r'\.\d+$', '', o.name)) == flat(name),
+                 lambda o: re.sub(r'(?:mesh|obj|geo|model)$', '', flat(o.name)) == re.sub(r'(?:mesh|object|model)$', '', flat(name))):
+        if hits := [o for o in there if same(o)]:
+            break
+    require(len(hits) == 1, f"{'There are several' if hits else 'There is no'} {name} in this scene. " + listed(ctx))
+    return hits[0]
+
+
+def listed(ctx):
+    graph, unit = ctx.evaluated_depsgraph_get(), ctx.scene.unit_settings.scale_length
+    rows = []
+    for o in [o for o in ctx.selectable_objects if o.type == 'MESH' and len(o.data.vertices)][:25]:
+        low, high = measured([o], graph)
+        w, d, h = (high - low) * unit
+        rows.append(f"{o.name}{' (selected)' if o.select_get() else ''}, {w:.3g} m wide, {d:.3g} m deep, {h:.3g} m tall")
+    return 'Objects: ' + '; '.join(rows) + '.' if rows else 'There is no visible mesh in it.'
+
+
 def select(ctx, cmd, hwnd):
-    if cmd['action'] == 'point':
-        obj = pointed(ctx, hwnd)
-    else:
-        name = cmd['name'].casefold()
-        matches = [o for o in ctx.selectable_objects if o.name.casefold() == name]
-        require(len(matches) == 1, 'I need one exact, visible object name from the Outliner.')
-        obj = matches[0]
+    obj = pointed(ctx, hwnd) if cmd['action'] == 'point' else called(ctx, cmd['name'])
     require(obj.type == 'MESH' and obj in ctx.selectable_objects, 'That is not a selectable mesh.')
     for old in ctx.selected_objects:
         old.select_set(False)
@@ -192,7 +208,7 @@ def topology(ctx, obj, cmd):
 
 def finish(obj, cmd):
     color, style = cmd['color'], cmd['finish']
-    rgba = (*COLORS[color], 1)
+    rgba = (*(cmd.get('rgb') or COLORS[color]), 1)
     mat = bpy.data.materials.new('Prop ' + color.title())
     mat.use_nodes = True
     mat.diffuse_color = rgba
@@ -501,7 +517,7 @@ def acting(spec, where):
 def validate_design(design, engine):
     """A design is data from a model. Everything in it is checked against the library before anything is made."""
     require(engine in LIMITS, 'Unknown game target.')
-    exact(design, 'items new arrange across ground paving seed fill homes mood roofs walls', 'The design')
+    exact(design, 'items new arrange across apart ground paving seed fill homes mood roofs walls', 'The design')
     items, new = design.get('items', []), design.get('new', [])
     require(isinstance(items, list) and isinstance(new, list) and 1 <= len(items) + len(new) <= 24, 'Use 1 to 24 items.')
     require(design.get('arrange', 'single') in ('single', 'row', 'ring', 'grove', 'square'), 'arrange is single, row, ring, grove or square.')
@@ -514,6 +530,8 @@ def validate_design(design, engine):
     require(type(design.get('seed', 1)) is int and 0 <= design.get('seed', 1) < 10000 and type(design.get('fill', True)) is type(design.get('homes', True)) is bool, 'seed is a whole number, fill true or false.')
     if design.get('across') is not None:
         numeric(design['across'], 2, 200, 'across')
+    if design.get('apart') is not None:
+        numeric(design['apart'], .1, 40, 'apart')
     total = 0
     for item in items:
         exact(item, 'model kind count size vary exact colors options action degrees travel seconds lift place on axis build', 'An item')
@@ -537,7 +555,7 @@ def validate_design(design, engine):
             if key == 'blade':
                 numeric(value, .05, 5, 'blade')
             else:
-                require(value in {'design': ('plain', 'cross', 'stripe', 'quarters'), 'load': ('hay', 'apples', 'pumpkins', ''), 'front': ('plain', 'gems', 'star', 'moon', 'cross')}.get(key, (True, False)), f'Unknown value for {key}.')
+                require(value in {'design': ('plain', 'cross', 'stripe', 'quarters'), 'load': ('hay', 'apples', 'pumpkins', ''), 'front': ('plain', 'gems', 'gems1', 'gems2', 'gems4', 'gems5', 'star', 'moon', 'cross')}.get(key, (True, False)), f'Unknown value for {key}.')
         acting(item, name)
         require('on' not in item or item['on'] == 'all' and len(items) + len(new) > 1 or any(i.get('model') == item['on'] and 'on' not in i for i in items), f'{name}: on is the model it stands on, and that has to be an item too.')
         require('open' not in item.get('action', []) or name in props.OPENS, f'A {name} has nothing that opens.')
@@ -700,13 +718,13 @@ def assemble(ctx, design, source=None, close=None):
         mod.width, mod.segments, mod.material = min(high - low) * .045, 1, 1
         ctx.view_layer.update()
         return objects
-    palette = props.Palette(design.get('mood', ''))
+    palette, roots = props.Palette(design.get('mood', '')), []
     for prop, x, y, turn, spec in props.compose(design, palette):
         if spec['model'] == 'new':
-            lost = props.loose(prop)
+            lost = props.loose(prop, standing=False)
             require(not lost, f'{len(lost)} part(s) of {spec["name"]} touch nothing, one at {lost[0][1] if lost else ""}. Let every part overlap its neighbour.')
         low, high = props.span(prop)
-        lift = spec.get('lift', .25 * min(1.6, high.z - low.z) if 'hover' in spec.get('action', []) else 0)
+        lift = spec.get('lift', .25 * min(1.6, max(high.z - low.z, .6 * (high.x - low.x))) if 'hover' in spec.get('action', []) else 0)
         group, root = [], None
         for piece in prop.pieces:
             motion, pivot = piece.motion, piece.pivot.copy()
@@ -718,6 +736,13 @@ def assemble(ctx, design, source=None, close=None):
                 group.append((root, motion))
             else:
                 group.append((add(f'{root.name} {piece.name}'[:60], mesh, (pivot - base) / unit, root), motion))
+        if 'host' in spec:                    # what stands on something moves with it
+            carrier = roots[spec['host']]
+            ctx.view_layer.update()
+            place = root.matrix_world.copy()
+            root.parent = carrier
+            root.matrix_basis = carrier.matrix_world.inverted() @ place
+        roots.append(root)
         if close is not None and design.get('arrange') == 'square' and not spec.get('filler') and spec['model'] not in ('ground', *props.BUILDINGS):
             close += [obj for obj, _ in group]
         if spec.get('action'):
@@ -804,7 +829,7 @@ def studio(ctx):
     # Do not render the user's scene, compositor, lights, materials or background.
     original = ctx.window.scene
     existing = {item for store in (bpy.data.objects, bpy.data.meshes, bpy.data.materials, bpy.data.collections,
-                                    bpy.data.actions, bpy.data.lights, bpy.data.cameras, bpy.data.worlds, bpy.data.images) for item in store}
+                                    bpy.data.actions, bpy.data.armatures, bpy.data.lights, bpy.data.cameras, bpy.data.worlds, bpy.data.images) for item in store}
     stage = bpy.data.scenes.new('Isolated asset')
     stage.unit_settings.scale_length = original.unit_settings.scale_length
     ctx.window.scene = stage
@@ -821,6 +846,8 @@ def studio(ctx):
                 ids.update(m for m in obj.data.materials if m)
             if obj.animation_data and obj.animation_data.action:
                 ids.add(obj.animation_data.action)
+            if obj.animation_data:
+                ids.update(strip.action for track in obj.animation_data.nla_tracks for strip in track.strips if strip.action)
         if stage.world:
             ids.add(stage.world)
         for mat in [m for m in ids if isinstance(m, bpy.types.Material) and m.node_tree]:
@@ -843,7 +870,8 @@ def pictures(scene, points, side=400, views=4, close=()):
     sky['Color'].default_value, sky['Strength'].default_value = (.62, .76, 1, 1), .75
     ctx = bpy.context
     actors = [o for o in scene.objects if o.animation_data and o.animation_data.action]
-    half = 1
+    half, (low, high), fonts = 1, extent(points), set(bpy.data.fonts)
+    size = [f'{v:.3g}' for v in (high - low) * scene.unit_settings.scale_length]
     if actors:
         end = max(o.animation_data.action.frame_range[1] for o in actors)
         names = {o.animation_data.action.name for o in actors}
@@ -871,6 +899,17 @@ def pictures(scene, points, side=400, views=4, close=()):
     cam.data.lens = 70
     scene.collection.objects.link(cam)
     scene.camera = cam
+    label = bpy.data.objects.new('Size', bpy.data.curves.new('Size', 'FONT'))      # how large it is, in the corner of the first view
+    label.data.body = f'{size[0]} m wide, {size[2]} m high'
+    ink = bpy.data.materials.new('Ink')
+    ink.use_nodes = True
+    ink.node_tree.nodes.clear()
+    glow, out = ink.node_tree.nodes.new('ShaderNodeEmission'), ink.node_tree.nodes.new('ShaderNodeOutputMaterial')
+    glow.inputs['Color'].default_value = (.03, .035, .06, 1)
+    ink.node_tree.links.new(glow.outputs[0], out.inputs['Surface'])
+    label.data.materials.append(ink)
+    label.parent, label.visible_shadow = cam, False
+    scene.collection.objects.link(label)
     alone = sum(o.type == 'MESH' and not o.parent for o in scene.objects) < 3      # the floor is one
     rise = .72 if not alone or hi.z - lo.z < .5 * max(hi.x - lo.x, hi.y - lo.y) and len(points) > 60 else .38
     cols = 2 if views > 1 else 1
@@ -887,11 +926,11 @@ def pictures(scene, points, side=400, views=4, close=()):
                     middle = sum(shown, Vector()) / len(shown)
                     reach = max((p - middle).length for p in shown) * 4.2
 
-                    def free(turn):
-                        eye = middle + Vector((math.sin(turn), -math.cos(turn), 1.05)).normalized() * reach
+                    def free(view):
+                        eye = middle + Vector((math.sin(view[0]), -math.cos(view[0]), view[1])).normalized() * reach
                         return sum(not scene.ray_cast(ctx.evaluated_depsgraph_get(), eye, (p - eye).normalized(), distance=(p - eye).length * .97)[0] for p in shown)
-                    a = max((a + math.radians(q) for q in range(-80, 81, 20)), key=free)
-                direction = Vector((math.sin(a), -math.cos(a), rise if shown is points else 1.05)).normalized()
+                    a, height = max(((a + math.radians(q), up) for up in (.5, .75, 1.05) for q in range(-80, 81, 20)), key=lambda v: free(v) - .06 * len(shown) * v[1])
+                direction = Vector((math.sin(a), -math.cos(a), rise if shown is points else height)).normalized()
                 q = (-direction).to_track_quat('-Z', 'Y')
                 cam.rotation_euler = q.to_euler()
                 inverse = q.inverted()
@@ -905,6 +944,8 @@ def pictures(scene, points, side=400, views=4, close=()):
                 away = max(max(abs(p.x), abs(p.y)) * 1.05 * 70 / 18 + p.z for p in seen)
                 cam.location = aim + away * direction
                 cam.data.clip_start, cam.data.clip_end = away / 100, away * 50
+                label.hide_render, near = i > 0, away * .02
+                label.location, label.data.size = (-near * .245, -near * .243, -near), near * .03
                 require('FINISHED' in bpy.ops.render.render(scene=scene.name), 'Four-side render failed.')
                 bpy.data.images['Render Result'].save_render(path, scene=scene)
                 view = bpy.data.images.load(path, check_existing=False)
@@ -925,6 +966,12 @@ def pictures(scene, points, side=400, views=4, close=()):
     finally:
         scene.frame_set(1)
         bpy.data.images.remove(sheet)
+        written = label.data
+        bpy.data.objects.remove(label)
+        bpy.data.curves.remove(written)
+        bpy.data.materials.remove(ink)
+        for font in set(bpy.data.fonts) - fonts:
+            bpy.data.fonts.remove(font)
 
 
 def exports():
@@ -977,7 +1024,7 @@ def roundtrip(ctx, objects, engine, fmt, publish, out=None, *, subfolder='', col
                 result = bpy.ops.import_scene.gltf(filepath=str(path))
             copies = [obj for obj in reopened.objects if obj.type == 'MESH']
             require('FINISHED' in result and len(copies) == len(meshes) and
-                    all(o.data.polygons and o.data.uv_layers and o.data.materials for o in copies),
+                    all(o.data.polygons for o in copies) and (all(o.data.uv_layers and o.data.materials for o in copies) or not all(o.data.uv_layers and o.data.materials for o in meshes)),
                     'The exported meshes or UVs did not reopen correctly.')
             require(sum(triangles(o.data) for o in copies) == count or any(o.modifiers for o in meshes), 'The exported file has other triangles.')
             reopened.frame_set(hinge['start'] if hinge else 1)
@@ -989,7 +1036,7 @@ def roundtrip(ctx, objects, engine, fmt, publish, out=None, *, subfolder='', col
                 copy, = copies
                 require(all(abs(v - 1) < .00001 for v in copy.scale), 'The reopened scale is not applied.')
                 require(len(copy.data.materials) == 1 and copy.active_material and
-                        all(abs(x-y) < .001 for x, y in zip(copy.active_material.diffuse_color, COLORS[color])),
+                        all(abs(x-y) < .001 for x, y in zip(copy.active_material.diffuse_color, color)),
                         'The exported material did not reopen in the requested color.')
             got = textures(copies)
             require(bool(got) == bool(images) and all(max(img.size) and img.has_data | (len(img.pixels) > 0) for img in got), 'The colors did not reopen.')
@@ -1025,22 +1072,32 @@ def roundtrip(ctx, objects, engine, fmt, publish, out=None, *, subfolder='', col
 
 def gamecopy(ctx, cmd, out=None):
     """Bake the measured world-space shape into a fresh mesh. Leave the original and its undo stack alone."""
-    exact(cmd, 'action folder value color', 'Game copy')
-    color, folder = cmd['color'], cmd['folder']
-    require(color in COLORS and ctx.mode == 'OBJECT', 'Choose a plain color in Object Mode.')
+    if 'target' in cmd:
+        from . import blender_models
+        return blender_models.export(ctx, cmd, sys.modules[__name__])
+    more = dict(axis='height', times=0, name='', rgb=[])
+    exact({**more, **cmd}, 'action folder value color axis times name rgb', 'Game copy')
+    cmd = {**more, **cmd}
+    color, folder, rgb = cmd['color'], cmd['folder'], cmd['rgb'] or list(COLORS.get(cmd['color'], ()))
+    require(ctx.mode == 'OBJECT', 'Switch to Object Mode first.')
+    require(isinstance(color, str) and len(color) <= 40 and (not color or len(rgb) == 3 and all(type(c) in (int, float) and 0 <= c <= 1 for c in rgb)), 'Choose a plain color.')
+    require(cmd['axis'] in ('height', 'width', 'depth', 'longest') and type(cmd['times']) in (int, float) and 0 <= cmd['times'] <= 1000, 'Give one size in metres.')
     require(isinstance(folder, str) and (not folder or re.fullmatch(r'[\w-]{1,48}', folder) and
             not re.fullmatch(r'(?i)con|prn|aux|nul|(?:com|lpt)[0-9¹²³]', folder)), 'Give a short new folder name, not a path.')
-    height = number(cmd, .001, 10000)
-    source = single(ctx)
-    require(not (source.modifiers or source.animation_data or source.parent or source.constraints or source.data.shape_keys)
-            and source.data.polygons, 'Select a static mesh without modifiers, parents or shape keys.')
-    low, high = measured([source], ctx.evaluated_depsgraph_get())
-    require(high.z - low.z > 1e-6, 'The selected mesh has no height.')
-    transform = Matrix.Scale(height / (high.z - low.z), 4) @ source.matrix_world.to_3x3().to_4x4()
+    size = number(cmd, .001, 10000) if cmd['value'] else 0
+    source = called(ctx, cmd['name']) if cmd['name'] else single(ctx)
+    require(not (source.animation_data or source.constraints or source.data.shape_keys) and source.data.polygons, 'Select a static mesh without constraints, motion or shape keys.')
+    graph, unit = ctx.evaluated_depsgraph_get(), ctx.scene.unit_settings.scale_length
+    low, high = measured([source], graph)
+    spans = dict(width=high.x - low.x, depth=high.y - low.y, height=high.z - low.z)
+    spans['longest'] = max(spans.values()) if cmd['axis'] == 'longest' else 0
+    require(max(spans.values()) > 1e-6 and (not size or spans[cmd['axis']] > 1e-6), f"The mesh has no {cmd['axis']}.")
+    factor = size / spans[cmd['axis']] if size else (cmd['times'] or 1) * unit
+    transform = Matrix.Scale(factor, 4) @ source.matrix_world.to_3x3().to_4x4()
     require(abs(transform.determinant()) > 1e-15, 'The mesh has a zero scale.')
     with studio(ctx) as stage:
         stage.unit_settings.scale_length = 1
-        mesh = source.data.copy()
+        mesh = bpy.data.meshes.new_from_object(source.evaluated_get(graph), preserve_all_data_layers=True, depsgraph=graph)
         obj = bpy.data.objects.new(source.name, mesh)
         stage.collection.objects.link(obj)
         ctx.view_layer.objects.active = obj
@@ -1048,14 +1105,18 @@ def gamecopy(ctx, cmd, out=None):
         mesh.transform(transform)
         if transform.determinant() < 0:
             mesh.flip_normals()
-        mesh.materials.clear()
-        finish(obj, dict(color=color, finish=''))
+        if color:
+            mesh.materials.clear()
+            finish(obj, dict(color=color, finish='', rgb=rgb))
         mesh.update()
         ctx.view_layer.update()
         low, high = measured([obj], ctx.evaluated_depsgraph_get())
-        require(abs(high.z-low.z-height) < height * .0001, 'Could not verify the height.')
-        report = roundtrip(ctx, [obj], 'godot', 'glb', out is None, out, subfolder=folder, color=color)
-    return dict(say=f'{color.title()} copy, {height:g} metres tall, scale applied. {report} Kept the original.')
+        now = dict(width=high.x - low.x, depth=high.y - low.y, height=high.z - low.z)
+        now['longest'] = max(now.values())
+        require(not size or abs(now[cmd['axis']] - size) < size * .0001, 'Could not verify the size.')
+        report = roundtrip(ctx, [obj], 'godot', 'glb', out is None, out, subfolder=folder, color=rgb if color else '')
+    shown = f'{size:g} metre{"s" * (size != 1)} tall, scale applied' if size and cmd['axis'] == 'height' else f"{now['height']:.4g} metres tall, {now['width']:.4g} wide, {now['depth']:.4g} deep, scale applied"
+    return dict(say=f"{color.capitalize() + ' copy' if color else 'Copy'} of {source.name}, {shown}. {report} Kept the original.")
 
 
 def export_asset(ctx, cmd):
@@ -1123,10 +1184,12 @@ def asset(ctx, cmd):
                 objects = assemble(ctx, design, source, close)
                 say, points = audit(ctx, objects, engine)
                 picture = pictures(stage, points, close=close)
+                spots = [o.location * ctx.scene.unit_settings.scale_length for o in objects if not o.parent and not o.name.startswith('Ground')]
+                near = min(((a - b).to_2d().length for i, a in enumerate(spots) for b in spots[i + 1:]), default=0) if len(spots) < 41 else 0
         except ValueError as exc:
             return dict(problem=str(exc))
         job.update(ready=design, engine=engine, say=say, picture=picture)
-        return dict(say=say, picture=picture)
+        return dict(say=say, picture=picture, near=near)
     if act == 'picture':                      # shown to him, whatever becomes of the draft
         require(job.get('picture'), 'There is no picture yet.')
         path = exports() / f'Preview-{secrets.token_hex(3)}.png'
@@ -1215,6 +1278,8 @@ def dispatch(ctx, job):
         return scene_job(ctx, cmd)
     if act == 'export' and any(o.get('terppilot_set') for o in ctx.selected_objects):
         return export_asset(ctx, cmd)
+    if act == 'list':
+        return dict(say=listed(ctx))
     if act == 'inspect':
         require(ctx.mode == 'OBJECT', 'Switch to Object Mode to check the evaluated mesh.')
         return dict(say=inspect(ctx, single(ctx)))
@@ -1324,7 +1389,7 @@ def alone():
         if not hasattr(bpy.types, 'WM_OT_terppilot_edit'):
             bpy.utils.register_class(VoiceEdit)
     # Blender strips bl_info when it loads an extension from a manifest.
-    (slot / 'version').write_text('0.5.1', encoding='ascii')
+    (slot / 'version').write_text('0.5.2', encoding='ascii')
 
 
 def register():

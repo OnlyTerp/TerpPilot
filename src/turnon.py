@@ -237,9 +237,9 @@ def candidate(s, text, window):
     name = match(text, window)
     if not name:
         return ''
-    if name == 'blender' and not getattr(s, 'blender_declined', False) and needs_helper(window):
-        return name
-    if running(s, name) and command(text) == text or running(s, TWINS.get(name)):
+    if running(s, name) and command(text) == text:
+        return name if name == 'blender' and not getattr(s, 'blender_declined', False) and needs_helper(window) else ''
+    if running(s, TWINS.get(name)):
         return ''
     return '' if not running(s, name) and answered(s, text, window) else name
 
@@ -401,10 +401,13 @@ def ask(s, name, info, hwnd, pid, epoch, direct=False, blender=None):
     details = ''
     if blender:
         import blender_setup
-        blender_setup.single(hwnd, pid)
+        try:
+            blender_setup.single(hwnd, pid)
+        except pc.Trouble:
+            return current()                    # two Blender windows: no offer now, and his request goes the old way
         code = blender_setup.source()
         details = 'Install the bundled TerpPilot mesh extension for this user.' + (' ' + line if stamp else '')
-        line = Question((line + ' ' if stamp else '') + 'Install the bundled helper in Blender for this user?')
+        line = Question((line + ' ' if stamp else '') + 'Blender needs my small helper for that. Shall I put it in?')
     yes = s.wanted(line, details, ask=line, once=True, gone=Left())
     if yes is False:
         history(s, name, delay=30 * DAY)

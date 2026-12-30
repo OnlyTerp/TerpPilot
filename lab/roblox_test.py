@@ -912,6 +912,43 @@ class Voice(Ground):
         for words in ("do not fix that error", "fix it and publish", "the page says fix that error"):
             self.assertIsNone(self.part.quick(words, self.window))
 
+    def test_a_question_about_a_value_reads_the_property(self):
+        self.yes = True
+        def reply(*rows, count=1, name="Ramp", kind="Part"):
+            self.run.result = "values:" + json.dumps(dict(count=count, name=name, **{"class": kind}, rows=[
+                dict(key=key, total=sum(n for _, n in values), values=[dict(value=v, count=n) for v, n in values]) for key, values in rows]))
+        reply(("Size", [("4,1,2", 1)]))
+        for order in ("How big is this part?", "What's the size of this?", "what size is it"):
+            self.assertIn("4 wide, 1 tall and 2 deep", self.say(order))
+            self.assertEqual(self.run.writes[-1], dict(act="values", keys="Size"))
+        reply(("Color", [("Bright red#c4281c", 1)]), ("Material", [("SmoothPlastic", 1)]))
+        self.assertIn("bright red", said := self.say("What color and material is this?"))
+        self.assertIn("smooth plastic", said)
+        reply(("Anchored", [("true", 2), ("false", 1)]), count=3)
+        self.assertEqual(self.say("Are these anchored?"), "Of the 3 selected, 2 are anchored, 1 is not anchored.")
+        self.assertIn("2 are anchored", self.say("Are these all anchored?"))
+        self.assertIn("1 is not anchored", self.say("Is anything in this model not anchored?"))
+        reply(("CanCollide", [("false", 1)]), name="Lobby Door")
+        self.assertIn("Lobby Door has collisions off", self.say("Can players walk through the part Lobby Door?"))
+        self.assertEqual(self.run.writes[-1]["name"], "Lobby Door")
+        self.assertFalse(self.owner.past.done or self.keys)
+        for miss in ("none", "property"):
+            self.run.result = miss
+            with self.assertRaises(pc.Unmatched):
+                self.say("how transparent is the Lobby Door part")
+        self.run.result = "missing"
+        with self.assertRaisesRegex(pc.Trouble, "Select the right object"):
+            self.say("how big is this")
+        self.host.order = self.host.goal = "is the thing I clicked see through?"
+        reply(("Transparency", [("0.5", 1)]))
+        self.assertIn("50 percent transparent", self.part.serve(dict(do="roblox", words="how transparent is this"), self.window))
+        for order in ("how big is the moon", "what color is my logo", "what's the size of this file", "how big should this be", "what color is the sky",
+                      "is this good", "how big is this and publish it", "make this big", "what is the name of that song", "is this tutorial visible"):
+            self.assertNotEqual((self.part.quick(order, self.window) or {}).get("act"), "values", order)
+        self.run.playing = True
+        with self.assertRaisesRegex(pc.Trouble, "Stop the test first"):
+            self.say("how big is this")
+
     def test_error_and_approval_in_real_agent_path(self):
         import agents_test
         agents, h, apps = agents_test.made("have Codex fix it", yes=False)
