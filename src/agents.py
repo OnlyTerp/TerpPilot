@@ -25,6 +25,7 @@ from urllib.parse import unquote
 import psutil
 
 import addressed
+import agentdesk
 import agentlog
 import catchup
 import deeds
@@ -251,7 +252,7 @@ def spelled(text, signs=False):
     return "".join(c if i in kept or unicodedata.category(c)[0] in "LMN" else " " for i, c in enumerate(text)).split()
 
 
-def spoken_title(name):
+def spoken_title(name, *, framed=True):
     """The app and title of a spoken reply request. Only remove words framing the title."""
     text = " ".join(spelled(name, True))
     title, app = Agents.title_place(text, CALLED)
@@ -267,10 +268,11 @@ def spoken_title(name):
                 if title in ("actually", "already", "really", "exactly", "finally"):
                     title = ""
                 break
-    if re.search(rf"(?:^| ){CHAT}$", title):
-        title = re.sub(rf"(?:^| ){CHAT}$", "", title)
-    else:
-        title = re.sub(rf"^{CHAT} (?:called |named |about (?:the )?)?", "", title)
+    if framed:
+        if re.search(rf"(?:^| ){CHAT}$", title):
+            title = re.sub(rf"(?:^| ){CHAT}$", "", title)
+        else:
+            title = re.sub(rf"^{CHAT} (?:called |named |about (?:the )?)?", "", title)
     return app, title or None
 
 
@@ -971,6 +973,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
 
     def __init__(self, host, hub=None, file=None):
         self.host, self.hub = host, hub or Hub()
+        self.team_choice = None
         self._direct_choice = None
         self._direct_generation = 0
         self.unwanted = set()                   # requests that he took back when Hermes had them, see recall_hermes
@@ -1001,6 +1004,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         self.shown_t3 = {}                      # identity and pending request for the 24 displayed threads
         self.shown_terminal = {}              # opaque view identity for each OMP chat and Tern pane
         self.meant = None                       # (the conversation that was spoken of last, when): that is where "go there" leads
+        self.other_report = 0.0                 # "open it" after an unrelated answer isn't about a chat
         self.card = None                        # (app, id) of the conversation he has open over the bar
         self.shown_hermes = {}
         self.wondered = 0.0                     # when he was asked which pull request he means
@@ -2009,14 +2013,26 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             return conv if time.time() - at < 1800 else None
         return conv if time.time() - at < 120 else None
 
-    def lately(self):
+    def noted(self, goal, r):
+        steps = r.get("steps")
+        if not steps or steps[-1].get("do") != "agent":
+            self.other_report = time.time()
+            self.team_choice = None
+
+    def lately(self, opening=False):
         """The one that was spoken of just now, if he may still hear of it."""
         at, conv = self.told_of()
+        if opening and conv:
+            files = getattr(self.host, "system", None)
+            made = getattr(getattr(self.host, "media", None), "last", None)
+            if at <= self.other_report or files and files.found and at <= files.fresh or made and at <= made[0]:
+                return None
         return conv if conv and time.time() - at < 120 and not self.veiled(conv) else None
 
     def about_these(self, rows):
         """Named to him just now. Of several, none is "that one", and what was before is over."""
         self.meant = (rows[0] if len(rows) == 1 else None), time.time()
+        self.team_choice = None
 
     def addressed(self, conv, text, window=None):
         """Did he say himself which thread of T3 Code this is for, right where a message gets its address: "tell the login thread to ..."? Its name counts, if it fits no other one, and "this thread" for the one that is open.
@@ -2335,6 +2351,229 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         m = STOP_MESSAGE.fullmatch(text)
         if m and not NOT_NOW.search(text) and not re.search(r"\b(?:and|or|but|then|to|except)\b", m["topic"]):
             return m
+
+    def team_request(self, step, window):
+        """Local, whole requests only. No model field can choose a chat, supply text or approve."""
+        with self.lock:
+            if not isinstance(step, agentdesk.Request) or step.owner is not self or step.turn != self.turn or step.used:
+                raise ChangedThread()
+            step.used = True
+            pending, self.team_choice = self.team_choice, None
+        order = getattr(self.host, "order", "") or getattr(self.host, "said", "")
+        raw = getattr(self.host, "goal", "") or order
+        pilot = getattr(self.host, "terppilot", None)
+        cancelled, rules, hub = self.local_cancellation(), self.session_rules(), self.hub
+
+        def stopped():
+            return (cancelled() or step.turn != self.turn or hub is not self.hub or self.off.is_set()
+                    or getattr(self.host, "by_phone", False) or getattr(pilot, "guest", False)
+                    or getattr(pilot, "tracking_sessions", False) or self.session_rules() != rules
+                    or native.locked() is not False)
+
+        # words.order appends earlier user turns when he answers "which one?".
+        # Only this utterance can contain an address or message.
+        if (stopped() or not raw or order != raw and not order.startswith(raw + " user: ")
+                or reflex.gist(raw).strip() != step.raw.strip()):
+            raise ChangedThread()
+        kind, name, body = step.kind, step.name, step.body
+        if kind == "decline":
+            return "Please answer each permission request in its own app. Nothing was sent."
+        if kind == "choice":
+            if not pending or pending is not step.choice or time.monotonic() >= pending[0] or rules != pending[1]:
+                raise ChangedThread()
+            _, _, kind, body, previous = pending
+        if kind in ("tell", "nudge", "stop", "start"):
+            if (not raw or raw.strip() != step.raw.strip() or held_back(raw) or redirected(body)
+                    or _private_value(body) or privacy.scrub(body) != body
+                    or re.search(r"(?i)\b(?:never ?mind|scratch that|actually|cancel that|wait no|no wait)\b", raw)):
+                return "Nothing was sent. Please say the agent and task again."
+        if kind == "start":
+            return self.team_start(window, body, stopped)
+        if kind in ("permission", "changes", "stop"):
+            got, warnings = self.overview(None, show=False)
+            rows = [r for a in got if a["ok"] for r in a["rows"]]
+            if stopped():
+                raise ChangedThread()
+            self.about_these([])
+            if kind == "stop":
+                self.require_lists(got)
+                working = [dict(r) for r in rows if r["state"] == WORKING and not self.pending_input(r)]
+                if not working:
+                    return "I see no agents at work. Nothing was sent."
+                sent, why = 0, ""
+                for row in working:
+                    if stopped():
+                        break
+                    try:
+                        self.team_send(row, body, stopped, working=True)
+                    except (pc.Trouble, pc.Declined) as e:
+                        why = str(e)
+                        break
+                    sent += 1
+                self.about_these([])
+                return f"I asked {sent} of {len(working)} working agents to {body}. " + (why or "I can't verify that work stopped.")
+            if kind == "changes":
+                done = sorted((r for r in rows if r["state"] == DONE), key=lambda r: -when(r.get("updated")))
+                self.about_these([] if warnings else done)
+                out = ["Finished in the last hour:" if done else "I saw no finishes in the last hour."]
+                for row in done[:2]:
+                    try:
+                        out.append(self.changed(row, concise=True))
+                    except pc.Trouble:
+                        out.append(f"{self.name(row)} finished. I couldn't check the files.")
+                if len(done) > 2:
+                    out.append(f"And {len(done) - 2} more finished.")
+                return " ".join(out + warnings)
+            # Only an explicit flag or a visible confirmation question counts.
+            need = [r for r in rows if r["state"] == NEEDS_YOU]
+            jobs = {self.pool.submit(self.asks, r): r for r in need[:20]}
+            ready, late = wait(jobs, timeout=1.25)
+            if late or len(need) > 20:
+                warnings.append("I couldn't read all the questions.")
+            for job in late:
+                job.cancel()
+            asks = [(row, job.result()) for job, row in jobs.items() if job in ready]
+            found = [(r, q) for r, q in asks if re.search(r"(?i)\b(?:approval|permission|your ok|do you want to proceed|allow once)\b", q)]
+            if stopped() or any(self.veiled(r) for r, _ in found):
+                raise ChangedThread()
+            self.about_these([] if warnings else [r for r, _ in found])
+            out = [f"{self.name(r)}: {q}" for r, q in found[:3]] or ["I couldn't verify a permission request."]
+            return " ".join(out + warnings)
+
+        if kind != "choice" and name.lower() in ("it", "that one", "that agent"):
+            prior = step.prior
+            if not prior or self.lately(opening=kind == "open") != prior or not (row := self.still_open(prior, allow_closed=kind not in ("tell", "nudge"))):
+                raise pc.Trouble("Which agent do you mean?")
+        else:
+            # The outer "agent"/"session" or choice's "one" is the only
+            # framing noun. "Build One" and "Build" are different chats.
+            title = name if step.kind == "choice" else re.sub(r" (?:agent|session)$", "", name, flags=re.I)
+            app, title = spoken_title(title, framed=False)
+            if not title or app and app not in self.hub.apps:
+                raise pc.Trouble("Say the agent's full title.")
+            got = self.look(only=[app] if app else None, exhaustive=True)
+            self.require_lists(got)
+            rows = [r for a in got if a["ok"] for r in a["rows"] if not self.digest_private(r)]
+            want = spelled(title, True)
+            if not want or want in (["this"], ["that"], ["other"]):
+                raise pc.Trouble("Say the agent's full title.")
+            candidates = [r for r in rows if all(w in spelled(r["title"], True) for w in want)]
+            exact = [r for r in candidates if spelled(r["title"], True) == want]
+            if stopped():
+                raise ChangedThread()
+            self.about_these([])
+            if not candidates:
+                raise pc.Trouble("I couldn't find that agent. Say the full title.")
+            if step.kind == "choice":
+                if len(exact) != 1 or not any(self.digest_identity(r) == self.digest_identity(exact[0]) for r in previous):
+                    raise ChangedThread()
+            elif len(exact) != 1:
+                if len(candidates) <= 5:
+                    self.team_choice = (time.monotonic() + 45, rules, kind, body, [dict(r) for r in candidates])
+                names = " or ".join(self.name(r) for r in candidates[:5])
+                return f"Which agent? {names}? Say the full title."
+            row = exact[0]
+        if stopped() or self.digest_private(row):
+            raise ChangedThread()
+        self.about_these([row])
+        label = self.name(row)
+        if kind == "open":
+            self.go(step, window, conv=row, panel_turn=step.turn)
+            return f"Opened {label}."
+        if kind == "changed":
+            return self.changed(row, concise=True)
+        if kind == "reply":
+            return f"{label} said: {brief(spoken(privacy.scrub(self.wrote(row))))}"
+        if kind == "question" or kind == "doing" and row["state"] == NEEDS_YOU:
+            question = self.asks(row)
+            if stopped() or not self.still_open(row, allow_closed=True):
+                raise ChangedThread()
+            return f"{label}: {question or 'I can’t see a question there.'}"
+        if kind == "doing":
+            task = self.task(row) if row["state"] == WORKING else ""
+            return f"{label} is {self.word(row)}" + (f": {task}" if task else ".")
+        if kind == "nudge":
+            body = "Report your progress and anything blocking you. Don't push or grant permissions."
+        elif kind != "tell":
+            raise ChangedThread()
+        else:
+            # reflex.plain removes a leading "yes" as conversation filler.
+            message = " ".join(words(body))
+            if agentdesk.TESTS.fullmatch(message):
+                body = "Run only the tests. Don't push or make other changes."
+            elif agentdesk.APPROVAL.match(message) or _APPROVAL.search(message):
+                return f"Please answer the permission question in {APPS[row['app']]} yourself. Nothing was sent."
+        return self.team_send(dict(row), body, stopped, working=kind == "nudge")
+
+    def team_send(self, row, body, stopped, *, working):
+        """A fresh approval per chat, never a terminal keystroke or a saved send for later."""
+        app, title = row["app"], row["title"]
+        adapter = self.hub[app]
+        if not title.strip() or len(title) > 60 or not title.isprintable() or approval_label(title) != title:
+            raise pc.Trouble("I can't show the full destination. Nothing was sent.")
+        question = ""
+        if self.pending_input(row):
+            # Claude Desktop can mark an idle chat's last message as a question.
+            # This is a new, bounded instruction, not an answer to a tool prompt.
+            if app == "claude" and row.get("_question") and row.get("_stop_source") and not row.get("_request"):
+                question = self.asks(row)
+            if not question.startswith("It asks: ") or not question.endswith("?"):
+                return f"Please answer in {APPS[app]} first. Nothing was sent."
+        if working and row["state"] != WORKING:
+            return f"{self.name(row)} isn't working. Nothing was sent."
+
+        def cancelled():
+            return stopped() or self.hub.apps.get(app) is not adapter or self.digest_private(row)
+
+        def recheck():
+            fresh = self.still_open(row, unique=True)
+            if (not fresh or cancelled() or self.digest_identity(fresh) != self.digest_identity(row)
+                    or fresh["state"] != row["state"] or fresh.get("status") != row.get("status")
+                    or fresh.get("_stop_source") != row.get("_stop_source")
+                    or fresh.get("_stop_ref") != row.get("_stop_ref")
+                    or fresh.get("_stopping") or fresh.get("_question") != row.get("_question")
+                    or question and (fresh.get("updated") != row.get("updated") or self.asks(fresh) != question)):
+                raise ChangedThread()
+            if app == "claude" and fresh.get("_stop_source"):
+                fresh["_in_project"] = True
+            return fresh
+
+        recheck()
+        with agentlog.asking() as asked:
+            self.allow(body, title, app, his=False, thread=row if app in ("t3", "hermes") else None)
+        try:
+            result = self.deliver(row, body, False, wait=.25, said=agentlog.wish(self.host), asked=asked,
+                                  keep_closed=False, cancelled=cancelled, recheck=recheck)
+        except ConnectError as e:
+            raise pc.Trouble(f"I couldn't confirm delivery in {APPS[app]}. Check there before trying again.") from e
+        return str(result) if isinstance(result, DispatchOnly) else f"{self.name(row)} {result}"
+
+    def team_start(self, window, body, stopped):
+        """The editor's project name must identify one connected folder. Show the full path before launch."""
+        import workers
+        window = window or getattr(getattr(self.host, "terppilot", None), "window", None)
+        title = str(getattr(window, "title", "") or "")
+        editor = str(getattr(window, "app", "") or "").lower().removesuffix(".exe")
+        if (editor not in ("code", "code-insiders", "cursor", "windsurf", "vscodium")
+                or re.search(r"(?i)\b(?:wsl|ssh|container|remote|workspace)\b", title)):
+            raise pc.Trouble("Which project? Open its folder in your editor and try again.")
+        fields = re.split(r"\s+[-–—|]\s+", title)
+        if len(fields) < 2:
+            raise pc.Trouble("I couldn't tell which project is open.")
+        name = fields[-2].strip()
+        got = self.look(exhaustive=True)
+        self.require_lists(got)
+        places = {Path(r["extra"]) for a in got if a["ok"] for r in a["rows"]
+                  if r.get("extra") and Path(r["extra"]).name.casefold() == name.casefold()
+                  and not self.private_folder(r["app"], r["extra"]) and not self.digest_private(r)
+                  and r.get("status") not in ("closed", "not connected")}
+        if len(places) != 1 or stopped():
+            raise pc.Trouble("I couldn't verify one connected folder for this project. Nothing was sent.")
+        folder = workers.place(places.pop())
+        if (not (folder / ".git").exists() or "omp" not in self.hub.apps or self.private_folder("omp", folder)
+                or self.private("omp") or self.private("omp", body)):
+            raise pc.Trouble("I need a local repository and a connected OMP session. Nothing was sent.")
+        return self.new(dict(app="omp", text=body, folder=str(folder), confirm_project=True), window, cancelled=stopped)
 
     def project_sessions(self, step):
         """Keep a project request off the global panel, history and outbound queue."""
@@ -3328,6 +3567,9 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         if getattr(step, "scope", None) is not None:
             return self.project_sessions(step)
         act = step.get("act")
+        if act == "team":
+            return self.team_request(step, window)
+        self.team_choice = None
         # A planner can first check status. It cannot narrow the target,
         # clear unrelated waits with "drop", or substitute another action.
         if act not in ("status", "waiting", "doing"):
@@ -3958,7 +4200,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         text = privacy.scrub(text)
         return "\n".join(filter(None, map(shown, text.splitlines())))[:6000].rstrip()
 
-    def changed(self, conv, named=""):
+    def changed(self, conv, named="", *, concise=False):
         """"What did the login one change": from git in its folder, never from what it says."""
         name = self.name(conv)
         since = self.chat(conv)[2]
@@ -3966,6 +4208,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             raise pc.Trouble(f"I cannot see when {name} began")
         folder = deeds.home(name, conv.get("extra"), named)
         did = deeds.changes(folder, since)
+        if concise:
+            return deeds.told(folder, did, name, agentlog.clock(since), conv["state"] == WORKING, concise=True)
         inside = lambda at: re.match(r"[A-Za-z]:[\\/]", str(at or "")) and Path(at).resolve().is_relative_to(folder)
         others = [self.name(r) for a in self.known for r in a["rows"] if (r["app"], r["id"]) != (conv["app"], conv["id"]) and when(r.get("updated")) >= since and inside(r.get("extra"))]
         return deeds.told(folder, did, name, agentlog.clock(since), conv["state"] == WORKING, others)
@@ -4116,7 +4360,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         status = "queued" if receipt.get("status") == "queued" else "accepted"
         return DispatchOnly(f"Tern {status} your message for {short(conv['title'])}. Check there for the reply")
 
-    def deliver(self, conv, text, answer, wait=2.5, team=None, said="", asked=(), windows=None, keep_closed=True, *, targeted_stop=False, dispatch_turn=None, waiting=None, cancelled=None, direct=False):
+    def deliver(self, conv, text, answer, wait=2.5, team=None, said="", asked=(), windows=None, keep_closed=True, *, targeted_stop=False, dispatch_turn=None, waiting=None, cancelled=None, direct=False, recheck=None):
         """Hand it over, then look in the app whether it is there. If that chat is closed, the message is kept for it. said, asked: his words and answers that led to it, for agentlog.py."""
         ad, start = self.hub[conv["app"]], time.time()
         bound = "_pull_target" in conv
@@ -4150,6 +4394,10 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 raise pc.Trouble("You went on, so I have not sent it.")
             if stopped():
                 raise ChangedThread()
+        if recheck:
+            conv = recheck()
+            if stopped():
+                raise ChangedThread()
         pane = conv if conv["app"] == "tern" else conv.get("_tern")
         if pane and (pane["state"] == NEEDS_YOU or conv["state"] == NEEDS_YOU):
             raise pc.Trouble("That agent is waiting for you. Answer it in Tern first.")
@@ -4161,7 +4409,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                     or conv["app"] == "codex" and conv.get("_request")
                     or cancelled and conv["app"] in ("codex", "claude", "t3", "agy")):
                 options["cancelled"] = leaving.carry(lambda: stopped() or self.veiled(conv), cancelled)
-            if conv["app"] == "omp" and isinstance(direct, _Direct):
+            if conv["app"] == "omp" and (isinstance(direct, _Direct) or recheck):
                 options["require_ready"] = True
             outgoing = dict(conv, _targeted_stop=True) if targeted_stop and conv["app"] in ("claude", "omp") else conv
             if conv["app"] == "tern" and conv.get("by") != "omp":
@@ -4410,7 +4658,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             elif uses_hermes:
                 self.allow(text, place, app, True, new=True, workspace=folder)
             else:
-                self.allow(text, target, app, bool(step.get("pack")) or not his, new=True, at=at)
+                self.allow(text, target, app, bool(step.get("pack")) or not his, False if step.get("confirm_project") else None, new=True, at=at)
         # Bind the profile, connection and provider before reporting a handoff.
         if progress and not stopped():
             progress("Sending")
@@ -4657,9 +4905,10 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             if asks:
                 out.append(asks.rstrip("."))
         if work:
-            out.append(count(len(work), more=bool(need)) + " working")
-        if done and not need:
-            out.append(f"{count(len(done), more=bool(work)).rsplit(' ', 1)[0]} finished in the last hour")
+            names = ", ".join(short(r["title"]) for r in work[:3]) if len(need) < 3 else ""
+            out.append(count(len(work)) + " working" + (": " + names if names else ""))
+        if done and len(need) < 3:
+            out.append(f"{count(len(done)).rsplit(' ', 1)[0]} finished this past hour")
         out.extend(warnings)
         out += [x.rstrip(".") for x in (self.unheard(app=app), self.held(app=app)) if x]
         return re.sub(r"\?\.", "?", ". ".join(out or ["None of your agents is working, and none is waiting for you"]) + ".")
@@ -4765,7 +5014,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             return ""
         if not msgs or msgs[-1]["role"] != "agent":
             return "It wants your OK for a step there." if msgs and msgs[-1]["role"] in ("tools", "command") else ""
-        said = re.split(r"(?<=[.!?])\s+", spoken(bare(msgs[-1]["text"])))
+        said = re.split(r"(?<=[.!?])\s+", spoken(privacy.scrub(bare(msgs[-1]["text"]))))
         ask = next((x for x in reversed(said) if x.endswith("?")), said[-1])
         return "It asks: " + (ask if len(ask) < 170 else ask[:170].rsplit(" ", 1)[0] + "...")
 
@@ -6421,7 +6670,19 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             step["exact_project"] = True
         return step
 
+    def whole(self, goal):
+        """One question about the finish and the files, not two independent requests."""
+        match = agentdesk.PROGRESS.fullmatch(reflex.plain(reflex.smooth(goal)).replace("'", ""))
+        return bool(match and match["changes"])
+
     def quick(self, text, window=None):
+        raw = getattr(self.host, "hummed", "") or text
+        if text in ("open it", "open that one"):
+            # Use the same words as Files. Don't fall through to T3's older "go there".
+            step = agentdesk.Request(self, "open", raw, "it")
+            return step if step.prior else None
+        if step := agentdesk.match(self, text, raw):
+            return step
         if HERMES_STOP.fullmatch(text):
             return dict(do="agent", act="cancel", to="Hermes")
         if T3_STOP.fullmatch(text):
@@ -6646,7 +6907,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         """Waiting ends; what the agents are doing goes on."""
         self.letgo()
         with self.lock:
-            self.draft = None
+            self.draft = self.team_choice = None
             watched = bool(self.eyes or self.retry_eyes)
             self._direct_choice = None
             self.pull_turn += 1
@@ -6678,6 +6939,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         self.letgo()
         with self.lock:
             self.draft = d if (d := self.draft) and d["at"] < since else None
+            self.team_choice = None
             self.pull_turn += 1
             if self.was is None:
                 self.was = self.left() if since else dict(open=[], kept=[])

@@ -3,7 +3,7 @@ about = "Says in plain words what went wrong when a program prints an error or a
 author = "TerpPilot"
 version = "0.1"
 
-# windows: it reads the text of the window in front, where the error stands, and looks at the titles of the windows whether the editor came up. It presses and types nothing.
+# windows: it reads the error in front and editor titles. It can scroll the focused terminal up to see the start of a crash. It types nothing.
 # files: it looks whether the file of the error is in one of your projects, and reads which folders you opened in VS Code or Cursor. It writes none.
 # programs: it starts VS Code or Cursor with that file and line, and asks Windows whether a drive is on another PC.
 # private: what your terminal shows stays out of the logs.

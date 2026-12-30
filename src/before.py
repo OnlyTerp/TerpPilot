@@ -40,6 +40,10 @@ KINDS = dict(                   # which address is which kind of thing
     video=re.compile(r"(?i)youtube\.com/(?:watch|live|shorts)|twitch\.tv/videos/|vimeo\.com/\d|tiktok\.com/.+/video/"),
     post=re.compile(r"(?i)(?:x|twitter)\.com/\w+/status/|reddit\.com/r/\w+/comments/|threads\.\w+/.+/post/"),
     article=re.compile(r"(?i)^(?!.*(?:youtube\.|twitch\.|//(?:www\.)?(?:x|twitter)\.com|google\.[a-z.]+/search)).*//[^/]+/(?:.*/)?[^/?]*[a-z0-9]+-[^/?]*[a-z0-9]"))
+KINDS |= {"pull request": (PULL := re.compile(r"(?i)//(?:[^/]+/){3}(?:pull|pulls|-/merge_requests|pull-requests)/\d+")), "pr": PULL, "merge request": PULL,
+          "issue": (ISSUE := re.compile(r"(?i)//(?:[^/]+/){3}(?:-/)?issues/\d+|//linear\.app/[^/]+/issue/|atlassian\.net/browse/\w+-\d+")), "ticket": ISSUE, "bug": ISSUE,
+          "repo": re.compile(r"(?i)//(?:www\.)?(?:github|gitlab)\.com/(?!(?:settings|notifications|orgs|search|topics|marketplace)/)[^/?]+/[^/?]+"),
+          "doc": re.compile(r"(?i)//docs\.google\.com/document/d/"), "sheet": (SHEET := re.compile(r"(?i)//docs\.google\.com/spreadsheets/d/")), "spreadsheet": SHEET, "slides": re.compile(r"(?i)//docs\.google\.com/presentation/d/")}
 KINDS |= dict(token=KINDS["coin"], memecoin=KINDS["coin"], chart=KINDS["coin"], clip=KINDS["video"], tweet=KINDS["post"], thread=KINDS["post"], story=KINDS["article"])
 LIKE = re.compile(r"(?i)\b(?:like|as|the same as|same as|the same way as|the way (?:we|i|you) did(?: it)?) (?:(?:we|you|i) did )?(?:the )?(?:last time|before|yesterday|last week|always|usual|the other day)\b|\bthe (?:same|usual) way(?: as (?:last time|before))?\b")
 USUAL = re.compile(r"(?:(?:do|start|run|open(?: up)?|launch|put on|play|set up|give me|i want|let's do|time for) )?(?:the|my) usual(?: (?:thing|things|stuff|routine))?")

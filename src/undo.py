@@ -35,7 +35,7 @@ SOME = re.compile(rf"{FRONT}(?:undo|take back|revert|reverse) (?:(?:the|your|my)
 ALL = re.compile(rf"{FRONT}(?:undo everything(?: (?:that )?(?:you|you've|you have) (?:just )?(?:did|done|changed|made))?|(?:undo|revert) all (?:your|the) (?:changes|steps)(?: you made)?|"
                  rf"(?:(?:put|change|set|get|bring) (?:it|that|them|things|everything|it all) (?:all )?back(?: to)?|go back(?: to)?){WAS}? before you (?:started|began|did (?:anything|that|it|all that)|touched (?:it|anything)|changed (?:it|anything|things))(?: (?:it|this|that|all this))?){END}")
 ONE = {kind: re.compile(rf"{FRONT}(?:(?:undo|revert|take back) (?:the |that |your )?(?:last )?(?:{words})(?: change)?|(?:put|change|set|turn|take) (?:the |that )?(?:{words}) back{WAS}?){END}") for kind, words in {
-    "text": "text|words|typing|what you (?:wrote|typed)", "files": "files?|folders?|(?:file )?(?:rename|renaming)|(?:file ?)?names?", "files window": "move|moving", "window": "window|snap", "sound": "volume|sound", "setting": "settings?|brightness|theme|dark mode|light mode"}.items()}
+    "text": "text|words|typing|what you (?:wrote|typed)", "files": "files?|folders?|file job|file batch|(?:file )?(?:rename|renaming)|(?:file ?)?names?", "files window": "move|moving", "window": "window|snap", "sound": "volume|sound", "setting": "settings?|brightness|theme|dark mode|light mode"}.items()}
 # What was taken back is no step of his. There is nothing older that he means by this, so the brain does the thing again, if it can
 AGAIN = re.compile(rf"{FRONT}(?:(?:undo|revert|reverse|take back) (?:the|that|your|this|my)(?: last)? undo(?:ing)?|(?:put|bring) back what (?:you|i)(?: just)? (?:undid|took back|reverted)){END}")
 # Whose: "undo what Codex did". The name has to be one that is on the list
@@ -60,6 +60,7 @@ QUIET["inbox"] = {"", "missed", "read", "from"}
 QUIET["pointed"] = None         # pointat.py: what it does goes down by itself, and copying needs no way back
 QUIET["sums"] = None            # it only answers
 QUIET["gamefeed"] = None        # a connection to a game is noted by the part itself
+QUIET["roblox"] = {"find", "script", "focus", "error", "undo"}   # looking around doesn't bury a place edit
 QUIET |= dict(mail=None, event=None)        # mailweb.py says itself what it did
 QUIET["headings"] = None             # it reads and scrolls, and what it presses counts by itself
 QUIET["lesson"] = None              # the file it makes is noted down by itself
@@ -79,6 +80,9 @@ CONTRACT = {kind: how for how, kinds in dict(
     notes=("ease", "field", "headings", "keyboard", "menuing", "pointer", "retouch", "spell", "windowing", "appbook", "sift", "tabs", "cells", "chore", "count", "doc", "event", "fill", "fix", "forget", "gdoc", "gsheet", "lift", "list", "mail", "notice", "numbers", "pdf", "playit", "pointed", "remember", "space", "timer", "tool", "tweak", "undo", "loop"),
     final=("barsize", "patience", "agent", "call", "captions", "drag", "draw", "each", "feedback", "gather", "results", "sitesearch", "trail", "gaming", "habit", "inbox", "java", "media", "meter", "obs", "onair", "pc", "pick", "pin", "play", "privacy", "program", "react", "renew", "rest", "saved", "sketch", "sys", "web", "work"),
     unknown=("dwell", "backup", "follow", "gamefeed", "guide", "hello", "lesson", "listen", "narrate", "skill", "teach", "weather")).items() for kind in kinds}
+
+
+CONTRACT["roblox"] = "final"
 
 
 class Left(Exception):
@@ -111,6 +115,8 @@ def gone(text):
 
 def asked(text):
     """The step for his words, or nothing. n: how many requests, or "all"; what: only things of that kind."""
+    if re.fullmatch(r"undo (?:that|this|the last) batch", text):
+        return dict(do="undo", what="batch")
     if SAID.match(text):
         return dict(do="undo", what="tab") if re.search(r"\btab\b", text) else dict(do="undo")       # he names it: one that he closed himself is nothing of mine, and no file goes back for it
     if AGAIN.match(text):
@@ -243,7 +249,9 @@ class Past:
         out, now, kinds = {}, time.time(), (what or "").split()
         for d in reversed(self.done):
             later = out[d.job][-1] if d.job in out else None
-            if self.recent(d, now, later, files=bool(kinds)) and (d.kind in kinds if kinds else not d.waits()):
+            if not self.recent(d, now, later, files=bool(kinds)):
+                continue
+            if (getattr(d, "batch", False) if what == "batch" else d.kind in kinds if kinds else not d.waits()):
                 out.setdefault(d.job, []).append(d)
         return [out[job] for job in sorted(out, reverse=True) if who in (None, self.names.get(job, ""))]      # what an agent did belongs to the request that started it
 
@@ -1280,7 +1288,7 @@ def copied_file(source, destination, copy, stopped):
             pass
 
 
-def made(host, path, what, *, was=None):
+def made(host, path, what, *, was=None, batch=False):
     """New files. Taking that back means deleting them, so that asks."""
     paths = [str(p) for p in (path if isinstance(path, (list, tuple)) else [path])]
     base = os.path.basename
@@ -1347,4 +1355,4 @@ def made(host, path, what, *, was=None):
             raise Held(f"{big(str(e).rstrip('.'))}, so {name} may be open in another program. Close it there and say undo that again.")
         known(host, {}, {os.path.dirname(p) for p in mine})
         return [f"You changed {base(p)} since, so I left it." for p in here if p not in mine]
-    note(host, "files", f"Put {what} in the Recycle Bin.", back)
+    note(host, "files", f"Put {what} in the Recycle Bin.", back, batch=batch)

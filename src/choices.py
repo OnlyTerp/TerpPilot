@@ -118,6 +118,7 @@ PARTS["headings"] = ("A page by its headings", "Reads out headings, links, butto
 PARTS["notices"] = "What it noticed", "Offers a routine or a time for what you ask for again and again. Never does it by itself"
 PARTS["digits"] = ("Numbers on buttons", "Say show numbers, then click 14. Grid does it where there are no buttons")
 PARTS["barsize"] = "Its own size", "Say make your text bigger, normal size again, or stronger contrast on the bar"
+PARTS["roblox"] = "Roblox Studio", "Play, read errors and edit the selection. Connect the roblox server for Studio tools."
 
 
 PARTS["unhurried"] = "More time to speak", "Waits longer when you pause, once you say give me more time to speak"
