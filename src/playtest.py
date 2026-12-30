@@ -626,9 +626,9 @@ class Playtest:
     DO = {"loop"}
     PROMPT = """
     His own game, site or program, in a folder on this PC. Something in it is wrong, or should look, play or work differently: his coding agent gets that with a picture and the errors, then it is run again. Never open or edit the code yourself for it. Not for anybody else's site or app.
-    {"do":"loop","act":"fix","text":"his words"}  "who":"Codex" only if he names one
+    {"do":"loop","act":"fix","text":"his words"}  "who":"Codex" only if he names one (Claude, Cursor, Gemini, OpenCode, OMP and Aider as well)
     {"do":"loop","act":"run"}  also again. "run":"npm run dev" only if he tells the command, "folder" only if he names one
-    act "back" undoes the last fix; "why" it crashed; "status" of the agent; "show" before and after; "changed"; "stop" closes the program; "cancel" the agent; "use" with "who". End with done and no expect.
+    act "back" undoes the last fix, also for "that made it worse"; "why" it crashed; "status" of the agent; "show" before and after; "changed"; "stop" closes the program; "cancel" the agent; "use" with "who". End with done and no expect.
     """
     SHORT = 'loop: his own game, site or program: {"do":"loop","act":"fix","text":"the jump feels floaty"} gives it to his coding agent, then runs it again. act run, back, why, status, show, stop.'
     WHEN = re.compile(r"(?i)\b(?:my (?:game|app|site|project)|the (?:game|jump|player|enem\w+|level|sprite)|crash\w*|coding agent)\b")
