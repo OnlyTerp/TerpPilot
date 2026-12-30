@@ -5,6 +5,7 @@ import json
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import types
 from pathlib import Path
@@ -236,6 +237,15 @@ for what, how, had, put, right in (("with headphones, into the last word of the 
     p = card(had, put)
     over, done, s, v = session("Yes.", p, **how)
     check(f"a yes {what}: {'counts' if right else 'approves nothing'}", over is True and ("settled" in done) == right and (p["put"] is not None) == bool(right or put), (over, done, p["put"]))
+p = dict(card(Q[:30]), heard=.5, service_yes=(0, 0))
+over, done, s, v = session("Yes.", p, under=Under(sure=30, dry=True), showing=threading.RLock())
+check("a yes in the middle of the question: he is told, asked anew, and the service's copy of that yes approves nothing", [x for x in done if str(x).startswith("Please answer after")] and p["put"] is None and "service_yes" not in p and p["at"] > 0 and "settled" not in done, (done, p))
+n = len(done)
+s.across("Yes.", time.perf_counter() - .4, time.perf_counter() - .1, None)
+check("  he is told once", not [x for x in done[n:] if str(x).startswith("Please answer after")], done[n:])
+p = dict(card(Q[:30]), heard=.5)
+over, done, s, v = session("Yes.", p, under=Under(sure=12), showing=threading.RLock())
+check("  and not when it may have been its own voice", not [x for x in done if str(x).startswith("Please answer after")] and p["put"] is None, done)
 p = card(Q, 1.0)
 over, done, s, v = session("Yes.", p)
 check("  once: the word is dealt with here", done.count("settled") == 1)
