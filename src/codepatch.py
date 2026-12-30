@@ -77,6 +77,10 @@ First identify all the places that fit the request. Use the selection or the fun
 If two places fit, return {"lines":[first line number, second line number]} instead. Never guess the first or nearest one: a cursor on an unrelated comment or blank line does not choose a function.
 If no edit fits, return {}."""
 
+NUMBERED = '''
+The file is long, so parts without the request's words are left out. Numbers before ": " are
+physical line numbers, NOT part of the text: never copy them into old or new.'''
+
 
 GODOT = """Write the requested behavior as one Godot 4 GDScript patch for human review.
 The named script is open and attached to the named scene. You handle the code only.
@@ -147,7 +151,12 @@ def plan(host, request, file, text, guard, *, linked_scene=None, literal=None, *
             return old, new, f"Set {name} to {value} in the open script."
         cursor.update(scene=linked_scene, buffer=dict(enumerate(text.split('\n'), 1)))
         prompt, tail = GODOT, '\nRespond with the single JSON object only. Start with { and end with }. No explanation.'
-    answer, calls = ask(host, prompt, request, file, text, guard, tail=tail, **cursor)
+    shown = text
+    if len(text) > MOST and not linked_scene:
+        rows, at = [f'{n}: {line}' for n, line in enumerate(text.split('\n'), 1)], cursor.get('line') or 1
+        shown = passages('\n'.join(rows), request, '\n'.join(rows[max(0, at - 40):at + 40]))
+        prompt += NUMBERED
+    answer, calls = ask(host, prompt, request, file, shown, guard, tail=tail, **cursor)
     return proposal(text, answer, numbered=bool(linked_scene)) if calls else None
 
 

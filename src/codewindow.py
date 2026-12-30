@@ -359,7 +359,7 @@ class Editor:
     def disk(self):
         try:
             with open(self.path, encoding='utf-8-sig') as f:
-                return f.read(48001)
+                return f.read(openfile.MOST + 1)
         except (OSError, UnicodeError):
             return None
 
@@ -369,7 +369,7 @@ class Editor:
         folder, name = os.path.split(self.path)
         source = ':./' + name
         size = deeds.git(folder, 'cat-file', '-s', source)
-        if size and size.strip().isdigit() and int(size) <= 48000:
+        if size and size.strip().isdigit() and int(size) <= openfile.MOST:
             text = deeds.git(folder, 'cat-file', 'blob', source)
             if text is not None and not text.startswith('version https://git-lfs.github.com/spec/'):
                 return text.removeprefix('\ufeff').replace('\r\n', '\n')
@@ -388,7 +388,7 @@ class Editor:
         self.me.host.private()
         text = self.read_buffer()
         disk = self.disk()
-        if disk is None or not text or max(len(text), len(disk)) > 48000:
+        if disk is None or not text or max(len(text), len(disk)) > openfile.MOST:
             return 'fail', 'I could not safely compare this file with its saved copy.', 0
         save = text == disk
         if save and (unsaved_only or re.search(r'\b(?:unsaved|saved)\b', self.me.goal, re.I)):
@@ -439,7 +439,7 @@ class Editor:
         if ext not in codevalue.LEX:
             return 'ask', 'Which JSON, Python, Lua, C# or INI file should I edit?'
         before = self.read_buffer()
-        if len(before) > 48000:
+        if len(before) > openfile.MOST:
             return 'fail', 'That file is too large for one edit.'
         spans = []
         for name, value in changes:

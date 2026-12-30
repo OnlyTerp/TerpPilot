@@ -1160,7 +1160,7 @@ func do_buffer(_a: Dictionary) -> Dictionary:
 		return {}
 	var code: CodeEdit = tab.get_base_editor()
 	if (not code.is_visible_in_tree() or not code.editable or code.get_caret_count() != 1
-			or script.is_tool() or "@tool" in code.text or code.text.length() > 48000):
+			or script.is_tool() or "@tool" in code.text or code.text.length() > 1000000):
 		return {}
 	return {file = script.resource_path, document = str(code.get_instance_id()), version = code.get_version(),
 			text = code.text, line = code.get_caret_line() + 1, selection = code.get_selected_text()}
