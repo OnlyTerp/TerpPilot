@@ -111,6 +111,11 @@ def tried(f, **k):
     except pc.Trouble as e: return e
 val = lambda node, name: god.nodes[node]["v"][name]["now"]
 # ---- his words, and what is not about the game
+for text in ("Rename this function to check_score", "In this script, add a check for an empty inventory",
+             "Change the return value here to 12"):
+    got = E.quick(text, front)
+    check(f"one script edit: {text}", got and got.get("act") == "edit", got)
+    check(f"no script elsewhere: {text}", E.quick(text, mail) is None)
 for text in ["Open YouTube.", "Open my email.", "Play some music.", "Set a timer for ten minutes.", "Rename this file to notes.", "Close this window.", "Make this window bigger", "Turn off the lights", "Move it to the left monitor", "Send this to Sam.", "Delete this line.", "Select all.", "Add an order for Ada", "What's wrong with my printer?", "Show me my downloads.", "Turn the volume down.", "Tell Sam the game is ready.", "Set the alarm to seven.", "Set the timer to ten minutes.", "Rename the folder to holiday.", "Copy that.", "Turn that thing off.", "Stop it."]:
     host.asked = text; got = E.quick(text, front); check(f"left alone: {text}", got is None, got)
 for text, act in {"Just run this scene.": "run", "Kill the game.": "stop", "Export it for Windows.": "export", "Take your helper out of this project": "leave", "Dupe this one.": "copy", "Put a collision shape on that, a circle.": "add"}.items():
