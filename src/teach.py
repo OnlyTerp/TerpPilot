@@ -518,12 +518,14 @@ class Watch:
         """A box he ticked: is it on now? A slow app shows it a moment after the press."""
         for x in list(self.ticks):
             until, d, row, was = x
-            try:
-                d["on"] = row["el"].GetCurrentPropertyValue(page.TOGGLE) == 1
-            except page.comtypes.COMError:
-                d["on"] = was
-            if last and d["on"] == was:
-                d["on"] = not was
+            while True:
+                try:
+                    d["on"] = row["el"].GetCurrentPropertyValue(page.TOGGLE) == 1
+                except page.comtypes.COMError:      # it is gone: the other way round than before
+                    d["on"] = not was
+                if not last or d["on"] != was or time.time() > until:
+                    break
+                time.sleep(.05)                     # "done" right behind the press. The same as before can also mean that it was read after the press, so it gets its time
             if last or d["on"] != was or time.time() > until:
                 self.ticks.remove(x)
 
