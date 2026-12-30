@@ -5603,7 +5603,7 @@ class TerpPilot:
 
         def with_receipts(status, say, extra):
             if status in ("done", "answer") and not self.guest:
-                say = made.of(self).with_summary(say)
+                say = made.of(self).with_summary(say, self.steps if status == "done" and not extra.get("report") else ())
             if not receipts:
                 return say
             extra["saved_reminders"] = " ".join(receipts)

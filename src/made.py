@@ -46,9 +46,15 @@ class Made(list):
     unsaved = ""                        # the scene that was changed and not saved since
     summary = ""                        # a measured result from a part, after a verified save
 
-    def with_summary(self, say):
-        """The planner can add to a part's receipt, not replace it with a guess."""
-        if not self.summary or self.unsaved or self.summary in (say or ""):
+    def with_summary(self, say, completed=()):
+        """A handoff ends with its receipt. Other parts of a job can add to it."""
+        if not self.summary or self.unsaved:
+            return say
+        if completed and all(step["do"] in PROVEN for step in completed):
+            # The planner may have written its ending before the part even ran.
+            saved = completed[-1].get("came") or ""
+            return saved if self.summary in saved else self.summary
+        if self.summary in (say or ""):
             return say
         return (self.summary + " " + (say or "")).strip()
 

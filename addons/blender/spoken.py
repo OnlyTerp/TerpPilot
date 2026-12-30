@@ -143,7 +143,7 @@ WALK = re.compile(r'\bwalk(?:s|ing)?\b.*\bw\b|\bw\b.*\bwalk(?:s|ing)?\b')
 def transfer(order):
     """Only a hand-off of something already there; 'make a tree' is a different job."""
     t = order.casefold().replace('’', "'")
-    if re.search(r"\b(?:build|create|design|model a|make me a|unity|unreal|godot.*roblox|roblox.*godot)\b", t):
+    if re.search(r"^an? |\b(?:build|create|design|(?:model|need|export|make(?: me)?) (?:an?|some|new|\d+)|unity|unreal|godot.*roblox|roblox.*godot)\b", numbers(t)):
         return ''
     thing = OBJECT.search(t)
     if not (thing or re.search(r'\b(?:this|it|that|these|selected|selection|model)\b', t)):
@@ -196,11 +196,15 @@ def selection_copy(order, words):
         clips = re.findall(r'(?i)\b(?:clip|animation)(?: name| named| called)?\s+["\']?(?!on\b|when\b|while\b|to\b)([\w-]+)', order)
     if not clips and WALK.search(t):
         clips = ['Walk']
-    # Explicit "select X" is never permission for a preparatory edit.
-    # Check that X is already selected, or stop before publishing.
-    expected = named[1] if named and not re.search(r'\bselected\b', named[1]) else ''
-    if not named and not explicit and (thing := OBJECT.search(re.sub(r'\b(?:leave|keep) (?:the |my )?lamp\b', '', t))):
-        expected = thing[0]
+    # A landmark is not the subject. Pass only a name from his own words,
+    # never an object name invented by a planner or a preparatory select.
+    subject = PLACE.sub(' ', re.sub(r'\b(?:leave|keep) (?:the |my )?lamp\b', '', t))
+    if not named:
+        named = re.search(r'\b(?:model|object|mesh) (?:called|named) ([\w. -]{1,60}?)(?=\s+(?:in|into|for|to|from|and)\b|[,!?]|$)', subject.strip())
+    expected = named[1].strip() if named and not re.search(r'\bselected\b', named[1]) else ''
+    if not named and (thing := OBJECT.search(subject)):
+        suffix = re.match(r'\.\d+\b', subject[thing.end():])
+        expected = thing[0] + (suffix[0] if suffix else '')
     kit = bool(re.search(r'\bkit\b', t) or re.search(r'\b(?:trees|pines|oaks)\b', t) and re.search(r'\b\d+\b', t))
     return dict(action='gamecopy', target=target, axis=axis, value=value, expected=expected, exact_name=bool(named),
                 kit=kit, atlas=bool(re.search(r'\b(?:atlas|texture sheet|material sheet)\b', t)),

@@ -768,7 +768,10 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         elif script := scene_script(order):
             out.append(f'Open {scene}, read {script}, stop any playtest, then use {{"do":"engine","act":"edit"}}. This opens the attached script and offers a checked replacement for approval. Do not edit the input map to handle keys in code. Save and test if approved.')
         if selected:
-            out.append("Use the Blender selection for a new model in this level. Never substitute a blank node or another file.")
+            out.append('To bring an existing model here, use {"do":"blender","words":"export selection for game"} then {"do":"engine","act":"place_model"}. '
+                       'Blender resolves a name before the selection, including a rig and its walk. The level step chooses a side and spacing, '
+                       'sizes to the player, sets collision unless he wants to walk through it, asks before binding W, and saves. '
+                       'Walking THROUGH the model concerns collision, not a tutorial. No blank node or substitute.')
         elif e.ready() and made.crosses(order):
             out += self.media(e) + self.blender()
         return far + "\n".join(out)
@@ -1557,8 +1560,9 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             if model := request.get("model"):
                 if not group.get("placed"):
                     raise Trouble("The Godot helper did not confirm placing this model. Update it before trying again")
+                where = (("along " if model["along"] else "beside ") + model["beside"]) if model["beside"] else ""
                 for path, box in zip(group["made"], group["placed"], strict=True):
-                    row = self.job().note("node", path, scene=look["scene"], dimensions=box[3:], solid=model["solid"], plays=model["walk"])
+                    row = self.job().note("node", path, scene=look["scene"], where=where, dimensions=box[3:], solid=model["solid"], plays=model["walk"])
                     self.model_summary(row)
                 note += " On the ground. " + row["size"] + ", " + row["does"] + "."
                 if len(plans) == 1 and group.get("uid"):
@@ -1981,13 +1985,14 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         models = [x for x in self.job() if x.get("dimensions") and x.get("scene") == saved["scene"]]
         if models:
             row = models[-1]
+            where = " " + row["where"] if row.get("where") else ""
             if len(models) == 1:
-                summary = f" {row['name']}: {row['size']}, {row['does']}."
-            elif all(item["of"] == row["of"] and item["does"] == row["does"] for item in models):
+                summary = f" {row['name']}{where}: {row['size']}, {row['does']}."
+            elif all(item["of"] == row["of"] and item["does"] == row["does"] and item.get("where") == row.get("where") for item in models):
                 heights = [item["dimensions"][1] for item in models]
                 low, high = min(heights), max(heights)
                 size = f"{high:.3g}" if abs(high - low) < .001 else f"{low:.3g} to {high:.3g}"
-                summary = f" {len(models)} pieces, {size} m tall, {row['does']}."
+                summary = f" {len(models)} pieces{where}, {size} m tall, {row['does']}."
         self.job().summary = summary.strip()
         return f"Saved {Path(saved['scene']).name}." + summary
 

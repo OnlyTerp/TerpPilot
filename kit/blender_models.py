@@ -115,13 +115,63 @@ def package(path, names, clips, limit, rig_name):
         path.write_text(json.dumps(doc, separators=(',', ':')), encoding='utf-8')
 
 
+def named_model(ctx, expected, exact):
+    """One visible model, not whichever mesh happens to be selected. Never change the selection."""
+    groups = {}
+    for obj in ctx.visible_objects:
+        if obj.type != 'MESH' or obj.hide_render:
+            continue
+        root = obj.find_armature() or obj
+        # A taxi's wheels are part of the taxi, not four other taxis.
+        while (root.type == 'MESH' and root.parent and root.parent.type == 'MESH'
+               and not root.parent.hide_render and root.parent.visible_get()
+               and kind(root.name) and kind(root.name) == kind(root.parent.name)):
+            root = root.parent
+        groups.setdefault(root, []).append(obj)
+
+    numbered = re.search(r'\.\d+$', expected)
+
+    def flat(name):
+        if not numbered:
+            name = re.sub(r'\.\d+$', '', name)
+        return re.sub(r'[\W_]+', '', name.casefold())
+
+    wanted, category = flat(expected), kind(expected)
+    matches, similar = [], []
+    for root, meshes in groups.items():
+        rig = root.type == 'ARMATURE'
+        label = os.path.commonprefix([o.name for o in meshes]).rstrip(' _-.') if rig else root.name
+        if wanted in (flat(root.name), flat(label)):
+            matches.append((root, meshes))
+        elif not exact and not numbered and (category and category == kind(label) or rig and expected == 'character'):
+            similar.append((root, meshes))
+    hits = matches or similar
+    if len(hits) != 1:
+        if not hits:
+            return [], f'There is no visible model called {expected} in this Blender scene.'
+        choices = ', '.join(root.name for root, _ in hits[:6])
+        return [], f'Which {expected} do you mean: {choices}?'
+    root, meshes = hits[0]
+    if root.type == 'MESH' and meshes[0] != root:
+        meshes.remove(root)
+        meshes.insert(0, root)
+    return meshes, ''
+
+
 def export(ctx, cmd, helper):
     require = helper.require
     helper.exact(cmd, 'action target axis value kit atlas clip forward expected exact_name', 'Selected model')
     require(cmd['target'] in ('roblox', 'godot') and cmd['axis'] in ('height', 'width', 'depth', 'longest')
             and cmd['forward'] in ('-Y', '+Y') and isinstance(cmd['clip'], str) and type(cmd['value']) in (int, float)
             and 0 <= cmd['value'] <= 10000 and type(cmd['kit']) is bool and type(cmd['atlas']) is bool, 'Choose one model size and destination.')
-    sources = [o for o in ctx.selected_objects if o.type == 'MESH' and o.visible_get() and not o.hide_render]
+    expected = cmd.get('expected', '')
+    require(isinstance(expected, str) and len(expected) <= 64 and type(cmd.get('exact_name', False)) is bool, 'Give a short object name.')
+    if expected and not cmd['kit']:
+        sources, why = named_model(ctx, expected, cmd.get('exact_name', False))
+        if why:
+            return dict(unavailable=why)
+    else:
+        sources = [o for o in ctx.selected_objects if o.type == 'MESH' and o.visible_get() and not o.hide_render]
     if cmd['target'] == 'godot' and ctx.mode == 'OBJECT' and any(o.animation_data and o.animation_data.action for o in sources) and not any(o.find_armature() for o in sources):
         # A lid or a door that moves by itself: its hinge and its motion are only right in the file as it stands.
         require(not (cmd['value'] or cmd['kit'] or cmd['atlas'] or cmd['clip']), 'This model has parts that move. Set its size in Blender first, then export it as it stands.')
@@ -143,15 +193,9 @@ def export(ctx, cmd, helper):
         title = os.path.commonprefix([o.name for o in sources]).rstrip(' _-.') or rig.name
         title = ''.join(c if c.isalnum() or c in '_-' else '-' for c in title)[:40]
     model = kind(title)
-    if expected := cmd.get('expected'):
-        requested = kind(expected)
-        match = title.casefold() == expected.replace(' ', '-').casefold()
-        if expected.isalpha() and not cmd.get('exact_name'):
-            match |= bool(requested and requested == model or rig and expected == 'character')
-        if cmd['kit']:
-            match &= all(kind(o.name) == model for o in sources)
-        require(match and (rig or cmd['kit'] or len(sources) == 1 or all(kind(o.name) == model and model for o in sources)),
-                'Select only the named model in Blender first. I did not change the selection.')
+    if expected and cmd['kit']:
+        require(model and kind(expected) == model and all(kind(o.name) == model for o in sources),
+                'Select only the named kit pieces in Blender first. I did not change the selection.')
     human = rig and (model in ('mage', 'barbarian', 'knight', 'hero', 'character') or cmd['clip'].casefold() == 'walk')
     default = ('height', 1.8) if human else PROPS.get(model) or OTHER.get(model)
     auto = not cmd['value'] and default
