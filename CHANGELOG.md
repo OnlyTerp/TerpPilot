@@ -121,7 +121,7 @@ A small release for your safety. If you work in a shop's pages, please take it. 
 
 - **Refunds and payouts ask first**, on pages and in programs. The question does not say how much: look at the page. In 0.5.3 a refund could go out without a question. Try this on the page of an order: "Refund this order." Then say "No", and nothing goes out.
 - Other buttons that move money, end something or sign for you ask as well, such as "Withdraw", "Transfer funds", "Void invoice", "Close account" or "Accept offer", in every language TerpPilot speaks. Pages about it, such as "Payout history", still open without a question.
-- Money needs your click or key, not only your voice, whatever the button is called. "Send transfer" went out on a spoken yes in 0.5.3.
+- Money needs your click or key, not only your voice, under every name TerpPilot knows for such a button, in every language it speaks. "Send transfer" went out on a spoken yes in 0.5.3.
 - When a form names more than one sum, such as an amount and a fee, none is called the total any more. The card shows each with its own name: look at it before you press.
 - After your "no" to a step, nothing that depended on it is done either. Nothing is sent, published, paid or deleted on top of a step that failed: you hear what was left, and why. Try this in a project with changes, with the add-on `git` on: "Commit this and push it." Then say "No" to the commit.
 - A timer, alarm, reminder, routine or agent that you did not mention stays, also when your AI wants to end it on the side of another request. Try this with a timer running: "Delete the file notes on my desktop and unmute the PC." With the program in English.

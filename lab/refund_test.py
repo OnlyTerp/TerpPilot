@@ -16,13 +16,19 @@ for label in ("Refund customer", "Refund $12.50", "Issue refund"):          # th
     c = effects.card(label, dict(role="Button", label=label), [], "Order 1012", "", "Order total: $99.00", False, "click", label)
     if "pay" in f"{c.get('head')} {c.get('yes')}".lower() or "money" not in str(c.get("does")): wrong.append(f"the card for {label!r}: {c}")
 from types import SimpleNamespace as Fake
-import app, re, tongue, words
+import app, re, threading, tongue, words
 edit = lambda label, value: dict(role="Edit", label=label, value=value)
 button = dict(role="Button", label="Refund customer")
 # The question names no sum: with several orders on a page nobody can tell for sure which one is his
-def shown(what, label, rows, row, around="", dialog=False):
-    c = effects.card(what, row, rows, "Orders", "", around, dialog, "click", label); q = app.Session.question(Fake(terppilot=None), what, "", c)
-    return c, q, f"{c} {q}"
+session, out, heard = app.Session.__new__(app.Session), [], []
+def speak(question):
+    heard.append(question); session.answer(False, "click", session.pending)
+session.__dict__.update(asking=threading.Lock(), showing=threading.Lock(), mode="", state="idle", alone=True, worker=None, pending=None, lastly="", push=lambda **m: out.append(m), log=lambda *a, **k: None, speak=speak)
+def shown(what, label, rows, row, around="", dialog=False, card=None):
+    """All the way through the app: (what the bar is given, what is said, both). A card that is not known as that of this question would be thrown away."""
+    out.clear(); heard.clear(); session.terppilot = Fake(card=card or effects.card(what, row, rows, "Orders", "", around, dialog, "click", label), window=None, goal="", spoken="", halted=False); session.approve(what, "")
+    c = {k: v for k, v in dict(dict(what="", lines=[], to="", says="", head="", yes="", body=""), **out[0]).items() if k not in ("t", "of", "item", "who")}
+    return c, heard[0], f"{c} {heard[0]}"
 
 
 def made(R):
@@ -74,9 +80,12 @@ for label in ("Transfer", "Send transfer", "Transfer now", "Withdraw", "Swap", "
     for what in (label, f"Press {label}: the total is EUR 1.50", f'{label}: "250.00"'):
         for around in ("Balance: EUR 3,120.40\nAmount\nEUR\nFee: EUR 1.50", "Fee\nEUR 1.50"):
             c, q, told = shown(what, label, [*bank, press], press, around)
-            if c.get("head") != f"{label}?" or c.get("cost") or "1.50" in f"{q} {c['head']} {c['yes']} {c['what']}" or effects.SUMS not in q or not all(any(x in l for l in [*c["lines"], "Recipient: " + c["to"]]) for x in ("Recipient: Mila Hart", "IBAN: DE89", "Amount: 250.00", "Reference: rent", "Fee: EUR 1.50")): wrong.append(f"{what}: {told}")
+            if c.get("cost") or not c["head"] or "the total" in c["what"] or "1.50" in f"{q} {c['head']} {c['yes']} {c.get('sub')}" or effects.SUMS not in q or not all(any(x in l for l in [*c["lines"], "Recipient: " + c["to"]]) for x in ("Recipient: Mila Hart", "IBAN: DE89", "Amount: 250.00", "Reference: rent", "Fee: EUR 1.50")): wrong.append(f"{what}: {told}")
     c, q, told = shown(label, label, [*bank, press], press)          # one sum: as ever
     if c.get("sums") or "250.00" not in told: wrong.append(f"one sum, {label}: {told}")
+# Nothing that a dialog says is lost for that, on the card or aloud, and a long form is listed whole
+c, q, told = shown("Transfer", "Transfer", [*bank, *(edit(f"Line {n}", f"text {n}") for n in range(9)), dict(role="Button", label="Transfer", value="")], dict(role="Button", label="Transfer", value=""), "You have never paid this recipient before.\nFee: EUR 1.50\nThis cannot be undone.", True)
+if not all(x in y for x in ("never paid this recipient", "cannot be undone") for y in (q, c["says"])) or "text 8" not in str(c["lines"]): wrong.append(f"words of a dialog: {told}")
 # Money never goes out on a spoken yes, whatever the button is called: "Send transfer" did in 0.5.3
 for label in ("Send transfer", "Send money", "Send payment", "Send funds", "Send the money", "Send wire", "Wire", "Wire now", "Wire money", "Wire transfer", "Pay out", "Transfer", "Transfer now", "Transfer money", "Transfer all", "Confirm transfer", "Make a transfer", "Submit transfer", "Submit payment", "Confirm payment", "Withdraw", "Withdraw all", "Request withdrawal",
               "Confirm withdrawal", "Cash out", "Release funds", "Release payment", "Swap", "Confirm swap", "Exchange now", "Stake", "Unstake", "Claim rewards", "Donate", "Send a tip", "Pay", "Pay now", "Buy now", "Place order", "Repay", "Bridge", "Refund", "Refund customer", "Issue refund", "Send payout", "Send refund", "Approve transaction", "Authorize payment", "Sign transaction", "Überweisen", "Geld senden", "Enviar transferencia", "Effectuer le virement", "Transferir", "Invia bonifico"):
@@ -101,13 +110,16 @@ import pilot
 for label in ("Refund customer", "Send payout", "Transfer funds", "Withdraw"):          # whatever goes wrong in making the card: what he typed last is not read out
     for what in (f'{label}: "20.00"', label):
         me = Fake(typed=("20.00", ""), emit=lambda *a, **k: None); window = Fake(rows={1: dict(role="Button", label=label, value="")}, app="chrome.exe", title="Orders", text="", around=lambda id: 1 / 0)
-        c = pilot.TerpPilot.beside(me, dict(do="click", id=1), window, what); q = app.Session.question(Fake(terppilot=None), what, "", c)
+        c, q, _ = shown(what, label, [], {}, card=pilot.TerpPilot.beside(me, dict(do="click", id=1), window, what))
         if "20" in f"{q} {c}" or label not in q: wrong.append(f"the card broke, {what!r}: {c} | {q}")
         if '"' in what and "20" in (q := app.Session.question(Fake(terppilot=None), what, "")): wrong.append(f"no card at all: {q}")
 me = Fake(guest=None, spoken="refund the second order", filled={(1, 5): ("", "$20.00", "Refund amount")}, unnamed=lambda *a: ["20.00", "$31.00", "EUR 5"])
 if got := pilot.TerpPilot.news(me, dict(to="", cost="", back=True), Fake(at=dict(window_id=1)), button).get("names"): wrong.append(f"news on the card: {got}")
 for code in tongue.ALL:
     tongue.use(code)
+    for name in (p for kind in ("pays", "refunds") for x in tongue.ALL[code].get("presses", {}).get(kind, ()) for p in tongue.spread(x)):       # as it is written, and as pilot.risk() hands it on
+        for name in {f(x) for f in (str, words.plain) for x in (name, name.capitalize(), name.title(), name.upper())}:
+            if not effects.physical(f"Press {name}", {}): wrong.append(f"{code}: a spoken yes presses {name}")
     if code != "en" and (tongue.say(effects.LOOK) == effects.LOOK or tongue.say(effects.SUMS) == effects.SUMS): wrong.append(f"{code}: not in his language")
 tongue.use("en")
 print(*wrong, sep="\n")
