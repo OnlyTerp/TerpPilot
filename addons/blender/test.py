@@ -95,7 +95,7 @@ assert not host.steps and not host.asked
 print("Blender: spoken units, corrections, scope, no invented steps or code")
 
 CATALOG = dict(tree=dict(kinds=dict(oak=[4.4, 4.4, 5], pine=[2.9, 2.9, 5.2], bare=[3, 3, 4]), colors=["leaves", "bark"], options=["snow"], opens=False, held=False),
-               chest=dict(kinds=dict(wood=[1, .64, .72]), colors=["wood", "trim", "lock"], options=["loot", "front"], opens=True, held=False),
+               chest=dict(kinds=dict(wood=[1, .64, .72]), colors=["wood", "trim", "lock", "gem"], options=["loot", "front"], opens=True, held=False),
                sword=dict(kinds=dict(long=[.26, .06, 1.15], dagger=[.12, .04, .36]), colors=["blade", "guard", "grip"], options=["blade", "jewel"], opens=False, held=True),
                lantern=dict(kinds=dict(hand=[.2, .2, .4]), colors=["light"], options=[], opens=False, held=False),
                well=dict(kinds=dict(stone=[1.9, 1.8, 2.6]), colors=["stone", "roof"], options=[], opens=False, held=False),
@@ -112,7 +112,7 @@ for phrase in ("I need to rename the tree", "I want the sword red", "build a Uni
                "create a script for Blender", "make this game brighter", "build a website for Roblox"):
     assert not addon.quick(phrase, window), phrase
 seen.clear()
-state = dict(problems=[], catalog=CATALOG)
+state = dict(problems=[], catalog=CATALOG, absent=[])
 
 
 def handoff(at, command):
@@ -138,6 +138,8 @@ def wish(text, *replies):
     seen.clear(), asked.clear(), pictures.clear(), host.asked.clear()
 
     def answer(question, picture=None):
+        if question.startswith("CHECK"):
+            return dict(text=state["absent"].pop(0) if state["absent"] else "NONE")
         asked.append(question)
         pictures.append(picture)
         got = next(left)
@@ -220,6 +222,29 @@ green = bytes.fromhex(design["items"][0]["colors"]["wood"])
 assert green[1] > green[0] and green[1] > green[2]
 said, design = wish("Eight pines with snowy tips", one(model="tree", kind="pine", count=8, colors=dict(leaves="f4f8ff")))
 assert design["items"][0] == dict(model="tree", kind="pine", count=8, options=dict(snow=True))
+state["absent"] = ["a carved owl", "a carved owl, a second parrot"]
+said, design = wish("A chest with a carved owl and two parrots", one(model="chest"), one(model="chest"))
+assert "This is missing from it: a carved owl" in asked[1] and "Not in it: a carved owl, a second parrot." in said, "what stays out is said"
+state["absent"] = ["a bench", "NONE"]
+said, design = wish("A chest and somewhere to sit", one(model="chest"), one(model="chest"))
+assert "Not in it" not in said
+said, design = wish("Three fir trees in olive and sage", one(model="tree", kind="cypress", count=3))
+assert design["items"][0]["kind"] == "pine" and len(design["items"][0]["colors"]["leaves"]) == 2, design
+said, design = wish("Four pine trees spaced 5 meters apart in a row", one(model="tree", kind="pine", count=4))
+assert design["apart"] == 5
+said, design = wish("A treasure chest decorated with four small green gems", one(model="chest"))
+assert design["items"][0]["options"]["front"] == "gems4" and "gem" in design["items"][0]["colors"], design
+said, design = wish("Four willow trees spaced 3 meters apart in a row", one(model="tree", kind="willow", count=4))
+assert design["items"][0]["size"] == dict(width=2.7), "they fit between each other"
+said, design = wish("A bronze treasure chest", one(model="chest", colors=dict(trim="b0733a")))
+assert design["items"][0]["colors"]["wood"] == "b0733am"
+state["absent"] = ["bronze color, slow motion"]
+said, _ = wish("A bronze treasure chest that opens slowly", one(model="chest"))
+assert "Not in it" not in said, "a color is not judged by the brain"
+said, design = wish("A gnarled oak", one(model="tree"))
+assert design["items"][0]["options"]["twisted"] is True
+said, design = wish("A dagger with a green-glowing grip", one(model="sword", kind="dagger"))
+assert design["items"][0]["colors"]["grip"].endswith("e"), design
 square = dict(items=[dict(model="well")], arrange="square")
 said, design = wish("A village square with a well and a pond", square, square)
 assert "build it from solids" in asked[1] and "Not in it: pond." in said, "what is missing is said"

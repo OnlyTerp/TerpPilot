@@ -364,7 +364,7 @@ def roots(p, r, bark, count=5):
 def oak(p, s):
     t, rng, bark = p.piece('Oak'), p.rng, s.colors['bark']
     r = .062 * s.h * s.thick
-    trunk = bent(rng, .56 * s.h, .05 * s.w)
+    trunk = bent(rng, .56 * s.h, (.17 if s.twisted else .05) * s.w)
     t.tube(trunk, [r * 1.45, r * 1.02, r * .9, r * .84, r * .7], [dim(bark, .14), bark, lit(bark, .08), bark], 8)
     roots(p, r, bark)
     fork = trunk[2]
@@ -387,7 +387,7 @@ def oak(p, s):
 def birch(p, s):
     t, rng, bark = p.piece('Birch'), p.rng, s.colors['bark']
     r = .03 * s.h * s.thick
-    line = bent(rng, .86 * s.h, .06 * s.w, 15)
+    line = bent(rng, .86 * s.h, (.3 if s.twisted else .06) * s.w, 15)
     t.tube(line, [r * (1.3 - .95 * i / 14) for i in range(15)],
            lambda k, i: dim(bark, .35) if k < 1 else bark if (i + k // 3) % 3 else dim(bark, .08), 8)
     for _ in range(17):                       # dark scars across the bark, each its own size and place
@@ -401,11 +401,11 @@ def birch(p, s):
     for i in range(9):
         z = (.4, .45, .5, .57, .63, .69, .76, .83, .9)[i]
         a, out = turn + i * 2.4, (.24, .25, .26, .24, .22, .18, .14, .08, 0)[i]
-        spot = Vector((math.cos(a) * out * s.w, math.sin(a) * out * s.w, z * s.h))
+        spot = Vector((math.cos(a) * out * s.w, math.sin(a) * out * s.w, z * s.h)) + (Vector((line[min(14, int(z * 14 / .86))].x, line[min(14, int(z * 14 / .86))].y, 0)) if s.twisted else Vector())
         start = line[min(14, int(z * 14 / .86) - 2)]
         if i < 4:
             t.tube([start, start.lerp(spot, .55) + Vector((0, 0, .015 * s.h)), spot], [r * .42, r * .3, r * .16], dim(bark, .06), 5)
-        w = (.5, .56, .6, .62, .62, .6, .54, .48, .4)[i] * rng.uniform(.94, 1.05)
+        w = (.56, .62, .66, .67, .66, .64, .58, .5, .42)[i] * rng.uniform(.94, 1.05)
         t.blob((w * s.w, w * s.w, (.17 + .05 * (i % 2)) * s.h), spot, leaves, 2, .1, .25)
 
 
@@ -777,11 +777,12 @@ def chest(p, s):
         lid.box(w * .985, .045 * d, brim, (0, y * d * .482, seam), trim, edge=lit(trim, .24))
     for x in (-1, 1):
         lid.box(.035 * w, d * .95, brim, (x * w * .476, 0, seam), trim, edge=lit(trim, .24))
-    if s.front == 'gems':
-        for i, x in enumerate((-.36, 0, .36)):
-            code = s.gems[i % len(s.gems)][:6] + 'g'
-            b.lathe([(.05 * w, 0), (.05 * w, .012 * w)], metal, (x * w, -d * (.478 if i == 1 else .47), foot + high * .25), 8, (90, 0, 0))
-            b.lathe([(.04 * w, .008 * w), (.028 * w, .03 * w), (0, .036 * w)], code, (x * w, -d * (.478 if i == 1 else .47), foot + high * .25), 8, (90, 0, 0))
+    if s.front.startswith('gems'):
+        n = int(s.front[4:] or 3)
+        for i, x in enumerate(-.36 + .72 * i / (n - 1) for i in range(n)):
+            code = (s.colors['gem'] or s.gems[i % len(s.gems)])[:6] + 'g'
+            b.lathe([(.05 * w, 0), (.05 * w, .012 * w)], metal, (x * w, -d * (.478 if abs(x) < .06 else .47), foot + high * .25), 8, (90, 0, 0))
+            b.lathe([(.04 * w, .008 * w), (.028 * w, .03 * w), (0, .036 * w)], code, (x * w, -d * (.478 if abs(x) < .06 else .47), foot + high * .25), 8, (90, 0, 0))
     elif s.front in ('star', 'moon', 'cross'):
         shape = [(math.sin(TAU * i / 10) * (1 if i % 2 == 0 else .45), math.cos(TAU * i / 10) * (1 if i % 2 == 0 else .45)) for i in range(10)]
         if s.front == 'moon':
@@ -969,11 +970,11 @@ def sword(p, s):
     if kind in ('twin', 'rapier'):
         return dict(twin=twin, rapier=rapier)[kind](p, s)
     small = kind == 'dagger'
-    grip = {'long': .215, 'broad': .2, 'curved': .17, 'katana': .27, 'dagger': .4}[kind] * h
+    grip = {'long': .215, 'broad': .2, 'curved': .17, 'katana': .27, 'dagger': .46}[kind] * h
     if s.blade:                               # he gave the length of the blade alone
         h = s.blade * h / (h - grip)
         grip = h - s.blade
-    half = s.w / 2 * {'long': .35, 'broad': .5, 'curved': .38, 'katana': .5, 'dagger': .6}[kind]
+    half = s.w / 2 * {'long': .35, 'broad': .5, 'curved': .38, 'katana': .5, 'dagger': .68}[kind]
     t = p.piece('Sword' if not small else 'Dagger', (0, 0, grip * .5))
     r = grip * (.09 if not small else .095)
     metal, code, leather = s.colors['guard'], s.colors['blade'], s.colors['grip']
@@ -2604,10 +2605,10 @@ def drone(p, s):
         t.tube([(cs * b * .5, sn * b * .5, .52 * h), (cs * far * .97, sn * far * .97, .62 * h)], [.05 * w, .032 * w], lit(shell, .06), 6)
         t.lathe([(.05 * w, .5 * h), (.055 * w, .56 * h), (.055 * w, .78 * h), (.03 * w, .84 * h)], dark, (cs * far, sn * far, 0), 8)
         t.lathe([(.03 * w, .46 * h), (.045 * w, .52 * h)], glow, (cs * far, sn * far, 0), 8)
-        t.ring(.155 * w, .012 * w, (cs * far, sn * far, .8 * h), dark, seg=16, sides=5)
+        t.ring(.155 * w, .012 * w, (cs * far, sn * far, .8 * h), c['rotors'], seg=16, sides=5)
         for k in range(3):
             q = TAU * k / 3 + i
-            t.box(.15 * w, .03 * w, .03 * h, (cs * far + math.cos(q) * .075 * w, sn * far + math.sin(q) * .075 * w, .8 * h), lit(dark, .35), (10, 0, math.degrees(q)), 0)
+            t.box(.15 * w, .03 * w, .03 * h, (cs * far + math.cos(q) * .075 * w, sn * far + math.sin(q) * .075 * w, .8 * h), lit(c['rotors'], .35), (10, 0, math.degrees(q)), 0)
         t.tube([(cs * b * .6, sn * b * .6, .3 * h), (cs * b * 1.1, sn * b * 1.1, .03 * h)], .014 * w, dark, 5)
 
 
@@ -2772,8 +2773,8 @@ def twins(bm):
     return sum(owner[a] == owner[b] for a, b in bmesh.ops.find_doubles(bm, verts=list(bm.verts), dist=1e-7)['targetmap'].items())
 
 
-def groups(prop, slack=.004):
-    """The bodies that hold on to each other or stand on the ground, the largest group last.
+def groups(prop, slack=.004, standing=True):
+    """The bodies that hold on to each other or (standing) are on the ground together, the largest group last.
     A body is (piece, faces, corners, tree, low, high)."""
     shells = []
     for piece in prop.pieces:
@@ -2786,7 +2787,7 @@ def groups(prop, slack=.004):
     ground = min(s[4][2] for s in shells) + near
 
     def touch(a, b):
-        if max(a[4][2], b[4][2]) < ground:
+        if standing and max(a[4][2], b[4][2]) < ground:
             return True
         if any(a[4][i] > b[5][i] + near or b[4][i] > a[5][i] + near for i in range(3)):
             return False
@@ -2809,16 +2810,16 @@ def groups(prop, slack=.004):
     return sorted(out, key=len)
 
 
-def loose(prop):
-    """Names and middles of what touches neither the rest nor the ground."""
-    return [(g[0][0].name, [round((a + b) / 2, 3) for a, b in zip(g[0][4], g[0][5])]) for g in groups(prop)[:-1]]
+def loose(prop, standing=True):
+    """Names and middles of what touches neither the rest nor, if that counts, the ground."""
+    return [(g[0][0].name, [round((a + b) / 2, 3) for a, b in zip(g[0][4], g[0][5])]) for g in groups(prop, standing=standing)[:-1]]
 
 
 def snug(prop):
     """Moves a part that hangs a little beside the rest up to it. Far ones stay, and are refused later."""
     low, high = span(prop)
     for _ in range(12):
-        found = groups(prop)
+        found = groups(prop, standing=False)
         if len(found) < 2:
             return
         group, rest = found[0], [s for g in found[1:] for s in g]
@@ -2838,7 +2839,7 @@ def kinds(make, colors, **each):
                     extra={a: b for a, b in v[1].items() if a not in colors}) for k, v in each.items()}
 
 
-OPTIONS = dict(thick=1, snow=False, extra=False, moss=False, loot=True, degrees=105, one_color=False, front='', glow=False, load='', gate=False, berries=False, blade=0, jewel=True, hooked=False, tassel=False, design='', label=True, gems=('d3324ae', '2fa56b', '3d7be0'),
+OPTIONS = dict(thick=1, snow=False, extra=False, moss=False, loot=True, degrees=105, one_color=False, twisted=False, front='', glow=False, load='', gate=False, berries=False, blade=0, jewel=True, hooked=False, tassel=False, design='', label=True, gems=('d3324ae', '2fa56b', '3d7be0'),
                palette=('e8577a', 'f4f0e6', '8a6be0', 'f0a13a'))
 MODELS = dict(
     tree=kinds(oak, dict(leaves='5f9e3d', bark='7b4f34', flower='e8577a'),
@@ -2849,7 +2850,7 @@ MODELS = dict(
     bush=kinds(bush, dict(leaves='559640', extra='e2476a'), round=((1.2, 1.1, .8), {}), berry=((1.2, 1.1, .85), dict(extra='d63a4e', berries=True))),
     grass=kinds(grass, dict(leaves='78b23f'), tuft=((.5, .5, .42), {}), flowers=((.6, .6, .55), {}, flowers)),
     rock=kinds(rock, dict(stone='8b919c', moss='6f9d42'), boulder=((1.3, 1.1, .9), {}), cluster=((1.8, 1.4, 1), {}), pillar=((.9, .8, 1.5), {})),
-    chest=kinds(chest, dict(wood='9b6236', trim='5a5f6dm', lock='e3ab3cm', glow='ffc648e'), wood=((1, .64, .72), {}), flat=((1, .62, .6), {}),
+    chest=kinds(chest, dict(wood='9b6236', trim='5a5f6dm', lock='e3ab3cm', glow='ffc648e', gem=''), wood=((1, .64, .72), {}), flat=((1, .62, .6), {}),
                 barrel=((.95, .66, .78), {}), stone=((1.05, .68, .66), dict(wood='8d929b', trim='6c7280'))),
     crate=kinds(crate, dict(wood='b27d48', trim='5a5f6dm'), braced=((.9, .9, .9), {}), plain=((.9, .9, .9), {}), lid=((.9, .7, .6), {})),
     barrel=kinds(barrel, dict(wood='a5683a', trim='5a5f6dm'), upright=((.66, .66, .92), {}), tap=((.66, .66, .92), {}), lid=((.66, .66, .92), {})),
@@ -2902,7 +2903,7 @@ MODELS = dict(
     cauldron=kinds(cauldron, dict(metal='4a4e5cm', liquid='6fd04ae'), round=((.8, .8, .75), {})),
     book=kinds(book, dict(cover='7a3340', trim='d9a441m', pages='f3e7c9', gem='3d7be0g', ink='8d7f6c'), closed=((.24, .32, .08), {}), open=((.5, .34, .07), {})),
     boat=kinds(boat, dict(wood='9b6a3c', trim='b8513a'), row=((3, 1.3, .8), {})),
-    drone=kinds(drone, dict(body='d5dce6', trim='3d4456m', light='3fe0ffe'), quad=((.7, .7, .22), {}), dome=((.4, .4, .28), {})),
+    drone=kinds(drone, dict(body='d5dce6', trim='3d4456m', light='3fe0ffe', rotors='3d4456m'), quad=((.7, .7, .22), {}), dome=((.4, .4, .28), {})),
     bell=kinds(bell, dict(metal='d9a441m'), round=((.5, .5, .62), {})),
     anchor=kinds(anchor, dict(metal='5a5f6dm', wood='8a5a36'), ship=((.9, .12, 1.3), {})),
     bow=kinds(bow, dict(wood='8a5a36', trim='d9a441m', grip='4b2f27', cloth='c23b3b'), recurve=((.42, .05, 1.4), {}), crossbow=((.72, .8, .24), dict(trim='6b707em'), crossbow)),
@@ -2919,7 +2920,7 @@ HELD = ('sword', 'axe', 'hammer', 'spear', 'shield', 'staff', 'torch', 'bow', 's
 OPENS = ('chest', 'crate', 'barrel', 'book', 'house', 'windmill', 'clocktower', 'fence')
 WHOLE = ('house', 'windmill', 'clocktower', 'cart', 'stall')
 SCENERY = ('cobble', 'grass', 'sand', 'snow', 'stone', 'none')
-SWITCHES = dict(tree=('snow',), rock=('moss',), arch=('moss',), rune=('moss',), chest=('loot', 'glow', 'front'), fence=('gate',), sword=('jewel', 'blade', 'hooked'),
+SWITCHES = dict(tree=('snow', 'twisted'), rock=('moss',), arch=('moss',), rune=('moss',), chest=('loot', 'glow', 'front'), fence=('gate',), sword=('jewel', 'blade', 'hooked'),
                 axe=('jewel',), hammer=('jewel',), key=('jewel',), shield=('design',), potion=('label',), cart=('load',), planter=('one_color',))
 
 
@@ -3196,7 +3197,7 @@ def compose(design, palette):
             if item.get('count', 1) > len(hosts):     # several on one: side by side
                 a, far = i * 2.4, .5 * max(reach(host)) * math.sqrt((i + .3) / item['count'])
                 x, y = x + far * math.cos(a), y + far * math.sin(a)
-            out.append((prop, x, y, turn, dict(spec, lift=span(host)[1].z + under.get('lift', 0) + spec.get('lift', .12 if 'hover' in spec.get('action', []) else 0))))
+            out.append((prop, x, y, turn, dict(spec, host=out.index(hosts[i % len(hosts)]), lift=span(host)[1].z + under.get('lift', 0) + spec.get('lift', .12 if 'hover' in spec.get('action', []) else 0))))
     return out
 
 
@@ -3211,17 +3212,20 @@ def laid(design, palette):
     if len(all_) == 1:
         out = [(all_[0][0], 0, 0, 0, all_[0][1])]
     elif how == 'row' or how == 'single':
-        x = 0
+        x, last = 0, None
         for prop, spec in all_:
             low, high = span(prop)
             gap = .1 * (high.x - low.x) + .1 * min(1, high.x - low.x)
+            if last is not None:
+                x = max(x, last + design.get('apart', 0) + low.x)
+            last = x - low.x
             out.append((prop, x - low.x, 0, 0, spec))
             x += high.x - low.x + gap
         middle = (x - gap) / 2
         out = [(prop, a - middle, b, c, spec) for prop, a, b, c, spec in out]
     elif how == 'ring':
         wide = max(max(reach(prop)) for prop, _ in all_)
-        far = max(wide * 1.15 / math.sin(math.pi / max(3, len(all_))), wide * 1.6)
+        far = max(wide * 1.15 / math.sin(math.pi / max(3, len(all_))), wide * 1.6, design.get('apart', 0) / 2 / math.sin(math.pi / max(3, len(all_))))
         for i, (prop, spec) in enumerate(all_):
             a = math.pi / 2 + TAU * i / len(all_)
             x, y = far * math.cos(a), far * math.sin(a)
@@ -3246,10 +3250,12 @@ def laid(design, palette):
             wide = max(math.hypot(x, y) + p for x, y, p in yard.taken) / sum(sizes)
             if best is None or seen - .22 * wide > best[0]:
                 best = seen - .22 * wide, list(yard.taken)
+        near = min(math.hypot(x - u, y - v) for m, (x, y, _) in enumerate(best[1]) for u, v, _ in best[1][m + 1:])
+        wider = max(1, design.get('apart', 0) / near)
         for i, (x, y, _) in zip(order, best[1]):
             prop, spec = all_[i]
             free = spec['model'] in ('tree', 'bush', 'rock', 'grass', 'mushroom')
-            out.append((prop, x, y, rng.uniform(0, TAU) if free else rng.uniform(-.3, .3), spec))
+            out.append((prop, x * wider, y * wider, rng.uniform(0, TAU) if free else rng.uniform(-.3, .3), spec))
     if design.get('ground', 'none') != 'none':
         far = [max(abs(q[1 + i]) + max(reach(q[0])) for q in out) * 2.15 + .8 for i in (0, 1)]
         across, deep = max(design.get('across') or 0, far[0]), max(design.get('across') or 0, far[1], .45 * far[0])

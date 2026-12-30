@@ -145,6 +145,10 @@ with bridge.studio(ctx) as scene:
     close['new'][0]['parts'][1][5] = 1.1      # a small gap closes by itself
     assert len(bridge.assemble(ctx, close)) == 1
     refused(lambda: bridge.assemble(ctx, apart), 'touch nothing')
+    apart['new'][0]['parts'][1] = ['ball', '00ff00', False, 4, 0, 0, .5, .5, .5]     # both on the ground, but one thing
+    refused(lambda: bridge.assemble(ctx, apart), 'touch nothing')
+    row = [p for p in bridge.props.compose(dict(items=[dict(model='tree', kind='pine', count=4)], arrange='row', apart=6), bridge.props.Palette())]
+    assert all(abs(b[1] - a[1] - 6) < .01 for a, b in zip(row, row[1:])), [p[1] for p in row]
 print('PASS: loose, inward, doubled, unconnected and too heavy things are found')
 
 
@@ -202,11 +206,11 @@ for design in [dict(arrange='square', across=26, homes=True, items=[dict(model='
 print('PASS: nine places three times, the counts as asked, nothing in anything else')
 
 with bridge.studio(ctx):
-    for design in (dict(items=[dict(model='gem', kind='shard', on='pedestal', action=['hover', 'spin']), dict(model='pedestal')]), dict(items=[dict(model='sword', action=['swing'])]),
+    for design in (dict(items=[dict(model='gem', kind='shard', on='pedestal', action=['hover', 'spin']), dict(model='pedestal')]), dict(items=[dict(model='tree', kind='pine', count=3, size=dict(height=1.5), on='platform'), dict(model='platform', kind='grass', action=['hover'])]), dict(items=[dict(model='sword', action=['swing'])]),
                    dict(items=[dict(model='spear', action=['thrust'])]), dict(items=[dict(model='windmill', action=['spin'])]), dict(items=[dict(model='crate', action=['open'])])):
         bridge.validate_design(design, '')
         made = bridge.assemble(ctx, design)
-        actor = next(o for o in made if o.animation_data)
+        actor = made[-1] if design['items'][0]['model'] == 'tree' else next(o for o in made if o.animation_data)
         start = actor.matrix_world.copy()
         if 'on' in design['items'][0]:
             assert min((actor.matrix_world @ v.co).z for v in actor.data.vertices) > 1, 'above the pedestal'
@@ -216,6 +220,8 @@ with bridge.studio(ctx):
             moved = max(moved, max((a - b).length for a, b in zip(start.col, actor.matrix_world.col)))
         ctx.scene.frame_set(1)
         assert moved > .02 and (design['items'][0]['model'] != 'windmill' or actor.name == 'Windmill Sails')
+        if 'on' in design['items'][0] and design['items'][1].get('action'):
+            assert actor.parent, 'what stands on it goes along'
         for obj in ctx.scene.objects:
             obj.select_set(obj in made)
         ctx.view_layer.objects.active = made[0]
