@@ -22,6 +22,7 @@ def numbers(t):
     t = NUMBER.sub(lambda m: NUMBERS[m[0]], t)
     t = re.sub(r'\b([2-9])0[ -]([1-9])\b', r'\1\2', t)
     t = re.sub(r'\b(?:minus|negative) ', '-', t)
+    t = re.sub(r'\b(\d+) and a half\b', r'\1.5', t)
     t = re.sub(r'\b(?:a )?half(?: a)?\b', '0.5', t)
     t = re.sub(r'\b(?:a )?quarter(?: of a)?\b', '0.25', t)
     t = re.sub(r'\b(\d+ )?point (\d+)\b', lambda m: (m[1] or '0').strip() + '.' + m[2], t)

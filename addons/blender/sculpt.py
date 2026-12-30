@@ -294,6 +294,8 @@ def build(addon, window, order, spec):
         done = send('install', ticket=ticket, export=spec['export'])
         missing = ' and '.join(dict.fromkeys(BEYOND.findall(order.lower())))
         gone = [w for w in (lost if isinstance(lost, list) else [lost]) if isinstance(w, str) and 2 < len(w) < 60 and len(w.split()) < 8 and not re.search(r'(?i)\b(?:export\w*|import\w*|unity|godot|roblox|engine|library|low-poly|style|material|metal|finish|colou?rs?)\b|\bgems\b(?=.*gems\d?$)', w + ' ' + ' '.join(str((i.get('options') or {}).get('front', '')) for i in design.get('items', [])))]
+        if design.get('arrange') == 'square':    # paths and paving belong to it
+            gone = [w for w in gone if not re.search(r'(?i)\b(?:paths?|plaza|paving|cobble\w*|roads?|lanes?)\b', w)]
         have = {i.get('model') for i in design.get('items', [])}
         gone += [w for w in UNMODELED.findall(plain(order)) if w.rstrip('s') not in json.dumps(design).lower() and not (w.startswith('chimney') and 'house' in have) and w not in ' '.join(gone) and not have & excused(plain(order), have)]
         if re.search(r'\b(?:slid(?:es|ing)|lifts? off)\b[^.]*\b(?:lid|cover)|\blid\b[^.]*\bslid(?:es|ing)\b', order.lower()) and have & {'chest', 'crate'} and 'slid' not in ' '.join(gone):

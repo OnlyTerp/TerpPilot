@@ -251,6 +251,10 @@ said, design = wish("A chest carved from dark gray stone with a glowing green ge
 assert design["items"][0]["options"]["front"] == "gems1" and design["items"][0]["colors"]["gem"].endswith("e"), design
 said, design = wish("Three birch trees with golden leaves", one(model="tree", count=3))
 assert design["items"][0]["colors"]["leaves"] == "e3ab3c"
+said, design = wish("Six oak trees, each about one and a half meters tall", one(model="tree", count=6))
+assert design["items"][0]["size"] == dict(height=1.5), design
+said, _ = wish("A village square with a well and a dirt path", dict(items=[dict(model="well")], arrange="square", missing=["a dirt path"]))
+assert "Not in it" not in said
 said, design = wish("A single greatsword, 1.4 meters long", one(model="sword", kind="twin"))
 assert design["items"][0]["kind"] == "broad"
 said, design = wish("A square with a stone well for Godot", dict(items=[dict(model="well", count=4)], arrange="square"))

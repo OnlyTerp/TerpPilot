@@ -5,7 +5,7 @@ from .spoken import UNIT, distance, numbers
 
 COLORS = dict(red='c83a32', blue='3a6fc8', green='4f9a44', yellow='edc233', orange='e5792c', teal='2a9d96', purple='7d4fc0', pink='ee8fb4',
               gold='e3ab3cm', golden='e3ab3cm', chestnut='85492c', walnut='6b4a35', mahogany='6e2f25', ebony='332b2a', bronze='b0733am', silver='cfd6e0m', steel='b9c4d2m', black='2b2a36', white='f4f1ea', gray='8b919c',
-              grey='8b919c', brown='7b4f34', emerald='1fa36a', crimson='ad2038', copper='c9793fm', turquoise='3fb8b4', violet='8a5fd6',
+              grey='8b919c', brown='7b4f34', emerald='1fa36a', crimson='ad2038', reddish='9c4f38', copper='c9793fm', turquoise='3fb8b4', violet='8a5fd6',
               amber='f0a22c', ruby='b8203b', brass='d2a23fm', iron='5a5f6dm', cream='f2e6c8', beige='dcc7a0', navy='27406f', maroon='7a2833',
               lavender='b9a5e2', mint='a4dcc0', honey='c98f3e', sandy='dcc08a', scarlet='d3302a', olive='7d8440', cyan='5fd6e8', magenta='d0469f',
               charcoal='3b3e49', ivory='f3ecd8', indigo='4b4aa8', peach='f3b48e', rust='a8522e', slate='66707f', lime='9ccf3c', jade='2f9c74', coral='f0725c', sage='a3b899', ochre='c8922e', mustard='d9a52b', tan='c9a574', pearl='f1ede6', plum='6e3b6b', aqua='6cd0d8', sky='87c3ea')
@@ -26,7 +26,7 @@ PARTS = [('leaves', r'leaves|leaf|foliage|fronds?|canop(?:y|ies)|crowns?|needles
          ('metal', r'metal|frame|cage|casing'), ('water', r'water'), ('face', r'face|field|front'), ('pattern', r'cross|stripes?|pattern|emblem'), ('rim', r'rims?|borders?|edges?'),
          ('boss', r'boss|studs?'), ('stone', r'stones?|rocks?|crystals?|bricks?|cobblestones?|marble|orb'), ('flowers', r'flowers?|blooms|blossoms'), ('moss', r'moss'), ('top', r'top|surface|deck'),
          ('side', r'sides?|base'), ('gate', r'gates?'), ('extra', r'berries')]
-THINGS = [('tree', r'trees?|cact(?:us(?:es)?|i)|pines?|oaks?|firs?|spruces?|birch(?:es)?|willows?|palms?|cypress(?:es)?|maples?|grove|saplings?'), ('bush', r'bush(?:es)?|shrubs?|hedges?'),
+THINGS = [('tree', r'trees?|cact(?:us(?:es)?|i)|pines?|oaks?|redwoods?|sequoias?|cedars?|firs?|spruces?|birch(?:es)?|willows?|palms?|cypress(?:es)?|maples?|grove|saplings?'), ('bush', r'bush(?:es)?|shrubs?|hedges?'),
           ('grass', r'grass tufts?|tufts?|wildflowers?'), ('rock', r'rocks?|boulders?'), ('chest', r'chests?|coffers?'), ('crate', r'crates?'), ('barrel', r'barrels?|kegs?|casks?'),
           ('sword', r'(?:long|broad|short|great|bastard|claymore)?swords?|claymores?|sabers?|sabres?|scimitars?|daggers?|katanas?|cutlass(?:es)?|rapiers?'), ('axe', r'(?:battle)?axes?|hatchets?|tomahawks?'),
           ('hammer', r'(?:war)?hammers?|mallets?|maces?'), ('spear', r'spears?|tridents?|lances?|halberds?'), ('shield', r'shields?|bucklers?'), ('potion', r'potions?|elixirs?|flasks?|vials?'),
@@ -186,7 +186,7 @@ MOODS = dict(forest=r'forest|woodland|woods|jungle', desert=r'desert|dunes?|oasi
 ONLY = dict(dagger=r'daggers?|knife|knives|dirks?|stilettos?|kris', twin=r'twin|double|dual|2 bladed|both (?:ends|blades)', rapier=r'rapiers?|foils?|epees?|fencing|musketeer\w*|duel\w*', katana=r'katanas?|samurai|ninja\w*|japanese')
 ALONE = ('pond', 'well', 'fountain', 'stall', 'gazebo', 'windmill', 'clocktower', 'trough', 'campfire', 'statue', 'bridge', 'arch', 'sign', 'cart', 'tent', 'bench', 'boat', 'cauldron')
 KINDS = dict(pond=dict(frozen=r'frozen|icy|ice'), sign=dict(notice=r'(?:notice|bulletin|quest|message|job) ?boards?'), orb=dict(stand=r'stand|holder|claw|pedestal', floating=r'rings?|orbit\w*|shards|armillary', plain=r'sphere|ball|orbs?'), drone=dict(quad=r'rotors?|propellers?|quad\w*', dome=r'dome|round|saucer|dis[ck]'), sword=dict(rapier=r'rapiers?|foils?|epees?', dagger=r'daggers?', twin=r'twin blade[ds]?|double blade[ds]?|dual blade[ds]?|both blades|2 bladed|double ended'), barrel=dict(lid=r'lid'),
-             lantern=dict(paper=r'paper', post=r'post|street'), axe=dict(double=r'double bladed|twin bladed|double headed'), tree=dict(cactus=r'cact\w+', pine=r'pines?|firs?|spruces?', birch=r'birch\w*', willow=r'willows?', palm=r'palms?', cypress=r'cypress\w*|poplars?', oak=r'oaks?|maples?'))
+             lantern=dict(paper=r'paper', post=r'post|street'), axe=dict(double=r'double bladed|twin bladed|double headed'), tree=dict(cactus=r'cact\w+', pine=r'redwoods?|sequoias?|cedars?|ines?|firs?|spruces?', birch=r'birch\w*', willow=r'willows?', palm=r'palms?', cypress=r'cypress\w*|poplars?', oak=r'oaks?|maples?'))
 
 
 def named(order, design):
@@ -211,6 +211,8 @@ def named(order, design):
                 item.pop('size', None)
             if not re.search(r'\b(?:gem\w*|jewel\w*|crystal\w*|magic\w*|enchant\w*|ornate)\b', text):
                 item['options'] = {**(item.get('options') or {}), 'jewel': False}
+        if item.get('model') == 'bench' and re.search(r'\b(?:stone|marble|granite) (?:[a-z]+ )?bench', text) and 'wood' not in linked(order):
+            item['colors'] = {**(item.get('colors') or {}), 'wood': 'a3a4ab'}
         if item.get('model') == 'clocktower' and re.search(r'\bwood\w* (?:bell|clock) ?tower', text):
             item['colors'] = {**(item.get('colors') or {}), 'walls': 'b07c4c', 'stone': '8d6844'}
         if item.get('model') == 'house' and re.search(r'\b(?:clay|adobe|mud ?brick|sandstone)\b', text):
