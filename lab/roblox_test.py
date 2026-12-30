@@ -4,6 +4,7 @@ import importlib
 import json
 import sys
 import unittest
+from pathlib import Path
 from types import SimpleNamespace as Box
 from unittest.mock import patch
 
@@ -12,6 +13,8 @@ import host
 import pc
 import pilot
 import studiobuild
+import studioplace
+import studiowish
 import undo
 
 
@@ -67,7 +70,7 @@ class Studio:
         return dict(content=[dict(type="text", text=text)])
 
 
-class Voice(unittest.TestCase):
+class Ground(unittest.TestCase):
     def setUp(self):
         self.cards, self.keys, self.yes = [], [], False
         self.window = Box(app="RobloxStudioBeta.exe", title="Obby Rush - Roblox Studio", at=dict(window_id=45, pid=32), rows={}, text="")
@@ -99,6 +102,8 @@ class Voice(unittest.TestCase):
         self.assertTrue(step, text)
         return self.part.serve(step, self.window)
 
+
+class Voice(Ground):
     def test_build_is_one_direct_request_and_needs_its_own_yes(self):
         text = ("In this empty place build an obby with five jumps that get harder, a checkpoint in the middle "
                 "and a red kill brick under it, then play it and prove it can be finished")
@@ -113,8 +118,8 @@ class Voice(unittest.TestCase):
             self.say(text)
         self.assertEqual(len(self.cards), 2)
         self.assertFalse(self.run.writes or self.run.playing or self.keys)
-        for words in ("don't build an obby", "describe how to make a coin pickup",
-                      "find a button door", "build an obby and publish it", "make a shop pad with Robux purchases"):
+        for words in ("don't build an obby", "describe how to make a coin pickup", "find a button door", "make a shop pad with Robux purchases",
+                      "set a timer for ten minutes", "make a note that the shop is broken", "add this to my calendar", "how do I make a door", "write an email to Tom"):
             self.assertIsNone(self.part.quick(words, self.window), words)
 
     def test_revised_plan_preserves_the_course_and_play_request(self):
@@ -136,33 +141,9 @@ class Voice(unittest.TestCase):
             self.say("the third jump is too far, fix it")
         self.assertFalse(self.run.writes or self.run.playing or self.keys)
 
-    def test_only_the_requested_handler_can_reach_studio(self):
-        self.yes = True
-        self.host.say = lambda _: None
-        for code in ('open(root.Button, root.Door)\nrequire(123)', 'collect(root.Coin)',
-                     'game:GetService("HttpService"):GetAsync("somewhere")',
-                     'game:GetService("MarketplaceService"):PromptPurchase(p, 1)',
-                     'open(root.Button, root.Door); publish()', 'open(root.Door, root.Button)'):
-            self.host.brain = lambda *a, **kw: Box(ask=lambda *a, **kw: dict(final=code))
-            with self.assertRaises(pc.Trouble):
-                self.say("Build a door with a button")
-        self.assertNotIn("execute_luau", self.run.calls)
-        self.assertFalse(self.keys)
-
-    def test_no_checker_no_write_and_a_replacement_draft_needs_a_new_yes(self):
-        self.yes = True
-        self.host.say = lambda _: None
-        self.host.brain = lambda *a, **kw: Box(ask=lambda *a, **kw: dict(final="open(root.Button, root.Door)"))
-        with patch.dict("os.environ", TERPPILOT_LUAU="luau-analyze.exe"), self.assertRaisesRegex(pc.Trouble, "TERPPILOT_LUAU"):
-            self.say("Build a door with a button")
-        self.yes = False
-        with self.assertRaises(pc.Declined):
-            self.say("Make the button blue")
-        self.assertNotIn("execute_luau", self.run.calls)
-
     def test_jump_proof_needs_a_live_landing_not_a_tool_acknowledgement(self):
         self.yes = True
-        self.part.built = studiobuild.Build("studio-1", "test", studiobuild.Plan("obby"), "checked")
+        self.part.built = studiobuild.Build("studio-1", "test", studiobuild.Plan(), "checked")
         with patch("roblox.Connection.luau", side_effect=["safe:test", "ready:6,14,2,16,6.37,196.2", "aligned", "miss"]):
             self.run.tools["user_keyboard_input"] = dict(name="user_keyboard_input", inputSchema=dict(type="object"))
             ask = self.run.ask
@@ -394,6 +375,311 @@ class Voice(unittest.TestCase):
         self.run.ready = offline
         self.say("stop the test")
         self.assertEqual(self.keys, ["ctrl+g", "shift+f5"])
+
+
+LIST = """NAME Coin Door
+SAY A blue door that opens for players with 10 coins and shuts again after five seconds.
+DEMAND "a blue door that only opens for people with 10 coins" | Door is a blue solid door; touching it with fewer than 10 Coins does nothing
+  Door.color is blue
+  set Coins to 9
+  touch Door
+  Door.open stays no
+DEMAND "opens for people with 10 coins and it should shut again after five seconds" | touching Door with 10 Coins opens it for five seconds
+  set Coins to 10
+  touch Door
+  Door.open is yes
+  wait 4
+  Door.open is yes
+  wait 3
+  Door.open is no"""
+DOOR = """=== build
+make("Part", root, {Name = "Door", Size = v3(8, 10, 1), Position = v3(0, 5, -24), Color = rgb(40, 90, 230), Material = "Metal"})
+make("Part", root, {Name = "Lamp", Size = v3(1, 1, 1), Position = v3(0, 11, -24), Color = rgb(255, 210, 90), Material = "Neon"})
+=== server CoinDoor
+local build = workspace:WaitForChild("Coin Door")
+local Players, TweenService = game:GetService("Players"), game:GetService("TweenService")
+local function add(player)
+    local stats = Instance.new("Folder")
+    stats.Name = "leaderstats"
+    local coins = Instance.new("IntValue")
+    coins.Name = "Coins"
+    coins.Parent = stats
+    stats.Parent = player
+end
+Players.PlayerAdded:Connect(add)
+for _, player in Players:GetPlayers() do add(player) end
+local door, busy = build.Door, false
+local shut = door.Position
+door.Touched:Connect(function(hit)
+    local player = Players:GetPlayerFromCharacter(hit.Parent)
+    if not player or busy or player.leaderstats.Coins.Value < 10 then return end
+    busy = true
+    TweenService:Create(door, TweenInfo.new(0.4), {Position = shut + Vector3.new(0, 10, 0)}):Play()
+    task.wait(5)
+    TweenService:Create(door, TweenInfo.new(0.4), {Position = shut}):Play()
+    busy = false
+end)"""
+WISH = "I want a blue door that only opens for people with 10 coins and it should shut again after five seconds"
+
+
+def grown(tree):
+    return studiowish.looks([dict(name=n, op="new", props=p, **{"class": "Part"}) for n, p in tree.items()])
+
+
+class List(unittest.TestCase):
+    """His sentence as checks, before any code is run."""
+
+    def test_the_lists_own_holes_are_found(self):
+        wish, wrong = studiowish.understood(WISH, LIST)
+        self.assertEqual((wrong, studiowish.lint(wish), wish.left), ([], [], ()))
+        self.assertEqual(wish.name, "Coin Door")
+        for old, new, hole in (("set Coins to 10", "set Coins to 12", None), ("color is blue", "there is yes", "blue")):
+            faults = studiowish.lint(studiowish.understood(WISH, LIST.replace(old, new))[0])
+            if hole:
+                self.assertTrue(any(hole in f for f in faults), (old, faults))
+        self.assertTrue(any("he said 10" in f for f in studiowish.lint(studiowish.understood(WISH, LIST.replace("Coins to 10", "Coins to 30").replace("Coins to 9", "Coins to 3"))[0])))
+        half = studiowish.understood("Add a lava floor and a green flag at the end", 'DEMAND "a lava floor" | Lava\n  Lava.material is lava')[0]
+        self.assertIn("flag", half.left)
+        for line in ("Door.open is maybe", "Door.colour2 is red", "fly to Door", "Door.color is Door.color", "sky.rain is yes"):
+            with self.assertRaises(ValueError, msg=line):
+                studiowish.read(line)
+
+    def test_a_check_may_be_mended_but_not_made_easier(self):
+        wish = studiowish.understood(WISH, LIST)[0]
+        for easy in ("Door.there is yes", "touch Door\n  Door.there is yes", "Door.open is yes", ""):
+            self.assertEqual(studiowish.bent(wish, f'DEMAND 2 "x" | y\n  {easy}')[1], 0, easy)
+        plain = studiowish.understood("a gate that opens", 'DEMAND "a gate that opens" | touching Gate opens it\n  touch Gate\n  Gate.open is yes')[0]
+        for easy in ("Gate.open is no", "touch Gate\n  Gate.there is yes"):
+            self.assertEqual(studiowish.bent(plain, f'DEMAND 1 "x" | y\n  {easy}')[1], 0, easy)
+        fresh, count = studiowish.bent(wish, 'DEMAND 2 "other words" | y\n  set Coins to 10\n  touch Door\n  Door.open becomes yes\n  wait 7\n  Door.open is no')
+        self.assertEqual((count, fresh.demands[1].quote), (1, wish.demands[1].quote))
+
+    def test_the_allow_list(self):
+        for kind, code, word in (("server", 'game:GetService("HttpService"):GetAsync("x")', "HttpService"), ("server", 'local s = "Http" .. "Service" game:GetService(s)', "service"), ("server", 'game:GetService("MarketplaceService"):PromptPurchase(p, 1)', "MarketplaceService"),
+                                 ("server", "wait(1)", "task.wait"), ("server", 'local v = Instance.new("BodyVelocity")', None), ("server", "local p = game.Players.LocalPlayer", "client"),
+                                 ("client", "event.OnServerEvent:Connect(f)", "server"), ("server", 'sound.SoundId = "rbxassetid://12345"', "asset"), ("server", "require(123) loadstring(x)", "loadstring"), ("server", "part:Explode()", "Explode"),
+                                 ("server", "local g = game; g.X = 1", "game"), ("server", "getfenv().x = 1", "getfenv"), ("server", "_G.x = 1", "_G"), ("server", "player:Kick()", "Kick")):
+            found = studiowish.allowed(kind, "Main", code)
+            if word:
+                self.assertTrue(any(word in f for f in found), (code, found))
+        self.assertEqual(studiowish.allowed("server", "Main", DOOR.split("CoinDoor\n", 1)[1]), [])
+
+    def test_unpainted_parts_and_foreign_files(self):
+        self.assertTrue(grown(dict(Wall=dict(Size=["V3", 4, 4, 4]))))
+        self.assertFalse(grown(dict(Wall=dict(Size=["V3", 4, 4, 4], Color=["C3", 1, 0, 0]))))
+        self.assertTrue(studiowish.looks([dict(name="S", op="new", props=dict(SoundId="rbxassetid://1"), **{"class": "Sound"})]))
+
+
+def luau():
+    try:
+        return studiowish.tool("luau")
+    except pc.Trouble:
+        return None
+
+
+class Place(Studio):
+    """Studio that keeps what was put into it, played by the stand-in for Roblox. The client code of the live check runs too."""
+
+    def __init__(self):
+        super().__init__()
+        self.instances = [dict(id="studio-1", name="Obby Rush")]
+        self.edits, self.marks, self.inputs, self.before, self.pending = [], [], [], "", []
+        for name in ("user_keyboard_input", "user_mouse_input"):
+            self.tools[name] = dict(name=name, inputSchema=dict(type="object", required=["studio_id"], properties=dict(studio_id=dict(type="string"), datamodel_type=dict(type="string"), actions=dict(type="array"))))
+
+    def lab(self, **q):
+        world = studiowish.source("studioworld")
+        code = Path(ROOT).parent.joinpath("lab", "studio_fake.luau").read_text("utf-8")
+        got = studiowish.launch(studiowish.world() + studiowish.literal(dict(mode="lab", lab=code, before=self.before, **q)) + "\n" + world, 60)
+        assert got.returncode == 0, got.stderr + got.stdout
+        return json.loads(got.stdout.strip().splitlines()[-1])
+
+    def ask(self, method, params, wait, check):
+        name, args = params["name"], params["arguments"]
+        if name in ("user_keyboard_input", "user_mouse_input"):
+            self.inputs.append(args["actions"])
+            return dict(content=[dict(type="text", text="done")])
+        if name != "execute_luau":
+            return super().ask(method, params, wait, check)
+        check()
+        self.calls.append(name)
+        code, model = args["code"], args["datamodel_type"]
+        assert (model == "Edit") != self.playing
+        if '"act":' in code.splitlines()[0] and "JSONDecode" in code.splitlines()[0]:       # the undo of roblox.luau
+            data = json.loads(code.splitlines()[0].split("[==[", 1)[1].rsplit("]==]", 1)[0])
+            assert data["act"] == "undo" and data["mark"] == self.marks[-1], data
+            self.edits.pop(), self.marks.pop()
+            text = "TP:OK"
+        elif model == "Edit":
+            text = self.lab(calls=[*self.edits, code])[-1]
+            if text.startswith("TP:built:"):
+                self.edits.append(code)
+                self.marks.append(text[9:])
+        elif model == "Server":
+            text = "TP:OK"
+        elif '["act"]="start"' in code.splitlines()[0]:
+            got = self.lab(calls=self.edits, start=code, live=code.split("\n", 1)[1])
+            assert got["out"][-1] == "TP:started", got
+            self.pending = [f"TP:ask:{i}:{row}" for i, row in enumerate(got["asks"], 1)] + [got["result"]]
+            text = "TP:started"
+        else:
+            text = self.pending.pop(0)
+        return dict(content=[dict(type="text", text=text)])
+
+
+@unittest.skipUnless(luau(), "needs TERPPILOT_LUAU")
+class Whole(Ground):
+    """One sentence to a finished part, with the real rehearsal and a Studio that keeps what it gets."""
+
+    def setUp(self):
+        super().setUp()
+        self.run = Place()
+        self.host.addons["servers"] = Box(all={"roblox": self.run})
+        self.said, self.asked, self.answers, self.yes = [], [], [], True
+        self.host.say = self.said.append
+        self.host.forget = lambda *a, **kw: None
+        self.host.brain = lambda *a, **kw: Box(ask=lambda text, **kw: self.asked.append(text) or dict(final=self.answers.pop(0)))
+
+    def tree(self):
+        return [x for t in self.part.placed for x in t.made.tree if x["op"] == "new"]
+
+    def test_one_sentence_two_questions_one_undo(self):
+        self.answers = [LIST, DOOR]
+        said = self.say(WISH)
+        self.assertIn("Both things you asked for work", said)
+        self.assertIn("Studio's Play", said)
+        self.assertEqual((len(self.asked), len(self.run.edits), self.run.playing), (2, 1, False))
+        self.assertEqual(self.said, ["A blue door that opens for players with 10 coins and shuts again after five seconds."])
+        self.assertIn("Build Coin Door in Obby Rush", self.cards[-1][0])
+        self.host.order = self.host.goal = "undo that"
+        self.owner.past.done[-1].back()
+        self.assertEqual((self.run.edits, self.part.placed), ([], []))
+
+    def test_what_fails_only_in_play_is_said_and_goes_back_once(self):
+        waits = LIST.replace("  Door.color is blue\n", "  wait 1\n  Door.color is blue\n")       # a wait in Studio gives a number back, which is no failure
+        self.answers = [waits, DOOR]
+        self.assertIn("Studio's Play", self.say(WISH))
+        self.assertEqual(len(self.asked), 2)
+        self.setUp()
+        self.answers = [LIST, DOOR, DOOR.replace("rgb(255, 210, 90)", "rgb(255, 200, 90)")]
+        real, once = studioplace.played, []
+        with patch("studioplace.played", side_effect=lambda *a: once.append(1) or (["", '"Door.open is yes" failed: it was no, then no'] if len(once) == 1 else real(*a))):
+            said = self.say(WISH)
+        self.assertIn("in Studio's Play:", self.asked[-1])
+        self.assertIn("Both things", said)
+        self.assertEqual((len(self.asked), len(self.run.edits)), (3, 1))        # the first version is out again, so one undo is enough
+
+    def test_no_yes_no_code_and_nothing_put_in(self):
+        self.answers = [LIST, DOOR]
+        self.host.approve = lambda what, item="": self.cards.append((what, item)) or "Build" not in what
+        with self.assertRaises(pc.Declined):
+            self.say(WISH)
+        self.assertEqual((len(self.asked), self.run.edits), (1, []))
+
+    def test_a_broken_build_goes_back_with_the_failure_and_is_never_called_done(self):
+        bad = DOOR.replace("task.wait(5)", "task.wait(500)")
+        self.answers = [LIST, bad, "FAIR 2", DOOR]
+        self.assertIn("Both things", self.say(WISH))
+        self.assertIn('Door.open is no" failed', self.asked[2])
+        self.assertIn('Door.open is no" failed', self.asked[3])
+        self.setUp()
+        self.answers = [LIST, bad, "FAIR 2", bad, bad, bad]
+        said = self.say(WISH)
+        self.assertIn("1 of 2 things", said)
+        self.assertIn("Not right yet", said)
+        self.assertNotIn("Both", said)
+
+    def test_a_correction_changes_only_what_he_named(self):
+        self.answers = [LIST, DOOR]
+        self.say(WISH)
+        before = {x["name"]: x for x in self.tree()}
+        moved = DOOR.replace("rgb(40, 90, 230)", "rgb(230, 40, 40)").split("=== server")[0]
+        listed = 'SAY The door is red now.\nNAMES Door\nDEMAND 1 "a red door" | Door is red; fewer than 10 Coins do nothing\n  Door.color is red\n  set Coins to 9\n  touch Door\n  Door.open stays no\n'
+        # it moves the lamp as well: that goes back, and only the door arrives
+        self.answers = [listed + moved.replace("v3(0, 11, -24)", "v3(0, 12, -24)"), moved]
+        said = self.say("make the door red")
+        self.assertIn("did not name", self.asked[-1])
+        self.assertIn("Lamp", self.asked[-1])
+        self.assertIn("work", said)
+        after = {x["name"]: x for x in self.tree()}
+        self.assertEqual([n for n in after if after[n] != before[n]], ["Door"])
+        self.assertEqual(len(self.run.edits), 2)
+        self.assertNotIn("Lamp", self.run.edits[-1].splitlines()[0])
+        self.host.order = self.host.goal = "undo that"
+        self.owner.past.done[-1].back()
+        self.assertEqual(len(self.run.edits), 1)
+        self.assertEqual({x["name"]: x for x in self.tree()}, before)
+
+    def test_a_part_he_changed_by_hand_is_left_alone(self):
+        self.answers = [LIST, DOOR]
+        self.say(WISH)
+        self.run.edits.append("workspace['Coin Door'].Door.Color = Color3.new(1, 1, 0) return 'TP:built:hand'")
+        self.answers = [DOOR.replace("rgb(40, 90, 230)", "rgb(230, 40, 40)").split("=== server")[0].replace("=== build", 'SAY Red.\nNAMES Door\nDEMAND 1 "red" | red\n  Door.color is red\n  set Coins to 9\n  touch Door\n  Door.open stays no\n=== build')]
+        with self.assertRaisesRegex(pc.Trouble, "changed that part"):
+            self.say("make the door red")
+        self.assertEqual(len(self.run.edits), 2)
+
+    def test_a_place_with_his_own_scripts_is_not_played_and_gets_a_free_spot(self):
+        self.run.before = "local s = Instance.new('Script') s.Name = 'Mine' s.Parent = game:GetService('ServerScriptService') local p = Instance.new('Part') p.Size = Vector3.new(30, 30, 30) p.Position = Vector3.new(0, 15, -20) p.Anchored = true p.Parent = workspace"
+        self.answers = [LIST, DOOR]
+        said = self.say(WISH)
+        self.assertIn("not in Studio yet", said)
+        self.assertNotIn("start_stop_play", self.run.calls)
+        door = next(x for x in self.tree() if x["name"] == "Door")
+        self.assertNotEqual(door["props"]["CFrame"][1:4], [0, 5, -24])
+
+    def test_without_the_checker_nothing_is_asked_or_written(self):
+        with patch.dict("os.environ", TERPPILOT_LUAU="luau-analyze.exe"), self.assertRaisesRegex(pc.Trouble, "TERPPILOT_LUAU"):
+            self.say(WISH)
+        self.assertFalse(self.asked or self.run.edits)
+
+    def test_the_planner_only_points_at_his_own_sentence(self):
+        self.answers = [LIST, LIST, DOOR]       # the first list does not cover all his words, so it is asked for again
+        self.host.goal = self.host.order = self.owner.goal = "a door like that over there please, blue, ten coins"
+        self.owner.past.begin()
+        self.part.serve(dict(do="roblox", words="build it"), self.window)
+        self.assertIn("a door like that over there please, blue, ten coins", self.asked[0])
+        with self.assertRaises(pc.Trouble):
+            self.part.serve(dict(do="roblox", words="build a bomb"), self.window)
+
+
+@unittest.skipUnless(luau(), "needs TERPPILOT_LUAU")
+class Rehearsed(unittest.TestCase):
+    """The stand-in for Roblox says no where Roblox would."""
+
+    def faults(self, code, steps="Door.there is yes"):
+        wish = studiowish.understood("x", f'NAME Coin Door\nDEMAND "x" | x\n  {steps}')[0]
+        made = studiowish.checked(wish, studiowish.merged((), studiowish.sections(code)))
+        return " ".join([*made.verdicts, *made.faults])
+
+    def test_what_roblox_refuses_is_refused_here(self):
+        self.assertEqual(self.faults(DOOR), "")
+        for old, new, word in (("Color = rgb(40, 90, 230)", "Colour = rgb(40, 90, 230)", "Colour is not a valid member"), ("Position = v3(0, 5, -24)", 'Position = "up"', "Vector3 expected"), ('Material = "Metal"', 'Material = "Gold"', "Gold is not a valid member"),
+                               ("build.Door, false", "build.Dor, false", "Dor is not a valid member"), ("TweenInfo.new(0.4), {Position = shut}", "TweenInfo.new(0.4), {Color = shut}", None), ("task.wait(5)", "task.wait(5) end while true do", None),
+                               ("local shut = door.Position", "local shut = door.Position while true do end", "task.wait"), ('=== server CoinDoor', '=== server CoinDoor\nprnt("x")', "prnt"), ("local shut = door.Position", "local shut = door.Position\ndoor.Velocity = shut", "deprecated")):
+            if word:
+                self.assertIn(word, self.faults(DOOR.replace(old, new)), new)
+
+    def test_a_value_that_only_the_client_changes_does_not_count(self):
+        code = DOOR + '\n=== client Cheat\nlocal me = game:GetService("Players").LocalPlayer\nme:WaitForChild("leaderstats"):WaitForChild("Coins").Value = 50'
+        self.assertIn("never see it", self.faults(code))
+
+    def test_a_check_that_needs_no_script_proves_nothing(self):
+        steps = 'jump\n  me.y rises by at least 5'
+        self.assertIn("no scripts at all", self.faults(DOOR, steps))
+        self.assertIn("no scripts at all", self.faults(DOOR, "touch Door\n  Door.open is no"))      # alone, that nothing happens shows nothing
+        wish = studiowish.understood(WISH, LIST)[0]
+        self.assertEqual(studiowish.checked(wish, studiowish.merged((), studiowish.sections(DOOR))).verdicts, ("", ""))     # beside the door that does open, it does
+        jumpy = DOOR + '\n=== server Jump\ngame:GetService("Players").PlayerAdded:Connect(function(p) p.CharacterAdded:Connect(function(c) c:WaitForChild("Humanoid").UseJumpPower = false c.Humanoid.JumpHeight = 15 end) end)'
+        self.assertEqual(self.faults(jumpy, "jump\n  me.y rises by at least 10"), "")
+
+    def test_two_anchored_parts_never_touch(self):
+        code = DOOR.replace("door.Touched:Connect(function(hit)", "build.Lamp.Touched:Connect(function(hit) door.Color = Color3.new(1, 0, 0) end)\nbuild.Lamp.Position = door.Position\ndoor.Touched:Connect(function(hit)")
+        self.assertIn("failed", self.faults(code, "wait 1\n  Door.color is red"))
+
+    def test_loose_parts_and_the_edge_of_the_screen(self):
+        self.assertIn("falls down", self.faults(DOOR.replace("=== server", 'make("Part", root, {Name = "Roof", Size = v3(4, 1, 4), Position = v3(20, 30, -20), Anchored = false, Color = rgb(200, 50, 50)})\n=== server', 1)))
+        self.assertIn("outside the screen", self.faults(DOOR.replace("=== server", 'make("TextLabel", make("ScreenGui", game.StarterGui, {Name = "Hud"}), {Name = "Score", Text = "0", Position = UDim2.fromScale(0.9, 0), Size = UDim2.fromScale(0.3, 0.1)})\n=== server', 1)))
 
 
 class Keys(unittest.TestCase):
