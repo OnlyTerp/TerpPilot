@@ -46,6 +46,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - It hears you better while its own voice talks, also a quick "stop". A yes said over the loudspeaker is asked for once more, so its own voice can never answer for you.
 - **Long texts in a browser** are typed faster, and no letter is lost or turned into a shortcut when you go on working meanwhile. Try this: "Write a long bug report about the jump in this box", and go on in your editor.
 - The bar goes on taking clicks after several quick ones.
+- After your no to a step, nothing that depended on it is done either, such as the push after a commit. Try this: "Commit my changes and push them", and then say no.
 - Writing in one browser window goes on undisturbed while TerpPilot presses something in another.
 - **Behind the start phrase** you can stop to think, as in a call, and "Hey Terp" is heard more often from across the room or over a game. Try this: "Hey Terp, look up the price ... of a new microphone."
 - Programs that hide beside the clock come back when you ask for them, and a folder opens in your editor. Try this in File Explorer: "Open this folder in VS Code."

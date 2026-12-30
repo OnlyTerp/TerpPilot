@@ -27,6 +27,7 @@ import privacy
 import toolrisk
 import undo
 import words
+from door import Outcome
 from pc import Trouble
 
 OLD, NEW = "2025-11-25", "2026-07-28"       # the last version that begins with a handshake, and the first one without
@@ -537,7 +538,8 @@ class Servers:
                 self.done[key] = "This was done a moment ago already. A yes does it once more.", start
         except TimeoutError as e:
             end = "no answer"
-            raise Trouble(f"{e}. " + ("It may have been done all the same: look before anything is tried again" if why else "Try something else"))
+            message = f"{e}. " + ("It may have been done all the same: look before anything is tried again" if why else "Try something else")
+            raise Outcome("unsure" if why else "failed", message).error(Trouble)
         except Trouble:
             end = "said no" if end == "broke off" else end
             raise
@@ -548,7 +550,10 @@ class Servers:
                 undo.note(self.host, "other", f"I used {name} in {s.name}")       # "undo that" says that this stays
             self.host.log("server", name=s.name, tool=name, asked=bool(what), end=end, ms=round(1000 * (time.monotonic() - start)))
         self.came[s.name] = (self.came.get(s.name, "") + "\n" + text)[-60000:]
-        return f"{s.name}, {name}: " + (text if len(text) <= 5000 else f"{text[:5000]} ... and {len(text) - 5000} more characters. Ask for less") if text else f"{s.name}, {name}: it answered without a word"
+        said = f"{s.name}, {name}: " + (text if len(text) <= 5000 else f"{text[:5000]} ... and {len(text) - 5000} more characters. Ask for less") if text else f"{s.name}, {name}: it answered without a word"
+        if why and not text:
+            return Outcome("unsure", said)
+        return Outcome("done", said, "server returned a complete result")
 
     def strange(self, s, args, window):
         """Looking something up tells the server what is looked for. Which words in it come from the screen, a document or another server, and not from him?"""

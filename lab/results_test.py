@@ -297,7 +297,7 @@ def opening():
     old = R.every, R.surf.seen, page.box_of, R.pagelist.every; R.every, R.surf.seen = lambda p: (all_, False), lambda p, r: (0, 0, 9, 9); R.pagelist.every = lambda p: all_
     try:
         r, g = R.Results(host), Fake(); step = r.quick("open the cheapest one", g)
-        check("it opens the cheapest one", r.serve(step, g) is None and "/dp/B01011" in g.url and len(pressed) == 1 and not asked, pressed); check("and says which", r.told(step).startswith("Opened Pennant Kettle Descaler"), r.told(step))
+        check("it opens the cheapest one", r.serve(step, g).done and "/dp/B01011" in g.url and len(pressed) == 1 and not asked, pressed); check("and says which", r.told(step).startswith("Opened Pennant Kettle Descaler"), r.told(step))
         g = Fake(); r.serve(r.quick("open the best rated under 100", g), g); check("the best rated under 100", "/dp/B01007" in g.url, g.url)
         g = Fake(); r.serve(dict(do="results", act="open", by="price", ad=True), g); check("an advert is called one", "sponsored" in r.told({}), r.told({}))
         g = Fake(); R.surf.seen = lambda p, r: all_.__setitem__(slice(None), [x for x in all_ if "B01011" not in x["value"]]); n = len(pressed)

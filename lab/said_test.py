@@ -88,6 +88,7 @@ QUOTES = {
     "what the add-on obsidian is told, which is off here: addons/obsidian/test.py has it": "What do my notes say about sourdough?|Add this to today's note: call the plumber.|Forget my vault",
     "what the add-on terminal is told, which is off here: lab/terminal_test.py has it": "Paste that into the terminal.",
     "what counts only while a video plays or captions are on, see lab/captions_test.py": "Put captions on this video.|Make the captions bigger|Save these captions|Stop the captions",
+    "what counts only right after a note, see dayvoice_test.py": "Forget that.",
     "what counts only once several jobs are in the unfinished list, see lab/ledger_test.py": "go on with the second one|forget the second one",
 }
 QUOTES = {k: why for why, all_ in QUOTES.items() for k in keys(all_)}
