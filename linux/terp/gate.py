@@ -262,6 +262,11 @@ def _is(kind: re.Pattern, s: Screen) -> bool:
     return bool(kind.fullmatch(ident) or kind.fullmatch(str(s.app or "").lower().strip().replace(" ", "-")))
 
 
+def in_files(s: Screen) -> bool:
+    """Is this a file manager?"""
+    return _is(_FILES, s)
+
+
 # The box where an editor takes commands and names of tasks. It calls itself a search, but what is typed there runs.
 _LAUNCHER = re.compile(r"\bcommands?\b|\bby name\b|everywhere|\bactions?\b|\btasks?\b|\bto run\b|\bappend\b|\bbefehl|\bcommandes?\b|\bcomandos?\b|\bcomand[oi]\b", I)
 _NOTEBOOK = re.compile(r"\bjupyter|\bcolab\b|\bkaggle\b|\bipynb\b|\bdatabricks\b|\bobservable\b", I)

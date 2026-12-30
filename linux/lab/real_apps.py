@@ -340,6 +340,14 @@ def _(b):
     b.do("open Archive")
 
 
+@job("thunar", "up to the folder above", "thunar")
+def _(b):
+    b.quit("Thunar")
+    b.start("thunar", str(b.docs / "Archive"), title="Archive")
+    yield lambda: b.title.split(" - ")[0], "Documents"
+    b.do("go up a folder")
+
+
 @job("thunar", "a place in the side bar", "thunar")
 def _(b):
     thunar(b)

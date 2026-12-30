@@ -462,6 +462,23 @@ def test_open_and_click_are_not_the_same_in_a_list(text, want):
     assert says(text, *BUDGET) == [want]
 
 
+@pytest.mark.parametrize("text", ["go up", "go up a folder", "up one level", "go to the parent folder", "one folder up"])
+def test_up_is_the_folder_above_in_a_file_manager(text):
+    assert says(text, *BUDGET, app="Files", bundle="org.gnome.nautilus") == [dict(do="key", keys="alt+up")]
+
+
+def test_up_is_the_page_everywhere_else():
+    assert says("go up", *BUDGET, app="Writer", bundle="libreoffice-writer") == [dict(do="scroll", way="up")]
+    assert says("go up a folder", *BUDGET, app="Writer", bundle="libreoffice-writer") != [dict(do="key", keys="alt+up")]
+    assert says("scroll up", *BUDGET, app="Files", bundle="org.gnome.nautilus") == [dict(do="scroll", way="up")]
+
+
+@pytest.mark.parametrize("text", ["redo", "redo that", "redo it"])
+def test_redo_as_people_say_it(text):
+    assert says(text, app="Writer", menus=(("Edit", "Undo"), ("Edit", "Redo"))) == [dict(do="menu", path=["Edit", "Redo"])]
+    assert says("redo that") is None
+
+
 def test_two_that_fit_are_not_opened():
     assert (says("open budget", row(1, "row", "Budget.txt"), row(2, "row", "Budget.ods")) or [{"do": "ask"}])[0]["do"] != "click"
 

@@ -16,6 +16,7 @@ from urllib.parse import quote_plus, urlsplit
 
 from . import when, words
 from .core import Row, Step
+from .gate import in_files
 from .when import JOINED, SPANS, lasting, number
 from .words import best_row, clean, rows_named
 
@@ -1247,6 +1248,10 @@ def shortcut_mention(phrase: str, choices: int, routines) -> bool:
             or bool(choices and pick(phrase, choices) is not None))
 
 
+_UPWARD = re.compile(r"(?:go |move )?up (?:one|a) (?:folder|level|directory)|(?:(?:go|take me) (?:up )?to |open )?the (?:parent|enclosing) (?:folder|directory)|(?:go )?one (?:folder|level) up|go up")          # "go up" scrolls everywhere else
+_REDO = re.compile(r"redo (?:it|that|this)")
+
+
 def _find(text: str, at: _Look, full: bool = False) -> list[dict] | None:
     said = plain(text)
     w = said.split()
@@ -1261,6 +1266,10 @@ def _find(text: str, at: _Look, full: bool = False) -> list[dict] | None:
         return [dict(do="unwatch")]
     if ctx.get("sought") and _ONWARD.fullmatch(said):
         return [dict(do="onward")]
+    if _UPWARD.fullmatch(said) and at.screen is not None and in_files(at.screen):
+        return [dict(do="key", keys="alt+up")]
+    if _REDO.fullmatch(said) and at.screen is not None and (step := at.in_menu("redo")):
+        return [step]
     if _ALOUD.fullmatch(said):
         try:
             return [dict(do="aloud")] if at.screen is not None and at.screen.selection() else None
