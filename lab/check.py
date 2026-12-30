@@ -860,6 +860,7 @@ TESTS.append("rightthing_test.py")          # sentences on 209 kept pages: which
 TESTS.append("noask_test.py")          # 120 ordinary requests: which may bring a question and which may not
 TESTS.append("spoken_files_test.py")
 TESTS.append("pictureproof_test.py")
+TESTS.append("ownway_test.py")
 STRICT.add("agent_whole_request")
 TESTS.append("his_day_test.py")
 TESTS.append("codevalue_test.py")

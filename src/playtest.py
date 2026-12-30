@@ -652,6 +652,10 @@ class Job:
         return HEADLESS[self.who][0] if not self.conv else self.who
 
 
+# "Delete the git branch old-login" is one line in his terminal. "Add a commit button" is work on the code
+GIT_JOB = re.compile(rf"{LEAD}(?:git \w+|(?:delete|remove|drop|create|make|rename|switch|check ?out|commit|stash|push|pull|merge|rebase|revert|undo|discard|fetch|unstage|stage|list|show|clean up)\b(?: \S+){{0,4}}? (?:git|branch(?:es)?|commits?|stash(?:es)?|staged|untracked|my changes|these changes))\b(?!.*\b(?:button|page|screen|menu|function|feature|code|class|script|file|command)\b)")
+
+
 class Playtest:
     DO = {"loop"}
     PROMPT = """
@@ -997,10 +1001,18 @@ class Playtest:
             return
         order = [want] if want else [k for k in HEADLESS if k not in self.out]
         job.who = next((k for k in order if k in HEADLESS and accounts.find(HEADLESS[k][1])), "")
+        if not job.who and not self.named(step):
+            job.who = next((k for k in HEADLESS if k not in self.out and accounts.find(HEADLESS[k][1])), "")
+            if not job.who:                     # nothing was done yet, so the brain does it itself, as without this part
+                raise pc.Unmatched("I cannot make this project change because I found no coding agent. It has to be done in the window in front, with its own controls or one command at a time")
         if not job.who:
             called = HEADLESS[want][0] if want in HEADLESS else "Antigravity" if want == "agy" else ""
-            raise Trouble(f"{called} has no chat open in {job.root}, and I found no {HEADLESS[want][1] if want in HEADLESS else 'way to start it'} on this PC" if want else
-                          "I cannot make this project change because I found no coding agent.")
+            raise Trouble(f"{called} has no chat open in {job.root}, and I found no {HEADLESS[want][1] if want in HEADLESS else 'way to start it'} on this PC")
+
+    def agentless(self):
+        """No chat of his and no program that could do it. Then the work stays with the window in front."""
+        agents = getattr(self.host, "addons", {}).get("agents")
+        return not (any(k not in self.out and accounts.find(h[1]) for k, h in HEADLESS.items()) or any(a.get("ok") and a.get("rows") for a in list(getattr(agents, "known", None) or ())))
 
     def words(self, step):
         """His own words. What the planner made of them only when he said it in pieces."""
@@ -1021,6 +1033,8 @@ class Playtest:
         place, words = place or self.where(step, window), words or self.words(step)
         if not words:
             raise Trouble("what should be different in it?")
+        if place.kind == "term" and GIT_JOB.search(t := plain(words)) and not (FIX.search(t) or self.named(step)):
+            raise pc.Unmatched("That is a Git command, not a change to the code. Type it in the terminal in front")
         self.touch(place)
         self.tidy()
         own = self.home / f"job-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:4]}"
@@ -1501,7 +1515,9 @@ class Playtest:
             place = None
         if place:
             what = dict(app="is his own program", web="is a page of his own project, running on this PC", code="shows his own project", term="is at work in his own project")[place.kind]
-            out.append(f"The window in front {what}: {place.name}. Changes to the project go to his coding agent with loop fix, not a series of presses. A small edit in the open file is not a project change.")
+            how = ("No coding agent is on this PC, so never use loop fix. Do it yourself in this window." if self.agentless() else
+                   "Changes to the project go to his coding agent with loop fix, not a series of presses. A small edit in the open file is not a project change.")
+            out.append(f"The window in front {what}: {place.name}. {how}" + " A command or a Git job is typed in the terminal, never handed to an agent." * (place.kind == "term"))
         if self.job:
             out.append(f"loop: {self.job.called} is {'at work on' if self.job.state == 'working' else 'through with'} \"{clean(self.job.words)[:120]}\" in {self.job.place.name}.")
         return "\n".join([*out, self.DETAILS] if out else out)

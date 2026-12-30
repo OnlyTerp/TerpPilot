@@ -4507,7 +4507,7 @@ class TerpPilot:
             stop.further = getattr(e, "further", False)        # a list that got on: the same step goes on with the rest
             if isinstance(extra, extras.Extra) and not stop.further:
                 settled.broke(self, step, e)
-            if self.in_steps == 1 and settled.changes(step) and not (stop.further or unmatched(e, step) or self.doubt and self.doubt.status != "fail"):
+            if self.in_steps == 1 and settled.changes(step) and not (stop.further or unmatched(e, step) or settled.untouched(e) or self.doubt and self.doubt.status != "fail"):
                 self.doubt = settled.Doubt(step, window, "fail", plain.failed(e), len(self.steps))
             raise stop
         finally:

@@ -447,11 +447,11 @@ class Roblox:
             raise pc.Trouble("The place or error changed. Ask why it's erroring again first.")
         agents = self.host.addons.get("agents")
         if not agents:
-            raise pc.Trouble("I cannot hand off this error because Agents is switched off.")
+            raise pc.Unmatched("I cannot hand off this error because Agents is switched off.")
         to = data["to"]
         if not to:
             if not agents.lately():
-                raise pc.Trouble("I cannot hand off this error because no coding agent is available.")
+                raise pc.Unmatched("I cannot hand off this error because no coding agent is available.")
             to = "that one"
         # pack forces the ordinary Agents approval, including for a named recipient.
         # Send one error and at most the matching line, never the file or log.

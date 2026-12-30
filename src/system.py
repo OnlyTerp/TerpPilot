@@ -757,6 +757,7 @@ def shows(path, program, title):
     return bool(ext and re.search(rf"(?<!\w){re.escape(stem + ext)}(?!\w)", title) or alone and program.casefold() not in reflex.BROWSERS)
 
 
+A_PICTURE = re.compile(r"(?i)[^\s\"\[\](){}|]*\.(?:jpe?g|png|gif|webp|bmp|tiff?|heic|avif|svg)\b")
 PICTURE_VIEWER = re.compile(r"(?:photos|microsoft\.photos|mspaint|paintdotnet|i_view(?:32|64)|irfanview|imageglass|xnview(?:mp)?|fsviewer|gimp(?:-[\d.]+)?|photoshop)\.exe", re.I)
 
 
@@ -2167,6 +2168,9 @@ def restore(was):
 
 
 # ---- the add-on ---------------------------------------------------------------
+# Programs whose window shows a scene or a canvas, and what he says when he means the window all the same
+SCENES = re.compile(r"(?i)(?:blender|godot.*|robloxstudio.*|unity|unrealeditor.*|ue4editor|maya|3dsmax|houdini.*|freecad|sketchup|photoshop|illustrator|gimp.*|inkscape|krita|paintdotnet|mspaint|aseprite|affinity.*)\.exe")
+OWN = re.compile(r"(?i)\b(?:windows?|app|program|editor|engine|studio|project|game|place)\b")
 IT = r"(?:it|this|that|this window|that window|the window|this one|this app)"
 WHERE = "|".join(sorted([x for x in list(SPOTS) + list(SPOT) if x not in ("top", "bottom")], key=len, reverse=True))
 WHEN = r"today|yesterday|last night|tonight|this morning|this week|last week|this month|last month|just now|(?:last )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)"
@@ -2525,6 +2529,10 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     def do_snap(self, step, window):
         to = re.sub(r" (?:half|side|corner)$", "", str(step.get("to") or "left").casefold())
         to = SPOT.get(to, to)
+        order = reflex.plain(str(getattr(self.host, "order", "") or ""))
+        thing = step.get("app") or (m := SNAP.fullmatch(order)) and (m[1] or m[5])          # the brain can also take the crate for "this window"
+        if thing and step.get("window") is None and self.drawn(thing, window) and not re.search(rf"\b{re.escape(simple(thing))} (?:window|app|program|project|game|place)\b", simple(order)):
+            raise Trouble(f"{thing} is a thing in the scene in front, not a window. Move it with that program's own controls")
         h, name = self.pick(step, window, open=True)
         if to not in SPOTS:
             raise Trouble(f"I cannot put a window at {to!r}; it can be {listed(SPOTS)}")
@@ -3067,7 +3075,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             # never a substring such as "lake" in "other-lake.jpg".
             name = os.path.basename(path)
             stem, ext = os.path.splitext(name)
-            caption = re.compile(rf"(?:^| +[-–—] +){re.escape(stem)}({re.escape(ext)})?(?:$| +[-–—] +)", re.I)
+            # "lake.jpg @ 50% (RGB/8)", "lake.jpg (1920×1080) - Google Chrome", "[2/9] lake.jpg" and "[lake] (imported)" name it as well.
+            caption = re.compile(rf"(?:^|[-–—|\])] +|[\[\u200e\u200f*●])(?:{re.escape(stem)}(?:({re.escape(ext)})(?![\w.])|(?=$|\]| +[-–—] +|[\u200e\u200f])))", re.I)
             def viewer(only=None):
                 front = u.GetForegroundWindow()
                 for h, pid, exe, title in self.windows():
@@ -3082,14 +3091,17 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                             continue
                     elif not changed or h != front:
                         continue
-                    return h, pid, bool(match[1])
-            if hit := until(viewer, 6, .05):
+                    return h, pid, bool(match[1]), changed
+            if hit := until(viewer, 3, .05):
                 self.front(hit[0])
                 if seen := until(lambda: viewer(hit[0]), 1, .05):
-                    if not seen[2]:
+                    if not (seen[2] or seen[3]):        # an old window that may show its namesake
                         check_picture_ending(path, seen[1])
                     return
-            raise Trouble(f"I tried to open {name}, but could not verify that the picture is in front.")
+            # Many viewers name no file, or put more beside it. Only one that names another picture is doubted; the rest is judged as any other file.
+            for h, _, exe, title in self.windows():
+                if before.get(h) != title and PICTURE_VIEWER.fullmatch(exe) and (named := A_PICTURE.search(title)) and named[0].casefold() != name.split()[-1].casefold():
+                    raise Trouble(f"I tried to open {name}, but could not verify that the picture is in front.")
 
         since, seen = time.time(), {}
         stem = os.path.splitext(os.path.basename(path))[0].casefold()[:30]
@@ -4333,6 +4345,15 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         """An app name exactly as he said it, if it is plain which open window that is. "this" is the current one."""
         return "" if re.fullmatch(IT, name) else re.sub(r"^(?:the|my) ", "", name) if self.match(re.sub(r"^(?:the|my) ", "", name)) else None
 
+    def drawn(self, name, window):
+        """With Blender, Godot or Photoshop in front "the crate" is a thing in the scene, also when the file is called crate and stands in the title."""
+        if not window or not SCENES.fullmatch(str(getattr(window, "app", "") or "")) or OWN.search(str(name)):
+            return False
+        want = simple(re.sub(r"^(?:the|my) ", "", str(name).casefold()))
+        title = simple(re.split(r" [-–—] |\.\w+", str(getattr(window, "title", "") or ""))[0])
+        hit = want and f" {want} " in f" {title} " and self.match(want)
+        return bool(hit) and want.replace(" ", "") not in simple(hit[2]).replace(" ", "")
+
     def which(self, kind):
         """The one he means with "open the picture", among what was found: the first there is of that kind, unless it is one of several further down. Then he has to say which."""
         kind = CALLED.get(kind, kind)
@@ -4401,7 +4422,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if m := SNAP.fullmatch(put_):
             what, to = (m[1], m[2]) if m[1] else ("it", m[3]) if m[3] else (m[5], "centre")
             app = self.named(what)
-            if app is not None and (app or window) and not re.search(r"\b(?:screen|monitor)$", what):
+            if app is not None and (app or window) and not (app and self.drawn(app, window)) and not re.search(r"\b(?:screen|monitor)$", what):
                 return dict(dict(do="sys", act="snap", to=to.removesuffix(" half")), **(dict(app=app) if app else {}), **there)
         if (m := SIDES.fullmatch(put_)) and m[2] != m[4]:
             two = [self.named(m[1]), self.named(m[3])]

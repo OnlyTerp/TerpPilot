@@ -114,8 +114,15 @@ def run_kind(step):
         return do
 
 
+def untouched(error):
+    """An add-on's own refusal before it began, see NotMine in addons/git."""
+    while error and not getattr(error, "untouched", False):
+        error = error.__cause__ or error.__context__
+    return bool(error)
+
+
 def broke(me, step, error):
-    if kind := run_kind(step):
+    if not untouched(error) and (kind := run_kind(step)):
         # Not finding a project or reaching a service is not evidence that a check exited red.
         uncertain = kind in CHECKS or kind == "git" and acts(step) in READS["git"] and not getattr(error, "returncode", None)
         received(me, step, (kind, "unknown" if uncertain else "failed", 0), None)

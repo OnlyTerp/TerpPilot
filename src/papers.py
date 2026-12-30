@@ -20,6 +20,7 @@ import sys
 import threading
 import time
 import zipfile
+from pathlib import Path
 
 import privacy
 import tidy
@@ -839,7 +840,7 @@ class Papers(Reader):
             if isinstance(path, list):
                 said = self.several(path)
                 return self.tell(said) if ask else said
-            return self.about_one(path, ask, turn) if ask else self.text(path, name)
+            return self.about_one(path, ask, turn) if ask else self.text(path, name, window)
         except Exception as e:
             if type(e).__module__ != "sqlite3":
                 raise
@@ -910,12 +911,36 @@ class Papers(Reader):
         except OSError:
             raise Trouble(f"another program is just using {os.path.basename(path)}")
 
-    def text(self, path, asked):
+    def before_him(self, path, window):
+        """Is it a small text file of the folder that is open in front, and nothing private? He sees it there, so reading it needs no question."""
+        import carry, termflow
+        app = (getattr(window, "app", "") or "").casefold()
+        if not app or getattr(self.host, "by_phone", False) or getattr(getattr(self.host, "terppilot", None), "guest", None):
+            return False
+        try:
+            if app == "explorer.exe":
+                folder = carry.shows(window.at["window_id"], "")[0]
+            elif part := getattr(self.host, "addons", {}).get("playtest"):
+                place = part.front(window)
+                folder = place.folder if place and place.kind in ("code", "term") else ""
+            else:
+                folder = ""
+            if not folder or self.secret(path) or termflow.PRIVATE.search(path) or os.path.splitext(path)[1].casefold() not in termflow.TEXT:
+                return False
+            file, root = Path(path), Path(folder)
+            if not (file.parent == root or app != "explorer.exe" and root in file.parents) or not all(termflow.local(x) for x in (file, *file.parents) if x == root or root in x.parents):
+                return False
+            text = termflow.contents(file)
+            return bool(text) and not termflow.private(text)
+        except (OSError, ValueError, Trouble, AttributeError):
+            return False
+
+    def text(self, path, asked, window=None):
         """For the planner, which needs a number or a name out of it for the next step. A file he did not speak of, as a web page may want it, needs his yes."""
         said, name = self.host.said or "", os.path.basename(path)
         his, names = {root(x) for x in tokens(said)}, lambda text: {root(x) for x in tokens(text) if len(x) > 2 and x not in VAGUE and x not in KINDS}
         spoke = names(asked) <= his and names(asked) or names(stem(path)) & his if asked else FOUND.search(said) and time.time() - self.host.system.fresh < 600         # one word of a longer name could be about something else
-        if not spoke and not self.host.approve(f"Read {name}"):
+        if not spoke and not self.before_him(path, window) and not self.host.approve(f"Read {name}"):
             raise Declined("the user said no, so it was not read")
         text, share = pick(self.load(path), said, "", TEXT)
         return name + (f", the parts that fit, about {max(1, round(100 * share))} percent of it" if share < 1 else ", all of it") + f":\n{text}"
