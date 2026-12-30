@@ -1,4 +1,7 @@
 """Execute a termflow plan for the foreground terminal alone, without evaluating shell text."""
+import hashlib
+import json
+import subprocess
 import stat
 from pathlib import Path
 import re
@@ -143,7 +146,21 @@ def git(folder, args):
         if verb == 'status':
             flags.append('--ignore-submodules=all')
         off['format.pretty'] = 'medium'
-        result, _ = g.ask(str(repo), [verb, *flags], off)
+        # A revision must never be interpreted as a filename. A shallow or new
+        # checkout can legitimately have fewer ancestors than he asked for.
+        if verb in ('log', 'diff', 'show'):
+            flags.append('--')
+        try:
+            result, _ = g.ask(str(repo), [verb, *flags], off)
+        except look.Cannot:
+            ancestor = next((x for x in flags if x.startswith('HEAD~')), None)
+            if not ancestor:
+                raise
+            depth = int(ancestor[5:])
+            count, _ = g.ask(str(repo), ['rev-list', '--first-parent', '--count', f'--max-count={depth + 1}', 'HEAD', '--'], off)
+            if int(count) <= depth:
+                return f'There is no commit at {ancestor} in this checkout.'
+            raise
         return result or {'diff':'No differences.', 'branch':'No branches yet.'}.get(verb, 'Git returned no lines.')
 
 
@@ -202,8 +219,67 @@ def report(text):
     return text.strip()[:1600] + (' …' if len(text) > 1600 else '')
 
 
-def run_task(pilot, key, folder, args, check):
-    kind, name, *rest = args
+DAY = 24 * 60 * 60
+
+
+def recent(folder, manifest):
+    """Use creation time, not the modification date preserved by an archive or the last edit.
+    Windows doesn't label every extraction. Treat an indistinguishable new folder as new too.
+    """
+    def identity(path):
+        info = path.lstat()
+        return info.st_dev, info.st_ino, getattr(info, 'st_birthtime_ns', info.st_ctime_ns)
+
+    repo = next((p / '.git' for p in (folder, *folder.parents) if (p / '.git').exists()), None)
+    root = identity(folder)
+    git = identity(repo) if repo else ()
+    born = max(root[-1], git[-1] if git else 0)
+    # Unpacking into an existing directory can leave the directory's own age unchanged.
+    created = identity(manifest)[-1]
+    if manifest.stat().st_mtime_ns < created:
+        born = max(born, created)
+    until = born / 1e9 + DAY
+    if until > time.time():
+        token = hashlib.sha256(repr((str(folder).casefold(), root, git)).encode()).hexdigest()
+        return token, until
+
+
+def first_run(pilot, folder, action, argv, check):
+    """Remember an explicit yes only for this physical folder, outside the project."""
+    import pc
+    manifest, *_ = action.definition[0]
+    stamp = recent(folder, manifest)
+    if not stamp:
+        return True
+    token, until = stamp
+    host = pilot.host
+    path = Path(host.data) / 'terminal-projects.json' if host else None
+    trusted = {} if path else pilot.__dict__.setdefault('terminal_trusted', {})
+    if path and path.exists():
+        try:
+            saved = json.loads(path.read_text('utf-8'))
+        except ValueError:
+            saved = {}
+        if isinstance(saved, dict):
+            trusted = {k:v for k,v in saved.items() if isinstance(v, (float, int)) and v > time.time()}
+    if trusted.get(token, 0) > time.time():
+        return True
+    question = f'Run {subprocess.list2cmdline(argv)} in {folder}? This project is new here. Only run code you trust.'
+    if not pilot.approve(question, []):
+        return False
+    check()
+    _, name, *rest = action.args
+    if recent(folder, manifest) != stamp or [*program(name, folder), *rest] != argv:
+        raise RuntimeError(CHANGED)
+    trusted[token] = until
+    if path:
+        pc.keep(path, json.dumps(trusted))
+        check()
+    return True
+
+
+def run_task(pilot, key, folder, action, check):
+    kind, name, *rest = action.args
     argv = [*program(name, folder), *rest]
     jobs = pilot.__dict__.setdefault('terminal_jobs', {})
     for old in list(jobs):
@@ -212,6 +288,8 @@ def run_task(pilot, key, folder, args, check):
     if key in jobs:
         raise RuntimeError('I already have a task running for this terminal. Say stop it first.')
     check()
+    if not first_run(pilot, folder, action, argv, check):
+        return None
     work = jobs[key] = lent('build', 'runner').Work(argv, str(folder), kind, 14400 if kind == 'dev' else 900, lambda job: None)
     work.known.set()
     try:
@@ -421,7 +499,8 @@ def handle(pilot, window, text, start, desktop, *, suggestion=None):
                 raise RuntimeError(CHANGED)
             pilot.check()
         if action.kind == 'project':
-            return result('done', run_task(pilot, key, folder, action.args, same))
+            outcome = run_task(pilot, key, folder, action, same)
+            return result('done', outcome) if outcome else result('declined', 'I did not run the project.')
         same()
         answer = report(inspect(folder, action.args))
         pilot.check()

@@ -119,6 +119,106 @@ def foreground(folder):
         assert ask('stop it')['status'] == 'done' and not game.alive
 
 
+def revisions(folder):
+    """The previous commit can be absent. Never substitute the tip or a same-named file."""
+    import frontterm
+    import os
+    import subprocess
+    git = frontterm.lent('repo', 'look').find()
+    if not git:
+        return
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith('GIT_')}
+    env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT='0')
+    def fixture(*args):
+        subprocess.run([git, '-c', 'user.name=Lab', '-c', 'user.email=lab@example.org', '-c', 'core.hooksPath=none', *args],
+                       shell=False, cwd=folder, env=env, capture_output=True, timeout=5, check=True,
+                       creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    fixture('init', '-q')
+    fixture('commit', '--allow-empty', '-qm', 'first revision')
+    def previous():
+        action = frontterm.plan('run git show HEAD~1', folder)
+        return frontterm.inspect(folder, action.args)
+    assert 'no commit at HEAD~1' in previous()
+    (folder / 'HEAD~1').write_text('not a commit')
+    fixture('commit', '--allow-empty', '-qm', 'second revision')
+    answer = previous()
+    assert 'first revision' in answer and 'second revision' not in answer, answer
+
+
+def first_run(folder):
+    """Only the first accepted run can remember this folder, never a changed definition."""
+    import frontterm
+    root = folder / 'unpacked'
+    root.mkdir()
+    project(root)
+    w = Fake(app='Code.exe', title='project', at=dict(window_id=8), rows={1:dict(focused=True, label='Terminal 1, cmd')})
+    w.read = lambda: w
+    asked, started = [], []
+    host = Fake(data=folder / 'pilot-data')
+    def approve(question, *args, **kwargs):
+        asked.append(question)
+        return consent()
+    host.approve = approve
+    def run(text):
+        actor = Fake(steps=[], host=host, approve=approve, check=lambda: None, said_more=lambda: False, person_working=lambda w: None)
+        return frontterm.handle(actor, w, text, time.perf_counter(), None)
+    def start(argv, cwd, *args):
+        started.append((argv, cwd))
+        return Fake(known=Fake(set=lambda: None), over=Fake(wait=lambda t: True), how='ended', code=0, text=lambda: 'ok')
+    with patch.object(terminal.native.u, 'GetForegroundWindow', return_value=8), \
+            patch.object(terminal.native, 'kind', return_value='Chrome_WidgetWin_1'), \
+            patch.object(frontterm.gaming, 'closed', return_value=False), \
+            patch.object(frontterm, 'session', return_value=((1, 1, 'cmd'),)), \
+            patch.object(frontterm, 'directory', side_effect=lambda *a: root), \
+            patch.object(frontterm, 'program', return_value=['npm.exe']), \
+            patch.object(frontterm.lent('build', 'runner'), 'Work', side_effect=start):
+        consent = lambda: False
+        assert run('npm test')['status'] == 'declined' and not started, (asked, started)
+        assert len(asked) == 1 and str(root) in asked[0] and 'npm.exe run test' in asked[0]
+        def swap():
+            (root / 'package.json').write_text(json.dumps(dict(scripts=dict(test='jest', build='vite build'))))
+            return True
+        consent = swap
+        assert run('npm test')['status'] == 'fail' and not started
+        consent = lambda: True
+        assert run('npm test')['status'] == 'done' and len(started) == 1 and len(asked) == 3
+        assert run('build')['status'] == 'done' and len(started) == 2 and len(asked) == 3
+        root.rename(folder / 'original')
+        root.mkdir()
+        project(root)
+        consent = lambda: False
+        assert run('npm test')['status'] == 'declined' and len(asked) == 4 and len(started) == 2
+        with patch.object(frontterm.time, 'time', return_value=time.time() + 25 * 3600):
+            assert run('npm test')['status'] == 'done' and len(asked) == 4 and len(started) == 3
+        (root / '.git').mkdir()
+        assert run('npm test')['status'] == 'declined' and len(asked) == 5 and len(started) == 3
+        (root / 'package.json').write_text(json.dumps(dict(scripts=dict(test='node test.js'))))
+        script = root / 'test.js'
+        script.write_text('console.log(1)')
+        def change_script():
+            script.write_text('console.log(2)')
+            return True
+        consent = change_script
+        assert run('npm test')['status'] == 'fail' and len(started) == 3
+
+
+def guarded_tasks(folder):
+    import termflow
+    package = folder / 'package.json'
+    for risk in ('deploy', 'publish', 'release', 'push', 'clean', 'reset', 'migrate', 'db_migration'):
+        assert not termflow.plan('npm run ' + risk, folder)
+        package.write_text(json.dumps(dict(scripts={'test:' + risk:'vitest', 'test':'node scripts_' + risk + '.js'})))
+        assert not termflow.plan('npm run test:' + risk, folder), risk
+        assert not termflow.plan('npm test', folder), risk
+        package.write_text(json.dumps(dict(scripts={'test':'node test.js'})))
+        (folder / 'test.js').write_text("require('child_process').execSync('npm run " + risk + "')")
+        assert not termflow.plan('npm test', folder), risk
+    (folder / 'test.js').write_text("console.log('tests passed')")
+    assert termflow.plan('npm test', folder).kind == 'project'
+    (folder / 'Makefile').write_text('test:\n\tpython migrate.py\n')
+    assert not termflow.plan('make test', folder)
+
+
 def rules(folder):
     w = Fake(app='Code.exe', at=dict(window_id=1), rows={1:dict(role='Edit', label='Terminal 1, pwsh', focused=True)})
     with patch.object(terminal.native, 'kind', return_value='Chrome_WidgetWin_1'), patch.object(terminal, 'inside', return_value=None):
@@ -229,6 +329,8 @@ def window(folder):
                 assert asked and not (folder / 'out').exists(), (asked, r)
                 asked.clear()
         actor.brain = Reciter()
+        accepted = []
+        actor.approve = lambda question, chosen: accepted.append(question) or True
         if 'node' in sys.argv:
             request('node --version', 'v')
             request('npm ls --depth=0', 'empty')
@@ -245,6 +347,7 @@ def window(folder):
             request('stop it', 'Stopped the task')
             child.wait(2)
         request('pytest', 'finished successfully')
+        assert len(accepted) == 1 and str(folder) in accepted[0], accepted
         assert (folder / 'passed.txt').read_text() == '5'
         request('cd src', str(folder / 'src'))
         assert frontterm.prompt(terminal.read(h)).rstrip() == str(folder / 'src') + '>'
@@ -267,10 +370,10 @@ def window(folder):
 
 
 if __name__ == '__main__':
-    with tempfile.TemporaryDirectory() as tmp:
-        folder = Path(tmp)
-        project(folder)
-        if 'window' in sys.argv:
-            window(folder)
-        else:
-            rules(folder)
+    checks = (window,) if 'window' in sys.argv else (rules, revisions, first_run, guarded_tasks)
+    for check in checks:
+        if len(sys.argv) == 1 or check.__name__ in sys.argv:
+            with tempfile.TemporaryDirectory() as case:
+                project(Path(case))
+                check(Path(case))
+            print(check.__name__, 'passed')
