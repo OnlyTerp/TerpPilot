@@ -1008,7 +1008,7 @@ class Lesson:
             return
         if raw.get("over"):
             self.host.log("guide", do="brain", **{k: v for k, v in raw.items() if k != "over"})
-            if key == self.asked and self.step is None:
+            if key == self.asked and self.step is None and not self.proving:
                 if raw.get("told"):
                     self.finish(raw["told"], False)
                 elif self.n not in self.ahead:
@@ -1027,7 +1027,7 @@ class Lesson:
                     self.arrive(time.perf_counter())
             return
         if {"seen", "hint", "why"} & set(raw) and not {"on", "at", "say"} & set(raw):
-            s = self.step
+            s = self.proving[0] if self.proving else self.step
             if s and n == self.n:
                 s.seen = s.seen or [x for x in raw.get("seen") or [] if isinstance(x, dict) and not self.sight.holds(x)]
                 s.hint, s.why = line_of(raw.get("hint")) or s.hint, line_of(raw.get("why")) or s.why

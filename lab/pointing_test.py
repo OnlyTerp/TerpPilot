@@ -176,6 +176,8 @@ def second_look():
         return g, out, asked
     g, out, asked = start(); says(g, dict(on=1, act="click", say="Click the square."))
     check("not shown before the second look", g.step is None and not any(out.drawn) and len(asked) == 1, (out.drawn, len(asked)))
+    g.reply(g.asked, dict(hint="It is the round one.", why="So.")); g.reply(g.asked, dict(over=True, who="deep")); out.asked.clear()
+    check("the end of the answer is not the end of the guide meanwhile", g.open and g.proving and g.proving[0].hint == "It is the round one." and not out.said, (g.open, out.said))
     key, text, picture = asked[0](Bag(target=Bag(sees=True), briefed=1))
     check("it sees a cut-out with the frame, and the line", "Click the square." in text and '{"inside"' in text and cv2.imdecode(np.frombuffer(base64.b64decode(picture), np.uint8), 1).shape[1] < 1200, text)
     out.asked.clear(); g.hear(key, dict(inside="a ring", **{"is": "no"}))
