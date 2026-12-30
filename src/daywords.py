@@ -6,6 +6,7 @@ with their own parsers. A match is a proposal, never a permission or a result.
 import re
 
 import deskwork
+import quickchoices
 import workwords
 from wordsense import Meaning, match, phrase
 
@@ -75,46 +76,51 @@ BROWSER = COMMON + " web browser tab page webpage article site view screen curre
 SCROLL = BROWSER + " bit little touch tad further more slightly just small amount short distance tiny few some notch"
 OTHER = (
     Meaning('agents', 'how are my coding agents doing', 'show me my agents status', 'what are my agents working on',
+            'show me the status of the running agents',
             'are my coding agents running', 'current agent status', 'show agent progress', 'how are things going with my coding agents',
-            status=r"status|progress|activity|update|rundown|summary|overview|report|state|status report",
+            status=r"status|progress|activity|updates?|rundown|summary|overview|report|state|status report",
             check=LIST + r"|are|how|report on|see|do", who=r'coding agents?|ai agents?|code agents?|agents?',
-            doing=r'doing|up to|working on|busy with|running|working|busy|active|getting on|progressing|going',
-            omit=r'and report on|and give me|i(?: have|\'ve) started',
-            ignore=ALL + ' quick overall today at moment along together development programming coding latest things with brief across'),
+            doing=r'doing|up to|working on|busy with|running|working|busy|active|getting on|progressing|going|finished|done|happening',
+            omit=r'and report on|and give me|i(?: have|\'ve) started|i manage',
+            ignore=ALL + ' quick overall today at moment along together development programming coding latest things with brief across their they point briefly as stand everything and yet'),
     Meaning('scenes', 'list my OBS scenes', 'which OBS scenes are available',
             list=LIST + r'|go through|open up', scenes=r'scenes|scene names|scene list|(?<=every )scene', obs=r'obs|o b s|open broadcaster software',
-            ignore=ALL + " studio names setup can pick choose from got configured set use i've there options that listed"),
+            omit=r'(?:a )?rundown of|quick question',
+            ignore=ALL + " studio names setup can pick choose from got configured set use i've there options that listed loaded exist does you see"),
     Meaning('timer', 'how much time is left on my timer', 'tell me the remaining timer time', 'when does my timer go off',
             'remaining time on my timer', 'how long until the timer ends', 'how much is left on the countdown',
-            ask=LIST + r'|how long|how much(?: time)?|how many minutes|how much longer|when|remind|any idea|how',
-            left=r'left|remaining|until|before|to go|remain(?:s|ing)?|showing|go off|rings?|finish(?:es)?|ends?|expire[sd]?|runs? out',
-            timer=r'timer|countdown', ignore=ALL + " time long much minutes seconds longer running does started got it at there i'm going run set"),
+            ask=r'how (?:long|much(?: time)?|many (?:minutes|seconds))|when|remind|any idea|' + LIST,
+            left=r'left|remaining|until|before|to go|remain(?:s|ing)?|showing|go off|rings?|finish(?:es)?|ends?|expire[sd]?|runs? out|longer',
+            timer=r"(?:timer|countdown)(?:'s)?", ignore=ALL + " time long much minutes seconds longer running does started got it at there i'm going run set until far along"),
     Meaning('desktop', 'minimize all windows', 'minimize everything', 'show me the desktop',
-            'minimize everything to show the desktop',
-            hide=r'minimi[sz](?:e|ing)|hide|hiding|tuck away|put away|collapse|(?:put|shrink)(?= .+ taskbar)',
-            show=r'show|reveal|bring up|go to|take me to|let me see|make|see|display|i need|i want to see',
-            all=r'all|everything|every', omit=workwords.FRONT + r'|at once|on (?:the |my )?(?:pc|computer|screen)|(?:on|to) (?:the )?taskbar',
-            ignore=COMMON + " once windows window applications application programs apps app open running down away so can by and visible currently i active after that's",
+            'minimize everything to show the desktop', 'show my desktop by minimizing windows',
+            hide=r'minimi[sz](?:e|ing)|hide|hiding|tuck away|put away|collapse|clear away|go away|(?:put|shrink|push)(?= .+ taskbar)',
+            show=r'show|reveal|bring|go to|take me to|let me see|make|see|display|i need|i want|reach|get',
+            all=r'all|everything|every', omit=workwords.FRONT + r'|at once|on (?:the |my )?(?:pc|computer|screen)|(?:on|to|into) (?:the )?taskbar',
+            ignore=COMMON + " once windows window applications application programs apps app open running down away so can by and visible currently i active after that's up current are showing",
             reject=r'^(?!.*\b(?:windows?|applications?|programs?|apps?|everything|desktop)\b)'),
     Meaning('windows', 'list all open windows', 'what windows are open', 'which applications are running',
-            ask=LIST, window=r'windows|applications|apps|programs|window', opened=r'open|opened|running',
-            ignore=ALL + " app application program pc computer system my desktop moment that's that there being showing visible see at know"),
+            ask=LIST + r'|run through|go through', window=r'windows?|applications?|apps?|programs?|(?:my|this|the) (?:pc|computer|machine)',
+            opened=r'open|opened|running|active|up|on screen',
+            ignore=ALL + " pc computer system my desktop moment that's that there being showing visible see at know names titles inventory second machine off"),
     Meaning('start', 'open the Windows Start menu', 'I need the Start menu open', 'press the Windows start button',
-            menu=r'start(?: button)?(?: menu| screen)?', open=workwords.OPEN + r'|hit|press|click',
-            ignore=COMMON + ' windows computer pc desktop up screen', reject=r'^(?:start|i need start|i want start)$'),
+            menu=r'start(?: button)?(?: menu| screen| panel)?', open=workwords.OPEN + r'|hit|press|click',
+            omit=r'from (?:the )?taskbar|so i can (?:look at|get to|see) my apps|(?:can|could) you (?:do that|open it)',
+            ignore=COMMON + ' windows computer pc desktop up screen window it', reject=r'^(?:start|i need start|i want start)$'),
     Meaning('jobs', 'list my open jobs', 'what jobs are in progress', 'which tasks are you running',
-            'which jobs are you handling', 'what is on your job list',
-            ask=LIST + r'|go over|read out|remind|recite|are there', task=r'jobs|tasks|requests|work|job list|task list',
+            'which jobs are you handling', 'what is on your job list', 'what are you working on',
+            ask=LIST + r'|go over|go through|read out|remind|recite|are there', task=r'jobs|tasks|requests|job list|task list|(?<=every )job|(?<=every )task',
             active=r'running|progress|in progress|handling|working|working on|open|ongoing|pending|active|underway|going on|unfinished|doing|juggling|processed|worked on|going',
-            ignore=ALL + " you your you're you've been tracking moment at taking care those which what given assigned managing got being side end from"),
+            ignore=ALL + " you your you're you've been tracking moment at taking care those which what given assigned managing got being side end from names aloud background them today everything",
+            reject=r'^(?!.*\b(?:jobs?|tasks?|requests?|in progress|you working on|being worked on|you doing)\b)'),
     Meaning('drawing', 'clear the drawing', 'close your diagram', 'turn the drawing overlay off',
             remove=r'clear|close|dismiss(?:ed)?|put away|take down|hide|exit|end|turn off|turn|switch off|shut off|remove|get rid of|put|take|stop|gone',
             art=r'drawings?|diagram|sketch|annotation overlay|on screen annotations|drawn', omit=workwords.FRONT + r'|desktop(?= drawing)|(?<=overlay )window',
             ignore=COMMON + " your screen from overlay layer tool mode display off away out way showing assistant's i want",
             reject=r'^(?:put|take|turn)\b(?!.*\b(?:away|down|off)\b)'),
     Meaning('bold', 'make the first row bold', 'bold row one', row=r'(?:first|1st|top|topmost) (?:row|line)|row (?:one|1)',
-            bold=r'bold|boldface|bolded', omit=workwords.FRONT + r'|so it stands out|stand out by making it|' + workwords.WANT,
-            ignore=COMMON + ' make set put font type text sheet spreadsheet apply use turn as formatting format workbook worksheet table excel cells headers headings into entire all across style here file open current column change'),
+            bold=r'bold|boldface|bolded', omit=workwords.FRONT + r"|so it stands out|stand out by making it|so it's|that's the only change|" + workwords.WANT,
+            ignore=COMMON + ' make set put font type text sheet spreadsheet apply use turn as formatting format workbook worksheet table excel cells headers headings into entire all across style here file open current column change weight give'),
     Meaning('undo', 'undo your last action', 'reverse what you just did',
             verb=r'undo|reverse|revert|roll back|take back', last=r'last|most recent|previous',
             step=r'change|action|step|edit|thing', omit=r'(?:that )?you (?:just )?made', ignore='the your that just please'),
@@ -132,17 +138,18 @@ OTHER = (
 
 BROWSING = (
     Meaning('back', 'return to the previous page', 'go back one page', 'back one page', 'hit the back button',
-            go=workwords.GO + r'|return|hit|click|press|do|use|revisit|make',
+            go=workwords.GO + r'|return|hit|click|tap|press|do|use|revisit|make|invoke',
             previous=r'previous|last|prior|earlier|back|backwards?|backtrack|before|i was just on',
             omit=r'i (?:was|just|last) (?:on|visited|opened|viewing)|i had open|where i was',
-            ignore=BROWSER + ' up one once by button navigation step history previously visited viewed only function out',
-            reject=r'^(?:back up|backup)\b(?!.*\bone page\b)|^back$|\b(?:previous|last|prior|earlier) (?:tab|window|site|article)\b'),
-    *(Meaning(key, f'scroll {key} the page', move=r'scroll|nudge|move|page(?= (?:up|down))|slide|shift|go|take|roll|pan',
-              direction=key + r'(?:wards?)?', ignore=SCROLL + ' way by only',
-              reject=r'^(?:go|move|take) (?:up|down)$') for key in ('down', 'up')),
+            ignore=BROWSER + ' up one once by button navigation step history previously visited viewed only function out action',
+            reject=r'^(?:back up|backup)\b(?!.*\bone page\b)|^(?:back|last|previous|prior|earlier|before)$|\b(?:previous|last|prior|earlier) (?:tab|window|site|article)\b'),
+    *(Meaning(key, f'scroll {key} the page', f'{key} a little', move=r'scroll|nudge|move|page(?= (?:up|down))|slide|shift|go|take|roll|pan|bump|' + verb,
+              direction=key + r'(?:wards?)?|' + comparative, ignore=SCROLL + ' way by only it hair modestly',
+              reject=r'^(?!(?:.*\b(?:scroll|page|webpage|view|browser|little|bit|slightly|touch|nudge|notch)\b))')
+      for key, comparative, verb in (('down', 'lower', 'drop'), ('up', 'higher', 'raise'))),
 )
-GLOBAL = APPS + OTHER
-CONTEXT = {'browser': GLOBAL + BROWSING + (workwords.PULL,) + workwords.TABLE,
+GLOBAL = APPS + OTHER + quickchoices.GENERAL
+CONTEXT = {'browser': GLOBAL + BROWSING + quickchoices.WEB + (workwords.PULL,) + workwords.TABLE,
            'code.exe': GLOBAL + workwords.EDITOR + (workwords.LOCAL,),
            'studio': GLOBAL + workwords.STUDIO, 'godot': GLOBAL + workwords.GODOT,
            **dict.fromkeys(deskwork.OFFICE, GLOBAL + workwords.TABLE)}
@@ -201,8 +208,9 @@ def pointed(host, text, window):
         target = said[verb.end():]
     else:
         return
-    target = re.sub(r' (?:in|from|on) (?:that|this|the|your) (?:paused|unfinished) (?:jobs|tasks|list|job list|task list)(?: you (?:just )?(?:read|listed)(?: out)?)?$', '', target)
-    target = re.sub(r'\bpaused (?=(?:job|task|item)\b)', '', target)
+    target = re.sub(r'^(?:whatever was|(?:the )?(?:job|item|task) numbered) | (?:that was listed|starting now|the one you read|again)$', '', target)
+    target = re.sub(r' (?:in|from|on) (?:that|this|the|your) (?:(?:paused|unfinished) )?(?:jobs|tasks|list|job list|task list)(?: you (?:just )?(?:read|listed)(?: out| aloud)?)?$', '', target)
+    target = re.sub(r'(?<=of those) paused (?:jobs|tasks)$|\bpaused (?=(?:job|task|item)\b)', '', target)
     if target and target != said:
         return pointing.quick(host, 'resume ' + target, window, jobs_only=True)
 
@@ -228,6 +236,14 @@ def quick(host, text, window):
             return None
         step = door.ask(host, owner, 'quick', example, window)
         return step if step == expected else None
+    if item := quickchoices.BY_OWNER.get(key):
+        if key not in host.addons:
+            return None
+        step = door.ask(host, key, 'quick', item.example, window)
+        if key == 'unhurried':
+            # The next delay depends on the currently selected preference.
+            return step if step and step.get('do') == 'patience' and step.get('to') in ('longer', 'longest') else None
+        return step if step == item.step else None
     if key in SHORTCUTS:
         example, keys = SHORTCUTS[key]
         step = door.ask(host, 'appbook', 'quick', example, window)
@@ -240,7 +256,7 @@ def quick(host, text, window):
         step = door.ask(host, 'roblox', 'quick', text, window)
         return step if step and step.get('do') == 'roblox' and step.get('act') == workwords.STUDIO_KEYS[key] else None
     if isinstance(key, (int, tuple)) or key in ('example', 'office save', 'office close', 'folder', 'save', 'terminal'):
-        if action := deskwork.bind(me, window, key):
+        if action := deskwork.bind(me, window, key, text):
             return Pick(desk=action)
         return None
     if key == 'undo':

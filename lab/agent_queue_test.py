@@ -211,6 +211,23 @@ class Boundaries(unittest.TestCase):
         self.assertEqual(plan('Are multiple agents changing one file in this queue?', True), Request('overlap'))
         self.assertEqual(plan('Halt the second agent in this queue', True), Request('stop', 2))
 
+    def test_queue_targets_and_preserved_work(self):
+        from agentqueue import plan, Request
+        for text in ("Shut off the agent that's second in this queue", 'Cancel the agent at position 2',
+                     'Halt agent two on the coding queue list'):
+            self.assertEqual(plan(text, True), Request('stop', 2), text)
+        for text in ('Stop agent two one', 'End the agent at position two or five', 'Stop agent 1st or 2nd',
+                     'Check whether those files have changed', 'What caused the file conflict in Word?'):
+            self.assertIsNone(plan(text, True), text)
+        self.assertEqual(plan('Queue up three coding agents with these jobs: fix search, add filters, tests for Home', False),
+                         Request('batch', 3, ('fix search', 'add filters', 'tests for Home')))
+        self.assertEqual(plan('Allocate one agent to badges, one to docs and another to the build', False),
+                         Request('batch', 3, ('badges', 'docs', 'the build')))
+        self.assertEqual(plan('Two agents: one important bug fix, one important test', False),
+                         Request('batch', 2, ('one important bug fix', 'one important test')))
+        self.assertEqual(plan('Determine whether any agents in the queue have file collisions', True),
+                         Request('overlap'))
+
     def test_speech_boundaries(self):
         from agentqueue import plan
         for text in ('join the agent meeting', 'merge the finished branches and delete them', 'cancel the second and the third',

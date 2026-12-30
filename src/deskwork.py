@@ -58,12 +58,12 @@ CLOSE = Meaning('office close', 'close this file', 'shut the workbook', 'I need 
 FOLDER = Meaning('folder', 'open this folder in VS Code', 'open VS Code here',
                  editor=r"vs ?code|visual studio code", folder=r"folder|directory|project|here|location",
                  launch=r"open|launch|bring|pull|show|start|load|edit|use|fire|pop|put|get|import",
-                 omit=IN_FRONT + r"|i (?:want|need) to|i'd like to|i'm (?:in|browsing)|and open|that's showing", ignore=HERE + " inside where located explorer windows file from into path going")
+                 omit=IN_FRONT + r"|i (?:want|need) to|i'd like(?: to)?|i'm (?:in|browsing)|and open|that's showing", ignore=HERE + " inside where located explorer windows file from into path going editor")
 TERMINAL = Meaning('terminal', 'close the integrated terminal',
                    close=r"close|closed|shut|kill|end|terminate|exit|quit|dismiss|stop|get rid of",
                    omit=IN_FRONT + r"|vs ?code(?:'s)?|visual studio code|(?:i want|i need)(?= .+ closed)|"
                    r"(?:not|don't|do not) (?:just |only )?(?:hide|minimi[sz]e|collapse)(?: it| the panel| the terminal)?$",
-                   ignore=HERE + " out down integrated built embedded internal session tab window editor fully entirely completely running permanently get instance inside",
+                   ignore=HERE + " out down integrated built embedded internal session tab window editor fully entirely completely running permanently get instance inside bottom good",
                    reject=r"^(?:is|was|why|when)\b|\b(?:new|all|other|every|background)\b")
 EXAMPLE = Meaning('example', 'copy the first code snippet', 'put the first example on my clipboard',
                   'copy the top sample to the clipboard', 'clipboard the first code block',
@@ -76,7 +76,7 @@ EXAMPLE = Meaning('example', 'copy the first code snippet', 'put the first examp
                   r"(?:i (?:need|want)|i'd like|get)(?=.*\bcopied\b)|i(?:'m| am) (?:reading|viewing)|(?:i|you) (?:can )?(?:see|find)",
                   ignore=HERE + " from off out into onto over very block section piece source programming shown shows showing displayed present see "
                   "find found appears appearing comes available these docs documentation tutorial guide page site website web webpage doc screen only "
-                  "document browser window article viewer help",
+                  "document browser window tab article viewer help coding",
                   reject=r"^open\b|\b(?:from|off) (?:my |the )?clipboard\b|\b(?:copy|grab) (?:my |the )?clipboard\b")
 OFFICE = ('soffice.bin', 'winword.exe', 'excel.exe')
 PARTS = {'browser': (EXAMPLE,), 'explorer.exe': (FOLDER,), 'code.exe': (SAVE, TERMINAL),
@@ -162,10 +162,10 @@ def intent(app, goal):
 def match(me, window, goal):
     import reflex
     app = (getattr(window, 'app', '') or '').casefold()
-    return bind(me, window, intent('browser' if app in reflex.BROWSERS else app, goal))
+    return bind(me, window, intent('browser' if app in reflex.BROWSERS else app, goal), goal)
 
 
-def bind(me, window, action):
+def bind(me, window, action, goal):
     import reflex
     app = (getattr(window, 'app', '') or '').casefold()
     if not hasattr(window, 'at') or not app:
@@ -176,8 +176,16 @@ def bind(me, window, action):
         return None
     if action == 'example' and not getattr(me.host, 'system', None):
         return None
-    if action in ('office save', 'office close') and not getattr(me.host, 'office', None):
-        return None
+    if action in ('office save', 'office close'):
+        if not getattr(me.host, 'office', None):
+            return None
+        if app == 'soffice.bin':
+            # Writer and Calc share a process. A spreadsheet request must
+            # never close the Writer document that happens to be in front.
+            title = (getattr(window, 'title', '') or '').casefold()
+            if (re.search(r'(?i)\b(?:excel|worksheet|workbook|spreadsheet|sheet|calc)\b', goal) and not title.endswith('libreoffice calc')
+                    or re.search(r'(?i)\b(?:writer|word)\b', goal) and not title.endswith('libreoffice writer')):
+                return None
     if isinstance(action, tuple) and not action[0]:
         previous = getattr(me, 'last_number', None)
         if not previous or previous[5] != me.past.job - 1 or previous[4] < time.monotonic():

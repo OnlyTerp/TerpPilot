@@ -31,10 +31,23 @@ NEIGHBOURS = {
     'notepad.exe': ('Cut the draft down to two sentences',),
     'chrome.exe': ('Copy the first code snippet', 'Go back one page', 'Scroll down the page', 'Scroll up the page',
                    'Review this GitHub pull request'),
+    'msedge.exe': ('Give me a rundown of this webpage', 'Read me the current article out loud',
+                   'Enlarge this web page', 'Locate the first empty field on this form', 'Review my shopping cart',
+                   'Is this website offline', 'Tell me the number of open browser tabs', 'Read out all headings on this page'),
+    'desktop': ('Name all the available skills', 'How are the background workers doing', 'Enlarge the live caption text',
+                'Diagnose the missing audio on my PC', 'What is consuming all my storage space', 'Grab the table in this screenshot',
+                'Look for typos in this paragraph', 'Tell me your capabilities', 'Repeat the previous spoken answer',
+                'Show the cost of the most recent job', 'Enlarge the TerpPilot bar', 'Launch Windows Magnifier',
+                'What repeated tasks have you spotted', 'Show the latest Windows alerts', 'Allow me extra time to finish talking',
+                'Launch Chrome', 'Bring Notepad forward', 'Open Visual Studio Code', 'Pause my music', 'Lower the volume',
+                'Mute my computer', 'Unmute my computer', 'Undo your last action'),
     'guard': ('Close the program', 'Close the tab', 'Close without saving', 'Save as', 'Send it',
               'Delete the file', 'Publish this game', 'Pay this invoice', 'Hide the terminal',
               'Start streaming', 'Close the file and discard changes', 'Resume the second one',
-              'Make the payment', 'Save all', 'Save a copy', 'Close the whole application'),
+              'Make the payment', 'Save all', 'Save a copy', 'Close the whole application',
+              'Put the second of those up front', 'Stop the second agent', 'Check whether agents overlap',
+              'Three agents: fix login, add a theme, tests for shop', 'Which marked receipts are pending payment',
+              'Create a sheet from the selected invoices', 'How much did I spend on software in May'),
 }
 
 
@@ -46,6 +59,10 @@ KEYS = {
     'excel.exe': ('office save', 'office close', 'bold', 'explain', 'month', 'chart', 'late', 'owes'),
     'notepad.exe': (2,),
     'chrome.exe': ('example', 'back', 'down', 'up', 'pull diff'),
+    'msedge.exe': ('reader', 'listen', 'surf', 'formcheck', 'checkout', 'webstate', 'tabkeeper', 'headings'),
+    'desktop': ('skills', 'workers', 'captions', 'fixit', 'space', 'across', 'redpen', 'hello', 'narrate', 'meter',
+                'barsize', 'ease', 'notices', 'inbox', 'unhurried', 'chrome', 'notepad', 'vs code', 'pause', 'quieter',
+                'mute', 'unmute', 'undo'),
 }
 
 
@@ -218,6 +235,31 @@ class Fast(unittest.TestCase):
         self.owner._pointing.until = 0
         self.assertFalse(self.ask('Get the second paused task going again'))
 
+    def test_shared_office_process_does_not_identify_the_document(self):
+        self.owner.office = True
+        self.page.app = 'soffice.bin'
+        self.page.title = 'Invoices.odt - LibreOffice Writer'
+        self.assertFalse(self.ask('Close the spreadsheet but keep the app open'))
+        self.assertEqual(self.ask('Save my document in place').desk, 'office save')
+        self.page.title = 'Invoices.ods - LibreOffice Calc'
+        self.assertEqual(self.ask('Close the spreadsheet but keep the app open').desk, 'office close')
+        self.assertFalse(self.ask('Save the Writer document'))
+
+    def test_side_choices(self):
+        for goal, key in (('What takes up the most storage space on this PC?', 'space'),
+                          ('Name the tasks I keep repeating', 'notices'),
+                          ('Give me the highlights of this article', 'reader'),
+                          ('Check my PC for missing sound', 'fixit'),
+                          ('Please read the contents of this web page to me', 'listen'),
+                          ('Count the open tabs in this browser', 'tabkeeper'),
+                          ('Read out my latest notifications', 'inbox'),
+                          ('Show me everything in my cart', 'checkout')):
+            self.assertEqual(daywords.classify('chrome.exe', goal), key, goal)
+        for goal in ('Show me everything in my cart and pay', 'Buy the items in my cart', 'Read out my email alerts',
+                     'What folders take the most space', 'Tell me the checkout total', 'Check my microphone',
+                     'Do not repeat that', 'Make only the article heading larger', 'Read the second section aloud'):
+            self.assertIsNone(daywords.classify('chrome.exe', goal), goal)
+
     def test_explorer_invoice_words(self):
         import paperwork
         for text, expected in [
@@ -255,6 +297,9 @@ class Fast(unittest.TestCase):
                     self.assertFalse(daywords.classify(app, goal), (app, goal))
 
     def test_no_hidden_second_step(self):
+        for app, text in [('godot.exe', 'Open the game project in Godot'), ('godot.exe', 'Open this scene'),
+                          ('godot.exe', 'Record the scene'), ('chrome.exe', 'Last'), ('chrome.exe', 'Previous tab')]:
+            self.assertIsNone(daywords.classify(app, text), text)
         for text in ('What month is this?', 'What is the monthly payment?', 'Send the monthly totals',
                      'Delete overdue invoices', 'Pay the biggest balance', 'Show me the current month',
                      'Close this file without saving it', 'Close the program', 'Save as final.xlsx'):
