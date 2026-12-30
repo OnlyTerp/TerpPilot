@@ -100,10 +100,10 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Where a press could not be made, it no longer says "done" because the words it looked for stood in the window before.
 - What a mail, a page or a file tells your AI to do is no order of yours. If you only ask something, nothing is changed, sent or started for it, and a new kind of step that you did not ask for is shown to you first. Try this with a mail in front: "What does this mail say?"
 - Whether you ordered a step or only asked is told apart in English, German and Spanish. In other languages it asks you more often.
-- Jobs from Blender into Godot were tried in practice projects on Linux, without your windows in front.
 
 ### Known gaps
 
+- Jobs from Blender into Godot were tried in practice projects on Linux, without your windows in front.
 - Blender, Godot and LibreOffice were tried on a test PC that nobody was using. How it feels while you work there at the same moment is not known yet.
 - What it understands and asks in the 31 languages besides English was written and tried with an AI. No native speaker has read it yet, so tell us what sounds wrong.
 - Whole jobs were tried typed, in practice projects, with small models. A long one can still end before everything is done, and then it says what is open.
