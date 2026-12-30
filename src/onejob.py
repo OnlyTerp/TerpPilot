@@ -43,11 +43,20 @@ def several(goal):
     return len(str(goal or "").split()) >= 12 and len(parts(goal)) >= 2
 
 
+# The shortcut grammar intentionally doesn't split "then change". For display only,
+# a second explicitly named field is another part, never another permission to act.
+CHANGE_PART = re.compile(rf"{reflex.THEN_ON}(?={reflex.SOFTLY}change\b)", re.I)
+
+
 def targets(goal):
     """Positions in his request, not an estimate of the number of actions. Every part must name its target."""
     if not goal or tongue.code != "en" or not CUT.search(goal) or tongue.QUOTATION.search(goal):
         return ()
     pieces = tongue.parts(goal)
+    if CHANGE_PART.search(goal):
+        if reflex.TAKEN.search(goal) or reflex.ALL_LATER.search(goal):
+            return ()
+        pieces = [part.strip(" ,.;") for piece in pieces for part in CHANGE_PART.split(piece)]
     if len(pieces) < 2:
         return ()
     out = []

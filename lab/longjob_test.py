@@ -61,7 +61,7 @@ def said():
 
 def progress():
     s = session(); shown = []; s.push = lambda **m: shown.append(m)
-    s.active = "Please change the Room to Loft, then set City to Paris, then click Preview."
+    s.active = "Please change the Room to Loft, then change City to Paris, then click Preview."
     s.on_step("planning")
     check("his first target without the lead-in while planning", shown[-1].get("title") == "Room to Loft" and shown[-1]["text"] == "Planning 3 parts", shown)
     s.on_step("planned", step=dict(do="set"), name="Room")
