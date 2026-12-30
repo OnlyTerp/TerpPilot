@@ -881,7 +881,7 @@ def terminal_needs_a_yes():
     inside, terminal.inside = terminal.inside, lambda window_id: None   # and nothing is at work in them
     win = lambda app, kind, label: Fake(app=app, at=dict(pid=1, window_id=kind), rows={1: dict(role="Edit", label=label)})
     typing, key = dict(do="set", id=1, value="dir"), dict(do="key", keys="ctrl+v")
-    held = {name: [bool(TerpPilot.risk(Fake(guest=None), s, w)) for s in (typing, key)] for name, w in dict(
+    held = {name: [bool(TerpPilot.risk(Fake(guest=None, shields=TerpPilot.shields), s, w)) for s in (typing, key)] for name, w in dict(
         tab=win("WindowsTerminal.exe", "CASCADIA_HOSTING_WINDOW_CLASS", ""), console=win("pwsh.exe", "ConsoleWindowClass", ""),
         editor=win("Code.exe", "Chrome_WidgetWin_1", "Terminal 1, pwsh"), notes=win("Notepad.exe", "Notepad", "Text editor"),
         form=win("pwsh.exe", "WindowsForms10.Window.8.app.0.1", "Quantity")).items()}
