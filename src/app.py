@@ -3518,8 +3518,11 @@ class Session:
     def unfinished(self, head):
         """May he be in the middle of that request again?"""
         now = time.perf_counter()
-        if head.drag_change and not head.added and (now < head.drag_change or self.delivering):
-            return True
+        if head.drag_change:
+            # Let go immediately, but don't dispatch the revised move between
+            # fragments of one correction. Each accepted fragment resets ended.
+            if self.delivering or now < (head.ended + .55 if head.added else head.drag_change):
+                return True
         if head.added and now < head.hold and self.think_ahead() is False:
             return True
         if self.alone and not head.begun:

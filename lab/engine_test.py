@@ -297,7 +297,8 @@ check("switched on once, and the rest of the settings stays", now.count(engine.P
 check("beside his own add-ons, with his line ends", f'PackedStringArray("res://addons/his/plugin.cfg", "{engine.PLUGIN}")\r\n' in now, now)
 (god.box / f"{Godot.PID}.here").unlink(); yes[0] = False; cards.clear(); E.now = None; before = (ROOT / "project.godot").read_bytes(); (ROOT / "project.godot").write_bytes(before.replace(engine.PLUGIN.encode(), b"x")); before = (ROOT / "project.godot").read_bytes()
 try: step = E.quick("Add a camera to this.", front); E.serve(step, front); told = "done"
-except pc.Declined as e: told = str(e)
+except pc.Unmatched as e: told = str(e)
+engine.Engine.without.clear()
 check("without the helper it asks first, and a no changes nothing", len(cards) == 1 and "helper" in cards[0] and (ROOT / "project.godot").read_bytes() == before, (step, told, cards))
 check("the helper runs nothing that comes in", not re.search(r"\b(?:Expression|str_to_var|source_code|OS\.execute|create_process|shell_open|TCPServer|HTTPRequest)\b", engine.HELPER.read_text("utf-8")))
 # ---- Unity and Unreal, from the logs their makers document

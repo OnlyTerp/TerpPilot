@@ -1,4 +1,7 @@
 """A spoken correction during a drag. Real local turn, planner and hand; no desktop input."""
+import tempfile
+from pathlib import Path
+from types import SimpleNamespace
 import threading
 import time
 import unittest
@@ -12,8 +15,54 @@ import sums          # noqa: F401  the host has loaded it long before a call. Th
 
 
 class DragTurn(unittest.TestCase):
+    def test_parts_of_one_change(self):
+        with patch.object(app.Session, 'work', lambda s: None), patch.object(app.Session, 'watch_orders', lambda s: None):
+            call = Call((), 'local')
+        s = call.s
+        head = s.going = app.Head('Move Alpha and Beta to the right.')
+        head.begun = True
+        head.ended = time.perf_counter()
+        head.drag_change = head.ended + 1.2
+        # The hand has already returned the card; do not start a new drag
+        # between the listener's final transcripts.
+        for part in ('No, only', 'Alpha', 'not Beta'):
+            self.assertTrue(s.adds(part, head.ended, time.perf_counter()))
+            self.assertTrue(s.unfinished(head), part)
+        head.drag_change = head.ended = time.perf_counter() - 2
+        self.assertEqual(s.went_on(head), 'Move Alpha and Beta to the right. No, only Alpha not Beta')
+        self.assertEqual(s.went_on(head), '')
+
+    def test_explorer_folder_only_in_this_window(self):
+        import system
+        with tempfile.TemporaryDirectory(dir=Path.home()) as directory, patch.object(system.carry, 'shows', return_value=(directory, [])), \
+                patch.object(system.carry, 'renaming', return_value=False), patch.object(system, 'u', SimpleNamespace(IsWindowEnabled=lambda h: True)), \
+                patch.object(system.native, 'kind', return_value='CabinetWClass'):
+            root = Path(directory)
+            (root / 'Draft').mkdir()
+            (root / 'Review').mkdir()
+            (root / 'Draft.txt').write_text('not this one')
+            handler = system.System.__new__(system.System)
+            handler.kept = {'done': [], 'layouts': []}
+            handler.found = []
+            window = SimpleNamespace(app='explorer.exe', at=dict(window_id=7))
+            for order in ('Drag the folder Draft into Review.', 'Move the folder Draft to the folder Review.'):
+                handler.host = SimpleNamespace(order=order, hummed=order)
+                step = handler.quick(order.lower(), window)
+                self.assertIsInstance(step, system.ExplorerFiles)
+                self.assertEqual(step.resolve(), [str(root / 'Draft')])
+                self.assertEqual(step.to, 'Review')
+            (root / 'Draft').rename(root / 'Earlier')
+            with self.assertRaises(system.Trouble):
+                step.resolve()
+
+    def test_only_alpha(self):
+        self.correct('only Alpha')
+
     def test_leave_beta(self):
-        first, correction = 'Move Beta and Alpha to the right.', 'No, leave Beta.'
+        self.correct('leave Beta')
+
+    def correct(self, cue):
+        first, correction = 'Move Beta and Alpha to the right.', f'No, {cue}.'
         with patch.object(app.Session, 'work', lambda s: None), patch.object(app.Session, 'watch_orders', lambda s: None):
             earlier = Call((first, correction), 'local')          # his request came through the same ears before anything is dragged for it: what they need to look at words is ready by then
             now = time.perf_counter()
@@ -30,7 +79,7 @@ class DragTurn(unittest.TestCase):
         def plan(prompt):
             if cards[2] == target:
                 return [dict(do='done', say='Moved Alpha.')]
-            return [{'do': 'drag', 'from': 2 if 'leave Beta' in prompt else 1, 'to': 3}, {'do': 'look'}]
+            return [{'do': 'drag', 'from': 2 if cue in prompt else 1, 'to': 3}, {'do': 'look'}]
         p.brain = Script(plan)
         head = s.going = app.Head(first)
         head.ended = time.perf_counter() - 2
@@ -73,7 +122,7 @@ class DragTurn(unittest.TestCase):
         self.assertFalse(board.keys)
         self.assertIn((1, {1: beta, 2: alpha}), reads)
         self.assertIn((2, {1: beta, 2: target}), reads)
-        self.assertIn('leave Beta', p.brain.prompts[1])
+        self.assertIn(cue, p.brain.prompts[1])
 
 
 if __name__ == '__main__':

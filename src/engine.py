@@ -31,7 +31,7 @@ import native
 import pc
 import privacy
 import undo
-from pc import Declined, Trouble
+from pc import ByHand, Declined, Trouble
 
 HELPER = Path(__file__).parent / "godot" / "plugin.gd"
 CARD = '[plugin]\n\nname="TerpPilot"\ndescription="Lets TerpPilot work in this editor when you ask it to. Say \\"take your helper out of this project\\" to remove it."\nauthor="TerpPilot"\nversion="1"\nscript="plugin.gd"\n'
@@ -430,6 +430,8 @@ class Engine:
             return None
         if getattr(window, "hasty", False):
             return dict(do="engine", act="each", steps=some)
+        if e.engine == "godot" and not e.ready() and os.path.normcase(str(e.folder)) in self.without:
+            return None                         # he said no to the helper: his mouse and keys do it, in the window
         if not e.ready():
             if all(s["act"] in ("run", "stop") and not s.keys() - {"act", "current"} for s in some) and len(some) == 1 or all(s["act"] in ("find", "uses", "export") and self.fits(e, s) for s in some):
                 return dict(do="engine", **some[0]) if len(some) == 1 else None
@@ -512,6 +514,8 @@ class Engine:
                 out.append(f"Project {json.dumps(look['project'])}, open scene {look['scene'] or 'not saved yet'}. Selected: {', '.join(look['chosen']) or 'nothing'}. Nodes: {'; '.join(nodes)}" + (f" and {len(look['nodes']) - 60} more" if len(look["nodes"]) > 60 else "") + f". Actions: {', '.join(look['actions'])}. Running: {look['playing'] or 'nothing'}")
             except Trouble:
                 pass
+        elif os.path.normcase(str(e.folder)) in self.without:
+            return "He does not want my helper in this project, so none of the engine steps work there but run and stop. Work in Godot's own window, with menu, click, set and key."
         else:
             out.append("The first of these steps asks him whether my helper may go into this project, and starts Godot again.")
         return "\n".join(out)
@@ -569,19 +573,24 @@ class Engine:
 
     window = None                               # the one in front when he asked
     now = None                                  # the editor after it was started again
+    without = set()                             # the projects he does not want the helper in, until TerpPilot starts anew
 
     # ---- the helper -------------------------------------------------------------
     def helped(self, e):
         """The editor with the helper in it. The first time it asks him, and Godot starts again."""
         if e.ready():
             return e
+        if os.path.normcase(str(e.folder)) in self.without:
+            raise ByHand("the helper is not wanted in this project. Do it in Godot's own window, with its menus, clicks and keys")
         name = re.search(r'(?m)^config/name="([^"]*)"', read(e.folder / "project.godot"))
         name = name[1] if name else e.folder.name
         had = (e.folder / "addons/terppilot/plugin.gd").is_file() and PLUGIN in read(e.folder / "project.godot")
         if had and self.waited(lambda: e.ready(), 6):          # it is only starting
             return e
         if not self.host.approve(f"Put my small helper into the project {name} and start Godot again", "It adds the folder addons/terppilot and switches it on. Without it I can only run, stop and look for files there"):
-            raise Declined("I left the project as it is")
+            self.without.add(os.path.normcase(str(e.folder)))
+            self.host.say("Okay, no helper. I put nothing into your project and go on in Godot's own window, with its menus and keys. Say stop if you don't want that.")
+            raise ByHand("the helper is not wanted in this project, so nothing was put into it. Do it in Godot's own window, with its menus, clicks and keys")
         was = [title for _, pid, title in native.titles() if pid == e.pid]
         for h, pid, title in native.titles():
             if pid == e.pid and TITLE.search(title):

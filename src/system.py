@@ -845,6 +845,18 @@ class ExplorerFiles(dict):
     @classmethod
     def request(cls, h, raw):
         prefix = r"(?i)(?:please |can you |could you )?"
+        # Bind the two spoken names, never a pair supplied by the planner. A
+        # folder is not a file with a hidden extension. Both must be siblings.
+        name = r'[^"/\\:?!*<>|,;\x00-\x1f]{1,240}?'
+        if m := re.fullmatch(prefix + r"(?:(?:in |using )(?:windows |file )?explorer,? )?(?:drag|move) "
+                             rf'(?:the )?folder (?:(?:called|named) )?"?({name})"? (?:into|onto|to) '
+                             rf'(?:the )?(?:folder (?:called |named )?)?"?({name})"?'
+                             r'(?: so (?:that )?\1 (?:ends up|is|goes) (?:in|inside) \2)?\.?', raw.strip()):
+            if all(x == x.strip().rstrip(".") and words.shown(x) == x and not tidy.reserved(x)
+                   and not re.search(r"(?i)\b(?:and|or|then|if|unless|except|instead|not|so)\b", x) for x in m.groups()):
+                step = cls(h, *m.groups())
+                step.folder = True
+                return step
         source = r'(?:the files? )?([^/\\:?!*<>|]{1,400}?)'
         if m := re.fullmatch(prefix + r'(?:make|create) (?:a )?(?:new )?folder (?:(?:in here|here|in this folder) )?'
                              r'(?:called|named) ("?)([^"/\\:?!*<>|\x00-\x1f]{1,240}?)\1\.?', raw.strip()):
@@ -877,12 +889,23 @@ class ExplorerFiles(dict):
         fits = [(p, has) for p in files if want <= (has := set(said_like(stem(p)[0]).split()))]
         return [fits[0][0]] if len(fits) == 1 and not fits[0][1] & self.OTHER.get((one[1] or "").casefold(), set()) else []
 
+    folder = False
+
     def resolve(self):
-        selected = re.fullmatch(r"(?i)(?:this|these|those|the selected|my selected|the highlighted|the selection)(?: (?:files?|items?|ones?))?", self.what)
+        selected = not self.folder and re.fullmatch(r"(?i)(?:this|these|those|the selected|my selected|the highlighted|the selection)(?: (?:files?|items?|ones?))?", self.what)
         folder, paths = carry.shows(self.h, "", selection=bool(selected))
         if (not folder or folder.startswith("\\\\") or not os.path.isdir(folder) or "$recycle.bin" in folder.casefold()
                 or not u.IsWindowEnabled(H(self.h)) or carry.renaming(self.h)):
             raise Trouble("Open the folder with the files first, and finish any rename.")
+        if self.folder:
+            source, target = Path(folder) / self.what, Path(folder) / self.to
+            if (source == target or not source.is_dir() or not target.is_dir() or words.shown(str(source)) != str(source)
+                    or tidy.windows_own(source) or tidy.windows_own(target)):
+                raise Trouble("I need two different local folders by name in this window.")
+            if self.here and self.here != folder:
+                raise Trouble("The open folder changed, so I left it alone.")
+            self.here = folder
+            return [str(source)]
         if not selected:
             # A hidden extension is fine only if there is a single match.
             literal = self.what.strip('"').casefold()
@@ -3131,11 +3154,11 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if step.to:
             # A model, a filename or a previous turn cannot authorize a move.
             request = ExplorerFiles.request(step.h, getattr(self.host, "order", "") or "")
-            if not request or (request.what, request.to) != (step.what, step.to):
+            if not request or (request.what, request.to, request.folder) != (step.what, step.to, step.folder):
                 raise Trouble("Please say which files to move and where in one request.")
             paths = step.resolve()
             source = Path(paths[0]).parent
-            to = step.to.removesuffix(" folder")
+            to = step.to if step.folder else step.to.removesuffix(" folder")
             if (not to or ".." in Path(to).parts or words.shown(to) != to or to.startswith(("\\", "/"))
                     or Path(to).drive and not Path(to).is_absolute()):
                 raise pc.Unmatched("Please name the destination folder directly.")
@@ -3155,7 +3178,12 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 for p in paths:
                     if door.left() or self.halt:
                         raise Trouble("Stopped moving files.")
-                    self.carry(p, str(folder / os.path.basename(p)), True, did)
+                    dest = str(folder / os.path.basename(p))
+                    self.carry(p, dest, True, did)
+                    if step.folder:
+                        with drag_entry(dest, p, lambda: self.halt or door.left()) as (_, _, receipt):
+                            if receipt != did.identities[dest] or os.path.exists(p):
+                                raise Trouble("I couldn't verify the folder and its contents at the destination.")
             return f"Moved {listed(os.path.basename(p) for p in paths)} to {folder.name}."
         paths = step.resolve()
         self.delete_files(step, paths)
@@ -4238,7 +4266,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 if note_elsewhere(clause) or vault and not re.search(r" for \S", t[vault.end():]):
                     return None
                 return dict(do="sys", act="find", kind="markdown note")
-        if t.startswith(("delete ", "recycle ", "move ", "make ", "create ")) and getattr(window, "app", "").casefold() == "explorer.exe":
+        if t.startswith(("delete ", "recycle ", "move ", "make ", "create ", "drag ", "in file explorer", "in windows explorer", "in explorer", "using ")) and getattr(window, "app", "").casefold() == "explorer.exe":
             raw = getattr(self.host, "hummed", "") or text
             if (step := ExplorerFiles.request(window.at["window_id"], raw)) and native.kind(step.h) == "CabinetWClass":
                 if step.create:
