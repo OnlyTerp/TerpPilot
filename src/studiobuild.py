@@ -1,7 +1,6 @@
 """The one build that is ready before anybody thinks: a jumping course, which TerpPilot can also finish itself in Play with real keys.
 Only a sentence that asks for exactly this comes here. Everything else is studiowish.py."""
 import functools
-import json
 import math
 import re
 import time
