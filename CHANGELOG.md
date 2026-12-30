@@ -19,6 +19,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 - Try this: "Sort my pictures by month." Only photos are sorted, not everything in Pictures. A request to move a file to Downloads no longer waits for a download. Clicking a button called Delete no longer presses the Delete key when the button is missing.
 - Close a window while TerpPilot is thinking about your request and it leaves the window behind it alone. It used to try the same request there instead.
+- Ask it to change grey to orange in this document and it writes only orange. It used to put the words “in this document” into your text as well.
 - Say "Cancel that" right after setting a timer to cancel just that one. A plain "Stop" still leaves timers alone.
 - If Windows blocks the microphone, you can still type. Settings stays beside Send instead of taking its place. Try this: press Ctrl+Alt+K, then the up arrow to bring back your last request.
 - "What are people saying about it?" reads the comments under a video, also when you have not scrolled down to them yet. It used to know only the word "Comments". Your place on the page stays. Try this on any YouTube video.

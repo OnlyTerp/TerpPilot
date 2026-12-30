@@ -54,6 +54,8 @@ LOOKS = {"bold": "b", "italicize": "i", "italicise": "i", "italic": "i", "italic
 UNSELECT = re.compile(r"(?:un|de) ?-?select(?: (?:that|it|this|everything|all|the text))?|select nothing|clear (?:the |my )?selection", re.I)
 SELECT, DELETE = re.compile(r"(?:select|mark|highlight) (.+)", re.I), re.compile(r"(?:delete|remove|erase|take out|take off) (.+)", re.I)
 REPLACE, CHANGE = re.compile(r"replace (.+)", re.I), re.compile(r"change (.+)", re.I)
+PLACE = re.compile(r"\s+(?:in (?:this|the|my) (?:text|box|field|message)|from what i typed|from (?:this|the) text)$", re.I)
+REPLACE_IN = re.compile(r"\s+(?:in (?:this|the|my) document|here)$", re.I)
 CASE = re.compile(rf"({'|'.join(CASES)}) (.+)", re.I)
 MAKE = re.compile(r"(?:make|put) (.+?) (?:in(?:to)? )?(all caps|upper ?case|capital letters|capitals|lower ?case|small letters|bold|italics?|underlined)", re.I)
 LOOK = re.compile(r"(bold|italici[sz]e|underline) (.+)", re.I)
@@ -122,6 +124,15 @@ def cuts(text, *joints):
     return [(text[:m.start()].strip(" ,"), text[m.end():].strip(" ,"), m[1].casefold()) for m in re.finditer(rf",? ({'|'.join(joints)}) ", text, re.I) if m.start() and text[m.end():].strip(" ,")]
 
 
+def replacements(text, *joints):
+    """This shortcut changes one occurrence in the current box, not a region or a whole set."""
+    for a, b, _ in reversed(cuts(text, *joints)):
+        if literal := QUOTED.fullmatch(b):
+            yield a, literal[1]
+        elif not re.search(r'["“”]|\b(?:in|everywhere|throughout|here)\b', b, re.I):
+            yield a, heard(b)
+
+
 def aims(t, dictating):
     """targets(), and while he dictates only those that an ordinary sentence would hardly name: "replace the battery with a new one" stands in many a manual."""
     if dictating and TALK.fullmatch(t.strip(" ,")):
@@ -138,8 +149,9 @@ def readings(said, dictating=False):
         named = re.fullmatch(r"(?:thanks|thank you)", m[0].strip(), re.I) and re.search(r"\b(?:after|before|behind|of|for|about|with|under|over|near|by)$", t[:m.start()].rstrip(), re.I)
         if not named:                           # "add a period after thanks" names the word, and is no politeness
             t = TAIL.sub("", t)
-    explicit = bool(re.search(r"\s+(?:in (?:this|the|my) (?:text|box|field|message)|from what i typed|from (?:this|the) text)$", t, flags=re.I))
-    t = re.sub(r"\s+(?:in (?:this|the|my) (?:text|box|field|message)|from what i typed|from (?:this|the) text)$", "", t, flags=re.I)
+    explicit = PLACE.search(t) or (REPLACE_IN.search(t) if t.casefold().startswith(("change ", "replace ")) else None)
+    if explicit:
+        t = t[:explicit.start()]
     dictating = dictating and not explicit
     out = []
 
@@ -179,14 +191,14 @@ def readings(said, dictating=False):
             if plain > 1 or not dictating or what[0] == "that":
                 add("look", plain > 1, what[0] == "words", what=what, key=LOOKS[m[1].casefold()])
     elif m := REPLACE.fullmatch(t):
-        for a, b, _ in reversed(cuts(m[1], "with", "by")):          # the longest that stands there: "tea with milk"
+        for a, b in replacements(m[1], "with", "by"):          # the longest that stands there: "tea with milk"
             for what, plain in aims(a, dictating):
-                add("replace", plain > 1, True, what=what, to=heard(b))
+                add("replace", plain > 1, True, what=what, to=b)
     elif m := CHANGE.fullmatch(t):
-        for a, b, _ in reversed(cuts(m[1], "to", "into")):
+        for a, b in replacements(m[1], "to", "into"):
             for what, plain in aims(a, dictating):
                 if plain > 1 or explicit or not dictating and what[0] == "words" and not re.match(r"(?:the|my) ", a, re.I):
-                    add("replace", plain > 1, True, what=what, to=heard(b))
+                    add("replace", plain > 1, True, what=what, to=b)
     elif m := SELECT.fullmatch(t):
         for what, plain in aims(m[1], dictating):
             if dictating and re.match("(?:mark|highlight) (?:the|this|that) ", t, re.I) and what[2:3] == ["this"]:         # "Mark the word."
