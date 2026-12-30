@@ -967,7 +967,7 @@ OTHER = r"(?!(?:tab|window|file|folder|program|screen|monitor|desktop|message|ch
 NTH = re.compile(rf"{FIRST}(?: (?:{NOUN}|(?P<noun>{OTHER})))?")
 PART = re.compile(rf"{VERB} (?:the |my )?(?P<part>[a-z][\w ]*?)(?: (?P<kind>button|link|icon))? (?:of|on|for|from|under|below|next to|beside) (?P<of>(?:the |that ).+)")
 NEXT_TO = re.compile(rf"(?:{VERB}) (?:the |my )?(?P<part>.+?) (?P<way>next to|beside|under|below|underneath|above|over|for|left of|right of|to the left of|to the right of|on) (?:the |my )?(?P<of>.+)")
-TALK = re.compile(r"^(?:it|that|this|them|these|those) \||\| (?:me|us|you|now|later|free|good|real|sure|once|a (?:bit|while|moment|minute|second)|from|again|one more|\w+ more time|.*, (?:it|i|we|he|she|they|my|because))\b")
+TALK = re.compile(r"^(?:it|that|this|them|these|those) \||\| (?:me|us|you|now|later|free|good|real|sure|once|a (?:bit|while|moment|minute|second)|from|again|one more|\w+ more time|(?:this|that) \w+,? (?:it|i|we|he|she|they|my|because))\b")
 COLOUR = re.compile(rf"(?:{VERB}) (?:the |that )?(?:big |small |little |large )?(?P<colour>red|green|blue|orange|purple|yellow)(?: (?P<kind>button|link|one|icon|thing|circle|square))")
 SHUT = re.compile(r"(?:close|dismiss|get rid of|shut|x out|clear|hide)(?: out(?: of)?)? (?:that|this|it|that thing|this thing|that box|this box|that window there)(?: (?:thing|box|message|notice|ad|bar|banner|strip))?|(?:make|get) (?:that|this|it)(?: thing)? (?:go away|out of (?:the|my) way)|x (?:that|this|it) out")
 KIND = dict(button={"Button", "SplitButton"}, link={"Hyperlink"}, icon={"Button", "SplitButton", "Hyperlink", "Icon"})
