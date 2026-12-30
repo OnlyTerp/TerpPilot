@@ -2,6 +2,24 @@
 
 Every release, the newest first. To get it, say "update yourself", or close TerpPilot and run `update.cmd` (before 0.5.0 only that): your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
+## 0.5.3.1
+
+A small release for your safety. If you work in a shop's pages, please take it. Nothing else has changed.
+
+### Fixed
+
+- **Refunds and payouts ask first**, on pages and in programs, and the question says how much when the page shows it. In 0.5.3 a refund could go out without a question. Try this on the page of an order: "Refund this order." Then say "No", and nothing goes out.
+- Other buttons that move money, end something or sign for you ask as well, such as "Withdraw", "Transfer funds", "Void invoice", "Close account" or "Accept offer", in every language TerpPilot speaks. Pages about it, such as "Payout history", still open without a question.
+- After your "no" to a step, nothing that depended on it is done either. Nothing is sent, published, paid or deleted on top of a step that failed: you hear what was left, and why. Try this in a project with changes, with the add-on `git` on: "Commit this and push it." Then say "No" to the commit.
+- A timer, alarm, reminder, routine or agent that you did not mention stays, also when your AI wants to end it on the side of another request. Try this with a timer running: "Delete the file notes on my desktop and unmute the PC." With the program in English.
+- "Stop" right after a request, before it has begun, now keeps it from being done with the live voice too. Try this: "Open Notepad." Then at once: "Stop."
+
+### Known gaps
+
+- A button that moves money can still have a name TerpPilot does not know. Look at the page yourself when it is about money.
+- With the program in another language than English, your AI can still end a timer or an agent without asking, though you did not mention it.
+- When you ask for a calendar entry with a mail in front of you, TerpPilot can say that it is done although it only opened the mail. Look into your calendar afterwards, or say "in my calendar": "Put lunch with Maya on Friday at noon in my calendar."
+
 ## 0.5.3
 
 ### New
