@@ -11,6 +11,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Fill several forms together.** Try this: "Fill Ridge Map, City is Oslo, Topic is Rail, check Trails and fill Oak Reader, City is Lyon, Topic is Food, check Margins." Name two to five empty text boxes, then the choices, in each window. TerpPilot asks about the last change in each window separately and never presses Send.
 - **Coin pages.** Open TradingView charts, Birdeye, GeckoTerminal pools and DexScreener pairs by name. Search results split into single letters come back together as one button. Try this: "Show me new Solana pairs under an hour old with at least 20k liquidity on DexScreener."
 - **Typing in Notepad++.** A suggested word no longer swallows the line break or tab that comes after it. Try this: "Write four lines ending with the same word."
+- **Check several fields at once.** TerpPilot can read back the changes together without asking its AI again. Try this on a form with two text boxes: "Set City to Oslo and set Topic to Rail."
 
 ### Fixed
 
