@@ -268,6 +268,15 @@ class Keeper:
             fits = [r for r in rows if re.fullmatch(r"(?:download|download (?:this|the|it|now|file|here)(?: \w+)?|herunterladen|télécharger|descargar|scarica|baixar)", said(r))]
         return fits[0] if fits and len({r["value"] or r["id"] for r in fits}) == 1 else None
 
+    def shown(self, row):
+        """It was found on the whole page. Here it comes into view, and is one of the controls that can be judged and pressed."""
+        from surf import seen
+        seen(self.page, row)
+        self.page.read()
+        if row["id"] not in self.page.rows:
+            raise Unsure("that link does not come into view")
+        return self.page.rows[row["id"]]
+
     def unfold(self, kind):
         """The other formats can lie behind one press that only shows them, on this same page."""
         rows = [r for r in pages.rows_of(self.page.doc.FindAllBuildCache(4, self.a.kinds, self.a.wanted), self.page.known_page, True) if MORE.search(r["label"] or "") and r["el"].GetCurrentPattern(10005)]
@@ -288,6 +297,7 @@ class Keeper:
         row = self.link(kind) or self.unfold(kind)
         if not row:
             raise Unsure("more than one thing here, or none, can be meant. Press the one he means, then wait for the file with pick download")
+        row = self.shown(row)
         address = str(row.get("value") or "")
         if Path(unquote(urlsplit(address).path)).suffix.casefold() in RUNS or disguise.acts(address, self.host.terppilot.spoken) or self.host.terppilot.pressing(row["id"], self.page):
             raise Unsure("that one is no plain file, so it is pressed the usual way")

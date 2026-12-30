@@ -41,7 +41,9 @@ def lasting(pilot):
 
 def untouched(error, step):
     """Did an add-on fail at a quick order that changed nothing? Those that write down what they change have then written nothing down; the caller looks at that. What goes out, and a no of his, stay as they are."""
-    return isinstance(error, pc.Trouble) and not isinstance(error, pc.Declined) and step["do"] not in OUT | {"playit"} and undo.CONTRACT.get(step["do"]) in ("notes", "reads")
+    while error and not isinstance(error, pc.Trouble):
+        error = error.__cause__ or error.__context__
+    return bool(error) and not isinstance(error, pc.Declined) and step["do"] not in OUT | {"playit"} and undo.CONTRACT.get(step["do"]) in ("notes", "reads")
 
 
 def wanted(pilot, done, approvals):

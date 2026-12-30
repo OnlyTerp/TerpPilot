@@ -88,7 +88,7 @@ with tempfile.TemporaryDirectory() as folder:
 
     def pressing(name, content, url=wiki.url, **over):
         row = dict(id=5, label="Plain Text", value=url, role="Hyperlink")
-        k = keeper(folder, link=lambda kind: row, **over); k.page.loading = lambda: False; k.page.read = lambda: k.page
+        k = keeper(folder, link=lambda kind: row, shown=lambda r: r, **over); k.page.loading = lambda: False; k.page.read = lambda: k.page
         taps = []
         def tap(r): taps.append(r); (Path(folder) / name).write_text(content)
         k.page.tap = tap
