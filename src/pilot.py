@@ -5216,7 +5216,7 @@ class TerpPilot:
         self.looked = first_look
         if went:
             self.filled, self.typed = went.filled, went.typed       # what came from a page before he signed in is still not from him
-        if missed := isinstance(went, lastlook.Round):      # the last look found something missing, see lastlook.py
+        if missed := isinstance(went, lastlook.Round):      # a quick order gave up on a job of several parts, see lastlook.py
             went.restore(self)
         if getattr(window, "ran", "") and not went:
             window.ran = ""                 # what was run in a terminal for an earlier request

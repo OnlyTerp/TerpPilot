@@ -400,7 +400,7 @@ class Slow(ledger_test.Lab):
         with patch.object(pilot, "time", clock):
             r = p.run("Fill in the Region of my deposits sheet with Frankfurt and then save the sheet for me", None, pilot.LOCAL_TURNS, self.desk, ())
         self.assertIn("deposits.ods is open now", p.brain.prompts[1])
-        self.assertEqual((r["status"], len(sheet.sets)), ("done", 1), p.brain.prompts)
+        self.assertEqual((r["status"], len(sheet.sets)), ("unproven", 1), p.brain.prompts)
 
     def test_one_that_never_comes(self):
         w = Form(fields=FIELDS, button="Build")

@@ -21,7 +21,6 @@ from urllib.parse import urlsplit
 import course
 import door
 import effects
-import lastlook
 import privacy
 import proof
 import onejob
@@ -445,8 +444,6 @@ class Ledger:
         """What speaks against this step, for the brain, or nothing. What cannot be taken back is noted before it is done: if the PC goes off in the middle, it counts as "maybe done".
         meant: role and name of the control as the brain saw it. In a list that grew since, its number belongs to another one by now, and pilot.py finds the right one only when it presses."""
         job, p = self.job, self.pilot
-        if why := lastlook.allows(p, step, row):
-            return why
         if not job or step["do"] in NONE:
             return ""
         self.heard(job)
