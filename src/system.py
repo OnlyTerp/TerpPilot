@@ -3224,6 +3224,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         desktop = getattr(self.host, "desktop", None)
         if not desktop or not hasattr(desktop, "installed"):
             return None
+        if os.path.isdir(path) and re.fullmatch(r"(?i)\s*(?:the )?(?:(?:windows |file )?explorer|file manager)\s*", name):
+            return lambda: os.startfile(path)   # its entry in the Start menu takes no folder
         apps = desktop.installed()
         from desktop import plain as called
         near = desktop.meant_app(called(name), apps)
@@ -3244,7 +3246,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if not os.path.isfile(os.path.join(root, "project.godot")):
                 return None
             given = ["--path", root, "-e"]
-        elif folder and not re.search(r"(?i)\b(?:code|cursor|windsurf|sublime|studio|idea|pycharm|webstorm|rider|clion|goland|phpstorm|zed|explorer)\b", near):
+        elif folder and not re.search(r"(?i)\b(?:code|cursor|windsurf|sublime|studio|idea|pycharm|webstorm|rider|clion|goland|phpstorm|zed)\b", near):
             return None                         # any other would take the folder for a file
         return lambda: os.startfile(launch, "open", subprocess.list2cmdline(given))
 
