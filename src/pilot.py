@@ -57,8 +57,9 @@ import letgo
 from letgo import clock as time
 import line
 import native
-import asking
 import onejob
+import made
+import asking
 import onhand
 import outcome
 import effects
@@ -4737,8 +4738,12 @@ class TerpPilot:
             if step["do"] == "pick":
                 self.saves = {}                 # a file window: it has looked for the file itself
             getattr(window, "stir", int)()
+            made.heard(self, step, back)
             if isinstance(back, str) and back and back is not self.inner:         # what a step inside this one said, he has heard
-                self.told.append((getattr(back, "brain", "") or back)[:6000])
+                heard = getattr(back, "brain", "") or back
+                if step["do"] == "sys" and step.get("act") == "find" and not self.guest and (lie := getattr(extra, "found", None)) and onejob.several(self.goal):       # for a script or a file step it needs more than "in audio"
+                    heard += f" Whole path{'s' * (len(lie) > 1)}: {', '.join(str(x).replace(chr(92), '/') for x in lie[:5])}"
+                self.told.append(heard[:6000])
                 if hasattr(extra, "real"):           # what an add-on found counts as read before: no address carries it away without a yes
                     self.brought = [x for x in self.brought if x[1] != back[:6000]][-63:] + [(time.time(), back[:6000])]
                 self.unseen = self.unseen or getattr(extra, "UNSEEN", False)
@@ -5204,10 +5209,12 @@ class TerpPilot:
         goal = led["goal"] if led else goal
         self.awaited = None                 # a program that was started and shows no window yet, see arrives()
         self.fell, self.came = list(joined["problems"]) if joined else [], []      # the steps that did not work, and why
+        self.earlier = " ".join(str(e.get("what")) for e in led.get("did") or () if e.get("ok")) if led else ""         # what of this job was done before it stopped
         if joined:                              # his own words of a minute ago, and it is the same job
             self.spoken, self.order = goal + " " + spoken, goal
         self.goal_split = 0                 # where a continuation after a step begins, even if order includes it
         self.unseen = False                 # an answer came back that may say no, and the brain has not read it yet
+        made.begin(self, bool(joined))
         self.came = []                      # what the steps of this request brought back so far
         self.read_together = None
         self.report = ""                    # what an add-on counted itself: that is told, not what the brain expected
@@ -5795,7 +5802,7 @@ class TerpPilot:
         repairs = calls = readings = 0          # readings: how often the brain read up on an ability
         recovery = unstick.Ladder() if not (self.guest or mode or game or reminder or scope.omitted) else None
         recovery_limit = min(turns + 8, horizon.MOST)
-        prompt += self.ledger.told()
+        prompt += self.ledger.told() + made.told(self)
         if goal and progress and (mode or game):        # an ordinary request is done in two or three turns, and every word more slows it down
             prompt += progress.remind(goal, game, first=True)
         if returning:
@@ -6270,7 +6277,7 @@ class TerpPilot:
                 acted = acted or bool(self.steps)
                 turns = calls + horizon.PATIENCE
                 guard = watched()
-                prompt = resume_prompt(view) + self.ledger.told()
+                prompt = resume_prompt(view) + self.ledger.told() + made.told(self)
             except (Stop, small.Which, No, Unheard):
                 calls += job.calls
                 return finish("unverified", "I couldn't confirm the move." if game else "The status changed or timed out.")
@@ -6329,7 +6336,7 @@ class TerpPilot:
             local_only = local_lookup(goal)
             at_home = not local_only and any(reflex.local_search(x) and not reflex.searches_here(x, self.window) for x in tongue.parts(goal))      # a job in which something of his own is looked for
             looks_out = at_home and any(reflex.HUNT.fullmatch(reflex.plain(x)) and not reflex.local_search(x) for x in tongue.parts(goal))      # "find my notes on orchids, then search the shop for one"
-            private_reply = private_reply or choosing and _private_answer(goal)
+            private_reply = private_reply or choosing and _private_answer(joined["said"] if joined else goal)
             restrict_web = local_only or private_reply and not web_reply
             if self.steps and self.steps[-1]["do"] == "tweak":
                 self.left = ""              # the brain has read that by now, also what went wrong after it, so its own words count again
@@ -6547,7 +6554,7 @@ class TerpPilot:
                             raise Aside(why)
                     if reminder and step.get("do") not in ("ask", "answer", "timer", "done", "fail", "look"):
                         raise Stop("This is a reminder label. Use timer or ask for a time without reading the screen.")
-                    if private_reply and not (local_only or web_reply) and _web_query(step, self.window, goal, self.answer_terms):
+                    if private_reply and not (local_only or web_reply) and _web_query(step, self.window, joined["said"] if joined else goal, self.answer_terms):
                         if not warned_reply:
                             warned_reply = True
                             raise Hint("The answer belongs to the original job. Continue without searching the web for it")
@@ -7423,6 +7430,9 @@ class TerpPilot:
             if glance and not trouble and not more and len(self.steps) == had:
                 ending = ending or glance
             kind = (ending or {}).get("do")
+            if kind in ("answer", "done") and not trouble and local and calls < turns and self.steps and not (game or mode) and (why := made.missing(ending, self, sent_on)):
+                sent_on.append(len(self.steps))
+                trouble, kind, fault = why, None, False
             if kind in ("answer", "done") and not trouble and not ending.get("expect") and not (self.doubt and self.doubt.status == "unproven") and settled.ends(self, kind, unsettled == calls):
                 return finish(kind, ending.get("say") or "")          # it has nothing to show against what the step itself says. Where nobody saw it, it may still look
             switch_reading = reading if kind == "window" and not (acted or self.steps or more or misheard) else None
@@ -7522,6 +7532,10 @@ class TerpPilot:
             if (kind in ("fail", "ask") and not trouble and local and calls < turns and "look first" not in self.warned and self.host and not (game or mode or reminder or scope.omitted or source or detached() or self.drafts.get("at"))
                     and (why := onejob.look_first(ending, self))):
                 self.warned.add("look first")
+                trouble, kind, fault = why, None, False
+            if (kind in ("fail", "ask", "answer") and not trouble and local and calls < turns and "try first" not in self.warned and self.host and not (self.guest or game or mode or reminder or scope.omitted or source or detached() or self.drafts.get("at"))
+                    and (why := onejob.cannot_here(ending, self))):
+                self.warned.add("try first")
                 trouble, kind, fault = why, None, False
             if (kind in ("fail", "ask", "done", "answer") and not trouble and not self.unseen and local and calls < turns and not (game or mode or reminder or scope.omitted or batch or self.drafts.get("at")) and onejob.several(goal)
                     and (why := onejob.not_yet(ending, self, sent_on))):
@@ -7649,7 +7663,7 @@ class TerpPilot:
                     self.stuck = ending, "", trouble if isinstance(e, knobs.COMError) else e
             # A timed result is ours to verify and offer after the game. Asking
             # the planner again can only produce an unverified reminder.
-            if (kind == "done" and not trouble and not halves and (rest := self.undone(goal))
+            if (kind == "done" and not trouble and not halves and not self.earlier and (rest := self.undone(goal))
                     and not (game and game.followup.covers(rest))):
                 halves, trouble = True, f"only one step was done so far, and he also wanted: {json.dumps(rest, ensure_ascii=False)}. Do that now. If that step was all of it, end the same way again"
                 asked = trouble
@@ -7685,8 +7699,8 @@ class TerpPilot:
                         self.pressed.open = not self.pressed.no         # it goes on now, but not by pressing the same once more
                 elif gap[1]:
                     return finish("unproven", gap[1])
-            if (kind == "done" and not trouble and progress and not (self.guest or game or mode or settling) and calls < turns and (self.near or pages.windows() > 1) and small.quick(self.brain) and any(s["do"] not in GOING | READING for s in self.steps)
-                    and len(reviews) < (4 if left_open or doubtful else 2) and ((new_doubt := doubted()) and new_doubt != doubtful or left_open != asked_open if reviews and (left_open or doubtful) else sum(s["do"] not in GOING | READING for s in self.steps[reviews[-1] if reviews else 0:]) > 3 * len(reviews))):
+            if (kind == "done" and not trouble and progress and not (self.guest or game or mode or settling) and calls < turns and (self.near or pages.windows() > 1) and small.quick(self.brain) and any(s["do"] not in GOING | READING | made.PROVEN for s in self.steps)
+                    and len(reviews) < (4 if left_open or doubtful else 2) and ((new_doubt := doubted()) and new_doubt != doubtful or left_open != asked_open if reviews and (left_open or doubtful) else sum(s["do"] not in GOING | READING | made.PROVEN for s in self.steps[reviews[-1] if reviews else 0:]) > 3 * len(reviews))):
                 reviews.append(len(self.steps))
                 asked_open, doubtful = left_open, doubted()
                 trouble, fault, compares = REVIEW + (f". The amounts of these rows were on no page of that place that this program has read, so look each of them up there: {json.dumps(doubtful, ensure_ascii=False)}" if doubtful else "") + (". In your last comparison this was still open: " + " ".join(left_open) if left_open else "") + whole_texts(self.window) + self.ledger.record(), False, True
@@ -8001,7 +8015,7 @@ class TerpPilot:
                       (f"Reason: {problem_code}.\n" if problem_code else "") +
                       (brought(told) + "\n" if told else "") + (manual + "\n" if manual else ""))
             prompt = (unheard + f"Steps that already ran (do not repeat them blindly):\n{ran() or 'none'}\n\n{now}{text}\n" +
-                      (progress.remind(goal, game, deeds=self.deeds) if progress and (mode or game or fresh or calls > 3) else f"Continue with {'that' if more else 'the same'} goal.") + self.ledger.told(calls + 1) + (recovery.remind() if recovery else ""))
+                      (progress.remind(goal, game, deeds=self.deeds) if progress and (mode or game or fresh or calls > 3) else f"Continue with {'that' if more else 'the same'} goal.") + self.ledger.told(calls + 1) + made.told(self) + (recovery.remind() if recovery else ""))
         if recovery and recovery.active:
             return give_up()
         if progress and calls >= progress.limit:       # a page that never stands still, a chat for one, looks like progress for ever
@@ -9110,7 +9124,7 @@ class TerpPilot:
             return ""
         self.read_up[2].add("a whole job")
         part = (getattr(self.host, "addons", None) or {}).get("filework")
-        return "\n" + onejob.HOW + ("\n" + part.STEPS if part else "")
+        return "\n" + onejob.HOW + (f"\n{part.means()}\n{part.STEPS}" if part else "")
 
     def little(self, now, may=None, doubt=False):
         """The window as it is now, told as what changed since this brain saw it last. Nothing if it has to be told in full.

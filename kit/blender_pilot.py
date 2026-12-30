@@ -87,14 +87,30 @@ def pointed(ctx, hwnd):
     raise ValueError('Point at a mesh in a normal 3D viewport, or select it by name.')
 
 
+def called(ctx, name):
+    """The one mesh of that name: "coral fan" is CoralFan, and Coral_Fan.001 only if there is no other."""
+    flat = lambda x: re.sub(r'[\W_]+', '', x.casefold())
+    there = [o for o in ctx.selectable_objects if o.type == 'MESH']
+    for same in (lambda o: o.name.casefold() == name.casefold(), lambda o: flat(o.name) == flat(name), lambda o: flat(re.sub(r'\.\d+$', '', o.name)) == flat(name),
+                 lambda o: re.sub(r'(?:mesh|obj|geo|model)$', '', flat(o.name)) == re.sub(r'(?:mesh|object|model)$', '', flat(name))):
+        if hits := [o for o in there if same(o)]:
+            break
+    require(len(hits) == 1, f"{'There are several' if hits else 'There is no'} {name} in this scene. " + listed(ctx))
+    return hits[0]
+
+
+def listed(ctx):
+    graph, unit = ctx.evaluated_depsgraph_get(), ctx.scene.unit_settings.scale_length
+    rows = []
+    for o in [o for o in ctx.selectable_objects if o.type == 'MESH' and len(o.data.vertices)][:25]:
+        low, high = measured([o], graph)
+        w, d, h = (high - low) * unit
+        rows.append(f"{o.name}{' (selected)' if o.select_get() else ''}, {w:.3g} m wide, {d:.3g} m deep, {h:.3g} m tall")
+    return 'Objects: ' + '; '.join(rows) + '.' if rows else 'There is no visible mesh in it.'
+
+
 def select(ctx, cmd, hwnd):
-    if cmd['action'] == 'point':
-        obj = pointed(ctx, hwnd)
-    else:
-        name = cmd['name'].casefold()
-        matches = [o for o in ctx.selectable_objects if o.name.casefold() == name]
-        require(len(matches) == 1, 'I need one exact, visible object name from the Outliner.')
-        obj = matches[0]
+    obj = pointed(ctx, hwnd) if cmd['action'] == 'point' else called(ctx, cmd['name'])
     require(obj.type == 'MESH' and obj in ctx.selectable_objects, 'That is not a selectable mesh.')
     for old in ctx.selected_objects:
         old.select_set(False)
@@ -192,7 +208,7 @@ def topology(ctx, obj, cmd):
 
 def finish(obj, cmd):
     color, style = cmd['color'], cmd['finish']
-    rgba = (*COLORS[color], 1)
+    rgba = (*(cmd.get('rgb') or COLORS[color]), 1)
     mat = bpy.data.materials.new('Prop ' + color.title())
     mat.use_nodes = True
     mat.diffuse_color = rgba
@@ -977,7 +993,7 @@ def roundtrip(ctx, objects, engine, fmt, publish, out=None, *, subfolder='', col
                 result = bpy.ops.import_scene.gltf(filepath=str(path))
             copies = [obj for obj in reopened.objects if obj.type == 'MESH']
             require('FINISHED' in result and len(copies) == len(meshes) and
-                    all(o.data.polygons and o.data.uv_layers and o.data.materials for o in copies),
+                    all(o.data.polygons for o in copies) and (all(o.data.uv_layers and o.data.materials for o in copies) or not all(o.data.uv_layers and o.data.materials for o in meshes)),
                     'The exported meshes or UVs did not reopen correctly.')
             require(sum(triangles(o.data) for o in copies) == count or any(o.modifiers for o in meshes), 'The exported file has other triangles.')
             reopened.frame_set(hinge['start'] if hinge else 1)
@@ -989,7 +1005,7 @@ def roundtrip(ctx, objects, engine, fmt, publish, out=None, *, subfolder='', col
                 copy, = copies
                 require(all(abs(v - 1) < .00001 for v in copy.scale), 'The reopened scale is not applied.')
                 require(len(copy.data.materials) == 1 and copy.active_material and
-                        all(abs(x-y) < .001 for x, y in zip(copy.active_material.diffuse_color, COLORS[color])),
+                        all(abs(x-y) < .001 for x, y in zip(copy.active_material.diffuse_color, color)),
                         'The exported material did not reopen in the requested color.')
             got = textures(copies)
             require(bool(got) == bool(images) and all(max(img.size) and img.has_data | (len(img.pixels) > 0) for img in got), 'The colors did not reopen.')
@@ -1025,22 +1041,29 @@ def roundtrip(ctx, objects, engine, fmt, publish, out=None, *, subfolder='', col
 
 def gamecopy(ctx, cmd, out=None):
     """Bake the measured world-space shape into a fresh mesh. Leave the original and its undo stack alone."""
-    exact(cmd, 'action folder value color', 'Game copy')
-    color, folder = cmd['color'], cmd['folder']
-    require(color in COLORS and ctx.mode == 'OBJECT', 'Choose a plain color in Object Mode.')
+    more = dict(axis='height', times=0, name='', rgb=[])
+    exact({**more, **cmd}, 'action folder value color axis times name rgb', 'Game copy')
+    cmd = {**more, **cmd}
+    color, folder, rgb = cmd['color'], cmd['folder'], cmd['rgb'] or list(COLORS.get(cmd['color'], ()))
+    require(ctx.mode == 'OBJECT', 'Switch to Object Mode first.')
+    require(isinstance(color, str) and len(color) <= 40 and (not color or len(rgb) == 3 and all(type(c) in (int, float) and 0 <= c <= 1 for c in rgb)), 'Choose a plain color.')
+    require(cmd['axis'] in ('height', 'width', 'depth', 'longest') and type(cmd['times']) in (int, float) and 0 <= cmd['times'] <= 1000, 'Give one size in metres.')
     require(isinstance(folder, str) and (not folder or re.fullmatch(r'[\w-]{1,48}', folder) and
             not re.fullmatch(r'(?i)con|prn|aux|nul|(?:com|lpt)[0-9¹²³]', folder)), 'Give a short new folder name, not a path.')
-    height = number(cmd, .001, 10000)
-    source = single(ctx)
-    require(not (source.modifiers or source.animation_data or source.parent or source.constraints or source.data.shape_keys)
-            and source.data.polygons, 'Select a static mesh without modifiers, parents or shape keys.')
-    low, high = measured([source], ctx.evaluated_depsgraph_get())
-    require(high.z - low.z > 1e-6, 'The selected mesh has no height.')
-    transform = Matrix.Scale(height / (high.z - low.z), 4) @ source.matrix_world.to_3x3().to_4x4()
+    size = number(cmd, .001, 10000) if cmd['value'] else 0
+    source = called(ctx, cmd['name']) if cmd['name'] else single(ctx)
+    require(not (source.animation_data or source.constraints or source.data.shape_keys) and source.data.polygons, 'Select a static mesh without constraints, motion or shape keys.')
+    graph, unit = ctx.evaluated_depsgraph_get(), ctx.scene.unit_settings.scale_length
+    low, high = measured([source], graph)
+    spans = dict(width=high.x - low.x, depth=high.y - low.y, height=high.z - low.z)
+    spans['longest'] = max(spans.values()) if cmd['axis'] == 'longest' else 0
+    require(max(spans.values()) > 1e-6 and (not size or spans[cmd['axis']] > 1e-6), f"The mesh has no {cmd['axis']}.")
+    factor = size / spans[cmd['axis']] if size else (cmd['times'] or 1) * unit
+    transform = Matrix.Scale(factor, 4) @ source.matrix_world.to_3x3().to_4x4()
     require(abs(transform.determinant()) > 1e-15, 'The mesh has a zero scale.')
     with studio(ctx) as stage:
         stage.unit_settings.scale_length = 1
-        mesh = source.data.copy()
+        mesh = bpy.data.meshes.new_from_object(source.evaluated_get(graph), preserve_all_data_layers=True, depsgraph=graph)
         obj = bpy.data.objects.new(source.name, mesh)
         stage.collection.objects.link(obj)
         ctx.view_layer.objects.active = obj
@@ -1048,14 +1071,18 @@ def gamecopy(ctx, cmd, out=None):
         mesh.transform(transform)
         if transform.determinant() < 0:
             mesh.flip_normals()
-        mesh.materials.clear()
-        finish(obj, dict(color=color, finish=''))
+        if color:
+            mesh.materials.clear()
+            finish(obj, dict(color=color, finish='', rgb=rgb))
         mesh.update()
         ctx.view_layer.update()
         low, high = measured([obj], ctx.evaluated_depsgraph_get())
-        require(abs(high.z-low.z-height) < height * .0001, 'Could not verify the height.')
-        report = roundtrip(ctx, [obj], 'godot', 'glb', out is None, out, subfolder=folder, color=color)
-    return dict(say=f'{color.title()} copy, {height:g} metres tall, scale applied. {report} Kept the original.')
+        now = dict(width=high.x - low.x, depth=high.y - low.y, height=high.z - low.z)
+        now['longest'] = max(now.values())
+        require(not size or abs(now[cmd['axis']] - size) < size * .0001, 'Could not verify the size.')
+        report = roundtrip(ctx, [obj], 'godot', 'glb', out is None, out, subfolder=folder, color=rgb if color else '')
+    shown = f'{size:g} metre{"s" * (size != 1)} tall, scale applied' if size and cmd['axis'] == 'height' else f"{now['height']:.4g} metres tall, {now['width']:.4g} wide, {now['depth']:.4g} deep, scale applied"
+    return dict(say=f"{color.capitalize() + ' copy' if color else 'Copy'} of {source.name}, {shown}. {report} Kept the original.")
 
 
 def export_asset(ctx, cmd):
@@ -1215,6 +1242,8 @@ def dispatch(ctx, job):
         return scene_job(ctx, cmd)
     if act == 'export' and any(o.get('terppilot_set') for o in ctx.selected_objects):
         return export_asset(ctx, cmd)
+    if act == 'list':
+        return dict(say=listed(ctx))
     if act == 'inspect':
         require(ctx.mode == 'OBJECT', 'Switch to Object Mode to check the evaluated mesh.')
         return dict(say=inspect(ctx, single(ctx)))
