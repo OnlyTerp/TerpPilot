@@ -6330,7 +6330,6 @@ class TerpPilot:
             at_home = not local_only and any(reflex.local_search(x) and not reflex.searches_here(x, self.window) for x in tongue.parts(goal))      # a job in which something of his own is looked for
             looks_out = at_home and any(reflex.HUNT.fullmatch(reflex.plain(x)) and not reflex.local_search(x) for x in tongue.parts(goal))      # "find my notes on orchids, then search the shop for one"
             private_reply = private_reply or choosing and _private_answer(goal)
-            at_home = not local_only and any(reflex.local_search(x) and not reflex.searches_here(x, self.window) for x in tongue.parts(goal))      # a job in which something of his own is looked for
             restrict_web = local_only or private_reply and not web_reply
             if self.steps and self.steps[-1]["do"] == "tweak":
                 self.left = ""              # the brain has read that by now, also what went wrong after it, so its own words count again
