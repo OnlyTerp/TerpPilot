@@ -149,7 +149,7 @@ More: specific ids, per-item buttons, columns, skip.'''
 
     def serve(self, step, window):
         self.upto_step = len(self.pressed)
-        self.batch = getattr(step, 'fingerprint', None)
+        self.fingerprint = getattr(step, 'fingerprint', None)
         if window is None or getattr(window, "blind", False):
             raise Trouble("there is no window here with controls that can be read")
         L = self.terppilot = self.host.terppilot
@@ -897,7 +897,7 @@ More: specific ids, per-item buttons, columns, skip.'''
                 owner = self.host.addons.get('teamchat' if action['do'] == 'chat' else 'mailweb')
                 if not owner:
                     raise Trouble('I cannot check receipts here. I stopped before sending')
-                bound = sentproof.bind_item(action, self.batch, i - self.ends + 1)
+                bound = sentproof.bind_item(action, self.fingerprint, i - self.ends + 1)
                 if before_press:
                     bound.before_press = lambda: before_press(self.whole(), spot)
                 try:

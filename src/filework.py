@@ -201,7 +201,7 @@ After list, read and run write look: the answer comes next turn. change and writ
         pilot = self.host.terppilot
         if had is not None and any(path.name.casefold() in t.casefold() and re.search(r"[\u25cf\u2022]|^\*", t) for _, _, t in native.titles()):
             raise Trouble(f"{path.name} is open in an editor with changes that are not saved. Save or close it there first")
-        if base != self.scratch() and (whole or not self.named(path, base)) and not self.host.approve(f"{'Replace all of' if whole else 'Change' if had is not None else 'Write'} {path.name} in {path.parent.name}?", self.lines(old, new)):
+        if base != self.scratch() and (whole or not self.named(path, base)) and not self.host.approve(f"Replace what is in {path.name}" if whole else f"{'Change' if had is not None else 'Save it as'} {path.name} in {path.parent.name}", self.lines(old, new)):
             raise Declined("he does not want that file changed")
         pilot.check()
         raw = new.encode("utf-8")
@@ -319,7 +319,7 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"a copy stays a {path.suffix} file. For another kind save or export it in its program")
         if to.exists():
             raise Trouble(f"{to.name} is there already, and I replace nothing with a copy. Take another name, or open that one")
-        if not (self.named(to, root) or self.named(path, base)) and not self.host.approve(f"Copy {path.name} as {to.name}?", str(to)):
+        if not (self.named(to, root) or self.named(path, base)) and not self.host.approve(f"Copy {path.name} to {to.name}", str(to)):
             raise Declined("he does not want that copy")
         self.host.terppilot.check()
         to.parent.mkdir(parents=True, exist_ok=True)
@@ -403,7 +403,7 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"there is no folder {folder.name}")
         argv, shown = self.command(step.get("command"), folder), str(step.get("command")).strip()
         pilot, self.halt = self.host.terppilot, False
-        if not self.host.approve(f"Run {shown[:120]} in {folder.name}?", f"{subprocess.list2cmdline(argv)}\nIn {folder}{self.script(argv)}"):
+        if not self.host.approve(f"Run {shown[:120]} in {folder.name}", f"{subprocess.list2cmdline(argv)}\nIn {folder}{self.script(argv)}"):
             raise Declined("he does not want that run")
         pilot.check()
         runner = playtest.lent("build", "runner")
