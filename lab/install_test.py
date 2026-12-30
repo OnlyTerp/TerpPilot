@@ -493,7 +493,7 @@ def the_room():
     for gpu, free, good_, two, want in (("auto", 5, False, False, "needs about 5.8 GB"), ("auto", 6, False, False, ""), ("auto", 2.5, True, False, "needs about 2.8 GB"), ("auto", 3, True, False, ""), ("on", 5, False, False, "needs about 5.8 GB"), ("on", 6, False, False, ""),
                                         ("auto", 4.4, False, True, "needs about 4.5 GB"), ("auto", 4.6, False, True, "")):
         drives = "'C:\\'" + (", 'D:\\'" if two else "")
-        file.write_text(f"""$Root = 'C:\\TerpPilot'; $Venv = {quoted(root)}; $Gpu = '{gpu}'; $good = ${str(good_).lower()}; $drives = @({drives}); $uses = @('ears'); $Keep = $false; $Yes = $false; $env:SystemRoot = 'nowhere'
+        file.write_text(f"""$Root = 'C:\\TerpPilot'; $Venv = {quoted(root)}; $Gpu = '{gpu}'; $good = ${str(good_).lower()}; $drives = @({drives}); $uses = @('ears'); $Keep = $false; $Yes = $false; $env:SystemRoot = 'nowhere'; $runtime = 'nowhere\\msvcp140_1.dll'
 {body[:cut]}
 function nvidia-smi {{ '24576' }}
 function Ask-Card {{ ,@('8.9, 24576') }}
