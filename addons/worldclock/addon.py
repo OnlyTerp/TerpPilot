@@ -308,11 +308,11 @@ class Addon:
             raise RuntimeError("say the city, so that I still know it when you travel")
         old = self.person(who)
         if old and self.people[old] == x.city:
-            return self.host.result("nothing", f"I have {old} in {x.city} already.")
+            return f"I have {old} in {x.city} already."
         if old and not self.host.approve(f"Change where {old} is from {self.people[old]} to {x.city}"):
-            return self.host.result("declined", f"Left as it was: {old} is in {self.people[old]}.")
+            return f"Left as it was: {old} is in {self.people[old]}."
         self.save({**self.people, old or who: x.city})
-        return self.host.result("done", f"Kept: {old or who} is in {x.city}.", "location saved")
+        return f"Kept: {old or who} is in {x.city}."
 
     def do_drop(self, step):
         who = self.name(step)
@@ -320,9 +320,9 @@ class Addon:
         if not old:
             raise RuntimeError(self.torn or f"I have not kept where {who} is")
         if not self.host.approve(f"Forget that {old} is in {self.people[old]}"):
-            return self.host.result("declined", "Still kept.")
+            return "Still kept."
         self.save({x: city for x, city in self.people.items() if x != old})
-        return self.host.result("done", f"Forgotten where {old} is.", "location removed")
+        return f"Forgotten where {old} is."
 
     def do_who(self, step):
         if self.torn:

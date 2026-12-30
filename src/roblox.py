@@ -11,7 +11,6 @@ import time
 import uuid
 from pathlib import Path
 
-import door
 import native
 import pc
 import privacy
@@ -294,8 +293,8 @@ class Roblox:
         window.read()
         self.host.terppilot.act(step, window, check_direction=lambda: self.front(window, title))
         if act == "publish":
-            return door.Outcome("unsure", "I pressed Publish in Studio. Check its confirmation or finish the dialog there.")
-        return door.Outcome("unsure", f"I pressed {key} in Studio. Check that it took.")
+            return "I pressed Publish in Studio. Check its confirmation or finish the dialog there."
+        return f"I pressed {key} in Studio. Check that it took."
 
     def serve(self, step, window):
         h = self.host
@@ -329,14 +328,14 @@ class Roblox:
         if act in ("play", "stop"):
             start = act == "play"
             if conn.playing() == start:
-                return door.Outcome("nothing", "The test is already running." if start else "The test is already stopped.")
+                return "The test is already running." if start else "The test is already stopped."
             self.front(window, title)
             self.last = None
             self.testing = None
             conn.call("start_stop_play", is_start=start)
             if conn.playing() != start:
-                return door.Outcome("unsure", "I asked Studio to switch modes. Check the test in Studio.")
-            return door.Outcome("done", "The test started." if start else "The test stopped.", "test state read back")
+                return "I asked Studio to switch modes. Check the test in Studio."
+            return "The test started." if start else "The test stopped."
         if act in ("error", "fix"):
             return self.diagnose(conn, window, data)
         if conn.playing():

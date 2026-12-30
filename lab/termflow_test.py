@@ -162,10 +162,9 @@ def first_run(folder):
     def run(text):
         actor = Fake(steps=[], host=host, approve=approve, check=lambda: None, said_more=lambda: False, person_working=lambda w: None)
         return frontterm.handle(actor, w, text, time.perf_counter(), None)
-    output = 'ok'
     def start(argv, cwd, *args):
         started.append((argv, cwd))
-        return Fake(known=Fake(set=lambda: None), over=Fake(wait=lambda t: True), how='ended', code=0, text=lambda: output)
+        return Fake(known=Fake(set=lambda: None), over=Fake(wait=lambda t: True), how='ended', code=0, text=lambda: 'ok')
     with patch.object(terminal.native.u, 'GetForegroundWindow', return_value=8), \
             patch.object(terminal.native, 'kind', return_value='Chrome_WidgetWin_1'), \
             patch.object(frontterm.gaming, 'closed', return_value=False), \
@@ -184,19 +183,15 @@ def first_run(folder):
         consent = lambda: True
         assert run('npm test')['status'] == 'done' and len(started) == 1 and len(asked) == 3
         assert run('build')['status'] == 'done' and len(started) == 2 and len(asked) == 3
-        output = 'No tests found, exiting with code 0'
-        empty = run('npm test')
-        assert empty['status'] == 'answer' and not empty['proof'] and 'no tests' in empty['say'].lower(), empty
-        output = 'ok'
         root.rename(folder / 'original')
         root.mkdir()
         project(root)
         consent = lambda: False
-        assert run('npm test')['status'] == 'declined' and len(asked) == 4 and len(started) == 3
+        assert run('npm test')['status'] == 'declined' and len(asked) == 4 and len(started) == 2
         with patch.object(frontterm.time, 'time', return_value=time.time() + 25 * 3600):
-            assert run('npm test')['status'] == 'done' and len(asked) == 4 and len(started) == 4
+            assert run('npm test')['status'] == 'done' and len(asked) == 4 and len(started) == 3
         (root / '.git').mkdir()
-        assert run('npm test')['status'] == 'declined' and len(asked) == 5 and len(started) == 4
+        assert run('npm test')['status'] == 'declined' and len(asked) == 5 and len(started) == 3
         (root / 'package.json').write_text(json.dumps(dict(scripts=dict(test='node test.js'))))
         script = root / 'test.js'
         script.write_text('console.log(1)')
@@ -204,7 +199,7 @@ def first_run(folder):
             script.write_text('console.log(2)')
             return True
         consent = change_script
-        assert run('npm test')['status'] == 'fail' and len(started) == 4
+        assert run('npm test')['status'] == 'fail' and len(started) == 3
 
 
 def guarded_tasks(folder):

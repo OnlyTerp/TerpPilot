@@ -32,7 +32,6 @@ import silent
 import tongue
 import voiceprint
 import words
-from door import Outcome
 from pc import Declined, Trouble
 from privacy import Sure
 
@@ -488,7 +487,7 @@ class Callnotes:
                   who=self.speaker, name=self.call_him, list=self.onto, mail=self.mail, before=self.before, model=self.by_model, file=self.file, delete=self.delete)
         do["is"] = self.state
         if act == "none":
-            return Outcome("nothing", "I took no notes of that call. Say \u201ctake notes on this call\u201d at the start of the next one.")
+            return "I took no notes of that call. Say \u201ctake notes on this call\u201d at the start of the next one."
         if act not in do:
             raise Trouble(f"there is no {act!r} for call notes; there is {', '.join(do)}")
         if not sure and act in ORDERS and not ORDERS[act].search(self.host.order or "") and not self.host.approve(dict(on="Take notes on this call", model="Send the words of the call to your model", mail="Open a mail with the notes of the call", list="Put tasks from the call on your list")[act]):
@@ -526,7 +525,7 @@ class Callnotes:
         if self.on:
             if self.paused:
                 return self.go_on(step)
-            return Outcome("nothing", "I am already taking notes.")
+            return "I am already taking notes."
         part = self.host.addons.get("listen")
         if not part:
             raise Trouble("the part that hears what this PC plays, Reading out loud, is switched off in the settings")
@@ -811,7 +810,7 @@ class Callnotes:
         some = self.fits(step["about"], True) if step.get("about") else self.told_of[-1:] if len(self.told_of) == 1 else self.told_of
         now = dt.datetime.fromtimestamp(t.at)
         if not some:
-            return Outcome("nothing", "I do not know which one you mean.")
+            return "I do not know which one you mean."
         return " ".join(f"{x['what'][:1].upper() + x['what'][1:]}: {minutes.dated(x['due'], now) if x['due'] else 'no day was said'}." for x in some)
 
     def decided(self, step):
@@ -922,7 +921,7 @@ class Callnotes:
         some = self.mine(t) if which == "mine" else self.fits(step["about"]) if which == "only" else self.told_of
         others = [x for x in some if not minutes.mine(x, names)]
         if not some:
-            return Outcome("nothing", "You took nothing on in that call, as far as I heard." if which == "mine" else "I do not know which one you mean.")
+            return "You took nothing on in that call, as far as I heard." if which == "mine" else "I do not know which one you mean."
         part = self.host.addons.get("lists")
         if not part:
             raise Trouble("the part with your lists is switched off in the settings")
@@ -1092,7 +1091,7 @@ class Callnotes:
                 self.take = None
             self.show()
         self.drop(t)
-        return Outcome("done", "The notes of that call are deleted.", "notes removed")
+        return "The notes of that call are deleted."
 
     def drop(self, t):
         t.raw, t.written, t.known = [], None, None

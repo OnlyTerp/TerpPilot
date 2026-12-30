@@ -149,7 +149,7 @@ class Addon:
         if v.level >= rules().NEVER:
             return self.leaves(v)
         if v.level >= rules().DANGEROUS and not (self.ask(line, v, runs) and self.same(term, window)):
-            return self.host.result("declined", "Left it. Nothing was written.")
+            return "Left it. Nothing was written."
         before = term.before
         self.host.step(dict(do="type", text=line + "\n" * runs), window)            # here TerpPilot shows the whole line and asks
         self.wrote = "", ""
@@ -161,7 +161,7 @@ class Addon:
             if flat(now) and flat(before + line).endswith(flat(now)) and flat(now) != flat(before):
                 self.wrote = now, line
                 name = named(line)
-                return self.host.result("done", f"{name[:1].upper()}{name[1:]} stands in the terminal. It has not run yet.", "line read back")
+                return f"{name[:1].upper()}{name[1:]} stands in the terminal. It has not run yet."
             time.sleep(.05)
         raise RuntimeError("I typed it, but the terminal does not show it. Look before you say it again")
 
@@ -183,7 +183,7 @@ class Addon:
         term, (shell, _, rest) = self.free(window)
         mine = self.wrote[1] if self.wrote[0] and self.wrote[0] == term.before else ""
         if not (mine or rest):
-            raise self.host.result("nothing", "nothing stands on the line that could be run").error()
+            raise RuntimeError("nothing stands on the line that could be run")
         full = term.lines[term.at] if 0 <= term.at < len(term.lines) else term.before
         ways = [mine or rest]
         if not mine and full.startswith(term.before) and full[len(term.before):].strip():       # behind the cursor: more of the line, or only what the shell suggests
@@ -192,7 +192,7 @@ class Addon:
         if v.level >= rules().NEVER:
             return self.leaves(v)
         if v.level >= rules().DANGEROUS and not (self.ask(ways[-1], v, True) and self.same(term, window)):
-            return self.host.result("declined", "Left it. Nothing ran.")
+            return "Left it. Nothing ran."
         before = term.before
         self.host.step(dict(do="key", keys="enter"), window)
         self.wrote = "", ""
@@ -205,12 +205,12 @@ class Addon:
             now = self.look(window)
             moved = moved or flat(now.before) not in (flat(before), flat(before + line)) or now.since(before + line) is not None
             if moved and not now.works() and time.monotonic() - begun > .3:
-                return self.host.result("done", f"Ran {name}. The terminal is ready again." if stands(now) else f"{name[:1].upper()}{name[1:]} is running, and it asks something in the terminal.", "terminal output changed")
+                return f"Ran {name}. The terminal is ready again." if stands(now) else f"{name[:1].upper()}{name[1:]} is running, and it asks something in the terminal."
             time.sleep(.08)
         if self.over.is_set():
-            return self.host.result("unsure", f"{name[:1].upper()}{name[1:]} was started.")
+            return f"{name[:1].upper()}{name[1:]} was started."
         if moved:
-            return self.host.result("unsure", f"{name[:1].upper()}{name[1:]} is running.")
+            return f"{name[:1].upper()}{name[1:]} is running."
         raise RuntimeError("I pressed Enter, but nothing changed in the terminal. Look before you say it again")
 
     def explain(self, step, window):

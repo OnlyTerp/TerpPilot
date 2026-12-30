@@ -12,7 +12,6 @@ import reflex
 import undo
 import webstate
 import words
-from door import Outcome
 from pilot import Private, Stop, Unsure
 from pc import Trouble
 
@@ -568,9 +567,6 @@ class Sift:
         if not does:
             raise Trouble(f"there is no sift step {act!r}")
         does(page, ask)
-        if isinstance(self.outcome, Outcome):
-            return self.outcome
-        return Outcome("done", self.outcome, "filter state read back")
 
     # ---- looking and pressing ---------------------------------------------
     def read(self, page):
@@ -771,8 +767,6 @@ class Sift:
         if back:
             undo.note(self.host, "setting", "the sort order", self.here(page, lambda: self.reorder(page, back)))
         self.outcome = f"{'It was already sorted' if already else 'Sorted'} by {name}{self.left(rows)}."
-        if already:
-            self.outcome = Outcome("nothing", self.outcome)
 
     def here(self, page, back):
         """For undo: only while the same list is showing. Another shop has a "Blue" as well."""
@@ -848,7 +842,7 @@ class Sift:
 
     def choose(self, page, ask, c, rows):
         if c.on:
-            self.outcome = Outcome("nothing", f"{c.names[0]} is on already{self.left(rows)}.")
+            self.outcome = f"{c.names[0]} is on already{self.left(rows)}."
             self.last = page.at["window_id"], ask, time.time(), ""
             return
         before = seen_in(rows, page.url)

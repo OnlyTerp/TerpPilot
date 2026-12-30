@@ -29,7 +29,6 @@ import speech
 import tongue
 import undo
 import words
-from door import Outcome
 from pc import Trouble
 from pilot import Halt, His, No, Private, Stop, Unheard, Unsure, called, secret
 
@@ -701,7 +700,7 @@ class Fields:
         if f.kind == "tick":
             return self.do_untick(form, step)
         if not form.value(f):
-            return Outcome("nothing", f"{f.name or 'That field'} is empty already.")
+            return f"{f.name or 'That field'} is empty already."
         f = put(self.host, form, f, "")
         self.outcome = f"{f.name or 'That field'} is empty now."
         return self.outcome
@@ -718,10 +717,10 @@ class Fields:
             if not f or f.kind != "tick":
                 raise Unsure("no tick box has the keyboard")
         if form.ticked(f) is on:
-            return Outcome("nothing", f"{f.name or 'That box'} was {form.value(f)} already.")
+            return f"{f.name or 'That box'} was {form.value(f)} already."
         f = put(self.host, form, f, on)
         self.outcome = f"{f.name or 'That box'} is {form.value(f)} now."
-        return Outcome("done", self.outcome, "checkbox read back")
+        return self.outcome
 
     def do_untick(self, form, step):
         return self.do_tick(form, step, False)

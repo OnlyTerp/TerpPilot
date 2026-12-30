@@ -296,72 +296,6 @@ def build(name, make):
     return part
 
 
-class Outcome(str):
-    """A step's words, with the evidence kept separate. The kit also uses the words as an ordinary string."""
-    __slots__ = ("status", "proof")
-    endings = dict(done="done", declined="declined", nothing="answer", failed="fail", unsure="unproven")
-
-    def __new__(cls, status, text, proof=""):
-        if status not in cls.endings or not isinstance(text, str) or not isinstance(proof, str):
-            raise ValueError("a step needs a status, words and (for done) evidence")
-        if status == "done" and not proof.strip():
-            raise ValueError("done needs evidence")
-        result = str.__new__(cls, text)
-        result.status, result.proof = status, proof
-        return result
-
-    @property
-    def done(self):
-        return self.status == "done"
-
-    def end(self):
-        said = str(self)
-        if self.status == "declined" and not said.startswith("You said no"):
-            said = "You said no." + (f" {said}" if said and said.lower().rstrip(".") != "you said no" else "")
-        if self.status == "nothing" and said.endswith("?"):
-            return "ask", said
-        return self.endings[self.status], said
-
-    def spoken(self, host):
-        """Standalone parts announce their own results. A waiting plan owns its final line."""
-        if not getattr(ASKING, "serving", False):
-            host.say(self.end()[1])
-        return self
-
-    def error(self, kind=RuntimeError):
-        """Some parts must also stop an enclosing operation, e.g. a commit followed by a push."""
-        if self.done:
-            raise ValueError("an error cannot prove success")
-        error = kind(str(self))
-        error.outcome = self
-        return error
-
-
-def approval(yes, session):
-    """Keep a no with this call, not on the part: another request can be running on another hand."""
-    if not yes and getattr(ASKING, "serving", False):
-        ASKING.no = "unanswered" if getattr(session, "unanswered", False) else "declined"
-    return yes
-
-
-def serve(part, step, window):
-    ASKING.serving, ASKING.no = True, ""
-    try:
-        try:
-            answer = part.serve(step, window)
-        except Exception as error:
-            if ASKING.no:
-                error.decision = ASKING.no
-            raise
-        if ASKING.no == "unanswered":
-            return Outcome("failed", "Nobody answered, so I left it.")
-        if ASKING.no:
-            return Outcome("declined", answer if isinstance(answer, str) else "")
-        return answer
-    finally:
-        ASKING.serving, ASKING.no = False, ""
-
-
 class Lost(Exception):
     """A step that did not end right after Stop. Nobody waits for it any more."""
 
@@ -386,7 +320,7 @@ def step(host, part, step, window, halted):
     out, key, end = put_by(host, "out", dict), (id(part), "serve"), 0
     while key in out and time.perf_counter() + out[key] < LOST and not halted():          # the one before, that he stopped, is still putting things back
         time.sleep(TICK)
-    r = Round([(name, "serve", lambda: serve(part, step, window), key)], out)
+    r = Round([(name, "serve", lambda: part.serve(step, window), key)], out)
     r.late = lambda said: hasattr(host, "afterwards") and threading.Thread(target=host.afterwards, args=(said, end + LOST), daemon=True).start()
     while not r.done.wait(TICK):
         end = (end or time.perf_counter() + LEAVE) if halted() else 0

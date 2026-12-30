@@ -28,7 +28,6 @@ import words
 import parts
 import pagelist
 import reflex
-from door import Outcome
 from pilot import SHELL_WINDOW, Stop
 from listen import sentences, whole
 from outside import PRIVATE as SAFES          # password managers
@@ -537,7 +536,7 @@ class Reader:
             return self.passages(got, step["find"])
         self.fixing = turn if about == "error" else 0
         try:
-            return self.look(ask, about, window, turn)
+            self.look(ask, about, window, turn)
         except comtypes.COMError:
             self.fixing = 0
             raise Trouble("the window closed, or does not answer")
@@ -638,27 +637,27 @@ class Reader:
         if not marked and about in ("", "ask"):
             self.ranked(got, window, ask)
         if about == "marked" and not marked:
-            return self.tell(Outcome("nothing", "Nothing is marked in this window. Mark the part you mean, then ask me again."))
+            return self.tell("Nothing is marked in this window. Mark the part you mean, then ask me again.")
         if about == "change":
             if not got.text or window.blind or got.pages:
-                return self.tell(Outcome("nothing", "I can only compare pages and windows with text in them, not a PDF or a picture."))
+                return self.tell("I can only compare pages and windows with text in them, not a PDF or a picture.")
             if PRIVATE.search(got.title) or (hwnd := (getattr(window, "at", None) or {}).get("window_id")) and sent.BOOK.shut(hwnd):
-                return self.tell(Outcome("nothing", "I keep nothing from private windows and password managers, so I can't tell what changed here."))
+                return self.tell("I keep nothing from private windows and password managers, so I can't tell what changed here.")
             news = self.change(got)
             if not news:
-                return self.tell(Outcome("nothing", "I have not seen this one before, so I can't tell what changed. I remember it from now on."))
+                return self.tell("I have not seen this one before, so I can't tell what changed. I remember it from now on.")
             since, (pairs, came, went) = news
             if len(got.text) > HOLD:
                 got.gaps.append("only the first part of it, because it is very long")
             if not (pairs or came or went):
-                return self.tell(Outcome("nothing", f"Nothing changed here since {since}." + "".join(f" I read {g}." for g in got.gaps)))
+                return self.tell(f"Nothing changed here since {since}." + "".join(f" I read {g}." for g in got.gaps))
             text = "\n".join([*(f"WAS: {a}\nNOW: {b}" for a, b in pairs), *("NEW: " + x for x in came), *("GONE: " + x for x in went)])
             text = text[:12_000] + (f"\n({len(text) - 12_000} more letters of changes are not listed)" if len(text) > 12_000 else "")
             ask += f" (Compared with how it was when {since}. Say since when. A line can also be new or gone only because such a page loads its parts one by one.)"
         elif marked:
             at = got.text.find(marked[:80])
             text = f"He marked this:\n{marked[:20_000]}\n\nWhat stands around it:\n{got.text[max(0, at - 1200):at + len(marked[:20_000]) + 1200] if at >= 0 else got.near[:2000]}"
-        return self.respond(got, ask, about, text, window, turn)
+        self.respond(got, ask, about, text, window, turn)
 
     def room(self, start=True):
         """start: False when another model answers. Then this one is not started, which takes seconds and a question to it, only to hear how much it takes."""
@@ -708,7 +707,7 @@ class Reader:
             out, none, spoken = self.write(ask_with(True), turn, self.picture(window), False)
         if gaps and (none or about in ("sum", "change")):
             out += f" I read {', and '.join(gaps[:2])}."
-        return self.tell(Outcome("nothing", out) if none else out, spoken)
+        self.tell(out, spoken)
 
     def question(self, got, ask, about, text, look, gaps, long, again):
         talk = "" if about == "sum" or ABROAD.fullmatch(ask) else "\n".join(self.host.talk()[-4:])         # these two are about all of the page. With a song he asked for before, the answer was that the page names none
@@ -780,15 +779,12 @@ class Reader:
 
     def tell(self, text, spoken=""):
         """The whole answer. What is not said yet follows when the voice is done with the first sentence."""
-        answer = text if isinstance(text, Outcome) else Outcome("done", text, "read page")
-        self.outcome, rest = str(answer), text.removeprefix(spoken).strip()
+        self.outcome, rest = text, text.removeprefix(spoken).strip()
         if not spoken or self.host.s.mode:          # quiet: all of it stands in the bar
-            self.say(str(answer))
+            self.say(text)
         elif rest:
-            threading.Thread(target=self.follow, args=(rest, self.turn), daemon=True).start()
-            return answer
+            return threading.Thread(target=self.follow, args=(rest, self.turn), daemon=True).start()
         self.fixing = 0
-        return answer
 
     def follow(self, rest, turn):
         s, began, on, off = self.host.s, time.perf_counter(), False, 0.0
