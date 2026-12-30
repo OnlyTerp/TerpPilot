@@ -84,6 +84,7 @@ REVIEWED = {
     "mailweb.Mailweb.forward": "asks nobody: an address and a text into a new draft. The address is read back, and sending is Mailweb.send, which asks",
     "mailweb.Mailweb.send": "asks right there, with everybody it goes to, the subject and the text read from the draft. It reads the draft again after the yes, and any difference stops it",
     "mailmore.More.beside": "harmless: a tab of its own in his mail to look an address up, closed again, and the tab he had before",
+    "mailmore.More.drop": "asks nobody: takes an address out of that draft at his word, read back. Sending is Mailweb.send or the program's own, which ask with everybody in it",
     "mailmore.More.include": "asks nobody: an address into the copy line of a draft that he asked for, read back. Sending is Mailweb.send, which asks with everybody in it",
     "mailweb.Mailweb.redo": "asks nobody, as for typing into any draft: he said how the text should be. Sending is Mailweb.send",
     "mailweb.Mailweb.archive": "only what he ticked or has open himself, and it stays in all mail. Those of a sender go through Mailweb.delete, which asks with the list",

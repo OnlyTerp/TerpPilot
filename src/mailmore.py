@@ -1,6 +1,6 @@
 """Four things in his mail that the steps in mailweb.py and mailapp.py do not do, each with a switch of its own in [mail] of data/setup.toml, and each only where his words leave no doubt:
 
-    copies    somebody he names gets a copy: "reply that it works and cc Tom"
+    copies    somebody he names gets a copy, or is taken out: "reply that it works and cc Tom", "answer everybody except Priya"
     pass_on   on Outlook's page the open mail goes on to somebody whose address has to be looked up first
     invites   an invitation that is open in Thunderbird or Outlook is accepted or declined
     waits     who waits for him, and for whom he waits, in the mail program
@@ -9,12 +9,14 @@ It adds to the steps there and replaces none: a mail is written, read back and s
 What a mail says is other people's text.
 """
 import datetime as dt
+import json
 import re
 from collections import namedtuple
 
 import agenda
 import knobs
 import mailstore
+import native
 import page
 import parts
 import pilot
@@ -302,8 +304,9 @@ class More:
         return (parts.now().get("mail") or {}).get(what) is True
 
     def named(self, goal):
-        """Who gets a copy, if his words leave no doubt. Somebody taken out in the same breath is more than this can do."""
-        return copied(goal) if self.on("copies") and not left_out(goal) else []
+        """Who gets a copy and who is not to be in it, if his words say so, or nothing. The same name in both is a doubt."""
+        some, less = (copied(goal), left_out(goal)) if self.on("copies") else ([], [])
+        return (some, less) if (some or less) and not {plain(x) for x in some} & {plain(x) for x in less} else None
 
     def program(self, window):
         """The mail program that a step here is about, as mailweb.Mailweb.serve finds it."""
@@ -321,10 +324,12 @@ class More:
         program = None if web else self.web.app.of(window) or (self.web.app.running() if mailapp.MAILS.search(goal) or copied(goal) else None)
         if not web and not program:
             return ""
-        if names := self.named(goal):
-            some = str(names).replace("'", '"')
-            out += (f'\nHe wants {agenda.listed(names)} in copy, and here that can be done: "cc":{some} in the reply, write or forward step, with everything else as always. '
-                    f'Only for a draft that is open already: {{"do":"mail","act":"copy","cc":{some}}}, with "send":true if he says send. No draft open: write the mail anew, with the cc.')
+        if got := self.named(goal):
+            some, less = got
+            what = " and ".join([f"{agenda.listed(some)} in copy"] * bool(some) + [f"{agenda.listed(less)} not in it"] * bool(less))
+            key = ",".join([f'"cc":{json.dumps(some, ensure_ascii=False)}'] * bool(some) + [f'"without":{json.dumps(less, ensure_ascii=False)}'] * bool(less))
+            out += (f'\nHe wants {what}, and here that can be done: {key} in the reply, write or forward step, with everything else as always. '
+                    f'Only for a draft that is open already: {{"do":"mail","act":"copy",{key}}}, with "send":true if he says send. No draft open: write the mail anew, with that in it.')
         try:
             if program and self.on("invites") and ANSWERS_ONE.search(goal) and (mail := self.open(program)) and (got := self.invitation(program, mail)):
                 there = self.clash(program, got)
@@ -364,14 +369,14 @@ class More:
         if act == "invite" and self.on("invites") and (program := self.program(window)):
             return self.invite(program, step)
         if act in ("reply", "write", "forward", "send", "copy") and (names := self.named(self.goal)):
-            return self.copy(step, window, names)
+            return self.copy(step, window, *names)
         if act == "forward" and self.on("pass_on") and not self.program(window):
             return self.pass_on(step, window)
         return None
 
     # ---- copies
-    def copy(self, step, window, names):
-        """The mail is written as always and not sent. Then the copies go in, and it is read again: everybody from before, these, and nobody else. Only then it is sent, as always."""
+    def copy(self, step, window, names, less):
+        """The mail is written as always and not sent. Then the copies go in and the others out, and it is read again: everybody from before but those, these, and nobody else. Only then it is sent, as always."""
         import sentproof
         program, act = self.program(window), step.get("act")
         if not program and (window is None or not hasattr(window, "tap") or not self.home(window)):
@@ -386,7 +391,7 @@ class More:
         some = self.clear(program, names) if program else self.beside(window, lambda w: [self.person(n, w) for n in names])
         self.book.update({p.mail.casefold(): p.name for p in some if p.name})
         if act in ("reply", "write", "forward"):
-            plain_ = sentproof.carry(step, {k: v for k, v in step.items() if k not in ("cc", "bcc")} | dict(send=False))
+            plain_ = sentproof.carry(step, {k: v for k, v in step.items() if k not in ("cc", "bcc", "without")} | dict(send=False) | (dict(all=True) if act == "reply" and BUT.search(self.goal) else {}))
             got = None if program or act != "forward" or not self.on("pass_on") else self.pass_on(plain_, window)
             if got is None:
                 program.serve(plain_, window) if program else getattr(self.web, act)(plain_, window)
@@ -394,13 +399,22 @@ class More:
         for p in some:
             if p.mail.casefold() not in who():
                 self.put(program, window, p, who)
-        want = had | {p.mail.casefold() for p in some}
+        out = {m.casefold() for n, m in draft()[0] if any(mailstore.fits(x, Person(n, m)) for x in less)}
+        if out and len(out) != len([x for x in less if any(mailstore.fits(x, Person(n, m)) for n, m in draft()[0])]):
+            raise Trouble("more than one in it has that name. The draft is still open and not sent. Ask him which one")
+        if act == "copy" and less and not out and not some:
+            raise Unsure(f"{agenda.listed(less)} is not in the draft: it goes to {mailstore.addressed(draft()[0])}")
+        for mail in out:
+            self.drop(program, window, mail, who)
+        want = (had | {p.mail.casefold() for p in some}) - out
+        if not want:
+            raise Trouble("then nobody is left who gets it. The draft is still open and not sent")
         if who() != want:
             raise Trouble("the draft does not go to exactly those it should, so it is not sent. It is still open. Ask him to look at it")
         if step.get("send") or act == "send":
             return program.send(step) if program else self.web.send(step, window)
         undo.note(self.host, "text", "the mail is still there and not sent.")
-        return self.web.says(f"Your email to {mailstore.everybody(draft()[0])} is written and not sent. {mailstore.everybody([(p.name or p.mail, p.mail) for p in some])} {'gets' if len(some) == 1 else 'get'} a copy.")
+        return self.web.says(f"Your email to {mailstore.everybody(draft()[0])} is written and not sent." + (f" {mailstore.everybody([(p.name or p.mail, p.mail) for p in some])} {'gets' if len(some) == 1 else 'get'} a copy." if some else ""))
 
     @staticmethod
     def home(window):
@@ -416,7 +430,24 @@ class More:
         return list({p.mail.casefold(): p for p in out}.values())
 
     def person(self, name, window):
-        return Person(*self.web.person(name, window))
+        """As in mailweb.py, and a talk that he took part in, "Tom Reed, me 2", is still from Tom Reed."""
+        import envelope
+        import mailweb
+        if envelope.MAIL.fullmatch(name.strip()):
+            return Person("", name.strip())
+        want, some = set(words.clean(name)), {}
+        for m in self.web.search(window, f"from:({self.web.of({'from': name})[0]})"):
+            for who in mailweb.sender(m["label"]).split(",") if mailweb.site(window.url)[0] == "google" else ():
+                if want <= set(words.clean(who)):
+                    some.setdefault(plain(who), m)
+        if len(some) != 1:
+            return Person(*self.web.person(name, window))         # none, several, or Outlook's page, which has no sign behind the name
+        self.web.open(window, next(iter(some.values())))
+        for text in self.web.heads(window.steady()):
+            for m in mailweb.ADDRESS.finditer(text):
+                if want <= set(words.clean(m[1])):
+                    return Person(m[1].strip(), m[2])
+        raise Trouble(f"I found {name}, and the address does not show. Ask him for it")
 
     def put(self, program, window, p, who):
         """One address into the line for copies, and it has to stand there."""
@@ -441,6 +472,39 @@ class More:
             some.ResolveAll()
         if not there():
             raise Trouble(f"{p.name or p.mail} does not stand in it as it should. The draft is still open and not sent")
+
+    def drop(self, program, window, mail, who):
+        """One address out of the draft, and it may not stand there any more."""
+        there = lambda: mail in who()
+        if not program:
+            row = next((r for r in self.head(window.steady()) if mail in str(self.web.value(window, r)).casefold()), None)
+            if row and row["role"] in ("Edit", "ComboBox"):
+                window.set(row, ", ".join(x.strip() for x in re.split(r"[,;]", str(window.value_of(row) or "")) if x.strip() and mail not in x.casefold()))
+            elif row:
+                window.click(row)
+                window.chord("delete")
+            self.web.wait(window, lambda w: not there(), 3)
+        elif program.NAME == "Thunderbird":
+            x, root = program.writing()
+            label = next((e for e in program.parts(root, page.CLASS, "pill-label") if mail in (e.CurrentName or "").casefold()), None)
+            pill = label and page.client().ControlViewWalker.GetParentElement(label)
+            if pill:
+                if native.u.GetForegroundWindow() != x["window_id"]:
+                    self.host.desktop.front_of(x)
+                pill.SetFocus()
+                here = lambda: str(page.client().GetFocusedElement().CurrentName or "").startswith(str(label.CurrentName or "?"))
+                for _ in range(2):              # the first press only chooses it, the second takes it out. Never one more: the cursor is somewhere else then
+                    if program.until(here, 1):
+                        program.key(x, "delete")
+                        program.until(lambda: not here(), .7)
+            program.until(lambda: not there(), 3)
+        else:
+            some = program.writing().Recipients
+            for n in range(some.Count, 0, -1):
+                if program.address(some.Item(n).AddressEntry, some.Item(n).Address).casefold() == mail:
+                    some.Remove(n)
+        if there():
+            raise Trouble(f"I cannot take {mail} out of this draft. It is still open and not sent, so he can do that himself")
 
     def head(self, window):
         """The rows over the text of the draft: who gets it, and what it is about."""

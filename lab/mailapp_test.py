@@ -105,6 +105,7 @@ class Many(list):
     def GetFirst(s): s.at = 0; return s[0] if s else None
     def GetNext(s): s.at += 1; return s[s.at] if s.at < len(s) else None
     def ResolveAll(s): return True
+    def Remove(s, n): del s[n - 1]
     def Add(s, who): m = mailstore.sender(who); s.append(Fake(Name=m[0], Address=m[1], AddressEntry=None, Type=1)); return s[-1]
 
 
