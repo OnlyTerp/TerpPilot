@@ -1752,7 +1752,7 @@ class Engine:
             raise Trouble(f"{path.name} has nothing in it that a game can use")
         if sum(size for _, size, _ in some) > 1_000_000_000 or len(some) > 8000:
             raise Trouble(f"{path.name} is too large to copy in one go: {len(some)} files")
-        if not path.resolve().is_relative_to(e.folder.resolve()) and not self.host.approve(f"Copy {path.name} to {e.folder.name}", f"{path} ({len(some)})"):
+        if not path.resolve().is_relative_to(e.folder.resolve()) and not self.host.approve(f"Copy {path.name} to {e.folder.name}", str(path)):
             raise Declined("I copied nothing")
         half = to.with_name(to.name + ".tmp")
         count = {}
