@@ -3874,7 +3874,8 @@ class Page(Window):
             self.lent = False
             HERS.discard(self.at["window_id"])
             return True
-        if u.GetWindowThreadProcessId(w.HWND(u.GetForegroundWindow() or 0), None) == u.GetWindowThreadProcessId(w.HWND(self.at["window_id"]), None):
+        front = u.GetForegroundWindow()
+        if front and u.GetWindowThreadProcessId(w.HWND(front), None) == u.GetWindowThreadProcessId(w.HWND(self.at["window_id"]), None):
             self.went = True
             if self.at["window_id"] in HERS:    # this page got the cursor by a press from here, and has it beside the one of his window
                 return False
