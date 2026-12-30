@@ -62,6 +62,7 @@ import onhand
 import effects
 import envelope
 import extras
+import files_kept
 import fresh
 import overlay
 import pc
@@ -7648,7 +7649,7 @@ class TerpPilot:
                 self.window.old and any(rest or "value" not in x for x in checks) and self.window.read()
             except Stop:                        # it closes just now
                 return None, ""
-            holds = [x for x in checks if self.window.holds(x)]      # memory.py learns from these how it is seen next time
+            holds = [x for x in checks if self.window.holds(x) or files_kept.shows(last, x)]      # memory.py learns from these how it is seen next time
             return ([*holds, last.how] if all(x in holds for x in rest) else None), ""
         if doubt.state == "asks":
             return None, ""                     # that window is told as always

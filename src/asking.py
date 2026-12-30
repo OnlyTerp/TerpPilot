@@ -37,7 +37,7 @@ Question = namedtuple("Question", "hwnd title text buttons fills modal parts box
 Answer = namedtuple("Answer", "button said asks saves", defaults=("", "", False))               # button: its place in the list, or SHUT; said: for him; asks: what he has to say before the job can go on; saves: this very answer lets the saving go on
 SHUT = -1               # no button leaves it as it is, so it is closed at its frame
 
-flat = lambda t: " ".join(str(t or "").replace("&", "").split())
+flat = lambda t: " ".join(re.sub("[\ue000-\uf8ff]", " ", str(t or "")).replace("&", "").split())        # without the pictures that a font of icons has in place of letters
 NO = re.compile(r"(?i)(?:no|nein|non|nee|n\u00e3o|nej|nie)")
 CANCEL = re.compile(r"(?i)(?:cancel|abbrechen|annuler|cancelar|annulla|annuleren|avbryt|anuluj)")
 LEAVES = re.compile(r"(?i)(?:not now|no,? thanks?|no thank you|maybe later|later|remind me later|ask me later|skip|dismiss|close|got it|close tip|nicht jetzt|sp\u00e4ter|plus tard|ahora no|schlie\u00dfen|fermer|cerrar|chiudi)")
@@ -264,6 +264,7 @@ class Watch:
     def __init__(self, me, window):
         self.me, self.known, self.pids, self.tops, self.sheets = me, set(standing()), set(), set(), set()
         self.wall, self.stepped, self.told, self.said, self.owed = time.time(), 0.0, set(), [], ""       # stepped: when the last step ran that can bring one up; said: what was answered; owed: what he has to say first
+        self.owes = False               # was the brain told already that a part is missing
         self.early, self.quiet = set(), set()           # early: dialogs that stood there before he asked; quiet: those of them that are looked at already
         self.works_in(window)
 
@@ -447,8 +448,14 @@ def before(me, step, window):
 
 def last(me):
     """The brain says that all is done: does something still ask, or come up just now?"""
+    import files_kept
     watch = getattr(me, "asked_by", None)
-    if not watch or not watch.stepped:
+    if not watch:
+        return ""
+    if not watch.owes and (gap := files_kept.owed(me, watch.wall)):
+        watch.owes = True
+        return f"This is not finished: {gap[1]}. Then end again."
+    if not watch.stepped:
         return ""
     watch.works_in(me.window)
     q = watch.open(max(0.0, LATE - (time.perf_counter() - watch.stepped)) if SAVES.search(me.goal or "") and not me.saves else 0)
@@ -489,6 +496,35 @@ def saved(me, save):
             save.set("no", me.asked_by.said[-1])
             return
         save.look(me.check)
+    if save.state == "open" and not save.page and stored(me, save):
+        save.set("yes", how="the file")
+
+
+def stored(me, save):
+    """Save was pressed and nothing came of it: an open menu can swallow the press. The document in an office window is then saved by its own program, in the same
+    file and format. The press had every yes that it needs, and this does nothing else."""
+    import deskwork
+    import files_kept
+    part, window = getattr(me.host, "office", None), save.window
+    if me.guest or not part or window.at["window_id"] != save.top or not part.fits(window) or saves_boxes(save):
+        return False
+    now = part.ask(window, lambda app: app and deskwork.file_state(app), 1, True)
+    path = now and now[0] and re.sub(r"^/(?=[A-Za-z]:)", "", now[0])
+    if not path or now[1] or not os.path.isfile(path):
+        return False
+    me.check()
+
+    def store(app):
+        store.begun = True
+        app.doc.store() if app.app == "LibreOffice" else (app.book if app.app == "Excel" else app.doc).Save()
+        return True
+    store.begun = False
+    return bool(part.ask(window, store, 30, True)) and not files_kept.judge([files_kept.Path(path)], path, save.since)
+
+
+def saves_boxes(save):
+    import saves
+    return [b for b in saves.boxes(save.top) if b not in save.boxes]
 
 
 def finish(me, done):
@@ -509,13 +545,15 @@ def finish(me, done):
                 q = None
         if q:
             say = f"The window {json.dumps(q.title, ensure_ascii=False)} is still open, so that is not finished." if q.fills else f"The program asks: {q.text or q.title}"
-            names = [n for n, _ in q.buttons if len(n) < 40][:5]
+            names = [n for n, _ in q.buttons if len(n) < 40 and not re.match(r"(?i)close (?:dialog|window)\b", n)][:5]
             put(me, done, "ask", say.rstrip() + (f" Should I press {' or '.join(names)}?" if len(names) > 1 and not q.fills else " What should I do there?"))
         elif good and watch.owed:
             put(me, done, "ask", f"{' '.join(watch.said)} {watch.owed}")
             return done
         elif done.get("status") == "done" and (gap := files_kept.gap(me, watch.wall)):
             put(me, done, "unproven", gap)
+        elif done.get("status") == "done" and (gap := files_kept.owed(me, watch.wall)):
+            put(me, done, "unproven", f"{done.get('say') or ''} {gap[0]}".strip())
         extra = " ".join(x for x in watch.said if x not in (done.get("say") or ""))
         if extra:
             done["say"] = f"{done.get('say') or ''} {extra}".strip()

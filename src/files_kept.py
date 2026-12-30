@@ -273,6 +273,49 @@ def gap(me, since):
     return ""
 
 
+CLOSE_TOO = re.compile(r"(?i)(?:,|\band\b|\bthen\b)\s*(?:(?:and|then|also|please)\s+)*(?:close|quit|exit)\b(?!.*\b(?:tabs?|others?|all)\b)")
+CHANGES = {"cells", "doc", "set", "type"}
+
+
+def at(save):
+    """Where the file of this saving is, if it was written by it."""
+    paths = [Path(save.file)] if save.file else find(name, {save.pid}) if (name := shown(save)) else []
+    return next((p for p in paths if p.is_file() and p.stat().st_mtime >= save.since - 2), None)
+
+
+def shows(save, check):
+    """Does the file that was just saved show what the brain wants to see? Cells and pages are painted, so the window cannot say it."""
+    x = dict(shows=check) if isinstance(check, str) else check if isinstance(check, dict) else {}
+    text = str(x.get("shows") or x.get("value") or "")
+    if save.page or save.state != "yes" or len(flat(text)) < 2 or not (path := at(save)):
+        return False
+    try:
+        has = words(path)
+    except (OSError, zipfile.BadZipFile, ElementTree.ParseError, RuntimeError):
+        return False
+    return has is not None and (flat(text) in flat(has) or bool(re.fullmatch(r"[\d.,]+", text.strip())) and flat(text).replace(",", "") in flat(has))
+
+
+def owed(me, since):
+    """What he asked for beside the change and nobody has done: the change is only on the screen, or the document is still open. Gives (words for him, words for the brain), or nothing."""
+    import native
+    import saves
+    window, goal = me.window, me.goal or ""
+    if window is None or hasattr(window, "tap") or me.guest or me.bars.barred({"save"}) or not any(s.get("do") in CHANGES for s in me.steps):
+        return None
+    name = of_title(native.title(window.at["window_id"]))
+    if not name:
+        return None
+    # A press that saves is followed by its own part, see saves.py
+    if saves.requested(goal) and not me.saves and not any(s.get("do") in ("write", "pick") for s in me.steps):
+        paths = find(name, {window.at.get("pid")})
+        if paths and not any(p.stat().st_mtime >= since - 2 for p in paths):
+            return f"{name} on the disk is still the old one. It was not saved.", f"he also asked to save it, and {name} on the disk is still the old one. Save it now with ctrl+s, and do what else he asked"
+    if CLOSE_TOO.search(goal) and native.u.IsWindowVisible(native.w.HWND(window.at["window_id"])):
+        return f"{name} is still open.", f"he also asked to close it, and {name} is still open. Close that window now"
+    return None
+
+
 def shown(save):
     """The file a window names in its title."""
     import native
