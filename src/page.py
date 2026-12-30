@@ -1487,7 +1487,7 @@ class Page(Window):
     cleared = ""                # what was closed on the way to a control
     touched = None                          # gives another number as soon as he clicks or types in this window himself
     into, fed_in, touched_was, left_mid, lent = None, None, None, False, False         # see goes_on()
-    seat, proves, headed, last_key, mouse_was, watchful = None, False, "", 0, None, 0        # what had the cursor when that was last proven; the title then; when Windows last heard of a key, and where the mouse was
+    seat, proves, headed, last_key, mouse_was, watchful, pane, proven_at = None, False, "", 0, None, 0, None, 0        # what had the cursor when that was last proven; the title then; when Windows last heard of a key, and where the mouse was
     swapped = {}                # boxes that the page replaced while they were filled, and the new ones
 
     @property
@@ -3496,7 +3496,7 @@ class Page(Window):
             raw = piece.encode("utf-16-le")
             units = [raw[i] | raw[i + 1] << 8 for i in range(0, len(raw), 2)]
             try:
-                self.lit(True)
+                self.lit(True, True)
                 # The lock all the same: another part of the app that holds ctrl for a shortcut of its own just then would make shortcuts of these letters.
                 with native.JOINED if clear else self.held(minds=native.HANDS[1:5], stay=between if n and between else stay) as free:
                     if his and units[1:]:
@@ -3872,7 +3872,7 @@ class Page(Window):
         u.GetCursorPos(c.byref(spot))
         held_keys()                             # what he pressed before does not count
         self.proves = proves
-        self.seat, self.headed, self.last_key, self.mouse_was, self.watchful = None, native.title(self.at["window_id"]), last[1], (spot.x, spot.y), 0
+        self.seat, self.headed, self.last_key, self.mouse_was, self.watchful, self.pane, self.proven_at = None, native.title(self.at["window_id"]), last[1], (spot.x, spot.y), 0, None, 0
         try:
             yield
         finally:
@@ -3896,10 +3896,17 @@ class Page(Window):
         except comtypes.COMError:               # that tab is closed
             return True
 
-    def lit(self, anew=False):
+    def short_way(self):
+        """The short way between two proofs, which take ten times as long: the same tab is shown, no key was pressed, and the page says that the cursor has not moved. Every 64 letters it is proven in full."""
+        try:
+            return bool(self.pane and self.seat and len(self.fed_in) - self.proven_at < 64 and self.seat.CurrentHasKeyboardFocus)
+        except comtypes.COMError:               # that page is gone
+            return False
+
+    def lit(self, anew=False, more=False):
         """Before each letter and each key: he is in another window, so this one is told that it is in front. It goes on in the box that had the cursor, and his window and his keyboard stay his.
         Says whether it really is in front, for made_it(). anew: a new piece begins, and it is proven anew that it goes into that box. In between that is only asked when something may have moved the cursor:
-        he pressed something, or the window has another title."""
+        he pressed something, or the window has another title or shows another tab. more: the text just goes on, so the short way will do, see short_way()."""
         if self.fed_in is None or self.fox:
             return False
         front = self.in_front()
@@ -3921,8 +3928,12 @@ class Page(Window):
         if not self.proves:
             return front
         his = self.foremost()
-        if (self.stirred(his) or called != was or anew) and not self.prove(his):
-            return self.lit(True)               # he went to another window, or came back, while this was looked at
+        same = called == was and (not self.pane or u.IsWindowVisible(w.HWND(self.pane)))
+        if self.stirred(his) or not same or anew and not (more and self.short_way()):
+            if not self.prove(his):
+                return self.lit(True)           # he went to another window, or came back, while this was looked at
+            self.proven_at = len(self.fed_in)
+            self.pane = next(iter(panes(self.at["window_id"])), None)
         return front
 
     def stirred(self, front):
@@ -3977,6 +3988,12 @@ class Page(Window):
 
     def elsewhere_now(self, front):
         """Where the cursor is, if it is not in the box that is written in. Nothing: it certainly is."""
+        if front and self.seat:                 # only one thing on the whole PC has the keyboard. If it is still the same one, nothing else has to be asked
+            try:
+                if client().CompareElements(client().GetFocusedElement(), self.seat):
+                    return ""
+            except (comtypes.COMError, ValueError):
+                pass
         if self.behind_tab():
             return "You went to another tab"
         try:
@@ -3986,7 +4003,7 @@ class Page(Window):
                 if new is self.into or self.lost(new) or flat(self.fed_in[-24:]) not in flat(self.has_in_it(new)):       # a page that was loaded anew has such a box as well, and nothing of the text in it
                     return "The page took that box away"
                 self.into, self.seat = new, None
-            if self.up_there():
+            if (front or not self.seat) and self.up_there():       # while he is in another program only the page itself can move it
                 return "The cursor went to the address field"
             at = client().GetFocusedElement() if front else self.focused()
             if at and self.seat and client().CompareElements(at, self.seat):
