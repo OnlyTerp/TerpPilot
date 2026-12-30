@@ -187,7 +187,7 @@ internal object ReflexTimes {
     private val lateHour = Regex("""twenty (?:one|two|three)(?= )""")
     private val past = Regex("(?:a )?(quarter|half|ten|twenty|five) (past|to) (.+)")
 
-    private val fromNoonOrMidnight = Regex("([a-z0-9 -]+?) (minutes?) (past|to) (noon|midday|midnight)")
+    private val fromNoonOrMidnight = Regex("([a-z0-9 -]+?) (minutes?) (past|after|to|before) (noon|midday|midnight)")
 
     private fun clock(text: String): String? {
         when (text) {
@@ -211,7 +211,7 @@ internal object ReflexTimes {
             if (count !in 1..59 || (unitName == "minute") != (count == 1)) return null
             named = true
             hour = if (anchor == "midnight") 0 else 12
-            minute = if (direction == "past") count else -count
+            minute = if (direction == "past" || direction == "after") count else -count
         } else if (offset != null) {
             val hourName = offset.groupValues[3]
             val namedHour = when (hourName) {
