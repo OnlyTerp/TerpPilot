@@ -1102,4 +1102,7 @@ class Sight:
             if new.sum() >= 14:
                 return "here" if box and self.part(new, box, round(6 * self.size)).sum() >= 14 else "elsewhere"
             since = None
-        return None if moving else ""
+        # A still picture changed, then the window stopped giving frames. Don't invite a second press.
+        if moving:
+            return None
+        return "elsewhere" if since is not None else ""

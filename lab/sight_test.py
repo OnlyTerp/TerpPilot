@@ -391,9 +391,16 @@ def rules():
     t = time.perf_counter(); n = len(big.things()); ms = 1000 * (time.perf_counter() - t)
     check("300 buttons in a picture of 2560 x 1440 are found, and not one after the other", n == 300 and ms < 1500, (n, round(ms)))
     numbers_and_places()
-    out = []; w.at = dict(window_id=ctypes.windll.user32.GetDesktopWindow())
-    t = threading.Thread(target=lambda: out.append(Gone().after(w, (np.zeros((90, 90, 3), np.uint8), np.zeros((90, 90), bool)), wait=.3)), daemon=True); t.start(); t.join(5)
-    check("a window that gives no picture any more is not waited for without end", out == ["elsewhere"], out)
+    from unittest.mock import patch
+    with patch.object(sight, "u", Fake(IsWindow=lambda h: True, IsWindowVisible=lambda h: True, IsIconic=lambda h: False)):
+        for moving in (False, True):
+            mask, out = np.zeros((90, 90), bool), []
+            mask[:55] = moving
+            t = threading.Thread(target=lambda: out.append(Gone().after(w, (np.zeros((90, 90, 3), np.uint8), mask), wait=.3)), daemon=True)
+            t.start()
+            t.join(5)
+            check(f"a window that gives no picture after a change: only a still image counts (moving={moving})",
+                  out == [None if moving else "elsewhere"], out)
     shown(); places(w)
 
 
