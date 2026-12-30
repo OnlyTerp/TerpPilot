@@ -69,6 +69,22 @@ class Changing(unittest.TestCase):
         for free in ("make the second paragraph shorter like the first one", "put a line after the second paragraph", "make the title shorter and leave the second paragraph"):
             self.assertEqual(whichpara.slip(free, NOTE, NOTE.replace(ONE, "The path was closed.")), "", free)
 
+    def test_in_doubt_it_goes_through(self):
+        """0.5.3 did all of these. The paragraph he names is what stays, a place or a measure."""
+        for goal, new in (("Delete everything but the second paragraph", TWO), ("Delete everything except the second paragraph", TWO), ("Keep only the second paragraph", TWO), ("Replace the text with the second paragraph", TWO),
+                          ("Shorten the whole text so that the second paragraph is the longest", f"River path\n\nIt was closed.\n\n{TWO}\n\nOpen again."), ("Remove the rest and leave the second paragraph", TWO),
+                          ("Write a line under the second paragraph", NOTE.replace(THREE, "See you there.")), ("Move the second paragraph to the top", f"{TWO}\n\n{ONE}\n\n{THREE}"),
+                          ("Make the text shorter but don't touch the second paragraph", NOTE.replace(ONE, "It was closed.")), ("Shorten the paragraph before the second paragraph", NOTE.replace(ONE, "It was closed.")),
+                          ("Shorten the ninth paragraph", NOTE.replace(ONE, "It was closed.")), ("Shorten the second paragraph", NOTE.replace(ONE, "Closed.").replace(THREE, "Open."))):
+            self.assertEqual(whichpara.slip(goal, NOTE, new), "", goal)
+            if goal != "Shorten the second paragraph":          # the last one is held back only where one other alone is named
+                self.assertEqual(whichpara.wrong(goal, whichpara.split(NOTE), ONE), "", goal)
+                self.assertNotIn("Change that one alone", whichpara.hint(goal, whichpara.split(NOTE)))
+        self.assertEqual(whichpara.wrong("Shorten the second paragraph", whichpara.split(NOTE), "River path news"), "")          # a title is no other paragraph
+        for goal in ("Shorten the second paragraph", "Please delete the second paragraph", "Can you make the second paragraph shorter?"):
+            self.assertIn("Two of the benches", whichpara.slip(goal, NOTE, NOTE.replace(ONE, "It was closed.")), goal)
+            self.assertIn("Two of the benches", whichpara.wrong(goal, whichpara.split(NOTE), ONE), goal)
+
     def test_the_quick_way(self):
         """"Delete the third paragraph" needs no brain, and counts in the same way."""
         letter = f"River path, spring letter\n\nDear members,\n\n{ONE}\n\n{TWO}\n\n{THREE}\n\nBest wishes,\nRobin"
