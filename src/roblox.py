@@ -30,7 +30,7 @@ def studio(window):
     return (getattr(window, "app", "") or "").casefold() in ("robloxstudiobeta.exe", "robloxstudio.exe")
 
 
-THIS = r"(?:this|that|these|those|them|it|that one|this one|these ones|those ones|(?:all )?(?:the )?selection|(?:all )?(?:the )?selected)(?: parts?| objects?| models?| blocks?| bricks?)?"
+THIS = r"(?:(?:this|that)(?: one)?|(?:these|those)(?: ones)?|them|it|(?:all )?(?:the )?(?:selection|selected))(?: parts?| objects?| models?| blocks?| bricks?)?"
 NAME = r"[\w][\w -]{0,63}"
 AGENT = r"codex|claude(?: code)?|omp|hermes|t3 code|antigravity|grok bot"
 SIMPLE = {
@@ -50,6 +50,134 @@ NO_NAME = re.compile(r"(?i)(?:me|us|out|all|any\w*|every\w*|some\w*|an?|another|
 OWN = {"scale": re.compile(r"(?i)\b(?:big\w*|small\w*|large\w*|siz\w+|scal\w+|grow|shrink|half|twice|doubl\w+|tin\w+|huge|times)\b"), "publish": re.compile(r"(?i)\b(?:publish|push|ship|upload|releas|updat)\w*|\blive\b"), "fix": re.compile(rf"(?i)\b(?:fix|sort|solve|repair|bugs?|errors?|{AGENT})\b")}
 
 
+# Only these properties may be written, and only on BaseParts. Keep numbers
+# spoken as percentages separate from fractions and from relative changes.
+SWITCHES = {"anchored": "Anchored", "collisions": "CanCollide", "collision": "CanCollide", "cancollide": "CanCollide",
+            "cantouch": "CanTouch", "canquery": "CanQuery", "castshadow": "CastShadow", "shadows": "CastShadow", "massless": "Massless"}
+MATERIALS = {x.lower(): x for x in ("Neon Glass Metal Wood WoodPlanks Concrete Brick Plastic SmoothPlastic Grass Sand "
+                                    "Rock Slate Marble Granite Ice Fabric Cobblestone DiamondPlate CorrodedMetal Foil ForceField").split()}
+COLORS = dict(red="FF0000", green="00FF00", blue="0000FF", yellow="FFFF00", orange="FF8000", purple="800080",
+              white="FFFFFF", black="000000", pink="FFC0CB", cyan="00FFFF", gray="808080", grey="808080")
+SERVICES = {x.lower(): x for x in ("Teams Lighting SoundService ReplicatedStorage ServerStorage ServerScriptService "
+                                     "StarterGui StarterPack StarterPlayer ReplicatedFirst Workspace Players MaterialService "
+                                     "TextChatService LocalizationService TestService").split()}
+KINDS = {x.lower(): x for x in ("Part SpawnLocation Folder Model Attachment PointLight SpotLight SurfaceLight ParticleEmitter "
+                                "ProximityPrompt ClickDetector Highlight BillboardGui SurfaceGui ScreenGui Frame TextLabel TextButton "
+                                "RemoteEvent RemoteFunction BindableEvent BindableFunction BoolValue NumberValue IntValue StringValue "
+                                "ObjectValue Vector3Value Team Sound Animation WeldConstraint Beam Trail Decal Texture").split()}
+DEFAULT_PARENT = {"ScreenGui": "StarterGui", "Team": "Teams", "RemoteEvent": "ReplicatedStorage", "RemoteFunction": "ReplicatedStorage",
+                  **dict.fromkeys(("Part", "SpawnLocation", "Folder", "Model"), "Workspace")}
+PANELS = ("Explorer", "Properties", "Output", "Toolbox", "Asset Manager", "Command Bar", "Script Analysis", "Terrain Editor")
+JOIN = re.compile(r",? (?:and then |and |then )|, ")
+
+
+def property_value(words, follow):
+    target = rf"(?: (?:for|on|of) {THIS})?"
+    if re.fullmatch(rf"(?:un)?anchor {THIS}", words):
+        return "Anchored", not words.startswith("un")
+    if m := re.fullmatch(rf"(?:(?:turn|switch) (on|off)|(?:enable|disable)) (?:the )?([a-z ]+?){target}", words):
+        key, value = m[2], m[1] == "on" or words.startswith("enable")
+    elif m := re.fullmatch(rf"(?:(?:set|turn|switch|change|flip) )?(?:the )?([a-z ]+?){target} (?:(?:to|back) )?(on|off|true|false){target}", words):
+        key, value = m[1], m[2] in ("on", "true")
+    else:
+        key = ""
+    if key := SWITCHES.get(key.replace(" ", "")):
+        return key, value
+    if re.fullmatch(rf"halve (?:the |its )?(?:current )?transparency{target}|(?:reduce|cut) (?:the |its )?(?:current )?transparency{target} (?:in|by) half", words):
+        return "Transparency", "half"
+    if m := re.fullmatch(rf"(?:make|paint|turn|colou?r|set|change|switch|give) {THIS} (?:into |to |a )?(.+)", words):
+        field, raw = "", m[1]
+    elif m := re.fullmatch(rf"(?:set |change |switch |make )?(?:the |its |{THIS}'s )?(material|colou?r|transparency|reflectance){target} (?:to )?(.+)", words):
+        field, raw = m.groups()
+    elif m := re.fullmatch(rf"(?:put|apply) (.+) (?:to|on) {THIS}", words):
+        field, raw = "", m[1]
+    elif follow or words == "half as transparent" or words.endswith(" material"):
+        field, raw = "", words
+    else:
+        return
+    if not field or field == "material":
+        if material := MATERIALS.get(raw.removesuffix(" material").replace(" ", "")):
+            return "Material", material
+    if (not field or field in ("color", "colour")) and raw in COLORS:
+        return "Color", "#" + COLORS[raw]
+    if not field:
+        if raw in ("anchored", "unanchored", "massless"):
+            return ("Massless", True) if raw == "massless" else ("Anchored", raw == "anchored")
+        if raw in ("opaque", "transparent", "fully transparent", "half transparent", "half as transparent", "invisible"):
+            return "Transparency", {"opaque": 0, "half transparent": .5, "half as transparent": "half"}.get(raw, 1)
+        if not raw.endswith(" transparent"):
+            return
+        field, raw = "transparency", raw.removesuffix(" transparent")
+    if field in ("transparency", "reflectance"):
+        if re.fullmatch(r"0?\.\d+|[01]", raw):
+            return field.title(), float(raw)
+        if m := re.fullmatch(r"([a-z0-9]+(?:[ -][a-z]+)?) ?(?:%|percent)", raw):
+            n = reflex.number(m[1].replace("-", " "))
+            if n is not None:
+                return field.title(), n / 100
+
+
+def properties(text):
+    changes = {}
+    text = re.sub(r"(?i)(?:,? (?:real quick|thanks|would (?:you|ya))|, go)$", "", text)
+    for clause in JOIN.split(text.lower()):
+        pair = property_value(clause, bool(changes))
+        if not pair or pair[0] in changes:
+            return
+        changes[pair[0]] = pair[1]
+    if len(changes) == 1:
+        key, value = changes.popitem()
+        return dict(act="property", key=key, value=value)
+    return dict(act="property", properties=changes)
+
+
+def settings(text):
+    # Only named editor preferences. Never a general-purpose "click OK".
+    text, named = re.subn(r"^(?:in (?:the )?(?:open )?)?(?:roblox )?studio settings(?: (?:dialog|window))?(?: (?:that's |that is )?(?:already )?open)?,? ", "", text.lower())
+    parts = JOIN.split(text)
+    last = re.fullmatch(r"(?:(?:click|hit|press|choose) )?(ok|apply|close|save)", parts[-1])
+    if len(parts) < 2 or not (last or named):
+        return
+    if last:
+        parts.pop()
+    fields = {}
+    for clause in parts:
+        clause = re.sub(r"^turn (on|off) (.+)$", r"\2 \1", clause)
+        m = re.fullmatch(r"(?:set |change |turn )?(?:the )?(theme|tab width|font size|word wrap|auto indent|show line numbers) (?:to )?(\w+)", clause)
+        if not m or m[1].title() in fields:
+            return
+        name, value = m[1].title(), m[2]
+        if name == "Theme" and value in ("light", "dark"):
+            fields[name] = value.title()
+        elif name in ("Tab Width", "Font Size") and (n := reflex.number(value)) and n <= (16 if name == "Tab Width" else 72):
+            fields[name] = str(n)
+        elif name in ("Word Wrap", "Auto Indent", "Show Line Numbers") and value in ("on", "off"):
+            fields[name] = value == "on"
+        else:
+            return
+    return dict(act="settings", fields=fields, button=last[1] if last else None)
+
+
+def insert(text):
+    m = re.fullmatch(rf"(?i)(?:put|add|insert|create|make|place) (?:a |an |the )?(?:new )?([a-z ]+?)(?: (?:called|named) ({NAME}?))?(?: (?:in|under|inside|into|to|on) (?:the )?(.+))?", text)
+    if not m:
+        return
+    kind, name, where = m.groups()
+    kind = kind.lower().replace(" ", "")
+    if not where and not name and (service := SERVICES.get(kind.removesuffix("service")) or SERVICES.get(kind)):
+        return dict(act="service", kind=service)
+    script = {"script": "Script", "serverscript": "Script", "localscript": "LocalScript", "modulescript": "ModuleScript"}.get(kind)
+    kind = script or KINDS.get(kind)
+    if not kind or name and re.search(r"(?i)\b(?:under|inside|into|in|on|to|with|for)\b", name):
+        return
+    selected = bool(where and re.fullmatch(THIS, where, re.I))
+    if script and (not where or selected):
+        return dict(act="insert", kind=kind, name=name or kind, selected=selected)
+    parent = SERVICES.get(where.lower().replace(" ", "")) if where else DEFAULT_PARENT.get(kind)
+    if selected or parent or not where:
+        return dict(act="insert", kind=kind, name=name or kind, selected=selected or not parent, parent=parent)
+
+
 def request(text):
     text = " ".join(text.replace("’", "'").strip(" .!?").split())
     if build := studiobuild.request(text):
@@ -58,42 +186,53 @@ def request(text):
         return
     if key := match(phrase(text), workwords.STUDIO):
         return dict(act=workwords.STUDIO_KEYS[key])
-    text = re.sub(r"(?i)^(?:(?:in roblox studio|in studio|hey terp|please|can you|could you|would you)[, ]+)+|(?: in (?:roblox )?studio|,? please)$", "", text)
+    text = re.sub(r"(?i)^(?:(?:in (?:roblox )?studio(?! settings)|hey(?: terp)?|please|can you|could you|would you)[, ]+)+|(?: in (?:roblox )?studio|,? please)$", "", text)
     for act, rule in PATTERNS:
         if rule.fullmatch(text):
             return dict(act=act)
     if m := re.fullmatch(rf"(?i)(?:(?:have|get|ask|tell) ({AGENT}) (?:to )?)?fix (?:it|that one|this|that|(?:the |this |that )?(?:last )?(?:error|bug))(?: (?:with|in) ({AGENT}))?", text):
         if not (m[1] and m[2]):
             return dict(act="fix", to=m[1] or m[2])
-    if m := re.fullmatch(rf"(?i)(unanchor|anchor) {THIS}", text):
+    if m := re.fullmatch(rf"(?i)(unanchor|anchor) {THIS}(?: real quick|,? thanks)?", text):
         return dict(act=m[1].lower())
     if m := re.fullmatch(rf"(?i)make {THIS} (?:a (?:little|bit) )?(bigger|larger|smaller|twice as big|half as big)", text):
         return dict(act="scale", value={"smaller": .8, "twice as big": 2, "half as big": .5}.get(m[1].lower(), 1.25))
     if m := re.fullmatch(rf"(?i)(double|halve) (?:the size of )?{THIS}(?: in size)?", text):
         return dict(act="scale", value=2 if m[1].lower() == "double" else .5)
-    if m := re.fullmatch(r"(?i)(?:turn|switch) (on|off) (?:the )?(?:can ?collide|collision[s]?)|(?:set )?(?:can ?collide|collision[s]?) (?:to )?(on|off|true|false)", text):
-        return dict(act="property", key="CanCollide", value=(m[1] or m[2]).lower() in ("on", "true"))
-    if m := re.fullmatch(r"(?i)(?:set |change )?(?:the )?transparency (?:to )?([\w. -]+?)( ?%| percent)?", text):
-        amount = m[1].lower().replace("-", " ")
-        if m[2] and (n := reflex.number(amount)) is not None and 0 <= n <= 100:
-            return dict(act="property", key="Transparency", value=n / 100)
-        if not m[2] and re.fullmatch(r"0?(?:\.\d+)|[01]", amount):
-            return dict(act="property", key="Transparency", value=float(amount))
+    if data := properties(text) or settings(text):
+        return data
+    if re.fullmatch(r"(?i)(?:(?:start|run|launch|kick off) (?:a |the )?)?(?:(?:local )?(?:play ?test|test|server|simulation)(?: (?:the |this )?(?:game|place))? (?:with|for) (?:2|two)(?: local)? (?:players|clients)|(?:2|two)[ -](?:player|client) (?:play ?test|test|simulation))", text):
+        return dict(act="multiplayer")
+    if m := re.fullmatch(rf"(?i)(show|open|bring up|hide|close|toggle) (?:the )?({'|'.join(PANELS)})(?: panel| window| tab)?", text):
+        return dict(act="panel", name=m[2].title(), mode=m[1].lower())
+    if re.fullmatch(rf"(?i)(?:read(?: me)?|list|show me|what are) (?:the )?properties (?:of|for|on) {THIS}|(?:read|list) (?:the )?(?:selected (?:part|object)'s )?properties|(?:what's|what is) (?:the |its )?(?:current )?(?:transparency|material|reflectance|color)(?: (?:of|on|for) {THIS})?", text):
+        return dict(act="inspect")
+    if re.fullmatch(rf"(?i)group {THIS} (?:as|into) (?:a|an|one) (?:unnamed model|model,? (?:no name|without a name))", text):
+        return dict(act="group", name="Model")
+    text = re.sub(rf"(?i)^group ({THIS})(?: together)?(?: into a model)?,? (?:and |then |and then )(?:rename|name|call) (?:it|the model|the group) (?:to )?", r"group \1 as ", text)
     # Corrections only within a name, never across two commands.
     if re.match(r"(?i)(?:call|rename|name) ", text):
         text = re.sub(rf"(?i)^((?:call|rename|name) {THIS} (?:to )?){NAME}, (?:no|sorry|actually), (?:make that )?", r"\1", text)
     if re.search(r"(?i)\b(?:and|then|or|no|wait|instead|actually|before|after|but|don't|not|cancel|except)\b", text):
         return
+    if data := insert(text):
+        return data
+    if m := re.fullmatch(rf"(?i)(?:move|put|place|drop) {THIS} (?:into|in|to|under) (?:the )?(?:existing )?(?:folder (?:named |called )?({NAME})|({NAME}) folder)", text):
+        folder = m[1] or m[2]
+        if folder.lower() not in ("the", "a", "that", "this", "my", "new", "existing") and not NO_NAME.fullmatch(folder):
+            return dict(act="move", folder=folder)
+    if ((m := re.fullmatch(rf"(?i)(?:where(?:'s| is| can i find)|show me where) (?:the )?(?:part |object |model |folder |script )?({NAME}?)(?: at| in (?:the )?(?:explorer|hierarchy|place|game))?", text))
+            and not NO_NAME.fullmatch(m[1]) and not re.search(r"(?i)\b(?:my|your|our|this|that|it|a|an|panel|window|settings|menu|button|tab|tutorial|file|browser|download|website|city|country)\b", m[1])):
+        return dict(act="where", name=m[1])
     if m := re.fullmatch(rf"(?i)(?:call|rename|name) {THIS} (?:to )?({NAME})", text):
         return dict(act="rename", name=m[1])
-    if m := re.fullmatch(rf"(?i)group {THIS}(?: together)?(?: (?:as|into|called) ({NAME}))?", text):
+    if m := re.fullmatch(rf"(?i)(?:put|combine|organize) {THIS} (?:in|into) (?:a |one )?(?:new )?model(?: (?:named|called) ({NAME}))?", text):
         return dict(act="group", name=m[1] or "Model")
-    if m := re.fullmatch(rf"(?i)(?:put|add|insert|create|make) (?:a |an )?(?:new )?(local ?|module ?|server ?)?script(?: (?:called|named) ({NAME}?))?(?: (?:in|under|inside|into) ({THIS}))?", text):
-        kind = {"local": "LocalScript", "module": "ModuleScript"}.get((m[1] or "").strip().lower(), "Script")
-        return dict(act="insert", kind=kind, name=m[2] or kind, selected=bool(m[3]))
+    if m := re.fullmatch(rf"(?i)group {THIS}(?: together)?(?: (?:as|into) (?:a |one )?(?:new )?model)?(?: (?:as|into|called|named) ({NAME}))?", text):
+        return dict(act="group", name=m[1] or "Model")
     if (m := re.fullmatch(rf"(?i)(?:open|find|show me|select|locate|go to) (?:the )?(?:script (?:called |named )?({NAME})|({NAME}) script)", text)) and not NO_NAME.fullmatch(m[1] or m[2]):
         return dict(act="script", name=m[1] or m[2])
-    if (m := re.fullmatch(rf"(?i)(?:find|select|locate) (?:the )?(?:(?:object|part|model) (?:named|called) )?({NAME})", text)) and not NO_NAME.fullmatch(m[1]):
+    if (m := re.fullmatch(rf"(?i)(?:find|select|locate) (?:the )?(?:(?:object|part|model) (?:named|called) )?({NAME}?)(?: in (?:the )?explorer| for me)?", text)) and not NO_NAME.fullmatch(m[1]):
         return dict(act="find", name=m[1])
 
 
@@ -214,6 +353,8 @@ class Connection:
 
 
 FAILURES = {"missing": "Select the right object in Explorer first.", "many": "Several objects match. Select one in Explorer.",
+            "collision": "Turn off CanCollide before disabling CanQuery.",
+            "history": "Studio changed the place but didn't confirm an undo step. Check Studio before trying again.",
             "local": "Start a new empty local Baseplate. I left this place alone.",
             "range": "Those jumps do not fit this place's walking speed, jump height and gravity.",
             "moved": "The selection or last edit changed. Nothing was done.", "busy": "Studio couldn't start an undo record. Finish the current edit first.",
@@ -235,7 +376,9 @@ class Roblox:
         self.built = self.draft = self.testing = None
 
     def whole(self, text, window):
-        return studio(window) and bool(studiobuild.request(reflex.smooth(text)))
+        if studio(window) and (data := request(reflex.smooth(text))):
+            return data["act"] in ("build", "adjust", "prove", "settings", "group") or "properties" in data
+        return False
 
     def quick(self, text, window):
         if studio(window) and (data := request(text)):
@@ -249,13 +392,16 @@ class Roblox:
     def told(self, step):
         return "Roblox Studio: " + str(step.get("act") or step.get("words") or "")
 
-    def front(self, window, title=None):
+    def current_title(self, window):
         self.host.terppilot.check()
         current = self.host.desktop.current()
         if (not studio(current) or current.at["window_id"] != window.at["window_id"] or current.at["pid"] != window.at["pid"]
                 or privacy.names.shut(current.at["window_id"])):
             raise pc.Trouble("Bring the same non-private Studio window to the front.")
-        match = re.fullmatch(r"(.+?)\s*[-–—]\s*Roblox Studio(?: Beta)?", native.title(current.at["window_id"]).strip(), re.I)
+        return native.title(current.at["window_id"]).strip()
+
+    def front(self, window, title=None):
+        match = re.fullmatch(r"(.+?)\s*[-–—]\s*Roblox Studio(?: Beta)?", self.current_title(window), re.I)
         place = match and match[1].strip(" *")
         if not place or title and place != title:
             raise pc.Trouble("The Studio place changed or isn't open.")
@@ -299,6 +445,118 @@ class Roblox:
             return "I pressed Publish in Studio. Check its confirmation or finish the dialog there."
         return f"I pressed {key} in Studio. Check that it took."
 
+    def panel(self, data, window, title):
+        name, mode = data["name"], data["mode"]
+
+        def state(after=False):
+            self.front(window, title)
+            rows = window.read().rows
+            matches = [(i, r) for i, r in rows.items() if (r.get("label") or "").casefold() == name.casefold()]
+            buttons = [(i, r) for i, r in matches if r["role"] in ("Button", "CheckBox", "MenuItem") and r.get("enabled", True)]
+            if len(buttons) > 1:
+                raise pc.Trouble(f"More than one {name} control is showing.")
+            visible = any(r["role"] in ("Pane", "Window", "TabItem") and not r.get("offscreen") for _, r in matches)
+            i, button = buttons[0] if buttons else (None, {})
+            if isinstance(button.get("selected"), bool):
+                return i, button["selected"]
+            if visible or (after or mode not in ("hide", "close")) and getattr(window, "read_out", False) and rows:
+                return i, visible
+            raise pc.Trouble(f"I can't tell whether {name} is open.")
+
+        button, shown = state()
+        want = not shown if mode == "toggle" else mode not in ("hide", "close")
+        if shown != want:
+            step = dict(do="click", id=button) if button is not None else dict(do="menu", path=["Window", name])
+            self.host.terppilot.act(step, window, check_direction=lambda: self.front(window, title))
+            if state(after=True)[1] != want:
+                raise pc.Trouble(f"I couldn't confirm the {name} panel changed.")
+        return f"{name} is {'open' if want else 'hidden'}."
+
+    def settings(self, data, window):
+        fields, button = data["fields"], data["button"]
+        title = self.current_title(window)
+        if not re.fullmatch(r"(?i)(?:roblox )?studio settings(?: - roblox studio)?", title):
+            raise pc.Trouble("Open Studio Settings with the requested controls in view first.")
+
+        def same():
+            if self.current_title(window) != title:
+                raise pc.Trouble("The settings window changed.")
+
+        def control(name, roles):
+            matches = [(i, row) for i, row in window.rows.items()
+                       if (row.get("label") or "").rstrip(":").casefold() == name.casefold() and row["role"] in roles]
+            if len(matches) != 1 or matches[0][1].get("is_password"):
+                raise pc.Trouble(f"I need exactly one {name} control in Studio Settings.")
+            return matches[0]
+
+        def field(name, value):
+            i, row = control(name, ("CheckBox",) if isinstance(value, bool) else ("ComboBox", "Edit", "Spinner"))
+            if row.get("enabled") is False:
+                raise pc.Trouble(f"{name} is disabled.")
+            if isinstance(value, bool):
+                if not isinstance(row.get("selected"), bool):
+                    raise pc.Trouble(f"I can't read {name}.")
+                return None if row["selected"] == value else dict(do="click", id=i)
+            return None if row.get("value") == value else dict(do="set", id=i, value=value)
+
+        def read():
+            same()
+            window.read()
+            return {k: field(k, v) for k, v in fields.items()}
+
+        read()
+        if not button:
+            endings = [(row.get("label") or "").casefold() for row in window.rows.values() if row["role"] == "Button"]
+            choices = set(endings) & {"ok", "apply", "close"}
+            if len(choices) != 1:
+                raise pc.Trouble("Name the last button in Studio Settings, such as OK or Apply.")
+            button = choices.pop()
+        _, final = control(button, ("Button",))
+        if self.host.approve(f"Change Studio Settings and press {final['label']}", self.host.goal) is not True:
+            raise pc.Declined("I left Studio Settings alone.")
+        pending = read()
+        for name in fields:
+            if step := pending[name]:
+                self.host.terppilot.act(step, window, check_direction=same)
+                pending = read()    # dropdowns can rebuild the rest and change all the IDs
+                if pending[name]:
+                    raise pc.Trouble(f"Studio didn't show the requested {name}. Check Settings.")
+        if any(pending.values()):
+            raise pc.Trouble("I couldn't verify all the settings. I left the dialog open.")
+        i, row = control(button, ("Button",))
+        if row.get("enabled") is False:
+            raise pc.Trouble(f"The {button} button isn't available.")
+        self.host.terppilot.act(dict(do="click", id=i), window, check_direction=same)
+        if button == "apply":
+            if any(read().values()) or control(button, ("Button",))[1].get("enabled") is not False:
+                raise pc.Trouble("Check Studio Settings. I couldn't confirm Apply took effect.")
+        elif native.u.IsWindowVisible(window.at["window_id"]):
+            raise pc.Trouble("Studio Settings is still open. Check the dialog.")
+        return f"Verified {', '.join(fields)} and pressed {row['label']} in Studio Settings."
+
+    def multiplayer(self, window, conn):
+        # start_stop_play launches one client. StudioTestService yields until
+        # EndTest, so start it separately and check the exact session on Server.
+        self.confirm_target(window, conn)
+        token = uuid.uuid4().hex
+        if conn.execute(act="multiplayer", token=token) != "started":
+            raise pc.Trouble("Studio didn't confirm a multiplayer launch. Check Studio.")
+        self.testing = self.last = None
+        check = ('if game:GetService("StudioTestService"):GetTestArgs() ~= "' + token + '" then return "TP:other" end\n'
+                 'return "TP:players:" .. #game:GetService("Players"):GetPlayers()')
+        end = time.monotonic() + 15
+        while time.monotonic() < end:
+            self.host.terppilot.check()
+            state = decoded(conn.call("get_studio_state"))
+            if isinstance(state, dict) and "Server" in state.get("availableDataModels", []):
+                result = conn.luau(check, "Server")
+                if result == "players:2":
+                    return "The Studio test has 2 players connected."
+                if result not in ("players:0", "players:1"):
+                    break
+            time.sleep(.25)
+        raise pc.Trouble("I couldn't verify two players in that test. Check Studio before trying again.")
+
     def serve(self, step, window):
         h = self.host
         if not studio(window) or h.terppilot.guest or h.by_phone or not h.order:
@@ -309,15 +567,20 @@ class Roblox:
                 raise pc.Trouble("Say one Studio request at a time.")
         else:
             data = request(re.sub(r"\s*\([^()]*\)", "", str(step.get("words") or "")))         # the brackets are ours, see SAYS
-            if not data or data["act"] in ("build", "adjust", "prove"):
+            if (not data or data["act"] in ("build", "adjust", "prove", "move", "service", "multiplayer", "panel", "settings", "inspect", "where")
+                    or "parent" in data or data["act"] == "property" and (data.get("key") not in ("CanCollide", "Transparency") or data["value"] == "half")):
                 raise pc.Trouble("that is none of the sentences for Studio. " + self.SAYS)
             if data["act"] in OWN and not OWN[data["act"]].search(h.order):
                 raise pc.Trouble("he did not ask for that")
             if data.get("key") == "CanCollide" and not data["value"] and re.search(r"(?i)\b(?:back on|collisions? on|turn on|solid)\b", h.order):
                 raise pc.Trouble("he wants collisions on: turn on can collide")
         h.private()
-        title = self.front(window)
         act = data["act"]
+        if act == "settings":
+            return self.settings(data, window)
+        title = self.front(window)
+        if act == "panel":
+            return self.panel(data, window, title)
         server = getattr(h.addons.get("servers"), "all", {}).get("roblox")
         conn = self.connect(server, window, title) if server and act != "publish" else None
         if not conn:
@@ -343,6 +606,18 @@ class Roblox:
             return self.diagnose(conn, window, data)
         if conn.playing():
             raise pc.Trouble("Stop the test first so the edit stays in the place.")
+        if act == "multiplayer":
+            return self.multiplayer(window, conn)
+        if act in ("where", "inspect"):
+            self.front(window, title)
+            answer = conn.execute(**data)
+            prefix = "path:" if act == "where" else "properties:"
+            if not answer.startswith(prefix):
+                raise pc.Trouble(FAILURES.get(answer, "Studio didn't return the requested details."))
+            text = answer[len(prefix):]
+            if not text or len(text) > 500 or not text.isprintable() or PRIVATE.search(text) or privacy.secret(text):
+                raise pc.Trouble("Check the details in Studio instead.")
+            return ("In Explorer: " if act == "where" else "Selected part: ") + text
         if act in ("script", "find", "focus"):
             self.front(window, title)
             self.done(conn.execute(**data))
@@ -350,9 +625,9 @@ class Roblox:
         if act == "undo":
             self.reverse(conn, window, "")
             return "Undid the last Studio change."
-        preview = conn.execute(act="preview")
+        preview = conn.execute(act="preview", folder=data["folder"]) if act == "move" else conn.execute(act="preview")
         if not preview.startswith("selection:"):
-            raise pc.Trouble("Studio couldn't confirm the selection.")
+            raise pc.Trouble(FAILURES.get(preview, "Studio couldn't confirm the selection."))
         # The Edit operation checks these exact sorted IDs before it opens a
         # single undo recording. He already asked for the change himself.
         count = preview.count(",") + 1 if preview != "selection:" else 0
@@ -361,14 +636,24 @@ class Roblox:
         if conn.playing():
             raise pc.Trouble("A test started. Nothing changed.")
         mark = "TerpPilot " + act + " " + uuid.uuid4().hex[:12]
-        self.done(conn.execute(**data, selection=preview, mark=mark))
+        result = conn.execute(**data, selection=preview, mark=mark)
+        if act == "service" and result == "exists":
+            return f"{data['kind']} is already in this place."
+        if result == "unchanged":
+            return "The selection already matches that request."
+        self.done(result)
         undo.note(h, "other", f"the {act} edit in {title}", lambda: self.reverse(conn, window, mark, count), do="roblox")
         if act == "scale":
             said = f"Scaled the selected parts to {data['value'] * 100:g} percent."
         elif act == "property":
-            said = f"Set {data['key']} to {data['value']}."
+            changes = data["properties"] if "properties" in data else {data["key"]: data["value"]}
+            said = "Set " + ", ".join(f"{k} to {v if v != 'half' else 'half its previous value'}" for k, v in changes.items()) + "."
+        elif act == "move":
+            said = f"Moved the selection into {data['folder']}."
+        elif act == "service":
+            said = f"Added {data['kind']}."
         elif act == "insert":
-            where = "the selection" if data["selected"] else "StarterPlayerScripts" if data["kind"] == "LocalScript" else "ServerScriptService"
+            where = data.get("parent") or ("the selection" if data["selected"] else "StarterPlayerScripts" if data["kind"] == "LocalScript" else "ServerScriptService")
             said = f"Inserted {data['name']} in {where}."
         else:
             said = {"anchor": "Anchored the selection.", "unanchor": "Unanchored the selection.",

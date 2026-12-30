@@ -2,7 +2,11 @@
 from here import ROOT
 import importlib
 import json
+from pathlib import Path
+import shutil
+import subprocess
 import sys
+import tempfile
 import unittest
 from types import SimpleNamespace as Box
 from unittest.mock import patch
@@ -318,6 +322,164 @@ class Voice(unittest.TestCase):
         self.say("insert a local script in this")
         self.assertEqual(self.run.writes[-1]["kind"], "LocalScript")
 
+    def test_selection_properties_and_folders_are_whole_orders(self):
+        self.yes = True
+        text = "Make it neon and anchor it, then turn off collisions"
+        self.assertTrue(self.part.whole(text, self.window))
+        self.say(text)
+        self.assertEqual(len(self.run.writes), 1)
+        self.assertEqual(self.run.writes[-1]["properties"], dict(Material="Neon", Anchored=True, CanCollide=False))
+        self.say("half as transparent")
+        self.assertEqual(self.run.writes[-1]["value"], "half")
+        self.say("make these half transparent")
+        self.assertEqual(self.run.writes[-1]["value"], .5)
+        self.say("move these to the Props folder")
+        self.assertEqual(self.run.writes[-1]["folder"], "Props")
+        self.say("insert a remote event named Hit in replicated storage")
+        self.assertEqual(self.run.writes[-1]["parent"], "ReplicatedStorage")
+        self.assertEqual(self.run.writes[-1]["name"], "Hit")
+        self.say("insert the Teams service")
+        self.assertEqual(self.run.writes[-1]["kind"], "Teams")
+        self.run.result = "path:Workspace.Props.Ramp"
+        self.assertIn("Workspace.Props.Ramp", self.say("where is Ramp?"))
+        self.run.result = "many"
+        with self.assertRaises(pc.Trouble):
+            self.say("where is Ramp?")
+        self.run.result = "OK"
+        with self.assertRaises(pc.Trouble):
+            self.say("where is Ramp?")
+
+    def test_rename_and_group_name_belong_to_the_result(self):
+        self.yes = True
+        self.say("call this one Entry Arch")
+        self.assertEqual(self.run.writes[-1]["name"], "Entry Arch")
+        self.run.selection = ["first", "second"]
+        self.say("group these and rename the model Entry Gates")
+        self.assertEqual(len(self.run.writes), 2)
+        self.assertEqual(self.run.writes[-1]["name"], "Entry Gates")
+        self.assertEqual(self.run.writes[-1]["act"], "group")
+        self.say("group them into an unnamed model")
+        self.assertEqual(self.run.writes[-1]["name"], "Model")
+        self.assertIsNone(self.part.quick("group these and rename the model Fort and publish it", self.window))
+        self.say("insert a module script called Rewards in ReplicatedStorage")
+        self.assertEqual(self.run.writes[-1]["name"], "Rewards")
+        self.assertEqual(self.run.writes[-1]["parent"], "ReplicatedStorage")
+
+    def test_no_invented_selection_edit_or_partial_request(self):
+        for order in ("make this neon and publish", "collisions off for these except one", "set transparency to -25 percent",
+                      "don't make this neon", "move this to the folder", "where is my browser", "insert an asset from the web",
+                      "add a service called Plugins", "turn collisions off for Ted", "test with two players and save",
+                      "where can I find a tutorial", "where is the Output panel", "insert a script called Rewards in an unknown folder",
+                      "make it glass and wood", "open explorer in windows", "put my files in the Roblox folder"):
+            self.assertIsNone(self.part.quick(order, self.window), order)
+        self.host.order = self.host.goal = "read this dialog"
+        for words in ("make it neon", "move these to the Props folder", "insert the Teams service",
+                      "test with 2 players", "toggle Explorer", "set tab width to 4 and click OK"):
+            with self.assertRaises(pc.Trouble, msg=words):
+                self.part.serve(dict(do="roblox", words=words), self.window)
+        self.assertFalse(self.run.calls or self.cards or self.keys)
+
+    def test_panels_check_the_toggle_instead_of_pressing_blindly(self):
+        row = dict(label="Properties", role="Button", selected=True)
+        self.window.rows = {1: row}
+        def click(step, window, **kw):
+            kw["check_direction"]()
+            self.keys.append(step["id"])
+            row["selected"] = not row["selected"]
+        self.owner.act = click
+        self.say("show the properties panel")
+        self.say("hide properties")
+        self.assertEqual((self.keys, row["selected"]), ([1], False))
+        self.owner.act = lambda *a, **kw: None
+        with self.assertRaises(pc.Trouble):
+            self.say("toggle properties")
+
+    def test_missing_panel_and_noop_edits_are_not_new_changes(self):
+        self.yes = True
+        self.window.read_out = True
+        with self.assertRaises(pc.Trouble):
+            self.say("hide the properties panel")
+        self.run.result = "unchanged"
+        reply = self.say("make it neon")
+        self.assertIn("already", reply.lower())
+        self.assertNotIn("undo", reply.lower())
+        self.assertFalse(self.owner.past.done)
+
+    def test_settings_check_every_field_and_the_last_press(self):
+        self.yes = True
+        self.window.rows = {1: dict(role="ComboBox", label="Theme", value="Light"),
+                            2: dict(role="Edit", label="Tab Width", value="2"),
+                            3: dict(role="Button", label="Apply", enabled=True)}
+        def act(step, window, **kw):
+            kw["check_direction"]()
+            self.keys.append(step["id"])
+            if step["do"] == "set":
+                window.rows[step["id"]]["value"] = step["value"]
+            else:
+                window.rows[3]["enabled"] = False
+        self.owner.act = act
+        text = "In Studio Settings, set theme to dark and tab width to 4, then click Apply"
+        with patch("native.title", return_value="Studio Settings"):
+            self.say(text)
+            self.assertEqual(self.keys, [1, 2, 3])
+            self.assertEqual(self.window.rows[2]["value"], "4")
+            self.window.rows[3]["enabled"] = True
+            self.owner.act = lambda *a, **kw: None
+            with self.assertRaises(pc.Trouble):
+                self.say(text)
+            self.window.rows[2]["value"] = "8"
+            self.keys.clear()
+            self.owner.act = lambda step, *a, **kw: self.keys.append(step["id"])
+            with self.assertRaises(pc.Trouble):
+                self.say(text)
+            self.assertNotIn(3, self.keys)
+            self.keys.clear()
+            self.yes = False
+            with self.assertRaises(pc.Declined):
+                self.say(text)
+            self.assertFalse(self.keys)
+        self.assertFalse(self.run.calls)
+
+    def test_implicit_finish_requires_one_settings_button_and_the_same_window(self):
+        self.yes = True
+        self.window.rows = {1: dict(role="Edit", label="Font Size", value="16"),
+                            2: dict(role="Edit", label="Tab Width", value="4"),
+                            3: dict(role="Button", label="OK"), 4: dict(role="Button", label="Cancel")}
+        text = "In Studio Settings, set font size to 16 and tab width to 4"
+        def click(step, window, **kw):
+            kw["check_direction"]()
+            self.keys.append(step["id"])
+        self.owner.act = click
+        with patch("native.title", return_value="Studio Settings"), patch("native.u.IsWindowVisible", return_value=False):
+            self.say(text)
+            self.assertEqual(self.keys, [3])
+            self.window.rows[5] = dict(role="Button", label="OK")
+            with self.assertRaises(pc.Trouble):
+                self.say(text)
+            self.window.rows.pop(5)
+            self.host.approve = lambda *a: setattr(self.host.desktop, "current", lambda: Box(app="Code.exe")) or True
+            with self.assertRaises(pc.Trouble):
+                self.say(text)
+            self.assertEqual(self.keys, [3])
+        self.assertIsNone(self.part.quick("click OK", self.window))
+
+    def test_multiplayer_needs_players_in_this_test_not_one_solo_ack(self):
+        self.yes = True
+        def launched(**data):
+            self.run.playing = True
+            return "started"
+        with patch("roblox.Connection.execute", side_effect=launched), \
+                patch("roblox.Connection.luau", return_value="players:2") as read:
+            self.assertIn("2 players", self.say("test with two players"))
+            self.assertEqual(read.call_args.args[-1], "Server")
+        self.assertNotIn("start_stop_play", self.run.calls)
+        self.run.playing = False
+        with patch("roblox.Connection.execute", return_value="OK"), self.assertRaises(pc.Trouble):
+            self.say("test with 2 players")
+        with patch("roblox.Connection.execute", side_effect=launched), patch("roblox.Connection.luau", return_value="other"), self.assertRaises(pc.Trouble):
+            self.say("test with 2 players")
+        self.assertFalse(self.keys)
+
     def test_error_and_approval_in_real_agent_path(self):
         import agents_test
         agents, h, apps = agents_test.made("have Codex fix it", yes=False)
@@ -403,6 +565,17 @@ class Voice(unittest.TestCase):
         self.run.ready = offline
         self.say("stop the test")
         self.assertEqual(self.keys, ["ctrl+g", "shift+f5"])
+
+
+class StudioSelection(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("luau"), "requires the Luau CLI")
+    def test_recording_and_readback(self):
+        import roblox
+        fixture = Path(__file__).with_name("studio_selection.luau").read_text("utf-8")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "selection.luau"
+            path.write_text(fixture.replace("-- OPERATIONS", roblox.operations()), "utf-8")
+            subprocess.run([shutil.which("luau"), str(path)], check=True, cwd=folder, timeout=10)
 
 
 class Keys(unittest.TestCase):

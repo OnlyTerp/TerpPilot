@@ -154,6 +154,10 @@ Leave only one place with that name open. TerpPilot asks to look in Studio for a
 
 - Select parts in Explorer. "Make this part bigger" scales each by 25%. "Anchor these." "Turn off CanCollide." "Set transparency to fifty percent." "Put a spawn here" puts it on top of one selected part.
 - "Rename this to Lobby Door." "Find Lobby Door." "Move the camera to it." "Group these as Arena." "Undo that." A recorded change only goes back if it's still the last Studio edit.
+- "Make these neon and anchor them, then turn collisions off." One undo covers all three changes. "Make it half as transparent" halves the current value; "make it half transparent" sets it to 0.5. "Read the properties of this part" reads one selected part.
+- "Insert a folder named Props in Workspace." "Move these into the Props folder." "Where is Lobby Door?" A second match stops the move or lookup. "Insert the Teams service." "Add a PointLight inside this." "Insert a RemoteEvent named Dash in ReplicatedStorage."
+- "Test with two players" requests two simulated clients, not a Team Test. It checks the server for both players. Use **End Session** in Studio when finished.
+- "Show the Properties panel." "Toggle Output." In an already open Studio Settings dialog, try "Set Word Wrap on and Tab Width to 4, then press Close." Use the actual button name. These use the visible window, not the connection. Settings ask first, check each field and press the last button. They aren't place edits; reopen to check what persisted.
 - "Open the Round Manager script." "Insert a script" puts it in ServerScriptService. "Put a local script in this" uses the selection. "Add a module script called Inventory."
 - "Why is it erroring?" looks for the latest script error in Output, tries to open the line and explains a likely cause. "Fix it" asks your recent coding agent, or name one: "Have Codex fix this error." **Review the message and destination.** Only after your yes does that agent get the place name, script path, line number, error and at most that one source line. Its own settings decide what it can do.
 
