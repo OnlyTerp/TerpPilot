@@ -88,6 +88,9 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         holds.communicate()
 
         shutil.rmtree(gen, ignore_errors=True)
+        full = "import pathlib; real = pathlib.Path.mkdir\ndef mkdir(p, *a, **k):\n    if p.name.startswith('new-'): raise OSError(28, 'No space left on device')\n    return real(p, *a, **k)\npathlib.Path.mkdir = mkdir\n"
+        check("where nothing can be written it starts all the same", not (failed := ends([start(full + NEW)])) and not (gen / "Accessibility.py").exists(), str(failed))
+        shutil.rmtree(gen, ignore_errors=True)
         check("page.py comes up on a fresh installation", not (failed := ends([start("import page; assert page.U.IUIAutomation2 and page.U.IAccessible") for _ in range(3)])), str(failed))
 
 print("ALL GOOD" if not bad else f"{bad} FAILED")

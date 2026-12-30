@@ -78,12 +78,15 @@ def make(dll, tidy):
         for old in to.glob("new-*"):            # from one that was ended in the middle of it
             shutil.rmtree(old, ignore_errors=True)
     new = to / f"new-{os.getpid()}"
-    new.mkdir(exist_ok=True)
     comtypes.gen.__path__, comtypes.client.gen_dir = [str(new), *path], str(new)
     try:
+        new.mkdir(exist_ok=True)
         module = comtypes.client.GetModule(dll)
         moved(new, to)
         return module
+    except OSError:                 # a full disk, or a folder where he may not write: then this program keeps them in memory
+        comtypes.client.gen_dir = None
+        return comtypes.client.GetModule(dll)
     finally:
         comtypes.gen.__path__, comtypes.client.gen_dir = path, str(to)
         shutil.rmtree(new, ignore_errors=True)
