@@ -3982,7 +3982,8 @@ class Page(Window):
         try:
             if self.into and self.lost(self.into):         # many a page puts a new box in its place with the first letter
                 new = self.renewed(self.into)
-                if new is self.into or self.lost(new):
+                flat = lambda t: re.sub(r"\s+", "", str(t or ""))
+                if new is self.into or self.lost(new) or flat(self.fed_in[-24:]) not in flat(self.has_in_it(new)):       # a page that was loaded anew has such a box as well, and nothing of the text in it
                     return "The page took that box away"
                 self.into, self.seat = new, None
             if self.up_there():
