@@ -701,7 +701,7 @@ def timed(test):
 
 def calm(test):
     """These play a conversation by a real clock: what comes too late counts as another sentence. While one of them runs, a processor more stays free."""
-    return name(test) in ("pauses", "interrupt", "unhurried") or test in ("voice/rules.py talk1", "voice/rules.py talk2", "voice/rules.py talk3")
+    return name(test) in ("pauses", "interrupt", "unhurried") or test in ("voice/rules.py talk1", "voice/rules.py talk2", "voice/rules.py talk3", "voice/rules.py physical")
 
 
 def longest(some): return sorted(some, key=lambda t: (-SECONDS.get(t, 9), t))          # one that starts last and takes two minutes keeps everybody waiting
