@@ -14,6 +14,7 @@ import pc
 import privacy
 import projectcheck
 import projectrun
+from outcome import Outcome
 
 
 PRODUCT = r"(?:landing page|web ?site|web ?page|web ?app|portfolio site|app|game|platformer|web dashboard|tool (?:that|to)|(?:godot|python|flask|react|node|vite|fastapi|javascript) (?:project|server|api|tool|script))"
@@ -407,9 +408,9 @@ class Projects:
             try:
                 page = self.host.desktop.go(url)
             except (RuntimeError, Stop):
-                return f'The project answered on port {preview.port}, but I couldn’t open the browser.'
+                return Outcome("unsure", f'The project answered on port {preview.port}, but I couldn’t open the browser.')
             if str(getattr(page, 'url', '')).rstrip('/') != url.rstrip('/'):
-                return f'The project answered on port {preview.port}, but I couldn’t verify its tab.'
+                return Outcome("unsure", f'The project answered on port {preview.port}, but I couldn’t verify its tab.')
             window = page.at['window_id']
         if loop := self.host.addons.get('playtest'):
             if stopped():

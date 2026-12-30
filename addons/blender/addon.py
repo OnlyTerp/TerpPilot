@@ -15,6 +15,7 @@ SETUP = "In Blender's Preferences, Add-ons, install kit/blender_pilot.py from di
 class Addon:
     WHOLE = True
     DO = {"blender"}
+    PROOF = "Blender answered"
     PROMPT = '''
     {"do":"blender","words":"move this up 2 meters"}  One edit in the Blender window in front, as one of these sentences, word for word: select Barrel; select this (under the mouse); move this up 2 meters (down, left, right, forward, back; mm, cm, meters, units; or: move this 2 meters on x); rotate this 90 degrees around z; scale this by 1.5 (or: on z); extrude the top face 0.5 meters; extrude this face 0.5 meters; bevel this by 5 mm with 3 segments (or these edges); mirror this on x; make this matte red (glossy, metallic; one plain color); make this low poly (half the triangles); unwrap this (smart UV unwrap); apply scale; put the origin at the bottom (or center); fix the origin and scale for unity; rename this to Crate; check this mesh (counts triangles too); point the camera at this; render a preview; export this as fbx for roblox (glb; unity, godot); undo everything.
     A smaller or bigger one without a number is 1.25 or 0.8. One step for each edit, only what he asked for. It reports by itself: end with done and no expect. Never type scripts or keys for these jobs. If none of them fits, say so and stop.
@@ -52,7 +53,7 @@ class Addon:
             self.back = dict(do='blender', mark=reply['mark'])
         elif command['action'] in ('export', 'render'):
             self.back = None                # a new local file is not part of Blender's undo stack
-        return reply['say']
+        return self.host.result("done", reply['say'], command['action'])
 
     def way_back(self, step):
         return self.back

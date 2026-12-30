@@ -44,6 +44,7 @@ import undo
 import words
 from borrow import Clip, QUIET
 from brain import Refused
+from outcome import Outcome
 from pilot import BoardChanged, DragCorrected, Halt, HIS, RIGHT, RISKY_KEYS, RISKY_LINK, Stop, called, in_view, risky, runs, secret, whole
 from native import k, kind, popups, stretch, u, untouched, w
 from pc import Declined, Trouble
@@ -1200,6 +1201,7 @@ HAZY = "I dragged it, but I can't see whether it landed."
 
 class Strokes:
     DO = {"drag", "sketch"}
+    PROOF = "the window, or what it says of itself, is as it should be"         # a silent end: it has looked, see unproven for the rest
     unproven, hazy = "", None           # what he is told of the last step, if nobody could see whether it worked; the drag that did: the job, the window and where it began
     UNSEEN = True                       # what serve gives back can say that nothing came of it, so the brain reads that first
     OPEN = {"drag"}                     # other programs may use this one as well
@@ -2596,7 +2598,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             pen.press(x, y, "right")
             time.sleep(.12)
             window.steady()
-            return None
+            return Outcome("done", "", "the right click went in")         # its menu is what the brain, or digits.py, looks for next
         tabs = lambda: [t["id"] for t in pages.tabs(window.at["window_id"])] if hasattr(window, "tap") else []
         page, open_, same = hasattr(window, "tap"), tabs(), self.unchanged(window, act == "double", row if act != "double" else None)
         if act == "middle" and row and row["role"] == "TabItem" and not row.get("web") and len(open_) < 2:
@@ -2761,7 +2763,8 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         self.did = f"Selected {len(got)} row{'s' * (len(got) != 1)}" if got else "Selected nothing any more"
         if not ok:
             if not got and not before:
-                return "The rows were pressed, but this window does not tell which ones are selected. Look"
+                self.unproven = "The rows were pressed, but this window does not tell which ones are selected. Look"
+                return self.unproven
             raise Trouble(f"now selected: {', '.join(got)[:200] or 'nothing'}. That is not what was wanted")
 
     # ---- Paint

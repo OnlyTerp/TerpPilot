@@ -1243,6 +1243,7 @@ def harmless(row, own_name=False, closing=False):
 
 class Pagelist:
     DO = {"listed"}                             # not "pick": that opens file windows, see pickers.py
+    PROOF = "pressed the matched row"
     PROMPT = ""                                 # it is for his words, not for the planner
 
     def __init__(self, host):

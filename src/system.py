@@ -50,6 +50,7 @@ import tongue
 import undo
 import went
 import words
+from outcome import Outcome
 from pilot import formula, runs, whole
 from pc import Declined, Trouble, patient
 
@@ -2374,6 +2375,7 @@ def token_address(window):
 
 class System:
     DO = {"sys"}
+    PROOF, unproven = "Windows says it is so", ""         # a silent end: it has looked, and says in unproven where nothing showed
     SHORT = '''sys: {"do":"sys","act":"snap","app":"Discord","to":"left"} right, top, bottom, centre; no app: this window. {"do":"sys","act":"arrange","apps":["Chrome","Discord"]} side by side. {"do":"sys","act":"find","kind":"pdf","words":"lease","in":"downloads","when":"yesterday"} his files, every part optional, then look. {"do":"sys","act":"file","n":1,"how":"open"} a found one. {"do":"sys","act":"read"} the marked text ("this part"), then look; {"do":"sys","act":"paste","text":"..."} puts new words over it.
 More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move, rename, delete files, clipboard, thirds, window layouts, virtual desktops, hide windows, keep on top, record the screen, sound output, microphone, theme, brightness, display, what the PC is doing or what slows it, how far a download or render is, an error or crash just seen, settings pages.'''
     WHEN = re.compile(r"(?i)\b(?:screenshot|lock|sleep|restart|reboot|shut ?down|force close|turn \w+ (?:up|down|to)|tidy|clean(?:ed)? up|mess|organi[sz]e|rename|names of|unzip|clipboard|things? i copied|(?:left|right|middle) third|two thirds|layout|my windows|virtual desktop|(?:other|next|new) desktop|on top|recording in obs|obs|(?:start|stop|end|finish|pause|resume) (?:the |this )?recording|(?:record|capture) (?:this|the|my)\b(?! (?:sound|audio))|headphones|speakers|microphone|mic|(?:dark|light) mode|windows (?:dark|light)|brightness|hertz|hz|resolution|(?:this|other|second|main) (?:monitor|screen)|(?:eating|using|slowing|hogging)\b.*\b(?:memory|cpu|gpu|pc|computer|disk)|(?:bluetooth|wi-?fi|windows|sound|display|network) settings|put (?:them|those|these|the|my)\b.*\bback|(?:move|copy|delete)\b.*\b(?:files?|folder|documents|downloads|pictures|desktop|first one|them)|(?:open|show)\b.*\b(?:one|file) (?:in|with)|streaming|(?:how far|how long|done|finished|progress)\b.*\b(?:download|render|build|export|copy\w*)|(?:download|render|build|export)\b.*\b(?:done|finished|yet|far)|(?:pc|computer)\b.*\b(?:doing|busy|hot|fan)|camera|webcam|error\b.*\bpopped up|crash\w*|froze\w*|hangs?|stuck|makes? (?:that|this) (?:noise|sound))\b")          # his words that need all of PROMPT at once
@@ -2431,7 +2433,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         do = getattr(self, "do_" + re.sub(r"\W+", "_", dict(screenshot="shot", volume="app", side="arrange", kill="force close", microphone="mic").get(act, act)), None)
         if do is None:
             raise Trouble(f"there is no {step.get('act')!r} for sys")
-        to, had = str(step.get("to") or ""), self.layouts[-1:]
+        to, had, self.unproven = str(step.get("to") or ""), self.layouts[-1:], ""
         if to and act in ("mic", "microphone") or act == "record" and to in ("", "start"):
             self.host.said and self.allowed("mic" if act != "record" else act, f"Turn your microphone {'off' if to in ('off', 'mute') else 'on or off'}" if act != "record" else "Record your screen")
         try:
@@ -2626,7 +2628,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     def do_desktop(self, step, window):
         open_ = [x[0] for x in self.windows() if not u.IsIconic(x[0])]
         if not open_:
-            return "The desktop is already showing."
+            return Outcome("nothing", "The desktop is already showing.")
         self.keep()
         for h in open_:
             u.ShowWindowAsync(h, 7)             # small, and without waking up the next one
@@ -2983,6 +2985,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 raise Trouble(r["text"][:200])
             if mint and not until(lambda: terminal.seen(window, had, text), 2.5, .1) or kind == "text" and not mint and not getattr(window, "term", None) and not until(lambda: shown() > was, 1.5 + 3 * bool(clip), .05) and not (was and shown()):         # longer, for the same reason as above
                 raise Trouble(unseen)
+            if kind != "text":
+                self.unproven = plain.PASTE
 
     # ---- files ----------------------------------------------------------------
     def search_places(self):
@@ -3172,7 +3176,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if not until(new, 2.5 if open_ else 6, .04):
             if open_ and u.IsWindow(open_):     # it was open already, and a folder or a document does not open twice
                 return self.front(open_)
-            return f"Windows took {os.path.basename(path)}, but no window has come up for it yet. Do not open it again: that would open it twice."
+            return Outcome("unsure", f"Windows took {os.path.basename(path)}, but no window has come up for it yet. Do not open it again: that would open it twice.")
         self.front(new())
 
     def enter(self, window, label):
@@ -4195,7 +4199,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if to in d.HOW:
             was = d.joined()
             if was == to:
-                return "It is like that already."
+                return Outcome("nothing", "It is like that already.")
             if not d.join(to) or not until(lambda: d.joined() == to, 6, .1):
                 raise Trouble("Windows cannot do that with the screens that are connected")
             if not self.stays(step):
@@ -4227,7 +4231,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             raise Trouble(f"at that size this screen can do {listed(sorted({m[2] for m in same}))} hertz")
         mode = min(fit, key=lambda m: abs(m[2] - int(1.0005 * (speed or now[2]))))      # Windows lists 59.94 as 59, some screens only as 60. 59.997 means 60
         if mode == now:
-            return "It is like that already."
+            return Outcome("nothing", "It is like that already.")
         if not d.set(name, mode, keep=bool(step.get("back"))) or not until(lambda: d.modes(name)[0] == mode, 5, .1):
             raise Trouble("the screen did not take it")
         if not self.stays(step):

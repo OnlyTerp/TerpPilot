@@ -398,6 +398,7 @@ class Talk:
 
 class Outline:
     DO, WHOLE, PROMPT = {"headings"}, True, ""       # said in a few fixed ways, and none of them needs a model
+    PROOF = "the page was read"
     TREE = Tree
 
     def __init__(self, host):

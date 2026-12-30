@@ -176,6 +176,7 @@ def reached(was, now, act, to):
 
 class Addon:
     DO = {"home"}
+    PROOF = "Home Assistant was asked how it is now"
     PROMPT = """
     {"do":"home","act":"look","name":"garage door"}      how something in the user's home is. The user is told by itself
     {"do":"home","act":"off","name":"office lights"}     on, off, open, close, halt (a blind or door that moves), lock, unlock, run (a scene or script), disarm, arm_home, arm_away

@@ -17,7 +17,7 @@ PROGRAM = accounts.program              # the real one, before the stand-in belo
 REAL_CODEX = dict(servers=chatgpt.servers, planner_overrides=chatgpt.planner_overrides)        # what switches the tools of Codex off
 import soak_test as soak
 from soak_test import app, check, failed, parts, pc
-import agents, agents_test, brain, course, daywords, tongue, silent, dictate, digits, engine, gaming, host, injection_test, listen, pilot, native, obs as studio, pins, privacy, programs, pulse, reflex, rewrite, skills, steps, styles, system, undo, when, words, workers
+import agents, agents_test, brain, course, daywords, tongue, silent, dictate, digits, engine, gaming, host, injection_test, listen, outcome, pilot, native, obs as studio, pins, privacy, programs, pulse, reflex, rewrite, skills, steps, styles, system, undo, when, words, workers
 from injection_test import button, link
 from agent_direct_test import Local
 MAKE = brain.make; box = lambda label, value="": dict(role="Edit", label=label, value=value)
@@ -532,6 +532,7 @@ def world(follow=False):
             return serve(self, step, window)
         DID.append(step["do"]); STEP.append(step); self.steps.append(dict(step, ms=1)); self.served += 1
         if step["do"] in REAL: serve(self, step, window)
+        return outcome.of("", outcome.ENDED)
     ask = s.host.quick
 
     def picked(text, window, *more, **by_name):
