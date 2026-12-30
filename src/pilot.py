@@ -3329,6 +3329,8 @@ class TerpPilot:
         """anew: he has said yes to this already, and then something changed. part: what scrolls there, if that was looked up just now."""
         self.check()
         self.person_working(window)
+        if openfile.script_input(window, step):
+            raise pc.Trouble("Use a reviewed change in the open file, not automatic typing.")
         if getattr(self, "handwritten", None):
             self.keep_his_text(step, window)
         if step["do"] == "menu" and hasattr(window, "tap"):
@@ -5600,6 +5602,8 @@ class TerpPilot:
                 self.window = None
                 done = self.reflex(goal, start, desktop)
                 return done or (None if quick else dict(status="fail", say=lost_message, steps=[], calls=0))
+            if self.window and openfile.protected(self.window):
+                return dict(status="fail", say="A private file is visible. Close it before sharing this window.", steps=[], calls=0)
             if (live and not (quick or self.shy or begun or went or led or returning or self.steps or self.open
                               or reminder or source or scope.omitted or self.session_scope) and scope.allows(self.window)):
                 import codejob
@@ -5681,7 +5685,8 @@ class TerpPilot:
                 app = (getattr(self.window, "app", "") or "").casefold()
                 if app in codeapps.APPS:
                     import codeintent
-                    if deskwork.intent(app, goal) in deskwork.EDITOR_REQUESTS or (not quick and self.host and codeintent.source(self.window, goal)):
+                    action = deskwork.intent(app, goal)
+                    if action in deskwork.EDITOR_REQUESTS or (not quick and self.host and codeintent.owns(self.window, goal, action)):
                         return self.reflex(goal, start, desktop, finish_edit=not quick)
                 if (len(pieces) > 1 or app == "notepad.exe") and daywords.whole(self.window, goal):
                     return self.reflex(goal, start, desktop, finish_draft=not quick)
@@ -8664,10 +8669,9 @@ class TerpPilot:
                 if action in deskwork.EDITOR_REQUESTS and (not finish_edit or not self.host):
                     return None
                 source_request = False
-                if finish_edit and self.host and not extra and (action in (None, "edit") or
-                        isinstance(action, tuple) and not isinstance(action[0], tuple) and action[0] != "" and action[1] is not None):
+                if finish_edit and self.host and not extra:
                     import codeintent
-                    source_request = codeintent.source(page, goal)
+                    source_request = codeintent.owns(page, goal, action)
                 if (action or source_request) and not self.more_to_come(dict(do="type")):
                     pressed = True
                     self.roll.stop()

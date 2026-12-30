@@ -166,6 +166,41 @@ def plan(host, request, file, text, guard, *, linked_scene=None, literal=None, *
     return edit
 
 
+def apply(host, path, before, after, guard, write, title):
+    """The live editor owns focus, exact preimage and full read-back. A proposal owns none of them."""
+    import pc
+    import selfcode
+    try:
+        patch, _ = selfcode.review(path, before, after)
+    except selfcode.Uncertain as error:
+        raise pc.Trouble(str(error)) from error
+    guard()
+    if host.approve(title, path + '\n' + patch) is not True:
+        return 'declined', 'I left the file alone.'
+    guard()
+    if not write(before, after):
+        return 'unproven', 'I could not verify the change. Check the file before saving.'
+    return 'done', 'Changed the open file.'
+
+
+def patch_script(host, guard, editor, doc, old, new, recheck=None):
+    import pc
+    def write(before, expected):
+        if (recheck and recheck() != (doc, old, new)) or editor('buffer') != doc:
+            raise pc.Trouble('The scene or script changed. I left it alone.')
+        guard()
+        editor('patch', before=doc, old=old, new=new)
+        guard()
+        after = editor('buffer')
+        return after and (after['file'], after['document'], after['text']) == (doc['file'], doc['document'], expected)
+    text = doc['text']
+    status, say = apply(host, doc['file'], text, text.replace(old, new, 1), guard, write, f"Change {doc['file']}")
+    if status == 'declined':
+        raise pc.Declined('I left the script alone.')
+    if status != 'done':
+        raise pc.Trouble(say)
+
+
 def edit_script(host, guard, editor, *, linked_scene=None, literal=None):
     """Both editors supply the live document and implement a checked range replacement."""
     import pc
@@ -181,14 +216,7 @@ def edit_script(host, guard, editor, *, linked_scene=None, literal=None):
     if isinstance(edit, str):
         return edit
     old, new, say = edit
-    if host.approve(f'Change {file}', f'Replace:\n{old}\nWith:\n{new}') is not True:
-        raise pc.Declined('I left the script alone.')
-    guard()
-    editor('patch', before=doc, old=old, new=new)
-    guard()
-    after = editor('buffer')
-    if not after or (after['file'], after['document'], after['text']) != (file, doc['document'], text.replace(old, new, 1)):
-        raise pc.Trouble('I could not verify the edit in the open script.')
+    patch_script(host, guard, editor, doc, old, new)
     return playtest.clean(say)
 
 

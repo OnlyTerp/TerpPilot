@@ -242,7 +242,7 @@ def suggest(actor, goal, seen, source, test, failure, check, action):
         raise Uncertain('I need a connected brain to propose that edit. I left the file alone.')
     if len(source) > 24000 or test and len(test.text) > 12000 or termflow.private(failure):
         raise Uncertain('I cannot safely send this source and test to the brain.')
-    if not actor.approve('Share this source' + (f', {test.caller[0].name} and the failure' if test and failure else f' and {test.caller[0].name}' if test else ' and the failure' if failure else '') + ' with your brain for a proposed edit', str(seen.folder / seen.file)):
+    if actor.approve('Share this source' + (f', {test.caller[0].name} and the failure' if test and failure else f' and {test.caller[0].name}' if test else ' and the failure' if failure else '') + ' with your brain for a proposed edit', str(seen.folder / seen.file)) is not True:
         return None
     check()
     data = dict(request=goal, language=Path(seen.file).suffix, source=source, test=test.text if test else '', failure=failure[-2400:])
@@ -250,6 +250,10 @@ def suggest(actor, goal, seen, source, test, failure, check, action):
     if action == 'merge':
         prompt += 'For a conflict replace the complete conflict block including markers. For a requested argument or signature change include the entire enclosing function in old and new. Preserve non-conflicting behavior and the docstring, remove conflict markers and do not copy discarded inline comments or introduce comments.\n'
     patch = proposal(actor, prompt + json.dumps(data), check)
+    return checked(goal, seen, source, patch, action)
+
+
+def checked(goal, seen, source, patch, action):
     if not isinstance(patch, dict) or set(patch) != {'old', 'new'} or not all(isinstance(x, str) for x in patch.values()):
         raise Uncertain('I could not establish a small, precise edit.')
     old, new = patch['old'], patch['new']
@@ -311,8 +315,8 @@ def handle(actor, window, goal, start):
         import deskwork
         direct = deskwork.intent(app, goal)
         import codeintent
-        if direct == 'edit' or (not name and (isinstance(direct, tuple)
-                or action == 'value' and codeintent.source(window, goal) and not CHECK.search(goal))):
+        if not name and (isinstance(direct, tuple) or
+                         (direct == 'edit' or action == 'value' and not CHECK.search(goal)) and codeintent.owns(window, goal, direct)):
             return None
     hwnd = window.at['window_id']
     changed = False
@@ -475,7 +479,7 @@ def handle(actor, window, goal, start):
         elif source.path.suffix == '.json':
             json.loads(new)
         patch, summary = review(name, body, new)
-        if not actor.approve('Change the unsaved editor buffer' if dirty else 'Save these changes and keep a local backup for undo', str(source.path) + '\n' + patch):
+        if actor.approve('Change the unsaved editor buffer' if dirty else 'Save these changes and keep a local backup for undo', str(source.path) + '\n' + patch) is not True:
             return result('declined', 'I left the source alone.')
         unchanged()
         if dirty:

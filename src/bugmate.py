@@ -225,7 +225,7 @@ def own_file(folder, file, extensions=SOURCE):
         path = path.relative_to(folder)
     if path.suffix.lower() not in extensions or any(x.casefold() in playtest.SKIP for x in path.parts):
         return None
-    if privacy.names.hides(title=str(path)):
+    if playtest.SECRET.search(str(path)) or privacy.names.hides(title=str(path)):
         return None
     try:
         found = termflow.child(folder, str(path))

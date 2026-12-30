@@ -806,6 +806,42 @@ class Repair(unittest.TestCase):
                                     late=late and (lambda: late(order)))
             return result, path.read_bytes(), prompts, run.call_count
 
+    def test_one_project_diff_covers_all_named_files_and_nothing_else(self):
+        import json
+        self.w.rows = {}
+        other = self.root / 'other.py'
+        other.write_bytes(b'total = 7\n')
+        goal = 'Change total to 9 in order.py and other.py in this project.'
+        editor = Fake(path=str(self.path), dirty=False)
+        def ask(prompt, before):
+            before()
+            return dict(final=json.dumps([dict(old='total = 7', new='total = 9')] * 2))
+        host = Fake(brain=lambda *a, **kw: Fake(ask=ask), forget=lambda *a, **kw: None, addons={})
+        def approve(question, detail):
+            self.cards.append((question, detail))
+            return True
+        self.actor.approve = approve
+        with patch.object(self.actor, 'host', host), patch('codewindow.Editor', return_value=editor), \
+                patch('workers.place', side_effect=lambda n: self.root / n):
+            editor.dirty = True
+            self.assertNotEqual(self.ask(goal)['status'], 'done')
+            self.assertEqual(self.path.read_bytes(), self.old)
+            self.assertFalse(self.cards)
+            editor.dirty = False
+            self.assertEqual(self.ask(goal)['status'], 'done')
+        self.assertEqual(self.path.read_bytes(), self.old.replace(b'7', b'9'))
+        self.assertEqual(other.read_bytes(), b'total = 9\n')
+        self.assertEqual([d.count('@@ -') for _, d in self.cards], [0, 2])
+
+    def test_multi_file_orders_are_not_questions_or_permissions_to_run_code(self):
+        from codejob import compound
+        for text in ('What if I change a.py and b.py in this project?',
+                     'Do not replace x in a.py or b.py here.',
+                     'Rename x to y in a.py and b.py here and push.',
+                     'Explain how to change x in a.py and b.py here.',
+                     'Change x in a.py and credentials.json here.'):
+            self.assertIsNone(compound(text), text)
+
     def test_named_check_failure_is_the_evidence_for_one_more_edit(self):
         wrong = {'old': 'm // 30', 'new': 'm // 90'}
         right = {'old': 'm // 90', 'new': 'm // 60'}

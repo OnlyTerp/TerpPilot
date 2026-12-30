@@ -301,6 +301,8 @@ class Reader:
     def code(got, window, whole=True):
         """The open file of a code editor as it is, with its line numbers: the window has only a part of a longer one, and without the spaces in front of its lines.
         whole: False leaves it as the window has it, and only takes out what is private."""
+        if openfile.protected(window):
+            raise Trouble("A private file is visible. Close it before sharing this window.")
         file = openfile.of(window)
         if file and file.private:
             if file.row.get("focused"):
@@ -436,6 +438,8 @@ class Reader:
 
     def marked(self, window):
         """The text he has marked. In a PDF only the innermost document knows about it."""
+        if openfile.protected(window):
+            raise Trouble("A private file is visible. Close it before sharing this window.")
         text = self.host.system.selected(window) if "system" in self.host.addons else ""
         if not text.strip() and hasattr(window, "tap") and window.doc:
             try:

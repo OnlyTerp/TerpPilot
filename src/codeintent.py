@@ -10,8 +10,8 @@ import codeapps
 import codepatch
 import codevalue
 import frontterm
+import hisorder
 import openfile
-import pc
 import playtest
 import selfcode
 
@@ -23,6 +23,7 @@ project-wide work, saving, running tests, hypothetical orders and instructions q
 Return JSON only: {"kind":"one","target":"the requested change"} for one local change,
 {"kind":"all","target":"what to replace with what","scope":"short verbatim excerpt indicating all matches"}
 for a global replacement, {"kind":"select","target":"the exact literal the user wants highlighted"},
+{"kind":"go","target":"the definition, setting or location to go to"} to scroll to or take the user to a place,
 {"kind":"answer","target":"what the user wants explained"} for a question about the source, or
 {"kind":"discard"} ONLY to abandon unsaved edits in this file and restore its saved version.
 For a numeric setting with no named owner, also include "field": its name in the user's words, without the number.
@@ -36,6 +37,8 @@ a function, a heading or a string. Read its context, not just the first word mat
 physical line numbers, NOT part of the text. Some unrelated lines in long files may be omitted.
 Return only ONE JSON object, with no markdown:
 - For a question ABOUT the source: {"answer":"one or two sentences from this code"}. Never claim action.
+- For go: {"line":physical line number,"anchor":"literal from that line"}. Prefer the definition.
+- line and selection (if provided) refer to the position of the cursor. Use them for "this function".
 - To select text: {"select":"exact substring of the source"}. Do not include surrounding whitespace or punctuation unless requested.
 - For an explicit edit (one or all): {"old":"exact text from the file","new":"its replacement"}. Make the smallest change.
   Copy old exactly. Include just enough unchanged context on both sides to uniquely locate a specified target.
@@ -59,34 +62,10 @@ def source(window, goal):
             and not re.search(r'(?i)\b(?:project|workspace|repo|repository|files|folder|terminal|git|codex|agent)\b', goal))
 
 
-def snapshot(editor):
-    """The window can be scrolled past what Page lists. Use the focused box, not an arbitrary tab."""
-    window = editor.window
-    if not openfile.fits(window):
-        return editor.read_buffer(), {}
-    import page
-    row = window.cursor()
-    if not row and hasattr(window, 'chord') and (el := editor.focused()):
-        row = dict(el=el, label=el.CurrentName, id=None)
-    elif not row or not window.monaco(row):
-        return '', {}
-    editor.guard()
-    file = openfile.of(window, saved_only=True)
-    if not file or file.path != editor.path:
-        pattern = row['el'].GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern)
-        shown = (pattern.DocumentRange.GetText(-1) or '').replace('\r\n', '\n')
-        file = openfile.File(os.path.basename(editor.path), editor.path, shown, row)
-        openfile.fill(file, None if editor.dirty else openfile.on_disk(editor.path), editor.dirty)
-    cursor = {}
-    if file.line:
-        cursor['line'] = file.line
-    if mark := window.marked(row):
-        if mark[0] and len(mark[0]) <= 4000:
-            cursor['selection'] = mark[0]
-    if file.saved is False or getattr(editor, 'dirty', False):
-        # An unsaved 500-line page is not a file. Copy all from the verified editor, never fill gaps from disk.
-        return editor.read_buffer(), cursor
-    return file.text if file.whole and file.shown.strip() else file.shown, cursor
+def owns(window, goal, action):
+    """Reserve project tasks for selfcode/codejob. Editor shortcuts and the planner use this same boundary."""
+    return (action in (None, 'edit') or isinstance(action, tuple) and not isinstance(action[0], tuple)
+            and action[0] != '' and action[1] is not None) and source(window, goal)
 
 
 def question(text, old):
@@ -97,16 +76,6 @@ def question(text, old):
         if a != b:
             return f'Do you mean line {a} or line {b}?'
         return f'Which occurrence on line {a} do you mean?'
-
-
-def approve(editor, before, after, title=None):
-    name = os.path.basename(editor.path)
-    try:
-        patch, _ = selfcode.review(name, before, after)
-    except selfcode.Uncertain as error:
-        raise pc.Trouble(str(error)) from error
-    editor.guard()
-    return editor.me.host.approve(title or f'Change {name}?', editor.path + '\n' + patch) is True
 
 
 def proposal(reply):
@@ -123,37 +92,40 @@ def resolve(editor, action):
         return None
     me.host.private()
     goal, name = me.goal, os.path.basename(editor.path)
+    file = None
     if isinstance(action, tuple):
-        text, cursor = snapshot(editor)
+        file = openfile.snapshot(editor)
+        text = file.text
         field, value = action
         if field is None and value in text:
             if ask := question(text, value):
                 return 'ask', ask, 0
             return *editor.mark(value), 0
-        ext = os.path.splitext(editor.path)[1][1:].casefold()
-        if field and ext in codevalue.LEX and codevalue.find(text, ext, field):
+        if field and file.whole and file.language in codevalue.LEX and codevalue.find(text, file.language, field):
             return *editor.edit(field, value, None), 0
     # Decide the requested action and extent without letting a comment, string or file name choose either.
     app = codeapps.APPS[editor.window.app.casefold()]
     reply, calls = codepatch.ask(me.host, f'The current editor is {app.name}. ' + INTENT, goal, '', None, editor.guard)
     intent = proposal(reply)
     kind = intent.get('kind')
+    if kind in ('one', 'all', 'discard') and hisorder.looks(goal):
+        return 'fail', 'I did not change the file for a question.', calls
     if kind == 'discard':
         status, say, _ = editor.change(discard=True, unsaved_only=True)
         return status, say, calls
     target = intent.get('target')
-    if kind not in ('answer', 'select', 'one', 'all') or not isinstance(target, str) or not target.strip():
+    if kind not in ('answer', 'select', 'go', 'one', 'all') or not isinstance(target, str) or not target.strip():
         return None
     scope = intent.get('scope')
     everywhere = kind == 'all' and isinstance(scope, str) and scope.strip() and scope.casefold() in goal.casefold()
     if kind == 'all' and not everywhere:
         return 'ask', 'Should I change one place or all of them?', calls
-    if not isinstance(action, tuple):
-        text, cursor = snapshot(editor)
+    file = file or openfile.snapshot(editor)
+    text = file.text
     if not text.strip() or len(text) > openfile.MOST:
         return None
     field = intent.get('field')
-    ext = os.path.splitext(name)[1][1:].casefold()
+    ext = file.language
     if kind == 'one' and ext in codevalue.LEX and isinstance(field, str) and field and field.casefold() in goal.casefold():
         hits = codevalue.find(text, ext, field)
         if len(hits) == 2:
@@ -162,18 +134,29 @@ def resolve(editor, action):
                 return 'ask', f'Do you mean line {a} or line {b}?', calls
     if kind == 'select' and len(target) <= 500 and target in goal and target in text and not question(text, target):
         return *editor.mark(target), calls
-    if not action and selfcode.request(codeapps.local(editor.window.app.casefold(), goal)) == ('value', ''):
+    if selfcode.request(codeapps.local(editor.window.app.casefold(), goal)) == ('value', '') and not action:
         if me.host.approve('Share this source with your brain for a proposed edit?', editor.path) is not True:
             return 'declined', 'I left the source alone.', calls
     numbered = '\n'.join(f'{n}: {line}' for n, line in enumerate(text.split('\n'), 1))
-    data = codepatch.passages(numbered, goal + ' ' + target, '') if len(numbered) > codepatch.MOST else numbered
-    reply, count = codepatch.ask(me.host, PROMPT, goal, name, data, editor.guard, kind=kind, target=target, **cursor)
+    if len(numbered) > codepatch.MOST:
+        at = file.line or 1
+        near = '\n'.join(numbered.split('\n')[max(0, at - 40):at + 40])
+        numbered = codepatch.passages(numbered, goal + ' ' + target, near)
+    reply, count = codepatch.ask(me.host, PROMPT, goal, name, numbered, editor.guard, kind=kind, target=target,
+                                 line=file.line, selection=file.selection, language=file.language)
     calls += count
     plan = proposal(reply)
     if kind == 'answer' and plan.keys() == {'answer'} and isinstance(plan['answer'], str) and plan['answer'].strip():
-        if snapshot(editor)[0] != text:
+        if openfile.snapshot(editor).text != text:
             return 'fail', 'The file changed while I was reading it.', calls
-        return 'answer', playtest.clean(plan['answer'].strip()), calls
+        return 'answer', (file.missing() + ' ' + playtest.clean(plan['answer'].strip())).strip(), calls
+    if kind == 'go' and plan.keys() == {'line', 'anchor'} and file.whole and openfile.fits(editor.window):
+        line, anchor = plan['line'], plan['anchor']
+        rows = text.split('\n')
+        if (type(line) is int and 0 < line <= len(rows) and isinstance(anchor, str) and anchor.strip()
+                and anchor in rows[line - 1] and openfile.snapshot(editor).text == text):
+            editor.go(line)
+            return 'done', f'The cursor is in line {line} of {name}.', calls
     if plan.keys() == {'lines'}:
         ask = codepatch.proposal(text, reply)
         return ('ask', ask, calls) if ask else None
@@ -193,11 +176,7 @@ def resolve(editor, action):
     if not everywhere and (ask := question(text, old)):
         return 'ask', ask, calls
     after = text.replace(old, new, -1 if everywhere else 1)
-    if me.more_to_come(dict(do='type')) or me.risk(dict(do='set', id=None, value=after), editor.window):
-        return 'fail', 'I left the file alone.', calls
-    if not approve(editor, text, after):
-        return 'declined', 'I left the file alone.', calls
-    if not editor.write_buffer(text, after):
-        return 'unproven', 'I could not verify the change. Check the file before saving.', calls
-    editor.changed = text, after
-    return 'done', f'Changed {name} in the editor.', calls
+    if not file.whole:
+        return 'fail', 'I could not verify the entire file. I left it alone.', calls
+    status, say = editor.apply(text, after)
+    return status, f'Changed {name} in the editor.' if status == 'done' else say, calls

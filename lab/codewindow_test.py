@@ -318,6 +318,36 @@ class Fallback(unittest.TestCase):
         self.run_order('Change the days in this function archive_entries to 45', disk=disk.replace('line_3 =', 'other_3 ='), shown=shown, reads=reads)
         self.assertNotIn('return days > 90', reads[1])
 
+    def test_script_card_shows_the_actual_hunk_and_stale_text_is_not_overwritten(self):
+        doc = dict(file='bill.gd', document=1, text='var fee = 2\n', line=1, selection='')
+        cards = []
+        def approve(title, detail):
+            cards.append(detail)
+            doc['text'] += '# new work\n'
+            return True
+        def read(act, **kwargs):
+            self.assertEqual(act, 'buffer')
+            return doc.copy()
+        host = Box(goal='Set fee to 3', approve=approve)
+        with patch.object(codepatch, 'plan', return_value=('2', '3', 'Changed the fee.')):
+            with self.assertRaises(pc.Trouble):
+                codepatch.edit_script(host, lambda: None, read)
+        self.assertIn('@@', cards[0])
+        self.assertIn('-var fee = 2', cards[0])
+        self.assertIn('+var fee = 3', cards[0])
+
+    def test_question_cannot_become_an_edit_even_if_the_classifier_says_edit(self):
+        _, result = self.run_order('What does this function return?', answer='{"old":"42","new":"99"}')
+        self.assertNotEqual(result['status'], 'done')
+
+    def test_no_automatic_source_typing_in_a_script(self):
+        window = Box(app='Godot.exe', title='Main.gd - Garden - Godot Engine')
+        actor = pilot.TerpPilot(Box(), None, self.fail)
+        actor.check = lambda: None
+        actor.person_working = lambda w: None
+        with self.assertRaisesRegex(pc.Trouble, 'reviewed'):
+            actor.act(dict(do='type', text='print(1)'), window)
+
     def test_no_matching_script_edit_is_not_a_failed_write(self):
         doc = dict(file='bill.gd', document=1, text='func bill(): pass', line=1, selection='')
         host = Box(goal='Add a check here', approve=self.fail)

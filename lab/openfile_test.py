@@ -57,6 +57,23 @@ class Known(unittest.TestCase):
         for label in ('orders.py', r'\\server\shop\orders.py \u2022 Modified', '//server/shop/orders.py', '', None):
             self.assertEqual(openfile.there(label), '')
 
+    def test_split_private_editor_never_enters_window_text_or_the_reader(self):
+        private = dict(role='Edit', label='credentials.json', value='plum-Kettle', el=None)
+        public = dict(role='Edit', label='cart.py', value='total = 1', focused=True)
+        w = Box(app='code.exe', title='cart.py - Project - Visual Studio Code',
+                url=openfile.INSIDE, monaco=lambda row: True, body=[public, private])
+        with patch.object(page, 'written', return_value='plum-Kettle'):
+            rows = openfile.without(w, w.body)
+            self.assertNotIn('plum-Kettle', str(rows))
+            got = reader.Read(text='total = 1\nplum-Kettle')
+            with patch.object(openfile, 'of', return_value=known('total = 1', 'total = 1')):
+                with self.assertRaises(pc.Trouble):
+                    reader.Reader.code(got, w)
+
+    def test_private_native_file_does_not_go_in_a_picture(self):
+        for title in ('*C:\\work\\.env - Notepad++', 'credentials.json* - Microsoft Visual Studio'):
+            self.assertTrue(openfile.shows_private(title))
+
     def test_private_files(self):
         for name in ('.env', '.env.local', 'id_rsa', 'server.pem', 'credentials.json'):
             self.assertTrue(openfile.private(name), name)

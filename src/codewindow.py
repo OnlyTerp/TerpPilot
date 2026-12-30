@@ -196,38 +196,46 @@ class Editor:
         finally:
             self.key('left')
 
-    def synchronized_buffer(self, pattern):
-        """Wait for both motions in UIA before asking it to select a different range."""
-        self.key('ctrl+a')
-        text = self.selection()
-        def matches(value):
-            ranges = pattern.GetSelection()
-            return ranges.Length == 1 and ranges.GetElement(0).GetText(-1) == value
-        self.await_selection(lambda: matches(text))
-        self.key('left')
-        self.await_selection(lambda: matches('') and pattern.DocumentRange.GetText(-1) in (text, text + '\n'))
-        return text
-
     def read_buffer(self):
         self.guard()
         with borrow.Clip(self.window) as self.clip:
             return self.buffer()
 
-    def write_buffer(self, before, after):
+    def write_buffer(self, before, after, *, restore=False):
         """Keep unsaved changes in Monaco. Never type into the terminal or save over disk."""
         self.guard()
         with borrow.Clip(self.window) as self.clip:
             self.key('ctrl+a')
             if self.selection() != before:
                 raise pc.Trouble('The editor changed. I did not paste.')
-            self.clip.put(after)
+            if after:
+                self.clip.put(after)
             def selected():
                 self.guard()
-                if not self.clip.ours() or self.clip.text() != after:
+                if restore:
+                    restore()
+                if after and (not self.clip.ours() or self.clip.text() != after):
                     raise pc.Trouble('The clipboard changed. I did not paste.')
-            self.key('ctrl+v', selected)
+            self.key('ctrl+v' if after else 'backspace', selected)
             time.sleep(.08)
+            if not after:
+                import page
+                return not page.written(self.focused(), -1)
             return self.buffer() == after
+
+    def apply(self, before, after, title=None, restore=None):
+        if self.me.more_to_come(dict(do='type')) or self.me.risk(dict(do='set', id=None, value=after), self.window):
+            return 'fail', 'I left the file alone.'
+        write = self.write_buffer
+        if restore:
+            def write(old, new):
+                restore()
+                return self.write_buffer(old, new, restore=restore)
+        name = os.path.basename(self.path)
+        result = codepatch.apply(self.me.host, self.path, before, after, self.guard, write, title or f'Change {name}?')
+        if result[0] == 'done':
+            self.changed = before, after
+        return result
 
     def mark(self, literal):
         import playtest
@@ -313,19 +321,6 @@ class Editor:
         self.await_selection(selected)
         return selected
 
-    def replace(self, text, start, end, value):
-        selected = self.navigate(text, start, end)
-        def still_selected():
-            self.guard()
-            if not selected():
-                raise pc.Trouble('I could not verify the selected line and column. I did not type.')
-            if self.clip.text() != value:
-                raise pc.Trouble('The clipboard changed. I did not paste.')
-        self.clip.put(value)
-        self.key('ctrl+v', still_selected)
-        time.sleep(.08)
-        return self.buffer() == text[:start] + value + text[end:]
-
     def await_selection(self, selected):
         # Copy can finish before Electron exposes the new range or line and
         # column. Wait before putting anything on the clipboard for Paste.
@@ -356,166 +351,44 @@ class Editor:
 
     def change(self, *, discard=False, unsaved_only=False):
         """A single reversible paste. Only an approved Git discard writes to disk."""
-        import page
-        import playtest
-        me, window = self.me, self.window
-        r = window.cursor()
-        if not r and self.path and hasattr(window, 'chord') and (el := self.focused()):
-            # Same UIA predicate as guard(); an off-screen edit has no Page row ID.
-            r = dict(el=el, id=None, label=el.CurrentName)
-        elif r and not window.monaco(r):
-            r = None
-        if (not self.path or playtest.SECRET.search(self.path) or not r
-                or not codeapps.workbench(window.app, window.url)
-                or not (r['label'] + ',').startswith(os.path.basename(self.path) + ',')):
-            if discard:
-                return 'fail', 'I need the cursor in an open file to edit it.', 0
-            return None
-        self.guard()
-        me.host.private()
-        pattern = r['el'].GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern)
-        save = False
-        if discard:
-            with borrow.Clip(window) as self.clip:
-                text = self.synchronized_buffer(pattern)
-            disk = self.disk()
-            if disk is None or not text or len(text) > 48000 or len(disk) > 48000:
-                return 'fail', 'I could not safely compare this file with its saved copy.', 0
-            save = text == disk
-            if save and (unsaved_only or re.search(r'\b(?:unsaved|saved)\b', me.goal, re.I)):
-                return 'answer', 'There are no unsaved changes in this file.', 0
-            old, new = text, self.indexed() if save else disk
-            if new is None or '\0' in new or '\ufffd' in new or '\r' in new:
-                return 'fail', 'I could not find a safe version to restore for this file.', 0
-            if old == new:
-                return 'answer', 'There are no unstaged changes in this file.', 0
-            what = ('Discard unstaged changes and save the version from the Git index' if save else
-                    'Discard unsaved changes and restore the version on disk')
-            import codeintent
-            if not codeintent.approve(self, old, new, what):
-                return 'declined', 'I left the file alone.', 0
-            say = f'Discarded {"unstaged" if save else "unsaved"} changes in {os.path.basename(self.path)}.'
-        else:
-            # A tentative match may concern another app. Do not touch the cursor
-            # or clipboard until there is an actual replacement to verify.
-            file = openfile.of(window)
-            if not file or file.path != self.path or not file.shown.strip():
-                return None
-            # Only a part of a long file shows. The saved copy has the rest, if nothing in it is changed.
-            text = file.text if file.whole else file.shown
-            mark = window.marked(r)
-            cursor = {}
-            if mark:
-                cursor.update(selection=mark[0], line=file.line)
-                if file.shown.endswith(mark[0] + mark[1]) and text == file.shown:
-                    cursor.update(line=text.count('\n', 0, len(text) - len(mark[0]) - len(mark[1])) + 1)
-            part = {}
-            if len(text) > codepatch.MOST or not file.whole:
-                rows, at = text.split('\n'), file.line if file.whole and file.line else 0
-                near = '\n'.join(rows[max(0, at - 40):at + 40]) if at else file.shown if len(file.shown) < 12000 else ''
-                part = dict(part=codepatch.passages(text, me.goal, near), near=near)
-            edit = codepatch.plan(me.host, me.goal, os.path.basename(self.path), text, self.guard, **part, **cursor)
-            if not edit:
-                return None
-            if isinstance(edit, str):
-                return 'ask', edit, 1
-            old, new, say = edit
-        calls = int(not discard)
-        if me.more_to_come(dict(do='type')) or me.risk(dict(do='set', id=r['id'], value=new), window):
-            return 'fail', 'I left the file alone.', calls
-
+        import codeintent
         if not discard:
-            import codeintent
-            if not codeintent.approve(self, text, text.replace(old, new, 1)):
-                return 'declined', 'I left the file alone.', calls
-        document = pattern.DocumentRange.GetText(-1) if discard else file.shown
-        if discard and document not in (text, text + '\n'):
-            return 'fail', 'The editor changed. I did not paste.', calls
-        far = False
+            return codeintent.resolve(self, 'edit') if codeintent.source(self.window, self.me.goal) else None
+        self.me.host.private()
+        text = self.read_buffer()
+        disk = self.disk()
+        if disk is None or not text or max(len(text), len(disk)) > 48000:
+            return 'fail', 'I could not safely compare this file with its saved copy.', 0
+        save = text == disk
+        if save and (unsaved_only or re.search(r'\b(?:unsaved|saved)\b', self.me.goal, re.I)):
+            return 'answer', 'There are no unsaved changes in this file.', 0
+        if save and not openfile.fits(self.window):
+            return 'fail', 'I cannot safely restore the Git index in this editor.', 0
+        new = self.indexed() if save else disk
+        if new is None or '\0' in new or '\ufffd' in new or '\r' in new:
+            return 'fail', 'I could not find a safe version to restore for this file.', 0
+        if text == new:
+            return 'answer', 'There are no unstaged changes in this file.', 0
+        title = ('Discard unstaged changes and save the version from the Git index' if save else
+                 'Discard unsaved changes and restore the version on disk')
 
-        def same(now):
-            return now == document or far and now.count(old) == 1 and now.rstrip('\n') in text
-
-        def unchanged():
+        def current():
             self.guard()
-            if not window.holds_cursor(r) or not same(pattern.DocumentRange.GetText(-1)):
-                raise pc.Trouble('The editor changed. I did not paste.')
-
-        position = None
-        def selected():
-            selection = pattern.GetSelection()
-            return (selection.Length == 1 and selection.GetElement(0).GetText(-1) == old
-                    and (position is None or position()))
-
-        def ready():
-            unchanged()
-            if discard and (self.disk() != disk or save and self.indexed() != new):
+            if self.disk() != disk or save and self.indexed() != new:
                 raise pc.Trouble('The saved version changed, so I left the editor alone.')
-            if not selected() or new and (not self.clip.ours() or self.clip.text() != new):
-                raise pc.Trouble('The selection or clipboard changed. I did not paste.')
 
-        with borrow.Clip(window) as self.clip:
-            unchanged()
-            if discard:
-                # Monaco's UIA Select on DocumentRange can omit the final line break.
-                self.key('ctrl+a')
-            else:
-                far = text.count('\n') >= openfile.PAGE - 1
-                full = self.buffer() if far or not file.whole else self.synchronized_buffer(pattern)
-                if text not in (full, full + '\n') and (file.whole or text.strip('\n') not in full):
-                    return 'fail', 'I could not verify the entire file, so I did not paste.', calls
-                text = full
-                if text.count(old) != 1:
-                    return 'ask', 'That text occurs more than once in this file. Which one do you mean?', calls
-                line = text.count('\n', 0, text.index(old)) + 1
-                if far := text.count('\n') >= openfile.PAGE - 1:
-                    self.go(line)
-                self.await_selection(lambda: not (window.marked(r) or ('?',))[0])
-                if far:                         # the page of that line comes a moment after the line number
-                    self.await_selection(lambda: same(pattern.DocumentRange.GetText(-1)))
-                now = pattern.DocumentRange.GetText(-1)
-                if now not in (text, text + '\n') and not same(now):
-                    return 'fail', 'The editor changed. I did not paste.', calls
-                document = now
-                # Electron can ignore UIA Select for an off-screen match. Use
-                # the same checked motion as numeric edits for small spans.
-                start = text.index(old)
-                if ('\n' not in old and len(old) <= 160 and text.count('\n', 0, start) < 500
-                        and start - text.rfind('\n', 0, start) <= 500):
-                    position = self.navigate(text, start, start + len(old))
-                else:
-                    match = pattern.DocumentRange.FindText(old, False, False)
-                    if not match or match.GetText(-1) != old:
-                        return 'fail', 'I could not select the exact text in the editor.', calls
-                    match.Select()
-            self.await_selection(selected)
-            if position is None and self.selection() != old:
-                return 'fail', 'The selection changed. I did not paste.', calls
-            if discard:
-                # Ctrl+A exposes a virtual last line in the UIA document, not in
-                # the selection. Pin that representation until the paste.
-                document = pattern.DocumentRange.GetText(-1)
-                if document not in (text, text + '\n'):
-                    return 'fail', 'The editor changed. I did not paste.', 0
-            if new:
-                self.clip.put(new)
-            self.key('ctrl+v' if new else 'backspace', ready)
-            time.sleep(.08)
-            if (self.buffer() if new else pattern.DocumentRange.GetText(-1)) != text.replace(old, new, 1):
-                return 'unproven', 'I could not verify the edit in the editor.', calls
-            self.changed = text, text.replace(old, new, 1)
-            if not discard and far:
-                self.go(line)                   # reading it all back went to the top
-            if save:
-                def current():
-                    self.guard()
-                    if (not window.holds_cursor(r) or pattern.DocumentRange.GetText(-1) != new
-                            or self.disk() != disk or self.indexed() != new):
-                        raise pc.Trouble('The file changed before I could save the restored copy.')
-                self.key('ctrl+s', current)
-                if not self.saved(new):
-                    return 'unproven', 'I could not verify the restored file on disk.', 0
-        return 'done', playtest.clean(say), calls
+        status, say = self.apply(text, new, title, current)
+        if status != 'done':
+            return status, say, 0
+        if save:
+            def ready():
+                current()
+                if self.read_buffer() != new:
+                    raise pc.Trouble('The file changed before I could save the restored copy.')
+            self.key('ctrl+s', ready)
+            if not self.saved(new):
+                return 'unproven', 'I could not verify the restored file on disk.', 0
+        return 'done', f'Discarded {"unstaged" if save else "unsaved"} changes in {os.path.basename(self.path)}.', 0
 
     def assignment(self, name):
         ext = os.path.splitext(self.path)[1].casefold()[1:]
@@ -548,13 +421,9 @@ class Editor:
             return 'ask', 'Both names point to the same number. Which value do you want?'
         after = before[:a] + first + before[b:c] + second + before[d:]
         if after != before:
-            if self.me.more_to_come(dict(do='type')) or self.me.risk(dict(do='set', id=None, value=after), self.window):
-                return 'fail', 'I left the file alone.'
-            import codeintent
-            if not codeintent.approve(self, before, after):
-                return 'declined', 'I left the file alone.'
-            if not self.write_buffer(before, after):
-                return 'unproven', 'I could not verify both changes. Please check before saving.'
+            status, say = self.apply(before, after)
+            if status != 'done':
+                return status, say
         return 'done', ' and '.join(f'{name} is {value}' for name, value in changes) + '.'
 
     def back(self):
@@ -572,33 +441,25 @@ class Editor:
         ext = os.path.splitext(self.path)[1].casefold()[1:]
         if ext not in codevalue.LEX:
             return 'ask', 'Which JSON, Python, Lua, C# or INI file should I edit?'
-        self.guard()
-        with borrow.Clip(self.window) as self.clip:
-            text = self.buffer()
-            if not name:
-                if not previous or previous[:3] != (self.hwnd, self.path, fingerprint(text)) or time.monotonic() > previous[4] or previous[5] != self.me.past.job - 1:
-                    return 'ask', 'Which value should I change? The editor has changed.'
-                name = previous[3]
-            hits = codevalue.find(text, ext, name)
-            if not hits:
-                return 'ask', f'I could not find a number named {name} here. Which field do you mean?'
-            if len(hits) > 1:
-                lines = ', '.join(str(text.count('\n', 0, at) + 1) for at, _ in hits[:4])
-                return 'ask', f'I found {len(hits)} matches for {name}, on lines {lines}. Which one?'
-            start, end = hits[0]
-            after = text[:start] + value + text[end:]
-            if text != after:
-                import codeintent
-                if self.me.more_to_come(dict(do='type')) or self.me.risk(dict(do='set', id=None, value=value), self.window):
-                    return 'fail', 'I left the file alone.'
-                if not codeintent.approve(self, text, after):
-                    return 'declined', 'I left the file alone.'
-                if self.buffer() != text:
-                    return 'fail', 'The file changed before I could edit it.'
-                if not self.replace(text, start, end, value):
-                    return 'unproven', 'I could not verify the change in the editor. Please check before saving.'
-            self.me.last_number = self.hwnd, self.path, fingerprint(after), name, time.monotonic() + 120, self.me.past.job
-            return 'done', f'{name} is {value} in {os.path.basename(self.path)}.'
+        text = self.read_buffer()
+        if not name:
+            if not previous or previous[:3] != (self.hwnd, self.path, fingerprint(text)) or time.monotonic() > previous[4] or previous[5] != self.me.past.job - 1:
+                return 'ask', 'Which value should I change? The editor has changed.'
+            name = previous[3]
+        hits = codevalue.find(text, ext, name)
+        if not hits:
+            return 'ask', f'I could not find a number named {name} here. Which field do you mean?'
+        if len(hits) > 1:
+            lines = ', '.join(str(text.count('\n', 0, at) + 1) for at, _ in hits[:4])
+            return 'ask', f'I found {len(hits)} matches for {name}, on lines {lines}. Which one?'
+        start, end = hits[0]
+        after = text[:start] + value + text[end:]
+        if text != after:
+            status, say = self.apply(text, after)
+            if status != 'done':
+                return status, say
+        self.me.last_number = self.hwnd, self.path, fingerprint(after), name, time.monotonic() + 120, self.me.past.job
+        return 'done', f'{name} is {value} in {os.path.basename(self.path)}.'
 
     def save(self):
         if not self.path:

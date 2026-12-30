@@ -23,6 +23,8 @@ class File:
     None when that cannot be told. whole: is text all that stands in the editor, with what is not saved."""
     def __init__(self, name, path, shown, row):
         self.name, self.path, self.shown, self.row = name, path, shown, row
+        self.language = os.path.splitext(path or name)[1][1:].casefold()
+        self.selection = ''
         self.text, self.saved, self.whole, self.line, self.private = shown, None, False, None, private(path or name)
 
     def state(self):
@@ -61,10 +63,39 @@ def its_name(row):
 
 def shows_private(title):
     """Is a private file open in this window of a code editor? Then no model gets its picture either."""
+    if re.search(r" - (?:Notepad\+\+|Microsoft Visual Studio)(?: - .*)?$", title or ""):
+        return private(title.partition(" - ")[0].strip("* "))
     if (title or "").startswith("Antigravity IDE - "):
         return private(title.split(" - ")[1].lstrip(DOT + " "))
     m = re.fullmatch(rf"[\s{DOT}]*(\S.*?)(?: - .*)? - (?:Visual Studio Code|Cursor|Grok Build|Windsurf|Antigravity(?: IDE)?|VSCodium)(?: - .*)?", title or "")
     return bool(m) and private(m[1])
+
+
+def protected(window):
+    """A second editor group can contain private text even with a public tab in focus."""
+    return shows_private(getattr(window, "title", "")) or (fits(window) and any(
+        hides(window, row) for row in getattr(window, "body", ()) if row.get("role") == "Edit"))
+
+
+def script_input(window, step):
+    """Do not let a generic planner paste or type past the reviewed editor writer."""
+    if step["do"] not in ("type", "set", "paste") and not (
+            step["do"] == "key" and str(step.get("keys", "")).lower() in ("ctrl+v", "shift+insert")):
+        return False
+    app = (getattr(window, "app", "") or "").casefold()
+    if app.startswith("godot"):
+        return bool(re.search(r"(?i)\.(?:gd|cs)\b", window.title))
+    if app not in codeapps.APPS:
+        return False
+    if app in codeapps.MONACO:
+        if not fits(window):
+            return False
+        target = getattr(window, "rows", {}).get(step.get("id")) or window.cursor()
+        if target:
+            return window.monaco(target)
+    from bugmate import PROJECT_SOURCE
+    title = window.title.removeprefix("Antigravity IDE - ").partition(" - ")[0].rstrip("* ")
+    return os.path.splitext(title)[1].casefold() in PROJECT_SOURCE
 
 
 def hides(window, row):
@@ -77,6 +108,7 @@ def without(window, rows):
     import page
     mine = [r for r in rows if r.get("role") == "Edit" and private(its_name(r))] if fits(window) else []
     for r in [r for r in mine if window.monaco(r)]:
+        r.pop("value", None)
         inside = {" ".join(x.split()) for x in page.written(r["el"], -1).split("\n")}
         rows = [x for x in rows if x.get("role") != "Text" or not any(" ".join(y.split()) in inside for y in (x.get("label") or "").split("\n") if y.strip())]
     return rows
@@ -98,28 +130,38 @@ def there(label):
     return path if os.path.isabs(path) and not path.startswith(("\\\\", "//")) else ""
 
 
-def tab(root, el=None):
+def tab(root, el, client, title):
     """(the path in the tab that is open, is it marked as not saved), or two times nothing. el: the box of the code; with the editor split there is an open tab in every part."""
     import page
-    a = page.client()
-    kind = a.CreatePropertyCondition(page.KIND, 50019)
+    kind = client.CreatePropertyCondition(page.KIND, 50019)
 
     def opened(top):
         found = top.FindAll(4, kind)
         return [t for t in map(found.GetElement, range(found.Length)) if {"tab", "active", "selected"} <= set((t.CurrentClassName or "").split())]
     tabs = opened(root)
+    def identify(tab):
+        label = tab.FindFirst(4, client.CreatePropertyCondition(page.KIND, 50026))
+        return there(label and label.CurrentName), "dirty" in (tab.CurrentClassName or "").split()
+
     if len(tabs) > 1 and el:
-        for _ in range(40):
-            el = a.RawViewWalker.GetParentElement(el)
-            if not el:
-                break
-            if "editor-group-container" in (el.CurrentClassName or "").split():
-                tabs = opened(el)
-                break
-    if len(tabs) != 1:
-        return "", None
-    label = tabs[0].FindFirst(4, a.CreatePropertyCondition(page.KIND, 50026))
-    return there(label and label.CurrentName), "dirty" in (tabs[0].CurrentClassName or "").split()
+        if el.CurrentIsPassword or el.CurrentClassName not in ('native-edit-context', 'inputarea monaco-mouse-cursor-text'):
+            return "", None
+        name = (el.CurrentName or '').partition(',')[0]
+        caption = title.removeprefix('Antigravity IDE - ').lstrip('●*• ')
+        if not re.match(re.escape(name) + r'\s[-—–]\s', caption):
+            return "", None
+        walker = getattr(client, 'RawViewWalker', None)
+        if walker:
+            for _ in range(40):
+                el = walker.GetParentElement(el)
+                if not el:
+                    break
+                if "editor-group-container" in (el.CurrentClassName or "").split():
+                    tabs = opened(el)
+                    break
+        matches = [item for item in map(identify, tabs) if os.path.basename(item[0]) == name]
+        return matches[0] if len(matches) == 1 else ("", None)
+    return identify(tabs[0]) if len(tabs) == 1 else ("", None)
 
 
 def on_disk(path):
@@ -141,7 +183,8 @@ def of(window, *, saved_only=False):
     try:
         doc = row["el"].GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern).DocumentRange
         shown = (doc.GetText(-1) or "").replace("\r\n", "\n")
-        path, dirty = tab(page.client().ElementFromHandle(window.at["window_id"]), row["el"])
+        client = page.client()
+        path, dirty = tab(client.ElementFromHandle(window.at["window_id"]), row["el"], client, window.title)
     except (page.comtypes.COMError, ValueError, AttributeError):
         return None
     name = its_name(row)
@@ -170,6 +213,42 @@ def fill(file, disk, dirty):
             file.text = disk
     else:
         file.whole = disk is None and bool(file.line) and first and shown.count("\n") < PAGE - 1      # a new file without a name is all there; one that is not what is on disk may be another
+    return file
+
+
+def snapshot(editor):
+    """A verified, live file for an operation. Unlike a passive read, never mix disk and unsaved text."""
+    import page
+    import pc
+    window, path = editor.window, editor.path
+    if not path or private(path) or protected(window):
+        raise pc.Trouble('I need a non-private file in the editor.')
+    editor.guard()
+    if not fits(window):
+        text = editor.read_buffer()
+        file = File(os.path.basename(path), path, text, None)
+        file.whole, file.saved = True, not editor.dirty
+        if hasattr(editor, 'cursor'):
+            cursor = editor.cursor(text)
+            file.line, file.selection = cursor.get('line'), cursor.get('selection', '')
+        return file
+    row = window.cursor()
+    if not row and hasattr(window, 'chord') and (el := editor.focused()):
+        row = dict(el=el, label=el.CurrentName, id=None)
+    elif not row or not window.monaco(row):
+        raise pc.Trouble('I need the cursor in the file.')
+    file = of(window, saved_only=True)
+    if not file or file.path != path:
+        pattern = row['el'].GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern)
+        shown = (pattern.DocumentRange.GetText(-1) or '').replace('\r\n', '\n')
+        file = File(os.path.basename(path), path, shown, row)
+        fill(file, None if editor.dirty else on_disk(path), editor.dirty)
+    if (mark := window.marked(row)) and mark[0] and len(mark[0]) <= 4000:
+        file.selection = mark[0]
+    if file.saved is False or getattr(editor, 'dirty', False):
+        file.text, file.saved, file.whole = editor.read_buffer(), False, True
+    elif not file.shown.strip():
+        file.text, file.whole = '', False
     return file
 
 

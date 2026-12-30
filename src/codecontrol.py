@@ -5,7 +5,6 @@ import re
 import borrow
 import chords
 import codeapps
-import codepatch
 from codewindow import Editor
 import knobs
 import native
@@ -50,9 +49,9 @@ class Native(Editor):
             self.select(text, start, start + len(literal))
         return 'done', 'Selected the text in ' + os.path.basename(self.path) + '.'
 
-    def write_buffer(self, before, after):
+    def write_buffer(self, before, after, *, restore=False):
         with borrow.Clip(self.window) as self.clip:
-            return self.replace(before, 0, len(before), after)
+            return self.replace(before, 0, len(before), after, discard=restore)
 
     def replace(self, text, start, end, value, *, discard=False):
         if self.me.more_to_come(dict(do='type')) or self.me.risk(dict(do='set', id=None, value=value), self.window):
@@ -64,38 +63,6 @@ class Native(Editor):
             raise pc.Trouble('The saved version changed. I left the file alone.')
         self.paste(value)
         return self.buffer() == text[:start] + value + text[end:]
-
-    def change(self, *, discard, unsaved_only=False):
-        import codeintent
-        self.me.host.private()
-        text = self.read_buffer()
-        if discard:
-            disk = self.disk()
-            if text == disk:
-                if unsaved_only or re.search(r'\bunsaved\b', self.me.goal, re.I):
-                    return 'answer', 'There are no unsaved changes in this file.', 0
-                return 'fail', 'There are no unsaved changes. I cannot safely restore the Git index in this editor.', 0
-            if disk is None or len(disk) > 48000 or '\0' in disk:
-                return 'fail', 'I could not verify the saved version of this file.', 0
-            if not codeintent.approve(self, text, disk, 'Discard unsaved changes and restore the version on disk'):
-                return 'declined', 'I left the file alone.', 0
-            if self.disk() != disk:
-                raise pc.Trouble('The saved version changed. I left the file alone.')
-            old, new, say = text, disk, 'Restored the saved text in ' + os.path.basename(self.path) + '.'
-        else:
-            edit = codepatch.plan(self.me.host, self.me.goal, os.path.basename(self.path), text, self.guard, **self.cursor(text))
-            if not edit:
-                return None
-            if isinstance(edit, str):
-                return 'ask', edit, 1
-            old, new, say = edit
-            if not codeintent.approve(self, text, text.replace(old, new, 1)):
-                return 'declined', 'I left the file alone.', 1
-        start = text.index(old)
-        with borrow.Clip(self.window) as self.clip:
-            if not self.replace(text, start, start + len(old), new, discard=discard):
-                return 'unproven', 'I could not verify the change. Check the file before saving.', int(not discard)
-        return 'done', playtest.clean(say), int(not discard)
 
     def save(self):
         before = self.read_buffer()
