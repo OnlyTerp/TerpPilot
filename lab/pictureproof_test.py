@@ -31,7 +31,7 @@ class Pictures(unittest.TestCase):
         self.enterContext(patch.object(system, 'until', lambda check, *args: check()))
         self.enterContext(patch.object(system, 'starts', return_value=False))
 
-    def show(self, goal, name, app='Photos.exe', caption=None, how='show'):
+    def show(self, goal, name, app='Photos.exe', caption=None, how='show', foreground=False):
         self.host.said = self.host.terppilot.goal = goal
         path = self.root / name
         path.write_bytes(b'fixture')
@@ -39,6 +39,8 @@ class Pictures(unittest.TestCase):
         def launch(file):
             self.starts.append(file)
             self.up.append((7, 19, app, caption or f'{name} - Photos'))
+            if foreground:
+                self.front = 7
         step = dict(do='sys', act='file', how=how)
         with patch.object(os, 'startfile', launch, create=True):
             self.s.serve(step, None)
@@ -73,6 +75,38 @@ class Pictures(unittest.TestCase):
         self.up.clear()
         with self.assertRaises(system.Trouble):
             self.show('Show me lake.jpg', 'lake.jpg')
+
+    def test_extensions_shown_and_hidden(self):
+        for exe in ('Photos.exe', 'Microsoft.Photos.exe', 'mspaint.exe', 'i_view64.exe', 'i_view32.exe',
+                    'xnview.exe', 'xnviewmp.exe', 'ImageGlass.exe', 'chrome.exe', 'msedge.exe', 'firefox.exe',
+                    'gimp-3.0.exe', 'Photoshop.exe', 'Gallery.exe', 'PaintDotNet.exe', 'brave.exe',
+                    'FSViewer.exe', 'gimp-2.10.exe', 'LocalViewer.exe', 'photos.exe'):
+            for shown in (True, False):
+                with self.subTest(exe=exe, shown=shown):
+                    self.up.clear()
+                    self.front = 0
+                    caption = 'Holiday - Lake' + ('.png' if shown else '') + ' - Viewer'
+                    self.assertEqual(self.show('Show me the picture', 'Holiday - Lake.png', exe, caption, foreground=True), 'Opened the file')
+                    self.assertEqual(self.front, 7)
+
+    def test_collision_needs_the_file_itself(self):
+        for name in ('plate.png', 'plate.jpg'):
+            (self.root / name).write_bytes(b'fixture')
+        for handles in ([], ['plate.jpg'], ['plate.png', 'plate.jpg'], ['plate.png']):
+            with self.subTest(handles=handles), patch.object(system.psutil, 'Process') as process:
+                self.front = 0
+                self.up.clear()
+                process.return_value.open_files.return_value = [Box(path=str(self.root / file)) for file in handles]
+                if handles == ['plate.png']:
+                    self.assertEqual(self.show('Show me plate.png', 'plate.png', caption='plate - Photos'), 'Opened the file')
+                else:
+                    with self.assertRaisesRegex(system.Trouble, r'plate\.jpg'):
+                        self.show('Show me plate.png', 'plate.png', caption='plate - Photos')
+
+    def test_stale_unknown_window_is_not_the_viewer(self):
+        self.up.append((7, 19, 'other.exe', 'Lake - other'))
+        with self.assertRaises(system.Trouble):
+            self.show('Show me Lake.jpg', 'Lake.jpg', 'other.exe', 'Lake - other')
 
     def test_ready_files_are_really_compared(self):
         part = space.Space(self.host, startup=Box())

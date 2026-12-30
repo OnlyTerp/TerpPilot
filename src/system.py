@@ -757,6 +757,33 @@ def shows(path, program, title):
     return bool(ext and re.search(rf"(?<!\w){re.escape(stem + ext)}(?!\w)", title) or alone and program.casefold() not in reflex.BROWSERS)
 
 
+PICTURE_VIEWER = re.compile(r"(?:photos|microsoft\.photos|mspaint|paintdotnet|i_view(?:32|64)|irfanview|imageglass|xnview(?:mp)?|fsviewer|gimp(?:-[\d.]+)?|photoshop)\.exe", re.I)
+
+
+def check_picture_ending(path, pid):
+    """A stem alone is enough unless another picture could have that caption."""
+    folder, name = os.path.split(os.path.abspath(path))
+    stem = os.path.splitext(name)[0].casefold()
+    try:
+        with os.scandir(folder) as files:
+            others = [e.name for e in files if e.name.casefold() != name.casefold()
+                      and (part := os.path.splitext(e.name))[0].casefold() == stem
+                      and part[1][1:].casefold() in KINDS["picture"] and e.is_file()]
+    except OSError:
+        raise Trouble(f"The viewer hides the file ending and I could not check for other pictures named {stem}.")
+    if not others:
+        return
+    candidates = {os.path.normcase(os.path.join(folder, n)): n for n in (name, *others)}
+    opened = set()
+    with contextlib.suppress(psutil.Error, OSError):
+        opened = {candidates[key] for f in psutil.Process(pid).open_files() if (key := os.path.normcase(f.path)) in candidates}
+    if opened == {name}:
+        return
+    if len(opened) == 1:
+        raise Trouble(f"The viewer has {opened.pop()} open. I could not verify {name}.")
+    raise Trouble(f"The viewer hides the ending. I cannot tell which picture opened: {listed([name, *others])}.")
+
+
 def under(path, folder):
     """Is it this folder, or something in it? A drive ends with a backslash of its own, and so does what a server shares: D:\\ and \\\\server\\docs\\. Some keep their Documents right there."""
     return (path + "\\").startswith(folder.rstrip("\\") + "\\")
@@ -3036,23 +3063,31 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             self.check_download(picked)
         start()
         if view:
-            # A generic new window (including Open With), an Explorer selection,
-            # or a title which merely contains this name cannot prove a view.
+            # Windows normally hides extensions. Match a whole caption field,
+            # never a substring such as "lake" in "other-lake.jpg".
             name = os.path.basename(path)
-            named = re.compile(rf"(?:^| +[-–—] +){re.escape(name)}(?:$| +[-–—] +)", re.I)
-            viewers = {"photos.exe", "microsoft.photos.exe", "mspaint.exe", "paintdotnet.exe",
-                       "i_view32.exe", "i_view64.exe", "imageglass.exe", "xnviewmp.exe", "fsviewer.exe"}
-            def viewer():
-                for h, _, exe, title in self.windows():
-                    if (named.search(title) and (exe.casefold() in viewers or exe.casefold() in reflex.BROWSERS)
-                            and (before.get(h) != title or h == u.GetForegroundWindow())):
-                        return h
-            def visible():
-                return u.GetForegroundWindow() == up and not u.IsIconic(up) and viewer() == up
-            up = until(viewer, 6, .05)
-            if up:
-                self.front(up)
-                if until(visible, 1, .05):
+            stem, ext = os.path.splitext(name)
+            caption = re.compile(rf"(?:^| +[-–—] +){re.escape(stem)}({re.escape(ext)})?(?:$| +[-–—] +)", re.I)
+            def viewer(only=None):
+                front = u.GetForegroundWindow()
+                for h, pid, exe, title in self.windows():
+                    if only and (h != only or h != front or u.IsIconic(h)):
+                        continue
+                    app = exe.casefold()
+                    if app in ("explorer.exe", "openwith.exe", "notepad.exe") or not (match := caption.search(title)):
+                        continue
+                    changed = before.get(h) != title
+                    if PICTURE_VIEWER.fullmatch(app) or app in reflex.BROWSERS:
+                        if not changed and h != front:
+                            continue
+                    elif not changed or h != front:
+                        continue
+                    return h, pid, bool(match[1])
+            if hit := until(viewer, 6, .05):
+                self.front(hit[0])
+                if seen := until(lambda: viewer(hit[0]), 1, .05):
+                    if not seen[2]:
+                        check_picture_ending(path, seen[1])
                     return
             raise Trouble(f"I tried to open {name}, but could not verify that the picture is in front.")
 
