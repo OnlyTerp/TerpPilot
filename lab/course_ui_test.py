@@ -59,17 +59,20 @@ try { pw = require('playwright'); if (!require('fs').existsSync(pw.chromium.exec
   for (const act of ['resume', 'again', 'skip', 'over', 'forget']) { await show('stopped'); await p.locator('[data-k="course ' + act + '"]').click() } got.acts = await p.evaluate(() => out.splice(0));
   await show('stopped'); got.tree = await p.locator('.run').ariaSnapshot(); await p.evaluate(() => on({ t: 'veil', why: 'you share your screen' })); got.shy = await look();
   got.toldShy = await p.evaluate(([a, b]) => { on(a); document.getElementById('told').textContent = ''; on(b); return document.getElementById('told').textContent }, [cases.going, cases.stopped]);
-  const jobs = ['Mail the summary','Add the rows','Place the order'].map((goal,i)=>({id:String(i+1).repeat(16),goal,when:Date.now()/1000-60*(i+1),why:['Connection stopped','Waiting for a name','You stopped it'][i],steps:[{text:['Message sent','Row added','Order placed'][i],state:'done'},{text:'Check the rest',state:'todo'}]}));
-  await p.evaluate(jobs=>{on({t:'veil',why:''});on({t:'habit',do:'course',steps:[],jobs});out.length=0},jobs);
+  const jobs = ['Mail the summary','Add the rows','Place the order'].map((text,i)=>({id:'run/'+String(i+1).repeat(16),text,when:Date.now()/1000-60*(i+1),state:['cut','failed','stopped'][i],said:['cut off','did not work','stopped'][i],why:['TerpPilot was closed or ended in the middle','Waiting for a name','You stopped it'][i],at:'1 step checked',done:[['Message sent','Row added','Order placed'][i]],can:['go','forget']}));
+  jobs.push({id:'work/9',text:'Background agent pricing',when:Date.now()/1000,state:'working',said:'running',why:'',at:'Reading',done:[],can:['stop']},{id:'message/8',text:'<img src=x onerror="window.hit=1">',when:Date.now()/1000,state:'queued',said:'waiting',why:'It waits until that chat is open',at:'',done:[],can:['forget']},{id:'heard/7',text:'An answer from Codex',when:Date.now()/1000-9000,state:'done',said:'done',why:'You have not heard it yet',at:'',done:[],can:[]});
+  await p.evaluate(jobs=>{on({t:'veil',why:''});on({t:'habit',do:'course',steps:[]});on({t:'jobs',do:'list',rows:jobs});out.length=0},jobs);
   await p.waitForTimeout(90);
-  const unfinished=p.getByRole('region',{name:'Unfinished work'});
-  got.jobs=await unfinished.innerText();
+  const unfinished=p.getByRole('region',{name:'What you were doing'});
+  got.jobs=await unfinished.innerText();got.jobHit=await p.evaluate(()=>!!window.hit);
+  got.jobButtons=await unfinished.locator('.item').evaluateAll(x=>x.map(e=>[...e.querySelectorAll('button')].map(b=>b.textContent)));
   await unfinished.getByRole('button',{name:'Show checked steps'}).nth(1).focus();await press('Enter');
   got.checked=await unfinished.innerText();
   await unfinished.getByRole('button',{name:'Go on',exact:true}).nth(1).focus();await press('Enter');await press('Enter');
-  got.jobSent=await p.evaluate(()=>out.splice(0).filter(x=>x.t==='habit'));
+  got.jobSent=await p.evaluate(()=>out.splice(0).filter(x=>x.t==='jobs'&&x.do!=='list'));
   await p.evaluate(()=>{pressed=0});await unfinished.getByRole('button',{name:'Forget',exact:true}).first().click();
-  got.jobForgot=await p.evaluate(()=>out.splice(0).filter(x=>x.t==='habit'));
+  got.jobForgot=await p.evaluate(()=>out.splice(0).filter(x=>x.t==='jobs'&&x.do!=='list'));
+  await p.evaluate(()=>on({t:'jobs',do:'trouble',id:'run/'+'1'.repeat(16),text:'That one is still running.'}));await p.waitForTimeout(90);got.jobTrouble=await unfinished.locator('.item').first().innerText();
   for(const width of [1440,390]){
     await p.setViewportSize({width,height:900});await p.waitForTimeout(90);await shot('unfinished-'+width);
     got['jobsWide'+width]=await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.querySelector('main').scrollWidth<=document.querySelector('main').clientWidth)
@@ -94,17 +97,18 @@ def looks(got):
     ok("nothing sticks out, wide or narrow", all(v["wide"] for k, v in got.items() if k.split()[0] in CASES), [k for k, v in got.items() if k.split()[0] in CASES and not v["wide"]])
     x = got["markup"]; ok("what stands in a step is only text", not x["hit"] and x["text"] == [BAD, "constructor"], x); x = got["odd"]; ok("a list without a name, a state nobody knows, a step that is not there: still a page", x["name"] == "Your request" and x["say"] == "Stopped at step 1 of 1." and x["steps"] == [["1", "To do", None]] and x["buttons"] == [], x)
     ok("no run, no section, and the rest of the page stays", not got["none"]["there"] and "Your routines" in got["none"]["main"], got["none"]["main"][:200])
-    ok("the keyboard goes from button to button, and it can be seen where it is", got["tab"] == "course again" and got["ring"] == "solid", (got["tab"], got["ring"])); ok("pressed twice, asked once", got["sent"] == [dict(t="habit", do="course", act="resume")], got["sent"])
-    ok("its button is gone: the keyboard is on the one there now", got["after"] == "course pause" and got["pause"] == [dict(t="habit", do="course", act="pause")], (got["after"], got["pause"])); ok("and on the page when there is none", got["gone"] == "main", got["gone"])
+    ok("the keyboard goes from button to button, and it can be seen where it is", got["tab"] == "course again" and got["ring"] == "solid", (got["tab"], got["ring"])); ok("pressed twice, asked once", [m for m in got["sent"] if m["t"] == "habit"] == [dict(t="habit", do="course", act="resume")], got["sent"])
+    ok("its button is gone: the keyboard is on the one there now", got["after"] == "course pause" and [m for m in got["pause"] if m["t"] == "habit"] == [dict(t="habit", do="course", act="pause")], (got["after"], got["pause"])); ok("and on the page when there is none", got["gone"] == "main", got["gone"])
     ok("each button says its own word", [m["act"] for m in got["acts"] if m.get("do") == "course"] == ["resume", "again", "skip", "over", "forget"], got["acts"])
     ok("a screen reader hears where it stopped", got["told"] == "Stream mode. Stopped at step 3 of 5. Twitch did not load.", got["told"]); ok("and finds the list, the buttons and their names", all(w in got["tree"] for w in ('region "Last run: Stream mode"', 'group "Stream mode"', 'list "Steps"', "listitem", 'button "Skip step 3"')), got["tree"])
     ok("while others see the screen it is hidden, and not said either", not got["shy"]["there"] and got["toldShy"] == "", (got["shy"]["main"][:100], got["toldShy"])); ok("no error in the page", not got["trouble"], got["trouble"])
-    ok("all stopped jobs have a goal, reason and age", all(x in got["jobs"] for x in ("Mail the summary", "Add the rows", "Place the order", "Connection stopped", "Waiting for a name", "You stopped it", "minutes ago")), got["jobs"])
+    ok("every row has a goal, a state, a reason and an age", all(x in got["jobs"] for x in ("1. Mail the summary", "Cut off. TerpPilot was closed or ended in the middle. 1 step checked", "Did not work. Waiting for a name", "Stopped. You stopped it", "Running. Reading", "Waiting. It waits until that chat is open", "Done. You have not heard it yet", "minutes ago", "2 hours ago")), got["jobs"])
+    ok("each row has only the buttons it can use", got["jobButtons"] == [["Show checked steps", "Go on", "Forget"]] * 3 + [["Stop"], ["Forget"], []], got["jobButtons"]); ok("a name is only text", not got["jobHit"])
     ok("checked steps open with the keyboard", "Row added" in got["checked"] and "Message sent" not in got["checked"], got["checked"])
-    ok("resume is bound to the second job, and a double Enter sends once", got["jobSent"] == [dict(t="habit", do="course", act="resume", job="2"*16)], got["jobSent"])
-    ok("forget is bound to the first job", got["jobForgot"] == [dict(t="habit", do="course", act="forget", job="1"*16)], got["jobForgot"])
+    ok("go on is bound to the second job, and a double Enter sends once", got["jobSent"] == [dict(t="jobs", do="go", id="run/" + "2" * 16)], got["jobSent"])
+    ok("forget is bound to the first job", got["jobForgot"] == [dict(t="jobs", do="forget", id="run/" + "1" * 16)], got["jobForgot"]); ok("why it did not work stands in that row", "That one is still running." in got["jobTrouble"], got["jobTrouble"])
     ok("the list fits desktop and mobile", got["jobsWide1440"] and got["jobsWide390"])
-    ok("the entire unfinished list is veiled", got["jobsHidden"])
+    ok("the whole list is veiled", got["jobsHidden"])
 
 
 def main():

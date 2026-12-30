@@ -205,6 +205,14 @@ def turned(note):
     return said[:1].upper() + said[1:].rstrip(".") + "."
 
 
+A_FOLDER = re.compile(r"\b(?:the|my|that|a) ((?:[\w'-]+ ){1,4}?)(?:folder|file|project|directory)\b", re.I)
+
+
+def arrives(goal, way):
+    """"Open the brawl folder in my documents", and all that the brain did was open Documents: said to be done once, that was the answer from then on, without the brain."""
+    return not (all(p.get("do") == "open" for p in way["path"]) and (m := A_FOLDER.search(goal))) or bool({*m[1].casefold().split()} & {*re.findall(r"[\w'-]+", " ".join(p["name"] for p in way["path"]).casefold())})
+
+
 class Memory:
     DO, PROMPT, PAGE = {"remember", "forget", "recall"}, "", {"memory"}         # the planner knows the first two already; the third is only for the words above
 
@@ -317,7 +325,7 @@ class Memory:
             self.changed.append((add, drop, time.time(), old, took, added))
             mark = step["mark"] = len(self.changed) - 1
         said = "Everything I knew about you is back." if bare else "Forgot all of it again." if whole else f"Forgot that again: {'; '.join(add)}." if add else f"Remembered that again: {'; '.join(drop)}."
-        undo.note(self.host, "note", said[:200], (lambda: self.back(dict(mark=mark)) and None) if add or drop or bare or whole else undo.gone("I knew that before you said it, so there is nothing to forget."))
+        undo.note(self.host, "note", said[:200], (lambda: self.back(dict(mark=mark)) and None) if add or drop or bare or whole else undo.gone("I knew that before you said it, so there is nothing to forget."), noted=bool(add) and not (drop or bare or whole))
         self.show()
 
     def back(self, step):
@@ -485,7 +493,7 @@ class Memory:
         """The way to try in this window, or nothing."""
         k, here = key(goal), (place(window) if window else "", ANYWHERE)
         for at in here:
-            if (x := self.ways.get(at + "\t" + k)) and self.proven(x, []):
+            if (x := self.ways.get(at + "\t" + k)) and self.proven(x, []) and arrives(goal, x):
                 return x
         hits = [x for name, x in list(self.ways.items()) if x.get("blanks") and x["place"] in here and (got := fits(name.partition("\t")[2], goal, x["blanks"], k.split())) is not None and self.proven(x, got)]
         return hits[0] if len(hits) == 1 else None

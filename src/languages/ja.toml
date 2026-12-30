@@ -694,6 +694,13 @@ blank = "空欄"
 "{} steps done." = "{}個終わりました。"
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "ChatGPTにつながらないので、この通話ではこのPC自身の声を使います。"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "プランのライブ音声を今は使い切ったので、この通話ではこのPC自身の声を使います。"
+"Think ahead while I speak" = "話している間に先に考える"
+"The AI can see unfinished requests, including words you take back." = "AI は言い終わっていない依頼を、取り消した言葉も含めて見ることがあります。"
+"Automatic" = "自動"
+"On" = "オン"
+"Off" = "オフ"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "自動では、これまでどおり、長めの依頼を間が空いたときに AI が読みます。話し終わるまで待たせるにはオフを選んでください。"
+"Let the AI read even short requests while you speak, including words you take back?" = "話している間に、短い依頼や取り消した言葉も AI に読ませますか？"
 
 [ja.cards]
 "Add \"{}\" to your calendar in {}" = "\"{}\" を {} のカレンダーに追加します"
@@ -1120,6 +1127,13 @@ over = ["(テスト|クイズ)は終わり", "問題はもういい", "もう質
 
 # what the bar says in the first minutes
 [ja.bar]
+"Connect ChatGPT or Claude" = "ChatGPT か Claude を接続"
+"For longer tasks, now or later" = "長い作業のために。今でも後でも"
+"Call disconnected" = "通話が切断されました"
+"Connected again" = "再接続しました"
+"Please repeat anything I missed" = "聞き逃したことをもう一度言ってください"
+"Please repeat anything I missed when connected" = "つながったら、聞き逃したことをもう一度言ってください"
+"Microphone stopped. Please say that again." = "マイクが止まりました。もう一度言ってください。"
 "Connect" = "接続"
 "Click Type, then press Enter" = "「入力」をクリックして Enter を押してください"
 "Practice" = "練習"

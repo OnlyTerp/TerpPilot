@@ -886,6 +886,13 @@ blank = "luka"
 "{} steps done." = "Gotowe kroki: {}."
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "ChatGPT jest nieosiągalny, więc ta rozmowa używa własnego głosu tego komputera."
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Głos na żywo z twojego planu na razie się wyczerpał, więc ta rozmowa używa własnego głosu tego komputera."
+"Think ahead while I speak" = "Myślenie z wyprzedzeniem, gdy mówię"
+"The AI can see unfinished requests, including words you take back." = "AI może widzieć niedokończone prośby, także słowa, które cofasz."
+"Automatic" = "Automatycznie"
+"On" = "Włączone"
+"Off" = "Wyłączone"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "W trybie automatycznym AI czyta dłuższe prośby podczas pauzy, jak dotąd. Wybierz Wyłączone, żeby czekało, aż skończysz."
+"Let the AI read even short requests while you speak, including words you take back?" = "Czy AI ma czytać też krótkie prośby, gdy mówisz, razem ze słowami, które cofasz?"
 
 [pl.cards]
 "Add \"{}\" to your calendar in {}" = "Dodać \"{}\" do twojego kalendarza w {}"
@@ -1320,6 +1327,13 @@ over = ["(zakończ|skończ) (test|quiz)", "koniec pytań", "wystarczy pytań"]
 
 # what the bar says in the first minutes
 [pl.bar]
+"Connect ChatGPT or Claude" = "Połącz ChatGPT lub Claude"
+"For longer tasks, now or later" = "Do dłuższych zadań, teraz albo później"
+"Call disconnected" = "Rozmowa rozłączona"
+"Connected again" = "Znowu połączono"
+"Please repeat anything I missed" = "Powtórz, co mi umknęło"
+"Please repeat anything I missed when connected" = "Po połączeniu powtórz, co mi umknęło"
+"Microphone stopped. Please say that again." = "Mikrofon przestał działać. Powiedz to jeszcze raz."
 "Connect" = "Połącz"
 "Click Type, then press Enter" = "Kliknij Pisz i naciśnij Enter"
 "Practice" = "Ćwiczenie"

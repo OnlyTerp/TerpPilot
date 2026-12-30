@@ -6,6 +6,14 @@ Ask it any time: **"What leaves this PC?"** and **"What do you have on me?"**
 
 ## What goes where
 
+**Think ahead while I speak** controls when the planner gets your words. It doesn't change where the microphone audio goes.
+
+- **Automatic** (the default): if the live voice and planner both use OpenAI, or speech and planning stay on this PC, it works like On. Otherwise, including local voice with a cloud planner and ChatGPT voice with Claude, the planner can read a longer request at a pause, as in 0.5.3. That can include words you take back. It doesn't get the new early preview of a short request.
+- **On**: the planner may start reading while you speak, even for short requests, including words you take back.
+- **Off**: even longer requests wait until TerpPilot judges you've finished speaking. A long pause can sound like the end. Changing the setting can't recall words already sent.
+
+If Automatic uses the 0.5.3 timing, TerpPilot may ask once on this PC after a slow request whether to turn On. Saying nothing or declining keeps Automatic. You can choose Off yourself in Settings.
+
 | | Everything local | Local brain, ChatGPT voice | Claude, local voice | Claude, ChatGPT voice (the default) | API key, local voice |
 |---|---|---|---|---|---|
 | Your microphone, during a call, except while you dictate and after "hold on a second" | stays | OpenAI | stays | OpenAI | stays |
@@ -145,6 +153,8 @@ Plain files in the `data` folder, for you to open, change or delete.
 | `hermes_chats.json` | Local chat references, titles, working folders, active profile and last activity. No message bodies in this file. | deletes it |
 | `voice-ready.json` | Whether the start phrase can be heard right now, for the check of the setup. No words and no sound. | stays |
 | `agent_links/` | Connection receipts so Disconnect knows which entries TerpPilot added. No host configuration or credentials. | stays |
+| `terminal-projects.json` | In which newly cloned or unpacked projects you let TerpPilot run the tests or the server, as fingerprints without names, for a day | deletes it |
+| `think-ahead-asked` | An empty file: TerpPilot asked you once whether the AI may read even short requests while you speak, and does not ask again. | stays |
 | `timers.json`, `timers.unreadable.json` | Timers, reminders and alarms that are set or that nobody has answered yet, and a damaged copy of that file if there was one | deletes it |
 | `habits.json`, `habits.unreadable.json` | Routines, watches, schedules and the last run, including the words of its steps, how far it got and why it stopped. A long request done step by step counts as a run, and so does one that a model works on for several turns. Of that it keeps your words, the names of the boxes and buttons it used, short values it filled in, what you said no to, the window's title and site, and fingerprints of what was filled in, so that nothing is sent twice. Whoever has the file could test a guess against those. A yes of yours is not kept. A request with a password, a key or a card number in it, or with a private window, is not written down at all, and what goes into a password box is left out. **A run goes after 12 hours**, and a finished long request at once. "Forget the last ten minutes" clears that record if it is from then and no routine is running. You can also say "forget that run" for a paused run. The saved routine stays. If the file is locked, close what is using it and ask again. | deletes it |
 | `habits.new` | An unfinished save of your routines, watches and schedules | deletes it |

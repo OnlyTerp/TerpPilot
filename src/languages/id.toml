@@ -670,6 +670,13 @@ blank = "titik-titik"
 "{} steps done." = "{} langkah selesai."
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "ChatGPT tidak bisa dihubungi, jadi panggilan ini memakai suara PC ini sendiri."
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Suara langsung paketmu habis untuk sementara, jadi panggilan ini memakai suara PC ini sendiri."
+"Think ahead while I speak" = "Berpikir lebih dulu saat aku bicara"
+"The AI can see unfinished requests, including words you take back." = "AI bisa melihat permintaan yang belum selesai, termasuk kata-kata yang kamu tarik kembali."
+"Automatic" = "Otomatis"
+"On" = "Aktif"
+"Off" = "Nonaktif"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "Pada Otomatis, AI membaca permintaan panjang saat ada jeda, seperti sebelumnya. Pilih Nonaktif agar menunggu sampai kamu selesai."
+"Let the AI read even short requests while you speak, including words you take back?" = "Biarkan AI membaca permintaan pendek juga saat kamu bicara, termasuk kata-kata yang kamu tarik kembali?"
 
 [id.cards]
 "Add \"{}\" to your calendar in {}" = "Tambahkan \"{}\" ke kalendermu di {}"
@@ -1102,6 +1109,13 @@ over = ["(akhiri|hentikan) (tes|kuis)", "tidak ada pertanyaan lagi", "cukup pert
 
 # what the bar says in the first minutes
 [id.bar]
+"Connect ChatGPT or Claude" = "Hubungkan ChatGPT atau Claude"
+"For longer tasks, now or later" = "Untuk tugas yang lebih panjang, sekarang atau nanti"
+"Call disconnected" = "Panggilan terputus"
+"Connected again" = "Tersambung lagi"
+"Please repeat anything I missed" = "Tolong ulangi yang terlewat olehku"
+"Please repeat anything I missed when connected" = "Setelah tersambung, tolong ulangi yang terlewat olehku"
+"Microphone stopped. Please say that again." = "Mikrofon berhenti. Tolong katakan lagi."
 "Connect" = "Hubungkan"
 "Click Type, then press Enter" = "Klik Ketik, lalu tekan Enter"
 "Practice" = "Latihan"

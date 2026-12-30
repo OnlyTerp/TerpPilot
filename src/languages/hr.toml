@@ -729,6 +729,13 @@ blank = "praznina"
 "{} steps done." = "Gotovi koraci: {}."
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "ChatGPT nije dostupan, pa ovaj razgovor koristi vlastiti glas ovog računala."
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Živi glas tvog plana zasad je potrošen, pa ovaj razgovor koristi vlastiti glas ovog računala."
+"Think ahead while I speak" = "Razmišljaj unaprijed dok govorim"
+"The AI can see unfinished requests, including words you take back." = "AI može vidjeti nedovršene zahtjeve, i riječi koje povučeš."
+"Automatic" = "Automatski"
+"On" = "Uključeno"
+"Off" = "Isključeno"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "Automatski AI čita dulje zahtjeve u stanci, kao i prije. Odaberi Isključeno da pričeka dok ne završiš."
+"Let the AI read even short requests while you speak, including words you take back?" = "Smije li AI čitati i kratke zahtjeve dok govoriš, i riječi koje povučeš?"
 
 [hr.cards]
 "Add \"{}\" to your calendar in {}" = "Dodati \"{}\" u tvoj kalendar u {}"
@@ -1163,6 +1170,13 @@ over = ["(završi|prekini) (test|kviz)", "nema više pitanja", "dosta pitanja"]
 
 # what the bar says in the first minutes
 [hr.bar]
+"Connect ChatGPT or Claude" = "Poveži ChatGPT ili Claude"
+"For longer tasks, now or later" = "Za duže zadatke, sada ili kasnije"
+"Call disconnected" = "Poziv je prekinut"
+"Connected again" = "Ponovno povezano"
+"Please repeat anything I missed" = "Ponovi ono što sam propustio"
+"Please repeat anything I missed when connected" = "Kad se povežemo, ponovi ono što sam propustio"
+"Microphone stopped. Please say that again." = "Mikrofon je stao. Reci to ponovno."
 "Connect" = "Poveži"
 "Click Type, then press Enter" = "Klikni Piši i pritisni Enter"
 "Practice" = "Vježba"

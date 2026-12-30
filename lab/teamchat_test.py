@@ -87,8 +87,8 @@ def words(_=None):
         try: return m.serve(dict(do="chat", **step), w)
         except (tc.Trouble, tc.Stop, pilot.No) as e: return f"! {e}"
 
-    w = Lines(TALKS(), "design"); r = do(w, "tell Ana I'm late", act="send", to="Ana", text="I'm late")
-    check("a private message goes to the one with that name, once, and the card named her and the app", w.sent == [("Ana Ruiz", "", "I'm late", False)] and len(cards) == 1 and "Ana Ruiz" in cards[0][0] and "privately" in cards[0][0] and "Slack" in cards[0][0] and cards[0][1] == "I'm late", (w.sent, cards, r))
+    w = Lines(TALKS(), "design"); r = do(w, "tell Ana I'm five minutes late", act="send", to="Ana", text="I'm five minutes late")
+    check("a private message goes to the one with that name, once, and the card named her and the app", w.sent == [("Ana Ruiz", "", "I'm five minutes late", False)] and len(cards) == 1 and "Ana Ruiz" in cards[0][0] and "privately" in cards[0][0] and "Slack" in cards[0][0] and cards[0][1] == "I'm five minutes late", (w.sent, cards, r))
     check("and he is back where he was", w.open == "design", w.open)
     w = Lines(TALKS(), "design", jump=["Anna Berger"]); r = do(w, "tell Anna I'm late", act="send", to="Anna", text="I'm late"); check("Anna is not Ana, also when only Ana stands in the list, and the card says so", w.sent and w.sent[0][0] == "Anna Berger" and "Not Ana Ruiz" in cards[0][0], (w.sent, cards, r))
     w = Lines(TALKS(), "design", jump=["Tom Lindqvist"]); r = do(w, "tell Tom hi", act="send", to="Tom", text="hi"); check("two Toms, one of them not in the list beside the talk: he is asked which, and nothing is sent", not w.sent and not cards and "Tom Reed" in r and "Tom Lindqvist" in r, (w.sent, r))

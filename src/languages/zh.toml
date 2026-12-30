@@ -687,6 +687,13 @@ blank = "空格"
 "{} steps done." = "完成了{}步。"
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "连不上ChatGPT，所以这次通话用这台电脑自己的声音。"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "你套餐的实时语音暂时用完了，所以这次通话用这台电脑自己的声音。"
+"Think ahead while I speak" = "在我说话时提前思考"
+"The AI can see unfinished requests, including words you take back." = "AI 能看到未说完的请求，包括你收回的话。"
+"Automatic" = "自动"
+"On" = "开"
+"Off" = "关"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "选“自动”时，AI 会像以前一样在停顿时读取较长的请求。选“关”则等你说完。"
+"Let the AI read even short requests while you speak, including words you take back?" = "让 AI 在你说话时也读取简短的请求，包括你收回的话吗？"
 
 [zh.cards]
 "Add \"{}\" to your calendar in {}" = "把 \"{}\" 添加到你在 {} 中的日历"
@@ -1155,6 +1162,13 @@ over = ["(结束|停止)(测试|测验)", "不要再问了", "问题够多了"]
 
 # what the bar says in the first minutes
 [zh.bar]
+"Connect ChatGPT or Claude" = "连接 ChatGPT 或 Claude"
+"For longer tasks, now or later" = "用于较长的任务，现在或以后都行"
+"Call disconnected" = "通话已断开"
+"Connected again" = "已重新连接"
+"Please repeat anything I missed" = "请重复我错过的内容"
+"Please repeat anything I missed when connected" = "连接后请重复我错过的内容"
+"Microphone stopped. Please say that again." = "麦克风停了。请再说一遍。"
 "Connect" = "连接"
 "Click Type, then press Enter" = "点“打字”，再按回车键"
 "Practice" = "练习"

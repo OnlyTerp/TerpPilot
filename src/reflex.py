@@ -98,9 +98,12 @@ AIM = re.compile(r"(?:(click|press|tap|hit|push)(?: on)?|(?:go|take me|bring me|
 FOLDER_NAME = r"(?:downloads|documents|desktop|pictures|videos|music) folder"
 FOLDER = re.compile(rf"(?:open(?: up)?|show me|go to|take me to|pull up|bring up) (?:(?P<whose>my|the) )?(?P<folder>{FOLDER_NAME})(?: (?:please|for me|thanks|thank you))*")
 STARTS = re.compile(r"(?:start(?: up)?|fire up|boot up) (?:the |my )?(.+?)(?: app)?")          # only what is installed under that name: "start the video" and "start recording" are something else
+UNHIDE = re.compile(r"(?:bring(?: back| up)?|get|put|pull up|show(?: me)?|restore|unhide|unminimi[sz]e|focus(?: on)?|switch(?: back)? to|open(?: up)?) "
+                    r"(?:the |my )?(.+?)(?: app| window)?(?: back| up| again)?(?: (?:to |in |into |on |out of |from )?(?:the )?(?:front|foreground|focus|screen|(?:system )?tray))?")
 SCREEN = rf"(?!(?:the |my |your )?(?!left|right|main|primary|first|other|second |next)\w+ one$)({monitors.NAME})"        # "drag this to the top one", "the third one": that can be a row or a column, so it takes the word screen
 OPEN_ON = re.compile(rf"(?:open(?: up)?|launch|start|show(?: me)?|pull up|bring up) (?:the |my )?(.+?) (?:up )?(?:on|to|onto|over on) {SCREEN}")
 MOVE = re.compile(rf"(?:move|shift|drag|put|bring|throw|slide|send|pull|get) (?:the |my )?(.+?)(?: window)?(?: back)?(?: over)? (?:to|on|onto) {SCREEN}")
+BRING_BACK = re.compile(r"(?:bring|get) (?:the |my )?(.+?)(?: window)? back(?: up| here| to the front)?|bring back (?:the |my )?(.+?)(?: window)?")
 OVER = re.compile(r"(?:move|drag|bring|slide|pull) (?:the |my )?(.+?)(?: window)? over(?: here)?")
 IT = {"it", "this", "that", "this window", "that window", "window", "this one", "that one"}
 CLOSE = re.compile(r"(?:close|quit|exit)(?: out of)? (?:the |my |this |that )?(.+?)(?: (?:app|window|program))?")
@@ -1840,6 +1843,9 @@ def find(text, page, look=None, desktop=None):
         return Reflex("go", url, url[8:])
     if desktop and (address := spelled(text)):
         return Reflex("go", address, address[8:].rstrip("/"))
+    if (desktop and not online and (m := UNHIDE.fullmatch(said)) and not JOINED.search(said)
+            and getattr(desktop, "tucked", None) and desktop.tucked(m[1])):
+        return Reflex("app", m[1], m[1])
     if desktop and (m := STARTS.fullmatch(said)) and desktop.has(m[1]):
         return Reflex("app", m[1], m[1])
     site = site_alone(said)
@@ -1925,6 +1931,8 @@ def find(text, page, look=None, desktop=None):
         return Reflex("pc", level, f"volume {level['to']}" if "to" in level else f"{level['by']} {level['act']}")
     if page is not None and (FILL.fullmatch(said) and not SIGNED.search(text) or TICK.fullmatch(said)) and (hit := field(said, look(), getattr(page, "options", None) or {})):
         return Reflex("field", hit, f"{hit[0]['label']} is {dict([(True, 'on'), (False, 'off')]).get(hit[1], hit[1])}")
+    if (m := BRING_BACK.fullmatch(said)) and (name := m[1] or m[2]) not in IT | THINGS and getattr(desktop, "showing", lambda name: [])(name):
+        return Reflex("app", name, name)                # one of its windows is there, small or behind others
     m = OPEN_ON.fullmatch(said)
     if m:
         return Reflex("app on", (m[1], monitors.word(m[2])), f"{m[1]} on the {monitors.word(m[2])} screen") if desktop and (m[1] not in HOMES or m[1] in PLACES) and desktop.has(m[1]) else None

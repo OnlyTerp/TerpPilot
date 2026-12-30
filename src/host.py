@@ -216,6 +216,7 @@ class Mind:
             self.real.kill()
 
 
+ADDONS = dict(jobs="Jobs", **ADDONS)           # "what was I doing?" is about all of them, so no part answers it for itself
 ADDONS = dict(digits="Digits", **ADDONS)         # before the others: while its numbers are up, "open 3" means the number
 ADDONS = dict(digits=ADDONS["digits"], pointer="Pointer", **{k: v for k, v in ADDONS.items() if k != "digits"})       # and while the mouse glides, "down" and "faster" mean the mouse
 

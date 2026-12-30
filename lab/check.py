@@ -29,7 +29,9 @@ TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handl
          "going_test.py", "picture_test.py", "marks_test.py", "docs_test.py", "exists_test.py", "everyday_real_test.py", "browsers_test.py", "chords_test.py words", "papers_test.py", "check_test.py", "release_test.py", "dictate_test.py", "styles_test.py", "rewrite_test.py", "planner_test.py", "likely_test.py", "bell_test.py", "programs_test.py", "redpen_test.py", "skills_test.py", "gaming_test.py", "handover_test.py", "panel_test.py"]
 STRICT = {"envelope", "waits", "rules", "asks", "ends", "injection", "doors", "privacy", "outside", "servers", "workers", "tongue", "skills", "omp", "tern"}            # who may do what, and what needs a yes: these get no second try
 TESTS.append("wake_test.py")
+TESTS.append("phrase_pause_test.py")
 TESTS.append("seenself_test.py")
+TESTS.append("dayvoice_test.py")
 TESTS.append("parakeet_test.py")
 TESTS.append("physical_test.py"); STRICT.add("physical")
 TESTS.append("voice/rules.py physical")          # all languages can take most of a test on a slow PC
@@ -48,6 +50,7 @@ TESTS.append("harms_test.py")
 TESTS.append("guards_test.py"); STRICT.add("guards")
 STRICT.add("browsers")          # which windows are private
 TESTS.insert(9, "terminal_test.py"); STRICT.add("terminal")
+TESTS.insert(10, "termflow_test.py"); STRICT.add("termflow")
 TESTS.insert(20, "sentences_test.py")
 TESTS.append("phonenote_test.py")          # the add-on phonenote against a pretend server, alone and in the app
 TESTS.append("knobs_test.py")
@@ -61,6 +64,7 @@ TESTS.insert(9, "account_test.py"); STRICT.add("account")
 TESTS[9:9] = ["mailweb_test.py words", "mailapp_test.py", "teamchat_test.py words"]
 TESTS.append("kept_messages_test.py"); STRICT.add("kept_messages")
 TESTS.append("timers_test.py")
+TESTS.insert(9, "calendar_proof_test.py"); STRICT.add("calendar_proof")          # an order for his calendar or his mail is done when it stands there
 TESTS.insert(9, "livetab_test.py"); STRICT.add("livetab")          # with "window" it opens a real Chrome
 TESTS.insert(17, "bulkrows_test.py")
 TESTS.insert(9, "sent_test.py"); STRICT.add("sent")
@@ -591,6 +595,7 @@ def switches(html, code):
     kinds = {k for x in re.findall(r"""(?:kind|d\["t"\]) (?:==|in) (\([^)]*\)|["'][\w ]+["'])""", app) for k in re.findall(r"""["']([\w ]+)["']""", x)} | {k for t in code.values() for x in re.findall(r"^    (?:\w+, )*PAGE\b.*", t, re.M) for k in re.findall(r"""["']([\w ]+)["']""", x)}
     rows = "\n".join(re.findall(r"self\.settings(?:, path)? = dict\(.*|self\.settings\.update\(.*", app)); there = [x for m, name in re.findall(r"\b(\w+)\.(\w+)", rows) for x in re.findall(rf"^{name} = .*", code.get(m + ".py", ""), re.M)]
     kept = set(re.findall(r"\b(\w+)=", "\n".join([rows, *there])))          # named there, or in the list of a part that is named there: gaming.wants
+    kept |= {x for x in re.findall(r"do:'use',what:'\w+',id:'(\w+)'", html) if f'id != "{x}"' in code.get("choices.py", "")}       # chosen with the models, and kept in the setup file
     out = [(line(x), f"sends '{x[1]}', and nothing in the program takes that") for x in re.finditer(r"send\(\{t:'([\w ]+)'", html) if x[1] not in kinds]
     return out + [(line(x), f"has a switch '{x[1] or x[2]}' that the program does not keep") for x in re.finditer(r"send\(\{t:'set',(\w+):|\b(?:sw|some|choice)\((?:'[^']*',)??'(\w+)',", html) if (x[1] or x[2]) not in kept]
 
@@ -680,6 +685,7 @@ TESTS.append("formboxes_test.py")
 TESTS += ["unstick_test.py", "unstick_attack_test.py", "secondlook_test.py", "pagekeep_test.py"]
 TESTS.append("joins_test.py")
 TESTS += ["horizon_test.py turns1", "horizon_test.py turns2", "horizon_test.py others", "queued_typing_test.py", "chess_history_test.py", "chess_consent_test.py"]
+TESTS += ["quick_turn_test.py"]
 ELSEWHERE["horizon_page"] = "Chrome and a hidden desktop"
 ELSEWHERE["horizon_schedule"] = "WinForms and a hidden desktop"
 TESTS.append("agentlog_test.py"); STRICT.add("agentlog")
@@ -802,6 +808,7 @@ def run(test, tmp, limit=170, cost=None):
 
 
 TESTS.append("speechguards_test.py")
+TESTS += ["jobs_test.py", "problems_test.py"]; ELSEWHERE |= {"jobs_real": "a Windows guest: it starts the whole program and kills it", "yours_real": "Chrome and Windows Security on a Windows guest"}
 STRICT.add("speechguards")
 TESTS.append("codex_planner_test.py")
 STRICT.add("codex_planner")
@@ -844,6 +851,8 @@ TESTS.append("noask_test.py")          # 120 ordinary requests: which may bring 
 TESTS.append("spoken_files_test.py")
 STRICT.add("agent_whole_request")
 TESTS.append("his_day_test.py")
+TESTS.append("codevalue_test.py")
+TESTS.append("deskwork_test.py")
 for suite in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):          # not "name": that is a function here
     TESTS.append(suite + "_test.py")
     STRICT.add(suite)

@@ -676,6 +676,13 @@ blank = "mezera"
 "{} steps done." = "Hotové kroky: {}."
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "ChatGPT je nedostupný, takže tento hovor používá vlastní hlas tohoto počítače."
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Živý hlas tvého tarifu je zatím vyčerpaný, takže tento hovor používá vlastní hlas tohoto počítače."
+"Think ahead while I speak" = "Přemýšlet dopředu, zatímco mluvím"
+"The AI can see unfinished requests, including words you take back." = "AI může vidět nedokončené požadavky, i slova, která vezmeš zpět."
+"Automatic" = "Automaticky"
+"On" = "Zapnuto"
+"Off" = "Vypnuto"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "V automatickém režimu čte AI delší požadavky při pauze, jako dřív. Zvol Vypnuto, aby počkala, až skončíš."
+"Let the AI read even short requests while you speak, including words you take back?" = "Má AI číst i krátké požadavky, zatímco mluvíš, včetně slov, která vezmeš zpět?"
 
 [cs.cards]
 "Add \"{}\" to your calendar in {}" = "Přidat \"{}\" do tvého kalendáře v {}"
@@ -1124,6 +1131,13 @@ over = ["skonči (test|kvíz)", "konec (testu|kvízu)", "už žádné otázky", 
 
 # what the bar says in the first minutes
 [cs.bar]
+"Connect ChatGPT or Claude" = "Připoj ChatGPT nebo Claude"
+"For longer tasks, now or later" = "Pro delší úkoly, teď nebo později"
+"Call disconnected" = "Hovor se odpojil"
+"Connected again" = "Znovu připojeno"
+"Please repeat anything I missed" = "Zopakuj prosím, co mi uniklo"
+"Please repeat anything I missed when connected" = "Po připojení prosím zopakuj, co mi uniklo"
+"Microphone stopped. Please say that again." = "Mikrofon se zastavil. Řekni to prosím znovu."
 "Connect" = "Připojit"
 "Click Type, then press Enter" = "Klikni na Psát a stiskni Enter"
 "Practice" = "Procvičování"

@@ -694,6 +694,13 @@ blank = "빈칸"
 "{} steps done." = "{}단계가 끝났습니다."
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "ChatGPT에 연결할 수 없어서, 이번 통화는 이 PC의 목소리를 씁니다."
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "요금제의 실시간 음성을 지금은 다 써서, 이번 통화는 이 PC의 목소리를 씁니다."
+"Think ahead while I speak" = "말하는 동안 미리 생각하기"
+"The AI can see unfinished requests, including words you take back." = "AI가 끝나지 않은 요청을 볼 수 있어요. 취소한 말도 포함돼요."
+"Automatic" = "자동"
+"On" = "켜짐"
+"Off" = "꺼짐"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "자동에서는 예전처럼 긴 요청을 잠시 멈췄을 때 AI가 읽어요. 말이 끝날 때까지 기다리게 하려면 꺼짐을 고르세요."
+"Let the AI read even short requests while you speak, including words you take back?" = "말하는 동안 짧은 요청도, 취소한 말까지 AI가 읽게 할까요?"
 
 [ko.cards]
 "Add \"{}\" to your calendar in {}" = "\"{}\" 일정을 캘린더에 추가하기, 앱: {}"
@@ -1124,6 +1131,13 @@ over = ["(테스트|퀴즈) 끝내 줘", "질문은 이제 그만", "문제 그�
 
 # what the bar says in the first minutes
 [ko.bar]
+"Connect ChatGPT or Claude" = "ChatGPT나 Claude 연결"
+"For longer tasks, now or later" = "더 긴 작업용이에요. 지금 해도, 나중에 해도 돼요"
+"Call disconnected" = "통화가 끊겼어요"
+"Connected again" = "다시 연결됐어요"
+"Please repeat anything I missed" = "제가 놓친 말을 다시 해 주세요"
+"Please repeat anything I missed when connected" = "연결되면 제가 놓친 말을 다시 해 주세요"
+"Microphone stopped. Please say that again." = "마이크가 멈췄어요. 다시 말해 주세요."
 "Connect" = "연결"
 "Click Type, then press Enter" = "입력을 클릭하고 엔터를 누르세요"
 "Practice" = "연습"

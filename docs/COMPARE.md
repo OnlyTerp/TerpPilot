@@ -1,8 +1,8 @@
 # Next to other assistants
 
-What each one is, as its maker's own pages described it on 25 December 2026. Some of those pages we could only read as a stored copy, a few days to two weeks old. We have not tried the others for this page, and where it says "not described", we did not find it on the pages linked here. There is [a test that any assistant can take](BENCHMARK.md), but no other one has taken it yet, so there are no speeds in here.
+What each one is, as its maker's own pages described it on 25 December 2026. Some of those pages we could only read as a stored copy, a few days to two weeks old. The TerpPilot column was checked with 0.5.0 on that day, and has not been measured again for a newer version. We have not tried the others for this page, and where it says "not described", we did not find it on the pages linked here. There is [a test that any assistant can take](BENCHMARK.md), but no other one has taken it yet, so there are no speeds in here.
 
-| | TerpPilot 0.5.0 | [ChatGPT Skydive][sky] | [Claude computer use][claude] | [Windows voice access][access] |
+| | TerpPilot, checked with 0.5.0 | [ChatGPT Skydive][sky] | [Claude computer use][claude] | [Windows voice access][access] |
 |---|---|---|---|---|
 | **You tell it by** | Voice or typing, in your own words | Voice or typing, in your own words | Typing or [dictation][write], in your own words. You can also [talk to a Claude Code session][call], in beta; the pages do not say whether that reaches computer use | Voice, with [set phrases][list] and, in English, [shortcuts you make][loose]. On some Copilot+ PCs [in looser words too][loose] |
 | **It answers with** | Its voice, and drawings on the screen | Text and drawings on the screen | Text in the chat, and [its voice][code] in a call with a Claude Code session | What it heard and whether it worked, as text |
