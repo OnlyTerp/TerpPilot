@@ -42,7 +42,8 @@ def request(original, text):
             return dict(act='job', kind='uses', term=m[1].lower(), remote=True)
     if re.search(r"\b(?:don't|do not|never|without) (?:edit|change anything|write|play|test|run)|\b(?:read.only|just (?:look|tell|explain)|instead of|hold off)\b", text):
         return
-    if re.search(r'\b(?:coins?|currency|prices?|rewards?|payouts?)\b',text) and re.search(r'\b(?:weekend|weekday|event|double[ds]?|bonus)\b',text):
+    action = re.split(r"\b(?:don't touch|do not touch|leave the|without changing)\b", text)[0]
+    if re.search(r'\b(?:coins?|currency|prices?|rewards?|payouts?)\b',action) and re.search(r'\b(?:weekend|weekday|event|double[ds]?|bonus)\b',action):
         return question('I left player data and rewards unchanged. Which server rule, schedule and reward limits should I review?')
     if re.search(r'\b(?:boss|enemy|npc|monster)\b', text) and COPY.search(text):
         # Creation and mutation are disjoint. Never use the template as an edit target.

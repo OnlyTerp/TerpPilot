@@ -1062,6 +1062,14 @@ class LiveOps(Ground):
         self.assertIn("ReadyUpView:1 (receive)", answer)
         self.assertFalse(self.run.edits or self.run.plays or self.run.history)
 
+    def test_trace_binds_the_named_remote_not_a_later_pronoun(self):
+        text = self.say("Check how the QuestClaim remote is wired. Find the scripts that use it.")
+        self.assertIn("QuestClaimHandler:1 (send)", text)
+        self.assertIn("QuestClaimView:1 (receive)", text)
+        self.assertNotIn("TradeHistory", text)
+        self.assertEqual(self.say("Trace the UnknownSignal remote").end()[0], "ask")
+        self.assertFalse(self.run.edits or self.run.plays)
+
     def test_real_changes_during_review_and_missing_output(self):
         def stale(question, item=""):
             if question.startswith("Change "):

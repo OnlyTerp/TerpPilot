@@ -83,13 +83,24 @@ def request(text):
     if re.search(r'\brounds?\b', text) and re.search(r'\b(?:leaves?|leaving|disconnects?|disconnecting|quits?)\b', text) and re.search(r'\b(?:why|stuck|never ends?)\b', text):
         return dict(act='job', kind='round', terms=['round', 'match', 'gameflow'])
     if SEARCH.search(text):
-        if m := re.search(rf'''\b(?:scripts?|modules?) (?:that |which )?(?:still )?(?:mentions?|references?|contains?|uses?) ["']?({NAME})\b''', text):
-            if m[1] not in ('the', 'this', 'that', 'any', 'my', 'our'):
+        # A named object outranks an anaphor such as "scripts that use it".
+        # Ignore exclusions; never pass an unresolved pronoun to text search.
+        scope = re.split(r"\b(?:don't touch|do not touch|leave the|except for)\b", text)[0]
+        names = {(key, kind.startswith('remote')) for key,kind in
+                 re.findall(rf'\b({NAME}) (remote(?:event|function)?|tag)\b', scope)
+                 if key not in ('the','a','this','that','our','my','its','it','which','every','each','both')}
+        if len(names) > 1:
+            return studiolive.question('Which single remote or tag should I trace?')
+        if names:
+            term, remote = names.pop()
+            return dict(act='job', kind='uses', term=term, remote=remote)
+        if m := re.search(rf'''\b(?:scripts?|modules?)(?: in (?:this|the) (?:place|game))? (?:that |which )?(?:still )?(?:mentions?|references?|contains?|uses?) ["']?({NAME})\b''', scope):
+            if m[1] not in ('the', 'this', 'that', 'any', 'my', 'our', 'it', 'them', 'these', 'those', 'both', 'its'):
                 return dict(act='job', kind='uses', term=m[1], remote=False)
-        match = re.search(rf'\b({NAME}) (remote(?:event|function)?|tag|coin|currency)\b', text)
-        if not match or match[1] in ('the', 'old', 'legacy', 'this', 'our', 'a', 'that'):
-            match = re.search(rf'\b(remote(?:event|function)?|tag|coin|currency)(?: name| key)?(?: named| called| is|:)? ["\']?({NAME})\b', text)
-            if match and match[2] not in ('name', 'gets', 'key', 'in', 'from', 'the', 'for', 'and', 'is', 'that', 'used', 'event', 'function', 'does', 'called'):
+        match = re.search(rf'\b({NAME}) (remote(?:event|function)?|tag|coin|currency)\b', scope)
+        if not match or match[1] in ('the', 'old', 'legacy', 'this', 'our', 'a', 'that','it','which','its','my'):
+            match = re.search(rf'\b(remote(?:event|function)?|tag|coin|currency)(?: name| key)?(?: named| called| is|:)? ["\']?({NAME})\b', scope)
+            if match and match[2] not in ('name', 'gets', 'key', 'in', 'from', 'the', 'for', 'and', 'is', 'that', 'used', 'event', 'function', 'does', 'called','it','them','this','these','those'):
                 return dict(act='job', kind='uses', term=match[2], remote=match[1].startswith('remote'))
             if re.search(r'\b(?:legacy|old) (?:coin|currency) name\b', text):
                 return dict(act='job', kind='uses', term='', remote=False)
@@ -209,6 +220,8 @@ def uses(conn, term, remote):
             raise pc.Trouble('What was the old coin name?')
         term = names.pop()
     rows = query(conn, 'uses', term=term, remote=remote)
+    if remote and not any(row['role'] == 'remote' for row in rows):
+        return Outcome('nothing', 'I could not confirm the remote in this place. What is its exact name?')
     locations = sorted(f"{r['name']}:{r['line']} ({r['role']})" if 'line' in r else f"{r['name']} ({r['role']})" for r in rows)
     return f'In this place, text matches for {term}: ' + ('; '.join(locations) or 'none') + '. Nothing changed.'
 
