@@ -3442,9 +3442,9 @@ class Session:
             text = "Stop " + game[1] + " " + game[2] if game[1] else "Stop"
         return words.called_off(text, doing, asked)
 
-    def pause_doubt(self, text, began, ended=None):
+    def pause_doubt(self, text, began, ended=None, *, preview=False):
         """An owner's uncertain withdrawal holds work; its yes cannot approve a card."""
-        self.forbid(text, began)
+        self.forbid(text, began, preview=preview)
         doubtful, action = words.stop_doubt(text) and not (words.instead(text) or words.leaves_out(text)), ""       # "no, the other one" and "don't save it" say what he wants: that is a correction, and no question
         if doubtful and self.for_mate(text)[0]:
             doubtful = False                    # "not there!" while a teammate builds: that is about its wall, and the job goes on
@@ -3469,10 +3469,12 @@ class Session:
                 # Two recognizers and a streaming final can describe one utterance.
                 if began <= state["until"] and words.clean(text) == state["words"]:
                     return True
-                if words.doubt_continue(text):
-                    self._stop_doubt, action = None, "resume"
-                elif words.forbids(text)[0]:
-                    self._stop_doubt, action = None, "goes on"      # "Stop it?" "Don't send it." That says what to leave out
+                resume = words.doubt_continue(text)
+                if resume or words.forbids(text)[0]:
+                    if preview:                 # a pause can hold work but cannot restart it
+                        return True
+                    action = "resume" if resume else "goes on"
+                    self._stop_doubt = None
                 elif words.verdict(text) is True or doubtful or words.is_stop(text):
                     self._stop_doubt, action = None, "stop"
                     revision = self.speech_cut, self.transcript_revision
@@ -3498,7 +3500,7 @@ class Session:
         # Session.stop and expiry callbacks acquire showing themselves.
         if action in ("resume", "stale", "goes on"):
             self.terppilot.release(state["owner"])
-            return self.pause_doubt(text, began, ended) if action == "stale" else action == "resume"
+            return self.pause_doubt(text, began, ended, preview=preview) if action == "stale" else action == "resume"
         if action == "stop":
             self.stop(revision=revision)
             return True
@@ -3506,10 +3508,12 @@ class Session:
         self.speak("Stop it?")
         return True
 
-    def forbid(self, text, began):
+    def forbid(self, text, began, *, preview=False):
         """"Don't save it!" while it works: from this moment no step saves, sends or deletes, and the job goes on with that. The words themselves go their way as any others he adds.
         If it is done already he is told so, and offered the way back where there is one. "Now save it" lifts it again."""
         kinds, wants, _ = words.forbids(text)
+        if preview and wants:
+            wants &= kinds                      # "now send it" can still become "now send it?"
         if (not (kinds or wants) or self.mode in ("dictate", "hold") or self.far() or self.quoting(began) or addressed.mentions(text)
                 or self.terppilot.halted or not (self.active or self.going or not self.jobs.empty())):
             return
@@ -4047,6 +4051,9 @@ class Session:
         # would turn "He said yes" into an affirmative answer.
         p = self.pending
         waiting = p and not p["done"].is_set()
+        # Retain the whole reply for the final decision about resuming work.
+        if getattr(self, "_stop_doubt", None) or self.terppilot.bars.said and self.terppilot.bars.barred(words.forbids(phrase)[1]):
+            waiting = True
         # A tentative game stop also needs its full final, even with no handoff.
         if self.active and self.GAME_STOP.fullmatch(phrase.strip()) and horizon.chess(self.active, None, ()):
             waiting = True
@@ -4417,7 +4424,7 @@ class Session:
             return cut != self.speech_cut or revision is not None and not self.current_transcript(revision)
         if self.was_played(text) or stale():
             return
-        if self.pause_doubt(text, began):
+        if self.pause_doubt(text, began, preview=preview):
             return
         if words.is_stop(text):
             self.voice_app = None

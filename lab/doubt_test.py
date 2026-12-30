@@ -105,6 +105,37 @@ class Doubt(unittest.TestCase):
         self.assertFalse(s.terppilot.halted)
         self.assertTrue(s.jobs.empty())
 
+    def preview(self, s, text):
+        with patch.object(threading.Timer, "start"):
+            s.on_voice("heard", dict(text=text, final=False))
+            s.quiet.function(*s.quiet.args)
+
+    def test_unfinished_reply_cannot_release_the_stop_question(self):
+        for reply in ("no, go on", "don't send it"):
+            with self.subTest(reply=reply):
+                s = session("edit the document")
+                s.alone = False
+                s.on_voice("heard", dict(text="not that one", final=True))
+                self.assertFalse(s.terppilot.clear.is_set())
+                self.preview(s, reply)
+                self.assertFalse(s.terppilot.clear.is_set())
+                s.on_voice("heard", dict(text=reply, final=True))
+                self.assertTrue(s.terppilot.clear.is_set())
+                self.assertFalse(s.terppilot.halted)
+
+    def test_only_a_final_reversal_can_lift_dont_send(self):
+        s = session("edit the document")
+        s.alone = False
+        s.on_voice("heard", dict(text="don't send it", final=True))
+        self.assertTrue(s.terppilot.bars.barred({"send"}))
+        self.preview(s, "now send it")
+        self.assertTrue(s.terppilot.bars.barred({"send"}))
+        s.on_voice("heard", dict(text="now send it?", final=True))
+        self.assertTrue(s.terppilot.bars.barred({"send"}))
+        self.preview(s, "now send it")
+        s.on_voice("heard", dict(text="now send it", final=True))
+        self.assertFalse(s.terppilot.bars.barred({"send"}))
+
     def test_independent_scroll_is_held_without_a_planner_job(self):
         s = session()
         s.terppilot.halted = True
