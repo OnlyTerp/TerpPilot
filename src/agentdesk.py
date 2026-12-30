@@ -42,7 +42,7 @@ class Request(dict):
         super().__init__(do='agent', act='team', aloud=True)
         self.owner, self.turn, self.kind, self.raw = owner, owner.turn, kind, raw
         self.name, self.body, self.choice = name, body, choice
-        self.prior = owner.lately() if name.lower() in ("it", "that one", "that agent") else None
+        self.prior = owner.lately(opening=kind == "open") if name.lower() in ("it", "that one", "that agent") else None
         self.used = False
 
 
@@ -81,5 +81,10 @@ def match(owner, text, raw):
                 return request
             return
     choice = owner.team_choice
-    if choice and time.monotonic() < choice[0] and (m := CHOICE.fullmatch(named)):
-        return Request(owner, 'choice', raw, m[1], choice=choice)
+    if choice and time.monotonic() < choice[0]:
+        # Politeness around a title isn't part of it. Keep the literal address
+        # for deliveries and for names whose punctuation distinguishes them.
+        if choice[2] == 'open' and not re.search(r"[+#.-]", named):
+            named = clean
+        if m := CHOICE.fullmatch(named):
+            return Request(owner, 'choice', raw, m[1], choice=choice)

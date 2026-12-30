@@ -237,6 +237,19 @@ def tidied(s): s.host.system.kept["done"] = [dict(id=1, at=time.time(), what="Ti
 def running(s): s.active = "a long job"
 def hermes_running(s): s.host.agents.hub["hermes"].chats = [s.host.agents.hub["hermes"].row(turn="turn-1")]
 def fresh_t3(s): s.host.agents.hub["t3"].chats.clear()
+
+
+def login_choice(s):
+    a = s.host.agents
+    ad = a.hub["t3"]
+    ad.chats = [ad.row("t30", "Login UI"), ad.row("t31", "Login API")]
+    raw = "Open the login agent."
+    s.terppilot.goal = s.terppilot.order = raw
+    with patch.object(a, "go") as go, patch.object(agents.native, "locked", return_value=False):
+        report = a.serve(s.host.quick(raw, None))
+        check("asks which login chat before opening one", not go.called and "Login UI" in report and "Login API" in report, report)
+
+
 def rolling(s): s.terppilot.roll.on = True
 def quiet(s): s.mode = "hush"
 def held(s): s.mode = "hold"
@@ -331,6 +344,8 @@ SCENES = [      # the page, what else is there, and the sentences
     ("social", lambda s: [agent(s), vars(s.host.workers.all[0]).update(state="failed", ended=time.time(), result="The page did not load.")], "Try again."),
     ("social", lambda s: reading(s, True), "Skip this part."), ("social", lambda s: reading(s, False), "Go on where you stopped."),
     ("social", answered, "Read me the rest."),
+    ("social", lambda s: s.host.agents.about_these(s.host.agents.hub["t3"].chats[:1]), "Open that one."),
+    ("social", login_choice, "The login UI one."),
     ("social", lambda s: s.notes.add("My dog is called Biscuit"), "forget that my dog is called Biscuit|What do you know about my dog?"),
     ("social", lambda s: [s.notes.add(x) for x in ("My dog is called Biscuit", "My dog is afraid of thunder")], "Forget everything about my dog."),
     ("social", lambda s: [s.notes.add(x) for x in ("When I say the den I mean Discord", "When I say the studio I mean OBS", "My browser is Chrome", "I use Spotify for music", "My code editor is Discord")], "open the den|close the den|open the studio|bring up my browser|switch to my music app|put my editor on the left screen"),
@@ -478,6 +493,7 @@ def before(s, page="social", what=None):
     s.standing = None       # a watch belongs to the sentence that started it
     s.host.agents.direct_clear()
     s.host.agents.last.clear()
+    s.host.agents.meant = s.host.agents.team_choice = None
     s.deliveries.clear()
     s.direct_step = None
     s.address_open = s.address_sent = s.address_doubt = None       # what he gives to an app a moment ago takes what he says right behind it
@@ -647,6 +663,45 @@ def destinations(s):
     check("month sort touches photos only", STEP == [{"do": "sys", "act": "tidy", "kind": "photo", "in": "pictures", "by": "month"}], STEP)
     did, _, _ = say(s, "spell the word terp")
     check("a final word is not a wake name", not did or did == ["spell"] and STEP[0].get("text") == "terp", STEP)
+
+
+def agent_references(s):
+    """Both add-ons remember a result. The words around 'it' must not change which one opens."""
+    a = s.host.agents
+
+    def latest(s, who):
+        row = a.hub["t3"].chats[0]
+        found(s, "invoice.pdf")
+        a.about_these([row])
+        if who == "file":
+            a.meant = row, time.time() - 2
+        else:
+            s.host.system.fresh -= 2
+
+    for who in ("file", "agent"):
+        with patch.dict(MOMENT, {who: ("social", lambda s: latest(s, who))}):
+            for text in ("Open it.", "Open that one.", "hey terra pilot can you open it please", "hey terra pilot can you open that uh one please"):
+                _, asked, _ = say(s, words.names(text), who)
+                step = STEP[0] if len(STEP) == 1 else None
+                if who == "file":
+                    right = step == dict(do="sys", act="file", n=1, how="open")
+                else:
+                    right = getattr(step, "kind", None) == "open" and (step.prior or {}).get("id") == "t30"
+                check(f"open the last {who}: {text}", not asked and right, STEP)
+    s.host.noted("Read the weather.", dict(status="done", steps=[dict(do="answer")]))
+    check("not a chat after another report", s.host.quick("open it", None).get("do") == "sys")
+    for text, kind in (("The login UI one.", "choice"), ("Which one finished while I was away and what changed?", "changes")):
+        for raw in (text, words.names(next(spoken(text, False))[1])):
+            _, asked, _ = say(s, raw, key(text))
+            step = STEP[0] if len(STEP) == 1 else None
+            right = not asked and getattr(step, "kind", None) == kind
+            check(f"local agent {kind}: {raw}", right, STEP)
+            if right and kind == "choice":
+                with patch.object(a, "go") as go, patch.object(agents.native, "locked", return_value=False):
+                    a.serve(step)
+                    check("opened the UI chat, not API", go.call_count == 1 and go.call_args.kwargs["conv"]["id"] == "t30")
+    _, asked, _ = say(s, "Which one finished and open Discord?")
+    check("a separate action still runs", not asked and len(STEP) == 2 and STEP[0].get("act") == "which" and STEP[1] == ("app", "discord"), STEP)
 
 
 def conversational(s):
@@ -835,6 +890,7 @@ def main():
               and any(m.get("status") == "fail" and m.get("text") == unavailable for m in saw), saw)
     live_figures(s)
     destinations(s)
+    agent_references(s)
     conversational(s)
     guarded_controls(s)
     everyday_controls(s)
