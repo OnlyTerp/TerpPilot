@@ -5481,7 +5481,8 @@ class TerpPilot:
                     # web search. A field write can submit text as it is typed.
                     if local_only and step.get("do") == "tool" and self.host and getattr(self.host, "servers", None) and self.host.owner("tool") is self.host.servers:
                         step["_local_lookup"] = True  # require fresh consent even for a previously approved read
-                    elif (local_only and step.get("do") not in ("look", "ask", "answer", "done", "fail")
+                    elif (local_only and step.get("do") not in ("look", "ask", "answer", "done", "fail", "scroll", "window")      # those only read
+                            and not (step.get("do") == "fill" and reflex.writes_after(goal))      # from one table he can see into another
                             and not (name_reply == "app" and step.get("do") == "open"
                                      and str(step.get("app") or "").casefold() == goal.strip().strip('"“”').casefold())
                             and not _explorer_search(self.window, step)

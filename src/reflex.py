@@ -1547,6 +1547,15 @@ def search_name(text, choosing):
 _NEXT_DEED = re.compile(r"\W*(?:(?:and|then|now|please|after that|afterwards) )*(?:put|write|enter|type|paste|copy|add|save|note|list|make|create|sort|compare|send|reply|answer|tell|give|show|open|sum|fill)\b", re.I)
 
 
+_THEN_WRITE = re.compile(r"\b(?:and|then)(?: (?:then|please|also))? (?:put|write|enter|paste|copy|add|fill) (?:them|it|these|those|this|that|all|each|every|the|in)\b", re.I)       # not "my notes about cut and paste"
+
+
+def writes_after(text):
+    """"Look up the totals on this page and add them in the spreadsheet": something is looked up, and he says that it is to be written somewhere."""
+    some = sentences(text)
+    return bool(_THEN_WRITE.search(plain(text))) or any(_NEXT_DEED.match(x) and re.search(r"\b(?:put|write|enter|paste|copy|add|fill)\b", plain(x)) for x in some[1:])
+
+
 def local_search(text):
     """A local source stays local when the planner takes over from the shortcut."""
     some = sentences(text)
