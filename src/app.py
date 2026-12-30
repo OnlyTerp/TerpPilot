@@ -3766,7 +3766,9 @@ class Session:
             if epoch != self.epoch or cut != self.speech_cut or self.state != "live":
                 return head and head.over(None)
             on = self.going
-            more = on and not (self.pending or self.terppilot.halted or addressed.candidate(self, text) or reflex.shaped(reflex.gist(text))) and onejob.goes_on(text, f"{getattr(on, 'before', '') or self.older(on.text)} {on.text} {on.added}".strip(), self.onset - on.ended)
+            live = getattr(self.terppilot, "live_task", None)
+            pace = live.directions(" ".join(words.clean(text))) if live else ()             # "play faster, and without cheating" says how, and is no more of the job; None: both ways at once
+            more = on and not (pace is None or pace or self.pending or self.terppilot.halted or addressed.candidate(self, text) or reflex.shaped(reflex.gist(text))) and onejob.goes_on(text, f"{getattr(on, 'before', '') or self.older(on.text)} {on.text} {on.added}".strip(), self.onset - on.ended)
             if not more and self.steer(text, self.onset, confirmed=True):
                 return head and head.over(None)
             on = self.going
