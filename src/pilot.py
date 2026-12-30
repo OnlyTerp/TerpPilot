@@ -5441,7 +5441,7 @@ class TerpPilot:
                 return ahead()
             if horizon.observing(mode, goal):
                 return ""
-            return (self.pointed(goal) + (self.recollect("recall", goal, other="") if goal and not scope.omitted else "") + ahead() + beside() +
+            return (self.ways(goal) + self.pointed(goal) + (self.recollect("recall", goal, other="") if goal and not scope.omitted else "") + ahead() + beside() +
                     fits("servers", "fitting") + fits("skills", "guide") + fits("mailweb", "fits") + fits("teamchat", "fits"))
 
         peek, skills = False, getattr(self.host, "skills", None)        # does the brain want to see it
@@ -5545,6 +5545,7 @@ class TerpPilot:
         tried = None                            # how many steps had run when a check failed last
         doubtful = []           # rows it was asked about because nobody saw that amount there
         looked_on = False       # was it told once that a page has more, when it gave up
+        sent_on = []            # in a job of several parts: after how many steps it was sent on instead of ending, see onejob.not_yet
         def closure(shut, now_open):
             return (f"Closed since this job began: {json.dumps(shut, ensure_ascii=False)}. Waiting does not bring it back. Still open: {json.dumps([x[:80] for x in now_open.values() if x][:20], ensure_ascii=False)}. "
                     "Go on with what is open, open it again if you know where it is, or end with fail and say what is missing")
@@ -7200,7 +7201,12 @@ class TerpPilot:
                     return give_up()
             if (kind == "fail" or kind == "answer" and WRITES.search(goal) and not any(s["do"] in ("set", "type", "cells", "doc") for s in self.steps)) and not trouble and not (self.guest or game or mode or looked_on) and calls < turns and (rest := pages.more_to_see(goal)):
                 looked_on = True                # once: what it says after that is the end
+                sent_on.append(len(self.steps))
                 trouble, kind, fault = f"that is not the end yet. Not found so far: {json.dumps(rest[0], ensure_ascii=False)}. {'; '.join(rest[1])}. Turn the page there or search for each of them, and go on with the job. End with fail only if that does not bring it", None, False
+            if (kind in ("fail", "ask", "done") and not trouble and local and calls < turns and not (game or mode or reminder or scope.omitted or batch or self.drafts.get("at")) and onejob.several(goal)
+                    and (why := onejob.not_yet(ending, self, sent_on))):
+                sent_on.append(len(self.steps))
+                trouble, kind, fault = why, None, False
             if kind in ("declined", "ask", "fail", "answer") and not trouble:
                 if kind == "answer" and self.report != known_report:           # written before the brain knew what came of its step
                     return finish("done", "")
@@ -7462,6 +7468,9 @@ class TerpPilot:
                     was = recovery.active
                     if looking := recovery.advance(self, web=bool(desktop) and not local_only):
                         turns = max(turns, recovery_limit)
+                    elif was and onejob.more_tries(goal, self.fell) and len(self.fell) < 10 and not recovery.asked and not recovery.unsure:
+                        recovery.afresh()       # one part of the job cannot be done that way. There are others
+                        recovery.stuck = self.stuck
                     elif was:
                         return give_up()
             elif recovery and not trouble:
@@ -7469,7 +7478,7 @@ class TerpPilot:
                 recovery.rest()
             if trouble:
                 repairs += fault
-                if not looking and repairs - (progress.repairs if progress else 0) > 2 + (guard.nudges if guard else 0):
+                if not looking and repairs - (progress.repairs if progress else 0) > 2 + (guard.nudges if guard else 0) + onejob.more_tries(goal, self.fell):
                     return last_look()
                 if guard and guard.left:
                     trouble, guard.left = f"{trouble} ({'; '.join(guard.left)})", []
@@ -8680,6 +8689,19 @@ class TerpPilot:
         new = {k: v for k, v in filter(None, (manual(n, bool(self.guest)) for n in names)) if k not in self.read_up[2]}
         self.read_up[2].update(new)
         return "".join("\n" + text for text in new.values())
+
+    def ways(self, goal):
+        """How a job of several parts is done here, and with which steps besides the presses. Once in a conversation, and an ordinary request never hears of it."""
+        if self.guest or not self.host or not onejob.several(goal):
+            return ""
+        now = self.brain, getattr(self.brain, "cut", 0)
+        if self.read_up[:2] != now:
+            self.read_up = *now, set()
+        if "a whole job" in self.read_up[2]:
+            return ""
+        self.read_up[2].add("a whole job")
+        part = (getattr(self.host, "addons", None) or {}).get("filework")
+        return "\n" + onejob.HOW + ("\n" + part.STEPS if part else "")
 
     def little(self, now, may=None, doubt=False):
         """The window as it is now, told as what changed since this brain saw it last. Nothing if it has to be told in full.

@@ -20,6 +20,7 @@ import re
 import shutil
 import stat
 import struct
+import subprocess
 import threading
 import time
 import unicodedata
@@ -3145,15 +3146,38 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         self.found, self.every, self.fresh = [], [], 0
         raise Trouble("that download is still being written" if writing else "that download changed, so check it again")
 
+    def by_app(self, path, name):
+        """Starts an installed app with this file or folder, where Windows has no "Open with" for the two: a project folder in VS Code or Godot. Never a program that runs what it is given."""
+        desktop = getattr(self.host, "desktop", None)
+        if not desktop or not hasattr(desktop, "installed"):
+            return None
+        apps = desktop.installed()
+        from desktop import plain as called
+        near = desktop.meant_app(called(name), apps)
+        if not near or envelope.SHELL.search(near) or envelope.REMOTE.search(near) or starts(path):
+            return None
+        launch, folder = apps[near]["launch_path"].strip('"'), os.path.isdir(path)
+        given = [path]
+        if near.startswith("godot"):
+            root = path if folder else os.path.dirname(path)
+            if not os.path.isfile(os.path.join(root, "project.godot")):
+                return None
+            given = ["--path", root, "-e"]
+        elif folder and not re.search(r"(?i)\b(?:code|cursor|windsurf|sublime|studio|idea|pycharm|webstorm|explorer)\b", near):
+            return None                         # any other would take the folder for a file
+        return lambda: os.startfile(launch, "open", subprocess.list2cmdline(given))
+
     def open(self, path, app=None):
         picked = getattr(self, "found", None)
         start = lambda: os.startfile(path)
         if app:
-            offered, want = tidy.openers(path), simple(app)
+            offered, want = [] if os.path.isdir(path) else tidy.openers(path), simple(app)        # what Windows names for a folder cannot take one
             called = meant(want, [simple(x[2]) for x in self.windows()]); called = simple(NICE.get(called, called)) if want.endswith("browser") else called
             fits = [x for x in offered if x[0].casefold() == str(app).casefold()] or want and [x for x in offered if simple(x[0]) == want] or want and [x for x in offered if want in simple(x[0]) or called in simple(x[0]).split()]
+            if not fits and (own := self.by_app(path, str(app))):
+                fits = [(app, own)]
             if not fits:
-                raise Trouble(f"Windows does not offer {app} for this file; it offers {listed(dict.fromkeys(n for n, _ in offered))}")
+                raise Trouble(f"Windows does not offer {app} for this file; it offers {listed(dict.fromkeys(n for n, _ in offered))}" if offered else f"I found no installed app called {app} that takes {os.path.basename(path)}")
             start = fits[0][1]
         program = starts(path)
         if program:
@@ -3166,10 +3190,16 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             self.check_download(picked)
         if program and (not identity or pointing.stamp(path) != identity):
             raise Trouble("That program changed or is gone. I left it alone.")
-        start()
+        try:
+            start()
+        except (OSError, page.comtypes.COMError) as e:
+            other = app and self.by_app(path, str(app))
+            if not other or not isinstance(e, page.comtypes.COMError):
+                raise Trouble(f"Windows could not open {os.path.basename(path)}" + (f" in {app}" if app else "")) from e
+            other()                             # its "Open with" is broken, the program itself is there
         new = lambda: next((x[0] for x in self.windows() if x[0] not in before or before[x[0]] != x[3] and stem in x[3].casefold()), None)
         open_ = None if app else next((x[0] for x in was if shows(path, x[2], x[3])), None)
-        if not until(new, 2.5 if open_ else 6, .04):
+        if not until(new, 2.5 if open_ else 15 if app else 6, .04):          # an editor with a whole folder takes its time
             if open_ and u.IsWindow(open_):     # it was open already, and a folder or a document does not open twice
                 return self.front(open_)
             return f"Windows took {os.path.basename(path)}, but no window has come up for it yet. Do not open it again: that would open it twice."

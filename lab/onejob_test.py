@@ -41,34 +41,37 @@ class Words(unittest.TestCase):
 
 class Goes(ledger_test.Lab):
     def job(self, goal=BUILD, ends=None):
+        """A job that got something done and ended. Gives the planner, its window and how it ended; p.new() is what the brain is asked from then on."""
         w = Form(fields=FIELDS, button="Build")
+        over = []
         def plan(text, p):
-            if not w.sets:
-                return [dict(do="set", id=1, value="Frankfurt"), dict(do="look")]
-            if len(p.brain.prompts) < 3:
-                return [ends or dict(do="ask", say="Which folder is demo in?")]
-            return [dict(do="fail", say="That is all I can do.")]
+            if over:
+                return [dict(do="fail", say="That is all I can do.")]
+            return [ends or dict(do="ask", say="Should I take Frankfurt am Main?")] if w.sets else [dict(do="set", id=1, value="Frankfurt"), dict(do="look")]
         p = self.start(w, plan)
-        return p, w, self.say(p, goal, w)
+        r = self.say(p, goal, w)
+        over.append(len(p.brain.prompts))
+        p.new = lambda: p.brain.prompts[over[0]:]
+        return p, w, r
 
     def test_the_answer_goes_on_with_the_job(self):
         p, w, r = self.job()
         self.assertEqual(r["status"], "ask")
-        self.say(p, "it's on my desktop", w, ["user: " + BUILD, "assistant: Which folder is demo in?", "user: it's on my desktop"])
-        told = p.brain.prompts[2]
-        self.assertIn(json.dumps(BUILD + " it's on my desktop"), told.split("\n")[0])       # the whole job is the goal, not three words
-        self.assertIn('You asked him \\"Which folder' if '\\"Which folder' in told else 'You asked him "Which folder', told)
-        self.assertIn("Frankfurt", told[told.index("What this program knows"):] if "What this program knows" in told else "")     # and what was done is known
+        self.say(p, "the one on the Main", w, ["user: " + BUILD, "assistant: Should I take Frankfurt am Main?", "user: the one on the Main"])
+        told = p.new()[0]
+        self.assertIn(json.dumps(BUILD + " the one on the Main"), told.split("\n")[0])         # the whole job is the goal, not five words
+        self.assertIn('You asked him "Should I take', told)
+        self.assertIn("set Region to", told)                                                 # and what was done is known
         self.assertNotIn("They are no part of this goal", told)
 
     def test_the_answer_may_lead_to_a_folder(self):
         """It was asked where the project is. He said it, and every step after that was refused with "Which local folder or file should I search?"."""
-        p, w, _ = self.job()
+        p, w, _ = self.job(ends=dict(do="ask", say="Which folder is demo in, the old or the new one?"))
         done = []
         p.host.owner = lambda do: self if do == "sys" else None
         p.serve = lambda step, window: (done.append(dict(step)), p.steps.append(dict(step)))
         p.brain.plan = lambda text: [dict(do="sys", act="file", n=1, how="open"), dict(do="look")] if not done else [dict(do="fail", say="Enough.")]
-        r = self.say(p, "it's on my desktop", w, ["user: " + BUILD, "assistant: Which folder is demo in?"])
+        r = self.say(p, "it's on my desktop", w, ["user: " + BUILD, "assistant: Which folder is demo in, the old or the new one?"])
         self.assertEqual(([x["act"] for x in done], r["say"]), (["file"], "Enough."))
 
     def test_one_short_order_may_open_what_he_named(self):
@@ -86,14 +89,14 @@ class Goes(ledger_test.Lab):
     def test_a_change_right_after_the_end(self):
         p, w, _ = self.job(ends=dict(do="fail", say="I cannot find build.py."))
         self.say(p, "Actually, make the size large", w)
-        told = p.brain.prompts[2]
+        told = p.new()[0]
         self.assertIn("It is still the same job: his last word wins", told)
         self.assertIn(json.dumps(BUILD + " Actually, make the size large"), told)
 
     def test_another_request_is_another_request(self):
         p, w, _ = self.job()
         self.say(p, "open the garden shed list", w)
-        self.assertTrue(p.brain.prompts[2].startswith('Goal: "open the garden shed list"'), p.brain.prompts[2][:200])
+        self.assertTrue(p.new()[0].startswith('Goal: "open the garden shed list"'), p.new()[0][:200])
 
     def test_what_went_out_is_not_sent_twice(self):
         """The job had sent something and then asked. After his answer the same press is held back."""
@@ -114,6 +117,53 @@ class Goes(ledger_test.Lab):
         self.assertEqual(len(w.sent), 1)
         self.say(p, "the one in the window", w, ["user: " + goal, "assistant: Which answer do you mean?"])
         self.assertEqual(len(w.sent), 1, p.brain.prompts[-1])
+
+
+class Gives(ledger_test.Lab):
+    """When it wants to end before the job is done."""
+    def ends(self, *plans, goal=BUILD, served=()):
+        w = Form(fields=FIELDS, button="Build")
+        p = self.start(w, lambda text, p: plans[min(len(p.brain.prompts), len(plans)) - 1])
+        p.host.owner = lambda do: self if do in served else None
+        p.serve = lambda step, window: p.steps.append(dict(step))
+        return self.say(p, goal, w), p.brain.prompts, w
+
+    def test_it_looks_for_a_folder_itself(self):
+        ask = [dict(do="ask", say="Which folder is demo in? Tell me the path.")]
+        r, prompts, _ = self.ends(ask, [dict(do="sys", act="find", words="demo"), dict(do="look")], [dict(do="ask", say="There are two folders called demo. Which one?")], served=("sys",))
+        self.assertIn("look for it yourself first", prompts[1])
+        self.assertEqual((r["status"], len(prompts)), ("ask", 3))
+        r, prompts, _ = self.ends(ask, ask)                                     # it insists, so he is asked
+        self.assertEqual((r["status"], len(prompts)), ("ask", 2))
+        r, prompts, _ = self.ends(ask, goal="Open the demo folder")              # an ordinary order is as before
+        self.assertEqual((r["status"], len(prompts)), ("ask", 1))
+        r, prompts, _ = self.ends([dict(do="ask", say="Should it say Frankfurt or Frankfurt am Main?")])
+        self.assertEqual((r["status"], len(prompts)), ("ask", 1))
+
+    def test_one_way_that_fails_is_not_the_end(self):
+        no = [dict(do="fail", say="I could not open it in VS Code.")]
+        r, prompts, w = self.ends(no, [dict(do="set", id=1, value="Frankfurt"), dict(do="look")], no, no)
+        self.assertIn("do not give the job up yet", prompts[1])
+        self.assertEqual((r["status"], len(prompts), len(w.sets)), ("fail", 4, 1))       # sent on once more after it got on, and then its word counts
+        r, prompts, _ = self.ends([dict(do="fail", say="It wants a password, and that is his to give.")])
+        self.assertEqual(len(prompts), 1)
+
+    def test_one_part_done_is_not_the_job_done(self):
+        said = [dict(do="set", id=1, value="Frankfurt"), dict(do="done", say="The Region is Frankfurt.", expect=[dict(id=1, value="Frankfurt")])]
+        rest = [dict(do="set", id=2, value="small"), dict(do="click", id=3), dict(do="look")]
+        r, prompts, w = self.ends(said, rest, [dict(do="done", say="All done.", expect=[dict(shows="Sent 1")])], goal="Set the Region to Frankfurt in this form, then write small into Size and press Build at the end")
+        self.assertIn("No step so far speaks of", prompts[1])
+        self.assertIn("Size", prompts[1])
+        self.assertEqual((r["status"], len(w.sets), len(w.sent)), ("done", 2, 1))
+        r, prompts, w = self.ends([*said[:1], dict(do="set", id=2, value="small"), dict(do="done", say="Both are set.", expect=[dict(id=2, value="small")])], goal="Set the Region to Frankfurt in this form here, and set the Size to small as well please")
+        self.assertEqual((r["status"], len(prompts)), ("done", 1))               # both are there: not one question more
+
+    def test_different_tries_are_no_circle(self):
+        bad = lambda n: [dict(do="click", id=90 + n), dict(do="look")]
+        r, prompts, _ = self.ends(*[bad(n) for n in range(5)], [dict(do="set", id=1, value="Frankfurt"), dict(do="look")], [dict(do="fail", say="Enough.")], [dict(do="fail", say="Enough.")])
+        self.assertGreater(len(prompts), 5)
+        r, prompts, _ = self.ends(*[bad(n) for n in range(9)], goal="press the build button")
+        self.assertLessEqual(len(prompts), 5)
 
 
 class Typed(dont_test.Job):

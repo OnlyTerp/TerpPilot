@@ -1409,7 +1409,7 @@ class Session:
         self.delivering = None
         self.his = time.time()
         self.stilled = self.cut = self.near = 0.0               # when it stopped talking, by itself or because he cut in; how loud he is
-        self.under_way = None                   # a typed job that the brain works on: what he types to change it belongs to it, see onejob.py
+        self.typed_job = None                   # a typed job that the brain works on: what he types to change it belongs to it, see onejob.py
         self.going, self.onset = None, 0.0                      # what the brain is thinking about or at work on, as long as he may go on with it; when his latest words began
         self.spoken_at = None
         self.latest = None
@@ -5986,7 +5986,7 @@ class Session:
         with self.lane:
             if not self.active or self.terppilot.halted:
                 return False
-            if on := self.going or self.under_way:
+            if on := self.going or self.typed_job:
                 self.append_words(on, text)
             self.recent = (self.recent + [("user", text)])[-8:]
             return True
@@ -6095,7 +6095,7 @@ class Session:
     def changes_it(self, text):
         """"Actually, make it 380", typed while the job runs: it belongs to that job, and is no request that waits until the wrong thing is done."""
         with self.lane:
-            on = self.under_way
+            on = self.typed_job
             if not on or not self.active or self.mode or self.terppilot.halted or not onejob.belongs(text, on.text, "", 0):
                 return False
             self.append_words(on, text)
@@ -6468,7 +6468,7 @@ class Session:
 
                 local_command = turns is LOCAL_TURNS and not (returning or ours or went or about) and (not errand or getattr(errand, "here", False))
                 steerable = local_command and not (getattr(self.terppilot, "guest", None) or self.from_phone())
-                typed = self.under_way = Head(goal) if steerable and errand and not more and onejob.several(goal) else None
+                typed = self.typed_job = Head(goal) if steerable and errand and not more and onejob.several(goal) else None
                 if steerable or early:
                     reply_rules = privacy.names.all()
                     live.origin = getattr(errand or talk, "origin", None)
@@ -6655,7 +6655,7 @@ class Session:
                     deck.alone(lambda: self.terppilot.halted)
                     with self.lane:             # what he added is a request of its own if the brain did not take it along
                         self.terppilot.live_task = None
-                        self.under_way = None
+                        self.typed_job = None
                         rest = (more or typed) and (more or typed).added
                         if rest and words.forbids(rest)[2]:
                             rest = ""           # what was not to be done was not done, or he has heard that it was too late
