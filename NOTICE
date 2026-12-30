@@ -11,6 +11,9 @@ Included in this repository (see src/craft/LICENSES.md, full texts in licences/)
     Line icons from Lucide                  ISC, parts from Feather under MIT
     Brand logos from Simple Icons           CC0 1.0. The brands stay trademarks of their owners
     Letters: Nunito, Lilita One, Excalifont SIL Open Font License 1.1
+    Subtitles: Inter and Noto Sans JP       SIL Open Font License 1.1 (licences/Inter.txt and licences/Noto Sans JP.txt)
+      From google/fonts ofl/inter and ofl/notosansjp. Static regular instances (weight 400, Inter optical size 14),
+      renamed Terp Inter and Terp Noto JP to avoid a different version on the computer.
     Letters: Comic Shanns                   MIT
     src/glyphs.npz: small nets that learnt what icons look like (no icon is in it), from
       Lucide (ISC, parts from Feather under MIT), Tabler Icons, Bootstrap Icons, Phosphor Icons, Fluent UI System Icons, Iconoir
