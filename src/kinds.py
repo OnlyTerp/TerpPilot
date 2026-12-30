@@ -17,7 +17,6 @@ import time
 import comtypes
 
 import points
-from pilot import Stop
 
 Line = collections.namedtuple("Line", "kind words at", defaults=(None,))        # kind: ("point", how deep, numbered), ("heading", level), ("more",) for a second line within a point, ("text",)
 MARK = re.compile(r"^\s*(?:[-*+\u2022\u25e6\u25aa\u25cf\u25cb\u25a0]|\d{1,3}[.)]|[a-z][.)])(?:\s+|$)")
@@ -26,6 +25,11 @@ LEVEL = 30173                                   # UI Automation: the level of a 
 flat = lambda t: " ".join(re.sub("[\u200b\ufeff\ufffc]", "", str(t or "")).split())
 bare = lambda t: flat(MARK.sub("", flat(t)))
 CHANGE = "nothing was changed: "
+
+
+def stop(why):
+    from pilot import Stop                      # only now: it needs this file first
+    return Stop(why)
 
 
 def drawn(page, box):
@@ -42,7 +46,7 @@ def drawn(page, box):
 
 def kind(a, part, box):
     """What this line is, by what it lies in: (kind, the point itself)."""
-    e, up, deep, point, numbered = part.GetEnclosingElement(), a.RawViewWalker.GetParentElement, 0, None, False
+    e, up, deep, point = part.GetEnclosingElement(), a.RawViewWalker.GetParentElement, 0, None
     for _ in range(60):
         if not e or a.CompareElements(e, box["el"]):
             break
@@ -82,7 +86,7 @@ def read(page, box):
                 out.append(Line(what, bare(said) if mark else flat(said), part))
             last = point or None
         if len(out) > MOST:
-            raise Stop(CHANGE + "that text is too long to change it line by line, and written anew it would lose its lists and headings")
+            raise stop(CHANGE + "that text is too long to change it line by line, and written anew it would lose its lists and headings")
         if not one.Move(4, 1) or one.CompareEndpoints(0, doc, 1) >= 0:
             break
     return out
@@ -114,7 +118,7 @@ def plan(old, value):
             before = out[m - 1] if m else None
             inside = before and before.kind[0] == "point" and not marked and m + 1 < len(want) and out[m + 1] and out[m + 1].kind[0] == "point"
             if sign or inside:
-                deep = near[0].kind[1] if near else 1
+                deep = near[0].kind[1] if near else 1               # as deep as the point before it
                 out[m] = Line(("point", deep, near[0].kind[2] if near else bool(points.sign(raw) and points.sign(raw)["n"])), words)
             else:
                 out[m] = Line(("text",), words)
@@ -150,6 +154,31 @@ def ways(lines, before, first):
     yield plain, page
 
 
+def shown(lines):
+    """These lines as text, each point with a mark, so that plan() knows them again."""
+    return "\n".join(("\u2022 " if x.kind[0] == "point" else "") + x.words for x in lines)
+
+
+def behind(page, box, value):
+    """Goes on behind all that is in it: with a mark a line is a point, without one a paragraph."""
+    return mend(page, box, shown(read(page, box)) + "\n" + value.lstrip("\n"))
+
+
+def next_points(page, box, words, ends):
+    """These words as the last points of the one list in it. ends: they belong at its end; else nobody said here where."""
+    old = read(page, box)
+    last = [i for i, x in enumerate(old) if x.kind[0] == "point" and (i + 1 == len(old) or old[i + 1].kind[0] not in ("point", "more"))]
+    if not last:
+        raise stop(CHANGE + "there is no list in that text")
+    if len(last) > 1 or not ends:
+        raise stop(CHANGE + f"say where it goes. Set the whole text, with the new line where it belongs and all else as it is: only that line is put in. The points before it could be: {'; '.join(repr(old[i].words[:60]) for i in last[:6])}")
+    at = last[0] + 1
+    top = min((x.kind[1] for x in old if x.kind[0] == "point"))
+    like = next(x for x in reversed(old[:at]) if x.kind[0] == "point" and x.kind[1] == top)
+    lines = old[:at] + [Line(like.kind, bare(w)) for w in words] + old[at:]
+    return mend(page, box, shown(lines))
+
+
 def mend(page, box, value):
     """The new text, line by line. False: this box has no points and no headings."""
     if not value.strip() or not drawn(page, box):
@@ -157,12 +186,12 @@ def mend(page, box, value):
     try:
         old = read(page, box)
     except (comtypes.COMError, ValueError, AttributeError):
-        raise Stop(CHANGE + "that text has a list or a heading, and I cannot read it well enough to keep them")
+        raise stop(CHANGE + "that text has a list or a heading, and I cannot read it well enough to keep them")
     steps, want = plan(old, value)
     if not steps:
         return True
     if not old or len(steps) > 80:
-        raise Stop(CHANGE + "too much of that text would change to keep its lists and headings")
+        raise stop(CHANGE + "too much of that text would change to keep its lists and headings")
     import borrow
     from page import Astray
 
@@ -200,7 +229,7 @@ def mend(page, box, value):
         here()
 
     if not page.aim(box):
-        raise Stop(CHANGE + "the text did not take the cursor")
+        raise stop(CHANGE + "the text did not take the cursor")
     lines = old
     goal = list(old)                            # what it has to be after each step
     with borrow.Clip(page) as clip:
@@ -230,16 +259,16 @@ def mend(page, box, value):
                     clip.put(text, rich)
                     select(part)
                     if not clip.ours():
-                        raise Stop("the clipboard changed at that moment, so I stopped")
+                        raise stop("the clipboard changed at that moment, so I stopped")
                     page.chord("ctrl+v")
                     lines = now()
                     if alike(lines, goal):
                         break
                     if not back(stood):
-                        raise Stop("the text did not take the change, and ctrl+z did not put all of it back. Look at the text")
+                        raise stop("the text did not take the change, and ctrl+z did not put all of it back. Look at the text")
                     lines = now()
             if not alike(lines, goal):
                 if back(old, 40):
-                    raise Stop(CHANGE + "that editor did not take the new line as what it has to be, a point of the list or a paragraph, so I put the text back")
-                raise Stop("the text did not take the change, and ctrl+z did not put all of it back. Look at the text")
+                    raise stop(CHANGE + "that editor did not take the new line as what it has to be, a point of the list or a paragraph, so I put the text back")
+                raise stop("the text did not take the change, and ctrl+z did not put all of it back. Look at the text")
     return True

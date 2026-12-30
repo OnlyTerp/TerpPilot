@@ -49,6 +49,7 @@ import quick_turn
 import inorder
 import tk
 import tkmenu
+import kinds
 import knobs
 import gaming
 import java
@@ -69,6 +70,7 @@ import spots
 import plain
 import pointing
 import points
+import remarks
 import privacy
 import proof
 import reflex
@@ -3233,7 +3235,7 @@ class TerpPilot:
             if do == "set" and step.get("add") and str(row.get("value") or "").strip() and not hasattr(window, "tap") and knobs.rich(window, row):
                 raise Stop("nothing was changed: this box only takes all of its text anew, and the links, pictures and bold words in it would be lost. Click into it, press ctrl+end, then use type")
             if do == "set":
-                step = self.as_point(step, window, row)
+                step = self.as_remark(self.as_point(step, window, row), window, row)
             if do == "click" and row["role"] == "ComboBox":
                 raise Stop("do not open a drop-down; use set with one of its options")
         page, has = hasattr(window, "tap"), lambda: getattr(window, "painted", None)        # has: something was found in its picture
@@ -3686,12 +3688,14 @@ class TerpPilot:
             elif re.search(r"[\r\n]", str(step["text"])) and (term or runs(window)):
                 entered = re.sub(r"(?:\r\n?|\n)$", "", str(step["text"]))
                 settled.enter(self, window, entered)
-            stood = str(box["value"]) if box and self.listy(window, box) else ""
+            code = box and remarks.wanted(self.goal) and self.remark_in(window, box)
+            stood = str(box["value"]) if box and (code or self.listy(window, box)) else ""
             r = self.send(window, "type_text", **window.at, text=str(step["text"]), **(terminal_target if terminal_check else {})) if term or terminal_check else self.type_out(window, str(step["text"]))
             if r["ok"] and stood:         # the words are there, but where?
                 def amiss(goal=self.goal):
                     now = next((x for x in window.rows.values() if x["role"] == box["role"] and x.get("label") == box.get("label")), None)
-                    return now and points.amiss(stood, str(now.get("value") or ""), goal)
+                    text = str((now or {}).get("value") or "")
+                    return now and (remarks.amiss(stood, text, goal, code) if code else points.amiss(stood, text, goal))
                 window.read()
                 if why := amiss():
                     self.stray = window.at["window_id"], amiss
@@ -4220,16 +4224,32 @@ class TerpPilot:
         return bool(boxes) and all(for_new(r) and "\n" not in str(r.get("value")) and not window.lines(r) and not self.in_code(window, r) for r in boxes) and not any(
             r["role"] not in ("Edit", "ComboBox") and proof.stands_in(text, f"{r.get('label') or ''} {r.get('value') or ''}") for r in window.body)
 
+    @staticmethod
+    def remark_in(window, row):
+        """The kind of code file that this box holds, by its ending, or nothing."""
+        for name in (row.get("label"), getattr(window, "title", "")):
+            for m in points.FILE.finditer(str(name or "")):
+                if (ext := (m[1] or m[2]).lower()) in remarks.HOW or ext in points.PROSE:
+                    return ext if ext in remarks.HOW else ""
+        return ""
+
+    def as_remark(self, step, window, row):
+        """He wants a comment in his code: the new text has to be the old one with a comment where he said, and nothing else."""
+        if not remarks.wanted(self.goal) or row["role"] not in ("Edit", "Document") or not (ext := self.remark_in(window, row)):
+            return step
+        had, value = str((window.all_of(row) if hasattr(window, "tap") else row.get("value")) or ""), str(step["value"])
+        if why := remarks.amiss(had, had + value if step.get("add") else value, self.goal, ext):
+            raise Stop(f"nothing was changed: {why}")
+        return step
+
     def as_point(self, step, window, row):
         """He wants a new point of a list, and this box holds one made of letters: the step with the list's own mark. One that would only make the last line longer is not done."""
         if not self.listy(window, row):
             return step
         page = hasattr(window, "tap")
         had, value = str((window.all_of(row) if page else row.get("value")) or ""), str(step["value"])
-        if page and window.drawn(row):
-            if not step.get("add") and points.sure(self.goal) and points.one_more(had, value):
-                raise Stop("nothing was changed: that text has a list which its editor draws, and the whole text set anew would lose it. Click on the last point of the list, press end, press enter, and then type only the new words")
-            return step                             # what that editor makes of it is seen in on_page
+        if page and window.drawn(row):              # kinds.py sees to it that each line becomes what it has to be
+            return step
         try:
             value = points.added(had, value, self.goal) if step.get("add") else value
         except ValueError as e:
@@ -4244,6 +4264,8 @@ class TerpPilot:
         box = window.rows.get(step.get("id")) if step["do"] == "set" else window.read().cursor() if page and not window.blind else None
         if secret(box, window):
             raise His()
+        if box and remarks.wanted(self.goal) and self.remark_in(window, box) or page and step["do"] == "set" and box and kinds.drawn(window, box):         # each line is looked at for that
+            return False
         if self.listy(window, box):                 # whether it becomes a point of the list is seen before it is written
             return False
         if self.guest or getattr(window, "painted", None) and (not box or box.get("seen")) or step["do"] == "set" and (not box or box["role"] not in ("Edit", "Document") or box.get("is_password") or box.get("enabled") is False):
@@ -4312,15 +4334,20 @@ class TerpPilot:
         if (watcher := getattr(self, "activity", None)) and watcher.ready:
             window.touched = lambda: watcher.mark(window.at["window_id"])[0]
         point = do in ("set", "type") and self.listy(window, row)
-        drawn, stood = (window.drawn(row), str(window.all_of(row) or "")) if point else ([], "")
+        code = do in ("set", "type") and not isinstance(flow, Flow) and row and row["role"] in ("Edit", "Document") and remarks.wanted(self.goal) and self.remark_in(window, row)
+        drawn, stood = (window.drawn(row), str(window.all_of(row) or "")) if point else ([], str(window.all_of(row) or "") if code else "")
         try:
             if drawn and (do == "type" or step.get("add")):
-                if len(points.lines(step.get("value", step.get("text")))) > 1:
-                    raise Stop("nothing was typed: here each new point needs a line of its own that the editor begins. Do one point after the other")
-                window.ready_for_point(row, drawn, do == "set")
-                step = dict(step, do="type", text=" ".join(points.bare(x) for x in points.lines(step.get("value", step.get("text")))))
-                do = "type"
-            if isinstance(flow, Flow):
+                new = points.lines(step.get("value", step.get("text")))
+                if do == "set" or len(new) > 1 or window.drawn(row, here=True) != "":        # else the cursor is in a new, empty point, and there it is typed
+                    self.check()
+                    kinds.next_points(window, row, new, points.wanted(self.goal) == "end")
+                    do = "done"
+                else:
+                    step = dict(step, text=points.bare(new[0]) if new else "")
+            if do == "done":
+                pass
+            elif isinstance(flow, Flow):
                 def check():
                     self.check()
                     self.first = self.first or round(1000 * (time.perf_counter() - self.began - self.waited))
@@ -4361,6 +4388,11 @@ class TerpPilot:
                 window.chord(step["keys"])
             else:
                 raise Stop("this window has no menu bar; use the controls that are listed")
+            if code:
+                stray = lambda goal=self.goal: remarks.amiss(stood, str(window.all_of(row) or ""), goal, code)
+                if why := stray():
+                    self.stray = window.at["window_id"], stray
+                    raise Stop(f"it was written, but {why}. Put that right, or take it out again")
             amiss = lambda goal=self.goal: len(window.drawn(row)) <= len(drawn) if drawn else points.amiss(stood, str(window.all_of(row) or ""), goal)
             if point and amiss():
                 self.stray = window.at["window_id"], amiss

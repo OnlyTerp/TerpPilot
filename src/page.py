@@ -3695,30 +3695,10 @@ class Page(Window):
             pass
         return None if here else []
 
-    def ready_for_point(self, box, there, to_end):
-        """Words are to become a point of a list that this editor draws. A line break of its own stays inside the point (shift+enter), and a bare enter sends in many chats, so it is not pressed here without being asked for.
-        there: the points now. to_end: the words go to the end of the box. Goes on only where the cursor is in a new, empty point."""
-        if to_end:
-            if not self.aim(box):
-                raise Stop("the text did not take the cursor, so nothing was typed")
-            self.chord("ctrl+end")
-            time.sleep(.15)
-        now = self.drawn(box, here=True)
-        if now and to_end:                          # some begin a new point with shift+enter, too
-            stood = self.all_of(box)
-            self.chord("shift+enter")
-            time.sleep(.15)
-            if self.drawn(box, here=True) == "":
-                return
-            self.key("backspace")
-            time.sleep(.1)
-            if self.all_of(box).rstrip() != stood.rstrip():
-                raise Stop("a line break went into the last point of the list, and it did not go away again. Look at the text")
-        if now is None:
-            raise Stop(f"nothing was typed: the cursor is in no list there, so the words would be no point of one. The last point in this text is {there[-1][:60]!r}. Click on it, press end, press enter, and then type the words")
-        if now:
-            how = "Here enter would send it, so say that it cannot be done" if effects.talks(box["label"]) else "The cursor is in that point. Press end, press enter, and then type the words"
-            raise Stop(f"nothing was typed: the words would only make the point {now[:60]!r} longer, and a line break in the text stays inside it. {how}")
+    def reachable(self, r):
+        """Can the lines of this editor be changed one by one now? That takes its cursor."""
+        if self.apart():
+            raise Stop("nothing was changed: he is in another window of Firefox, and from here that text can only be written anew, which would lose its lists and headings. Tell him to go to the window with the text")
 
     def add(self, r, value):
         """Type after what is already in the box."""
@@ -3731,6 +3711,9 @@ class Page(Window):
             full = self.exact(r) if self.fox else had
             full = full if full.strip() else had
             return full + " " * (waits and not full[-1:].isspace()) + gap(full) + more
+        if r["role"] == "Edit" and had and (gap(had) or value)[:1] == "\n" and not self.monaco(r) and kinds.drawn(self, r):         # a line break typed there stays inside the last point
+            self.reachable(r)
+            return kinds.behind(self, r, value)
         value, said = gap(had) + value, value
         plain = lambda: not ((had.strip() or seen) and self.mixed(r))       # else it would lose its links and pictures
         if self.apart():
@@ -4217,8 +4200,9 @@ class Page(Window):
             raise Stop(str(e))
         if r["role"] not in ("Edit", "ComboBox", "Spinner", "Slider"):
             raise Stop(f"{r['label']!r} is not something you can type into")
-        if r["role"] == "Edit" and not self.monaco(r) and not self.apart() and kinds.mend(self, r, value):       # else its points and headings would become plain lines
-            return
+        if r["role"] == "Edit" and value.strip() and not self.monaco(r) and kinds.drawn(self, r):         # typed anew, its points and headings would become plain lines
+            self.reachable(r)
+            return kinds.mend(self, r, value)
         flat, many = value, self.lines(r)
         if r["role"] == "Slider":
             return self.put(r, value)
