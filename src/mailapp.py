@@ -79,7 +79,7 @@ class Apps:
         """For the first question already: the steps, and the mails that his words are about. Nothing when no mail program is open or it is about something else."""
         window = getattr(self.web.terppilot, "window", None)
         mine = self.of(window)
-        if not mine and (not MAILS.search(goal) or hasattr(window, "tap") and mailweb.site(getattr(window, "url", "") or "")[0]):
+        if not mine and (not MAILS.search(goal) or hasattr(window, "tap") and mailweb.site(self.web.url_of(window))[0]):
             return ""
         program = mine or self.running()
         if not program:
@@ -345,10 +345,8 @@ class Program:
 
     def expect(self, draft):
         """What he said about who gets it still holds when it goes out."""
-        said = self.said()
-        less = [*self.duty[1], *maildesk.left_out(said)]
-        if wrong := maildesk.owed(draft, [*self.duty[0], *maildesk.copied(said)], less):
-            raise Trouble(f"{wrong}. So it is not sent: act copy with to or without puts that right")
+        if wrong := maildesk.owed(draft, maildesk.copied(self.said()), maildesk.left_out(self.said())):
+            raise Trouble(f"{wrong}. So it is not sent")
 
     # ---- a reminder if nobody answers
     def remind(self, step):

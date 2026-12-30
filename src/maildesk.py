@@ -90,6 +90,21 @@ def left_out(said):
     return list(dict.fromkeys(out))
 
 
+_FILL = r"(?:(?:ok|okay|please|now|actually|also|and|no|oh|wait|sorry|just|then) )*"
+_PUT_IN = re.compile(rf"{_FILL}(?:(?:cc|copy in|loop in|bring in|copy) (?P<a>.+?)|(?:add|include|loop|copy|bring|put) (?P<b>.+?) (?:in|to|on)(?: (?:it|this|too|cc|copy|(?:the |my )?(?:cc|copy|mail|e ?mail|reply|draft|thread|loop)))*)(?: (?:too|as well|please|again|on (?:it|this|that)))*")
+_TAKE_OUT = re.compile(rf"{_FILL}(?:take|leave|drop|remove|kick) (?P<a>.+?) (?:off|out)(?: (?:again|too|please|of (?:it|this)|(?:of )?(?:the |my )?(?:cc|copy|mail|e ?mail|reply|draft|thread|list)))*")
+
+
+def only_people(text):
+    """"Take Tom off again", "also cc Priya", and not one word more: {to} or {without}, or None. For a draft that is open."""
+    for key, rule in (("without", _TAKE_OUT), ("to", _PUT_IN)):
+        if (m := rule.fullmatch(text)) and (who := m["a"] or m.groupdict().get("b")):
+            names = names_in(who)
+            if names and sum(len(n.split()) for n in names) == len([w for w in who.split() if w not in ("and", "&")]):
+                return {key: [n.title() if n.islower() else n for n in names]}
+    return None
+
+
 def everyone(said):
     """Is this answer for everybody in the mail? True or False if he said so, None if his words can mean either. What the mail is to say does not count: "reply that everyone is in"."""
     said = " ".join(str(said or "").split())

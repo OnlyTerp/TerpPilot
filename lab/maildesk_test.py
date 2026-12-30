@@ -34,6 +34,8 @@ def who():
     for said, want in {"reply all, I'm in": True, "tell everybody I'm in": True, "answer everyone that Friday works": True, "say yes to all of them": True, "reply that everyone is coming": False, "reply that Thursday works": False, "don't reply all, just tell him yes": False, "only to her: that works": False, "tell them I'm in": None, "let both of them know": None, "reply to all": True,
                        "tell her we all agree": False}.items():
         got = maildesk.everyone(said); check(f"to everybody: {said}", got is want or want is None and got in (None, True), got)
+    for said, want in {"actually take tom off again": dict(without=["Tom"]), "also cc priya nair": dict(to=["Priya Nair"]), "add tom and priya to the mail": dict(to=["Tom", "Priya"]), "leave anna berger out": dict(without=["Anna Berger"]), "take the numbers out": None, "copy that": None, "take my coat off": None, "add the budget to it": None, "cc tom and say hello": None, "take off": None}.items():
+        got = maildesk.only_people(said); check(f"only that: {said}", got == want, got)
     s = lambda act="reply", **k: dict(k, do="mail", act=act, text="x")
     got = tried(s(), "loop in Tom"); check("Tom is not forgotten, and those in the conversation stay in it", got["cc"] == ["Tom"] and got["all"], got)
     got = tried(s(all=True), "reply that Thursday works"); check("a model that answers everybody by itself answers one", not got["all"], got)
