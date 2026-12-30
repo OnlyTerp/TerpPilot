@@ -167,7 +167,6 @@ easy = "Una fácil para empezar: «{}»."
 [es.hello.try]
 "open Notepad" = "abre Notepad"
 "make me a small game" = "hazme un juego pequeño"
-"make me a small Godot game" = "hazme un juego pequeño en Godot"
 "open YouTube" = "abre YouTube"
 "play the second video" = "pon el segundo video"
 "search for lofi beats" = "busca lofi"
@@ -217,7 +216,6 @@ easy = "Etwas Leichtes für den Anfang: „{}“."
 [de.hello.try]
 "open Notepad" = "öffne Notepad"
 "make me a small game" = "mach mir ein kleines Spiel"
-"make me a small Godot game" = "mach mir ein kleines Godot-Spiel"
 "open YouTube" = "öffne YouTube"
 "play the second video" = "spiel das zweite Video"
 "search for lofi beats" = "such nach Lofi"
@@ -267,7 +265,6 @@ easy = "Une facile pour commencer : « {} »."
 [fr.hello.try]
 "open Notepad" = "ouvre Notepad"
 "make me a small game" = "fais-moi un petit jeu"
-"make me a small Godot game" = "fais-moi un petit jeu Godot"
 "open YouTube" = "ouvre YouTube"
 "play the second video" = "mets la deuxième vidéo"
 "search for lofi beats" = "cherche lofi"
@@ -317,7 +314,6 @@ easy = "Uma fácil para começar: “{}”."
 [pt.hello.try]
 "open Notepad" = "abre o Notepad"
 "make me a small game" = "faz um jogo pequeno"
-"make me a small Godot game" = "faz um jogo pequeno em Godot"
 "open YouTube" = "abre o YouTube"
 "play the second video" = "abre o segundo vídeo"
 "search for lofi beats" = "procura lofi"
@@ -367,7 +363,6 @@ easy = "Una facile per cominciare: “{}”."
 [it.hello.try]
 "open Notepad" = "apri Notepad"
 "make me a small game" = "fammi un piccolo gioco"
-"make me a small Godot game" = "fammi un piccolo gioco in Godot"
 "open YouTube" = "apri YouTube"
 "play the second video" = "apri il secondo video"
 "search for lofi beats" = "cerca lofi"
@@ -655,7 +650,6 @@ more = { "un" = 1, "una" = 1, "veinticinco" = 25, "treinta" = 30, "cuarenta" = 4
 "play the second one" = ["(pon|reproduce|abre|ponme) (el segundo|la segunda|el segundo video)"]
 "move it to the other screen" = ["(mueve|pasa|pon) (esto|la ventana|esta ventana) (a|en) la otra pantalla", "(muévelo|pásalo|ponlo) (a|en) la otra pantalla", "(mueve|pasa|pon|lleva) (la ventana|esta ventana) (a la|al) otra pantalla", "(mueve|pasa|pon|lleva) (la ventana|esta ventana) (al|en el) otro monitor"]
 "make me a small game" = ["(hazme|haz|crea|créame) un (juego pequeño|pequeño juego|juego sencillo|juego simple)"]
-"make me a small Godot game" = ["(hazme|haz|crea|créame) un (juego pequeño|pequeño juego|juego sencillo) (en|con|de) godot"]
 "take a screenshot" = ["(haz|toma|saca|hacer|tomar) una captura [de pantalla]", "captura de pantalla", "(haz|toma|saca) (una captura|un pantallazo|una foto) (de la pantalla|de pantalla)", "captura [la pantalla]", "(haz|toma|saca) un pantallazo", "pantallazo"]
 "show the desktop" = ["(muestra|muéstrame|enseña) el escritorio", "minimiza todo", "(mostrar|enséñame|ve al) escritorio", "(muéstrame|enséñame) el escritorio"]
 "next page" = ["[(ve|pasa|vaya) a ][la ](siguiente página|página siguiente|próxima página)", "[(ve|pasa|vaya) a ]la (siguiente|próxima) página de resultados", "pasar [a la siguiente ]página", "pasa [de ]página"]
@@ -795,12 +789,7 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "every weekend" = ["los fines de semana", "cada fin de semana", "todos los fines de semana"]
 
 [es.says]
-"Put a small game into a new folder and start it in your browser" = "Poner un juego pequeño en una carpeta nueva y abrirlo en tu navegador"
-"Put a small game into a new folder and start it in Godot" = "Poner un juego pequeño en una carpeta nueva y abrirlo en Godot"
-"It is ready-made. Nothing leaves this PC." = "Ya está hecho. Nada sale de este PC."
 "Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Aquí tienes tu juego. Pulsa Espacio o haz clic para jugar. Para cambiarlo, di por ejemplo «haz las estrellas más rápidas»."
-"Here is your game. Press Space, then the arrow keys. It is yours, in Projects, {}." = "Aquí tienes tu juego. Pulsa Espacio y luego las flechas. Es tuyo: en Projects, {}."
-"Then I left it." = "Entonces lo dejé."
 "Should I save it under another name?" = "¿Lo guardo con otro nombre?"
 "Which name should I use?" = "¿Qué nombre uso?"
 "Where should I save it instead?" = "¿Dónde lo guardo en su lugar?"
@@ -1188,6 +1177,8 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "Let the AI read even short requests while you speak, including words you take back?" = "¿Dejar que la IA lea también las peticiones cortas mientras hablas, incluidas las palabras que retiras?"
 
 [es.cards]          # what it asks a yes for, said with the question at the end and shown on the bar
+"Put a small game into a new folder and start it in your browser" = "Poner un juego pequeño en una carpeta nueva y abrirlo en tu navegador"
+"It is ready-made. Nothing leaves this PC." = "Ya está hecho. Nada sale de este PC."
 "Queue for {}: up to {} at once this session" = "Cola para {}: hasta {} a la vez en esta sesión"
 "Stop agent {} in {}" = "Detener el agente {} en {}"
 "Reproduce the error. Only run code you trust" = "Reproducir el error. Ejecuta solo código de confianza"
@@ -1741,7 +1732,6 @@ more = { "ein" = 1, "eine" = 1, "einen" = 1, "fünfundzwanzig" = 25, "dreißig" 
 "play the second one" = ["(spiel|spiele|öffne|nimm) (das zweite|das zweite video|den zweiten|die zweite)"]
 "move it to the other screen" = ["(schieb|verschieb|verschiebe|zieh|mach) (das|es|das fenster) auf den (anderen|zweiten) (bildschirm|monitor)", "(schieb|schiebe|verschieb|verschiebe|zieh|mach|setz|leg) (dieses fenster|das fenster) (auf|in) den anderen (bildschirm|monitor)"]
 "make me a small game" = ["(mach|mache|bau|baue|erstell|erstelle|schreib|schreibe) [mir |uns ]ein (kleines|einfaches) spiel"]
-"make me a small Godot game" = ["(mach|mache|bau|baue|erstell|erstelle|schreib|schreibe) [mir |uns ]ein (kleines|einfaches) (godot-spiel|godot spiel|spiel in godot|spiel mit godot|spiel für godot)"]
 "take a screenshot" = ["(mach|mache|erstell|erstelle) [einen |ein ](screenshot|bildschirmfoto)", "screenshot", "(mach|mache) nen screenshot", "[einen |nen ]screenshot machen"]
 "show the desktop" = ["(zeig|zeige) [mir ]den desktop", "alles minimieren", "(zeig|zeige) den desktop"]
 "next page" = ["[(geh|gehe|blätter|blättere) ](zur|auf die) nächsten seite", "[die |zeig mir die |zeig die ]nächste seite [der ergebnisse]", "nächste seite (anzeigen|öffnen)", "eine seite weiterblättern"]
@@ -1880,12 +1870,7 @@ every = ["jeden {d}", "{d}s"]
 "every weekend" = ["jedes wochenende", "an wochenenden", "an den wochenenden"]
 
 [de.says]
-"Put a small game into a new folder and start it in your browser" = "Ein kleines Spiel in einen neuen Ordner legen und im Browser starten"
-"Put a small game into a new folder and start it in Godot" = "Ein kleines Spiel in einen neuen Ordner legen und in Godot starten"
-"It is ready-made. Nothing leaves this PC." = "Es ist schon fertig gebaut. Nichts verlässt diesen PC."
 "Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Hier ist dein Spiel. Drück die Leertaste oder klick, um zu spielen. Zum Ändern sag zum Beispiel „mach die Sterne schneller“."
-"Here is your game. Press Space, then the arrow keys. It is yours, in Projects, {}." = "Hier ist dein Spiel. Drück die Leertaste, dann die Pfeiltasten. Es gehört dir und liegt in Projects, {}."
-"Then I left it." = "Dann habe ich es gelassen."
 "Should I save it under another name?" = "Soll ich es unter einem anderen Namen speichern?"
 "Which name should I use?" = "Welchen Namen soll ich nehmen?"
 "Where should I save it instead?" = "Wohin soll ich es stattdessen speichern?"
@@ -2273,6 +2258,8 @@ every = ["jeden {d}", "{d}s"]
 "Let the AI read even short requests while you speak, including words you take back?" = "Soll die KI auch kurze Bitten lesen, während du sprichst, mit den Worten, die du zurücknimmst?"
 
 [de.cards]
+"Put a small game into a new folder and start it in your browser" = "Ein kleines Spiel in einen neuen Ordner legen und im Browser starten"
+"It is ready-made. Nothing leaves this PC." = "Es ist schon fertig gebaut. Nichts verlässt diesen PC."
 "Queue for {}: up to {} at once this session" = "Aufträge für {}: in dieser Sitzung bis zu {} gleichzeitig"
 "Stop agent {} in {}" = "Agent {} in {} anhalten"
 "Reproduce the error. Only run code you trust" = "Den Fehler noch einmal auslösen. Nur Code ausführen, dem du vertraust"
@@ -2825,7 +2812,6 @@ more = { "une" = 1, "vingt-cinq" = 25, "trente" = 30, "quarante" = 40, "cinquant
 "play the second one" = ["(mets|ouvre|lance|joue) (le deuxième|la deuxième|la deuxième vidéo|le second|la seconde)"]
 "move it to the other screen" = ["(mets|déplace) (ça|la fenêtre|cette fenêtre) sur l'autre écran", "mets-la sur l'autre écran", "(mets|déplace|envoie|passe) (la|cette) fenêtre sur l'autre (écran|moniteur)"]
 "make me a small game" = ["(fais-moi|fais moi|fais|crée|crée-moi) un (petit jeu|jeu simple)"]
-"make me a small Godot game" = ["(fais-moi|fais moi|fais|crée|crée-moi) un (petit jeu|jeu simple) [en |avec |dans |sur ]godot"]
 "take a screenshot" = ["(fais|prends|faire|prendre) une capture [d'écran]", "capture d'écran", "(fais|prends|faire|prendre) un screenshot"]
 "show the desktop" = ["(montre|montre-moi|affiche) le bureau", "réduis tout", "(affiche|afficher|montre|montrer|montre-moi) le bureau"]
 "next page" = ["[(va|passe|allez|passez|aller|passer) à ][la ](page suivante|prochaine page)", "[(va|passe) à ]la page suivante des résultats", "page suivante des résultats"]
@@ -2965,12 +2951,7 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "every weekend" = ["le week-end", "tous les week-ends", "chaque week-end"]
 
 [fr.says]
-"Put a small game into a new folder and start it in your browser" = "Mettre un petit jeu dans un nouveau dossier et l'ouvrir dans ton navigateur"
-"Put a small game into a new folder and start it in Godot" = "Mettre un petit jeu dans un nouveau dossier et l'ouvrir dans Godot"
-"It is ready-made. Nothing leaves this PC." = "Il est déjà prêt. Rien ne quitte ce PC."
 "Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Voici ton jeu. Appuie sur Espace ou clique pour jouer. Pour le changer, dis par exemple « rends les étoiles plus rapides »."
-"Here is your game. Press Space, then the arrow keys. It is yours, in Projects, {}." = "Voici ton jeu. Appuie sur Espace, puis sur les flèches. Il est à toi, dans Projects, {}."
-"Then I left it." = "Alors je n'ai rien fait."
 "Should I save it under another name?" = "Je l'enregistre sous un autre nom ?"
 "Which name should I use?" = "Quel nom j'utilise ?"
 "Where should I save it instead?" = "Je l'enregistre où à la place ?"
@@ -3358,6 +3339,8 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "Let the AI read even short requests while you speak, including words you take back?" = "Laisser l'IA lire même les demandes courtes pendant que tu parles, y compris les mots que tu retires ?"
 
 [fr.cards]
+"Put a small game into a new folder and start it in your browser" = "Mettre un petit jeu dans un nouveau dossier et l'ouvrir dans ton navigateur"
+"It is ready-made. Nothing leaves this PC." = "Il est déjà prêt. Rien ne quitte ce PC."
 "Queue for {}: up to {} at once this session" = "File pour {} : jusqu'à {} à la fois pendant cette session"
 "Stop agent {} in {}" = "Arrêter l'agent {} dans {}"
 "Reproduce the error. Only run code you trust" = "Reproduire l'erreur. N'exécute que du code de confiance"
@@ -3910,7 +3893,6 @@ more = { "uma" = 1, "duas" = 2, "catorze" = 14, "dezasseis" = 16, "dezassete" = 
 "play the second one" = ["(toca|coloca|abre|abra) (o segundo|a segunda|o segundo vídeo)"]
 "move it to the other screen" = ["(move|mova|passa|coloca) (isso|a janela|essa janela|esta janela) (para a|pra|na) outra tela", "(move|mova|passa|coloca|põe) (a janela|esta janela|essa janela) (para a|pra|na) outra tela", "(move|mova|passa|coloca|põe) (a janela|esta janela) (para o|pro|no) outro (ecrã|monitor)"]
 "make me a small game" = ["(faz|faça|cria|crie|faz-me|me faz) um (jogo pequeno|pequeno jogo|jogo simples)"]
-"make me a small Godot game" = ["(faz|faça|cria|crie|faz-me|me faz) um (jogo pequeno|pequeno jogo|jogo simples) (em|com|no) godot"]
 "take a screenshot" = ["(tira|tire|faz|faça) (um print|uma captura) [da tela|de tela]", "captura de tela", "(tira|tire|faz|faça) (um print|uma captura) [da tela|de tela|do ecrã|de ecrã]", "(tira|tire|faz|faça) uma foto (da tela|de tela|do ecrã|de ecrã)", "captura de ecrã", "print [da tela]", "tirar um print [da tela]", "tira uma screenshot"]
 "show the desktop" = ["(mostra|mostre) a área de trabalho", "minimiza tudo", "(mostra|mostre|mostra-me|me mostra) (a área|o ambiente) de trabalho", "(vai|vá) para (a área|o ambiente) de trabalho"]
 "next page" = ["[(vai|vá|ir|passa|passe) para a ](próxima página|página seguinte)", "[a ](próxima página|página seguinte) [de resultados|dos resultados]", "passa de página"]
@@ -4051,12 +4033,7 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "every weekend" = ["aos fins de semana", "nos fins de semana", "todo fim de semana", "todos os fins de semana"]
 
 [pt.says]
-"Put a small game into a new folder and start it in your browser" = "Colocar um jogo pequeno numa pasta nova e abri-lo no navegador"
-"Put a small game into a new folder and start it in Godot" = "Colocar um jogo pequeno numa pasta nova e abri-lo no Godot"
-"It is ready-made. Nothing leaves this PC." = "Já está pronto. Nada sai deste PC."
 "Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Aqui está o teu jogo. Carrega em Espaço ou clica para jogar. Para mudar, diz por exemplo «faz as estrelas mais rápidas»."
-"Here is your game. Press Space, then the arrow keys. It is yours, in Projects, {}." = "Aqui está o teu jogo. Carrega em Espaço e depois nas setas. É teu, em Projects, {}."
-"Then I left it." = "Então deixei estar."
 "Should I save it under another name?" = "Salvo com outro nome?"
 "Which name should I use?" = "Que nome uso?"
 "Where should I save it instead?" = "Onde salvo em vez disso?"
@@ -4444,6 +4421,8 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "Let the AI read even short requests while you speak, including words you take back?" = "Deixar a IA ler até os pedidos curtos enquanto você fala, incluindo as palavras que retira?"
 
 [pt.cards]
+"Put a small game into a new folder and start it in your browser" = "Colocar um jogo pequeno numa pasta nova e abri-lo no navegador"
+"It is ready-made. Nothing leaves this PC." = "Já está pronto. Nada sai deste PC."
 "Queue for {}: up to {} at once this session" = "Fila para {}: até {} ao mesmo tempo nesta sessão"
 "Stop agent {} in {}" = "Parar o agente {} em {}"
 "Reproduce the error. Only run code you trust" = "Reproduzir o erro. Execute só código de confiança"
@@ -4994,7 +4973,6 @@ more = { "un" = 1, "una" = 1, "venticinque" = 25, "trenta" = 30, "quaranta" = 40
 "play the second one" = ["(metti|apri|riproduci) (il secondo|la seconda|il secondo video)"]
 "move it to the other screen" = ["(sposta|metti) (questo|la finestra|questa finestra) sull'altro schermo", "(spostalo|mettilo|spostala) sull'altro schermo", "(sposta|metti|passa|porta) (la|questa) finestra (sull'altro|nell'altro|all'altro) (schermo|monitor)"]
 "make me a small game" = ["(fammi|fai|crea|creami) un (piccolo gioco|gioco piccolo|gioco semplice)"]
-"make me a small Godot game" = ["(fammi|fai|crea|creami) un (piccolo gioco|gioco piccolo|gioco semplice) (in|con|per) godot"]
 "take a screenshot" = ["(fai|fare) uno screenshot", "cattura [lo ]schermo", "screenshot", "(fai|fare|fammi) (uno screenshot|una schermata)", "cattura lo schermo", "schermata", "fai uno screen"]
 "show the desktop" = ["(mostra|mostrami) il desktop", "riduci tutto a icona", "(mostra|mostrami|vai al|fammi vedere il) desktop", "(mostrami|fammi vedere) il desktop"]
 "next page" = ["[(vai|passa|andare) alla ](prossima pagina|pagina successiva)", "la (prossima pagina|pagina successiva) [dei risultati]", "(prossima pagina|pagina successiva) dei risultati", "(pagina seguente|la pagina seguente|vai alla pagina seguente)"]
@@ -5134,12 +5112,7 @@ every = ["ogni {d}", "tutti i {d}"]
 "every weekend" = ["nei weekend", "nei fine settimana", "ogni weekend", "ogni fine settimana"]
 
 [it.says]
-"Put a small game into a new folder and start it in your browser" = "Mettere un piccolo gioco in una nuova cartella e aprirlo nel browser"
-"Put a small game into a new folder and start it in Godot" = "Mettere un piccolo gioco in una nuova cartella e aprirlo in Godot"
-"It is ready-made. Nothing leaves this PC." = "È già pronto. Niente lascia questo PC."
 "Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Ecco il tuo gioco. Premi Spazio o fai clic per giocare. Per cambiarlo, di' per esempio «rendi le stelle più veloci»."
-"Here is your game. Press Space, then the arrow keys. It is yours, in Projects, {}." = "Ecco il tuo gioco. Premi Spazio, poi le frecce. È tuo, in Projects, {}."
-"Then I left it." = "Allora ho lasciato stare."
 "Should I save it under another name?" = "Lo salvo con un altro nome?"
 "Which name should I use?" = "Che nome uso?"
 "Where should I save it instead?" = "Dove lo salvo invece?"
@@ -5527,6 +5500,8 @@ every = ["ogni {d}", "tutti i {d}"]
 "Let the AI read even short requests while you speak, including words you take back?" = "Lasciare che l'IA legga anche le richieste brevi mentre parli, comprese le parole che ritiri?"
 
 [it.cards]
+"Put a small game into a new folder and start it in your browser" = "Mettere un piccolo gioco in una nuova cartella e aprirlo nel browser"
+"It is ready-made. Nothing leaves this PC." = "È già pronto. Niente lascia questo PC."
 "Queue for {}: up to {} at once this session" = "Coda per {}: fino a {} alla volta in questa sessione"
 "Stop agent {} in {}" = "Fermare l'agente {} in {}"
 "Reproduce the error. Only run code you trust" = "Riprodurre l'errore. Esegui solo codice di cui ti fidi"

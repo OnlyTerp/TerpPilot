@@ -11,6 +11,7 @@ from agents_test import Agents, App, Host, Hub, agents, pc
 import host
 import projectcheck
 import projectrun
+import projectstart
 
 
 class Writer(App):
@@ -134,7 +135,7 @@ class Projects(unittest.TestCase):
         short = SimpleNamespace(text=lambda: 'Click Connect.')
         self.alone(limited=short)
         self.h.yes = False
-        self.assertEqual(self.a.serve(self.request('make me a small game')), 'Then I left it.')
+        self.assertEqual(self.a.serve(self.request('make me a small game')), projectstart.LEFT)
         self.assertFalse((self.home / 'Projects').exists())
         self.h.yes = True
         told = self.a.serve(self.request('Make me a small game.'))
@@ -203,12 +204,12 @@ class Projects(unittest.TestCase):
         front = SimpleNamespace(url=self.opened[-1])
         def say(raw, window):
             self.h.order = self.h.said = self.h.goal = raw
-            return self.a.quick(agents.reflex.gist(raw), window)
+            return host.Host.quick(self.h, agents.reflex.gist(raw), window)
         self.assertIsNone(say('make the cats faster', None))
         self.assertIsNone(say('make the window bigger', front))
         self.assertIsNone(say('turn it down a bit', front))
         self.h.yes = False
-        self.assertIn('left it', self.a.team_request(say('make the cats faster', front), front))
+        self.assertEqual(projectstart.LEFT, self.a.team_request(say('make the cats faster', front), front))
         self.assertEqual(len(self.asked), 1)
         self.h.yes = True
         self.a.team_request(say('make the cats faster', front), front)

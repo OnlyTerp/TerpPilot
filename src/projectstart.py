@@ -16,6 +16,7 @@ import pc
 import privacy
 import projectcheck
 import projectrun
+import tongue
 import undo
 
 
@@ -37,6 +38,7 @@ RECENT_WHY = re.compile(WHY.format(r"(?:it|(?:the |my |our |this )?(?:project|ap
                         r"|whats (?:stopping (?:the|my) (?:app|project|server) from (?:starting|running)|missing from (?:my|the) project)")
 OTHER = re.compile(r'\b(?:spreadsheet|excel|powerpoint|sheets|presentation|lyrics|video|intro|podcast|movie|speech|story|logo|copy|outline|ideas?|mockup|mock up|instructions|tutorial|explain|describe|draft|rather|instead|change|update|edit|fix)\b')
 NAMES = {'codex': 'Codex', 'omp': 'OMP'}
+LEFT = 'Okay, I left it as it was.'
 SELF = 'terppilot'              # it wrote that project itself, see ownpage.py
 WRITERS = NAMES | {SELF: 'TerpPilot'}
 RESERVED = re.compile('con|prn|aux|nul|com[0-9]|lpt[0-9]')
@@ -225,8 +227,8 @@ class Projects:
             raise projectrun.missing('Godot')
         folder = self.free('small-game', SELF, stopped)
         what = f'Put a small game into a new folder and start it in {"Godot" if godot else "your browser"}'
-        if not self.host.approve(what, folder.name, many=[str(folder), *[godot] * bool(godot), 'It is ready-made. Nothing leaves this PC.'], literal_lines=True):
-            return 'Then I left it.'
+        if not self.host.approve(what, folder.name, many=[str(folder), *[godot] * bool(godot), tongue.card('It is ready-made. Nothing leaves this PC.')], literal_lines=True):
+            return LEFT
         record = self.put(folder, ownpage.start(raw, bool(godot)), raw, stopped)
         self.show(record, stopped)
         return ('Here is your game. ' + ('Press Space, then the arrow keys.' if godot else 'Press Space or click to play.') +
@@ -239,7 +241,7 @@ class Projects:
         to = self.mind()
         folder = self.free(name(raw), SELF, stopped)
         if not self.host.approve('Write this page and open it in your browser', folder.name, many=[f'“{raw}”', f'Goes into {folder}', f'Your words go to {to}, nothing else' if to else 'Nothing leaves this PC'], literal_lines=True):
-            return 'Then I left it.'
+            return LEFT
         text = self.asks(ownpage.new(raw), stopped, 'Writing your page')
         record = self.put(folder, [('index.html', text.encode())], raw, stopped)
         if fault := self.show(record, stopped, raw):
@@ -316,7 +318,7 @@ class Projects:
             raise pc.Trouble('I can’t hand this page to my model. Nothing was changed.')
         if self.agreed != (record, to):         # once for this page and this model. Taking it back is there for what comes of it
             if not self.host.approve(f'Change {folder.name}', folder.name, many=[f'“{raw}”', f'The page and your words go to {to}' if to else 'Nothing leaves this PC', 'Further changes to this page need no new yes'], literal_lines=True):
-                return 'Then I left it as it is.'
+                return LEFT
             self.agreed = record, to
         new = self.asks(ownpage.change(raw, text), stopped, 'Changing your page').encode()
         if self.folder(record) != folder or file.read_bytes() != was:

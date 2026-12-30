@@ -107,6 +107,7 @@ writes = ["(skriv|skrive|skriver|sig|sige|fortæl|fortælle|svar|svare|søg|søg
 never = ["(ikke|ikk|ik|lad være|lad vær|lade være|undgå|i stedet for|kan jeg|kan man|skal jeg|må jeg|aldrig|uden|hvordan|hvorfor|hvornår|hvis|hvad|ingen|om|nej|undlad)", "(forbudt|forbud mod|slip for|afstå fra)", "vent med"]
 
 [da.do]
+"make me a small game" = ["(lav|byg) et (lille|enkelt) spil [til mig]"]
 "change {x} to {words} in this text" = ["(skift|skifte|ændr|ændre|udskift|udskifte|erstat|erstatte) {x} (til|med|af) {words} i denne tekst"]
 "replace {x} with {words}" = ["(erstat|erstatte|udskift|udskifte) {x} (med|til) {words}"]
 "press enter" = ["tryk [på ](enter|entertasten|returtasten)"]
@@ -284,6 +285,7 @@ snooze = ["snooze [alarmen]", "(udsæt|udsætte) (alarmen|vækningen|påmindelse
 "leave the call" = ["forlad (opkaldet|mødet|samtalen)"]
 
 [da.says]
+"Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Her er dit spil. Tryk på mellemrum eller klik for at spille. Sig for eksempel „gør stjernerne hurtigere“ for at ændre det."
 "Should I save it under another name?" = "Skal jeg gemme det under et andet navn?"
 "Which name should I use?" = "Hvilket navn skal jeg bruge?"
 "Where should I save it instead?" = "Hvor skal jeg gemme det i stedet?"
@@ -671,6 +673,8 @@ blank = "tomt felt"
 "Let the AI read even short requests while you speak, including words you take back?" = "Skal AI'en også læse korte ønsker, mens du taler, også ord, du tager tilbage?"
 
 [da.cards]
+"Put a small game into a new folder and start it in your browser" = "Lægge et lille spil i en ny mappe og starte det i browseren"
+"It is ready-made. Nothing leaves this PC." = "Det er allerede lavet. Intet forlader denne pc."
 "Queue for {}: up to {} at once this session" = "Kø til {}: op til {} ad gangen i denne session"
 "Stop agent {} in {}" = "Stop agent {} i {}"
 "Reproduce the error. Only run code you trust" = "Fremkald fejlen igen. Kør kun kode, du stoler på"
@@ -1304,6 +1308,8 @@ example = "For eksempel: {}. Eller spørg, hvad jeg kan."
 easy = "Noget let at begynde med: “{}”."
 
 [da.hello.try]
+"open Notepad" = "åbn Notepad"
+"make me a small game" = "lav et lille spil til mig"
 "open YouTube" = "åbn YouTube"
 "play the second video" = "afspil den anden video"
 "search for lofi beats" = "søg efter lofi"

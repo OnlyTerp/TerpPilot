@@ -132,6 +132,7 @@ words = ["nulla", "egy", "kettő", "három", "négy", "öt", "hat", "hét", "nyo
 more = { "ot" = 5, "het" = 7, "tiz" = 10, "két" = 2, "ket" = 2, "tizenkét" = 12, "huszonegy" = 21, "huszonkettő" = 22, "huszonkét" = 22, "huszonhárom" = 23, "huszonnégy" = 24, "huszonöt" = 25, "harminc" = 30, "harmincöt" = 35, "negyven" = 40, "negyvenöt" = 45, "ötven" = 50, "ötvenöt" = 55, "hatvan" = 60, "hatvanöt" = 65, "hetven" = 70, "hetvenöt" = 75, "nyolcvan" = 80, "nyolcvanöt" = 85, "kilencven" = 90, "kilencvenöt" = 95, "száz" = 100 }
 
 [hu.do]
+"make me a small game" = ["(csinálj|készíts) [nekem ]egy (kis|egyszerű) játékot"]
 "change {x} to {words} in this text" = ["(változtasd|változtasd meg|alakítsd|módosítsd) {x} (erre|erre:|így|ide) {words} ebben a szövegben"]
 "replace {x} with {words}" = ["(cseréld|cseréld le|változtasd|alakítsd) {x} (erre|erre:|így|ide) {words}"]
 "press enter" = ["nyomd meg az entert", "nyomj [egy ]entert"]
@@ -309,6 +310,7 @@ snooze = ["(szundi|szundizz|szundizás|szundit)", "(ébressz|ébresszél|kelts|s
 "leave the call" = ["(lépj ki|szállj ki) a (hívásból|megbeszélésből)"]
 
 [hu.says]
+"Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Itt a játékod. A játékhoz nyomd meg a szóközt, vagy kattints. Ha változtatnál, mondd például: „legyenek gyorsabbak a csillagok”."
 "Should I save it under another name?" = "Elmentsem más néven?"
 "Which name should I use?" = "Milyen nevet használjak?"
 "Where should I save it instead?" = "Hova mentsem helyette?"
@@ -743,6 +745,8 @@ writes = ["írd", "írj", "írja", "írjál", "írd meg", "mondd", "mondja", "mo
 never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "hogy", "miért", "miképp", "mi történik", "mi lesz", "vajon", "letiltott", "blokkolt", "(tilos|kerüld|kerülje|tiltott|felesleges|ahelyett)", "óvakodj"]
 
 [hu.cards]
+"Put a small game into a new folder and start it in your browser" = "Egy kis játékot tenni egy új mappába, és elindítani a böngésződben"
+"It is ready-made. Nothing leaves this PC." = "Már kész van. Semmi sem hagyja el ezt a gépet."
 "Queue for {}: up to {} at once this session" = "Sor ehhez: {}, ebben a munkamenetben egyszerre legfeljebb {}"
 "Stop agent {} in {}" = "A(z) {} ügynök leállítása itt: {}"
 "Reproduce the error. Only run code you trust" = "A hiba előidézése újra. Csak megbízható kódot futtass"
@@ -1372,6 +1376,8 @@ example = "Például: {}. Vagy kérdezd meg, mit tudok."
 easy = "Valami könnyű kezdésnek: „{}”."
 
 [hu.hello.try]
+"open Notepad" = "nyisd meg a Notepad-ot"
+"make me a small game" = "csinálj nekem egy kis játékot"
 "open YouTube" = "nyisd meg a YouTube-ot"
 "play the second video" = "játszd le a második videót"
 "search for lofi beats" = "keress rá lofi zenére"

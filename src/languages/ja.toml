@@ -143,6 +143,7 @@ words = ["ゼロ", "一", "二", "三", "四", "五", "六", "七", "八", "九"
 more = { "零" = 0, "いち" = 1, "に" = 2, "さん" = 3, "よん" = 4, "ご" = 5, "ろく" = 6, "なな" = 7, "はち" = 8, "きゅう" = 9, "じゅう" = 10, "二十五" = 25, "三十" = 30, "三十五" = 35, "四十" = 40, "四十五" = 45, "五十" = 50, "五十五" = 55, "六十" = 60, "七十" = 70, "八十" = 80, "九十" = 90, "百" = 100 }
 
 [ja.do]
+"make me a small game" = ["(小さな|簡単な|小さい)ゲームを作って[ください]"]
 "change {x} to {words} in this text" = ["このテキストで{x}を{words}に(変えて|変えてください|置き換えて|置き換えてください)"]
 "replace {x} with {words}" = ["{x}を{words}に(変えて|変えてください|置き換えて|置き換えてください)"]
 "press enter" = ["(エンター|エンターキー|リターンキー)を(押して|押す)"]
@@ -320,6 +321,7 @@ snooze = ["スヌーズ[して]", "(あとで|後で)(もう一度|もう一回|
 "leave the call" = ["(通話|会議|ミーティング)から(退出|退出して|抜けて)"]
 
 [ja.says]
+"Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "ゲームができました。スペースキーを押すかクリックすると始まります。変えたいときは、たとえば「星を速くして」と言ってください。"
 "Should I save it under another name?" = "別の名前で保存しますか？"
 "Which name should I use?" = "どの名前を使いますか？"
 "Where should I save it instead?" = "代わりにどこへ保存しますか？"
@@ -707,6 +709,8 @@ blank = "空欄"
 "Let the AI read even short requests while you speak, including words you take back?" = "話している間に、短い依頼や取り消した言葉も AI に読ませますか？"
 
 [ja.cards]
+"Put a small game into a new folder and start it in your browser" = "小さなゲームを新しいフォルダーに入れて、ブラウザーで開く"
+"It is ready-made. Nothing leaves this PC." = "できあがったものです。このPCの外には何も出ません。"
 "Queue for {}: up to {} at once this session" = "{} の順番待ち: このセッションで同時に最大 {} 個"
 "Stop agent {} in {}" = "エージェント {} を {} で止める"
 "Reproduce the error. Only run code you trust" = "エラーをもう一度起こす。信頼できるコードだけを実行する"
@@ -1335,6 +1339,8 @@ example = "例えば: {}。または、何ができるか聞いてください�
 easy = "最初は簡単なものから: “{}”。"
 
 [ja.hello.try]
+"open Notepad" = "Notepadを開いて"
+"make me a small game" = "小さなゲームを作って"
 "open YouTube" = "YouTubeを開いて"
 "play the second video" = "2番目の動画を再生して"
 "search for lofi beats" = "ネットでlofiを検索して"

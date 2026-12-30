@@ -290,7 +290,7 @@ class Hello:
     def game(self):
         if self.engine is None:
             self.engine = bool(projectrun.godot())
-        return GODOT if self.engine else GAME
+        return GODOT if self.engine and tongue.code == "en" else GAME
 
     def look(self, read=True):
         """The window in front, or nothing. Before the first call it is not read: which one it is has to do. Nor is an ordinary program ever:

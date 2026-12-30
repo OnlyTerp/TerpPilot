@@ -142,6 +142,7 @@ never = ["(nie|ne|nikdy|nechcem|nemám|nemal|nemala|nemáš|nemusíš|nesmieš|n
 spares = ["odblokovať", "odblokovanie", "odoslané", "odoslaná pošta", "odoslané správy", "odoslané položky", "spôsob platby", "spôsoby platby", "história objednávok", "história platieb", "odstránené položky", "vymazané položky", "naposledy odstránené", "naposledy vymazané", "blokovať reklamy", "blokovanie reklám", "opustiť stránku", "zanechať komentár", "opustiť celú obrazovku", "opustiť režim celej obrazovky", "nákupný zoznam", "pripnuté", "ako zaplatiť", "ako objednať", "ako nakupovať", "ako odoslať", "zobraziť kôš", "otvoriť kôš", "kôš je prázdny", "vymazať formátovanie", "nič neodoslať", "kde nakúpiť", "zrušiť označenie"]
 
 [sk.do]
+"make me a small game" = ["(urob|vytvor) mi (malú|jednoduchú) hru"]
 "change {x} to {words} in this text" = ["(zmeň|zmeniť|vymeň|vymeniť|nahraď|nahradiť) {x} (na|za) {words} v tomto texte"]
 "replace {x} with {words}" = ["(nahraď|nahradiť|vymeň|vymeniť|zmeň|zmeniť) {x} (za|na) {words}"]
 "press enter" = ["(stlač|stlačte) [kláves ]enter"]
@@ -319,6 +320,7 @@ snooze = ["(odlož|odložte|odložiť|posuň|posuňte) [ten ]budík [na neskôr|
 "leave the call" = ["opusti hovor", "opusti stretnutie", "ukonči stretnutie", "zlož hovor"]
 
 [sk.says]
+"Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Tu je tvoja hra. Stlač medzerník alebo klikni a hraj. Na zmenu povedz napríklad „zrýchli hviezdy“."
 "Should I save it under another name?" = "Mám to uložiť pod iným menom?"
 "Which name should I use?" = "Aké meno mám použiť?"
 "Where should I save it instead?" = "Kam to mám namiesto toho uložiť?"
@@ -706,6 +708,8 @@ blank = "medzera"
 "Let the AI read even short requests while you speak, including words you take back?" = "Má AI čítať aj krátke požiadavky, kým hovoríš, vrátane slov, ktoré vezmeš späť?"
 
 [sk.cards]
+"Put a small game into a new folder and start it in your browser" = "Dať malú hru do nového priečinka a spustiť ju v prehliadači"
+"It is ready-made. Nothing leaves this PC." = "Je už hotová. Nič neopustí tento počítač."
 "Queue for {}: up to {} at once this session" = "Rad pre {}: v tejto relácii až {} naraz"
 "Stop agent {} in {}" = "Zastaviť agenta {} v {}"
 "Reproduce the error. Only run code you trust" = "Vyvolať chybu znova. Spúšťaj len kód, ktorému veríš"
@@ -1333,6 +1337,8 @@ example = "Napríklad: {}. Alebo sa opýtaj, čo viem."
 easy = "Niečo ľahké na začiatok: „{}“."
 
 [sk.hello.try]
+"open Notepad" = "otvor Notepad"
+"make me a small game" = "urob mi malú hru"
 "open YouTube" = "otvor YouTube"
 "play the second video" = "pusti druhé video"
 "search for lofi beats" = "hľadaj lofi"

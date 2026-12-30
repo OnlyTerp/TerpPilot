@@ -102,6 +102,7 @@ words = ["nul", "één", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht",
 more = { "een" = 1, "vijfentwintig" = 25, "dertig" = 30, "vijfendertig" = 35, "veertig" = 40, "vijfenveertig" = 45, "vijftig" = 50, "zestig" = 60, "zeventig" = 70, "vijfenzeventig" = 75, "tachtig" = 80, "negentig" = 90, "honderd" = 100 }
 
 [nl.do]
+"make me a small game" = ["(maak|bouw) een (klein|simpel|eenvoudig) spel [voor me|voor mij]"]
 "change {x} to {words} in this text" = ["(verander|wijzig|vervang) {x} (in|naar|door) {words} in deze tekst"]
 "replace {x} with {words}" = ["(vervang|wijzig|verander) {x} (door|met|in) {words}"]
 "press enter" = ["(druk|druk op|tik op) [de ](entertoets|enter toets)"]
@@ -279,6 +280,7 @@ snooze = ["sluimeren", "snooze", "snoozen", "(later|straks) (weer|nog eens|nog e
 "leave the call" = ["verlaat het gesprek", "verlaat de vergadering"]
 
 [nl.says]
+"Here is your game. Press Space or click to play. To change it, say for example “make the stars faster”." = "Hier is je spel. Druk op spatie of klik om te spelen. Zeg bijvoorbeeld “maak de sterren sneller” om het te veranderen."
 "Should I save it under another name?" = "Zal ik het onder een andere naam opslaan?"
 "Which name should I use?" = "Welke naam zal ik gebruiken?"
 "Where should I save it instead?" = "Waar zal ik het in plaats daarvan opslaan?"
@@ -666,6 +668,8 @@ blank = "leeg vak"
 "Let the AI read even short requests while you speak, including words you take back?" = "Mag de AI ook korte verzoeken lezen terwijl je praat, met de woorden die je terugneemt?"
 
 [nl.cards]
+"Put a small game into a new folder and start it in your browser" = "Een klein spel in een nieuwe map zetten en in je browser starten"
+"It is ready-made. Nothing leaves this PC." = "Het is al klaar. Niets verlaat deze pc."
 "Queue for {}: up to {} at once this session" = "Wachtrij voor {}: tot {} tegelijk in deze sessie"
 "Stop agent {} in {}" = "Agent {} in {} stoppen"
 "Reproduce the error. Only run code you trust" = "De fout opnieuw oproepen. Voer alleen code uit die je vertrouwt"
@@ -1299,6 +1303,8 @@ example = "Bijvoorbeeld: {}. Of vraag wat ik kan."
 easy = "Iets makkelijks om te beginnen: “{}”."
 
 [nl.hello.try]
+"open Notepad" = "open Notepad"
+"make me a small game" = "maak een klein spel voor me"
 "open YouTube" = "open YouTube"
 "play the second video" = "speel de tweede video"
 "search for lofi beats" = "zoek naar lofi"
