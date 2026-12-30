@@ -512,6 +512,8 @@ class Engine:
             try:
                 out.append(do(e, s))
             except Trouble as why:
+                if self.now and not out:        # Godot was started again just now, and what he had selected is not selected any more
+                    raise Trouble(f"my helper is in the project now, but {why}")
                 if out:
                     raise Trouble(" ".join(out) + f" Then: {why}")
                 raise
