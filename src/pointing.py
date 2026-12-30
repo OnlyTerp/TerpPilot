@@ -266,6 +266,36 @@ def resolve(s, text, indices, *, single=False):
     return None
 
 
+DOCUMENTS = {".txt", ".md", ".pdf", ".docx", ".xlsx", ".pptx", ".png", ".jpg", ".jpeg", ".csv", ".json"}
+PROTECTED = re.compile(r"\b(?:send|publish|push|merge|delete|pay|share|forward|invite|attach|upload|person|people|contacts?|recipients?)\b")
+BACK = re.compile(r" (?:again|once more|back (?:up|on screen)|(?:that |the )?(?:same |last )?(?:one |file )?(?:(?:as |from )?before|"
+                  r"(?:we|i|you) (?:was |were |just |last |had )*(?:using|used|working on|looking at|reading|in|on|up|open|opened|closed|had)(?: last| before| a minute ago)?))$")
+
+
+def reopened(host, s, said, indices):
+    """Only a document actually opened from this very list can win a tie. Never the first search hit."""
+    if s.asking or s.verb not in ("open", "to") or s.focus not in indices:
+        return
+    order = re.fullmatch(r"(reopen|bring back|get|pull up|pull|open|show me) (.+)", said)
+    if not order or PROTECTED.search(said) or re.search(r"\b(?:and|then|when|tomorrow|later)\b", said):
+        return
+    topic = BACK.sub("", BACK.sub("", order[2]))
+    if topic == order[2] and order[1] not in ("reopen", "bring back"):
+        return
+    topic = re.sub(r"^(?:the |that |my )| (?:file|doc|document)(?: up)?$", "", topic)
+    if not topic or topic in IT or PLACE.search(topic) or program(host, topic, indices, s):
+        return
+    if os.path.splitext(s.names[s.focus])[1].casefold() not in DOCUMENTS or newer(host, s) or host.addons["system"].newer():
+        return
+    stems = [clean(os.path.splitext(name)[0]) for name in s.names]
+    if topic.endswith(" notes") and not any(f" {topic} " in f" {name} " for name in stems):
+        topic = topic[:-6]
+    if topic in stems and topic != stems[s.focus]:
+        return
+    if f" {topic} " in f" {stems[s.focus]} ":
+        return make(s, "open", s.focus)
+
+
 def quick(host, text, window, *, jobs_only=False):
     s = current(host)
     if not s or jobs_only and s.kind != "jobs" or not text or len(text) > 300 or not local(host):
@@ -307,7 +337,13 @@ def quick(host, text, window, *, jobs_only=False):
     request = re.search(r"\b(?:can|could|would|will) (?:you|we)\b", said)
     if not legacy and (UNSAFE.search(said) or "?" in text and not (request or repeating)):
         return
-    said = TAIL.sub("", phrasing.END.sub("", LEAD.sub("", phrasing.START.sub("", said))))
+    said = phrasing.END.sub("", LEAD.sub("", phrasing.START.sub("", said)))
+    if s.kind == "files":
+        if step := reopened(host, s, said, indices):
+            return step
+        if "," in text and re.match(r"(?:open|pull up|bring up) ", said) and PLACE.search(said):
+            said = re.sub(r" (?:for me|please|on that list)(?= )", "", said)
+    said = TAIL.sub("", said)
     m = VERB.match(said)
     if m:
         verb, target = m.lastgroup, said[m.end():]

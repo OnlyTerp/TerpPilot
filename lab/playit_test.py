@@ -177,6 +177,24 @@ def pages():
     r = rig(Page(song("Paper Lanterns by Mira Vale"), song("Cold Mornëy by Mira Vale"), url="https://open.spotify.com/search/mira", title="Spotify"), "play Cold Morney"); check("a player with a button for each song", r.did[:1] == ["Play Cold Mornëy by Mira Vale"], r.did)
     # the net below the brain
     blind = True
+    class View(Page):
+        def click(self, row):
+            super().click(row)
+            row["selected"] = not row["selected"]
+    def view(said, name, role="CheckBox", count=1, selected=False):
+        page = View(*(dict(role=role, label=name, web=True, selected=selected) for _ in range(count)))
+        return rig(page, said, steps=[dict(do="ask", say="Shall I do that?")])
+    for text, name, role in (("Jump over to the Sprite Editor tab", "Sprite Editor", "TabItem"),
+                              ("Could you turn on the Atlas Grid view?", "Atlas Grid", "CheckBox")):
+        r = view(text, name, role)
+        check(text, r.did == [name] and r.reply["status"] == "done" and name in r.reply["say"], (r.did, r.reply))
+        check("two identical choices still need a question", not view(text, name, role, 2).did)
+    check("never flip it back off", not view("Turn on the Atlas Grid view", "Atlas Grid", selected=True).did)
+    check("an explicit toggle is different", view("Toggle the Atlas Grid view", "Atlas Grid", selected=True).did == ["Atlas Grid"])
+    for text in ("Do not turn on the Atlas Grid view", "How do I turn on the Atlas Grid view?", "Enable the Atlas Grid view and send it"):
+        check(text, not view(text, "Atlas Grid").did)
+    for name in ("Send", "Publish", "Merge", "Push", "Delete", "Pay", "Allow access", "Invite Ada"):
+        check(f"no rescue for {name}", not view(f"Turn on the {name} view", name).did)
     on("the brain refused: the one it named itself", "Would you be so kind and play Paper Lanterns for my cat", "aaaaaaaaaaa", brain=True)
     on("the brain refused", "Yeah, play that shit.", "aaaaaaaaaaa", brain=True)
     menu = lambda: Page(link("Pricing", "https://shop.example/pricing"), link("Storm at the coast leaves boats ashore", "https://shop.example/storm"), link("Read more", "https://shop.example/1"), link("Read more", "https://shop.example/2"), dict(role="Button", label="Send", web=True), dict(role="Button", label="Buy now", web=True),
