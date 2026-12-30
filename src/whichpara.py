@@ -115,7 +115,12 @@ def boxed(window):
 
 def at(goal, window):
     """The line for the brain about the window in front."""
-    return hint(goal, split(row["value"]), whole=True) if places(goal) and (row := boxed(window)) else ""
+    if not places(goal) or not (row := boxed(window)) or not (line := hint(goal, split(row["value"]), whole=True)):
+        return ""
+    if 300 < len(row["value"]) <= 4000 and "id" in row and "change nothing" not in line:         # a control is told with its first 300 letters, and set puts the whole text anew
+        import json
+        line += f' All that stands in control {row["id"]}: {json.dumps(row["value"], ensure_ascii=False)}. Set it to all of this with only that paragraph changed.'
+    return line
 
 
 def slip(goal, old, new):

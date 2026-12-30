@@ -57,6 +57,10 @@ class Counting(unittest.TestCase):
         line = whichpara.at("make the second paragraph shorter", window)
         self.assertIn(f'reads "{TWO}"', line)            # the box itself is told with its first 300 letters only
         self.assertEqual(whichpara.at("make it shorter", window), "")
+        self.assertNotIn("All that stands", line)
+        long = NOTE + "\n" + "And the ducks are back. " * 9
+        line = whichpara.at("make the second paragraph shorter", Fake(rows={4: dict(id=4, role="Document", value=long)}))
+        self.assertIn("All that stands in control 4: " + __import__("json").dumps(long), line)
 
 
 class Changing(unittest.TestCase):
