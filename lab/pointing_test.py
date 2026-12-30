@@ -133,10 +133,20 @@ def endings():
     g, out = lesson(); says(g, dict(on=3, act="click", say="Open Object.")); g.reply(g.asked, dict(then=dict(end="It is round now."))); out.asked.clear()
     g.did(g.step); g.since -= 9; g.looked = time.perf_counter(); g.arrive(time.perf_counter())
     check("a foreseen end that nothing has shown is asked about first", g.open and out.asked and not any("round now" in x for x in out.said), (g.open, out.asked, out.said))
-    g, out = lesson(); says(g, dict(on=3, act="click", say="Open Object.")); g.turn = 1; key = (1, 1, 2, "deep", "painted", g.step)
+    g, out = lesson(); says(g, dict(on=3, act="click", say="Open Object.")); g.doubt = g.turn = 1; key = (1, 1, 2, "deep", "painted", g.step)
     g.did(g.step); out.asked.clear()
     g.reply(key, dict(did=True, on=1, act="click", say="Click the round one.")); g.reply(key, dict(then=dict(end="It is round now.")))
     check("an answer that he did it, a moment late, is about the next step, and its end about the one after", g.open and g.n == 2 and g.step and g.step.row["id"] == 1 and 3 in g.ahead and 2 not in g.ahead, (g.n, g.ahead))
+    g, out = lesson(); says(g, dict(on=1, act="click", say="Click the round one.")); g.doubt = g.turn = 1; key = (1, 1, 2, "deep", "painted", g.step); g.did(g.step)
+    g.reply(key, dict(on=2, act="type", text="Sprite2D", say="Type it in the square one.")); g.reply(key, dict(then=dict(on=3, act="click", say="Click Object.")))
+    check("also when it does not say so: the step after it is not shown in its place", g.n == 2 and g.step and g.step.row["id"] == 2 and g.ahead[3].on == 3, (g.n, g.step and g.step.row, g.ahead))
+    g, out = lesson(); says(g, dict(on=1, act="click", say="Click the round one.")); g.doubt = g.turn = 1; key = (1, 1, 2, "deep", "painted", g.step); g.did(g.step)
+    g.reply(key, dict(on=1, act="click", say="Click the round one.")); g.reply(key, dict(then=dict(on=3, act="click", say="Click Object.")))
+    check("one that repeats the step he has done meanwhile counts from there", g.n == 2 and g.step and g.step.row["id"] == 3, (g.n, g.step and g.step.row))
+    long = "Click the plus at the top left of the Scene panel to open the list of nodes"
+    check("a line that is cut does not end in the air", guide.line_of(long) == "Click the plus at the top left of the Scene panel.", guide.line_of(long))
+    g, out = lesson(); says(g, dict(act="key", keys="Delete", warn="deletes", say="Press Delete while the Node under Main is selected in the list."))
+    check("a warning about a key keeps its line", "Press Delete while" in out.said[-1], out.said)
     for goal, say, want in (("how do I get rid of the duplicates", "Go to Data, More Filters, Standard Filter, or press the button there.", True), ("where is the thing to add up numbers", "The add-up tool is the Select Function button beside the formula bar.", True),
                             ("how do I cook rice", "Two cups of water to one of rice, twelve minutes.", False), ("what does this menu do", "It opens the tab list.", False)):
         check(f"told in words where to press: {goal}", guide.in_words(goal, say) == want)

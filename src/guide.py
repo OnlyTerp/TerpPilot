@@ -187,12 +187,17 @@ def combo(s):
     return bykeys.pressed(str(s.keys), s.codes)
 
 
+LOOSE_ENDS = set("a an the to of in on at and or but with for from by that which its your this is are if as add open get make see pick choose".split())
+
+
 def line_of(text, most=14):
     """One spoken line: under 14 words, cut at the end of a thought if it is longer."""
     words = " ".join(str(text or "").split()).split(" ")
     if len(words) <= most:
         return " ".join(words)
     cut = next((n for n in range(most - 1, 3, -1) if words[n - 1][-1:] in ".,;:!?"), most - 1)
+    while cut > 4 and words[cut - 1].casefold() in LOOSE_ENDS:         # "Click the plus to open the."
+        cut -= 2 if words[cut - 2].casefold() == "to" else 1
     return " ".join(words[:cut]).rstrip(",;:") + ("" if words[cut - 1][-1:] in ".!?" else ".")
 
 
@@ -1014,8 +1019,10 @@ class Lesson:
                     self.owes = False
                     self.host.say(s.why)
             return
-        if n + 1 == self.n and raw.get("did") and key not in self.count and self.step is None:
-            self.count[key] = n + 1             # it was asked whether he had done the last step, and by now the window has told. This is already the next one
+        if n + 1 == self.n and key not in self.count and isinstance(shown, Step) and turn == self.doubt and (raw.get("did") or not shown.row or raw.get("on") != shown.row["id"]):
+            self.count[key] = n + 1             # it was asked whether he had done the last step, and by now the window has told. This is already the next one: counted from the last, the one after it was shown too early
+            if self.step:
+                return
             raw, shown, n = {k: v for k, v in raw.items() if k != "did"}, None, self.n
         if n != self.n:
             return
@@ -1174,7 +1181,7 @@ class Lesson:
         s.warn = kind
         if not kind or WARNED.search(s.say):
             return s.say
-        return WARN[kind] + " " + (s.say if len(s.say.split()) < 9 else f"Press {' '.join(name.split()[:4])}.")
+        return WARN[kind] + " " + (s.say if len(s.say.split()) < 9 or not name else f"Press {' '.join(name.split()[:4])}.")
 
     def draw(self, s, strong=False):
         """strong: he cannot find it, so everything else goes dark."""
