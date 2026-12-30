@@ -23,8 +23,8 @@ interface Voice {
     suspend fun speak(text: String)
     /** Private answers stay silent unless this implementation has an offline voice. */
     suspend fun speakHere(text: String) {}
-    /** A question before a yes. It can hold a name and a draft, so this phone says it by itself and no server gets it. Silent unless this implementation has an offline voice. */
-    suspend fun ask(text: String) {}
+    /** True only after this phone read the whole question aloud. A name or draft must never reach a server. */
+    suspend fun ask(text: String): Boolean = false
     fun hush()
 }
 
@@ -221,7 +221,7 @@ class Session(
             asked != null && pending === asked -> {
                 val verdict = Trust.confirmation(words, preferences.language.ifBlank(phoneLanguage), asked.hold)
                 // The pilot tells "no" from "no, the other one". It never takes a yes.
-                if (ready && verdict == true && asked.seen) answer(asked.shown, true)
+                if (ready && verdict == true && asked.seen && settings.all == preferences) answer(asked.shown, true)
                 else if (verdict != true && add(words)) return
                 else if (verdict == false) answer(asked.shown, false)
                 else if (verdict == true && asked.read) state = state.copy(answer = says(Line(Line.Key.SAY_YES_LAST_PAGE)))
@@ -484,11 +484,13 @@ class Session(
                     ensureActive()
                     when {
                         here -> voice.speakHere(text)
-                        question != null -> voice.ask(text)
+                        question != null -> if (!voice.ask(text)) return@launch
                         else -> voice.speak(text)
                     }
+                    ensureActive()
                     synchronized(this@Session) {
-                        if (turn == generation && question != null && pending === question) question.read = true
+                        if (turn == generation && question != null && pending === question && settings.all == preferences)
+                            question.read = true
                     }
                 } catch (e: CancellationException) {
                     throw e

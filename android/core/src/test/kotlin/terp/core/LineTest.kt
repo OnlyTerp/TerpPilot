@@ -38,7 +38,10 @@ class LineTest {
             speakError?.let { throw it }
             spoken.send(text)
         }
-        override suspend fun ask(text: String) = speak(text)
+        override suspend fun ask(text: String): Boolean {
+            speak(text)
+            return true
+        }
         override fun hush() {}
     }
 
