@@ -58,6 +58,10 @@ def stopped_delivery():
 
 def plain():
     stopped_delivery()
+    from unittest.mock import patch
+    with patch.object(native, "kind", return_value="GHOST_WindowClass"), patch.object(deaf, "points", return_value={"told": 6}):
+        check("Blender reads raw keys even with a stale background preference",
+              all(deaf.way(7, kind) == "front" for kind in ("shortcut", "keys", "mouse")))
     with tempfile.TemporaryDirectory() as d:
         was = deaf.path, deaf.name, deaf.suspect, deaf.itself; deaf.path, deaf.name, deaf.suspect, deaf.itself = Path(d) / "deaf.json", lambda h: f"prog{h}|Class", lambda h: True, lambda h: h == 2
         try:
@@ -115,8 +119,15 @@ def plain():
         up[0] = False; r = go(); check("Windows keeps another window in front: no real key goes out", not r["ok"] and "press_key" not in sent and "nothing was sent" in r["text"], (r, sent)); up[0] = True
         sees[0] = True; r = go(); check("the window changed while he typed: nothing is sent", not r["ok"] and not sent, (r, sent)); sees[0] = "moving"; r = go(); check("  but a video in it is no change", r["ok"] and sent[-1:] == ["press_key"], (r, sent)); sees[0] = False
         there[0] = 7; go(); check("it is in front already: nothing to explain", not said, said); there[0] = 0
+        with patch.object(deaf.native, "kind", return_value="GHOST_WindowClass"), patch.object(deaf.native, "untouched", return_value=1) as idle:
+            r = go()
+            check("never pull Blender from behind another window", not r["ok"] and not sent, (r, sent))
+            there[0] = 7
+            idle.return_value = .1
+            r = go()
+            check("never press in Blender while his pointer is moving", not r["ok"] and not sent, (r, sent))
+            there[0] = 0
         # A foreground fallback can move the window. Check the new screen point after bringing it up.
-        from unittest.mock import patch
         with patch.object(deaf, "corner", return_value=(-500, 30)), patch.object(deaf.tk, "on_top", return_value=True), \
                 patch.object(deaf.native, "unsafe_point", create=True, return_value="close button") as refused:
             sent.clear()
@@ -144,13 +155,17 @@ def plain():
         except PermissionError: check("stop, when it has just come up: no key", sent == ["bring_to_front"], sent)
     finally: vars(deaf).update(was)
     # A video can go on moving even when the key did nothing.
-    from unittest.mock import patch
     with patch.multiple(deaf, suspect=lambda h: True, native=types.SimpleNamespace(kind=lambda h: "Own"), learn=lambda *a: None,
                         Watch=lambda h: types.SimpleNamespace(saw=lambda wait: seen)):
         for seen in ("moving", "hidden", False, True):
             sent.clear()
             r = deaf.outcome(knob(deaf.watched, 7, "keys", "told", lambda: sent.append("up")))
             check(f"picture {seen}: sent once, only a change counts", sent == ["up"] and r["ok"] and bool(r["back"]) == (seen is not True), (sent, r))
+            with patch.object(deaf.native, "kind", return_value="GHOST_WindowClass"):
+                sent.clear()
+                r = knob(deaf.watched, 7, "keys", "front", lambda: sent.append("tab"))
+                check(f"Blender picture {seen}: no second press and no success without a change",
+                      sent == ["tab"] and r["ok"] == (seen is True), (sent, r))
     # what is written, letter by letter
     was, keys, letters = {n: getattr(deaf, n) for n in ("u", "native", "chords", "strike")}, [], []
     deaf.u = types.SimpleNamespace(GetKeyboardLayout=lambda t: 0, GetWindowThreadProcessId=lambda h, p: 1, VkKeyScanExW=lambda ch, k: u.VkKeyScanW(ch), GetWindowLongW=lambda h, i: 0); kind = ["Own"]; deaf.native = types.SimpleNamespace(kind=lambda h: kind[0])

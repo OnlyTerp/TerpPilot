@@ -414,7 +414,15 @@ class Appbook:
             raise Trouble("there is no such shortcut in the book for this window")
         web = hasattr(window, "tap")
         look = (lambda: (window.read().url, window.title, window.text)) if web else lambda: window.read().describe()
+        search = not web and (window.app or "").casefold() == "blender.exe" and step["keys"] == "f3"
+        if search:
+            # GHOST draws its own menus; the accessibility tree is empty even when F3 worked.
+            def look():
+                words = window.look().ocr.casefold()
+                return "confirm" in words and ("paste" in words or "cancel" in words)
         was = look()
+        if search and was:
+            raise Trouble("A menu is already open in Blender. Close it first.")
         try:
             pilot.act(dict(do="key", keys=step["keys"]), window)
         except PermissionError as e:                # it was asked about after all, and he said no

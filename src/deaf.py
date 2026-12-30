@@ -9,6 +9,7 @@ A key that may have worked is never sent a second time from here. Whether anythi
 that program and which one was not, so that the next request goes the right way at once.
 """
 import ctypes as c
+from contextlib import nullcontext
 import json
 import mmap
 import re
@@ -33,6 +34,7 @@ OTHERS = re.compile(r"#\d+|gdk.*|SAL.*|Chrome_.*|Mozilla.*|ConsoleWindowClass|CA
 ITSELF = (b"GetRawInputData", b"GetRawInputBuffer", b"DirectInput8Create")               # what the file of a program names that reads the keyboard itself
 FAR = {33, 34, 35, 36, 37, 38, 39, 40, 45, 46}            # the arrows and their neighbours say so in the message
 WAYS = ("told", "front")
+GHOST = "GHOST_WindowClass"         # Blender ignores posted key messages, even when already in front
 for f, args, back in ((u.GetKeyboardLayout, [w.DWORD], c.c_void_p), (u.VkKeyScanExW, [w.WCHAR, c.c_void_p], c.c_short)):
     f.argtypes, f.restype = args, back
 path = None                     # the session puts his file here
@@ -82,6 +84,8 @@ def points(hwnd, what):
 def way(hwnd, what):
     """How to reach this window: "told", "front", or nothing when it is like any other. what: "keys", "shortcut" or "mouse"."""
     kind, what, short = native.kind(hwnd), "keys" if what == "shortcut" else what, what == "shortcut"
+    if kind == GHOST:
+        return "front"              # raw input; neither a stale score nor a scan of the first 64 MB can tell us otherwise
     if TOOLS.fullmatch(kind):
         if kind.startswith("WindowsForms") and short or kind.startswith(("WindowsForms", "HwndWrapper")) and what == "mouse":
             return None                         # WinForms hears shortcuts anyway, and buttons in both are pressed by their name
@@ -103,7 +107,7 @@ def pressed(hwnd):
 
 def learn(hwnd, what, how, saw):
     """Seen to work counts more than seen to do nothing: a key can have nothing to do."""
-    if TOOLS.fullmatch(native.kind(hwnd)):          # known, and a shortcut there often shows nothing
+    if (kind := native.kind(hwnd)) == GHOST or TOOLS.fullmatch(kind):          # known, and a shortcut there often shows nothing
         return
     write(hwnd, lambda mine: mine.update({what: dict(points(hwnd, what), **{how: min(6, points(hwnd, what).get(how, 0) + (3 if saw else -1))})}))
 
@@ -174,7 +178,8 @@ class Watch:
 
 def watched(hwnd, what, how, do):
     """Do it, look whether anything came of it, and keep that for the next time. Only for the kinds that can be deaf."""
-    if not suspect(hwnd):
+    ghost = native.kind(hwnd) == GHOST
+    if not ghost and not suspect(hwnd):
         do()
         return True
     watch = Watch(hwnd)
@@ -182,6 +187,8 @@ def watched(hwnd, what, how, do):
     if how == "front":
         time.sleep(.08)                         # its title bar takes a moment to look asleep again, and that is not what the key did
     saw = watch.saw(.15 if TOOLS.fullmatch(native.kind(hwnd)) else .4)
+    if ghost and saw is not True:
+        raise ValueError("I sent the input, but I couldn't see Blender respond. Check the area under the pointer before trying again.")
     if saw in (True, False):                    # else there was no telling
         learn(hwnd, what, how, saw)
     return saw is True                         # a video that was moving already says nothing about the press
@@ -366,28 +373,36 @@ def quiet(check, wait=15):
 def front(me, window, tool, args):
     """A real key or a real press, for a program that hears nothing else. Never while he types, and his window and his mouse are back straight after. me: the planner."""
     hwnd, mouse, press = window.at["window_id"], w.POINT(), tool == "click"
+    ghost = native.kind(hwnd) == GHOST
 
     progress = None
 
     def go():
         nonlocal progress
-        if native.untouched() < .5:
+        if ghost:
+            if u.GetForegroundWindow() != hwnd or native.untouched() < .5:
+                raise ValueError("Keep Blender in front and pause the mouse and keyboard. Nothing was sent.")
+        elif native.untouched() < .5:
             was = Watch(hwnd)
             quiet(me.check)
             if was.saw(0) is True:                      # what he said yes to, or what was read, may be something else by now
                 raise ValueError("he was typing, and the window changed until he stopped, so nothing was sent. Look at it again")
         gaming.keys_free()
-        if u.GetForegroundWindow() != hwnd and first(hwnd):
+        if not ghost and u.GetForegroundWindow() != hwnd and first(hwnd):
             who = re.sub(r"(?i)\.exe$", "", window.app or "") or native.title(hwnd)
             me.emit("front", text=f"{who} hears keys and clicks only while it is in front. I bring it up for a moment, and then you are back where you were.")
-        u.GetCursorPos(c.byref(mouse))
-        with native.keep_focus(hwnd, lambda **at: me.hands.call("bring_to_front", **at)) as focus:
+        if not u.GetCursorPos(c.byref(mouse)) and ghost:
+            raise ValueError("I couldn't locate the pointer, so nothing was sent.")
+        with nullcontext() if ghost else native.keep_focus(hwnd, lambda **at: me.hands.call("bring_to_front", **at)) as focus:
             me.check()                         # restoring the user's focus on exit is cleanup, not a new job effect
-            up = me.hands.call("bring_to_front", **window.at)
-            if not up["ok"]:                    # Windows may refuse, and real keys go to whatever is in front
-                raise ValueError("this program hears that only while it is in front, and Windows kept another window there, so nothing was sent. He can click into it once")
+            if not ghost:
+                up = me.hands.call("bring_to_front", **window.at)
+                if not up["ok"]:                # Windows may refuse, and real keys go to whatever is in front
+                    raise ValueError("this program hears that only while it is in front, and Windows kept another window there, so nothing was sent. He can click into it once")
             me.check()
             with physical.Session(hwnd, me.check) as hand:
+                if ghost and (native.untouched() < .5 or not press and native.under_mouse(hwnd) != (mouse.x, mouse.y)):
+                    raise ValueError("Rest the pointer over the part of Blender you want. Nothing was sent.")
                 if press:
                     point = checked_point(hwnd, args)
                     if not tk.on_top(hwnd, point):
@@ -407,13 +422,16 @@ def front(me, window, tool, args):
                     parsed = chords.read(args.get("key") or "+".join(args["keys"]))
                     if not parsed:
                         raise ValueError("that foreground key is not supported, so nothing was sent")
+                    if ghost and parsed in (({"alt"}, "p"), ({"shift"}, "f4"), ({"ctrl"}, "v")):
+                        raise ValueError("I won't open the Python console, run scripts or paste into an unreadable Blender area.")
                     modifiers, code = chords.number(*parsed, hwnd)
                     hand.chord([chords.HELD[key][0] for key in ("ctrl", "alt", "shift", "win") if key in modifiers] + [code])
                 else:
                     raise ValueError("that action has no confirmed foreground delivery")
-        me.focus_ms += focus.ms
-        if not focus.back:
-            me.emit("focus", lost=True)
+        if focus is not None:
+            me.focus_ms += focus.ms
+            if not focus.back:
+                me.emit("focus", lost=True)
     result = outcome(me.knob(watched, hwnd, "mouse" if press else "keys", "front", go))
     if progress is not None:
         result["data"] = dict(result.get("data") or {}, input=vars(progress))
@@ -431,7 +449,8 @@ def deliver(me, window, tool, args):
     hwnd, what = window.at["window_id"], "mouse" if tool == "click" else "keys"
     how = way(hwnd, what)
     if tool in ("press_key", "hotkey") and not chords.read(args.get("key") or "+".join(args["keys"])):          # the menu key and the like, which only the driver knows
-        how = None
+        if native.kind(hwnd) != GHOST:
+            how = None
     if native.kind(hwnd) == terminal.MINTTY and (tool == "type_text" or tool != "click" and terminal.pressed(args.get("keys") or [args.get("key")])):         # Git Bash takes these as letters, see terminal.py
         how = None
     if how == "front":
