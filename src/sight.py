@@ -1092,8 +1092,11 @@ class Sight:
         dx, dy = round(x - left), round(y - top)
         if why := native.unsafe_point(window.at["window_id"], dx + left, dy + top):
             return dict(ok=False, text=why, ms=round(1000 * (time.perf_counter() - start), 1))
+        import deaf
         if page:
             window.tap(dx, dy)
+        elif text is not None and deaf.way(window.at["window_id"], "mouse") == "front":        # all of it while it is in front
+            r, text = send(window, "fill", x=dx, y=dy, text=str(text)), None
         else:
             r = send(window, "click", target=dict(kind="window", **window.at), x=dx, y=dy)
         if r["ok"] and text is not None:
@@ -1104,7 +1107,7 @@ class Sight:
                 window.write(str(text), False, **dict(still=still) if still else {})
             else:
                 r = send(window, "type_text", **window.at, text=str(text))
-        return dict(ok=r["ok"], text=r["text"], ms=round(1000 * (time.perf_counter() - start), 1))
+        return dict(ok=r["ok"], text=r["text"], ms=round(1000 * (time.perf_counter() - start), 1), **{k: r[k] for k in ("menu", "opened") if r.get(k)})
 
     def spread(self, mask):
         """A little around it as well: what moves is somewhere else a moment later."""
