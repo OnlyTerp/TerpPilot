@@ -46,7 +46,7 @@ class Call:
         c.terppilot.reflex, c.terppilot.pointed = (lambda *a, **k: None), lambda g: ""
         window = Fake(at=dict(window_id=1), read=lambda: None, rows={}, text="", describe=lambda: "A window.", title="", app="x.exe")
         s.push, s.log, s.terppilot, s.desktop = (lambda **m: None), (lambda k, **f: c.log.append((c.now(), k, f))), c.terppilot, Fake(current=lambda: window, describe=lambda w: "")
-        s.habit = turns.Habit(); s.voice = Fake(say=lambda t: None, know=lambda t: None, hush=lambda: False, go_on=lambda: None, kind=kind, sure=True); s.alone = kind == "local"
+        s.habit = turns.Habit(); s.voice = Fake(say=lambda t: None, know=lambda t: None, hush=lambda **_: False, go_on=lambda **_: None, listens=lambda **_: None, heard_out=lambda *_: False, held=0.0, written=0.0, kind=kind, sure=True); s.alone = kind == "local"
         s.jobs, s.pending, s.answered, s.active, s.state, s.epoch, s.goals, s.thinker = queue.Queue(), None, 0.0, None, "live", 1, 0, None
         s.ears = Fake(talking=False, since=0.0, level=.08, peak=.08, model=ears or None); s.lane, s.asking, s.outcome, s.asked = threading.RLock(), threading.Lock(), None, (0.0, 0.0)
         s.host = Fake(stop=lambda: None, busy=lambda: False, heard=lambda t: None, noted=lambda g, r: None, shown=0, doing=lambda t: False, addons={}, around=lambda: "", owner=lambda do: None)

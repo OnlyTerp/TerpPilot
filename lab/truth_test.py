@@ -20,7 +20,7 @@ def session(best=True):
     s.without.side_effect = s.meant.side_effect = lambda t: t
     for quiet in "practised pause_doubt made_up trails_off side_question takes_back overtaken played doubtful rung moded quoting ends in_line beside adds far running may_go_on".split():
         if hasattr(s, quiet): getattr(s, quiet).return_value = False
-    s.terppilot, s.steer = N(live_task=None), lambda *a, **k: False; s.traced = []; s.push = MagicMock(); s.voice = N(kind='chatgpt', hush=lambda: None); s.lined, s.going, s.quiet, s.raw, s.answered = -99.0, None, None, '', -99.0; s.line = MagicMock(); s.line.about.return_value = False; s.called_off.return_value = None; s.host.doing.return_value = s.host.awaits.return_value = False; s.host.addons = {}; s.onto.return_value = []
+    s.terppilot, s.steer = N(live_task=None), lambda *a, **k: False; s.traced = []; s.push = MagicMock(); s.voice = N(kind='chatgpt', hush=lambda: None); s.for_nobody, s.overheard = lambda text: False, ''; s.lined, s.going, s.quiet, s.raw, s.answered = -99.0, None, None, '', -99.0; s.line = MagicMock(); s.line.about.return_value = False; s.called_off.return_value = None; s.host.doing.return_value = s.host.awaits.return_value = False; s.host.addons = {}; s.onto.return_value = []
     return s, ran
 
 

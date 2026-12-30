@@ -33,6 +33,7 @@ class Cloud:
 def hears(s, wrote, sure=-1.1, quiet=.02, cloud=None, service=False, loud=7, fits=None):
     """From the microphone to the session. cloud: what ElevenLabs makes of it; service: ChatGPT is the voice of the call."""
     s.alone = not service
+    vars(s.voice).update(held=0.0, written=0.0, go_on=lambda **_: None, listens=lambda **_: None, heard_out=lambda *_: False)
     s.log, s.voice.kind = lambda kind, **k: s.logged.append((kind, k)), "chatgpt" if service else "local"
     with patch.object(ears, "voices", lambda: lambda frame: float(np.abs(frame).max() > .01)):
         with patch.object(ears.threading, "Thread", lambda **k: Fake(start=lambda: None)):
