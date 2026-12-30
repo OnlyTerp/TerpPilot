@@ -206,6 +206,7 @@ def what_he_says():
     for where, said, want in CASES:
         p.last = time.time(); began = time.perf_counter(); got = (p.quick(reflex.plain(reflex.smooth(said.lower())), front[where]) or {}).get("act", ""); slow = max(slow, time.perf_counter() - began)
         if want != "model": check(f"{where}: {said}", got == want, f"wanted {want or 'nothing'}, got {got or 'nothing'}")
+    print(f"      the slowest answer took {1000 * slow:.0f} ms")
     p.jobs, p.job, p.at = [], None, None
     for said in ("still crashes", "nah that's worse, go back", "run it again", "is he done yet", "the jump feels floaty, fix it"): check(f"no project anywhere: {said}", p.quick(said, front["mail"]) is None)
     p.close(); run.stop(0); s.close(); playtest.of_program = was
