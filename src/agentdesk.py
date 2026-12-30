@@ -27,7 +27,7 @@ ABOUT = [(re.compile(pattern), kind) for pattern, kind in (
 )]
 # Bind at the first complete address before "to" or "that"; an internal
 # "agent" or an initial "IT" may itself be part of the title.
-TELL = re.compile(rf"(?:tell|ask) (?P<name>(?:{ONE})(?= (?:to|that) )|{ONE}) (?:to |that )?(?P<body>.+)", re.I)
+TELL = re.compile(rf"(?:tell|ask) (?!me\b)(?P<name>(?:{ONE})(?= (?:to|that) )|{ONE}) (?:to |that )?(?P<body>.+)", re.I)
 STOP = re.compile(rf"(?:tell|ask) {EVERYONE} to (stop|pause) after (?:this|the current)(?: (?:step|task|turn|run))?")
 BLANKET = re.compile(rf"(?:tell|ask) {EVERYONE} (?:to )?(?:yes|ok|okay|go ahead|proceed|approve.*|allow.*)")
 START = re.compile(r"(?:start|spin up|launch) (?:one|(?:a |an )?(?:new |fresh )?agent) (?:on|to) (.+) in this (repo(?:sitory)?|project|workspace)", re.I)
