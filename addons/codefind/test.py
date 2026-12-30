@@ -61,6 +61,8 @@ CODE = {
     "cs": ("public class UserService : IUser\r\n    public async Task<List<User>> GetUsersAsync(int id)\r\n    public string Name { get; set; }\r\n    public const int MaxRetries = 3;\r\n    return Foo(x);\r\n    await Bar(x)\r\n", "UserService GetUsersAsync Name MaxRetries"),
     "java": ("public final class A {\n  public static final int MAX = 3;\n  protected Map<String, List<B>> buildMap(int x) throws E {\n  int size() {\n", "A MAX buildMap size"),
     "go": ("func (s *Server) HandleLogin(w http.W) {\nfunc main() {\ntype User struct {\nconst (\n\tMaxRetries = 3\n)\n", "HandleLogin main User MaxRetries"),
+    "luau": ("local DASH_COOLDOWN: number = 2\nexport type Loot = { name: string }\nfunction M.rollLoot(player)\nfunction Enemy:TakeDamage(n)\nlocal function tryDash()\nM.onHit = function(part)\nlocal Shop = require(script.Shop)\n    local inner = 3\n", "DASH_COOLDOWN Loot rollLoot TakeDamage tryDash onHit Shop"),
+    "gd": ("class_name Player\nsignal died\nconst SPEED = 3.0\n@export var jump_height: float = 2\nenum State { IDLE, RUN }\nstatic func make():\nfunc _on_hit(n: int) -> void:\n\tvar local_one = 1\n", "Player died SPEED jump_height State make _on_hit"),
     "rs": ("pub(crate) async fn parse_it(x: i32) -> R {\npub struct Foo<T> {\nimpl Foo {\n    const MAX: u8 = 3;\npub trait Bar {\nmacro_rules! mm {\n", "parse_it Foo MAX Bar mm"),
     "cpp": ("#define MAX_BUF 10\nstatic int parse_it(const char *x) {\nvoid Foo::handle(int x)\n{\nint only_said(int x);\nclass Bar : public Baz {\n  if (x) {\n  else if (y) {\n    foo(x);\ntypedef struct {\n} Thing;\n   return foo(3)\n", "MAX_BUF parse_it handle Bar Thing"),
     "php": ("  public static function getUser($x) {\nfinal class A\ndefine('FOO', 3);\n const BAR = 3;\n", "getUser A FOO BAR"),
@@ -200,6 +202,7 @@ fails("nothing like it", "found nothing in shop that sounds like", lambda: do("f
 fails("no name", "say what", lambda: do("find"))
 fails("an unknown order", "cannot", lambda: do("delete", name="x"))
 
+ok("nobody says the zeros in front of a number", match.cut("0042_add_index") == ["42", "add", "index"] and match.cut("00") == ["0"])
 got = do("uses", name="max log ins")
 ok("who uses it", got.startswith("2 files use MAX_LOGINS.") and "login.py in the auth folder, line 2" in got and "a.py" in got and "b.py" not in got, got)
 got = do("uses", name="log in")

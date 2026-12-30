@@ -218,6 +218,7 @@ More: [Agents: yours, and its own](TEAM.md).
 - "Give Codex what Claude just said." "Who is waiting for me?" "Read me the rest."
 - "Read the last hour of my agents' chats and give me a summary." "Catch me up on Codex." Two or three sentences out loud, and a line for each chat on the screen.
 - "Write Codex a proper prompt to make the login page quicker." You say it in a few words, it writes the whole message, and you see it before it goes out.
+- "Tell Claude the cart is broken, no wait, only the drawer, and make the close button bigger, and don't touch the tests." Think aloud: it puts that in order and shows it to you first. Then "drop the second one", or "also say run the linter".
 - "What did you tell Codex?" "What did the agents do today?" In the panel, under Agents, every agent has a History: what you asked, exactly what was sent to it, what came back, and what it asked you.
 
 ## Writing code
