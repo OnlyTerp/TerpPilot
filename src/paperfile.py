@@ -195,7 +195,9 @@ class Paper:
         rows = [list(t) + [""] * (3 - len(t)) for t in items]
         keep = [0] + [c for c in (1, 2) if any(r[c] for r in rows)]
         if len(keep) == 1:
-            return self.checks(items)
+            for r in rows:
+                self.add(r[0], "Bullet")
+            return
         rows = [[("What", "Who", "When")[c] for c in keep]] + [[r[c] for c in keep] for r in rows]
         self.table(rows, self.widths(rows, [c for c in range(1, len(keep))]), True, right=())
         self.gap(4)

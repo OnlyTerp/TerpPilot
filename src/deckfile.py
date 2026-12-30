@@ -450,6 +450,7 @@ def following(look, p, a, by):
     steps, still = [list(s) + [""] * (3 - len(s)) for s in p.get("steps") or []], p.get("open") or []
     if look.own and not still and len(steps) < 2:              # one thing to do is a statement, not a table with one row
         what, who, when = steps[0] if steps else ("", "", "")
+        when = "" if when.casefold() in ("now", "next", "soon") else when
         seen = p["title"].casefold()
         rest = " · ".join(x for x in (who, when) if x and x.casefold() not in seen)
         new = {w for w in re.findall(r"\w{4,}", what.casefold()) if w[:5] not in seen}

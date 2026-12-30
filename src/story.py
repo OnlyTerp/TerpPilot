@@ -403,7 +403,7 @@ def poor(story, notes, count=None, pictures=()):
                     out.append(f"{name}: says its title again below it")
             if p["page"] == "compare" and min(len(p[k]["points"]) for k in ("left", "right")) < 2:
                 out.append(f"{name}: one point on a side is no comparison. Make it a number page: the new number large, the old one below it")
-            if p["page"] == "timeline" and (len(p["steps"]) < 3 or any(not dates(s[0]) and not re.search(r"\b(?:19|20)\d\d\b|\bQ[1-4]\b|(?i:\b(?:week|day|month|year) \d)", s[0]) for s in p["steps"])):
+            if p["page"] == "timeline" and (len(p["steps"]) < 3 or any(not dates(s[0]) and not re.search(r"\b(?:19|20)\d\d\b|\bQ[1-4]\b|\b(?:[Ww]eek|[Dd]ay|[Mm]onth|[Yy]ear) \d", s[0]) for s in p["steps"])):
                 out.append(f"{name}: a timeline needs three dates or more, and each step a real one. Use another kind of page")
             if p["page"] == "chart" and len(set(p["labels"])) < len(p["labels"]):
                 out.append(f"{name}: two labels are the same. Number them, such as 1st and 2nd, or use another kind of page")
@@ -578,6 +578,8 @@ def written(ask, notes, kind, wish="", count=None, pictures=(), say=False, singl
             question = f"That was not the JSON object I need ({str(e)[:80]}). The object only, exactly in the form described."
             continue
         story["open"] = meant(story["open"], notes, kind)
+        if story["by"] and re.search(rf"(?i)\bfor (?:the )?{re.escape(story['by'].split(',')[0])}\b", text):
+            story["by"] = ""                    # "for Dr. Amari": he listens
         story, wrong, bad = weigh(story, notes, count, pictures)
         if best is None or bad < best[1]:
             best = story, bad
