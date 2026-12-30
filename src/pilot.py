@@ -8976,7 +8976,7 @@ class TerpPilot:
             self.read_up = *now, set()
         new = {k: v for k, v in self.host.likely(goal, self.window).items() if k not in self.read_up[2]}
         self.read_up[2].update(new)
-        return "\nMore steps, for what is in front or was asked for. One that fits his words comes before think, look, page and pressing by hand: it knows more than this window shows. Write it, then done without a check.\n" + "\n\n".join(new.values()) if new else ""
+        return "\nMore steps, for what is in front or was asked for. One that fits his words comes before think, look, page and pressing by hand: it knows more than this window shows. Write it, then done without a check. If he asks for something else, go on as if they were not there.\n" + "\n\n".join(new.values()) if new else ""
 
     def arrives(self, desktop, stopped, notice, most=75):
         """A program was started and is slow to come up, an office after an update for one. Waits for its window instead of asking the brain again and again, and goes on in it. Gives what to tell the brain, or nothing."""

@@ -38,7 +38,7 @@ WITHOUT = dict(
     digits="its numbers are for his words", pointer="only his own words move the mouse for him", teamchat="told in fits(), with a team chat in front", engine="told in around(), in the editor of a game engine",
     rest="has no step", obs="told in around(), when OBS is open", across="told in beside(), when several windows count", servers="told in fitting(), by what is connected", playit="the brain has the step of tunes",
     inbox="told in around(), while its switch is on", hearsay="told in around(), when his words sound like it", scrolls="the brain has a step of its own to scroll", sums="the brain can count without it",
-    menuing="the brain has a step of its own for menus", appbook="told in fits(), by what is in front", pagelist="the brain sees the list itself", keys="the brain has a step of its own for keys", formfill="told in around(), when a form is filled in", windowing="the brain has steps of its own for windows")
+    filework="told in ways(), for a job of several parts", menuing="the brain has a step of its own for menus", appbook="told in fits(), by what is in front", pagelist="the brain sees the list itself", keys="the brain has a step of its own for keys", formfill="told in around(), when a form is filled in", windowing="the brain has steps of its own for windows")
 
 
 def silent(parts, without=WITHOUT):
@@ -95,6 +95,19 @@ class Told(unittest.TestCase):
         finally:
             for n in every: del HOST.addons[n]
         self.assertTrue(5 <= host.LIKELY <= 10)
+
+    def test_what_is_in_front_draws_nothing_else_to_it(self):
+        window = Page("cmd.exe", "Command Prompt", tap=False, term="Traceback (most recent call last):\n  File \"a.py\", line 1\nNameError: name 'x' is not defined\nC:\\shop>")
+        pull, names = Page(url="https://github.com/acme/shop/pull/71"), lambda goal, w: [name for name, _ in HOST.likely(goal, w)]
+        HOST.addons["hub"] = Fake(DO={"hub"}); self.addCleanup(HOST.addons.pop, "hub")
+        self.assertIn("hub", names("is this one okay", pull)); self.assertIn("hub", names("anything dodgy in the pull request", pull))
+        for goal in ("How many ounces are in a cup and a half?", "Open a new browser tab and search for good hiking trails near Denver."):
+            self.assertNotIn("hub", names(goal, pull), goal)
+            self.assertIn("did not ask", HOST.amiss(dict(do="hub", act="review"), goal), goal)
+        self.assertNotIn("bugmate", names("Close the browser tab I was reading.", window))
+        self.assertIn("did not ask", HOST.amiss(dict(do="fault", act="cause"), "Close the browser tab I was reading."))
+        self.assertEqual("", HOST.amiss(dict(do="fault", act="cause"), "so why did that blow up"))
+        self.assertEqual("", HOST.amiss(dict(do="hub", act="review"), "is this one okay"))
 
     def test_a_front_that_breaks_costs_only_its_own_description(self):
         HOST.addons["odd"] = Fake(DO={"odd"}, BRIEF=Brief("Odd invoices.", (dict(do="odd"), "Odd"), isnt="y", least=1, front=lambda host, window: 1 / 0))

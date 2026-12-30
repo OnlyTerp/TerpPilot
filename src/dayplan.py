@@ -364,7 +364,7 @@ BRIEF = Brief(
            'One event, one change. It finds the event, asks him and saves by itself: never click for it. The calendar is open already, so never go to it. Never answer a question about the week from what you see: entries of other people and hidden ones count too.',
     isnt='a new entry: that is event with title and when, without act.',
     front=lambda host, window: 'now' if hasattr(window, 'tap') and calendar(str(getattr(window, 'url', '') or '')) else False,
-    words='appointment meeting calendar schedule available availability free open slot gap reschedule postpone shift bump delay cancel drop scrap delete remove invite add guest upcoming')
+    words='appointment meeting calendar schedule available availability free open slot gap reschedule postpone shift bump delay cancel drop scrap delete remove invite add guest upcoming openings monday tuesday wednesday thursday friday today tomorrow week afternoon morning')
 
 
 def calendar_rows(window):

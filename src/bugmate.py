@@ -424,7 +424,7 @@ class Bugmate:
         (dict(do='fault', act='fix'), 'Fix that, get it working again, and run it once more'),
         fields='If he wants it repaired, whatever else he asks, it is fix: that tells him the cause as well. It finds one proven correction, asks him before each run and before the change, and runs the same command again. Take these before loop, page and think; never type a command or edit the file for it.',
         isnt='an error on a web page or of a program he only uses (page), or work on something new in the code.',
-        front=here, least=1, words='bug crash exception failure failed failing broke broken trace traceback compile build run script message complaint complaining wrong cause reason happened diagnose repair patch correct solve resolve sort')
+        front=here, least=1, words='bug crash exception failure failed failing broke broken trace traceback compile build run script message complaint complaining wrong cause reason happened diagnose repair patch correct solve resolve sort blow blew died dead junk red decode mean english diagnostic code crashed works working')
 
     def __init__(self, host):
         self.host, self.outcome = host, ''

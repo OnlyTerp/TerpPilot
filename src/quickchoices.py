@@ -120,7 +120,7 @@ def jumps(step, said):
     return "" if not step.get("jump") or GOES.search(said.casefold()) else "he asked what changed, and not to be taken there. Leave jump out, or end if he has heard it already"
 
 
-CHANGES = 'change changed changes different edit edited modified touched new diff agent risk risky danger dangerous safe careful break merge ship problem worry look review explain summary'
+CHANGES = 'change changed changes different edit edited modified touched new diff agent risk risky danger dangerous safe careful break merge ship problem worry look review explain summary uncommitted commit tree gnarly dodgy scary explode'
 
 
 # What the brain is told of these owners, which have no standing words for it. Each step is one the owner takes as it stands,
