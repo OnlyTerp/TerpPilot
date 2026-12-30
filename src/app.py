@@ -922,7 +922,7 @@ class Session:
         """"And do that" that was "undo that", see twins.py. What he dictates, counts or answers stays as it was heard."""
         if not (judge or twins.undone(text)) or self.mode or self.pending or self.choosing():
             return text
-        new = twins.mend(text, judge, self.speaks_for, lambda new: setattr(self, "doubted", (text, new, time.perf_counter())))
+        new = twins.mend(text, judge, self.speaks_for, lambda kept, other: setattr(self, "doubted", (kept, other, time.perf_counter())))
         if new != text:
             again = self.took[:2] == (new, text) and time.perf_counter() - self.took[2] < 6       # the same phrase is read more than once
             self.took = new, text, time.perf_counter()

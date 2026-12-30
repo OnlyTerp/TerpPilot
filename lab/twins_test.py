@@ -34,15 +34,15 @@ for wrote in ("And mute the mic.", "And mute it.", "I mute my mic."):
     got = near(wrote, 11, None); check(f"{wrote!r} that was really said stays", got == wrote, got)
 for wrote in ("And do that for me.", "And do that too.", "And do it again.", "I mute the TV during ads.", "And mute the trailer.", "I like it when you do that.", "And pin it to the top.", "And then we do that.", "I'm like, wow.", "Open the settings. And check it."):
     got = near(wrote, 0); check(f"{wrote!r} is no such command, however it sounds", got == wrote, got)
-told = []; got = twins.mend(*judge(9)("And do that."), lambda *a: twins.SURE, told.append); check("in doubt it stays as it was heard, and the brain is told what it may have been", (got, told) == ("And do that.", ["Undo that."]), (got, told))
+told = []; got = twins.mend(*judge(9)("And do that."), lambda *a: twins.SURE, lambda text, new: told.append(new)); check("in doubt it stays as it was heard, and the brain is told what it may have been", (got, told) == ("And do that.", ["Undo that."]), (got, told))
 for text, state, far in (("And do that.", None, 9), ("And do that.", twins.SURE, 17), ("And do it again.", twins.SURE, 9), ("And mute it.", None, 9), ("And mute it.", twins.AMID, 9)):
-    told = []; twins.mend(*judge(far)(text), lambda *a: state, told.append); check(f"no doubt about {text!r} at {far}, {state}", not told, told)
+    told = []; twins.mend(*judge(far)(text), lambda *a: state, lambda text, new: told.append(new)); check(f"no doubt about {text!r} at {far}, {state}", not told, told)
 check("nothing was done: there is nothing to undo", near("And do that.", 0, None) == "And do that." and near("And do that.", 0, twins.AMID) == "And do that.")
 for wrote in ("And check it.", "And star this mail.", "I like it.", "I follow him.", "On select all.", "And lock it."):
     check(f"{wrote!r} is never turned round, however it sounds", all(near(wrote, 0, state) == wrote for state in (None, twins.AMID, twins.SURE)))
 check("in the middle of a sentence it stays", near("And mute it.", 4.2, None) == "Unmute it." and near("And mute it.", 0, twins.AMID) == "And mute it.")
-told = []; got = twins.mend(*judge(9)("And do the rename."), lambda *a: twins.SURE, told.append); check("also with a name behind it", (got, told) == ("And do the rename.", ["Undo the rename."]), (got, told))
-told = []; check("no model here to ask: it stays, and the brain is told", twins.mend("And do that.", None, lambda *a: twins.SURE, told.append) == "And do that." and told == ["Undo that."])
+told = []; got = twins.mend(*judge(9)("And do the rename."), lambda *a: twins.SURE, lambda text, new: told.append(new)); check("also with a name behind it", (got, told) == ("And do the rename.", ["Undo the rename."]), (got, told))
+told = []; check("no model here to ask: it stays, and the brain is told", twins.mend("And do that.", None, lambda *a: twins.SURE, lambda text, new: told.append(new)) == "And do that." and told == ["Undo that."])
 fits = lambda text, **far: twins.mend(text, Fake(weigh=lambda said: (-(next((n for k, n in far.items() if k.replace("_", " ") == " ".join(words.clean(" ".join(said)))), 20)), [])))
 for wrote, meant, far in (("Ticket.", "Tick it.", dict(ticket=3, tick_it=8, take_it=12)), ("Cancel the time.", "Cancel the timer.", dict(cancel_the_time=3, cancel_the_timer=6)), ("Market is unread.", "Mark it as unread.", dict(market_is_unread=5, mark_it_as_unread=9, mark_it_as_read=14)),
                           ("Ticket.", "Ticket.", dict(ticket=3, tick_it=8, take_it=8.5)), ("Nude Discord.", "Nude Discord.", dict(nude_discord=3, mute_discord=6, unmute_discord=6.5)), ("Ticket.", "Ticket.", dict(ticket=3, tick_it=11))):
@@ -86,6 +86,7 @@ with patch.object(app.pc, "volume", lambda: (40, False)):
     undo.setting(s, "other", "your microphone in OBS", (True,), lambda: (mic[0],), None, now=(False,)); check("and unmuted since", s.speaks_for("mute", "my mic in obs") is None)
     s = call(recent=[("user", "Mute my mic.")]); s.service_rules = s.last_reply = s.job = None; early = s.planner_talk([], "Hate her."); s.twin(*judge(9)("I mute my mic."))
     check("words that come after the brain has begun bring their doubt along", "muted already" in early.doubt("Hate her. I mute my mic.") and early.doubt("Open the door.") == "", early.doubt("Hate her. I mute my mic."))
+    s = call(recent=[("user", "Mute my mic in OBS.")]); kept = s.twin("I mute my mic and OBS.", Fake(weigh=lambda said: ({"and": -9, "in": -3}.get(said[-2], 0) - 9 * (said[0] == "Unmute"), None))); check("nor does a mended \"in OBS\" lose it", kept == "I mute my mic in OBS." and len(lines(s, kept)) == 1, (kept, s.doubted))
     for begun, there in (("Hate her.", twins.SURE), ("Open the mixer", twins.AMID)):
         s = call(recent=[("user", "Mute my mic in OBS.")]); s.piece = (begun, 1.0); got = s.speaks_for("mute", "my mic in obs"); check(f"{begun!r} before it", got == there, got)
     s = call(recent=[("user", "Unmute my mic.")]); check("he had it unmuted before", s.twin(*judge(0)("And mute my mic.")) == "And mute my mic." and not lines(s, "And mute my mic."))

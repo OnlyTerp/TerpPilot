@@ -88,9 +88,9 @@ def turned(command, said):
     return set(said.split()) <= SPOKEN and words.opposite(words.clean(command), said.split())
 
 
-def mend(text, judge=None, state=lambda verb, what: None, doubt=lambda new: None):
+def mend(text, judge=None, state=lambda verb, what: None, doubt=lambda text, new: None):
     """The command he said, or the words as they are. judge: the speech model that has just heard them, see likely.Judge.
-    state("mute", "my mic"): SURE or AMID, by what has just happened, or None. doubt: is told what it may have been, when the words stay as they are."""
+    state("mute", "my mic"): SURE or AMID, by what has just happened, or None. doubt: is told the words that stay as they are, and what they may have been."""
     if not text or tongue.code != "en" or len(text) > 90:
         return text
     weigh = (lambda said: judge.weigh(said.split())[0]) if judge else None
@@ -108,7 +108,7 @@ def mend(text, judge=None, state=lambda verb, what: None, doubt=lambda new: None
         if far < most:
             return new
         if there == SURE and far < SURE:
-            doubt(new)
+            doubt(text, new)
         return text
     if weigh and not LOST.fullmatch(text) and (near := known(text)):
         own, tries = weigh(text), sorted(((weigh(like(k, text)), k) for k in near), reverse=True)
