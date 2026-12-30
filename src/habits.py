@@ -42,6 +42,7 @@ import once
 import runs
 import tongue
 import tutor
+import unasked
 import undo
 import when
 import words
@@ -721,15 +722,15 @@ After these, end with done and no expect.'''
         if step := self.which_answer(said):
             return step
         if self.timers and (m := AHEAD.fullmatch(said)):
-            return dict(do="habit", act="timers", ahead=True, what=m["a"] or "")
+            return privacy.Sure(do="habit", act="timers", ahead=True, what=m["a"] or "")
         if WHAT.fullmatch(said):
             return dict(do="habit", act="list", aloud=True)
         if STOP_WATCHING.fullmatch(said):
-            return dict(do="habit", act="unwatch", aloud=True) if self.state["watchers"] else None
+            return privacy.Sure(do="habit", act="unwatch", aloud=True) if self.state["watchers"] else None
         if m := STOP_ONE.fullmatch(said):
             bare = lambda text: {x.removesuffix("'s") for x in words.clean(text)} - words.SMALL - words.FILLER - {"message", "messages"}
             hit = [x for x in self.state["watchers"] if bare(m[1]) and bare(m[1]) <= bare(x["what"]) and words.same_numbers(m[1], x["what"])]
-            return dict(do="habit", act="unwatch", id=hit[0]["id"], aloud=True) if len(hit) == 1 else None
+            return privacy.Sure(do="habit", act="unwatch", id=hit[0]["id"], aloud=True) if len(hit) == 1 else None
         if self.timers and self.timers.all and (m := ALARMS.fullmatch(said) or OFF.fullmatch(said)):
             asks, alarm = m.re is ALARMS, m.re is ALARMS or m["kind"] == "alarm"
             if not asks and m["a"] and m["b"] and m["a"] != m["b"]:
@@ -741,12 +742,12 @@ After these, end with done and no expect.'''
                     mine = [t for t in self.timers.all if not t.get("kind") and t["what"] == number]
                     if len(mine) != 1 or m["s"]:
                         return None
-                    return dict(do="habit", act="timers", ids=[self.timers.name(mine[0])], cancel=True, aloud=True)
+                    return privacy.Sure(do="habit", act="timers", ids=[self.timers.name(mine[0])], cancel=True, aloud=True)
             mine = [t for t in self.timers.all if (t.get("kind") == "alarm") == alarm and (asks or alarm or m["kind"] == "reminder" or not t.get("kind")) and (not name or when.called(t, name))]
             if not asks and m["all"] and m["kind"] == "reminder" and any(not t.get("kind") and not t["what"].startswith("to ") for t in mine):
                 return None                     # "delete all reminders", and one of them may be the timer for the pasta
             if mine and (asks or m["all"] and m["s"] and not name or len(mine) == 1 and not m["s"]):
-                return dict(do="habit", act="timers", ids=[self.timers.name(t) for t in mine], **({} if asks else {"cancel": True}), aloud=True)
+                return privacy.Sure(do="habit", act="timers", ids=[self.timers.name(t) for t in mine], **({} if asks else {"cancel": True}), aloud=True)
             if len(mine) > 1 and not m["all"]:
                 return self.ask_which("timers", [self.timers.name(t) for t in mine])
         if self.timers and (step := self.changes(said)):
@@ -760,16 +761,16 @@ After these, end with done and no expect.'''
                 timer = bool(re.search(r"\btimer\b", said))
                 mine = [t for t in mine if t.get("kind") != "alarm" and not (timer and not name and t.get("kind"))]
             if name and not mine and len(long := [t for t in self.timers.set_for(name) if t.get("kind") != "alarm"]) == 1:         # "the 10 minute timer"
-                return dict(do="habit", act="timers", ids=[self.timers.name(long[0])], **({} if m.re is LEFT else {"cancel": True}), aloud=True)
+                return privacy.Sure(do="habit", act="timers", ids=[self.timers.name(long[0])], **({} if m.re is LEFT else {"cancel": True}), aloud=True)
             if m.re is LEFT:
-                return dict(do="habit", act="timers", what=name) if mine else None
-            return dict(do="habit", act="timers", cancel=mine[0]["what"], aloud=True) if len(mine) == 1 else self.ask_which("timers", [self.timers.name(t) for t in mine]) if mine else None
+                return privacy.Sure(do="habit", act="timers", what=name) if mine else None
+            return privacy.Sure(do="habit", act="timers", cancel=mine[0]["what"], aloud=True) if len(mine) == 1 else self.ask_which("timers", [self.timers.name(t) for t in mine]) if mine else None
         if not self.names:
             return None
         if (m := NO_ROUTINE.fullmatch(said)) and not self.known(said):
             mine = [n for k, n in self.names.items() if not m[1] or set(m[1].split()) <= set(k.split())]
             if len(mine) == 1:
-                return dict(do="habit", act="delete", name=mine[0], aloud=True)
+                return privacy.Sure(do="habit", act="delete", name=mine[0], aloud=True)
             return self.ask_which("routines", mine) if mine else None
         said = " ".join(x for x in said.split() if x not in ("um", "uh", "uhm", "er", "erm"))
         bare = re.sub(r"^(?:(?:hey|ok|okay|please|terp ?pilot|terp|can you|now|let's|lets|go ahead and) )+|(?: (?:please|now|for me))+$", "", said)
@@ -866,11 +867,46 @@ After these, end with done and no expect.'''
         self.touched = True
         if step.get("act") == "which" and isinstance(step, privacy.Sure):       # never a model's
             return (self.asks_which if step["rows"] else self.which_done)(step, window)
+        self.meant(step)
         do = dict(run=self.run, routine=self.routine, add=self.routine, drop=self.drop, delete=self.delete, keep=self.keep, watch=self.watch, unwatch=self.unwatch,
                   schedule=self.schedule, course=self.picked, once=self.partly, long=self.longer, edit=self.edited, lesson=self.taught, unschedule=self.unschedule, list=self.tell_list, timers=self.clocks).get(str(step.get("act")))
         if not do:
             raise Trouble(f"{step.get('act')!r} is not something habits can do")
         return do(step, window)
+
+    def meant(self, step):
+        """What a model wants to end has to be the one he named. If that is not sure he is asked, with their names: "Water the plants" is not "water the garden"."""
+        act = step.get("act")
+        if isinstance(step, privacy.Sure) or act not in ("timers", "unschedule", "unwatch", "delete", "drop") or not (order := getattr(self.host, "order", "") or self.host.said or ""):
+            return
+        talk = getattr(getattr(self.host, "terppilot", None), "talk", ())
+        kind, rows, hit = "", [], None
+        if act == "timers" and step.get("cancel") and self.timers:
+            kind, rows = "timers", self.timers.all
+            hit = [t for t in rows if self.timers.name(t) in step["ids"]] if step.get("ids") else self.timers.fits(step["cancel"])[0]
+            facets = [self.timer_words(t) for t in rows]
+        elif act in ("unschedule", "unwatch") and (step.get("what") or step.get("id") or act == "unschedule"):
+            kind, field, what = ("schedules", "request", "scheduled") if act == "unschedule" else ("watchers", "what", "being watched")
+            rows = self.state[kind]
+            hit = [self.pick(rows, field, step, what)]
+            facets = [set(words.clean(x[field])) | (set(words.clean(self.when(x))) if act == "unschedule" else set()) for x in rows]
+        elif act in ("delete", "drop"):
+            kind, rows = "routines", list(self.names.values())
+            hit = [self.find(step.get("name"))]
+            facets = [set(words.clean(n)) for n in rows]
+        if not hit or len(hit) != 1:
+            return                              # several at once, or none: the step itself says so
+        asks = unasked.surely(rows.index(hit[0]), facets, dict(timers="timer", schedules="schedule", watchers="watch", routines="routine")[kind], order, talk)
+        if asks and act == "drop":
+            raise Which(f"Which routine should I change: {' or '.join(rows[n] for n in asks)}?" if len(asks) > 1 else f"Should I change {hit[0]}?")
+        if asks:
+            self.asks_which(dict(kind=kind, rows=[self.timers.name(rows[n]) if kind == "timers" else rows[n]["id"] if kind != "routines" else rows[n] for n in asks]), None)
+
+    def timer_words(self, t):
+        """Its name, and what else he may call it by: "7", "7:30", "daily", "20 minutes"."""
+        hour, minute, half = time.strftime("%I %M %p", time.localtime(t["at"])).lstrip("0").casefold().split()
+        return (set(words.clean(t["what"])) | {hour, half, *([minute] if minute != "00" else [])} | set(words.clean(when.often(t))) | ({"daily"} if t.get("days") == when.SPANS["daily"] else set())
+                | (set(words.clean(lasting(t["long"]))) if t.get("long") else set()))
 
     def his(self, kind, what, *texts):
         """He asked for this, in these words. If something in it is not from him, he is asked, with the exact text in front of him."""
@@ -1159,7 +1195,10 @@ After these, end with done and no expect.'''
     def asks_which(self, step, _):
         """One short question, and his answer goes to which_answer()."""
         kind, rows = step["kind"], step["rows"]
-        if kind == "timers":
+        if kind in ("schedules", "watchers"):
+            field = "request" if kind == "schedules" else "what"
+            called = [f"\u201c{short(x[field], 45)}\u201d" for r in rows for x in self.state[kind] if x["id"] == r]
+        elif kind == "timers":
             now = {self.timers.name(t): t for t in self.timers.all}
             rows = [r for r in rows if r in now]
             if not rows:
@@ -1180,6 +1219,8 @@ After these, end with done and no expect.'''
         until, kind, rows = self.choice
         if time.monotonic() > until or not rows:
             return None
+        if len(rows) == 1 and words.verdict(said):
+            return privacy.Sure(do="habit", act="which", kind=kind, end=list(rows), rows=[], aloud=True)
         if NONE_OF_THEM.fullmatch(said):
             return privacy.Sure(do="habit", act="which", kind="", rows=[], aloud=True)
         name = ANSWERS.fullmatch(said)[1]
@@ -1200,7 +1241,8 @@ After these, end with done and no expect.'''
                 long = {self.timers.name(t) for t in self.timers.set_for(bare.replace("-", " ") + " timer")}
                 hit = [r for r in rows if words.clean(now[r]["what"]) == words.clean(bare)] or [r for r in rows if r in long or when.matches_name(now[r], bare) or when.called(now[r], bare)]
             else:
-                hit = [r for r in rows if set(words.clean(bare)) <= set(words.clean(r))]
+                texts = {x["id"]: x.get("request") or x.get("what") for x in self.state.get(kind, ())} if kind != "routines" else {r: r for r in rows}
+                hit = [r for r in rows if set(words.clean(bare)) - words.SMALL <= set(words.clean(texts.get(r, "")))]
         if not hit:
             return None
         if len(hit) > 1 and not ALL_OF_THEM.fullmatch(name):
@@ -1220,6 +1262,9 @@ After these, end with done and no expect.'''
             return "Okay, I left them as they are."
         if step["kind"] == "timers":
             return self.clocks(dict(act="timers", ids=end, cancel=True), None)
+        if step["kind"] in ("schedules", "watchers"):
+            act, what = ("unschedule", "Took") if step["kind"] == "schedules" else ("unwatch", "")
+            return " ".join(filter(None, [getattr(self, act)(privacy.Sure(id=n, aloud=True), None) for n in end])) or "Okay, I took it off the schedule."
         for name in end:
             self.deleted(name)
         return f"Okay, I deleted {' and '.join(end)}."
@@ -1468,9 +1513,10 @@ After these, end with done and no expect.'''
         wanted_now = bool(re.search(r"\b(?:schedul\w*|plan(?:ned|s)?|calendar|remind\w*|appointment|timer|alarm)\b", said, re.I))
         named = set(words.clean(x["request"])) - words.SMALL <= set(words.clean(said))
         generic = bool(re.match(r"(?i)^\W*(?:please )?(?:cancel|stop) (?:that|this|it)\W*$", said))
-        if not (wanted_now or named and wanted("schedule", said) or generic):
-            raise Trouble("he did not ask to take that off the schedule, so it stays")
-        self.his("schedule", "")
+        if not isinstance(step, privacy.Sure):      # else he was asked which one, and this is his answer
+            if not (wanted_now or named and wanted("schedule", said) or generic):
+                raise Trouble("he did not ask to take that off the schedule, so it stays")
+            self.his("schedule", "")
         if (x.get("days") or x.get("every")) and not self.host.approve(f"Take this off the schedule, {self.when(x)}", x["request"]):
             raise Declined("he wants to keep it")
         self.note("schedules", self.take("schedules", [x], True), False)

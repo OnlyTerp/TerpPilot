@@ -4414,6 +4414,8 @@ class TerpPilot:
                 raise No(str(e)) from e
             if getattr(e, "refused", False) and self.past.count == known[0]:         # the part has words of its own for it
                 raise No(str(e)) from pc.Declined(str(e))
+            if isinstance(e, small.Which):      # a part asks which one he means, and that is no fault
+                raise
             stop = Stop(str(e)[:200] or f"{step['do']} broke off without saying why ({type(e).__name__}). Look before trying it again")      # Python's own timeouts have no words, and no words passed for no trouble
             stop.further = getattr(e, "further", False)        # a list that got on: the same step goes on with the rest
             if isinstance(extra, extras.Extra) and not stop.further:
@@ -7904,9 +7906,6 @@ class TerpPilot:
                     self.open = True
                     return end("ask", str(e), quick=False)
                 except (Stop, pc.Trouble) as e:
-                    if isinstance(e.__context__, small.Which):      # a part asks which one he means
-                        self.open = True
-                        return end("ask", str(e), quick=False)
                     if isinstance(extra, pointing.Pick) or len(self.steps) > had or self.waited > asked or self.told or not unmatched(e, extra):
                         raise
                     self.stuck = None

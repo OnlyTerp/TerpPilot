@@ -4,7 +4,8 @@ Typed and spoken through the real session, the real parts and the real timers. N
     python lab/whichtimer_test.py [show]
 """
 from here import LAB, ROOT
-import sys, time
+import os, shutil, sys, time
+os.environ["TERPPILOT_LAB"] = f"which-{os.getpid()}"       # files of its own, also when two of these run
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 if sys.platform != "win32":
     import native
@@ -110,7 +111,59 @@ ANSWERS = [    # to the tea one or the 20-minute one: what is left then
     ("the other one", ["Timer", "tea"]), ("neither", ["Timer", "tea"]), ("never mind", ["Timer", "tea"])]
 
 
+PAIRS = [      # he names the first, the model ends the second; and what he calls the first
+    ("water the plants", "water the garden", "the plants"), ("call mom", "call tom", "mom"), ("take the pills", "take the trash out", "the pills"), ("pay the rent", "pay the phone bill", "the rent"),
+    ("feed the cat", "feed the dog", "the cat"), ("email Sam the invoice", "email Sara the invoice", "sam"), ("back up the photos", "back up the videos", "the photos"), ("stretch my legs", "stretch my back", "my legs"),
+    ("check the oven", "check the washing machine", "the oven"), ("write the weekly report", "write the monthly report", "the weekly one")]
+
+
+class Scripted(I.Brain):
+    """It writes the steps it was given, once."""
+    def ask(self, *a, **k):
+        self.wrote = getattr(self, "wrote", 0) + 1
+        return super().ask(*a, **k)
+
+
+def wrongly(first, second, kind, said, target):
+    """He says this about the first, and the model ends target. Gives the world after it, and what he heard."""
+    rows = [{"at": "18:00", "for": "to " + first}, {"at": "19:00", "for": "to " + second}] if kind == "reminder" else []
+    w = World(*rows); p = w.part; p.put = lambda *a: None
+    names = [first, second]
+    if kind == "schedule":
+        p.state["schedules"][:] = [dict(id=n + 1, request=x, next=time.time() + 9e4 + n) for n, x in enumerate(names)]
+    if kind == "watcher":
+        p.state["watchers"][:] = [dict(id=n + 1, what=x, kind="shows") for n, x in enumerate(names)]
+    if kind == "routine":
+        p.change({n: dict(steps=["open the mail"]) for n in names})
+    step = dict(reminder=dict(do="habit", act="timers", cancel=target), schedule=dict(do="habit", act="unschedule", what=target), watcher=dict(do="habit", act="unwatch", what=target), routine=dict(do="habit", act="delete", name=target))[kind]
+    w.L.brain = Scripted([step])
+    p.quick = lambda text, window=None, own=p.quick: own(text, window) if w.L.brain.steps == [] else None        # no short way took it: the model was asked
+    w.stands = lambda: [x.removeprefix("to ") for x in (sorted(p.state["routines"]) if kind == "routine" else w.left if kind == "reminder" else [x.get("request") or x["what"] for x in p.state[kind + "s"]])]
+    got = w(said)
+    return w, got
+
+
+def same_one():
+    say = dict(reminder="cancel the reminder for {}", schedule="take {} off the schedule", watcher="stop watching for {}", routine="delete the routine {}")
+    for kind, words_ in say.items():
+        for first, second, short in PAIRS:
+            for said in (words_.format(first), words_.format(short)):
+                w, got = wrongly(first, second, kind, said, second)
+                check(f"{kind}: {said!r}, and the model ends {second!r}: both stay, and he is asked about both", sorted(w.stands()) == sorted([first, second]) and not w.cards and got.count("?") == 1 and all(x.replace("my ", "your ") in got.replace("my ", "your ") for x in (first, second)), (got, w.stands(), w.cards))
+                got = w(short); check(f"{kind}: his answer {short!r} ends the right one", w.stands() == [second], (got, w.stands(), w.cards)); w.close()
+                w, got = wrongly(first, second, kind, said, first)
+                check(f"{kind}: {said!r} rightly read: ended without that question", w.stands() == [second] and "?" not in got, (got, w.stands())); w.close()
+    for said, target in (("cancel the reminder at seven", "call mom"), ("cancel the 6 pm reminder", "call tom")):
+        w, got = wrongly("call mom", "call tom", "reminder", said, target); check(f"by its time: {said!r} is not {target!r}", len(w.stands()) == 2 and "?" in got, (got, w.stands())); w.close()
+    w, got = wrongly("call mom", "call tom", "reminder", "cancel the reminder at seven", "call tom"); check("by its time, rightly read", w.stands() == ["call mom"], (got, w.stands())); w.close()
+    for target, stays in (("call mom", 1), ("call tom", 2)):
+        w = World(*[{"at": "18:00", "for": "to call mom"}, {"at": "19:00", "for": "to call tom"}]); w.s.recent = [("user", "when is my reminder to call mom"), ("assistant", "It rings at 6 PM.")]
+        w.L.brain = Scripted([dict(do="habit", act="timers", cancel=target)]); w.part.quick = lambda *a, **k: None; got = w("okay cancel that reminder")
+        check(f"'that reminder', right after mom was named, and the model ends {target!r}", len(w.left) == stays and ("?" in got) == (stays == 2), (got, w.left)); w.close()
+
+
 def main():
+    same_one()
     for how in ("typed", "call", "alone"):
         for rows, text, names in ASKED:
             w = World(*rows, how=how); before = w.left; got = w(text)
@@ -143,4 +196,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+    shutil.rmtree(A.HOME, ignore_errors=True)
     sys.exit(bool(bad))

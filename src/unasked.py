@@ -8,6 +8,7 @@ This only takes steps away. What he does name is asked about as before.
 import re
 
 import privacy
+import reflex
 import tongue
 import words
 
@@ -32,6 +33,8 @@ SAYS = re.compile(r"(?:(?:and|please|can you|could you|hey|okay|ok|now) )*(?:rem
 ASKS = re.compile(r"(?:and |so |hey )*(?:what|what's|whats|when|when's|where|who|which|why|how|how's|is|are|does|do i|did|tell me (?:what|when|how|which|if|about)|show me|read(?: me)?|list)\b")
 OTHER = re.compile(r"\b(?:files?|folders?|tabs?|windows?|e?mails?|messages?|notes?|songs?|music|videos?|pages?|posts?|tweets?|apps?|photos?|pictures?|images?|rows?|columns?|lines?|branch(?:es)?|commits?|layers?|chats?|text|words?|documents?|sheets?)\b")
 POINTS = re.compile(r"\b(?:it|that|this|them|those|these|one|ones|both|all|everything|each)\b")
+EVERY = re.compile(r"\b(?:all|both|every|everything|any)\b(?! (?:day|week|month|hour|\w+day|morning|evening|night)s?\b)")
+LOOSE = set("need needs want wants anymore any more longer have has had got get put take please one ones called named i've i'll don't dont not never mind today tomorrow am pm o'clock clock already did done actually sorry go going away list set when tell telling remind reminding alert ringing ring wake waking watch watching was were still instead let's".split())
 JOINT = re.compile(r"[,.;:!?\n\u2013\u2014]+|\b(?:and then|and also|and|then|also|but|plus|while)\b")
 ALSO = re.compile(r"(?:the|my|all|both|any|every|that|this)\b")
 
@@ -88,6 +91,40 @@ def named(kind, name, order, talk=()):
         elif len(part.split()) > 2:
             last = False
     return False
+
+
+def surely(chosen, rows, kind, order, talk=()):
+    """Is the one that is about to end the one he named? rows: of each such thing the words that name it, with its time; chosen: which of them. Gives the ones to ask about, or [] if it is surely this one.
+    "Water the plants" shares a word with "water the garden": only what the others do not have as well tells them apart."""
+    rows = [{_same(w) for w in r} for r in rows]
+
+    def his(said):
+        return {_same(w) for w in words.clean(said.partition(" user: ")[0]) if w not in words.SMALL | words.FILLER | LOOSE and (not KINDS[kind].fullmatch(w) and not GONE.fullmatch(w) or any(_same(w) in r for r in rows))}
+    if not order:
+        return []
+    if len(rows) > 1 and EVERY.search(order.casefold()):
+        return []
+    said = " ".join(p for p in JOINT.split(order.casefold().replace("\u2019", "'")) if GONE.search(p) or ALTERS.search(p) or RINGS.search(p)) or order if tongue.code == "en" else order
+    got = his(said)
+    fits = [len(got & r) for r in rows]
+    if not max(fits):                           # "cancel that": what was spoken of last. "The garden one": the whole of it is looked at
+        for t in ([order] if said != order else []) + [t.partition(": ")[2] for t in reversed(list(talk)[-4:]) if isinstance(t, str)]:
+            fits = [len(his(t) & r) for r in rows]
+            if max(fits):
+                got = set()
+                break
+    best = max(fits)
+    alike = [n for n, x in enumerate(fits) if x == best]
+    if alike == [chosen] and best and not (tongue.code == "en" and got - rows[chosen]) or len(rows) == 1 and (not got or tongue.code != "en"):
+        return []
+    return sorted({chosen, *alike})
+
+
+def _same(w):
+    """"Watering" and "water", "nine" and "9" are one word here."""
+    n = reflex.number(w)
+    w = str(n) if n is not None else w.removesuffix("'s")
+    return w if len(w) < 5 else re.sub(r"(?:ing|ed|es|s)$", "", w) if len(re.sub(r"(?:ing|ed|es|s)$", "", w)) > 3 else w
 
 
 def left(step, order, talk=()):

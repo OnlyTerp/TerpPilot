@@ -22,6 +22,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 - "Cancel the timer" with two of them running asks which one, instead of doing nothing. The same for alarms, reminders and "Delete the routine". Try this: "Cancel the timer." Then: "The tea one", or "Both."
 - "Cancel the timer and unmute the PC" does both.
+- With two reminders that sound alike, only the one you named ends. If it is not sure which one you mean, it asks and names both. The same for planned tasks, routines and what it watches for. Try this: "Cancel the reminder to water the plants."
 
 ### Known gaps
 
