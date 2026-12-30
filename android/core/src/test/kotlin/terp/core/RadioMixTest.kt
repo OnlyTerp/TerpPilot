@@ -38,6 +38,15 @@ class RadioMixTest {
         assertEquals(listOf(mix), phone.served)
     }
 
+    @Test fun itIsDoneOnlyWhenThePlayerShowsThatMix() = runBlocking {
+        for ((source, status) in listOf("Daily Mix 1" to Status.DONE, "Daily Mix 2" to Status.UNPROVEN)) {
+            val rows = listOf(Row(1, Kind.TEXT, "Playing from playlist $source"), Row(2, Kind.BUTTON, "Pause"))
+            val phone = object : FakePhone(rows, "Spotify", "com.spotify.music") { override fun musicActive() = true }
+            assertEquals(source, status, Pilot(phone, phone, { null }, { null }, { false }, {}).run("Play any mix").status)
+            assertEquals(source, listOf(mix), phone.served)
+        }
+    }
+
     @Test fun noSecondTryWhenThePlayerOnlyShowsResults() = runBlocking {
         phone.onServe = { throw Unsure("Only search results.") }
         assertEquals(Status.UNPROVEN, pilot.run("Play just a radio").status)
