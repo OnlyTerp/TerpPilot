@@ -61,6 +61,7 @@ TESTS.insert(9, "account_test.py"); STRICT.add("account")
 TESTS[9:9] = ["mailweb_test.py words", "mailapp_test.py", "teamchat_test.py words"]
 TESTS.append("kept_messages_test.py"); STRICT.add("kept_messages")
 TESTS.append("timers_test.py")
+TESTS.insert(9, "calendar_proof_test.py"); STRICT.add("calendar_proof")          # an order for his calendar or his mail is done when it stands there
 TESTS.insert(9, "livetab_test.py"); STRICT.add("livetab")          # with "window" it opens a real Chrome
 TESTS.insert(17, "bulkrows_test.py")
 TESTS.insert(9, "sent_test.py"); STRICT.add("sent")

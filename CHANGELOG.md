@@ -43,6 +43,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - The bar goes on taking clicks after several quick ones.
 - Writing in one browser window goes on undisturbed while TerpPilot presses something in another.
 - **Forms.** It waits for suggestions that load late, closes a cookie banner that is in the way, does several fields, ticks and drop-downs in one go, and says which step it could not finish. Try this: "Set the city to Boston and check Free delivery."
+- "Put lunch with Maya on Friday" is only called done when it stands in your calendar. If it only got as far as Maya's mail, it says so. The same goes for a mail to send and a meeting to move.
 - It asks before it presses "Use my location", once for each site.
 - On code sites it asks before it closes, reopens or changes an issue or a pull request, unless that is exactly what you said.
 - **Files the way you say them.** "Delete demo recording" finds `demo-recording.mp4`, and "all the pictures" finds all of them. Deleting still asks, with the names.
