@@ -31,6 +31,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Show a window in your call.** It asks first, with the name of the window. Try this: "Share this window." Then "Stop sharing."
 - **It knows you after a week.** Your board, your browser, who is in which app and the page from yesterday stay known after a restart. You see and delete all of it under Memory. Try this: "Remember that my board is on Trello", and then "Open my board."
 - **Chess against a bot, quicker.** On a page with named squares and a move list it thinks while the bot thinks. Move the mouse to take over. Try this: "Play against the computer."
+- **What was I doing?** One list of what runs, waits, stopped or is done, each with the reason. After a crash nothing goes on by itself. Try this: "What was I doing?" Then "Go on with the first one." [More](docs/ROUTINES.md)
 - **Several windows at once.** Forms, switches and classic Notepad windows, without your mouse or keyboard. Say "Undo that" to put things back. Try this: "Check Trails in Ridge Map and turn on Margins in Oak Reader." (use the names of your own windows)
 - **Diagrams start at once.** Each piece is drawn as soon as your AI has written it. Try this: "Draw me a diagram of how a game loop works."
 - **Streaming.** OBS scenes, clips and chat read aloud by voice. Streamer mode hides TerpPilot from what your viewers see. Try this: "Clip the last 30 seconds." or "Turn on streamer mode."
@@ -52,6 +53,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Forms.** It waits for suggestions that load late, closes a cookie banner that is in the way, does several fields, ticks and drop-downs in one go, and says which step it could not finish. Try this: "Set the city to Boston and check Free delivery."
 - It asks before it presses "Use my location", once for each site.
 - On code sites it asks before it closes, reopens or changes an issue or a pull request, unless that is exactly what you said.
+- **Your part stays yours.** It never goes past a browser's safety warning, presses the last button of a new password or switches off protection in Windows Security. It says "Your turn" and waits.
+- When something is wrong, the bar has the button for it, such as Sign in.
 - **Files the way you say them.** "Delete demo recording" finds `demo-recording.mp4`, and "all the pictures" finds all of them. Deleting still asks, with the names.
 - **Quicker on the way.** The homepage of a site is one press, an app or a tab is open as soon as it shows, and what goes on in an agent app is told without sending your chats anywhere. Try this: "Go to the homepage."
 - **Long lists** go on where they stopped, and "Undo that" takes back a whole list of likes.
