@@ -181,7 +181,9 @@ def openers(window, name):
             at[i] = tuple(r["at"][:2])
     if len(hits) < 2:
         return hits
-    return [i for i in hits if strip(window, i)]
+    # A neighbouring logo may have been assigned the first word of the bar.
+    words = [i for i in hits if window.painted[i]["role"] != "Icon"]
+    return [i for i in words or hits if strip(window, i)]
 
 
 def strip(window, id):
@@ -233,16 +235,19 @@ def shortcut(window, path):
     return None
 
 
-def choose(me, window, path, id=None, drops=False, verify=None):
+def choose(me, window, path, id=None, drops=False, verify=None, confirm=None):
     """The whole path in one go. id: the word that opens it, or the thing whose right-click menu is meant. drops: it is a list that opens at a press. Gives what knobs.menu gives: [] when it was chosen, and the names when the path only led to a menu. A ValueError says what was in the menu instead."""
     import deaf
+    import physical
     hwnd, keys = window.at["window_id"], None
     path = [str(x) for x in path]
     opener = native_opener(window, path[0]) if verify else None
-    binding = shortcut(window, path) if verify else None
+    binding = shortcut(window, path) if verify and not opener and not openers(window, path[0]) else None
     if binding and not me.risk(dict(do="key", keys=binding), window):
         def chord(hand):
             verify()
+            if confirm:
+                confirm(path)
             if shortcut(window, path) != binding:
                 raise ValueError("The menu shortcut changed.")
             modifiers, code = chords.number(*chords.read(binding), hwnd)
@@ -276,8 +281,11 @@ def choose(me, window, path, id=None, drops=False, verify=None):
             hand.chord([27])
             hand.pause(.05)
 
+    final = None
+
     def through(hand, start):
         """From one opener to the end. False: this one opened something else."""
+        nonlocal final
         entry = start
         if keys:
             before = whole(hwnd)
@@ -313,7 +321,7 @@ def choose(me, window, path, id=None, drops=False, verify=None):
                 if box or time.perf_counter() > end or parent and shut(before, now, parent):
                     break
                 hand.pause(.05)
-            if n > 1 and n == len(path) and (not box or shut(before, now, parent)):
+            if n > 1 and n == len(path) and shut(before, now, parent):
                 return True                     # that was no menu any more but the command itself
             if not box:
                 if n > 1:
@@ -333,6 +341,12 @@ def choose(me, window, path, id=None, drops=False, verify=None):
                 if n == 1 and len(first) > 1 and entry != first[-1]:
                     return False
                 raise ValueError(f"there is no single {path[n]!r} in {way(path[:n])}, so nothing was chosen. There is: " + ", ".join(name for name, _ in there[:FEW]))
+            if confirm:
+                actual = there[i][0]
+                if knobs.bare(knobs.flat(actual)) != knobs.bare(knobs.flat(path[n])):
+                    escape(hand, n)
+                    raise ValueError("The menu entry didn't match exactly, so I didn't press it.")
+                confirm(path[:n] + [actual])
             if flat(shorn(there[i][0])) != flat(path[n]) and flat(there[i][0]) != flat(path[n]):
                 if verify:
                     escape(hand, n)
@@ -349,16 +363,35 @@ def choose(me, window, path, id=None, drops=False, verify=None):
                 lit = settle(hwnd, before, .5, hand.pause)      # some open what is behind an entry under the mouse, others want a press
                 if came(before, lit, box):
                     continue
+                if confirm:
+                    escape(hand, n)
+                    raise ValueError("I couldn't confirm that entry opens a submenu.")
+            if verify:
+                verify()
             me.check()
+            if n + 1 != len(path):
+                hand.click(*there[i][1])
+                continue
+            final = set(knobs.tops(window.at["pid"])), hand.downs
             hand.click(*there[i][1])
+            if deaf.menu_window(window, final[0]):
+                return True
         return True
 
     def act(hand):
         for start in first:
-            if through(hand, start):
+            try:
+                if through(hand, start):
+                    return
+            except physical.DeliveryError as e:
+                # A picker can take focus on button down or while looking
+                # for a submenu. No further input, even in the new window.
+                if (not final or str(e) != "the front window changed" or hand.downs == final[1]
+                        or hand.backend.interrupted or not knobs.until(lambda: deaf.menu_window(window, final[0]), .55)):
+                    raise
                 return
         raise ValueError(f"none of the words {path[0]!r} opens a menu with {path[1]!r} in it, so nothing was chosen" if len(path) > 1 else f"no menu came up for {path[0]!r}")
-    r = deaf.lend(me, window, "mouse", act, keys=bool(keys))
+    r = deaf.lend(me, window, "mouse", act, keys=bool(keys), menu=True)
     if not r["ok"]:
         raise ValueError(r["text"])
     if not result and r["back"]:                # chosen, and nothing looks different

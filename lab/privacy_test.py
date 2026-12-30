@@ -160,6 +160,11 @@ def rules():
     check("forget also withdraws the in-flight summary", not a.summing() and a.veiled(dict(digest=1)))
     half = [s.data / name for name in ("agents_open.new", "hermes_chats.json.new", "habits.new", "agents_open.json.new", "weather.json.new", "feedback.cut", "memory/pins.json.new", "calls/old.cut", "lists/Notes.txt.new", "backups/3.result.new", "addons-data/skills.json.new")]
     for path in half: path.parent.mkdir(exist_ok=True); path.write_text("just now")
+    recent_source, old_source = [s.data / "playtest" / ("job-source-" + n * 32) for n in ("a", "b")]
+    for folder in (recent_source, old_source):
+        (folder / "was").mkdir(parents=True)
+        (folder / "was" / "copy").write_text("original source")
+    os.utime(old_source, (now - 3600,) * 2)
     other = s.data / "other.new"; other.write_text("his")
     old = s.data / "tests.json.new"; old.write_text("old"); os.utime(old, (now - 3600,) * 2)
     if "agents" not in s.host.addons:
@@ -198,6 +203,7 @@ def rules():
     remember()
     told = ask("Forget the last ten minutes.")
     check("forget recent activity forgets the list too", not pointing.current(s.host))
+    check("only recent source backups go, even with Playtest off", not recent_source.exists() and (old_source / "was" / "copy").read_text() == "original source")
     check("the recent game report and permission for a late reply are gone",
           not s.chess_report and s.chess_revision > revision)
     check("unfinished saves go even with the parts switched off, his own file and older ones stay", not any(x.exists() for x in half) and other.exists() and old.exists())

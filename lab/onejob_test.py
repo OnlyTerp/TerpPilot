@@ -80,8 +80,8 @@ class Goes(ledger_test.Lab):
         self.assertEqual(([x["act"] for x in done], r["say"]), (["file"], "Enough."))
 
     def test_one_short_order_may_open_what_he_named(self):
-        """The same for a request of one part: he says where it is, and it may be opened there."""
-        for step, free in ((dict(do="sys", act="file", n=1, how="open"), True),):
+        """The same for a request of one part: he says where it is, and it may be opened there. The web is not asked."""
+        for step, free in ((dict(do="sys", act="file", n=1, how="open"), True), (dict(do="tool", name="web_search", args=dict(query="demo")), False)):
             w, done = Form(fields=FIELDS, button="Build"), []
             p = self.start(w, lambda text, p: [dict(do="ask", say="Which folder is it in?")])
             self.say(p, "Open the demo", w)
@@ -218,19 +218,26 @@ class Editor(ledger_test.Lab):
 
     def test_editor_exposes_only_the_focused_menu_entry_on_the_page(self):
         knobs = pilot.knobs
-        page = ledger_test.rig.Page(dict(role="MenuItem", label="File"))
+        page = ledger_test.rig.Page(dict(role="MenuItem", label="File", el=ledger_test.Fake(CurrentName="File")))
         top = page.rows[1]
         first = ledger_test.Fake(CurrentName="New Text File Ctrl+N", CurrentIsEnabled=True, CurrentIsOffscreen=False)
-        folder = ledger_test.Fake(CurrentName="Open Folder... Ctrl+K Ctrl+O", CurrentIsEnabled=True, CurrentIsOffscreen=False)
+        folder = ledger_test.Fake(CurrentName="Open Folder... Ctrl+K Ctrl+O", CurrentIsEnabled=True, CurrentIsOffscreen=True)
+        menu = ledger_test.Fake(CurrentName="File", CurrentIsOffscreen=False)
         page.tap = lambda *xy: page.rows.update({2: dict(top, id=2, label=first.CurrentName, el=first)})
         def children(root, role):
-            return [first, folder] if root == top["el"] and role == knobs.MENUITEM else []
+            if root is top["el"] and role == knobs.MENU:
+                return [menu] if 2 in page.rows else []
+            return [first, folder] if root is menu and role == knobs.MENUITEM else []
         with patch.object(knobs, "tops", return_value=[]), patch.object(knobs, "opener", return_value=True), \
                 patch.object(knobs, "elements", children), patch.object(knobs, "invoke") as invoke:
             knobs.page_menu(page, ["Open Folder"], top)
             invoke.assert_called_once_with(folder)
+            del page.rows[2]
             folder.CurrentIsEnabled = False
             with self.assertRaisesRegex(ValueError, "greyed out"):
+                knobs.page_menu(page, ["Open Folder"], top)
+            folder.CurrentIsEnabled = True
+            with self.assertRaises(ValueError):        # never borrow a pre-existing menu
                 knobs.page_menu(page, ["Open Folder"], top)
             invoke.assert_called_once()
         with self.assertRaises(ValueError):

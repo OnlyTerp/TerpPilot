@@ -50,6 +50,8 @@ FIX = re.compile(
     rf'(?:make|apply) (?:the|that|this) (?:fix|change|correction)|get {IT} (?:fixed|working)|make it work){HERE}'
     rf'(?: (?:and |then |and then )?(?:{RETRY}))?(?: please| for me)?')
 SOURCE = {'.py', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.cs', '.lua', '.gd'}
+PROJECT_SOURCE = SOURCE | {'.json', '.ini', '.toml', '.css', '.html', '.jsx', '.luau', '.cpp', '.c', '.h', '.rs', '.go', '.java'}
+PROJECT_TEXT = PROJECT_SOURCE | {'.txt', '.md', '.yaml', '.yml', '.xml', '.csv', '.sql', '.log'}
 CHANGED = 'The window, project, diagnostic or source changed, so I stopped.'
 
 
@@ -59,12 +61,15 @@ class Uncertain(Exception):
 
 @dataclass(frozen=True)
 class Seen:
-    fault: bugcause.Fault
+    fault: bugcause.Fault | None
     folder: Path | None
     identity: tuple
     command: tuple = ()
     browser: tuple = ()
     executable: str = ''
+    # Explicit project work has no diagnostic. Never manufacture one to run a check.
+    file: str = ''
+    notes: bool = False
 
 
 def arguments(command):
@@ -207,7 +212,7 @@ def local_folder(folder):
     return place.fit(str(folder))
 
 
-def own_file(folder, file):
+def own_file(folder, file, extensions=SOURCE):
     if not local_folder(folder) or not file or file.startswith(('\\\\', '//')):
         return None
     path = Path(file)
@@ -215,7 +220,7 @@ def own_file(folder, file):
         if not path.is_relative_to(folder):
             return None
         path = path.relative_to(folder)
-    if path.suffix.lower() not in SOURCE or any(x.casefold() in playtest.SKIP for x in path.parts):
+    if path.suffix.lower() not in extensions or any(x.casefold() in playtest.SKIP for x in path.parts):
         return None
     if privacy.names.hides(title=str(path)):
         return None
@@ -235,8 +240,12 @@ class Source:
     text: str
 
     @classmethod
-    def load(cls, seen):
-        if not (path := own_file(seen.folder, seen.fault.file)):
+    def load(cls, seen, extensions=PROJECT_SOURCE):
+        if seen.fault:
+            path = own_file(seen.folder, seen.fault.file)
+        else:
+            path = own_file(seen.folder, seen.file, {'.md'} if seen.notes else extensions)
+        if not path:
             return None
         info = path.stat()
         if not 0 < info.st_size <= 512_000:
@@ -246,7 +255,7 @@ class Source:
         if len(raw) != info.st_size or b'\0' in raw:
             return None
         text = raw.decode('utf-8')                # retain BOM, whitespace and line endings
-        if termflow.private(text) or not 0 < seen.fault.line <= len(text.splitlines()):
+        if termflow.private(text) or seen.fault and not 0 < seen.fault.line <= len(text.splitlines()):
             return None
         return cls(path, (info.st_dev, info.st_ino, info.st_mtime_ns, hashlib.sha256(raw).digest()), text)
 
@@ -267,6 +276,22 @@ class Source:
 def edited(actor, seen, source, change, check):
     bom = source.text.startswith('\ufeff')
     text = source.text[:bom] + change.apply(source.text[bom:])
+    # Use the same backup location and expiry as an agent's change. Undo
+    # also retains the exact original in memory and requires the same stamp.
+    loop = getattr(actor.host, 'playtest', None)
+    data = getattr(actor.host, 'data', None)
+    if not seen.fault and (loop or data):
+        import uuid
+        home = loop.home if loop else Path(data) / 'playtest'
+        if loop:
+            loop.tidy()
+        else:
+            playtest.expire_copies(home, ())
+        own = home / ('job-source-' + uuid.uuid4().hex)
+        backup = own / 'was' / source.stamp[-1].hex()
+        pc.keep(backup, source.text.encode('utf-8'), before_replace=check)
+        if hashlib.sha256(backup.read_bytes()).digest() != source.stamp[-1]:
+            raise Uncertain('I could not verify the backup, so I left the file alone.')
     after = source.replace(seen, text, check)
     def back():
         try:
@@ -290,13 +315,59 @@ def loaded_by_agent(actor, folder):
     return bool(job and folder and Path(job.place.folder) in (folder, *folder.parents))
 
 
+# A freer description of an observed failure is not an edit order. Still
+# require a complete, literal request before presenting the first run card.
+CONTEXT = r'(?:(?:the|this|that|my|our|current|last|same|failed|failing|broken|little|small|actual|underlying|terminal|console|build|runtime|compiler|syntax|test|code) )*'
+PROBLEM = rf'{CONTEXT}(?:error|issue|problem|bug|failure|crash|exception|traceback|stack trace|message|output|mistake|typo|code|script|program|test|tests|build|command|run)'
+EXTRA_ASK = re.compile(
+    rf'{LEAD}(?:(?:tell me |explain |figure out |help me understand )?(?:why (?:did |is |does |has |was )?(?:{PROBLEM}|this|it|that) '
+    rf'(?:(?:just|keep|is|has|still|not|was|going|gone) )*(?:fail|failed|failing|crash|crashed|crashing|break|broke|broken|work|working|stop|stopped|throw(?:ing)? {PROBLEM})'
+    rf'|what(?:s| is| does| did| went| has)? (?:wrong|wrong with|going on with|causing|caused|behind|up with|the cause of|the reason for|happened to) (?:{PROBLEM}|this|that|it)'
+    rf'|what(?:s| is| does| did)? (?:{PROBLEM}|this|that) (?:mean|means|mean in plain english|telling me|complaining about|fail on|point to|about))'
+    rf'|(?:{EXPLAIN}|read|unpack|clarify) (?:{PROBLEM}|what (?:just )?(?:happened|failed|went wrong|broke))){HERE}(?: in (?:plain|simple) (?:english|terms|words))?')
+EXTRA_FIX = re.compile(
+    rf'{LEAD}(?:(?:fix|resolve|correct|repair|patch|solve|sort out|take care of|address|handle|clear up|clean up|fix up) '
+    rf'(?:{PROBLEM}|it|this|that|what (?:failed|broke|went wrong))|(?:make|apply) (?:the |that |a )?(?:small |necessary )?(?:fix|change|correction)|'
+    rf'get (?:{PROBLEM}|it|this) (?:working|running|fixed)){HERE}'
+    rf'(?: (?:and |then |and then )?(?:{RETRY}|(?:re ?run|run|try|test|check|verify) (?:{PROBLEM}|it|this|that)(?: again| once more)?))?'
+    rf'(?: (?:and |to |then )?(?:make sure|check|see|confirm|verify)(?: that| if)? (?:it|this|that|{PROBLEM}) (?:works|runs|passes|is fixed)(?: now| again| this time)?)?(?: please| for me)?')
+
+
+# For a diagnostic that is actually present, allow question word order and
+# a conversational preamble. No file, command, second task or quoted order.
+QUESTION = re.compile(rf'{LEAD}(?:(?:{EXPLAIN}|tell me|show me|let me know|help me understand|give me an idea) )?(?:what|whats|where|wheres|why|whys|how come|which|how do i|how can i)\b')
+SYMPTOM = re.compile(r'\b(?:errors?|exceptions?|tracebacks?|stack trace|crash\w*|fail\w*|fault|bug|went wrong|wrong|broke|broken|breaking|problem|blew up|blowing up|complain\w*|going on|trying to tell me|issue|not working|wont run|not running)\b')
+OFF_TOPIC = re.compile(r'\b(?:type|write|say|send|email|tell (?!me )|read out|search|open|click|post|push|git|merge|commit|publish|install|delete|run as|codex|claude|agent|website|page|account|payment|login|password|network|internet|game|meeting)\b')
+ACTION = re.compile(rf'{LEAD}(?:fix|correct|patch|resolve|repair|solve|address|sort out|take care of|clear up|handle|remedy|put right|make the fix to) '
+                    rf'(?:{PROBLEM}|it|this|that|the cause|the root cause|what (?:went wrong|failed|broke))(?: up| for me| here| in (?:my|the|this) (?:code|file|project|script))?')
+RECHECK = re.compile(r'(?:(?:and |then |and then |to )?(?:try |try to )?(?:re ?run|run(?:ning)?|try|retest|test|retry|check|verify|confirm|make sure|see|ensure)'
+                     r'(?: (?:the|same|last|original|fixed|new|updated|it|this|that|my|our|program|script|command|build|tests?|code|app|thing|again|once|more|another|time|now|one|back|through|works|runs|passes|cleanly|successfully|fix|worked|fixed|is|gone|error|issue|problem|resolved|correctly)){0,12} ?){1,3}')
+
+
+DIAGNOSTIC = re.compile(r'\b(?:terminal|scripts?|program|compiler|tracebacks?|stack trace|code|console|build|command|tests?|run|app|error|exception|failure|crash|typo|this|that|it)\b')
+
+
+def conversational(text):
+    if len(text) > 180 or OFF_TOPIC.search(text):
+        return ''
+    if QUESTION.match(text) and SYMPTOM.search(text) and DIAGNOSTIC.search(text):
+        return 'explain'
+    if m := ACTION.match(text):
+        tail = text[m.end():].strip().removesuffix(' please')
+        if not tail or RECHECK.fullmatch(tail):
+            return 'fix'
+    return ''
+
+
 def handle(actor, window, goal, start):
-    if len(goal) > 180:
+    if len(goal) > 500:
         return None
     text = ' '.join(re.sub('[^a-z0-9 ]', ' ', goal.lower().replace("'", '').replace('’', '')).split())
-    fixing = FIX.fullmatch(text)
-    if not fixing and (not ASK.fullmatch(text) or re.fullmatch(rf'{LEAD}what(?:s| is| was) (?:this|that|it)', text)):
-        return None
+    free = conversational(text)
+    fixing = FIX.fullmatch(text) or EXTRA_FIX.fullmatch(text) or free == 'fix'
+    if not fixing and (not (ASK.fullmatch(text) or EXTRA_ASK.fullmatch(text) or free == 'explain') or re.fullmatch(rf'{LEAD}what(?:s| is| was) (?:this|that|it)', text)):
+        from selfcode import handle as project
+        return project(actor, window, goal, start)
     hwnd = window.at['window_id']
     previous = getattr(actor, 'error_seen', None)
     actor.error_seen = None
@@ -317,11 +388,16 @@ def handle(actor, window, goal, start):
             front()
         except Uncertain:                       # he typed it, or looks at something else by now: the usual way answers, and only a repair of ours stops
             return result('fail', CHANGED) if fixing and previous else None
+        if fixing and not previous and re.search(r'\b(?:failing tests?|tests? pass|test failure)\b', text):
+            from selfcode import handle as project
+            return project(actor, window, goal, start)
         seen = observe(window)
         if not seen:
             # Ordinary code questions belong to the existing routes. Never
             # redirect a repair of our last diagnosis to a different target.
-            return result('fail', CHANGED) if fixing and previous else None
+            if fixing and previous:
+                return result('fail', CHANGED)
+            return None
         if loaded_by_agent(actor, seen.folder):
             return None
         front()

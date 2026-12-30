@@ -8,6 +8,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 - **Point at the list you just heard.** Jobs, files, windows, rows, links and choices in a form: say which one by number, name or colour, and go on from there. If two fit, it asks by name. Try this: "What was I doing?" Then "Go on with the last one." Or "Open the other one."
 - **Whole jobs.** Say all of it at once: "mend the total in cart.js, run the tests and commit it". It finds the files itself, does one part after the other, tries another way when one does not work, and waits for a program that is slow to open. You can change your mind on the way, also by typing, and your answer to a question goes on with the job. It changes text files in the folder you name, with undo, and shows every command before it runs. Try this: "Open the shop page folder, make the total a number and run the tests." Then "Actually, keep it a string."
+- **Fix a small project by name.** Ask for a test, a repair and a local commit together, even without a coding agent. You see the change before saving and decide separately about running code and committing. Nothing is pushed. Try this: "Fix the failing test in hours.py in the clock tool, run the tests and commit with message 'Correct the hours'."
 - **Fewer questions about files and views.** Ask for a document by name without spelling out its path. If you just opened one of two copies, you can ask for it again. Try this: "Reopen the build notes." It names the copy it opened. To switch, say "Open the other one."
 - **Say it your way.** Many more ways to say an order work at once in Godot, Roblox Studio, VS Code, spreadsheets and everyday questions, and still only when all of the sentence fits. Try this: "Run just the open scene." or "Trim what you just wrote to two sentences."
 - **Several coding agents from one list.** With Codex or OMP connected to the project in your editor, each task gets a local branch and folder of its own, after your yes. "What's left?" and "Who is waiting for me?" tell you more, and finished work is tested before it is joined on a new local branch. Nothing is pushed. Try this: "Fix the login bug, add dark mode and write tests for the shop, three agents."
@@ -19,6 +20,16 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Review a change by ear.** With the add-ons `review` or `hub` on, hear in three sentences what a change does, where to look and what is known about its tests. It gives no verdict and merges nothing. Try this: "What did it change?" Then "Show me the risky part."
 - **Blender and Godot as they are.** Without any add-on it now presses their menus, tabs and keys. Such programs hear nothing in the background, so it brings them up for a moment. Move the mouse or type, and it leaves both to you. While a game of yours is in front, nothing comes up. Try this: "Add a cylinder in Blender." or "Switch Godot to the 3D view."
 - **LibreOffice's menus and shortcuts.** Any entry of its menus, its toolbars and its dialogs, also while you work in another window. Try this: "Hide the rulers in LibreOffice Writer." or "Insert a table with 3 columns and 4 rows."
+- **Menus in more programs.** When Windows can't press a menu entry by name, TerpPilot can use the menu's own keys and check which entry is highlighted. Try this in LibreOffice: "Choose Export as PDF from the File menu."
+- **It sees what a program asks.** After saving, closing or exporting it reads a question that comes up, even in a window without a title. It keeps your file type, never replaces a file by itself and says so. Anything that could cost you something it asks you. "Saved" now means that the file on the disk is new and has your change in it. Try this: "Put 45 in B4 and save it."
+- **A new file under your name for it.** A table, document or slides with exactly what you say are written as a file, read back and opened. The document in front can become a PDF or another kind the same way. Try this: "Make a spreadsheet called Trip costs with Item and Price, and a row Train, 48." or "Save this as a PDF called Trip on the desktop."
+- **Pictures and sounds on this PC.** Select a file in Explorer, open it in a viewer or say its name. Try this: "How big is this sprite?", "Is the background transparent?", "Crop to the content", "Is it stereo?" or "Cut the silence at the start." Edits make checked copies. For a whole folder you see the list first. Select frames and say "Turn these into a sprite sheet."
+- **A whole set of game files.** Select the originals in Explorer. For icons or thumbnails you can also select a saved Krita drawing or OpenRaster file from GIMP. Try this: "Make 32, 64 and 128 pixel PNG icons, prefix gem, in a new folder called Icons." Or "Split this voice recording into five WAV clips at the long pauses, trim silence and normalize each one." Check the list before it saves.
+- **Build a game asset in Blender.** It chooses from a library of finished low-poly models, from an oak to a whole village square, in your colors and sizes, with a lid that opens or a sword that swings. You get a picture from four sides. Install the new [file for Blender](docs/APPS.md#game-props-in-blender) first. Try this: "Blender, build a treasure chest that opens for Godot."
+- **More for your Blender mesh.** With the same file for Blender: add a shape at the 3D cursor, look from the front or from above, or save a colored copy in the size you need, without changing the original. Try this: "Blender, add a UV sphere." Then "Switch to front view." Or "Export a blue copy 1.5 meters tall as GLB."
+- **Godot collisions and sounds.** A disabled collision shape can explain why the player falls through a platform. A sound set on a pickup's child now stays there when you save the level, without changing the original pickup. Try this: "Why does the player fall through the floor?"
+- **After a Godot playtest.** For a missing child in the scene's main script, name the correction and it checks the debugger and asks before editing. An unchanged old build or a script error no longer counts as a successful export. Try this: "Run the game, then fix the $Points path in Start.gd to Tally."
+- **Split it and time it.** Splitting a bill and frame times are worked out at once, without your AI. Try this: "Split $86 by 4." or "Convert 20 milliseconds per frame to frames per second."
 - **Find it by name.** It also looks in the File Explorer windows you have open, in recent files, in the project of your editor, in your home folder and in OneDrive. In Thunderbird it finds a message that is on the screen. If two fit, it names both and asks. Try this: "Find the email from Anna yesterday" or "Find my note about the roof repair."
 - **A folder into another one.** In File Explorer, name both and it moves there. "Undo that" brings it back. Try this: "Move the folder Drafts into Archive."
 - **Hand speed.** Pick Careful, Normal or Fast for dragging, drawing and scrolling in the background, in Settings or by voice. What asks first still asks first. Try this: "Set hand speed to Fast."
@@ -40,6 +51,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - After opening a file, it goes on in that file's window, not a start screen or the window behind it. Try this: "Open my deposits sheet and read me the first row."
 - In VS Code it can follow File → Open Folder or press a shortcut in two parts, like Ctrl+K Ctrl+O. It stops if you change windows in between.
 - A name still finds the file when you guessed the wrong kind. It tells you what it found instead of opening it. Try this: "Find the parents list document" when the list is a CSV spreadsheet.
+- A name or folder you give as an answer to a question stays out of web searches, and the job goes on with it.
 
 ### Known gaps
 
@@ -54,6 +66,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Reading invoices was tried with invented ones and simple layouts. Check scans before you use the numbers.
 - The helpers for Unity and Unreal were tried with stand-ins for these programs, never in one of them.
 - What it understands and asks in the 31 languages besides English was written and tried with an AI. No native speaker has read it yet, so tell us what sounds wrong.
+- Questions of programs and saving as another file were tried in LibreOffice, Notepad++ and VS Code. In Microsoft Office they are not tried yet.
+- Scale and motion of the Blender models were not looked at in Unity and Roblox. Look at them there yourself.
 
 ## 0.5.4
 
@@ -113,6 +127,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Forms.** It waits for suggestions that load late, closes a cookie banner that is in the way, does several fields, ticks and drop-downs in one go, and says which step it could not finish. Try this: "Set the city to Boston and check Free delivery."
 - "Put lunch with Maya on Friday" is only called done when it stands in your calendar, and a mail only counts as sent when it went out.
 - **Refunds and payouts ask first**, on pages and in programs. The question says how much when the amount surely belongs to that button. If it cannot tell, it says so: look at the page then. Buttons that withdraw, transfer or swap money ask in more languages too.
+- **Refunds and payouts ask first**, on pages and in programs. The question says how much when the amount surely belongs to that button, and tells you when it cannot say. Buttons that withdraw, transfer or swap money ask in more languages too.
 - It asks before it presses "Use my location", once for each site.
 - On code sites it asks before it closes, reopens or changes an issue or a pull request, unless that is exactly what you said.
 - **Your part stays yours.** It never goes past a browser's safety warning, presses the last button of a new password or switches off protection in Windows Security. It says "Your turn" and waits.
@@ -147,6 +162,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Known gaps
 
+- A name or folder you give as an answer to its question can still end up in a web search.
 - In a browser, a button that opens a list or a menu still takes your keyboard for a moment when you write in another window of the same browser. You get it back at once, but a letter typed at that very moment can be lost.
 - Talking while its voice talks was measured with recordings and made-up rooms, not yet with people in real rooms or with Bluetooth headphones. If it does not hear you, wait for the end of its sentence, or hang up with Ctrl+Alt+L.
 - With the program in another language than English, your AI can still end a timer or something it watches for without asking, though you did not mention it.
@@ -166,7 +182,7 @@ A small release for your safety. If you work in a shop's pages, please take it. 
 
 ### Fixed
 
-- **Refunds and payouts ask first**, on pages and in programs, and the question says how much when the page shows it. In 0.5.3 a refund could go out without a question. Try this on the page of an order: "Refund this order." Then say "No", and nothing goes out.
+- **Refunds and payouts ask first**, on pages and in programs. The question says how much when the amount surely belongs to that button. If it cannot tell, it says so: look at the page then. In 0.5.3 a refund could go out without a question. Try this on the page of an order: "Refund this order." Then say "No", and nothing goes out.
 - Other buttons that move money, end something or sign for you ask as well, such as "Withdraw", "Transfer funds", "Void invoice", "Close account" or "Accept offer", in every language TerpPilot speaks. Pages about it, such as "Payout history", still open without a question.
 - After your "no" to a step, nothing that depended on it is done either. Nothing is sent, published, paid or deleted on top of a step that failed: you hear what was left, and why. Try this in a project with changes, with the add-on `git` on: "Commit this and push it." Then say "No" to the commit.
 - A timer, alarm, reminder, routine or agent that you did not mention stays, also when your AI wants to end it on the side of another request. Try this with a timer running: "Delete the file notes on my desktop and unmute the PC." With the program in English.
@@ -177,6 +193,7 @@ A small release for your safety. If you work in a shop's pages, please take it. 
 - A button that moves money can still have a name TerpPilot does not know. Look at the page yourself when it is about money.
 - With the program in another language than English, your AI can still end a timer or an agent without asking, though you did not mention it.
 - A calendar entry made from a mail can be called done although it was not saved. Please check.
+- A name or folder you give as an answer can still end up in a web search. A later version mends that.
 
 ## 0.5.3
 
