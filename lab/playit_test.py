@@ -254,10 +254,35 @@ def finds():
         FOUND, playit.Playit.all = head, staticmethod(lambda page: Page(*RESULTS).rows.values() if page.url.startswith(TUBE + "results") else [])
         for t in ("find me a good Mira Vale song and play it", "play Paper Lanterns by Mira Vale on YouTube"): r = rig(tubes(), t); check(f"the songs begin further down: {t!r}", played(r) == "aaaaaaaaaaa", (r.did, r.reply))
         r = rig(news(), "find me a good song by Mira Vale on YouTube"); check("found further down, and offered", offers(r) and "Paper Lanterns" in r.reply["say"], (r.did, r.reply))
-    finally: FOUND, playit.Playit.all = RESULTS, whole
+    finally: FOUND, playit.Playit.all = RESULTS, staticmethod(whole)
     for t in ("find me the lyrics of a song by Mira Vale", "find the name of this song", "find me my song files", "find something by Sam", "find me a song by Mira Vale and send it to Sam", "find me a good restaurant", "find the invoice from Sam", "what is a good song by Mira Vale?", "don't find me a song by Mira Vale", "find a song by Mira Vale later", "find me a song by Mira Vale on my computer", "get rid of the song by Mira Vale", "find me a song by Mira Vale that fits this page"):
         check(f"no such search: {t!r}", not (P.quick(t, win) or {}).get("seek"), P.quick(t, win))
         r = rig(news(), t, steps=[dict(do="answer", say=say)]); check(f"nor by the net: {t!r}", not r.did, (r.did, r.reply))
+
+
+MOST = """put on whoevers got the most people watching|put on whoever's got the most viewers|play whichever has the most views|play the one with the most views|play the most viewed one|play the most popular stream|watch the biggest stream|play the newest video|play the oldest one|play the longest one|play the shortest video|put on the least watched stream|play the stream with the fewest viewers|play the video with the most likes|play the latest one|watch the channel with the highest viewer count""".split("|")
+
+
+def beside():
+    """What Twitch recommends at its edge is none of the results, also in a window further right and while the results are on their way. And "the most viewers" is no title."""
+    card = lambda name, title, x, y: link(f"{title} Chess {name} Live viewers", f"https://www.twitch.tv/{name}", at=(x, y, x + 400, y + 200))
+    side = lambda name, y, x=0: link(f"{name} Just Chatting Live 28K viewers", f"https://www.twitch.tv/{name}", at=(x + 10, y, x + 230, y + 40))
+    top = lambda x=0: link("Twitch Home", "https://www.twitch.tv/", at=(x + 8, 10, x + 40, 40)); chess = "https://www.twitch.tv/directory/category/chess"
+    names = lambda *rows, url=chess: [x.key for x in playit.things(Page(*rows).body, url)]
+    for x in (0, 1920, -1920, 300): check(f"the results without the edge, window at {x}", names(top(x), side("loudone", 100, x), side("bigone", 160, x), card("rookmaster", "Endgames", x + 260, 200), card("pawnqueen", "Openings", x + 700, 200)) == ["rookmaster", "pawnqueen"], names(top(x), side("loudone", 100, x), side("bigone", 160, x), card("rookmaster", "Endgames", x + 260, 200), card("pawnqueen", "Openings", x + 700, 200)))
+    check("only the edge is there yet: nothing to play", names(top(), side("loudone", 100), side("bigone", 160)) == [], names(top(), side("loudone", 100), side("bigone", 160)))
+    page = lambda: Page(top(), side("loudone", 100), side("bigone", 160), card("rookmaster", "Endgames", 260, 200), card("pawnqueen", "Openings", 700, 200), url=chess, title="Chess - Twitch - Google Chrome")
+    results = lambda: Page(*RESULTS, url=AT, title="mira vale paper lanterns - YouTube - Google Chrome"); cloud = lambda: Page(link("Mira Vale", "https://soundcloud.com/miravale"), link("Paper Lanterns", "https://soundcloud.com/miravale/paper-lanterns"), link("Mira Vale", "https://soundcloud.com/miravale"), url="https://soundcloud.com/search/sounds?q=x", title="SoundCloud")
+    for t in MOST:
+        for name, make in (("Twitch", page), ("YouTube", results), ("SoundCloud", cloud)):
+            r = rig(make(), t, steps=[dict(do="answer", say="I will sort them.")]); check(f"for the brain, on {name}: {t!r}", not r.did and r.asked_brain, (r.did, r.reply))
+    for t, name in {"play The Best by Tina Vale": "the best by tina vale", "play Simply the Best": "simply the best", "play Most Girls": "most girls", "play Biggest Fan": "biggest fan", "play the most popular song by Mira Vale": "most popular mira vale", "play Longest Time": "longest time"}.items(): got = playit.meant(t) or {}; check(f"still a name: {t!r}", got.get("name") == name and not got.get("seen"), got)
+    whole = playit.Playit.all
+    try:
+        playit.Playit.all = staticmethod(lambda p: Page(*RESULTS).rows.values())
+        for t in ("play the shortest video", "play the second video later"): r = rig(Page(url=AT, title="YouTube"), t, steps=[dict(do="answer", say="I will look.")]); check(f"nor further down the page: {t!r}", not r.did, (r.did, r.reply))
+    finally: playit.Playit.all = staticmethod(whole)
+    r = rig(page(), "play the first one"); check("the first is the first result", any("rookmaster" in x for x in r.did) and not r.asked_brain, r.did)
 
 
 def deeds():
@@ -344,5 +369,5 @@ def subtitles():
 
 
 if __name__ == "__main__":
-    words_alone(); not_now(); abroad(); names(); lists(); deeds(); takes_back(); subtitles(); pages(); heard_wrong(); finds()
+    words_alone(); not_now(); abroad(); names(); lists(); deeds(); takes_back(); subtitles(); pages(); heard_wrong(); finds(); beside()
     print(f"{sum(good)} of {len(good)}"); sys.exit(not all(good))
