@@ -229,6 +229,8 @@ class Step:
             return False
         if not same_words(was.get("label"), now.get("label"), self.full or was["role"] in PLACES):
             return False
+        if was["role"] == "Hyperlink" and was.get("value") != now.get("value"):
+            return False
         if self.mine:
             return True
         return (was["role"] not in TICKS or was.get("selected") == now.get("selected")) and (self.step["do"] != "set" or flat(was.get("value")) == flat(now.get("value")))
@@ -251,10 +253,14 @@ class Step:
                         return False
                     if lines(r["el"].CachedName) != lines(now.CachedName):
                         return None
-                get = now.GetCachedPropertyValue
-                if own and (r.get("enabled") and not now.CachedIsEnabled or r["role"] in TICKS and not self.mine and get(page.TOGGLE) != r["el"].GetCachedPropertyValue(page.TOGGLE)
-                            or bool(get(page.PASSWORD)) != bool(r.get("is_password"))):
-                    return False
+                if own:
+                    get, had = now.GetCachedPropertyValue, r["el"].GetCachedPropertyValue
+                    if r.get("enabled") and not now.CachedIsEnabled or bool(get(page.PASSWORD)) != bool(r.get("is_password")):
+                        return False
+                    if r["role"] in TICKS and not self.mine and (get(page.TOGGLE) != had(page.TOGGLE) or get(page.PICKED) != had(page.PICKED)):
+                        return False
+                    if (r["role"] == "Hyperlink" or self.step["do"] == "set" and not self.mine) and get(page.VALUE) != had(page.VALUE):
+                        return False
             return True
         except KeyError:                            # one that was found in the picture
             return None
