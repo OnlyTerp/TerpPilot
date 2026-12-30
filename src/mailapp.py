@@ -615,7 +615,7 @@ class Bird(Program):
                         break
                     e = walk.GetNextSiblingElement(e)
 
-    def shows(self, mail):
+    def standing(self, mail):
         """The window and the tab in which that mail stands open."""
         return next((t for t in self.tabs() if (h := self.head(t[1])) and plain(h[2]) == plain(mail.subject) and self.same(mail, h[0], h[1])), None)
 
@@ -810,7 +810,7 @@ class Bird(Program):
     def show(self, mail):
         """Opens it by its number, wherever it lies."""
         self.ask_it("mid:" + quote(mail.id, safe="@$.+-_=!*"))
-        got = self.until(lambda: self.shows(mail), 8)
+        got = self.until(lambda: self.standing(mail), 8)
         if not got:
             raise Trouble(f'the mail "{agenda.title(mail.subject, 60)}" did not open')
         if native.u.GetForegroundWindow() != got[0]["window_id"]:
@@ -1000,7 +1000,7 @@ class Bird(Program):
                     _, tab = self.show(m)
                     self.focus(tab)
                     self.push(self.part(tab, button[0]))
-                    self.until(lambda: not self.shows(m), 4)
+                    self.until(lambda: not self.standing(m), 4)
                     gone += 1
         finally:
             if gone:
