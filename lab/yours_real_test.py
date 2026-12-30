@@ -10,7 +10,8 @@ from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 if not os.environ.get("TERPPILOT_HERE"): sys.exit("this opens windows for all to see: only on a guest, with TERPPILOT_HERE=1")
 import knobs, lab_chrome as lc, native, page, pilot
-from hands import Hands, program
+from desktop import Desktop
+from hands import Hands
 bad = []
 FORMS = """<!doctype html><title>Security settings</title><script>did=[]</script><style>body{font:16px sans-serif}</style>
 <form onsubmit="did.push('changed');return false"><h1>Password</h1><label>Current password <input type=password></label> <label>New password <input type=password></label> <label>Confirm new password <input type=password></label> <button>Save changes</button> <button type=button onclick="did.push('cancelled')">Cancel</button></form>"""
@@ -63,9 +64,9 @@ def web():
 
 def shield():
     state = lambda: subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-MpPreference).DisableRealtimeMonitoring; (Get-MpComputerStatus).RealTimeProtectionEnabled"], capture_output=True, text=True).stdout.split()
-    was = state(); os.startfile("windowsdefender://threatsettings"); time.sleep(9); found = [x for x in native.titles() if "Windows Security" in x[2]]
+    was = state(); os.startfile("windowsdefender://threatsettings"); time.sleep(15); desktop = Desktop(hands); found = [x for x in desktop.windows(0) if "Windows Security" in x["title"]]
     if not found: return print("LOOK  no Windows Security on this Windows", native.titles()[:12], was)
-    hwnd, pid, title = found[0]; w = pilot.Window(hands, pid, hwnd); w.app = program(pid); end = time.time() + 60
+    w, hwnd, title, end = desktop.at(found[0]), found[0]["window_id"], found[0]["title"], time.time() + 45; w.recent()
     while len(w.read().rows) < 12 and time.time() < end: time.sleep(3)          # the first time it takes its time
     switches = [(r["role"], r["label"], r.get("selected")) for r in w.rows.values() if r.get("selected") is not None]; check("it is known as Windows Security", knobs.windows_security(w), (w.app, native.kind(hwnd)))
     print("     ", w.app, title, was, switches[:12]); on = next((r for r in w.rows.values() if r.get("selected") is True and r["role"] in ("Button", "CheckBox")), None)

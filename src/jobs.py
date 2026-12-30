@@ -51,8 +51,8 @@ def hidden(run):
 
 class Jobs:
     DO, PAGE = {"jobs"}, ("jobs",)
-    PROMPT = '{"do":"jobs"}  says what is going on and what stopped, in one list: his long requests, routines, background agents, messages that wait, watches. Only for "what was I doing?", "what is still open?" and the like. After it end with done and no expect.'
-    SHORT = 'jobs: {"do":"jobs"} "what was I doing?": his jobs that run, wait, stopped or are done.'
+    PROMPT = '{"do":"jobs"}  "what was I doing?", "what is still open?": all that runs, waits or stopped'
+    SHORT = '''jobs: {"do":"jobs"} "what was I doing?"'''
 
     def __init__(self, host):
         self.host, self.pressed, self.stores = host, threading.Lock(), {}
