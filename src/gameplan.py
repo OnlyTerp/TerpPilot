@@ -340,12 +340,12 @@ def compile(form, order='', seed=0):
                 ground=dict(look=near(floor.get('look'), GROUNDS, 'ground'), tint=gamelooks.color(floor.get('color'), '') if floor.get('color') else ''))
     plan['seed'] = seed
     plan.said_laps = bool(re.search(r'\blaps?\b', order.casefold()))
-    plan.kind_name = kind
+    plan.kind_name, plan.floor_name = kind, name(floor.get('name')) if name(floor.get('name')) not in ('grass', 'ground') else ''
     dice = random.Random(f'{title} {seed}')
     if walks:
         walk(plan, frame, form, floor, misses)
     else:
-        board(plan, frame, form, given, dice, misses)
+        board(plan, frame, form, given, dice, misses, order)
     shot = table(h.get('shot')) or dict(name=h.get('shot') if isinstance(h.get('shot'), str) else '')
     figure, tint = look(shot, 'bolt')
     hero['shot'] = dict(name=name(shot.get('name'), 'shoot', 16), look=figure, tint=tint)
@@ -479,6 +479,10 @@ def walk(plan, frame, form, floor, misses):
         plan['walls'] = dict(look=decor[0], tint=decor[1], count=0 if goal['kind'] == 'cover' and False else 5 if 'drive' in moves else 7)
         if decor[0] in [t['look'] for t in things if t['role'] == 'pickup']:
             plan['walls'].update(look='rock', tint='grey')
+    if plan['view'] != '2d' and decor[0] in ('tree', 'bush', 'rock'):
+        decor = decor[0], gamelooks.LOOKS[decor[0]][0]              # the colour its ready-made model has
+    if shape in ('open', 'wide') and plan['walls']['look'] == decor[0]:
+        plan['walls']['tint'] = decor[1]
     if shape == 'slope':
         goal['kind'] = 'reach'
         for t in picks:
@@ -495,7 +499,7 @@ def walk(plan, frame, form, floor, misses):
         plan['ground']['look'] = 'cloud'
 
 
-def board(plan, frame, form, given, dice, misses):
+def board(plan, frame, form, given, dice, misses, order):
     """Settles the pieces of a game on one screen."""
     part, things, goal, hero, levels = plan['kind'], plan['things'], plan['goal'], plan['hero'], plan['levels']
     picks = [t for t in things if t['role'] == 'pickup' and not t['power']]
@@ -622,7 +626,11 @@ def board(plan, frame, form, given, dice, misses):
         need = max(need, min(2400, round(1.6 * sum(s['price'] for s in shop))))
         if count and need < count:
             misses.append(f'{count} to reach: the goal is {need}')
-        out = dict(thing=short(thing), money=name(form.get('money'), many(thing['name']), 18), shop=shop, need=need, meter=name(form.get('meter'), '', 18).capitalize())
+        # The names of the example belong to the example
+        money = name(form.get('money'), '', 18) if 'cookie' in order.casefold() or 'cookie' not in str(form.get('money')) else ''
+        meter = name(form.get('meter'), '', 18).capitalize()
+        meter = '' if meter == 'Happiness' and 'happ' not in order.casefold() else meter
+        out = dict(thing=short(thing), money=money or many(thing['name']), shop=shop, need=need, meter=meter)
         looks += [s['look'] for s in shop]
         goal.update(look=thing['look'], tint=thing['tint'], kind='clicks')
     elif part == 'moles':
@@ -754,7 +762,7 @@ def tell(plan):
         if plan['floors']:
             out.append('special ground: ' + ', '.join(k for k, v in FLOORS.items() if v in plan['floors']))
         if plan['ground']['look'] != 'ground' and part == 'trail' or plan['shape'] == 'islands':
-            out.append(f'the platforms look like {plan["ground"]["look"]}')
+            out.append(f'the platforms: {plan.floor_name + ", drawn as " if plan.floor_name else ""}{plan["ground"]["look"]}')
         if plan['icy']:
             out.append('the hero slides down a long hill of ice or snow by itself, in 3D' if plan['shape'] == 'slope' and plan['theme'] == 'snow' else 'the hero goes down a long hill by itself, in 3D' if plan['shape'] == 'slope' else 'the whole ground is slippery, the hero slides on')
         if 'eat' in hero['moves']:
@@ -814,7 +822,7 @@ different where whats that's thats world place style kind sort something things 
 
 
 def judge_prompt(order, plan, seen):
-    return f'''A person asked for a small game. It was built and played by a test program. Compare. Be strict: a thing counts only when the list names it, and an action counts only when the list says that it happens (to glide, climb, slide, duck, hide, open, grow, unlock are not the same as to walk). If the list only has something near it, that is false. A simple drawing is enough, exact art does not matter.
+    return f'''A person asked for a small game. It was built and played by a test program. Compare. Be strict: a thing counts only when the list names it, and an action counts only when the list says that it happens (to glide, climb, slide, duck, hide, open, grow, unlock are not the same as to walk). If the list only has something near it, that is false. A simple drawing is enough, exact art does not matter. Words that only describe (sleepy, tall, wise, tiny, giant) and the setting (a classroom, a harbor) are no things of their own: leave them out, and take the hero as there when the list has him.
 Their words: {json.dumps(order, ensure_ascii=False)}
 What is certainly in the game:
 ''' + '\n'.join('- ' + f for f in plan.facts) + '\nSeen while it was played: ' + '; '.join(seen) + '''

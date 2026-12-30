@@ -43,7 +43,7 @@ FRUIT = 'l 0 -.6 .12 -.95 .14 brown; e .35 -.82 .25 .12 green'
 # name: own colour, shapes, other words for it
 LOOKS = {
     # heroes and foes
-    'person': ('teal', person('p -.42,-.55 -.36,-.98 .1,-1.04 .48,-.72 .1,-.7 brown'), 'player hero character man woman explorer adventurer villager traveler friend'),
+    'person': ('teal', person('p -.42,-.55 -.36,-.98 .1,-1.04 .48,-.72 .1,-.7 brown'), 'player hero character man woman explorer adventurer villager traveler friend keeper grandmother grandma grandfather grandpa librarian teacher doctor nurse worker colony'),
     'kid': ('orange', person('p -.44,-.6 -.3,-1 .3,-1 .46,-.66 red; l .3 -.66 .75 -.64 .12 red'), 'boy child student skater toddler delivery courier'),
     'girl': ('pink', person('e -.36 -.35 .2 .5 brown; p -.44,-.5 -.3,-1 .3,-1 .46,-.7 0,-.72 brown; c -.2 -.95 .13 1'), 'princess sister woman queen mermaid fairy'),
     'knight': ('grey', person('p -.46,-.4 -.4,-.95 .3,-.98 .48,-.62 .1,-.6 .1,-.3 grey; p -.2,-.95 -.6,-1.15 0,-1.1 red', 'l .4 .4 .95 -.25 .13 white'), 'warrior soldier paladin gladiator viking samurai prince king'),
@@ -70,7 +70,8 @@ LOOKS = {
     'pig': ('pink', beast('p .15,-.55 .15,-.95 .45,-.66 2; p .55,-.68 .82,-.95 .84,-.5 2', 'l -.72 .1 -.95 -.05 .1 2 @t', snout='e .86 -.16 .17 .2 2; c .84 -.2 .04 ink; c .92 -.12 .04 ink'), 'piglet boar'),
     'cow': ('white', beast('l .2 -.65 .05 -.95 .12 skin; l .72 -.68 .9 -.95 .12 skin', 'l -.75 .1 -.95 .5 .08 ink @t', 'c -.35 .15 .2 ink; c .15 .3 .16 ink', snout='e .84 -.08 .22 .2 pink; c .84 -.1 .04 ink'), 'bull buffalo goat deer reindeer moose'),
     'sheep': ('white', beast('', '', body='c -.55 .2 .32 1; c -.2 .02 .36 1; c .15 .1 .34 1; c -.3 .4 .34 1; c .1 .42 .3 1', head='c .52 -.2 .36 skin; c .36 -.52 .22 1; c .58 -.58 .18 1', snout='e .78 -.08 .14 .12 skin'), 'lamb llama alpaca'),
-    'horse': ('brown', beast(POINTS, 'p -.6,0 -1.05,.1 -.95,.75 -.7,.4 2 @t', 'p .05,-.75 .3,-.72 -.05,.1 -.25,0 2', snout='e .85 -.05 .26 .2 1; c .98 -.08 .05 ink'), 'pony donkey zebra giraffe camel'),
+    'horse': ('brown', beast(POINTS, 'p -.6,0 -1.05,.1 -.95,.75 -.7,.4 2 @t', 'p .05,-.75 .3,-.72 -.05,.1 -.25,0 2', snout='e .85 -.05 .26 .2 1; c .98 -.08 .05 ink'), 'pony donkey zebra camel'),
+    'giraffe': ('gold', beast('', 'l -.72 .1 -.95 .45 .07 2 @t', 'l .42 .1 .55 -.95 .3 1; c -.4 .1 .12 brown; c -.05 .25 .13 brown; c .25 .1 .1 brown; c .46 -.25 .09 brown; c .52 -.6 .08 brown; l .5 -1.1 .46 -1.32 .07 brown; l .66 -1.1 .68 -1.32 .07 brown', head='e .68 -1.02 .3 .2 1', snout='e .9 -.96 .13 .12 3').replace(EYE, 'c .68 -1.08 .06 ink'), ''),
     'unicorn': ('white', beast(POINTS, 'p -.6,0 -1.05,.1 -.95,.75 -.7,.4 pink @t', 'p .05,-.75 .3,-.72 -.05,.1 -.25,0 pink; p .5,-.68 .78,-1.25 .7,-.6 gold', snout='e .85 -.05 .26 .2 1; c .98 -.08 .05 ink'), 'pegasus'),
     'lion': ('gold', beast('c .4 -.3 .62 brown', 'l -.7 .15 -1 -.2 .1 1 @t; c -1.02 -.25 .13 brown @t'), 'tiger leopard cheetah'),
     'elephant': ('grey', beast('', 'l -.72 .1 -.9 .4 .08 2 @t', 'e .18 -.25 .3 .4 2', snout='l .85 -.2 1 .4 .22 1; l .8 .1 1.1 0 .1 white'), 'mammoth rhino hippo'),
@@ -219,5 +220,6 @@ def color(word, default):
 
 def look(like, name='', tint='', fallback='star'):
     """(figure, colour) for what the plan says, or for the name itself when that is a figure."""
-    figure = known(name) or known(like) or next(iter(difflib.get_close_matches(str(like).casefold(), LOOKS, 1, .82)), None) or fallback
+    last = re.findall(r'[a-z]+', str(name).casefold())[-1:]
+    figure = known(' '.join(last)) or known(like) or known(name) or next(iter(difflib.get_close_matches(str(like).casefold(), LOOKS, 1, .82)), None) or fallback
     return figure, color(tint, LOOKS[figure][0])

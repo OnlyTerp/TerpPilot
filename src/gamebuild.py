@@ -220,7 +220,9 @@ def settle(plan, order, trial, check=lambda: None, compile_=gameplan.compile, mo
     """Tries the game, and eases it or takes a piece out until it can be played to the end."""
     made = Made(plan)
     ease, seed = 1.0, 0
-    for turn in range(most):
+    turn = -1
+    while turn < most:
+        turn += 1                               # a loose piece goes for good, so this ends
         check()
         files = gamelay.files(plan, ease)
         proof = trial(files, plan)
@@ -232,7 +234,7 @@ def settle(plan, order, trial, check=lambda: None, compile_=gameplan.compile, mo
             made.plan, made.files, made.proof = plan, files, proof
             return made
         form = plan.form
-        if turn == most - 2:                    # one more: the bare frame of this kind, which is known to work
+        if why and turn == most - 2:            # one more: the bare frame of this kind, which is known to work
             for t in list(gameplan.rows(form.get('things'))):
                 made.left.append(his_words(plan, str(t.get('name'))) or str(t.get('name')))
             form = {k: form[k] for k in ('title', 'kind', 'theme', 'hero', 'goal') if k in form}
@@ -259,10 +261,12 @@ def settle(plan, order, trial, check=lambda: None, compile_=gameplan.compile, mo
                 form = without(form, ('thing', out['name']), '')
                 made.left.append(his_words(plan, out['name']) or out['name'])
             ease = max(.72, ease - .06)
+        if not why and turn >= most - 1:
+            turn = most - 1
         kept = plan.misses
         plan = compile_(form, order, seed)
         plan.misses = list(dict.fromkeys([*kept, *plan.misses]))
-    raise pc.Trouble('even the plain game could not be played through: ' + (why or loose[0][1]))
+    raise pc.Trouble('even the plain game could not be played through: ' + why)
 
 
 def wanting(order, plan, ask):
@@ -320,7 +324,8 @@ def craft(form, order, ask, trial, *, wishes=(), check=lambda: None, compile_=ga
             invent(made, order, ask, trial, list(wishes), check)
         else:
             made.left += wishes
-    made.left = list(dict.fromkeys(w for w in [*made.left, *made.plan.misses] if w))
+    left = list(dict.fromkeys(w for w in [*made.left, *made.plan.misses] if w))
+    made.left = [w for w in left if not any(w != other and w in other for other in left)]
     return made
 
 

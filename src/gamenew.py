@@ -28,7 +28,7 @@ def vetted(code):
     if not isinstance(code, str) or len(code) > 5000:
         raise ValueError('it is too long')
     rows, own, called = [], set(), []
-    for row in code.replace('\r', '').replace('    ', '\t').split('\n'):
+    for row in code.replace(':=', '=').replace('\r', '').replace('    ', '\t').split('\n'):
         row = row.split('#')[0].rstrip() if '"' not in row else row.rstrip()
         if row.strip():
             rows.append(row)
@@ -93,7 +93,7 @@ def read(answer):
     if not isinstance(form, dict):
         raise ValueError('the answer cannot be read')
     key = str(form.get('key') or '').upper().strip()
-    return gameplan.name(form.get('name'), 'new rule', 60)[:20].rsplit(' ', 1)[0] if len(str(form.get('name'))) > 20 else gameplan.name(form.get('name'), 'new rule'), key if re.fullmatch(r'[A-Z]', key) else '', gameplan.line(form.get('how'), 80), vetted(form.get('code'))
+    return gameplan.name(form.get('name'), 'new rule', 60)[:20].rsplit(' ', 1)[0] if len(str(form.get('name'))) > 20 else gameplan.name(form.get('name'), 'new rule'), key if re.fullmatch(r'[A-Z]', key) else '', gameplan.line(form.get('how'), 110).rsplit('. ', 1)[0].rstrip(' .,:;'), vetted(form.get('code'))
 
 
 def judge(words, code, effects):

@@ -69,7 +69,8 @@ func _draw():
 	if notice_left > 0 and game.state == "play":
 		var width := minf(700, 60 + 14 * notice.length())
 		var fade := minf(1, notice_left * 3)
-		Art.plate(self, Rect2(480 - width / 2, 86, width, 44), Color(Art.INK, .9 * fade), 14, 0)
-		Art.words(self, notice, Vector2(480 - width / 2, 115), 21, Color(Art.PAPER, fade), width)
+		var top: float = game.world.get("notice_y") if game.world.get("notice_y") else 86.0
+		Art.plate(self, Rect2(480 - width / 2, top, width, 44), Color(Art.INK, .9 * fade), 14, 0)
+		Art.words(self, notice, Vector2(480 - width / 2, top + 29), 21, Color(Art.PAPER, fade), width)
 	if glare.a > 0:
 		draw_rect(Rect2(0, 0, 960, 540), glare)

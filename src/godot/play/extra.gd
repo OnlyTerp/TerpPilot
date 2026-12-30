@@ -134,14 +134,19 @@ func boost(name_: String, seconds: float):
 	game.boosts[name_] = game.clock + minf(seconds, 20)
 
 # ---- to draw ----
-func figure(look: String, color: String, at: Vector2, size: float):
-	Art.figure(self, look, color, at, clampf(size, 4, 200), game.clock)
+func _wide(size) -> float:
+	return size.x if size is Vector2 else float(size)
 
-func circle(at: Vector2, radius: float, color: String):
+func figure(look: String, color: String, at: Vector2, size = 20.0):
+	Art.figure(self, look, color, at, clampf(_wide(size), 4, 200), game.clock)
+
+func circle(at: Vector2, radius, color: String):
+	radius = _wide(radius)
 	draw_circle(at, clampf(radius, 1, 400) + 3, Art.INK)
 	draw_circle(at, clampf(radius, 1, 400), Art.paint(color))
 
-func glow(at: Vector2, radius: float, color: String):
+func glow(at: Vector2, radius, color: String):
+	radius = _wide(radius)
 	draw_circle(at, clampf(radius, 1, 400), Color(Art.paint(color), .3))
 
 func line(from: Vector2, to: Vector2, color: String, width: float):
@@ -151,5 +156,5 @@ func line(from: Vector2, to: Vector2, color: String, width: float):
 func box(at: Vector2, size: Vector2, color: String):
 	Art.plate(self, Rect2(at - size / 2, size), Art.paint(color), 6, 3)
 
-func text(what: String, at: Vector2, size: float, color: String):
-	Art.words(self, what, at, int(clampf(size, 10, 60)), Art.paint(color), -1, 6)
+func text(what, at: Vector2, size: float, color := "white"):
+	Art.words(self, str(what), at, int(clampf(size, 10, 60)), Art.paint(color), -1, 6)

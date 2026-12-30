@@ -13,6 +13,9 @@ var props := {}
 var here := Vector3.ZERO
 var tilt := 0.0             # how steep the ground is
 
+func calm(color: Color) -> Color:
+	return color.darkened(.16) if color.get_luminance() > .8 else color        # white in the sun would show nothing
+
 func paint(color: Color, edge := false) -> StandardMaterial3D:
 	var key := "%s%s" % [color.to_html(), edge]
 	if not paints.has(key):
@@ -43,7 +46,7 @@ func screen(at: Vector2, up: float) -> Vector2:
 func block(at: Vector3, size: Vector3, color: Color, plain := false) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
-	if tilt and size.z > 2:
+	if tilt and size.z >= 1:
 		size.z *= sqrt(1 + tilt * tilt)
 		part.rotation.x = -atan(tilt)
 	mesh.size = size
@@ -100,6 +103,9 @@ func prop(name: String) -> Node3D:
 	return whole
 
 func model(look: String, tint: String, size: float) -> Node3D:
+	if look == "tree" and Models.DATA.has("snowtree"):
+		look = "snowtree"
+		tint = ""
 	if Models.DATA.has(look) and (tint == "" or tint == Models.DATA[look][3]):
 		var ready_made := prop(look)
 		ready_made.scale = Vector3.ONE * size * UNIT
@@ -237,7 +243,7 @@ func _build(place: String):
 		var wet: bool = place in ["sea", "lake"]
 		var ground := Color("3f9fd0") if wet else soil if place in ["kitchen", "castle", "cave", "haunted", "volcano", "city"] else grass
 		if ground.get_luminance() > .8:
-			ground = ground.lerp(Art.shade(place, 2), .45)          # white in the sun would show nothing
+			ground = ground.lerp(Art.shade(place, 2), .45).darkened(.1)          # white in the sun would show nothing
 		block(spot(a.get_center(), -20), Vector3(a.size.x * UNIT, 1, a.size.y * UNIT), ground.darkened(.15), true)
 		var cols := int(a.size.x / 80)
 		var rows := int(a.size.y / 80)
@@ -276,14 +282,14 @@ func _build(place: String):
 			models[f] = wall
 			wall.set_meta("rise", tall / 2)
 		else:
-			var slab := block(spot(r.get_center(), f.top - 16), Vector3(r.size.x, 32, r.size.y) * UNIT, soil if f.look == "ground" else color)
+			var slab := block(spot(r.get_center(), f.top - 16), Vector3(r.size.x, 32, r.size.y) * UNIT, soil if f.look == "ground" else calm(color).darkened(.12))
 			models[f] = slab
 			slab.set_meta("rise", f.top - 16)
 			var lid := MeshInstance3D.new()
 			var mesh := BoxMesh.new()
 			mesh.size = Vector3(r.size.x + 5, 9, r.size.y + 5) * UNIT
 			lid.mesh = mesh
-			lid.material_override = paint(color if f.does != "bounce" else Art.TINT.red)
+			lid.material_override = paint(calm(color) if f.does != "bounce" else Art.TINT.red)
 			var rim := BoxMesh.new()
 			rim.size = mesh.size + Vector3.ONE * .07
 			ring(lid, rim)

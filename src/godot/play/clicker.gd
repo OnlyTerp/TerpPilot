@@ -16,6 +16,7 @@ var bounce := 0.0
 var tapped_at := -9.0
 var stage := 0
 var bubbles := []
+var notice_y := 396.0
 
 func setup(index: int):
 	hearts = false
