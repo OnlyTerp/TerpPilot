@@ -3884,6 +3884,10 @@ class Page(Window):
         g, hwnd = chords.Focus(c.sizeof(chords.Focus)), self.at["window_id"]
         return bool(u.GetGUIThreadInfo(u.GetWindowThreadProcessId(w.HWND(hwnd), None), c.byref(g))) and g.active == hwnd
 
+    def foremost(self):
+        """Is it in front of all? The browser can go on holding it for that when he is in another program, see in_front()."""
+        return u.GetForegroundWindow() == self.at["window_id"]
+
     def behind_tab(self):
         """Has he gone to another tab since this page was read?"""
         try:
@@ -3913,8 +3917,9 @@ class Page(Window):
                 self.lent = self.went = anew = True
         called, was = native.title(self.at["window_id"]), self.headed
         self.headed = called
-        if self.stirred(front) or called != was or anew:
-            self.prove(front)
+        his = self.foremost()
+        if (self.stirred(his) or called != was or anew) and not self.prove(his):
+            return self.lit(True)               # he went to another window, or came back, while this was looked at
         return front
 
     def stirred(self, front):
@@ -3937,6 +3942,8 @@ class Page(Window):
         while time.perf_counter() - rests < .15:
             if self.quit() and not self.had_stop():
                 raise Stop("he said stop in the middle of the text")
+            if not self.foremost():             # that press took him to another program
+                break
             if time.perf_counter() > end:
                 raise self.went_off("You are working in that window")
             letgo.pause(.01)
@@ -3954,14 +3961,16 @@ class Page(Window):
         return Left(why, self.fed_in, now)
 
     def prove(self, front):
-        """The next letters go into this box and nowhere else, or none is sent: not into another tab, the address field, the search of the browser or a page that has come instead."""
-        if not (self.doc or self.into):
-            return
+        """The next letters go into this box and nowhere else, or none is sent: not into another tab, the address field, the search of the browser or a page that has come instead.
+        No: meanwhile this window is not in front any more, or is again, so it has to be asked in another way."""
         end = time.perf_counter() + .3
-        while why := self.elsewhere_now(front):
+        while (self.doc or self.into) and (why := self.elsewhere_now(front)):
+            if self.foremost() != front:
+                return False
             if time.perf_counter() > end:
                 raise self.went_off(why)
             letgo.pause(.02)
+        return True
 
     def elsewhere_now(self, front):
         """Where the cursor is, if it is not in the box that is written in. Nothing: it certainly is."""
@@ -3988,7 +3997,7 @@ class Page(Window):
 
     def ended(self):
         """The last piece is out. He can have left while it was typed, so then the box has to show it."""
-        if not (why := (self.doc or self.into) and self.elsewhere_now(self.in_front())):
+        if not (why := (self.doc or self.into) and self.elsewhere_now(self.foremost())):
             return
         flat, tail, end = lambda t: re.sub(r"\s+", "", str(t or "")), self.fed_in[-24:], time.perf_counter() + .6
         while time.perf_counter() < end:
