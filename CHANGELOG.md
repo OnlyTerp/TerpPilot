@@ -2,6 +2,10 @@
 
 Every release, the newest first. To get it, say "update yourself", or close TerpPilot and run `update.cmd` (before 0.5.0 only that): your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
+### Coming next
+
+- **Invoices and receipts.** Select PDFs or pictures in File Explorer. The sheet links to the originals and flags duplicates and totals that don't add up. Scans stay on your PC unless you ask otherwise. Try this: "Put these invoices into a sheet." [What it checks](docs/APPS.md)
+
 ## 0.5.4
 
 ### New
