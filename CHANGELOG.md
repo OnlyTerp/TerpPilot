@@ -2,6 +2,19 @@
 
 Every release, the newest first. To get it, say "update yourself", or close TerpPilot and run `update.cmd` (before 0.5.0 only that): your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
+## 0.5.3.2
+
+One mend on top of 0.5.3.1. Nothing else has changed.
+
+### Fixed
+
+- Correct a timer right after you set it and TerpPilot asks whether the first one should go, as in 0.5.3. In 0.5.3.1 the first timer stayed, without a question. Try this: "Set a timer for five minutes." Then: "No wait, ten minutes."
+
+### Known gaps
+
+- Those of 0.5.3.1 are still there.
+- "Never mind" right after you set a timer does nothing. Say "Cancel the timer".
+
 ## 0.5.3.1
 
 A small release for your safety. If you work in a shop's pages, please take it. Nothing else has changed.
