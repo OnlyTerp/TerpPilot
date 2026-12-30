@@ -147,6 +147,17 @@ class SearchScope(unittest.TestCase):
         self.assertEqual(self.request("Google Messages", [dict(do="open", app="Google Messages", say="Opened.")]), "done")
         self.assertEqual(self.out, [("Google Messages", ("bound", "Google Messages"))])
 
+    def test_app_answer_can_be_the_short_name(self):
+        self.desk.bind_app = lambda name: ("bound", name)
+        self.desk.open = lambda name, target=None: self.out.append((name, target)) or self.page
+        for short, full in (("chrome", "Google Chrome"), ("code", "Visual Studio Code"),
+                            ("word", "Microsoft Word"), ("calc", "LibreOffice Calc")):
+            with self.subTest(short=short):
+                self.out.clear()
+                self.assertEqual(self.request("Open my work app", [dict(do="ask", say="Which app?")]), "ask")
+                self.request(short, [dict(do="open", app=full, say="Opened.")])
+                self.assertEqual(self.out, [(full, ("bound", full))])
+
     def test_changed_app_reply(self):
         def changed(*args, **kwargs):
             raise pilot.AppChanged("More than one app is called Meadow. Please choose again.")
@@ -273,6 +284,27 @@ class SearchScope(unittest.TestCase):
                 url = f"https://www.google.com/search?q={answer}"
                 self.request(answer, [dict(do="go", url=url)])
                 self.assertEqual(self.out, [url])
+
+    def test_public_questions_are_not_limited_to_a_list_of_lookup_verbs(self):
+        for order, question, answer in (("Is it going to rain?", "In which town?", "Linz"),
+                                        ("Will the roads be icy on my drive to Chicago?", "What time are you leaving?", "Around 6 a.m."),
+                                        ("Check the reviews", "Of which product?", "Sony WH-1000XM6"),
+                                        ("What does it cost?", "Which one?", "the Lego Titanic"),
+                                        ("Get me directions", "Where to?", "Vienna airport"),
+                                        ("Show me pictures", "Of what?", "red pandas"),
+                                        ("Download the driver", "For which card?", "RTX 5090"),
+                                        ("Read me the news", "About what?", "Formula 1")):
+            with self.subTest(order=order):
+                self.job = pilot.TerpPilot(None, self.brain, lambda *a: False)
+                with patch.object(self.job, "reflex", return_value=None):
+                    self.assertEqual(self.request(order, [dict(do="ask", say=question)]), "ask")
+                    self.assertEqual(self.request(answer, [dict(do="think", needs="web")]), "think")
+
+    def test_unqualified_drive_still_means_personal_storage(self):
+        self.assertEqual(self.request("What is taking up space on my drive?", [dict(do="ask", say="Which drive?")]), "ask")
+        self.request("Orchid", [dict(do="think", needs="web")], [dict(do="ask", say="Which folder on Orchid?")])
+        self.assertIn("Which folder on Orchid?", self.talk[-1])
+        self.assertFalse(self.out)
 
     def test_new_order_instead_of_an_answer(self):
         for order in ("Open YouTube", "play some jazz", "how tall is Everest"):
