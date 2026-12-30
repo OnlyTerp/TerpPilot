@@ -577,6 +577,8 @@ def invoices():
         slides[-1].Shapes.Title.TextFrame.TextRange.Text = "His own heading"
         back = undo.take(x.host.terppilot, {})
         check("undo refuses a deck after he changed the title", back and not back[0] and len(slides) == 5, back)
+        x.host.terppilot.goal = "flag the ones over thirty days late"; got = ask("highlight everything overdue"); x.host.terppilot.goal = ""
+        check("another limit is not answered with every overdue row", "NO:" in got and "another limit" in got and x.sheet.Range("A2").Interior.Pattern == -4142, got)
         got = ask("highlight everything overdue")
         check("only outstanding, past due rows highlighted", "2 rows" in got and x.sheet.Range("A2").Interior.Color == x.sheet.Range("E5").Interior.Color != x.sheet.Range("A6").Interior.Color, got)
         back = undo.take(x.host.terppilot, {})

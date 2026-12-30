@@ -739,6 +739,15 @@ never = ["อย่า", "อย่าเพิ่ง", "ไม่", "ไม่�
 spares = ["[ยก]เลิก[การ](บล็อก|บล็อค)", "ปลด[การ](บล็อก|บล็อค)", "(บัญชี|ผู้ใช้|ผู้ติดต่อ|รายชื่อ|รายการ|หมายเลข|เบอร์|คน|ผู้ส่ง|เว็บไซต์)ที่[ถูก|คุณ]บล็อก[ไว้|แล้ว]", "รายการบล็อก", "ตัวบล็อกโฆษณา", "บล็อกโฆษณา", "บล็อก(ป๊อปอัป|ป๊อปอัพ)", "บล็อกโค้ด", "เพิ่มบล็อก", "ส่งแล้ว", "รายการที่ส่ง", "ส่งออก", "(รายการ|ข้อความ|ไฟล์|รูปภาพ|อีเมล)ที่ลบ[แล้ว|ล่าสุด]", "ที่ลบล่าสุด", "ยกเลิกการลบ", "แชร์แล้ว", "แชร์กับ(ฉัน|คุณ)", "จ่ายแล้ว", "ชำระ[เงิน]แล้ว", "ยืนยัน[ตัวตน]แล้ว"]
 
 [th.cards]
+"Write {} in Google Sheets and let Google save it" = "เขียนใน {} ใน Google ชีตและให้ Google บันทึก"
+"Remove the Excel chart I added" = "ลบแผนภูมิ Excel ที่ฉันเพิ่ม"
+"Append {} rows to {}" = "เพิ่ม {} แถวใน {}"
+"Make PDF {}" = "สร้าง PDF {}"
+"Remove the appended invoice rows" = "ลบแถวใบแจ้งหนี้ที่เพิ่มไว้"
+"Let TerpPilot look in {} through Roblox Studio for an hour" = "อนุญาตให้ TerpPilot ดูข้อมูลใน {} ผ่าน Roblox Studio เป็นเวลาหนึ่งชั่วโมง"
+"Change {} with {} objects selected in Roblox Studio" = "เปลี่ยน {} โดยเลือกวัตถุ {} รายการใน Roblox Studio"
+"Undo the last edit in {} in Studio" = "เลิกทำการแก้ไขล่าสุดใน {} ใน Studio"
+"{} from {} files in {}, keeping originals" = "สร้าง {} จากไฟล์ {} ไฟล์ใน {} โดยเก็บต้นฉบับไว้"
 "Do {} once more" = "ทำ {} อีกครั้ง"
 "Do {} once more, although it was done before the job stopped" = "ทำ {} อีกครั้ง ถึงจะทำไปแล้วก่อนงานหยุด"
 "Do {} once more, although it was done before the job stopped ({})" = "ทำ {} อีกครั้ง ถึงจะทำไปแล้วก่อนงานหยุด ({})"
@@ -976,6 +985,12 @@ spares = ["[ยก]เลิก[การ](บล็อก|บล็อค)", "�
 "Copy a table with the formula \"{}\" in it" = "คัดลอกตารางที่มีสูตร \"{}\""
 
 [th.about]
+"Read Studio's place list, test state, selection and Output. Read the error line for a fix." = "อ่านรายชื่อสถานที่ สถานะการทดสอบ รายการที่เลือก และผลลัพธ์ใน Studio อ่านบรรทัดที่เกิดข้อผิดพลาดเพื่อแก้ไข"
+"Repair formula in {}: {} → {}" = "แก้ไขสูตรใน {}: {} → {}"
+"Clean up names in {}" = "จัดระเบียบชื่อใน {}"
+"Monthly totals for {}" = "ยอดรวมรายเดือนสำหรับ {}"
+"Flag overdue rows in {}" = "ทำเครื่องหมายแถวที่เกินกำหนดใน {}"
+"Chart for {}" = "แผนภูมิสำหรับ {}"
 "Hermes can use its own tools in this folder." = "Hermes ใช้เครื่องมือของตัวเองในโฟลเดอร์นี้ได้"
 "Work already done will remain" = "งานที่ทำไปแล้วจะยังอยู่"
 "Corrections: {}" = "การแก้ไข: {}"

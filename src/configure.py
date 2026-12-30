@@ -442,6 +442,15 @@ def remember(answer):
     return True
 
 
+def agree(who=()):
+    """Which plans' programs he has just agreed to get, for install.ps1: on the picker's first page that stands on the button."""
+    file = parts.FILE.with_name("agreed")
+    file.unlink(missing_ok=True)
+    if who:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(" ".join(who), "utf-8")
+
+
 def stop(text):
     print(f"\n    {text}")
     raise SystemExit(1)
@@ -1513,7 +1522,7 @@ def unused(a, brain, asks):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for n in "brain voice model address key maker ears".split():
-        p.add_argument("--" + n, default="", choices=dict(brain=["", *parts.BRAINS], voice=["", "chatgpt", "local", "none"], ears=["", "gpu", "cpu"]).get(n))
+        p.add_argument("--" + n, default="", choices=dict(brain=["", *parts.BRAINS, "none"], voice=["", "chatgpt", "local", "none"], ears=["", "gpu", "cpu"]).get(n))
     p.add_argument("--speaker", default="", choices=["", *SPEAKERS])
     p.add_argument("--engine", default="", choices=["", "parakeet", "whisper"])
     p.add_argument("--welcome", action="store_true", help="Show the first-install account picker")
@@ -1607,7 +1616,8 @@ def setup(a):
             stop("Setup cancelled. Nothing was saved.")
         if choice != "manual":
             a = argparse.Namespace(**vars(a))
-            a.brain, a.model, hard, a.voice, checks, listens = choice
+            a.brain, a.model, hard, a.voice, checks, listens = choice[:6]
+            agree(*choice[6:])
             verify = lambda: welcome.problem(choice[0], choice[3], checks)
             if why := verify():
                 stop(why)
@@ -1703,7 +1713,7 @@ def setup(a):
     if listens is not None:
         listens = listens if remember(listens) else ""
     told = routes()
-    print(f"\n    Brain: {told['brain']}\n    Hard questions: {told['thinker']}\n    Voice: {told['voice']}" + (f"\n    Without a key: {dict(WITHOUT)[listens]}" if listens is not None else "") + "\n    Kept in data/setup.toml")
+    print(f"\n    Brain: {told['brain']}\n    Hard questions: {told['thinker']}\n    Voice: {told['voice']}" + (f"\n    Start phrase: {dict(WITHOUT)[listens]}" if listens is not None else "") + "\n    Kept in data/setup.toml")
 
 
 if __name__ == "__main__":

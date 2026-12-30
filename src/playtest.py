@@ -94,11 +94,14 @@ AGAIN = re.compile(r"\b(?:again|once more|one more time|re ?(?:run|start|launch)
 STOP = re.compile(rf"{LEAD}(?:stop|close|quit|kill|end|shut(?: down)?|exit) {THING}(?: down)?{TAIL}")
 OFF = re.compile(rf"{LEAD}(?:(?:leave it|forget it|never ?mind)(?: then)? )?(?:stop|cancel|abort|kill|call off) (?:{WHO}|the fix|fixing(?: it| that| this)?|working on (?:it|that|this))|{LEAD}call (?:him|it) off{TAIL}")
 FIXES = r"(?:fix|sort|solve|repair|debug|patch|mend)"
-FIX = re.compile(rf"\b(?:{FIXES} (?:it|this|that|them|those|these)(?: (?:out|up|error|bug|issue|problem|crash))?|{FIXES} (?:the|this|that) (?:\w+ )?(?:error|bug|issue|problem|crash|glitch)|get (?:it|this|that|them) (?:fixed|sorted)(?: out)?|look into (?:it|this|that))\b")
+FIX = re.compile(rf"\b(?:{FIXES} (?:it|this|that|them|those|these)(?: (?:out|up|error|bug|issue|problem|crash))?(?= (?:please|for me|now|and|then|asap|again|quick\w*|first|too|in|on|when|because|or|bro|man|ok|okay|will|would|can|so|before|properly)\b|[,.;!?]|$)|{FIXES} (?:the|this|that) (?:\w+ )?(?:error|bug|issue|problem|crash|glitch)|get (?:it|this|that|them) (?:fixed|sorted)(?: out)?(?! (?:at|by) (?:the|a|my|our|some)\b)|look into (?:it|this|that))\b")
 HAND = re.compile(rf"\b(?:tell|ask|have|get|let|make|show) {WHO}\b|\b(?:send|give|hand|pass|show|forward)(?: \w+){{0,4}} (?:over )?to {WHO}\b")
 MORE = re.compile(rf"{LEAD}(?:also )?(?:tell|ask|have) it (?:to )?(?!me\b|what\b)\w+.*")
-STILL = re.compile(rf"{LEAD}(?:(?:it|that|the \w+(?: \w+)?)(?: is| s|'s)? )?(?:still |keeps? )(?:\w+ ){{0,3}}?(?:crash\w*|broken|bugged|the same|there|happen\w*|wrong|doing (?:it|that)|do(?:es)?n'?t \w+|not \w+|isn'?t \w+|there|fail\w*|floaty|error\w*|slow|laggy|stuck)\b.*|"
-                   rf"{LEAD}same (?:bug|problem|error|thing|issue|crash)\b.*|{LEAD}(?:that|it|this) (?:did ?n'?t|did not) (?:do (?:anything|it|shit|a thing)|work|help|fix (?:it|anything|that)|change (?:anything|a thing))\b.*|{LEAD}(?:it s|it's|that s|that's|its|thats)? ?(?:still )?not (?:fixed|working)\b.*|{LEAD}no change\b.*|{LEAD}try (?:it |that )?again(?: with {WHO})?(?: please)?")
+# What may stand behind it. "That didn't help my headache" and "it's not working today, the shop" are about something else
+REST = r"(?:,? (?:when|try|if|on|after|and|but|at all|either|as before|like before|every|again|now|still|because|though|anymore|any ?more|here|for me|at the|in the (?:game|menu|app)|properly|right|please|man|bro)\b.*)?"
+STILL = re.compile(rf"{LEAD}(?:(?:it|that|the \w+(?: \w+)?)(?: is| s|'s)? )?(?:still |keeps? )(?:\w+ ){{0,3}}?(?:crash\w*|broken|bugged|happen\w*|wrong(?! about)|doing (?:it|that)|do(?:es)?n'?t (?:\w+)|(?:not|isn'?t) (?:working|fixed|right|there|showing|loading|moving|running|opening|responding|doing \w+)|fail\w*|floaty|error\w*|laggy|stuck){REST}|"
+                    rf"{LEAD}(?:it|that|the \w+)?(?: is| s|'s)? ?still (?:the same|slow)(?: (?:error|bug|problem|issue|crash|thing))?{TAIL}|{LEAD}(?:the |this |that )?(?:error|bug|problem|issue|crash)(?: is| s|'s)? still there{TAIL}|"
+                   rf"{LEAD}same (?:bug|problem|error|thing|issue|crash){REST}|{LEAD}(?:that|it|this) (?:did ?n'?t|did not) (?:do (?:anything|it|shit|a thing)|work|help|fix (?:it|anything|that)|change (?:anything|a thing)){REST}|{LEAD}(?:it s|it's|that s|that's|its|thats)? ?(?:still )?not (?:fixed|working){REST}|{LEAD}no change{REST}|{LEAD}try (?:it |that )?again(?: with {WHO})?(?: please)?")
 # What people say of a thing that is wrong. With "tell Claude" in front it is certain; alone it is not: "my phone keeps dying", "mom is too tired to come". Then the planner decides, see around()
 WRONG = re.compile(r"\b(?:crash(?:es|ed|ing)?|bug(?:gy|ged)?|broken?|breaks|glitch\w*|lag(?:gy|s|ging)?|stutter\w*|freez\w*|frozen|hangs|stuck|floaty|sluggish|jitter\w*|janky|clunky|flicker\w*|(?:white|blank|black|empty) (?:screen|page)|errors?|went wrong|(?:is|are|looks?|feels?|goes?|s|re)\b(?: \w+){0,3} (?:wrong|off|weird|broken|flipped|backwards?|upside down|invisible|missing|misaligned|ugly|cut off|gone)|"
                    r"(?:is|are|s|re|feels?|moves?|goes|runs?|falls?)(?: \w+){0,2} too \w+|(?:does|do|did|is|are|wo|ca|can)n ?'?t\b|(?:does|do|did|is|are|can|will) not\b|cannot|won'?t|never|nothing happens|does nothing|do nothing|falls? (?:through|off|out)|clips? through|goes through|overlap\w*|doubles?|twice|throws|throwing|fails?|keeps \w+ing)\b")
@@ -109,7 +112,7 @@ BACK_TO = re.compile(rf"\b(?:(?:how|what|where|the way) (?:it|that|everything) w
 KEEP = re.compile(rf"{LEAD}(?:(?:that s|that's|thats|it s|it's|its|this is|that is|much|way|a lot|feels|looks|plays) )*(?:so )?(?:much |way |a lot )?(?:better|perfect|good|great|fixed|nice|awesome|sweet|it)(?: now)?(?: (?:keep|leave) (?:it|that|this)(?: (?:like that|that way|this way|as it is))?)(?: please)?|{LEAD}keep (?:it|that|this|the (?:fix|change|changes))(?: like (?:that|this)| that way)?")
 IS_IT = re.compile(rf"{LEAD}(?:(?:is|are) (?:it|he|she|they|that|the fix|{WHO}) (?:done|finished|ready|through)(?: (?:yet|already|with (?:it|that)))*|how ?(?:s|'s| is| are) (?:it|he|she|the fix|{WHO}|that)(?: \w+)? (?:going|coming(?: along)?|doing|looking)|(?:is (?:it|he|she) )?still (?:working|fixing|at it)(?: on (?:it|that))?|(?:did|has) (?:it|he|she|{WHO}) (?:finish(?:ed)?|fix(?:ed)? (?:it|that))(?: yet)?|done yet)(?: now)?")
 SHOW = re.compile(rf"{LEAD}(?:show me |show |let me see |compare |give me |see )?(?:the |a )?(?:before (?:and|&|versus|vs|or) after|(?:difference|change) (?:in|as) (?:a )?pictures?|what it looked like before)(?: pictures?| shots?| screenshots?)?{TAIL}")
-CHANGED = re.compile(rf"{LEAD}what(?:'?s| is| has)? (?:did )?(?:(?:it|he|she|{WHO}|that)(?: just| actually)? (?:change|changed|touch|do|did|edit)|changed|different)(?: (?:in the code|there|exactly|just now|now))?")
+CHANGED = re.compile(rf"{LEAD}what(?:'?s| is| has)? (?:did )?(?:(?:it|he|{WHO}|that)(?: just| actually)? (?:change|changed|touch|do|did|edit)|changed|different)(?: (?:in the code|there|exactly|just now|now))?")
 WHY = re.compile(rf"{LEAD}(?:why (?:did|does|is|s) (?:it|that|{THING})(?: \w+)? (?:crash|crashed|crashing|close|closed|die|died|fail|quit|break|not start\w*|not open\w*)(?: (?:again|now|like that))?|what (?:was|is|s|'s) (?:the|that) (?:error|crash)|whats the (?:error|crash)|what (?:happened|crashed))")
 USE = re.compile(rf"{LEAD}(?:use|take|always use|switch to|stick with|go with) (?P<who>{WHO})(?: (?:for|on|in|with) (?:this|the|my) (?:project|game|app|site|repo|one|folder|program))(?: (?:from now on|always|by default|instead))*{TAIL}")
 
@@ -651,12 +654,12 @@ class Job:
 class Playtest:
     DO = {"loop"}
     PROMPT = """
-    His own game, site or program, in a folder on this PC. Something in it is wrong, or should look, play or work differently: his coding agent gets that with a picture and the errors, then it is run again. Never open or edit the code yourself for it. Not for anybody else's site or app.
-    {"do":"loop","act":"fix","text":"his words"}  "who":"Codex" only if he names one (Claude, Cursor, Gemini, OpenCode, OMP and Aider as well)
-    {"do":"loop","act":"run"}  also again. "run":"npm run dev" only if he tells the command, "folder" only if he names one
-    act "back" undoes the last fix, also for "that made it worse"; "why" it crashed; "status" of the agent; "show" before and after; "changed"; "stop" closes the program; "cancel" the agent; "use" with "who". End with done and no expect.
+    His own game, site or program is wrong or should be different: never edit its code yourself.
+    {"do":"loop","act":"fix","text":"his words"}  hands it to his coding agent and runs it again. act run, back, why, status, stop
     """
-    SHORT = 'loop: his own game, site or program: {"do":"loop","act":"fix","text":"the jump feels floaty"} gives it to his coding agent, then runs it again. act run, back, why, status, show, stop.'
+    # The rest is told while his project is in front or an agent is at work on it, see around(). Every request would have to carry it otherwise
+    DETAILS = """loop is only for what he makes himself. "who":"Codex" only if he names one (Claude, Cursor, Gemini, OpenCode, OMP and Aider as well). act "run" also runs it again; "run":"npm run dev" only if he tells the command, "folder" only if he names one. "back" undoes the last fix, also for "that made it worse"; "why" it crashed; "status" of the agent; "show" before and after; "changed"; "stop" closes the program; "cancel" the agent; "use" with "who". End with done and no expect."""
+    SHORT = 'loop: his own game or site: {"do":"loop","act":"fix","text":"the jump feels floaty"} to his coding agent. act run, back, why, stop.'
     WHEN = re.compile(r"(?i)\b(?:my (?:game|app|site|project)|the (?:game|jump|player|enem\w+|level|sprite)|crash\w*|coding agent)\b")
 
     def __init__(self, host):
@@ -1425,7 +1428,7 @@ class Playtest:
         ended = bool(self.job and not busy and time.time() - self.job.ended < FRESH)
         say = lambda act, **more: dict(do="loop", act=act, **more)
         if busy or ended:
-            if IS_IT.fullmatch(t) and (busy or time.time() - self.job.ended < 600):
+            if IS_IT.fullmatch(t) and (busy or time.time() - self.job.ended < 600 and (self.near(window) or re.search(rf"\b(?:fix|{WHO})\b", t))):
                 return say("status")
             if OFF.fullmatch(t):
                 return say("cancel")
@@ -1443,7 +1446,7 @@ class Playtest:
         if RUN.fullmatch(t):
             if self.theirs(window) and not ended:
                 return None
-            return say("run") if self.near(window) or near and AGAIN.search(t) else None
+            return say("run") if self.near(window) or near and AGAIN.search(t) and not re.search(r"\bplay\b", t) else None          # over his music that is the song
         if STOP.fullmatch(t):
             return say("stop") if not self.theirs(window) and (self.near(window, True) or self.now and self.now[1].alive) else None
         if WHY.fullmatch(t):
@@ -1484,7 +1487,7 @@ class Playtest:
             out.append(f"The window in front {what}: {place.name}. What he finds wrong in it or wants different there goes to his coding agent with loop fix; you do not press or edit anything for that.")
         if self.job:
             out.append(f"loop: {self.job.called} is {'at work on' if self.job.state == 'working' else 'through with'} \"{clean(self.job.words)[:120]}\" in {self.job.place.name}.")
-        return "\n".join(out)
+        return "\n".join([*out, self.DETAILS] if out else out)
 
     def told(self, step):
         return dict(fix="Handed it to the coding agent", run="Started the project", back="Put the files back", stop="Closed the project", status="Said how far the agent is", show="Showed before and after", changed="Said what was changed",
@@ -1517,7 +1520,7 @@ class Broke(Trouble):
 
 def fell_here(t):
     """Said over an editor or a terminal, where "it" is what runs there: "it won't start, fix that error", "this keeps throwing an error"."""
-    return bool(re.match(rf"{LEAD}(?:it|this|the (?:game|app|site|server|page))(?:'s| s)? (?:\w+ ){{0,3}}?(?:crash\w*|wo n'?t (?:start|run|open|load)|won'?t (?:start|run|open|load)|does ?n'?t (?:start|run|open|load)|throw\w*|fail\w*|broken|keeps)\b", t))
+    return bool(re.match(rf"{LEAD}(?:it|this|the (?:game|app|site|server|page))(?:'s| s)? (?:(?:just|still|always|keeps|is|also|now|totally|completely|really|seems|looks|got|again) ){{0,3}}?(?:crash\w*|wo n'?t (?:start|run|open|load)|won'?t (?:start|run|open|load)|does ?n'?t (?:start|run|open|load)|throw\w*|fail\w*|broken)\b|{LEAD}(?:this|the (?:game|app|site|server|page)) keeps (?:crash|fail|throw|break|freez|clos|quit|stopp|restart|reload|dying)\w*", t))
 
 
 def shim(path):

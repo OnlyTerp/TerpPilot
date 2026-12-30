@@ -120,6 +120,10 @@ def words_():
     check(f"understood within 50 ms each, the slowest of {len(SAID)}", worst < 50, worst); print(f"   the slowest took {worst:.2f} ms")
     for text in NOT:
         check(f"the brain's: {text}", w.quick(reflex.plain(text), None) is None, w.quick(reflex.plain(text), None))
+    for text in ("Set City to Oslo", "Set the city to Boston", "Change town to Leeds"):
+        check(f"a field value is not sent to the weather service: {text}", w.quick(reflex.plain(text), None) is None)
+    for text in ("Change my town to Oslo", "Set weather city to Oslo", "Set the town for the weather to Oslo"):
+        check(f"his weather location: {text}", w.quick(reflex.plain(text), None)["town"] == "oslo")
     long = "is it " + "going to be " * 3000 + "x"; at = time.perf_counter(); w.quick(long, None)
     check("a very long text holds nothing up", time.perf_counter() - at < 1, time.perf_counter() - at)
 
