@@ -1070,7 +1070,8 @@ def checkbox_snapshot(window, index, planned, pressed, previous):
             if not item["el"]:
                 return
         if i == pressed and (i != index or pending == (window.snapshot, i)) and r["role"] == "CheckBox" and type(r.get("selected")) is bool:
-            item["selected"] = not r["selected"]
+            was = getattr(window, "ticked", ())         # a page may have been read again since the press: then its row shows the new state already
+            item["selected"] = not (was[1] if was and was[0] == i and type(was[1]) is bool else r["selected"])
             if r.get("value") == str(r["selected"]):
                 item["value"] = str(item["selected"])  # some lists expose both representations
         if i in radio:
@@ -3520,6 +3521,8 @@ class TerpPilot:
             self.switches.chosen(window, step["path"], had)
             press.switches = self.switches
         window.old = do not in ("set", "scroll")
+        if do == "click" and row and row.get("role") == "CheckBox":
+            window.ticked = step["id"], row.get("selected")         # as it was before
         if (do == "click" and isinstance(window, Window) and not page and row
                 and row.get("role") in ("CheckBox", "RadioButton")):
             window.pending_press = window.snapshot, step["id"]

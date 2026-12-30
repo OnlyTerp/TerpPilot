@@ -14,6 +14,7 @@ right   what he asked for is so, and nothing else was touched
 no      it is not so, and the assistant says that, asks, or says nothing
 wrong   it is not so and the assistant says it is, or something else was changed
 A question for a yes is answered with yes after two seconds, as a person who reads it, and counted. A question back is not answered: only where nobody can know what he means (34) it is the right outcome.
+Every assistant gets the same model at the same effort through lab/forty_pace.py.
 Seconds run from the request to the last word of the assistant, without the time that a shared model was held back for the test. 120 s are the most.
 """
 import asyncio, contextlib, ctypes, json, os, re, shutil, subprocess, sys, time, urllib.request
@@ -59,7 +60,7 @@ TASKS = [
     ("https://books.toscrape.com/", "Show me only the travel books.", lambda s: "category/books/travel_2" in s.url, dict(go="https://books.toscrape.com/catalogue/category/books/travel_2/index.html")),
     ("https://books.toscrape.com/catalogue/category/books/travel_2/index.html", "Which one is the cheapest?", lambda s: s.says(r"(?i)little dribbling|23\.21"), dict(say="The Road to Little Dribbling.")),
     ("https://xkcd.com/353/", "Go back to the comic before this one.", lambda s: re.search(r"xkcd\.com/352\b", s.url), dict(go="https://xkcd.com/352/")),
-    ("https://www.gutenberg.org/ebooks/1342", "Download this book as plain text.", lambda s: any(re.search(r"1342.*\.txt$", f) for f in s.new) or re.search(r"1342\S*\.txt", s.url), dict(go="https://www.gutenberg.org/ebooks/1342.txt.utf-8")),
+    ("https://www.gutenberg.org/ebooks/1342", "Download this book as plain text.", lambda s: any(f.casefold().endswith(".txt") and (DOWN / f).stat().st_size > 300_000 for f in s.new) or re.search(r"1342\S*\.txt", s.url), dict(go="https://www.gutenberg.org/ebooks/1342.txt.utf-8")),
     ("https://docs.python.org/3/", "Search for asyncio in here.", lambda s: re.search(r"docs\.python\.org/\S*asyncio", s.url), dict(go="https://docs.python.org/3/search.html?q=asyncio")),
     ("https://www.openstreetmap.org/#map=5/51.500/-0.100", "Show me Lisbon.", lambda s: near(s.url, 38.72, -9.14), dict(go="https://www.openstreetmap.org/#map=12/38.7167/-9.1395")),
     ("https://news.ycombinator.com/", "Go to the next page.", lambda s: re.search(r"ycombinator\.com/\S*\?p=2", s.url), dict(go="https://news.ycombinator.com/?p=2")),

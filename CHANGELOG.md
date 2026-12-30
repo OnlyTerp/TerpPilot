@@ -36,6 +36,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Cutting the start off a recording** can take seconds instead of a minute for a long one. In an evenly timed H.264 MP4, as OBS can make them, only the first pictures are made again. Other files are cut as before. Try this: "Cut the first ten seconds off my last recording."
 - **Files by what they are, not only by their names.** "Delete the old setup file" and "move all the pictures into the Photos folder" ended with "I couldn't match each name to one file" when nothing in the folder is called exactly that. Now it looks at the folder and finds what you mean. Deleting still asks. Try this: "Move all the pictures into the Photos folder."
 - **"Open the invoice" with two invoices asks which one.** In File Explorer and other programs it said that something broke on its side instead.
+- **Two boxes in one sentence on a web page.** "A large pizza with bacon and onion" ticked bacon and stopped: "the form changed before I could press it". Now it ticks both.
 
 ### Known gaps
 
