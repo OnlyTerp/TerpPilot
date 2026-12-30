@@ -59,9 +59,25 @@ def its_name(row):
     return re.split(r", (?=[^,]*$)", row.get("label") or "")[0]
 
 
+def shows_private(title):
+    """Is a private file open in this window of a code editor? Then no model gets its picture either."""
+    m = re.fullmatch(rf"[\s{DOT}]*(\S.*?)(?: - .*)? - (?:Visual Studio Code|Cursor|Windsurf)(?: - .*)?", title or "")
+    return bool(m) and private(m[1])
+
+
 def hides(window, row):
     """Is this the box of a private file? Its text goes to no model, however it is asked for."""
     return bool(row) and fits(window) and private(its_name(row)) and window.monaco(row)
+
+
+def without(window, rows):
+    """The rows of a window, with the lines of a private file taken out: they stand there as plain words too, beside its box."""
+    import page
+    mine = [r for r in rows if r.get("role") == "Edit" and private(its_name(r))] if fits(window) else []
+    for r in [r for r in mine if window.monaco(r)]:
+        inside = {" ".join(x.split()) for x in page.written(r["el"], -1).split("\n")}
+        rows = [x for x in rows if x.get("role") != "Text" or not any(" ".join(y.split()) in inside for y in (x.get("label") or "").split("\n") if y.strip())]
+    return rows
 
 
 def box(window):

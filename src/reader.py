@@ -610,7 +610,10 @@ class Reader:
         if len(text) <= most or not want:
             return text[:most] + ("\n(The rest is not listed.)" if len(text) > most else "") + gaps
         lines = [p for x in text.splitlines() for p in ([x] if len(x) <= 700 else re.findall(r"\S.{0,600}(?!\S)|\S{1,600}", x))]        # a log or a file can be one line from end to end
-        hits = {w: [n for n, x in enumerate(lines) if w in x.casefold()] for w in want}
+        low = [x.casefold() for x in lines]
+        if getattr(got, "file", None):              # "closing balance limit" is CLOSING_BALANCE_LIMIT there, or closingBalanceLimit
+            low = [x + "\n" + re.sub(r"(?<=[a-z\d])(?=[A-Z])|_", " ", line).casefold() for x, line in zip(low, lines)]
+        hits = {w: [n for n, x in enumerate(low) if w in x] for w in want}
         out, room, left = {}, most, 0
         for n in dict.fromkeys(ns[i] for i in range(len(lines)) for ns in hits.values() if i < len(ns)):          # each word in turn, so that a frequent one does not take all the room
             if room < 40:
