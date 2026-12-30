@@ -2,6 +2,7 @@
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -10,7 +11,7 @@ def git(folder, *args):
     env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
     env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull, GIT_ALLOW_PROTOCOL='none')
     return subprocess.run(['git', *args], env=env, cwd=folder, check=True, capture_output=True,
-                          timeout=10, creationflags=subprocess.CREATE_NO_WINDOW).stdout.decode().strip()
+                          timeout=10, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)).stdout.decode().strip()
 
 
 def change(folder, name, value):
@@ -382,6 +383,36 @@ class Queue(unittest.TestCase):
         self.assertTrue(until(lambda: not self.a.open, 12))
         self.assertIn('paused', self.say("what's left"))
         self.assertEqual(len(self.w.sent), 1)
+
+    def test_question_during_other_worktree_scan(self):
+        """Force job 1's Git read to span the first sight of job 3's question."""
+        import queuegit
+        scanning, release, heard = threading.Event(), threading.Event(), threading.Event()
+        touched, marker, say = queuegit.touched, self.w.marker, self.h.say
+
+        def scan(pack, n, job):
+            if n == 1:
+                scanning.set()
+                release.wait(20)
+            return touched(pack, n, job)
+
+        def poll(conv):
+            if conv['id'] == '3':
+                scanning.wait(10)
+            return marker(conv)
+
+        def speak(text, of=None):
+            say(text, of)
+            if 'Agent 3' in text and 'Should I push to main?' in text:
+                heard.set()
+
+        with patch.object(queuegit, 'touched', scan), patch.object(self.w, 'marker', poll), patch.object(self.h, 'say', speak):
+            try:
+                self.say(THREE)
+                self.assertTrue(scanning.wait(10), 'job 1 never began its Git read')
+                self.assertTrue(heard.wait(5), 'job 3 question blocked behind job 1 Git read')
+            finally:
+                release.set()
 
     def test_six(self):
         self.assertTrue(self.a.whole(SIX))
