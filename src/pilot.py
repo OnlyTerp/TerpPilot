@@ -6421,7 +6421,7 @@ class TerpPilot:
                             and not (name_reply != "app" and (step.get("do") in ("sys", "open") or step.get("do") in ("click", "menu") and self.window is not None and not hasattr(self.window, "tap")))      # it is told where something lies, and goes there
                             and not _explorer_search(self.window, step)
                             and not (step.get("do") == "sys" and step.get("act") == "find")):
-                        if name_reply != "app" and "at home" not in self.warned:
+                        if name_reply != "app" and (joined or onejob.several(goal)) and "at home" not in self.warned:
                             self.warned.add("at home")
                             raise Hint("this is about a file or folder of his. Nothing of it goes to the web, into a page or to another program: find it with sys find or open it. If he has just said where it is, look there")
                         self.drop()

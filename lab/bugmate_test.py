@@ -701,11 +701,28 @@ class Repair(unittest.TestCase):
         self.assertEqual(1, runs)
         self.assertIn('Save', self.cards[-1][0])
 
+    def test_foreground_project_change_after_consent_cancels_the_run(self):
+        (self.root / 'test_order.py').write_text('import order\ndef test_total(): assert order.total == 7\n')
+        def switch(*args):
+            self.front.return_value = 17
+            return True
+        self.actor.approve = switch
+        with patch('workers.place', side_effect=lambda n: self.root / n), \
+                patch('selfcode.project', return_value=(self.root, None, (8, 77))), \
+                patch.object(bugrun.Tests, 'execute', return_value=(0, '1 passed in 0.01s')) as run:
+            result = self.ask('Fix order.py here in this project and run tests.')
+        self.assertEqual('fail', result['status'], result)
+        self.assertFalse(run.called)
+        self.assertEqual(self.old, self.path.read_bytes())
+
     def test_local_build_rejects_indirect_commands(self):
         script = 'import subprocess, sys\nsubprocess.run([sys.executable, "order.py"], check=True)\n'
         self.assertTrue(bugrun.local_build(script, self.root))
         for bad in (script.replace('check=True', 'shell=True'), script.replace('"order.py"', 'name'),
-                    script.replace('"order.py"', '"-c", "print(123)"'), script.replace('sys.executable', '"cmd.exe"')):
+                    script.replace('"order.py"', '"-c", "print(123)"'), script.replace('sys.executable', '"cmd.exe"'),
+                    script.replace('check=True', 'cwd="C:/other", check=True'),
+                    script + 'shutil.copy("order.py", "../other.py")\n',
+                    script.replace('subprocess.run', 'sys.executable = "cmd.exe"\nsubprocess.run')):
             self.assertFalse(bugrun.local_build(bad, self.root))
 
     def test_big_job_without_a_coding_agent_tells_him_his_options(self):

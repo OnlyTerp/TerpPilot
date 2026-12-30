@@ -20,6 +20,8 @@ import bugmerge
 import bugrun
 import diffread
 import frontterm
+import gaming
+import native
 import pc
 import selfcode
 import termflow
@@ -110,8 +112,9 @@ class Revised(Exception):
 
 
 class Job:
-    def __init__(self, actor, order, folder, correction, choice):
+    def __init__(self, actor, order, folder, correction, choice, front):
         self.actor, self.order, self.folder, self.correction = actor, order, folder, correction
+        self.front = front
         self.action, self.name, self.entry, self.build = choice
         self.identity = identity(folder)
         self.calls, self.revision, self.changed = 0, '', {}
@@ -140,6 +143,19 @@ class Job:
 
     def check(self):
         self.current()
+        window = self.actor.window
+        if self.front:
+            hwnd = self.front[0]
+            if native.u.GetForegroundWindow() != hwnd or gaming.closed(hwnd, getattr(window, 'url', None)):
+                raise Uncertain(CHANGED)
+            self.actor.person_working(window)
+            folder, _, binding = selfcode.project(self.actor, window)
+            if folder != self.folder or binding != self.front:
+                raise Uncertain(CHANGED)
+        if (getattr(window, 'app', '') or '').casefold() in ('code.exe', 'cursor.exe', 'code - insiders.exe'):
+            window.read()
+            if re.search(r'[●•]|^\*', window.title):
+                raise Uncertain('An editor has unsaved changes; save them before a disk check or Git operation.')
         if selfcode.inventory(self.folder, self.current) != self.files:
             raise Uncertain('The project changed outside the approved edit.')
 
@@ -283,10 +299,14 @@ class Job:
             failure = output
         if self.build:
             self.build_project(seen, source, output)
-        if re.search(r'(?i)\bterminal\b', self.order):
-            bugrun.display(test, output, self.check)
         report = 'the test passed' if isinstance(test, bugrun.Tests) else f'{self.entry} printed {frontterm.report(output)}'
-        return self.finish(f'Changed {seen.file}; ' + ('verified the build; ' if self.build else '') + report)
+        status, say = self.finish(f'Changed {seen.file}; ' + ('verified the build; ' if self.build else '') + report)
+        if status == 'done' and re.search(r'(?i)\bterminal\b', self.order):
+            try:
+                bugrun.display(test, output, self.check)
+            except (OSError, RuntimeError, Uncertain):
+                return 'unproven', say.rstrip('.') + '; I could not show the output in a terminal.'
+        return status, say
 
     def build_project(self, seen, source, output):
         program = bugrun.entry(seen, self.build, build=True)
@@ -322,23 +342,26 @@ def handle(actor, goal, start, desktop, correction):
 
     try:
         folder = locate(goal, choice[1], actor.check)
-        window = actor.window
+        window, front = actor.window, ()
         if not folder and window and re.search(r'(?i)\b(?:here|this (?:folder|project|repo)|current project)\b', goal):
-            folder, _, _ = selfcode.project(actor, window)
+            folder, editor, front = selfcode.project(actor, window)
+            if editor and editor.dirty:
+                raise Uncertain('Save the unsaved editor file before running checks on disk.')
         if not folder:
             return None
-        job = Job(actor, goal, folder, correction, choice)
+        job = Job(actor, goal, folder, correction, choice, front)
         step = dict(do='sys', act='find', words=folder.name)
         ms = round((time.perf_counter() - start) * 1000)
         actor.emit('step', step=step, ok=True, ms=ms, name=None)
         actor.steps.append(dict(step, ms=ms))
         if CODE.search(goal):
+            if front:
+                job.check()
             import codewindow
             state, why = codewindow.open_project(actor, desktop, str(folder), lambda: identity(folder) == job.identity and bugmate.local_folder(folder))
             if state != 'done':
                 return result('fail', why)
-        if re.search(r'[●•]|^\*', getattr(actor.window, 'title', '') or ''):
-            raise Uncertain('An editor has unsaved changes; save them before a disk check or Git operation.')
+            job.front = ()  # the verified workspace replaces the previous foreground
         for _ in range(3):
             try:
                 return result(*job.run())
