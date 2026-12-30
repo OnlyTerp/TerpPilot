@@ -106,6 +106,7 @@ def rules():
     check("one without a name reads as always", s.call_out("Timer", 0, {}) == "Timer: time's up."); soak.seen.clear(); air.put(call=""); check("nobody sees it any more: what still rings says all of it, once", len(sees()) == 1 and "call the clinic" in sees()[0] and not s.unseen, sees())
     air.put(call="Zoom"); s.ring(pill["what"], 0, pill); s.quieted(); soak.seen.clear(); air.put(call="", live=True); a = sees(); air.put(live=False); check("answered without seeing it: it is shown afterwards, and not before all of it is over", not a and len(sees()) == 1 and "call the clinic" in sees()[0], (a, sees()))
     s.timers.ringing = [pill]; air.put(call="Zoom"); s.ring(pill["what"], 0, pill); s.quieted(600); soak.seen.clear(); air.put(call=""); check("snoozed: it says so when it rings again", not sees(), sees()); s.timers.put([]); air.put(call="Zoom"); soak.seen.clear(); H.habits.late.say("I was not running then, so I did not do this: write to the clinic."); a = flat(soak.seen); air.put(call=""); check("what was missed waits the same way", "clinic" not in a and "Something was due" in a and "write to the clinic" in flat(sees()), (a, sees()))
+    check("the pages he had open are read out only after a yes, and an answer of his is not asked about", steps_(("before", "which"), ("before", "told"), ("before", "usual")) == [True, False, False])
     check("what came in during a call is asked about too", bool(READ := veil.READS["call"][1]("missed")) and not veil.READS["call"][1]("mute"), READ)
     import meetings
     told = []
