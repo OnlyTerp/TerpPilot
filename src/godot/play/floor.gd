@@ -58,6 +58,19 @@ func _draw():
 	if does == "wall" and Art.FIGURES.has(look):
 		Art.figure(self, look, tint if tint else "orange", Vector2(0, size.y / 2), size.y * .54)
 		return
+	if does == "bounce":
+		# A big mushroom
+		Art.plate(self, Rect2(-size.x * .14, 14, size.x * .28, 52), Art.TINT.skin, 9, 3)
+		var cap := PackedVector2Array()
+		for i in 21:
+			cap.append(Vector2(-cos(i * PI / 20) * size.x * .5, 27 - sin(i * PI / 20) * 27))
+		draw_colored_polygon(cap, Art.INK)
+		for i in cap.size():
+			cap[i] = cap[i] * Vector2(.965, .8) + Vector2(0, 3.5)
+		draw_colored_polygon(cap, Art.TINT.red)
+		for i in 3:
+			draw_circle(Vector2((i - 1) * size.x * .26, 14 - 3 * (i % 2)), 5.5, Art.PAPER)
+		return
 	match look:
 		"cloud":
 			for i in ceili(w / 34):
@@ -104,10 +117,7 @@ func _draw():
 			Art.plate(self, Rect2(r.position, Vector2(w, 21)), grass, 10, 3)
 			for i in int(w / 26):
 				draw_circle(Vector2(r.position.x + 14 + 26 * i, 19), 7, grass)
-	if does == "bounce":
-		draw_rect(Rect2(-26, -9, 52, 9), Art.INK)
-		draw_rect(Rect2(-22, -7, 44, 5), Art.TINT.red)
-	elif does in ["lift", "slide"]:
+	if does in ["lift", "slide"]:
 		for side in [-1, 1]:
 			var way_to := Vector2(0, 7) if does == "lift" else Vector2(7, 0)
 			draw_line(Vector2(0, 11) + way_to * side * .5, Vector2(0, 11) + way_to * side * 1.4, Art.INK, 5)

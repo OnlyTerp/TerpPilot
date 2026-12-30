@@ -473,7 +473,7 @@ func walk():
 	if stomping and target.role == "boss" and target.sore > 0:
 		to.x = target.now.x + (150 if me.at.x > target.now.x else -150)        # it cannot be hit again yet: keep off
 		stomping = false
-	var keeping: bool = target != null and target.role in ["foe", "boss"] and target.beaten == "shot" and not danger
+	var keeping: bool = target != null and target.role in ["foe", "boss"] and target.beaten == "shot" and not danger and not (world.flat and not world.hollow and world.bump_line(me.at, target.now))
 	if world.flat and not world.hollow:
 		to = along(me.at, to) if not keeping or world.bump_line(me.at, to) else to
 	else:
@@ -592,7 +592,7 @@ func look_ahead(choice: Array, to: Vector2, up: float, stomping: bool, keeping: 
 		near = minf(near, far)
 		if world.flat and not world.hollow and far < 9 and not danger:
 			return worth + 60 - k
-		if target and target.role in ["pickup", "goal", "post"] and world.meets(s, target, ahead):
+		if target and target.role in ["pickup", "goal", "post", "patch", "gate", "hide"] and world.meets(s, target, ahead):
 			if not bonus:
 				bonus = 1500.0 - k * 12
 			if world.flat and not world.hollow:
@@ -625,6 +625,8 @@ func look_ahead(choice: Array, to: Vector2, up: float, stomping: bool, keeping: 
 		worth -= 6
 	if choice[2] >= 10:
 		worth -= 2 * choice[2]          # or it would put the jump off for ever in front of a box
+	if world.flat and not world.hollow and not keeping:
+		return worth + bonus if bonus else worth - rest * .4 - near * .65       # to pass there counts more than to stop there
 	return worth + bonus if bonus else worth - rest * .75 - near * .3
 
 func over(me: Dictionary, target, to: Vector2) -> Vector2:

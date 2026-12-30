@@ -294,11 +294,12 @@ def field(plan, level, dice, ease):
         root = [f'metadata/area = {lit(area)}']
     else:
         many = len(foes) + len(rest)
-        if shape == 'maze':
-            cols, rows = (7, 4) if level == 0 and many < 13 else (9, 5) if many < 24 else (11, 6)
-            wide, high = 960 / 7, 440 / 4
+        if shape in ('maze', 'rooms'):
+            rooms = shape == 'rooms'
+            cols, rows = (3, 2) if rooms else (7, 4) if level == 0 and many < 13 else (9, 5) if many < 24 else (11, 6)
+            wide, high = (560, 450) if rooms else (960 / 7, 440 / 4)
             area = (0, 64, cols * wide, rows * high)
-            open_, loops = maze(cols, rows, dice, 3 + len(foes))
+            open_, loops = maze(cols, rows, dice, 1 if rooms else 3 + len(foes))
             near = {}
             for pair in [*open_, *loops]:
                 a, b = tuple(pair)
@@ -327,11 +328,39 @@ def field(plan, level, dice, ease):
                         walls.append((x + wide / 2, y, 16, high + 16, 'wall'))
                     if cy + 1 < rows and frozenset(((cx, cy), (cx, cy + 1))) not in joined:
                         walls.append((x, y + high / 2, wide + 16, 16, 'wall'))
+            if rooms:
+                # A doorway in the middle of each wall between two rooms
+                for pair in joined:
+                    (ax, ay), (bx, by) = map(middle, sorted(pair))
+                    x, y = (ax + bx) / 2, (ay + by) / 2
+                    for side in (-1, 1):
+                        if ax != bx:
+                            walls.append((x, y + side * (high / 4 + 32), 16, high / 2 - 48, 'wall'))
+                        else:
+                            walls.append((x + side * (wide / 4 + 32), y, wide / 2 - 48, 16, 'wall'))
             if door:
                 gate = next(n for n in near[last] if frozenset((last, n)) in joined)
                 (ax, ay), (bx, by) = middle(last), middle(gate)
-                walls.append(((ax + bx) / 2, (ay + by) / 2, 14 if ax != bx else wide - 16, high - 16 if ax != bx else 14, 'door'))
+                walls.append(((ax + bx) / 2, (ay + by) / 2, 14 if ax != bx else 112 if rooms else wide - 16, (112 if rooms else high - 16) if ax != bx else 14, 'door'))
             start, finish = middle((0, 0)), middle(last)
+            if rooms:
+                # Several places in each room, away from the doorways
+                near_to = [(sx * 170, sy * 130) for sx in (-1, 0, 1) for sy in (-1, 1)]
+                dice.shuffle(near_to)
+                inside = [c for c in line if c != last]
+                spots = [(middle(c)[0] + dx, middle(c)[1] + dy) for dx, dy in near_to for c in (inside if (dx, dy) == near_to[0] else inside)]
+                calm = [s for s in spots if math.hypot(s[0] - start[0], s[1] - start[1]) > 260]
+                for thing in foes:
+                    x, y = calm.pop(0)
+                    spots.remove((x, y))
+                    place(scene, thing, x, y, speed=(56 + 4 * level) * thing.get('pace', 1.0), reach=80, level_way=True)
+                step = max(1, len(spots) / max(1, len(rest)))
+                for k, thing in enumerate(rest):
+                    place(scene, thing, *spots[int(k * step) % len(spots)])
+                for thing in boss:
+                    place(scene, thing, finish[0], finish[1] - 90, reach=110, speed=80)
+                foes, rest = [], []
+                finish = finish[0], finish[1] + 130 if boss else finish[1]
             cells = [c for c in line[1:] if c != last]
             danger = [c for c in cells if far[c] > 1]
             dice.shuffle(danger)
@@ -359,7 +388,9 @@ def field(plan, level, dice, ease):
             if shape == 'track':
                 walls.append((480, 284, 470, 150, 'wall'))
                 start = (250, 440)
-                for x, y in ((480, 432), (800, 420), (846, 284), (800, 140), (480, 134), (160, 140), (112, 284), (160, 420)):
+                gates = ((480, 432), (800, 420), (846, 284), (800, 140), (480, 134), (160, 140), (112, 284), (160, 420))
+                many_gates = max(3, min(8, plan['gates']))
+                for x, y in (gates[int(i * 8 / many_gates)] for i in range(many_gates)):
                     scene.node('Gate', script='thing.gd', position=(x, y), role='gate', label='gate', look='flag', tint='gold', size=46.0)
             used = [(*start, 130), (*finish, 90)]
 
@@ -418,7 +449,7 @@ def field(plan, level, dice, ease):
     for x, y, wide, deep, top, thing in logs:
         head.node(thing['name'], script='floor.gd', position=(x, y), size=(wide, deep), does='wall', look='wood', tint=thing['tint'], top=float(top))
     for x, y, wide, high, does in walls:
-        head.node('Door' if does == 'door' else 'Wall', script='floor.gd', position=(x, y), size=(wide, high), does=does, look=plan['walls']['look'] if shape == 'open' or shape == 'wide' else ground['look'], tint=plan['walls']['tint'] if shape in ('open', 'wide') else ground['tint'])
+        head.node('Door' if does == 'door' else 'Wall', script='floor.gd', position=(x, y), size=(wide, high), does=does, look=plan['walls']['look'] if shape in ('open', 'wide') else ground['look'], tint=plan['walls']['tint'] if shape in ('open', 'wide') else ground['tint'])
     head.rows += scene.rows
     return head
 

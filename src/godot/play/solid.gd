@@ -360,10 +360,13 @@ func _process(_delta):
 			x.set_meta("was", x.now)
 			stir(m, time * 9, time)
 	hero.position = spot(world.me.at, world.me.up + world.size() + (world.hover * 2.4 + 5 * sin(time * 3) if world.hover else 0.0))
-	if world.moving:
+	if world.moving and world.game.hero.get("look") != "ball":
 		hero.rotation.y = lerp_angle(hero.rotation.y, -world.me.v.angle(), .25)
 	hero.visible = world.game.view == "3d" and not (world.game.safe > 0 and fmod(time, .2) < .08)
-	stir(hero, world.stride, time)
+	if world.game.hero.get("look") == "ball":
+		hero.rotate_object_local(Vector3(0, 0, 1), -world.me.v.length() * _delta * UNIT / maxf(.1, world.size() * UNIT))
+	else:
+		stir(hero, world.stride, time)
 	for shot in shots:
 		shot.queue_free()
 	shots.clear()

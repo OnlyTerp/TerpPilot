@@ -198,6 +198,8 @@ func door_way(i: int) -> Vector2:
 	return at
 
 func figure_turn() -> float:
+	if game.hero.get("look") == "ball":
+		return stride * .6 * face
 	return clampf(me.v.y / 900, -.3, .3) * face if has("drive") or has("fly") else 0.0
 
 func _process(_delta):
