@@ -178,7 +178,6 @@ class Projects:
         self.last = saved[0] if saved else None
         self.pending = self.preview = self.failure = None
         self.front = self.shown = None  # the window with his page, and the browser of its own that it is in
-        self.agreed = None             # the page and the model that he said yes to for changes
         self.starting = threading.Lock()
 
     def begin(self, raw, stopped):
@@ -242,7 +241,7 @@ class Projects:
             raise pc.Trouble('That needs a coding agent, and none is connected here. Say “install Codex”, and I show you its installer first. Or ask for a web page: I write that myself.')
         to = self.mind()
         folder = self.free(name(raw), SELF, stopped)
-        if not self.host.approve('Write this page and open it in your browser', folder.name, many=[f'“{raw}”', f'Goes into {folder}', f'Your words go to {to}, nothing else' if to else 'Nothing leaves this PC'], literal_lines=True):
+        if not self.host.approve('Write this page and open it in your browser', folder.name, many=[f'“{raw}”', f'Goes into {folder}', f'Your words go to {to}, nothing else' if to else 'Nothing leaves this PC', 'If it does not load, the same model mends it once'], literal_lines=True):
             return LEFT
         text = self.asks(ownpage.new(raw), stopped, 'Writing your page')
         record = self.put(folder, [('index.html', text.encode())], raw, stopped)
@@ -361,10 +360,8 @@ class Projects:
         text = was.decode('utf-8', 'replace')
         if len(was) > ownpage.MOST or privacy.secret(text):
             raise pc.Trouble('I can’t hand this page to my model. Nothing was changed.')
-        if self.agreed != (record, to):         # once for this page and this model. Taking it back is there for what comes of it
-            if not self.host.approve(f'Change {folder.name}', folder.name, many=[f'“{raw}”', f'The page and your words go to {to}' if to else 'Nothing leaves this PC', 'Further changes to this page need no new yes'], literal_lines=True):
-                return LEFT
-            self.agreed = record, to
+        if not self.host.approve(f'Change {folder.name}', folder.name, many=[f'“{raw}”', f'The page and your words go to {to}' if to else 'Nothing leaves this PC'], literal_lines=True):
+            return LEFT
         new = self.asks(ownpage.change(raw, text), stopped, 'Changing your page').encode()
         if self.folder(record) != folder or file.read_bytes() != was:
             raise pc.Trouble('The page was changed meanwhile. I left it alone.')

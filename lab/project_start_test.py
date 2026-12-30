@@ -226,7 +226,7 @@ class Projects(unittest.TestCase):
         front, cards = SimpleNamespace(url=self.opened[-1], at=dict(window_id=7)), len(self.h.asked)
         with patch.object(projectcheck, 'inspect', return_value=projectcheck.Result(fault='the page threw a TypeError on line 3')):
             self.assertIn('as it was before', self.a.team_request(say('add a dog', front), front))
-        self.assertEqual(len(self.h.asked), cards)
+        self.assertEqual(len(self.h.asked), cards + 1)          # each change has its own yes
         self.assertIn('Faster', self.got()[0])
         self.assertIsNone(deeds[-1]())
         self.assertEqual(self.got()[0], self.PAGE + '\n')
