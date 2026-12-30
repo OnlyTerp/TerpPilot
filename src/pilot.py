@@ -15,6 +15,7 @@ from collections import Counter
 import contextlib
 import copy
 from difflib import SequenceMatcher
+import functools
 import json
 import math
 import os
@@ -2062,6 +2063,33 @@ def _explorer_search(window, step):
     return row.get("role") == "Edit" and bool(re.match(r"(?i)^search(?:\s|$)", row.get("label", "")))
 
 
+SHARES = ("Button", "SplitButton", "Hyperlink", "MenuItem", "CheckBox", "RadioButton", "Slider", "Text", "Image", "ListItem")
+
+
+def told_to_others(risk):
+    """A change to a pull request, an issue or a branch is asked about unless he ordered just that, and the question says that others see it. That is added behind what the question says anyway, such as the comment he typed; it never takes its place."""
+    @functools.wraps(risk)
+    def asks(self, step, window, *more, **named):
+        what, do = risk(self, step, window, *more, **named), step["do"]
+        if not hasattr(window, "tap") or what and effects.OTHERS in what:
+            return what
+        row = window.rows.get(step.get("id"))
+        if do == "menu" and step["path"]:
+            label = step["path"] if isinstance(step["path"], str) else str(step["path"][-1])
+        elif do == "point":
+            label = read_as((getattr(window, "painted", None) or {}).get(step.get("id")) or {}) or str(step["target"])
+        else:
+            if do == "key" and key_name(step["keys"], True) in ("enter", "space"):
+                row = window.read().cursor()
+            elif do != "click" and not (do == "set" and row and row["role"] in ("CheckBox", "RadioButton", "Slider")):
+                return what
+            label = called(row) if row and row["role"] in SHARES else ""
+        if not label or not (seen := effects.repository_change(label, self.wish(), window)):
+            return what
+        return f"{what or (f'{whole(label, 160)}: ' + chr(34) + whole(self.typed[1]) + chr(34) if self.typed and self.typed[1] else whole(label, 160))}. {seen}"
+    return asks
+
+
 class TerpPilot:
     waited = 0.0                        # seconds in which he was asked something, since this request began
     proven = ()                         # what the parts of this request were told to do and have proven, in words, see settled.py
@@ -2312,6 +2340,7 @@ class TerpPilot:
                 and not (SHELL_APP.search(w.app or "") or SHELL_BOX.search(label)
                          or SHELL_WINDOW.search(native.kind(w.at["window_id"]))))
 
+    @told_to_others
     def risk(self, step, window, shown="", mail=True, *, terminal_check=None):
         """What to ask the user first, or nothing. shown: what of it stood on a card that he said yes to. mail: is the address of his account looked for as well?"""
         do, page = step["do"], hasattr(window, "tap")
@@ -2651,8 +2680,6 @@ class TerpPilot:
             raise His("other", effects.SENSITIVE_WHY[kind])
         if kind:
             return f"{label}: {effects.SENSITIVE_WHY[kind]}"
-        if effects.repository_change(label, self.wish(), window):
-            return f"{label}: Others will see this, and this one action was not clearly requested"
         if kind := effects.signal(dict(row, label=label), window):
             had = [effects.public(x.get("name")) for x in self.trail if effects.public(x.get("name"))]
             if kind == "repost" and row["role"] == "MenuItem" and had == ["repost"] and effects.public(self.trail[-1].get("name")):
@@ -4327,9 +4354,12 @@ class TerpPilot:
             count, listed = re.search(r"(?m)^(\d[\d.,]*) items? selected\b", window.text) if files else None, [r for r in window.rows.values() if r["role"] in ("ListItem", "DataItem") and r.get("label")] if files else []
             count = f"{count[1]} items" * (count[1] != "1") if count else f"{n} items or more" if picked and (n := self.chosen(window, picked, listed)) else f"{len(picked)} items or more" if len(picked) > 1 and (listed[0].get("selected") or listed[-1].get("selected")) else ""        # Explorer tells only of the rows in view, and the choice can go on above or below them
             code = (row.get("hint"), row.get("automation_id"), window.called(row) if do == "click" and hasattr(window, "called") else "")
+            what, _, others = what.rpartition(f". {effects.OTHERS}") if what.endswith((effects.OTHERS, effects.NOT_ASKED)) else (what, "", None)
             card = effects.card(what, row, list(window.rows.values()), getattr(window, "title", ""), (self.typed or ("",))[0] or "", *around, do, words.plain(re.sub(r"\t.*$|&(?=\w)|(?:\.{3}|\u2026)$", "", label)), picked, code, count)
             if card.get("does") == effects.DOES["buy"] and "back" not in card and hasattr(window, "tap"):
                 card["lines"] = checkout.notes(window) + card["lines"]
+            if others is not None:
+                card = dict(card, sub=[*card.get("sub", ()), effects.OTHERS + others]) if card.get("head") else dict(card, does=". ".join(x for x in (card.get("does"), effects.OTHERS + others) if x))
             return dict(card, **self.news(card, window, row))
         except Exception as e:                      # it only explains; the question itself never waits for it
             self.emit("note", text=f"card: {e!r}"[:200])

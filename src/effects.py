@@ -595,18 +595,26 @@ CHANGE = re.compile(
 SHARED = re.compile(r"\b(?:pull request|merge request|issue|branch|repository|discussion|conversation|review|auto[- ]merge)\b", re.I)
 
 
+OTHERS = "Others will see this"
+NOT_ASKED = f"{OTHERS}, and this one action was not clearly requested"
+
+
 def repository_change(label, said, window):
-    """Only his whole order for the one visible control. A quote, a different number or a second target needs a card."""
+    """What is added to the question when a press changes something that others work on, or nothing. Only his whole order for the one visible control needs none; a quote, a different number or a second target does."""
     if not hasattr(window, "tap"):
-        return False
+        return ""
     name = " ".join(words.shown(label).casefold().split())
-    if not CHANGE.match(name) or not (SHARED.search(name) or REPOSITORY.match(getattr(window, "url", "") or "")):
-        return False
-    order = re.sub(r"^(?:please )?(?:press |click )?", "", " ".join(said.casefold().split()).rstrip(".!"))
+    if not (verb := CHANGE.match(name)) or not (SHARED.search(name) or REPOSITORY.match(getattr(window, "url", "") or "")):
+        return ""
+    plain = " ".join(said.casefold().split()).rstrip(".!")
+    order = re.sub(r"^(?:please )?(?:press |click )?", "", plain)
     order = re.sub(r"^(close|reopen|merge|resolve) (?:this|the) ", r"\1 ", order)
-    if order != name or not getattr(window, "title", "") or UNCLEAR_ACCOUNT.search(getattr(window, "text", "") or ""):
-        return True
-    return sum(" ".join(words.shown(r.get("label") or "").casefold().split()) == name for r in window.rows.values()) != 1
+    if order == name and getattr(window, "title", "") and not UNCLEAR_ACCOUNT.search(getattr(window, "text", "") or "") and sum(" ".join(words.shown(r.get("label") or "").casefold().split()) == name for r in window.rows.values()) == 1:
+        return ""
+    here = set(re.findall(r"\d+", f"{name} {getattr(window, 'title', '')} {getattr(window, 'url', '')}"))
+    meant = (set(re.findall(r"[a-z]+", verb[0])) - {"confirm", "and", "as", "for", "to", "new", "mark", "open"}) & set(re.findall(r"[a-z]+", plain))
+    told = meant and not re.search(r"[\"\u201c\u201d?]|\b(?:not|don['\u2019]?t|never|what|why|how|if|when)\b", plain) and set(re.findall(r"\d+", plain)) <= here
+    return OTHERS if told else NOT_ASKED
 
 
 def heavy(label):
