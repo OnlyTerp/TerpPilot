@@ -57,6 +57,7 @@ import letgo
 from letgo import clock as time
 import line
 import native
+import onejob
 import onhand
 import effects
 import envelope
@@ -4804,7 +4805,8 @@ class TerpPilot:
         self.wait_status, self.talk = "", tuple(talk or ())
         self.replied = getattr(getattr(talk, "reply", None), "text", "") or next((x.removeprefix("assistant: ") for x in reversed(self.talk) if isinstance(x, str) and x.startswith("assistant: ")), "")     # what he was told last
         after = None
-        if desktop and not (went or returning or begun) and (led := self.ledger.meant(goal, talk)):
+        kept = lambda goal: self.ledger.meant(goal, talk) or self.ledger.joins(goal)
+        if desktop and not (went or returning or begun) and (led := kept(goal)):
             if quick:
                 return None
             while head and turns is LOCAL_TURNS:        # "go on" may be the beginning of "go on to the next page"
@@ -4812,7 +4814,7 @@ class TerpPilot:
                 if not goal or self.halted or self.gone():
                     return None
                 if sure:
-                    head, led = None, self.ledger.meant(goal, talk)
+                    head, led = None, kept(goal)
             if led and turns is LOCAL_TURNS:
                 return self._carry_out(goal, window, turns, desktop, talk, led=led)
         if turns is LOCAL_TURNS and desktop and not (quick or self.guest or went or returning or begun):
@@ -4910,7 +4912,11 @@ class TerpPilot:
         name_reply = self.name_question if choosing else ""
         reminder_reply = answering and self.reminder_question
 
+        joined = (led or {}).get("joined")      # his answer to a question about a job of several parts, or a change of it: that job goes on, see onejob.py
+
         def local_lookup(text):
+            if joined or onejob.several(text):
+                return False                    # one of its parts may be to find something of his. The others are none, see at_home
             if choosing and reflex.search_name(text, bool(name_reply or local_reply)):
                 return True
             if any(reflex.local_search(part) and not reflex.searches_here(part, self.window) for part in tongue.parts(text)):
@@ -4968,6 +4974,9 @@ class TerpPilot:
             self.nearby = goal, horizon.target(window)
         reply = None if self.guest or returning or went or begun else getattr(talk, "reply", None)
         goal = led["goal"] if led else goal
+        self.fell, self.came = list(joined["problems"]) if joined else [], []      # the steps that did not work, and why
+        if joined:                              # his own words of a minute ago, and it is the same job
+            self.spoken, self.order = goal + " " + spoken, goal
         self.goal_split = 0                 # where a continuation after a step begins, even if order includes it
         self.unseen = False                 # an answer came back that may say no, and the brain has not read it yet
         self.came = []                      # what the steps of this request brought back so far
@@ -5584,7 +5593,7 @@ class TerpPilot:
             if question := notes(real):
                 self.drop()
                 return clarify(question, calls)
-            if local and not self.steps and (run := self.ledger.meant(real, talk)):
+            if local and not self.steps and (run := self.ledger.meant(real, talk) or self.ledger.joins(real)):
                 self.drop()
                 self.ledger.job = None
                 return dict(status="think", led=run, said=real)
@@ -6042,6 +6051,7 @@ class TerpPilot:
             calls, known_report, self.unfolded, before, manual = calls + 1, self.report, "", len(self.steps), ""
             # Re-evaluate the corrected transcript on every planning turn.
             local_only = local_lookup(goal)
+            at_home = not local_only and any(reflex.local_search(x) and not reflex.searches_here(x, self.window) for x in tongue.parts(goal))      # a job in which something of his own is looked for
             if self.steps and self.steps[-1]["do"] == "tweak":
                 self.left = ""              # the brain has read that by now, also what went wrong after it, so its own words count again
             lines, trouble, ending, misheard, more, opened, fault, stale = queue.Queue(), None, None, None, None, "", True, False        # opened: the text of a skill, for the next look; stale: this answer is about a page that is gone
@@ -6258,12 +6268,18 @@ class TerpPilot:
                             and not (step.get("do") == "fill" and reflex.writes_after(goal))      # from one table he can see into another
                             and not (name_reply == "app" and step.get("do") == "open"
                                      and str(step.get("app") or "").casefold() == goal.strip().strip('"“”').casefold())
+                            and not (name_reply != "app" and (step.get("do") in ("sys", "open") or step.get("do") in ("click", "menu") and self.window is not None and not hasattr(self.window, "tap")))      # it is told where something lies, and goes there
                             and not _explorer_search(self.window, step)
                             and not (step.get("do") == "sys" and step.get("act") == "find")):
+                        if name_reply != "app" and "at home" not in self.warned:
+                            self.warned.add("at home")
+                            raise Hint("this is about a file or folder of his. Nothing of it goes to the web, into a page or to another program: find it with sys find or open it. If he has just said where it is, look there")
                         self.drop()
                         if name_reply == "app":
                             return finish("ask", "Which app should I open? Please give its full name.")
                         return finish("ask", "Which local folder or file should I search? For a web search, please give me a separate public query.")
+                    if at_home and step.get("do") == "go" and RESULTS.search(str(step.get("url") or "")) and not re.search(r"(?i)\b(?:google|bing|web|online|internet)\b", goal):
+                        raise Hint("he wants that looked for on this PC, so it does not go to a web search. Use sys find, and go on with the job")
                     if progress and not game and step.get("do") in ("type", "set"):
                         field = "text" if step["do"] == "type" else "value"
                         flow = step.get(field)
@@ -6971,6 +6987,8 @@ class TerpPilot:
                         recovery.fell(step, self, self.sent_off and self.approval_count != agreed)
                     trouble = f"{step.get('do')} needs {e.args[0]!r}" if type(e) is KeyError and isinstance(e.args[0], str) and e.args[0] not in step else str(e) or f"that step did not work ({type(e).__name__})"
                     there = trouble.partition(" is not in this menu. There is: ")[2]
+                    if not there and not isinstance(e, (His, Unseen)):
+                        self.fell.append(f"{self.written(outlined(step))}: {trouble}"[:260])
                     fault = not isinstance(e, (Unseen, Barred)) and (not there or there in self.warned)       # the first miss in a menu shows it what is there. That is a look, and three of them do not end the job
                     self.warned.add(there)
                     if isinstance(e, His) and not self.guest:
