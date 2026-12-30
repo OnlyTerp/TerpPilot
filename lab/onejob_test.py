@@ -13,11 +13,13 @@ import app
 import dont_test
 import ledger_test
 import onejob
+import outcome
 import pilot
 from ledger_test import Form
 
 BUILD = "The build of demo is dead again, can you get it running. Then set the Region to Frankfurt and the Size to small, run build.py once and show me the output."
 FIELDS = dict(Region="Frankfurt", Size="small")
+RAN = outcome.of("")          # what a step that worked gives back
 
 
 class Words(unittest.TestCase):
@@ -84,7 +86,7 @@ class Goes(ledger_test.Lab):
         p, w, _ = self.job(ends=dict(do="ask", say="Which folder is demo in, the old or the new one?"))
         done = []
         p.host.owner = lambda do: self if do == "sys" else None
-        p.serve = lambda step, window: (done.append(dict(step)), p.steps.append(dict(step)))
+        p.serve = lambda step, window: (done.append(dict(step)), p.steps.append(dict(step)), RAN)[2]
         p.brain.plan = lambda text: [dict(do="sys", act="file", n=1, how="open"), dict(do="look")] if not done else [dict(do="fail", say="Enough.")]
         r = self.say(p, "it's on my desktop", w, ["user: " + BUILD, "assistant: Which folder is demo in, the old or the new one?"])
         self.assertEqual(([x["act"] for x in done], r["say"]), (["file"], "Enough."))
@@ -112,7 +114,7 @@ class Goes(ledger_test.Lab):
             p = self.start(w, lambda text, p: [dict(do="ask", say="Which folder is it in?")])
             self.say(p, "Open my demo project", w)
             p.host.owner = lambda do: self if do == step["do"] else None
-            p.serve = lambda s, window: (done.append(s["do"]), p.steps.append(dict(s)))
+            p.serve = lambda s, window: (done.append(s["do"]), p.steps.append(dict(s)), RAN)[2]
             p.brain.plan = lambda text: [step, dict(do="look")] if not done else [dict(do="fail", say="Enough.")]
             self.say(p, "it's in my documents", w, ["user: Open my demo project", "assistant: Which folder is it in?"])
             self.assertEqual(bool(done), free, step)
@@ -156,7 +158,7 @@ class Gives(ledger_test.Lab):
         w = Form(fields=FIELDS, button="Build")
         p = self.start(w, lambda text, p: plans[min(len(p.brain.prompts), len(plans)) - 1])
         p.host.owner = lambda do: self if do in served else None
-        p.serve = lambda step, window: p.steps.append(dict(step))
+        p.serve = lambda step, window: (p.steps.append(dict(step)), RAN)[1]
         return self.say(p, goal, w), p.brain.prompts, w
 
     def test_it_looks_for_a_folder_itself(self):
@@ -187,7 +189,7 @@ class Gives(ledger_test.Lab):
             p = self.start(w, lambda text, p: plans[min(len(p.brain.prompts), len(plans)) - 1])
             p.host.addons["filework"] = filework.Filework(p.host)
             p.host.owner = lambda do: self if do == "file" else None
-            p.serve = lambda step, window: p.steps.append(dict(step))
+            p.serve = lambda step, window: (p.steps.append(dict(step)), RAN)[1]
             return self.say(p, goal, w), p.brain.prompts
         no = [dict(do="fail", say="I can't run that from here. You need a terminal for it.")]
         r, prompts = ends("rebase my branch onto main", no, [dict(do="file", act="run", path="Documents/shop", command="git rebase main"), dict(do="look")], [dict(do="fail", say="I can't finish the rebase, two files clash.")])
@@ -327,6 +329,12 @@ class Slow(ledger_test.Lab):
                 self.assertTrue(project.fits(61, 8, "Code.exe", "Market Project - Visual Studio Code"))
                 self.assertTrue(system.Opening("Market Project", "Windows Explorer", {}).fits(63, 10, "explorer.exe", "Market Project"))
 
+    def setUp(self):
+        super().setUp()
+        titles = patch.object(pilot.native, "titles", return_value=[])          # not those of the person at this PC
+        titles.start()
+        self.addCleanup(titles.stop)
+
     def test_the_next_look_is_at_the_file_not_the_splash_or_the_old_window(self):
         import system
         sheet = Form(title="deposits.ods — LibreOffice Calc", fields=FIELDS)
@@ -344,6 +352,7 @@ class Slow(ledger_test.Lab):
         def serve(step, window):
             p.steps.append(dict(step))
             s.open("deposits.ods")
+            return RAN
         p.serve = serve
         self.desk.windows = lambda *a: [dict(window_id=actual, pid=8, app_name="soffice.bin", title=sheet.title)]
         self.desk.front_of = lambda x: sheet
@@ -385,6 +394,7 @@ class Slow(ledger_test.Lab):
         def serve(step, window):
             p.steps.append(dict(step))
             p.awaited = dict(before={}, stem="deposits", name="deposits.ods", at=clock.monotonic())
+            return RAN
         p.host.owner, p.serve = lambda do: self if do == "sys" else None, serve
         self.desk.windows, self.desk.front_of = lambda *a: there(), lambda x: sheet
         with patch.object(pilot, "time", clock):
