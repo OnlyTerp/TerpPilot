@@ -307,6 +307,7 @@ class Known(Kept):
         super().__init__()
         self.ids, self.next, self.strip, self.looked, self.woken, self.layers = {}, 1, None, False, False, False
         self.reload = None                      # its reload button, which says when a page is loading
+        self.toolbar = None                     # Chrome's HTML toolbar, when it has one
         self.frame = None                       # how big the window was when its tabs were looked for: a full screen video hides them
         self.again = 0                          # when to look for its tabs once more
         self.deck = None                        # where Firefox keeps the pages of all its tabs
@@ -818,15 +819,15 @@ def makes_sound(tab):
     return bool(b) and not (b.CurrentName or "").casefold().startswith("unmute")
 
 
-def drawn(el, root):
-    """Is this a part of a page, and not of the browser around it?"""
+def drawn(el, root, *, vivaldi=True):
+    """Only a chain all the way to this window, outside any page, proves a browser control."""
     a, up = client(), el
-    while up := a.ControlViewWalker.GetParentElement(up):
-        if up.CurrentControlType == 50030:
-            return not address_of(up).startswith(VIVALDI)       # that one is the browser around it
+    while up := a.RawViewWalker.GetParentElement(up):
+        if up.CurrentControlType == 50030 and not (vivaldi and address_of(up).startswith(VIVALDI)):
+            return True
         if a.CompareElements(up, root):
-            break
-    return False
+            return False
+    return True
 
 
 def row_of(tab, root):
@@ -914,6 +915,28 @@ def turned(window_id, known=None, doc=None):
     return is_it
 
 
+def web_toolbar(root):
+    """Chrome may draw its toolbar as HTML. A site can copy every name in it, including those of the toolbar and its host."""
+    a = client()
+    views = root.FindAll(4, a.CreatePropertyCondition(CLASS, "WebUIToolbarWebView"))
+    for view in map(views.GetElement, range(views.Length)):
+        parent = a.RawViewWalker.GetParentElement(view)
+        if parent and parent.CurrentClassName == "ToolbarView" and not drawn(view, root, vivaldi=False):
+            return view
+
+
+def toolbar_button(view, name):
+    """The name belongs to the group around the button. Only the raw tree shows these groups."""
+    a = client()
+    buttons = view.FindAll(4, a.CreatePropertyCondition(KIND, 50000))
+    for button in map(buttons.GetElement, range(buttons.Length)):
+        group = a.RawViewWalker.GetParentElement(button)
+        if group and group.CurrentAutomationId == "buttonWrapper":
+            group = a.RawViewWalker.GetParentElement(group)
+        if group and group.CurrentAutomationId == name and not drawn(button, view, vivaldi=False):
+            return button
+
+
 def field(window_id):
     """The address field of a browser, or nothing. Each one calls it something else: Chrome, Edge and Brave, Opera, Vivaldi, Firefox."""
     a = client()
@@ -921,6 +944,13 @@ def field(window_id):
     if fox(window_id):
         e = part(root, "urlbar-input")
         return e if e and not drawn(e, root) else None
+    if view := web_toolbar(root):
+        found = view.FindAll(4, a.edit)
+        if found.Length == 1:
+            e = found.GetElement(0)
+            if not drawn(e, view, vivaldi=False):
+                return e
+        return None
     found = root.FindAll(4, a.edit)
     return next((e for e in map(found.GetElement, range(found.Length)) if BARS.search(e.CurrentClassName or "") and not drawn(e, root)), None)
 
@@ -2142,7 +2172,13 @@ class Page(Window):
                 known.reload = known.reload or part(client().ElementFromHandle(self.at["window_id"]), "nav-bar")
                 return bool(known.reload) and bool(part(known.reload, "stop-button"))
             if known.reload is None:
-                known.reload = client().ElementFromHandle(self.at["window_id"]).FindFirst(4, client().reload) or False
+                root = client().ElementFromHandle(self.at["window_id"])
+                known.toolbar = web_toolbar(root)
+                if known.toolbar:
+                    known.reload = toolbar_button(known.toolbar, "reload")
+                else:
+                    button = root.FindFirst(4, client().reload)
+                    known.reload = button if button and not drawn(button, root) else False
             return bool(known.reload) and bool(STOPS.search(known.reload.GetCurrentPropertyValue(ABOUT) or ""))
         except comtypes.COMError:
             known.reload = None
@@ -3882,9 +3918,12 @@ class Page(Window):
 
     def dead_end(self, way):
         """Does the browser say that there is no page before this one, or after it? Its own button cannot be pressed then. They stand beside the one that loads again, back first; one alone may be either."""
-        bar = Known.of(self.at["window_id"]).reload             # loading() has looked for it
+        known = Known.of(self.at["window_id"])                  # loading() has looked for it
         with contextlib.suppress(comtypes.COMError, ValueError, AttributeError):
-            up = bar and way != "reload" and client().ControlViewWalker.GetParentElement(bar)
+            if way != "reload" and known.toolbar:
+                button = toolbar_button(known.toolbar, way)
+                return bool(button) and not button.CurrentIsEnabled
+            up = known.reload and way != "reload" and client().ControlViewWalker.GetParentElement(known.reload)
             two = up and up.FindAll(2, client().CreatePropertyCondition(CLASS, "BackForwardButton"))
             return bool(two) and two.Length == 2 and not two.GetElement(int(way == "forward")).CurrentIsEnabled
         return False
@@ -3989,7 +4028,7 @@ class Page(Window):
         def stays():
             """Before each thing that is typed: all tabs share this field, and he can have gone to another one meanwhile, or into the page. There enter could send what he writes."""
             still()
-            on = not self.fox or self.has_cursor(bars[0], 0)
+            on = self.has_cursor(bars[0], 0)
             if self.quit() and not over:
                 on and self.key("escape")
                 raise Moved("he said stop before the address was opened")            # so nobody tries it in another way
@@ -4002,7 +4041,7 @@ class Page(Window):
             stays()
             self.tap((b.left + b.right) // 2, (b.top + b.bottom) // 2, top=True)
             time.sleep(.08)
-            if self.fox and not self.has_cursor(bars[0]):       # all of it would go into what he was writing on the page
+            if not self.has_cursor(bars[0]):       # all of it would go into what he was writing on the page
                 stays()                         # gone to another tab: then it is not opened in a new one either, nor tried again
                 if again:
                     continue
@@ -4011,12 +4050,14 @@ class Page(Window):
                 if again:
                     continue
                 raise NoBar("the cursor did not stay in the address bar")
-            self.chord("ctrl+a")
+            self.chord("ctrl+a", stay=surely)
             for part in url if self.fox else [url]:
                 if not stays():
                     break
                 try:
-                    self.chars(part)
+                    self.chars(part, stay=surely)
+                except Moved:
+                    raise                       # stays() already dealt with the stop, including escape
                 except Stop:
                     stays()                     # if that was his stop, it is said as such
                     raise
