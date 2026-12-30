@@ -474,6 +474,23 @@ def sent_mail(sent, label):
 many = lambda n, thing="email": f"{n} {thing}{'s' * (n != 1)}"
 
 
+YES_NO = dict(accept=re.compile(r"(?i)^(?:yes|accept|annehmen|zusagen|ja|sí|aceptar|oui|accepter|sì|accetta)$"), maybe=re.compile(r"(?i)^(?:maybe|tentative|vielleicht|mit vorbehalt|tal vez|provisional|peut-être|provisoire|forse|provvisorio)$"), decline=re.compile(r"(?i)^(?:no|decline|absagen|ablehnen|nein|rechazar|non|refuser|rifiuta)$"))
+VERBS = dict(accept="Accept", maybe="Accept tentatively", decline="Decline")
+
+
+def rsvp(row, window):
+    """What to ask before this is pressed, if it answers an invitation on the page of Gmail or of Google's calendar: all three answers stand there. Whoever sent it is told, so it is no mere click."""
+    url, said = str(getattr(window, "url", "") or ""), lambda r: str(r.get("label") or "").strip()
+    act = next((k for k, rule in YES_NO.items() if rule.match(said(row))), None)
+    if not act or not (site(url)[0] == "google" and base(url) or Mailweb.is_calendar(url)):
+        return None
+    if not all(any(rule.match(said(r)) and r["role"] in ("Button", "SplitButton", "Hyperlink", "RadioButton", "MenuItem", "ListItem") for r in window.body) for rule in YES_NO.values()):
+        return None
+    who = next((f"{m[1].strip()} ({m[2]})" for r in reversed(window.body) if base(url) and r["role"] not in ("Edit", "ComboBox", "DataItem", "ListItem") and (m := ADDRESS.search(words.shown(said(r))))), "the organizer")
+    about = re.sub(r"(?i)^(?:updated )?invitation(?: with note)?: ", "", Mailweb.subject(window)) if base(url) else ""
+    return f'{VERBS[act]} the invitation to "{agenda.title(about, 60) or "this event"}" and tell {who}'
+
+
 class Mailweb:
     DO = {"mail", "event"}
     PROMPT = ""                             # shown only with a mail page in front, or when he speaks of his calendar

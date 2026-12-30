@@ -2526,6 +2526,10 @@ class TerpPilot:
                 return f"{whole(label, 100)}: this can share your location" + (f" with {site}" if site else "")
         if row["role"] not in ("Button", "SplitButton", "Hyperlink", "MenuItem", "CheckBox", "RadioButton", "Slider", "Text", "Image", "ListItem"):
             return None
+        if hasattr(window, "tap") and len(label) < 30:
+            import mailweb
+            if what := mailweb.rsvp(row, window):
+                return what
         nearby, dialog = ("", False)
         if (effects.SENSITIVE_YES.fullmatch(label) or effects.WALLET_VERB.fullmatch(label)) and row.get("id") and hasattr(window, "around"):
             nearby, dialog = window.around(row["id"])
