@@ -27,6 +27,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Streaming.** OBS scenes, clips and chat read aloud by voice. Streamer mode hides TerpPilot from what your viewers see. Try this: "Clip the last 30 seconds." or "Turn on streamer mode."
 - **Charts and prices.** Change a TradingView chart by voice, open coin pages by name, and be told once when a price on the screen crosses a level. Try this: "Ping me when SOLUSDT breaks 150." (on a SOLUSDT chart)
 - **Compare shops.** Open each shop in a window of its own. Try this: "Compare board prices in the Adafruit, Vilros and PiShop windows."
+- **Fewer questions.** It no longer asks when your words, the page or its last answer already say it. Sending, buying, deleting and giving access still ask. Try this: "Upvote the post about games" or "Show file endings."
 - **Buttons in pictures.** In windows that draw their own controls it tells repeated buttons apart and reads small print up close. Try this: "Click the Open button next to Reports."
 - **Android preview.** The app for testers takes one request at a time, and you tap a button before anything goes to another app. It cannot work in other apps yet. Try this: "Set a ten minute timer for pasta."
 
@@ -42,6 +43,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - "Look up the totals on this page and add them in the spreadsheet" is done. It used to ask which folder to search.
 - "Unmute", said alone in a call, switches on your microphone there and no longer the sound of your PC.
 - Menus in VLC and IDLE, file pickers in Paint and VLC, line breaks in Notepad++, cards dropped on a board, marks on links and pages of Windows' settings work more reliably.
+- Sliders and lists in Windows' Settings move, and it checks that they did. Try this: "Set the mouse pointer speed to 7."
+- When your AI cannot search the web, a question about the world is looked up in your browser and read out from there.
 - **Shorter answers**, with the number first. Try this: "What's 17 times 23?"
 - **Less work.** The bar uses less of your processor while it waits, a ChatGPT plan has less to read for each question, and cutting the start off a long recording can take seconds instead of a minute.
 - An agent you let in can ask for a [close-up](docs/AGENTS.md) of small print without moving your mouse.

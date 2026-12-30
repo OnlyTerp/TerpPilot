@@ -231,6 +231,21 @@ def fix(window):
     sliders, trees = [], []
     for i, e in window.rows.items():
         (sliders if e["role"] == "Slider" else trees if e["role"] == "TreeItem" else []).append(e)
+    drops = [e for e in window.rows.values() if e["role"] == "ComboBox" and not e.get("value")]
+    try:
+        if (sliders or drops) and modern(window):
+            U, top = uia()[1], uia()[0].ElementFromHandle(window.at["window_id"])
+            for kind, some in ((50003, drops), (50015, sliders)):
+                there = {(x.CurrentName, x.CurrentBoundingRectangle.top): x for x in elements(top, kind)} if some else {}
+                for e in some:
+                    if x := there.get((e.get("label"), (e.get("frame") or {}).get("y"))):
+                        if kind == 50003:
+                            e["value"] = picked(x) or e.get("value")
+                        elif q := pattern(x, 10003, U.IUIAutomationRangeValuePattern):
+                            e["range"], e["value"] = [int(q.CurrentMinimum), int(q.CurrentMaximum)], e.get("value") or f"{q.CurrentValue:g}"
+            return
+    except (ValueError, COMError):                  # it can be read without that
+        return
     if not sliders and not trees:
         return
     try:
@@ -403,6 +418,70 @@ def thousandths(value, had):
     return f"{m[1]}{mark}{m[2]}" if m and mark and not digits(value)[1] and not ("," in value and mark == ".") else None
 
 
+def modern(window):
+    """Is this one of Windows' newer apps, such as Settings? The driver says that it moved a slider or picked from a list there, and nothing has changed."""
+    return native.kind(window.at["window_id"]) == "ApplicationFrameWindow"
+
+
+def windows_settings(window):
+    """Is this Windows' own Settings? Its frame belongs to another program."""
+    if str(getattr(window, "app", "")).casefold() in ("systemsettings.exe", "sechealthui.exe"):
+        return True
+    if hasattr(window, "tap") or not isinstance(window.at.get("window_id"), int) or not modern(window):
+        return False
+    import gaming, hands
+    return any(native.kind(h) == "Windows.UI.Core.CoreWindow" and hands.program(gaming.owner(h)).casefold() == "systemsettings.exe" for h in children(window.at["window_id"]))
+
+
+def picked(el):
+    """What a drop-down of a newer app stands at."""
+    p = pattern(el, 10001, uia()[1].IUIAutomationSelectionPattern)
+    some = p.GetCurrentSelection() if p else None
+    return some.GetElement(0).CurrentName or "" if some and some.Length == 1 else ""
+
+
+def slide(row, el, value):
+    """The slider of a newer app, in its own units, or in percent of its way where it does not count in percent itself."""
+    q = pattern(el, 10003, uia()[1].IUIAutomationRangeValuePattern)
+    if not q or q.CurrentIsReadOnly or not el.CurrentIsEnabled:
+        raise ValueError("this slider cannot be moved now")
+    low, high, (goal, share) = q.CurrentMinimum, q.CurrentMaximum, number(value)
+    if share and "%" not in str(row.get("value") or "") and (low, high) != (0, 100):
+        goal = low + goal / 100 * (high - low)
+    if not low <= goal <= high:
+        raise ValueError(f"this slider goes from {low:g} to {high:g}")
+    q.SetValue(goal)
+    if not until(lambda: abs(q.CurrentValue - goal) <= max(.5, (q.CurrentSmallChange or 0) / 2), 1):
+        raise ValueError(f"the slider stands at {q.CurrentValue:g}")
+    return True
+
+
+def pick(row, el, value):
+    """One of the choices of a drop-down of a newer app."""
+    p = opener(el)
+    if not p or not el.CurrentIsEnabled:
+        return False
+    if flat(picked(el)) == flat(value):
+        return True
+    p.Expand()
+    try:
+        until(lambda: elements(el, 50007), 1.5)
+        some = [(x.CurrentName or "", x) for x in elements(el, 50007)]
+        fits = [x for n, x in some if flat(n) == flat(value)] or [x for n, x in some if re.search(rf"(?<!\w){re.escape(flat(value))}(?!\w)", flat(n))]
+        if len(fits) != 1:
+            raise ValueError(f"{row.get('label')!r} offers {', '.join(repr(n) for n, _ in some[:20])}" + (", and more than one fits" if fits else ""))
+        name = fits[0].CurrentName
+        pattern(fits[0], 10010, uia()[1].IUIAutomationSelectionItemPattern).Select()
+    finally:
+        try:
+            p.Collapse()
+        except COMError:                            # picking closed it
+            pass
+    if not until(lambda: flat(picked(el)) == flat(name), 1.5):
+        raise ValueError(f"it still says {picked(el)!r}")
+    return True
+
+
 def put(window, row, value):
     """Set one of the controls that need more than being told. Says whether it was one."""
     if java(window.at["window_id"]):
@@ -421,6 +500,8 @@ def put(window, row, value):
                 raise ValueError(f"{row.get('label')!r} did not {'open' if want else 'close'}")
             time.sleep(.02)
         return True
+    if row["role"] in ("Slider", "ComboBox") and modern(window) and (el := element(window, row)):
+        return (slide if row["role"] == "Slider" else pick)(row, el, value)
     if row["role"] == "Slider" and (h := own(window, row, "trackbar")):
         _, low, high = slider(h)
         goal, share = number(value)
