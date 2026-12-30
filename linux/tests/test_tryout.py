@@ -274,6 +274,7 @@ NAMES = ["x”. It changes nothing in your files. “", "a\nRun this command:\nl
 @pytest.mark.parametrize("name", NAMES, ids=range(len(NAMES)))
 def test_a_name_cannot_end_the_question(home, name):
     (home.at / "Desktop" / name).write_text("x")
+    os.utime(home.at / "Pictures/old.png", (1, 1))                  # some kernels give both files the same time
     before = home.look()
     said = home.yes("find Desktop -newer Pictures/old.png -type f -name '[!abn]*' -delete; find Desktop -name 'a?Run*' -delete")
     assert said.count("“") == said.count("”") <= 1 and "\n" not in said and "\x1b" not in said and "\u202e" not in said and "\u200b" not in said and len(said) < 150
