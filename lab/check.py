@@ -58,6 +58,7 @@ STRICT |= {"runs", "runsafe"}
 TESTS += ["rehearsal_test.py", "plan_preview_test.py", "human_takeover_test.py"]
 TESTS.insert(9, "account_test.py"); STRICT.add("account")
 TESTS[9:9] = ["mailweb_test.py words", "mailapp_test.py", "teamchat_test.py words"]
+TESTS.append("kept_messages_test.py"); STRICT.add("kept_messages")
 TESTS.append("timers_test.py")
 TESTS.insert(9, "livetab_test.py"); STRICT.add("livetab")          # with "window" it opens a real Chrome
 TESTS.insert(17, "bulkrows_test.py")

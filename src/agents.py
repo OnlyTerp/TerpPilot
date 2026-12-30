@@ -7135,9 +7135,10 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         return step
 
     def whole(self, goal):
-        """One question about the finish and the files, not two independent requests."""
+        """One question about the finish and the files, or one message that he thinks aloud: heard without its commas, "tell Claude the cart is broken no wait only the drawer and make the button bigger" would be cut at the "and"."""
         match = agentdesk.PROGRESS.fullmatch(reflex.plain(reflex.smooth(goal)).replace("'", ""))
-        return bool(match and match["changes"])
+        got = ramble.addressed(goal) if tongue.code == "en" and not TERN.search(goal[:80]) else None
+        return bool(match and match["changes"] or got and got[0] in self.hub.apps)
 
     def quick(self, text, window=None):
         raw = getattr(self.host, "hummed", "") or text
