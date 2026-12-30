@@ -344,9 +344,19 @@ def agrees(goal, name, on):
 
 
 def direct(goal, steps, before):
-    """A check for an exact, single change he named, when the brain supplied none. The caller still has to see the change on a new read."""
-    if not before or tongue.code != "en" or len(steps) != 1:
+    """Checks for exact changes he named when the brain supplied none. The caller still has to see every change on a new read."""
+    if not before or tongue.code != "en" or not steps:
         return []
+    if len(steps) > 1:
+        # Only independent replacements on the same form, in the order named.
+        # Never infer a save or a send from the contents of a field.
+        if any(s["do"] != "set" or type(s.get("id")) is not int for s in steps) or len({s["id"] for s in steps}) != len(steps):
+            return []
+        parts = re.split(r"(?i),? (?:and then|and|then) (?=(?:set|put|type|enter) )", goal)
+        if len(parts) != len(steps):
+            return []
+        checks = [x for part, step in zip(parts, steps) for x in direct(part, [step], before)]
+        return checks if len(checks) == len(steps) else []
     step = steps[0]
     i = step.get("id")
     if isinstance(i, list):                     # one step for several
@@ -360,8 +370,8 @@ def direct(goal, steps, before):
     label = re.escape(name.strip())
     if step["do"] == "set" and row["role"] in ("Edit", "ComboBox") and not step.get("add"):
         field = re.fullmatch(rf"(?i)set (?:the )?{label} to (.+)", said) or re.fullmatch(rf"(?i)(?:put|type|enter) (.+) in(?:to)? (?:the )?{label}", said)
-        if field and field[1] == str(step["value"]) and not privacy.secret(field[1]):
-            return [dict(id=i, value=field[1])]
+        if field and field[1] == str(step["value"]) and not NEXT.search(field[1]) and not privacy.secret(field[1]):
+            return [dict(id=i, field=name, value=field[1])]
     if step["do"] == "click" and row["role"] in TICKS | {"Button"} and type(row.get("selected")) is bool:
         if re.fullmatch(rf"(?i)(?:un)?(?:tick|check|select) (?:the )?{label}|turn (?:on|off) (?:the )?{label}", said):
             return [dict(id=i, selected=wants(said, name))]

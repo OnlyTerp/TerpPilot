@@ -44,6 +44,7 @@ from pilot import FIRST, SEARCHY, STRONG, Private, Stop, Window, reshaped, risky
 from native import u, w                                                 # noqa: E402
 
 comtypes.client.GetModule("UIAutomationCore.dll")
+comtypes.client.GetModule("oleacc.dll")         # before simultaneous hit tests can generate the same Accessibility wrapper
 from comtypes.gen import UIAutomationClient as U                        # noqa: E402
 
 letgo.windows(U)
@@ -1565,9 +1566,12 @@ class Page(Window):
 
     def filled(self, wait=1.6):
         """Wait until a page that is still coming up stops growing, then give what is on it."""
-        if self.still(4) and changes.quiet(self.at["window_id"]) > 1.2 or self.up():
+        calm = changes.quiet(self.at["window_id"]) if self.still(4) else 0
+        if calm > 1.2 or self.up():
             return self.body                    # it is up, and has been for a while
         end, last, since = time.perf_counter() + wait, None, time.perf_counter()
+        if calm and len(self.body) >= THIN and not self.loading() and not overlay.waiting(self.body):
+            last, since = (self.url, len(self.body)), since - calm         # it has stood still for that long already, and said so
         while time.perf_counter() < end:
             now = (self.url, len(self.body))
             if now != last:
@@ -1976,6 +1980,16 @@ class Page(Window):
     def named(self, r):
         """What the control says at this very moment, however old the reading is."""
         try:
+            if "letters" in r:
+                el, a = r["el"], client()
+                if (el.CurrentName or el.CurrentIsOffscreen or not el.CurrentIsEnabled or not el.GetCurrentPropertyValue(CANINVOKE)
+                        or box_of(el) != r["at"]):
+                    return ""
+                children = rows_of(el.FindAllBuildCache(4, a.showing, a.wanted), self.known_page, True)
+                joined = lettering(r, children, 0)
+                if joined and joined[1] == r["letters"] and len(children) == len(joined[1]):
+                    return joined[0]
+                return ""
             says = (r["el"].CurrentName or "").strip() if "el" in r else r["label"]
             return says if r.get("web") or r["role"] != "TabItem" else tab_name(says)
         except comtypes.COMError:
@@ -2358,15 +2372,45 @@ class Page(Window):
             press()
         return True
 
-    def default(self, r, x, y):
+    def soft_field(self, row, value, check, dispatch):
+        Page.soft_switch(self, row, check, dispatch, value=value)
+
+    def soft_switch(self, row, check, dispatch, *, value=None):
+        """A background change must never scroll, hover, clear a popup or fall back to the mouse."""
+        self.stir()
+        left, top, right, bottom = row["at"]
+        x, y = (left + right) // 2, (top + bottom) // 2
+        if value is None:
+            press = self.default(row, x, y, switch=True)
+        else:
+            pattern = row["el"].GetCurrentPattern(10002).QueryInterface(U.IUIAutomationValuePattern)
+            press = lambda: pattern.SetValue(value)
+        check()                                 # includes the slower checks for a dialog or a private window
+        # A UIA toggle can take the caret within a page without changing the foreground HWND.
+        focused = self.has_it()
+        if focused and (focused.CurrentControlType in (50003, 50004) or focused.CurrentControlType != 50030 and editor(focused)):
+            raise Stop("You are writing here")
+        el = row["el"]
+        if (not press or not self.still_there() or address_of(self.doc) != self.url
+                or el.CurrentIsOffscreen or el.CurrentIsPassword or box_of(el) != row["at"]
+                or not self.as_read(row) or not self.takes_it(row, x, y) or not el.CurrentIsEnabled
+                or (el.GetCurrentPropertyValue(TOGGLE) != int(row["selected"]) if value is None else
+                    pattern.CurrentIsReadOnly or pattern.CurrentValue != row["value"])):
+            raise Stop("Control changed")
+        dispatch()
+        press()
+
+    def default(self, r, x, y, *, switch=False):
         """What presses this control without the mouse, or nothing if it has no such thing. If it is not at this spot any more, something else can be, so then the mouse may not go there either."""
-        if self.takes_it(r, x, y) or self.reach(r, False) == (x, y):       # the second: of a tick box often only the drawn part shows
+        if self.takes_it(r, x, y) or not switch and self.reach(r, False) == (x, y):       # the second: of a tick box often only the drawn part shows
             with contextlib.suppress(comtypes.COMError, ValueError, AttributeError):
                 el, way = r["el"], lambda n, kind: (p := r["el"].GetCurrentPattern(n)) and p.QueryInterface(kind)
                 lists = el.GetCurrentPropertyValue(30028)
                 # "Press" does nothing at all on a button that stays down, and "Check" nothing on many a round one, and neither says so. Each has a way of its own that works
                 if flips := way(10015, U.IUIAutomationTogglePattern):
                     press = flips.Toggle
+                elif switch:
+                    return None
                 elif picks := r["role"] == "RadioButton" and way(10000, U.IUIAutomationInvokePattern):
                     press = picks.Invoke
                 else:
@@ -2696,7 +2740,16 @@ class Page(Window):
         return True
 
     def press(self, r):
-        """A video on YouTube, or its play button, is pressed itself and not the place where it lies: an advert that slides in at that moment would get the press. Gives whether it was."""
+        """Press the actual control, not a spot, for a split label or a video that can move under an advert."""
+        if "letters" in r:
+            self.reach(r, False)
+            self.stir()
+            pattern = r["el"].GetCurrentPattern(10000)
+            if not pattern or self.named(r) != r["label"]:
+                raise Stop("that result changed, so I left it alone")
+            with self.aside():
+                pattern.QueryInterface(U.IUIAutomationInvokePattern).Invoke()
+            return True
         if not r.get("web") or not OF_YOUTUBE.match(getattr(self, "url", "") or ""):
             return False
         try:
@@ -5048,16 +5101,51 @@ def layer(got, holds):
     return over
 
 
+def lettering(group, rows, start):
+    """Highlighting can split a single result into one Text per character. Only a single line in one invokable control."""
+    letters, ids, last = [], [], None
+    for n in range(start, min(len(rows), start + 121)):
+        row = rows[n]
+        left, top, right, bottom = box = row["at"]
+        if not inside(box, group["at"]):
+            if row["role"] == "Text" and last and top == last[1]:
+                return None
+            break
+        c = row["label"]
+        if row["role"] != "Text" or len(c) > 1 or not row.get("enabled") or row.get("is_password") or right <= left or bottom <= top:
+            return None
+        if last:
+            gap = left - last[2]
+            if left <= last[0] or abs(top - last[1]) > 2 or abs(bottom - last[3]) > 2 or gap > bottom - top:
+                return None
+            if gap >= max(2, (bottom - top) / 6):
+                letters.append(" ")
+        letters.append(c or " ")
+        ids.append(row["id"])
+        last = box
+    name = " ".join("".join(letters).split())
+    if len(ids) <= 120 and sum(c.isalpha() for c in name) >= 3:
+        return name, tuple(ids)
+
+
 def tidy(rows):
     """Drop boxes that only repeat what is inside them, and text that a control already carries."""
-    out, open_ = [], []
+    out, open_, through = [], [], -1
     inside = lambda a, b: a[0] >= b[0] - 2 and a[1] >= b[1] - 2 and a[2] <= b[2] + 2 and a[3] <= b[3] + 2
     for n, r in enumerate(rows):
+        if n <= through:
+            continue
         x0, y0, x1, y1 = r["at"]
         if x1 - x0 < 2 or y1 - y0 < 2:
             continue
         if r["role"] in WRAP:
             nearby = rows[n + 1:n + 4]
+            if (r["role"] in ("Group", "ListItem") and not r["label"] and r.get("web") and r.get("enabled") and not r.get("is_password")
+                    and len(nearby) == 3 and all(k["role"] == "Text" and len(k["label"]) == 1 for k in nearby)
+                    and r.get("el") is not None and r["el"].GetCachedPropertyValue(CANINVOKE) and (joined := lettering(r, rows, n + 1))):
+                through = n + len(joined[1])
+                out.append(dict(r, role="Button", label=joined[0], letters=joined[1]))
+                continue
             if not r["label"] or r["selected"] is None and any(inside(k["at"], r["at"]) for k in nearby):
                 more = without(r, rows[n + 1:n + 60], inside)
                 if more:                                    # words that stand loose in a box are nowhere else: "Shop A" next to its "Unsubscribe"

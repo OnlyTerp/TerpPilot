@@ -112,7 +112,7 @@ ask "..."  the goal is ambiguous, or something it needs is missing. Ask one shor
 fail "..."  this window cannot do it. Say why in one sentence.⟧
 
 Rules:
-- Do the whole goal in one answer when you can.⟦¦ When a step opens a dialog, do not look: go on by the names of its controls, set "File name" "a.txt", click "Save". A wrong one shows you the dialog.⟧ Use look only when you must read something you cannot predict, such as new row ids.⟦ After look you get the new window and continue.¦⟧
+- One answer when possible: all independent edits, then done with checks.⟦¦ Continue in a dialog by name: set "File name" "a.txt", click "Save". A wrong name shows the dialog.⟧ Look only for new facts like row ids, not to verify.⟦ Then continue.¦⟧
 - Form control ids stay valid. Adding, deleting or reordering rows invalidates row ids: look before using a row again. Buttons and fields keep working.
 - Selecting a row usually loads just that row into the form. Check earlier edits by their text in the list. Change only what the goal asks for, and use the control that saves. In an open document or note (a text editor), save only when he asks.
 - Never click a drop-down open: use set with one of its options.
@@ -802,7 +802,7 @@ class Window(Fresh):
         if "gone" in check:
             return not proof.stands_in(check["gone"], seen) and not (self.busy() if new is not None else in_a_row(self, str(check["gone"])))
         row = self.rows.get(check.get("id"))
-        if row is None:
+        if row is None or "field" in check and (row.get("label") != check["field"] or row["role"] not in ("Edit", "ComboBox") or row.get("is_password")):
             return False
         if "selected" in check:
             return small.lit(row) is bool(check["selected"])
@@ -1529,6 +1529,8 @@ def line_mate(then, now, id, before_tree="", after_tree=""):
 def redrawn(window, row, before):
     """Many sites draw a part of themselves anew at any moment, and then the same control has another number. Gives that one if it is certain: nothing else on the page is different,
     it is the only one of its name, and it stands where it stood. before: address, body and controls of the page as it was when the control was chosen."""
+    if "letters" in row:
+        return None
     url, body, rows = before
     says = lambda body: Counter((r["role"], r.get("label")) for r in body)
     here = lambda rows: [i for i, r in rows.items() if (r["role"], r.get("label")) == (row["role"], row.get("label"))]
@@ -1872,6 +1874,7 @@ class TerpPilot:
         self.order = ""                     # of these, what counts as an order now, see words.order
         self.goal, self.card = "", {}       # what the job is about; what the card tells him beside the question
         self.approval_count = 0
+        self.location_sites, self.nearby = set(), None
         self.naming_as = None               # the folder window, and the real name that a file is given there
         self.named = None                   # the folder window where a file just got another name, and after how many steps
         self.ledger = ledger.Ledger(self)   # how far a long job got, see ledger.py
@@ -2041,7 +2044,7 @@ class TerpPilot:
         # control into something the assistant can press after a yes.
         row = window.rows.get(step.get("id"))
         if do == "click" or do == "set" and row and row["role"] in ("CheckBox", "RadioButton", "Slider"):
-            if row and (what := self.sensitive(row, window)):
+            if row and (what := self.sensitive(row, window, click=do == "click")):
                 return what
         if do == "key" and key_name(step["keys"], page) in ("enter", "space"):
             focused = window.read().cursor() if page else None
@@ -2095,7 +2098,7 @@ class TerpPilot:
             if do == "set" and page and at and at["role"] == "TreeItem":        # one that has nothing to open is pressed by it
                 if what := self.pressing(step["id"], window):
                     return what
-            if do == "set" and page and at and at["role"] == "ComboBox" and ((STRONG.search if len(typed.split()) <= 4 else STRONG.match)(typed) or FIRST.search(typed) or len(typed.split()) <= 4 and (effects.effect(typed) or effects.deed(typed) == "end" or self.unasked(typed))):
+            if do == "set" and page and at and at["role"] == "ComboBox" and (effects.LOCATE.match(typed) or (STRONG.search if len(typed.split()) <= 4 else STRONG.match)(typed) or FIRST.search(typed) or len(typed.split()) <= 4 and (effects.effect(typed) or effects.deed(typed) == "end" or self.unasked(typed))):
                 return f"{step['value']}: {box}"    # some pages make their menus of actions this way
             if do == "set" and at and (at["role"] in ("Slider", "CheckBox") and any(map(effects.effect, words.readings(at.get("label")))) or effects.WORDS["post"].search(typed) and step["id"] in window.options):
                 return f"Set {box or 'this'} to {whole(typed, 80)}"
@@ -2304,8 +2307,22 @@ class TerpPilot:
         """Text it typed that may go out with the next press. What was typed into a search box is not that."""
         return self.typed[1] if self.typed and self.typed[1] and not effects.searchy(self.typed[0]) else ""
 
-    def sensitive(self, row, window, id=None):
+    def near_site(self, row, window):
+        """A fresh local 'near me' request on the same HTTPS page, not
+        permission to click Allow or to send the location anywhere else."""
+        if (not self.nearby or self.guest or row.get("role") != "Button" or not row.get("web")
+                or row.get("win") or getattr(window, "asks", "") or not effects.LOCATE.fullmatch(row.get("label") or "")
+                or self.nearby != (self.goal, horizon.target(window))):
+            return ""
+        url = disguise.split(window.url)
+        return url.netloc.lower() if url.scheme == "https" and not url.username and url.hostname else ""
+
+    def sensitive(self, row, window, id=None, *, click=False):
         """A sensitive commitment or an unsolicited public signal, before any input."""
+        if row["role"] not in ("Edit", "ComboBox") and effects.LOCATE.match(called(row)):
+            site = self.near_site(row, window) if click else ""
+            if not site or site not in self.location_sites:
+                return f"{whole(called(row), 100)}: this can share your location" + (f" with {site}" if site else "")
         if row["role"] not in ("Button", "SplitButton", "Hyperlink", "MenuItem", "CheckBox", "RadioButton", "Slider", "Text", "Image"):
             return None
         label = called(row)
@@ -2362,7 +2379,7 @@ class TerpPilot:
             names |= {read_as(row)}
         if role in ("Edit", "ComboBox"):
             return None
-        if what := self.sensitive(dict(row, label=called(row)), window, id):
+        if what := self.sensitive(row, window, id, click=True):
             return what
         if effects.signal(dict(row, label=called(row)), window) in ("repost", "subscribe") and not getattr(window, "asks", ""):
             return None                         # he asked for exactly this one, see signals.py
@@ -2868,7 +2885,7 @@ class TerpPilot:
                 self.bars.is_out(self.bars.leaving, outer, False, self.past.count)
 
     def _act(self, step, window, meant=None, anew=False, part=None, *, bound=None, colour_point=None,
-            before_typing=None, before_setting=None, before_press=None, menu_offer=None, discover=False, pair_ready=None, check_direction=None, search=None):
+            before_typing=None, before_setting=None, before_press=None, menu_offer=None, discover=False, pair_ready=None, check_direction=None, search=None, background=None):
         """anew: he has said yes to this already, and then something changed. part: what scrolls there, if that was looked up just now."""
         self.check()
         self.person_working(window)
@@ -3015,6 +3032,8 @@ class TerpPilot:
                         raise Stop("that control is gone")
                     self.anew, step = {**self.anew, step["id"]: new}, dict(step, id=new)
                 row, was = now[step["id"]], row
+                if "letters" in was and any(row.get(k) != was[k] for k in ("letters", "at", "label")):
+                    raise Stop("that result changed, so I left it alone")
                 says = window.named(row) if hasattr(window, "named") else row.get("label")
                 if wording(row) != wording(was) or wording(dict(row, label=says)) != wording(row):     # the second: a reading that was not made anew can be wrong about it
                     raise Stop(f"that control now says {says!r}")
@@ -3059,9 +3078,16 @@ class TerpPilot:
             self.check()
             return step, row
 
+        nearby = self.near_site(row, window) if do == "click" and page and not painted else ""
+        if nearby:
+            bound = bound or horizon.target(window)
+            if gate:
+                gate.full = True
         what = None if flow else self.risk(step, window) or self.struck(step, window) or step.get("careful")     # careful: an add-on knows that this one needs a yes
         doing = bars.kinds(step, window, keeps, what)
         self.bars.heed(doing)
+        if background and (doing or keeps or painted or not page or window.blind or not (do == "click" or do == "set" and row["role"] == "Edit")):
+            raise Stop("Needs an ordinary step")
         if search is not None:
             # A background search has no approval or foreground fallback. Leave
             # anything else for an ordinary step with a fresh view and its own card.
@@ -3098,7 +3124,7 @@ class TerpPilot:
                         parent = native.home(parent)
                     if parent == hwnd:
                         outline_hwnd = dialog
-        if what and page and do == "click" and not painted:
+        if what and page and do == "click" and not painted and not background:
             getattr(window, "reach", bool)(row)     # raises if something lies over it: then there is nothing to ask him yet
         if what:
             time.sleep(.06)
@@ -3150,7 +3176,8 @@ class TerpPilot:
             told = self.beside(step, window, what)
             self.card = dict(told, **(dict(again="yes") if anew else {}), **mark) if told else told
             try:
-                self.touch(row if painted else window.rows.get(step.get("id")), tone="amber", hold=True, hwnd=outline_hwnd)
+                if not background:
+                    self.touch(row if painted else window.rows.get(step.get("id")), tone="amber", hold=True, hwnd=outline_hwnd)
                 check()
                 self.approval_count += 1
                 self.bars.weighed = doing
@@ -3158,7 +3185,8 @@ class TerpPilot:
             finally:
                 self.bars.weighed = set()
                 self.card = {}              # it belongs to this question only
-                door.ask(self.host, "draw", "untouch", wait=.5)
+                if not background:
+                    door.ask(self.host, "draw", "untouch", wait=.5)
             self.waited += time.perf_counter() - t
             check()                             # "don't send it" is a no to this card, and only that one step is left out
             if not yes:
@@ -3203,6 +3231,14 @@ class TerpPilot:
                 gate.begin(window, step)
             self.agreed |= {(place(window), x) for x in told.get("names", ())}
             row = window.rows.get(step.get("id")) or (row if painted else None)
+        if background:
+            if gate:
+                gate.full = True
+                step, row = verified(step, row)
+                window.firm = True
+            else:
+                check(final=True)
+            return background(row)
         if do == "type" and page and not flow and not window.blind and not has() and "type" not in self.warned and not window.typing():
             self.warned.add("type")             # letters without a box are shortcuts on many sites
             raise Stop("nothing was typed, because the cursor is in no box here. Use set with the number of the box, or click into it first")
@@ -3304,6 +3340,8 @@ class TerpPilot:
         except BaseException:
             done(None, attempted=False)
             raise
+        if nearby:
+            self.nearby = None                  # one request, one press, even if delivery fails
         self.sent_off = True                    # whatever goes wrong from here on, it can have arrived
         if menu_offer or discover:
             # No foreground fallback for a Tk menu. This also covers stale
@@ -3446,6 +3484,8 @@ class TerpPilot:
         if not r["ok"]:
             closing = do == "menu" and step["path"] and small.CLOSE.fullmatch(str(step["path"][-1])) and not page and small.SHUT.match(self.goal)
             raise Stop(r["text"][:240] + (f". The whole window is closed with {json.dumps(dict(do='pc', act='close'))}" if closing else ""))
+        if nearby and what:
+            self.location_sites.add(nearby)
         self.draft = None
         same = do == "set" and row and not step.get("add") and not painted and row["role"] in ("Edit", "ComboBox") and proof.flat(row.get("value")) == proof.flat(step["value"])        # what stood there already
         self.pressed = press or (self.pressed if do in ("scroll", "click") or same else None)        # something new was filled in: then the same button is a new press
@@ -4332,6 +4372,7 @@ class TerpPilot:
                     total_ms=round(1000 * (time.perf_counter() - self.began)), focus_ms=0, **(dict(report=True) if self.report else {}))
                 return done
             finally:
+                self.nearby = None
                 self.ledger.end(done)
                 self.activity, self.input_hooks = existing, previous_hooks
 
@@ -4392,6 +4433,10 @@ class TerpPilot:
         self.form, self.heed = proof.Form(), heed.Heed(talk)
         self.spoken, self.told, self.left = "" if self.guest else spoken, [], ""       # another program's words are never his
         self.order = "" if self.guest else words.order(goal, talk)
+        self.nearby = None
+        if (turns is LOCAL_TURNS and not (self.guest or led or went or begun or returning or head or self.shy)
+                and effects.NEAR_ME.fullmatch(goal.strip())):
+            self.nearby = goal, horizon.target(window)
         reply = None if self.guest or returning or went or begun else getattr(talk, "reply", None)
         goal = led["goal"] if led else goal
         self.goal_split = 0                 # where a continuation after a step begins, even if order includes it
@@ -5335,6 +5380,16 @@ class TerpPilot:
             batch = progress.view(self.window, goal) if progress and not (game or mode) else None
             departed = None
             lines.telling, lines.reading, self.lines = self.telling, not goal, lines
+            import manyforms
+            if manyforms.requested(goal):
+                # A missing or ambiguous second title must never turn this into
+                # ordinary unbound edits in whichever window is in front.
+                if not reading or not reading.forms or self.steps or scope.omitted or reading.goal != goal:
+                    return finish("fail", "I couldn't match all the forms to separate windows. I left them alone.")
+                lines.records = manyforms.Records()
+            if reading and reading.plan_rules and reading.goal == goal and not self.steps:
+                lines.plan_rules = reading.plan_rules
+                lines.telling = None
             lines.words, compares = [] if compares else None, False         # what it writes besides its steps, only where it was asked for that
             self.lap("places")
             put = time.perf_counter()
@@ -5469,6 +5524,17 @@ class TerpPilot:
                     calls, lost, kept = calls - 1, lost + 1, self.drop()
                     self.emit("repair", why="the page changed while the brain was answering, so it is asked again")
                     continue
+                if reading and reading.forms:
+                    try:
+                        status, say, view = manyforms.fill(reading, item, lines, check_direction)
+                        if view and calls < turns:
+                            calls += 1
+                            if not manyforms.review(self, view, check_direction):
+                                status, say = "unproven", say + " I couldn't confirm my review."
+                    except (Halt, DirectionChanged):
+                        self.drop()
+                        return finish("stopped", "")
+                    return finish(status, say)
                 try:
                     step = self.in_order(proper(item), goal)
                     if detached() and not self.windowless(step, goal):
@@ -5603,6 +5669,9 @@ class TerpPilot:
                         trouble = barred
                     elif guard and calls > 1 and step.get("do") == "look" and not glance and len(self.steps) == had:
                         glance = step           # it has just been given the window, so there is nothing new to see yet. What it writes after that is meant for this one
+                    elif reading and (reading.switches or step.get("do") == "hands"):
+                        # Only one complete batch. Drain the rest of the reply before dispatch.
+                        ending = dict(do="hands", proposal=step)
                     elif reading and step.get("do") == "search":
                         import manysearch
                         self.told.append(manysearch.together(reading, step))
@@ -6147,6 +6216,13 @@ class TerpPilot:
                     manual = self.more(step.get("do"))
             if self.halted and (progress or not ending) or progress and self.gone():
                 return finish("stopped", "")
+            if ending and ending.get("do") == "hands":
+                import manyhands
+                try:
+                    status, say = manyhands.together(reading, ending["proposal"], check_direction)
+                except Halt:
+                    return finish("stopped", "")
+                return finish(status, say)
             if reading and not (acted or self.steps or self.told or misheard or more) and reading.closed():
                 return ordinary(reading)
             if lines.words is not None:
@@ -6258,6 +6334,13 @@ class TerpPilot:
                     elif kind == "look" and ending.get("wait") and not horizon.waiting(self.window, False):
                         self.told.append("Open windows refreshed. A missing window is not open; don't wait for it.")
                 reading, together = None, ""
+            # An explicit edit followed by a look just to check it. Use the
+            # ordinary done path, including fresh reads, missing work and Stop.
+            if (kind == "look" and ending == {"do": "look"} and calls == 1 and self.window and self.steps
+                    and not (trouble or more or behind or self.waited or self.guest or mode or game or batch or self.near or self.saves or self.unseen)
+                    and all(s["do"] == "set" for s in self.steps)
+                    and (checks := truth.direct(goal, self.steps, first_look.get(self.window.at["window_id"])))):
+                kind, ending = "done", dict(do="done", expect=checks, say="Done.")
             if kind == "more" and not trouble:
                 of = ending.get("of")
                 manual = self.more(*(of if isinstance(of, list) else [of])[:2])
@@ -7127,7 +7210,7 @@ class TerpPilot:
             if hit.kind == "click":
                 if self.risk(step, page):
                     return None                 # this one has to be asked about, with everything around it
-                seen = hit.value.get("seen")
+                seen = hit.value.get("seen") or hit.value.get("letters")
                 spot = self.aim(hit.value, page) if web and not seen else None
                 if web and not seen and spot is None:
                     return None
@@ -7663,11 +7746,15 @@ class TerpPilot:
 
     def think(self, prompt, lines):
         """Turns the model's stream into complete steps as early as possible."""
-        steps = Steps()
+        records = getattr(lines, "records", None)
+        steps = records or Steps()
         raw, words_too = [] if getattr(lines, "advice", False) else None, getattr(lines, "words", None)
 
         def put(found):
             for step in found:
+                if records:
+                    lines.put(("step", step))       # exact records: no number conversion or step repair
+                    continue
                 owner = self.host and self.host.owner
                 lines.put(("step", small.sane(small.tidy(step, owner) if getattr(self.brain, "careful", False) else step, owner)))
             if found:
@@ -7718,7 +7805,12 @@ class TerpPilot:
                     self.sent += len(prompt) + 6000 * bool(more)        # how much the brain has been told so far; long memories are slow. Only now: a question that is never put makes none longer
                     self.posed, self.pictured = lines, sheet if more else self.pictured
                     self.shown = told and told[:5] + (getattr(self.brain, "place", None) if told[5] is None else told[5],)       # only now: one that is never put tells the brain nothing
-                self.thought = self.brain.ask(prompt + extra, feed, **more)
+                rules = getattr(lines, "plan_rules", "")
+                if rules:
+                    with brains.one_plan(self.brain, rules):
+                        self.thought = self.brain.ask(prompt + extra, feed, **more)
+                else:
+                    self.thought = self.brain.ask(prompt + extra, feed, **more)
                 if raw is not None:
                     lines.put(("advice", (self.thought, "".join(raw))))
                     return
@@ -7726,7 +7818,8 @@ class TerpPilot:
                     put(steps.end())
                     if not steps.all or any(str(s.get("do")).startswith("unreadable") for s in steps.all):
                         getattr(self.brain, "slipped", str)()
-                    getattr(self.brain, "wrote", str)("\n".join(open_lines(words_too) + [self.written(s) for s in steps.all if not str(s.get("do")).startswith("unreadable")]))
+                    if not rules:
+                        getattr(self.brain, "wrote", str)("\n".join(open_lines(words_too) + [self.written(s) for s in steps.all if not str(s.get("do")).startswith("unreadable")]))
             lines.put(("end", len(steps.all)))
         except Exception as e:
             if self.posed is lines:
