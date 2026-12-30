@@ -5634,6 +5634,10 @@ class TerpPilot:
                     status, say = "unproven", "I couldn't verify all the requested additions. Please check the fields."
                 if status != "done":
                     extra.pop("proof", None)
+            if status == "done" and self.report and self.doubt and self.doubt.name[0] == "each" and self.doubt.status == "unproven":
+                status, say = ("ask" if self.report.endswith("?") else "unproven"), self.report
+                extra.pop("proof", None)
+                extra["report"] = True
             if status == "stopped":
                 self.drop()
             # A cancelled answer can be corrected. Keep only the guard against
