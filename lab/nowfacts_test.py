@@ -159,6 +159,10 @@ def rests():
                                 ("How many yen would I get for 200 euros?", "200 Euro =\n31,846.00 Japanese Yen", "31,846 yen.", True), ("How many yen would I get for 200 euros?", "200 Euro =\n31,846.00 Japanese Yen", "33,000 yen.", False),
                                 ("If my hotel is 340 pounds, how much is that in dollars?", "340 Pound sterling =\n431.80 United States Dollar\nDec 30, 5:01 PM UTC", "340 pounds is 431.80 US dollars, last updated Dec 30 at 5:01 PM UTC.", True),
                                 ("What would 15 of these shares cost me?", "Apple Inc\nNASDAQ\n212.48 USD\n+1.27 (+0.60%)", "At 212.48 USD per share, 15 shares would cost 3,187.20 USD before fees.", True),
+                                ("Is it going to snow in Denver tonight?", "Denver, CO\nTonight: Snow showers, 80% chance, low -6 C", "Yes, the result in your Chrome search shows snow showers tonight, an 80 percent chance, with a low of minus 6 degrees Celsius, read at 1:58 PM today.", True),
+                                ("Is it going to snow in Denver tonight?", "Denver, CO\nTonight: Snow showers, 80% chance, low -6 C", "Yes, a 40 percent chance.", False),
+                                ("What do 30 liters of oil cost at that price?", "user: heating oil is 1 dollar 10 a liter right now", "At 1.10 dollars a liter, which you gave me earlier, 30 liters cost 33.00 dollars.", True),
+                                ("What do 30 liters of oil cost at that price?", "user: heating oil is 1 dollar 10 a liter right now", "At 1.40 dollars a liter, 30 liters cost 42 dollars.", False),
                                 ("Is it raining in Lisbon at the moment?", "Lisbon weather now\nRaining, 14 degrees", "Yes, it is raining in Lisbon.", True), ("Is it raining in Lisbon at the moment?", "Shopping ideas", "No, it is not.", False)):
         check(f"{'rests on it' if ok else 'rests on nothing'}: {say}", nowfacts.sourced(say, goal, [text]) == ok) if nowfacts else None
     for said, answer in (("What is Bitcoin?", "A currency without a bank, begun in 2009."), ("If a share costs 20 dollars and I buy 15, what do I pay?", "300 dollars."), ("How many bones does an adult have?", "206."), ("Who won the Second World War?", "The Allies."), ("Who won the first World Cup?", "Uruguay, in 1930."), ("Buy 100 dollars of bitcoin.", "I need you to sign in first."),
@@ -207,6 +211,10 @@ except ImportError:
     bad.append("part")
 if nowfacts:
     exchanges(tradinghours)
+    # questions whose answer does not change with time, written by a model for this and by hand: none of them may be held against a source
+    lasting = (LAB / "lasting.txt").read_text("utf-8").splitlines()
+    held = [q for q in lasting if nowfacts.kind(q) or tradinghours.answer(q)]
+    check(f"{len(lasting)} ordinary questions stay as they are", len(lasting) > 300 and not held, held)
     check("the search has no amounts of his in it", nowfacts.lookup("I put 500 dollars into Ethereum, how many do I get for that?") == "ethereum price in dollars")
     check("a private window is no source later", not (p := nowfacts.Pages()).saw(Fake(title=COIN[0], url=COIN[1], text=COIN[2], app="chrome.exe")) and p.told("What is bitcoin worth?", lambda *a: "") and not p.told("What is bitcoin worth?", lambda *a: "yes"))
 else:

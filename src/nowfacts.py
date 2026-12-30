@@ -41,6 +41,7 @@ ORDER = re.compile(r"(?i)^\W*(?:(?:hey|ok|okay|so|and|now|please|terp(?:pilot)?|
                    r"let me know|tell (?!me (?:what|who|when's|when is|how|if|whether)\b)|read|copy|save|mark|move|delete|book|order|remember|note)\b")
 FIGURE = re.compile(r"(?<![\w.,])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\d)|(?<![\d.,])\d+(?:\.\d+)*(?!\d)")
 CLOCK = re.compile(r"(?i)(?<![\d.,])\d{1,2}(?::\d\d){1,2}(?:\s*[ap]\.?m\b\.?)?|(?<![\d.,$])\d{1,2}\s*[ap]\.?m\b\.?")
+SPOKEN = re.compile(r"(?i)\b(\d+) (dollars?|euros?|pounds?|francs?) (\d\d)\b(?! (?:percent|times|of|each|shares?|coins?))(?![.,]?\d|%)")
 AMOUNT = re.compile(rf"(?i)[$\u20ac\u00a3\u00a5]\s?(?:{FIGURE.pattern})|(?:{FIGURE.pattern})\s?(?:[$\u20ac\u00a3\u00a5]|(?:[a-z]+ ){{0,2}}(?:{'|'.join(v for v in MONEY.values()).replace(chr(92) + '$', 'usdt')})(?!\w))")
 FILLER = {x.casefold() for x in "January February March April May June July August September October November December Jan Feb Mar Apr Jun Jul Aug Sep Oct Nov Dec Monday Tuesday Wednesday Thursday Friday Saturday Sunday Google Chrome Edge Firefox Search Eastern UTC The This That".split()}
 UNKNOWN = re.compile(r"(?i)\b(?:(?:i|we) (?:do not|don['\u2019]?t|can['\u2019]?t|cannot|could not|couldn['\u2019]?t|am not able|have no)|not (?:shown|listed|on (?:this|the) (?:page|screen))|no (?:live|current|price)|need(?:s|ed)? (?:a |the |to |current |live ))\b")
@@ -88,9 +89,13 @@ def rule(goal, now=None):
                     + (", and say the price or rate you used, digit for digit as it stands there" if what in ("price", "rate") else "") + ". If it stands nowhere, end with think web. Never from memory, and never an example or an assumption.")
 
 
+def numbered(text):
+    """Without the times of day, and "1 dollar 10" as 1.10 dollars."""
+    return SPOKEN.sub(r"\1.\3 \2", CLOCK.sub(" ", text or ""))
+
+
 def figures(text):
-    """The numbers in it, without the times of day."""
-    return {x.replace(",", "") for x in FIGURE.findall(CLOCK.sub(" ", text or ""))}
+    return {x.replace(",", "") for x in FIGURE.findall(numbered(text))}
 
 
 def stands(said, there, about=False):
@@ -123,10 +128,10 @@ def sourced(say, goal, texts):
         return False
     there, numbers = known(goal, texts), figures(say) - figures(goal)
     if what in ("price", "rate"):
-        read = {x for t in there for m in AMOUNT.finditer(CLOCK.sub(" ", t)) for x in figures(m[0])}
+        read = {x for t in there for m in AMOUNT.finditer(numbered(t)) for x in figures(m[0])}
         return any(stands(x, read, True) for x in numbers)
     whole = "\n".join(there)
-    names = {n.casefold() for n in NAME.findall(say or "")} - FILLER
+    names = {n.casefold() for n in NAME.findall(say or "")} - FILLER if what in ("score", "news") else set()       # elsewhere the numbers tell, and "Celsius" stands on no page
     names = {n for n in names if n not in goal.casefold()}
     found = [n for n in names if n in whole.casefold()]
     numbers = {n for n in numbers if n not in time.strftime("%Y %d").split() and n != time.strftime("%d").lstrip("0")}
