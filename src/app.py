@@ -4010,8 +4010,8 @@ class Session:
     )
 
     @classmethod
-    def cancellation(cls, text, doing, asked=False, *, preview=False):
-        """Use the same interpretation in both listeners and when dropping a late copy."""
+    def cancellation(cls, text, doing, asked=False, *, preview=False, had=""):
+        """Use the same interpretation in both listeners and when dropping a late copy. had: words of his that nobody has taken yet, so that the job may be longer than what runs of it."""
         if once.takeover(text):
             return ""
         if doing and not asked and (game := cls.GAME_STOP.match(text.strip())) and horizon.chess(doing, None, ()):
@@ -4028,7 +4028,7 @@ class Session:
             # A misheard join ("an open ...") is enough to stop, never to infer a new action.
             text = "Stop " + game[1] + " " + game[2] if game[1] else "Stop"
         rest = words.called_off(text, doing, asked)
-        return None if rest is not None and doing and not asked and onejob.only_a_part(text, doing) else rest
+        return None if rest is not None and doing and not asked and onejob.only_a_part(text, f"{doing} {had}".strip()) else rest
 
     def doing(self):
         """What a stop would end right now."""
@@ -4271,7 +4271,7 @@ class Session:
                 if isinstance(clock, dict) and clock.get("act") == "timers" and clock.get("cancel"):
                     return None                # its owner binds the exact timer and asks before removing a repeating schedule
             return self.stop_named(text, *named)
-        rest = self.cancellation(text, self.active or self.his_part() or self.off[1], bool(self.pending))
+        rest = self.cancellation(text, self.active or self.his_part() or self.off[1], bool(self.pending), had=self.piece[0] if self.alone else "")
         # A dismissal must not sit in the queue behind the drawing it is meant to end.
         if (rest is None and self.active and not self.pending and not self.mode
                 and (pen := getattr(getattr(self, "terppilot", None), "serving", None)) is not None

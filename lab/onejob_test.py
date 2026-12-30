@@ -71,6 +71,8 @@ class Words(unittest.TestCase):
         for x in ("Forget the second take, I only keep the first", "Wait, the cut is at two seconds. Cut the start there instead."):
             self.assertIsNotNone(words.called_off(x, job), x)                                     # the words alone look like it
             self.assertIsNone(cancel(x), x)
+        # the first half of it is being thought about, the rest nobody has taken yet
+        self.assertIsNone(app.Session.cancellation("Wait, the cut is at two seconds. Cut the start there instead.", "I need the first take", had="Open it and cut off the start. Then save it in the audio folder"))
         for x in ("Stop", "Cancel that", "Forget it", "No, open the calculator instead", "Stop. Open the calculator instead."):
             self.assertIsNotNone(cancel(x), x)
 
