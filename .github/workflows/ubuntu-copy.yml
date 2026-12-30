@@ -1,0 +1,36 @@
+name: ubuntu copy
+on:
+  push:
+    branches: [linux-ubuntu-copy-try]
+permissions:
+  contents: read
+jobs:
+  look:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: linux
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq
+      - run: sudo apt-get install -y --no-install-recommends $(./install.sh --list) python3-pytest mousepad xvfb openbox x11-utils x11-xserver-utils xterm dbus-x11 fonts-dejavu-core bubblewrap
+      - run: |
+          uname -r; bwrap --version; ls -l /usr/bin/bwrap; sysctl kernel.apparmor_restrict_unprivileged_userns kernel.unprivileged_userns_clone; ls /etc/apparmor.d | grep -i -e bwrap -e podman; sudo aa-status | grep -i bwrap
+          bwrap --ro-bind / / --unshare-net true; echo "bwrap ends with $?"
+          bwrap --ro-bind / / cat /proc/self/attr/current; echo
+          /usr/bin/python3 -c "from terp import layer; print('helper', layer.bubblewrap()); print('itself:', layer._try()); layer._by_bwrap = True; print('bubblewrap:', layer._try())"
+      - run: TERP_COPIES=1 /usr/bin/python3 -m pytest -q -rs tests/test_layer.py -k bubblewrap
+        if: always()
+      - run: /usr/bin/python3 lab/tryout_live.py
+        if: always()
+      - run: /usr/bin/python3 lab/desk_live.py
+        if: always()
+      - run: sudo dmesg | grep -i apparmor | tail -30
+        if: always()
