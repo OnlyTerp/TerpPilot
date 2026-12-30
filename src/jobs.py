@@ -37,13 +37,15 @@ EVENT = set("crash crashed crashing froze freeze restart restarted reboot reboot
 THINGS = set("pc computer laptop machine windows app program internet connection system screen desk".split())
 DOING = re.compile(r"\b(?:was i|were we|i was|we were|have i been)\b(?: \w+)? (?:doing|up to|working on|in the middle of|busy with)\b|\bmiddle of\b")
 ASKING = re.compile(r"\b(?:what|what's|which|where|show|list|give|tell|remind|status|overview|rundown|summary|how|any|anything)\b")
-NOUN = r"(?:one|ones|job|jobs|task|tasks|item|items|thing|request)"
+NOUN = r"(?:one|ones|job|jobs|task|tasks|item|items|entry|option|thing|request)"
 # One of the rows that were just read out: the words that may stand around its number
 ROW = re.compile(rf"\b(?:the )?(?P<nth>{'|'.join(course.ORDINALS)}|[0-9]+(?:st|nd|rd|th))(?: {NOUN})?\b|\b(?:number|{NOUN}) (?P<n>[a-z]+|[0-9]+)\b")
-DROPS = re.compile(r"\b(?:forget(?: about)?|drop|dump|scratch|remove|cancel|skip|ditch|delete|lose|kill|dismiss|get rid of|take off|take out|cross out|cross off|throw out)\b")
-GOES = re.compile(r"\b(?:go|do|start|continue|resume|pick up|tackle|begin|finish|carry on|keep going|let's|proceed)\b")
-ROUND = set("""nah oh mm hm a actually ahead alright and back begin can carry continue could do eh finish for from get go going hey hmm i i'd i'll i'm it item just keep left let let's like list me my no now of off ok okay on one out pick please proceed read resume right
-said so start sure take tackle task thanks that that's the then there thing think this to uh um up wait want we well went where with would yeah yep yes you your mentioned told okay started cool again terp terppilot actually maybe job request guess rather""".split())
+DROPS = re.compile(r"\b(?:forget(?: about)?|drop|dump|scratch|remove|cancel|skip|ditch|delete|lose|kill|dismiss|get rid of|take off|take out|cross out|cross off|throw out|ignore)\b|\btake\b(?=.* off\b)")
+GOES = re.compile(r"\b(?:go|do|start|continue|resume|pick up|tackle|begin|run|finish|carry on|keep going|let's|proceed)\b")
+ROUND = set("""nah oh mm hm a actually ahead alright and back begin can carry continue could do eh finish for from get go going hey hmm i i'd i'll i'm it item just keep left let let's like list me my no now of off ok okay on one out pick please proceed read resume right run
+said so start sure take tackle task thanks that that's the then there thing think this to uh um up wait want we well went where with would yeah yep yes you your mentioned told okay started cool again terp terppilot actually maybe job request guess rather list unfinished entry option by these those read please hold
+what whatever just""".split())
+BESIDE = re.compile(rf"(?:(?:okay|ok|so|um|uh|sure|right|yeah|hmm|well|oh|ah|and) )*(?:(?:the|that) {NOUN}\b.*)?")        # "the one about the server logs, the sixth one, continue that"
 MORE_ORDERS = re.compile(r"\b(?:then|but|instead|and (?:also |then )?(?:open|do|start|send|write|go|forget|drop|cancel|delete|close|call|tell|make|put|show))\b")
 SAID = dict(cut="cut off", failed="did not work", stopped="stopped", paused="paused", yours="waits for you", queued="waiting", working="running", done="done")
 
@@ -87,10 +89,11 @@ def chosen(text):
     """("go" or "forget", which row) for words like "forget the second one, I did that yesterday". None if anything in them can mean more."""
     parts = [" ".join(words.clean(x)) for x in re.split(r"[,.;!]|\s[-\u2013\u2014]\s", text) if words.clean(x)]
     rows = {n for x in parts for m in ROW.finditer(x) if (n := number(re.sub(r"(?<=\d)(?:st|nd|rd|th)$", "", m["nth"] or m["n"])))}
-    if len(rows) != 1 or text.rstrip().endswith("?") and not re.match(r"(?i)\W*(?:(?:um|uh|hey|okay|ok|yeah|so)\W+)*(?:can|could|would) you\b", text):
+    if len(rows) != 1 or text.rstrip().endswith("?") and not re.search(r"(?i)(?:^|[,.;!])\W*(?:(?:um|uh|hey|okay|ok|yeah|so)\W+)*(?:can|could|would) you\b[^,.;!]*(?:, please\W*)?$", text) and not re.match(r"(?i)\W*(?:(?:um|uh|hey|okay|ok|yeah|so)\W+)*(?:can|could|would) you\b", text):
         return None
     main = next(i for i, x in enumerate(parts) if any(number(re.sub(r"(?<=\d)(?:st|nd|rd|th)$", "", m["nth"] or m["n"])) for m in ROW.finditer(x)))
-    head, tail = " ".join(parts[:main + 1]), " ".join(parts[main + 1:])
+    lead = [x for x in parts[:main] if not (BESIDE.fullmatch(x) and not DROPS.search(x) and not GOES.search(x) and not MORE_ORDERS.search(x) and not re.search(r"\b(?:don't|not|never)\b", x))]
+    head, tail = " ".join(lead + [parts[main]]), " ".join(parts[main + 1:])
     if not DROPS.search(head) and not GOES.search(head):        # "the second one, market day, go ahead and resume it"
         head += " " + next((x for x in parts[main + 1:] if (DROPS.search(x) or GOES.search(x)) and not set(DROPS.sub(" ", x).split()) - ROUND), "")
     drop, go = DROPS.search(head), GOES.search(head)
