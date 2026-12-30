@@ -621,6 +621,8 @@ def heard_mode(text):
     if not name and (first := hushed(text)):
         said = " ".join(clean(first))
         name, m = "hush", HUSH.match(said)
+    if name == "dictate" and m[0].endswith("i say") and PUTS_OFF.match(said, m.end()) and not said.startswith(" until", m.end()):
+        return None, said, None                 # "when I get home" delays the start; "until I say done" does not
     if name == "back" and ELSEWHERE.match(said[m.end():]) or name == "loud" and PUTS_OFF.match(said[m.end():]):
         return None, said, None
     if name == "hush" and (OTHERS.match(said[m.end():].strip()) or SOMEBODY.search(text)) or name == "hold" and (wants := MEANS.match(said)) and (wants["else"] or has_order(said[wants.end():])):
@@ -717,7 +719,8 @@ def opening(text):
             if not other or other.fixed.get(other.bare(tongue.plain(first))) != "type everything i say":
                 continue
         if mark[0] == ",":
-            if DICTATE_OPTIONS.match(" ".join(clean(rest))):
+            more = " ".join(clean(rest))
+            if DICTATE_OPTIONS.match(more) or PUTS_OFF.match(" " + more):
                 return ""
             if other and not other.bare(tongue.plain(rest)):
                 return ""

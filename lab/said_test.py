@@ -692,6 +692,13 @@ def guarded_controls(s):
                  "play Mira Vale on the TV", "play Mira Vale tomorrow", "play Mira Vale on Spotify later", "press play", "hit play"):
         did, _, _ = say(s, text)
         check(text, "playit" not in did, STEP)
+    for text in ("Please type everything I say when I get home.", "type everything I say, if that's okay with you.",
+                 "type everything I say when the build is finished", "take down every word I say after the meeting"):
+        did, _, _ = say(s, text)
+        check(text, not did, did)
+    for text, first in (("Type everything I say until I say done", ""), ("Type what I say: When I get home, call Sam.", "When I get home, call Sam.")):
+        did, _, _ = say(s, text)
+        check(text, "mode dictate" in did and words.behind(text) == first, (did, words.behind(text)))
     # A destination is not permission to open a new homepage instead of going back.
     for text in ("go back to Google", "go back to the YouTube page", "scroll to the topic", "look for updates"):
         did, _, _ = say(s, text, key("Refresh the page."))
