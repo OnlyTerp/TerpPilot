@@ -2855,6 +2855,9 @@ class TerpPilot:
             raise Private(shut)
         if do == "menu":
             step = self.menued(step, window)
+            if (step["path"] and knobs.flat(step["path"][-1]) == "delete"
+                    and native.kind(window.at["window_id"]) == "CabinetWClass"):
+                raise Stop("I can't verify the files from that menu. Select them in the folder and say 'delete these files'.")
         if do == "scroll" and str(step.get("to")).casefold() in ("down", "up", "top", "bottom"):        # it means the way, and not to look for that word up and down the page
             step = dict({k: v for k, v in step.items() if k != "to"}, way=step["to"].casefold())
         keeps = self.keeps(step, window, meant)

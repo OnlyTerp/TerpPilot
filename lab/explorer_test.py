@@ -64,5 +64,86 @@ with tempfile.TemporaryDirectory() as d:
                 native.u.PostMessageW(h, 0x10, 0, 0)
                 system.until(lambda: not native.u.IsWindow(h), 5, .1)
 
+def folder_jobs():
+    import carry, pythoncom, reflex
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(os.path.realpath(d))
+        files = [root / f"Teal {n}.txt" for n in range(4)]
+        for p in files:
+            p.write_text(p.name)
+        had = {h for h, *_ in windows()}
+        os.startfile(root)
+        mine = lambda: [h for h, path, _ in windows() if h not in had and Path(path) == root]
+        assert system.until(mine, 15, .2)
+        h, = mine()
+        window = Fake(at=dict(window_id=h), app="explorer.exe")
+        asked = []
+        host = Fake(said="", approve=lambda what, *args, **kw: asked.append(what) or True)
+        s = system.System(host, clip=Fake(), sound=Fake(), power=Fake(), display=Fake(), where={"documents": [root]})
+
+        def choose(mode, count):
+            picked = []
+            def change():
+                pythoncom.CoInitialize()
+                try:
+                    doc = carry.tab(h).Document
+                    doc.CurrentViewMode = mode
+                    def ready():
+                        here = {Path(x.Path): x for x in doc.Folder.Items()}
+                        if not all(p in here for p in files):
+                            return False
+                        for i, p in enumerate(files[:count]):
+                            doc.SelectItem(here[p], 5 if not i else 1)
+                        return {Path(x.Path) for x in doc.SelectedItems()} == set(files[:count])
+                    system.until(ready, 5, .1)
+                    picked.append((doc.CurrentViewMode, {Path(x.Path) for x in doc.SelectedItems()}))
+                finally:
+                    pythoncom.CoUninitialize()
+            t = threading.Thread(target=change)
+            t.start(); t.join(8)
+            assert picked == [(mode, set(files[:count]))], picked
+
+        def request(words):
+            host.said = host.order = host.hummed = words
+            asked.clear()
+            step = s.quick(reflex.plain(words), window)
+            if step:
+                s.serve(step, window)
+            return step
+
+        try:
+            for mode in (3, 1):       # Explorer list and icons
+                for n in (1, 3):
+                    choose(mode, n)
+                    step = request("Delete Teal 0.txt" if n == 1 else "Delete these files")
+                    did = s.kept["done"][-1]["did"] if s.kept["done"] else []
+                    check(f"view {mode}: exactly {n} sent to the bin on one yes", len(asked) == 1 and len(did) == n
+                          and {Path(p) for kind, p, note in did if kind == "bin" and note and system.binned(p, note)} == set(files[:n])
+                          and [p.exists() for p in files] == [i >= n for i in range(4)], (asked, did))
+                    if did:
+                        s.do_put_back(step, window)
+                        check("undo restored the same files", all(p.read_text() == p.name for p in files))
+            for why in ("selection", "replacement", "missing"):
+                choose(3, 1)
+                def change(what, *args):
+                    asked.append(what)
+                    if why == "selection":
+                        choose(3, 3)
+                    else:
+                        files[0].rename(root / "Old.txt")
+                        files[0].write_text("replacement")
+                    return True
+                host.approve = change
+                try:
+                    request("Delete Missing.txt" if why == "missing" else "Delete these files")
+                except system.Trouble:
+                    pass
+                check(f"{why}: no file removed", len(asked) == (why != "missing") and all(p.exists() for p in files) and not s.kept["done"], asked)
+        finally:
+            native.u.PostMessageW(h, 0x10, 0, 0)
+            system.until(lambda: not native.u.IsWindow(h), 5, .1)
+
+
+folder_jobs()
 print("all good" if not bad else f"{bad} failed")
 os._exit(bool(bad))
