@@ -499,7 +499,7 @@ def ended(words, over, read=lambda: None, preview=False):
              host=Fake(addons={}, noted=lambda *a: None, shown=0), offers=lambda *a: {}, push=lambda **m: told.append((m["t"], m.get("text"))), log=lambda *a, **k: None, speak=lambda x: told.append(("spoken", x)), tell=lambda x: told.append(("told", x)), done_quietly=lambda *a: None, rests=lambda: None, refresh=lambda: None, went_on=lambda h: "", takes=lambda goal, early: None, took_for=lambda goal: False, halfway=lambda n: "Stopped.")
     s.chess_revision, s.chess_report, s.from_phone, s.latest = 0, "", lambda: False, None
     s.status_visible = lambda scope, **kw: app.Session.status_visible(s, scope, **kw)
-    s.planner_talk = lambda talk: app.Session.planner_talk(s, talk)
+    s.planner_talk, s.doubt = lambda talk, goal: app.Session.planner_talk(s, talk, goal), lambda goal: ""
     s.think_ahead = lambda: True
     s.all_said = lambda h, known, slow: h.wait(known, lambda: l.halted)
     def hang_up(): over(head); s.speech_cut += 1; s.epoch = 2; l.halted = True
