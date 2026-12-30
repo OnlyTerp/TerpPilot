@@ -9,7 +9,7 @@ import time
 from . import cause, heard, place
 from .gh import AGAIN, Failed, Gh, clean, mask, sent
 from .ship import DEPLOYS, Ship
-from .told import FINE, by, names, reason, refuses, some, state_of, tests
+from .told import FINE, by, checked, names, reason, refuses, some, state_of, tests
 
 PULL = "number,title,state,isDraft,author,body,baseRefName,headRefName,headRefOid,additions,deletions,changedFiles,mergeable,mergeStateStatus,reviewDecision,reviews,comments,statusCheckRollup,url"
 ISSUE = "number,title,state,author,body,comments,url"
@@ -356,11 +356,15 @@ class Addon(Ship):
     def checks(self, step, window):
         what, found, note, _ = self.checks_of(*self.aim(step, window, True))
         if not any(found):
-            return f"No checks have shown up on {what} so far. Right after a push that can take a moment.{note}"
-        return f"{'No' if found[1] else 'Not yet' if found[2] else 'Yes'}. {state_of(*found)}, on {what}.{note}"
+            return checked(f"No checks have shown up on {what} so far. Right after a push that can take a moment.{note}", found, note)
+        return checked(f"{'No' if found[1] else 'Not yet' if found[2] else 'Yes'}. {state_of(*found)}, on {what}.{note}", found, note)
 
     def why(self, step, window):
-        what, (good, bad, going), note, repo = self.checks_of(*self.aim(step, window, True))
+        what, found, note, repo = self.checks_of(*self.aim(step, window, True))
+        return checked(self.explain_failure(step, what, found, note, repo), found, note)
+
+    def explain_failure(self, step, what, found, note, repo):
+        good, bad, going = found
         self.broke = {}
         only = step.get("only") == "deploy"
         if only:
@@ -546,7 +550,7 @@ class Addon(Ship):
         started = lambda i: (lambda x: x["attempt"] > runs[i]["attempt"] or x["status"] != "completed")(look(i))
         if not self.back(lambda: all(self.gh.together(*(lambda i=i: started(i) for i in ids)))):
             raise RuntimeError(f"GitHub took the order, but I cannot see that the checks run again. {AGAIN}")
-        return f"The failed checks of {what} are running again."
+        return checked(f"The failed checks of {what} are running again.", ([], [], []), "")
 
     def create(self, step, window):
         at = place.look(window)

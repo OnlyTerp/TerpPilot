@@ -23,6 +23,12 @@ def check(name, ok, seen=""):
 
 # ---- the rules ---------------------------------------------------------------
 def rules():
+    for line, code, goal, want in (("git grep absent", 1, "find absent", "good"), ("grep nope file", 1, "find nope", "good"),
+                                   ("grep nope missing", 2, "find nope", "failed"), ("git diff --exit-code", 1, "are there changes?", "good"),
+                                   ("git diff --exit-code", 1, "push if clean", "failed"), ("git diff --exit-code", 128, "are there changes?", "failed"),
+                                   ("grep nope file && npm test", 1, "find nope", "failed"), ("npm test", 1, "test it", "failed"),
+                                   ("python -m unittest", 0, "run tests", "good"), ("npm run build", None, "build it", "unknown")):
+        check(f"{line} with exit {code} for {goal}", terminal.verdict(line, code, goal)[1] == want)
     old = "C:\\w>npm test\r\n12 passed\r\n\r\nC:\\w>"
     t = Shown("\r\n\r\n" + old)
     check("empty lines around it are left out, the cursor stays where it is", t.lines == ["C:\\w>npm test", "12 passed", "", "C:\\w>"] and (t.at, t.before) == (3, "C:\\w>"), vars(t))

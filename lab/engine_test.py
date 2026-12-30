@@ -224,7 +224,11 @@ check("copied, without the program in it", have == ["break.wav", "gem.png", "lic
 check("never over what is there", "already" in ask("Import the pixel kit folder from my downloads.")[1])
 z = io.BytesIO()
 with zipfile.ZipFile(z, "w") as f: f.writestr("top/a.png", "a"); f.writestr("../../evil.png", "e"); f.writestr("top/run.bat", "b"); f.writestr("C:/evil2.png", "e")
-(ROOT.parent / "Downloads/dungeon tiles.zip").write_bytes(z.getvalue()); ask("Import the dungeon tiles zip from my downloads.")
+(ROOT.parent / "Downloads/dungeon tiles.zip").write_bytes(z.getvalue()); real, busy = os.replace, [1, 1, 1]
+def scanned(a, b):
+    if str(a).endswith("dungeon_tiles.tmp") and busy: busy.pop(); raise PermissionError(13, "Access is denied")
+    return real(a, b)
+os.replace = scanned; told = ask("Import the dungeon tiles zip from my downloads.")[1]; os.replace = real; check("a virus scanner still reads what was unpacked: it waits a moment for that", not busy and "are in dungeon_tiles now" in told, (busy, told))
 check("a zip: nothing lands outside", [p.name for p in (ROOT / "dungeon_tiles").rglob("*") if p.is_file()] == ["a.png"] and not list(ROOT.parent.glob("evil*")) and not list(ROOT.parent.parent.glob("evil*")), [str(p) for p in (ROOT / "dungeon_tiles").rglob("*")])
 # ---- the helper itself
 raw = (ROOT / "project.godot").read_text(); engine.put(ROOT); engine.put(ROOT); now = (ROOT / "project.godot").read_text()

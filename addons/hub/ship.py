@@ -14,7 +14,7 @@ import urllib.request
 
 from . import harm, heard, place
 from .gh import AGAIN, Failed, clean, mask, sent
-from .told import by, some, state_of, tests
+from .told import by, checked, some, state_of, tests
 
 DAY = 86400
 ITEMS = "[.[] | {number, title, state, by: .user.login, bot: (.user.type == \"Bot\"), at: .created_at, closed: .closed_at, pr: (.pull_request != null), merged: .pull_request.merged_at, comments}]"
@@ -369,13 +369,15 @@ class Ship:
             if new["state"] == "success":
                 return f"Yes, the newest deployment to {name} went through {place.ago(new['at'])}."
             if new["state"] in ("failure", "error"):
-                return f"No, the newest deployment to {name} failed {place.ago(new['at'])}{': ' + why if why else ''}." + (f" What is online is the one from {place.ago(good['at'])}." if good else "") + " Ask me why the deploy failed, and I look into its log."
-            return f"Not yet, the newest deployment to {name} is still going, since {place.ago(new['at'])}."
+                said = f"No, the newest deployment to {name} failed {place.ago(new['at'])}{': ' + why if why else ''}." + (f" What is online is the one from {place.ago(good['at'])}." if good else "") + " Ask me why the deploy failed, and I look into its log."
+                return checked(said, ([], [new], []))
+            return checked(f"Not yet, the newest deployment to {name} is still going, since {place.ago(new['at'])}.", ([], [], [new]))
         branch = place.branch((self.facts(repo).get("defaultBranchRef") or {}).get("name"))
-        good, bad, going = ([x for x in part if DEPLOYS.search(x["name"])] for part in self.runs(repo, branch)[0])
+        runs, _, note = self.runs(repo, branch)
+        good, bad, going = ([x for x in part if DEPLOYS.search(x["name"])] for part in runs)
         if not (good or bad or going):
-            return f"GitHub knows of no deployment in {repo.split('/')[1]}. If another service puts it online by itself, its own page has the answer. I can look whether your site is up."
-        return f"{'No' if bad else 'Not yet' if going else 'Yes'}. {state_of(good, bad, going)}, on {branch[:60]}."
+            return checked(f"GitHub knows of no deployment in {repo.split('/')[1]}. If another service puts it online by itself, its own page has the answer. I can look whether your site is up.", (good, bad, going))
+        return checked(f"{'No' if bad else 'Not yet' if going else 'Yes'}. {state_of(good, bad, going)}, on {branch[:60]}.", (good, bad, going), note)
 
     def site(self, step, window):
         said, at = str(step.get("url") or "").strip(), place.look(window)
