@@ -534,7 +534,9 @@ def pages(s, only, ask, answers, pushed):
     try:
         pid, hwnd = lc.reuse(s.hands, base + "social.html"); only.add(pid); d.opener = lc.tab
         d.front_of = lambda x: d.at(x); time.sleep(1.5)          # tests never bring a window to the front
-        r = ask("act", steps=[dict(do="click", name="Like Priya's post")], **me); check("page: pressed by name, and what the button says now", r["status"] == "done" and r["steps"][0]["now"].get("name") == "Liked Priya's post", r.get("steps"))
+        # Even a Like needs a yes when another program asks. Answer that card before testing the next one.
+        t = answers(True); r = ask("act", steps=[dict(do="click", name="Like Priya's post")], **me); t.join()
+        check("page: asked before liking, and what the button says now", r["status"] == "done" and pushed("hold")[-1]["what"].startswith("Like Priya's post") and r["steps"][0]["now"].get("name") == "Liked Priya's post", r)
         t = answers(False); r = ask("act", steps=[dict(do="set", name="Post text", value="gm"), dict(do="click", name="Post")], **me); t.join(); check("page: posting is asked, whoever names it", r["status"] == "declined" and pushed("hold")[-1]["what"].startswith("Post") and r["steps"][0]["now"]["value"] == "gm", r)
         r = ask("act", steps=[dict(do="go", url=base + "long.html"), dict(do="set", name="Town", value="Miami"), dict(do="click", name="Press me")], **me); check("page: go somewhere and work there, in one call", r["status"] == "done" and r["ran"] == 3 and r["steps"][1]["now"]["value"] == "Miami" and r["steps"][2]["now"]["name"] == "Pressed", (r["say"], r["steps"]))
         v = ask("look", **me)["view"]; r = ask("act", steps=[dict(do="set", name="Town", value="Lima")], **me)

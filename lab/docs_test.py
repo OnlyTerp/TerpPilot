@@ -7,6 +7,7 @@ import importlib.util
 import json
 import re
 import statistics
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -285,6 +286,11 @@ if find("docs/demo/make.py"):
         bad.append(("docs/demo/index.html", why))
     elif not drifted(re.sub(r'"end":(\d+)', '"end":1', replay, count=1)):        # the check itself has to notice
         bad.append(("this check let a replay pass that is not in the records",))
+
+# The files job reads the guides without what the desktop needs, and this file imports hello.
+bare = "import sys; sys.path.insert(0, sys.argv[1]); sys.modules.update(dict.fromkeys(('psutil', 'numpy', 'comtypes'))); import hello"
+if (p := subprocess.run([sys.executable, "-B", "-c", bare, sys.path[0]], capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))).returncode:
+    bad.append(("src/hello.py", "loads what only the desktop has:", p.stderr.strip().splitlines()[-1]))
 
 for b in bad:
     print("WRONG", *b)
