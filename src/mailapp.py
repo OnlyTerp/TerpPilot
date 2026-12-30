@@ -370,10 +370,11 @@ class Program:
             open_ = self.open_mail()
             mine = [m for m in self.mails() if m.mine and who.mail.casefold() in m.to.casefold()]
             about = open_.subject if open_ and open_.mail.casefold() == who.mail.casefold() else mine[0].subject if mine else ""
-        return self.web.later(who, about, step.get("when"))
+        had = [m.at for m in self.mails(who.mail) if not m.mine and m.mail.casefold() == who.mail.casefold() and (not about or maildesk.bare_subject(m.subject) == maildesk.bare_subject(about))] if maildesk.he_owes(self.said()) else []
+        return self.web.later(who, about, step.get("when"), max(had, default=None))
 
     def answered(self, wait, since):
-        return maildesk.heard_from(self.mails(wait["mail"]), wait, since)
+        return maildesk.heard_from(self.mails() if wait.get("mine") else self.mails(wait["mail"]), wait, since)
 
     def reaches(self, wait):
         """Does his mail with this one lie here at all? Else that nothing came proves nothing."""

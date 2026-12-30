@@ -488,12 +488,27 @@ def if_silent(said):
     return dict({} if not who or who in HER else {"from": who}, when=when)
 
 
+_NOT_YET = r"(?:has(?:n't| not)|have(?:n't| not)|did(?:n't| not)|does(?:n't| not)|do(?:n't| not))(?: yet| still)*"
+HE_OWES = re.compile(rf"(?i)\bi(?: still)? {_NOT_YET} (?:answer(?:ed)?|repl(?:y|ied)|respond(?:ed)?|(?:written|write|gotten|got|get) back)\b|"                       # "if I haven't answered Tom"
+                     rf"\b(?!i\b)[\w.'’-]+(?: still| yet)* {_NOT_YET} (?:heard|hear)(?: back)?\b(?! from (?!me\b))|"                                           # "if Anna hasn't heard back"
+                     rf"\b(?!i\b)[\w.'’-]+(?: still| yet)* {_NOT_YET} (?:got|gotten|get|had|have|received|receive) (?:her|his|their|an|any|my|the) (?:answer|reply|response)\b(?! (?:to|from) (?!me\b))|"
+                     r"\b(?:is|are)(?: still)? waiting (?:for|on) (?:me|my|an? (?:answer|reply|response) from me)\b")
+
+
+def he_owes(said):
+    """Is it his own answer that has to come, and not hers? "Remind me if Anna hasn't got her answer": he owes it."""
+    return bool(HE_OWES.search(" ".join(str(said or "").replace("’", "'").split())))
+
+
 bare_subject = lambda text: plain(re.sub(r"(?i)^(?:\s*(?:re|aw|sv|rif|res|odp|fwd?|wg|tr|rv)\s*(?:\[\d+\])?\s*:\s*)+", "", str(text or "")))
 
 
 def heard_from(mails, wait, since):
     """Has this one answered since then? "yes", "other" for a mail about something else, or "no"."""
-    new = [m for m in mails if m.mail.casefold() == str(wait.get("mail") or "").casefold() and m.at.timestamp() > since]
+    who = str(wait.get("mail") or "").casefold()
+    if wait.get("mine"):                    # his own answer to that one
+        return "yes" if any(m.mine and who in m.to.casefold() and m.at.timestamp() > since and (not wait.get("subject") or bare_subject(m.subject) == bare_subject(wait["subject"])) for m in mails) else "no"
+    new = [m for m in mails if m.mail.casefold() == who and m.at.timestamp() > since]
     return "yes" if any(not wait.get("subject") or bare_subject(m.subject) == bare_subject(wait["subject"]) for m in new) else "other" if new else "no"
 
 

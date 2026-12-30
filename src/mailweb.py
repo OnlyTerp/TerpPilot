@@ -1151,18 +1151,19 @@ class Mailweb:
         step = sentproof.carry(step, dict(do="mail", act="reply", text=text, send=True))
         return program.answer(step, at) if program else self.reply(step, at)
 
-    def later(self, who, about, when_):
-        """The reminder: it stands among his others, and looks into his mail before it says anything."""
+    def later(self, who, about, when_, asked=None):
+        """The reminder: it stands among his others, and looks into his mail before it says anything. asked: when the mail came that he still has to answer."""
+        mine = maildesk.he_owes(self.said())
         now = dt.datetime.now()
         at = maildesk.until_when(when_, now)
         if at <= now:
             raise Trouble("that is over already")
         timers, name = self.host.timers, who.name or who.mail
         had = timers.list
-        what = f"Look whether {name} has answered" + (f': "{agenda.title(about, 60)}"' if about else "")
-        new = timers.again(dict(at=at.timestamp(), what=timers.bare(what)[:120], kind="reminder", mail=dict(name=name, mail=who.mail, subject=about, since=now.timestamp())))
+        what = (f"Look whether you have answered {name}" if mine else f"Look whether {name} has answered") + (f': "{agenda.title(about, 60)}"' if about else "")
+        new = timers.again(dict(at=at.timestamp(), what=timers.bare(what)[:120], kind="reminder", mail=dict(name=name, mail=who.mail, subject=about, since=(asked or now).timestamp(), **({"mine": True} if mine else {}))))
         undo.rings(self.host, timers, had, new, f"Cancelled: the reminder about {name}.")
-        return self.says(f"I remind you on {said_day(at, now)} at {agenda.hour(at)} if {name} has not answered" + (f' "{agenda.title(about, 60)}"' if about else "") + ".")
+        return self.says(f"I remind you on {said_day(at, now)} at {agenda.hour(at)} if " + (f"you have not answered {name}" if mine else f"{name} has not answered") + (f' "{agenda.title(about, 60)}"' if about else "") + ".")
 
     def meant(self, open_, named, step):
         """Who "she" is when he waits for an answer: the one whose mail is open, or the one he has just written to. If these are two, he is asked."""

@@ -1105,7 +1105,7 @@ class Session:
             if got == "yes":
                 self.log("note", text="a reminder was not needed: the answer is there")
                 return self.timers.quiet(t)
-            what = f"{wait['name']} has not answered yet" + (f': "{wait["subject"]}"' if wait["subject"] else "") if got in ("no", "other") else what
+            what = (f"You have not answered {wait['name']} yet" if wait.get("mine") else f"{wait['name']} has not answered yet") + (f': "{wait["subject"]}"' if wait["subject"] else "") if got in ("no", "other") else what
             t = dict(t, what=what)
         self.rang = time.perf_counter()
         text = self.call_out(what, late, t)

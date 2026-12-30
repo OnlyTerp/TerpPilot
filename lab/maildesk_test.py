@@ -122,6 +122,18 @@ def later():
         got = next((k for k, r in maildesk.INVITED if r.fullmatch(said)), None); check(f"invited: {said}", got == want, got)
 
 
+def owing():
+    """Who owes whom: a reminder that waits for the wrong one is a wrong statement said as right."""
+    for said, want in {"Remind me if Anna Bergmann hasn't got her answer by Thursday.": True, "Remind me if Anna Berger still hasn't heard back by tomorrow.": True, "remind me if I haven't answered Tom by Friday": True, "if she has not heard from me by Monday, remind me": True, "remind me tomorrow if Omar is still waiting for my reply": True, "remind me if I still haven't replied to her by noon": True,
+                       "if she hasn't answered by Thursday, remind me": False, "remind me if I haven't heard back from Anna by tomorrow": False, "remind me on Monday if Tom has not written back": False, "if I don't get an answer from Lena by Friday, remind me": False, "remind me if he hasn't got back to me by Friday": False, "remind me if she hasn't replied to me": False, "remind me if I haven't got her answer by Thursday": False}.items():
+        got = maildesk.he_owes(said); check(f"he owes the answer: {said}", bool(got) == want, got)
+    at = lambda h: NOW + dt.timedelta(hours=h); M = lambda who, to, h, mine: mailstore.Mail(f"m{h}", "x", who, to, "Your contract", at(h), True, False, f"t{h}", [], "", mine, "")
+    wait = dict(name="Anna", mail="anna@x", subject="Your contract", mine=True)
+    check("his own answer ends it", maildesk.heard_from([M("anna@x", "me@x", -5, False), M("me@x", "Anna <anna@x>", 1, True)], wait, at(-5).timestamp()) == "yes")
+    check("a new mail of hers does not", maildesk.heard_from([M("anna@x", "me@x", 1, False)], wait, at(-5).timestamp()) == "no")
+    check("nor his mail to somebody else", maildesk.heard_from([M("me@x", "Tom <tom@x>", 1, True)], wait, at(-5).timestamp()) == "no")
+
+
 def rings():
     """The reminder has come: his mail is looked at first."""
     import app, when
@@ -130,6 +142,8 @@ def rings():
         said, quiet = [], []; t = dict(at=1.0, what='Look whether Lena Hofmann has answered: "Invoice"', kind="reminder", mail=dict(name="Lena Hofmann", mail="lena@x", subject="Invoice", since=1.0))
         s = Fake(host=Fake(addons=dict(mailweb=Fake(answered=lambda wait: came)), log=lambda *a, **k: None), timers=Fake(quiet=quiet.append), log=lambda *a, **k: None, call_out=lambda what, late, t, full=False: what, rings=lambda: None, state="idle", push=lambda **m: said.append(m.get("text")), unseen=())
         app.Session.ring(s, t["what"], 0, t); check(f"reminded, and his mail says {came or 'nothing'!r}", (said == [want]) if want else not said and quiet == [t], (said, quiet))
+    said, quiet = [], []; t = dict(at=1.0, what="x", kind="reminder", mail=dict(name="Lena Hofmann", mail="lena@x", subject="Invoice", since=1.0, mine=True)); s.host = Fake(addons=dict(mailweb=Fake(answered=lambda wait: "no")), log=lambda *a, **k: None); s.push = lambda **m: said.append(m.get("text"))
+    app.Session.ring(s, "x", 0, t); check("his own answer is missing: it says so, and not that she owes one", said == ['You have not answered Lena Hofmann yet: "Invoice"'], said)
     check("it survives a restart", when.sound(t) == t, when.sound(t))
     try: when.sound(dict(t, mail=dict(name="x"))); bad_ = True
     except ValueError: bad_ = False
@@ -137,6 +151,6 @@ def rings():
 
 
 if __name__ == "__main__":
-    for part in (who, waits, how, later, rings):
+    for part in (who, waits, how, later, owing, rings):
         print("==", part.__name__); part()
     print(f"maildesk: {good} good" + f", {bad} bad" * bool(bad)); sys.exit(bool(bad))
