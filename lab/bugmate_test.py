@@ -36,7 +36,7 @@ class Repair(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.enterContext(patch.dict(os.environ, LOCALAPPDATA=str(self.root / 'Local'), APPDATA=str(self.root / 'Roaming')))
+        self.enterContext(patch.dict(os.environ, LOCALAPPDATA=str(self.root / 'Local'), APPDATA=str(self.root / 'Roaming'), USERPROFILE=str(self.root.parent), HOME=str(self.root.parent)))       # the project ends there, wherever the temp folder lies
         self.path = self.root / 'order.py'
         self.old = b'\xef\xbb\xbftotal = 7\r\nprint(ttoal)\r\n'
         self.path.write_bytes(self.old)
@@ -44,6 +44,7 @@ class Repair(unittest.TestCase):
         self.error = ('Traceback (most recent call last):\n  File "order.py", line 2, in <module>\n'
                       '    print(ttoal)\nNameError: name \'ttoal\' is not defined')
         self.w = Fake(app='Code.exe', title='order.py - project - Visual Studio Code', at=dict(window_id=8, pid=77),
+                      url='vscode-file://vscode-app/workbench.html',
                       rows={1:dict(role='Edit', focused=True, label='Terminal 1, PowerShell')})
         self.w.read = lambda: self.w
         self.display()
@@ -198,6 +199,15 @@ class Repair(unittest.TestCase):
         self.assertIsNone(bugmate.own_file(self.root, 'order.py'))
         self.assertNotEqual('done', self.ask('fix it')['status'])
         self.assertFalse(self.cards)
+
+    def test_private_content_in_an_ordinary_source_file(self):
+        before = self.old + b"password = 'practice-only'\r\n"
+        self.path.write_bytes(before)
+        result = self.ask('fix this error')
+        self.assertFalse(self.cards)
+        self.assertEqual('fail', result['status'])
+        self.assertNotIn('practice-only', result['say'])
+        self.assertEqual(before, self.path.read_bytes())
 
     def test_ambiguous_declaration_and_quoted_or_commented_name(self):
         fault = bugcause.diagnose(self.error)
@@ -366,7 +376,7 @@ class Repair(unittest.TestCase):
         self.w.app = 'python.exe'
         proc = Fake(cmdline=lambda: ['python', 'order.py'], cwd=lambda: str(self.root), name=lambda: 'python.exe',
                     create_time=lambda: 111.0, exe=lambda: sys.executable)
-        with patch.object(knobs, 'children', return_value=[5, 7]), patch.object(terminal.native, 'kind', side_effect=lambda h: {5:'Static', 7:'Edit', 8:'#32770'}[h]), \
+        with patch.object(knobs, 'children', return_value=[5, 7]), patch.object(terminal.native, 'kind', side_effect=lambda h: {5:'Static', 7:'Edit', 8:'#32770'}.get(h, '')), \
              patch.object(knobs, 'text_of', return_value=self.error) as label, patch.object(frontterm.psutil, 'Process', return_value=proc):
             self.w.read = lambda: self.fail('A native label does not need desktop automation')
             reply = self.ask('what does this error mean')
@@ -482,6 +492,21 @@ class Repair(unittest.TestCase):
                 result, _ = self.run_script([True] * 3, lambda n: (1, 'old\n' + self.error) if n == 1 else (0, line))
                 self.assertEqual('unproven', result['status'])
 
+    def test_no_direct_fix_hands_back_without_running_or_editing(self):
+        # A verified source and error, but no similarly named declaration to suggest.
+        seen = bugmate.Seen(bugcause.diagnose(self.error), self.root, (8,))
+        self.enterContext(patch.object(bugmate, 'observe', return_value=seen))
+        self.enterContext(patch.object(bugmate, 'own_file', return_value=self.path))
+        self.path.write_bytes(b'print("orders")\nprint(ttoal)\n')
+        before = self.path.read_bytes()
+        self.assertEqual('No local diagnosis', self.ask('fix this error')['say'])
+        self.assertFalse(self.cards)
+        self.assertEqual(before, self.path.read_bytes())
+        self.assertIn('order.py', self.ask('what does this error mean')['say'])
+        self.assertEqual('fail', self.ask('fix it')['status'])  # a follow-up stays bound to the diagnosis
+        self.assertFalse(self.cards)
+        self.assertEqual(before, self.path.read_bytes())
+
     def test_no_diagnostic_leaves_ordinary_questions_to_the_existing_route(self):
         self.error = '2 tests passed'
         self.display()
@@ -579,6 +604,52 @@ class Repair(unittest.TestCase):
         self.assertNotIn('ttoal', result['say'])
         self.assertEqual(self.old, self.path.read_bytes())
 
+    def test_unsaved_forks_and_non_workbench(self):
+        self.w.rows = {}
+        editor = Fake(path=str(self.path), dirty=True, read_buffer=lambda: 'pending = 71\n')
+        with patch('codewindow.Editor', return_value=editor):
+            for app in ('Cursor.exe', 'Code - Insiders.exe', 'VSCodium.exe', 'Windsurf.exe', 'Antigravity IDE.exe'):
+                self.w.app = app
+                self.assertIn('pending = 71', self.ask('Read the unsaved text')['say'])
+            self.w.url = 'https://example.org/workbench.html'
+            self.assertEqual('fail', self.ask('Read this file')['status'])
+        self.assertFalse(self.cards)
+
+    def test_editor_task_with_report_still_needs_permission(self):
+        self.w.rows = {}
+        self.w.app = 'Cursor.exe'
+        (self.root / 'pyproject.toml').write_text('[tool.pytest.ini_options]\n')
+        editor = Fake(path=str(self.path), dirty=False, guard=self.actor.check)
+        with patch('codewindow.Editor', return_value=editor), patch.object(frontterm, 'program', return_value=[sys.executable]):
+            self.ask("Don't run the test task and tell me if it passed")
+            self.ask('Run the test task and tell the team if it passed')
+            self.assertFalse(self.cards)
+            self.assertEqual('declined', self.ask('Run the test task for this project and tell me whether it passes')['status'])
+            self.assertEqual(len(self.cards), 1)
+            self.assertIn('pytest', str(self.cards))
+
+    def test_editor_task_needs_exact_saved_project_and_one_approval(self):
+        self.w.rows = {}
+        self.w.app = 'VSCodium.exe'
+        project = self.root / 'pyproject.toml'
+        project.write_text('[tool.pytest.ini_options]\n')
+        editor = Fake(path=str(self.path), dirty=True, guard=self.actor.check)
+        with patch('codewindow.Editor', return_value=editor), patch.object(frontterm, 'program', return_value=[sys.executable]):
+            self.assertEqual('fail', self.ask('Run the test task')['status'])
+            editor.dirty = False
+            project.write_text('[tool.pytest.ini_options]\n[tool.ruff]\n')
+            self.assertEqual('ask', self.ask('Run the task')['status'])
+            self.assertFalse(self.cards)
+            project.write_text('[tool.pytest.ini_options]\n')
+            self.assertEqual('declined', self.ask('Run the task')['status'])
+            self.assertEqual(1, len(self.cards))
+            self.assertIn('pytest', str(self.cards))
+            def switch(*args):
+                project.write_text('[tool.pytest.ini_options]\naddopts = "-v"\n')
+                return True
+            self.actor.approve = switch
+            self.assertEqual('fail', self.ask('Run the test task')['status'])
+
     def test_cursor_open_file_and_explorer_folder_change(self):
         self.w.rows = {}
         self.w.app = 'Cursor.exe'
@@ -652,17 +723,17 @@ class Repair(unittest.TestCase):
         step = dict(do='loop', act='fix', folder=str(folder), text='Change retries to 9')
         with patch('workers.place', side_effect=lambda n: self.root / n), patch.object(playtest.accounts, 'find', return_value=None):
             result = loop.serve(step)
-            self.assertEqual('ask', result.status)
+            self.assertEqual('ask', result.end()[0])
             for base in ('Desktop', 'Documents'):
-                self.assertIn(str(self.root / base / 'clock-tool'), result.say)
+                self.assertIn(str(self.root / base / 'clock-tool'), result)
             self.assertFalse(self.cards)
             target = self.root / 'Documents' / 'clock-tool'
             host.goal = str(target)
             host.order = host.goal + ' user: ' + order
             self.actor.approve = lambda *args: self.cards.append(args) or 'retries = 5' in str(args)
             result = loop.serve(dict(do='loop', act='fix'))
-            self.assertEqual('unproven', result.status, result.say)
-            self.assertNotIn('agent', result.say)
+            self.assertEqual('unproven', *result.end())
+            self.assertNotIn('agent', result)
             self.assertEqual('retries = 5\n', (target / 'clock.py').read_text())
             self.assertEqual('retries = 2\n', (folder / 'clock.py').read_text())
             self.assertIn(str(target / 'clock.py'), self.cards[0][1])
@@ -677,7 +748,7 @@ class Repair(unittest.TestCase):
         loop = playtest.Playtest(host)
         with patch('workers.place', side_effect=lambda n: self.root / n), patch.object(playtest.accounts, 'find', return_value=None):
             result = loop.serve(dict(do='loop', act='fix', folder=str(self.root)))
-        self.assertEqual('ask', result.status)
+        self.assertEqual('ask', result.end()[0])
         self.assertFalse(self.cards)
         self.assertEqual(self.old, self.path.read_bytes())
 
@@ -693,7 +764,7 @@ class Repair(unittest.TestCase):
         self.actor.said_more = lambda: False
         with patch('workers.place', side_effect=lambda n: self.root / n), patch.object(playtest.accounts, 'find', return_value=None):
             result = loop.serve(dict(do='loop', act='fix', folder=str(folder)))
-        self.assertEqual('declined', result.status, result.say)
+        self.assertEqual('declined', *result.end())
         self.assertIn(str(folder / 'lamp.py'), self.cards[0][1])
         self.assertEqual('size = 4\n', (folder / 'lamp.py').read_text())
 

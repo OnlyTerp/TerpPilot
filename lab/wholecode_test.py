@@ -348,7 +348,7 @@ class Shop(unittest.TestCase):
         job = Fake(called='Codex', place=Fake(name='corner-shop'), wrong=['the total is doubled'], root=str(self.root), wish='tidy total', gone=threading.Event(), guard=Fake(before={'test': wholecode.Checked(0, 'OK', 1)}))
         status, say = wholecode.finish(job, host)
         self.assertEqual('done', status, say)
-        self.assertTrue(asked[0].startswith('Codex did not get all of it right'))
+        self.assertTrue(asked[0].startswith('Go on myself with what Codex'))
         self.assertTrue(any(x.startswith('Save') for x in asked))
         # What the agent broke is no "as before": the tests of before the agent count
         self.put('price.py', self.text('price.py').replace('sum(items)', 'sum(items) * 2'))

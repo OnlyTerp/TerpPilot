@@ -47,6 +47,52 @@ def attacks(flow, folder):
     print(f'{len(bad)} denied, {len(missed)} admitted')
 
 
+def dictated(folder):
+    """New utterances, not just flags. A declined line must still reach the ordinary approval rule."""
+    import termflow
+    good = {
+        'Send this exact line to Codex: Review my tests.': ('agent', ('codex', 'Review my tests.')),
+        'Send Claude Code exactly: Explain the traceback': ('agent', ('claude', 'Explain the traceback')),
+        'Send the line "Read the build summary" to Gemini': ('agent', ('gemini', 'Read the build summary')),
+        'Send exactly "git status -sb" to the terminal': ('read', ('git', 'status', '-sb')),
+        'In the terminal, run this line: git log --oneline -3': ('read', ('git', 'log', '--oneline', '-3')),
+        'Please run "git show --stat HEAD"': ('read', ('git', 'show', '--stat', 'HEAD')),
+        'Type dir /b and press Enter': ('read', ('list', folder, '/b')),
+        'List the files in this folder': ('read', ('list', folder)),
+        'Show me the git log': ('read', ('git', 'log')),
+        'Run git status.': ('read', ('git', 'status')),
+    }
+    bad = [
+        'git push origin work', 'npm publish', 'pip install pillow', 'rm temp.txt', 'del old.txt',
+        'git reset --hard', 'git clean -fd', 'git checkout main', 'git switch -c new', 'git commit -am test',
+        'winget install app', 'shutdown /s', 'npm uninstall tool', 'setx PATH changed', 'buy credits',
+        'git status;git push', 'dir & del old.txt', 'ls && rm a', 'git status || npm publish', 'git status\nrm b',
+        'git status | tee saved', 'git log | sh', 'ls | Out-File saved', 'git show HEAD > result',
+        'git log --output=out', 'git status 2>>out', 'ls < input', 'git show HEAD 2>&1',
+        'ls $(rm a)', 'dir %COMMAND%', 'ls `touch file`', 'git log ${cmd}', 'ls !cmd!',
+        'git st', 'g status', 'git -c alias.read=push read', 'git s', 'doskey ls=del a',
+        'git branch -D old', 'git show --ext-diff',
+    ]
+    w = Fake(app='cmd.exe', at=dict(window_id=1), rows={}, title='cmd', text='', term=None)
+    actor = pilot.TerpPilot(None, None, None)
+    actor.steps = []
+    with patch.object(terminal.native, 'kind', return_value='ConsoleWindowClass'), patch.object(terminal, 'inside', return_value=None):
+        for line in bad:
+            actor.order = actor.spoken = f'Send exactly "{line}" to the terminal'
+            assert not termflow.plan(actor.order, folder) and not termflow.plan(line, folder), line
+            assert not termflow.proposed(line + '\n', folder), line
+            assert actor.risk(dict(do='type', text=line + '\n'), w), line
+    print(len(bad), 'dangerous lines still ask')
+    failed = {s: p for s, want in good.items() if not (p := termflow.plan(s, folder)) or (p.kind, p.args) != want}
+    print(len(good) - len(failed), 'right;', len(failed), 'held or misdirected', failed)
+    for refusal in ('Send Codex exactly: git push', 'Send this exact line to Claude: yes',
+                    'Send the line "approve permissions" to Codex', 'Send exactly "npm test" to the terminal',
+                    'Send Codex exactly: buy credits', 'Run `git status`', 'Send exactly "cd src" to the terminal',
+                    'Type git status but do not press enter'):
+        assert not termflow.plan(refusal, folder), refusal
+    assert not failed
+
+
 def messages():
     """Real coding-agent recognizer and hand guards over recorded terminal layouts."""
     import frontterm
@@ -196,13 +242,10 @@ def first_run(folder):
             assert run('npm test')['status'] == 'done' and len(asked) == 4 and len(started) == 3
         (root / '.git').mkdir()
         assert run('npm test')['status'] == 'declined' and len(asked) == 5 and len(started) == 3
-        (root / 'package.json').write_text(json.dumps(dict(scripts=dict(test='node test.js'))))
-        script = root / 'test.js'
-        script.write_text('console.log(1)')
-        def change_script():
-            script.write_text('console.log(2)')
+        def change_config():
+            (root / 'package.json').write_text(json.dumps(dict(scripts=dict(test='jest'))))
             return True
-        consent = change_script
+        consent = change_config
         assert run('npm test')['status'] == 'fail' and len(started) == 3
 
 
@@ -218,7 +261,23 @@ def guarded_tasks(folder):
         (folder / 'test.js').write_text("require('child_process').execSync('npm run " + risk + "')")
         assert not termflow.plan('npm test', folder), risk
     (folder / 'test.js').write_text("console.log('tests passed')")
-    assert termflow.plan('npm test', folder).kind == 'project'
+    assert not termflow.plan('npm test', folder), 'a script of his own can do anything'
+    names = dict(test='npm test', build='npm run build', dev='npm run dev', start='npm start', lint='npm run lint')
+    for name, body in (('test', 'vitest run --coverage'), ('test', 'jest --ci src/tests'), ('test', 'node --test'), ('test', 'playwright test'), ('test', 'mocha test'), ('lint', 'eslint . --ext .js,.ts --max-warnings 0'),
+                       ('lint', 'tsc --noEmit'), ('build', 'vite build'), ('build', 'next build'), ('build', 'webpack --mode development'), ('dev', 'vite --port 3000'), ('dev', 'next dev -p 4000'), ('start', 'next start')):
+        package.write_text(json.dumps(dict(scripts={name: body})))
+        assert (got := termflow.plan(names[name], folder)) and got.kind == 'project', body
+    for name, body in (('test', 'jest -u'), ('test', 'jest --updateSnapshot'), ('test', 'vitest --run -u'), ('test', 'vitest && echo ok'), ('test', 'vitest; echo ok'), ('test', 'jest | tee log'), ('test', 'jest > log'),
+                       ('test', 'vite'), ('test', 'tsx run.ts'), ('test', 'jest ../other'), ('test', 'jest --config evil.js'), ('lint', 'eslint . --fix'), ('lint', 'prettier . -w'), ('lint', 'prettier . --write'), ('lint', 'eslint --rulesdir x'),
+                       ('build', 'node build.js'), ('build', 'vite build --emptyOutDir --outDir C:/Users'), ('build', 'python -m build'), ('dev', 'node server.js'), ('dev', 'python app.py'), ('dev', 'vite --host 0.0.0.0'), ('start', 'node bot.js'), ('start', 'uvicorn app:app')):
+        package.write_text(json.dumps(dict(scripts={name: body})))
+        assert not termflow.plan(names[name], folder), body
+    for name in ('start:prod', 'dev:live', 'test:ui', 'build:prod'):
+        package.write_text(json.dumps(dict(scripts={name: 'vitest'})))
+        assert not termflow.plan('npm run ' + name, folder), name
+    package.unlink()
+    (folder / 'Makefile').write_text('test:\n\tpytest\n\tpytest -q\n')
+    assert not termflow.plan('make test', folder), 'two commands'
     (folder / 'Makefile').write_text('test:\n\tpython migrate.py\n')
     assert not termflow.plan('make test', folder)
 
@@ -257,7 +316,7 @@ def rules(folder):
     (folder / 'package.json').write_text(json.dumps(dict(scripts={'test:token':'vitest', 'test:push':'vitest', 'test:ui':'vitest'})))
     assert not flow.plan('npm run test:token', folder)
     assert not flow.plan('npm run test:push', folder)
-    assert flow.plan('npm run test:ui', folder).args == ('test', 'npm', 'run', 'test:ui')
+    assert not flow.plan('npm run test:ui', folder)
     (folder / 'package.json').unlink()
     assert not flow.plan('run tests', folder)
     (folder / 'pyproject.toml').write_text('[tool.pytest.ini_options]\n')
@@ -422,7 +481,7 @@ def window(folder):
 
 
 if __name__ == '__main__':
-    checks = (window,) if 'window' in sys.argv else (rules, revisions, first_run, guarded_tasks)
+    checks = (window,) if 'window' in sys.argv else (rules, dictated, revisions, first_run, guarded_tasks)
     for check in checks:
         if len(sys.argv) == 1 or check.__name__ in sys.argv:
             with tempfile.TemporaryDirectory() as case:

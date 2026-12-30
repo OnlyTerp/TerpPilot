@@ -17,6 +17,9 @@ import tomllib
 import unicodedata
 from pathlib import Path
 
+if (getattr(sys.modules.get("__main__"), "__file__", "") or "").endswith("_test.py") and Path(sys.modules["__main__"].__file__).resolve().parent == Path(__file__).resolve().parents[1] / "lab":
+    import testpc          # word tests run as files, without lab/check.py
+
 OWN = {"gmail", "whatsapp", "telegram", "discord"}          # what stands there is his own: to look for something in it is no search on a web page
 LISTS = "please yes no stop go risky first link and the orders asks tells points more nothing line paragraph".split()
 WRONG = []              # what is the matter with the file, for the settings page and the test
@@ -380,6 +383,7 @@ class Words:
         self.nicely = re.compile(rf"\b(?:{either(x for x in d.get('amid', []) if len(x) > 2 and x not in ('mal', 'eben', 'kurz', 'doch', 'bitte'))})\b(?= (?!de |di |do ))")        # not "Mal sehen", which is a film, and not the song "Por favor de Pitbull"
         self.some = re.compile("(?:" + "|".join(re.escape(plain(x)) + ("" if x.endswith(("'", "-")) else " ") for x in sorted(d["the"] + d.get("some", []), key=len, reverse=True)) + ")")
         self.through = {plain(x) for x in d.get("through", [])}
+        self.did = Several(d.get("through", []))
         self.unsung = re.compile(rf"\b(?:{either(d.get('unsung', []))})\b")
         alone, within = ([x for x in d.get("refers", []) if x.startswith("=") is whole] for whole in (True, False))
         self.refers = re.compile(rf"(?:{either(alone)})$|(?:.* )?(?:{either(within)})(?: |(?<=')|$)")
@@ -1001,7 +1005,10 @@ def puts(said, label, need, own="", question=""):
 def through(text):
     """Has he done his part, while a request waits for him? "Weiter" and "c'est bon" are that only then."""
     said = plain(text) if code != "en" else ""
-    return bool(said) and not {said, known(code).bare(said)}.isdisjoint(known(code).through)
+    if not said:
+        return False
+    w = known(code)
+    return not {said, w.bare(said)}.isdisjoint(w.through) or w.did.fullmatch(said)          # "Fertig, mach weiter" is two of them
 
 
 def put(said, question, about):

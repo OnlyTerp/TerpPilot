@@ -13,12 +13,14 @@ import tomllib
 from pathlib import Path
 
 import choices
+import door
 import extras
 import gaming
 import native
 import parts
 import pc
 import privacy
+import reflex
 import tongue
 import veil
 from fresh import owner
@@ -38,6 +40,7 @@ PROGRAM = {'robloxstudiobeta.exe': 'roblox', 'robloxstudio.exe': 'roblox', 'blen
               ('idea', 'pycharm', 'webstorm', 'phpstorm', 'clion', 'goland', 'rustrover',
                'datagrip', 'rubymine', 'dataspell', 'studio')}}
 FIRST = {'editor', 'blender', 'roblox', 'engine'}
+TWINS = dict(home='house', house='home', phone='phonenote', phonenote='phone')         # two for one job: whoever has one on is not asked for the other
 GROUPS = ('blender', 'editor', 'roblox', 'engine', 'office', 'chores', 'hub', 'git')
 
 
@@ -163,7 +166,13 @@ RULES = {
     'house': r'(?:turn|switch) (?:off|on) (?:the )?(?:kitchen|bedroom|office|living room) lights?|are any lights on',
 }
 HERE = {
-    'blender': r"(?:blender,? |in blender,? )?(?:bevel (?:this(?: edge)?|these edges|the selected edges?)(?: by [\d.]+ ?(?:mm|cm|m))?(?: with \d+ segments)?|(?:check|unwrap) this(?: mesh)?|what(?:'s| is) wrong with this mesh|export this as (?:glb|fbx)(?: for (?:godot|unity|roblox))?|make (?:this|it) low[ -]poly|extrude (?:this|the top) face .+|move this (?:up|down) \w+ meters|apply scale)",
+    'blender': (r"(?:blender,? |in blender,? )?(?:bevel (?:this(?: edge)?|these edges|the selected edges?)(?: by [\d.]+ ?(?:mm|cm|m))?(?: with \d+ segments)?|(?:check|unwrap) this(?: mesh)?|what(?:'s| is) wrong with this mesh|export this as (?:glb|fbx)(?: for (?:godot|unity|roblox))?|make (?:this|it) low[ -]poly|extrude (?:this|the top) face .+|move this (?:up|down) \w+ meters|apply scale"
+                r"|(?:move|slide|nudge) (?:this|it|the selected (?:mesh|object)) (?:up|down|left|right|forward|back) (?:by )?(?:[\d.]+|[a-z]+) (?:units?|(?:centi|milli)?met(?:er|re)s?)"
+                r"|scale (?:this|it|the selected (?:mesh|object)) by [\d.]+(?: (?:on|along) [xyz])?|make (?:it|this) twice as big"
+                r"|(?:make|color|give) (?:this|it|the selected (?:mesh|object)) (?:a )?(?:(?:glossy|matte|metallic) )?(?:red|green|blue|orange|purple|black|white|pink|gray|grey|yellow|silver|gold|brown)(?: material)?"
+                r"|rename (?:this|the selected (?:mesh|object)) to [\w -]{1,60}|export (?:it|the selection) as (?:an? )?(?:glb|fbx)(?: for (?:godot|unity|roblox))?"
+                r"|(?:add|create) (?:a |an )?(?:cube|plane|cone|cylinder|uv sphere|ico sphere|torus)(?: at the 3d cursor)?"
+                r"|(?:(?:switch to|show|go to) (?:the )?)?(?:front|back|top|bottom|left|right) view|render a preview)"),
     'editor': (r'(?:in vs code,? )?(?:(?:go|jump|take me) to (?:line [\w -]+|(?:the )?(?:definition|implementation)|where this function is defined)'
                r'|(?:toggle|set|add|remove|clear) (?:a |the )?break ?point(?: (?:here|on this line))?|(?:un)?comment (?:this|the selected) line'
                r'|rename this (?:symbol|variable) to [\w ]+|(?:find|show)(?: me)?(?: all)? (?:references|usages)|where is this used'
@@ -210,15 +219,29 @@ def match(text, window):
     return next((name for name, rule in RULES.items() if rule.fullmatch(said)), '')
 
 
+def running(s, name):
+    active = s.host.addons.get(name)
+    return bool(active) and (not isinstance(active, extras.Extra) or active.still())
+
+
+def answered(s, text, window):
+    """Is something that is on certain about these words already? The sums of TerpPilot itself know ounces and grams without `convert`, and `repo` the branch without `git`."""
+    said = reflex.smooth(text)
+    plainly = reflex.plain(said)
+    return any(step for _, step in door.each(s.host, 'quick', own=lambda a: (said if getattr(a, 'WHOLE', False) else plainly, window), enough=bool, wait=.5,
+                                             also=lambda name, a: name == 'sums' or isinstance(a, extras.Extra)))
+
+
 def candidate(s, text, window):
     """Leave ordinary turns, including active built-ins, on the original fast path."""
     name = match(text, window)
     if not name:
         return ''
-    active = s.host.addons.get(name)
-    if active and command(text) == text and (not isinstance(active, extras.Extra) or active.still()):
+    if name == 'blender' and not getattr(s, 'blender_declined', False) and needs_helper(window):
+        return name
+    if running(s, name) and command(text) == text or running(s, TWINS.get(name)):
         return ''
-    return name
+    return '' if not running(s, name) and answered(s, text, window) else name
 
 
 class Question(str):
@@ -348,12 +371,20 @@ def idle(s):
         threading.Thread(target=ask, args=(s, name, info, hwnd, pid, s.epoch), daemon=True).start()
 
 
-def ask(s, name, info, hwnd, pid, epoch, direct=False):
+def needs_helper(window):
+    import blender_setup
+    return native.kind(window.at['window_id']) == 'GHOST_WindowClass' and not blender_setup.ready(window.at['pid'])
+
+
+def ask(s, name, info, hwnd, pid, epoch, direct=False, blender=None):
     line, stamp = info
+    scene = native.title(hwnd) if blender else None
+
     def current():
         return (not getattr(s, 'gone', False) and s.epoch == epoch and not s.practising
                 and native.locked() is False and not s.from_phone() and not s.terppilot.guest
                 and (not hwnd or s.desktop.front == hwnd and owner(hwnd) == pid and not privacy.names.shut(hwnd))
+                and (not blender or native.title(hwnd) == scene)
                 and (not (s.terppilot.gone() or s.terppilot.halted) if direct else quiet(s, hwnd)))
     if not current():
         return False
@@ -367,23 +398,51 @@ def ask(s, name, info, hwnd, pid, epoch, direct=False):
         def is_set(self):
             return not current()
 
-    yes = s.wanted(line, '', ask=line, once=True, gone=Left())
+    details = ''
+    if blender:
+        import blender_setup
+        blender_setup.single(hwnd, pid)
+        code = blender_setup.source()
+        details = 'Install the bundled TerpPilot mesh extension for this user.' + (' ' + line if stamp else '')
+        line = Question((line + ' ' if stamp else '') + 'Install the bundled helper in Blender for this user?')
+    yes = s.wanted(line, details, ask=line, once=True, gone=Left())
     if yes is False:
         history(s, name, delay=30 * DAY)
+        if blender:
+            s.blender_declined = True
+            active = s.host.addons.get('blender')
+            if isinstance(active, extras.Extra) and active.still() and active.folder == extras.PLACES[0] / 'blender':
+                active.real.by_hand = True
     if not current():
         return False
     if yes is True:
         try:
-            s.switches.accepted(s, name, stamp, current)
+            if not blender or stamp:
+                s.switches.accepted(s, name, stamp, current)
         except (RuntimeError, OSError):
+            if blender:
+                raise pc.Trouble('I could not turn on the Blender add-on. Nothing was installed.') from None
             if current():
                 s.push(t='note', text=phrases(tongue.code)['lines'][2])
+        if blender and current():
+            active = s.host.addons.get('blender')
+            if not isinstance(active, extras.Extra) or not active.still() or active.folder != extras.PLACES[0] / 'blender':
+                raise pc.Trouble('The Blender add-on changed. Nothing was installed.')
+            blender_setup.install(blender, code, current)
         return current()
     return True
 
 
 def before(s, name, window, epoch):
-    if not history(s, name) or not (info := offer(s, name)):
+    if not history(s, name):
+        return True
+    info = offer(s, name)
+    blender = window if name == 'blender' and needs_helper(window) else None
+    if blender and not info:
+        active = s.host.addons.get(name)
+        if isinstance(active, extras.Extra) and active.still() and active.folder == extras.PLACES[0] / name:
+            info = ('', None)
+    if not info:
         return True
     at = window.at if window else {}
-    return ask(s, name, info, at.get('window_id'), at.get('pid'), epoch, direct=True)
+    return ask(s, name, info, at.get('window_id'), at.get('pid'), epoch, direct=True, blender=blender)

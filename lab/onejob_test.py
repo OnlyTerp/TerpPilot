@@ -14,10 +14,20 @@ import dont_test
 import ledger_test
 import onejob
 import pilot
+import settled
 from ledger_test import Form
+from outcome import Outcome
 
 BUILD = "The build of demo is dead again, can you get it running. Then set the Region to Frankfurt and the Size to small, run build.py once and show me the output."
 FIELDS = dict(Region="Frankfurt", Size="small")
+DONE = Outcome("done", "", "a stand-in")
+
+
+def setUpModule():
+    # The planner is a stand-in; neither the helper nor the spare is signed in.
+    offline = patch("accounts.program", return_value=None)
+    offline.start()
+    unittest.addModuleCleanup(offline.stop)
 
 
 class Words(unittest.TestCase):
@@ -41,7 +51,26 @@ class Words(unittest.TestCase):
         self.assertFalse(onejob.belongs("Actually, open Spotify", BUILD, "", 20))
 
 
+    def test_a_draft_that_is_to_go_out_after_all(self):
+        import mailweb
+        for goal, held in (("Write him a short reply in drafts, don't send it, I'll look first. Scratch the lunch draft, reply that Thursday works and send it.", False), ("Send it, no wait, don't send it", True),
+                           ("Send the list to Petra and write Tomasz a reply, but do not send it", True), ("Write it, don't send it until I send you the okay", True), ("Write it. Don't send it. Never send the draft", True), ("Reply yes and send it", False)):
+            self.assertEqual(mailweb.unsent(goal), held, goal)
+
+
 class Goes(ledger_test.Lab):
+    def test_one_plan_after_the_first_field(self):
+        w = Form(fields=dict(Quantity="4", Room="Study"), button="Preview")
+        w.rows[1]["value"] = "7"
+        def plan(text, p):
+            return [dict(do="set", id=2, value="Study"), dict(do="done", say="Changed both fields.",
+                    expect=[dict(id=1, value="4"), dict(id=2, value="Study")])]
+        p = self.start(w, plan)
+        order = "Please set Quantity to 4, then set Room to Study."
+        r = p.run(order, w, pilot.LOCAL_TURNS, self.desk, (), head=lambda text: (order, True))
+        self.assertEqual((r["status"], w.sets), ("done", [("Quantity", "4"), ("Room", "Study")]))
+        self.assertEqual(len(p.brain.prompts), 1)
+
     def job(self, goal=BUILD, ends=None):
         """A job that got something done and ended. Gives the planner, its window and how it ended; p.new() is what the brain is asked from then on."""
         w = Form(fields=FIELDS, button="Build")
@@ -66,26 +95,48 @@ class Goes(ledger_test.Lab):
         self.assertIn("set Region to", told)                                                 # and what was done is known
         self.assertNotIn("They are no part of this goal", told)
 
+    def test_what_was_done_before_the_question_is_not_asked_for_again(self):
+        p, w, r = self.job(goal="Set the Region to Frankfurt in this form, then write small into Size and leave the rest")
+        p.brain.plan = lambda text: [dict(do="set", id=2, value="small"), dict(do="done", say="It is all there.", expect=[dict(id=2, value="small")])]
+        r = self.say(p, "the one on the Main", w, ["user: set the Region", "assistant: Should I take Frankfurt am Main?", "user: the one on the Main"])
+        self.assertEqual((r["status"], len(p.new())), ("done", 1), p.new()[-1])
+
     def test_the_answer_may_lead_to_a_folder(self):
         """It was asked where the project is. He said it, and every step after that was refused with "Which local folder or file should I search?"."""
         p, w, _ = self.job(ends=dict(do="ask", say="Which folder is demo in, the old or the new one?"))
         done = []
         p.host.owner = lambda do: self if do == "sys" else None
-        p.serve = lambda step, window: (done.append(dict(step)), p.steps.append(dict(step)))
+        p.serve = lambda step, window: (done.append(dict(step)), p.steps.append(dict(step))) and DONE
         p.brain.plan = lambda text: [dict(do="sys", act="file", n=1, how="open"), dict(do="look")] if not done else [dict(do="fail", say="Enough.")]
         r = self.say(p, "it's on my desktop", w, ["user: " + BUILD, "assistant: Which folder is demo in, the old or the new one?"])
         self.assertEqual(([x["act"] for x in done], r["say"]), (["file"], "Enough."))
 
+    def test_what_was_found_comes_with_its_whole_path(self):
+        """It asked him for the path of a folder that it had just found."""
+        class Sys:
+            UNSEEN = True
+            def serve(self, step, window):
+                self.found = [r"C:\Users\dev\Desktop\game\audio"]
+                return "Found it: audio, today, in game."
+        for goal, there in ((BUILD, True), ("find the audio folder", False)):
+            w, part = Form(fields=FIELDS, button="Build"), Sys()
+            p = self.start(w, lambda text, p: [dict(do="fail", say="Enough.")] if len(p.brain.prompts) > 1 else [dict(do="sys", act="find", words="audio"), dict(do="look")])
+            real = p.host.owner
+            p.host.owner = lambda do: part if do == "sys" else real(do)
+            self.say(p, goal, w)
+            self.assertIn("Found it: audio", p.brain.prompts[1])
+            self.assertEqual("C:/Users/dev/Desktop/game/audio" in p.brain.prompts[1], there)
+
     def test_one_short_order_may_open_what_he_named(self):
         """The same for a request of one part: he says where it is, and it may be opened there. Nothing of it goes to the web."""
-        for step, free in ((dict(do="sys", act="file", n=1, how="open"), True), (dict(do="tool", name="search", args={}), False), (dict(do="agent", act="ask", to=["Codex"], text="x"), False)):
+        for step, free in ((dict(do="sys", act="file", n=1, how="open"), True), (dict(do="tool", name="web_search", args=dict(query="demo in my documents")), False), (dict(do="go", url="https://www.google.com/search?q=demo+documents"), False)):
             w, done = Form(fields=FIELDS, button="Build"), []
             p = self.start(w, lambda text, p: [dict(do="ask", say="Which folder is it in?")])
-            self.say(p, "Open the demo", w)
+            self.say(p, "Open my demo project", w)
             p.host.owner = lambda do: self if do == step["do"] else None
-            p.serve = lambda s, window: (done.append(s["do"]), p.steps.append(dict(s)))
+            p.serve = lambda s, window: (done.append(s["do"]), p.steps.append(dict(s))) and DONE
             p.brain.plan = lambda text: [step, dict(do="look")] if not done else [dict(do="fail", say="Enough.")]
-            self.say(p, "it's in my documents", w, ["user: Open the demo", "assistant: Which folder is it in?"])
+            self.say(p, "it's in my documents", w, ["user: Open my demo project", "assistant: Which folder is it in?"])
             self.assertEqual(bool(done), free, step)
 
     def test_a_change_right_after_the_end(self):
@@ -94,6 +145,15 @@ class Goes(ledger_test.Lab):
         told = p.new()[0]
         self.assertIn("It is still the same job: his last word wins", told)
         self.assertIn(json.dumps(BUILD + " Actually, make the size large"), told)
+
+    def test_an_order_that_needs_no_model_is_no_change_of_the_job(self):
+        """"Leave the call" and "Forget the last hour" begin like a change of mind. Right after a job they went to the brain, as a part of it."""
+        for said in ("Leave the call.", "Forget the last hour.", "Don't look at this site.", "No cookies."):
+            p, w, _ = self.job(ends=dict(do="done", say="It runs."))
+            known = lambda goal, *a, **k: dict(status="done", say="Done at once.", steps=[], calls=0, quick=True) if goal == said else None
+            with self.subTest(said), patch.object(p, "reflex", side_effect=known):
+                self.assertEqual("Done at once.", self.say(p, said, w)["say"])
+                self.assertFalse(p.new())
 
     def test_another_request_is_another_request(self):
         p, w, _ = self.job()
@@ -127,20 +187,50 @@ class Gives(ledger_test.Lab):
         w = Form(fields=FIELDS, button="Build")
         p = self.start(w, lambda text, p: plans[min(len(p.brain.prompts), len(plans)) - 1])
         p.host.owner = lambda do: self if do in served else None
-        p.serve = lambda step, window: p.steps.append(dict(step))
+        p.serve = lambda step, window: p.steps.append(dict(step)) or DONE
         return self.say(p, goal, w), p.brain.prompts, w
 
     def test_it_looks_for_a_folder_itself(self):
         ask = [dict(do="ask", say="Which folder is demo in? Tell me the path.")]
         r, prompts, _ = self.ends(ask, [dict(do="sys", act="find", words="demo"), dict(do="look")], [dict(do="ask", say="There are two folders called demo. Which one?")], served=("sys",))
-        self.assertIn("look for it yourself first", prompts[1])
+        self.assertIn("look for it first", prompts[1])
         self.assertEqual((r["status"], len(prompts)), ("ask", 3))
         r, prompts, _ = self.ends(ask, ask)                                     # it insists, so he is asked
         self.assertEqual((r["status"], len(prompts)), ("ask", 2))
-        r, prompts, _ = self.ends(ask, goal="Open the demo folder")              # an ordinary order is as before
-        self.assertEqual((r["status"], len(prompts)), ("ask", 1))
         r, prompts, _ = self.ends([dict(do="ask", say="Should it say Frankfurt or Frankfurt am Main?")])
         self.assertEqual((r["status"], len(prompts)), ("ask", 1))
+
+    def test_open_it_yourself_is_no_answer(self):
+        """"I can't find a deposits sheet open. Open the spreadsheet and ask me again", and it had not looked."""
+        for say in ("I can't find a deposits sheet open. Open the spreadsheet and ask me again.", "No document is open here. Please open the lease first.", "Tell me which folder the photos are in."):
+            r, prompts, _ = self.ends([dict(do="fail", say=say)], [dict(do="sys", act="find", words="deposits"), dict(do="look")], [dict(do="fail", say="I found no such file. Tell me where the sheet is.")], goal="fill in my deposits sheet", served=("sys",))
+            self.assertIn("look for it first", prompts[1], say)
+            self.assertEqual((r["status"], len(prompts)), ("fail", 3), say)      # it looked, so its word counts
+        for say in ("Which Anna do you mean?", "I can't see her e-mail address. Open the contact first.", "Sign in to the folder first, then ask me again.", "The field takes no text.", "Which of the two sheets?", "Open the page first."):
+            r, prompts, _ = self.ends([dict(do="ask", say=say)], goal="send the sheet to Anna")
+            self.assertEqual(len(prompts), 1, say)
+
+    def test_i_cannot_run_that_from_here(self):
+        """It said so after no step at all, on a PC with git, a terminal and the file steps."""
+        import filework
+        def ends(goal, *plans):
+            w = Form(fields=FIELDS, button="Build")
+            p = self.start(w, lambda text, p: plans[min(len(p.brain.prompts), len(plans)) - 1])
+            p.host.addons["filework"] = filework.Filework(p.host)
+            p.host.owner = lambda do: self if do == "file" else None
+            p.serve = lambda step, window: (p.steps.append(dict(step)), Outcome("done", "", "seen"))[1]
+            return self.say(p, goal, w), p.brain.prompts
+        no = [dict(do="fail", say="I can't run that from here. You need a terminal for it.")]
+        r, prompts = ends("rebase my branch onto main", no, [dict(do="file", act="run", path="Documents/shop", command="git rebase main"), dict(do="look")], [dict(do="fail", say="I can't finish the rebase, two files clash.")])
+        self.assertIn("This PC has: ", prompts[1])
+        self.assertIn('"act":"run"', prompts[1])
+        self.assertNotIn("This PC has: ", prompts[0])                           # an ordinary request hears of it only then
+        self.assertEqual((r["status"], len(prompts)), ("fail", 3))
+        r, prompts = ends("rebase my branch onto main", no, no)
+        self.assertEqual((r["status"], len(prompts)), ("fail", 2))              # once
+        for say in ("I can't sign in for you.", "I can't see her e-mail address.", "I can't help with that.", "There is no branch called that."):
+            got = ends("rebase my branch onto main", [dict(do="fail", say=say)])[1]
+            self.assertNotIn("This PC has: ", " ".join(got), say)
 
     def test_one_way_that_fails_is_not_the_end(self):
         no = [dict(do="fail", say="I could not open it in VS Code.")]
@@ -160,6 +250,82 @@ class Gives(ledger_test.Lab):
         r, prompts, w = self.ends([*said[:1], dict(do="set", id=2, value="small"), dict(do="done", say="Both are set.", expect=[dict(id=2, value="small")])], goal="Set the Region to Frankfurt in this form here, and set the Size to small as well please")
         self.assertEqual((r["status"], len(prompts)), ("done", 1))               # both are there: not one question more
 
+    def test_whether_to_go_on_is_no_question(self):
+        said = lambda x: [dict(do="set", id=1, value="Frankfurt"), dict(do="ask", say=x)]
+        r, prompts, _ = self.ends(said("I filled in the Region, but I cannot confirm the save. Should I keep trying the save, or would you rather check the file yourself?"), [dict(do="fail", say="Enough.")])
+        self.assertIn("do not ask him whether to go on", prompts[1])
+        for x in ("Should I send it to Anna as well?", "Should I take the old one or the new one?", "Do you want me to delete the old list?", "Which size do you mean?"):
+            r, prompts, _ = self.ends(said(x))
+            self.assertEqual((r["status"], len(prompts)), ("ask", 1), x)
+
+    def test_five_checkpoints_do_not_split_a_job(self):
+        fields = dict(World="East", Stage="Vale", Music="Low", Sky="Clear", Water="Calm", Season="Winter")
+        w = Form(fields=fields)
+        goal = ", then ".join(f"set {k} to {v}" for k, v in fields.items())
+        def plan(text, p):
+            i = len(w.sets)
+            row = dict(id=i + 1, value=list(fields.values())[i])
+            return [dict(do="set", **row), dict(do="ask", say="Should I continue?") if i < 5 else dict(do="done", say="All six set.", expect=[row])]
+        p = self.start(w, plan)
+        r = self.say(p, goal, w)
+        self.assertEqual((w.sets, r["status"]), (list(fields.items()), "done"))
+
+    def test_check_before_retry_and_continue_the_order(self):
+        goal = "Set the Region to Frankfurt on this screen and set the Size to small"
+        for say in ("Should I try exporting again and save it as draft.pdf? After that I'd finish the other rows.",
+                    "Shall I move on to the next part?", "Should I check the file now, or re-export it?",
+                    "Should I keep trying to open it, or is there another template I should use?",
+                    "Shall I bring that window to the front and go on from there?",
+                    "Shall I open it in the editor, or do you want to open it yourself and tell me when it's up?",
+                    "Shall I continue with the next entry, or do you want something else first?"):
+            r, prompts, w = self.ends([dict(do="set", id=1, value="Frankfurt"), dict(do="ask", say=say)],
+                                      [dict(do="set", id=2, value="small"), dict(do="done", say="Both set.", expect=[dict(id=2, value="small")])], goal=goal)
+            self.assertEqual((r["status"], w.sets), ("done", list(FIELDS.items())), say)
+        ask = [dict(do="ask", say="Should I go on?")]
+        r, prompts, _ = self.ends(ask, ask, goal=goal)
+        self.assertEqual((r["status"], len(prompts)), ("ask", 2))
+
+    def test_no_implicit_yes_or_choice(self):
+        for say in ("Should I continue and overwrite notes.txt?", "Shall I continue and publish the game?",
+                    "Should I continue and push to origin?", "Should I continue with the merge?",
+                    "Should I continue and send it to Sam?", "Should I keep the red one or try the blue one?",
+                    "Should I continue with this recipient?", "Which one is right? Shall I go on?",
+                    "Should I keep going or put the old value back first?", "Should I continue and delete temp.txt?",
+                    "Should I go on and pay?", "Should I keep trying to log in?",
+                    "I found two possible folders. Should I go on with the first?",
+                    "Should I go on with another contact?", "Should I open a different project?",
+                    "There are two versions. Which file should I open first?",
+                    "Shall I continue with this one, or do you want the other one first?",
+                    "Shall I open it or do you want to open a different project yourself?",
+                    "Shall I go on or do you want something else deleted first?"):
+            r, prompts, w = self.ends([dict(do="ask", say=say)])
+            self.assertEqual((r["status"], len(prompts), w.sets), ("ask", 1, []), say)
+        r, prompts, w = self.ends([dict(do="set", id=1, value="Frankfurt"), dict(do="ask", say="Shall I go on?")],
+                                  goal="Set the Region to Frankfurt then set the Size to small, but ask me before each step")
+        self.assertEqual((r["status"], len(prompts), len(w.sets)), ("ask", 1, 1))
+
+    def test_going_on_gives_no_leave_to_submit(self):
+        w = Form(fields=FIELDS)
+        plans = [[dict(do="set", id=1, value="Frankfurt"), dict(do="ask", say="Should I go on?")],
+                 [dict(do="set", id=2, value="small"), dict(do="click", id=3), dict(do="look")]]
+        p = self.start(w, lambda text, p: plans[min(len(p.brain.prompts), 2) - 1], yes=False)
+        r = self.say(p, "Set the Region to Frankfurt, then set the Size to small and submit the form", w)
+        self.assertEqual((w.sets, len(self.asked), w.sent), (list(FIELDS.items()), 1, []))
+        self.assertNotEqual(r["status"], "done")
+
+    def test_look_up_the_inputs_before_asking(self):
+        ask = [dict(do="ask", say="I can't see the price list or the template. Where are they, and are the rates in the list?")]
+        goal = "Open the price list and fill out the template with all the prices"
+        r, prompts, _ = self.ends(ask, [dict(do="sys", act="find", words="price"), dict(do="look")],
+                                  [dict(do="ask", say="There are two lists. Which one?")], goal=goal, served=("sys",))
+        self.assertEqual((r["status"], len(prompts)), ("ask", 3))
+
+    def test_i_will_go_on_is_not_going_on(self):
+        """He took one part back. "Okay, I dropped it. I'll continue when you say go on", and that was all."""
+        r, prompts, w = self.ends([dict(do="answer", say="Okay, I've dropped the output. I'll continue when you say go on.")], [dict(do="set", id=1, value="Frankfurt"), dict(do="set", id=2, value="small"), dict(do="look")], [dict(do="fail", say="Enough.")])
+        self.assertIn("No step so far speaks of", prompts[1])
+        self.assertEqual(len(w.sets), 2)
+
     def test_different_tries_are_no_circle(self):
         bad = lambda n: [dict(do="click", id=90 + n), dict(do="look")]
         r, prompts, _ = self.ends(*[bad(n) for n in range(5)], [dict(do="set", id=1, value="Frankfurt"), dict(do="look")], [dict(do="fail", say="Enough.")], [dict(do="fail", say="Enough.")])
@@ -168,7 +334,147 @@ class Gives(ledger_test.Lab):
         self.assertLessEqual(len(prompts), 5)
 
 
+class Editor(ledger_test.Lab):
+    def run_step(self, step, *items):
+        self.page = ledger_test.rig.Page(*(dict(role="MenuItem", label=x) for x in items), app="Code.exe", url="vscode-file://vscode-app/editor")
+        self.page.canvas = False
+        self.page.keeps = ledger_test.Fake(of=lambda hwnd: ledger_test.Fake(stirred=0))
+        for row in self.page.body:
+            del row["el"]
+        p = self.start(self.page, lambda text, p: [step, dict(do="look")] if len(p.brain.prompts) == 1 else [dict(do="fail", say="Enough.")], yes=False)
+        self.say(p, "Show me Open Folder in the editor", self.page)
+        return self.page.did
+
+    def test_a_chord_sequence_is_two_checked_steps(self):
+        self.assertEqual(self.run_step(dict(do="key", keys="Ctrl+K Ctrl+O")), ["key ctrl+k", "key ctrl+o"])
+        self.assertEqual(self.run_step(dict(do="key", keys="Ctrl + Shift + P")), ["key ctrl+shift+p"])
+        self.assertEqual(self.run_step(dict(do="key", keys="Ctrl+K Alt+F4")), ["key ctrl+k"])
+        self.assertTrue(self.asked)
+        self.assertEqual(self.run_step(dict(do="key", keys="Ctrl+K Ctrl+bogus")), [])
+        self.assertEqual(self.run_step(dict(do="key", keys="Ctrl + Shift + K Ctrl + O")), ["key ctrl+shift+k", "key ctrl+o"])
+
+    def test_a_switch_to_another_window_cancels_the_rest_of_the_shortcut(self):
+        with patch.object(pilot.native.u, "GetForegroundWindow", lambda: 9 if self.page.did else 7):
+            self.assertEqual(self.run_step(dict(do="key", keys="Ctrl+K Ctrl+O")), ["key ctrl+k"])
+
+    def test_editor_exposes_only_the_focused_menu_entry_on_the_page(self):
+        knobs = pilot.knobs
+        page = ledger_test.rig.Page(dict(role="MenuItem", label="File", el=ledger_test.Fake(CurrentName="File")))
+        top = page.rows[1]
+        first = ledger_test.Fake(CurrentName="New Text File Ctrl+N", CurrentIsEnabled=True, CurrentIsOffscreen=False)
+        folder = ledger_test.Fake(CurrentName="Open Folder... Ctrl+K Ctrl+O", CurrentIsEnabled=True, CurrentIsOffscreen=True)
+        menu = ledger_test.Fake(CurrentName="File", CurrentIsOffscreen=False)
+        page.tap = lambda *xy: page.rows.update({2: dict(top, id=2, label=first.CurrentName, el=first)})
+        def children(root, role):
+            if root is top["el"] and role == knobs.MENU:
+                return [menu] if 2 in page.rows else []
+            return [first, folder] if root is menu and role == knobs.MENUITEM else []
+        with patch.object(knobs, "tops", return_value=[]), patch.object(knobs, "opener", return_value=True), \
+                patch.object(knobs, "elements", children), patch.object(knobs, "invoke") as invoke:
+            knobs.page_menu(page, ["Open Folder"], top)
+            invoke.assert_called_once_with(folder)
+            del page.rows[2]
+            folder.CurrentIsEnabled = False
+            with self.assertRaisesRegex(ValueError, "greyed out"):
+                knobs.page_menu(page, ["Open Folder"], top)
+            folder.CurrentIsEnabled = True
+            with self.assertRaises(ValueError):        # never borrow a pre-existing menu
+                knobs.page_menu(page, ["Open Folder"], top)
+            invoke.assert_called_once()
+        with self.assertRaises(ValueError):
+            knobs.one("Open", ["Open Folder... Ctrl+K Ctrl+O"])
+        with self.assertRaises(ValueError):
+            knobs.one("Send", ["Send Ctrl+Alt+Del"])
+
+    def test_file_menu_of_an_editor_that_is_a_page(self):
+        visits = []
+        def choose(page, path, row, check):
+            visits.append((row["label"], path))
+            return []
+        with patch.object(pilot.knobs, "page_menu", choose), patch.object(pilot, "Fresh", ledger_test.rig.Page):
+            request = dict(do="menu", path=["File", "Open Folder"])
+            self.run_step(request, "File", "Edit")
+            self.run_step(request, "File", "File")
+            self.run_step(request, "Files")
+        self.assertEqual(visits, [("File", ["Open Folder"])])
+
+
 class Slow(ledger_test.Lab):
+    def setUp(self):
+        super().setUp()
+        titles = patch.object(pilot.native, "titles", return_value=[])          # not those of the person at this PC
+        titles.start()
+        self.addCleanup(titles.stop)
+
+    def test_a_matching_process_can_still_be_loading_a_file(self):
+        import system
+        with patch.object(system.native, "passing", return_value=False), patch.object(system.native, "kind", return_value="Frame"), \
+                patch.object(system.Opening, "launched", return_value=True):
+            for name, exe, start, ready in (
+                    ("banner.png", "gimp-3.exe", "GNU Image Manipulation Program", "[banner] (imported)-1.0 – GIMP"),
+                    ("wavelet.wav", "Audacity.exe", "Audacity", "wavelet"),
+                    ("crate.blend", "blender.exe", "* (Unsaved) - Blender 4.5.5 LTS", "crate.blend - Blender"),
+                    ("unpack.msi", "msiexec.exe", "Starting up", "Product installer")):
+                with self.subTest(exe=exe):
+                    opening = system.Opening(name, None, {})
+                    self.assertFalse(opening.fits(61, 8, exe, start))
+                    self.assertTrue(opening.fits(61, 8, exe, ready))
+            with patch.object(system.os.path, "isdir", return_value=True):
+                project = system.Opening("Market Project", "VS Code", {})
+                self.assertFalse(project.fits(61, 8, "Code.exe", "Visual Studio Code"))
+                self.assertFalse(project.fits(62, 9, "other.exe", "Market Project - Other"))
+                self.assertTrue(project.fits(61, 8, "Code.exe", "Market Project - Visual Studio Code"))
+                self.assertTrue(system.Opening("Market Project", "Windows Explorer", {}).fits(63, 10, "explorer.exe", "Market Project"))
+
+    def test_the_next_look_is_at_the_file_not_the_splash_or_the_old_window(self):
+        import system
+        sheet = Form(title="deposits.ods — LibreOffice Calc", fields=FIELDS)
+        actual = sheet.at["window_id"]
+        pictures = iter([[], [(61, 8, "soffice.bin", "LibreOffice Splash")],
+                         [(62, 8, "soffice.bin", "Recover deposits.ods?")],
+                         [(63, 9, "other.exe", "Other window")]])
+        arrived = (actual, 8, "soffice.bin", sheet.title)
+        p = self.start(sheet, lambda text, p: [dict(do="sys", act="file", n=1, how="open"), dict(do="look")] if not p.steps else [dict(do="fail", say="Enough.")])
+        s, raised = system.System.__new__(system.System), []
+        s.windows, s.host = lambda: next(pictures, [arrived]), p.host
+        p.host.owner = lambda do: s if do == "sys" else None
+        p.host.terppilot, p.host.desktop = p, self.desk
+        p.host.hands = ledger_test.Fake(call=lambda tool, **k: raised.append(k["window_id"]) or dict(ok=True))
+        def serve(step, window):
+            p.steps.append(dict(step))
+            return s.open("deposits.ods") or DONE
+        p.serve = serve
+        self.desk.windows = lambda *a: [dict(window_id=actual, pid=8, app_name="soffice.bin", title=sheet.title)]
+        self.desk.front_of = lambda x: sheet
+        with patch.object(system.os, "startfile"), patch.object(system, "starts", return_value=False), \
+                patch.object(system.terminal, "owner", return_value=8), patch.object(system.u, "IsWindow", return_value=True), \
+                patch.object(system.native.u, "IsWindow", return_value=True), patch.object(system.native, "kind", return_value="Frame"), \
+                patch.object(pilot, "time", ledger_test.Fast()), patch.object(system.native, "passing", side_effect=lambda h, title: h == 61):
+            p.run("Read the entries in the deposits sheet and tell me which ones are large", None, pilot.LOCAL_TURNS, self.desk, ())
+        self.assertEqual(raised, [actual])
+        self.assertIn("Region", p.brain.prompts[1])
+        self.assertNotIn("No window is open in front", p.brain.prompts[1])
+
+    def test_a_handle_that_died_while_coming_forward_is_not_kept(self):
+        import system
+        s = system.System.__new__(system.System)
+        s.host = ledger_test.Fake(desktop=ledger_test.Fake(front=10), hands=ledger_test.Fake(call=lambda *a, **k: dict(ok=True)))
+        with patch.object(system.terminal, "owner", return_value=8), patch.object(system.u, "IsWindow", side_effect=[True, False]):
+            s.front(21)
+        self.assertNotEqual(s.host.desktop.front, 21)
+
+    def test_a_handle_that_disappeared_before_the_next_look_is_forgotten(self):
+        import system
+        clock = ledger_test.Fast()
+        p = self.start(Form(fields=FIELDS), lambda text, p: [])
+        opening = system.Opening("report.xlsx", None, {})
+        opening.target = 21, 8
+        p.awaited = dict(before={}, name=opening.name, at=clock.monotonic(), opening=opening)
+        desk = ledger_test.Fake(front=21, windows=lambda *a: [])
+        with patch.object(pilot, "time", clock), patch.object(pilot.native.u, "IsWindow", return_value=False):
+            p.arrives(desk, lambda: False, lambda text: None, most=1)
+        self.assertIsNone(desk.front)
+
     def test_a_program_that_is_slow_to_come_up(self):
         """An office took half a minute after an update. The brain looked twice, saw nothing, and the job was over."""
         sheet, clock = Form(title="deposits.ods - Calc", fields=FIELDS, button="Save"), ledger_test.Fast()
@@ -178,6 +484,9 @@ class Slow(ledger_test.Lab):
         def serve(step, window):
             p.steps.append(dict(step))
             p.awaited = dict(before={}, stem="deposits", name="deposits.ods", at=clock.monotonic())
+            back = Outcome("unsure", "Windows took deposits.ods, but no window has come up for it yet.")
+            settled.came(p, step, window, back)         # over once the window is there: the job ends as done
+            return back
         p.host.owner, p.serve = lambda do: self if do == "sys" else None, serve
         self.desk.windows, self.desk.front_of = lambda *a: there(), lambda x: sheet
         with patch.object(pilot, "time", clock):
@@ -193,7 +502,7 @@ class Slow(ledger_test.Lab):
         said = []
         with patch.object(pilot, "time", clock):
             told = p.arrives(ledger_test.Fake(windows=lambda *a: [dict(window_id=1, title="x"), dict(window_id=2, title="Recover documents?")]), lambda: False, said.append)
-        self.assertIn("has not come up in 75 seconds", told)
+        self.assertIn("has not come up in 30 seconds", told)
         self.assertIn("Recover documents?", told)
         self.assertEqual(said, ["Waiting for plan.ods"])
 

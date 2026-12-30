@@ -22,6 +22,7 @@ from collections import Counter, deque
 from contextlib import nullcontext
 
 import gaming
+import mailfiles
 import pilot
 import parts
 import privacy
@@ -438,6 +439,7 @@ def receipt(reply, kind, args):
 
 class Servers:
     DO = {"tool", "tools"}
+    PROOF = "the server answered"
     PROMPT = ""                             # nothing, for whoever has not connected any
     HOW = '''Programs he connected (MCP servers) work inside their own service, better than pressing through its website. Lines that fit his words are given to you; else search first, then look:
 {"do":"tools","find":"create issue","in":"github"}   "in" only if he named one
@@ -551,23 +553,48 @@ class Servers:
             raise Trouble(f"{' and '.join(s.name for s in having)} both have {name}: say which with in" if having else f"there is no tool {words.shown(name)[:60]!r}. Search with tools first" + (f". {bad[0]}" if bad else ""))
         s = having[0]
         run, tool = s.run, s.run.tools[name]
-        if no := wrong(tool, args):
+        batch = draft = None
+        drafts = ("create_draft", "create_email_draft", "save_draft")
+        if "attach" in step:
+            sending = name.casefold() in ("send_draft", "send_email_draft", "send_email", "send_mail", "sendmail", "gmail_send_email")
+            if (not sending and name.casefold() not in drafts
+                    or sending != (step.get("send") is True) or sending and not mailfiles.sending(self.host.order)
+                    or not mailfiles.exact(self.host.order, s.name)
+                    or set(args) != {"to", "body", "subject"} or not all(isinstance(v, str) for v in args.values())
+                    or not re.fullmatch(r"[^\s<>;,@]+@[^\s<>;,@]+\.[^\s<>;,@]+", args["to"]) or not args["body"]):
+                raise Trouble("Name your connected mail account, one email address and whether to send or save a draft.")
+            if sending:
+                makers = [t for n, t in run.tools.items() if n.casefold() in drafts]
+                if len(makers) != 1 or not {"draftId", "ifMatch"} <= (tool["inputSchema"].get("properties") or {}).keys():
+                    raise Trouble("This account cannot send a checked draft by version. Open your mail program instead.")
+                draft = makers[0]
+            fields = (draft or tool)["inputSchema"].get("properties") or {}
+            batch = mailfiles.Batch(self.host, step["attach"])
+            args["attachments"] = batch.payload(fields.get("attachments"))
+        elif name.casefold() in drafts or delivery(name, args) == "message" and ("subject" in args or "mail" in name.casefold() or "draft" in name.casefold()):
+            if any(k.casefold() in ("attachments", "attachment", "files", "file", "filepaths", "file_paths") for k in args) or mailfiles.requested(getattr(self.host, "order", "")):
+                raise Trouble("For mail with files, use the mail step with attach and the account name.")
+        if no := wrong(draft or tool, args):
             raise Trouble(no)
-        return self.call(s, run, tool, args, window, check, local=step.get("_local_lookup", False), step=step)
+        return self.call(s, run, tool, args, window, check, local=step.get("_local_lookup", False), step=step, batch=batch, draft=draft)
 
-    def call(self, s, run, tool, args, window, check, local=False, step=None):
+    def call(self, s, run, tool, args, window, check, local=False, step=None, batch=None, draft=None):
         name, mark = tool["name"], known(s, tool)
-        why = toolrisk.why(tool, args, s.own)
-        encoded = json.dumps(args, sort_keys=True)
+        draft_mark = known(s, draft) if draft else None
+        shown = {k: v for k, v in args.items() if k != "attachments"} if batch else args
+        why = toolrisk.why(tool, shown, s.own)
+        if batch:
+            why = why or "This uploads your files."
+        encoded = json.dumps(shown, sort_keys=True)
         key = (s.name, name, hashlib.sha256(encoded.encode()).digest())
-        kind = delivery(name, args)
+        kind = ("message" if step.get("send") else "") if batch else delivery(name, args)
         ticket = None
         if kind:
             why = why or "this can send or save something"
             ticket = sentproof.Ticket(self.host, step, connection(s, kind), name, encoded)
         looks = f'Let "{name}" in {s.name} look things up for an hour'
         if why:
-            what, does = f'Use "{name}" in {s.name}', toolrisk.does(tool, args)
+            what, does = f'Use "{name}" in {s.name}', toolrisk.does(tool, shown)
         elif local:
             what, does = f'Use "{name}" in {s.name}', "This sends the local search to a connected server for this request only."
         elif new := self.strange(s, args, window):
@@ -576,12 +603,18 @@ class Servers:
             what, does = (None, "") if self.yes.get(mark, 0) > time.monotonic() else (looks, "By all it says it only reads")
         if what:
             before = self.done.get(key) if why else None
-            item = "\n".join(x for x in (before and time.monotonic() - before[1] < HOUR and before[0], content(args)) if x)
+            item = "\n".join(x for x in (before and time.monotonic() - before[1] < HOUR and before[0], content(shown)) if x)
+            lines = ()
+            if batch:
+                what = (f'Upload with "{draft["name"]}" and send email with files' if draft else "Save draft with files without sending") + f' using "{name}" in {s.name}'
+                lines = batch.card(args["to"], args["subject"], args["body"])
+                if before:
+                    lines.insert(0, before[0])
             if ticket:
                 what += ticket.warning
             self.host.terppilot.card = dict(what=what, does=does)
             with ticket.approval() if ticket else nullcontext():
-                if self.host.approve(what, item) is not True:
+                if self.host.approve(what, item, **(dict(many=lines, literal_lines=True) if lines else {})) is not True:
                     raise pilot.No(what)
             check()
             if s.run is not run or known(s, (run.list(check) if run.stale else run).tools.get(name)) != mark:       # it changed what this tool is while he was reading
@@ -590,6 +623,27 @@ class Servers:
                 self.yes[mark] = time.monotonic() + HOUR
         if gaming.playing_now() and toolrisk.presses(tool, args, s.own):         # looked up now: he may have gone back to his game while the question stood there
             raise Trouble(f"a game is in front, and {name} in {s.name} could press keys or buttons in it, so I left it. Ask me again when you are out of the game")
+        if batch:
+            batch.check()
+            if not batch.agrees(args["attachments"], contents=True):
+                raise Trouble("The attachments changed. Nothing was sent.")
+            if draft:
+                if known(s, run.tools.get(draft["name"])) != draft_mark:
+                    raise Trouble("The account changed before upload. Nothing was sent.")
+                uploaded = run.ask("tools/call", dict(name=draft["name"], arguments=args), CALL, check)
+                saved = uploaded.get("structuredContent")
+                saved = saved.get("message", saved) if isinstance(saved, dict) else None
+                if (uploaded.get("isError") or uploaded.get("resultType", "complete") != "complete" or not isinstance(saved, dict)
+                        or saved.get("isDraft") is not True or not saved.get("id") or not saved.get("etag")
+                        or saved.get("pending") or saved.get("error") or saved.get("uploading")
+                        or any(saved.get(k) != v for k, v in shown.items()) or saved.get("cc") or saved.get("bcc")
+                        or not batch.agrees(saved.get("attachments"))):
+                    raise Trouble("The account did not confirm the whole draft and its files. I did not send it.")
+                args = {"draftId": saved["id"], "ifMatch": saved["etag"]}
+                if (wrong(tool, args) or s.run is not run or run.stale or known(s, run.tools.get(name)) != mark
+                        or gaming.playing_now() and toolrisk.presses(tool, args, s.own)):
+                    raise Trouble("I could not send that exact draft. It was left unsent.")
+                batch.check()
         start, end = time.monotonic(), "broke off"
         if why:                             # until it is known how it ended, a second time could be one too many
             self.done[key] = "This was tried already, and it may have worked. Look first.", start
@@ -597,8 +651,16 @@ class Servers:
             with ticket.pressing() if ticket else nullcontext():
                 r = run.ask("tools/call", dict(name=name, arguments=args), CALL, check)
                 text = answer(r)
-                if ticket and r.get("resultType", "complete") == "complete" and not r.get("isError") and not complains(text, args):
-                    ident, seen = receipt(r, kind, args)
+                if batch:
+                    actual = r.get("structuredContent")
+                    actual = actual.get("message", actual) if isinstance(actual, dict) else {}
+                    if (not isinstance(actual, dict) or not batch.agrees(actual.get("attachments")) or actual.get("cc") or actual.get("bcc")
+                            or actual.get("uploading") or actual.get("pending") or any(actual.get(k) != v for k, v in shown.items())):
+                        raise Trouble("I could not verify the files in that email. Check your account before trying again.")
+                    if not ticket and not (actual.get("id") and actual.get("isDraft") is True):
+                        raise Trouble("I could not verify the draft. Check your account before trying again.")
+                if ticket and r.get("resultType", "complete") == "complete" and not r.get("isError") and not complains(text, shown):
+                    ident, seen = receipt(r, kind, shown)
                     if ident:
                         ticket.observed(ident, pending=not seen)
             if r.get("resultType", "complete") != "complete":
@@ -624,6 +686,8 @@ class Servers:
             self.host.log("server", name=s.name, tool=name, asked=bool(what), end=end, ms=round(1000 * (time.monotonic() - start)))
         if ticket:
             return "I verified the saved calendar entry." if kind == "calendar" else "I verified that it went out."
+        if batch:
+            return "I verified the draft with its files. It was not sent."
         self.came[s.name] = (self.came.get(s.name, "") + "\n" + text)[-60000:]
         return f"{s.name}, {name}: " + (text if len(text) <= 5000 else f"{text[:5000]} ... and {len(text) - 5000} more characters. Ask for less") if text else f"{s.name}, {name}: it answered without a word"
 

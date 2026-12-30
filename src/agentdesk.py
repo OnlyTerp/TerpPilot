@@ -36,6 +36,25 @@ START = re.compile(r"(?:start|spin up|launch) (?:one|(?:a |an )?(?:new |fresh )?
 CHOICE = re.compile(r"(?:(?:no|i meant|use) )?(?:the )?([\w+#-]+(?: [\w+#-]+){0,6}) (?:one|agent|session)")
 TESTS = re.compile(r"(?:yes|yeah|okay|ok) (?:but )?(?:only|just) (?:run )?(?:the )?tests")
 APPROVAL = re.compile(r"(?:yes|yeah|yep|sure|ok|okay|please do|go ahead|proceed|do it)\b|.*\b(?:permission|approve|allow|confirm|grant|authorize)\b")
+# A connector must independently identify an ordinary question. These words
+# can only take that option away, never turn a permission into a question.
+PERMISSION_WORDS = re.compile(r"(?i)\b(?:yes|yep|yeah|ok(?:ay)?|sure|go ahead|go for it|do it|proceed|continue|"
+                              r"allow\w*|approv\w*|accept\w*|authori[sz]\w*|confirm\w*|permission\w*|"
+                              r"execute|run|push|publish|deploy|delete|remove|merge|commit|install|send|"
+                              r"grant|pay|buy|order|pass ?(?:word|code)s?|secrets?|api keys?|tokens?|credential\w*|"
+                              r"sudo|shell|command|git|apply|upload|erase|withdraw|transfer|overwrite|post|"
+                              r"click|press|start|stop|cancel|launch|do that)\b")
+QUESTION = re.compile(r"(?i)^(?:what|which|when|where|who|how)\b[^?]*\?$")
+
+
+def restricted(text):
+    import words
+    plain = re.sub(r"[\W_]+", " ", words.plain(text).casefold()).strip()
+    return APPROVAL.match(plain) or PERMISSION_WORDS.search(plain)
+
+
+def job_name(number, job):
+    return f"Agent {number} {job['task']}"
 
 
 class Request(dict):

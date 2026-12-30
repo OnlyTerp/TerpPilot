@@ -44,6 +44,7 @@ import undo
 import words
 from borrow import Clip, QUIET
 from brain import Refused
+from outcome import Outcome
 from pilot import BoardChanged, DragCorrected, Halt, HIS, RIGHT, RISKY_KEYS, RISKY_LINK, Stop, called, in_view, risky, runs, secret, whole
 from native import k, kind, popups, stretch, u, untouched, w
 from pc import Declined, Trouble
@@ -100,6 +101,21 @@ for f, args, back in ((u.GetWindowDC, [w.HWND], w.HDC), (u.ReleaseDC, [w.HWND, w
                       (g.DeleteObject, [w.HGDIOBJ], w.BOOL), (g.DeleteDC, [w.HDC], w.BOOL),
                       (k.GetCurrentThread, [], w.HANDLE), (k.SetThreadPriority, [w.HANDLE, c.c_int], w.BOOL)):
     f.argtypes, f.restype = args, back
+
+
+def board(window):
+    """Is this window a board or a page to draw on?"""
+    if window is None:
+        return False
+    app = (getattr(window, "app", "") or "").casefold()
+    if hasattr(window, "tap"):                  # in a browser the address says it, and a page about Miro is none
+        return bool(CANVAS.search(getattr(window, "url", "") or ""))
+    return app in PAINTERS or app.startswith("gimp-") or bool(BOARDS.search(getattr(window, "title", "") or ""))
+
+
+def on_it(window, goal):
+    """He wants it on the board in front of him, and not over the screen."""
+    return bool(BOARD.search(goal or "")) and not OVER.search(goal or "") and board(window)
 
 
 def rolling(hwnd):
@@ -349,6 +365,7 @@ class Aim:
 
     def begin(self):
         self.lies, self.slow, self.there, self.first, self.turn, self.last, self.seen, self.carried, self.gone, self.lift = True, 0.0, 0.0, 0.0, 0, None, False, False, 0.0, self.raises
+        self.nudged = 0.0
 
     def look(self, at, own=None):
         """The window around this place. own: a part of it that is left blank."""
@@ -420,8 +437,12 @@ class Aim:
                 self.gone = now
             elif all_ > 1.5 or self.gone and now - self.gone > .35 + all_ / 2:  # it left its place, and nothing is to be seen there: it lies under something, or the page has a way of its own
                 return None if at == self.goal else self.goal
-            on = round(all_ / .05) % 2          # a page that was behind gets the whole way as one movement, and many need a second one to begin
-            return tuple(p + on * q / 2 for p, q in zip(self.goal, self.inner))
+            # A busy page can get the whole drag as one move and need another to begin.
+            # Alternate from where the pointer is, even if every look takes 100 ms.
+            if now - self.nudged < .05:
+                return at
+            self.nudged = now
+            return self.goal if far > .8 else tuple(p + q / 2 for p, q in zip(self.goal, self.inner))
         if self.turn == 0:                      # come to rest: a little further, to see whether it follows
             if calm > .03 or all_ > 1 + self.slow:
                 self.turn, self.rest, self.asked = 1, look, now
@@ -1108,6 +1129,10 @@ This time it goes onto a white page in Paint, not onto the screen: white means b
 INTO = re.compile(r"\b(?:in|on|into|onto|inside|with|using)(?: of)? (?:the |my )?(?:ms |microsoft )?paint\b(?! ?brush)", re.I)
 OPENS = re.compile(r"\b(?:open|start|launch|run|pull up|bring up|get)(?: up)?(?: me)? (?:the |my )?(?:ms |microsoft )?paint\b(?! ?brush)", re.I)
 OVER = re.compile(r"\b(?:on|over|across) (?:the|my) (?:screen|desktop)\b", re.I)
+# "Draw it on the board" is the board he has open. TerpPilot's own one lies over the screen and is gone with the next word
+BOARD = re.compile(r"\b(?:on|onto|in|into|to|across) (?:the|my|this|that|our) (?:(?:white|black|drawing |digital )?board|canvas|drawing|page|sheet)\b|\b(?:in|on) (?:here|excalidraw|tldraw|miro|figma|whiteboard|krita|gimp|inkscape)\b", re.I)
+BOARDS = re.compile(r"excalidraw|tldraw|whiteboard|\bmiro\b|jamboard|\bfigjam\b|draw\.io|diagrams\.net", re.I)
+PAINTERS = {"mspaint.exe", "krita.exe", "inkscape.exe", "gimp.exe", "paintdotnet.exe", "photoshop.exe", "excalidraw.exe", "onenote.exe"}
 UNDO, REDO = 0xE12B, 0xE12C                                             # Edit, Undo and Redo, by Paint's own numbers
 
 
@@ -1200,6 +1225,7 @@ HAZY = "I dragged it, but I can't see whether it landed."
 
 class Strokes:
     DO = {"drag", "sketch"}
+    PROOF = "the window, or what it says of itself, is as it should be"         # a silent end: it has looked, see unproven for the rest
     unproven, hazy = "", None           # what he is told of the last step, if nobody could see whether it worked; the drag that did: the job, the window and where it began
     UNSEEN = True                       # what serve gives back can say that nothing came of it, so the brain reads that first
     OPEN = {"drag"}                     # other programs may use this one as well
@@ -2596,7 +2622,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             pen.press(x, y, "right")
             time.sleep(.12)
             window.steady()
-            return None
+            return Outcome("done", "", "the right click went in")         # its menu is what the brain, or digits.py, looks for next
         tabs = lambda: [t["id"] for t in pages.tabs(window.at["window_id"])] if hasattr(window, "tap") else []
         page, open_, same = hasattr(window, "tap"), tabs(), self.unchanged(window, act == "double", row if act != "double" else None)
         if act == "middle" and row and row["role"] == "TabItem" and not row.get("web") and len(open_) < 2:
@@ -2761,7 +2787,8 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         self.did = f"Selected {len(got)} row{'s' * (len(got) != 1)}" if got else "Selected nothing any more"
         if not ok:
             if not got and not before:
-                return "The rows were pressed, but this window does not tell which ones are selected. Look"
+                self.unproven = "The rows were pressed, but this window does not tell which ones are selected. Look"
+                return self.unproven
             raise Trouble(f"now selected: {', '.join(got)[:200] or 'nothing'}. That is not what was wanted")
 
     # ---- Paint

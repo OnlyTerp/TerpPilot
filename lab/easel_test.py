@@ -4,6 +4,7 @@ that touches, sticks out or is too small to read from the sofa.
     python lab/easel_test.py            all of it
     python lab/easel_test.py heart      what is wrong with one of them
 """
+import testpc          # also when run as a file
 import math
 import os
 import random

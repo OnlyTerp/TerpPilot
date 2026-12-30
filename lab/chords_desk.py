@@ -2,6 +2,7 @@
 
     python lab/chords_desk.py editor | german | dialog | tk        "busy 3" on its input makes it hang for three seconds
 """
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 import ctypes as c, json, sys, threading, time
 from ctypes import wintypes as w
 KIND, out = sys.argv[1], lambda **d: print(json.dumps(d), flush=True)

@@ -1,0 +1,22 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:fitsSystemWindows="true">
+    <ViewStub android:id="@+id/local_requests" android:layout="@layout/request"
+        android:layout_width="match_parent" android:layout_height="match_parent" />
+    <ScrollView android:id="@+id/agents_page" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:visibility="gone" android:fillViewport="true" android:importantForAutofill="noExcludeDescendants"
+        android:importantForContentCapture="noExcludeDescendants">
+        <LinearLayout android:orientation="vertical" android:padding="22dp"
+            android:layout_width="match_parent" android:layout_height="wrap_content">
+            <LinearLayout android:id="@+id/agents_header" android:orientation="horizontal" android:gravity="center_vertical"
+                android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="20dp">
+                <ImageView android:layout_width="40dp" android:layout_height="40dp"
+                    android:src="@drawable/voice" android:contentDescription="@null" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp" android:text="@string/agents" android:accessibilityHeading="true"
+                    android:textColor="@color/crew_ink" android:textStyle="bold" android:textSize="26sp" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/agents_body" android:orientation="vertical"
+                android:layout_width="match_parent" android:layout_height="wrap_content" />
+        </LinearLayout>
+    </ScrollView>
+</FrameLayout>

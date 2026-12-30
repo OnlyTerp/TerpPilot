@@ -226,6 +226,7 @@ class _Receipt(threading.Event):
 
 class Draw:
     DO = {"draw"}
+    PROOF = "its own marks are as asked"        # a silent end: they are its own list, and what is missing there raises
     PAGE = ("draw ready", "draw done", "draw empty", "draw bar", "draw clear", "shell up")            # what ui/overlay.html tells, the bar, and the shell when the monitors changed: host.clicked(d) passes it to clicked()
     SHORT = '''draw: {"do":"draw","shapes":[{"k":"ring","on":5}]} k: ring, underline, mark, cross ("cross out"), tick (only a drawing: a box is ticked with click), point (arrow to it); on: a control's id, or words exactly as in the window. {"do":"draw","picture":"a cat"} {"do":"draw","diagram":"our signup, step by step"} with every fact from the talk or window. {"do":"draw","explain":"how attention works"} "explain", "show me how it works". "What am I looking at", "walk me through this", "what is wrong here": explain with "about":"screen", not answer. Then no say. {"do":"draw","clear":true}
 More: big text, arrows and shapes anywhere, charts, math, colours, change the diagram that is up, another monitor.'''
@@ -270,6 +271,16 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
             # user asked about goes to the chart, and only this step to history.
             step.clear()
             step.update(do="draw", diagram="this post", about="post")
+        import strokes
+        pen, goal = getattr(self.host, "strokes", None), getattr(self.host, "goal", "") or ""
+        if pen and not step.get("undo") and strokes.on_it(window, goal) and any(step.get(k) for k in ("shapes", "shape", "draw", "diagram", "picture", "k")) and not pen.for_paint(window, goal):
+            if "excalidraw" not in (getattr(window, "url", "") or ""):
+                raise pc.Trouble('he means the board in this window, and draw goes over the screen. Draw there with its own tool: pick the pen or the shape, then {"do":"drag","points":[[x,y],...]} on the canvas')
+            shapes = step.get("shapes") or step.get("shape") or step.get("draw") or ([{k: v for k, v in step.items() if k != "do"}] if "k" in step else None)
+            what = dict(diagram=step["diagram"]) if step.get("diagram") else dict(shapes=shapes if isinstance(shapes, list) else [shapes]) if shapes else dict(diagram=step["picture"])
+            step.clear()
+            step.update(do="sketch", **what)    # so that "undo" looks for it there
+            return pen.serve(step, window)
         if step.get("clear"):
             return self.clear()
         if step.get("undo") or step.get("erase"):
@@ -1260,6 +1271,9 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
             if (goal := getattr(self.host, "goal", "")) and not words.post_drawing(goal):
                 return None                     # this could be one quoted or dictated part of another request
             return dict(do="draw", diagram="this post", about="post")
+        import strokes
+        if strokes.on_it(window, text) or not self.made and "board" in text and strokes.board(window):
+            return None                         # his board, not the one over the screen
         if what := asked(text, window):
             # The normalized command loses punctuation, case and sometimes units.
             original = getattr(self.host, "asked", "")

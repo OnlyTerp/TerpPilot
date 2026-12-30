@@ -9,7 +9,7 @@ TerpPilot is made for English. **Settings**, **Language** has 31 more, and **Det
 - **What it asks before a risky step** is in your language. Names, and what stands on a page, stay as they are.
 - **Your yes, no and stop** are the words of your language, and the English ones.
 
-The settings page and most words on the bar stay English. Dictation writes in the language you chose, but corrections such as saying another day instead work only in English.
+The settings page and some words on the bar stay English. Dictation writes in the language you chose, but corrections such as saying another day instead work only in English.
 
 ## What counts as a yes
 
@@ -24,7 +24,7 @@ Only the words on the list of your language, so that nothing goes out by mistake
 | Italian | sì, fallo, confermo | va bene, certo, ok | fermati |
 | Arabic | نعم, نفذ, أوافق على ذلك | أيوه, تمام, طيب | توقف |
 | Bulgarian | да, направи го, потвърждавам | добре, окей | спри |
-| Catalan | sí, fes-ho, endavant | d'acord, val | para |
+| Catalan | sí, fes-ho, ho confirmo | d'acord, val | para |
 | Chinese | 是的, 确认, 执行 | 是, 好, 好的, 对, 可以 | 停 |
 | Croatian | da, učini to, potvrđujem | može, svakako, u redu | stani |
 | Czech | ano, udělej to, potvrzuji | jo, dobře, jasně | zastav |
@@ -33,7 +33,7 @@ Only the words on the list of your language, so that nothing goes out by mistake
 | Finnish | kyllä, tee se, vahvistan | joo, juu, okei | seis |
 | Greek | ναι, κάν' το, προχώρα | εντάξει, οκ | σταμάτα |
 | Hebrew | כן, תעשה את זה, מאשר | בסדר, אוקיי | עצור |
-| Hindi | हाँ, कर दो, भेज दो | जी, ठीक है, ओके | रुको |
+| Hindi | हाँ, कर दो, हाँ भेज दो | जी, ठीक है, ओके | रुको |
 | Hungarian | igen, csináld, mehet | jó, oké, rendben | állj |
 | Indonesian | ya, iya, lakukan | oke, boleh | berhenti |
 | Japanese | はい, 実行して, 承認します | うん, ええ, いいよ, お願いします | やめて |

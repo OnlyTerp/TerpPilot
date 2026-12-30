@@ -41,7 +41,7 @@ def heard(s, n=.8): wait(n); return list(s.said)
 
 
 def said():
-    s = session(); check("the real waits: about 15 seconds first, each one longer, three at most", REAL[0] == 15 and list(REAL) == sorted(set(REAL)) and len(REAL) <= 3, REAL)
+    s = session(); check("twenty quiet seconds at least, each wait longer, three at most", min(REAL) >= 20 and list(REAL) == sorted(set(REAL)) and len(REAL) <= 3, REAL)
     # Time the quiet from the request, without counting the settings write or add-on startup.
     begun = time.perf_counter()
     s.asked, s.wrote = (begun, begun), begun
@@ -57,6 +57,48 @@ def said():
     s = session(False); step(s); got = heard(s); check("the live voice gets it to read out word for word", got == ["[read] I clicked Add."], got); over(s)
     s = session(); step(s); s.on_step("doing", step=dict(do="open", app="Discord"), name="Discord"); got = heard(s); check("and what it is on now, if that has begun", got == ["[read] I clicked Add. Now opening Discord."], got); over(s)
     s = session(); step(s); s.on_step("doing", step=dict(do="open", app="Discord"), name="Discord"); s.terppilot.clock.append({}); got = heard(s); check("  it did not open and the brain was asked again: then not", got == ["[read] I clicked Add."], got); over(s)
+
+
+def progress():
+    s = session(); shown = []; s.push = lambda **m: shown.append(m)
+    s.active = "Please change the Room to Loft, then change City to Paris, then click Preview."
+    s.on_step("planning")
+    check("his first target without the lead-in while planning", shown[-1].get("title") == "Room to Loft" and shown[-1]["text"] == "Planning 3 parts", shown)
+    s.on_step("planned", step=dict(do="set"), name="Room")
+    check("planning ends as soon as a step arrives", shown[-1].get("title") == "Room to Loft" and shown[-1]["text"] == "Part 1 of 3", shown)
+    step(s, "set", "City", value="Paris")
+    check("name and position in his list, not the number of presses", shown[-1].get("part") == "Part 2 of 3" and shown[-1]["text"] == "Set City to Paris", shown)
+    step(s, "set", "City", value="Paris")
+    check("a retry stays on the same part", shown[-1].get("part") == "Part 2 of 3", shown)
+    s.active += " Then click Save."
+    step(s, "set", "City", value="Paris")
+    check("the total follows a longer request", shown[-1].get("part") == "Part 2 of 4", shown)
+    step(s, "set", "Room", value="Loft")
+    check("going back does not rewind his count", not shown[-1].get("part"), shown)
+    s.active = "Set Room to Loft, then set City to Paris, then click Preview."
+    step(s, "set", "City", value="Paris")
+    check("the total follows a shorter request", shown[-1].get("part") == "Part 2 of 3", shown)
+    step(s, name="Preview", guarded=True)
+    check("no progress claim while the change is being checked", not shown[-1].get("part") and shown[-1]["text"] == "Checking...", shown)
+    step(s, name="Preview", ok=False)
+    check("a failed press is not progress", not shown[-1].get("part"), shown)
+    step(s, name="Next")
+    check("an intermediate press is not one of the named parts", not shown[-1].get("part"), shown)
+    s.active = "Click Next and then click Next."
+    step(s, name="Next")
+    check("no guess when two parts have that name", not shown[-1].get("part"), shown)
+    s.active = "Open the project"
+    s.on_step("planning")
+    check("no second line for a single request", shown[-1]["t"] == "thinking" and not shown[-1].get("text"), shown)
+    s.pending = dict(put=None)
+    before = len(shown)
+    s.on_step("planning")
+    check("never cover a question", len(shown) == before, shown)
+    over(s)
+    s = session(); step(s); s.on_step("doing", step=dict(do="open", app="Discord"), name="Discord")
+    heard(s, .5); s.terppilot.clock.append({})
+    got = heard(s, 1.6)
+    check("a new plan did not finish another step", got == ["[read] I clicked Add. Now opening Discord."], got); over(s)
 
 
 def true():
@@ -130,7 +172,7 @@ def cues():
 
 
 try:
-    for f in (said, true, names, quiet, private, cues):
+    for f in (progress, said, true, names, quiet, private, cues):
         try: f()
         except Exception: import traceback; check(f.__name__ + ": no surprises", False, traceback.format_exc())
 finally: shutil.rmtree(HOME, True)

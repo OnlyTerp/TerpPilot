@@ -653,7 +653,7 @@ class Whole:
                 self.may_run = True
             else:
                 detail = '\n'.join([f'In {p.folder}', *(c.shown + (f'\n  {privacy.sure(c.behind)}' if c.behind else '') for c in p.commands.values())])
-                self.may_run = bool(self.actor.approve('Run the project\'s own checks, before and after my changes? Only run code you trust.', detail))
+                self.may_run = bool(self.actor.approve("Run the project's own checks before and after my changes. Only run code you trust", detail))
                 if self.may_run:
                     self.mind.runs.add(key)
         return self.may_run
@@ -733,7 +733,7 @@ class Whole:
             return True
         self.wait_baseline()
         going = [n for n, t in self.next.items() if t is None and n not in self.moved]
-        if going and not self.actor.approve(f"Delete {len(going)} file{'s' * (len(going) > 1)} from {p.name}? I keep a copy.", '\n'.join(going)):
+        if going and not self.actor.approve(f"Delete {len(going)} file{'s' * (len(going) > 1)} from {p.name} and keep a copy", '\n'.join(going)):
             for n in going:
                 del self.next[n]
             self.refused.append('deleting ' + ', '.join(going))
@@ -765,7 +765,7 @@ class Whole:
                 size += len(x) + 1
         cards.append(rows)
         for n, rows in enumerate(cards, 1):
-            what = f"Save these changes in {p.name} and keep a copy for undo?" + (f' Part {n} of {len(cards)}' if len(cards) > 1 else '')
+            what = f"Save these changes in {p.name} and keep a copy for undo" + (f', part {n} of {len(cards)}' if len(cards) > 1 else '')
             if not self.actor.approve(what, p.name, many=[*head, *rows] if n == 1 else rows):
                 return False
         if self.news():                         # he said something while the card was up: it is not what he meant any more
@@ -825,7 +825,7 @@ class Whole:
         for n, raw, now in begun:
             self.saved[n] = self.saved[n][0] if n in self.saved else raw, now
         def back(done=tuple(begun), folder=p.folder, name=p.name):
-            if not self.actor.approve('Undo my changes in ' + name + '?', '\n'.join(n for n, *_ in done)):
+            if not self.actor.approve('Undo my changes in ' + name, '\n'.join(n for n, *_ in done)):
                 raise PermissionError('my changes')
             if left := restore(folder, done):
                 raise undo.Left(f"{', '.join(left[:3])} changed since, so I left {'it' if len(left) == 1 else 'them'}.")
@@ -844,7 +844,7 @@ class Whole:
         who = look.manager()
         argv = [*playtest.lent('build', 'project').program(who, str(p.folder)), 'install' if who == 'npm' else 'add', f'{name}@{version}', '--ignore-scripts', *(['--no-audit', '--no-fund'] if who == 'npm' else [])]
         self.wait_baseline()
-        if not self.actor.approve(f'Install {name} {version} from the internet with {who}?', f'In {p.folder}\n{who} {" ".join(argv[-4 if who == "npm" else -2:])}\nIt changes package.json, the lock file and node_modules. Scripts of the package do not run.'):
+        if not self.actor.approve(f'Install {name} {version} from the internet with {who}', f'In {p.folder}\n{who} {" ".join(argv[-4 if who == "npm" else -2:])}\nIt changes package.json, the lock file and node_modules. Scripts of the package do not run.'):
             self.refused.append(f'installing {name}')
             return f'He does not want {name} installed now.'
         before = {n: p.raw(n) for n in ('package.json', *LOCKS) if n in p.files}
@@ -862,7 +862,7 @@ class Whole:
                 self.saved[n] = self.saved[n][0] if n in self.saved else before.get(n), now and digest(now)
         if done:
             def back(done=tuple(done), folder=p.folder):
-                if not self.actor.approve(f'Put package.json back as it was before {name}?', '\n'.join(n for n, *_ in done) + '\nnode_modules follows with the next install'):
+                if not self.actor.approve(f'Put package.json back as it was before {name}', '\n'.join(n for n, *_ in done) + '\nnode_modules follows with the next install'):
                     raise PermissionError('package.json')
                 if left := restore(folder, done):
                     raise undo.Left(f'{left[0]} changed since, so I left it.')
@@ -984,7 +984,7 @@ class Whole:
         key = p.folder, 'brain'
         self.say(f'I look through {p.name}, {len(p.files)} files.')
         if key not in self.mind.shared:
-            if not self.actor.approve(f'Let your brain read what this needs from {p.name}?', f'{p.folder}\nIt gets your words, the names of the files, and the text of those that matter. Files with keys stay closed: ' + (', '.join(p.kept[:6]) or 'none here')
+            if not self.actor.approve(f'Let your brain read what this needs from {p.name}', f'{p.folder}\nIt gets your words, the names of the files, and the text of those that matter. Files with keys stay closed: ' + (', '.join(p.kept[:6]) or 'none here')
                                       + '\nNothing is changed before you have seen it.'):
                 return 'declined', 'Then I left the project alone.'
             self.mind.shared.add(key)
@@ -1174,7 +1174,7 @@ def commit(actor, project, picks, title, others):
     if len('\n'.join(rows)) > CARD:
         rows = [*rows[:3], *(f'{n}: all of it' if 0 in x else f'{n}: place {", ".join(map(str, sorted(x)))}' for n, x in picks.items())]
     status = p.status()
-    if not actor.approve('Commit only these changes on this PC? No push.', title, many=rows):
+    if not actor.approve('Commit only these changes on this PC, without a push', title, many=rows):
         raise Uncertain('he said no to the commit')
     actor.check()
     repo.same(head)
@@ -1248,7 +1248,7 @@ def commit(actor, project, picks, title, others):
     p.dirty = p.status()
 
     def back():
-        if not actor.approve('Take back my last commit? The files stay as they are.', f'{p.folder}\n{title}'):
+        if not actor.approve('Take back my last commit and leave the files as they are', f'{p.folder}\n{title}'):
             raise PermissionError('commit')
         if repo.git.run(repo.repo, 'update-ref', '-m', 'taken back', f'refs/heads/{branch}', head, made).code:
             raise undo.Left('There is a newer commit, so I left it alone.')
@@ -1394,7 +1394,7 @@ def no_worse(got, was):
 def finish(job, host):
     """The agent gave up on a part of it. After his yes it is brought to an end here, from where the files stand."""
     left = '\n'.join(f'- {x[:1500]}' for x in job.wrong)
-    if not host.approve(f'{job.called} did not get all of it right. Shall I go on with it myself?', job.place.name + '\n' + '\n'.join(playtest.first(x, 160) for x in job.wrong[:6])):
+    if not host.approve(f'Go on myself with what {job.called} did not get right', job.place.name + '\n' + '\n'.join(playtest.first(x, 160) for x in job.wrong[:6])):
         return None
     status, say, _ = work(playtest.Hands(host, job.gone), Path(job.root), f'{job.wish}\n{job.called} has done a part of this already. What is still wrong or missing:\n{left}', lambda: None, job.guard.before)
     return status, say

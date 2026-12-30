@@ -513,6 +513,74 @@ def qt_bar():
 qt_bar()
 
 
+def explorer_menu():
+    for case in ("read", "different thread", "stop"):
+        actions, closed, clock = [], [], Fake(now=0.)
+        clock.perf_counter = lambda: clock.now
+        clock.sleep = lambda n: setattr(clock, "now", clock.now + n)
+
+        def thread(h, pid):
+            if pid is not None:
+                pid._obj.value = 1
+            return 9 if case == "different thread" and h == 3 else 7
+
+        def focus(t, info):
+            info._obj.flags, info._obj.menu = 4, 1
+            return True
+
+        def tops(pid):
+            return [1] + ([2] if len(actions) == 1 else [3] if len(actions) > 1 else [])
+
+        def stop():
+            if case == "stop" and len(actions) > 1:
+                raise ValueError("stopped")
+
+        api = Fake(GetWindowThreadProcessId=thread, GetGUIThreadInfo=focus,
+                   IsWindowEnabled=lambda h: True, IsWindowVisible=lambda h: h in tops(1) and h not in closed,
+                   PostMessageW=lambda h, *a: closed.append(h))
+        kinds = {1: "CabinetWClass", 2: "Xaml_WindowedPopupClass", 3: knobs.POPUP}
+        hand = Fake(call=lambda *a, **kw: actions.append("right") or dict(ok=True))
+        w = Fake(app="explorer.exe", hands=hand, snapshot="s", at=dict(window_id=1, pid=1))
+        item = Fake(CurrentName="Show more options", CurrentIsEnabled=True)
+        row = dict(role="ListItem", label="Notes", element_index=1)
+        got = []
+        with patch.multiple(knobs, time=clock, u=api, native=Fake(kind=kinds.get), tops=tops, java=lambda h: None,
+                            uia=lambda: (Fake(ElementFromHandle=lambda h: h), None), elements=lambda *a: [item],
+                            opener=lambda el: None, ticked=lambda *a: False, invoke=lambda el: actions.append("more"),
+                            send=lambda *a: 4, entries=lambda menu: [("Properties", True, None, 101)]):
+            err = why(lambda: got.extend(knobs.menu(w, ["Show more options"], row, stop)))
+        if case == "read":
+            ok = got == [["Show more options", "Properties"]] and closed == [3]
+        elif case == "stop":
+            ok = err == "stopped" and closed == [3]
+        else:
+            ok = err and not got and not closed
+        check("Explorer short menu: " + case, actions == ["right", "more"] and ok, (actions, got, closed, err))
+
+
+explorer_menu()
+
+
+def replace_dialog():
+    for case in ("right", "renumbered", "changed"):
+        sent, number = [], [43003 if case != "renumbered" else 44444]
+        api = Fake(IsWindowEnabled=lambda h: True, GetMenu=lambda h: 1, GetMenuItemCount=lambda h: 1,
+                   GetMenuInfo=lambda *a: False, PostMessageW=lambda h, m, i, p: sent.append(i) or True)
+        def entries(menu):
+            return [("Search", True, 2, 0)] if menu == 1 else [("Replace...", True, None, number[0])]
+        w = Fake(app="notepad++.exe", at=dict(window_id=1, pid=1))
+        with patch.multiple(knobs, u=api, native=Fake(kind=lambda h: "Notepad++"), send=lambda *a: None,
+                            java=lambda h: None, entries=entries):
+            def change():
+                if case == "changed":
+                    number[0] = 44444
+            err = why(lambda: knobs.menu(w, ["Search", "Replace"], check=change))
+        check("Replace dialog: " + case, (not err and sent == [43003]) if case == "right" else err and not sent, (sent, err))
+
+
+replace_dialog()
+
+
 # ---- lists and pages that scroll
 class Part:
     CurrentVerticalViewSize, at, due = 10, 20.0, None

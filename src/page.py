@@ -18,7 +18,7 @@ import re
 import sys
 import threading
 import unicodedata
-from collections import Counter
+from collections import Counter, deque
 from urllib.parse import urlsplit
 
 sys.coinit_flags = 0        # one shared COM apartment, so any thread may use what another one found
@@ -26,9 +26,11 @@ import comtypes                                                         # noqa: 
 import comtypes.client                                                  # noqa: E402
 
 import chords                                                           # noqa: E402
+import codeapps                                                         # noqa: E402
 import effects                                                          # noqa: E402
 import gecko                                                            # noqa: E402
 import handover                                                         # noqa: E402
+import kinds                                                            # noqa: E402
 import knobs                                                            # noqa: E402
 import letgo                                                            # noqa: E402
 from letgo import clock as time                                          # noqa: E402
@@ -62,7 +64,6 @@ SCROLLS, UNFOLDED, READONLY, CLASS, ABOUT, DEEP, SHARE, LISTS = 30058, 30070, 30
 ERRORS = ("chrome-error", "about:neterror", "about:certerror")          # where a browser is when a page did not load
 CANSELECT, CANINVOKE, CANTYPE, CANFOCUS, VALID, HASTEXT, CANUNFOLD = 30036, 30031, 30149, 30009, 30103, 30040, 30028
 BITS = re.compile(r"[^\n@]{1,8}|\B@[\w.-]{0,31}|@|\n")        # what is typed at once, before it is looked whether the cursor is still there: a name is not cut in two
-WIDE = re.compile(r"[\U00010000-\U0010ffff]")
 LOOSE = {50020, 50026, 50029}           # what a box for writing may be called if the page only made it one and did not say so
 LEVEL = 30173                                   # which heading it is, from 80051 on
 WANTED = (RUNTIME, RECT, KIND, NAME, FOCUS, ENABLED, AUTO, PASSWORD, VALUE, PICKED, TOGGLE, CANSELECT, CANINVOKE, CANTYPE, CANFOCUS, UNFOLDED, VALID, READONLY, LEVEL)
@@ -82,6 +83,9 @@ KEYS = dict(enter=13, tab=9, escape=27, esc=27, space=32, backspace=8, delete=46
             pageup=33, pagedown=34, home=36, end=35, plus=187, minus=189, **{f"f{i}": 111 + i for i in range(1, 13)})
 u.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
 u.SendNotifyMessageW.argtypes = u.PostMessageW.argtypes
+at_once = c.PyDLL("user32").PostMessageW         # the same, but Python does not switch to another thread meanwhile
+at_once.argtypes = u.PostMessageW.argtypes
+native.k.GetCurrentThread.restype, native.k.GetThreadPriority.argtypes, native.k.SetThreadPriority.argtypes = w.HANDLE, [w.HANDLE], [w.HANDLE, c.c_int]
 u.ScreenToClient.argtypes = [w.HWND, c.POINTER(w.POINT)]
 u.GetWindow.argtypes, u.GetWindow.restype = [w.HWND, w.UINT], w.HWND
 u.FindWindowExW.argtypes, u.FindWindowExW.restype = [w.HWND, w.HWND, w.LPCWSTR, w.LPCWSTR], w.HWND
@@ -404,34 +408,6 @@ def accessible(hit):
     return hit.QueryInterface(Provider).QueryService(c.byref(U.IAccessible._iid_), c.byref(IAccessible2._iid_)).QueryInterface(IAccessible2)
 
 
-class IAccessibleText(comtypes.IUnknown):
-    """Firefox gives the cursor, marked range and text in the same UTF-16 coordinates."""
-    _iid_ = comtypes.GUID("{24FD2FFB-3AAD-4A08-8335-A3AD89C0FB4B}")
-    _methods_ = [
-        comtypes.COMMETHOD([], comtypes.HRESULT, f"other{n}") for n in range(2)
-    ] + [
-        comtypes.COMMETHOD([], comtypes.HRESULT, "caret", (["out"], c.POINTER(c.c_long))),
-        comtypes.COMMETHOD([], comtypes.HRESULT, "extents"),
-        comtypes.COMMETHOD([], comtypes.HRESULT, "selections", (["out"], c.POINTER(c.c_long))),
-        comtypes.COMMETHOD([], comtypes.HRESULT, "offset"),
-        comtypes.COMMETHOD([], comtypes.HRESULT, "selection", (["in"], c.c_long), (["out"], c.POINTER(c.c_long)), (["out"], c.POINTER(c.c_long))),
-        comtypes.COMMETHOD([], comtypes.HRESULT, "text", (["in"], c.c_long), (["in"], c.c_long), (["out"], c.POINTER(comtypes.BSTR))),
-    ] + [comtypes.COMMETHOD([], comtypes.HRESULT, f"other{n}") for n in range(8, 14)] + [
-        comtypes.COMMETHOD([], comtypes.HRESULT, "length", (["out"], c.POINTER(c.c_long)))
-    ]
-
-
-class IAccessibleEditableText(comtypes.IUnknown):
-    """Give Firefox one complete sign, not two messages that can arrive separately."""
-    _iid_ = comtypes.GUID("{A59AA09A-7011-4B65-939D-32B1FB5547E3}")
-    _methods_ = [comtypes.COMMETHOD([], comtypes.HRESULT, f"other{n}") for n in range(2)] + [
-        comtypes.COMMETHOD([], comtypes.HRESULT, "insert", (["in"], c.c_long), (["in"], c.POINTER(comtypes.BSTR))),
-        comtypes.COMMETHOD([], comtypes.HRESULT, "cut"),
-        comtypes.COMMETHOD([], comtypes.HRESULT, "paste"),
-        comtypes.COMMETHOD([], comtypes.HRESULT, "replace", (["in"], c.c_long), (["in"], c.c_long), (["in"], c.POINTER(comtypes.BSTR))),
-    ]
-
-
 class Known(Kept):
     """What stays true for one window between reads: the number of each control, and where its tabs are."""
     windows = {}
@@ -474,14 +450,6 @@ def wordings(rows):
     """What the rows of a page say, without the numbers in it: those go on by themselves."""
     bare = lambda t: re.sub(r"\d+", "#", str(t or ""))
     return Counter((r["role"], bare(r["label"]), bare(r["value"]), r["enabled"], r["selected"]) for r in rows)
-
-
-def typing_bits(text):
-    """At most eight signs, without cutting a joined emoji in two. Plain text takes its usual short way."""
-    if text.isascii() or not WIDE.search(text):
-        return BITS.findall(text)
-    import joins
-    return re.findall(rf"(?:{joins.EMOJI.pattern}|[^\n@]){{1,8}}|\B@[\w.-]{{0,31}}|@|\n", text)
 
 
 def units(text):
@@ -2027,6 +1995,35 @@ class Page(Window):
             pass
         return near or self.above(self.rows[id], self.body), False      # many pages do not say what belongs together
 
+    def own_part(self, id):
+        """The words of the row, the card or the dialog that a control stands in, and is it a dialog. around() takes all that stands above where a browser does not say what belongs together: the balance of the part before as well."""
+        words, dialog = self.around(id)
+        me, big = self.rows[id], native.zoom(self.at["window_id"])
+        n, box = next((n for n, r in enumerate(self.body) if r["id"] == id), None), me.get("at") or ()
+        if dialog or self.blind or not self.doc or n is None or len(box) != 4:
+            return words, dialog
+        level = lambda a: len(a) == 4 and a[1] < box[3] and box[1] < a[3]
+        said = [] if len(words) > 400 or words == self.above(me, self.body) else [words]
+        for r in self.body[n + 1:n + 13]:               # what comes below it is the next part, unless it stands on the same line
+            if not level(r["at"]):
+                break
+            r["role"] == "Text" and said.append(r["label"])
+        x0, y0, x1, y1 = box
+        for r in self.body[max(0, n - 40):n][::-1]:
+            a = r["at"]
+            if r["role"] != "Text" and level(a):
+                continue                                # "Deposit" stands beside it
+            if r["role"] != "Text" or len(a) != 4 or not level(a) and max(y0 - a[3], a[0] - x1, x0 - a[2]) > 40 * big:
+                break
+            said.append(r["label"])
+            try:
+                if r.get("el") and section_heading(r["el"]):
+                    break
+            except comtypes.COMError:                   # the page has just taken it away
+                break
+            x0, y0, x1 = min(x0, a[0]), min(y0, a[1]), max(x1, a[2])
+        return "\n".join(said), False
+
     def card(self, id, same):
         """The words of the biggest part of the page around a control that has no other one of these in it: the card, the row or the post it stands in. Nothing if there is none."""
         el, best = self.rows[id].get("el"), None
@@ -3063,7 +3060,7 @@ class Page(Window):
         return True
 
     @contextlib.contextmanager
-    def held(self, keys=(), minds=native.HANDS[:5], stay=None, *, keyboard=True):
+    def held(self, keys=(), minds=native.HANDS[:5], stay=None):
         """Meanwhile this window believes that these keys are held, and no others. It would count in what he holds for something else, also while he types in another program: shift for a capital there makes shift+enter of enter and ctrl+shift+a of ctrl+a, and ctrl for a copy there makes ctrl+enter, which sends in many mails and chats. His own keyboard never sees it."""
         me, them = c.windll.kernel32.GetCurrentThreadId(), u.GetWindowThreadProcessId(w.HWND(self.at["window_id"]), None)
         self.let_go(them, minds)
@@ -3077,9 +3074,6 @@ class Page(Window):
             # Another Firefox window may now take the keys even while the field
             # still reports its caret. Check after the waits, before joining.
             self.aimed()
-            if not keyboard:                    # an editor call, not a key. Never ask a field while the two queues are joined.
-                yield False
-                return
             if not u.AttachThreadInput(me, them, True):
                 raise Deaf("the window does not take shortcuts right now")
             now, caps = (c.c_ubyte * 256)(), 0
@@ -3248,7 +3242,7 @@ class Page(Window):
         if self.fox and not more:
             still, bar = (still, bar) if still else self.rooted()
             self.begins(line)
-            if (sent := self.pieces(text if bar else typing_bits(text), many, still, box=box, send=send)) < len(text):
+            if (sent := self.pieces(text if bar else BITS.findall(text), many, still, box=box, send=send)) < len(text):
                 raise Moved(f"{'only a part of the text was typed' if sent else 'nothing was typed'}: the cursor went on to another box")
             return
         self.spaced = more and self.spaced
@@ -3674,6 +3668,31 @@ class Page(Window):
 
     @from_here
     @carried
+    def drawn(self, box, here=False):
+        """The points of the lists that this editor draws itself, as their words. In a box of letters there are none. here: only the one with the cursor in it, or nothing when it is in none."""
+        a = client()
+        try:
+            text = box["el"].GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern)
+            says = lambda e: re.sub(r"^\s*(?:[-*+\u2022\u25e6\u25aa]|\d{1,3}[.)])(?:\s+|$)", "", clean(text.RangeFromChild(e).GetText(-1)).replace("\ufffc", " ")).strip()          # an empty point can say its number, and Quill has a thing without words in each
+            if not here:
+                return [t for e in knobs.elements(box["el"], 50007) if (t := says(e))]
+            its = text.GetSelection()
+            e = its.Length and its.GetElement(0).GetEnclosingElement()
+            for _ in range(20):
+                if not e or a.CompareElements(e, box["el"]):
+                    break
+                if e.CurrentControlType == 50007:
+                    return says(e)
+                e = a.RawViewWalker.GetParentElement(e)
+        except (comtypes.COMError, ValueError, AttributeError):
+            pass
+        return None if here else []
+
+    def reachable(self, r):
+        """Can the lines of this editor be changed one by one now? That takes its cursor."""
+        if self.apart():
+            raise Stop("nothing was changed: he is in another window of Firefox, and from here that text can only be written anew, which would lose its lists and headings. Tell him to go to the window with the text")
+
     def add(self, r, value):
         """Type after what is already in the box."""
         had, seen, many, more = self.all_of(r), self.pictures(r), self.lines(r), value
@@ -3685,6 +3704,10 @@ class Page(Window):
             full = self.exact(r) if self.fox else had
             full = full if full.strip() else had
             return full + " " * (waits and not full[-1:].isspace()) + gap(full) + more
+        if r["role"] == "Edit" and had and (gap(had) or value)[:1] == "\n" and not self.monaco(r) and kinds.drawn(self, r):         # a line break typed there stays inside the last point
+            self.reachable(r)
+            if kinds.behind(self, r, value):
+                return
         value, said = gap(had) + value, value
         plain = lambda: not ((had.strip() or seen) and self.mixed(r))       # else it would lose its links and pictures
         if self.apart():
@@ -3759,7 +3782,7 @@ class Page(Window):
             if done is None:                    # known only now: at the beginning there may be no letter of it yet
                 gap = before = "" if piece[0] in "\n ,.;:!?" else gap
                 done = -len(gap)
-            sent = self.pieces(typing_bits(gap + piece), many, still, self.spaced, None if here else r)
+            sent = self.pieces(BITS.findall(gap + piece), many, still, self.spaced, None if here else r)
             done, lost, gap = done + sent, sent < len(gap + piece), ""
         if done is None:                        # it never had the cursor, so none of it was typed
             done, before = 0, "" if flow.text[:1] in tuple("\n ,.;:!?") else gap
@@ -3825,7 +3848,7 @@ class Page(Window):
             old = self.all_of(r)                # the new line can be there already
             rest = ("" if done or not had or old[-1:].isspace() or self.waits(r, old) or text[:1] in "\n ,.;:!?" else "\n" if many else " ") + text[done:]
             self.begins(self.so_far(r, old), mine)
-            if self.pieces(typing_bits(rest), many, self.stays_in(r, mine), box=r) < len(rest):         # in every browser: by now it is known that something went wrong
+            if self.pieces(BITS.findall(rest), many, self.stays_in(r, mine), box=r) < len(rest):         # in every browser: by now it is known that something went wrong
                 raise Stop(f"only a part of the text is in {r['label']!r}: the cursor went on to another box")
             if (now := behind(text, long)) and self.took(r, text, now, less=seen):
                 return
@@ -3849,9 +3872,6 @@ class Page(Window):
         self.stir()
         hwnd, out, taken, over, his = w.HWND(self.at["window_id"]), c.c_size_t(), self.hears(), self.had_stop(), self.fox
         some, clear, n = 1 if his or stay or between or delivered else 8, False, 0
-        if his and taken and not text.isascii() and WIDE.search(text):
-            self.whole_signs(text, stay, between, delivered, over)
-            n = len(text)
         while n < len(text):
             if self.quit() and not over:
                 raise Stop("he said stop in the middle of the text")
@@ -3868,7 +3888,9 @@ class Page(Window):
                 self.lit(True, True)
                 # The lock all the same: another part of the app that holds ctrl for a shortcut of its own just then would make shortcuts of these letters.
                 with native.JOINED if clear else self.held(minds=native.HANDS[1:5], stay=between if n and between else stay) as free:
-                    if taken:
+                    if his and units[1:]:
+                        self.emoji(*units)
+                    elif taken:
                         for x in units:
                             if not over and not 0xdc00 <= x <= 0xdfff and self.quit():       # never stop halfway through an emoji
                                 raise Stop("he said stop in the middle of the text")
@@ -3909,76 +3931,23 @@ class Page(Window):
         for x in text:
             self.stroke(0x60 + int(x))
 
-    def whole_signs(self, text, stay, between, delivered, over):
-        """Firefox can process a posted key before its two WM_CHAR halves have arrived. Use its editor instead.
-        Keep one cursor for the piece: a keyboard letter just before an emoji can still be missing from the reported offset.
-        Each sign goes in once. Neither a late answer nor a page refusing input is permission to send it again."""
-        import joins
-        self.ripe()
+    def emoji(self, high, low):
+        """For Windows an emoji is two letters. Firefox drops a half that comes alone, and takes both when they wait behind a key in its queue. So they have to be there before it gets to that key:
+        some messages that mean nothing go in front, and nothing comes in between while these are sent, neither another thread here nor another program. Without that, one emoji in 50 was lost on a PC
+        with few cores. The next letter, which goes straight in, waits until the queue is empty."""
+        hwnd, out = self.at["window_id"], c.byref(c.c_size_t())
+        all_ = *((hwnd, 0, 0, 0),) * 24, (hwnd, 0x100, 0xE7, 1), (hwnd, 0x102, high, 1), (hwnd, 0x102, low, 1), (hwnd, 0x101, 0xE7, 1 | 3 << 30)
         self.aimed()
-        unknown = "Firefox did not show where the text would go, so nothing was typed"
-        uncertain = "Firefox did not confirm the last sign. I stopped without typing it again; check the text before sending"
+        me = native.k.GetCurrentThread()
+        was, columns = native.k.GetThreadPriority(me), tuple(zip(*all_))
+        native.k.SetThreadPriority(me, 15)        # before all others, for less than a thousandth of a second
         try:
-            e = self.with_cursor()
-            if not e or e.CurrentIsPassword or not e.CurrentHasKeyboardFocus:
-                raise Stop(unknown)
-            _, hwnd, _, number = e.GetRuntimeId()
-            if hwnd != self.at["window_id"]:
-                raise Stop(unknown)
-            target = old_way(hwnd).accChild(number).QueryInterface(U.IAccessible)
-            ia = target.QueryInterface(Provider).QueryService(c.byref(U.IAccessible._iid_), c.byref(IAccessible2._iid_)).QueryInterface(IAccessible2)
-            field, edit = ia.QueryInterface(IAccessibleText), ia.QueryInterface(IAccessibleEditableText)
-
-            def here():
-                if not (e.CurrentHasKeyboardFocus and e.CurrentIsEnabled and not e.CurrentIsPassword and ia.states() & 8):
-                    raise Stop("the Firefox box changed, so I stopped. Check what was typed")
-
-            here()
-            size, count = field.length(), field.selections()
-            if count == 0:
-                start = end = field.caret()
-            elif count == 1:
-                start, end = field.selection(0)
-            else:
-                raise Stop(unknown)
-            if not 0 <= start <= end <= size:
-                raise Stop(unknown)
-            selected = field.text(start, end) if start != end else None
-            n = 0
-            while n < len(text):
-                sign = match[0] if (match := joins.EMOJI.match(text, n)) else text[n]
-                value = c.byref(comtypes.BSTR(sign))
-                after = start + units(sign)
-                with self.held(minds=native.HANDS[1:5], stay=between if n and between else stay, keyboard=False):
-                    here()
-                    if (field.length() != size or field.selections() != count or
-                            (field.caret() != start if not count else tuple(field.selection(0)) != (start, end) or field.text(start, end) != selected)):
-                        raise Stop("the Firefox cursor or selection moved. I stopped there; check what was typed")
-                    self.aimed()
-                    if self.quit() and not over:
-                        raise Stop("he said stop in the middle of the text")
-                    unknown = uncertain
-                    if count:
-                        edit.replace(start, end, value)
-                    else:
-                        edit.insert(start, value)
-                size += after - end
-                until = time.perf_counter() + 1
-                while True:
-                    here()
-                    if field.length() == size and field.caret() == after and not field.selections() and field.text(start, after) == sign:
-                        break
-                    if time.perf_counter() >= until:
-                        raise Stop(uncertain)
-                    time.sleep(GLIMPSE)
-                if delivered:
-                    for _ in sign:
-                        delivered()
-                start = end = after
-                count = 0
-                n += len(sign)
-        except (comtypes.COMError, OSError, AttributeError, ValueError) as exc:
-            raise Stop(unknown) from exc
+            deque(map(at_once, *columns), maxlen=0)
+        finally:
+            native.k.SetThreadPriority(me, was)
+        for _ in range(40):                     # each answer means that it has been at its queue once more
+            if not letgo.ask(u.SendMessageTimeoutW, hwnd, 0, 0, 0, 2, 3000, out):
+                raise Deaf("Firefox is not answering right now")
 
     def writes_in(self):
         """The box on this page that has the cursor, also while another window is in front. False: the cursor is in no box. Nothing: nobody knows."""
@@ -4171,6 +4140,10 @@ class Page(Window):
             raise Stop(str(e))
         if r["role"] not in ("Edit", "ComboBox", "Spinner", "Slider"):
             raise Stop(f"{r['label']!r} is not something you can type into")
+        if r["role"] == "Edit" and value.strip() and not self.monaco(r) and kinds.drawn(self, r):         # typed anew, its points and headings would become plain lines
+            self.reachable(r)
+            if kinds.mend(self, r, value):
+                return
         flat, many = value, self.lines(r)
         if r["role"] == "Slider":
             return self.put(r, value)
@@ -4180,7 +4153,7 @@ class Page(Window):
             with contextlib.suppress(Stop):
                 return self.anew(r, value)
             self.aimed()
-        if self.monaco(r) and self.app.casefold() in ("code.exe", "code - insiders.exe", "cursor.exe", "windsurf.exe") and self.url.startswith("vscode-file://vscode-app/"):
+        if self.monaco(r) and codeapps.workbench(self.app, self.url):
             return self.set_code(r, value)
         mine = self.aim(r)
         if self.lost(r):
@@ -4588,7 +4561,7 @@ class Page(Window):
             self.write(text, many, box=r, line=line, had_it=had_it)
             return len(text)
         self.begins(line, mine)
-        sent = self.pieces(typing_bits(text), many, self.stays_in(r, mine), box=r)
+        sent = self.pieces(BITS.findall(text), many, self.stays_in(r, mine), box=r)
         with contextlib.suppress(Astray):       # then it stands there, and whoever reads the box again says so
             if self.signs and sent == len(text):
                 self.unsign(r)

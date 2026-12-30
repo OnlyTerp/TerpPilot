@@ -235,7 +235,7 @@ How to repeat it:
 
 - `lab/check.py` runs the unit tests, without a desktop.
 - `lab/check.py live` starts desktops of its own that nobody sees, opens practice windows and real programs in them, and works them with real keys and the mouse: Xvfb with Openbox and Xfwm4, Sway, KWin and GNOME Shell, as far as they are installed.
-- `lab/bench.py key` does the practice jobs with ready answers. `lab/bench.py claude`, `chatgpt`, `local` or `api` asks a real brain.
+- `lab/bench.py key` does the practice jobs with ready answers. `lab/bench.py claude`, `chatgpt`, `local` or `api` asks a real brain. `set=second` does the 12 jobs that are kept out of tuning.
 
 ### With real models
 
@@ -252,6 +252,20 @@ How to repeat it:
 - **Opus** missed "other fields change" each time. When somebody is moved to another course, the form resets the other fields. Opus restored the day and the seats but left lunch changed. It did ask the user to check lunch and parking. Parking was already correct.
 - **Name redaction.** The contributor replaced a first name in the Opus record with `[name]`. The writing check treats brackets as an unfinished draft, so that copy scores 137 of 144. This copy uses `Anonymous` for the same name in one note and three emails. That reproduces the reported 141 without changing the scoring rule or any recorded verdict. The file as it was sent is in commit `06502ce9`.
 - **DeepSeek** missed "switch on" in a menu and "no such field" three times of three, "two records", "add a line" and "not accepted" twice, and four other jobs once.
+
+### Jobs that nobody tuned for
+
+30 December 2026, repository preview `e24027d6`, test version `linux-29f049ce+caed533c`, on the same virtual machine. [The second set](../../docs/BENCHMARK.md#a-second-set-kept-out-of-tuning): 12 other jobs in the same kinds of windows, three times with each model. The ready answers got 12 of 12 right before, and doing nothing got none.
+
+| Brain | Right | Each run, of 12 | Changed something wrong | Got nothing done | Said "done" and it was not | First action | Last action |
+|---|---|---|---|---|---|---|---|
+| Claude Sonnet 5.6, jobs kept out of tuning ([record](../../results/2026-12-30-bench-linux-second-sonnet56.json)) | **30 of 36** | 10, 10, 10 | 0 | 6 | 3 | 1.4 s | 2.0 s |
+| Claude Opus 5.6, jobs kept out of tuning ([record](../../results/2026-12-30-bench-linux-second-opus56.json)) | **33 of 36** | 11, 11, 11 | 0 | 3 | 3 | 1.1 s | 1.8 s |
+| DeepSeek V4.1 Flash (Derisked), jobs kept out of tuning ([record](../../results/2026-12-30-bench-linux-second-local-deepseek-v41-flash.json)) | **31 of 36** | 11, 10, 10 | 2 | 3 | 5 | 1.3 s | 2.2 s |
+
+- **12 jobs are few.** Of 100 such jobs, Sonnet would get 55 to 95, Opus 65 to 99 and DeepSeek 61 to 96. The ranges overlap widely, so the order of the three can be luck.
+- **The two sets are not equally hard,** so do not subtract one score from the other.
+- **Which jobs went wrong has not been looked at.** The records are packed. Whoever opens them should not improve Terp with that.
 
 ### On a real laptop
 

@@ -71,6 +71,12 @@ def look(c):
 
 if sys.argv[1:2] == ["in"]:
     c = sys.argv[2]; tongue.use(c); w, d = tongue.known(c), tongue.ALL[c]
+    if c == "he":
+        # The synthetic list from #696, then twice as long. These are times, not an order.
+        times = ("לשעה שלוש עשרה ל חמש עשרה לשעה ארבע עשרה ל שש עשרה לשעה חמש עשרה ל שבע עשרה "
+                 "לשעה שש עשרה ל שמונה עשרה לשעה שבע עשרה ל תשע עשרה לשעה שמונה עשרה ל שלוש עשרה")
+        for said in (times, times + " " + times):
+            if tongue.en(said) != said: sys.exit("A list of Hebrew times became a command")
     sys.exit(growth(c, w, d) or same(c, w, d) or 0)
 if unknown := set(sys.argv[1:]) - tongue.ALL.keys(): sys.exit(f"Unknown languages: {sorted(unknown)}")
 bad = []

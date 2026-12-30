@@ -6,7 +6,7 @@ Early version: the shape of an add-on may still change.
 
 ## Your first one, in five minutes
 
-Open a terminal in the TerpPilot folder: go there in Explorer, click the address bar, type `cmd` and press Enter. Then:
+Open a terminal in the TerpPilot folder, the one with `start.cmd` in it: go there in Explorer, click the address bar, type `cmd` and press Enter. Then:
 
 ```
 .venv\Scripts\python kit\kit.py new coins
@@ -15,7 +15,7 @@ Open a terminal in the TerpPilot folder: go there in Explorer, click the address
 
 The first line makes a small working add-on in `data/addons/coins`. The second shows what it does: `told  Heads.`, or Tails.
 
-Now switch it on: click TerpPilot's icon next to the clock, then **Open**, go to the settings, and find `coins` under **Add-ons**. Then say *flip a coin*.
+Now switch it on: click TerpPilot's icon next to the clock, then **Open**, go to the settings, press **Change** beside **Add-ons**, find `coins`, flip its switch and click **Switch on**. Then say *flip a coin*.
 
 To turn it into something of your own, tell your coding agent:
 
@@ -34,7 +34,7 @@ author = "your name"
 version = "0.1"
 may = ["windows"]
 
-say = ["write my standup", "help me with my daily update"]
+say = ["write my standup", "help me with my daily update", "time for the standup note"]
 
 steps = [
     "Ask in one question what is finished, what is next, and what is in the way.",
@@ -46,14 +46,14 @@ steps = [
 language = {is = "English", about = "The language your update is written in"}
 ```
 
-- **Start from one that works:** `python kit/kit.py new NAME --like standup`, or `proofread`, or `followup`. Or make the folder by hand and write the file in Notepad. `name` is the folder's name.
+- **Start from one that works:** `.venv\Scripts\python kit\kit.py new NAME --like standup`, or `proofread`, or `followup`. Or make the folder by hand and write the file in Notepad. `name` is the folder's name.
 - **`say`**: one to eight sentences of two words or more, 80 letters at most. Other words for the same are understood too, so three are plenty. Take none that means something already, such as *next song*.
 - **`steps`**: one to twelve, each one sentence or two, 300 letters at most. Name things as they are called on the screen, and say what to do when something is missing. End with how to see that it worked. Stay in one or two windows.
 - **`{language}`** in a step is what the user set for that [option](#what-the-user-can-set). Nothing else goes into braces.
 - **`may` is always `["windows"]`.** What needs Python, a site or a file of its own is an add-on like those below.
 - **It cannot agree to anything for the user.** Sending, buying, deleting and the like ask as they always do, whatever a step says. Better still, stop before that and leave it to them.
 
-`python kit/kit.py try NAME` shows what the AI model gets to read. `python kit/kit.py check NAME` looks for mistakes. For that it wants at least three sentences of its own, and two that sound close and are not meant:
+`.venv\Scripts\python kit\kit.py try NAME` shows what the AI model gets to read. `.venv\Scripts\python kit\kit.py check NAME` looks for mistakes. For that it wants at least three sentences of its own, and two that sound close and are not meant:
 
 ```toml
 [[try]]
@@ -158,7 +158,7 @@ If all you want is a page, a search or a shortcut of an app by name, that is no 
 |---|---|
 | `DO` | the names of your steps, such as `{"weather"}`. They must be new |
 | `PROMPT` | what the planner reads: each step as JSON on a line of its own, then the few rules it needs. 250 words at most; 40 is usual |
-| `serve(step, window)` | does it. `step` is the planner's JSON as a dict, `do` included. Gives back a short text to tell the user, or nothing. Raises an error with a plain sentence when it did not work |
+| `serve(step, window)` | does it. `step` is the planner's JSON as a dict, `do` included. Gives back a short text to tell the user, or nothing, or `host.result(...)`, see below. Raises an error with a plain sentence when it did not work |
 | `quick(text, window)` | the user's words, also without `words` in `may`. A step when you are certain, else `None`. See [below](#quick) |
 | `WHOLE = True` | `quick` gets the words as they were said |
 | `told(step)` | what the bar shows, 120 letters at most: "Rolled the dice" |
@@ -181,6 +181,20 @@ A step is written by a model, so anything can stand in it: check numbers and nam
 **Packages.** Only those that TerpPilot already has.
 
 **Never write into your own folder.** What the add-on keeps goes to `self.host.data`. When any file in its own folder changes, it does nothing more until the user switches it on again.
+
+### What came of it
+
+Say it with `return self.host.result(status, words, proof)`, and nobody has to guess it from your sentence. What the user wanted done after your step depends on it.
+
+| `status` | when | what follows |
+|---|---|---|
+| `"done"` | you looked again and it is so. `proof` says what you looked at, in a few words: `"the file is there"` | the rest goes on |
+| `"nothing"` | it was so already, or there is no such thing | the rest goes on |
+| `"declined"` | the user said no | the request ends there |
+| `"failed"` | it did not work, and there is more to say than an error: "2 tests failed: parser, login" | nothing is sent, published, bought or deleted on top of it |
+| `"unsure"` | it went out, and you could not see whether it worked. Say so once: "I pressed Save, but couldn't see whether it saved." | the same |
+
+What only looks something up has nothing to prove: give back the sentence, without any doubt in it. Take `"unsure"` only when you looked and saw nothing, never to be on the safe side.
 
 ### quick
 

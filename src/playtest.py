@@ -11,6 +11,7 @@ A coding agent that is started here can read and write files in that folder and,
 an agent answers is told or handed on as data, with keys and passwords taken out. The first job in a project asks, with all of it on the card. After that yes, until TerpPilot ends, his own
 "fix it" is enough for the same agent in the same folder with the same command. What a planner made of his words, another agent or another command is asked about again.
 """
+import contextlib
 import ctypes as c
 import functools
 import hashlib
@@ -32,13 +33,16 @@ import psutil
 
 import accounts
 import agentlog
+import codeapps
 import deeds
+import gamecheck
 import pc
 import pointfix
 import privacy
 import reflex
 import tongue
 import undo
+from outcome import Outcome
 from pc import Trouble
 
 NOWINDOW, NEWGROUP = 0x08000000, 0x200
@@ -48,7 +52,7 @@ SMALL, ROOM, FILES = 8_000_000, 300_000_000, 20_000         # bytes of one file 
 SKIP = deeds.SKIP | {"env", ".godot", ".import", ".next", ".nuxt", ".vite", ".cache", ".idea", ".vs", ".gradle", "dist", "build", "target", "obj", "Library", "Temp", "Logs", "Binaries", "Intermediate", "DerivedDataCache", "Saved", "out", "coverage"}
 SECRET = re.compile(r"(?i)(?:^|[/\\])(?:\.env(?!\.(?:example|sample|template))[^/\\]*|[^/\\]*(?:secret|credential|password)[^/\\]*|id_(?:rsa|ed25519|ecdsa|dsa)[^/\\]*|[^/\\]+\.(?:pem|key|pfx|p12|kdbx|keystore|jks))$")
 RUNNERS = re.compile(r"(?i)^(?:pythonw?[\d.]*|py|node|deno|bun|electron|godot.*|java|javaw|dotnet|ruby|love|lovec|nw|uv|php)(?:\.exe)?$")
-EDITORS = re.compile(r"(?i)^(?:code(?: - insiders)?|cursor|windsurf|vscodium|codium|antigravity|kiro|trae|zed|sublime_text|notepad\+\+|devenv|rider64|idea64|pycharm64|webstorm64|clion64|goland64|rustrover64)(?:\.exe)?$")
+EDITORS = codeapps.PROJECT
 TERMINALS = re.compile(r"(?i)^(?:windowsterminal|powershell|pwsh|cmd|conhost|openconsole|wezterm-gui|alacritty|mintty|warp|tabby|hyper)(?:\.exe)?$")
 LOCAL = re.compile(r"(?i)^(?:https?://)?(?:localhost|127\.0\.0\.1|\[::1\])(?::(\d{1,5}))?(?=[/?#]|$)")
 AT = re.compile(r"(?i)\bhttps?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]):(\d{2,5})(?:/[^\s\"')]*)?")
@@ -304,6 +308,50 @@ def gone(pid, wait=5):
             return False
         time.sleep(.05)
     return True
+
+
+SHELLS = {"pwsh.exe", "powershell.exe", "cmd.exe", "bash.exe", "sh.exe", "zsh.exe"}
+AGENTS = re.compile(r"(?i)(?<![a-z])(?:claude|codex|gemini|opencode|omp|aider|copilot|cursor-agent)(?![a-z])")
+
+
+def at_prompt(pid):
+    """What he runs at the prompts of this editor: [(folder, that program and all it started)]. Only programs of his own projects. His coding agents live there too, and are none."""
+    out = []
+    try:
+        every = psutil.Process(pid).children(recursive=True)
+    except psutil.Error:
+        return out
+    shells = set()
+    for p in every:
+        with contextlib.suppress(psutil.Error):
+            if p.name().casefold() in SHELLS and not any(x.casefold() in ("/c", "/s", "-c") for x in p.cmdline()[1:]):       # a shell that only runs one line is a tool of the editor
+                shells.add(p.pid)
+    for p in every:
+        with contextlib.suppress(psutil.Error):
+            if p.ppid() in shells and p.pid not in shells and len(argv := p.cmdline()) and not any(AGENTS.search(x) for x in argv[:3]) and (got := of_program(p.pid)) and (len(argv) > 1 or not RUNNERS.match(p.name())):
+                out.append((got[0], [p, *p.children(recursive=True)]))
+    return out
+
+
+def ended(some):
+    """Ends a program at a prompt as he would: the X of its window, or else Ctrl+C where it was started. Gives whether it is over."""
+    import terminal
+    pids, over = {p.pid for p in some}, lambda: not any(p.is_running() for p in some)
+
+    def within(seconds):
+        limit = time.time() + seconds
+        while time.time() < limit and not over():
+            time.sleep(.05)
+        return over()
+    if shown := windows_of(pids):
+        for h in shown:
+            shut(h)
+        if within(2):
+            return True
+        if windows_of(pids):                    # it asks him something, or takes its time
+            return within(3)
+    terminal.write([some[0].pid], terminal.pressed(["ctrl", "c"]))
+    return within(4)
 
 
 def shut(h):
@@ -703,7 +751,7 @@ class Job:
 def expire_copies(home, jobs):
     """Keep one week of backups, but never remove one from a live job."""
     import shutil
-    for d in home.glob("job-*"):
+    for d in (*home.glob("job-*"), *home.glob("trial-*")):
         try:
             if time.time() - d.stat().st_mtime > KEPT and not any(j.own == d for j in jobs):
                 shutil.rmtree(d, ignore_errors=True)
@@ -737,13 +785,25 @@ class NoAgent(Trouble):
     """No chat or installed tool could accept a repair."""
 
 
-class LocalResult:
-    def __init__(self, status, say):
-        self.status, self.say = status, say
+class LocalResult(Outcome):
+    """A repair made here settles the whole request: ended names how, and nothing is left to plan behind it."""
+    final = True
+
+    def __new__(cls, ended, say):
+        self = super().__new__(cls, dict(ask="nothing", answer="nothing", fail="failed", unproven="unsure").get(ended, ended), say, Playtest.PROOF if ended == "done" else "")
+        self.ended = ended
+        return self
+
+    def __reduce__(self):
+        return LocalResult, (self.ended, str(self))
+
+    def end(self):
+        return self.ended, str(self)
 
 
 class Playtest:
     DO = {"loop"}
+    PROOF = "the project was looked at again"
     PROMPT = """
     His own game, site or program needs a change: {"do":"loop","act":"fix","text":"his words","folder":"the folder he named"}.
     It works without a coding agent too: it reads, changes, tests and commits there itself, each after his yes. Never claim a handoff without a receipt. act run, back, why, status, stop
@@ -762,6 +822,7 @@ class Playtest:
         self.agreed = set()                     # (folder, agent) that he said yes to since the start
         self.seen, self.asked, self.show, self.ports = {}, set(), os.startfile, {}          # ports: which project answered at which port, for when its server has died
         self.notes = self.load()
+        self.trial, self.interrupted = None, threading.Event()
 
     # ---- what is kept: for each folder the agent and the command he chose -----------------
     def load(self):
@@ -815,7 +876,7 @@ class Playtest:
                 self.ports[port] = got[0]
                 return Place(got[0], "web", hwnd, pid, got[1], url)
             return Place(self.ports[port], "web", hwnd, 0, (), url) if port in self.ports and not pid else None
-        if url:
+        if url and not codeapps.workbench(app, url):
             folder = pointfix.preview(url)
             return Place(folder, "web", hwnd, url=url) if folder else None
         if EDITORS.match(app) or TERMINALS.match(app):
@@ -861,7 +922,7 @@ class Playtest:
             return Place(folder)
         if self.recent():
             return Place(self.at.folder, url=self.at.url)
-        raise Trouble("I do not know which project you mean. Bring its window or its editor to the front, or tell me the folder")
+        raise Trouble("I cannot change a project until I can identify its folder.")
 
     # ---- running it ---------------------------------------------------------------------
     def way(self, place, line=""):
@@ -945,7 +1006,7 @@ class Playtest:
                 it.told = True                              # he hears it now, and not a second time
                 raise Broke(self.crash(place, it))
             time.sleep(.05)
-        return f"{place.name} was started, but I see {'no address' if way.web else 'no window'} of it yet." if it.alive else f"{place.name} has ended."
+        return Outcome("unsure", f"{place.name} was started, but I see {'no address' if way.web else 'no window'} of it yet.") if it.alive else f"{place.name} has ended."
 
     def crash(self, place, it):
         got = fault_in(it.text(), place.folder)
@@ -977,21 +1038,68 @@ class Playtest:
             return f"{place.name} is open."
         return f"{place.name} is still running."
 
+    def running(self, window=None):
+        """What he can mean by "stop" while nothing is done for him: [(its name, what ends it, its folder)]. The program in front, then what was started from here, then what the editor in front has running."""
+        now = self.now if self.now and self.now[1].alive else None
+        pid, app = (getattr(window, "at", None) or {}).get("pid") or 0, str(getattr(window, "app", "") or "")
+        mine = now and (now[4], lambda: self.end_mine(now), now[0])
+        if mine and (not pid or pid in now[1].pids()):
+            return [mine]
+        engine = getattr(self.host, "addons", {}).get("engine")
+        if engine and pid and (e := engine.at(window)) and engine.games(e):
+            return [(os.path.basename(str(e.folder)), lambda: engine.do_stop(e, {}), str(e.folder))]
+        if EDITORS.match(app):
+            some, front = at_prompt(pid), self.front(window)
+            if len(some) > 1 and front:         # another window of the same editor may have one as well
+                some = [x for x in some if os.path.normcase(x[0]) == os.path.normcase(front.folder)] or some
+            return [mine] * bool(mine) + [(Place(folder).name, lambda its=its, name=Place(folder).name: self.end_his(name, its), folder) for folder, its in some]
+        if pid and (place := self.front(window)) and place.kind == "app":
+            return [(place.name, lambda: self.close_app(place), place.folder)]
+        return [mine] if mine else []
+
+    def at_hand(self, window, since):
+        """May a bare "stop" mean a run? Only one that was started from here in this talk, or a game: its own window in front, or its engine's editor while it plays. Never a server, and nothing at a prompt."""
+        now = self.now if self.now and self.now[1].alive else None
+        if now and not now[3] and not getattr(now[2], "web", False) and windows_of(now[1].pids()) and now[1].began >= since:
+            return True
+        pid = (getattr(window, "at", None) or {}).get("pid") or 0
+        engine = getattr(self.host, "addons", {}).get("engine")
+        if engine and pid and (e := engine.at(window)) and engine.games(e):
+            return True
+        place = self.front(window) if pid else None
+        return bool(place and place.kind == "app")
+
+    def end_mine(self, now):
+        now[1].stop()
+        self.last = time.time()
+        return f"{now[4]} is stopped."
+
+    @staticmethod
+    def end_his(name, its):
+        if not ended(its):
+            raise Trouble(f"{name} did not stop. It may be asking you something")
+        return f"{name} is stopped."
+
+    def close_app(self, place):
+        for h in windows_of({place.pid}):
+            shut(h)
+        if not gone(place.pid):
+            raise Trouble(f"{place.name} did not close. It may be asking you something")
+        self.touch(Place(place.folder))
+        return f"{place.name} is closed."
+
     def stop_it(self, step, window):
-        place = self.where(step, window)
+        some, place = self.running(window), self.where(step, window) if step.get("folder") else None
+        if place:
+            some = [x for x in some if os.path.normcase(x[2]) == os.path.normcase(place.folder)]
+        if len(some) > 1:
+            raise Trouble(f"{' and '.join(x[0] for x in some)} are both running. Which one should I stop?" if len(some) == 2 else f"{len(some)} programs are running. Which one should I stop?")
+        if some:
+            return some[0][1]()
+        place = place or self.where(step, window)
         own = self.now if self.now and self.now[0] == os.path.normcase(place.folder) else None
         if own and own[1].alive:
-            own[1].stop()
-            self.last = time.time()
-            return f"{own[4]} is stopped."
-        if place.kind == "app":
-            hs = windows_of({place.pid})
-            for h in hs:
-                shut(h)
-            if gone(place.pid):
-                self.touch(Place(place.folder))
-                return f"{place.name} is closed."
-            raise Trouble(f"{place.name} did not close. It may be asking you something")
+            return self.end_mine(own)
         raise Trouble(f"{place.name} does not run from here, so I have nothing to stop")
 
     # ---- what is wrong ------------------------------------------------------------------
@@ -1100,7 +1208,7 @@ class Playtest:
             place = front
         return self.mend(dict(text=words), window, place, facts, files, words)
 
-    def mend(self, step, window, place=None, facts=(), files=(), words=""):
+    def mend(self, step, window, place=None, facts=(), files=(), words="", *, play_picture=None):
         place, words = place or self.where(step, window), words or self.words(step)
         if not words:
             raise Trouble("what should be different in it?")
@@ -1113,6 +1221,9 @@ class Playtest:
         own.mkdir(parents=True)
         job = Job(own, place, words)
         try:
+            if play_picture is not None:
+                job.pic = own / "before.png"
+                job.pic.write_bytes(play_picture)
             self.prepare(job, step, window, facts, files)
             busy = self.job and self.job.state == "working"
             if not self.settled(job) and not self.host.approve(f"{'When the first one is done, let' if busy else 'Let'} {job.called} change {place.name}", place.name, many=self.card(job)):
@@ -1168,7 +1279,7 @@ class Playtest:
         place, last = job.place, self.jobs[-1] if self.jobs and self.jobs[-1].root == job.root else None
         if last and last.state in ("failed", "stopped") and not last.answer and re.fullmatch(rf"{LEAD}try (?:it |that )?again(?: with {WHO})?(?: please)?", plain(job.words)):
             job.words = last.words                          # nobody has worked on it yet
-        lines, said, near = self.evidence(place, window)
+        lines, said, near = ([], "", []) if job.pic else self.evidence(place, window)
         job.facts = [clean(x) for x in facts if str(x).strip()]
         if lines:
             job.facts.append("The newest error it printed:\n" + "\n".join(lines))
@@ -1182,7 +1293,7 @@ class Playtest:
             job.facts.append("The page: " + clean(place.url))
         elif place.kind == "app":
             job.pic = self.picture(place, job.own / "before.png")
-        elif last and last.after:
+        elif not job.pic and last and last.after:
             job.pic = last.after
         if place.kind == "code":
             title = str(getattr(window, "title", "") or "")
@@ -1623,6 +1734,9 @@ class Playtest:
         do = dict(fix=self.mend, run=self.run, back=self.back, stop=self.stop_it, status=self.status, show=self.pictures, changed=self.changed, why=self.why, cancel=self.cancel, use=self.use, keep=self.keep).get(act)
         if act == "inspect":
             do = lambda s, w: pointfix.inspect(self, s, w)
+        if act in ("play", "replay", "report", "repair"):
+            import gameplay
+            do = lambda s, w: gameplay.serve(self, s, w)
         if not do:
             raise Trouble(f"I cannot {act[:30]} a project")
         self.host.private()                                 # his code and his errors stay out of the logs
@@ -1630,12 +1744,12 @@ class Playtest:
             actor = getattr(self.host, 'terppilot', None)
             if act == 'fix' and actor and not getattr(actor, 'guest', None) and getattr(self.host, 'order', ''):
                 told = self.repair(step, window, actor)
-                if isinstance(told, LocalResult):
-                    return told
             else:
                 told = do(step, window)
         except Broke as e:
-            told = f"{e} Say fix it to try a repair."
+            return Outcome("failed", f"{e} Say fix it to try a repair.")
+        if isinstance(told, Outcome):
+            return told
         self.host.say(told)
         return None
 
@@ -1644,6 +1758,15 @@ class Playtest:
         t = plain(text)
         if not t or len(t) > 600:
             return None
+        if (getattr(window, "app", "") or "").casefold().startswith(("godot", "robloxstudio")):
+            import codepatch
+            if codepatch.script(text):
+                return None
+        if act := gamecheck.request(t):
+            app = str(getattr(window, "app", "") or "").casefold()
+            if ((app.startswith("godot") or EDITORS.match(app) or app in ("unity.exe", "robloxstudiobeta.exe", "robloxstudio.exe"))
+                    and (act == "play" or self.trial)):
+                return dict(do="loop", act=act)
         if hit := pointfix.quick(self, t, window):
             return hit
         busy = bool(self.job and self.job.state == "working")
@@ -1671,7 +1794,7 @@ class Playtest:
                 return None
             return say("run") if self.near(window) or near and AGAIN.search(t) and not re.search(r"\bplay\b", t) else None          # over his music that is the song
         if STOP.fullmatch(t):
-            return say("stop") if not self.theirs(window) and (self.near(window, True) or self.now and self.now[1].alive) else None
+            return say("stop") if not self.theirs(window) and self.near(window, True) or self.running(window) else None
         if WHY.fullmatch(t):
             return say("why") if not self.theirs(window) and (self.near(window) or near) else None
         return self.quick_fix(t, window, busy, ended, say)
@@ -1707,7 +1830,7 @@ class Playtest:
             place = None
         if place:
             what = dict(app="is his own program", web="is a page of his own project, running on this PC", code="shows his own project", term="is at work in his own project")[place.kind]
-            out.append(f"The window in front {what}: {place.name}. Use loop fix for a repair. Do not promise an agent or claim a handoff.")
+            out.append(f"The window in front {what}: {place.name}. Use loop fix to repair or change the project, not a series of presses. A small edit in the open file is not a project change. Do not promise an agent or claim a handoff.")
         if self.job:
             out.append(f"loop: {self.job.called} is {'at work on' if self.job.state == 'working' else 'through with'} \"{clean(self.job.words)[:120]}\" in {self.job.place.name}.")
         return "\n".join([*out, self.DETAILS] if out else out)
@@ -1719,6 +1842,12 @@ class Playtest:
     def forget(self, since=0):
         """"Delete everything you have on me" and "forget the last minutes"."""
         import shutil
+        self.interrupted.set()
+        if self.trial and self.trial.at >= since:
+            self.trial = None
+        for folder in self.home.glob("trial-*"):
+            if folder.stat().st_mtime >= since:
+                shutil.rmtree(folder, ignore_errors=True)
         for job in [j for j in self.jobs if j.state != "working" and j.began >= since]:
             self.jobs.remove(job)
             shutil.rmtree(job.own, ignore_errors=True)
@@ -1729,6 +1858,7 @@ class Playtest:
 
     def stop(self):
         """A plain "stop" is for what goes on in front of him. The agent works on; "stop the agent" ends it."""
+        self.interrupted.set()
 
     def close(self):
         self.off.set()

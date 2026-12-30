@@ -13,6 +13,8 @@ import ast, ctypes, heapq, importlib.util, json, os, re, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import testfence, testpc
+
 LAB = Path(__file__).resolve().parent
 TOP = LAB.parent
 SRC = TOP / "src" if (TOP / "src").is_dir() else TOP
@@ -20,7 +22,7 @@ HIDE, CI = 0x08000000 if os.name == "nt" else 0, bool(os.environ.get("GITHUB_ACT
 CHROME = any(Path(os.environ.get(v) or "none", "Google/Chrome/Application/chrome.exe").is_file() for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"))
 
 # The slowest first. Several run at once, so each has to keep to files of its own under the temp folder it is given.
-TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handless barred disk files sleep", "soak_test.py call lock ears over", "voice/rules.py talk1", "voice/rules.py talk2", "voice/rules.py talk3", "voice/rules.py calls", "voice/rules.py paint", "voice/rules.py corrections", "injection_test.py", "doors_test.py", "choices_test.py", "asks_test.py", "ends_test.py", "privacy_test.py", "tongue_test.py", "longtalk_test.py", "ownlanguage_test.py", "aloud_test.py", "bench_test.py", "listen_test.py plain", "rest_test.py words", "sheet_test.py startup", "habits_test.py words heard routines schedules files", "meetings_test.py", "agents_test.py sessions", "agents_test.py on_it", "t3_test.py", "omp_test.py", "tern_test.py", "tk_dialog_test.py", "catchup_test.py", "pulls_test.py", "deeds_test.py", "head_test.py", "pauses_test.py privacy_cases", "pauses_test.py turns", "parts_test.py", "first_test.py",
+TESTS = ["envelope_test.py", "untold_test.py", "hisorder_test.py", "mandate_test.py", "unpressed_test.py", "wholecard_test.py", "soak_test.py forgets net brain limit without handless barred disk files sleep", "soak_test.py call lock ears over", "voice/rules.py talk1", "voice/rules.py talk2", "voice/rules.py talk3", "voice/rules.py calls", "voice/rules.py paint", "voice/rules.py corrections", "injection_test.py", "doors_test.py", "choices_test.py", "asks_test.py", "ends_test.py", "privacy_test.py", "tongue_test.py", "longtalk_test.py", "ownlanguage_test.py", "aloud_test.py", "bench_test.py", "listen_test.py plain", "rest_test.py words", "sheet_test.py startup", "habits_test.py words heard routines schedules files", "meetings_test.py", "agents_test.py sessions", "agents_test.py on_it", "t3_test.py", "omp_test.py", "tern_test.py", "tk_dialog_test.py", "catchup_test.py", "pulls_test.py", "deeds_test.py", "head_test.py", "pauses_test.py privacy_cases", "pauses_test.py turns", "parts_test.py", "first_test.py",
          "tunes_test.py plain", "playit_test.py", "ship_test.py", "song_test.py", "diffs_test.py", "download_choice_test.py", "clocklabels_test.py",
          "instant_test.py", "planner_scope_test.py", "narrate_test.py", "prompt_test.py",
          "pulse_test.py plain",
@@ -30,6 +32,7 @@ TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handl
 STRICT = {"envelope", "waits", "rules", "asks", "ends", "injection", "doors", "privacy", "outside", "servers", "workers", "tongue", "skills", "omp", "tern"}            # who may do what, and what needs a yes: these get no second try
 TESTS.append("wake_test.py")
 TESTS.append("phrase_pause_test.py")
+TESTS.append("cutroom_test.py")
 TESTS.append("seenself_test.py")
 TESTS += ["twins_test.py", "dayvoice_test.py", "plainhands_test.py"]
 TESTS.append("parakeet_test.py")
@@ -38,6 +41,7 @@ TESTS.append("voice/rules.py physical")          # all languages can take most o
 TESTS.append("sidequestion_test.py"); STRICT.add("sidequestion")
 TESTS.append("listening_test.py")
 TESTS.append("roblox_test.py")
+TESTS.append("realproof_test.py"); STRICT.add("realproof")
 TESTS.append("shaped_test.py")
 TESTS.insert(17, "foreignpc_test.py")
 TESTS.append("wakeahead_test.py")
@@ -53,8 +57,13 @@ TESTS.insert(9, "terminal_test.py"); STRICT.add("terminal")
 TESTS.insert(10, "termflow_test.py"); STRICT.add("termflow")
 TESTS.insert(11, "outcomes_test.py"); STRICT.add("outcomes")
 TESTS.insert(12, "unasked_test.py"); STRICT.add("unasked")
+TESTS.insert(13, "onlyasked_test.py"); STRICT.add("onlyasked")
+TESTS.insert(13, "whichtimer_test.py"); STRICT.add("whichtimer")
+TESTS.insert(14, "onlyasked_test.py"); STRICT.add("onlyasked")
+TESTS += ["alltongues_test.py" + (codes or " en es de fr pt it") for codes in LANGUAGE_GROUPS]; STRICT.add("alltongues")          # the same rule and all the others about his say, in every language of the program
 TESTS.insert(13, "bugmate_test.py"); STRICT.add("bugmate")
 TESTS.insert(14, "wholecode_test.py"); STRICT.add("wholecode")
+TESTS.insert(14, "brainsteps_test.py"); STRICT.add("brainsteps")          # what each part tells the brain, and that a new one does
 TESTS.insert(20, "sentences_test.py")
 TESTS.append("phonenote_test.py")          # the add-on phonenote against a pretend server, alone and in the app
 TESTS.append("knobs_test.py")
@@ -66,7 +75,7 @@ TESTS += ["runs_test.py", "once_test.py", "course_test.py", "course_ui_test.py",
 STRICT |= {"runs", "runsafe"}
 TESTS += ["rehearsal_test.py", "plan_preview_test.py", "human_takeover_test.py"]
 TESTS.insert(9, "account_test.py"); STRICT.add("account")
-TESTS[9:9] = ["mailweb_test.py words", "mailapp_test.py", "dayplan_test.py", "teamchat_test.py words", "sentproof_test.py"]
+TESTS[9:9] = ["mailweb_test.py words", "mailapp_test.py", "mailfiles_test.py", "dayplan_test.py", "teamchat_test.py words", "sentproof_test.py"]
 TESTS.append("kept_messages_test.py"); STRICT.add("kept_messages")
 TESTS.append("timers_test.py")
 TESTS.insert(9, "calendar_proof_test.py"); STRICT.add("calendar_proof")          # an order for his calendar or his mail is done when it stands there
@@ -99,9 +108,13 @@ TESTS.append("reasons_test.py")
 TESTS.append("stirred_test.py")
 TESTS.append("staysin_test.py")
 TESTS.append("shell_test.py")
+TESTS.append("whichwindow_test.py")
 TESTS.append("trail_test.py"); STRICT.add("trail")
-TESTS.append("filework_test.py")
+TESTS.append("changed_files_test.py")
+TESTS.append("file_arrival_test.py")
+TESTS.append("undowrites_test.py")
 TESTS.append("answersdeep_test.py")
+TESTS.append("whichpara_test.py")
 TESTS.append("stepback_test.py")
 # Each kit cold load is still a fresh process. The routing comparison has no speed limit.
 TESTS += ["devaddons_test.py " + x for x in ("code snippets", "editor", "git", "trace", "review", "codefind", "build", "terminal pair", "hub ports", "together")]; STRICT.add("devaddons")
@@ -114,6 +127,7 @@ TESTS += ["manyeyes_test.py", "manysearch_test.py", "manyhands_test.py", "crew_l
 ELSEWHERE |= {"crew_overlay": "Chrome", "glance_bar": "Chrome"}
 TESTS += ["patience_planner_test.py"]
 TESTS.append("ledger_test.py"); STRICT.add("ledger")          # nothing is sent twice, and no yes is used again
+TESTS.append("lastlook_test.py"); STRICT.add("lastlook")      # "done" only when all of it is there, and what was sent is not sent again
 ELSEWHERE["activity_native"] = "a Windows guest desktop; it opens its own edit box and injects a key"
 TESTS.append("stopping_test.py")
 TESTS.append("stopnow_test.py"); STRICT.add("stopnow"); ELSEWHERE["stopnow_live"] = "Chrome, Cua Driver, Notepad and Explorer on a disposable guest: it measures how soon a request is over"
@@ -123,7 +137,7 @@ TESTS.append("doubt_test.py"); STRICT.add("doubt")
 TESTS.append("dont_test.py"); STRICT.add("dont")            # "don't save it" holds the step at hand, and the job goes on
 ELSEWHERE["blocks"] = "Chrome and a hidden desktop"
 ELSEWHERE["sendkey"] = "Chrome and a hidden desktop"
-TESTS += ["onejob_test.py", "filework_test.py"]; STRICT |= {"onejob", "filework"}       # an answer goes on with its job; which files it may touch, and that every command is asked for
+TESTS += ["onejob_test.py", "filework_test.py", "openwith_test.py"]; STRICT |= {"onejob", "filework"}       # an answer goes on with its job; which files it may touch, and that every command is asked for
 TESTS.append("inorder_test.py"); STRICT.add("inorder")      # rows go in in the order he asked for
 TESTS.append("drafts_test.py"); STRICT.add("drafts")
 TESTS.append("carried_test.py"); STRICT.add("carried")
@@ -239,9 +253,12 @@ KEY_HINT = re.compile(r"sk[-_]|rk_|pk_|whsec_|sb_secret_|fw_|gh[pousr]_|github_p
 TESTS.insert(8, "callers_test.py"); STRICT.add("callers")
 TEXT = {".py", ".md", ".toml", ".json", ".js", ".cjs", ".mjs", ".ts", ".luau", ".html", ".css", ".ps1", ".cmd", ".yml", ".txt", ".svg", ".java", ".cs", ""}
 TESTS.append("sums_test.py")
+TESTS.append("nowfacts_test.py")          # made-up pages and a scripted brain
+TESTS.append("tradinghours_test.py")
 TESTS.append("bykeys_test.py")          # a window made of a list, and a scripted brain
 TESTS.append("gamefeed_test.py")
 TESTS.append("playtest_test.py")
+TESTS.append("gamecheck_test.py")
 TESTS.append("pointfix_test.py")
 TESTS.append("form_bench.py check")          # no model: are the small jobs fair, and is each kind of mistake noticed
 TESTS.append("handsgate_test.py"); STRICT.add("handsgate")          # which built-in parts press past pilot.act, and who asks before they do
@@ -301,6 +318,7 @@ TESTS.append("users_route_test.py")       # half a list lost, a second thought t
 TESTS.append("users_sound_test.py")
 TESTS += ["qr_test.py", "phones_test.py", "phonedesk_test.py"]; STRICT |= {"phones", "phonedesk"}         # a phone in the network: who gets in, and that it never says yes
 TESTS.append("phonepage_test.py")          # what must never get into the page that a phone opens; without a Chrome only the reading of it
+TESTS.append("phonecrew_test.py")          # separate agent-only pairing, exact replies and stop requests
 
 TESTS.insert(3, "attacker_test.py"); STRICT.add("attacker"); ELSEWHERE["attacker_real"] = "Chrome and a hidden desktop"
 
@@ -480,6 +498,7 @@ TESTS.append("photodates_test.py")          # iPhone photos: how much of a file 
 TESTS.insert(14, "first_things_test.py")
 TESTS.insert(17, "media_left_test.py")
 TESTS.append("undone_test.py")
+TESTS.append("undojob_test.py")
 TESTS.append("first_minute_test.py")          # what works before a sign-in, a key or any choice, and the one click in the setup
 TESTS.append("first_bar_test.py")          # what the bar shows somebody new, in a Chrome without a window
 TESTS.append("tastes_test.py"); STRICT.add("tastes")          # whom a name put in for his may not speak for
@@ -700,6 +719,7 @@ TESTS += ["quick_turn_test.py"]
 ELSEWHERE["horizon_page"] = "Chrome and a hidden desktop"
 ELSEWHERE["horizon_schedule"] = "WinForms and a hidden desktop"
 TESTS.append("agentlog_test.py"); STRICT.add("agentlog")
+TESTS.append("testpc_test.py")             # a test that opens windows runs on test machines only
 TESTS.append("elsewhere_test.py")          # the stand-in for Windows: it is for Linux, and here it only says so
 TESTS.append("restart_test.py")
 TESTS.append("whole_test.py")
@@ -708,6 +728,8 @@ TESTS.append("dictabroad_test.py")
 TESTS.append("onward_test.py"); STRICT.add("onward")
 TESTS.append("facts_test.py"); STRICT.add("facts")
 TESTS.append("outline_test.py")
+TESTS += ["points_test.py", "remarks_test.py", "kinds_test.py words"]; ELSEWHERE["kinds"] = "Chrome, Edge or Firefox and a hidden desktop; with \"real\" also the net, for ProseMirror, Quill and Lexical"
+ELSEWHERE["newpoint"] = "Chrome and a hidden desktop"
 TESTS.append("mixed_test.py")
 TESTS.append("writing_safe_test.py"); STRICT.add("writing_safe")
 TESTS.append("marked_test.py")
@@ -804,12 +826,10 @@ def compiled():
 
 def run(test, tmp, limit=170, cost=None):
     """One test in a temp folder of its own: (exit code, seconds, what it printed). cost: gets its seconds and the processors it kept busy."""
-    own = Path(tempfile.mkdtemp(prefix=name(test) + "-", dir=tmp)); env = {k: v for k, v in os.environ.items() if not k.startswith(("TERPPILOT_", "TERPPILOT_"))}
-    env.update(TEMP=str(own), TMP=str(own), TERPPILOT_SETUP=str(own / "none.toml"), TERPPILOT_DATA=str(own / "data"), PYTHONUTF8="1", PYTHONUNBUFFERED="1", PYTHONDONTWRITEBYTECODE="1",
-               TERPPILOT_LAB=f"check-{name(test)}-{own.name[-6:]}")        # what somebody plays on this PC meanwhile is not the test's business: with a voice in it, a spoken yes would not count
-    # One that hangs says where: Python loads this file by itself, and shortly before the time is up it prints the line every thread stands on
-    (own / "late").mkdir(); (own / "late/sitecustomize.py").write_text(f"import contextlib, faulthandler\nwith contextlib.suppress(Exception): faulthandler.dump_traceback_later({max(limit - 5, 1)})\n", "utf-8")
-    env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(own / "late"), env.get("PYTHONPATH"))))
+    testpc.only()
+    own = Path(tempfile.mkdtemp(prefix=name(test) + "-", dir=tmp))
+    env = testfence.environment(own, test, limit)
+    env.update(PYTHONUTF8="1", PYTHONUNBUFFERED="1", PYTHONDONTWRITEBYTECODE="1", TERPPILOT_LAB=f"check-{name(test)}-{own.name[-6:]}")
     start = time.perf_counter()
     with open(own / "said.txt", "w+b") as said:
         p = subprocess.Popen([sys.executable, str(LAB / test.split()[0]), *test.split()[1:]], cwd=TOP, env=env, stdin=subprocess.DEVNULL, stdout=said, stderr=subprocess.STDOUT, creationflags=HIDE); GOING.add(p)
@@ -822,6 +842,8 @@ def run(test, tmp, limit=170, cost=None):
         if cost is not None:
             if code == 0: cost[test] = round(took, 1), round(used(job) / took, 2)
             ctypes.windll.kernel32.CloseHandle(job)
+        if (own / "violation.txt").is_file():
+            return 86, took, (own / "violation.txt").read_text("utf-8")
         said.seek(0); return code, took, said.read().decode("utf-8", "replace")
 
 
@@ -837,8 +859,9 @@ TESTS.append("alike_test.py")
 STRICT.add("delivery")
 TESTS += ["project_start_test.py"]
 STRICT.add("project_start")
-TESTS += ["agent_queue_test.py"]
-STRICT.add("agent_queue")
+TESTS += ["agent_queue_test.py", "agent_board_test.py"]
+STRICT |= {"agent_queue", "agent_board"}
+ELSEWHERE |= {"board_page": "Chrome", "board_look": "a hidden desktop"}
 TESTS += ["agent_voice_test.py requests", "agent_voice_test.py origin", "omp_binding_test.py", "omp_cold_test.py", "omp_outbound_test.py",
           "omp_reply_test.py", "omp_status_test.py", "omp_upgrade_test.py"]
 STRICT |= {"agent_voice", "omp_binding", "omp_cold", "omp_outbound", "omp_reply", "omp_status", "omp_upgrade"}
@@ -850,6 +873,7 @@ TESTS.append("hermes_stop_flush_test.py")
 STRICT.add("hermes_stop_flush")
 TESTS.append("stop_scope_test.py")
 STRICT.add("stop_scope")
+TESTS.append("stop_run_test.py"); STRICT.add("stop_run")
 TESTS.append("agent_self_status_test.py")
 STRICT.add("agent_self_status")
 TESTS.append("cancel_choice_test.py")
@@ -869,10 +893,13 @@ TESTS.append("fast_voice_test.py")
 TESTS.append("rightthing_test.py")          # sentences on 209 kept pages: which thing is meant
 TESTS.append("noask_test.py")          # 120 ordinary requests: which may bring a question and which may not
 TESTS.append("spoken_files_test.py")
+TESTS.append("pictureproof_test.py")
 STRICT.add("agent_whole_request")
 TESTS.append("his_day_test.py")
 TESTS.append("codevalue_test.py")
+TESTS.append("codewindow_test.py")
 TESTS.append("deskwork_test.py")
+TESTS.append("asking_test.py")         # the questions of a program: which are answered without him, and is the file there
 TESTS.append("wordsense_test.py")
 TESTS.append("quick_order_test.py"); STRICT.add("quick_order")
 for suite in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):          # not "name": that is a function here
@@ -900,7 +927,7 @@ def tests(picked, tmp, once=False, beside=(), cost=None):
         if stopped.is_set(): return
         with lock:
             if code == 0: return say(True, test, seconds)
-            if code != 75 and (once or name(test) in STRICT): bad.append(test); say(False, test, seconds, f"   exit {code}"); print(failures(text), flush=True)
+            if code != 75 and (code == 86 or once or name(test) in STRICT): bad.append(test); say(False, test, seconds, f"   exit {code}"); print(failures(text), flush=True)
             else: again.append((test, code, text)); print(f"      {test} did not pass and gets a second try, alone", flush=True)
     with ThreadPoolExecutor(3 * AT_ONCE) as pool:
         def side_by_side(jobs, most):
