@@ -181,11 +181,12 @@ with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, APPDATA=fol
     for content, log in ((None, ""), (b"broken", "SCRIPT ERROR: Parse Error: expected an expression"), (b"fresh", "Exporting res://error.gd")):
         def exporting(*args, **kwargs):
             if content:
-                artifact.write_bytes(content)
+                Path(args[0][-1]).write_bytes(content)
             return Fake(stdout=log, stderr="", returncode=0)
         past.begin()
         with patch.object(engine.subprocess, "run", exporting):
             result = tried(E.do_export, e=Fake(folder=project, exe="godot"), s=dict(to="linux"))
+        check("another export keeps the old build even on failure", artifact.read_bytes() == b"old")
         if content == b"fresh":
             check("a new build can contain a file called error", isinstance(result, str) and "Harbor.x86_64" in result, result)
         else:

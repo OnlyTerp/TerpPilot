@@ -19,6 +19,7 @@ import re
 import shutil
 import stat
 import subprocess
+import tempfile
 import threading
 import time
 import zipfile
@@ -393,7 +394,8 @@ class Engine:
 {"do":"engine","act":"set","of":"speed","on":"Player","to":300}  any Inspector value by its name; to: number, true, text, [x, y], {"color":[r,g,b]} from 0 to 1, a file; or "times":2, "plus":-10.  "act":"get" reads one, then look. {"do":"engine","act":"move","of":"it","way":"left","by":50}  without by: a little
 {"do":"engine","act":"key","name":"dash","keys":[{"key":"Shift"}]}  input map: adds a key; "only":true takes the others off, "off":[{"key":"Space"}] this one; without keys: which key it is.  "mouse":1, "pad":0
 {"do":"engine","act":"layers","of":"Player","why":"Platform"}  diagnose both named bodies. Use "hits" instead of "why" to add the target to the mask without losing other contacts; "off":true removes it. "on":"layer 3" changes membership. Disabled shape? Set "disabled" to false on the shape path, not the body.
-{"do":"engine","act":"import","name":"pixel kit","place":"downloads"}  {"do":"engine","act":"export","to":"windows"} (release build: windows, linux, mac or web; checks the output, creates a preset if missing)  {"do":"engine","act":"save"}
+{"do":"engine","act":"import","name":"pixel kit","place":"downloads"}  {"do":"engine","act":"save"} only to save scene edits.
+{"do":"engine","act":"export","to":"web","test":true} release build: windows, linux, mac or web; one step per target; test only to try starting it, no run or save steps. {"do":"engine","act":"export","diagnose":true} by itself compares editor vs exported startup on this OS without changing the original.
 Use node paths as shown, or "it" for the selected one. Get and set use "on" for the node, "of" for its property. A script is not a node property edit. Edits are unsaved. For a playtest, run after edits, check error and look at the game. Launch alone does not prove behavior. Only end with done after all requested steps are verified."""
 
     FREE = """Godot is in front, without my helper. Use {"do":"engine","act":"open","name":"player script"} for project scripts and scenes. find looks across the project, read reads a named script or scene, uses lists references, error checks the game log, run and stop control the game. For anything else use the editor directly and verify the result. Never install an add-on or restart Godot yourself."""
@@ -2105,8 +2107,10 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             return f"{done} from {path.name} are in {inside} now" + (", and Godot has them." if over else ". Godot is still importing them.")
         return f"{done} from {path.name} are in {inside} now. Godot imports them when you click into it."
 
-    def do_export(self, e, s):
-        to = str(s.get("to") or "windows").casefold()
+    def do_export(self, e, s, *, comparing=False):
+        import trybuild
+        compare = s.get("diagnose") is True
+        to = str(s.get("to") or ("linux" if compare and os.name != "nt" else "windows")).casefold()
         if to not in PRESETS:
             raise Trouble("I can export for Windows, Linux, macOS and the web. The rest needs its own tools and keys, in Godot's Export window")
         if self.building and self.building.is_alive():
@@ -2119,21 +2123,41 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         if not (there / template).is_file() and not (there / template.replace("_nothreads", "")).is_file():
             shown = e.ready() and e.ask("templates").get("shown")
             raise Trouble(f"Godot needs its export templates {about} for that, a download of about 1.3 gigabytes." + (" I opened the window for it: choose Download and Install, then ask me again" if shown else " In Godot: Editor, Manage Export Templates, Download and Install. Then ask me again"))
+        if compare or s.get("test") is True:
+            what = "Compare editor and exported startup in a temporary copy" if compare else "Export and start the game once"
+            if self.host.approve(f"{what}: {e.folder.name} for {to}", "This runs your game code as you, with a separate game profile. Only continue if you trust this project.") is not True:
+                raise Declined("I did not run it")
+        if compare:
+            with tempfile.TemporaryDirectory(prefix="game-compare-") as tmp:
+                project = trybuild.copy_project(e, Path(tmp), SKIP)
+                trybuild.editor(project, Path(tmp))
+                return self.do_export(project, dict(to=to), comparing=True)
         presets = e.folder / "export_presets.cfg"
+        if presets.is_symlink() or (e.folder / ".godot/export_credentials.cfg").exists():
+            raise Trouble("Use a local unsigned project without export credentials")
         text = read(presets)
+        if re.search(r"(?im)^\s*(?:codesign/enable|encrypt_pck|encrypt_directory|notarization/notarization)\s*=\s*(?:true|[1-9])", text):
+            raise Trouble("I only export unsigned, unencrypted builds. Use Godot for this preset")
         mine = next((m for m in re.finditer(r'(?m)^\[preset\.(\d+)\]\s*(?:(?!^\[)[^\n]*\n)*', text) if re.search(rf'(?m)^platform="(?:{re.escape(platform)}|{re.escape(platform)}/X11)"', m[0])), None)
         if mine:
             called = re.search(r'(?m)^name="([^"]*)"', mine[0])[1]
-            path = (re.search(r'(?m)^export_path="([^"]*)"', mine[0]) or ["", ""])[1]
         else:
             n = 1 + max([int(x) for x in re.findall(r"(?m)^\[preset\.(\d+)\]", text)], default=-1)
-            called, path = platform, ""
-            more = "binary_format/embed_pck=true\n" if to in ("windows", "linux") else ""
+            called = platform
+            more = "binary_format/embed_pck=true\n" if to in ("windows", "linux") else "variant/thread_support=false\n" if to == "web" else ""
             presets.write_text(text + ("\n" if text else "") + f'[preset.{n}]\n\nname="{called}"\nplatform="{platform}"\nrunnable=true\ndedicated_server=false\ncustom_features=""\nexport_filter="all_resources"\ninclude_filter=""\nexclude_filter="addons/terppilot/*"\nexport_path=""\n\n[preset.{n}.options]\n\n{more}', "utf-8", newline="\n")
-        out = (e.folder / path).resolve() if path else e.folder / "build" / to / ("index.html" if to == "web" else stem + end)
-        out.parent.mkdir(parents=True, exist_ok=True)
-        if out.parent.is_relative_to(e.folder) and out.parent != e.folder and not (e.folder / "build/.gdignore").exists() and (e.folder / "build") in (out.parent, *out.parents):
-            (e.folder / "build/.gdignore").touch()              # so that Godot does not take the build for a part of the game
+        root = e.folder / "build"
+        root.mkdir(exist_ok=True)
+        if root.resolve() != e.folder.resolve() / "build":
+            raise Trouble("I cannot export through a linked build folder")
+        if not os.path.lexists(root / ".gdignore"):
+            (root / ".gdignore").touch(exist_ok=False)
+        fresh = root / to
+        try:
+            fresh.mkdir()
+        except FileExistsError:
+            fresh = Path(tempfile.mkdtemp(prefix=to + "-", dir=root))
+        out = fresh / ("index.html" if to == "web" else stem + end)
         result, began = {}, time.time()
 
         def build():
@@ -2144,12 +2168,22 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                     info = out.stat()
                     return (info.st_ino, info.st_mtime_ns, info.st_size) if info.st_size else None
                 before = stamp()
-                r = subprocess.run([e.exe, "--headless", "--path", str(e.folder), "--export-release", called, str(out)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800, creationflags=NOWINDOW, stdin=subprocess.DEVNULL)
+                r = subprocess.run([e.exe, "--headless", "--path", str(e.folder), "--export-release", called, str(out)], cwd=out.parent, shell=False, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800, creationflags=NOWINDOW, stdin=subprocess.DEVNULL)
                 error = re.search(r"(?im)^[ \t]*(?:SCRIPT )?ERROR:[ \t]*(.*)$", r.stdout + "\n" + r.stderr)
                 after = stamp()
                 if not r.returncode and not error and after and after != before:
                     size = sum(x.stat().st_size for x in out.parent.iterdir() if x.is_file() and x.stat().st_mtime >= began - 2) / 1e6
-                    result["say"] = f"The {dict(windows='Windows', linux='Linux', web='web', mac='macOS')[to]} build is ready: {out.name}, {size:.0f} megabytes, in {out.parent.relative_to(e.folder).as_posix() if out.parent.is_relative_to(e.folder) else out.parent}." + (" A browser only starts it from a web server or from itch.io, not with a double click." if to == "web" else "")
+                    result["say"] = "Editor startup passed. Temporary export: " if comparing else f"Wrote {out.relative_to(e.folder).as_posix()} ({size:.0f} MB). "
+                    if comparing or s.get("test") is True:
+                        try:
+                            if self.host.terppilot.halted:
+                                raise Trouble("Stopped before startup")
+                            result["say"] += trybuild.start(out, to)
+                        except (Trouble, OSError, subprocess.TimeoutExpired) as exc:
+                            result["say"] += (str(exc) if isinstance(exc, Trouble) else "Could not complete the startup check.") + "."
+                            result["uncertain"] = True
+                    else:
+                        result["say"] += "Startup not tested."
                 else:
                     why = error[1][:240] if error else f"Godot ended with {r.returncode}" if r.returncode else "Godot wrote no new build"
                     result["wrong"] = "the export did not work: " + why
@@ -2159,14 +2193,17 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                 pc.news(self.host, result.get("say") or result["wrong"][:1].upper() + result["wrong"][1:] + ".")
         self.building = threading.Thread(target=build, daemon=True)
         self.building.start()
-        self.building.join(8)
+        self.building.join(None if comparing else 8)
         if self.building.is_alive():
             result["late"] = True
-            undo.note(self.host, "other", "I exported the game; the old build was replaced")
+            undo.note(self.host, "other", "I started a separate export and kept the old build")
             return Outcome("unsure", "Exporting. I tell you when it is ready.")          # nothing can be done with it before that
         if "wrong" in result:
             raise Trouble(result["wrong"])
-        undo.note(self.host, "other", f"I exported the game to {out.name}")
+        if not comparing:
+            undo.note(self.host, "other", f"I exported the game to {out.name}")
+        if result.get("uncertain"):
+            return Outcome("unsure", result["say"])
         return result["say"]
 
     def stop(self):
