@@ -101,13 +101,26 @@ struct ApplesKnack: Knack {
     }
 
     private static let inNotes = "(?: (?:in|on|into) " + own + "notes(?: app)?+)", says = "(?:that says|which says|saying|that reads|with the (?:text|words)|and write)"
-    private static let creating = #"(?:make|create|write|start|add|take|save)(?: me)? (?:an? )?(?:new )?(?:empty |blank )?"#
-    private static let noBody = Rule(#" (?:and )?(?:(?:with )?no (?:other |additional |extra |body )?(?:body|text|content|contents|description)|with (?:an empty|a blank) (?:body|text|content)|without (?:a |any )?(?:body|text|content)|(?:leave|keep) (?:the |its )?(?:body|content|rest|note|it) (?:empty|blank)|(?:no|without) (?:text|content) in (?:it|the body)|nothing (?:else|in it)|just the title|title only)$"#)
+    private static let creating = #"(?:(?:make|create|write|start|add|take|save|give|open|put)(?: me)? (?:an? )?(?:(?:new|fresh|empty|blank) )*|(?:new|fresh|empty|blank) (?:empty |blank )?)"#
+    private static let appleFirst = #"(?:(?:in|using|on|with) (?:the |my )?|(?:open|launch) (?:the )?)?apple notes(?: app)? (?:(?:and |then |and then )?(?:please )?)"#
+    // Separate the destination and the title instruction before trying a
+    // free-form body. “Title it …” is not something to write into the note.
+    private static let named = #"(?:and )?(?:called|named|titled|entitled|with (?:the |a )?(?:exact )?(?:title|name)(?: of)?|(?:name|title|call) (?:it|the note|this note)|(?:the |its )?(?:title|name)(?: should be| must be| is| set to)?)(?: exactly)?"#
+    private static let emptyBody = #" (?:and )?(?:(?:with )?(?:no|without|without any) (?:other |additional |extra |body |a )?(?:body|text|content|contents|description)(?: in (?:it|the body))?|with (?:an empty|a blank) (?:body|text|content)|(?:leave|keep|leaving|keeping) (?:the |its )?(?:body(?: text)?|content|rest(?: of (?:it|the note))?|note|it) (?:entirely |completely |otherwise )?(?:empty|blank)|(?:with )?nothing (?:else|in it|in the body|inside|written in it)|(?:don't|do not) (?:write|add|put) (?:anything|any text)(?: in (?:it|the body))?|(?:with )?(?:just|only) the title|title only|(?:otherwise )?(?:empty|blank))"#
+    private static let explicitNote = #"(?:(?:\#(appleFirst)\#(creating)note)|\#(creating)(?:apple note|apple notes note|note\#(inNotes)))"#
+    private static let nameFirst = Rule(#"\#(explicitNote) \#(named) (.+?)(?:\#(emptyBody)| \#(says) (.+))?"#)
+    private static let nameLast = Rule(#"\#(creating)note \#(named) (.+?)(?:\#(emptyBody))?\#(inNotes)(?:\#(emptyBody)| \#(says) (.+))?"#)
+    private static let bodyOnly = Rule(#"\#(explicitNote) \#(says) (.+)"#)
+    private static let extraInstruction = Rule(#"\b(?:and (?:leave|keep|don't|do not|no|then|with|nothing|make|call|write|type|give|put|it|just|only)|leave|leaving|keep it|with|blank|empty|nothing|body|title|no (?:text|content)|without|not|instead|then|in apple notes|that|which|saying|don't|do not|just|only|please|for me|so it)\b"#)
     private static let also = Rule(#"\b(?:and|then|but) (?:also )?(?:post|publish|share|delete|send|email|open|close|run|execute|launch)\b"#)
-    private static let extraInstruction = Rule(#"\b(?:leave (?:it|the|its)|with no|no (?:body|content)|without (?:any|a)|and (?:don't|do not|keep)|in apple notes)\b"#)
-    private static let newNote = Rule(creating + "note(?:" + inNotes + "()(?: (?:called|named|titled) (.+?))?| (?:called|named|titled) (.+?)" + inNotes + ")(?: " + says + " (.+))?")
-    private static let appleNote = Rule("(?:" + creating + "apple notes?|(?:in |using |on )?apple notes(?: app)? " + creating + "note|" + creating + "note in apple notes) (?:called|named|titled|with (?:the |a )?(?:exact )?title(?: of)?|and (?:name|title|call) it) (.+?)(?: " + says + " (.+))?")
-    private static let quickNote = Rule("(?:make|create|write|start|add|take|save)(?: me)? (?:an? )?(?:new )?note" + inNotes + " (?!(?:called|named|titled|that|which|saying|with|about|and)\\b)(.+)")
+    private static let quickNote = Rule(#"\#(creating)note\#(inNotes) (?!(?:called|named|titled|entitled|that|which|saying|with|about|and|then|but|no|without|leave|keep|don't|do not|(?:the |its )?(?:title|name|call))\b)(.+)"#)
+    private static let creation = Rule(#"\#(explicitNote)(?: .*)?|\#(creating)note .+\#(inNotes)(?: .*)?"#)
+
+    static func needsNoteDetails(_ text: String) -> Bool {
+        guard text.localizedCaseInsensitiveContains("note") else { return false }
+        let said = Reflexes.plain(text)
+        return creation.full(said) != nil && notes(said, text) == nil
+    }
     private static let called = "(?:(?:my|the|our) ([\\w']+(?: [\\w']+){0,4}?) notes?+|(?:my|the|a) note (?:called|named|titled) ([\\w']+(?: [\\w']+){0,4}?))"
     private static let addNote = Rule("(?:add|append|put|write|save) (.+) (?:to|in|into|on|onto|at the end of|to the end of) " + called + "(" + inNotes + ")?+")
     private static let noteAdd = Rule("(?:add|append|write|put)(?: this)? (?:to|in|into|on|onto) (?:my|the|our) ([\\w']+(?: [\\w']+){0,4}?) note(" + inNotes + ")?+ (.+)")
@@ -116,21 +129,17 @@ struct ApplesKnack: Knack {
     private static let noWords = Rule(#"^(?:an?|the|this|that|my|these|those|some) (?:new )?(?:\w+ )?(?:picture|photo|image|screenshot|link|table|file|attachment|heading|title|button|page|tab|checkbox|checklist|comment|line|tag|video|recording|drawing|sketch|email|mail|message|article|reminder|address|url|list)\b"#)
 
     private static func notes(_ said: String, _ text: String) -> [String: String]? {
-        let titleOnly = noBody.replace(said, "")
-        let request = titleOnly != said && !said.contains(" says ") && !said.contains(" saying ") ? titleOnly : said
-        let apple = appleNote.full(request)
-        if let m = apple ?? newNote.full(request) {
-            guard !also.has(said) else { return nil }
-            let name = apple == nil ? (m[2] ?? m[3] ?? "") : (m[1] ?? "")
-            let body = m[apple == nil ? 4 : 2] ?? ""
-            if body.isEmpty, extraInstruction.has(name) { return nil }
-            guard !(name + body).isEmpty, !goesOn.has(name + " " + body), name.split(separator: " ").count <= 8, !Rule(#"\b(?:that|which|saying)\b"#).has(name), !pointing.has(name) else { return nil }
+        let title = nameFirst.full(said) ?? nameLast.full(said)
+        if let m = title ?? bodyOnly.full(said) {
+            let name = title?[1] ?? "", body = m[title == nil ? 1 : 2] ?? ""
+            guard !(name + body).isEmpty, !also.has(said), !goesOn.has(said),
+                  name.split(separator: " ").count <= 8, !extraInstruction.has(name), !pointing.has(name) else { return nil }
             var out = ["do": "notes", "how": "new"]
-            if !name.isEmpty { out["name"] = raw(name, text).capital }
+            if !name.isEmpty { out["name"] = raw(name, text).trimmingCharacters(in: CharacterSet(charactersIn: "'’?")).capital }
             if !body.isEmpty { if chosen.full(body) != nil { out["selection"] = "yes" } else if Words.itself(body) { return nil } else { out["text"] = raw(body, text, end: true).capital } }
             return out
         }
-        if let m = quickNote.full(said), let body = m[1] { return goesOn.has(body) || Words.itself(body) ? nil : ["do": "notes", "how": "new", "text": raw(body, text, end: true).capital] }
+        if let m = quickNote.full(said), let body = m[1] { return goesOn.has(body) || also.has(body) || extraInstruction.has(body) || Words.itself(body) ? nil : ["do": "notes", "how": "new", "text": raw(body, text, end: true).capital] }
         func add(_ x: String, _ name: String, _ named: Bool, end: Bool) -> [String: String]? {
             guard !anyNote.has(name), !goesOn.has(said), !empty.contains(x) else { return nil }
             var out = ["do": "notes", "how": "add", "name": raw(name, text)]

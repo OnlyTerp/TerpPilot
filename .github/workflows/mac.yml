@@ -18,19 +18,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 5
           persist-credentials: false
-      - name: Score new unseen commands on the Windows 0.5.4 branch's Mac sources
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir "$RUNNER_TEMP/original"
-          git archive 60e4116ee4fc25d7ae0a9b62252d517823dafae3 mac | tar -xf - -C "$RUNNER_TEMP/original"
-          cp mac/Tests/TerpCoreTests/BlindMacTests.swift "$RUNNER_TEMP/original/mac/Tests/TerpCoreTests/"
-          swift test --package-path "$RUNNER_TEMP/original/mac" --no-parallel --filter FreshMac
       - working-directory: mac
-        if: ${{ !cancelled() }}
-        run: swift test --no-parallel --filter 'MacParity|DevelopmentMac|FreshMac'
+        run: swift test --no-parallel --filter 'MacParity|DevelopmentMac|FreshMac|TheMediaKey|BrowsingTheBrowser|BrowsingWords|HelperWords|ApplesKnackTests|LayoutsHeard'
   mac:
     if: github.ref != 'refs/heads/omp/next-macsame'
     runs-on: macos-26

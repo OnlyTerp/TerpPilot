@@ -335,7 +335,9 @@ public final class Helpers: @unchecked Sendable {
     // A named helper is an explicit new research request, not permission to
     // send to an existing chat or attach anything from a window.
     private static let helper = #"(?:(?:a|my|the|your|our) )?(?:new )?(?:research |background |text only )?helper"#
-    private static let single = Rule(#"(?:(?:please|hey terp|terp|can you|could you|would you) )*(?:ask|have|use|get|let) (?:(\#(one)) (?:as |acting as |working as )?\#(helper)|\#(helper) (\#(one))) (?:to |and |about |for )?(.+)"#)
+    private static let politeness = #"(?:(?:okay|ok|hey|please|terp|can you|could you|would you|will you|i want you to|i need you to) )*"#
+    private static let role = #"(?:(?:explicitly )?(?:as|acting as|working as|serving as|to act as|to be|to serve as|i need you to act as|act as) \#(helper)|in (?:its|your|the) (?:role as \#(helper)|research helper role))"#
+    private static let single = Rule(#"\#(politeness)(?:(?:ask|have|use|get|let|tell) (?:(\#(one)) (?:\#(role)|\#(helper))|\#(helper) (\#(one)))|(\#(one)) \#(role)) (?:to |and |about |for )?\#(politeness)(.+)"#)
     private static let both = Rule("ask ((?:\(one))(?:(?: and)? (?:\(one))){1,2}) (?:to |about )?(.+)")
     private static let differ = Rule(#"(?: and)?(?: then)? (?:(?:tell|show) me|say|see|let me know) (?:where|what|whether|if|how) (?:they|both|the two)(?: \w+)? (?:disagree|agree|differ)\w*(?: (?:on|about))?$|(?: and)?(?: then)? compare (?:them|their answers|the answers|the two)$"#)
     private static func who(_ s: String) -> [String] {
@@ -384,7 +386,7 @@ public final class Helpers: @unchecked Sendable {
             guard let note, let h = the(name, noun, among: { _ in true }) else { continue }
             return touches(note) ? .cannot : .tell(h.id, original(note, in: text))
         }
-        if let m = single.full(Reflexes.withoutTrailingCourtesy(Words.joined(text))), let name = m[1] ?? m[2], let task = m[3] {
+        if let m = single.full(Reflexes.withoutTrailingCourtesy(Words.joined(text))), let name = m[1] ?? m[2] ?? m[3], let task = m[4] {
             guard !text.contains(where: { "\"“‘`".contains($0) }), !touches(task), !pointing.has(task), task.contains(" ") else { return .cannot }
             return .start(original(task, in: text), who: who(name), compares: false)
         }

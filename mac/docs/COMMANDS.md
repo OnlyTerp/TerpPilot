@@ -21,6 +21,16 @@ The examples below are in [MacParityTests](../Tests/TerpCoreTests/MacParityTests
 | “Make an Apple note called Sprint”, “In Apple Notes, create a note called Sprint that says ship Friday” | Mac | Could miss the Notes request → uses the Notes action, separating title and text. | Runner: action, title, body, rejects a second instruction and an Obsidian target. Read: ApplesMac uses Automation. |
 | “Pause this video” | Mac | No page-specific pause → requires one enabled Play/Pause button on a fully read page. Only confirms the same button changing state on the same page. | Runner: changed, ignored, already paused, ambiguous and partial page. Read: Play, Resume, Mute and Unmute use this route too. |
 | “Pause”, “Play” without naming a player | Mac (limited) | An unknown audio state could flip the media key the wrong way → leaves it alone. | Runner: unknown and known state decisions. Read: a global media, skip or brightness key without feedback is reported as unverified. For a specific player, name Music or Spotify. |
+| “What's waiting?”, “Do the last one first”, “Give me more time to speak” | Windows | No Windows queue inspection, reordering by voice or command for a longer listening pause. | Runner |
+| “Take a screenshot of this window”, “Share this window” | Windows | Doesn't substitute a desktop screenshot or start screen sharing. For a window capture press Shift–Command–4, then Space and choose the window. | Runner |
+| “Run git status in this window and tell me what it says”, “Do I have anything not pushed?”, “Why is the build red?” | Windows | No attached shell, project status or build-service connection. An approved command runs in a separate shell. | Runner |
+| “Give this error to Claude and have it fix it”, “Which scenes use the coin?”, “Read the latest Unreal editor log” | Windows | No agent handoff or project inspection. | Runner |
+| “When Sam writes read it to me”, “What did I miss in my notifications?”, “What did you learn from me?” | Windows | No notification watching, backlog or task learning from past activity. | Runner |
+| “Start a pomodoro”, “Make a checklist called packing”, “Keep score for Sam and Alex”, “Give Anna and Ben two minutes each” | Windows | No corresponding Windows add-on or shared state. Timers and lists are separate. | Runner |
+| “I spent 12.50 on lunch”, “I lent Sam my drill until Friday”, “Track running for me as a habit”, “Keep track of when I water the plants” | Windows | Doesn't log finances, loans, habits or maintenance. | Runner |
+| “Turn off the office lights”, “How is the air quality in Lisbon?”, “Search my Work vault for Roadmap 42” | Windows | No connected home, air-quality or Obsidian service. | Runner |
+| “What have I copied today?”, “Where did I see that article about heat pumps?”, “Go on with the lighthouse book where we stopped yesterday” | Windows | No clipboard history, browsing trail or saved book position. | Runner |
+| “Start the practice world with my Minecraft teammate”, “Blender move this up two meters” | Windows | Neither game teammate nor Blender bridge is available. | Runner |
 | “Watch my Codex sessions …”, “Handle my sessions while I'm gone” | Windows | No existing-session monitor. Can watch for text in an open window instead. | Runner |
 | “Tell Claude Code to fix the build”, “Hey OMP …”, “Go to the login one in Tern”, “Catch me up on Codex” | Windows | No directing, routing between, navigating or reading history from existing coding agents. | Runner. Read: same limit for Hermes, Antigravity, T3 Code and PR threads. |
 | “Show me what the agent changed”, “Show me before and after”, “Connect Roblox Studio”, “Tell me when I respawn” | Windows | No agent review snapshots, Studio connector, Counter-Strike 2 or Dota 2 game feed. | Runner |
@@ -36,7 +46,7 @@ The examples below are in [MacParityTests](../Tests/TerpCoreTests/MacParityTests
 | “What did I say yes to today?”, “How much of my plan have I used?”, “Back up my documents every Sunday” | Windows | No decision ledger, plan balance or unattended backup service. | Runner |
 | “Be silent from now on” | Windows | Quiet mode could be mistaken for microphone-off → explains that replies are silenced, not the microphone. End the call and disable wake listening yourself. | Runner: core response. Read: Assistant shows the notice without speaking. |
 
-A command that can't find a unique control should stop, not guess a shortcut. “I pressed … but I couldn't verify the result” means **check before repeating it**. These command matches aren't a language-wide guarantee. A different wording can reach the planner.
+A command that can't find a unique control should stop, not guess a shortcut. “I pressed … but I couldn't verify the result” means **check before repeating it**. Runner tests also check for a new selected tab in Terminal and an enabled Stop Running Project button appearing in Godot. That button doesn't prove the game loaded successfully. These command matches aren't a language-wide guarantee. A different wording can reach the planner.
 
 ## Coding and games
 

@@ -17,46 +17,78 @@ enum FrontCommand {
         }
     }
 
-    private static let opening = #"(?:(?:open(?: up)?|make|start|create|give|launch|bring up|fire up|pull up|add|spawn|pop open|spin up|get|show) (?:me )?)?(?:(?:a|an|the|another|one more|brand|fresh|new) )*"#
+    private static let opening = #"(?:(?:open(?: up)?|make|start|create|give|launch|bring up|fire up|pull up|add|spawn|pop open|spin up|get|show) (?:me )?)?(?:(?:a|an|the|another|one more|one|brand|fresh|new) )*"#
     private static let front = #"(?:(?:this|the|my|current|active|existing|open|same|right) )*"#
     private static let terminalName = #"(?:(?:apple|mac|macos) )?terminal(?: app)?"#
-    private static let terminal = Rule(#"(?:(?:in |using |inside )?\#(front)\#(terminalName)(?: window)? )?\#(opening)(?:\#(terminalName) )?(tab|window)(?: (?:right )?here)?(?: (?:in|inside|within|to|on|for) \#(front)\#(terminalName)(?: window)?| in (?:this|the current) window)?"#)
-    private static let integrated = Rule(#"\#(opening)(?:(?:integrated|built in|embedded|vs code|new|fresh) )*terminal(?: (?:tab|session|panel|instance|window|pane))?(?: (?:right )?here)?(?: (?:in|inside|for|within) \#(front)(?:project|workspace|window|editor|code editor))?"#)
+    private static let terminal = Rule(#"(?:(?:in |using |inside )?\#(front)\#(terminalName)(?: window)? )?\#(opening)(?:\#(terminalName) )?(tab|window)(?: (?:right )?here)?(?: (?:in|inside|within|to|on|for) \#(front)\#(terminalName)(?: window)?| in (?:this|the current|the same|this same|the existing) window)?"#)
+    private static let integrated = Rule(#"\#(opening)(?:(?:integrated|built in|embedded|vs code|new|fresh) )*terminal(?: (?:tab|session|panel|instance|pane))?(?: (?:right )?here)?(?: (?:in|inside|for|within) \#(front)(?:project|workspace|window|editor|code editor))?"#)
     private static let palette = Rule(#"(?:(?:open|bring up|show|launch) )?(?:the )?command palette"#)
     private static let definition = Rule(#"(?:go|jump|take me) to (?:the |its )?definition|(?:jump|go) to where (?:this|the) (?:function|symbol) is defined"#)
-    private static let run = Rule(#"(?:start(?: up| running| playing)?|run|launch|play|test|execute|fire up|kick off|playtest)(?: (?:the|my|this|our|whole|entire|current|active|open|full|main|godot))* (game project|project|game|scene|it)(?: (?:here|again|in full|from (?:the |its )?(?:main scene|start|beginning)))?"#)
+    private static let run = Rule(#"(?:start(?: up| running| playing)?|run|launch|play|test|execute|fire up|kick off|playtest)(?: (?:the|my|this|our|whole|entire|current|active|open|full|main|godot|loaded|selected|complete))* (game project|project|game|scene|it)(?: (?:here|again|in full|from (?:the |its )?(?:main scene|start|beginning)))?"#)
     private static let location = #"(?:on|in) \#(front)(?:web |browser )?(?:page|tab|window|website|site|browser|webpage)"#
-    private static let video = Rule(#"(?:\#(location) )?(pause|play|resume|mute|unmute) (?:(?:the|my|this|that|current|currently playing|active|open|playing|browser|web|page|youtube|embedded|foreground|html5) )*video(?: (?:playback|player))?(?: (?:that's |that is |which is |i'm |i am )?(?:currently )?(?:playing|watching|running))?(?: (?:right )?here| \#(location))?"#)
+    private static let video = Rule(#"(?:\#(location) )?(pause|play|resume|mute|unmute) (?:(?:the )?playback (?:of|on|for) )?(?:(?:the|my|this|that|current|currently playing|active|open|playing|browser|web|page|online|youtube|embedded|foreground|html5) )*video(?: (?:playback|player))?(?: (?:that's |that is |which is |i'm |i am )?(?:currently )?(?:playing|watching|running))?(?: (?:right )?here| \#(location))?"#)
     private static let codeName = Rule(#"^(?:(?:in|inside|using|within|on) )?\#(front)(?:vs ?code|visual studio code)(?: editor| window)? | (?:in|inside|on|within|for) \#(front)(?:vs ?code|visual studio code)(?: editor| window)?$"#)
     private static let godotName = Rule(#"^(?:(?:in|inside|using|with|from) )?godot(?: editor)? | (?:in|with|using|on|from) (?:the )?godot(?: editor)?$"#)
+    private static let context = Rule(#"(?:(?:with|while|now that|since|when|i'm in|i have|i've got) )?(?:the )?((?:apple )?terminal|vs ?code|visual studio code|godot)(?: app| window| editor)?(?:'s| is)? (?:already |currently |now )?(?:focused|in focus|active|frontmost|in front(?: of me)?|up|open|in the foreground|on screen|selected|in the front|has focus) (.+)"#)
     private static let negative = Rule(#"\b(?:no|not|never|don't|dont|cancel|instead|unless)\b"#)
-
+    // A qualification may narrow one action. It must consume the entire
+    // contrast, agree with the positive object, and authorize no second step.
+    private static let tabOnly = Rule(#" (?:just (?:a|the) tab )?(?:not|rather than|instead of|without|don't (?:open|make|create)|do not (?:open|make|create)|i don't want) (?:(?:opening|making|creating) )?(?:(?:a|another|new|separate|whole|brand|second|different|extra) )*(?:terminal )?window$"#)
+    private static let projectOnly = Rule(#" (?:all of it )?(?:not|rather than|instead of)(?: just| only| merely)? (?:(?:the|a|this|one|current|active|open|single|selected|individual|that|my|just|only|running|playing) )*scene(?: (?:i've got|i have|that's) open)?$"#)
+    private static let editorOnly = Rule(#" (?:the )?(?:integrated|built in) one$"#)
+    private static let here = Rule(#" (?:in there|in here|in this app|in this editor window|in the editor window|in the same window|in this window|right here|right in here)$"#)
+    private static let hitPlay = Rule(#"^(?:hit|press|click) (?:the )?play(?: button)? (?:for|on|to run) "#)
+    private static let playing = Rule(#" (?:running|playing)$"#)
+    private static let temporaryStop = Rule(#"stop (.+) for (?:a|one) (?:sec|second|moment)"#)
+    private static let videoHere = Rule(#"(?: here)? \#(location)(?: (?:i'm|i am|we're) (?:on|watching|viewing))?$"#)
     static func heard(_ text: String, _ front: Screen?) -> FrontCommand? {
-        let said = Reflexes.civil(text), bundle = front?.bundle ?? ""
-        guard !negative.has(Words.joined(text)), !text.contains(where: { "\"“”‘`".contains($0) }) else { return nil }
-        if let action = video.full(said)?[1], front?.isBrowser == true {
-            switch action {
-            case "mute": return .playback("Mute", "Unmute")
-            case "unmute": return .playback("Unmute", "Mute")
-            case "pause": return .playback("Pause", "Play")
-            default: return .playback("Play", "Pause")
+        let spoken = Reflexes.withoutTrailingCourtesy(Words.joined(text))
+        guard !text.contains(where: { "\"“”‘`".contains($0) }),
+              !negative.has(spoken) || !negative.has(projectOnly.replace(tabOnly.replace(spoken, ""), "")) else { return nil }
+        let whole = Reflexes.civil(text), scope = context.full(whole), bundle = front?.bundle ?? ""
+        let app: App?
+        switch scope?[1] {
+        case "terminal", "apple terminal": app = .terminal
+        case "vs code", "vscode", "visual studio code": app = .code
+        case "godot": app = .godot
+        default: app = nil
+        }
+        let said = (scope?[2]).map(Reflexes.civil) ?? whole
+        if app == nil, front?.isBrowser == true, said.contains("video") {
+            let request = (temporaryStop.full(said)?[1]).map { "pause " + $0 } ?? said
+            let local = videoHere.replace(request, "").replacingOccurrences(of: "whatever video", with: "the video")
+                .replacingOccurrences(of: "video is playing", with: "video playing")
+            if let action = video.full(local)?[1] {
+                switch action {
+                case "mute": return .playback("Mute", "Unmute")
+                case "unmute": return .playback("Unmute", "Mute")
+                case "pause": return .playback("Pause", "Play")
+                default: return .playback("Play", "Pause")
+                }
             }
         }
-        if codeName.has(said) || App.code.matches(bundle) {
-            let command = codeName.replace(said, "")
-            if !["terminal", "open terminal", "launch terminal", "start terminal"].contains(said),
+        if app == .code || app == nil && (codeName.has(said) || App.code.matches(bundle)) {
+            let local = Reflexes.withoutTrailingCourtesy(editorOnly.replace(said, ""))
+            let command = here.replace(codeName.replace(local, ""), "")
+            if app != nil || !["terminal", "open terminal", "launch terminal", "start terminal"].contains(said),
                integrated.full(command) != nil { return .menu(.code, "Terminal", "New Terminal") }
             if palette.full(command) != nil { return .menu(.code, "View", "Command Palette") }
             if definition.full(command) != nil { return .menu(.code, "Go", "Go to Definition") }
         }
-        if App.terminal.matches(bundle) || said.contains("terminal ") || said.hasSuffix(" terminal") {
-            if let noun = terminal.full(said)?[1], said != noun {
+        if app == .terminal || app == nil && (App.terminal.matches(bundle) || said.contains("terminal ") || said.hasSuffix(" terminal")) {
+            let positive = tabOnly.replace(said, "")
+            let command = here.replace(Reflexes.withoutTrailingCourtesy(positive), "")
+            if let noun = terminal.full(command)?[1], command != noun, positive == said || noun == "tab" {
                 return .menu(.terminal, "Shell", noun == "tab" ? "New Tab" : "New Window")
             }
         }
-        if godotName.has(said) || said.contains("godot project") || App.godot.matches(bundle),
-           let noun = run.full(godotName.replace(said, ""))?[1] {
-            return .menu(.godot, "Run", noun == "scene" ? "Run Current Scene" : "Run Project")
+        if app == .godot || app == nil && (godotName.has(said) || said.contains("godot project") || App.godot.matches(bundle)) {
+            let positive = projectOnly.replace(said, "")
+            let local = godotName.replace(Reflexes.withoutTrailingCourtesy(positive), "")
+            let command = hitPlay.replace(playing.replace(local, ""), "play ")
+            if let noun = run.full(command)?[1], positive == said || noun == "project" || noun == "game" || noun == "game project" {
+                return .menu(.godot, "Run", noun == "scene" ? "Run Current Scene" : "Run Project")
+            }
         }
         return nil
     }

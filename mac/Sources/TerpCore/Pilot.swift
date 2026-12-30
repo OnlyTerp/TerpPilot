@@ -581,6 +581,9 @@ public final class Pilot: @unchecked Sendable {
         if marked == nil, let why = WindowsOnly.notice(goal) {
             return quick ? nil : finish(.fail, why)
         }
+        if marked == nil, ApplesKnack.needsNoteDetails(goal) {
+            return quick ? nil : finish(.ask, "What title and text should go in Apple Notes? For an empty note, say ‘Create a note in Apple Notes titled Ideas’.")
+        }
         if marked == nil, Reflexes.conflictingSearch(goal) {
             if quick { return nil }
             return finish(.ask, "Which local app should I search? For a web search, quote the exact public topic.")

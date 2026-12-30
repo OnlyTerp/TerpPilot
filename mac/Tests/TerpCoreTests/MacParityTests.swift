@@ -96,6 +96,38 @@ import Testing
         #expect(Knacks.asked("Count how many tabs I've got open in this window")?["act"] == "count tabs")
     }
 
+    private final class NotesRecorder: Services {
+        var steps: [Step] = []
+        func serve(_ step: Step, _ screen: Screen?) throws -> String { steps.append(step); return "" }
+        func facts() -> String { "" }
+    }
+
+    @Test func blankNoteGoesToNotesOnceWithoutBody() async throws {
+        let service = NotesRecorder(), s = Fake(form), d = Desk(s), (p, brain) = pilot(d, [], service)
+        let outcome = await p.run("Hey, can you start a new note in Apple Notes, title it Atlas, no body text?", direct: true)
+        let made = try #require(service.steps.first)
+        #expect(made.act == "notes" && made.string("how") == "new")
+        #expect(made.string("name") == "Atlas" && made.string("text") == nil && made.string("selection") == nil)
+        #expect(service.steps.count == 1 && outcome?.status == .done && brain.asked.isEmpty && s.did.isEmpty && d.did.isEmpty)
+    }
+
+    @Test func aMentionIsNotANoteReceipt() {
+        #expect(!ApplesKnack.holds("Plan\nextra body", "Plan"))
+        #expect(!ApplesKnack.holds("Planet", "Plan"))
+        #expect(!ApplesKnack.holds("MyPlan", "Plan"))
+        #expect(!ApplesKnack.holds("Plan\nCost $100", "Plan\nCost $10"))
+        #expect(!ApplesKnack.holds("Plan\nReady?", "Plan\nReady!"))
+        #expect(ApplesKnack.holds("Plan\nCost $10\n", "Plan\nCost $10"))
+    }
+
+    @Test(arguments: ["Make a note in Apple Notes titled Project or Product", "Make a note in Apple Notes entitled Atlas and change it to Beta", "Create a note in Apple Notes called Atlas but share it too"])
+    func uncertainNameCannotReachThePlanner(_ text: String) async {
+        let service = NotesRecorder(), s = Fake(form), d = Desk(s), (p, brain) = pilot(d, [#"{"do":"answer","say":"Done"}"#], service)
+        let o = await p.run(text, direct: true)
+        #expect(o?.status == .ask && o?.say.contains("Apple Notes") == true)
+        #expect(service.steps.isEmpty && brain.asked.isEmpty && s.did.isEmpty && d.did.isEmpty)
+    }
+
     @Test func aNoteTitleIsNotAnInstructionOrMemory() {
         let request = "Make a note in Apple Notes titled Launch with no body"
         #expect(Knacks.asked(request) == ["do": "notes", "how": "new", "name": "Launch"])
@@ -223,6 +255,11 @@ import Testing
         s.onNativeTabs = { $0.rows + [Row(id: 2, kind: .tab, label: "Work", selected: false)] }
         #expect(try BrowsingKnack().serve(step, moment).contains("2 tabs"))
         #expect(Knacks.asked("What's my tab count?")?["act"] == "count tabs")
+    }
+
+    @Test(arguments: ["Tile the currently active window on the left half of the display", "Move the window in focus to the left side of the screen", "Snap my frontmost window so it fills the left half of my monitor", "Tile the window I'm using over the left half of the screen"])
+    func foregroundIsNotAnAppName(_ text: String) {
+        #expect(Knacks.asked(text) == ["do": "place", "at": "left half"])
     }
 
     @Test func windowAndNotesKeepTheirTarget() {
