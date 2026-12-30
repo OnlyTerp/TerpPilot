@@ -15,8 +15,11 @@ SUFFIX = re.compile(r"(?: (?:please|for me|thanks(?: a lot)?|thank you|now|right
 # in the same clause, never another imperative, quoted text or conjunction.
 REASON = re.compile(r" so (?:that )?i can (?:see|check|inspect|view|read|look at|watch|review)"
                     r"(?: (?:my|the|this|that|it|scene|setup|settings|screen|window|preview|stream|document|file|example|code)){0,4}[.?!]*$")
-LITERAL = re.compile(r"[^\w ',.!?:;…–—\-]|(?<!\w)'|'(?!\w)|\b(?:can|could|will|would|should|do|did|may|must) i\b|"
+LITERAL = re.compile(r"[^\w ',.!?:;…–—\-]|(?<!\w)'|'(?!\w)|\b(?:can|could|will|would|should|do(?! i have\b)|did|may|must) i\b|"
                      r"\b(?:how (?:do|can|to)|if(?! you would[.!?]*$)|unless|then|whether)\b")
+
+
+HESITATES = frozenset(("uh", "um", "uhm", "er", "erm", "hmm"))
 
 
 def phrase(goal):
@@ -25,7 +28,7 @@ def phrase(goal):
     text = goal.casefold().replace('’', "'")
     if LITERAL.search(text):
         return ''
-    return SUFFIX.sub('', PREFIX.sub('', ' '.join(re.findall(r"[\w']+", REASON.sub('', text)))))
+    return SUFFIX.sub('', PREFIX.sub('', ' '.join(w for w in re.findall(r"[\w']+", REASON.sub('', text)) if w not in HESITATES)))
 
 
 class Meaning:
@@ -57,11 +60,11 @@ class Meaning:
         return frozenset(terms)
 
 
-def match(text, parts):
-    """One whole normalized phrase (phrase), within the available parts."""
+def match(text, parts, *, initial=None):
+    """Compare even across parts. A literal slot parser may already have a candidate."""
     if not text:
-        return None
-    found = None
+        return initial
+    found = initial
     for part in parts:
         if part.signature(text) in part.examples:
             if found is not None and found != part.key:

@@ -380,7 +380,7 @@ def message(text, why="end_turn"): return [ev(type="message_start"), *[ev(type="
 
 
 def claude(*lines):
-    b = brain.ClaudeBrain.__new__(brain.ClaudeBrain); b.asked, b.err, b.door, b.stops, b.stopped = True, [], threading.Lock(), 0, 0; b.p = Fake(stdin=io.BytesIO(), stdout=Out(*lines)); return b
+    b = brain.ClaudeBrain.__new__(brain.ClaudeBrain); b.asked, b.err, b.door, b.stops, b.stopped = True, bytearray(), threading.Lock(), 0, 0; b.p = Fake(stdin=io.BytesIO(), stdout=Out(*lines)); return b
 
 
 b = claude(*message(["click ", "5"]), dict(type="result", result="click 5"), *message(["look"]), dict(type="result", result="look")); r = b.ask("one")

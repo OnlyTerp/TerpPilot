@@ -15,7 +15,6 @@ import time
 from collections import namedtuple
 from pathlib import Path
 
-import undo
 import words
 from pc import Trouble
 
@@ -25,13 +24,18 @@ MOST, BIG, PATIENCE = 4000, 200 * 2 ** 20, 2.5       # mails that are looked thr
 OUT = re.compile(r"(?i)(?:^|[/.])(?:trash|deleted(?: items| messages)?|bin|junk|spam|bulk mail|drafts?|templates|outbox|unsent messages|papierkorb|gelöscht\w*|entwürfe|papelera|borradores|corbeille|brouillons|cestino|bozze|lixeira|rascunhos|kosz|prullenbak)$")
 MACHINE = re.compile(r"(?i)^(?:[\w.+-]*(?:no|not|do.?not)[._-]?reply[\w.+-]*|(?:[\w+-]+\.)*(?:news\w*|newsletters?|notifications?|updates?|offers?|deals|marketing|mailer[\w-]*|bounces?|alerts?|receipts?|billing|promo\w*|digest)(?:[.+-][\w.+-]*)?)@")
 SAME = dict(bill=("invoice", "bill"), bills=("invoice", "bill"), invoice=("invoice", "bill"), invoices=("invoice", "bill"))
-MANNER = ('A mail is written the way he writes: short, his words, his language, the greeting that the other one uses, his first name under it if he signs so. Say only what he said: no promise, time or reason of your own. '
+MANNER = ('A mail is written the way he writes: short, his words, his language, the greeting that the other one uses, his name under it if he signs so. Say only what he said: no promise, time or reason of your own. '
           'Two people with one name: the step asks which one, never choose for him. Everybody in a mail is answered only if he says all. Shorter, warmer and the like are about the draft as it stands now: do it at once. A question of his about his mail is answered with {{"do":"answer","say":"..."}}.\n')
+MORE = ('Somebody more in it: "cc":["Tom Reed"] in reply, write or forward ("bcc" if hidden); somebody less: "without":["Priya"]. "Loop in Tom", "copy Tom": that is a reply with cc, never a forward. {{"do":"mail","act":"copy","to":"Tom Reed"}} puts him into the draft that is open, "without":"Priya" there takes her out\n'
+        'With a file: "attach":[{{"from":"Lena","words":"invoice"}}] takes what hangs on another mail, "attach":["budget.xlsx"] a file on his PC; {{"do":"mail","act":"attach","from":"Lena","words":"invoice"}} for the draft that is open\n'
+        '{{"do":"mail","act":"invite","answer":"accept"}} answers the open invitation, or that of "from": accept, decline, maybe; "answer":"propose","when":"Thursday at 3 pm" asks for another time\n'
+        '{{"do":"mail","act":"remind","from":"Lena","when":"Thursday"}} reminds him if this one has not answered by then; without from it is whoever the last mail went to. Never a timer for that\n'
+        '{{"do":"mail","act":"waiting"}} says everybody who waits for his answer, "day" all that needs him today in order, "silent" who has not answered him. They speak for themselves\n')
 PEOPLE = re.compile(r"([^<>()@;,]{0,60}?) ?[(<]?([\w.+'-]+@[\w-]+(?:\.[\w-]+)+)[)>]?")
 plain = lambda text: " ".join(words.clean(str(text or "")))
 
-everybody = lambda who: undo.listed([n if n == m or sum(plain(n) == plain(x) for x, _ in who) < 2 else f"{n} ({m})" for n, m in who])
-addressed = lambda who: undo.listed([n if n == m or not m else f"{n} ({m})" if n else m for n, m in who])      # for the card: anybody can call himself Anna Berger, only the address says who gets it
+together = lambda names: (lambda x: ", ".join(x[:-1]) + " and " * (len(x) > 1) + x[-1] if x else "")(list(dict.fromkeys(names)))          # every one of them, also of five
+everybody = lambda who: together([n if n == m or sum(plain(n) == plain(x) for x, _ in who) < 2 else f"{n} ({m})" for n, m in who])
 
 
 def sender(author):
@@ -181,6 +185,31 @@ class Thunderbird:
             return set()
         return {x.casefold() for x in re.findall(r'user_pref\("mail\.identity\.id\d+\.useremail", "([^"]+)"\)', prefs)}
 
+    def pref(self, name):
+        try:
+            prefs = (self.home / "prefs.js").read_text(encoding="utf-8", errors="replace")
+        except (OSError, TypeError):
+            return ""
+        m = re.search(rf'user_pref\("mail\.identity\.id\d+\.{name}", (.+)\);', prefs)
+        try:
+            return json.loads(m[1]) if m else ""
+        except ValueError:
+            return ""
+
+    def name(self):
+        """His own name, as his mails carry it."""
+        return str(self.pref("fullName") or "")
+
+    def signature(self):
+        """The signature that Thunderbird puts under his mails by itself, as text."""
+        text = str(self.pref("htmlSigText") or "")
+        if self.pref("attach_signature") is True:
+            try:
+                text = (self.home / str(self.pref("sig_file")).replace("[ProfD]", "")).read_text("utf-8", errors="replace")
+            except OSError:
+                pass
+        return re.sub(r"<[^>]+>", " ", text).strip()
+
     def ask(self, job):
         """What job() reads out of the index. It can be caught in the middle of a change, so it is read again once."""
         for last in (False, True):
@@ -280,6 +309,22 @@ class Thunderbird:
         finally:
             db.close()
         return sorted(out, key=lambda e: e[2])
+
+    def replied(self):
+        """The titles of the meetings of others that he has answered, as plain text."""
+        me, out = self.me(), set()
+        try:
+            db = view(self.home / "calendar-data" / "local.sqlite")
+            try:
+                for title, line in db.execute("select e.title, a.icalString from cal_attendees a join cal_events e on e.id = a.item_id"):
+                    line = str(line).replace("\r\n ", "")
+                    if (m := re.search(r"(?i)mailto:([^\s;>]+)", line)) and m[1].casefold() in me and line.upper().startswith("ATTENDEE") and re.search(r"(?i)PARTSTAT=(?:ACCEPTED|DECLINED|TENTATIVE)", line):
+                        out.add(plain(title))
+            finally:
+                db.close()
+        except (sqlite3.DatabaseError, OSError):        # no calendar on this PC
+            pass
+        return out
 
     @staticmethod
     def text(db):
