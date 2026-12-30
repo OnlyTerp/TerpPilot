@@ -9,7 +9,7 @@ sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import lab_chrome as lc, page, pilot
 from hands import Hands
 good, GOAL = [], "add a point to the end of the list: bring the projector"
-PAGE = """<!doctype html><meta charset=utf-8><title>New points</title><style>div{border:1px solid;margin:8px;padding:8px}</style>
+PAGE = """<!doctype html><meta charset=utf-8><title>New points</title><style>body{font:12px system-ui;columns:2;margin:4px}p,ul,ol{margin:0}div{border:1px solid;margin:4px;padding:4px;break-inside:avoid}</style>
 <div id=a contenteditable role=textbox aria-multiline=true aria-label="Paper"><p>We need:</p><ul><li>Find a room</li><li>Invite the speakers</li></ul></div>
 <div id=b contenteditable role=textbox aria-multiline=true aria-label="Trip"><ul><li>Check the passports</li></ul><p>The train goes at 8.</p></div>
 <div id=n contenteditable role=textbox aria-multiline=true aria-label="Steps"><ol><li>Count the till</li><li>Switch off the lights</li></ol></div>
