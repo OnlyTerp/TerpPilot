@@ -29,7 +29,7 @@ func setup(index: int):
 	hero = Vector2(300, 300)
 
 func hint() -> String:
-	return "Click the %s, or Space   ·   1 to %d buy" % [thing.name, shop.size()]
+	return "Click the %s, or Space   ·   %s" % [thing.name, "1 to %d buy" % shop.size() if shop.size() > 1 else "1 buys"]
 
 func price(i: int) -> int:
 	return ceili(int(shop[i].get("price", 10)) * pow(1.35, owned[i]))
@@ -77,7 +77,6 @@ func tick(delta: float):
 	var next := int(5.0 * all / game.need)
 	if next > stage:
 		stage = next
-		game.toast("%s %d%%" % [meter if meter else str(thing.name).capitalize(), stage * 20])
 		game.tell("grow")
 	if all >= game.need:
 		game.done()
@@ -98,6 +97,8 @@ func _draw():
 		for k in mini(owned[i], 7):
 			Art.figure(self, shop[i].look, shop[i].tint, hero + Vector2.from_angle(i * 1.1 + k * TAU / 7 + game.clock * .25) * (150 + 10 * (i % 2)), 17, game.clock + k)
 	Art.figure(self, thing.look, thing.tint, hero, (66 + 34 * part) * (1 + .12 * sin(bounce * PI)), game.clock)
+	if game.hero.get("look") != thing.look:
+		Art.figure(self, game.hero.get("look", "person"), game.hero.get("tint", "teal"), Vector2(118 + 14 * part, 392 - 34 * part), (30 + 42 * part) * (1 + .1 * sin(bounce * PI)), game.clock)
 	for b in bubbles:
 		Art.words(self, "+%s" % short(auto), b[0], 17, Color(Art.GOLD, b[1]), -1, 5)
 	Art.plate(self, Rect2(70, 458, 445, 24), Color(Art.INK, .9), 12, 0)

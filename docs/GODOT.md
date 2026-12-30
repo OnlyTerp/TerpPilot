@@ -2,26 +2,31 @@
 
 With Godot in front, say what you would otherwise click through docks for. TerpPilot does it inside the editor, in the background, and most of it without an AI model. Tried in the real Godot 4.8 on Windows with one small 2D project; 4.2 is the oldest it is written for. Speak English to it.
 
-## A playable game or a part to try
+## A small game from one sentence
 
-With a project open in Godot 4, try:
+With a project open in Godot 4, say what you want to play. Try:
 
 - “Make me a little platformer with three levels and coins.”
-- “Add an enemy that patrols.” “Give me a main menu.”
-- “Make a maze with five gems.” “Make a game where I dodge falling blocks for thirty seconds.”
-- “Build a game where I break bricks with a paddle and a ball.” “Make a runner with spikes.”
-- “Give me a level selection screen.” “Add a slime hopping back and forth on a ledge.”
-- “Make a guard that patrols and chases me within range.” “Give me a title screen with a high score label.” That score lasts until the game closes.
+- “Make a top-down game where a mouse sneaks past sleeping cats, grabs crumbs and hides under the table.”
+- “Build a 3D game where a little boat sails across a lake, collects lanterns and steers around rocks.”
+- “Make a clicker game where I bake cookies, buy an oven and hire elves.”
+- “Make a puzzle game where a penguin slides across the ice and collects fish.”
 
-These are small 2D games with a fixed set of rules, not a way to ask for any game or art style. Try the platformer, maze, road or river crossing, ship, paddle, growing snake, crates or planting games. If a rule isn't available, ask for a simpler version. The title menu has keyboard navigation, settings and credits. Level selection unlocks levels within the current run, not across sessions.
+It shows what it is going to build and asks. After your yes it builds the game in a new folder, plays it from the title to the end in a separate Godot window off the screen, and only then puts it into your project. Open the scene it names and press **F6**.
 
-For less familiar combinations the assistant can ask your configured brain to select scenes and settings from your words. The brain can't supply files, scripts or commands. Try “Build a platform game with a guide and a shop.” Press E to talk or spend collected coins for an extra life. Ask for checkpoint saving to store progress in the game's local data folder and press L to restore it. There's also a simple first-person 3D corridor: WASD to walk, Q/E to look.
+Then change it: “Make the jumps higher.” “Add a boss at the end.” “Make it night.” “Add three more coins.” “Five lives.” Each change is played through again and asks first. “Undo that” brings the version before back. If you worked on the game yourself since, your version stays and the changed one goes beside it.
 
-Review the plan and the new folders before saying yes. **These are new scenes, not edits to your current level.** An enemy or a menu comes with a playable example. A follow-up in the same editor uses the last plan to make a new version, not any changes you made by hand. Say “stop” to interrupt a test, then “make that two levels instead.” A change needs a new yes.
+**What it can make.** Platformers (across, up a tower, or running by itself), top-down games, mazes, mowing a field, races, 3D worlds, 3D islands and first-person mazes. Falling and flying shooters, invaders, brick breaker, pong, snake, road crossing, flappy. Pushing, sliding, memory, match three, number tiles, lights, mirrors and falling blocks. Clicker, whack, stacking, quiz, repeat after me, connect four, tic tac toe, tower defence, fishing, farming and rhythm. Every game has a title screen, settings, pause, sounds and music.
 
-TerpPilot builds each part with ordinary Godot scenes, GDScript and its own drawings. It plays a copy with keys in a separate Godot window off screen, checks pictures and the game state, and saves only the parts that passed. It tries at most three layouts per part. That proves the new scenes on their own, **not** that your startup scripts, input settings or other scenes work with them. No asset downloads, changes to your main scene, Git operations or publishing.
+**What it leaves out it tells you.** “Pirate Cat can be played. Everything but this: the grappling hook.” For a rule it has no ready piece for, it may write a small script from a short list of allowed words. The rule stays only if it was seen working in the test.
 
-Open the scene it names and press **F6**. With the helper below it can open the scene for you; say “run this scene.” Use the arrows or A and D, Space to jump, P to pause, Enter to retry, R to start over. Collect every pickup to unlock the yellow flag. Use “undo that” for the new folders; it asks before moving each unchanged part to the Recycle Bin. Later parts use the earlier scenes, so keep their folders together.
+**Good to know**
+
+- The pictures are simple figures drawn by the program, and the sounds are made by it too. There are no downloads.
+- The scenes and scripts are ordinary Godot files. Levels are separate scenes, and names, numbers and figures are in the Inspector.
+- The test shows that the game can be won, lost and started again. It cannot tell you whether it is fun.
+- Plain wishes are read on your PC. For others the sentence goes to the AI model you have set up, never your project.
+- Speak English to it. It makes its own small games and does not add parts to a game you made yourself.
 
 ## The first time
 
@@ -57,7 +62,7 @@ For an older helper, ask to take it out, then approve installation of the new on
 
 ## Good to know
 
-- **It asks** before it removes a node, before it hands work to an agent, and before the helper goes in or out. Scene edits remain unsaved. Input changes write project settings immediately; undoing them writes the old settings back.
+- **It asks** before it builds or changes a game, before it removes a node, before it hands work to an agent, and before the helper goes in or out. Scene edits remain unsaved. Input changes write project settings immediately; undoing them writes the old settings back.
 - **Importing** copies. Programs in a folder or zip are left out, and nothing in the project is replaced.
 - **Exporting** needs Godot's export templates, about 1.3 GB. If they are missing, it opens Godot's own window for them. The build goes to the folder in your export preset, or else to `build`. It makes a preset when there is none.
 - **A new key** in the input map does nothing by itself. A script has to ask for it, and you are told the line.

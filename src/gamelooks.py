@@ -2,7 +2,7 @@
 
 c x y r colour, e x y rx ry colour, r x y w h colour, p x,y x,y x,y colour, l x y x y width colour.
 Colour 1 is the thing's own, 2 a darker and 3 a lighter one. @a @b are legs, @w wings, @t a tail.
-The outline and the 3D figure are made from the same shapes. The brain may write such a line too: it is data.
+The outline and the 3D figure are made from the same shapes.
 """
 import difflib
 import re
@@ -189,8 +189,6 @@ LOOKS = {
 }
 ALIAS = {word: name for name, (_, _, more) in LOOKS.items() for word in [*more.split(), name]}
 ALIAS.update({name: name for name in LOOKS})
-NUMBER = r'-?(?:\d+(?:\.\d+)?|\.\d+)'
-SHAPE = re.compile(rf'(?:c(?: {NUMBER}){{3}}|e(?: {NUMBER}){{4}}|r(?: {NUMBER}){{4}}|l(?: {NUMBER}){{5}}|p(?: {NUMBER},{NUMBER}){{3,12}}) (?:{"|".join(COLORS)}|[123])(?: @[abwt])?')
 
 
 def singular(word):
@@ -208,18 +206,6 @@ def known(words):
         if found := ALIAS.get(word) or ALIAS.get(singular(word)):
             return found
     return None
-
-
-def drawing(text):
-    """A picture somebody else wrote down. Anything but shapes in the box is no picture."""
-    if not isinstance(text, str) or len(text) > 1500:
-        return None
-    rows = [' '.join(row.split()) for row in text.split(';') if row.strip()]
-    if not 2 <= len(rows) <= 16 or not all(SHAPE.fullmatch(row) for row in rows):
-        return None
-    if any(abs(float(n)) > 1.4 for row in rows for n in re.findall(NUMBER, row.rsplit(' ', 1)[0])):
-        return None
-    return '; '.join(rows)
 
 
 def color(word, default):

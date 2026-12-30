@@ -207,7 +207,7 @@ func _paint():
 		chip(right, 106)
 		Art.words(bar, "Level %d/%d" % [game.level + 1, game.level_count], Vector2(right + 12, 39), 17)
 	if game.state == "play":
-		var hint: String = game.world.hint() + "   ·   P pause"
+		var hint: String = game.world.hint() + "".join(game.options.get("keys", []).map(func(k): return "   ·   " + k)) + "   ·   P pause"
 		var wide := minf(944, 40 + 8.6 * hint.length())
 		Art.plate(bar, Rect2(480 - wide / 2, 505, wide, 28), Color(Art.INK, .74), 10, 0)
 		Art.words(bar, hint, Vector2(480 - wide / 2, 525), 16, Art.PAPER, wide)

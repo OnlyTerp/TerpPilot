@@ -1,37 +1,42 @@
-"""Build reversible playable scenes. Only our own resources run, in a fresh Godot project.
+"""Builds little Godot games that play: from a wish to a folder of ordinary scenes and scripts that has been played through.
 
-Each stage inherits the scene that passed before it. The driver, logs and pictures
-stay in the test project. No plugin, user project settings, autoloads or model code.
+A game is tried in a project of its own, in a Godot window off the screen, by a player that only presses keys and the mouse.
+What cannot be won or is never seen working is taken out and named. Nothing in his project is replaced without his yes, and
+what is there of the game only when it is still as it was left.
 """
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 import json
 import os
-import secrets
+import re
+import shutil
 import subprocess
 import tempfile
 import time
 
 import door
+import gamelay
+import gamelooks
+import gamenew
+import gameplan
 import gamewish
 import pc
 import privacy
 import reflex
 import undo
 
-ART = Path(__file__).with_name('godot') / 'sunpost'
 PROJECT = '''config_version=5
 [application]
-config/name="Sunpost rehearsal"
+config/name="Rehearsal"
 [display]
 window/size/viewport_width=960
 window/size/viewport_height=540
-window/size/window_width_override=640
-window/size/window_height_override=360
 window/vsync/vsync_mode=0
 [rendering]
 renderer/rendering_method="gl_compatibility"
 '''
+FORM = 'game.json'              # in the folder of each game: what it was made from, for "make the jumps higher" tomorrow
+ACTS = {'swoop': 'swoop', 'chase': 'chase', 'sleep': 'wake'}
 
 
 class Spoken(dict):
@@ -42,304 +47,296 @@ def target(editor, window):
     return editor.pid, editor.folder, editor.exe, window.at.get('window_id')
 
 
+def latest(root):
+    """The game that was made last in this project: (folder, form), or nothing."""
+    found = []
+    try:
+        for path in root.iterdir():
+            file = path / FORM
+            if path.is_dir() and not path.is_symlink() and file.is_file() and file.stat().st_size < 60000:
+                found.append((file.stat().st_mtime, path.name, file))
+    except OSError:
+        return None
+    for _, name, file in sorted(found, reverse=True)[:1]:
+        try:
+            form = json.loads(file.read_text('utf-8'))['form']
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+        return (name, form) if isinstance(form, dict) else None
+
+
 def spoken(owner, text, window):
-    recent = getattr(owner, 'game', None)
-    previous = recent[2] if recent and recent[1][0] == window.at.get('pid') and time.monotonic() - recent[0] < 600 else None
-    wish = gamewish.request(text, previous)
-    if not wish or not (editor := owner.at(window)) or editor.engine != 'godot' or editor.pid != window.at.get('pid'):
+    whole = gamewish.whole(text)
+    if not whole and not gamewish.CHANGE.match(gamewish.plain(text) + ' '):
         return
-    if previous and target(editor, window) != recent[1]:
-        wish = gamewish.request(text)
-        if not wish:
+    editor = owner.at(window)
+    if not editor or editor.engine != 'godot' or editor.pid != window.at.get('pid'):
+        return
+    before = None
+    if not whole or re.search(r'\b(?:the|my|it|its) (?:game|platformer|maze)\b|\bto it\b', gamewish.plain(text)):
+        before = latest(editor.folder)
+        if before and not gamewish.change(text, before[1]):
+            before = None
+        if not whole and not before:
             return
     step = Spoken(do='engine', act='build', more=True)
-    step.where, step.text, step.wish = target(editor, window), reflex.smooth(text), wish
+    step.where, step.text, step.before = target(editor, window), reflex.smooth(text), before
     return step
 
 
-@dataclass(frozen=True)
-class Layout:
-    gap: int = 60
-    rise: int = 16
-    travel: int = 42
+# ---- is it really in there? ------------------------------------------------------------------
 
-    def repair(self, part, reason):
-        if part == 'course' and reason == 'fall':
-            return replace(self, gap=self.gap - 15, rise=self.rise // 2)
-        if part == 'patrol' and reason == 'hit':
-            return replace(self, travel=self.travel // 2)
-
-
-def scene(files, name, scripts, body):
-    resources = []
-    for key, path in scripts.items():
-        kind = 'Script' if path.endswith('.gd') else 'PackedScene'
-        resources.append(f'[ext_resource type="{kind}" path="res://{path}" id="{key}"]')
-    files[name + '.tscn'] = '\n'.join(['[gd_scene format=3]', '', *resources, '', body.strip(), ''])
-
-
-def landscape(game, layout, level):
-    """Normal editable Godot bodies and pickup markers. Coordinates are in game pixels."""
-    rows = ['[node name="Level" type="Node2D"]', '[node name="Ground" type="Node2D" parent="."]',
-            '[node name="Pickups" type="Node2D" parent="."]']
-    count = game.platforms
-    for i in range(count):
-        x = 180 + i * (360 + layout.gap + 5 * (level - 1))
-        y = 390 - ((i * level + level - 1) % 3) * layout.rise
-        if game.high:
-            y = 408 if i == 0 else 280 - ((i - 1) % 3) * layout.rise
-        kind = 'Lift' if game.moving and i % 2 else 'Platform'
-        rows.extend([f'[node name="Island{i + 1}" parent="Ground" instance=ExtResource("{kind}")]',
-                     f'position = Vector2({x}, {y})'])
-        for n in range(i, game.coins, count):
-            rows.extend([f'[node name="{game.pickup.title()}{n + 1}" parent="Pickups" instance=ExtResource("Pickup")]',
-                         f'position = Vector2({x - 110 + 32 * (n // count)}, {y - 29})', f'metadata/island = {i}'])
-    return '\n'.join(rows)
-
-
-def resources(game, part, folder, parent, layout):
-    files, refs = {}, {}
-
-    def script(key, name):
-        files[name] = (ART / name).read_text('utf-8')
-        # Godot 4.4+ otherwise adds sidecars the first time it scans, invalidating file undo.
-        files[name + '.uid'] = 'uid://b' + ''.join(secrets.choice('abcdefghijklmnopqrstuvwxy01234567') for _ in range(11)) + '\n'
-        refs[key] = f'{folder}/{name}'
-
-    if part == 'course':
-        script('game', 'game.gd')
-        script('art', 'art.gd')
-        script('hero', 'hero.gd')
-        trail = game.mode in ('trail', 'runner')
-        maze = game.mode in ('maze', 'cave')
-        level_refs, components, exports = {}, [], []
-
-        def block(name, body, *uses):
-            scene(files, name, {key: refs[key] for key in uses}, body)
-            refs[name] = f'{folder}/{name}.tscn'
-
-        def instance(key, parent='.', name=None):
-            components.append(f'[node name="{name or key}" parent="{parent}" instance=ExtResource("{key}")]')
-
-        if trail:
-            depth = 48 if game.floating else 220
-            for key, kind in [('Platform', 'StaticBody2D'), ('Lift', 'AnimatableBody2D')]:
-                if key == 'Lift' and not game.moving:
-                    continue
-                block(key, f'''[sub_resource type="RectangleShape2D" id="ledge"]
-size = Vector2(360, {depth})
-[node name="{key}" type="{kind}"]
-[node name="Shape" type="CollisionShape2D" parent="."]
-position = Vector2(0, {depth // 2})
-shape = SubResource("ledge")''')
-                level_refs[key] = refs.pop(key)
-        if trail or maze:
-            script('feature', 'feature.gd')
-            for key, enabled in [('Pickup', game.coins), ('Door' if game.door else 'Exit', True),
-                                 ('Checkpoint', game.checkpoint), ('Spikes', game.spikes),
-                                 ('Shop', game.shop), ('Guide', game.dialogue)]:
-                if not enabled:
-                    continue
-                label = game.pickup.title() if key == 'Pickup' else key
-                block(label, f'[node name="{label}" type="Node2D"]\nscript = ExtResource("feature")\nkind = "{label}"', 'feature')
-                if key == 'Pickup' and trail:
-                    level_refs[key] = refs.pop(label)
-                else:
-                    prop = 'goal' if key in ('Door', 'Exit') else key.lower()
-                    exports.append(f'{prop}_scene = ExtResource("{label}")')
-        if not trail:
-            first = game.mode == 'first_person'
-            script('arena', 'first.gd' if first else 'board.gd' if game.mode in gamewish.BOARDS else 'arcade.gd')
-            arena = 'FirstPerson' if first else 'TopDown' if maze else 'Spawner' if game.mode in ('range', 'rain', 'space', 'dodge') else game.mode.title()
-            body = f'[node name="{arena}" type="Node2D"]\nscript = ExtResource("arena")'
-            if first:
-                body += '\n[node name="Court" type="Node3D" parent="."]\n[node name="Walker" type="CharacterBody3D" parent="."]\n[node name="Eyes" type="Camera3D" parent="Walker"]\ncurrent = true'
-            if game.mode in ('range', 'space'):
-                block('Projectile', '[node name="Projectile" type="Line2D"]\npoints = PackedVector2Array(0, 0, 0, 14)\nwidth = 6.0\ndefault_color = Color(1, 0.827, 0.373, 1)\nvisible = false')
-                body += '\n[node name="Projectile" parent="." instance=ExtResource("Projectile")]'
-            block(arena, body, 'arena', *(['Projectile'] if 'Projectile' in refs else []))
-            instance(arena, name='Arcade')
-            components.append('z_index = -1')
-        levels = []
-        for level in range(1, game.levels + 1):
-            name = f'Level{level}'
-            geometry = landscape(game, layout, level) if trail else '[node name="Arena" type="Node2D"]'
-            scene(files, name, level_refs, geometry)
-            refs[name] = f'{folder}/{name}.tscn'
-            levels.append(f'ExtResource("{name}")')
-        fields = {k: v for k, v in vars(game).items() if k not in ('guards', 'edge', 'slime', 'bat', 'speed', 'stomp',
-                                                                   'chase', 'dwell', 'menu', 'tint', 'levels', 'platforms', 'pause', 'weapon')}
-        exports.extend(f'{k} = {json.dumps(v)}' for k, v in fields.items())
-        block('Player', '''[sub_resource type="RectangleShape2D" id="player"]
-size = Vector2(24, 38)
-[node name="Player" type="CharacterBody2D" groups=["sunpost_player"]]
-script = ExtResource("hero")
-[node name="Shape" type="CollisionShape2D" parent="."]
-shape = SubResource("player")''', 'hero')
-        instance('Player')
-        block('FollowCamera', '[node name="Camera" type="Camera2D"]')
-        instance('FollowCamera', name='Camera')
-        block('Sky', '''[node name="Sky" type="CanvasLayer"]
-layer = -1
-[node name="Landscape" type="Node2D" parent="."]
-script = ExtResource("art")''', 'art')
-        instance('Sky')
-        components.append('[node name="HUD" type="CanvasLayer" parent="."]')
-        block('Overlay', '[node name="Score" type="Node2D"]\nscript = ExtResource("art")', 'art')
-        instance('Overlay', 'HUD', 'Score')
-        for key, enabled in [('Points', game.coins), ('Health', game.lives > 1 or game.shop), ('Dialogue', game.dialogue)]:
-            if enabled:
-                if 'status' not in refs:
-                    script('status', 'status.gd')
-                block(key, f'[node name="{key}" type="Node2D"]\nscript = ExtResource("status")', 'status')
-                instance(key, 'HUD')
-        if game.saving:
-            script('progress', 'progress.gd')
-            block('Save', f'[node name="Save" type="Node"]\nscript = ExtResource("progress")\nslot = "{secrets.token_hex(16)}"', 'progress')
-            instance('Save')
-        block('Pause', '''[node name="Pause" type="Node2D"]
-[node name="Action" type="Button" parent="."]
-[node name="Restart" type="Button" parent="."]
-[node name="Title" type="Button" parent="."]
-[node name="Leave" type="Button" parent="."]''')
-        instance('Pause', 'HUD')
-        body = '\n'.join(['[node name="Sunpost" type="Node2D" groups=["sunpost_game"]]', 'script = ExtResource("game")',
-                          f'levels = Array[PackedScene]([{", ".join(levels)}])', *exports,
-                          '[node name="World" type="Node2D" parent="."]', *components])
-        refs = {key: path for key, path in refs.items() if f'ExtResource("{key}")' in body}
-    else:
-        child = part.title()
-        script(part, part + '.gd')
-        node = f'[node name="{child}" type="{"CanvasLayer" if part == "menu" else "Node2D"}"]\nscript = ExtResource("{part}")'
-        if part == 'patrol':
-            travel = 158 if game.edge else layout.travel
-            node += f'\nslime = {json.dumps(game.slime)}'
-            node += f'\nbat = {json.dumps(game.bat)}'
-            node += f'\ndwell = {game.dwell}\nchase = {json.dumps(game.chase)}'
-            for side, x in [('Left', -travel), ('Right', travel)]:
-                node += f'\n[node name="{side}" type="Marker2D" parent="."]\nposition = Vector2({x}, 0)'
-        scene(files, child, refs, node)
-        refs = {'base': f'{parent}/{parent}.tscn', 'child': f'{folder}/{child}.tscn'}
-        body = f'[node name="Sunpost" instance=ExtResource("base")]\n{part}_scene = ExtResource("child")'
-        if part == 'patrol':
-            body += f'\nguards = {game.guards}\nspeed = {game.speed}\nstomp = {json.dumps(game.stomp)}\ntint = "{game.tint}"'
-    scene(files, folder, refs, body)
-    return files
+def unproven(plan, proof):
+    """The pieces the test player never saw working: (what to take out, what to call it)."""
+    seen = proof.get('seen') or {}
+    did = lambda what, who=None: bool(seen.get(what)) if who is None else who in (seen.get(what) or {})
+    out = []
+    if plan['kind'] in gameplan.WALKS:
+        for t in plan['things']:
+            name, role = t['name'], t['role']
+            fine = {'pickup': did('take', name), 'hazard': did('hurt', name), 'boss': did('beat', name), 'friend': did('talk', name), 'shop': did('buy', name), 'post': did('post', name),
+                    'hide': did('hidden', name), 'zone': did('wind', name), 'patch': did('cover', name),
+                    'foe': did('beat', name) if t.get('beaten') != 'none' else did('hurt', name) or did('beat', name)}.get(role, True)
+            if role in ('foe', 'boss') and t.get('shoots'):
+                fine = fine and did('shoot', name)
+            if role == 'foe' and t['does'] in ACTS:
+                fine = fine and did(ACTS[t['does']], name)
+            if t.get('power') and role == 'pickup' and t['power'] != 'key':
+                fine = fine and did('power', t['power'])
+            if not fine:
+                out.append((('thing', name), name))
+        if plan['waves'] and not (did('beat', plan['waves']['label']) and sum((seen.get('wave') or {}).values()) >= plan['waves']['waves']):
+            out.append((('waves', ''), 'waves of ' + gameplan.many(plan['waves']['label'])))
+        for f in plan['floors']:
+            if not did({'bounce': 'spring'}.get(f, f)):
+                out.append((('floor', f), {v: k for k, v in gameplan.FLOORS.items()}[f] + ' platforms'))
+        for m in plan['hero']['moves']:
+            if m in ('double', 'glide', 'dash', 'shoot') and not did({'shoot': 'fire'}.get(m, m)):
+                out.append((('can', m), {v: k for k, v in gameplan.CAN.items()}[m]))
+    elif plan['kind'] == 'shower':
+        for k in plan.parts['kinds']:
+            fine = did('take', k['name']) if k['role'] == 'good' else did('power', k['power']) if k['role'] == 'power' else did('hurt', k['name']) or did('beat', k['name'])
+            if not fine:
+                out.append((('thing', k['name']), k['name']))
+        if plan.parts.get('boss') and not did('beat', plan.parts['boss']['name']):
+            out.append((('thing', plan.parts['boss']['name']), plan.parts['boss']['name']))
+    elif plan['kind'] == 'clicker':
+        out += [(('upgrade', s['name']), s['name']) for s in plan.parts['shop'] if not did('buy', s['name'])]
+    for i, r in enumerate(plan['rules']):
+        if not did('rule', f'{r["when"]} {r["then"]}'):
+            out.append((('rule', i), f'{next(k for k, v in gameplan.THEN.items() if v == r["then"])} when {next(k for k, v in gameplan.WHEN.items() if v == r["when"])}'))
+    o = plan['options']
+    if o.get('story') and not did('skip text'):
+        out.append((('option', 'story'), 'the story at the beginning'))
+    if (o.get('best') or o.get('keep')) and not did('kept'):
+        out.append((('option', 'best_score'), 'keeping the score'))
+    return out
 
 
-def picture(path, overlay, corridor=False):
-    """Find the courier in the playfield or the heading in the centre, not the HUD."""
+def pictures(root, proof):
+    """Is there something to see, and does it move? Counts colours and looks for change, no more than that."""
     from PIL import Image, ImageChops
-    with Image.open(path) as frame:
-        w, h = frame.size
-        if w < 480 or h < 270:
-            return
-        area = (w // 3, h // 5, w * 2 // 3, h // 2) if overlay else (0, h // 7, w, h * 9 // 10)
-        image = frame.crop(area).convert('RGB')
-        fill = (25, 32, 52) if overlay else (35, 42, 62)
-        colors = image.getcolors(16384)
-        if not colors or sum(n for n, color in colors if color == fill) < 300:
-            return
-        target = (255, 211, 95) if overlay else (31, 229, 189)
-        r, g, b = (channel.point(lambda x: 255 if abs(x - c) <= 4 else 0)
-                   for channel, c in zip(image.split(), target))
-        mask = ImageChops.darker(ImageChops.darker(r, g), b)
-        if mask.histogram()[255] < (80 if overlay else 35):
-            return
-        if corridor:
-            # Movement in first person is expansion of the gold lights, not movement of the hand.
-            r, g, b = (channel.point(lambda x: 255 if abs(x - c) <= 4 else 0)
-                       for channel, c in zip(image.split(), (255, 211, 95)))
-            return ImageChops.darker(ImageChops.darker(r, g), b).getbbox()
-        return mask.getbbox()
-
-
-def inspect(root, game):
+    names = proof.get('photos') or []
     try:
-        evidence = json.loads((root / 'proof.json').read_text('utf-8'))
-        if evidence.get('failed') in ('fall', 'hit'):
-            return evidence['failed']
-        need = {'death', 'retry', 'finish', 'restart'}
-        if game.guards:
-            need.update(('patrol', 'contact'))
-            if game.dwell:
-                need.add('wait')
-            if game.chase:
-                need.add('chase')
-        if game.mode == 'bounce':
-            need.add('drag')
-        if game.menu:
-            need.update(('menu', 'settings', 'credits', 'play', 'return', 'loss menu'))
-            if game.prompt:
-                need.add('prompt')
-            if game.best:
-                need.add('high score')
-        if game.menu and game.level_select:
-            need.add('unlock')
-        if game.stomp:
-            need.add('stomp')
-        need.update(('pause', 'resume click'))
-        if game.checkpoint:
-            need.add('checkpoint')
-        if game.double:
-            need.add('double')
-        if game.spikes:
-            need.add('spike')
-        if game.dialogue:
-            need.add('dialogue')
-        if game.shop:
-            need.add('purchase')
-        if game.saving:
-            need.add('restore')
-        if game.unlock:
-            need.add('unlock jump')
-        if game.mode == 'first_person':
-            need.add('first person')
-        if (not need.issubset(evidence['events']) or evidence['levels'] != game.levels or
-                evidence['score'] != game.coins * game.worth * game.levels or evidence.get('failed')):
-            return 'play-through'
-        corridor = game.mode == 'first_person'
-        start = picture(root / 'start.png', False, corridor)
-        if not start:
-            return 'picture of start'
-        motion = [picture(root / f'{label}.png', False, corridor) for label in ('jump', 'moving', 'next')]
-        if not all(motion) or start == motion[1] or motion[0] == motion[-1]:
-            return 'picture of movement'
-        for label in ('pause', 'death', 'finish'):
-            if not picture(root / f'{label}.png', True):
-                return 'picture of ' + label
-        if game.menu and not picture(root / 'menu.png', True):
-            return 'picture of title screen'
-    except (OSError, ValueError, KeyError, TypeError):
-        return 'missing play evidence'
+        shots = {}
+        for name in names:
+            with Image.open(root / f'{name}.png') as image:
+                shots[name] = image.convert('RGB').resize((240, 135))
+        for name, image in shots.items():
+            if len(image.getcolors(40000) or range(99)) < 24:
+                return f'the picture of {name} is empty'
+        play = [name for name in names if name not in ('title', 'settings', 'levels', 'story', 'pause', 'lost', 'won')]
+        first = shots[play[0]]
+        if not any(sum(ImageChops.difference(first, shots[name]).convert('L').histogram()[24:]) > 40 for name in play[1:] + ['won']):
+            return 'nothing moves in the pictures'
+    except (OSError, KeyError, IndexError):
+        return 'there are no pictures of it'
     return ''
 
 
-def play(exe, root, folder, game, check):
-    import playtest
-    (root / 'project.godot').write_text(PROJECT, 'utf-8')
-    (root / 'play.gd').write_bytes((ART / 'play.gd').read_bytes())
-    line = [exe, '--path', str(root), '--audio-driver', 'Dummy', '--fixed-fps', '60', '--disable-vsync',
-            '--position', '-20000,-20000', '--script', 'res://play.gd', '--', f'res://{folder}/{folder}.tscn']
-    check()
-    end = time.monotonic() + 30
-    with (root / 'console.txt').open('wb') as log:
-        with subprocess.Popen(line, shell=False, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
-                              cwd=root, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)) as child:
-            try:
-                while child.poll() is None:
-                    check()
-                    if time.monotonic() > end:
-                        return 'Godot timed out'
-                    time.sleep(.025)
-            finally:
-                if child.poll() is None:
-                    child.kill()
-    check()
-    if playtest.godot_fault((root / 'console.txt').read_text('utf-8', errors='replace').splitlines()):
-        return 'Godot script error'
-    return 'Godot stopped' if child.returncode else inspect(root, game)
+def judge(plan, proof):
+    """Why this game is not good enough yet, or ''."""
+    if not proof:
+        return 'it did not run'
+    if proof.get('failed'):
+        return proof['failed']
+    need = {'pause', 'win', 'again', 'screen'} | ({'lost', 'retry'} if plan['lives'] else set())
+    seen = proof.get('seen') or {}
+    if proof.get('facts', {}).get('easy'):
+        need -= {'lost', 'retry'}
+    if plan['kind'] in gamelay.CALM and not plan['timer']:
+        need -= {'lost', 'retry'}
+    if missing := need - seen.keys():
+        return 'never seen: ' + ', '.join(sorted(missing))
+    if proof.get('levels') != plan['levels'] or sum(seen.get('level', {}).values()) < plan['levels']:
+        return 'not every level was finished'
+    return ''
 
+
+@dataclass
+class Made:
+    plan: object
+    files: dict = field(default_factory=dict)
+    proof: dict = field(default_factory=dict)
+    left: list = field(default_factory=list)       # what he asked for and does not get, in his words
+    new: list = field(default_factory=list)        # rules written for this game that were seen working
+    trials: int = 0
+
+
+def without(form, key, name):
+    """The form without one piece."""
+    kind = key[0]
+    if kind == 'thing':
+        form['things'] = [t for t in gameplan.rows(form.get('things')) if gameplan.name(t.get('name'), gamelooks.look(t.get('look'), t.get('name'), '')[0]) != key[1]]
+    elif kind == 'waves':
+        form.pop('waves', None)
+    elif kind == 'floor':
+        floor = gameplan.table(form.get('floor'))
+        floor['special'] = [s for s in gameplan.words(floor.get('special')) if gameplan.FLOORS.get(gameplan.near(s, gameplan.FLOORS)) != key[1]]
+    elif kind == 'can':
+        hero = gameplan.table(form.get('hero'))
+        hero['can'] = [c for c in gameplan.words(hero.get('can')) if gameplan.CAN.get(gameplan.near(c, gameplan.CAN)) != key[1]]
+    elif kind == 'upgrade':
+        form['upgrades'] = [u for u in gameplan.rows(form.get('upgrades')) if gameplan.name(u.get('name'), '', 18) != key[1]]
+    elif kind == 'rule':
+        form['rules'] = [r for i, r in enumerate(gameplan.rows(form.get('rules'))) if i != key[1]]
+    elif kind == 'option':
+        extras = gameplan.table(form.get('extras'))
+        for option in {key[1], 'keep_progress'} if key[1] == 'best_score' else {key[1]}:
+            extras.pop(option, None)
+    return form
+
+
+def his_words(plan, name):
+    """How he called this piece, if the form knows it."""
+    stems = lambda text: {gamelooks.singular(w)[:5] for w in re.findall(r'[a-z]+', str(text).casefold()) if w not in gameplan.FILLER}
+    for a in gameplan.rows(plan.form.get('asked')):
+        if stems(name) & stems(a.get('words')):
+            return gameplan.line(a.get('words'), 60)
+    return ''
+
+
+def settle(plan, order, trial, check=lambda: None, compile_=gameplan.compile, most=7):
+    """Tries the game, and eases it or takes a piece out until it can be played to the end."""
+    made = Made(plan)
+    ease, seed = 1.0, 0
+    for turn in range(most):
+        check()
+        files = gamelay.files(plan, ease)
+        proof = trial(files, plan)
+        made.trials += 1
+        why = judge(plan, proof)
+        loose = unproven(plan, proof) if not why else []
+        if not why and not loose:
+            plan['ease'] = ease
+            made.plan, made.files, made.proof = plan, files, proof
+            return made
+        form = plan.form
+        if turn == most - 2:                    # one more: the bare frame of this kind, which is known to work
+            for t in list(gameplan.rows(form.get('things'))):
+                made.left.append(his_words(plan, str(t.get('name'))) or str(t.get('name')))
+            form = {k: form[k] for k in ('title', 'kind', 'theme', 'hero', 'goal') if k in form}
+            ease = .8
+        elif why and turn == 0:
+            ease, seed = .84, 1                 # the same pieces, nearer together and in other places
+        elif loose:
+            if turn < 2 and seed < 2 and len(loose) < 3 and loose[0][0][0] in ('thing', 'floor') and turn == 0:
+                seed = 2                        # perhaps it only stood where the player did not come by
+            else:
+                for key, name in reversed(loose):
+                    form = without(form, key, name)
+                    if words := his_words(plan, name):
+                        made.left.append(f'{name}: I never saw it working' if words == name else words)
+        else:
+            culprit = str(proof.get('why') or '')
+            pieces = [t for t in plan['things'] if t['role'] in ('hazard', 'foe', 'boss')]
+            out = next((t for t in pieces if t['name'] == culprit), None) or next((t for t in pieces if t['role'] == 'hazard'), None) or (pieces[0] if pieces else None)
+            if plan['floors']:
+                form = without(form, ('floor', plan['floors'][-1]), '')
+            elif out and out['role'] == 'boss' and not form.get('mild'):
+                form['mild'] = True             # a boss that can be beaten is better than none
+            elif out:
+                form = without(form, ('thing', out['name']), '')
+                made.left.append(his_words(plan, out['name']) or out['name'])
+            ease = max(.72, ease - .06)
+        kept = plan.misses
+        plan = compile_(form, order, seed)
+        plan.misses = list(dict.fromkeys([*kept, *plan.misses]))
+    raise pc.Trouble('even the plain game could not be played through: ' + (why or loose[0][1]))
+
+
+def wanting(order, plan, ask):
+    """What of his words is not in the plan. The brain compares the words with what the plan certainly holds."""
+    try:
+        found = gameplan.judged(ask(gameplan.judge_prompt(order, plan, ['it is about to be built'])))
+    except ValueError:
+        found = None
+    return list(dict.fromkeys(plan.new if found is None else found))
+
+
+def invent(made, order, ask, trial, wishes, check=lambda: None):
+    """New rules for what no piece does. Each is tried with the finished game; what does not work is left out."""
+    rules = []
+    for wish in wishes[:2]:
+        wrong, good = '', None
+        for _ in range(2):
+            check()
+            try:
+                name, key, how, script = gamenew.read(ask(gamenew.prompt(wish, made.plan, wrong)))
+            except ValueError as exc:
+                wrong = str(exc)
+                continue
+            plan = made.plan
+            extras = [*rules, dict(name=name, script=script)]
+            options = dict(plan['options'], keys=[*plan['options'].get('keys', []), *([f'{key} {name}'] if key else [])], tries=[*plan['options'].get('tries', []), *([key] if key else [])])
+            old = plan['options']
+            plan['extras'], plan['options'] = extras, options
+            files = gamelay.files(plan, made.plan.get('ease', 1.0))
+            proof = trial(files, plan)
+            made.trials += 1
+            wrong = judge(plan, proof) or ('' if (proof.get('seen') or {}).get('extra') else 'done() was never reached while the game was played')
+            if not wrong:
+                effects = [e for e in proof.get('facts', {}).get('effects', []) if e]
+                verdict = gameplan.read(ask(gamenew.judge(wish, script, effects or 'nothing that can be measured; it only drew something')))
+                wrong = '' if verdict.get('works') is True else gameplan.line(verdict.get('why'), 160) or 'it does not do what was asked'
+            if not wrong:
+                rules, good = extras, (name, how)
+                made.files, made.proof = files, proof
+                break
+            plan['options'] = old
+            plan['extras'] = rules
+        if good:
+            made.new.append((wish, *good))
+        else:
+            made.left.append(wish)
+    made.left += wishes[2:]
+
+
+def craft(form, order, ask, trial, *, wishes=(), check=lambda: None, compile_=gameplan.compile):
+    """From a filled form to files that were played through. Whatever is left out stands in .left."""
+    made = settle(compile_(form, order), order, trial, check, compile_)
+    if wishes:
+        if made.plan['kind'] in (*gameplan.WALKS, 'shower'):
+            invent(made, order, ask, trial, list(wishes), check)
+        else:
+            made.left += wishes
+    made.left = list(dict.fromkeys(w for w in [*made.left, *made.plan.misses] if w))
+    return made
+
+
+def message(made):
+    """What he hears. "Everything" only when nothing was left out."""
+    plan = made.plan
+    n = plan['levels']
+    done = f'I played it through, ' + (f'all {n} levels.' if n > 1 else 'from the title to the end.')
+    new = ''.join(f' {name.capitalize()} is a new rule: {how}.' for _, name, how in made.new)
+    if not made.left:
+        return f'{plan["title"]} is ready. {done}{new}'
+    left = made.left[0] if len(made.left) == 1 else ', '.join(made.left[:-1]) + ' and ' + made.left[-1]
+    return f'{plan["title"]} can be played. Everything but this: {left}. {done}{new}'
+
+
+# ---- in Godot --------------------------------------------------------------------------------
 
 def write(folder, files):
     folder.mkdir()
@@ -348,27 +345,90 @@ def write(folder, files):
             out.write(text)
 
 
-def together(root, layers):
-    for folder, files in layers.items():
-        path = root / folder
-        if path.resolve() != path or {f.name for f in path.iterdir()} != files.keys():
+def play(exe, root, name, files, ways, check, seconds=100):
+    """Runs the test player on the files in a project of their own. The proof, or a dict that says what failed."""
+    import playtest
+    write(root / name, files)
+    (root / 'project.godot').write_text(PROJECT, 'utf-8')
+    (root / 'play.gd').write_bytes((gamelay.PLAY / 'play.gd').read_bytes())
+    if ways:
+        (root / 'ways.json').write_text(json.dumps(ways), 'utf-8')
+    line = [exe, '--path', str(root), '--audio-driver', 'Dummy', '--fixed-fps', '60', '--disable-vsync', '--position', '-20000,-20000', '--script', 'res://play.gd', '--', f'res://{name}/{name}.tscn', '260']
+    check()
+    end = time.monotonic() + seconds
+    with (root / 'console.txt').open('wb') as log:
+        with subprocess.Popen(line, shell=False, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, cwd=root, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)) as child:
+            try:
+                while child.poll() is None:
+                    check()
+                    if time.monotonic() > end:
+                        return dict(failed='it took too long to play')
+                    time.sleep(.05)
+            finally:
+                if child.poll() is None:
+                    child.kill()
+    check()
+    return proof_of(root, playtest.godot_fault((root / 'console.txt').read_text('utf-8', errors='replace').splitlines()), child.returncode)
+
+
+def proof_of(root, fault, code):
+    if fault:
+        text = (root / 'console.txt').read_text('utf-8', errors='replace')
+        found = re.search(r'SCRIPT ERROR: ([^\n]{0,160})', text)
+        return dict(failed='a script error' + (': ' + found[1] if found else ''))
+    try:
+        proof = json.loads((root / 'proof.json').read_text('utf-8'))
+    except (OSError, ValueError):
+        return dict(failed='Godot stopped' if code else 'there is no proof')
+    if not proof.get('failed'):
+        proof['failed'] = pictures(root, proof)
+    return proof
+
+
+def same(path, files):
+    """Is this folder still just what was put there?"""
+    try:
+        if path.is_symlink() or path.resolve() != path or {f.name for f in path.iterdir() if f.suffix != '.uid' and f.suffix != '.import'} != files.keys():
             return False
-        for name, text in files.items():
-            file = path / name
-            if file.is_symlink() or not file.is_file() or file.read_bytes() != text.encode():
-                return False
-    return True
+        return all(not (path / name).is_symlink() and (path / name).read_bytes() == text.encode() for name, text in files.items())
+    except OSError:
+        return False
 
 
-def deliver(root, name, files, current):
-    # Create on the same volume. On Windows rename fails if someone has since taken the name.
-    with tempfile.TemporaryDirectory(prefix='.sunpost-', dir=root) as temp:
+def deliver(root, name, files, current, replace=None):
+    """Puts the folder there in one move. replace: the files of the version it takes the place of; the old one goes to the returned folder."""
+    with tempfile.TemporaryDirectory(prefix='.game-', dir=root) as temp:
         work = Path(temp) / name
         write(work, files)
         current()
-        if os.path.lexists(root / name):
+        old = None
+        if replace is not None:
+            if not same(root / name, replace):
+                raise pc.Trouble(f'{name} was changed since; I left it alone')
+            old = Path(tempfile.mkdtemp(prefix='terppilot-game-')) / name
+            shutil.copytree(root / name, old)
+            (root / name).rename(Path(temp) / 'old')
+        elif os.path.lexists(root / name):
             raise pc.Trouble(f'{name} is already there; I left it alone')
-        work.rename(root / name)
+        try:
+            work.rename(root / name)
+        except OSError:
+            if replace is not None:
+                (Path(temp) / 'old').rename(root / name)
+            raise
+        return old
+
+
+def swapped(host, path, files, old):
+    """Undo for a change: the version before comes back, if this one is still as it was left."""
+    def back():
+        if not same(path, files):
+            raise undo.Left(f'{path.name} was changed since, so it stays as it is')
+        gone = path.with_name(f'.{path.name}-gone')
+        path.rename(gone)
+        shutil.copytree(old, path)
+        shutil.rmtree(gone)
+    host.terppilot.past.add('files', f'{path.name} as it was before the change', back)
 
 
 def build(owner, editor, step, window):
@@ -397,82 +457,94 @@ def build(owner, editor, step, window):
                 or not os.path.samestat(stamp, project.stat()) or project.stat().st_mtime_ns != stamp.st_mtime_ns):
             raise pc.Trouble('The Godot project or window changed. Bring the same project to the front.')
 
-    current()
-    game = step.wish.game
-    if step.wish.missing:
-        import gameblocks
-        if privacy.secret(host.goal):
-            raise pc.Trouble('The request may contain private material. Nothing built.')
-        # No project contents, earlier conversations, generated code or model-authored actions.
+    def ask(text):
+        # Only his sentence and the form. No project contents, no earlier conversation.
         session = object()
         try:
-            answer = host.brain('fast', whose=session).ask(gameblocks.prompt(host.goal), before=current)
+            return host.brain('fast', whose=session).ask(text, before=check)['final']
         finally:
             host.forget(session, finished=True)
+
+    current()
+    order, before = host.goal, step.before
+    form = gamewish.adjust(before[1], order) if before else gamewish.simple(order)
+    wishes = []
+    if form is None:
+        if privacy.secret(order):
+            raise pc.Trouble('The request may contain private material. Nothing built.')
+        host.say('I’ll plan it.')
+        form = gameplan.read(ask(gameplan.change_prompt(before[1], order) if before else gameplan.prompt(order)))
+        if before and not form:
+            raise pc.Trouble('I did not understand that change, so the game stays as it is.')
+        plan = gameplan.compile(form, order)
+        wishes = wanting(order, plan, ask)
         current()
+    plan = gameplan.compile(form, order)
+    path = root / before[0] if before else None
+    known = {}
+    if before:
+        plan['title'], plan['folder'] = gameplan.name(form.get('title'), before[0]), before[0]
         try:
-            game = gameblocks.compile_plan(answer['final'], host.goal)
-        except (ValueError, KeyError, TypeError):
-            raise pc.Trouble('I could not plan the whole game: ' + step.wish.missing + '. Nothing built.') from None
-    stages = list(gamewish.parts(game))
-    index = 1
-    while True:
-        base = 'Sunpost' + (str(index) if index > 1 else '')
-        names = [base + (part.title() if part != 'course' else '') for part, _ in stages]
-        if not any(os.path.lexists(root / name) for name in names):
-            break
-        index += 1
-    owner.game = time.monotonic(), step.where, game
+            known = json.loads((path / FORM).read_text('utf-8'))['sums']
+        except (OSError, ValueError, KeyError, TypeError):
+            known = {}
+        old = {n: (path / n).read_text('utf-8') for n in [*known, FORM] if (path / n).is_file() and not (path / n).is_symlink()}
+        if not known or not same(path, old) or any(digest(old.get(n, '')) != s for n, s in known.items()):
+            before = path = None                    # he worked on it himself: his version stays, the new one goes beside it
+            plan['folder'] = gameplan.folder(plan['title'])
+    if not before:
+        plain, index = plan['folder'], 1
+        while os.path.lexists(root / plan['folder']):
+            index += 1
+            plan['folder'] = f'{plain}{index}'
+    name = plan['folder']
     show = editor.ready()
-    if host.approve(f'Create and test new Godot scenes in {root}', game.describe() + '. New folders: ' + ', '.join(names) +
-                    '. Play isolated copies in Godot. No existing scene or project setting changes.' +
-                    (' Open the new scene.' if show else '')) is not True:
+    text = '. '.join([f[:1].upper() + f[1:] for f in plan.facts]) + '. '
+    if plan.misses:
+        text += 'Not possible: ' + '; '.join(plan.misses) + '. '
+    if wishes:
+        text += ('I have no ready piece for: ' + '; '.join(wishes) + '. ' + ('I will try to write that as new code from a short list of allowed words, and tell you if it does not work. ' if plan['kind'] in (*gameplan.WALKS, 'shower') else 'It will be left out. '))
+    text += (f'Changes the folder {name}; "undo that" brings the old one back. ' if before else f'New folder: {name}. ') + 'It is played in a copy of its own first. No other file and no project setting changes.' + (' Opens the scene.' if show else '')
+    if host.approve(f'{"Change" if before else "Build and test"} a game in {root}', text) is not True:
         raise pc.Declined('I left the project alone.')
     current()
-    layers = {}
-    last = ''
-    for name, (part, stage) in zip(names, stages):
-        check()
-        host.say({'course': 'I’ll build the levels and play through them.', 'menu': 'I’ll wire up the menu and start the game from it.',
-                  'patrol': 'I’ll add the patrol and test a collision.'}[part])
-        layout = Layout()
-        try:
-            for attempt in range(3):
-                files = resources(stage, part, name, last, layout)
-                with tempfile.TemporaryDirectory(prefix='sunpost-') as tmp:
-                    rehearsal = Path(tmp)
-                    for folder, existing in layers.items():
-                        write(rehearsal / folder, existing)
-                    write(rehearsal / name, files)
-                    reason = play(editor.exe, rehearsal, name, stage, check)
-                if not reason:
-                    break
-                better = None if part == 'patrol' and stage.edge else layout.repair(part, reason)
-                if not better or better == layout or attempt == 2:
-                    raise pc.Trouble(f'could not prove {part}: {reason}')
-                layout = better
-            current()
-            if not together(root, layers):
-                raise pc.Trouble('an earlier part changed')
-            deliver(root, name, files, current)
-            layers[name] = files
-            if not together(root, layers):
-                raise pc.Trouble('the saved scenes changed')
-            undo.made(host, root / name, f'the Sunpost {part}')
-            last = name
-        except (OSError, pc.Trouble) as exc:
-            check()
-            remaining = ', '.join(names[len(layers):]) or name
-            raise pc.Trouble((f'Played through {last}. ' if last else '') + f'Not finished: {remaining}; {exc}.') from exc
-    message = f'Finished and played through {game.levels} level' + ('s' if game.levels > 1 else '') + '.'
+    host.say('I’ll build it and play it through.')
+
+    def trial(files, _plan):
+        with tempfile.TemporaryDirectory(prefix='game-') as tmp:
+            return play(editor.exe, Path(tmp), name, files, _plan['ways'], check)
+
+    def fixed(form_, order_, seed=0):
+        plan_ = gameplan.compile(form_, order_, seed)
+        plan_['folder'] = name
+        return plan_
+
+    made = craft(form, order, ask, trial, wishes=wishes, check=check, compile_=fixed)
+    files = dict(made.files)
+    form = {k: v for k, v in made.plan.form.items() if k != 'asked'}
+    files[FORM] = json.dumps(dict(form=form, sums={n: digest(t) for n, t in files.items()}), ensure_ascii=False, indent=1)
+    current()
+    kept = deliver(root, name, files, current, old if before else None)
+    if not same(root / name, files):
+        raise pc.Trouble('the saved game changed at once')
+    if before:
+        swapped(host, root / name, files, kept)
+    else:
+        undo.made(host, root / name, f'the game {name}')
+    said = message(made)
     if show and editor.ready():
         current()
-        path = f'res://{last}/{last}.tscn'
+        path = f'res://{name}/{name}.tscn'
         try:
             if editor.ask('scan', 25, lambda: owner.halt).get('over'):
                 current()
-                if together(root, layers) and editor.ask('open', still=lambda: owner.halt, path=path).get('scene') == path:
-                    return message + ' Say “run this scene” to play.'
+                if same(root / name, files) and editor.ask('open', still=lambda: owner.halt, path=path).get('scene') == path:
+                    return said + ' Say “run this scene” to play.'
         except pc.Trouble:
             check()
-    return message + f' Open {last}/{last}.tscn and press F6.'
+    return said + f' Open {name}/{name}.tscn and press F6.'
+
+
+def digest(text):
+    import hashlib
+    return hashlib.sha256(text.encode()).hexdigest()[:16]

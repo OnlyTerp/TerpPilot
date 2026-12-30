@@ -55,6 +55,9 @@ func _draw():
 	if world.flat:
 		_flat(r, grass, soil, deep)
 		return
+	if does == "wall" and Art.FIGURES.has(look):
+		Art.figure(self, look, tint if tint else "orange", Vector2(0, size.y / 2), size.y * .54)
+		return
 	match look:
 		"cloud":
 			for i in ceili(w / 34):

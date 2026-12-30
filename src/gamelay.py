@@ -10,9 +10,12 @@ from pathlib import Path
 
 import gamelooks
 
+CALM = {'crates', 'cards', 'gems', 'tiles', 'clicker', 'drop', 'beams', 'farm'}         # nobody loses a heart in these
 PLAY = Path(__file__).with_name('godot') / 'play'
-START = dict(trail=(-140, -22))
-STILL = {'spikes', 'cactus', 'fire', 'rock', 'cone', 'bomb', 'hole', 'crate', 'bush', 'saw', 'bolt'}
+# what stands around the field in 3D
+SCENERY = dict(forest=('pine', 'tree', 'mushroom'), garden=('tree', 'bush', 'flower'), farm=('tree', 'house', 'bush', 'windmill'), snow=('snowtree', 'snowtree', 'house'), night=('pine', 'pine', 'house'), haunted=('bare', 'castle', 'bare'), sea=('palm', 'rock', 'palm'), lake=('pine', 'tree', 'rock'),
+               desert=('cactus', 'pillar', 'rock'), sunset=('cactus', 'pillar', 'house'), cave=('pillar', 'gem', 'mushroom'), candy=('candy', 'mushroom', 'cake'), city=('house', 'castle', 'tree'), kitchen=('table', 'cup', 'barrel'), castle=('castle', 'pine', 'shield'), volcano=('pillar', 'fire', 'rock'),
+               space=('moon', 'rock', 'rock'), sky=('cloud', 'cloud', 'balloon'))
 
 
 def lit(value):
@@ -107,7 +110,7 @@ def trail(plan, level, dice, ease):
         for i, thing in enumerate(row):
             wide = 320 if thing and thing['role'] in ('foe', 'hazard') else dice.randint(200, 250)
             y -= round((66 + dice.randint(0, 12)) * ease)
-            x = 480 + side * dice.randint(140, 200)
+            x = 480 + side * dice.randint(75, 125)
             side = -side
             does = 'still'
             if extra and not thing and i:
@@ -122,7 +125,7 @@ def trail(plan, level, dice, ease):
         stops.append(None)
         edge = 200
         for i, thing in enumerate(row):
-            wide = 360 if thing and thing['role'] in ('foe', 'hazard') else dice.randint(210, 300) if not thin else dice.randint(170, 240)
+            wide = 360 if thing and thing['role'] in ('foe', 'hazard') else dice.randint(290, 330) if any(t['role'] == 'block' for t in plan['things']) else dice.randint(210, 300) if not thin else dice.randint(170, 240)
             gap = round((66 + dice.randint(0, 34) + 6 * min(level, 4)) * ease)
             rise = dice.choice((-1, 0, 1, 1)) * dice.randint(14, 46) * ease
             y = min(420, max(300, y - rise))
@@ -140,10 +143,17 @@ def trail(plan, level, dice, ease):
         wide = 640 if boss else 420
         floors.append((edge + round(80 * ease) + wide / 2, round(min(410, y + 16)), wide, tall, 'still'))
     stops.append(None)
+    head = []
     scene.node('Start', kind='Marker2D', position=(floors[0][0] - (120 if not up else 180), floors[0][1] - 20))
     for i, (x, y, wide, high, does) in enumerate(floors):
         scene.node('Floor', script='floor.gd', position=(x, y), size=(wide, high if does == 'still' else 30), does=does, look=ground['look'] if does != 'ice' else 'ice',
                    tint=ground['tint'], phase=round(dice.random() * 3, 2), sway=44.0 if does == 'lift' else 60.0)
+    # Things in the way stand on ground that nobody else needs
+    rooms = [f for f, stop in zip(floors[1:-1], stops[1:-1]) if f[4] == 'still' and stop is None] or [f for f in floors[1:-1] if f[4] == 'still']
+    blocks = spread(plan, {'block'})
+    for i, thing in enumerate(blocks[:2 * len(rooms)]):
+        x, y, wide, *_ = rooms[int(i * len(rooms) / len(blocks)) % len(rooms)]
+        head.append(((x + (0 if i < len(rooms) else wide * .3), y - 42), thing))
     treasure = mixed(spread(plan, {'pickup'}))
     free = []
     for i, ((x, y, wide, _, does), thing) in enumerate(zip(floors, stops)):
@@ -158,8 +168,9 @@ def trail(plan, level, dice, ease):
     picks = sorted(dice.sample(free, len(treasure)) if len(treasure) <= len(free) else free, key=lambda p: (p[2], p[0]))
     if len(treasure) <= len(free):
         picks = [free[round(k * (len(free) - 1) / max(1, len(treasure) - 1))] for k in range(len(treasure))] if len(treasure) > 1 else [free[len(free) // 2]] if treasure else []
+    treasure.sort(key=lambda t: t['power'] == 'key')            # what opens the way out lies at the far end
     for k, thing in enumerate(treasure):
-        x, y, _ = picks[k % len(picks)]
+        x, y, _ = picks[k % len(picks)] if thing['power'] != 'key' or not free else free[-1 - (k % 2) * min(1, len(free) - 1)]
         place(scene, thing, x + 34 * (k // len(picks)), y)
     for (x, y, wide, _, _), thing in zip(floors, stops):
         if not thing:
@@ -189,6 +200,13 @@ def trail(plan, level, dice, ease):
     goal = plan['goal']
     if goal['kind'] != 'survive':
         place(scene, dict(goal, role='goal'), x + wide / 2 - 60 if not up else x, y - size(dict(goal, role='goal')) + 3)
+    if head:
+        # They come before the floors, whose order is the way through the level
+        front = Scene(plan['folder'])
+        front.uses, front.names = scene.uses, scene.names
+        for spot, thing in head:
+            front.node(thing['name'], script='floor.gd', position=spot, size=(42, 42), does='wall', look=thing['look'], tint=thing['tint'])
+        scene.rows[1:1] = front.rows
     return scene
 
 
@@ -251,6 +269,24 @@ def field(plan, level, dice, ease):
             place(scene, dict(goal, role='goal'), finish[0], finish[1] - finish[3] / 2 + 50, height=finish[4])
         low = min(f[1] - f[3] / 2 for f in floors)
         area = (0, low - 60, 960, floors[0][3] - low + 60)
+        root = [f'metadata/area = {lit(area)}']
+    elif shape == 'slope':
+        long = 2300 + 350 * level
+        area = (130, 0, 700, long)
+        start, finish = (480, long - 70), (480, 90)
+        walls = []
+        rows = mixed(foes)
+        gap = (long - 560) / max(1, len(rows))
+        for i, thing in enumerate(rows):
+            still = thing.get('does', 'still') == 'still'
+            y = long - 420 - gap * (i + .3)
+            place(scene, thing, dice.randint(210, 750) if still else 480, y, speed=70 * thing.get('pace', 1.0), reach=230, level_way=True)
+        gap = (long - 480) / max(1, len(rest))
+        x = 480
+        for i, thing in enumerate(rest):
+            x = min(760, max(200, x + dice.randint(-150, 150)))
+            place(scene, thing, x, long - 300 - gap * i)
+        place(scene, dict(goal, role='goal'), *finish)
         root = [f'metadata/area = {lit(area)}']
     else:
         many = len(foes) + len(rest)
@@ -350,9 +386,11 @@ def field(plan, level, dice, ease):
                     x, y = spot(44)
                     s = dice.randint(44, 58)
                     walls.append((x, y, s, s, 'wall'))
+            shut = []
             for thing in foes:
                 still = thing.get('does', 'still') == 'still'
                 x, y = spot(44 if still else 74)
+                shut += [(x, y)] if still else []
                 place(scene, thing, x, y, speed=(60 + 5 * level) * thing.get('pace', 1.0), reach=70 if thing.get('does') != 'sleep' else 64, level_way=dice.random() < .5)
             for thing in rest:
                 x, y = spot(34)
@@ -362,7 +400,7 @@ def field(plan, level, dice, ease):
                 for i in range(int(aw // 64)):
                     for k in range(int(ah // 62)):
                         x, y = ax + 64 * i + 32, ay + 62 * k + 34
-                        if all(abs(x - w[0]) > w[2] / 2 + 26 or abs(y - w[1]) > w[3] / 2 + 26 for w in walls) and math.hypot(x - start[0], y - start[1]) > 40:
+                        if all(abs(x - w[0]) > w[2] / 2 + 26 or abs(y - w[1]) > w[3] / 2 + 26 for w in walls) and all(math.hypot(x - a, y - b) > 52 for a, b in shut) and math.hypot(x - start[0], y - start[1]) > 40:
                             place(scene, dict(patch, points=1), x, y)
         if goal['kind'] == 'reach' or goal.get('exit'):
             place(scene, dict(goal, role='goal'), *finish[:2])
@@ -384,18 +422,26 @@ def files(plan, ease=1.0):
     folder, kind = plan['folder'], plan['kind']
     out = {}
     walks = kind in ('trail', 'field')
-    names = ['art.gd', 'fx.gd', 'game.gd', 'hud.gd', 'sky.gd', 'sound.gd'] + (['floor.gd', 'hero.gd', 'thing.gd', 'world.gd', kind + '.gd'] + (['solid.gd'] if kind == 'field' else []) if walks else ['board.gd', kind + '.gd'])
+    names = ['art.gd', 'fx.gd', 'game.gd', 'hud.gd', 'sky.gd', 'sound.gd'] + (['floor.gd', 'hero.gd', 'thing.gd', 'world.gd', kind + '.gd'] + (['solid.gd'] if plan['view'] != '2d' else []) if walks else ['board.gd', kind + '.gd'])
     for name in names:
         out[name] = (PLAY / name).read_text('utf-8')
     looks = {plan['hero']['look'], plan['goal']['look'], 'heart', 'clock', 'star', 'ball', 'bolt', 'flag', 'key', plan['options'].get('cover', {}).get('look', 'star')}
     looks |= {t['look'] for t in plan['things']} | {plan['hero']['shot']['look'], plan['walls']['look']} | set(plan['looks']) | ({plan['waves']['look']} if plan['waves'] else set())
-    shapes = {name: plan['drawings'].get(name) or gamelooks.LOOKS[name][1] for name in sorted(looks) if name in gamelooks.LOOKS or name in plan['drawings']}
+    if plan['view'] != '2d':
+        around = SCENERY.get(plan['theme'], ('tree', 'bush'))
+        ready = json.loads((PLAY / 'models.json').read_text('utf-8'))
+        used = [n for n in ready if n in around or n in looks]
+        looks |= {n for n in around if n not in ready}
+        out['models.gd'] = ('extends RefCounted\n# Ready-made models: size, height, packed points, own colour. Made with the Blender part of TerpPilot.\n'
+                            f'const SCENERY := {json.dumps([[n, "" if n in ready else gamelooks.LOOKS[n][0]] for n in around])}\nconst DATA := {{\n'
+                            + ''.join(f'\t{json.dumps(n)}: {json.dumps([ready[n]["raw"], ready[n]["tall"], ready[n]["data"], gamelooks.LOOKS[n][0] if n in gamelooks.LOOKS else ""])},\n' for n in used) + '}\n')
+    shapes = {name: gamelooks.LOOKS[name][1] for name in sorted(looks) if name in gamelooks.LOOKS}
     out['looks.gd'] = 'extends RefCounted\n# The figures of this game: c circle, e ellipse, r box, l line, p polygon, in a box from -1 to 1\nconst FIGURES := {\n' + ''.join(f'\t{json.dumps(k)}: {json.dumps(v)},\n' for k, v in shapes.items()) + '}\n'
     main = Scene(folder)
     levels = []
     if walks:
         for level in range(plan['levels']):
-            dice = random.Random(f'{plan["title"]} {level}')
+            dice = random.Random(f'{plan["title"]} {level} {ease} {plan.get("seed", 0)}')
             made = (trail if kind == 'trail' else field)(plan, level, dice, ease)
             out[f'Level{level + 1}.tscn'] = made.text()
             levels.append(main.use(f'Level{level + 1}.tscn', 'PackedScene'))
@@ -412,13 +458,18 @@ def files(plan, ease=1.0):
         if kind == 'trail':
             fields['way'] = 'up' if plan['shape'] == 'up' else 'across'
         else:
-            fields['hollow'] = plan['shape'] == 'islands'
+            fields.update(hollow=plan['shape'] == 'islands', icy=plan['icy'], hover=16.0 if 'fly' in hero['moves'] else 0.0)
     main.node('World', script=kind + '.gd', **fields)
+    for i, extra in enumerate(plan.get('extras', ())):
+        if not i:
+            out['extra.gd'] = (PLAY / 'extra.gd').read_text('utf-8')
+            main.node('Extras')
+        out[f'extra{i + 1}.gd'] = extra['script']
+        main.node(extra['name'], 'Extras', f'extra{i + 1}.gd')
     main.node('Camera', kind='Camera2D', position=(480, 270))
     main.node('Front', kind='CanvasLayer', layer=1)
     main.node('Fx', 'Front', 'fx.gd')
     main.node('HUD', kind='CanvasLayer', script='hud.gd', layer=2)
-    main.rows[-4] = main.rows[-4]
     main.node('Sound', kind='Node', script='sound.gd')
     out[folder + '.tscn'] = main.text().replace('[node name="Hud"', '[node name="HUD"')
     return out

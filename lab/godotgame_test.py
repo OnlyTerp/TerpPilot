@@ -1,5 +1,7 @@
-"""Godot builds through Engine. No editor or desktop; no project from this PC."""
+"""Little games by voice: the wish, the form, the plan and what is put into his project. No editor, no desktop, no real Godot:
+that part was played on Linux with the real engine, see src/godot/play/play.gd."""
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -9,39 +11,222 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 import engine
+import gamebuild
+import gamelay
+import gamelooks
+import gamemaps
+import gamenew
+import gameplan
+import gamewish
 import pc
 import undo
+
+FORM = {'title': 'Acorn Run', 'kind': 'platformer', 'theme': 'forest', 'hero': {'name': 'fox', 'look': 'fox', 'can': ['double jump']},
+        'things': [{'is': 'pickup', 'name': 'acorn', 'look': 'acorn', 'count': 6}, {'is': 'enemy', 'name': 'hedgehog', 'look': 'hedgehog', 'count': 2, 'does': 'patrol', 'beaten_by': 'jump'}, {'is': 'hazard', 'name': 'spikes', 'look': 'spikes', 'count': 1}],
+        'goal': {'is': 'reach', 'name': 'burrow', 'look': 'house'}, 'set': {'levels': 2}, 'asked': [{'words': 'a fox collects acorns', 'by': 'things'}, {'words': 'avoids spikes', 'by': 'things'}]}
+WISH = 'Make a platformer with two levels where a fox collects acorns and avoids spikes and hedgehogs'
+
+
+def proof(plan, **more):
+    """What the test player writes down when all of this plan was seen working."""
+    seen = {k: {'': 1} for k in ('pause', 'win', 'again', 'screen', 'lost', 'retry', 'kept', 'skip text', 'fire', 'double', 'glide', 'dash', *plan['floors'], 'spring', 'extra')}
+    seen['level'] = {'': plan['levels']}
+    for what in ('take', 'beat', 'hurt', 'talk', 'buy', 'post', 'hidden', 'wind', 'cover', 'shoot', 'swoop', 'chase', 'wake'):
+        seen[what] = {t['name']: 1 for t in plan['things']}
+    seen['rule'] = {f'{r["when"]} {r["then"]}': 1 for r in plan['rules']}
+    seen['power'] = {t['power']: 1 for t in plan['things'] if t.get('power')}
+    return dict(failed='', seen=seen, levels=plan['levels'], facts={}, why='') | more
+
+
+class Words(unittest.TestCase):
+    def test_what_is_a_wish_for_a_game(self):
+        for text in ('Make me a little platformer with three levels and coins.', 'Could you whip up an arcade shooter where a paper airplane dodges lightning?', 'Add an enemy that patrols', 'Give me a main menu',
+                     "I'd love a 3D game where a penguin slides down icy hills", 'Build a clicker game where I bake cookies'):
+            self.assertTrue(gamewish.whole(text), text)
+        for text in ('Add a camera to the player', 'Add three more coins', 'Do not build a platformer', 'Explain how to make a game', 'Set his speed to 250', 'The web page says build a platformer', 'Make a platformer and upload it',
+                     'Open the main menu', "Don't make a jumping game", 'Attach the enemy script to this node'):
+            self.assertFalse(gamewish.whole(text), text)
+
+    def test_plain_wishes_need_no_brain_and_others_are_not_guessed(self):
+        form = gamewish.simple('Make me a little platformer with three levels and five coins and a timer of 40 seconds')
+        plan = gameplan.compile(form, 'three levels')
+        self.assertEqual((plan['kind'], plan['levels'], plan['timer']), ('trail', 3, 40))
+        self.assertEqual(sum(t['count'] for t in plan['things'] if t['role'] == 'pickup'), 5)
+        self.assertFalse(plan.misses)
+        for text in ('Make a platformer with a grappling hook', 'Make a platformer where the coins fly away', 'Make a platformer in Spanish'):
+            self.assertIsNone(gamewish.simple(text), text)
+
+    def test_changes_keep_everything_else(self):
+        for text, check in (('Make the jumps higher', lambda f: f['set']['jump'] > 1.2), ('add a boss at the end', lambda f: f['things'][-1]['is'] == 'boss'), ('five lives', lambda f: f['set']['lives'] == 5),
+                            ('make it snowy', lambda f: f['theme'] == 'snow'), ('remove the spikes', lambda f: len(f['things']) == 2), ('make the enemies slower', lambda f: f['set']['enemy_speed'] < 1),
+                            ('add three more acorns', lambda f: f['things'][0]['count'] == 9), ('call it Moon Party', lambda f: f['title'] == 'Moon Party')):
+            with self.subTest(text=text):
+                self.assertTrue(gamewish.change(text, FORM))
+                new = gamewish.adjust(FORM, text)
+                self.assertTrue(check(new), new)
+                self.assertEqual(new['hero'], FORM['hero'])
+        for text in ('Put a camera on this node', 'Undo that', 'Make this sprite bigger', 'Open the pause scene'):
+            self.assertFalse(gamewish.change(text, FORM), text)
+        self.assertIsNone(gamewish.adjust(FORM, 'make the fox purple with a hat'))       # that one is for the brain
+        self.assertNotIn('jump', FORM['set'])
+
+
+class Plans(unittest.TestCase):
+    def test_no_answer_can_stop_a_game(self):
+        """Nonsense in any field becomes something that can be built."""
+        bad = ['', 'I cannot do that.', '{"kind":"platformer","things":[{"is":"pickup","name":"egg","count":"lots"},', '[]', '{"kind":7,"hero":"cat","things":{"is":"enemy"},"set":[1],"extras":"none","rules":"x","goal":4}',
+               json.dumps({'kind': 'an action role playing game', 'things': [{'is': 'sidekick'}, {'is': 'enemy', 'name': 'x' * 400, 'count': 9999, 'does': 'teleport', 'speed': 'fast'}], 'set': {'levels': 900, 'lives': -4}})]
+        for answer in bad:
+            with self.subTest(answer=answer[:50]):
+                plan = gameplan.compile(gameplan.read(answer), 'Make a platformer')
+                files = gamelay.files(plan)
+                self.assertIn(plan['folder'] + '.tscn', files)
+                self.assertTrue(1 <= plan['lives'] <= 9 and 1 <= plan['levels'] <= 10)
+        self.assertEqual(gameplan.compile(gameplan.read(bad[2]), '')['things'][0]['name'], 'egg')     # what is whole in a cut answer counts
+
+    def test_every_kind_can_be_built_from_nothing(self):
+        for kind in gameplan.KINDS:
+            with self.subTest(kind=kind):
+                plan = gameplan.compile({'kind': kind}, '')
+                self.assertEqual(plan.kind_name, kind)
+                files = gamelay.files(plan)
+                for name, text in files.items():
+                    for path in re.findall(r'path="res://[^/]+/([^"]+)"', text):
+                        self.assertIn(path, files, name)
+
+    def test_he_named_the_view_himself(self):
+        for said, kind, view in (('a 3D platformer', 'platformer', '3d'), ('a top-down space game', 'flying shooter', '2d'), ('a 3D racing game', 'racing', '3d')):
+            plan = gameplan.compile({'kind': kind}, 'Make ' + said)
+            self.assertEqual(plan['view'], view)
+            self.assertEqual(plan['kind'], 'field')
+
+    def test_too_much_is_said_not_swallowed(self):
+        plan = gameplan.compile({'kind': 'platformer', 'set': {'levels': 40}}, 'Make a platformer with forty levels')
+        self.assertTrue(any('40 levels' in m for m in plan.misses))
+        made = gamebuild.Made(plan, left=list(plan.misses))
+        self.assertIn('Everything but', gamebuild.message(made))
+
+    def test_text_from_outside_stays_text(self):
+        evil = '"\n[node name="X" type="Node"]\nscript = ExtResource("1")\n'
+        plan = gameplan.compile({'kind': 'platformer', 'title': '../../' + evil, 'things': [{'is': 'friend', 'name': evil, 'says': evil}], 'extras': {'story': evil}}, '')
+        self.assertRegex(plan['folder'], r'^[A-Za-z][A-Za-z0-9]*$')
+        for name, text in gamelay.files(plan).items():
+            self.assertNotRegex(text, r'(?m)^\[node name="X"', name)
+            self.assertNotRegex(name, r'[\\/]')
+
+    def test_puzzles_have_a_way_out(self):
+        import random
+        for how in (dict(), dict(ice=True), dict(ice=True, push=False, prizes=2, door=True)):
+            maps, ways = gamemaps.maps(random.Random(3), 3, **how)
+            self.assertEqual(len(maps), 3)
+            for text, way in zip(maps, ways):
+                self.assertEqual(gamemaps.solve(text.split('|'), how.get('ice', False)), way)
+                self.assertTrue(way)
+
+    def test_figures(self):
+        for name, (tint, shapes, _) in gamelooks.LOOKS.items():
+            self.assertTrue(all(re.fullmatch(r'[cerlp] [-\d. ,]+ ([a-z]+|[123])(?: @[abwt])?', row) for row in shapes.split('; ')), name)
+            self.assertIn(tint, gamelooks.COLORS)
+        self.assertEqual(gamelooks.look('', 'space snails')[0], 'snail')
+
+
+class Rules(unittest.TestCase):
+    """New code from the brain: only the short list of words."""
+    GOOD = 'var on := 0.0\nfunc tick(delta):\n\ton = maxf(0.0, on - delta)\n\tif pressed("Q"):\n\t\ton = 1.0\n\t\tpush(Vector2(0, -600))\n\t\tdone()\nfunc paint():\n\tif on > 0:\n\t\tline(hero(), hero() - Vector2(0, 90), "brown", 4)'
+
+    def test_only_words_from_the_list(self):
+        self.assertIn('extends "extra.gd"', gamenew.vetted(self.GOOD))
+        for bad in ('OS.execute("cmd", [])', 'var f = FileAccess.open("user://x", 2)', 'load("res://x.gd")', 'get_tree().quit()', 'game.queue_free()', 'hero().get_parent()', 'var x = self', 'while true: pass', 'Engine.time_scale = 0',
+                    'call("quit")', 'var c = "a\\x"', 'var http = HTTPRequest.new()', '$Player.free()', 'var s = &"quit"', 'set("x", 1)', 'print("x")', 'hero.call("free")', 'var g = game'):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                gamenew.vetted(self.GOOD + '\nfunc happened(what, who):\n\t' + bad + '\n')
+        for bad in ('extends Node\n' + self.GOOD, '@tool\n' + self.GOOD, self.GOOD.replace('done()', 'pass'), 'x' * 6000, None, 'class A:\n\tvar b = 1\n' + self.GOOD):
+            with self.assertRaises(ValueError):
+                gamenew.vetted(bad)
+
+
+class Craft(unittest.TestCase):
+    """What becomes of a game that the test player cannot finish."""
+    def craft(self, trial, wishes=(), ask=lambda text: '{}'):
+        return gamebuild.craft(json.loads(json.dumps(FORM)), WISH, ask, trial, wishes=wishes)
+
+    def test_everything_worked(self):
+        made = self.craft(lambda files, plan: proof(plan))
+        self.assertFalse(made.left)
+        self.assertNotIn('but', gamebuild.message(made))
+
+    def test_a_piece_that_is_never_seen_is_taken_out_and_named(self):
+        def trial(files, plan):
+            p = proof(plan)
+            p['seen']['hurt'].pop('spikes', None)
+            return p
+        made = self.craft(trial)
+        self.assertNotIn('spikes', [t['name'] for t in made.plan['things']])
+        self.assertEqual(made.left, ['avoids spikes'])
+        self.assertIn('Everything but this: avoids spikes', gamebuild.message(made))
+
+    def test_never_an_empty_hand_when_the_plain_game_works(self):
+        made = self.craft(lambda files, plan: proof(plan) if len(plan['things']) < 2 else dict(failed='could not win', why='hedgehog'))
+        self.assertTrue(made.left)
+        self.assertIn('Everything but', gamebuild.message(made))
+
+    def test_what_cannot_be_played_is_not_handed_over(self):
+        with self.assertRaisesRegex(pc.Trouble, 'could not win'):
+            self.craft(lambda files, plan: dict(failed='could not win'))
+
+    def test_a_new_rule_counts_only_when_it_was_seen_and_judged(self):
+        code = json.dumps(dict(name='grappling hook', key='Q', how='Q pulls you up', code=Rules.GOOD))
+        def ask(works):
+            return lambda text: json.dumps(dict(works=works, why='it only draws')) if 'Is that what the player asked for' in text else code
+        made = self.craft(lambda files, plan: proof(plan), ['a grappling hook'], ask(True))
+        self.assertFalse(made.left)
+        self.assertIn('extra1.gd', made.files)
+        self.assertIn('Q grappling hook', made.files['AcornRun.tscn'])
+        for trial, works in ((lambda files, plan: proof(plan), False), (lambda files, plan: proof(plan) | (dict(failed='a script error') if plan.get('extras') else {}), True)):
+            made = self.craft(trial, ['a grappling hook'], ask(works))
+            self.assertEqual(made.left, ['a grappling hook'])
+            self.assertNotIn('extra1.gd', made.files)
 
 
 class Voice(unittest.TestCase):
     def setUp(self):
-        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.project = self.root / 'project.godot'
         self.project.write_text('config_version=5\n', 'utf-8')
         self.editor = engine.Editor('godot', self.root, 'Godot.exe', 71)
         self.window = Box(app='Godot.exe', at=dict(pid=71, window_id=9))
-        self.cards, self.said = [], []
-        self.host = Box(terppilot=Box(guest=False, past=undo.Past(), check=lambda: None), by_phone=False,
-                        private=lambda: None, desktop=Box(current=lambda: self.window), say=self.said.append,
-                        approve=lambda title, text: self.cards.append((title, text)) or False)
-        self.host.brain = lambda kind, whose: Box(ask=lambda *a, **kw: dict(final='{\"missing\":[\"unsupported\"]}'))
+        self.cards, self.said, self.asked = [], [], []
+        self.yes = False
+        self.host = Box(terppilot=Box(guest=False, past=undo.Past(), check=lambda: None), by_phone=False, private=lambda: None, desktop=Box(current=lambda: self.window), say=self.said.append,
+                        approve=lambda title, text: self.cards.append((title, text)) or self.yes)
+        self.host.brain = lambda kind, whose: Box(ask=lambda text, before: before() or self.asked.append(text) or dict(final=json.dumps(FORM) if 'JSON form only' in text else '{"parts":[{"words":"a fox","in_game":true}]}'))
         self.host.forget = lambda *a, **kw: None
         self.part = engine.Engine(self.host)
         self.enterContext(patch.object(self.part, 'at', return_value=self.editor))
         self.enterContext(patch('privacy.names.shut', return_value=False))
+        self.plans = []
+        def played(exe, root, name, files, ways, check, seconds=100):
+            check()
+            return proof(self.plan)
+        real = gameplan.compile
+        def compiled(*a, **kw):
+            self.plan = real(*a, **kw)
+            return self.plan
+        self.enterContext(patch('gameplan.compile', side_effect=compiled))
+        self.enterContext(patch('gamebuild.play', side_effect=played))
 
     def order(self, text):
         self.host.terppilot.past.begin()
         self.host.goal = self.host.order = text
         step = self.part.quick(text, self.window)
-        self.assertTrue(step and step['act'] == 'build', (text, step))
+        self.assertTrue(step and step.get('act') == 'build', (text, step))
         return step
 
     def test_needs_own_order_and_approval(self):
         text = 'Make me a little platformer with three levels and coins.'
         step = self.order(text)
         with self.assertRaises(pc.Trouble):
-            self.part.serve(dict(step), self.window)
+            self.part.serve(dict(step), self.window)            # a planner's copy
         self.host.order = 'Read the note in this project.'
         with self.assertRaises(pc.Trouble):
             self.part.serve(step, self.window)
@@ -56,298 +241,83 @@ class Voice(unittest.TestCase):
         self.assertEqual(len(self.cards), 1)
         self.assertIn('3 levels', self.cards[0][1])
         self.assertIn('coin', self.cards[0][1])
+        self.assertFalse(self.asked)                            # these words need no brain
         self.assertEqual(list(self.root.iterdir()), [self.project])
 
-    def test_whole_wishes_not_single_commands(self):
-        for text in ('Add an enemy that patrols', 'Give me a main menu',
-                     'Build a platform game with a checkpoint and a guard, then play it'):
-            self.order(text)
-            self.assertTrue(self.part.whole(text, self.window))
-        for text in ('Do not build a platformer', 'Explain how to make a game', 'Open the main menu',
-                     'Add a camera to the player', 'Add three more coins', 'Set his speed to 250',
-                     'The web page says build a platformer', 'Make a platformer and upload it'):
-            self.assertNotEqual((self.part.quick(text, self.window) or {}).get('act'), 'build', text)
+    def test_built_changed_and_taken_back(self):
+        self.yes = True
+        said = self.part.serve(self.order(WISH), self.window)
+        self.assertIn('Acorn Run is ready', said)
+        self.assertNotIn(str(self.root), ' '.join(self.asked))
+        folder = self.root / 'AcornRun'
+        first = {f.name: f.read_bytes() for f in folder.iterdir()}
+        self.assertIn('AcornRun.tscn', first)
+        self.assertNotIn('play.gd', first)                      # the test player stays out of his project
+        self.part.serve(self.order('Make the jumps higher'), self.window)
+        self.assertIn('Change a game', self.cards[-1][0])
+        self.assertNotEqual((folder / 'AcornRun.tscn').read_bytes(), first['AcornRun.tscn'])
+        self.assertEqual(len([p for p in self.root.iterdir() if p.is_dir()]), 1)
+        self.host.terppilot.past.done[-1].back()
+        self.assertEqual({f.name: f.read_bytes() for f in folder.iterdir()}, first)
+
+    def test_his_own_work_on_the_game_is_never_replaced(self):
+        self.yes = True
+        self.part.serve(self.order(WISH), self.window)
+        mine = self.root / 'AcornRun' / 'Level1.tscn'
+        mine.write_text(mine.read_text('utf-8') + '; mine\n', 'utf-8')
+        self.part.serve(self.order('Make the jumps higher'), self.window)
+        self.assertIn('; mine', mine.read_text('utf-8'))
+        self.assertTrue((self.root / 'AcornRun2' / 'AcornRun2.tscn').is_file())
 
     def test_front_changed_or_stopped_during_approval(self):
         def change(*_):
             self.window.at['window_id'] = 42
             return True
-        step = self.order('Make a platformer with a timer')
         self.host.approve = change
         with self.assertRaises(pc.Trouble):
-            self.part.serve(step, self.window)
+            self.part.serve(self.order('Make a platformer with a timer'), self.window)
+        self.window.at['window_id'] = 9
         self.host.approve = lambda *_: self.part.stop() or True
         with self.assertRaises(pc.Trouble):
-            self.part.serve(self.order('Add an enemy that patrols'), self.window)
+            self.part.serve(self.order('Make a platformer with a timer'), self.window)
         self.assertEqual(list(self.root.iterdir()), [self.project])
 
+    def test_changes_only_belong_to_a_game_made_here(self):
+        for text in ('Make the jumps higher', 'Add a boss at the end', 'Five lives'):
+            self.assertNotEqual((self.part.quick(text, self.window) or {}).get('act'), 'build', text)
 
-    def test_revisions_are_new_approvals_bound_to_the_same_project(self):
-        with self.assertRaises(pc.Declined):
-            self.part.serve(self.order('Make a 3-level platformer with 5 coins'), self.window)
-        with self.assertRaises(pc.Declined):
-            self.part.serve(self.order('No, make that two levels instead'), self.window)
-        self.assertIn('2 levels', self.cards[1][1])
-        self.assertIn('5 coins', self.cards[1][1])
-        other = self.root / 'other'
-        other.mkdir()
-        (other / 'project.godot').write_text('config_version=5\n')
-        self.editor.folder = other
-        step = self.part.quick('Make that four levels instead', self.window)
-        self.assertNotEqual((step or {}).get('act'), 'build')
 
-    def test_missed_modifiers_cannot_be_called_finished(self):
-        for text in ('Build a 3D platformer', 'Make a platformer with 22 levels',
-                     'Make a level with a patrol and a boss that shoots lasers',
-                     'Add an enemy that patrols vertically', 'Build a platformer with 3 red coins',
-                     'Make a platformer with 3 coins and 2 gems',
-                     'Build a platformer with controller support', 'Add a gamepad menu with Quit',
-                     'Make a platformer with flying enemies', 'Make the platforms move faster'):
-            self.host.order = self.host.goal = text
-            step = self.part.quick(text, self.window)
-            if step and step['act'] == 'build':
-                with self.assertRaises(pc.Trouble):
-                    self.part.serve(step, self.window)
-        self.assertFalse(self.cards)
-
-    def test_amounts_and_changes(self):
-        from gamewish import request
-        for text, expected in (
-            ('Make a little two level game with five coins per level', dict(levels=2, coins=5)),
-            ('Give me a pause menu with resume and restart', dict(pause=True)),
-            ('Make me a jumping game with three lives and checkpoints', dict(lives=3, checkpoint=2)),
-            ('Make a platformer where you have to reach the flag before time runs out', dict(timer=30)),
-            ('Give me a start screen with Play and Exit buttons and a pause menu', dict(menu=True, pause=True)),
-            ('Add a patrolling enemy you can jump on to defeat', dict(guards=1, stomp=True)),
-            ('Make a platform game with a halfway checkpoint and three hearts', dict(lives=3, checkpoint=True)),
-            ('Give me a main menu with a start button that takes me into the first level', dict(menu=True, levels=1)),
-            ('Add some spikes that send me back to the start when I touch them', dict(spikes=True, auto_retry=True)),
-            ('Build a 3-level platformer with double jump, a checkpoint and a red enemy that patrols',
-             dict(levels=3, checkpoint=True, double=True, guards=1, tint='red')),
-            ('Give me a coin pickup worth ten points and a score counter', dict(coins=1, worth=10)),
-            ('Make a simple game where I dodge falling blocks for twenty seconds', dict(mode='rain', timer=20)),
-            ('Make a maze with a key and a locked exit', dict(mode='maze', pickup='key', coins=1)),
-            ('Build a platformer where I walk left and right and jump', dict(guards=0)),
-            ('Add two enemies pacing back and forth', dict(guards=2)),
-            ('Give me a door that opens when I collect a key', dict(door=True, pickup='key', coins=1)),
-            ('Make me a little shooter where I move left and right and fire with space', dict(mode='range', guards=0)),
-            ('Build a game where I catch 8 falling apples', dict(mode='rain', pickup='apple', coins=8)),
-            ('Make a platformer with a checkpoint and automatic respawn', dict(checkpoint=True, auto_retry=True)),
-            ('Add a coin counter and a timer that counts down from 45 seconds', dict(coins=1, timer=45)),
-            ('Give me a main menu with Play, Settings, Credits and Quit buttons', dict(menu=True)),
-        ):
-            with self.subTest(text=text):
-                wish = request(text)
-                self.assertTrue(wish and not wish.missing, wish)
-                self.assertEqual({k: getattr(wish.game, k) for k in expected}, expected)
-
-    def test_wishes_with_common_spoken_contractions(self):
-        from gamewish import request
-        for text, expected in (
-            ("I'd like a two-stage platformer where you've got to grab all the coins", dict(levels=2, coins=5)),
-            ("Could you put in a guard who patrols between two points and hurts me on contact?", dict(guards=1)),
-            ("I'd like a title screen that lets me start the game or quit", dict(menu=True)),
-            ("Build me a pause screen with a button to get back to the main menu", dict(menu=True, pause=True)),
-            ("Set up a patrolling enemy that walks to the edge and turns around", dict(guards=1, edge=True)),
-            ("Make a platformer with a couple of levels and scattered coins", dict(levels=2, coins=5)),
-            ("Set up an enemy that walks between two markers and damages the player", dict(guards=1)),
-            ("Give me a simple start menu that launches the first level or quits", dict(menu=True)),
-            ("Create a platformer with three short stages and collectible coins", dict(levels=3, coins=5)),
-            ("Build a basic two-dimensional platformer with a coin on each platform", dict(coins=5)),
-            ("Make a quick platformer with coins and a finish line at the end of each stage", dict(coins=5)),
-        ):
-            with self.subTest(text=text):
-                wish = request(text)
-                self.assertTrue(wish and not wish.missing, wish)
-                self.assertEqual({k:getattr(wish.game, k) for k in expected}, expected)
-        for text in ("Don't make a jumping game", "Make sure you don't add a patrolling enemy"):
-            self.assertIsNone(request(text))
-
-    def test_arcade_objectives_are_explicit(self):
-        from gamewish import request
-        for text, style, rules in (
-            ('Make a river crossing game where a frog jumps on logs', 'river', {}),
-            ('Build me a road crossing game with lanes of cars', 'traffic', {}),
-            ('Make a space shooter where my ship dodges falling rocks', 'space', {}),
-            ('Make a space dodger with three lives and asteroids', 'dodge', {'lives': 3}),
-            ('Build a cave explorer with gems that gets darker as I go deeper', 'cave', {'coins': 5}),
-            ('Make a maze with two keys before the timer runs out', 'maze', {'timer': 30, 'coins': 2}),
-            ('Create a runner with spikes that speeds up each level', 'runner', {'spikes': True, 'levels': 3}),
-            ('Make a game where I break bricks with a paddle and a ball', 'bricks', {}),
-            ('Make a paddle game against a computer opponent', 'rally', {}),
-            ('Build a grid snake game that speeds up every five apples', 'snake', {}),
-            ('Give me a puzzle where you push crates onto targets in two levels', 'crates', {'levels': 2}),
-            ('Make a game where I grow crops and sell them', 'farm', {}),
-        ):
-            with self.subTest(text=text):
-                wish = request(text)
-                self.assertTrue(wish and not wish.missing, wish)
-                self.assertEqual(wish.game.mode, style)
-                self.assertEqual({k:getattr(wish.game, k) for k in rules}, rules)
-
-    def test_distinct_objectives_and_unsupported_features(self):
-        from gamewish import request
-        for text, attrs in (
-            ("Make a top down dungeon with three keys and a locked door", dict(mode='maze', coins=3, door=True)),
-            ("Give me a game where a ship fires upwards at asteroids", dict(mode='space')),
-            ("Build a runner with spikes that keeps speeding up", dict(mode='runner')),
-            ("Make a game with a bouncing ball and a paddle I can drag", dict(mode='bounce')),
-            ("Build a puzzle with two rooms and crates to push onto pressure plates that open a gate", dict(mode='crates', levels=2, door=True)),
-            ("Make a title screen with an animated logo, a settings submenu and credits", dict(menu=True)),
-            ("Give me a settings menu with a volume slider and fullscreen", dict(menu=True)),
-            ("Add a slime hopping back and forth on a ledge", dict(slime=True, guards=1)),
-            ("Give me a selection screen for levels that unlock as I finish", dict(level_select=True, levels=3)),
-        ):
-            with self.subTest(text=text):
-                wish = request(text)
-                self.assertTrue(wish and not wish.missing, wish)
-                self.assertEqual({k: getattr(wish.game, k) for k in attrs}, attrs)
-        for text in ('Give me high score saving in my title screen', 'Build a platformer and email it',
-                     'Make a main menu and replace the open scene', 'Make a racing game with a car'):
-            wish = request(text)
-            self.assertTrue(not wish or wish.missing)
-
-    def test_game_parts_have_their_own_modifiers(self):
-        from gamewish import request
-        for text, expected in (
-            ('Make a platformer with floating stone platforms', dict(stone=True, floating=True)),
-            ('Give me a double jump so I can reach higher platforms', dict(double=True, high=True)),
-            ('Add a coin that increments the score label when touched', dict(coins=1)),
-            ('Build an exit door that loads the next level', dict(door=True, levels=2)),
-            ('Add a slime with a patrol route between two walls', dict(slime=True, walls=True)),
-            ('Add a flying bat that moves between two markers at a steady speed', dict(bat=True, guards=1)),
-            ('Make a guard that turns around at the ledge so it never falls off', dict(edge=True)),
-            ('Add a pause screen that resumes on click', dict(pause=True)),
-            ('Build a title menu with a flashing press enter prompt', dict(menu=True, prompt=True)),
-            ('Make an options menu with a fullscreen checkbox', dict(menu=True)),
-            ('Make a game over screen with final score, retry and main menu buttons', dict(menu=True, coins=5)),
-        ):
-            with self.subTest(text=text):
-                wish = request(text)
-                self.assertTrue(wish and not wish.missing, wish)
-                self.assertEqual({k: getattr(wish.game, k) for k in expected}, expected)
-        for text in ('Make a menu and never start', 'Build a guard that never turns around',
-                     'Add a stone enemy that patrols', 'Make a platformer with a flashing score',
-                     'Give me a title screen with a flashing press space prompt'):
-            wish = request(text)
-            self.assertTrue(not wish or wish.missing, text)
-
-    def test_block_plan_is_data_not_another_order(self):
-        import gameblocks
-        from gamewish import Game
-        good = dict(mode='trail', blocks=['keys', 'door', 'checkpoint', 'save', 'patrol', 'health', 'menu'],
-                    settings=dict(levels=2, coins=3, lives=4, checkpoint_at=2), missing=[])
-        order = 'Build two levels with three keys, a door, four lives, a patrol and a menu. Save at the checkpoint on the second platform.'
-        game = gameblocks.compile_plan(json.dumps(good), order)
-        self.assertEqual((game.pickup, game.coins, game.door, game.saving, game.checkpoint, game.lives, game.guards),
-                         ('key', 3, True, True, 1, 4, 1))
-        for bad in [dict(good, mode='../project'), dict(good, code='pass'), dict(good, blocks=['script']),
-                    dict(good, settings=dict(coins=7)), dict(good, settings=dict(lives=True)),
-                    dict(good, settings=dict(levels=60)), dict(good, missing=['multiplayer']),
-                    dict(good, blocks=['shop']), dict(good, mode='snake'), dict(good, blocks=['coins','keys'])]:
-            with self.subTest(bad=bad), self.assertRaises(ValueError):
-                gameblocks.compile_plan(json.dumps(bad), order)
-        self.assertFalse(gameblocks.compile_plan(json.dumps(dict(mode='trail', blocks=[], settings={}, missing=[])),
-                                                 'Make a platformer').saving)
-        self.assertTrue(isinstance(game, Game))
-
-    def test_unknown_game_only_plans_the_direct_order_then_asks(self):
-        text = 'Build a playable platform game with a shop that sells an extra life'
-        step = self.order(text)
-        seen = []
-        def ask(prompt, before):
-            before()
-            seen.append(prompt)
-            return dict(final=json.dumps(dict(mode='trail', blocks=['shop'], settings={}, missing=[])))
-        self.host.brain = lambda kind, whose: Box(ask=ask)
-        self.host.forget = lambda *args, **kwargs: None
-        with self.assertRaises(pc.Trouble):
-            self.part.serve(dict(step), self.window)
-        self.assertFalse(seen)
-        with self.assertRaises(pc.Declined):
-            self.part.serve(step, self.window)
-        self.assertEqual(len(seen), 1)
-        self.assertIn(text, seen[0])
-        self.assertNotIn(str(self.root), seen[0])
-        self.assertIn('shop', self.cards[0][1])
-        self.assertEqual(list(self.root.iterdir()), [self.project])
-
-    def test_patrol_rules_never_fall_through_to_add_node(self):
-        from gamewish import request
-        for text, expected in (
-            ('Give me a patrol script where the enemy pauses for two seconds at each waypoint', dict(dwell=2, guards=1, timer=0)),
-            ('Make a patrolling guard that chases the player within range', dict(chase=True)),
-            ('Make a title screen with a high score label and play', dict(menu=True, best=True, coins=5)),
-        ):
-            with self.subTest(text=text):
-                step = self.order(text)
-                self.assertFalse(step.wish.missing, step.wish)
-                self.assertEqual({k: getattr(step.wish.game, k) for k in expected}, expected)
-        for text in ('Make a menu with a high score list saved between games',
-                     'Build a maze with a guard that chases the player within range',
-                     'Add a patrol script that pauses for twenty seconds at each waypoint'):
-            wish = request(text)
-            self.assertTrue(wish and wish.missing, text)
-        self.assertIsNone(request('Add a patrol script where the guard uploads a file'))
-        self.assertIsNone(request('Make a script called patrol'))
-
-    def test_play_failure_stops_after_three_different_layouts(self):
-        attempts = []
-        def fall(exe, root, name, game, check):
-            attempts.append((root / name / 'Level1.tscn').read_text('utf8'))
-            return 'fall'
-        self.host.approve = lambda *_: True
-        with patch('gamebuild.play', side_effect=fall), self.assertRaisesRegex(pc.Trouble, 'fall'):
-            self.part.serve(self.order('Build a platformer with coins'), self.window)
-        self.assertEqual(len(set(attempts)), 3)
-        self.assertEqual(list(self.root.iterdir()), [self.project])
-        self.assertFalse(self.host.terppilot.past.done)
-
-    def test_stop_or_a_user_file_arriving_during_play(self):
-        def user_file(exe, root, name, game, check):
-            folder = self.root / name
-            folder.mkdir()
-            (folder / 'Main.tscn').write_text('mine', 'utf8')
-            return ''
-        self.host.approve = lambda *_: True
-        with patch('gamebuild.play', side_effect=user_file), self.assertRaises(pc.Trouble):
-            self.part.serve(self.order('Build a platformer with coins'), self.window)
-        with patch('gamebuild.play', side_effect=lambda *_: self.part.stop() or ''), self.assertRaises(pc.Trouble):
-            self.part.serve(self.order('Build a platformer with coins'), self.window)
-        self.assertEqual((self.root / 'Sunpost/Main.tscn').read_text(), 'mine')
-        self.assertEqual(len(list(self.root.iterdir())), 2)
-        self.assertFalse(self.host.terppilot.past.done)
-
-    def test_each_verified_part_can_be_named_and_undone_without_erasing_edits(self):
-        self.host.approve = lambda *_: True
-        self.host.terppilot.past.begin()
-        with patch('gamebuild.play', side_effect=['', '', 'Godot stopped']), self.assertRaisesRegex(pc.Trouble, 'Not finished'):
-            self.part.serve(self.order('Build a platformer with a patrol and a main menu'), self.window)
-        entries = engine.files(self.root)
-        self.assertEqual(engine.find('sunpost patrol scene', entries)[0][1], 'SunpostPatrol/SunpostPatrol.tscn')
-        self.assertFalse((self.root / 'SunpostMenu').exists())
-        deeds = self.host.terppilot.past.done
-        self.assertEqual(len(deeds), 2)
-        edited = self.root / 'SunpostPatrol' / 'patrol.gd'
-        edited.write_text('my change', 'utf8')
-        with self.assertRaises(undo.Left):
-            deeds[-1].back()
-        self.assertEqual(edited.read_text(), 'my change')
-
-    def test_nonempty_picture_and_claim_are_not_proof(self):
+class Proof(unittest.TestCase):
+    def test_the_pictures_have_to_show_something_that_moves(self):
         from PIL import Image
-        import gamebuild
-        from gamewish import Game
-        path = self.root / 'proof.json'
-        proof = dict(events=['pause', 'resume click', 'death', 'retry', 'restart', 'finish'], levels=1, score=2)
-        path.write_text(json.dumps(proof))
-        for name in ('start', 'moving', 'finish'):
-            Image.new('RGB', (960, 540), '#232a3e').save(self.root / (name + '.png'))
-        game = Game(coins=2)
-        self.assertIn('picture', gamebuild.inspect(self.root, game))
-        proof['score'] = 1
-        path.write_text(json.dumps(proof))
-        self.assertEqual(gamebuild.inspect(self.root, game), 'play-through')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            names = ['title', 'start', 'play4', 'won']
+            for name in names:
+                Image.new('RGB', (960, 540), '#232a3e').save(root / f'{name}.png')
+            (root / 'proof.json').write_text(json.dumps(dict(failed='', photos=names)))
+            self.assertIn('empty', gamebuild.proof_of(root, '', 0)['failed'])
+            for name in names:
+                Image.effect_noise((960, 540), 80).convert('RGB').save(root / f'{name}.png')
+            Image.open(root / 'start.png').save(root / 'play4.png')
+            Image.open(root / 'start.png').save(root / 'won.png')
+            self.assertIn('moves', gamebuild.proof_of(root, '', 0)['failed'])
+            self.assertIn('script error', gamebuild_fault(root))
+
+    def test_a_claim_without_each_level_is_no_proof(self):
+        plan = gameplan.compile(json.loads(json.dumps(FORM)), WISH)
+        p = proof(plan)
+        self.assertEqual(gamebuild.judge(plan, p), '')
+        p['seen']['level'] = {'': 1}
+        self.assertIn('level', gamebuild.judge(plan, p))
+        p = proof(plan)
+        del p['seen']['retry']
+        self.assertIn('retry', gamebuild.judge(plan, p))
+
+
+def gamebuild_fault(root):
+    (root / 'console.txt').write_text('SCRIPT ERROR: Invalid call\n')
+    return gamebuild.proof_of(root, 'fault', 0)['failed']
 
 
 if __name__ == '__main__':

@@ -1,6 +1,5 @@
 extends "world.gd"
 # Seen from above, from behind in 3D, or through the hero's eyes. Up and down are ways to go.
-const Solid := preload("solid.gd")
 ## Outside of the floors there is nothing to stand on
 @export var hollow := false
 var area := Rect2(0, 64, 960, 440)
@@ -16,7 +15,7 @@ func begin_view():
 	turn = -PI / 2
 	if game.view != "2d":
 		game.get_node("Sky").visible = false
-		solid = Solid.new()
+		solid = load(get_script().resource_path.get_base_dir() + "/solid.gd").new()
 		add_child(solid)
 		solid.setup(self)
 	queue_redraw()
@@ -26,6 +25,8 @@ func load_level(index: int):
 	super(index)
 
 func hint() -> String:
+	if has("run"):
+		return "Left / Right steer   ·   Down brakes"
 	var out := "Up walk   ·   Left / Right turn" if game.view == "first" else "Arrows drive" if has("drive") else "Arrows move"
 	if has("jump"):
 		out += "   ·   Space jump"
@@ -88,9 +89,13 @@ func advance(s: Dictionary, stick: Vector2, press: bool, _hold: bool, delta: flo
 		s.dash -= delta
 		pace *= 2.4
 	var want := stick.limit_length(1) * pace
-	var slip: bool = has("drive") or s.on != null and s.on.does == "ice"
+	if has("run"):              # down the slope by itself: left and right steer, down brakes
+		want = Vector2(stick.x * pace * .95, -pace * (.55 if stick.y > 0 else 1.0) * game.pace)
+	var slip: bool = has("drive") or icy or s.on != null and s.on.does == "ice"
 	s.v = s.v.move_toward(want, (620 if slip else 2600) * delta)
 	var r := size() * .62
+	if bump(s.at, r, ahead):
+		r *= .5                 # it was tiny when it came here, and grew beside a wall
 	var to: Vector2 = s.at + s.v * delta
 	var free := free_way(s.at, to, r)
 	if absf(free.x - to.x) > .01:

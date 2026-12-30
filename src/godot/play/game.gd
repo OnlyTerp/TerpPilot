@@ -59,9 +59,14 @@ func _ready():
 	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	recall()
 	world.game = self
+	for extra in extras():
+		extra.setup(self)
 	begin(0)
 	if options.get("menu", true):
 		show_state("title")
+
+func extras() -> Array:
+	return $Extras.get_children() if has_node("Extras") else []
 
 func path() -> String:
 	return ("res://" if get_tree().current_scene == null else "user://") + slot + ".json"
@@ -106,6 +111,8 @@ func load_level():
 	world.load_level(level)
 	why = ""
 	show_state("play")
+	for extra in extras():
+		extra.begin()
 	tell("start")
 	var story: String = options.get("story", "")
 	if story and level == 0 and score == 0 and before != "title_again":
@@ -304,6 +311,9 @@ func _physics_process(delta):
 				lapse[i] = turn
 				follow_rule(rules[i])
 	world.tick(delta)
+	for extra in extras():
+		if state == "play":
+			extra.tick(delta)
 	tapped.clear()
 	clicked = false
 	if state == "play" and timer:

@@ -1,6 +1,7 @@
 extends Node3D
 # The same level in 3D. Every figure is built from the shapes it is drawn with.
 const Art := preload("art.gd")
+const Models := preload("models.gd")
 const UNIT := .025
 var world
 var camera := Camera3D.new()
@@ -8,7 +9,9 @@ var models := {}
 var hero: Node3D
 var shots := []
 var paints := {}
+var props := {}
 var here := Vector3.ZERO
+var tilt := 0.0             # how steep the ground is
 
 func paint(color: Color, edge := false) -> StandardMaterial3D:
 	var key := "%s%s" % [color.to_html(), edge]
@@ -32,7 +35,7 @@ func ring(body: Node3D, mesh: Mesh, by := Vector3.ONE):
 	body.add_child(edge)
 
 func spot(at: Vector2, up := 0.0) -> Vector3:
-	return Vector3(at.x, up, at.y) * UNIT
+	return Vector3(at.x, up + at.y * tilt, at.y) * UNIT
 
 func screen(at: Vector2, up: float) -> Vector2:
 	return camera.unproject_position(spot(at, up)) * Vector2(960, 540) / camera.get_viewport().get_visible_rect().size if camera.is_inside_tree() else Vector2(480, 270)
@@ -40,6 +43,9 @@ func screen(at: Vector2, up: float) -> Vector2:
 func block(at: Vector3, size: Vector3, color: Color, plain := false) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
+	if tilt and size.z > 2:
+		size.z *= sqrt(1 + tilt * tilt)
+		part.rotation.x = -atan(tilt)
 	mesh.size = size
 	part.mesh = mesh
 	part.material_override = paint(color)
@@ -51,7 +57,54 @@ func block(at: Vector3, size: Vector3, color: Color, plain := false) -> MeshInst
 	add_child(part)
 	return part
 
+func prop(name: String) -> Node3D:
+	# One of the ready-made models: colours, points, directions and triangles, packed as text in models.gd
+	if not props.has(name):
+		var row: Array = Models.DATA[name]
+		var raw := Marshalls.base64_to_raw(row[2]).decompress(row[0], FileAccess.COMPRESSION_DEFLATE)
+		var hues := raw.decode_u16(0)
+		var points := raw.decode_u16(2)
+		var corners := raw.decode_u16(4)
+		var at := 6 + 3 * hues
+		var spots := PackedVector3Array()
+		var ways := PackedVector3Array()
+		var colors := PackedColorArray()
+		var order := PackedInt32Array()
+		for i in points:
+			spots.append(Vector3(raw.decode_s16(at + 6 * i), raw.decode_s16(at + 6 * i + 2), raw.decode_s16(at + 6 * i + 4)) / 10000.0)
+			var way := at + 6 * points + 3 * i
+			ways.append(Vector3(raw.decode_s8(way), raw.decode_s8(way + 1), raw.decode_s8(way + 2)).normalized())
+			var hue := 6 + 3 * raw[at + 9 * points + i]
+			colors.append(Color8(raw[hue], raw[hue + 1], raw[hue + 2]))
+		for i in corners:
+			order.append(raw.decode_u16(at + 10 * points + 2 * i))
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = spots
+		arrays[Mesh.ARRAY_NORMAL] = ways
+		arrays[Mesh.ARRAY_COLOR] = colors
+		arrays[Mesh.ARRAY_INDEX] = order
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var skin := StandardMaterial3D.new()
+		skin.vertex_color_use_as_albedo = true
+		skin.vertex_color_is_srgb = true
+		skin.roughness = .9
+		mesh.surface_set_material(0, skin)
+		props[name] = mesh
+	var whole := Node3D.new()
+	var body := MeshInstance3D.new()
+	body.mesh = props[name]
+	body.position.y = Models.DATA[name][1] - 1.0
+	whole.add_child(body)
+	return whole
+
 func model(look: String, tint: String, size: float) -> Node3D:
+	if Models.DATA.has(look) and (tint == "" or tint == Models.DATA[look][3]):
+		var ready_made := prop(look)
+		ready_made.scale = Vector3.ONE * size * UNIT
+		add_child(ready_made)
+		return ready_made
 	var whole := Node3D.new()
 	var rows: Array = Art.parts(look, tint, .1)
 	var before := []
@@ -113,28 +166,36 @@ func model(look: String, tint: String, size: float) -> Node3D:
 func plate(shape: PackedVector2Array, deep: float, center: Vector2) -> ArrayMesh:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var add := func(a: Vector3, b: Vector3, c: Vector3, normal: Vector3):
+		# Godot shows a triangle from the side where its corners run clockwise
+		for v in [a, c, b] if (b - a).cross(c - a).dot(normal) > 0 else [a, b, c]:
+			tool.set_normal(normal)
+			tool.add_vertex(v)
 	var order := Geometry2D.triangulate_polygon(shape)
 	for side in [1.0, -1.0]:
 		for i in range(0, order.size(), 3):
-			for k in 3:
-				var p: Vector2 = shape[order[i + k]] - center
-				tool.set_normal(Vector3(0, 0, side))
-				tool.add_vertex(Vector3(p.x, -p.y, deep * side))
+			var at := range(3).map(func(k): return Vector3(shape[order[i + k]].x - center.x, center.y - shape[order[i + k]].y, deep * side))
+			add.call(at[0], at[1], at[2], Vector3(0, 0, side))
 	for i in shape.size():
-		var a := shape[i] - center
-		var b := shape[(i + 1) % shape.size()] - center
-		var normal := Vector3((b - a).y, (b - a).x, 0).normalized()
-		for v in [Vector3(a.x, -a.y, deep), Vector3(b.x, -b.y, deep), Vector3(b.x, -b.y, -deep), Vector3(a.x, -a.y, deep), Vector3(b.x, -b.y, -deep), Vector3(a.x, -a.y, -deep)]:
-			tool.set_normal(normal)
-			tool.add_vertex(v)
+		var a := shape[i]
+		var b := shape[(i + 1) % shape.size()]
+		var out := (b - a).orthogonal().normalized()
+		if Geometry2D.is_point_in_polygon((a + b) / 2 + out * .01, shape):
+			out = -out
+		var p := Vector3(a.x - center.x, center.y - a.y, deep)
+		var q := Vector3(b.x - center.x, center.y - b.y, deep)
+		var back := Vector3(0, 0, 2 * deep)
+		add.call(p, q, q - back, Vector3(out.x, -out.y, 0))
+		add.call(p, q - back, p - back, Vector3(out.x, -out.y, 0))
 	return tool.commit()
 
 func setup(owner_world):
 	world = owner_world
+	tilt = .24 if world.has("run") else 0.0
 	var place: String = world.game.theme
 	var light := DirectionalLight3D.new()
 	light.rotation = Vector3(-1.0, -.6, 0)
-	light.light_energy = .8
+	light.light_energy = .72
 	light.shadow_enabled = true
 	add_child(light)
 	var air := WorldEnvironment.new()
@@ -150,7 +211,7 @@ func setup(owner_world):
 	look.sky = sky
 	look.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	look.ambient_light_color = Color.WHITE
-	look.ambient_light_energy = .42
+	look.ambient_light_energy = .38
 	if world.game.options.get("fog"):
 		look.fog_enabled = true
 		look.fog_light_color = Art.shade(place, 1)
@@ -175,13 +236,27 @@ func _build(place: String):
 		var a: Rect2 = world.area
 		var wet: bool = place in ["sea", "lake"]
 		var ground := Color("3f9fd0") if wet else soil if place in ["kitchen", "castle", "cave", "haunted", "volcano", "city"] else grass
-		block(spot(a.get_center(), -20), Vector3(a.size.x * UNIT, 1, a.size.y * UNIT), ground.darkened(.08), true)
+		if ground.get_luminance() > .8:
+			ground = ground.lerp(Art.shade(place, 2), .45)          # white in the sun would show nothing
+		block(spot(a.get_center(), -20), Vector3(a.size.x * UNIT, 1, a.size.y * UNIT), ground.darkened(.15), true)
 		var cols := int(a.size.x / 80)
 		var rows := int(a.size.y / 80)
 		for i in cols:
 			for k in rows:
 				if (i + k) % 2:
-					block(spot(a.position + Vector2(80 * i + 40, 80 * k + 40), .2), Vector3(80 * UNIT, .012, 80 * UNIT), ground.lightened(.07), true)
+					block(spot(a.position + Vector2(80 * i + 40, 80 * k + 40), .2), Vector3(80 * UNIT, .012, 80 * UNIT), ground.darkened(.07), true)
+		block(spot(a.get_center(), -24), Vector3(a.size.x * UNIT + 90, 1, a.size.y * UNIT + 90), ground.darkened(.3) if not wet else ground.darkened(.12), true)
+		var scenery: Array = Models.SCENERY
+		for i in 34:
+			# Something to see behind the border
+			var turn := i * TAU / 34
+			var far := 1.14 + .16 * ((i * 7) % 5)
+			var at := a.get_center() + Vector2(cos(turn) * a.size.x * far * .62, sin(turn) * a.size.y * far * .72)
+			if not a.grow(40).has_point(at):
+				var size: float = (44.0 + 12 * ((i * 5) % 4)) * {"flower": .4, "mushroom": .5, "gem": .5, "cup": .45, "shield": .5, "bush": .6, "candy": .5, "cake": .7, "barrel": .6, "fire": .7, "house": 1.5, "castle": 2.0, "windmill": 2.0}.get(scenery[i % scenery.size()][0], 1.0)
+				var thing := model(scenery[i % scenery.size()][0], scenery[i % scenery.size()][1], size)
+				thing.position = spot(at, size * .9)
+				thing.rotation.y = i * 1.3
 		if world.game.view == "3d":
 			for side in 4:
 				var wide: bool = side < 2
@@ -193,7 +268,7 @@ func _build(place: String):
 			models[f] = model(f.look, f.tint if f.tint else "grey", maxf(r.size.x, r.size.y) * .8)
 			models[f].set_meta("rise", maxf(r.size.x, r.size.y) * .8)
 			continue
-		var color := Art.paint(f.tint) if f.tint else Color.WHITE if f.look in ["cloud", "ice"] else Color("cfd3ea") if f.look == "moon" else Art.TINT.green if f.look in ["leaf", "hedge"] else Art.TINT.brown if f.look in ["wood", "plank"] else Color("a7b0cb") if f.look == "stone" else grass
+		var color := Art.paint(f.tint) if f.tint else Color("dfe9f5") if f.look in ["cloud", "ice"] else Color("cfd3ea") if f.look == "moon" else Art.TINT.green if f.look in ["leaf", "hedge"] else Art.TINT.brown if f.look in ["wood", "plank"] else Color("a7b0cb") if f.look == "stone" else grass
 		if f.solid():
 			var tall := 64.0 if world.game.view == "3d" else 110.0
 			color = Art.TINT.orange if f.does == "door" else color if f.look != "ground" else soil.lightened(.12)
@@ -260,7 +335,7 @@ func _process(_delta):
 				m.rotation.y = lerp_angle(m.rotation.y, -to.angle(), .2)
 			x.set_meta("was", x.now)
 			stir(m, time * 9, time)
-	hero.position = spot(world.me.at, world.me.up + world.size())
+	hero.position = spot(world.me.at, world.me.up + world.size() + (world.hover * 2.4 + 5 * sin(time * 3) if world.hover else 0.0))
 	if world.moving:
 		hero.rotation.y = lerp_angle(hero.rotation.y, -world.me.v.angle(), .25)
 	hero.visible = world.game.view == "3d" and not (world.game.safe > 0 and fmod(time, .2) < .08)

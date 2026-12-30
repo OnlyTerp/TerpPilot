@@ -22,6 +22,7 @@ func _draw():
 		draw_set_transform(Vector2.ZERO)
 	if game.shield:
 		draw_circle(at - Vector2(0, world.me.up), r * 1.6, Color(.4, .75, 1, .3))
-	Art.figure(self, game.hero.get("look", "person"), game.hero.get("tint", "teal"), at - Vector2(0, world.me.up), r * 1.12, game.clock, world.stride, world.face, world.figure_turn())
+	var float_: float = world.hover + 3 * sin(game.clock * 3) if world.hover else 0.0
+	Art.figure(self, game.hero.get("look", "person"), game.hero.get("tint", "teal"), at - Vector2(0, world.me.up + float_), r * 1.12, game.clock, world.stride, world.face, world.figure_turn())
 	if world.hidden():
 		Art.words(self, "hidden", at - Vector2(28, r + 14), 15, Art.PAPER, -1, 5)

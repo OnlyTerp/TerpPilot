@@ -67,7 +67,7 @@ func wave(a: float) -> float:
 	return reach * (4 * part - 1 if part < .5 else 3 - 4 * part)
 
 func place(ahead := 0.0) -> Vector2:
-	var a: float = age + ahead * world.game.pace
+	var a: float = age + ahead * world.game.pace * (1.5 if role == "boss" and hp * 2 <= health else 1.0)
 	match does:
 		"patrol": return base + (Vector2(wave(a), 0) if level_way or not world.flat else Vector2(0, wave(a)))
 		"hop": return base + Vector2(wave(a), -absf(sin(a * 4)) * 34)

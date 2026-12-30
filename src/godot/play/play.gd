@@ -13,7 +13,7 @@ var seen := {}
 var trail := []
 var photos := {}
 var ticks := 0
-var budget := 60 * 260
+var budget := 60 * 300
 var facts := {}
 var plan := {}
 var plan_left := 0
@@ -27,6 +27,9 @@ var memory := {}
 var room := false
 var losses := 0
 var falls_too := false
+var effects_at := -1
+var effects_seen := 0
+var effects_before := {}
 
 func _initialize():
 	start.call_deferred()
@@ -117,6 +120,7 @@ func start():
 	room = "area" in world
 	await step(3)
 	facts.hearts = game.lives
+	budget += 60 * 40 * game.level_count
 	if game.options.get("menu", true):
 		if game.state != "title":
 			return await end("no title screen")
@@ -245,7 +249,8 @@ func losing() -> bool:
 	only([])
 	memory.clear()
 	if game.state == "won":
-		# So friendly that it was won on the way: nobody can lose this one quickly
+		# So friendly that it was won on the way
+		facts.easy = true
 		await step(1)
 		tap(KEY_ENTER)
 		await step(2)
@@ -293,6 +298,41 @@ func winning() -> bool:
 	await end("could not win in time")
 	return false
 
+func measure() -> Dictionary:
+	var out := {"hearts": game.hp, "score": game.score, "dark": snappedf(game.dark, .1), "pace": snappedf(game.pace, .1), "notice": game.fx.notice if game.fx.notice_left > 1 else "", "boosts": game.boosts.size()}
+	if world.has_method("where"):
+		out["hero x"] = roundi(world.where().x)
+		out["hero y"] = roundi(world.where().y)
+	if "things" in world:
+		out["enemies"] = alive(["foe", "boss"]).size()
+		out["pickups"] = alive(["pickup"]).size()
+	return out
+
+func try_extras():
+	# Presses the keys of new rules now and then, and writes down what changed after a rule said it acted
+	if danger or not game.has_node("Extras"):
+		return
+	if effects_at >= 0 and ticks > effects_at + 40:
+		var now := measure()
+		var changed := {}
+		for what in now:
+			if now[what] != effects_before.get(what):
+				changed[what] = [effects_before.get(what), now[what]]
+		facts.get_or_add("effects", []).append(changed)
+		effects_at = -1
+	var acted: int = 0
+	for extra in game.extras():
+		acted += extra.did
+	if effects_at < 0:
+		if acted > effects_seen and facts.get("effects", []).size() < 6:
+			effects_at = ticks
+		else:
+			effects_before = measure()
+	effects_seen = acted
+	for code in game.options.get("tries", []):
+		if ticks % 90 == 45 and game.state == "play":
+			tap(OS.find_keycode_from_string(code))
+
 func fresh_level():
 	best_near = INF
 	near_since = ticks
@@ -311,8 +351,9 @@ func move():
 		walk()
 	else:
 		board()
+	try_extras()
 	await step(1)
-	for what in ["swoop", "chase", "shoot", "angry", "wind", "buy", "cover", "gate", "wave", "post", "combo", "build", "boss", "bite", "hook", "place"]:
+	for what in ["extra", "swoop", "chase", "shoot", "angry", "wind", "buy", "cover", "gate", "wave", "post", "combo", "build", "boss", "bite", "hook", "place"]:
 		if seen.has(what) and not photos.has(what) and photos.size() < 12:
 			await photo(what)
 
@@ -327,10 +368,12 @@ func aim_for():
 	if danger:
 		# Each kind of danger has to hurt once
 		var bad := alive(["foe", "boss", "hazard"])
-		var fresh := bad.filter(func(x): return not seen.get("hurt", {}).has(x.label) and memory.get(x, 0) < 700)
+		var fresh := bad.filter(func(x): return not seen.get("hurt", {}).has(x.label) and memory.get(x, 0) < 1800)
 		bad = fresh if fresh else bad
+		if world.flat and world.has("run"):
+			bad = bad.filter(func(x): return x.now.y < me.y - 20)
 		bad.sort_custom(func(a, b): return a.now.distance_to(me) < b.now.distance_to(me))
-		falls_too = fresh.size() > 0
+		falls_too = fresh.is_empty()
 		if bad:
 			memory[bad[0]] = memory.get(bad[0], 0) + 4
 			return bad[0]
@@ -360,6 +403,8 @@ func aim_for():
 			_:
 				if memory.get(x, 0) < 900:
 					todo.append(x)
+	if world.flat and world.has("run"):
+		todo = todo.filter(func(x): return x.now.y < me.y - 20 and (x.role == "goal" or absf(x.now.x - me.x) < me.y - x.now.y))
 	if todo.is_empty():
 		for x in alive(["pickup", "patch"]):
 			memory.erase(x)             # those it gave up on get another chance
@@ -372,7 +417,7 @@ func aim_for():
 	return todo[0]
 
 func cost(x, me: Vector2) -> float:
-	return x.now.distance_to(me) + (3000 if x.role == "goal" else 700 if x.role == "boss" else 0)
+	return x.now.distance_to(me) + (3000 if x.role == "goal" else 700 if x.role == "boss" else -900 if x.role in ["friend", "hide", "shop"] else 0)
 
 func route(x) -> float:
 	var i := floor_of(x.base, x.height)
@@ -383,7 +428,7 @@ func floor_of(at: Vector2, up := 0.0) -> int:
 	var near := INF
 	for i in world.floors.size():
 		var f = world.floors[i]
-		if f.solid() and world.flat:
+		if f.solid() and world.flat or f.does == "wall":
 			continue
 		var r: Rect2 = f.rect()
 		var gap := Vector2(maxf(0, maxf(r.position.x - at.x, at.x - r.end.x)), maxf(0, r.position.y - at.y - 90) + maxf(0, at.y - r.position.y) * 2)
@@ -400,8 +445,11 @@ func walk():
 		carry_on()
 		return
 	var target = aim_for()
+	if danger and target == null:
+		only([UP if world.flat else RIGHT] if not world.flat or world.hollow else [])
+		return
 	var me: Dictionary = world.me
-	var to: Vector2 = target.now if target else me.at + Vector2(600, 0)
+	var to: Vector2 = target.now if target else me.at + (Vector2(480 - me.at.x, -300) if world.flat and world.has("run") else Vector2(600, 0))
 	var want_up: float = target.height if target else 0.0
 	if target and target.role in ["friend", "shop"] and target.near:
 		tap(KEY_E)
@@ -411,12 +459,15 @@ func walk():
 	if target and target.role == "hide" and world.hidden():
 		memory[target] = 1
 		note("hidden", target.label)
-	if target:
-		memory[target] = memory.get(target, 0) + (3 if target.role in ["pickup", "patch"] and target.now.distance_to(me.at) < 130 else 0)
+	if target and target.role in ["pickup", "patch"] and target.now.distance_to(me.at) < 130:
+		memory[target] = memory.get(target, 0) + 3
 	var shooting: bool = world.has("shoot") and not danger and alive(["foe", "boss"]).any(func(x): return x.beaten in ["shot", "both"] and x.now.distance_to(me.at) < 400 and (world.flat or absf(x.now.y - me.at.y) < x.size + 16 and signf(x.now.x - me.at.x) == world.face))
 	if shooting:
 		tap(KEY_F)
 	var stomping: bool = target != null and target.role in ["foe", "boss"] and target.beaten in ["stomp", "both"] and not danger
+	if stomping and target.role == "boss" and target.sore > 0:
+		to.x = target.now.x + (150 if me.at.x > target.now.x else -150)        # it cannot be hit again yet: keep off
+		stomping = false
 	var keeping: bool = target != null and target.role in ["foe", "boss"] and target.beaten == "shot" and not danger
 	if world.flat and not world.hollow:
 		to = along(me.at, to) if not keeping or world.bump_line(me.at, to) else to
@@ -437,6 +488,9 @@ func walk():
 			choices.append([stick, true, 0])
 			if world.can_double():
 				choices.append([stick, true, 1])
+			if stick and grounded:
+				for later in [4, 8, 13]:            # run on and jump a little later
+					choices.append([stick, true, 10 + later])
 			if stick and not world.flat:
 				choices.append([stick, true, 2])
 				choices.append([stick, false, 3])
@@ -450,7 +504,7 @@ func walk():
 			worth += dice.randf() * 260
 		if worth > top:
 			top = worth
-			plan = {"stick": choice[0], "jump": choice[1], "more": choice[2], "age": 0}
+			plan = {"stick": choice[0], "jump": choice[1] and choice[2] < 10, "more": choice[2], "age": 0}
 	var close: float = (to - me.at).length()
 	if close < best_near - 8 or target != memory.get("target"):
 		best_near = close
@@ -459,7 +513,7 @@ func walk():
 	elif ticks - near_since > 700:
 		best_near = INF
 		near_since = ticks
-	if OS.get_cmdline_user_args().size() > 2 and ticks % 30 < 3:
+	if OS.get_cmdline_user_args().size() > 2 and (ticks % 30 < 3 or OS.get_cmdline_user_args()[2] == "2"):
 		print(ticks, " at ", me.at.round(), " on ", me.on != null, " jumps ", me.jumps, " for ", target.label if target else "-", " ", to.round(), " plan ", plan, " worth ", top)
 	plan_left = 3 if not (plan.jump and grounded) else 5
 	carry_on()
@@ -502,11 +556,11 @@ func look_ahead(choice: Array, to: Vector2, up: float, stomping: bool, keeping: 
 	var bad := []
 	var bonus := 0.0
 	for x in world.things:
-		if (world.dangerous(x) or x.does == "sleep" and not x.gone) and x.now.distance_to(s.at) < 520:
+		if (world.dangerous(x) or x.role == "boss" and not x.gone or x.does == "sleep" and not x.gone) and x.now.distance_to(s.at) < 520:
 			bad.append(x)
 	for k in steps:
 		var ahead := (k + 1) * dt
-		var press: bool = choice[1] and (k == 0 or choice[2] == 1 and k == 11)
+		var press: bool = choice[1] and (k == maxi(0, choice[2] - 10) or choice[2] == 1 and k == 11)
 		var way := stick
 		if choice[2] == 2 and k > 8 or choice[2] == 3 and k > 4:
 			way = Vector2.ZERO
@@ -515,6 +569,8 @@ func look_ahead(choice: Array, to: Vector2, up: float, stomping: bool, keeping: 
 		if s.on == null and k > 1:
 			flying = true
 		for x in bad:
+			if x.sore > ahead:
+				continue
 			if world.meets(s, x, ahead):
 				if danger:
 					return 3000.0 - k * 20
@@ -529,11 +585,22 @@ func look_ahead(choice: Array, to: Vector2, up: float, stomping: bool, keeping: 
 		var d: Vector2 = to - s.at
 		var far := absf(d.x) + absf(d.y) * (1.0 if world.flat else .45) + (absf(up - s.up) * .5 if world.flat else 0.0)
 		near = minf(near, far)
+		if world.flat and not world.hollow and far < 9 and not danger:
+			return worth + 60 - k
 		if target and target.role in ["pickup", "goal", "post"] and world.meets(s, target, ahead):
 			if not bonus:
 				bonus = 1500.0 - k * 12
+			if world.flat and not world.hollow:
+				break
 		if flying and s.on != null and (not world.flat or world.hollow):
-			break                   # it landed; what comes then is thought of there
+			# It landed. Can it stand there, or does it slide off the other side?
+			for i in 7:
+				if not world.advance(s, Vector2.ZERO, false, false, dt, ahead + i * dt) or s.on == null:
+					worth -= 260
+					break
+			break
+		if k > 1 and (s.v.y < -world.high() * 1.3 if not world.flat else s.rise > world.high() * 1.3):
+			break                   # a spring threw it up again
 	var last: Vector2 = to - s.at
 	var rest := absf(last.x) + absf(last.y) * (1.0 if world.flat else .45)
 	if keeping:
@@ -551,12 +618,18 @@ func look_ahead(choice: Array, to: Vector2, up: float, stomping: bool, keeping: 
 		worth -= 900
 	if choice[1]:
 		worth -= 6
+	if choice[2] >= 10:
+		worth -= 2 * choice[2]          # or it would put the jump off for ever in front of a box
 	return worth + bonus if bonus else worth - rest * .75 - near * .3
 
 func over(me: Dictionary, target, to: Vector2) -> Vector2:
 	# Floor by floor along the level
-	if me.on != null and world.floors.has(me.on):
+	if me.on != null and world.floors.has(me.on) and me.on.does != "wall":
 		memory.floor = world.floors.find(me.on)
+	else:
+		for f in world.floors:
+			if f.does == "bounce" and (f.rect().grow(8).has_point(me.at) and me.up < f.top + 70 if world.flat else absf(f.rect().get_center().x - me.at.x) < f.size.x / 2 and absf(me.at.y + 20 - f.rect().position.y) < 60):
+				memory.floor = world.floors.find(f)
 	var here: int = memory.get("floor", 0)
 	var there: int = floor_of(target.base, target.height) if target else world.floors.size() - 1
 	if here == there:
@@ -569,9 +642,26 @@ func over(me: Dictionary, target, to: Vector2) -> Vector2:
 		return Vector2(clampf(me.at.x, r.position.x + 30, r.end.x - 30), clampf(me.at.y, r.position.y + 30, r.end.y - 30))
 	return Vector2(clampf(me.at.x, r.position.x + minf(40, r.size.x / 2), r.end.x - minf(40, r.size.x / 2)), r.position.y - 20)
 
+func shut(at: Vector2, r: float) -> bool:
+	# A wall, or a danger that does not move
+	if world.bump(at, r):
+		return true
+	if danger:
+		return false
+	for x in world.things:
+		if x.role == "hazard" and x.does == "still" and absf(x.base.x - at.x) < (x.size + world.size()) * .78 and absf(x.base.y - at.y) < (x.size + world.size()) * .78:
+			return true
+	return false
+
+func shut_line(from: Vector2, to: Vector2) -> bool:
+	for i in range(1, ceili(from.distance_to(to) / 14) + 1):
+		if shut(from.move_toward(to, i * 14), world.size() * .66):
+			return true
+	return false
+
 func along(from: Vector2, to: Vector2) -> Vector2:
 	# The way around walls, on a grid of 24 pixels
-	if not world.bump_line(from, to):
+	if not shut_line(from, to):
 		return to
 	if ticks - path_at < 24 and path.size() and path[-1].distance_to(to) < 40:
 		return corner(from)
@@ -592,8 +682,10 @@ func along(from: Vector2, to: Vector2) -> Vector2:
 			var n: Vector2i = c + way
 			if came.has(n) or n.x < 0 or n.y < 0 or n.x >= size.x or n.y >= size.y:
 				continue
+			if way.x and way.y and (shut(area.position + (Vector2(c.x + way.x, c.y) + Vector2(.5, .5)) * cell, world.size() * .72) or shut(area.position + (Vector2(c.x, c.y + way.y) + Vector2(.5, .5)) * cell, world.size() * .72)):
+				continue
 			var middle: Vector2 = area.position + (Vector2(n) + Vector2(.5, .5)) * cell
-			if n != first and world.bump(middle, world.size() * .72):
+			if n != first and n != last and shut(middle, world.size() * .72):
 				continue
 			came[n] = c
 			line.append(n)
@@ -610,7 +702,7 @@ func along(from: Vector2, to: Vector2) -> Vector2:
 func corner(from: Vector2) -> Vector2:
 	var out: Vector2 = path[0]
 	for p in path:
-		if world.bump_line(from, p):
+		if shut_line(from, p):
 			break
 		out = p
 	if out == path[0]:
@@ -908,8 +1000,9 @@ func bot_tiles():
 				tap(WAYS[pick])
 
 func bot_clicker():
+	var fresh: Array = range(world.shop.size()).filter(func(i): return world.owned[i] == 0)
 	for i in range(world.shop.size() - 1, -1, -1):
-		if world.have >= world.price(i) and every(6):
+		if world.have >= world.price(i) and (fresh.is_empty() or fresh.has(i) or world.owned[i] < 2) and every(6):
 			if i % 2:
 				tap(KEY_1 + i)
 			else:

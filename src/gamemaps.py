@@ -65,7 +65,10 @@ def solve(rows, ice, most=60000):
 def maps(dice, levels, *, ice=False, push=True, prizes=0, door=False):
     """(maps, ways): each level a little harder than the one before."""
     out, ways = [], []
-    for level in range(levels):
+    for turn in range(levels * 3):
+        level = len(out)
+        if level == levels:
+            break
         wide, high = min(9 + level // 2, 12) + 2, min(6 + level // 3, 7) + 2
         best = None
         for _ in range(160):

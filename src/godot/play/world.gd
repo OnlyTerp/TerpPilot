@@ -11,6 +11,10 @@ const Thing := preload("thing.gd")
 ## Enemies that keep coming: label, look, tint, count, waves, does, speed, health, beaten, points
 @export var waves := {}
 @export var way := "across"
+## The whole ground is slippery
+@export var icy := false
+## The hero floats this high over the ground. For the eye only
+@export var hover := 0.0
 var game
 var flat := false
 var map
@@ -124,7 +128,10 @@ func unlocked() -> bool:
 	return keys >= keys_all
 
 func open_goal() -> bool:
-	return game.got >= game.need and unlocked() and not things.any(func(x): return x.role == "boss" and not x.gone)
+	return game.got >= game.need and unlocked() and waves_done() and not things.any(func(x): return x.role == "boss" and not x.gone)
+
+func waves_done() -> bool:
+	return waves.is_empty() or wave >= int(waves.waves) and wave_left <= 0 and not things.any(func(x): return x.role == "foe" and not x.gone and x.label == waves.label)
 
 func next_gate():
 	return gates[gate % gates.size()] if gates.size() else null
@@ -135,6 +142,11 @@ func counting() -> Dictionary:
 		for x in things:
 			if x.role == "pickup" and x.counts:
 				return {"look": x.look, "tint": x.tint}
+	if gates.size():
+		return {"look": "flag", "tint": "gold"}
+	for x in things:
+		if x.role == "patch":
+			return {"look": x.look, "tint": x.tint}
 	return game.goal
 
 func counters() -> Array:
@@ -218,6 +230,12 @@ func contacts():
 				if game.got % 4 == 0:
 					game.sound.play("tick", .8 + .01 * (game.got % 40))
 				game.tell("cover", x.label)
+				game.tell("take", x.label)
+				if not things.any(func(y): return y.role == "patch" and not y.gone and y.base.y == x.base.y):
+					game.add(10, seen(x.now))
+					game.sound.play("power")
+					game.toast("Row done!")
+					game.tell("row")
 			"post":
 				if not x.used:
 					x.used = true
@@ -249,6 +267,8 @@ func contacts():
 				elif above(me, x, 0) and x.beaten in ["stomp", "both"]:
 					if x.struck("stomp"):
 						bounce(1.0 if x.role == "boss" else .72)
+						if x.role == "boss":
+							game.safe = maxf(game.safe, 1.1)
 				elif dangerous(x) and not hidden():
 					if game.hurt(x.label):
 						knock(x.now)

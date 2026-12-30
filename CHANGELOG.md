@@ -6,7 +6,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
-- **Build a little game in Godot 4.** GAMELINE
+- **A small game from one sentence.** With Godot 4 in front, say what you want to play. After your yes it builds the game in a new folder, plays it from the title to the end, and tells you what it had to leave out. Then change it by voice. Try this: "Make a platformer where a fox collects acorns and avoids hedgehogs." Then "Make the jumps higher." [What it can make](docs/GODOT.md)
 - **Point at the list you just heard.** Jobs, files, windows, rows, links and choices in a form: say which one by number, name or colour, and go on from there. If two fit, it asks by name. Try this: "What was I doing?" Then "Go on with the last one." Or "Open the other one."
 - **Say it your way.** Many more ways to say an order work at once in Godot, Roblox Studio, VS Code, spreadsheets and everyday questions, and still only when all of the sentence fits. Try this: "Run just the open scene." or "Trim what you just wrote to two sentences."
 - **Several coding agents from one list.** With Codex or OMP connected to the project in your editor, each task gets a local branch and folder of its own, after your yes. "What's left?" and "Who is waiting for me?" tell you more, and finished work is tested before it is joined on a new local branch. Nothing is pushed. Try this: "Fix the login bug, add dark mode and write tests for the shop, three agents."
