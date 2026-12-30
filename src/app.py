@@ -7210,7 +7210,7 @@ class Session:
             if over():
                 return ""
             self.check_search(brain)
-        reply = brain.ask(text + tongue.note() + tradinghours.rule(question), heard, picture=shot)
+        reply = brain.ask(text + tongue.note() + tradinghours.facts(question), heard, picture=shot)
         if over():
             return ""
         answer = reply["final"].strip()
