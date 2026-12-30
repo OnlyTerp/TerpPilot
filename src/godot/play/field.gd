@@ -180,12 +180,15 @@ func tick(delta: float):
 				aim = me.at.direction_to(x.now)
 	if not alive:
 		game.safe = 0
-		game.hurt("fall")
+		game.hurt(rise.name_ if rise and hollow else "fall")
 		if game.state == "play":
 			respawn()
 		return
 	for x in things:
 		x.step(delta)
+	follow(delta)
+	if game.state != "play":
+		return
 	var up := 0.0
 	for x in things:
 		if x.role == "zone" and x.now.distance_to(me.at) < x.size + 34:
@@ -256,7 +259,7 @@ func figure_turn() -> float:
 	return clampf(me.v.y / 900, -.3, .3) * face if has("drive") or has("fly") else 0.0
 
 func _process(_delta):
-	if game and (game.theme in ["sea", "lake"] or game.options.get("hint")):
+	if game and (game.afloat() or game.options.get("hint")):
 		queue_redraw()
 
 func _draw():
@@ -264,7 +267,7 @@ func _draw():
 		return
 	var place: String = game.theme
 	if not place in ["space", "sky"]:
-		var wet := place in ["sea", "lake"]
+		var wet: bool = game.afloat()
 		var ground := Color("3f9fd0") if wet else Art.shade(place, 5) if place in ["kitchen", "castle", "cave", "haunted", "volcano", "city"] else Art.shade(place, 4)
 		draw_rect(area.grow(400), ground.darkened(.28))
 		draw_rect(area.grow(6), Art.INK)

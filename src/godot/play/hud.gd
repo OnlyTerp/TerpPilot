@@ -10,6 +10,7 @@ var speech := ""
 var typed := 0.0
 var volume: HSlider
 var time := 0.0
+var spots := {}             # what can be clicked in the top bar while playing: its place and its key
 
 func _ready():
 	game = get_parent()
@@ -168,6 +169,23 @@ func _unhandled_input(event):
 	if event is InputEventMouseButton and event.pressed and game.state == "talk":
 		key(KEY_ENTER)
 
+func touch(at: Vector2) -> int:
+	# The key that a click there stands for, or 0
+	for name in spots:
+		if spots[name][0].has_point(at):
+			return spots[name][1]
+	return 0
+
+func presses() -> Array:
+	var out := []
+	if game.options.get("hint"):
+		out.append(["Hint", KEY_H])
+	if game.goal.get("kind") == "solve":
+		if "past" in game.world:
+			out.append(["Undo", KEY_Z])
+		out.append(["Reset", KEY_R])
+	return out
+
 func chip(x: float, width: float) -> float:
 	Art.plate(bar, Rect2(x, 12, width, 40), Color(Art.INK, .86), 12, 0)
 	return x + width + 10
@@ -243,6 +261,14 @@ func _paint():
 		right -= 116
 		chip(right, 106)
 		Art.words(bar, "Level %d/%d" % [game.level + 1, game.level_count], Vector2(right + 12, 39), 17)
+	spots.clear()
+	for press in presses():
+		var wide_: float = 24 + 10.0 * press[0].length()
+		right -= wide_ + 10
+		var spot := Rect2(right, 12, wide_, 40)
+		spots[press[0]] = [spot, press[1]]
+		Art.plate(bar, spot, Color("4a5fa8"), 12, 2, Art.GOLD)
+		Art.words(bar, press[0], Vector2(right, 39), 17, Art.PAPER, wide_)
 	if game.options.get("map") and game.state in ["play", "talk"]:
 		_paint_map()
 	if game.state == "play":

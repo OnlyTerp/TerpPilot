@@ -99,7 +99,6 @@ def simple(text):
         form['things'].append({'is': 'enemy', 'name': 'slime', 'look': 'slime', 'count': 2, 'does': 'patrol'})
     form['title'] = {'platformer': 'Coin Hills', 'top-down': 'Coin Meadow', 'auto runner': 'Run Run Run'}.get(kind, kind.title())
     form['hero'] = {'name': 'fox' if kind == 'platformer' else 'explorer', 'look': 'fox' if kind == 'platformer' else 'person'}
-    form['asked'] = [dict(words=words, by='all of it')]
     return form
 
 

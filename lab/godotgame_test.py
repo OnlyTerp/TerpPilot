@@ -18,6 +18,7 @@ import gamelooks
 import gamemaps
 import gamenew
 import gameplan
+import gameseen
 import gamewish
 import pc
 import undo
@@ -30,13 +31,21 @@ WISH = 'Make a platformer with two levels where a fox collects acorns and avoids
 
 def proof(plan, **more):
     """What the test player writes down when all of this plan was seen working."""
-    seen = {k: {'': 1} for k in ('pause', 'win', 'again', 'screen', 'lost', 'retry', 'kept', 'skip text', 'fire', 'double', 'glide', 'dash', *plan['floors'], 'spring', 'extra')}
+    seen = {k: {'': 1} for k in ('pause', 'win', 'again', 'screen', 'lost', 'retry', 'kept', 'skip text', 'fire', 'double', 'glide', 'dash', *plan['floors'], 'spring', 'extra', 'tide', 'ghost', 'town')}
     seen['level'] = {'': plan['levels']}
-    for what in ('take', 'beat', 'hurt', 'talk', 'buy', 'post', 'hidden', 'wind', 'cover', 'shoot', 'swoop', 'chase', 'wake'):
+    for what in ('take', 'beat', 'hurt', 'talk', 'buy', 'post', 'hidden', 'wind', 'cover', 'shoot', 'swoop', 'chase', 'wake', 'roam', 'pal'):
         seen[what] = {t['name']: 1 for t in plan['things']}
     seen['rule'] = {f'{r["when"]} {r["then"]}': 1 for r in plan['rules']}
     seen['power'] = {t['power']: 1 for t in plan['things'] if t.get('power')}
     return dict(failed='', seen=seen, levels=plan['levels'], facts={}, why='') | more
+
+
+def reader(text, no=(), other='{}'):
+    """A second reader who finds everything in line 2, but for the things named here."""
+    if 'What the person named:' not in text:
+        return other
+    rows = re.findall(r'(?m)^(\d+)\. (.+)$', text.split('What the person named:')[1].split('For each of these')[0])
+    return json.dumps({'seen': [dict(n=int(n), line=2, shows='it did so', does=True, verdict='no' if any(x in words for x in no) else 'yes') for n, words in rows]})
 
 
 class Words(unittest.TestCase):
@@ -106,7 +115,7 @@ class Plans(unittest.TestCase):
         plan = gameplan.compile({'kind': 'platformer', 'set': {'levels': 40}}, 'Make a platformer with forty levels')
         self.assertTrue(any('40 levels' in m for m in plan.misses))
         made = gamebuild.Made(plan, left=list(plan.misses))
-        self.assertIn('Everything but', gamebuild.message(made))
+        self.assertRegex(gamebuild.message(made), 'Not in it: .*40 levels')
 
     def test_text_from_outside_stays_text(self):
         evil = '"\n[node name="X" type="Node"]\nscript = ExtResource("1")\n'
@@ -187,9 +196,9 @@ class Plans(unittest.TestCase):
             p = proof(plan)
             p['seen']['rule'] = {}
             return p
-        self.assertEqual(gamebuild.craft(form, 'x', None, trial).left, [])
+        self.assertEqual(gamebuild.craft(form, 'x', lambda text, picture=None: '', trial).left, [])
         form['things'].pop()
-        self.assertEqual(gamebuild.craft(form, 'x', None, trial).left, ['a shield pickup'])
+        self.assertEqual(gamebuild.craft(form, 'x', lambda text, picture=None: '', trial).left, ['a shield pickup'])
 
     def test_every_figure_a_game_names_is_in_its_files(self):
         forms = [{'kind': 'brick breaker'}, {'kind': 'sorting', 'things': [{'is': 'pickup', 'name': 'sock'}]}, {'kind': 'clicker'}, {'kind': 'platformer', 'hero': {'name': 'girl', 'with': {'name': 'umbrella', 'how': 'holds'}}, 'extras': {'ending': {'text': 'Home.', 'look': 'house'}}}]
@@ -242,28 +251,31 @@ class Rules(unittest.TestCase):
 
 class Craft(unittest.TestCase):
     """What becomes of a game that the test player cannot finish."""
-    def craft(self, trial, wishes=(), ask=lambda text: '{}'):
+    def craft(self, trial, wishes=(), ask=lambda text, picture=None: '{}'):
         return gamebuild.craft(json.loads(json.dumps(FORM)), WISH, ask, trial, wishes=wishes)
 
     def test_everything_worked(self):
-        made = self.craft(lambda files, plan: proof(plan))
+        made = self.craft(lambda files, plan: proof(plan), ask=lambda text, picture=None: reader(text))
         self.assertFalse(made.left)
-        self.assertNotIn('but', gamebuild.message(made))
+        said = gamebuild.message(made)
+        self.assertIn('Acorn Run is ready', said)
+        self.assertIn('hedgehogs', said)
+        self.assertNotIn('Not ', said)
 
     def test_a_piece_that_is_never_seen_is_taken_out_and_named(self):
         def trial(files, plan):
             p = proof(plan)
             p['seen']['hurt'].pop('spikes', None)
             return p
-        made = self.craft(trial)
+        made = self.craft(trial, ask=lambda text, picture=None: reader(text))        # even a reader who says yes to all of it
         self.assertNotIn('spikes', [t['name'] for t in made.plan['things']])
         self.assertEqual(made.left, ['avoids spikes'])
-        self.assertIn('Everything but this: avoids spikes', gamebuild.message(made))
+        self.assertRegex(gamebuild.message(made), r'You can play Acorn Run: .*\. Not in it: spikes\.')
 
     def test_never_an_empty_hand_when_the_plain_game_works(self):
         made = self.craft(lambda files, plan: proof(plan) if len(plan['things']) < 2 else dict(failed='could not win', why='hedgehog'))
         self.assertTrue(made.left)
-        self.assertIn('Everything but', gamebuild.message(made))
+        self.assertIn('Not in it', gamebuild.message(made))
 
     def test_what_cannot_be_played_is_not_handed_over(self):
         with self.assertRaisesRegex(pc.Trouble, 'could not win'):
@@ -272,7 +284,7 @@ class Craft(unittest.TestCase):
     def test_a_new_rule_counts_only_when_it_was_seen_and_judged(self):
         code = json.dumps(dict(name='grappling hook', key='Q', how='Q pulls you up', code=Rules.GOOD))
         def ask(works):
-            return lambda text: json.dumps(dict(works=works, why='it only draws')) if 'Is that what the player asked for' in text else code
+            return lambda text, picture=None: json.dumps(dict(works=works, why='it only draws')) if 'Is that what the player asked for' in text else reader(text, other=code)
         made = self.craft(lambda files, plan: proof(plan), ['a grappling hook'], ask(True))
         self.assertFalse(made.left)
         self.assertIn('extra1.gd', made.files)
@@ -294,7 +306,7 @@ class Voice(unittest.TestCase):
         self.yes = False
         self.host = Box(terppilot=Box(guest=False, past=undo.Past(), check=lambda: None), by_phone=False, private=lambda: None, desktop=Box(current=lambda: self.window), say=self.said.append,
                         approve=lambda title, text: self.cards.append((title, text)) or self.yes)
-        self.host.brain = lambda kind, whose: Box(ask=lambda text, before: before() or self.asked.append(text) or dict(final=json.dumps(FORM) if 'JSON form only' in text else '{"parts":[{"words":"a fox","in_game":true}]}'))
+        self.host.brain = lambda kind, whose: Box(ask=lambda text, before, picture=None: before() or self.asked.append(text) or dict(final=json.dumps(FORM) if 'JSON form only' in text else reader(text, other='{"parts":[{"words":"a fox","in_game":true}]}')))
         self.host.forget = lambda *a, **kw: None
         self.part = engine.Engine(self.host)
         self.enterContext(patch.object(self.part, 'at', return_value=self.editor))
@@ -309,6 +321,8 @@ class Voice(unittest.TestCase):
             return self.plan
         self.enterContext(patch('gameplan.compile', side_effect=compiled))
         self.enterContext(patch('gamebuild.play', side_effect=played))
+        self.ran = []
+        self.enterContext(patch('gamebuild.started', side_effect=lambda owner, editor, path, helped, current: current() or self.ran.append(path) or True))
 
     def order(self, text):
         self.host.terppilot.past.begin()
@@ -343,6 +357,10 @@ class Voice(unittest.TestCase):
         self.yes = True
         said = self.part.serve(self.order(WISH), self.window)
         self.assertIn('Acorn Run is ready', said)
+        self.assertIn('in the folder AcornRun', said)
+        self.assertEqual(self.ran, ['res://AcornRun/AcornRun.tscn'])        # one yes, and it runs in his editor
+        self.assertEqual(len(self.cards), 1)
+        self.assertIn('start it', self.cards[0][1])
         self.assertNotIn(str(self.root), ' '.join(self.asked))
         folder = self.root / 'AcornRun'
         first = {f.name: f.read_bytes() for f in folder.iterdir()}
@@ -380,6 +398,107 @@ class Voice(unittest.TestCase):
     def test_changes_only_belong_to_a_game_made_here(self):
         for text in ('Make the jumps higher', 'Add a boss at the end', 'Five lives'):
             self.assertNotEqual((self.part.quick(text, self.window) or {}).get('act'), 'build', text)
+
+
+class Seen(unittest.TestCase):
+    """What he named, and what the second reader may say about it."""
+    LONG = 'Could you create a puzzle where I connect matching lanterns with paths, no lines may cross, plus a hint button and a level select?'
+
+    def wants(self, order, *asked):
+        return gameseen.wants(order, {'asked': [dict(zip(('words', 'name'), a if isinstance(a, tuple) else (a, ''))) for a in asked]})
+
+    def test_nothing_he_named_is_lost(self):
+        """What the form passes over is a want all the same, letter by letter from his sentence, and what he never said is none."""
+        got = self.wants(self.LONG, 'no lines may cross', 'a dragon that spits fire')
+        self.assertTrue(any('level select' in w.words for w in got), got)
+        self.assertTrue(any('hint button' in w.words for w in got), got)
+        self.assertTrue(any('lanterns' in w.words for w in got), got)
+        for w in got:
+            self.assertIn(w.words, self.LONG)
+            self.assertIn(w.name.removesuffix(' ...'), w.words)
+        self.assertNotIn('dragon', str(got))
+        self.assertEqual([w.words for w in self.wants('Make me a little platformer with two levels and coins')], ['two levels', 'coins'])
+
+    def test_a_yes_needs_something_behind_it(self):
+        lines = ['the hero "fox"', '3.4 s: the hero jumped']
+        def state(words, **row):
+            return gameseen.verdicts(json.dumps({'seen': [dict(n=1, verdict='yes', does=True) | row]}), self.wants('Make a game where ' + words, words), 2, True, lines)[0].state
+        self.assertEqual(state('the tide rises slowly', line=2), 'yes')
+        for row in (dict(line=0), dict(line=3), dict(line='T1'), dict(line=None), dict(picture='B'), dict(picture='F')):       # writing on the screen, a line that is not there, a deed that only a picture shows
+            self.assertEqual(state('the tide rises slowly', **row), 'open', row)
+        self.assertEqual(state('rainy city', picture='B', does=False), 'yes')
+        self.assertEqual(state('the tide rises slowly', verdict='no', line=2), 'no')
+        self.assertEqual(gameseen.verdicts('I like it.', self.wants(self.LONG), 2, True)[0].state, 'open')
+
+    def test_what_is_known_beats_what_the_reader_says(self):
+        plan = gameplan.compile(json.loads(json.dumps(FORM)), WISH)
+        look = lambda **more: {w.name: w.state for w in gameseen.look(WISH, gameseen.wants(WISH, FORM), plan, proof(plan), lambda text, picture=None: reader(text), **more)}
+        self.assertEqual(set(look().values()), {'yes'})
+        self.assertEqual([k for k, v in look(missing=['avoids spikes']).items() if v == 'no'], ['spikes'])
+        self.assertEqual([k for k, v in look(doubted=['spikes']).items() if v == 'open'], ['spikes'])
+
+    def test_ready_is_said_only_of_what_was_seen(self):
+        some = lambda *states: [gameseen.Want(f'thing {i}', f'thing {i}', s) for i, s in enumerate(states)]
+        self.assertIn('is ready', gameseen.told('X', some('yes', 'yes')))
+        for states in (('yes', 'no'), ('yes', 'open'), ('open',)):
+            self.assertNotIn('ready', gameseen.told('X', some(*states)))
+        self.assertEqual(gameseen.told('X', some('yes', 'no')), 'You can play X: thing 0. Not in it: thing 1.')
+
+    def test_the_reader_hears_what_happened_and_not_what_was_promised(self):
+        plan = gameplan.compile({'kind': 'platformer', 'title': 'Ghost Tide', 'things': [{'is': 'friend', 'name': 'owl', 'says': 'The tide rises!'}], 'extras': {'faster_every': 20, 'story': 'A tide rises.'}}, 'x')
+        p = proof(plan) | dict(cast={'friend|owl|owl|brown': dict(many=1, wide=0, high=0, steps=0, turns=0)}, diary=[[2.5, 'jump', '']])
+        text, _ = gameseen.prompt('a tide', [gameseen.Want('a tide', 'tide')], plan, p)
+        play, writing = text.split('ONLY WRITTEN ON THE SCREEN')
+        self.assertNotIn('Ghost Tide', text)
+        self.assertNotIn('tide', play.split('WHAT STANDS THERE')[1].casefold())
+        self.assertIn('The tide rises!', writing)
+        self.assertRegex(play, r'gets faster every 20 seconds \(this did not happen yet')
+        self.assertIn('2.5 s: the hero jumped', play)
+        self.assertRegex(play, r'"owl", drawn as owl \(brown\).*stays in its place')
+
+
+class Parts(unittest.TestCase):
+    """The pieces that wishes asked for most and no game had."""
+    def test_a_tide_is_more_than_a_word(self):
+        for order, form, way in (('a 3D game where the tide rises slowly', {'kind': '3D world'}, 'around'), ('climb the tower while the lava rises', {'kind': 'climbing platformer'}, 'below'), ('a maze with rising water', {'kind': 'top-down maze'}, 'full')):
+            plan = gameplan.compile(form, order)
+            self.assertEqual(plan['options']['rise']['way'], way, order)
+            p = proof(plan)
+            self.assertNotIn(plan['options']['rise']['name'], [n for _, n in gamebuild.unproven(plan, p)])
+            del p['seen']['tide']
+            self.assertIn(plan['options']['rise']['name'], [n for _, n in gamebuild.unproven(plan, p)])
+        self.assertNotIn('rise', gameplan.compile({'kind': 'platformer'}, 'a platformer by the water')['options'])
+
+    def test_taken_out_stays_out(self):
+        """His sentence must not bring back what the test took out, or it would try for ever."""
+        def trial(files, plan):
+            p = proof(plan)
+            for what in ('tide', 'ghost'):
+                p['seen'].pop(what)
+            return p
+        made = gamebuild.craft({'kind': 'platformer'}, 'a platformer where the tide rises and a ghost of my best run', lambda text, picture=None: reader(text), trial)
+        self.assertFalse({'rise', 'ghost'} & {k for k, v in made.plan['options'].items() if v})
+        self.assertEqual([w.state for w in made.wanted if 'tide' in w.words], ['no'])
+
+    def test_a_ghost_of_the_best_time(self):
+        self.assertTrue(gameplan.compile({'kind': 'racing'}, 'racing with a ghost car that shows my best lap')['options']['ghost'])
+        self.assertNotIn('ghost', gameplan.compile({'kind': 'platformer', 'things': [{'is': 'enemy', 'name': 'ghost'}]}, 'a platformer with ghosts to avoid')['options'])
+
+    def test_as_many_rooms_as_he_said(self):
+        plan = gameplan.compile({'kind': 'dungeon'}, 'a dungeon with a dozen rooms')
+        self.assertEqual(plan['rooms'], 12)
+        self.assertIn('12 rooms', ' '.join(plan.facts))
+        self.assertTrue(any('90 rooms' in m for m in gameplan.compile({'kind': 'dungeon'}, 'a dungeon with 90 rooms').misses))
+
+    def test_a_town_that_grows_and_one_that_does_not(self):
+        self.assertEqual(gameplan.compile({'kind': 'clicker'}, 'a clicker where I sell loaves to a growing town').parts['town']['look'], 'house')
+        self.assertNotIn('town', gameplan.compile({'kind': 'clicker'}, 'a clicker about a baker in a small town').parts)
+
+    def test_a_lamp_is_lit_and_not_pocketed(self):
+        lamp = lambda order, name='lamp': gameplan.compile({'kind': '3D platformer', 'things': [{'is': 'pickup', 'name': name}]}, order)['things'][0]
+        self.assertEqual((lamp('a keeper lights each lamp in turn')['role'], lamp('a keeper lights each lamp in turn')['verb']), ('chore', 'light'))
+        self.assertEqual(lamp('collect the light lamps')['role'], 'pickup')
+        self.assertEqual(lamp('collect water lilies', 'lily')['role'], 'pickup')
 
 
 class Proof(unittest.TestCase):

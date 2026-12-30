@@ -85,6 +85,7 @@ func tick(delta: float):
 			game.done()
 	else:
 		close_in = .75
+		game.tell("wrong")
 
 func _draw():
 	if not game:

@@ -20,6 +20,7 @@ var rival := 480.0
 var stuck := true
 var wide := 0.0
 var turns := 0.0
+@export var pastel := false
 const COLORS := ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"]
 
 func setup(index: int):
@@ -137,7 +138,7 @@ func _draw():
 		return
 	ground(Color(Art.INK, .42))
 	for brick in bricks:
-		Art.plate(self, brick.box, Art.paint(brick.tint), 7, 3)
+		Art.plate(self, brick.box, Art.paint(brick.tint).lerp(Color.WHITE, .5 if pastel else 0.0), 7, 3)
 		draw_rect(Rect2(brick.box.position + Vector2(8, 5), Vector2(brick.box.size.x - 16, 4)), Color(1, 1, 1, .45 if brick.hp == 1 else .95))
 		if brick_look:
 			Art.figure(self, brick_look, brick.tint, brick.box.get_center(), 10)

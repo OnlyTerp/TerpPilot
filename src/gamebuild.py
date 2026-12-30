@@ -19,6 +19,7 @@ import gamelay
 import gamelooks
 import gamenew
 import gameplan
+import gameseen
 import gamewish
 import pc
 import privacy
@@ -99,6 +100,10 @@ def unproven(plan, proof):
                     'foe': did('beat', name) if t.get('beaten') != 'none' else did('hurt', name) or did('beat', name)}.get(role, True)
             if role in ('foe', 'boss') and t.get('shoots'):
                 fine = fine and did('shoot', name)
+            if role == 'pal':
+                fine = did('pal', name)
+            if role in ('foe', 'hazard') and t['does'] == 'roam':
+                fine = fine and did('roam', name)
             if role == 'foe' and t['does'] in ACTS:
                 fine = fine and did(ACTS[t['does']], name)
             if t.get('power') and role == 'pickup' and t['power'] != 'key':
@@ -124,15 +129,17 @@ def unproven(plan, proof):
         out += [(('upgrade', s['name']), s['name']) for s in plan.parts['shop'] if not did('buy', s['name'])]
         if plan.parts.get('visitor') and not did('visitor'):
             out.append((('visitor', ''), plan.parts['visitor']['name']))
+        if plan.parts.get('town') and not did('town'):
+            out.append((('town', ''), plan.parts['town']['name']))
         if plan.parts.get('prestige') and not did('prestige'):
             out.append((('prestige', ''), 'the prestige button'))
     for i, r in enumerate(plan['rules']):
         if not did('rule', f'{r["when"]} {r["then"]}'):
             out.append((('rule', i), f'{next(k for k, v in gameplan.THEN.items() if v == r["then"])} when {next(k for k, v in gameplan.WHEN.items() if v == r["when"])}'))
     o = plan['options']
-    for option, what, called in (('hint', 'hint', 'the hint'), ('gauge', 'refill', 'the gauge'), ('day', 'night', 'day and night')):
+    for option, what, called in (('hint', 'hint', 'the hint'), ('gauge', 'refill', 'the gauge'), ('day', 'night', 'day and night'), ('rise', 'tide', gameplan.table(o.get('rise')).get('name')), ('ghost', 'ghost', 'the ghost of the best time')):
         if o.get(option) and not did(what):
-            out.append((('option', {'day': 'day_and_night'}.get(option, option)), called))
+            out.append((('option', {'day': 'day_and_night', 'rise': 'rising'}.get(option, option)), called))
     if plan['kind'] == 'farm' and plan.parts.get('stall') and not did('sell'):
         out.append((('thing', plan.parts['stall']['name']), plan.parts['stall']['name']))
     if plan['kind'] == 'farm' and plan.parts['pest'] and not did('scare'):
@@ -196,6 +203,7 @@ class Made:
     files: dict = field(default_factory=dict)
     proof: dict = field(default_factory=dict)
     left: list = field(default_factory=list)       # what he asked for and does not get, in his words
+    wanted: list = field(default_factory=list)     # everything he named, and what became of it
     new: list = field(default_factory=list)        # rules written for this game that were seen working
     trials: int = 0
 
@@ -205,8 +213,9 @@ def without(form, key, name):
     kind = key[0]
     if kind == 'thing':
         form['things'] = [t for t in gameplan.rows(form.get('things')) if gameplan.name(t.get('name'), gamelooks.look(t.get('look'), t.get('name'), '')[0]) != key[1]]
-    elif kind in ('waves', 'visitor', 'prestige'):
+    elif kind in ('waves', 'visitor', 'prestige', 'town'):
         form.pop(kind, None)
+        form.setdefault('without', []).append(kind)
     elif kind == 'floor':
         floor = gameplan.table(form.get('floor'))
         floor['special'] = [s for s in gameplan.words(floor.get('special')) if gameplan.FLOORS.get(gameplan.near(s, gameplan.FLOORS)) != key[1]]
@@ -221,6 +230,7 @@ def without(form, key, name):
         extras = gameplan.table(form.get('extras'))
         for option in {key[1], 'keep_progress'} if key[1] == 'best_score' else {key[1]}:
             extras.pop(option, None)
+        form.setdefault('without', []).append(key[1])           # his sentence would bring it back
     return form
 
 
@@ -269,8 +279,8 @@ def settle(plan, order, trial, check=lambda: None, compile_=gameplan.compile, mo
                     form = without(form, key, name)
                     if key[0] == 'rule' and gameplan.told(plan, his_words(plan, name)):
                         continue            # the thing he asked for is there, only the little extra is not
-                    if words := his_words(plan, name):
-                        made.left.append(f'{name}: I never saw it working' if words == name else words)
+                    if words := his_words(plan, name) or gameseen.in_words(name, order):
+                        made.left.append(words)
         else:
             culprit = str(proof.get('why') or '')
             pieces = [t for t in plan['things'] if t['role'] in ('hazard', 'foe', 'boss')]
@@ -344,29 +354,38 @@ def invent(made, order, ask, trial, wishes, check=lambda: None):
     made.left += wishes[2:]
 
 
-def craft(form, order, ask, trial, *, wishes=(), check=lambda: None, compile_=gameplan.compile):
-    """From a filled form to files that were played through. Whatever is left out stands in .left."""
+def craft(form, order, ask, trial, *, wishes=(), wanted=(), check=lambda: None, compile_=gameplan.compile):
+    """From a filled form to files that were played through. .wanted says what became of everything he named."""
+    wanted = list(wanted) or gameseen.wants(order, form)            # cut before anything is built
+    plain = form.get('plain') is True
     made = settle(compile_(form, order), order, trial, check, compile_)
+    gone = [*made.left, *made.plan.misses]
     if wishes:
         if made.plan['kind'] in (*gameplan.WALKS, 'shower'):
             invent(made, order, ask, trial, list(wishes), check)
         else:
             made.left += wishes
+    check()
+    if plain:                               # every word of it was understood here, and each piece was seen in the test
+        for w in wanted:
+            w.state = gameseen.NO if any(gameseen.same(w.words, g) for g in gone) else gameseen.YES
+        made.wanted = wanted
+    else:
+        built = [wish for wish, *_ in made.new]
+        made.wanted = gameseen.look(order, wanted, made.plan, made.proof, ask, made.proof.get('sheet'), gone, [w for w in wishes if w not in built])
     left = list(dict.fromkeys(w for w in [*made.left, *made.plan.misses] if w))
     made.left = [w for w in left if not any(w != other and w in other for other in left)]
     return made
 
 
 def message(made):
-    """What he hears. "Everything" only when nothing was left out."""
+    """What he hears: what is in it, what is not, and what nobody saw. "Ready" only when all he named was seen."""
     plan = made.plan
     n = plan['levels']
     done = f'I played it through, ' + (f'all {n} levels.' if n > 1 else 'from the title to the end.')
     new = ''.join(f' {name.capitalize()} is a new rule: {how}.' for _, name, how in made.new)
-    if not made.left:
-        return f'{plan["title"]} is ready. {done}{new}'
-    left = made.left[0] if len(made.left) == 1 else ', '.join(made.left[:-1]) + ' and ' + made.left[-1]
-    return f'{plan["title"]} can be played. Everything but this: {left}. {done}{new}'
+    more = [w for w in made.left if not any(gameseen.same(w, x.words) for x in made.wanted)]
+    return f'{gameseen.told(plan["title"], made.wanted, more)} {done}{new}'
 
 
 # ---- in Godot --------------------------------------------------------------------------------
@@ -415,6 +434,7 @@ def proof_of(root, fault, code):
         return dict(failed='Godot stopped' if code else 'there is no proof')
     if not proof.get('failed'):
         proof['failed'] = pictures(root, proof)
+        proof['sheet'] = gameseen.sheet(root, gameseen.chosen(proof))
     return proof
 
 
@@ -490,11 +510,11 @@ def build(owner, editor, step, window):
                 or not os.path.samestat(stamp, project.stat()) or project.stat().st_mtime_ns != stamp.st_mtime_ns):
             raise pc.Trouble('The Godot project or window changed. Bring the same project to the front.')
 
-    def ask(text):
-        # Only his sentence and the form. No project contents, no earlier conversation.
+    def ask(text, picture=None):
+        # Only his sentence, the form, and what the new game did in its test. No project contents, no earlier conversation.
         session = object()
         try:
-            return host.brain('fast', whose=session).ask(text, before=check)['final']
+            return host.brain('fast', whose=session).ask(text, before=check, **(dict(picture=picture) if picture else {}))['final']
         finally:
             host.forget(session, finished=True)
 
@@ -502,7 +522,9 @@ def build(owner, editor, step, window):
     order, before = host.goal, step.before
     form = gamewish.adjust(before[1], order) if before else gamewish.simple(order)
     wishes = []
-    if form is None:
+    if form is not None:
+        form['plain'] = True
+    else:
         if privacy.secret(order):
             raise pc.Trouble('The request may contain private material. Nothing built.')
         host.say('I’ll plan it.')
@@ -512,6 +534,7 @@ def build(owner, editor, step, window):
         plan = gameplan.compile(form, order)
         wishes = wanting(order, plan, ask)
         current()
+    wanted = gameseen.wants(order, form)
     plan = gameplan.compile(form, order)
     path = root / before[0] if before else None
     known = {}
@@ -532,12 +555,12 @@ def build(owner, editor, step, window):
             plan['folder'] = f'{plain}{index}'
     name = plan['folder']
     show = editor.ready()
-    text = '. '.join([f[:1].upper() + f[1:] for f in plan.facts]) + '. '
+    text = ('You named: ' + '; '.join(w.words for w in wanted) + '. ' if wanted else '') + '. '.join([f[:1].upper() + f[1:] for f in plan.facts]) + '. '
     if plan.misses:
         text += 'Not possible: ' + '; '.join(plan.misses) + '. '
     if wishes:
         text += ('I have no ready piece for: ' + '; '.join(wishes) + '. ' + ('I will try to write that as new code from a short list of allowed words, and tell you if it does not work. ' if plan['kind'] in (*gameplan.WALKS, 'shower') else 'It will be left out. '))
-    text += (f'Changes the folder {name}; "undo that" brings the old one back. ' if before else f'New folder: {name}. ') + 'It is played in a copy of its own first. No other file and no project setting changes.' + (' Opens the scene.' if show else '')
+    text += (f'Changes the folder {name}; "undo that" brings the old one back. ' if before else f'New folder: {name}. ') + 'It is played in a copy of its own first. No other file and no project setting changes. Then I open its scene in this editor and start it.'
     if host.approve(f'{"Change" if before else "Build and test"} a game in {root}', text) is not True:
         raise pc.Declined('I left the project alone.')
     current()
@@ -552,9 +575,9 @@ def build(owner, editor, step, window):
         plan_['folder'] = name
         return plan_
 
-    made = craft(form, order, ask, trial, wishes=wishes, check=check, compile_=fixed)
+    made = craft(form, order, ask, trial, wishes=wishes, wanted=wanted, check=check, compile_=fixed)
     files = dict(made.files)
-    form = {k: v for k, v in made.plan.form.items() if k != 'asked'}
+    form = {k: v for k, v in made.plan.form.items() if k not in ('asked', 'plain')}
     files[FORM] = json.dumps(dict(form=form, sums={n: digest(t) for n, t in files.items()}), ensure_ascii=False, indent=1)
     current()
     kept = deliver(root, name, files, current, old if before else None)
@@ -564,18 +587,35 @@ def build(owner, editor, step, window):
         swapped(host, root / name, files, kept)
     else:
         undo.made(host, root / name, f'the game {name}')
-    said = message(made)
-    if show and editor.ready():
+    said = message(made) + f' It is in the folder {name} of your project' + (', and “undo that” brings the version before back.' if before else '.')
+    try:
         current()
-        path = f'res://{name}/{name}.tscn'
-        try:
-            if editor.ask('scan', 25, lambda: owner.halt).get('over'):
-                current()
-                if same(root / name, files) and editor.ask('open', still=lambda: owner.halt, path=path).get('scene') == path:
-                    return said + ' Say “run this scene” to play.'
-        except pc.Trouble:
-            check()
-    return said + f' Open {name}/{name}.tscn and press F6.'
+        if same(root / name, files) and started(owner, editor, f'res://{name}/{name}.tscn', show, current):
+            return said + ' It is running now.'
+    except pc.Trouble:
+        check()
+    return said + f' To play it, open {name}.tscn there and press F6.'
+
+
+def started(owner, editor, path, helped, current):
+    """Opens the new scene in his editor and runs it there. True when a game of this editor really came up."""
+    was = set(owner.games(editor))
+    if helped and editor.ready():
+        if not editor.ask('scan', 25, lambda: owner.halt).get('over'):
+            return False
+        current()
+        if editor.ask('open', still=lambda: owner.halt, path=path).get('scene') != path:
+            return False
+        current()
+        editor.ask('run', 12, lambda: owner.halt, scene=path, current=False, checked=False)
+    else:
+        owner.open_local(editor, path, -1)
+        current()
+        if was:
+            owner.keyed(editor, 'f8')
+            owner.waited(lambda: not owner.games(editor), 4)
+        owner.keyed(editor, 'f6')
+    return bool(owner.waited(lambda: set(owner.games(editor)) - was, 10))
 
 
 def digest(text):

@@ -3,12 +3,25 @@ extends "world.gd"
 var bottom := 640.0
 var limit := Rect2()
 var wob := 0.0             # he wobbles after a jump and a landing
+var deep := 640.0           # a fall ends here, without what rises
 
 func begin_view():
 	limit = Rect2(floors[0].rect().position, Vector2.ZERO)
 	for f in floors:
 		limit = limit.merge(f.rect())
-	bottom = (limit.end.y if way == "up" else 470.0) + 130
+	deep = (limit.end.y if way == "up" else 470.0) + 130
+	bottom = deep
+
+func respawn():
+	super()
+	if rise and rise.way == "below" and rise.over(me.at - Vector2(0, 40)):
+		# Where he began is under water now: the lowest dry ground
+		rise.held += 90
+		rise.measure()
+		var dry := floors.filter(func(f): return f.does == "still" and f.rect().position.y < rise.line - 60)
+		if dry:
+			dry.sort_custom(func(a, b): return a.rect().position.y > b.rect().position.y)
+			me.at = Vector2(dry[0].rect().get_center().x, dry[0].rect().position.y - 20)
 
 func hint() -> String:
 	var out := "Space jump" if has("run") else "Arrows run   ·   Space jump"
@@ -128,12 +141,17 @@ func tick(delta: float):
 		game.safe = 0
 		var shield: int = game.shield
 		game.shield = 0
-		game.hurt("fall")
+		game.hurt(rise.name_ if rise and rise.way == "below" else "fall")
 		game.shield = shield
 		if game.state == "play":
 			respawn()
 			game.camera.position = eye()
 		return
+	follow(delta)
+	if game.state != "play":
+		return
+	if rise and rise.way == "below":
+		bottom = minf(deep, rise.line + 12)
 	for x in things:
 		x.step(delta)
 		if x.role == "zone" and absf(x.base.x - me.at.x) < x.size + 8 and absf(x.base.y - me.at.y) < x.reach + 20 and not x.used:

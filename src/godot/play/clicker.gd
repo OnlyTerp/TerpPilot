@@ -11,6 +11,9 @@ extends "board.gd"
 @export var prestige := false
 ## Somebody who comes by, buys and pays: name, look, tint
 @export var visitor := {}
+## Houses, trees, ...: more and more of them stand there the further it goes, and each pays: name, look, tint
+@export var town := {}
+var homes := 0
 var doubled := 1
 var since := 0.0
 var guests := []
@@ -36,6 +39,7 @@ func setup(index: int):
 	since = 0
 	guests.clear()
 	open.clear()
+	homes = 1
 	stage = 0
 	owned = shop.map(func(_s): return 0)
 	game.need = need * (index + 1)
@@ -81,6 +85,16 @@ func tick(delta: float):
 				game.fx.float_up("+%d" % int(4 * each + auto), Vector2(430, 400))
 				game.tell("visitor", visitor.name)
 		guests = guests.filter(func(g): return g < 1)
+	if town:
+		var many := 1 + int(11 * minf(1, all / game.need))
+		if many > homes:
+			homes = many
+			game.sound.play("open", 1.2)
+			game.burst(home(homes - 1), town.tint, 14)
+			game.tell("town", town.name)
+		if floori(game.clock / 5) > floori((game.clock - delta) / 5):
+			gain(homes)
+			game.fx.float_up("+%d" % homes, home(homes / 2))
 	if ripe() and (game.clicked and fresh_start().has_point(game.mouse) or game.hit_key([KEY_0])):
 		doubled *= 2
 		have = 0
@@ -136,6 +150,9 @@ func tick(delta: float):
 	if all >= game.need:
 		game.done()
 
+func home(i: int) -> Vector2:
+	return Vector2(178 + 31 * i, 414 - 9 * (i % 2))
+
 func short(n: float) -> String:
 	return str(int(n)) if n < 10000 else "%.1fk" % (n / 1000)
 
@@ -154,6 +171,10 @@ func _draw():
 	Art.figure(self, thing.look, thing.tint, hero, (66 + 34 * part) * (1 + .12 * sin(bounce * PI)), game.clock)
 	if game.hero.get("look") != thing.look:
 		Art.hero(self, game.hero, Vector2(118 + 14 * part, 392 - 34 * part), (30 + 42 * part) * (1 + .1 * sin(bounce * PI)), game.clock)
+	if town:
+		for i in homes:
+			Art.figure(self, town.look, town.tint, home(i), 15 if i < homes - 1 else 18, game.clock)
+		Art.words(self, "%s: %d" % [str(town.name).capitalize(), homes], Vector2(20, 166), 17, Art.GOLD, 545, 6)
 	for g in guests:
 		var there: float = 1 - absf(2 * g - 1)
 		Art.figure(self, visitor.look, visitor.tint, Vector2(545 - 115 * there, 418), 26, game.clock, game.clock * 12, -1.0 if g < .5 else 1.0)

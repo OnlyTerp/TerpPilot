@@ -51,15 +51,18 @@ class Raw(str):
     pass
 
 
+ROOMS = {4: (2, 2), 6: (3, 2), 8: (4, 2), 9: (3, 3), 10: (5, 2), 12: (4, 3), 15: (5, 3)}
+
+
 def size(thing, big=1.0):
-    base = dict(pickup=15, foe=20, hazard=17, boss=46, goal=34, friend=24, shop=26, post=26, hide=34, chore=21, stall=32, patch=20, zone=34, gate=44).get(thing['role'], 18)
+    base = dict(pickup=15, foe=20, hazard=17, boss=46, goal=34, friend=24, pal=15, shop=26, post=26, hide=34, chore=21, stall=32, patch=20, zone=34, gate=44).get(thing['role'], 18)
     return round(base * thing.get('size', 1.0) * big, 1)
 
 
 def place(scene, thing, x, y, **more):
     """One figure. y is where its feet are when it stands in a side view, its middle when seen from above."""
     keep = dict(role=thing['role'], label=thing['name'], look=thing['look'], tint=thing['tint'], size=size(thing), does=thing.get('does', 'still'))
-    for key in ('speed', 'reach', 'health', 'shoots', 'beaten', 'power', 'points', 'counts', 'says', 'price', 'verb', 'needs', 'hits', 'height', 'level_way'):
+    for key in ('speed', 'reach', 'health', 'shoots', 'beaten', 'power', 'points', 'counts', 'says', 'price', 'verb', 'needs', 'hits', 'height', 'level_way', 'helps'):
         if key in more or key in thing:
             keep[key] = more.get(key, thing.get(key))
     if 'speed' in keep:
@@ -146,6 +149,8 @@ def trail(plan, level, dice, ease):
     stops.append(None)
     head = []
     scene.node('Start', kind='Marker2D', position=(floors[0][0] - (120 if not up else 180), floors[0][1] - 20))
+    for thing in spread(plan, {'pal'}):
+        place(scene, thing, floors[0][0] - 60, floors[0][1] - 40)
     for i, (x, y, wide, high, does) in enumerate(floors):
         scene.node('Floor', script='floor.gd', position=(x, y), size=(wide, high if does == 'still' else 30), does=does, look=ground['look'] if does != 'ice' else 'ice', **(dict(raft=plan['raft']['look']) if does == 'slide' and plan.get('raft') else {}),
                    tint=ground['tint'], phase=round(dice.random() * 3, 2), sway=(26.0 if up else 44.0) if does == 'lift' else 60.0)
@@ -315,7 +320,7 @@ def field(plan, level, dice, ease):
         many = len(foes) + len(rest)
         if shape in ('maze', 'rooms'):
             rooms = shape == 'rooms'
-            cols, rows = (3, 2) if rooms else (7, 4) if level == 0 and many < 13 else (9, 5) if many < 24 else (11, 6)
+            cols, rows = ROOMS[plan['rooms']] if rooms else (7, 4) if level == 0 and many < 13 else (9, 5) if many < 24 else (11, 6)
             wide, high = (560, 450) if rooms else (960 / 7, 440 / 4)
             area = (0, 64, cols * wide, rows * high)
             open_, loops = maze(cols, rows, dice, 1 if rooms else 3 + len(foes))
@@ -410,11 +415,12 @@ def field(plan, level, dice, ease):
                 x, y = middle(c)
                 place(scene, thing, x - 22 + 22 * (k // max(1, len(free))), y - (14 if thing['role'] == 'pickup' else 6))
         else:
-            if shape == 'wide' or many > 16:
+            if shape == 'wide' or many > 16 or plan['options'].get('rise') and shape == 'open':
                 area = (0, 64, 1680, 900)
             ax, ay, aw, ah = area
-            start = (ax + 90, ay + ah / 2)
-            finish = (ax + aw - 90, ay + ah / 2)
+            rim = 160 if plan['options'].get('rise') and shape != 'track' else 50          # what comes in from the borders covers nothing that is needed
+            start = (ax + max(90, rim), ay + ah / 2)
+            finish = (ax + aw - max(90, rim), ay + ah / 2)
             if shape == 'track':
                 walls.append((480, 284, 470, 150, 'wall'))
                 start = (250, 440)
@@ -433,7 +439,7 @@ def field(plan, level, dice, ease):
                         if abs(x - 480) < 260 and abs(y - 284) < 104:
                             continue
                     else:
-                        x, y = ax + dice.uniform(50, aw - 50), ay + dice.uniform(48, ah - 48)
+                        x, y = ax + dice.uniform(rim, aw - rim), ay + dice.uniform(rim - 2, ah - rim + 2)
                     gap = min(math.hypot(x - a, y - b) - r - room for a, b, r in used)
                     if best is None or gap > best[0]:
                         best = gap, x, y
@@ -470,10 +476,14 @@ def field(plan, level, dice, ease):
         if goal['kind'] == 'reach' or goal.get('exit'):
             place(scene, dict(goal, role='goal'), *finish[:2])
         root = [f'metadata/area = {lit(area)}']
+    if shape == 'rooms':
+        root.append(f'metadata/rooms = {lit(tuple(map(float, ROOMS[plan["rooms"]])))}')
     head = Scene(plan['folder'])
     head.uses, head.names = scene.uses, scene.names
     head.rows = [f'\n[node name="Level{level + 1}" type="Node2D"]', *root]
     head.node('Start', kind='Marker2D', position=start[:2])
+    for thing in spread(plan, {'pal'}):
+        place(head, thing, start[0] - 30, start[1] + 20)
     for x, y, wide, deep, top, does in floors:
         head.node('Floor', script='floor.gd', position=(x, y), size=(wide, deep), does=does, look=ground['look'], tint=ground['tint'], top=float(top), sway=50.0, phase=round(dice.random() * 3, 2))
     for x, y, wide, deep, top, thing in logs:
@@ -489,7 +499,7 @@ def files(plan, ease=1.0):
     folder, kind = plan['folder'], plan['kind']
     out = {}
     walks = kind in ('trail', 'field')
-    names = ['art.gd', 'fx.gd', 'game.gd', 'hud.gd', 'sky.gd', 'sound.gd'] + (['floor.gd', 'hero.gd', 'thing.gd', 'world.gd', kind + '.gd'] + (['solid.gd'] if plan['view'] != '2d' else []) if walks else ['board.gd', kind + '.gd'])
+    names = ['art.gd', 'fx.gd', 'game.gd', 'hud.gd', 'sky.gd', 'sound.gd'] + (['floor.gd', 'hero.gd', 'thing.gd', 'world.gd', 'ghost.gd', 'rise.gd', kind + '.gd'] + (['solid.gd'] if plan['view'] != '2d' else []) if walks else ['board.gd', kind + '.gd'])
     for name in names:
         out[name] = (PLAY / name).read_text('utf-8')
     looks = {plan['hero']['look'], plan['goal']['look'], 'heart', 'clock', 'star', 'ball', 'bolt', 'flag', 'key', plan['options'].get('cover', {}).get('look', 'star')}

@@ -15,6 +15,9 @@ var line: Node3D            # a fishing line
 var dots := []
 var here := Vector3.ZERO
 var tilt := 0.0             # how steep the ground is
+var weather: Environment
+var shade_: Node3D          # the ghost of the best time
+var flood := []             # what rises
 
 func calm(color: Color) -> Color:
 	return color.darkened(.24) if color.get_luminance() > .8 else color        # white in the sun would show nothing
@@ -224,7 +227,13 @@ func setup(owner_world):
 	if world.game.options.get("fog"):
 		look.fog_enabled = true
 		look.fog_light_color = Art.shade(place, 1)
-		look.fog_density = .03
+		look.fog_density = .1
+		if "fog_mode" in look:            # from Godot 4.3 on: clear around the hero, white behind
+			look.set("fog_mode", 1)
+			look.fog_density = .96
+			look.set("fog_depth_begin", 6.0)
+		look.fog_sky_affect = 1.0
+	weather = look
 	air.environment = look
 	add_child(air)
 	camera.fov = 62 if world.game.view == "3d" else 74
@@ -267,10 +276,12 @@ func _build(place: String):
 	var soil := Art.shade(place, 5)
 	if not world.hollow:
 		var a: Rect2 = world.area
-		var wet: bool = place in ["sea", "lake"]
+		var wet: bool = world.game.afloat()
 		var pier: bool = world.map.get_meta("pier", false)
 		var ground := Color("b98552") if pier else Color("3f9fd0") if wet else soil if place in ["kitchen", "castle", "cave", "haunted", "volcano", "city"] else grass
-		if ground.get_luminance() > .8:
+		if place in ["sea", "lake"] and not wet and not pier:
+			ground = Color("dcbf7e")
+		elif ground.get_luminance() > .8:
 			ground = Art.shade(place, 2).lerp(Color("b9c9dc"), .5)          # white in the sun would show nothing
 		block(spot(a.get_center(), -20), Vector3(a.size.x * UNIT, 1, a.size.y * UNIT), ground.darkened(.15), true)
 		var cols := int(a.size.x / 80)
@@ -399,7 +410,7 @@ func _process(_delta):
 			m.rotation.y = time * 1.8
 		elif x.role == "gate":
 			m.scale = Vector3.ONE * (1.0 if world.next_gate() == x else .6)
-		elif x.role in ["foe", "boss"]:
+		elif x.role in ["foe", "boss", "pal"]:
 			var to: Vector2 = x.now - x.get_meta("was", x.now)
 			if to.length() > .1:
 				m.rotation.y = lerp_angle(m.rotation.y, -to.angle(), .2)
@@ -409,6 +420,7 @@ func _process(_delta):
 	if gear:
 		_carry(_delta)
 	_extras()
+	_around(time)
 	if world.moving and world.game.hero.get("look") != "ball":
 		hero.rotation.y = lerp_angle(hero.rotation.y, -world.me.v.angle(), .25)
 	hero.visible = world.game.view == "3d" and not (world.game.safe > 0 and fmod(time, .2) < .08)
@@ -463,6 +475,49 @@ func _carry(delta: float):
 			var above: bool = world.game.hero.with.look in ["umbrella", "balloon"]
 			gear.position = hero.position + (Vector3(0, r * 1.5, 0) + ahead * r * .3 if above else ahead * r * 1.0 + Vector3(0, 0, r * .3))
 			gear.rotation.y = hero.rotation.y
+
+func _around(time: float):
+	if world.game.options.get("fog"):
+		if "fog_mode" in weather:
+			weather.set("fog_depth_end", lerpf(70, 13, world.game.mist()))
+		else:
+			weather.fog_density = .1 * world.game.mist()
+	if world.ghost:
+		if not shade_:
+			shade_ = model(world.game.hero.get("look", "person"), world.game.hero.get("tint", "teal"), world.size() * 1.12)
+			for part in shade_.find_children("*", "MeshInstance3D", true, false):
+				part.transparency = .62
+				part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		shade_.visible = world.ghost.shown
+		var to := spot(Vector2(world.ghost.now.x, world.ghost.now.y), world.ghost.now.z + world.size())
+		if to.distance_to(shade_.position) > .02:
+			shade_.rotation.y = -atan2(to.z - shade_.position.z, to.x - shade_.position.x)
+		shade_.position = to
+	if not world.rise:
+		return
+	if flood.is_empty():
+		var wet := StandardMaterial3D.new()
+		wet.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		wet.albedo_color = world.rise.color(.78)
+		wet.roughness = .2
+		for i in 4 if world.rise.way == "around" else 1:
+			var part := MeshInstance3D.new()
+			part.mesh = BoxMesh.new()
+			part.material_override = wet
+			add_child(part)
+			flood.append(part)
+	var a: Rect2 = world.area
+	var wave := .04 * sin(time * 2)
+	if world.rise.way == "around":
+		var w: float = world.rise.line
+		var sides := [Rect2(a.position - Vector2(40, 40), Vector2(a.size.x + 80, w + 40)), Rect2(a.position.x - 40, a.end.y - w, a.size.x + 80, w + 40), Rect2(a.position.x - 40, a.position.y + w, w + 40, a.size.y - 2 * w), Rect2(a.end.x - w, a.position.y + w, w + 40, a.size.y - 2 * w)]
+		for i in 4:
+			flood[i].position = spot(sides[i].get_center(), 4 + 10 * world.rise.part) + Vector3(0, wave, 0)
+			flood[i].scale = Vector3(sides[i].size.x * UNIT, .35, sides[i].size.y * UNIT)
+	else:
+		var high: float = lerpf(-190, -46, world.rise.part) if world.hollow else lerpf(-8, 34, world.rise.part)
+		flood[0].position = spot(a.get_center(), high) + Vector3(0, wave, 0)
+		flood[0].scale = Vector3(a.size.x * UNIT + (80 if world.hollow else 0), .3, a.size.y * UNIT + (80 if world.hollow else 0))
 
 func _extras():
 	# The fishing line, and the dots that show the way

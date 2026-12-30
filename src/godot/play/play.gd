@@ -30,6 +30,12 @@ var falls_too := false
 var effects_at := -1
 var effects_seen := 0
 var effects_before := {}
+var diary := []             # [second, what, who]: the first times of everything that happened
+var cast := {}              # what stood there, and how it moved by itself
+var spans := {}             # one figure: where it has been
+var course := {}            # every number: at first, lowest, highest, at last
+var shown := {}             # the counters at the top: at first and at last
+var texts := []             # what was only written on the screen
 
 func _initialize():
 	start.call_deferred()
@@ -75,9 +81,9 @@ func point(at: Vector2, press := true):
 		root.push_input(event)
 
 func photo(label: String):
-	if photos.has(label) or photos.size() > 13:
+	if photos.has(label) or photos.size() > 15:
 		return
-	photos[label] = ticks
+	photos[label] = second()
 	if DisplayServer.get_name() == "headless":
 		return
 	RenderingServer.render_loop_enabled = true
@@ -95,12 +101,104 @@ func note(what: String, who := ""):
 	if not seen.has(what):
 		seen[what] = {}
 	seen[what][who] = seen[what].get(who, 0) + 1
+	if seen[what][who] <= 3:
+		diary.append([second(), what, who])
+
+func second() -> float:
+	return snappedf(ticks / 60.0, .1)
+
+func number(what: String, value: float):
+	if not course.has(what):
+		course[what] = [value, value, value, value]
+	var row: Array = course[what]
+	row[1] = minf(row[1], value)
+	row[2] = maxf(row[2], value)
+	row[3] = value
+
+func watch():
+	# Looks at the running game like somebody with a notebook: what moves how, which number changes, what is written
+	if game.state != "play" or ticks % 6:
+		return
+	number("score", game.score)
+	number("hearts", game.hp)
+	number("dark", game.dark)
+	number("night", game.night)
+	number("tempo", game.pace / game.tempo)
+	number("gauge", game.gauge)
+	number("fog", game.mist() if game.options.get("fog") else 0.0)
+	if game.timer:
+		number("clock", game.left)
+	if game.fx.notice_left > 0 and (texts.is_empty() or texts[-1][1] != game.fx.notice) and texts.size() < 30:
+		texts.append([second(), game.fx.notice])
+	if ticks % 30 == 0:
+		var rows: Array = (world.counters() if world.has_method("counters") else []) + (["%d / %d" % [game.got, game.need]] if game.need else [])
+		for i in rows.size():
+			var name: String = str(rows[i]).rstrip("0123456789/ .") if rows[i].rstrip("0123456789/ .") else "counter"
+			if not shown.has(name):
+				shown[name] = [rows[i], rows[i]]
+			shown[name][1] = rows[i]
+	if "me" in world and "floors" in world:
+		number("speed", world.me.v.length())
+		number("height", world.me.up if world.flat else 0.0)
+		number("size", world.size())
+		var plan_: Vector2 = world.map.get_meta("rooms", Vector2.ZERO)
+		if plan_:
+			var cell: Vector2 = ((world.me.at - world.area.position) / (world.area.size / plan_)).floor()
+			if not seen.get("room", {}).has(str(cell)):
+				note("room", str(cell))
+		if world.get("rise"):
+			number("rise", world.rise.line if world.rise.way != "full" else world.rise.part)
+	if "town" in world:
+		number("homes", world.homes)
+		number("a second", world.auto)
+	if "speed" in world and "kinds" in world:
+		number("speed", world.speed * game.pace)
+	if not "things" in world:
+		return
+	var many := {}
+	for x in world.things:
+		if x.gone:
+			continue
+		var key := "%s|%s|%s|%s" % [x.role, x.label, x.look, x.tint]
+		many[key] = many.get(key, 0) + 1
+		var id: int = x.get_instance_id()       # the figure itself is gone when its level is
+		if not spans.has(id):
+			spans[id] = [x.now, x.now, x.now, 0, 0, 0, Vector2.ZERO, key]
+		var row: Array = spans[id]
+		var step_: Vector2 = x.now - row[2]
+		row[0] = Vector2(minf(row[0].x, x.now.x), minf(row[0].y, x.now.y))
+		row[1] = Vector2(maxf(row[1].x, x.now.x), maxf(row[1].y, x.now.y))
+		if step_.length() > .5:
+			row[3] += 1
+			if step_.normalized().dot(x.now.direction_to(world.me.at)) > .8:
+				row[4] += 1
+			if row[6] and row[6].dot(step_.normalized()) < .5:
+				row[5] += 1
+			row[6] = step_.normalized()
+		row[2] = x.now
+	for key in many:
+		if not cast.has(key):
+			cast[key] = {"many": 0, "second": second(), "level": game.level + 1}
+		cast[key].many = maxi(cast[key].many, many[key])
+
+func gathered() -> Dictionary:
+	# One line for each sort of figure
+	for row in spans.values():
+		var c: Dictionary = cast[row[7]] if cast.has(row[7]) else {}
+		if row[1].distance_to(row[0]) > Vector2(c.get("wide", 0), c.get("high", 0)).length():
+			c.wide = roundi(row[1].x - row[0].x)
+			c.high = roundi(row[1].y - row[0].y)
+			c.turns = row[5]
+			c.steps = row[3]
+			c.after = row[4]
+	return cast
 
 func end(problem: String):
 	only([])
 	if problem:
 		await photo("problem")
-	var report := {"failed": problem, "seen": seen, "facts": facts, "ticks": ticks, "photos": photos.keys(), "level": game.level + 1, "levels": game.level_count,
+	var report := {"failed": problem, "seen": seen, "facts": facts, "ticks": ticks, "photos": photos.keys(), "taken": photos, "level": game.level + 1, "levels": game.level_count,
+		"diary": diary, "cast": gathered(), "course": course, "shown": shown, "texts": texts, "sounds": game.sound.heard, "music": game.options.get("music", "jolly"), "ending": game.options.get("ending", {}), "seconds": second(),
 		"state": game.state, "score": game.score, "got": game.got, "need": game.need, "why": game.why, "losses": losses, "where": str(world.where()) if world.has_method("where") else ""}
 	var file := FileAccess.open("res://proof.json", FileAccess.WRITE)
 	file.store_string(JSON.stringify(report))
@@ -151,14 +249,34 @@ func start():
 	if game.state != "play" or game.level or game.score > 0:
 		return await end("Play again does not start over")
 	note("again")
-	if game.options.get("keep") or game.options.get("best"):
-		var second = scene.instantiate()
-		root.add_child(second)
+	if game.options.get("ghost") and not seen.has("ghost"):
+		# The second time: does the best run come along?
+		for i in 60 * 8:
+			await move()
+			if seen.has("ghost"):
+				await photo("ghost")
+				break
+	if game.options.get("keep") and game.level_count > 1:
+		# They are open now, one after another: choose one
+		if not await homewards():
+			return
+		for i in game.hud.items.map(func(b): return b.text).find("Levels"):
+			tap(KEY_DOWN)
+			await step(1)
+		tap(KEY_ENTER)
 		await step(2)
-		if game.options.get("best") and second.best < facts.win_score or game.options.get("keep") and second.opened < game.level_count or game.options.get("best") and facts.win_score > 0 and second.scores.is_empty():
+		if game.state != "levels" or game.hud.items[1].disabled:
+			return await end("a level that was finished does not stay open")
+		if not await choosing():
+			return
+	if game.options.get("keep") or game.options.get("best"):
+		var other = scene.instantiate()
+		root.add_child(other)
+		await step(2)
+		if game.options.get("best") and other.best < facts.win_score or game.options.get("keep") and other.opened < game.level_count or game.options.get("best") and facts.win_score > 0 and other.scores.is_empty() or game.options.get("ghost") and other.ghosts.size() < game.ghosts.size():
 			return await end("it forgot what it should keep")
 		note("kept")
-		second.free()
+		other.free()
 	await end("")
 
 func story() -> bool:
@@ -223,6 +341,10 @@ func screens() -> bool:
 			if game.options.get("keep") and game.level_count > 1 and not game.hud.items[1].disabled:
 				await end("levels are not locked")
 				return false
+			if game.level_count > 1 and not game.hud.items[1].disabled:
+				if not await choosing():
+					return false
+				continue
 		note("screen", name)
 		tap(KEY_ESCAPE)
 		await step(2)
@@ -230,6 +352,38 @@ func screens() -> bool:
 			await end("%s does not go back" % name)
 			return false
 	return true
+
+func choosing() -> bool:
+	# On the page of levels: the second one, and is it really the second one that starts?
+	point(game.hud.items[1].get_global_rect().get_center())
+	await step(3)
+	if game.state != "play" or game.level != 1:
+		await end("choosing a level does not start it")
+		return false
+	note("chosen", "level 2")
+	await step(12)
+	await photo("level2")
+	return await homewards()
+
+func homewards() -> bool:
+	tap(KEY_ESCAPE)
+	await step(2)
+	for item in game.hud.items:
+		if item.text == "Main menu":
+			point(item.get_global_rect().get_center())
+	await step(2)
+	if game.state != "title":
+		await end("the way back to the title does not work")
+		return false
+	return true
+
+func press(name: String, code: int):
+	# With the mouse if there is a button for it on the screen
+	if game.hud.spots.has(name):
+		point(game.hud.spots[name][0].get_center())
+		note("clicked", name)
+	else:
+		tap(code)
 
 func pausing() -> bool:
 	tap(KEY_ESCAPE)
@@ -281,16 +435,43 @@ func losing() -> bool:
 	note("retry")
 	return true
 
+func tides() -> int:
+	return seen.get("tide", {}).values().reduce(func(a, b): return a + b, 0)
+
+func linger():
+	# What only comes with time is waited for once, before the way to the end
+	var o: Dictionary = game.options
+	if not "things" in world:
+		return
+	if not seen.has("jump") and world.has("jump") and world.flat and not world.hollow:
+		# Nothing in the way has to be jumped over, but he can: how high and how long?
+		tap(KEY_SPACE)
+		for i in 90:
+			await step(1)
+			watch()
+			if i > 20 and world.me.up > 15:
+				await photo("jump")
+	for i in 60 * 45:
+		var open_: bool = o.get("rise") and tides() < 5 or o.get("hurry") and not seen.has("faster") or o.get("day") and not seen.has("night") or o.get("dim") and game.dark < .25
+		if not open_ or game.state != "play" or game.hp < facts.hearts or o.get("gauge") and game.gauge < .5 or game.timer and game.left < .6 * game.timer:
+			return
+		only([])
+		await step(1)
+		watch()
+		if tides() > 3:
+			await photo("tide")
+
 func winning() -> bool:
 	var last := -1
 	memory.clear()
 	plan.clear()
+	await linger()
 	while ticks < budget:
 		if game.level != last:
 			last = game.level
 			fresh_level()
 		await move()
-		if ticks % 40 == 0 and game.state == "play" and photos.size() < 9 and ticks > photos.get("play%d" % (photos.size() - 1), 0) + 260:
+		if ticks % 40 == 0 and game.state == "play" and photos.size() < 11 and ticks > 60 * photos.get("play%d" % (photos.size() - 1), 0) + 260:
 			await photo("play%d" % photos.size())
 		if game.state == "won":
 			return true
@@ -355,7 +536,7 @@ func fresh_level():
 func move():
 	if game.state == "play" and not danger:
 		if game.options.get("hint") and not seen.has("hint") and game.clock > .4:
-			tap(KEY_H)
+			press("Hint", KEY_H)
 		if "shuffles" in world and world.style != "join" and not seen.has("shuffle") and game.clock > .2:
 			tap(KEY_S)
 	if game.state == "talk":
@@ -370,8 +551,9 @@ func move():
 		board()
 	try_extras()
 	await step(1)
-	for what in ["extra", "swoop", "chase", "shoot", "angry", "wind", "buy", "cover", "gate", "wave", "post", "combo", "build", "boss", "bite", "hook", "place", "chore", "sell", "prestige", "visitor", "hint", "bomb", "bumper"]:
-		if seen.has(what) and not photos.has(what) and photos.size() < 12:
+	watch()
+	for what in ["ghost", "tide", "town", "fetched", "fought", "pal", "extra", "swoop", "chase", "shoot", "angry", "wind", "buy", "cover", "gate", "wave", "post", "combo", "build", "boss", "bite", "hook", "place", "chore", "sell", "prestige", "visitor", "hint", "bomb", "bumper"]:
+		if seen.has(what) and not photos.has(what) and photos.size() < 12 and (what != "tide" or tides() > 3):
 			await photo(what)
 
 # ---- a hero who walks ------------------------------------------------------------------------
@@ -402,7 +584,7 @@ func aim_for():
 				return x                 # once into every kind of puddle
 		return next
 	var todo := []
-	for x in alive(["pickup", "friend", "shop", "chore", "stall", "post", "foe", "boss", "patch", "hide", "zone", "goal"]):
+	for x in alive(["pickup", "friend", "shop", "chore", "stall", "post", "foe", "boss", "patch", "hide", "zone", "goal"]).filter(func(x): return not drowned(x)):
 		match x.role:
 			"friend", "hide":
 				if not memory.has(x):
@@ -444,6 +626,9 @@ func aim_for():
 		# Along the way: what is on the nearest floor of the route comes first
 		todo.sort_custom(func(a, b): return route(a) < route(b))
 	return todo[0]
+
+func drowned(x) -> bool:
+	return world.get("rise") != null and world.rise.way == "around" and world.rise.over(x.now)
 
 func cost(x, me: Vector2) -> float:
 	return x.now.distance_to(me) + (3000 if x.role == "goal" else 700 if x.role == "boss" else -900 if x.role in ["friend", "hide", "shop"] else 0)
@@ -682,6 +867,8 @@ func over(me: Dictionary, target, to: Vector2) -> Vector2:
 
 func shut(at: Vector2, r: float) -> bool:
 	# A wall, or a danger that does not move
+	if world.get("rise") and world.rise.way == "around" and not danger and world.rise.over(at) and not world.rise.over(world.me.at):
+		return true
 	if world.bump(at, r):
 		# A door that slides open by itself is only waited for
 		return not world.floors.any(func(f): return f.does == "shutter" and f.rect().grow(r).has_point(at))
@@ -961,7 +1148,7 @@ func bot_crates():
 		return
 	var way: String = memory.ways[game.level % world.maps.size()]
 	if not seen.has("undo") and world.past.size() == 1 and memory.step == 1:
-		tap(KEY_Z)
+		press("Undo", KEY_Z)
 		memory.step = 0
 		return
 	if world.traps and not seen.has("hurt") and memory.step == 0:

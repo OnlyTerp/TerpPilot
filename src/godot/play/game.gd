@@ -33,10 +33,12 @@ var hp := 3
 var score := 0
 var best := 0
 var scores := []            # the five best
+var ghosts := {}            # the fastest way through a lap or a level: time and path
 var best_time := 0.0
 var watch := 0.0            # runs from the first key or click of a level
 var gauge := 1.0            # fuel, air, ... : drains, and a pickup fills it again
 var night := 0.0
+var walked := 0.0           # how far the hero has gone in this level
 var opened := 1
 var got := 0
 var need := 0
@@ -65,6 +67,8 @@ func _ready():
 	get_window().content_scale_size = Vector2i(960, 540)
 	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+	if not options.get("keep"):
+		opened = level_count                # every level can be chosen, unless they are to be unlocked one by one
 	recall()
 	world.game = self
 	for extra in extras():
@@ -83,13 +87,19 @@ func recall():
 	if not slot or not FileAccess.file_exists(path()):
 		return
 	var file := FileAccess.open(path(), FileAccess.READ)
-	var data = JSON.parse_string(file.get_as_text()) if file and file.get_length() < 4096 else null
+	var data = JSON.parse_string(file.get_as_text()) if file and file.get_length() < 400000 else null
 	if data is Dictionary:
 		best = int(data.get("best", 0))
 		best_time = float(data.get("time", 0))
 		if data.get("scores") is Array:
 			scores = data.scores.slice(0, 5).map(func(x): return int(x))
-		opened = clampi(int(data.get("opened", 1)), 1, level_count)
+		if options.get("keep"):
+			opened = clampi(int(data.get("opened", 1)), 1, level_count)
+		if data.get("ghosts") is Dictionary:
+			for key in data.ghosts:
+				var row = data.ghosts[key]
+				if row is Dictionary and row.get("path") is Array and row.path.size() % 3 == 0:
+					ghosts[key] = {"time": float(row.get("time", 0)), "path": range(row.path.size() / 3).map(func(i): return Vector3(row.path[3 * i], row.path[3 * i + 1], row.path[3 * i + 2]))}
 
 func finish(won: bool):
 	# The end of a game, lost or won: its score goes on the list
@@ -107,7 +117,10 @@ func remember():
 		return
 	var file := FileAccess.open(path(), FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"best": best, "time": best_time, "scores": scores, "opened": opened if options.get("keep") else 1}))
+		var ways := {}
+		for key in ghosts:
+			ways[key] = {"time": ghosts[key].time, "path": ghosts[key].path.reduce(func(out, p): return out + [roundi(p.x), roundi(p.y), roundi(p.z)], [])}
+		file.store_string(JSON.stringify({"best": best, "time": best_time, "scores": scores, "opened": opened if options.get("keep") else 1, "ghosts": ways}))
 
 func begin(index := 0):
 	level = clampi(index, 0, level_count - 1)
@@ -126,6 +139,7 @@ func load_level():
 	shield = 0
 	gauge = 1
 	night = 0
+	walked = 0
 	if level == 0:
 		watch = 0
 	pace = (1.0 + .06 * level) * tempo
@@ -170,6 +184,9 @@ func follow_rule(rule: Dictionary):
 		"flash": fx.flash(Art.paint(rule.get("tint", "white")))
 		"sound": sound.play(rule.get("sound", "power"))
 		"points": add(int(amount), spot())
+		"cost":
+			score = maxi(0, score - int(amount))
+			fx.float_up("-%d" % int(amount), spot(), Art.TINT.red)
 		"heal": heal(int(amount))
 		"hurry": pace *= amount
 		"dark": dark = clampf(dark + .2 * amount, 0, .85)
@@ -184,6 +201,14 @@ func set_tempo(value: float):
 
 func boost(name: String) -> bool:
 	return boosts.get(name, -1.0) > clock
+
+func mist() -> float:
+	# How thick the fog is: 1, or less and less with the way he has gone
+	return clampf(1 - walked / 2600.0, .15, 1) if str(options.get("fog")) == "thins" else 1.0
+
+func afloat() -> bool:
+	# Is the ground here water to swim, sail or fly over? Who walks gets a beach
+	return theme in ["sea", "lake"] and not options.get("rise") and (hero.get("look") in ["boat", "fish", "shark", "duck", "octopus", "turtle", "penguin", "seagull", "heron", "crab", "plane", "ufo", "rocket", "balloon", "bird"] or hero.get("with", {}).get("how") == "rides")
 
 func spot() -> Vector2:
 	return world.where() if world.has_method("where") else Vector2(480, 270)
@@ -255,6 +280,8 @@ func lose(who: String):
 func done():
 	if state != "play":
 		return
+	if world.get("ghost"):
+		world.ghost.finish()
 	sound.play("win")
 	for tint in ["gold", "pink", "sky"]:
 		burst(spot(), tint, 20)
@@ -304,7 +331,13 @@ func shake(much: float):
 func _input(event):
 	if event is InputEventMouse:
 		mouse = get_viewport().get_canvas_transform().affine_inverse() * event.position
-		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and state == "play":
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and state == "play" and hud.touch(event.position):
+			if event.pressed:
+				if hud.touch(event.position) == KEY_R:
+					again()
+				else:
+					tapped[hud.touch(event.position)] = true
+		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and state == "play":
 			held["click"] = event.pressed
 			clicked = clicked or event.pressed
 		return
@@ -370,6 +403,8 @@ func _physics_process(delta):
 				lapse[i] = turn
 				follow_rule(rules[i])
 	world.tick(delta)
+	if "me" in world and "floors" in world:
+		walked += world.me.v.length() * delta
 	if state == "play" and options.get("limit") and world.has_method("left_over") and world.left_over() < 0:
 		lose("last move")
 		return

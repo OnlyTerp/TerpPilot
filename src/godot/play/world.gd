@@ -3,6 +3,8 @@ extends Node2D
 const Art := preload("art.gd")
 const Hero := preload("hero.gd")
 const Thing := preload("thing.gd")
+const Ghost := preload("ghost.gd")
+const Rise := preload("rise.gd")
 @export var speed := 250.0
 @export var jump := 500.0
 @export var gravity := 1240.0
@@ -45,6 +47,8 @@ var next_in := 0.0
 var beaten_all := 0
 var gate := 0
 var hearts := true
+var ghost
+var rise
 
 func load_level(index: int):
 	for node in get_children():
@@ -91,14 +95,31 @@ func load_level(index: int):
 	body = Hero.new()
 	body.world = self
 	add_child(body)
+	ghost = null
+	rise = null
 	begin_view()
 	respawn()
+	if game.options.get("rise"):
+		rise = Rise.new()
+		add_child(rise)
+		rise.setup(self)
+	if game.options.get("ghost"):
+		ghost = Ghost.new()
+		add_child(ghost)
+		ghost.setup(self)
 
 func begin_view():
 	pass
 
 func fresh() -> Dictionary:
 	return {"at": saved, "v": Vector2.ZERO, "up": 0.0, "rise": 0.0, "on": null, "jumps": 0, "late": 0.0, "early": 0.0, "dash": 0.0}
+
+func follow(delta: float):
+	# What goes on beside the hero: the water that comes, the ghost of his best time
+	if rise:
+		rise.step(delta)
+	if ghost and game.state == "play":
+		ghost.step(delta)
 
 func respawn():
 	me = fresh()
@@ -256,7 +277,7 @@ func contacts():
 			if game.state != "play":
 				return
 	for x in things:
-		if x.gone or x.role in ["zone", "hide"]:
+		if x.gone or x.role in ["zone", "hide", "pal"]:
 			continue
 		if x.role in ["friend", "shop", "chore", "stall"]:
 			continue
@@ -301,6 +322,8 @@ func contacts():
 					game.tell("gate", x.label)
 					if gate % gates.size() == 0 and game.got < game.need:
 						game.toast("Next lap!")
+						if ghost:
+							ghost.finish()
 						game.tell("lap")
 			"foe", "boss", "hazard":
 				if has("eat") and x.role == "foe" and x.size < size():

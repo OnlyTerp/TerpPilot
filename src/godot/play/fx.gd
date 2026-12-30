@@ -87,6 +87,17 @@ func _draw():
 			var out1 := at + Vector2.from_angle((i + 1) * TAU / 24) * 1300
 			draw_polygon(PackedVector2Array([hole[i], out0, out1, hole[i + 1]]), PackedColorArray([Color(.05, .05, .16, game.dark), Color(.05, .05, .16, game.dark), Color(.05, .05, .16, game.dark), Color(.05, .05, .16, game.dark)]))
 			draw_polygon(PackedVector2Array([at, hole[i], hole[i + 1]]), PackedColorArray([Color(1, .85, .5, .1), Color(.05, .05, .16, game.dark), Color(.05, .05, .16, game.dark)]))
+	if game.options.get("fog") and game.view == "2d" and game.state != "title":
+		# Mist everywhere but around the hero. It gets thinner the further he comes, if that was asked for
+		var at: Vector2 = game.world.on_screen() if game.world.has_method("on_screen") else Vector2(480, 270)
+		var thick: float = .8 * game.mist()
+		for i in 24:
+			var a := Vector2.from_angle(i * TAU / 24)
+			var b := Vector2.from_angle((i + 1) * TAU / 24)
+			var full := Color(.9, .93, .97, thick)
+			var none := Color(.9, .93, .97, 0)
+			draw_polygon(PackedVector2Array([at + a * 90, at + a * 250, at + b * 250, at + b * 90]), PackedColorArray([none, full, full, none]))
+			draw_polygon(PackedVector2Array([at + a * 250, at + a * 1300, at + b * 1300, at + b * 250]), PackedColorArray([full, full, full, full]))
 	if game.night > 0 and game.state != "title":
 		draw_rect(Rect2(0, 0, 960, 540), Color(.07, .08, .32, .55 * game.night))
 	_weather(shift)
