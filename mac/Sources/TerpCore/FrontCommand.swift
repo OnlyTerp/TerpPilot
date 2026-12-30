@@ -71,6 +71,7 @@ enum FrontCommand {
     private static let resume = WordSense("resume", ["resume the video", "get the video playing again", "start the video back up", "continue video playback"],
         ignore: "the my this that me for now right please a of to on in current playing again back up playback",
         groups: [("resume", "continue|resume|play|unpause|un pause|start|get playing")])
+    static let examples = [newTab, newTerminal, playProject, resume]
     private static let competingPlayer = Rule(#"\b(?:song|music|track|other|another)\b"#)
     private static let playerLocation = Rule(#"(?<!\w)(?:\#(reference)|here|online|web|playing|watching|active|open|foreground|frontmost|front|browser|tab|page|currently|visible|player|embedded|that's|that is|which is)(?!\w)"#)
     static func heard(_ text: String, _ front: Screen?) -> FrontCommand? {

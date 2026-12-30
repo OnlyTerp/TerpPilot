@@ -37,7 +37,8 @@ struct BrowsingKnack: Knack {
         (Rule(#"copy (?:the |this )?(?:link|url|address|web address) (?:of|to|for|from) (?:the |this )(?:current )?(?:web ?)?(?:page|site|website|tab|article|video)|copy (?:the |this )(?:(?:current|page|page's|site|site's|tab's) )?(?:url|web address)|copy (?:the |this )(?:page|page's|site|site's|tab's) (?:link|address)"#), "copy address"),
         (Rule(#"(?:bookmark|favou?rite) (?:this|it|that|the page)(?: (?:web ?)?(?:page|site|website|tab|article))?|(?:add|save) (?:this|it|that|the page)(?: (?:web ?)?(?:page|site|website|tab|article))? (?:to|as|in) (?:a |my |the )?(?:bookmarks?|favou?rites?)"#), "bookmark")]
 
-    private static let tabCount = WordSense("tabs", ["count the tabs here", "how many tabs do I have open", "give me the total tab count", "what is the number of tabs", "tell me how many tabs there are", "how many tabs are up"],
+    // The remaining forms qualify the front window more precisely than the shared choice.
+    static let tabCount = WordSense("tabkeeper", ["count the tabs here", "how many tabs do I have open", "give me the total tab count", "what is the number of tabs", "tell me how many tabs there are", "how many tabs are up"],
         ignore: "the a me here now right currently open up there are in on for of my this just only active current frontmost front foreground browser window total all please",
         omit: #"in front of me|(?:that )?(?:i'm|i am) (?:in|looking at|using|working in)|(?:that is|that's|which is) in front|(?:do )?i have|i've got|have i got"#,
         groups: [("count", "count up|count|how many|number|tally"), ("show", "give|tell|show|what is|what's|get|read"), ("tabs", "tabs?")])
@@ -45,7 +46,7 @@ struct BrowsingKnack: Knack {
         // "No cookies" is only "cookies" in `said`.
         guard Self.hint.has(said) else { return nil }
         func go(_ act: String) -> [String: String] { ["do": "browse", "act": act] }
-        if said.contains("tab"), WordSense.match(text, [Self.tabCount]) != nil { return go("count tabs") }
+        if said.contains("tab"), WordSense.match(text, [.tabkeeper, Self.tabCount]) != nil { return go("count tabs") }
         guard said.count < 90 else { return nil }
         if Self.refuse.full(said) != nil || said.hasPrefix("cookie") && Self.noCookies.full(Words.joined(text)) != nil { return go("no cookies") }
         if Self.popup.full(said) != nil { return go("close popup") }

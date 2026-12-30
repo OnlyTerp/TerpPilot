@@ -57,6 +57,8 @@ enum Project {
         }
         return found
     }
+    static let examples = [status, tests]
+
     struct Folder: Equatable {
         let url: URL
         let device, inode: UInt64

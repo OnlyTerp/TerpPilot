@@ -115,7 +115,7 @@ struct LayoutsKnack: Knack {
 
     // “Active” and “current” name the foreground window, never an app.
     private static let frontHalf = Rule(#"(?:put|move|place|snap|dock|stick|tile|shift|resize|position|fit|pin|make|arrange|set|slide|stretch) (?:\#(foreground)|(?:my |the |this )?window(?= .*half)) (?:over )?(?:(?:to|in|into|on|onto|across|so it|so that it) )?(?:(?:fill|fills|take up|takes up|occupy|occupies|cover|covers|fit|span|spans) )?(?:just |only )?(?:the )?(left|right)(?: hand)?(?: half| side)?(?: of (?:the |my |this )?(?:screen|display|monitor|desktop))?"#)
-    private static let sides = ["left", "right"].map { side in
+    static let sides = ["left", "right"].map { side in
         WordSense(side, ["tile this window on the \(side) half", "\(side) half active window", "move the window to the \(side) side of the screen"],
             ignore: "the my this of to on onto into in so that it just only over active current foreground front frontmost focused screen display monitor desktop please",
             omit: #"in front of me|(?:that )?(?:i'm|i am) (?:working in|using|in|looking at)|(?:that's|that is|which is) in front|(?:to )?(?:fill|fills|occupy|occupies|take up|takes up|cover|covers)"#,
