@@ -217,6 +217,27 @@ def invoices(d):
         with patch('parts.now', return_value={'brain': {'use': 'api', 'sees': True}}), patch('parts.goes', return_value='Test reader'):
             d.refuse(new + ' using the brain for scans', 'said no')
         assert not remote.called and len(d.cards) == 1 and 'Test reader' in str(d.cards)
+    # A grainy photo can exceed a 4 MB request even after it fits the page dimensions.
+    import base64
+    import io
+    import random
+    photo = Image.frombytes('RGB', (1300, 1000), random.Random(0).randbytes(1300 * 1000 * 3))
+    photo.save(d.selected[0])
+    d.yes = True
+    with patch('parts.now', return_value={'brain': {'use': 'api', 'sees': True}}), patch('parts.goes', return_value='Test reader'), \
+            patch('invoices.brain_text', return_value='Total: 5 EUR') as remote:
+        d.run(new + ' using the brain for scans')
+        png = remote.call_args.args[0]
+        assert len(base64.b64encode(png)) < 3_990_000, len(png)
+        with Image.open(io.BytesIO(png)) as sent_photo:
+            assert abs(sent_photo.width - 1.3 * sent_photo.height) <= 1 and sent_photo.getbbox() == (0, 0, *sent_photo.size)
+        d.back()
+    with patch('invoices.local_text', return_value='Total: 5 EUR') as local:
+        d.run(new)
+        with Image.open(io.BytesIO(local.call_args.args[0])) as full:
+            assert full.size == photo.size and full.tobytes() == photo.tobytes()
+        d.back()
+    Image.new('RGB', (120, 120), 'white').save(d.selected[0])
     # A text PDF in the same folder is never offered as a picture. Two scans, just one disclosure.
     folder = d.folder / 'Attachments'
     folder.mkdir()

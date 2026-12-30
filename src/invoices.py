@@ -272,7 +272,7 @@ def pages(raw, suffix, check):
     return '\n'.join(text), scans
 
 
-def picture(raw, suffix, i):
+def picture(raw, suffix, i, *, for_brain=False):
     from PIL import Image, ImageOps
     import pypdfium2 as pdf
     if suffix == '.pdf':
@@ -292,6 +292,13 @@ def picture(raw, suffix, i):
     clean.info.clear()
     buf = io.BytesIO()
     clean.save(buf, format='PNG')
+    # Leave space for base64 and the prompt in a 4 MB request. No extra reduction for Windows OCR.
+    while for_brain and buf.tell() > 2_900_000:
+        scale = min(0.9, (2_800_000 / buf.tell()) ** 0.5)
+        clean.thumbnail(tuple(int(side * scale) for side in clean.size))
+        buf.seek(0)
+        buf.truncate()
+        clean.save(buf, format='PNG')
     return buf.getvalue()
 
 
@@ -358,7 +365,7 @@ def read(batch, paths, remote):
         for i in numbers:
             batch.check()
             try:
-                png = picture(raw, path.suffix.lower(), i)
+                png = picture(raw, path.suffix.lower(), i, for_brain=bool(setup))
                 if png:
                     batch.check()
                     extra = brain_text(png, setup) if setup else local_text(png, readers)
