@@ -211,6 +211,10 @@ a.close()
 a, h, apps = desk()                              # there is no model
 a.serve(says(a, h, "Tell Claude " + LONG))
 check("without a model he sees his own words", until(lambda: h.cards) and h.cards[0].text == LONG and any("your own words" in x for x in h.spoken), h.cards and h.cards[0].text)
+step = says(a, h, "make it shorter")
+closed(h, False)
+a.serve(step)
+check("and a change that no model can make leaves him his message", until(lambda: len(h.cards) > 1) and h.cards[1].text == LONG and any("as it was" in x for x in h.spoken), h.spoken)
 closed(h, False)
 a.close()
 
