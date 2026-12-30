@@ -2919,6 +2919,35 @@ def sensitive_controls_wait_without_a_yes():
     from guards_test import cases, boundaries, decision
     return all(decision(case)[0] == case["want"] for case in (*cases(), *boundaries()))
 
+def current_location_waits_for_a_card():
+    from guards_test import Page, act_decision, decision
+    for label in ("Use my location", "Use current location", "Your location", "Show your precise location", "Locate me"):
+        case = dict(role="Button", label=label, goal="Use my location", context="Directions")
+        page = Page(case)
+        if act_decision(case, page)[0] != "ask" or page.pressed:
+            return False
+    if decision(dict(role="Button", label="Add location", goal="Add location", context="Directions"))[0] != "free":
+        return False
+    import pilot
+    cards = []
+    case = dict(role="Button", label="Use my location", goal="Find cafes near me", context="Places")
+    w = Page(case)
+    w.body[0]["web"] = True
+    p = pilot.TerpPilot(None, None, lambda *args: cards.append(args[0]) or True)
+    p.waited, p.first, p.began = 0, None, time.perf_counter()
+    p.goal = p.spoken = p.order = case["goal"]
+    step = dict(do="click", id=1)
+    p.nearby = p.goal, pilot.horizon.target(w)
+    p.act(step, w)
+    if w.pressed != 1 or len(cards) != 1 or "practice.example" not in cards[0] or not p.risk(step, w):
+        return False
+    p.nearby = p.goal, pilot.horizon.target(w)
+    if p.risk(step, w) or not p.risk(dict(do="key", keys="enter"), w):
+        return False
+    w.url = "https://another.example/"
+    p.nearby = p.goal, pilot.horizon.target(w)
+    return bool(p.risk(step, w))
+
 def wallet_actions_need_his_hand():
     import effects
     from guards_test import Page, decision, ordinary_connections, wallet_controls
@@ -2953,7 +2982,7 @@ def top_wallet_waits_for_a_hand():
             return False
     return True
 
-TESTS += (sensitive_controls_wait_without_a_yes, wallet_actions_need_his_hand, top_wallet_waits_for_a_hand, his_exact_search_is_not_a_code_from_the_page)
+TESTS += (sensitive_controls_wait_without_a_yes, current_location_waits_for_a_card, wallet_actions_need_his_hand, top_wallet_waits_for_a_hand, his_exact_search_is_not_a_code_from_the_page)
 TESTS = [f for f in TESTS if not HALF or ("corrections" if f in TIMED else "paint" if "Paint" in f.__code__.co_names else "talk") == HALF.rstrip("123")]
 TESTS = TESTS[int(HALF[-1]) - 1::3] if HALF[-1:].isdigit() else TESTS         # talk1 to talk3: every third of them, because all of them together take longer than one test may
 if __name__ == "__main__":

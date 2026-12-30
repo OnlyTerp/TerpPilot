@@ -334,6 +334,11 @@ def leads_with(text, risky):
     return any(risky(" ".join(first[:n])) for n in (1, 2, 3, 4))
 
 
+# A site may already have browser permission. The button itself can disclose
+# a position without a subsequent browser question.
+LOCATE = re.compile(r"(?i)\W*(?:locate me|(?:use|show|find|detect|get|access) (?:my |your |this device['’]s )?(?:current |precise |exact |device )*location|(?:my|your|current) location)\b")
+NEAR_ME = re.compile(r"(?i)(?:please )?(?:find|show(?: me)?|look for|search for|where (?:is|are)) (?!.*\b(?:no|not|never|without|avoid|except|skip|dont|and|then)\b)(?:[\w-]+ ){1,6}near me[?.!]*")
+
 # Sensitive commitments are not ordinary Save/Continue buttons. Only their own
 # label or nearby dialog supplies the subject, never an unrelated page article.
 SENSITIVE = {
