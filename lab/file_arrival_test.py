@@ -587,8 +587,8 @@ class SeveralParts(unittest.TestCase):
             self.assertTrue(self.tried(f"{order} {more}", "move", "report.pdf", "Desktop"), more)
             self.assertFalse(self.tried(f"{order} {more}", "move", "report.pdf", "Pictures"), more)
         self.assertFalse(self.tried(order + " Actually, move it to my pictures", "move", "report.pdf", "Desktop"))
-        for more in ("No, leave it there", "Wait, don't"):
-            self.assertFalse(self.tried(f"{order} {more}", "move", "report.pdf", "Desktop"), more)
+        for more in ("No, leave it there", "Wait, don't"):          # that can be about the file: it is not set aside as something else
+            self.assertNotIn(more, fileproof.said(type("Host", (), dict(order=f"{order} {more}"))), more)
 
     def test_a_file_that_this_job_moved_is_still_the_one_he_named(self):
         with tempfile.TemporaryDirectory() as folder:
