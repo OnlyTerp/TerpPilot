@@ -125,6 +125,86 @@ def ordinary():
     check("after a failed export the Send on a page is not pressed or asked about", not page.did and not rig.asked, (page.did, rig.asked, reply))
 
 
+def one_type():
+    """Every way a step can end: through the planner, as a short command, inside another step and on the way back."""
+    import copy, door, outcome, settled, undo
+    from outcome import Outcome
+    words = dict(done="Exported.", declined="Left as it was.", nothing="It is exported already.", failed="2 of the 5 files were not exported.", unsure="I pressed Export, but couldn't see whether it worked.")
+    ends = dict(done="done", declined="declined", nothing="answer", failed="fail", unsure="unproven")
+    typed = {k: Outcome(k, w, "the file is there" if k == "done" else "") for k, w in words.items()}
+    for k, got in typed.items():
+        reply, ran = turned("export the scene", [[dict(do="engine", act="export"), dict(do="done", say="All five are exported.")]] + [[dict(do="done", say="All five are exported.")]] * 3, dict(engine=got))
+        check(f"{k}: the planner ends with what the part says, not with the line it wrote before", reply["status"] == ends[k] and (k == "done" or words[k] in reply["say"] and "All five" not in reply["say"]), reply)
+        reply, ran, rig = told("export the scene and mail it to Sam", dict(do="engine", act="export"), SEND, dict(do="done", say="Sent."), engine=got, mail="Sent.")
+        check(f"{k}: the mail {'goes' if k in ('done', 'nothing') else 'stays'}", ("mail send" in ran) == (k in ("done", "nothing")), (ran, reply))
+        check(f"{k}: said once", reply["say"].count(words[k]) <= 1, reply)
+        part = Fake(DO={"engine"}, serve=lambda s, w: got, outcome="", quick=lambda t, w: dict(do="engine", act="export"))
+        L = Rig(Page(), [dict(do="done")], "nothing", parts=dict(engine=part)).L
+        L.host.quick = lambda goal, page: dict(do="engine", act="export")
+        L.steps, L.told, L.doubt, L.idle, L.goal = [], [], None, None, "export"
+        r = L.reflex("export", 0.0)
+        check(f"{k}: a short command ends the same way", r and r["status"] == ends[k] and r["say"] == words[k], r)
+        check(f"{k}: a copy is the same", (copy.deepcopy(got), copy.copy(got).status, copy.deepcopy(got).proof) == (got, k, got.proof))
+    late = [[dict(do="engine", act="export"), dict(do="look")], [dict(do="answer", say="Two of them are missing: door and lamp.")]]
+    reply, ran = turned("export the scene", late, dict(engine=typed["failed"]))
+    check("once the brain has read what failed, it may say it in its own words", reply["say"] == "Two of them are missing: door and lamp.", reply)
+    reply, ran = turned("export the scene", [[dict(do="engine", act="export"), dict(do="obs", act="status"), dict(do="done", say="Fine.")]], dict(engine=typed["unsure"], obs="Not live."))
+    check("what worked after an unseen step is told with it", ran == ["engine export", "obs status"] and reply["status"] == "unproven" and reply["say"] == words["unsure"] + " Not live.", (ran, reply))
+    # Old add-ons, and parts that only answer: their sentence is the end, without a doubt of ours.
+    for said, back in (("a sentence", "Practised."), ("no word", None)):
+        reply, ran, _ = told("practise", dict(do="practise"), dict(do="done", say="Practised."), practise=back)
+        check(f"a part that gives {said}: done, and no doubt is added", reply["status"] == "done" and reply["say"] == "Practised.", reply)
+    # One step inside another.
+    for k in ("done", "nothing", "unsure", "failed", "declined"):
+        rig = Rig(Page(), [dict(do="done")], "nothing", parts=dict(inner=Fake(DO={"inner"}, serve=lambda s, w: typed[k], outcome="")))
+        L = rig.L
+        outer = Fake(DO={"outer"}, PROOF="it looked", outcome="", serve=lambda s, w: L.serve(dict(do="inner"), w) and None)
+        L.host.owner = (lambda was: lambda do: outer if do == "outer" else was(do))(L.host.owner)
+        L.doubt = None
+        try:
+            got = L.serve(dict(do="outer"), rig.window).status
+        except PermissionError:
+            got = "declined"
+        except Exception as e:
+            got = "failed" if words["failed"] in str(e) else repr(e)
+        check(f"a step inside another one that ends {k}: the outer one does not hide it", got == dict(nothing="done").get(k, k), got)
+    for bad_one in (lambda: Outcome("done", "Exported."), lambda: Outcome("fine", "x"), lambda: Outcome("done", "x", " ")):
+        try:
+            bad_one(); check("done without a proof is no outcome", False)
+        except ValueError:
+            pass
+
+
+def every_part():
+    """Whoever adds a part has to say how it knows that something is so. What only looks has nothing to prove."""
+    import ast, undo
+    lacks = []
+    for f in [*Path(ROOT).glob("*.py"), *(TOP / "addons").glob("*/addon.py")]:
+        for c in ast.parse(f.read_text("utf-8")).body:
+            if isinstance(c, ast.ClassDef) and any(isinstance(m, ast.FunctionDef) and m.name == "serve" for m in c.body):
+                own = {n.id: m for m in c.body if isinstance(m, ast.Assign) for t in m.targets for n in ast.walk(t) if isinstance(n, ast.Name)}
+                kinds = {x.value for x in ast.walk(own["DO"].value) if isinstance(x, ast.Constant) and isinstance(x.value, str)} if "DO" in own else set()
+                kinds &= set(undo.CONTRACT) | ({f.parent.name} if f.name == "addon.py" else set())
+                if kinds and "PROOF" not in own and not all(undo.CONTRACT.get(k) == "reads" for k in kinds):
+                    lacks.append(f"{f.parent.name}/{f.name}")
+    check("every part that changes something names its proof", not lacks, lacks)
+
+
+def unseen_press():
+    """His hands pressed Save or Export for him, and the window is exactly as before: nothing is sent on top of that. One that shows it is no hindrance."""
+    class Form(Page):
+        def click(self, row, **k):
+            super().click(row, **k)
+            if works and row["label"] == "Apply changes":
+                self.rows[2] = dict(self.rows[2], label="Changes applied")
+    for works in (False, True):
+        page = Form(dict(label="Apply changes"), dict(label="Report", role="Text"))
+        steps = [dict(do="click", id=1), SEND, dict(do="done", say="Applied and sent.")]
+        ran = []
+        rig = Rig(page, steps, "apply the changes and mail it to Sam", parts=dict(mail=Fake(DO={"mail"}, outcome="", serve=lambda s, w: ran.append("mail") or "Sent.")))
+        check(f"a press that {'shows what it did' if works else 'shows nothing'}: the mail {'goes' if works else 'stays'}", bool(ran) == works and (works or "Apply changes" in rig.reply["say"] and "did not send" in rig.reply["say"]), (page.did, ran, rig.reply))
+
+
 def with_git(folder):
     """The add-on that comes with TerpPilot, a repository and its server in this folder."""
     def git(at, *args):
@@ -367,6 +447,8 @@ failed_holds_it()
 unproven_holds_it()
 ordinary()
 half(Path(SCRATCH))
+one_type()
+unseen_press()
 checks(Path(SCRATCH))
 tasks(Path(SCRATCH))
 if shutil.which("git"):

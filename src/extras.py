@@ -29,6 +29,7 @@ from types import MappingProxyType
 import door
 import fence
 import options
+import outcome
 import pc
 import recipe
 import sites
@@ -47,7 +48,7 @@ MAY = dict(
     network=("use the internet", set()),
     sites=("use the internet, only the sites it names", {"fetch"}),         # which ones: may() below
     private=("keep what it finds out of TerpPilot's own logs", set()))
-ALWAYS = {"approve", "log", "data", "keep", "here", "name", "options", "diffread"}
+ALWAYS = {"approve", "log", "data", "keep", "here", "name", "options", "diffread", "result"}
 PLAIN = set("""__future__ abc array base64 bisect calendar collections colorsys contextlib copy dataclasses datetime decimal difflib enum fractions functools hashlib heapq html
     itertools json locale logging math numbers operator queue random re secrets statistics string struct textwrap threading time tomllib traceback typing unicodedata uuid zoneinfo numpy""".split())
 WANTS = {**dict.fromkeys("csv fnmatch glob gzip io os pathlib shutil sqlite3 tarfile tempfile zipfile PIL".split(), "files"),
@@ -507,6 +508,10 @@ class Lent(fence.Closed):
             raise Bad(f"{self.name}: host.shell has no {do} for add-ons. There is {', '.join(sorted(SHELL))}")
         self._host.shell(do, **fence.flat(data))
 
+    def result(self, status, words="", proof=""):
+        """What came of a step, for serve to give back: "done" with its proof, "declined", "nothing", "failed" or "unsure", see outcome.py. Only the part itself can say it, never a step that a brain wrote."""
+        return outcome.Outcome(fence.flat(status), fence.flat(words), fence.flat(proof))
+
     def approve(self, what, item=""):
         """Its own words, so they stay one line, and its name stands in front of them."""
         self._asks("approve", "approve")
@@ -613,7 +618,7 @@ def off(lent, how=2):
 
 class Extra:
     """One of them, as the host uses it. It cannot be slow, loud or in the way."""
-    OPEN, recipe, ended = (), None, False       # ended: its files changed while it was on. recipe: what it is made of when it has no Python, see recipe.py
+    OPEN, recipe, ended, ours = (), None, False, False       # ended: its files changed while it was on. recipe: what it is made of when it has no Python, see recipe.py
 
     def __init__(self, host, folder, said=None, *, approved=None):
         self.about = manifest(folder)
@@ -665,6 +670,10 @@ class Extra:
         except Bad:
             self.close()                        # what it started already ends with it
             raise
+        self.ours = folder.parent == PLACES[0]
+
+    # How it knows that what it says is so. Only one that came with TerpPilot is believed that: anybody could write "trust me" there.
+    PROOF = property(lambda self: getattr(self.real, "PROOF", "") if self.ours else "")
 
     def fits(self):
         """Is there everything the app calls, in the shape it is called?"""
@@ -711,7 +720,9 @@ class Extra:
         if "private" in self.about["may"]:
             self.host.private()
         try:
-            return self.real.serve(dict(step), self.pane(window))
+            back = self.real.serve(dict(step), self.pane(window))
+            hazy = self.ours and type(back) is str and getattr(self.real, "unproven", "")       # it says so with its sentence
+            return outcome.Outcome("unsure", back) if hazy else back
         except door.SLIPS as e:                      # "'n'" out loud helps nobody
             raise RuntimeError(f"The add-on {self.name} has a mistake in it. {place(e, self.folder)}") from e
 
