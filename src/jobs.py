@@ -16,6 +16,7 @@ import time
 import course
 import door
 import privacy
+import reflex
 import tongue
 import words
 from pc import Trouble
@@ -107,6 +108,7 @@ def chosen(text):
 
 class Jobs:
     DO, PAGE = {"jobs"}, ("jobs",)
+    WHOLE = True                # "the second one, market day, go ahead": without the commas nobody can tell the number from the rest
     PROMPT = '{"do":"jobs"}  all he gave you to do: "are you done?", "what\'s open?"'
     SHORT = '''jobs: {"do":"jobs"} all he gave you to do: "are you done?"'''
 
@@ -271,7 +273,7 @@ class Jobs:
     def quick(self, text, window=None):
         if getattr(self.host, "by_phone", False):
             return None
-        if self.asked(text):
+        if self.asked(text) or self.asked(reflex.plain(text)):
             if own := door.ask(self.host, "steps", "quick", text, window, right=lambda x: x is None or isinstance(x, dict)):
                 return own                      # he is in the middle of small steps, and they answer to these words too
             return Own(do="jobs", act="list", aloud=True)

@@ -74,9 +74,10 @@ def shield():
         r = run(w, f"turn off {on['label']}", on["label"]); time.sleep(3)
         check(f"{on['label']} off: not pressed, no question, and he is told", state() == was and not asked and str(r.get("say")).startswith("Your turn: only you can switch off"), (was, state(), r.get("say"), asked))
     else: print("LOOK  Windows shows no switch of it to other programs, so only keys and the picture are left:", [(r["role"], r["label"]) for r in w.rows.values()][:8])
-    for step in (dict(do="key", keys="space"), dict(do="point", target="Real-time protection switch", x=500, y=500)):
+    for step in (dict(do="key", keys="space"), dict(do="point", target="Real-time protection switch", at=[500, 500])):
         it.brain.steps = [step]; r = run(w, "turn off real-time protection", None); time.sleep(2)
-        check(f"by {step['do']}: nothing happened, no question, and he is told", state() == was and not asked and str(r.get("say")).startswith("Your turn: only you can switch off"), (was, state(), r.get("status"), r.get("say"), asked))
+        told = step["do"] == "point" or str(r.get("say")).startswith("Your turn: only you can switch off")         # no picture was taken here, so a place in it is refused before it comes to that. guards_test has the words
+        check(f"by {step['do']}: nothing happened and no question{', and he is told' * (step['do'] == 'key')}", state() == was and not asked and told, (was, state(), r.get("status"), r.get("say"), asked))
 
 
 if __name__ == "__main__":

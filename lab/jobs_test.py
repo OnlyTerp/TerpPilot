@@ -11,7 +11,7 @@ from types import SimpleNamespace as Fake
 from unittest.mock import patch
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 sys.coinit_flags = 0
-import course, jobs, late, privacy, workers
+import course, jobs, late, privacy, reflex, workers
 from habits import Habits
 from pc import Trouble
 
@@ -167,7 +167,7 @@ def buttons():
 
 
 def words_():
-    host, h, j = filled("words"); own = lambda text: (host.__setattr__("said", text), j.quick(text, None))[1]
+    host, h, j = filled("words"); own = lambda text: (host.__setattr__("said", text), j.quick(reflex.smooth(text) if getattr(j, "WHOLE", False) else reflex.plain(reflex.smooth(text)), None))[1]        # as host.py hands it over
     yes = ["What was I doing?", "What were we doing?", "so what was I doing again".replace(" again", ""), "What was I in the middle of?", "Show my jobs", "what jobs are open", "What did I have going?", "Okay, what was I doing before?", "Wait, what was I doing before the crash, can you remind me?", "So which of my jobs got interrupted when Windows restarted?", "Give me a quick status on all my stuff that's running or waiting."]
     no = ["What was I doing wrong in this formula?", "What was I doing on Tuesday", "Where was I?", "Show my jobs folder", "go on", "forget it", "What are you doing?", "what was he doing", "write what was I doing", "go on with the first chapter", "cancel the first meeting", "What was I doing in the spreadsheet when the numbers stopped adding up?", "Which programs are still running, my laptop is so slow", "How many print jobs are still waiting in the queue", "What's on my to do list for today",
           "Forget the second one I wrote in that email", "Go on with the first slide, the one with the bar chart", "Cancel the second order", "forget the first one and open the second one", "Don't forget the first one", "Skip the second song", "forget the third point in my presentation", "Take the second photo off the page", "The email to Dana, the second one, delete it", "Open the report, the second one", "The one about the server, don't touch it, the second one, open it", "Run the second test in the project", "Take off number four, not that one.", "Forget the second one, no, wait"]
