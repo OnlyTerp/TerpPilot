@@ -278,6 +278,8 @@ After list, read and run write look: the answer comes next turn. change and writ
     # ---- the steps ---------------------------------------------------------------------------
     def serve(self, step, window):
         act = {"open": "read", "show": "read", "edit": "change", "replace": "change", "create": "write", "new": "write", "command": "run", "folder": "list"}.get(step.get("act"), step.get("act"))
+        if act in ("find", "search") and (system := (getattr(self.host, "addons", None) or {}).get("system")):          # it means the search for files, which is a step of its own
+            return system.serve(dict({k: step[k] for k in ("words", "kind", "in", "when") if step.get(k)} or dict(words=str(step.get("path") or "")), do="sys", act="find"), window)
         do = dict(list=self.list, read=self.read, change=self.change, write=self.write, copy=self.copy, run=self.run).get(act)
         if not do:
             raise Trouble("file has the acts list, read, change, write, copy and run")
@@ -285,6 +287,17 @@ After list, read and run write look: the answer comes next turn. change and writ
             return do(step, *self.where(step.get("path")))
         except (OSError, UnicodeError) as e:
             raise Trouble(f"Windows says: {str(e)[:160]}") from e
+
+    def shows(self, steps, text):
+        """Does the file that this job changed last say this on the disk now? The window knows nothing of it. Not when something was done in a window after it: then that has to show."""
+        want, last = " ".join(str(text or "").split()), next((s for s in reversed(steps) if s.get("do") not in ("look", "wait") and not (s.get("do") == "file" and s.get("act") in ("list", "read", "open", "show", "folder"))), {})
+        if len(want) < 3 or last.get("do") != "file" or last.get("act") not in ("change", "edit", "replace", "write", "create", "new"):
+            return False
+        try:
+            path, base = self.where(last.get("path"))
+            return base != self.scratch() and want in " ".join(self.text(path)[1].split())
+        except (Trouble, OSError):
+            return False
 
     def list(self, step, path, base):
         import playtest

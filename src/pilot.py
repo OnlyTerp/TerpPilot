@@ -4723,7 +4723,7 @@ class TerpPilot:
                     was = before and before.rows.get(x["changed"])
                     return bool(was and was.get("label")) and looks(was) not in [looks(r) for r in window.rows.values() if (r["role"], r.get("label")) == (was["role"], was["label"])]
                 return any(r != now for r in old)
-            return window.holds(x) or self.wrote(window, x)
+            return window.holds(x) or self.wrote(window, x) or self.in_file(x)
         while True:
             lost, times = False, times + 1
             try:
@@ -4775,6 +4775,12 @@ class TerpPilot:
             elif now - start > 1.5 and times > 1:          # on a slow PC one look can take that long, and it shows how the window was before
                 return missing
             wait_for_change(window, self.check)
+
+    def in_file(self, check):
+        """What it changed in a text file by the file steps is read there again: no window shows it."""
+        part = (getattr(self.host, "addons", None) or {}).get("filework") if not self.guest else None
+        text = check if isinstance(check, str) else check.get("shows") if isinstance(check, dict) and set(check) == {"shows"} else None
+        return bool(part and isinstance(text, str) and part.shows(self.steps, text))
 
     def wrote(self, window, check):
         """"Message says I'll pick it up tomorrow", and that is one sentence of what this job wrote into Message a moment ago. The box holds it, only not alone. Whole sentences of three words or more:

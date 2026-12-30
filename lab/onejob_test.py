@@ -225,6 +225,22 @@ class Gives(ledger_test.Lab):
                               ("set the Region to Frankfurt", "ask", "Frankfurt am Main or Frankfurt an der Oder?"), ("say hello to Tom in the chat", "fail", "This is Notepad, so it can't chat.")):
             self.assertEqual(len(self.looks(goal, [dict(do=do, say=say)])[1]), 1, say)
 
+    def test_a_file_step_saves(self):
+        """It had put the row into the file, was told that nothing speaks of "save it" and then that the row is nowhere, and ended without a word of the work."""
+        import filework
+        def ends(goal, say="I added the row and saved it."):
+            w, there = Form(fields=FIELDS, button="Build"), []
+            p = self.start(w, lambda text, p: [dict(do="file", act="change", path="Documents/list.csv", old="a", new="a;b"), dict(do="look")] if not p.steps else [dict(do="done", expect=[dict(shows="a;b")], say=say)])
+            part = p.host.addons["filework"] = filework.Filework(p.host)
+            part.shows = lambda steps, text: there.append(text) or text == "a;b"
+            p.host.owner = lambda do: self if do == "file" else None
+            p.serve = lambda step, window: p.steps.append(dict(step))
+            return self.say(p, goal, w), p.brain.prompts
+        r, prompts = ends("Add a row for Tom at the end of the choir members list and save it")
+        self.assertEqual((r["status"], len(prompts)), ("done", 2), prompts[-1][:300])
+        r, prompts = ends("Add a row for Tom at the end of the choir members list and save it under the name singers", say="Added.")
+        self.assertIn("save it under the name singers", prompts[2])                     # another name is another thing to do
+
     def test_open_it_yourself_is_no_answer(self):
         """"I can't find a deposits sheet open. Open the spreadsheet and ask me again", and it had not looked."""
         for say in ("I can't find a deposits sheet open. Open the spreadsheet and ask me again.", "No document is open here. Please open the lease first.", "Tell me which folder the photos are in."):

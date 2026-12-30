@@ -258,6 +258,18 @@ class Files(unittest.TestCase):
         self.do("change", "Documents/shop-page/shop-page.csv", old="Rome", new="Bern")
         self.assertEqual(at.read_bytes(), b"Name;Town\nAnna;Bern;old\n")
 
+    def test_what_it_wrote_is_read_on_the_disk_when_it_says_done(self):
+        at = "Documents/shop-page/cart.js"
+        change = dict(do="file", act="change", path=at)
+        self.assertTrue(self.f.shows([change], "return sum(items).toFixed(2);"))
+        self.assertTrue(self.f.shows([change, dict(do="file", act="read", path=at), dict(do="look")], "// The basket"))
+        for steps, text in (([change], "return 5;"), ([change], "}"), ([dict(do="file", act="read", path=at)], "// The basket"), ([change, dict(do="click", id=3)], "// The basket"), ([dict(change, path="Documents/shop-page/gone.js")], "// The basket"), ([], "// The basket")):
+            self.assertFalse(self.f.shows(steps, text), (steps, text))
+
+    def test_find_is_the_search_for_files(self):
+        self.system.serve = lambda step, window: step
+        self.assertEqual(self.do("find", "", words="cart", kind="code"), dict(do="sys", act="find", words="cart", kind="code"))
+
     def test_libreoffice_is_told_how_a_table_is_written(self):
         """It asks for it in a window otherwise. These words were tried on LibreOffice 26.8: opened, changed and saved, the file kept its signs, letters and 007."""
         import system
