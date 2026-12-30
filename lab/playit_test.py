@@ -171,7 +171,7 @@ def pages():
     with patch.object(playit, "time", Fake(time=time.time, perf_counter=lambda: next(clock), sleep=lambda _: None)):
         r = rig(silent, "play it")
     check("an open stream with no playback evidence is not reported as playing", "cannot tell" in r.reply["say"] and not r.did, (r.did, r.reply))
-    p = Page(dict(role="Text", label="Quarterly report"), dict(role="Button", label="Send"), url="https://docs.example/", title="Report"); r = rig(p, "play it"); check("nothing to play: nothing is pressed", not r.did, r.did)
+    p = Page(dict(role="Text", label="Quarterly report"), dict(role="Button", label="Send"), url="https://docs.example/", title="Report"); r = rig(p, "play it", steps=[dict(do="fail", say="There is nothing to play.")]); check("nothing to play: nothing is pressed", not r.did, r.did)
     news = Page(dict(role="Text", label="Storm at the coast"), dict(role="Button", label="Play video", web=True), url="https://news.example/a", title="Storm"); r = rig(news, "play the video"); check("the one video of a news page", r.did[:1] == ["Play video"], r.did)
     song = lambda n: dict(role="Button", label=f"Play {n}", web=True, at=(300, 300, 340, 340))
     r = rig(Page(song("Paper Lanterns by Mira Vale"), song("Cold Mornëy by Mira Vale"), url="https://open.spotify.com/search/mira", title="Spotify"), "play Cold Morney"); check("a player with a button for each song", r.did[:1] == ["Play Cold Mornëy by Mira Vale"], r.did)
@@ -187,6 +187,66 @@ def pages():
         r = rig(menu(), said, steps=[dict(do="fail", say="I can't do that.")]); check(f"left alone: {said!r}", not r.did, r.did)
     r = rig(menu(), "open the storm story", steps=[dict(do="answer", say="It is open already.")]); check("open already", not r.did, r.did)
     blind = False
+
+
+# What small ears made of "play that shit"
+MISHEARD = """Play that should.|play that ship|Play that sheet.|play that sh|play that shed|Play that shirt.|play that shift|play that sheep|play that sit|Play that shut|play that shot|play that chit|play that she|yeah play that should|okay play that ship please|Play this ship|play that chip|Play dat ship|Yeah, play that shoot.|bump that ship|Played that shit.|Plate that shit|place that ship|Play that's shit""".split("|")
+
+
+def heard_wrong():
+    """The word fits no title there, so it is no name: what TerpPilot named last is meant, or else what stands there first."""
+    global blind
+    P = playit.Playit(None); tube = Fake(tap=1, url=TUBE, title="YouTube", app="chrome.exe", at=dict(window_id=1)); note = Fake(tap=1, url="https://news.example/", title="News", app="chrome.exe", at=dict(window_id=1))
+    home = lambda *rows: Page(*rows, *film("eeeeeeeeeee", "Knots for beginners 5 minutes", "Ropes"), *film("fffffffffff", "Tides explained 9 minutes", "Tides"), url=TUBE, title="YouTube - Google Chrome")
+    said = lambda r: r.reply["say"]
+    for t in MISHEARD:
+        r = rig(Page(*RESULTS, url=AT), t); check(f"misheard, on results: {t!r}", played(r) == "aaaaaaaaaaa" and not r.asked_brain, (r.did, r.reply))
+        r = rig(home(), t, named=["Here is \u201cCold Morn\u00eby\u201d by Mira Vale."]); check(f"misheard, a song named before: {t!r}", played(r) == "ccccccccccc" and any("cold%20morn" in x.casefold() for x in r.did) and not r.asked_brain, (r.did, r.reply))
+    r = rig(home(*film("hhhhhhhhhhh", "Mira Vale - That Should Be Me 3 minutes", "Mira Vale")), "play that should"); check("a title with that word is that title", played(r) == "hhhhhhhhhhh", r.did)
+    r = rig(home(*film("iiiiiiiiiii", "Shoulder workout 3 minutes", "Gym")), "play that should", named=["Try \u201cCold Morn\u00eby\u201d by Mira Vale."]); check("a word that only looks like it is not", played(r) == "ccccccccccc", r.did)
+    for t in ("play that game", "play that later", "play that should we go now", "watch that ship", "open that sheet", "put on that shirt", "play ship", "play That Should Be Me", "play that jazz", "don't play that ship", "play that ship tomorrow", "should I play that ship?", "I played that shit yesterday"): check(f"heard right: {t!r}", not (P.quick(t, tube) or {}).get("heard"), P.quick(t, tube))
+    for t in ("placed that sheet", "place that sheet", "plate that ship"): check(f"nothing there plays: {t!r}", not P.quick(t, note), P.quick(t, note))
+    for t in ("show me that sheet", "print that sheet", "send that shit", "delete that shit"): check(f"nothing to play: {t!r}", not P.quick(t, tube), P.quick(t, tube))
+    r = rig(Page(dict(role="Text", label="Quarterly report"), dict(role="Button", label="Send"), url="https://docs.example/", title="Report"), "play that sheet", steps=[dict(do="fail", say="There is nothing to play.")]); check("nothing to play and nothing named: nothing is pressed or opened", not r.did, r.did)
+    # the net: his brain ends in a refusal
+    blind = True
+    no = lambda say, do="fail": [dict(do=do, say=say)]
+    YT = "I can\u2019t play Mira Vale\u2019s \u201cCold Morn\u00eby\u201d from YouTube; if you provide an authorized local copy, I can play it."
+    for t in ("Play that should", "Yeah, play that shit.", "play it", "Would you please play that"):
+        r = rig(home(), t, steps=no("I can't play that from YouTube."), named=["Try \u201cCold Morn\u00eby\u201d by Mira Vale."]); check(f"refused, and named before: {t!r}", played(r) == "ccccccccccc" and "can't" not in said(r), (r.did, r.reply))
+    for say in (YT, YT.replace("\u201c", '"').replace("\u201d", '"').replace("\u2019", "'"), "I can't play Mira Vale's 'Cold Morn\u00eby' from YouTube, but I can if you upload it.", "I can't play Cold Morn\u00eby by Mira Vale from YouTube.", "I can't play Cold Morn\u00eby from YouTube, but I can if you upload it."):
+        for do in ("fail", "answer"):
+            r = rig(home(), "play it", steps=no(say, do)); check(f"the title out of the refusal: {do} {say[:60]!r}", played(r) == "ccccccccccc" and any("cold%20morn" in x.casefold() for x in r.did) and "upload" not in said(r) and "local copy" not in said(r), (r.did, r.reply))
+    r = rig(home(), "play it", steps=no(YT)); check("and whose it is", any("mira%20vale" in x.casefold() for x in r.did), r.did)
+    r = rig(home(), "play Cold Morney by Mira Vale", steps=no("I can't play music.")); check("his own words are the name", played(r) == "ccccccccccc" and any("cold%20morney" in x.casefold() for x in r.did), (r.did, r.reply))
+    r = rig(home(), "play it", steps=no("I can't play \u201cGlass Harbour\u201d from YouTube.")); check("nothing there carries that title: nothing else plays, and he hears so", not played(r) and "can't play" not in said(r) and "Glass Harbour" in said(r), (r.did, r.reply))
+    r = rig(home(), "play it", steps=no("I can't play that from YouTube.")); check("no title anywhere: what stands there first", played(r) == "eeeeeeeeeee", (r.did, r.reply))
+    r = rig(Page(dict(role="Text", label="Report"), url="https://docs.example/", title="Report"), "play it", steps=no(YT)); check("on another site: on YouTube", played(r) == "ccccccccccc", (r.did, r.reply))
+    for t in ("play it later", "play that when I say so", "don't play it", "how do I play this?", "play chess with me", "play my recording", "send it", "buy that", "delete that shit", "what song is this", "email that to Sam", "put it on my calendar", "never play that again"):
+        r = rig(home(), t, steps=no(YT)); check(f"never for anything else: {t!r}", not r.did, (r.did, r.reply))
+    blind = False
+
+
+def finds():
+    """"Can you find me a good song by them on YouTube?": words alone are no answer."""
+    global blind
+    P = playit.Playit(None); news = lambda: Page(dict(role="Text", label="Storm at the coast"), url="https://news.example/", title="News"); win = Fake(tap=1, url="https://news.example/", title="News", app="chrome.exe", at=dict(window_id=1)); tube = Fake(**{**vars(win), "url": TUBE, "title": "YouTube"})
+    offers = lambda r: "Shall I play it?" in r.reply["say"] and r.reply["status"] == "ask" and "results?search_query" in r.window.url and not played(r)
+    for t in ("Can you find me a good song by Mira Vale on YouTube?", "find me something good by Mira Vale on YouTube", "Find a fire-ass track by Mira Vale", "pull up a nice song by Mira Vale", "find me some music by Mira Vale", "okay, find me a song from Mira Vale on YouTube please"):
+        r = rig(news(), t); check(f"clear words need no brain: {t!r}", offers(r) and not r.asked_brain and "mira%20vale" in r.did[0].casefold(), (r.did, r.reply))
+    check("it names what it found", "Paper Lanterns" in r.reply["say"], r.reply)
+    P2 = r.P; P2.noted("x", r.reply)
+    for t in ("Yeah.", "yes", "Sure", "yes please"): check(f"and {t!r} plays it", (P2.quick(t, r.window) or {}).get("key") == "aaaaaaaaaaa", P2.quick(t, r.window))
+    for t in ("no", "nah", "not now", "hmm"): check(f"{t!r} does not", not P2.quick(t, r.window), P2.quick(t, r.window))
+    check("\u201cplay that shit\u201d is that one", (P2.quick("Yeah, play that shit.", r.window) or {}).get("it")); P2.noted("x", dict(status="ask", say="Shall I send the mail to Sam?")); check("a yes to another question plays nothing", not P2.quick("yes", r.window), P2.quick("yes", r.window))
+    r = rig(news(), "find me something good by Mira Vale and play it"); check("he said play: it plays", played(r) == "aaaaaaaaaaa", (r.did, r.reply))
+    say = "If you meant a fire Mira Vale song, my pick is \u2018Cold Morn\u00eby.\u2019 Look for the official music video on YouTube."
+    for t in ("Can you find me a fire Mira Vale song on YouTube?", "find me a fire asy song on YouTube", "find me a good song"):
+        r = rig(news(), t, steps=[dict(do="answer", say=say)]); check(f"answered in words only: it is opened all the same: {t!r}", offers(r) and "Cold Morn" in r.reply["say"], (r.did, r.reply))
+    r = rig(news(), "find me a fire Mira Vale song on YouTube", steps=[dict(do="answer", say="Search for something heavy, there is a lot.")]); check("no title in the answer: his own words", offers(r) and "mira%20vale%20song" in r.did[0].casefold(), (r.did, r.reply))
+    for t in ("find me the lyrics of a song by Mira Vale", "find the name of this song", "find me my song files", "find something by Sam", "find me a song by Mira Vale and send it to Sam", "find me a good restaurant", "find the invoice from Sam", "what is a good song by Mira Vale?", "don't find me a song by Mira Vale", "find a song by Mira Vale later", "find me a song by Mira Vale on my computer", "get rid of the song by Mira Vale", "find me a song by Mira Vale that fits this page"):
+        check(f"no such search: {t!r}", not (P.quick(t, win) or {}).get("seek"), P.quick(t, win))
+        r = rig(news(), t, steps=[dict(do="answer", say=say)]); check(f"nor by the net: {t!r}", not r.did, (r.did, r.reply))
 
 
 def deeds():
@@ -273,5 +333,5 @@ def subtitles():
 
 
 if __name__ == "__main__":
-    words_alone(); not_now(); abroad(); names(); lists(); deeds(); takes_back(); subtitles(); pages()
+    words_alone(); not_now(); abroad(); names(); lists(); deeds(); takes_back(); subtitles(); pages(); heard_wrong(); finds()
     print(f"{sum(good)} of {len(good)}"); sys.exit(not all(good))

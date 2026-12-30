@@ -4609,6 +4609,8 @@ class TerpPilot:
                 return None
             if len(pieces) > 1 and self.recollect("knows", goal):       # "set the customer to Theo and set the quantity to two" was one way
                 pieces = [goal]
+            if self.host and any(door.ask(self.host, "playit", "tune", piece, self.window) for piece in pieces[:-1]):
+                return None                     # "find me a song by Miles Davis and send it to Sam": offering to play it would leave out the rest
             for at, piece in enumerate(pieces):         # "open Hacker News and tell me the top story": the first half needs no thought
                 if at < len(pieces) - 1 and reflex.rolls(reflex.plain(piece)):
                     break                       # "keep scrolling and tell me when you see a cat" is not two things
@@ -6907,7 +6909,7 @@ class TerpPilot:
 
     def after_all(self, goal, say, start, desktop):
         """The brain ended without a single step. What he asked for may be an ordinary press on something that shows, and that is done all the same. Nothing if it is not."""
-        if self.window is None or not (onhand.order(goal) or onhand.PLAYS.search(tongue.en(goal))):         # nothing is read for any other question
+        if self.window is None or not (onhand.order(goal) or onhand.PLAYS.search(tongue.en(goal)) or self.host and door.ask(self.host, "playit", "tune", goal, self.window)):         # nothing is read for any other question
             return None
         try:
             self.window.read()
