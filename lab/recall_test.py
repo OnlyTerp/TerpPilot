@@ -140,6 +140,13 @@ def meaning():
         check(not recall.meant(text), f"{text!r} moves nothing", recall.meant(text))
     for text, what in [("Hey Hermes, check the build. No wait, ask OMP instead.", "omp"), ("Hey Hermes, check the build. No wait, ask OMP instead. dead.", "omp"), ("Hey Hermes, check the build. No wait, ask OMT instead.", "who"), ("Hey Hermes, no wait, hail and felist the open bugs.", "else")]:
         check((recall.within(text) or "   ")[2] == what, f"{text!r}: {what}", recall.within(text))
+    for text in ("Hey Hermes, check the bill. No wait, Asco.", "Hey Hermes, check the bill. No way, Asco.", "Hey Hermes, check the bill. No way. Asco.", "Hey Hermes, check the build. No wait, ask.", "Hey Hermes, check the build. No wait. Ask.",
+                 "Hey Hermes, check the bill. No wait, ask O-"):         # all from the logs of the real programs
+        check((recall.within(text) or "   ")[2] == "who" and recall.within(text)[0] in ("Hey Hermes, check the bill.", "Hey Hermes, check the build."), f"{text!r}: he is asked who", recall.within(text))
+    for text in ("Hey Hermes, translate it to French. No wait, Spanish.", "Hey Hermes, make it red. No wait, blue.", "Hey Hermes, call it alpha. No wait, beta.", "Hey Hermes, use port 80. No wait, 90.", "Hey Hermes, write the plan. No wait, run the tests first.",
+                 "Hey Hermes, send it on Friday. No, Monday.", "Hey Hermes, rename it to map. No wait, ramp.", "Hey Hermes, add Anna. No wait, Oscar.", "Hey Hermes, ask him. No wait, ask her.", "Hey Hermes, tell me when it is done. No, tell me at once."):
+        check(recall.within(text) is None, f"{text!r} corrects the task, and goes along", recall.within(text))
+    check(recall.without("check the build. No wait, ask.") == "check the build." and recall.without("make it red. No wait, blue.") == "make it red. No wait, blue.", "what took it away from somebody is no part of the task")
     check(recall.called_again("Hey Hermes, no wait, hey OMP, list the open bugs.") == "hey OMP, list the open bugs.", "the last name he called counts")
     check(recall.meant("Anselt that.", True) == "back" and not recall.meant("Anselt that."), "a misheard \"cancel that\" counts only while it is here")
     for text in ("Actually, also run the linter.", "Wait for my okay before you push.", "Don't touch the tests.", "And then tell me.", "Also check the settings page.", "Make it shorter.", "No rush.", "No problem.", "Send that.", "Yes.", "Open Chrome.",
@@ -188,6 +195,9 @@ def session():
               *((f"a misheard correction asks who: {x!r}", lambda t: not t.sink and t.said == ["I have not sent it. Who should get it?"], "Hey Hermes, draft a test plan.", x, dict(wait=3)) for x in ("No, not Hermey's T3 Cub.", "No.hermitst3 code", "No, I'm the door key.", "No, I never in P", "No Napermays T3 Code")),
               ("asked who, he says the same one after all", lambda t: not t.sink and t.said[-1] == "What should Hermes do?", "Hey Hermes, draft a test plan.", "No, I'm the door key.", "Hermes.", dict(wait=3, gap=2.5)),
               ("a misheard switch in one breath, and the name after it", lambda t: not t.sink and "I have not sent it. Who should get it?" in t.said and t.said[-1] == "What should OMP do?", "Hey Hermes, no way, hail him, he lists the open bugs.", "OMP.", dict(gap=4)),
+              ("half of it in one piece, and the end in the next", lambda t: t.sink == [("omp", "new", "check the build.")], "Hey Hermes, check the build. No wait, ask.", "Ask OMP instead.", {}),
+              ("half of it, and no more: he is asked", lambda t: not t.sink and t.said == ["I have not sent it. Who should get it?"], "Hey Hermes, check the bill. No wait, Asco.", {}),
+              ("the same as two phrases", lambda t: not t.sink and t.said == ["I have not sent it. Who should get it?"], "Hey Hermes, check the bill.", "No wait, Asco.", dict(wait=3)),
               ("called another one behind it", lambda t: t.sink == [("omp", "new", "list the open bugs.")], "Hey Hermes, draft a test plan.", "No wait, hey OMP, list the open bugs.", dict(wait=3)),
               ("OMP has it: he is asked", lambda t: t.apps_got() == ["omp"] and t.said[-1] == "OMP already has it. Should Hermes get it as well?", "Hey OMP, draft a test plan.", "No, I meant Hermes.", dict(left=True)),
               ("OMP has it, and yes", lambda t: t.apps_got() == ["omp", "hermes"], "Hey OMP, draft a test plan.", "No, I meant Hermes.", "Yes.", dict(gap=1.2, left=True)),

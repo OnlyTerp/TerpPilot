@@ -94,6 +94,9 @@ _BARE = re.compile(rf"(?i)\W*(?:(?:hey|hay|he|hi|hello|a|ay|aye|eh|ey|8|okay|ok|
 _TOWARDS = re.compile(r"(?i)\W*(?:(?:send|give|schick|gib)\b|(?:to|an)\s|i['’]?m (?:in|an?|on)\b)")
 # "No, wait" as the speech model writes it now and then. Only while the message is still here
 _NO_WAY = re.compile(r"(?i)\W*(?:no|now|know)\W+(?:way|wait|weight|bye)(?:\W+(?:to|too|don['’]?t|do not|no|wait))*\W*")
+_NO_THEN = re.compile(r"(?i)\W*(?:(?:oh|um|uh|sorry|actually)\W+)*(?:(?:no|now|know)\W+(?:way|wait|weight)|wait\W+no|no\b(?=\s*[,.;:!\u2013\u2014-]))\W*")
+_ASKS_WHO = re.compile(r"(?i)(?:ask|tell|use|give it to|send it to|i mean[t]?)(?:\W+(?:o|oh|on|in|for))?\W*")
+_SWITCHES = "askomp", "askompinstead", "tellomp", "useomp", "askhermes", "askhermesinstead", "tellhermes", "askt3kode", "askt3kodeinstead", "tellt3kode"
 _NO_FIRST = re.compile(r"(?i)\W*(?:no|nope|nein|non|não|nao)\b")
 _PAUSE = re.compile(r"[\s.,;!\u2026]+$")
 _ASKED = re.compile(rf"(?i)(?<!\w){_ANY}(?!\w)")
@@ -122,6 +125,26 @@ def correction(text, origin=""):
 
 def marked(text):
     return bool(_MARKS.intersection(re.sub(r"[^\w'’]+", " ", text.lower()).replace("’", "'").split()))
+
+
+def garbled(text):
+    """"No wait, ask OMP instead", of which the end did not get through, or came out as "Asco": he takes it away from somebody, and who gets it was not understood.
+    "No wait, the settings page" is no such thing. That is about the task."""
+    m = _NO_THEN.match(text)
+    rest = m and text[m.end():]
+    if not rest or len(words.clean(rest)) > 4 or re.search(r"(?i)\b(?:the|a|an|my|your|this|that|it|him|her|them)\b", rest):
+        return False
+    said = re.sub(r"\W", "", rest.lower()).replace("c", "k")
+    return bool(_ASKS_WHO.fullmatch(rest)) or any(difflib.SequenceMatcher(None, said, x).ratio() > .75 for x in _SWITCHES)
+
+
+def without(body):
+    """The task without the words at its end that only take it away from somebody."""
+    for m in re.finditer(r"[.!?\u2026]+\s+|\s*[,;\u2013\u2014]\s+", body):
+        rest = body[m.end():]
+        if _NO_WAY.fullmatch(rest) or garbled(rest):
+            return body[:m.start()] + (m[0].strip() if m[0].strip()[0] in ".!?\u2026" else "")
+    return body
 
 
 def other_task(text):
@@ -157,7 +180,7 @@ def meant(text, unsent=False, origin=""):
             return "back"                       # "No, not ...": the name is still to come
     elif (app := other(text)) and app != origin:
         return app
-    if _WHO.fullmatch(text) or (m := _I_MEANT.fullmatch(text)) and sounds(m["rest"]) and not _ASKED.search(m["rest"]):
+    if _WHO.fullmatch(text) or unsent and garbled(text) or (m := _I_MEANT.fullmatch(text)) and sounds(m["rest"]) and not _ASKED.search(m["rest"]):
         return "who"
     if _WAITS.fullmatch(text) or _TELL.fullmatch(text) or unsent and _NO_WAY.fullmatch(text):
         return "back"
@@ -547,6 +570,7 @@ class Recall:
         body, out = self.banned
         if body == f.body and app in out:       # not for this request, however it came to that
             return self.soon(f"I have not sent it, because you said not {name}. Say the whole request again if {name} should get it.")
+        f.body = without(f.body)
         if not f.exact:                         # a chat or project of the one app is not one of the other
             return self.soon(addressed.opened(self.s, "Hey " + name))
         self.send(f"Hey {name}, {'start a new chat to ' if f.act == 'new' else ''}{f.body}")
@@ -648,6 +672,8 @@ def within(goal):
                 what = then
             else:
                 more = ""
+        if not what and garbled(rest):
+            what = "who"
         if what in (*APPS, "who") or what == "back" and m[0].strip()[0] in ".!?\u2026":
             front = goal[:m.start()] + (m[0].strip() if m[0].strip()[0] in ".!?\u2026" else "")
             got = asked(front)

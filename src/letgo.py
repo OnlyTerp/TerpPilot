@@ -27,6 +27,12 @@ sys.setswitchinterval(.001)        # see during()
 class Halt(Exception):
     """The user said stop."""
 
+    def __init__(self, *given):
+        """Giving back what another program lent, such as a row of its page, waits for that program too, and Python does it as soon as nobody has it any more: here, while the request ends.
+        So a hand keeps whatever is in use up to here for a moment longer, and then it is the one that waits."""
+        super().__init__(*given)
+        door.hand(lambda using=sys._getframe(1): pause(.5))
+
 
 class Watch:
     """Whether he said stop to one request, and since when that is known here."""

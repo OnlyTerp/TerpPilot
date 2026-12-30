@@ -48,15 +48,16 @@ def mentions(text, name):
     return f' {name} ' in f' {text} ' or tongue.code == 'ko' and name in text
 
 
-def named(text, *, outside=None):
-    """Only a veto on shortcuts. Titles need neither a driver listing nor a page read."""
-    first = None
-    for hwnd, _, title in native.titles():
-        if hwnd == outside or not any(mentions(text, name) for name in names(title)):
+def named(text, desktop, *, outside=None):
+    """Only a veto on shortcuts. Titles need neither a driver listing nor a page read. TerpPilot's own windows are
+    nothing he could mean, and two windows that share the name he said are one name."""
+    allowed, first = getattr(desktop, 'allowed', lambda pid: True), None
+    for hwnd, pid, title in native.titles():
+        if hwnd == outside or not (said := {name for name in names(title) if mentions(text, name)}) or not allowed(pid):
             continue
-        if outside is not None or first is not None:
+        if outside is not None or first and not first & said:
             return True
-        first = hwnd
+        first = first or said
     return False
 
 
