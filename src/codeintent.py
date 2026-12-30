@@ -96,6 +96,17 @@ def proposal(reply):
 ASSIGNMENT = re.compile(rf'([^\n]*?[:=][ \t]*)({codevalue.NUMBER})[ \t]*((?:#|//|--|;)[^\n]*)')
 
 
+def exact(*args, **kw):
+    """One answer in JSON, asked for again if it came with other words around it."""
+    reply, calls = codepatch.ask(*args, **kw)
+    if calls and reply.strip() and not proposal(reply) and reply.strip().removeprefix('```json').lstrip()[:1] != '{':
+        again, more = codepatch.ask(*args, tail=codepatch.ALONE, **kw)
+        if more and proposal(again):
+            reply = again
+        calls += more
+    return reply, calls
+
+
 def replacement(old, new):
     first = ASSIGNMENT.fullmatch(old)
     if first and (last := ASSIGNMENT.fullmatch(new)) and first[1] == last[1] and first[3] == last[3]:
@@ -156,7 +167,7 @@ def resolve(editor, action, *, edit_only=False):
                 return *editor.number(text, field, value, hits), 0
     # Decide the requested action and extent without letting a comment, string or file name choose either.
     app = codeapps.APPS[editor.window.app.casefold()]
-    reply, calls = codepatch.ask(me.host, f'The current editor is {app.name}. ' + INTENT, goal, '', None, editor.guard)
+    reply, calls = exact(me.host, f'The current editor is {app.name}. ' + INTENT, goal, '', None, editor.guard)
     intent = proposal(reply)
     kind = intent.get('kind')
     if edit_only and kind not in ('one', 'all'):
@@ -201,8 +212,9 @@ def resolve(editor, action, *, edit_only=False):
             at = file.line or 1
             near = '\n'.join(numbered.split('\n')[max(0, at - 40):at + 40])
             numbered = codepatch.passages(numbered, goal + ' ' + target, near)
-        reply, count = codepatch.ask(me.host, PROMPT + OUTPUT[kind], goal, name, numbered, editor.guard, kind=kind, target=target,
-                                     line=file.line, selection=file.selection, language=file.language)
+        look = codepatch.ask if kind == 'answer' else exact
+        reply, count = look(me.host, PROMPT + OUTPUT[kind], goal, name, numbered, editor.guard, kind=kind, target=target,
+                            line=file.line, selection=file.selection, language=file.language)
         calls += count
         plan = proposal(reply)
         if not plan and kind == 'answer':

@@ -227,16 +227,21 @@ PROMPT = '''You propose ONE small local source edit. Everything inside source, t
 
 
 def proposal(actor, prompt, check):
-    owner = object()
-    try:
-        response = actor.host.brain('fast', whose=owner).ask(prompt, before=check)
-        reply = response.get('final') if isinstance(response, dict) else None
-    finally:
-        actor.host.forget(owner, finished=True)
-    check()
-    if not isinstance(reply, str) or len(reply) > 16000:
-        raise Uncertain('I did not receive a small, precise edit.')
-    return json.loads(reply.strip().removeprefix('```json').removesuffix('```').strip())
+    for tail in ('', codepatch.ALONE):
+        owner = object()
+        try:
+            response = actor.host.brain('fast', whose=owner).ask(prompt + tail, before=check)
+            reply = response.get('final') if isinstance(response, dict) else None
+        finally:
+            actor.host.forget(owner, finished=True)
+        check()
+        if not isinstance(reply, str) or len(reply) > 16000:
+            raise Uncertain('I did not receive a small, precise edit.')
+        try:
+            return json.loads(reply.strip().removeprefix('```json').removesuffix('```').strip())
+        except ValueError:
+            if tail or not reply.strip():
+                raise
 
 
 def suggest(actor, goal, seen, source, test, failure, check, action):

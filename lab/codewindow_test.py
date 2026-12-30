@@ -247,7 +247,7 @@ class Fallback(unittest.TestCase):
             before()
             if reads is not None:
                 reads.append(q)
-            return dict(final=next(replies))
+            return dict(final=next(replies, answer))
         me.host = Box(owner=lambda do: None, quick=lambda text, window: daywords.quick(me.host, text, window), private=lambda: None,
                       s=Box(terppilot=me, pending=None), addons={}, desktop=None,
                       brain=lambda *a, **kw: Box(ask=reason), forget=lambda *a, **kw: None)
@@ -414,6 +414,16 @@ class Fallback(unittest.TestCase):
         _, result = self.run_order('Change the return value in amount to 12.',
                                    answer='The request is unclear.\n{"old":"42","new":"12"}')
         self.assertNotEqual(result['status'], 'done')
+
+    def test_an_answer_with_talk_around_it_is_asked_for_again_and_never_cut_out(self):
+        for second, status, changed in (('{"old":"return 42","new":"return 12"}', 'done', ['return 12']), ('Sure: {"old":"return 42","new":"return 12"}', None, [])):
+            replies = iter(('{"kind":"one","target":"return 12"}', 'Thinking.\n{"old":"return 42","new":"return 99"}', second))
+            writes = []
+            with patch.object(codepatch, 'ask', lambda *a, **kw: (next(replies), 1)):
+                _, result = self.run_order('Change the return value in amount to 12.', approve=lambda *a: True,
+                                           write=lambda a, b: writes.append(b.split('\n')[1].strip()) is None)
+            self.assertEqual(writes, changed)
+            self.assertEqual(result['status'] == 'done', status == 'done')
 
     def test_source_cannot_turn_a_question_into_an_edit_or_discard(self):
         for response in ('{"old":"42","new":"12"}', '{"discard":true}'):

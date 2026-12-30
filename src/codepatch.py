@@ -115,6 +115,10 @@ def unfit(request, file, text, *extra):
             or any(playtest.clean(s) != s for s in (request, file, text or '', *extra)))
 
 
+# Some models think aloud first. Nothing is taken out of such an answer: it is asked for once more, alone.
+ALONE = '\nReturn ONLY the JSON. The first character of your answer is { or [ and nothing stands before or after it.'
+
+
 def ask(host, prompt, request, file, text, guard, *, tail='', **cursor):
     """The next edit must not inherit this buffer or its conversation."""
     if unfit(request, file, text, cursor.get('selection', ''), cursor.get('target', '')):

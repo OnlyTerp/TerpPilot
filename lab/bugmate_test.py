@@ -861,7 +861,7 @@ class Repair(unittest.TestCase):
         texts = {'menu.py': 'def show(x):\n    return x\n\nprint(show(1))\n', 'widget.py': 'from menu import show\n'}
         goal = 'Rename show to display in menu.py and widget.py, imports as well, and I mean the files, not a demo.'
         both = dict(edits=[dict(old='def show(', new='def display('), dict(old='print(show(', new='print(display(')])
-        for kind, first, status in ((dict(kind='edit'), both, 'done'), (dict(kind='edit'), dict(old='def show(', new='def display('), 'fail'), ({}, both, None)):
+        for kind, first, status in ((dict(kind='edit'), both, 'done'), (dict(kind='edit'), 'talk', 'done'), (dict(kind='edit'), dict(old='def show(', new='def display('), 'fail'), ({}, both, None)):
             with self.subTest(kind=kind, first=first):
                 for name, text in texts.items():
                     (self.root / name).write_text(text, newline='\n')
@@ -869,7 +869,9 @@ class Repair(unittest.TestCase):
                 def ask(prompt, before):
                     before()
                     prompts.append(prompt)
-                    return dict(final=json.dumps(kind if len(prompts) == 1 else [first, dict(old='import show', new='import display')]))
+                    if first == 'talk' and len(prompts) == 2:
+                        return dict(final='Two files, so: ' + json.dumps([dict(old='x', new='y')] * 2))
+                    return dict(final=json.dumps(kind if len(prompts) == 1 else [both if first == 'talk' else first, dict(old='import show', new='import display')]))
                 host = Fake(brain=lambda *a, **kw: Fake(ask=ask), forget=lambda *a, **kw: None, addons={})
                 self.actor.approve = lambda question, detail: self.cards.append((question, detail)) is None
                 self.actor.window = self.w
