@@ -683,8 +683,8 @@ class Mailweb:
         self.ask((f"Send your email to {to}, in copy {copies}" if to and copies else f"Send your email to {to or copies}") + warning, maildesk.body(draft))
 
     def answering(self, act, title, who, item, warning=""):
-        verb = dict(accept='Accept', decline='Decline', maybe='Accept tentatively')[act]
-        self.ask(f'{verb} the invitation to "{agenda.title(title, 60)}" and tell {who}' + warning, item)
+        title = agenda.title(title, 60)
+        self.ask((f'Accept the invitation to "{title}" and tell {who}' if act == "accept" else f'Decline the invitation to "{title}" and tell {who}' if act == "decline" else f'Accept tentatively the invitation to "{title}" and tell {who}') + warning, item)
 
     def ask(self, what, item="", lines=()):
         """Blocks until he answered. The clock does not count this against the request."""
@@ -1870,7 +1870,7 @@ class Mailweb:
         """The question before an entry is moved. entries: what else there is, as (title, start, end)."""
         clash = [t for t, a, b in entries if a < until and b > new and (a, b) != (start, end)]
         people = ", ".join(dict.fromkeys(others))          # each of them by name: "5 things" would say nothing about who hears of it
-        self.ask(f'Move the event "{agenda.title(title, 60)}"{occurrence}' + (f" and tell {people}" if tell else "") + warning,
+        self.ask(f'Move the event "{agenda.title(title, 60)}"' + occurrence + (f" and tell {people}" if tell else "") + warning,
                  f"It is now {said_time(start, end, whole, now)}. The new time is {said_time(new, until, whole, now)}" + (f" ({zone})" if zone else "") + (f'. At that time there is also "{agenda.title(clash[0], 50)}"' if clash else "") + (f". {people} will not be told" if others and not tell else ""))
 
     def moved_it(self, title, start, end, new, until, told, now, whole=False):

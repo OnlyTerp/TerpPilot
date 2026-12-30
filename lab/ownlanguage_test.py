@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]; sys.stdout.reconfigure(encoding="utf-8")
 import soak_test as soak                        # the app with every program around it as a stand-in
-import bulk, host, late, parts, plain, playtest, proof, reflex, tongue, when, words
+import bulk, daywords, host, late, parts, plain, playtest, proof, reflex, tongue, when, words
 CODES = "en de es fr pt it".split()
 good = bad = 0
 
@@ -64,6 +64,7 @@ def asked(s, said, going=""):
     if len(pieces) > 1 and any(when.asked(x) or reflex.clock(x) for x in (reflex.plain(tongue.en(p)) for p in pieces[:-1])): return [None]
     for p in pieces:
         page = Page(); step = s.terppilot.past.meant(reflex.plain(p), p) or s.host.quick(p, page)
+        if isinstance(step, daywords.Pick) and step.hit: step = [step.hit.kind, step.hit.value]          # the same order in other words
         if not step: hit = reflex.find(p, page, desktop=Desktop()); step = hit and [hit.kind, hit.value]
         out.append(step)
     return out
