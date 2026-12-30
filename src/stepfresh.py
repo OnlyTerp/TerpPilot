@@ -315,7 +315,8 @@ class Step:
                 if own and r.get("web") and not (self.mine or self.full):
                     # Compare against the model's view, not a later proof read.
                     rect = now.CachedBoundingRectangle
-                    if (rect.left, rect.top, rect.right, rect.bottom) != box(self.row):
+                    rect = rect.left, rect.top, rect.right, rect.bottom
+                    if rect != box(self.row) and getattr(self.window, "brought", None) != (tuple(r["el"].GetRuntimeId() or ()), rect):       # moved, and not by us bringing it into view
                         self.refuse()
                 if now.CachedControlType != r["el"].CachedControlType or not same_words(r["el"].CachedName, now.CachedName, self.full):
                     if own:
