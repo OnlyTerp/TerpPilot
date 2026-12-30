@@ -81,6 +81,34 @@ for name, mark, was, value in (("two and a half", ".", 2, "2.5"), ("the same in 
 r = spin(Box(".", "1", most=500), "900"); check("number box: more than it takes is still said", "500" in r[0], r); r = spin(Box(".", "1"), "many"); check("number box: a word it does not know: what it shows now is said", "now says" in r[0], r)
 
 
+def late_options(names, *, replace=False):
+    """An autocomplete that accepts typing at once, but confirms only a click on a late option."""
+    clock, picked = Fake(now=0), []
+    box = dict(id=1, role="ComboBox", label="City", el=Fake(CurrentName="City", GetCurrentPattern=lambda _: True))
+    view = Fake(body=[box], rows={1: box}, value_of=lambda r: "Oslo", set=lambda r, text: None, fox=False,
+                point=lambda r: (r["id"], 1), tap=lambda x, y: picked.append(x), quit=lambda: False, had_stop=lambda: False)
+    def steady():
+        options = [dict(id=i, label=name, role="ListItem", enabled=True, el=object()) for i, name in enumerate(names, 2)] if clock.now > .95 else []
+        view.body = [box, *options]
+        view.rows = {r["id"]: r for r in view.body}
+        if replace and options:
+            view.rows[1] = dict(box, label="Another city")
+        return view
+    view.steady = steady
+    clock.perf_counter = lambda: clock.now
+    clock.sleep = lambda delay: setattr(clock, "now", clock.now + delay)
+    with patch.multiple(knobs, time=clock, uia=lambda: (None, None), opener=lambda _: None,
+                        elements=lambda *args: [], inside=lambda *args: False):
+        problem = why(lambda: knobs.choose(view, box, "Oslo"))
+    return picked, problem
+
+
+picked, problem = late_options(["Oslo"])
+check("a delayed choice is committed, not just typed", picked == [2] and not problem, (picked, problem))
+for names, replaced in ((["Oslo", "Oslo"], False), (["Oslo"], True)):
+    picked, problem = late_options(names, replace=replaced)
+    check("do not pick an ambiguous or displaced suggestion", not picked and problem, (picked, problem))
+
 # ---- dates
 def pc(day="M/d/yyyy", noon=("AM", "PM"), months=()):
     """Another PC: how it writes a date, and its names."""

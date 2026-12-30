@@ -1122,6 +1122,7 @@ def choose(page, r, value):
     if not typed:
         shut()                                      # an open one cannot be opened, and what is new in it could not be told
     had = {x["id"] for x in page.steady().body}
+    address = getattr(page, "url", "")
     parts = lambda text: {flat(x) for x in re.split("[,;]", text)} - {""}
     before = parts(page.value_of(r))
     if typed:                                       # typing narrows the list down, and what counts for the page is the entry that is picked
@@ -1134,23 +1135,36 @@ def choose(page, r, value):
     else:
         p.Expand() if p and not opened() else page.tap(*page.point(r))
 
+    def offered():
+        return [(x["label"], x) for x in page.steady().body if x["id"] not in had and x["role"] in ("ListItem", "MenuItem", "TreeItem", "RadioButton")]
+
     def options():
         kids = elements(r["el"], 50007) or ([] if typed or not opened() else page.dropped())
-        return [(e.CurrentName or "", e) for e in kids] if kids else [(x["label"], x) for x in page.steady().body if x["id"] not in had and x["role"] in ("ListItem", "MenuItem", "TreeItem", "RadioButton")]
-    got, end = [], time.perf_counter() + (.7 if typed else 1.2)
+        return [(e.CurrentName or "", e) for e in kids] if kids else offered()
+    got, start = [], time.perf_counter()
+    end = start + 2
     while time.perf_counter() < end:                # a long list comes in pieces: it is there when two looks agree
         try:
             last, got = got, options()
         except COMError:                            # it is being drawn right now
             last, got = got, []
-        if got and [g[0] for g in got] == [g[0] for g in last] and (not typed or any(flat(g[0]) == flat(value) for g in got) or all(flat(value) in flat(g[0]) for g in got)):        # typed: until the answer from its server is there, the list shows what it had before. One where every entry has these words in it is the answer
-            break
-        time.sleep(.025)
+        if got and [g[0] for g in got] == [g[0] for g in last]:
+            # Keep the short wait for old suggestions, but give a list that
+            # has not appeared yet time to answer its first query.
+            if (not typed or any(flat(g[0]) == flat(value) for g in got)
+                    or all(flat(value) in flat(g[0]) for g in got) or time.perf_counter() >= start + .7):
+                break
+        time.sleep(.025 if got else .06)
+    else:
+        if got:
+            raise ValueError(f"the choices for {r['label']!r} were still changing")
     names = {flat(g[0]) for g in got}
     if typed:
         got = [g for g in got if flat(g[0]) == flat(value)]
         if not got:
             return True                             # no such entry: what was typed stands there, and the page may take that too
+        if len(got) != 1:
+            raise ValueError(f"{len(got)} choices have the same name in {r['label']!r}")
         i = 0
     else:
         try:
@@ -1159,7 +1173,8 @@ def choose(page, r, value):
             i = one(value, [g[0] for g in got], "one of the options", loose=True)
             from outside import FIRM
             from pilot import risky                # he was asked about the words that were given, so they must be all of it
-            if flat(got[i][0]) != flat(value) and (risky(got[i][0]) or FIRM.search(got[i][0])):
+            from effects import LOCATE
+            if flat(got[i][0]) != flat(value) and (risky(got[i][0]) or FIRM.search(got[i][0]) or LOCATE.match(got[i][0])):
                 raise ValueError(f"write the whole name of the option: {got[i][0]!r}")
         except ValueError:
             with contextlib.suppress(Exception):    # which one was not there is what he should hear
@@ -1176,9 +1191,14 @@ def choose(page, r, value):
         shut()
         return True
     if isinstance(hit, dict):
-        if hit["id"] not in page.steady().rows:     # the page has drawn its list anew
-            hit = next((x for x in page.body if x["id"] not in had and x["label"] == name), hit)
-        page.tap(*page.point(hit))
+        matches = [x for label, x in offered() if flat(label) == flat(name)]
+        box = page.rows.get(r["id"])
+        if (getattr(page, "url", "") != address or not box or box["role"] != r["role"] or box["label"] != r["label"]
+                or len(matches) != 1 or matches[0]["id"] != hit["id"] or matches[0]["role"] != hit["role"]
+                or matches[0]["label"] != name or not matches[0].get("enabled", True) or matches[0].get("is_password")):
+            raise ValueError(f"the choices for {r['label']!r} changed before I could pick one")
+        letgo.check()
+        page.tap(*page.point(matches[0]))
     else:
         pick = not page.fox and pattern(hit, 10010, U.IUIAutomationSelectionItemPattern)        # in Firefox that only marks it
         pick.Select() if pick else invoke(hit)
