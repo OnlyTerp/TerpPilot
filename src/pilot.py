@@ -3947,6 +3947,8 @@ class TerpPilot:
                 raise Stop("this window has no menu bar; use the controls that are listed")
             return dict(ok=True, ms=round(1000 * (time.perf_counter() - start), 1), text="")
         except (Stop, ValueError, knobs.COMError) as e:
+            if getattr(e, "left", False):       # the brain is not asked: it would do the same again, or say that nothing was changed
+                raise small.Left(str(e)) from None
             return dict(ok=False, ms=round(1000 * (time.perf_counter() - start), 1), text="the page changed while I was doing that" if isinstance(e, knobs.COMError) else str(e))
 
     def serve(self, step, window):
@@ -4678,7 +4680,7 @@ class TerpPilot:
             if self.shy and (armed or self.recollect("starts", begun.text if begun else goal)):
                 return None                     # he shows how something is done, or all of this has a way of its own that worked last time and begins where he is now
             own = not self.guest and not armed and getattr((getattr(self.host, "addons", None) or {}).get("habits"), "sign", "")
-            if step := own and door.ask(self.host, "habits", "whole", goal):
+            if step := own and door.ask(self.host, "habits", "whole", goal, self.window):
                 if quick and step.get("more") or self.shy:
                     return None                 # one long request: he may not be done with it
                 return self.reflex(goal, start, desktop)
@@ -6229,6 +6231,8 @@ class TerpPilot:
                     ending = dict(zip(("do", "say"), self.sorry(e)))
                 except CountChanged as e:
                     return finish("unproven", str(e))
+                except small.Left as e:
+                    return finish("stopped", str(e))
                 except small.Which as e:
                     ending = dict(do="ask", say=str(e))
                 except (Stop, KeyError, TypeError, ValueError) as e:

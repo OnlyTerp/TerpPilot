@@ -1169,7 +1169,7 @@ def choose(page, r, value):
         kids = elements(r["el"], 50007) or ([] if typed or not opened() else page.dropped())
         return [(e.CurrentName or "", e) for e in kids] if kids else offered()
     got, start = [], time.perf_counter()
-    end, extend = start + (.7 if typed else 1.2), typed
+    end, extended = start + (.7 if typed else 1.2), False
     while True:                                    # a long list comes in pieces: it is there when two looks agree
         try:
             last, got = got, options()
@@ -1182,20 +1182,44 @@ def choose(page, r, value):
                     or all(flat(value) in flat(g[0]) for g in got) or time.perf_counter() >= start + .7):
                 break
         if time.perf_counter() >= end:
-            if got:
-                raise ValueError(f"the choices for {r['label']!r} were still changing")
-            # A plain editable box can accept free text. Wait longer only
-            # if the control itself advertises a popup list.
-            if not extend:
+            if extended:
+                if got:
+                    raise ValueError(f"the choices for {r['label']!r} were still changing")
                 break
-            aria = getattr(r["el"], "CurrentAriaProperties", "") or ""
-            if not opened() and not re.search(r"(?i)\b(?:autocomplete=(?:list|both)|haspopup=(?:true|listbox|menu|tree|grid)|expanded=true)\b", aria):
-                break
-            end, extend = start + 2, False
+            # A newly arrived list still needs a confirming read. Without
+            # any choices, wait longer only for an advertised popup list.
+            if not got:
+                if not typed:
+                    break
+                aria = getattr(r["el"], "CurrentAriaProperties", "") or ""
+                if not opened() and not re.search(r"(?i)\b(?:autocomplete=(?:list|both)|haspopup=(?:true|listbox|menu|tree|grid)|expanded=true)\b", aria):
+                    break
+            end, extended = start + 2, True
         time.sleep(.025 if got else .06)
     names = {flat(g[0]) for g in got}
+    linked = None
     if typed:
         got = [g for g in got if flat(g[0]) == flat(value)]
+        # An ARIA listbox can be a sibling, with only its first few rows
+        # visible. Scroll only the list explicitly owned by this input.
+        controls = getattr(r["el"], "CurrentControllerFor", None)
+        if (controls and controls.Length == 1 and (menu := controls.GetElement(0)).CurrentControlType == 50008
+                and not menu.CurrentIsOffscreen and "expanded=true" in (r["el"].CurrentAriaProperties or "")):
+            entries = menu.FindAllBuildCache(4, a.option, a.wanted)
+            for j in range(entries.Length):
+                item = entries.GetElement(j)
+                if flat(item.CachedName) != flat(value):
+                    continue
+                if linked is not None:
+                    raise ValueError(f"more than one choice has that name in {r['label']!r}")
+                if not item.CachedIsEnabled:
+                    raise ValueError(f"the choice in {r['label']!r} is greyed out")
+                linked = item
+            if linked is not None and not got and linked.CurrentIsOffscreen:
+                page.fetch(linked)
+                got = [g for g in offered() if flat(g[0]) == flat(value)]
+            if linked is None and got or linked is not None and not got:
+                raise ValueError(f"the choice in {r['label']!r} is not visible in its list")
         if not got:
             return True                             # no such entry: what was typed stands there, and the page may take that too
         if len(got) != 1:
@@ -1230,7 +1254,8 @@ def choose(page, r, value):
         box = page.rows.get(r["id"])
         if (getattr(page, "url", "") != address or not box or box["role"] != r["role"] or box["label"] != r["label"]
                 or len(matches) != 1 or matches[0]["id"] != hit["id"] or matches[0]["role"] != hit["role"]
-                or matches[0]["label"] != name or not matches[0].get("enabled", True) or matches[0].get("is_password")):
+                or matches[0]["label"] != name or not matches[0].get("enabled", True) or matches[0].get("is_password")
+                or linked is not None and not a.CompareElements(linked, matches[0]["el"])):
             raise ValueError(f"the choices for {r['label']!r} changed before I could pick one")
         letgo.check()
         page.tap(*page.point(matches[0]))
