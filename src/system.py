@@ -20,12 +20,15 @@ import re
 import shutil
 import stat
 import struct
+import subprocess
 import threading
 import time
 import unicodedata
 import winreg
 from ctypes import wintypes as w
 from pathlib import Path
+
+import psutil
 
 import borrow
 import carry
@@ -834,6 +837,23 @@ def copies(names):
         stem, end = os.path.splitext(n)
         if (m := COPY_OF.fullmatch(stem)) and (first := there.get((m[1] + end).casefold())):
             out[n] = first
+    return out
+
+
+def registered(path):
+    """The program that Windows itself has for this kind of file, or nothing."""
+    out, n = c.create_unicode_buffer(600), w.DWORD(600)
+    if c.WinDLL("shlwapi").AssocQueryStringW(0, 2, os.path.splitext(path)[1], None, out, c.byref(n)) or os.path.basename(out.value).casefold() == "openwith.exe":
+        return ""
+    return out.value if os.path.isfile(out.value) else ""
+
+
+def choosers(since):
+    """Windows' question which program to take, if it came up after that."""
+    out = []
+    for p in psutil.process_iter(["name", "create_time"]):
+        if (p.info["name"] or "").casefold() == "openwith.exe" and (p.info["create_time"] or 0) >= since - .5:
+            out.append(p)
     return out
 
 
@@ -3015,7 +3035,24 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             return next((x[0] for x in some if now - seen.setdefault((x[0], x[3]), now) >= SETTLES and not native.passing(x[0], x[3])), None)
         open_ = None if app else next((x[0] for x in was if shows(path, x[2], x[3])), None)
         coming = lambda: not open_ and time.time() < since + SLOW and not getattr(getattr(self.host, "terppilot", None), "halted", False) and self.host.desktop.starting(since)          # an editor that was not open today takes longer than six seconds
-        up = until(new, 2.5 if open_ else 6, .04)
+        looked, chooser = [time.perf_counter()], []
+
+        def asked():
+            """Windows asks which program should open it, after another one was installed. Its question has no title, so it is known by its process."""
+            if time.perf_counter() - looked[0] > .4:
+                looked[0] = time.perf_counter()
+                chooser[:] = choosers(since)
+            return bool(chooser)
+        up = until(lambda: new() or asked(), 2.5 if open_ else 6, .04)
+        if up is True:
+            exe = "" if app else registered(path)
+            if not exe:
+                return f"Windows asks which program should open {os.path.basename(path)}. He chooses it there."
+            for p in chooser:                   # it came up for this file alone, and the program that Windows has for it is known
+                with contextlib.suppress(psutil.Error):
+                    p.kill()
+            subprocess.Popen([exe, path])
+            up = until(new, 6, .04)
         while not up and coming():
             up = until(new, 1, .04)
         if not up:

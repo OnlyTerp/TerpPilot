@@ -3,13 +3,13 @@
     python lab/whichwindow_test.py        no window, no model
 """
 from here import ROOT, SCRATCH
-import os, sys, time, unittest
+import sys, time, unittest
 from pathlib import Path
 from types import SimpleNamespace as Fake
 from unittest.mock import patch
 
 sys.path[:0] = [ROOT]
-import app, native, system, went
+import app, native, system
 
 BAR, POINTER, BROWSER, EDITOR, VIDEO = 1, 7, 21, 22, 23
 
@@ -58,7 +58,7 @@ class ItsOwnWindow(unittest.TestCase):
         s.windows, s.front = windows, front.append
         s.host = Fake(desktop=Fake(starting=busy), terppilot=Fake(halted=False))
         s.starts = None
-        quick = lambda test, wait, every=.04, was=system.until: was(test, wait / 10, .005)
+        quick = lambda test, wait, every=.04, was=system.until: was(test, max(wait / 10, .1), .005)
         path = str(Path(SCRATCH) / "notes.txt")
         with patch.object(system.os, "startfile", lambda p: began.__setitem__(0, time.perf_counter())), patch.object(system, "starts", lambda p: False), patch.object(system, "until", quick), \
                 patch.object(system, "SETTLES", .12, create=True), patch.object(native, "passing", lambda h, t="": "looks so" if t == "" or "start" in t else ""):
@@ -72,6 +72,18 @@ class ItsOwnWindow(unittest.TestCase):
         own = (9, 3, "Code.exe", "notes.txt - Visual Studio Code")
         self.assertEqual(self.opened((.75, [own]), starting=20), (None, [9]))
         self.assertIn("no window has come up", self.opened()[0])
+
+    def test_windows_asks_which_program(self):
+        """After a program was installed Windows asks before it opens a text file, in a window without a title. It has a program for it all the same."""
+        killed, own = [], (9, 3, "notepad.exe", "notes.txt - Notepad")
+        chooser = Fake(kill=lambda: killed.append(1))
+        with patch.object(system, "choosers", lambda since: [] if killed else [chooser]), patch.object(system, "registered", lambda p: "C:/Windows/notepad.exe"), patch.object(system.subprocess, "Popen", lambda argv: killed.append(argv[1])):
+            self.assertEqual(self.opened((.45, [own])), (None, [9]))
+            self.assertEqual((killed[0], Path(killed[1]).name), (1, "notes.txt"))
+        with patch.object(system, "choosers", lambda since: [chooser]), patch.object(system, "registered", lambda p: ""):
+            said, front = self.opened()
+            self.assertIn("asks which program", said)
+            self.assertEqual(front, [])
 
     def test_a_window_that_names_no_file(self):
         self.assertEqual(self.opened((.01, [(9, 3, "viewer.exe", "Viewer")])), (None, [9]))
