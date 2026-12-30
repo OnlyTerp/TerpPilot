@@ -6,6 +6,7 @@ is always sure of itself: it types, saves and claims success with a check that w
     python lab/aside.py lab/saves_test.py dead,toast         only these
     python lab/aside.py lab/saves_test.py windows code=FOLDER      the same with the files of an older version, to compare
 """
+import testpc          # also when run as a file
 import http.server, json, os, re, statistics, subprocess, sys, threading, time, types
 import tempfile
 from pathlib import Path

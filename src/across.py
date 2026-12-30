@@ -413,17 +413,28 @@ def tab_text(view):
     return "\n".join(lines)
 
 
-def after_login(goal, window):
-    """A named, open destination can be missed after a handoff: 'save the report' is not 'create another file'."""
-    if not SPANS.search(goal) or not re.search(r"(?i)\b(?:save|update|put|write|enter|record|add|fill)\b", goal):
+def named_target(goal, window, resumed):
+    """A source and a destination he named can both be open. Don't start out on an unrelated provider."""
+    tabs = getattr(window, "tabs", ())
+    if len(tabs) < 2 or not SPANS.search(goal) or not re.search(r"(?i)\b(?:save|update|put|write|enter|record|add|fill|copy|move)\b", goal):
         return ""
     wanted = flat(goal).casefold()
-    tabs = [t for t in getattr(window, "tabs", ()) if not t.get("selected") and len(name := flat(t.get("label"))) >= 4
-            and re.search(rf"(?<!\w){re.escape(name.casefold())}(?!\w)", wanted)]
-    if len(tabs) != 1:
+    source, target = False, None
+    for tab in tabs:
+        name = flat(tab.get("label")).casefold()
+        if len(name) < 4 or name not in wanted:
+            continue
+        exact = rf"(?<!\w){re.escape(name)}(?!\w)"
+        if tab.get("selected"):
+            source = bool(re.search(exact, wanted))
+        elif re.search(exact if resumed else rf"\b(?:in|on|to|into|onto) (?:the |my |our )?{exact}", wanted):
+            if target is not None:
+                return ""
+            target = tab
+    if target is None or not (source or resumed):
         return ""
     return ("\nThe request names an already open tab. If that is the destination, use "
-            + json.dumps(dict(do="tab", id=tabs[0]["id"])) + " and check it before writing. Do not invent a different file or site.")
+            + json.dumps(dict(do="tab", id=target["id"])) + " and check it before writing. Do not invent a different file or site.")
 
 
 def calendar_saved(goal, job):

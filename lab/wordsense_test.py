@@ -195,7 +195,7 @@ class Fast(unittest.TestCase):
                 self.assertEqual(step['act'], act)
                 self.assertEqual(roblox.request(goal), {'act': act})  # re-read at serve, from his actual words
         godot = engine.Engine.__new__(engine.Engine)
-        godot.at = lambda w: Fake(engine='godot', ready=lambda: True, ask=lambda _: dict(playing=True, chosen=[]))
+        godot.at = lambda w: Fake(engine='godot', pid=1, folder='game', ready=lambda: True, ask=lambda act, wait: dict(playing=True, chosen=[]))
         self.owner.addons['engine'] = godot
         self.page.app = 'godot.exe'
         for goal, act in zip(NEIGHBOURS[self.page.app], ('run', 'run', 'stop', 'error', 'save'), strict=True):

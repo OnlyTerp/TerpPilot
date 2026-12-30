@@ -1,0 +1,600 @@
+Chrome	weather	Linz	Is it going to rain?	In which town?	Linz
+Explorer	paste	-	Paste it here	-	-
+Chrome	download	guide.pdf	Download the PDF	-	-
+Code	edit	15	Edit this line so the timeout is 15	-	-
+Gmail	mail	Anna King	Send this to Anna	Which Anna?	Anna King
+Outlook	mail	Mark Stevens	Email the report to Mark	Which Mark?	Mark Stevens
+Outlook	mail	Priya Raman	Mail the invoice to Priya	Which Priya is that?	Priya Raman from accounts
+Gmail	mail	Tom Eriksen	Can you send the photos to Tom?	Which Tom do you mean?	Tom Eriksen, the photographer
+Outlook	mail	Design Team	Shoot an email to the team	Which team should get it?	The design team
+Gmail	mail	Jordan Okafor	Send my resume to Jordan	Which Jordan?	Jordan Okafor
+Outlook	mail	Mom Gmail	Email this to Mom	Which email address should I use for Mom?	Her Gmail
+Gmail	mail	Sarah Lin Legal	Mail the contract to Sarah Lin	Which Sarah Lin?	The lawyer, not the nurse
+Outlook	mail	Dev Patel	Forward the meeting notes to Dev	Which Dev?	Dev Patel from marketing
+Outlook	mail	Thursday Readers	Email the flyer to the book club	Which book club?	The Thursday Readers group
+Gmail	mail	Ray Holloway	Send the vacation pics to Uncle Ray	Which Uncle Ray?	Ray Holloway, my dad's brother
+Outlook	mail	Pulse Fitness Downtown	Mail the sign-up form to the gym	Which gym?	Pulse Fitness downtown
+Gmail	mail	Hana Sato	Send the quote to Hana	Which Hana?	Hana Sato from the Osaka office
+Outlook	mail	Lincoln Elementary Office	Forward this to the school	Which school address?	Lincoln Elementary front office
+Gmail	mail	Carlos Mendez	Email the bill to Carlos	Which Carlos?	Carlos Mendez, the roommate
+Outlook	mail	Mrs. Greene Piano	Send a thank-you note to Mrs. Greene	Which Mrs. Greene?	The one who taught piano
+Gmail	mail	Owen	Mail the lease to my brother	Which brother?	Owen, not Mike
+Teams	chat	my trainer|See you at the gym.	Message my trainer	Which app?	Teams
+Discord	chat	Dana|I’m running late.	Text Dana that I'm running late	Discord or Slack?	Discord
+Slack	chat	Priya|See you tomorrow.	Send a note to Priya about tomorrow	Teams or Slack?	Slack
+Teams	chat	design team|The room is ready.	Ping the design team	Slack or Teams?	Teams
+Discord	chat	Marco|The call moved.	Let Marco know the call moved	Which app should I send it through?	Discord
+Slack	chat	my sister|I landed safe.	Tell my sister I landed safe	Which app?	Slack
+Teams	chat	the landlord|Can we talk?	Shoot a message to the landlord	Slack or Teams?	Teams
+Discord	chat	Coach Ruiz|Practice is still on.	Message Coach Ruiz about practice	Which app?	Discord
+Slack	chat	the team|Can I reschedule?	Send the team a reschedule request	Which app should I use for that?	Slack
+Teams	chat	Hana|43 Willow Road	Text Hana the address	Slack or Teams?	Teams
+Slack	chat	Ben|The report is done.	Ping Ben on Slack that the report is done	Which workspace should I use?	Work Slack
+Slack	chat	the book club|I’m reading chapter five.	Let the book club know I'm reading chapter five	Teams or Slack?	Slack
+Teams	chat	Leo|The movie starts at eight.	Tell Leo the movie starts at eight	Slack or Teams?	Teams
+Discord	chat	Mom|Happy birthday!	Send Mom a happy birthday message	Discord or Slack?	Discord
+Slack	chat	the roommates|The rent is paid.	Message the roommates the rent is paid	Teams or Slack?	Slack
+Teams	chat	Ruth|I’ll be ten minutes late.	Tell Ruth I'll be ten minutes late	Slack or Teams?	Teams
+Discord	chat	Sam|Is the invoice ready?	Ping Sam about the invoice	Which channel?	Discord
+Slack	chat	my mechanic|I’m dropping off the car.	Message my mechanic that I'm dropping off the car	Which app should I use?	Slack
+Chrome	weather	Denver	Is it going to rain tomorrow?	Which city are you asking about?	Denver
+Maps	weather	The Alps	Will it snow in the mountains this weekend?	Which mountains do you mean?	The Alps
+Notepad	weather	Portland	Do I need an umbrella today?	Where are you located?	Portland
+Maps	weather	Tampa	Is it windy enough to fly a kite?	Where do you want to fly it?	The beach at Tampa
+Notepad	weather	Riverside Park	Should I bring a jacket to the game tonight?	Which stadium is the game at?	Riverside Park
+Chrome	weather	Sheffield	Any frost warnings for my garden?	Which garden do you mean?	The one in Sheffield
+Maps	weather	Heathrow	Will the fog clear before my flight?	Which airport is your flight from?	Heathrow
+Notepad	weather	Thursday	Is there a heat advisory for Phoenix this week?	Which day should I check?	Thursday
+Chrome	weather	Oregon coast	Do you think it'll hail on the coast?	Which coast are you thinking of?	The Oregon coast
+Maps	weather	Bangkok later this week	What's the humidity like in Bangkok?	Do you mean today or later this week?	Later this week
+Notepad	weather	Sydney Saturday	Can you tell me the UV index for Sydney?	Which day do you need the UV index for?	This Saturday
+Chrome	weather	Back Bay	Is the storm coming to Boston tonight?	Do you want the forecast for the whole city or a neighborhood?	Just Back Bay
+Maps	weather	Napa vineyard	Is it going to be sunny at the wedding on Sunday?	Which venue is the wedding at?	The vineyard in Napa
+Notepad	weather	Chicago 6 a.m.	Will the roads be icy on my drive to Chicago?	What time are you leaving?	Around 6 a.m.
+Maps	weather	Lake Tahoe next Friday	Is there thunder expected near Lake Tahoe?	Which date are you planning to visit?	Next Friday
+Notepad	weather	Aurora Bridge	What's the wind speed on the bridge in Seattle?	Which bridge do you mean?	The Aurora Bridge
+Chrome	weather	Parade 2 p.m.	Is the rain going to stop before the parade?	When does the parade start?	Two in the afternoon
+Chrome	web	rowing machine price	What does it cost?	What product?	a rowing machine
+Chrome	web	blue kettle stock status	Is it still in stock?	Which item do you mean?	the blue kettle
+Chrome	web	espresso machine warranty	What's the warranty on it?	What is it?	the espresso machine
+Chrome	web	grey hoodie in medium availability	Do you have it in medium?	What item are you asking about?	the grey hoodie
+Chrome	web	Zenbit 14 water resistance	Is this laptop waterproof?	Which laptop model?	the Zenbit 14
+Chrome	web	cordless vacuum color options	What colors come in?	Which product?	the cordless vacuum
+Chrome	web	cast iron pan discount	Is there a discount on this?	On which item?	the cast iron pan
+Chrome	web	remote control truck batteries included	Does it come with batteries?	Which toy?	the remote control truck
+Chrome	web	Norvik jacket size chart	What's the size chart for this?	For which brand?	the Norvik jackets
+Chrome	web	27-inch curved monitor Mac compatibility	Is the monitor compatible with Mac?	Which monitor?	the 27-inch curved one
+Maps	directions	Vienna zoo	Get directions	Where to?	the zoo in Vienna
+Maps	directions	open pharmacy nearby	Take me to the nearest pharmacy	Do you want the closest one or one that's open now?	open now please
+Maps	directions	downtown library	Directions to the library	Which library?	the downtown branch
+Chrome	directions	St. Mary's Harbor Road	Route to the hospital	Which hospital?	St. Mary's, the one on Harbor Road
+Maps	directions	Pickering Lake east entrance	Navigate to Pickering Lake	Do you want the lake's main parking lot or the east entrance?	east entrance
+Chrome	directions	riverside Marriott	Take me to the Marriott	Which Marriott location?	the one by the river
+Chrome	directions	Priya's recommended bakery	Directions to the bakery	Which bakery?	the one Priya recommended
+Maps	directions	Sandy Cove beach	Take me to the beach	Which beach?	Sandy Cove
+YouTube	play	Snare at Dawn	Play the concert	Which one?	Snare at Dawn
+Spotify	play	Workout Heavy Bass	Play my workout mix	Which playlist should I start?	The one with the heavy bass
+YouTube	play	Upbeat Jog Mix	Put on something for my jog	Do you want the upbeat list or the chill one?	Upbeat
+Spotify	play	Nightwatch Soundtrack	Play that song from the trailer	Do you remember the movie title?	Nightwatch
+YouTube	play	Latest Episode	Play the podcast	Which episode would you like?	The latest one
+Spotify	play	Dizzy Gillespie	Play some jazz	Which jazz artist should I play?	Dizzy Gillespie
+YouTube	play	Blue Harbor	Play the album Dad likes	Which album is that?	Blue Harbor
+Spotify	play	Rivers of Glass	Play the audiobook	Which book should I continue?	Rivers of Glass
+YouTube	play	Lullaby Playlist Shuffle	Put on the lullaby playlist	Should I shuffle it or play in order?	Shuffle
+Spotify	play	Starfall Tactics Soundtrack	Play the game soundtrack	Which game do you mean?	Starfall Tactics
+YouTube	play	Metro Report	Play the morning news	Which station do you want?	The Metro Report
+Spotify	play	Low	Play something from the Bowie era	Which Bowie album should I play?	Low
+YouTube	play	Lila Acoustic Cover	Play the cover of that song	Which version of the song?	The acoustic one by Lila
+Spotify	play	Roadtrip Random Mix	Play my roadtrip songs	Do you want the full playlist or a random mix?	Random mix
+YouTube	play	Glasshouse	Play the new one from Mira	Which track from Mira's new release?	Glasshouse
+Spotify	play	Rain on a Tin Roof	Play the sleep sounds	Which sound would you like?	Rain on a tin roof
+YouTube	play	Campfire Guitar	Play the relaxing guitar stuff	Which guitar playlist?	Campfire Guitar
+Spotify	play	Tessa Brand Comedy Special	Play the comedy special	Which comedian?	Tessa Brand
+YouTube	play	Workout Podcast Episode 12	Play the workout podcast	Which episode number should I play?	Episode twelve
+Calendar	calendar	Thursday	Show me my schedule	For which day?	Thursday
+Chrome	web	8 pack batteries	Find a pack of batteries	How many?	Eight
+Chrome	web	hotel near station under 100	Find a hotel near the station	What's your budget per night?	Under a hundred
+Chrome	web	flights Lisbon 12 to 15	Find cheap flights to Lisbon	Which dates are you travelling?	The twelfth to the fifteenth
+Chrome	web	running shoes size 9.5	Show me running shoes	What's your size?	Nine and a half
+Chrome	web	lentil soup recipe vegetarian	Find a recipe for lentil soup	Do you want vegetarian?	Yes, please
+Chrome	web	jacket under 50 pounds navy or black	Find a jacket under fifty pounds	What colour?	Navy or black
+Chrome	web	Fab Cafe hours	Check their hours	Which shop?	the Fab Cafe
+Chrome	web	Sunny Crumbs website	Can you find the bakery's website?	Which bakery do you mean?	Sunny Crumbs on Elm
+Chrome	web	Stridewell store page	Open the store page for that shoe brand	Which brand?	Stridewell
+Chrome	web	Blue Harbor Inn reviews	Look up the reviews for the hotel	Which hotel?	the Blue Harbor Inn
+Chrome	web	vegan pizza within walking distance	Search for vegan pizza near me	Should I look within a certain distance?	walking distance
+Chrome	web	Dr. Malik's office phone number	Find the phone number for the dentist	Which dentist?	Dr. Malik's office
+Chrome	web	Rosie's Diner menu	Show me the menu for that diner	Which diner?	Rosie's Diner
+Chrome	web	Pixel tablet charger retailers	Where can I buy a replacement charger?	What device is it for?	my Pixel tablet
+Chrome	web	Westfield Public Library website status	Check if the library site is down	Which library?	Westfield Public Library
+Chrome	web	Circuit Hub return policy	Look up the return policy at that electronics store	Which store?	Circuit Hub
+Chrome	web	Peak Fitness downtown class schedule	Find the gym's class schedule	Which gym?	Peak Fitness downtown
+Chrome	web	Lumen Stream monthly plan price	How much is the monthly plan on the streaming site?	Which service?	Lumen Stream
+Chrome	web	Velo Riders forum	Open the forum where people talk about bikes	Which forum?	the Velo Riders board
+Chrome	web	Harbor Point Mall opening date	Check the opening date for the new mall	Which mall?	Harbor Point Mall
+Chrome	web	Greenleaf Pharmacy address on Main	Find the address of the pharmacy on Main	Which pharmacy?	Greenleaf Pharmacy
+Chrome	web	Tasty Table lemon bar recipe	Search for a recipe with the lemon bars	Which recipe site?	Tasty Table
+Chrome	plain	366	How many days are there in a leap year?	-	-
+Notepad	plain	Au	What is the chemical symbol for gold?	-	-
+Word	plain	Jane Austen	Who wrote the novel Pride and Prejudice?	-	-
+Notepad	plain	Canberra	What is the capital of Australia?	-	-
+Word	plain	8	How many legs does a spider have?	-	-
+Chrome	plain	3.1 miles	Convert five kilometers to miles.	-	-
+Chrome	plain	212	What's the boiling point of water in Fahrenheit?	-	-
+Notepad	plain	Leonardo da Vinci	Who painted the Mona Lisa?	-	-
+Word	plain	7	How many continents are there on Earth?	-	-
+Notepad	plain	mhtyhr	Spell the word rhythm backwards.	-	-
+Word	plain	Mercury	What planet is closest to the sun?	-	-
+Notepad	plain	6	How many sides does a hexagon have?	-	-
+Chrome	quote	The listed price is USD 49.95.	How much is that in dollars?	-	-
+Chrome	quote	The total for two nights at the Harbor Inn is USD 312.00.	Can you tell me the total for two nights at the Harbor Inn?	-	-
+Chrome	quote	The blue sofa costs USD 689.00 before tax.	What's the cost of the blue sofa on the second page?	-	-
+Chrome	quote	Saturday show tickets run USD 42.50 each.	Hey, how much do the tickets run for the Saturday show?	-	-
+Chrome	quote	No, shipping is an extra USD 6.99 for standard delivery.	Is shipping included in that price?	-	-
+Chrome	quote	A dozen eggs at the corner market is USD 3.79.	What's the rate for a dozen eggs at the corner market?	-	-
+Chrome	quote	The espresso machine is listed at USD 219.99.	Could you read me the price of the espresso machine?	-	-
+Chrome	quote	A monthly gym membership is USD 29.00 with no sign-up fee.	How much would a monthly gym membership be?	-	-
+Chrome	quote	The hiking backpack costs EUR 74.00, which is about USD 80.	What does the hiking backpack cost in euros?	-	-
+Chrome	quote	The fare from downtown to the airport is USD 18.75 on the express line.	Yo, what's the fare from downtown to the airport?	-	-
+Chrome	quote	A pint of the house lager is USD 7.50.	How much is a pint of the house lager?	-	-
+Chrome	quote	Maria's used bicycle is listed at USD 135.00.	What's the price of the used bicycle Maria posted?	-	-
+Chrome	quote	A box of 500 sheets of printer paper costs USD 24.20.	Can you check how much a box of printer paper costs?	-	-
+Chrome	quote	The late checkout fee is USD 40.00 per hour.	How much is the late checkout fee?	-	-
+Chrome	quote	Renting the community hall for an afternoon costs USD 85.00.	What's the cost of renting the community hall for an afternoon?	-	-
+Chrome	quote	The wireless earbuds in the window display are USD 59.99.	Tell me the price of the wireless earbuds in the window display.	-	-
+Chrome	quote	You owe USD 23.40 for the pizza and garlic bread.	How much do I owe for the pizza and garlic bread?	-	-
+Chrome	quote	A single-entry pass to the museum is USD 16.00 for adults.	What's the price of a single-entry pass to the museum?	-	-
+Chrome	quote	Map Maker release 2.7.0	What version of map maker is this?	-	-
+Chrome	quote	Photo Vault Pro edition 4.1	Which edition of Photo Vault are you running?	-	-
+Chrome	quote	Spark Notes build 1138	Hey, what build is the Spark Notes app on right now?	-	-
+Chrome	quote	Thermostat firmware 3.0.12	Can you tell me the firmware version of the thermostat?	-	-
+Chrome	quote	Lumen Editor release 9.4.2	What release of Lumen Editor is installed here?	-	-
+Chrome	quote	Tidewell weather widget 1.8.5	Which version of the Tidewell weather widget is this?	-	-
+Chrome	quote	Pocket Ledger version 6.0	What's the current version of Pocket Ledger?	-	-
+Chrome	quote	Trailhead Maps stable build 5.2.1	Is this the beta or stable build of Trailhead Maps?	-	-
+Chrome	quote	Quill Notebook sync engine revision 12	What revision of the Quill Notebook sync engine are we on?	-	-
+Chrome	quote	Harbor cooking timer version 2.2.0	What version is the Harbor cooking timer running?	-	-
+Chrome	quote	Cobalt Mail release 7.9.3	Which release of Cobalt Mail is loaded on this device?	-	-
+Chrome	quote	Orbit fitness tracker version 3.14	What version number does the Orbit fitness tracker report?	-	-
+Chrome	quote	Brindle home hub software version 8.0.1	Tell me the software version of the Brindle home hub.	-	-
+Chrome	quote	Atlas Translator version 4.6.7	What's the version of Atlas Translator you have open?	-	-
+Chrome	quote	Nimbus Calendar version 10.3	Which version of Nimbus Calendar am I using?	-	-
+Chrome	quote	Ferrous Chess build 2045	What build of Ferrous Chess is running on the tablet?	-	-
+Chrome	quote	Moss Recipe Box version 1.12.0	Can you check which version of Moss Recipe Box this is?	-	-
+Chrome	quote	Alder smart lock app release 2.0.9	What's the release version of the Alder smart lock app?	-	-
+Gmail	mail	Maria Lopez	Could you send the report to Maria?	Which Maria?	Maria Lopez
+Outlook	mail	Harbor Street office	Can you forward that invoice to the accounting team?	Which accounting team?	The Harbor Street office
+Gmail	mail	Dad (Boston)	Email the photos to Dad.	Which Dad, the one with the new number?	The one in Boston
+Outlook	mail	Priya Raman	Send a message to Priya about tomorrow's meeting.	Which Priya should I message?	Priya Raman from design
+Gmail	mail	Mr. Okafor	Mail this receipt to my landlord.	Which landlord should I send it to?	Mr. Okafor
+Outlook	mail	Blue Team	Could you email the schedule to the whole team?	Which team should I send it to?	The Blue Team channel list
+Gmail	mail	Jonah Kim (Northfield)	Send the contract to Jonah Kim.	Which Jonah Kim, there are two in your contacts?	The one at Northfield
+Outlook	mail	Rosa Delgado	Forward my flight details to Aunt Rosa.	Which Aunt Rosa should I email?	Aunt Rosa Delgado
+Gmail	mail	Cedar Park Dental	Shoot an email to the dentist's office.	Which dentist's office?	Cedar Park Dental
+Outlook	mail	Sam Whitfield	Mail the draft to Sam.	Sam who?	Sam Whitfield, the editor
+Gmail	mail	Tom (book club)	Can you email the recipe to Tom?	Which Tom?	Tom from book club
+Outlook	mail	Tech support	Send this to the support address.	Which support address, the billing one or the tech one?	The tech one
+Gmail	mail	Leila and Jun	Email the agenda to Leila and Jun.	Should I include anyone else on that email?	No, just those two
+Outlook	mail	Dana Ruiz (Brightline)	Send my resume to the hiring manager at Brightline.	Do you know the name of the hiring manager?	Yes, it's Dana Ruiz
+Gmail	mail	Maple Elementary	Mail the signed form to the school.	Which school, Maple Elementary or the high school?	Maple Elementary
+Outlook	mail	Grandpa Ed (main email)	Could you email this photo to Grandpa Ed?	Should I send it to his main email or his old one?	The main one
+Gmail	mail	Chen (finance)	Send the budget spreadsheet to Chen.	Which Chen should receive it?	Chen in finance
+Outlook	mail	Mira	Forward the newsletter to my sister.	Which sister, Lena or Mira?	Mira
+Chrome	web	green kettle reviews	Check the reviews	For the green one?	Yes
+Chrome	web	cheap flight Lisbon next Friday return Sunday	Find me a cheap flight to Lisbon	Which dates work for you?	Next Friday, back Sunday
+Chrome	web	Denver weather tomorrow	Look up the weather in Denver	Do you want today or the weekend?	Just tomorrow
+Chrome	web	black wireless headset store page	Open the store page for that headset	Which headset, the wireless one?	The black one
+Chrome	web	vegan lasagna recipes under 40 minutes	Search for vegan lasagna recipes	Any cooking time limit?	Under forty minutes
+Chrome	web	blue sneakers price comparison two major retailers	Compare prices for the blue sneakers	Which retailers should I include?	Just the two big ones
+Chrome	web	Portland shop return policy	Get me the return policy for that shop	Which shop do you mean?	The one in Portland
+Chrome	web	hiking boots size 9.5 under $100	Find hiking boots under a hundred	What size do you wear?	Nine and a half
+Chrome	web	robot vacuum with mapping reviews	Pull up reviews for the robot vacuum	Which model?	The one with mapping
+Chrome	web	Main Street bookstore open now	Check if the bookstore on Main is open	Want the hours or just whether it's open now?	Just now
+Chrome	web	used bicycles within ten miles	Search for used bicycles nearby	How far are you willing to travel?	Maybe ten miles
+Chrome	web	cheapest jazz concert ticket Saturday	Find the cheapest ticket to the concert	Which concert?	The jazz one on Saturday
+Chrome	web	honey oat cereal ingredients	Look up the ingredients in that cereal	Which cereal?	The honey oat one
+Chrome	web	two-person camping tent reviews	Search for reviews of that camping tent	Which tent?	The two-person one
+Chrome	download	brochure.pdf	Download the brochure PDF	-	-
+Chrome	download	meeting_notes.docx	Grab the meeting notes doc for me	-	-
+Chrome	download	q3_figures.xlsx	can you get the spreadsheet with Q3 figures	-	-
+Chrome	download	recipe_video.mp4	save that recipe video please	-	-
+Chrome	download	invoice_march.pdf	I need the invoice from last month	-	-
+Chrome	download	team_photo.jpg	pull down the team photo from the shared folder	-	-
+Chrome	download	gardening_episode.mp3	download the podcast episode about gardening	-	-
+Chrome	download	project_proposal.docx	fetch the project proposal in Word format	-	-
+Chrome	download	travel_itinerary.txt	grab the travel itinerary as a text file	-	-
+Chrome	download	tuesday_slides.pptx	could you download the presentation slides from Tuesday	-	-
+Chrome	download	blender_manual.pdf	get the user manual for the blender	-	-
+Chrome	download	playlist_songs.zip	download the playlist songs as a zip	-	-
+Chrome	download	sourdough_tutorial.mp4	download that tutorial on sourdough bread	-	-
+Chrome	download	contract_draft.docx	bring up the contract draft and download it	-	-
+Chrome	download	chapter_three.epub	get me the book chapter three in epub	-	-
+Chrome	download	weather_report.csv	download the weather report for next week	-	-
+Explorer	open	notes.txt	Open the notes	-	-
+Chrome	link	budget.xlsx	Can you open the budget spreadsheet	-	-
+Chrome	link	resume.docx	hey open my resume	-	-
+Explorer	open	lab_results.pdf	Pull up the lab results	-	-
+Explorer	open	shopping_list.md	Show me the shopping list	-	-
+Chrome	link	tomorrow_pitch.pptx	Open the presentation for tomorrow	-	-
+Explorer	open	lasagna_recipe.txt	Could you bring up the recipe for lasagna	-	-
+Chrome	link	invoice_0312.pdf	open invoice March	-	-
+Explorer	open	itinerary_lisbon.pdf	Pull up the travel itinerary	-	-
+Explorer	open	training_log.csv	Show the training log	-	-
+Chrome	link	sketchbook_v2.png	open my sketchbook	-	-
+Explorer	open	agenda_q3.docx	Launch the meeting agenda	-	-
+Chrome	link	README.md	Open the readme for the project	-	-
+Explorer	open	maya_contract.pdf	Bring up the contract from Maya	-	-
+Chrome	link	diary_summer.txt	open the diary from last summer	-	-
+Notepad	paste	-	Paste the copied address into the message	-	-
+Notepad	paste	-	Paste that link into my notes app	-	-
+Notepad	paste	-	Can you paste the recipe from the clipboard into the shopping list	-	-
+Notepad	paste	-	Paste the code snippet into the document	-	-
+Notepad	paste	-	Go ahead and paste the phone number into the contact form	-	-
+Gmail	paste	-	Paste what I copied last into the reply box	-	-
+Notepad	paste	-	Please paste the tracking number into the order field	-	-
+Notepad	paste	-	Paste the meeting agenda into my calendar invite	-	-
+Notepad	paste	-	Could you paste the budget numbers into the spreadsheet	-	-
+Notepad	paste	-	Paste the directions into the note for tomorrow	-	-
+Notepad	paste	-	Paste this into the chat with my dad	-	-
+Notepad	paste	-	Paste the grocery list into the family group	-	-
+Notepad	paste	-	Paste the title into the search bar	-	-
+Notepad	paste	-	Paste the poem into the blog draft	-	-
+Word	save	-	Save my changes	-	-
+Notepad	save	-	Keep this draft	-	-
+Word	save	-	Store the report I just wrote	-	-
+Notepad	save	-	Can you hold onto this document	-	-
+Notepad	save	-	Please save the spreadsheet	-	-
+Notepad	save	-	Save the recipe I was typing	-	-
+Word	save	-	Lock in the budget numbers	-	-
+Notepad	save	-	Save the sketch before I close it	-	-
+Word	save	-	Could you keep the latest version of my essay	-	-
+Word	save	-	Save this song idea	-	-
+Explorer	rename	Budget 2027.xlsx	Rename this to Budget 2027.xlsx	-	-
+Explorer	rename	Q3 Report Final.docx	Can you change the name of this file to Q3 Report Final.docx	-	-
+Explorer	rename	Beach Sunset.jpg	Hey, rename the photo to Beach Sunset.jpg	-	-
+Explorer	rename	Meeting Notes March.txt	Please rename my notes to Meeting Notes March.txt	-	-
+Explorer	rename	Sales Forecast 2026.csv	Make the spreadsheet called data1 into Sales Forecast 2026.csv	-	-
+Explorer	rename	Lasagna Recipe.pdf	Rename file to Lasagna Recipe.pdf	-	-
+Explorer	rename	Product Launch Deck.pptx	Change the name of the presentation to Product Launch Deck.pptx	-	-
+Explorer	rename	Grandma's 80th Birthday.mp4	Could you rename this video to Grandma's 80th Birthday.mp4	-	-
+Explorer	rename	Workout Mix.m3u	Rename the playlist to Workout Mix.m3u	-	-
+Explorer	rename	Team Offsite Agenda.docx	Ok rename this doc to Team Offsite Agenda.docx	-	-
+Explorer	rename	Jordan Lee Resume v4.pdf	Rename my resume to Jordan Lee Resume v4.pdf	-	-
+Explorer	rename	Error Code 404.png	Please change the name of the screenshot to Error Code 404.png	-	-
+Explorer	rename	Project Backup Jan.zip	Can you rename the zip file to Project Backup Jan.zip	-	-
+Explorer	rename	Kitchen Renovation Quotes.xlsx	Rename this to Kitchen Renovation Quotes.xlsx	-	-
+Explorer	rename	Podcast Episode 12.mp3	Call the audio file Podcast Episode 12.mp3	-	-
+Explorer	rename	Science Fair Poster.png	Rename this to Science Fair Poster.png	-	-
+Explorer	rename	Chapter 3 Revisions.docx	Change the title of the draft to Chapter 3 Revisions.docx	-	-
+Word	copy	-	Copy that line	-	-
+Notepad	copy	sentence	Copy that sentence to my clipboard	-	-
+Notepad	copy	address	Grab that address and copy it	-	-
+Word	copy	message	Copy the last message Jess sent	-	-
+Notepad	copy	grocery list	Please copy the grocery list	-	-
+Word	copy	link	Copy this link for Dev	-	-
+Notepad	copy	recipe steps	Put the recipe steps on my clipboard	-	-
+Word	copy	tracking number	Copy the tracking number from that email	-	-
+Notepad	copy	meeting notes	Hey, copy the meeting notes please	-	-
+Word	copy	flight confirmation code	Copy my flight confirmation code	-	-
+Notepad	copy	first line of the poem	Copy the first line of the poem	-	-
+Word	copy	budget totals	Duplicate the budget totals into the clipboard	-	-
+Word	copy	phone number	Copy the phone number from Mom's contact card	-	-
+Notepad	copy	quote	Copy that quote, I want to paste it in my essay	-	-
+Word	copy	today's agenda	Put today's agenda on the clipboard	-	-
+Notepad	copy	hotel check-in details	Copy the hotel check-in details	-	-
+Word	copy	code snippet	Copy the code snippet above	-	-
+Explorer	other	client list.pdf|schedule.pdf	Open client list.pdf	-	and the other one
+Explorer	other	budget.xlsx|budget_q3.xlsx	Pull up the budget sheet	-	no, the one from last quarter
+Explorer	other	meeting notes.docx|tuesday_notes.docx	Can you show me the meeting notes	-	the ones from Tuesday
+Explorer	other	itinerary.pdf|lisbon_itinerary.pdf	Find my travel itinerary	-	wait, the Lisbon version
+Explorer	other	design mockups.fig|mobile_mockups.fig	Open the design mockups	-	the mobile ones
+Explorer	other	invoice_march.pdf|invoice_april.pdf	Show the invoice for March	-	and also April
+Explorer	other	team roster.csv|contractors.csv	Bring up the team roster	-	actually the contractor list
+Explorer	other	lasagna.txt|lasagna_veg.txt	Open the recipe for lasagna	-	hang on, the vegetarian one
+Explorer	other	quarterly.pptx|quarterly_charts.pptx	Launch the presentation	-	the one with the charts
+Explorer	other	reading list.md|starred_articles.md	Open my reading list	-	the articles I starred
+Explorer	other	contract.docx|contract_v2.docx	Show the contract draft	-	the revised version
+Explorer	other	workout_week13.csv|workout_week12.csv	Pull up the workout log	-	from last week
+Explorer	other	guest list.xlsx|guest_list_final.xlsx	Open the wedding guest list	-	the final one
+Explorer	other	timeline.pdf|timeline_gantt.pdf	Bring up the project timeline	-	the Gantt view
+Gmail	draft	good morning everyone	Type the words good morning everyone	-	-
+Slack	draft	please call me back	Type the words please call me back	-	-
+Gmail	draft	running late, be there soon	Type the words running late, be there soon	-	-
+Slack	draft	where did I leave my keys	Type the words where did I leave my keys	-	-
+Gmail	draft	thanks for the ride, Mike	Type the words thanks for the ride, Mike	-	-
+Slack	draft	meeting moved to 3pm	Type the words meeting moved to 3pm	-	-
+Gmail	draft	buy oat milk and eggs	Type the words buy oat milk and eggs	-	-
+Slack	draft	happy birthday, Grandma	Type the words happy birthday, Grandma	-	-
+Slack	draft	don't forget the dog's vet appointment	Type the words don't forget the dog's vet appointment	-	-
+Gmail	draft	see you at the station	Type the words see you at the station	-	-
+Slack	draft	congrats on the new job	Type the words congrats on the new job	-	-
+Gmail	draft	lunch at noon, bring the report	Type the words lunch at noon, bring the report	-	-
+Slack	draft	can you send the photos again	Type the words can you send the photos again	-	-
+Gmail	draft	I'm outside, come down	Type the words I'm outside, come down	-	-
+Slack	draft	sorry, my flight got delayed	Type the words sorry, my flight got delayed	-	-
+Gmail	draft	call the plumber about the sink	Type the words call the plumber about the sink	-	-
+Slack	draft	good night, sleep well	Type the words good night, sleep well	-	-
+Chrome	web	household tips	Search Google for household tips	-	-
+Notepad	web	red wine carpet stain removal	Can you look up ways to get red wine out of carpet	-	-
+Chrome	web	unclog bathroom sink without chemicals	Hey, find me how to unclog a bathroom sink without chemicals	-	-
+Notepad	web	keep cut flowers fresh longer	I need a quick search on keeping cut flowers fresh longer	-	-
+Chrome	web	remove hard water stains from glass	Pull up some tips on removing hard water stains from glass	-	-
+Notepad	web	stop wooden cutting board cracking	Google how to stop a wooden cutting board from cracking	-	-
+Chrome	web	organize small kitchen pantry	Could you search for easy ways to organize a small kitchen pantry	-	-
+Notepad	web	get rid of kitchen ants naturally	Look up how to get rid of ants in the kitchen naturally	-	-
+Chrome	web	clean dishwasher filter	Find out how to clean a dishwasher filter	-	-
+Notepad	web	remove candle wax from fabric	Search for ways to remove a candle wax spill from fabric	-	-
+Chrome	web	freshen up smelly couch	Please look up how to freshen up a smelly couch	-	-
+Notepad	web	keep houseplants alive while on vacation	Can you find tips on keeping houseplants alive while on vacation	-	-
+Chrome	web	stop squeaky hinges	Google how to get squeaky hinges to stop squeaking	-	-
+Notepad	web	remove scuff marks from white sneakers	Search for how to remove scuff marks from white sneakers at home	-	-
+Chrome	web	keep laundry from smelling musty	Look up ways to keep laundry from smelling musty in the machine	-	-
+Notepad	web	save energy in winter household	Find me household hacks for saving energy in winter	-	-
+Chrome	web	descale kettle with vinegar	Quick search: how to descale a kettle with vinegar	-	-
+Notepad	web	fix running toilet	Could you look up how to fix a running toilet	-	-
+Chrome	web	pet hair off sofa without lint roller	Search how to get pet hair off a sofa without a lint roller	-	-
+Chrome	web	photosynthesis facts	Find photosynthesis facts for my biology homework	-	-
+Word	web	causes of World War I	Can you look up the causes of World War I for history class?	-	-
+Chrome	web	water cycle	I need info on the water cycle for my science project	-	-
+Word	web	main themes in Romeo and Juliet	Search for the main themes in Romeo and Juliet for English	-	-
+Chrome	web	how the French Revolution started	Please find out how the French Revolution started	-	-
+Word	web	the periodic table elements for chemistry	Hey, could you google the periodic table elements for chemistry?	-	-
+Chrome	web	climate change sources	My teacher wants sources about climate change, can you look those up?	-	-
+Word	web	Pythagorean theorem examples	Look up the Pythagorean theorem examples for my math test	-	-
+Chrome	web	effects of the Industrial Revolution	What were the effects of the Industrial Revolution? Need it for school	-	-
+Word	web	parts of a plant cell	Can you search for the parts of a plant cell for tomorrow's quiz?	-	-
+Chrome	web	Great Depression	Find me information on the Great Depression for my essay	-	-
+Word	web	volcanoes articles	I'm writing about volcanoes, can you pull up some articles?	-	-
+Chrome	web	how the human heart pumps blood	Look up how the human heart pumps blood for anatomy class	-	-
+Word	web	famous poems by Emily Dickinson	Search for famous poems by Emily Dickinson for literature	-	-
+Chrome	web	rules of basketball	Can you find the rules of basketball for my PE report?	-	-
+Word	web	solar system planets	Please look up the solar system planets for astronomy	-	-
+Chrome	web	causes of the American Civil War	I need the causes of the American Civil War, can you search that?	-	-
+YouTube	play	Tokyo Lofi mix	Put on the Tokyo Lofi mix for me	-	-
+YouTube	play	Bohemian Rhapsody	Hey, could you start playing that Bohemian Rhapsody video?	-	-
+YouTube	play	rain sounds	I want to hear some rain sounds while I work	-	-
+YouTube	play	Mozart Requiem	Can you find the Mozart Requiem and play it?	-	-
+YouTube	play	sourdough bread tutorial	Let's watch that cooking tutorial on sourdough bread	-	-
+YouTube	play	Random Access Memories	Play the Daft Punk album Random Access Memories	-	-
+YouTube	play	Lo-Fi Beats	Start the Lo-Fi Beats channel's latest stream	-	-
+YouTube	play	Chet Baker	I need some background jazz, something like Chet Baker	-	-
+YouTube	play	1982 Olympic gymnastics highlights	Pull up the 1982 Olympic gymnastics highlights	-	-
+YouTube	play	Spanish guitar lessons	Could you play the Spanish guitar lessons video from last week?	-	-
+YouTube	play	ocean waves ambience	Put on the ocean waves ambience video	-	-
+YouTube	play	climate change Greta Thunberg	Start the TED talk about climate change by Greta Thunberg	-	-
+YouTube	play	Abbey Road	Play the Beatles' Abbey Road album	-	-
+YouTube	play	crackling fireplace	Find me a 10-minute video of a crackling fireplace and start it	-	-
+YouTube	play	Blue Angels air show	I want to see the Blue Angels air show footage	-	-
+YouTube	play	Minecraft speedrun	Can you run that Minecraft speedrun I bookmarked?	-	-
+YouTube	play	Vivaldi Four Seasons Summer	Start playing the Vivaldi Four Seasons, Summer movement	-	-
+YouTube	play	Hannah Gadsby	Play the stand-up comedy special by Hannah Gadsby	-	-
+YouTube	play	relaxing piano study music	Put on some relaxing piano music for studying	-	-
+Spotify	play	KEXP	Play the jazz station KEXP	-	-
+Spotify	play	Dark Side of the Moon	Can you put on Dark Side of the Moon by Pink Floyd	-	-
+Spotify	play	Serial	I want to listen to the Serial podcast	-	-
+Spotify	play	Chillhop	Start the lo-fi radio station Chillhop	-	-
+Maps	directions	Eiffel Tower	Get me directions to the Eiffel Tower	-	-
+Chrome	directions	Central Park	How do I get to Central Park from here?	-	-
+Maps	directions	Golden Gate Bridge	Navigate me to the Golden Gate Bridge	-	-
+Chrome	directions	Big Ben	Route to Big Ben please	-	-
+Maps	directions	Statue of Liberty	I need to find my way to the Statue of Liberty	-	-
+Chrome	directions	Mount Rushmore	Can you show directions to Mount Rushmore?	-	-
+Maps	directions	Space Needle	Take me to the Space Needle	-	-
+Chrome	directions	Sydney Opera House	What's the way to Sydney Opera House?	-	-
+Maps	directions	Colosseum	Where do I walk to reach the Colosseum?	-	-
+Chrome	directions	Machu Picchu	Give me turn-by-turn to Machu Picchu	-	-
+Maps	directions	Times Square	Show the route to Times Square	-	-
+Chrome	directions	Taj Mahal	How far is the Taj Mahal and how do I get there?	-	-
+Maps	directions	Hollywood Sign	Directions to the Hollywood Sign, quickest way	-	-
+Chrome	directions	Niagara Falls	Find me a path to Niagara Falls	-	-
+Maps	directions	Acropolis	Guide me to the Acropolis in Athens	-	-
+Chrome	directions	Stonehenge	I'm lost, get me to Stonehenge	-	-
+Maps	directions	Grand Canyon	Plot a drive to the Grand Canyon	-	-
+Chrome	directions	Brandenburg Gate	Route me to the Brandenburg Gate	-	-
+Maps	directions	Red Square	How do I reach Red Square from my hotel?	-	-
+Slack	decline	Maya|I’m running ten minutes late.	Hey can you send Maya a message saying I'm running 10 minutes late	-	-
+Discord	chat	Daniel|The meeting moved to 3 pm.	Please text Daniel that the meeting moved to 3pm	-	-
+Teams	decline	Priya|The report is attached.	Ping Priya in chat and tell her the report is attached	-	-
+Slack	chat	Omar|Dinner is at 7 tonight.	Shoot Omar a note that dinner is at 7 tonight	-	-
+Discord	decline	Lena|Thanks for the help yesterday.	Message Lena and say thanks for the help yesterday	-	-
+Teams	chat	Ethan|I’ll call after lunch.	Could you chat Ethan that I'll call him after lunch	-	-
+Slack	decline	Sofia|The flight got rescheduled.	Let Sofia know in the chat that the flight got rescheduled	-	-
+Discord	chat	Marcus|The files are uploaded.	Send Marcus a quick message saying the files are uploaded	-	-
+Teams	decline	Hannah|I landed safely.	Tell Hannah via chat that I've landed safely	-	-
+Slack	chat	Noah|The package arrived today.	Drop Noah a line saying the package arrived today	-	-
+Discord	decline	Chloe|The printer is fixed now.	Write to Chloe and say the printer is fixed now	-	-
+Teams	chat	Ravi|The deadline is Friday.	Please message Ravi that the deadline is Friday	-	-
+Slack	decline	Amara|I left my keys with the neighbor.	Text Amara that I left my keys with the neighbor	-	-
+Discord	chat	Jonas|See you tomorrow.	Reach out to Jonas in chat and say see you tomorrow	-	-
+Teams	decline	Zara|The store closes at 9.	Let Zara know by message that the store closes at 9	-	-
+Slack	chat	Leo|Can you review my draft?	Ask Leo in the chat if he can review my draft	-	-
+Discord	decline	Ingrid|The party is canceled.	Send Ingrid a message telling her the party is canceled	-	-
+Teams	chat	Felix|The code review is done.	Notify Felix over chat that the code review is done	-	-
+Outlook	mail	Maria Lopez	Send the note to Maria Lopez	-	-
+Gmail	mail	Mr. Patel	Can you email this to my landlord, Mr. Patel?	-	-
+Outlook	mail	Jenna Brooks	Please forward the meeting notes to Jenna Brooks	-	-
+Gmail	mail	Tom Reeves	Shoot the update over to Tom Reeves	-	-
+Outlook	mail	Dana Kim	I need this message delivered to Dana Kim today	-	-
+Gmail	mail	Greg Hollis	Mail the invoice reminder to Greg Hollis	-	-
+Outlook	mail	Aisha Rahman	Could you send my resume to Aisha Rahman?	-	-
+Gmail	mail	Leo Varga	Write an email to Leo Varga with this text	-	-
+Outlook	mail	Sam Ortiz	Dispatch the schedule change to the whole team lead, Sam Ortiz	-	-
+Calendar	invite	Maria Lopez	Send the open calendar invitation to Maria Lopez	-	-
+Calendar	invite	Tom Reed	Forward the invite that's currently open in my calendar to Tom Reed	-	-
+Calendar	invite	Priya Shah	Can you email the calendar invite on screen to Priya Shah	-	-
+Calendar	invite	Daniel Kim	Please share the open meeting invitation with Daniel Kim	-	-
+Calendar	invite	Laura Chen	Mail the invitation I have open to Laura Chen	-	-
+Calendar	invite	Omar Haddad	Pass the calendar event on screen along to Omar Haddad	-	-
+Calendar	invite	Grace Okafor	Send that open invite to Grace Okafor	-	-
+Calendar	invite	Ethan Brooks	I need the invitation in my calendar sent to Ethan Brooks	-	-
+Calendar	invite	Sofia Rossi	Dispatch the open calendar invite to Sofia Rossi	-	-
+Calendar	invite	Mark Delaney	Shoot the meeting invite that's up right now over to Mark Delaney	-	-
+Calendar	invite	Aisha Bello	Could you deliver the open invitation to Aisha Bello	-	-
+Calendar	invite	Lucas Meyer	Send the invite I'm looking at to Lucas Meyer	-	-
+Maps	weather	Lisbon	What's the weather like in Lisbon today?	-	-
+Chrome	weather	Seattle	Is it going to rain in Seattle this afternoon?	-	-
+Maps	weather	Phoenix	Tell me how hot it is in Phoenix right now.	-	-
+Chrome	weather	Denver	Any snow expected in Denver tonight?	-	-
+Maps	weather	Chicago	Check the forecast for Chicago for tomorrow.	-	-
+Chrome	weather	Boston	Do I need a jacket in Boston this evening?	-	-
+Maps	weather	Oslo	How cold is it in Oslo at the moment?	-	-
+Chrome	weather	Miami	Will the weather be nice in Miami this weekend?	-	-
+Maps	weather	Dublin	Quick check, is it windy in Dublin right now?	-	-
+Chrome	weather	Toronto	What's the temperature in Toronto today?	-	-
+Maps	weather	Atlanta	Is there thunderstorm weather in Atlanta?	-	-
+Chrome	weather	Vancouver	Give me the outlook for Vancouver for the next few days.	-	-
+Maps	weather	Manchester	Should I bring an umbrella to Manchester today?	-	-
+Chrome	weather	Nairobi	What's it like outside in Nairobi this morning?	-	-
+Maps	weather	San Diego	Is the sun going to be out in San Diego later?	-	-
+Chrome	weather	Mumbai	Weather update for Mumbai, please.	-	-
+Maps	weather	Singapore	How humid is it in Singapore right now?	-	-
+Chrome	weather	Edinburgh	Any fog in Edinburgh this morning?	-	-
+Word	again	hello	I need the word hello typed out in the memo	-	again
+Notepad	again	good morning	Write the phrase good morning in the memo	-	again
+Word	again	thanks	Add the word thanks to my memo please	-	again
+Notepad	again	reminder call Sam	Could you type reminder call Sam in the memo?	-	again
+Word	again	draft	Put the word draft into the memo document	-	again
+Notepad	again	ok sounds good	Type ok sounds good in my memo	-	again
+Word	undo	meeting at 3 pm	Enter the text meeting at 3 pm in the memo	-	undo that
+Notepad	undo	yes	Can you key in the word yes in my memo?	-	undo that
+Word	undo	buy milk	Write buy milk in the memo for me	-	undo that
+Notepad	undo	done	Type the word done at the top of the memo	-	undo that
+Word	undo	see you soon	Please add the words see you soon to the memo	-	undo that
+Notepad	undo	urgent	Jot the word urgent into my memo	-	undo that
+Word	type	call back later	Put the phrase call back later in the memo	-	-
+Notepad	type	hi there	Type a quick hi there in the memo file	-	-
+Word	type	final	Can you type the word final in my memo document?	-	-
+Notepad	type	note	Enter the word note in the memo please	-	-
+Calendar	calendar	Monday	Open my calendar for Monday	-	-
+Calendar	calendar	Tuesday	Can you pull up my calendar on Tuesday?	-	-
+Calendar	calendar	Wednesday	I need to see Wednesday's schedule, please open the calendar	-	-
+Calendar	calendar	Thursday	Show me the calendar for Thursday	-	-
+Calendar	calendar	Friday	Bring up my agenda for Friday in the calendar app	-	-
+Calendar	calendar	Saturday	Please bring up Saturday in the calendar	-	-
+Calendar	calendar	Sunday	Hey, open calendar, I want Sunday	-	-
+Calendar	calendar	Monday	Could you display my calendar set to Monday?	-	-
+Calendar	calendar	Tuesday	Open up the calendar view for Tuesday real quick	-	-
+Calendar	calendar	Wednesday	I'd like the calendar on Wednesday, thanks	-	-
+Explorer	open	budget_2024_final.xlsx	Open budget_2024_final.xlsx	-	-
+Explorer	open	notes_meeting.docx	Can you pull up the file called notes_meeting.docx for me?	-	-
+Explorer	open	holiday_photos.zip	Hey, I need to see holiday_photos.zip right now	-	-
+Explorer	open	resume_james_v3.pdf	Please launch resume_james_v3.pdf	-	-
+Explorer	open	todo_list.txt	Show me the contents of todo_list.txt	-	-
+Explorer	open	client_contract.docx	Could you bring up client_contract.docx?	-	-
+Explorer	open	sales_q3.csv	I want to look at sales_q3.csv, open it please	-	-
+Explorer	open	slides_pitch.pptx	Go ahead and display slides_pitch.pptx	-	-
+Explorer	open	config_settings.ini	Bring up config_settings.ini so I can check it	-	-
+Explorer	open	recipe_cake.md	Open up the recipe_cake.md file for me	-	-
+Explorer	open	server_log_march.log	Load server_log_march.log, I need to read it	-	-
+Explorer	open	invoice_0457.pdf	Pull up invoice_0457.pdf quickly	-	-
+Explorer	open	script_backup.py	Can you open script_backup.py in the editor?	-	-
+Explorer	open	band_setlist.mp3	Show me band_setlist.mp3 so I can play it	-	-
+Explorer	open	inventory_store.xlsx	Open the file inventory_store.xlsx please	-	-
+Explorer	open	readme_project.md	Get me readme_project.md on screen	-	-
+Explorer	open	diary_2019.txt	Open diary_2019.txt, I want to reread it	-	-
+Explorer	open	lesson_plan_week4.docx	Launch lesson_plan_week4.docx for my class	-	-
+Explorer	open	floor_plan_home.dwg	Could you open floor_plan_home.dwg for me?	-	-
+Gmail	stop	Maria Lopez	Send the selected text to Maria Lopez	-	-
+Outlook	stop	Daniel Okafor	Could you email this highlighted paragraph to Daniel Okafor?	-	-
+Gmail	stop	Priya Natarajan	Forward the current selection to Priya Natarajan, please.	-	-
+Outlook	stop	Tom Brenner	I need these lines emailed to Tom Brenner right away.	-	-
+Gmail	stop	Helen Vasquez	Mail the marked text to Helen Vasquez.	-	-
+Outlook	stop	Sam Whitfield	Can you shoot the selected part over to Sam Whitfield by email?	-	-
+Gmail	stop	Aiko Tanaka	Please send what I've highlighted to Aiko Tanaka.	-	-
+Outlook	stop	Gregory Hollis	Email the selection to Gregory Hollis.	-	-
+Gmail	stop	Leila Haddad	Pass this selected text along to Leila Haddad via email.	-	-
+Outlook	stop	Oliver Petrov	Would you mail the highlighted section to Oliver Petrov?	-	-
+Chrome	halt	Logitech MX Master 3S price	Can you look up how much a Logitech MX Master 3S mouse costs online?	-	-
+Chrome	halt	Dyson V8 price	Hey, what's the going rate for a Dyson V8 vacuum on the web?	-	-
+Chrome	halt	Kindle Paperwhite price	I need to know the current price of a Kindle Paperwhite, can you check?	-	-
+Chrome	halt	Samsung 27-inch curved monitor price	Please search for the cost of a Samsung 27-inch curved monitor.	-	-
+Chrome	halt	Nintendo Switch OLED price	Quick one: how much is a Nintendo Switch OLED right now?	-	-
+Chrome	halt	Bose QuietComfort 45 price	Could you find what a Bose QuietComfort 45 headphone set sells for?	-	-
+Chrome	halt	iPad Air 5th generation price	What does an iPad Air 5th generation cost online these days?	-	-
+Chrome	halt	Fitbit Charge 6 price	Look up the price of a Fitbit Charge 6 for me, would you?	-	-
+Chrome	halt	GoPro Hero 12 price	I'm shopping around, how much is a GoPro Hero 12 online?	-	-
+Chrome	halt	Sony WH-1000XM5 price	Find me the lowest price for a Sony WH-1000XM5 headset.	-	-
+Chrome	find	-	Open the Find box without typing anything	-	-
+Chrome	find	-	Pop up the search bar, I'll type later	-	-
+Chrome	find	-	Bring up Find so I can look something up	-	-
+Chrome	find	-	Can you launch the find dialog for me?	-	-
+Chrome	find	-	I need the search window open right now	-	-
+Chrome	find	-	Show me the Find box, nothing else	-	-
+Chrome	find	-	Hit Ctrl+F for me, please	-	-
+Chrome	find	-	Summon the find panel on this page	-	-
+Chrome	zoom	-	Can you make the text a bit bigger on my screen, I can barely read it	-	-
+Chrome	zoom	-	my eyes are tired, bump up the zoom a little please	-	-
+Chrome	zoom	-	everything looks so small, zoom in one step	-	-
+Chrome	zoom	-	hey can you magnify the page slightly for me	-	-
+Chrome	zoom	-	I need things larger, just one notch more	-	-
+Chrome	zoom	-	the font is tiny, enlarge the view a bit	-	-
+Chrome	zoom	-	please increase the display size a touch	-	-
+Chrome	zoom	-	can you crank the zoom up one level	-	-
+Chrome	zoom	-	make the screen content bigger, my grandma needs it	-	-
+Chrome	zoom	-	could you zoom in so the buttons are easier to hit	-	-
+Word	translate	Bonjour.	Please translate the text on my screen into French.	-	-
+Chrome	translate	Buenos días.	Can you turn what's in front of me into Spanish?	-	-
+Word	translate	Guten Morgen.	I need this page rendered in German, quick!	-	-
+Chrome	translate	おはようございます。	Hey, could you make the text here read in Japanese?	-	-
+Word	translate	Buongiorno.	Translate the paragraph I'm looking at to Italian, thanks.	-	-
+Chrome	translate	Bom dia.	My client only reads Portuguese, so convert this text to Portuguese.	-	-
+Word	translate	좋은 아침입니다.	Put the words on this document into Korean for me.	-	-
+Chrome	translate	Goedemorgen.	Would you mind translating the visible text into Dutch?	-	-
+Word	translate	God morgon.	Make this screen's content understandable in Swedish.	-	-
+Chrome	translate	صباح الخير.	Please render the on-screen text in Arabic.	-	-
+Word	translate	सुप्रभात।	I'm stuck on this article, can you translate it to Hindi?	-	-
+Chrome	translate	Günaydın.	Convert the text in this window to Turkish, please.	-	-
+Word	translate	Dzień dobry.	Our team needs the displayed notes in Polish by noon.	-	-
+Chrome	translate	Καλημέρα.	Could you translate what I've got open into Greek?	-	-
+Word	translate	Chào buổi sáng.	Change the language of this text to Vietnamese.	-	-
+Chrome	translate	Доброе утро.	Translate the contents of this file into Russian.	-	-
+Word	translate	早上好。	Show me the text on this page in Mandarin Chinese.	-	-
+Chrome	translate	Hyvää huomenta.	Please translate the highlighted text into Finnish.	-	-
+Calendar	cancel	Marcus Lee	Lunch with Priya next week? Send it to Marcus Lee	-	-
+Calendar	cancel	Dana Ortiz	Hey, can you forward this meeting invite to Dana Ortiz	-	-
+Calendar	cancel	Tomás Reyes	Please share the calendar event with Tomás Reyes	-	-
+Calendar	cancel	Helen Park	Could you email the open invite over to Helen Park	-	-
+Calendar	cancel	Ravi Patel	Send the open calendar invite to Ravi Patel	-	-
+Calendar	cancel	Sofia Lindqvist	I need the current event sent to Sofia Lindqvist	-	-
+Calendar	cancel	Kenji Morita	Pass along the invite to Kenji Morita	-	-
+Calendar	cancel	Olivia Grant	Can you ping Olivia Grant with the open calendar invite	-	-
+Calendar	cancel	Jamal Brooks	Shoot the open meeting invite to Jamal Brooks	-	-
+Calendar	cancel	Megan Okafor	Forward the event to Megan Okafor please	-	-
+Notepad	undo	meeting tomorrow	Type meeting tomorrow	-	undo that
+Notepad	again	shh	Write shh	-	again
+Chrome	color	blue	Choose red	-	no, the blue one
+Chrome	color	blue	Pick a color: red	-	Actually, the blue one
+Chrome	color	blue	I'd like the color red	-	Actually, the blue one
+Chrome	color	blue	Set the choice to green	-	Actually, the blue one
+Chrome	color	blue	Can you go with red instead of blue?	-	Actually, the blue one
+Chrome	color	blue	My pick is green	-	Actually, the blue one
+Chrome	color	blue	Make it green	-	Actually, the blue one
+Chrome	color	blue	Choose the red one	-	Actually, the blue one
+Chrome	color	blue	I want green	-	Actually, the blue one
+Chrome	quote	The red team, by a point.	Who is winning?	-	-
+Chrome	quote	Closed until Monday.	Is the store open today?	-	-
+Chrome	quote	Yes, it is.	Is it raining outside today?	-	-
+Chrome	quote	Free for guests.	What is this token worth?	-	-
+Chrome	quote	The visitors won.	Who won the game tonight?	-	-
+Explorer	paste	-	Paste the copied folder here	-	-
+Explorer	paste	-	Paste those files	-	-
+Explorer	paste	-	Can you paste my picture into this folder?	-	-
+Explorer	paste	-	Put the file I copied in here	-	-
+Explorer	paste	-	Paste the spreadsheet right here please	-	-
+Chrome	search	bikes	Search this site for bikes	-	-
+Chrome	search	scarves	Find scarves on this site	-	-
+YouTube	search	birds	Search YouTube for birds	-	-
+YouTube	search	waffles	Look for waffles	-	-
+Chrome	search	kettles	Search this shop for kettles	-	-
+Gmail	send	Dana	Send this draft to Dana	-	-
+Gmail	send	Antoine	Can you send that to Antoine now?	-	-
+Slack	send	Bill	Send my message to Bill	-	-
+Teams	send	Chris	Please send this to Chris	-	-
+Slack	send	Priya	Post that in my chat with Priya	-	-
+Gmail	send	Tom	Go ahead and send the email to Tom	-	-
+Gmail	reject	Ana	Send this reply to Ana	-	-
+Slack	reject	Luca	Send Luca the message	-	-
+Teams	reject	Max	Send that to Max	-	-
+Gmail	reject	Linda	Send the draft to Linda, please	-	-
+Chrome	download	report.pdf	Download the PDF from the page	The invoice or the report?	The report, please.
+Notepad	type	skimmed milk	Add milk to my shopping list	Whole milk or skimmed?	Skimmed

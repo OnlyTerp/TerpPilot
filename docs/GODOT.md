@@ -18,6 +18,7 @@ The helper is one readable script. It opens no port, runs nothing that is sent t
 | **What went wrong** | "Why did it crash?" "Read me the error." "Take me to that line." |
 | **Nodes** | "Add a camera to this." "Give it a timer and call it attack timer." "Put a collision shape on that, a circle." "Add three more coins." "Rename this to boss." "Dupe this one." "Get rid of that one." |
 | **Scripts** | "Stick the coin script on this." "Make a new script for this, call it door." |
+| **Missing node** | "Run the game, then fix the $Points path in Start.gd to Tally." With the helper, it checks the debugger line against the open scene and asks before changing the script. This is for a single `$Name.` reference in the root script pointing at a direct child. Save and run again to check it. |
 | **Values** | "Set the speed to 300." "Make it twice as big." "Move it up a bit." "Hide this for now." "Make this guy green." "Set the spawn timer to two and a half seconds and make it autostart." |
 | **Several changes** | "Make the leftmost sprite a bit bigger and move it up 5 pixels." "Double Player's speed and halve Enemy's speed." |
 | **Match** | "Make Gate the same size as the other sprite." "Copy the material from Wall to Gate." "Apply the Copper material to Door." |
@@ -34,6 +35,8 @@ For changes to nodes in the editor, "Undo that" takes back what TerpPilot did, a
 
 "It" in the next part means the last node you named. Left and right use the scene's horizontal axis, not the view. Red, green and blue use tint, not pixels in a texture. Use unique names for materials and saved scenes. If a description matches more than one node, select the one you mean.
 
+When you change a child of a scene instance, such as a pickup's sound player, the helper turns on **Editable Children** for that instance. Saving the level keeps the change there, not in the original scene. Undo takes back the setting too if the helper turned it on. If several sound files have the same name, give the path from the project folder.
+
 For an older helper, ask to take it out, then approve installation of the new one when prompted. Save the project before restarting.
 
 ## Good to know
@@ -43,6 +46,17 @@ For an older helper, ask to take it out, then approve installation of the new on
 - **Exporting** needs Godot's export templates, about 1.3 GB. If they are missing, it opens Godot's own window for them. The build goes to the folder in your export preset, or else to `build`. It makes a preset when there is none.
 - **A new key** in the input map does nothing by itself. A script has to ask for it, and you are told the line.
 - **Tested on a small 2D project:** the Godot 4.5.1 Linux editor, including grouped Inspector edits, node creation and undo. **Not tried:** Godot in another language, 3D scenes and C# projects. In Godot 4.2, 4.3 and 4.7 the helper was only seen to load.
+
+## Pictures and sounds for the game
+
+This works in File Explorer, for any engine and with none open. Select the files, keep that window in front and say it. The files you selected stay as they are: the new ones go beside them. When there are several, you see the list first.
+
+- **Pictures:** "Turn these into a sprite sheet." "Make all of these 1024 and power of two." "Cut the background out." The last one needs a plain background.
+- **Sounds:** "Cut the silence off these sounds." "Make this sound loop." "Convert these to OGG." All three need FFmpeg. If it is missing, say "install ffmpeg" and start TerpPilot again.
+- **Looking:** "Which textures are too big for Roblox?" lists those with more than 4096 pixels on a side. "Where is this sound used?" looks through the scripts and scenes in that folder and below it.
+- **Names:** "Rename them like the others." makes copies with names that go on from Rock_01, Rock_02.
+
+It was tested with made-up files, not yet by somebody with a real game.
 
 ## Unity and Unreal
 

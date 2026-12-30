@@ -826,6 +826,20 @@ def quick(said, window=None):
     return a.quick(reflex.plain(said), window)
 
 
+@test
+def _():
+    """A project after 'tests for' can be found even with a browser in front. A named folder keeps its filter."""
+    root = make("wave-spawner", pytest__ini="", test_waves__py="")
+    step = quick("Run the tests for the wave spawner.")
+    browser = win("Some page", "chrome.exe")
+    assert a.serve(step, browser) == "Then I did not start it."
+    assert len(host.asked) == 1 and f"pytest -q in {root}" in host.asked[0], host.asked
+    other = make("ocean", pytest__ini="", test_wave_spawner__py="", test_tides__py="")
+    a.serve(dict(step, folder=str(other)), browser)
+    assert str(other) in host.asked[-1] and "wave and spawner" in host.asked[-1], host.asked
+    assert not real.busy() and not ran(root) and not ran(other)
+
+
 TAKEN = {
     "test": ["Run the tests.", "run all the tests", "Run my tests again", "rerun the tests", "re-run the tests", "run the unit tests", "can you run the tests for me?", "run the test suite", "okay, run all of the tests please", "run the tests in the background", "run the tests for this project", "execute the tests"],
     "build": ["Build this project.", "build the project", "rebuild the project", "compile the project", "run the build", "do a fresh build", "compile the code", "run the build again"],

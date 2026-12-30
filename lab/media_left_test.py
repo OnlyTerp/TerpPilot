@@ -2,6 +2,7 @@
 
     python lab/media_left_test.py
 """
+import testpc          # also when run as a file
 import os, stat, sys, tempfile, threading, time, types
 from pathlib import Path
 from unittest import mock

@@ -423,7 +423,9 @@ class Keys:
         if exact:
             raise Trouble("nothing was copied. Select something first")
         self.host.terppilot.pressed = held
-        raise pilot.Unsure("nothing is selected, so it is not certain what he wants copied")
+        e = pilot.Unsure("nothing is selected, so it is not certain what he wants copied")
+        e.untouched = True                      # it pressed the keys for copy, and that changed nothing
+        raise e
 
     def until(self, test, wait):
         end = time.perf_counter() + wait

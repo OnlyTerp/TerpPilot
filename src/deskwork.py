@@ -5,6 +5,7 @@ import re
 import time
 import urllib.parse
 
+import codeapps
 import codepatch
 import codevalue
 from wordsense import Meaning, match as meaning, phrase
@@ -57,7 +58,7 @@ CLOSE = Meaning('office close', 'close this file', 'shut the workbook', 'I need 
                 ignore=DOCUMENT + " saved out down only just already alone",
                 reject=r"^open\b|\b(?:worksheet|sheet)\b|\b(?:close|shut) (?:down )?(?:the )?(?:office|excel|word|libreoffice)$|\b(?:is|was) (?:it|this|the)\b")
 FOLDER = Meaning('folder', 'open this folder in VS Code', 'open VS Code here',
-                 editor=r"vs ?code|visual studio code", folder=r"folder|directory|project|here|location",
+                 editor=codeapps.FAMILY_NAME, folder=r"folder|directory|project|here|location",
                  launch=r"open|launch|bring|pull|show|start|load|edit|use|fire|pop|put|get|import",
                  omit=IN_FRONT + r"|i (?:want|need) to|i'd like(?: to)?|i'm (?:in|browsing)|and open|that's showing", ignore=HERE + " inside where located explorer windows file from into path going editor")
 TERMINAL = Meaning('terminal', 'close the integrated terminal',
@@ -80,7 +81,9 @@ EXAMPLE = Meaning('example', 'copy the first code snippet', 'put the first examp
                   "document browser window tab article viewer help coding",
                   reject=r"^open\b|\b(?:from|off) (?:my |the )?clipboard\b|\b(?:copy|grab) (?:my |the )?clipboard\b")
 OFFICE = ('soffice.bin', 'winword.exe', 'excel.exe')
-PARTS = {'browser': (EXAMPLE,), 'explorer.exe': (FOLDER,), 'code.exe': (SAVE, TERMINAL),
+EDITOR_REQUESTS = ('edit', 'discard', 'explain')
+PARTS = {'browser': (EXAMPLE,), 'explorer.exe': (FOLDER,),
+         **dict.fromkeys(codeapps.APPS, (SAVE,)), **dict.fromkeys(codeapps.MONACO, (SAVE, TERMINAL)),
          **dict.fromkeys(OFFICE, (SAVE, CLOSE))}
 
 SENTENCES = ('zero', 'one', 'two', 'three', 'four', 'five')
@@ -143,28 +146,57 @@ def intent(app, goal):
         return restart(goal)
     if app not in PARTS:
         return None
-    if app == 'code.exe' and (number := codevalue.request(goal)):
-        return number                  # literal property and signed number, never inferred
-    if '+' in goal and (app == 'code.exe' or app in OFFICE):
+    editor = app in codeapps.APPS
+    if editor:
+        goal = codeapps.local(app, goal)
+        if number := codevalue.request(goal) or codevalue.pair(goal):
+            return number                  # literal property and signed number, never inferred
+        if mark := re.fullmatch(r'(?i)(?:please )?(?:mark|select|highlight) (?:the text )?["“]([^"”\r\n]{1,160})["”](?: in this file)?[.!]?', goal):
+            return None, mark[1]
+        if mark := re.fullmatch(r'(?i)(?:please |(?:could|can|would) you )?(?:find and (?:highlight|select)|select|highlight|find(?= .+ and (?:select|highlight) it)) '
+                                r'(?:the exact text )?([^\r\n]{1,160}?) in (?:this|the) (?:open |current )?file'
+                                r'(?: and (?:select|highlight) it)?(?: for me)?[.!?]?', goal):
+            if not re.search(r'(?i)\b(?:and|then|instead|or|replace|delete|change)\b', mark[1]):
+                return None, mark[1]
+        if re.fullmatch(r'(?i)(?:please )?(?:replace|change) ["“][^"”\r\n]+["”] (?:with|to) ["“][^"”\r\n]+["”](?: in this file)?[.!]?', goal):
+            return 'edit'
+    if '+' in goal and (editor or app in OFFICE):
         goal = re.sub(r'(?i)\b(?:ctrl|control) *\+ *s\b', 'ctrl s', goal)
-    if app == 'code.exe':
-        text = ' '.join(re.findall(r"[\w']+", goal.casefold().replace('’', "'")))      # with its quotes and its "could you", unlike below
-        if re.fullmatch(r'(?:(?:please|could you|can you|would you) )*(?:throw away|discard|revert) '
-                        r'(?:(?:my|the|all|unsaved) )*changes (?:in|to|from|on) '
-                        r'(?:this (?:open |current )?|the (?:current|open|active) )file(?: please)?', text):
+    text = phrase(goal)
+    if editor and not text:
+        # Only the final quoted replacement is data; keep the surrounding order intact.
+        text = phrase(re.sub(r'(?i) (to|with) ["“][^"”\r\n]+["”]([.!?]?)$', r' \1 literal\2', goal))
+    if not text:
+        return None
+    if editor and re.search(r'\b(?:commit|office|libreoffice)\b', text):
+        return None
+    if (editor or app == 'winword.exe') and re.search(r'\b(?:excel|worksheet|workbook|spreadsheet|sheet|calc)\b', text):
+        return None
+    if (editor or app == 'excel.exe') and re.search(r'\b(?:word|writer)\b', text):
+        return None
+    action = meaning(text, PARTS[app])
+    if action == 'folder' and not codeapps.destination(goal):
+        return None
+    if editor and not action:
+        if where := re.fullmatch(r"(?:(?:find )?where(?:'s| is)?|which line is) ([^\W\d]\w*) (?:gets? |getting )?assigned"
+                                 r"(?: on)?(?: in (?:this|the open) file)?(?: which line is it on| give me the line number|"
+                                 r" find it for me in this file| and tell me what line)?", text):
+            return where[1], None
+        function = r'(?:the )?[^\W\d]\w* (?:function|method)'
+        if re.fullmatch(rf"(?:what does {function} do|what(?:'s| is) {function} doing|(?:explain|walk me through) {function}|"
+                        rf"explain how (?:{function}|[^\W\d]\w*) works in this file)"
+                        r"(?: here| in (?:this|the open) file)?(?: explain it| walk me through it(?: quick)?)?", text):
+            return 'explain'
+        source = r'(?:in|to|from|on) (?:this (?:open |current )?|the (?:current|open|active) )file'
+        saved = r"and (?:(?:go back|get back|return|revert) to|reload) (?:what's saved|the saved (?:version|file))"
+        if (re.fullmatch(r'(?:throw away|discard|revert|toss) (?:(?:my|the|all|unsaved) )*'
+                         rf'(?:changes|edits) {source}(?: {saved})?', text)
+                or re.fullmatch(rf'(?:discard|throw away|toss) (?:the |my )?unsaved (?:changes|edits|stuff) {saved}', text)
+                or re.fullmatch(rf"undo everything i(?:'ve| have) changed {source} {saved}", text)):
             return 'discard'
         if not re.search(r'\bsave\b|\b(?:can|could|will|would) i\b', text) and codepatch.requested(text, goal):
             return 'edit'
-    text = phrase(goal)
-    if not text:
         return None
-    if app == 'code.exe' and re.search(r'\b(?:commit|office|libreoffice)\b', text):
-        return None
-    if app in ('code.exe', 'winword.exe') and re.search(r'\b(?:excel|worksheet|workbook|spreadsheet|sheet|calc)\b', text):
-        return None
-    if app in ('code.exe', 'excel.exe') and re.search(r'\b(?:word|writer)\b', text):
-        return None
-    action = meaning(text, PARTS[app])
     return 'office save' if action == 'save' and app in OFFICE else action
 
 
@@ -181,8 +213,15 @@ def bind(me, window, action, goal):
         return None
     if app in reflex.BROWSERS:
         app = 'browser'
-    if app in ('code.exe', 'browser') and not hasattr(window, 'tap'):
+    if (app in codeapps.MONACO or app == 'browser') and not hasattr(window, 'tap'):
         return None
+    if app in codeapps.APPS and (action in ('edit', 'explain') or isinstance(action, tuple)):
+        # A title may rule out a source edit. It can never establish the file
+        # to edit: that still needs the focused editor's own checks.
+        title = getattr(window, 'title', '') or ''
+        if re.search(r'(?i)\.(?:txt|md|markdown|rtf|log|csv)\*?(?: - |$)', title) or (
+                app == 'notepad++.exe' and re.match(r'(?i)^\*?new \d+ - Notepad\+\+$', title)):
+            return None
     if action == 'example' and not getattr(me.host, 'system', None):
         return None
     if action in ('office save', 'office close'):
@@ -195,7 +234,7 @@ def bind(me, window, action, goal):
             if (re.search(r'(?i)\b(?:excel|worksheet|workbook|spreadsheet|sheet|calc)\b', goal) and not title.endswith('libreoffice calc')
                     or re.search(r'(?i)\b(?:writer|word)\b', goal) and not title.endswith('libreoffice writer')):
                 return None
-    if isinstance(action, tuple) and not action[0]:
+    if isinstance(action, tuple) and action[0] == '':
         previous = getattr(me, 'last_number', None)
         if not previous or previous[5] != me.past.job - 1 or previous[4] < time.monotonic():
             return None

@@ -349,6 +349,9 @@ public enum Doctor {
     /// Up to the next sign that ends a path. Names of folders have blanks in them, so rather too much goes than too little.
     private static let path = Rule(#"(?:\bfile:/+|(?<![\w/:.~>])(?:~/|/(?=[\w.\x{E000}])))[^,;:"<>|()]*?(?=[,;:"<>|()]|\.\s|\.?$)"#)
     private static let address = Rule(#"(?<![\d.])(?!127\.)(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])|\b[\w-]+\.(?:local|lan|home|internal|corp|ts\.net)\b|(?<![\w:])(?!::1\b)(?:[\da-f]{0,4}:){2,7}[\da-f]{1,4}(?:%\w+)?(?![\w:])"#, .caseInsensitive)
+    // A four-part pre-1.0 release resembles IPv4. Exempt just the app's
+    // version line, never a host in a diagnostic or a URL.
+    private static let release = Rule(#"TerpPilot (?:for Mac )?0\.\d+\.\d+\.\d+(?: \(\d+\))?(?: · [0-9a-f]{12}(?:-modified)?)?"#)
     private static let words = Rule(#"[^\s,]+"#)
 
     /// Without what is nobody's business: who somebody is, folders, addresses, keys. Rather too much taken out than too little.
@@ -364,6 +367,7 @@ public enum Doctor {
             t = Rule(#"(?<!\p{L})"# + NSRegularExpression.escapedPattern(for: n) + #"(?:'?s)?(?!\p{L})"#, .caseInsensitive).replace(t, "\u{E000}")
         }
         t = web.replace(path.replace(t, "<folder>"), "$1<address>")
+        if release.full(t) != nil { return t }
         return address.replace(t, "<address>").replacingOccurrences(of: "\u{E000}", with: "<name>")
     }
     /// Parts of a computer's name that say nothing about anybody.

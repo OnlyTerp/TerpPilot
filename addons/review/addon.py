@@ -408,7 +408,7 @@ class Addon:
                     path = ""
             if not path or self.git.halt or not jump.launch(getattr(window, "app", "") or "", path, n):
                 detail += "; I couldn't open that line"
-        return f"{scope}: {report['impact']}. {detail}. I cannot verify a test run for these changes."
+        return f"{scope}: {report['impact']}. {detail}. The diff alone cannot verify a test run."
 
     # ---- the walk ----------------------------------------------------------------------------
     def begin(self, step, window):

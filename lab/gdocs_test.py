@@ -374,6 +374,10 @@ def writing(R):
     said, ms = timed(lambda: R.step(do="gsheet", put=new, at="A6")); now = R.raw()
     check(f"24 rows of two cells: 48 of 48 are in, his cell is back ({ms} ms)", now == {**was, **cells(new, 6)} and said == "Filled in A6:B29." and not R.asked and R.js("S.cell()") == "B4", (said, now))
     out, ms = timed(R.undo); check(f"undo empties those 48 again and nothing else ({ms} ms)", out[0] and R.raw() == was, (out, R.raw()))
+    goal = R.host.terppilot; goal.goal = "add a row for gas, five"
+    for where, says in (("A3", "filled already"), ("A8", "above it is empty")): check(f"a new row at {where} would be none of the table: {says}, and nothing is typed", refuses(says, lambda: R.step(do="gsheet", put=[["Gas", 5]], at=where)) and R.raw() == was, R.raw())
+    said = R.step(do="gsheet", put=[["Gas", 5]], at="A5"); check("a new row right under the table", said == "Filled in A5:B5." and R.raw() == {**was, "A5": "Gas", "B5": "5"}, (said, R.raw())); R.undo()
+    goal.goal = ""; R.step(do="gsheet", put=[["Total", "=SUM(B2:B4)"]], at="A5"); goal.goal = "add a row for gas, five"; check("a new row under the totals", refuses("holds the totals", lambda: R.step(do="gsheet", put=[["Gas", 5]], at="A6")) and "A6" not in R.raw(), R.raw()); goal.goal, R.yes = "", True; R.step(do="gsheet", put=[["", ""]], at="A5"); R.yes = False
     said = R.step(do="gsheet", put=[["Rent", "0012"], ["Tra", "2026-03-01"], ["Total", "=SUM(B2:B4)"]], at="A5"); now = R.raw()
     check("a word is not finished from the cells above, 0012 stays, a date is one, and the sum is told", [now.get(k) for k in ("A5", "B5", "A6", "B6", "B7")] == ["Rent", "'0012", "Tra", "3/1/2026", "=SUM(B2:B4)"] and said == "B7 is now 1397.5.", (said, now))
     R.js("S.raw.A6 = 'his own'; 1"); out = R.undo(); check("undo leaves what he changed since", R.raw() == {**was, "A6": "his own"} and "1 cell you changed since stays" in out[1], (out, R.raw())); R.js("S.raw.A6 = ''; 1")

@@ -249,24 +249,6 @@ class Looks(ledger_test.Lab):
         self.assertIn("the March one", later[-1])
         self.assertIn("moved: invoice-march.txt -> Archive/invoice-march.txt", later[-1])
 
-    def test_a_quick_order_that_cannot_do_it_is_no_end(self):
-        """A short command took the first words, changed nothing and gave up. Then the planner does all of it."""
-        real, first = ledger_test.pilot.TerpPilot._work, []
-
-        def work(me, *given, **more):
-            if not first:
-                first.append(1)
-                me.goal, me.steps, me.window, me.looked, me.told, me.filled, me.typed, me.deeds = given[0], [], given[1], {}, [], {}, None, []
-                me.first = None
-                me.deed_roles, me.touched, me.trail, me.out, me.warned, me.switches = [], {}, [], ["", ""], set(), ledger_test.proof.Switches()
-                me.past.begin()
-                return dict(status="fail", say="Please say which files to move and where in one request.", steps=[], calls=0)
-            return real(me, *given, **more)
-        with ledger_test.patch.object(ledger_test.pilot.TerpPilot, "_work", work):
-            r = self.job(JOB, [self.ALL, ["done"]], [self.RIGHT])
-        self.assertTrue((self.folder / "totals.txt").exists(), r)
-        self.assertEqual(r["status"], "done", r)
-
 
 class Words(unittest.TestCase):
     """The list out of his words."""

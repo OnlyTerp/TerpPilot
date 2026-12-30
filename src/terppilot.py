@@ -77,8 +77,11 @@ def join(what, remove, p):
     """Connects TerpPilot with a program that wants more than a line in its settings, or takes that back."""
     if what not in (["omp"], ["tern"]):
         p.error("say which one: connect omp, or connect tern")
-    from agent_connect import omp_tools
-    from agent_connect.adapters import tern
+    try:
+        from agent_connect import omp_tools
+        from agent_connect.adapters import tern
+    except ImportError as e:
+        sys.exit(f"{e.name or 'A package'} is missing: this is not TerpPilot's own Python. In TerpPilot's folder, run: .venv\\Scripts\\python src\\terppilot.py {'disconnect' if remove else 'connect'} {what[0]}")
     from agent_connect.core import ConnectError
     try:
         for line in tern.change(remove=remove) if what == ["tern"] else omp_tools.change(str(own()), [str(Path(__file__).resolve()), "mcp"], remove=remove):

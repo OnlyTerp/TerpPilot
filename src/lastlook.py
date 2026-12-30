@@ -540,7 +540,7 @@ class Wish:
             stem = names(Path(path).stem)
             if path and stem and (stem <= tokens(text) or re.search(r"(?i)\b(?:sav(?:e|ed|ing)|send|mail|attach|export|commit)\b", text)):
                 out.append(f"{Path(path).name} saved")
-        if not quiet and (page := unsaved(pilot)):
+        if not quiet and (ASKS_KEEP.search(text) or re.search(r"(?i)\bedit", f"{getattr(pilot.window, 'title', '')} {getattr(pilot.window, 'url', '')}")) and (page := unsaved(pilot)):
             out.append(f"{page} saved")
         return out + list(dict.fromkeys(f"{p.text} ({Path(old).name} {dict(moved='was moved', gone='is gone', changed='was changed')[kind]})" for p, _, (kind, old, _, _) in self.broken()))
 
@@ -563,38 +563,13 @@ def begin(pilot, goal, quick, desktop):
 
 
 def wanted(pilot, wish, done, quick):
-    return bool(wish and done and not quick and not pilot.guest and not pilot.halted and not pilot.gone() and done.get("status") in STATES and (done.get("steps") or wish.jobs or refused(pilot, done)) and "turn" not in done and "on_return" not in done
+    return bool(wish and done and not quick and not pilot.guest and not pilot.halted and not pilot.gone() and done.get("status") in STATES and (done.get("steps") or wish.jobs) and "turn" not in done and "on_return" not in done
                 and wish.several and not pilot.ledger.shut())
-
-
-def refused(pilot, done):
-    """A quick order took the first words and could not do it in one piece. No brain has seen the job yet."""
-    return done.get("status") == "fail" and not done.get("steps") and not done.get("calls") and not any(d.job == pilot.past.job for d in pilot.past.done)
 
 
 def listed(xs):
     xs = xs[:4] + [f"{len(xs) - 4} more"] * (len(xs) > 4)
     return ", ".join(xs[:-1]) + " and " + xs[-1] if len(xs) > 1 else xs[0] if xs else ""
-
-
-class Round:
-    """Stands where handover.Turn stands, for a job that goes on with what the last look found missing."""
-
-    def __init__(self, pilot, note):
-        look, ran, came = pilot.passing() if getattr(pilot, "passing", None) else (dict(pilot.looked or {}), "", [])
-        self.job, self.look, self.came, self.say, self.words = pilot.past.job, look, came, "", note
-        self.ran = ran or "\n".join(json.dumps({k: v for k, v in s.items() if k != "ms"}, ensure_ascii=False)[:400] for s in pilot.steps)
-        self.filled, self.typed = dict(pilot.filled), pilot.typed
-        self.kept = {k: getattr(pilot, k) for k in ("steps", "served", "trail", "deeds", "deed_roles", "touched", "saves", "form", "switches", "warned", "out", "first")}
-
-    def restore(self, pilot):
-        for k, v in self.kept.items():
-            setattr(pilot, k, v)
-        if job := pilot.ledger.job:             # what went out before this counts as sent: the ledger holds it back, and asks him if the brain insists
-            job.old, job.warned = len(job.sent), set()
-
-    def note(self):
-        return self.words + (f"\nSteps that already ran (do not repeat them blindly):\n{self.ran}" if self.ran else "")
 
 
 QUIET = {"look", "scroll", "answer", "ask", "fail", "done", "window", "tab", "think", "more", "peek"}
@@ -605,6 +580,7 @@ def paged(window):
     return hasattr(window, "tap") and bool(getattr(window, "url", ""))
 
 
+ASKS_KEEP = re.compile(r"(?i)\b(?:sav(?:e|ed|ing)|publish\w*|submit\w*|updat\w+)\b")      # "set the size to small" in a form is done when it stands there
 ADMITS = re.compile(r"(?i)\bunsaved\b|\b(?:not|n['\u2019]t) (?:been |yet )?saved?\b")
 KEEP_IT = re.compile(r"(?i)\W*(?:save|publish|submit|update|speichern|ver\u00f6ffentlichen|enregistrer|publier|guardar|publicar|salva|salvar|opslaan)\b(?! (?:as|for later|search|to))")
 NO_SAVE = re.compile(r"(?i)\b(?:do not|don['\u2019]?t|without|not|never)\b.{0,20}\b(?:sav|publish|submit|send|updat)|\bunsaved\b|\b(?:draft|preview)\b")
@@ -623,14 +599,8 @@ def unsaved(pilot):
     return str(getattr(window, "title", "") or "")[:80] if held and press else ""
 
 
-def finish(pilot, wish, done, go_on):
-    """The end of a job with several parts, with what surely speaks against it. go_on(Round): only where a quick order took the first words, changed nothing and gave up. No brain has seen the job then."""
-    if refused(pilot, done):
-        last = go_on(Round(pilot, f"\nA quick try changed nothing and ended with {json.dumps(str(done.get('say') or '')[:300], ensure_ascii=False)}. Do the whole job step by step."))
-        if not last or last["status"] in ("error", "stopped", "declined", "ask") or not last.get("steps"):
-            return joined(done, last) if last and last["status"] != "error" else done
-        done = joined(done, last)
-        wish.heard(pilot.goal)
+def finish(pilot, wish, done):
+    """The end of a job with several parts, with what surely speaks against it. No step, no question."""
     if missing := wish.owed(pilot, done):       # read twice: a file that is just being written is not missing
         time.sleep(.3)
         again = wish.owed(pilot, done)
@@ -640,14 +610,6 @@ def finish(pilot, wish, done, go_on):
     pilot.emit("repair", code="last_look", why=json.dumps(missing, ensure_ascii=False)[:600])
     out = dict(done, say=f"{str(done.get('say') or '').strip()} {tongue.say('Not done:')} {listed(missing)}.".strip(), status="unproven" if done["status"] in ("done", "answer") else done["status"], report=True)
     out.pop("proof", None)
-    return out
-
-
-def joined(first, last):
-    out = dict(last)
-    for k in ("calls", "repairs", "total_ms", "focus_ms"):
-        out[k] = (first.get(k) or 0) + (last.get(k) or 0)
-    out["first_action_ms"] = first.get("first_action_ms")
     return out
 
 

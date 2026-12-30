@@ -2,6 +2,7 @@
 
 python lab/agent_whole_request_test.py
 Names inside the task are part of it. Only a change of address, a withdrawal or an approval can stop these examples."""
+import testpc          # also when run as a file
 import os
 import sys
 import tempfile
