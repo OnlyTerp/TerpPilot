@@ -280,6 +280,68 @@ class Request(unittest.TestCase):
         self.send('Bevel this edge')
         self.assertEqual(self.seen[0][1]['do'], 'blender')
 
+    def blender(self):
+        import blender_setup
+        self.front = window('blender.exe')
+        self.enterContext(patch.object(turnon.native, 'kind', return_value='GHOST_WindowClass'))
+        self.enterContext(patch.object(blender_setup, 'single'))
+        self.enterContext(patch.object(blender_setup, 'ready', return_value=False))
+        return self.enterContext(patch.object(blender_setup, 'install'))
+
+    def test_blender_combined_card(self):
+        install = self.blender()
+        text = 'Move the selected mesh left by 4 units.'
+        self.send(text)
+        self.s.wanted.assert_called_once()
+        self.assertIn('files', self.s.wanted.call_args.args[1])
+        self.assertIn('helper', self.s.wanted.call_args.kwargs['ask'])
+        install.assert_called_once()
+        self.assertEqual(self.seen[0][0], text)
+        self.assertEqual(self.seen[0][1]['do'], 'blender')
+
+    def test_blender_without_helper(self):
+        install = self.blender()
+        self.s.wanted.return_value = False
+        self.send('Add a plane')
+        self.send('Switch to front view')
+        self.s.wanted.assert_called_once()
+        install.assert_not_called()
+        self.assertNotIn('blender', self.s.host.addons)
+        self.assertEqual(self.seen, [('Add a plane', None), ('Switch to front view', None)])
+
+    def test_blender_stopped_during_card(self):
+        install = self.blender()
+        def leave(*args, **kwargs):
+            self.s.epoch += 1
+            return True
+        self.s.wanted.side_effect = leave
+        self.send('Add a plane')
+        install.assert_not_called()
+        self.assertFalse(self.seen)
+
+    def test_blender_changed_scene(self):
+        install = self.blender()
+        title = self.enterContext(patch.object(turnon.native, 'title', return_value='Parcel - Blender'))
+        def replace_scene(*args, **kwargs):
+            title.return_value = 'Painting - Blender'
+            return True
+        self.s.wanted.side_effect = replace_scene
+        self.send('Add a cylinder')
+        self.s.wanted.assert_called_once()
+        install.assert_not_called()
+        self.assertFalse(self.seen)
+
+    def test_blender_wrong_package(self):
+        import blender_setup
+        install = self.blender()
+        changed = self.s.data / 'changed.py'
+        changed.write_bytes(b'print(42)')
+        with patch.object(blender_setup, 'HELPER', changed):
+            self.send('Add a cone')
+        self.s.wanted.assert_not_called()
+        install.assert_not_called()
+        self.assertFalse(self.seen)
+
     def test_first_sighting(self):
         s = self.s
         s.active, s.standing, s.playing, s.speaking, s.mode = None, None, False, False, ''
