@@ -159,7 +159,7 @@ check("after six questions it has seen what there is", not x.looks and x.r["stat
 was, secondlook.SECONDS = getattr(secondlook, "SECONDS", 8), .5
 try: x = job("Archive these files.", [[dict(do="fail", say="There is no archive button here.")]] * 1, Slow([[dict(do="look")]] * 5))
 finally: secondlook.SECONDS = was
-check("it begins no new question when its time is up, and he hears why it could not", 1 <= len([p for p in x.prompts[-5:] if p]) and x.r["calls"] - first_calls <= 3 and x.r["say"] == "There is no archive button here.", (x.r, x.looks, first_calls))
+check("it begins no new question when its time is up, and he hears why it could not", x.looks and len(x.prompts) - (n := next(i for i, p in enumerate(x.prompts) if "Second look." in p)) <= 2 and x.r["say"] == "There is no archive button here.", (x.r, n, len(x.prompts)))
 p = Fake(past=Fake(job=4), looked_at=3, guest=None, halted=False, gone=lambda: False, plain_job=True, window=Fake(), approval_count=0, brain=Fake(), no_again=False, ladder=None, deeds=[], drafts={}, kept=None, agreed=(), waited=0, tools_waited=0, steps=[])
 once = secondlook.wanted(p, end := dict(status="fail", say="No.", calls=1, steps=[]), 0); p.looked_at = 4
 check("once for one request", once and not secondlook.wanted(p, end, 0))
