@@ -80,12 +80,12 @@ def kind(goal):
 def rule(goal, now=None):
     """Said to the brain with such a question, and with no other."""
     what = kind(goal)
-    hours = tradinghours.facts(goal, now)
     if not what:
-        return hours
+        return tradinghours.rule(goal)
+    hours = tradinghours.facts(goal, now)
     here = time.strftime("%z") or "+0000"
     return hours + (f"\nThe answer changes with time, so what you remember about it is out of date. (His clock is {here[:3]}:{here[3:]} from UTC.) Take it only from what this window, the talk or a page you read shows"
-                    + (", and say the price or rate you used, digit for digit as it stands there" if what in ("price", "rate") else "") + ". If it stands nowhere, end with think web. Never fill in an example or an assumption.")
+                    + (", and say the price or rate you used, digit for digit as it stands there" if what in ("price", "rate") else "") + ". If it stands nowhere, end with think web. Never from memory, and never an example or an assumption.")
 
 
 def figures(text):

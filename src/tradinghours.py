@@ -1,7 +1,8 @@
 """When the US stock exchanges trade, by their published calendar and worked out on this PC. No model, no internet.
 
     answer(text, now)    what is said to "is the stock market open?", or nothing: then it is for the brain
-    facts(text, now)     the same calendar as a few lines for the brain, when his words touch it in some other way
+    facts(text, now)     the same calendar as a line for the brain, when his words touch it in some other way
+    rule(text)           that, and for a price, a rate or a score that nowfacts.py does not know as one: not from memory
 
 NYSE and Nasdaq: 9:30 AM to 4 PM in New York, 1 PM on the days before or after some holidays. What nobody can work out is a day of mourning or a halt.
 New York is worked out from UTC by the American rule for summer time: Windows has no list of time zones that Python could read. now is a time stamp, so where he is does not matter;
@@ -117,9 +118,9 @@ RULES = [(kind, re.compile(rule)) for kind, rule in (
     ("hours", rf"(?:what are|what're) (?:the )?(?:us )?(?:stock market|market|nyse|nasdaq|trading) hours(?: {ON})?"))]
 FRONT = re.compile(r"^(?:(?:hey|ok|okay|so|and|um|uh|well|please|quick question|terp(?: ?pilot)?|do you know|can you tell me|could you tell me|tell me)\b,? ?)+")
 BACK = re.compile(r"(?:,? (?:please|thanks|thank you|man|bro|dude))+$")
-ABOUT = re.compile(r"(?i)\b(?:stock ?markets?|stock exchanges?|nyse|nasdaq|wall street|shares|stocks?|markets?|b\u00f6rse|bourse|bolsa|borsa|beurs|aktien|acciones|actions)\b")
-WHENEVER = re.compile(r"(?i)\b(?:open|opens|closed?|closes|closing|trading (?:day|hours)|half[- ]day|too late|still (?:buy|sell|trade|time)|holiday|offen|ge\u00f6ffnet|geschlossen|abierta|cerrada|ouverte|ferm\u00e9e|aberta|fechada|aperta|chiusa)\b")
-ELSEWHERE = re.compile(r"(?i)\b(?:tokyo|tse|nikkei|london|lse|ftse|frankfurt|xetra|dax|hong kong|hang seng|shanghai|shenzhen|toronto|tsx|sydney|asx|euronext|paris|milan|madrid|zurich|mumbai|nse|bse|indian?|japan\w*|chinese|china|german\w*|european?|canad\w*|australian?|crypto|futures|forex|farmers['\u2019]?|flea|super|fish|page|tab|window|app|chart|alert)\b")
+ABOUT = re.compile(r"(?i)\b(?:stock ?markets?|stock exchanges?|nyse|nasdaq|wall street|shares|stocks?|markets?|b\u00f6rse|bourse|bolsa|borsa|beurs|aktien|acciones)\b")
+WHENEVER = re.compile(r"(?i)\b(?:open|opens|closed?|closes|closing|hours|trad(?:e|es|ing)|half[- ]day|too late|still (?:buy|sell|trade|time)|holiday|offen|ge\u00f6ffnet|geschlossen|abierta|cerrada|ouverte|ferm\u00e9e|aberta|fechada|aperta|chiusa)\b")
+ELSEWHERE = re.compile(r"(?i)\b(?:tokyo|tse|nikkei|london|lse|ftse|frankfurt|xetra|dax|hong kong|hang seng|shanghai|shenzhen|toronto|tsx|sydney|asx|euronext|paris|milan|madrid|zurich|mumbai|nse|bse|indian?|japan\w*|chinese|china|german\w*|european?|canad\w*|australian?|crypto|futures|forex|farmers['\u2019]?|flea|super|fish|page|tab|window|app|alert)\b")
 
 
 def date(said, here):
@@ -235,5 +236,14 @@ def facts(text, now=None):
         d = t.date() + n * DAY
         h = hours(d)
         out.append(f"{d:%a %b} {d.day} " + (f"{clock(h[0])}-{clock(h[1])}" if h else f"closed ({closed(d)})"))
+    later = [(d, h) for n in range(7, 366) if not (h := hours(d := t.date() + n * DAY)) and d.weekday() < 5 or h and h[1] == EARLY]
     return (f"\nUS stock exchanges, worked out from their calendar just now, so do not go by memory: in New York it is {t:%A, %B} {t.day}, {clock(t.hour * 60 + t.minute)}, and they are "
-            + (f"OPEN until {clock(end)}" if end else f"CLOSED until {after(now):%A} {clock(OPENS)}") + f". New York times: {'; '.join(out)}.")
+            + (f"OPEN until {clock(end)}" if end else f"CLOSED until {after(now):%A} {clock(OPENS)}") + f". New York times: {'; '.join(out)}. Later: {'; '.join(f'{d:%a %b} {d.day}, {d.year} ' + ('until 1 PM' if h else f'closed ({closed(d)})') for d, h in later)}.")
+
+
+THINGS = r"bitcoins?|btc|ether(?:eum)?|eth|solana|doge(?:coin)?s?|xrp|crypto|coins?|tokens?|shares?|stocks?|gold|silver|platinum|oil|dollars?|euros?|pounds?|yen|pesos?|francs?|rupees?|usd|eur|gbp"
+MOVES = re.compile(rf"(?i)\b(?:prices?|exchange rate|interest rate|(?:what(?:'s| is)|final|the) score|who(?:'s| is) winning)\b|\b(?:{THINGS})\b.*\b(?:costs?|worth|rate|at|for|in|get|pay|buy)\b|\b(?:costs?|worth|rate|how (?:much|many)|convert|pay|buy|get)\b.*\b(?:{THINGS})\b")
+
+
+def rule(text):
+    return facts(text) + ("\nNever give a current price, rate or score from memory, also not as an assumption or an example in a sum: if neither he nor anything you read says it, look it up or say that you do not know it." if MOVES.search(text or "") else "")
