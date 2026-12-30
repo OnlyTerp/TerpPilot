@@ -186,6 +186,31 @@ class Thunderbird:
             return set()
         return {x.casefold() for x in re.findall(r'user_pref\("mail\.identity\.id\d+\.useremail", "([^"]+)"\)', prefs)}
 
+    def pref(self, name):
+        try:
+            prefs = (self.home / "prefs.js").read_text(encoding="utf-8", errors="replace")
+        except (OSError, TypeError):
+            return ""
+        m = re.search(rf'user_pref\("mail\.identity\.id\d+\.{name}", (.+)\);', prefs)
+        try:
+            return json.loads(m[1]) if m else ""
+        except ValueError:
+            return ""
+
+    def name(self):
+        """His own name, as his mails carry it."""
+        return str(self.pref("fullName") or "")
+
+    def signature(self):
+        """The signature that Thunderbird puts under his mails by itself, as text."""
+        text = str(self.pref("htmlSigText") or "")
+        if self.pref("attach_signature") is True:
+            try:
+                text = (self.home / str(self.pref("sig_file")).replace("[ProfD]", "")).read_text("utf-8", errors="replace")
+            except OSError:
+                pass
+        return re.sub(r"<[^>]+>", " ", text).strip()
+
     def ask(self, job):
         """What job() reads out of the index. It can be caught in the middle of a change, so it is read again once."""
         for last in (False, True):

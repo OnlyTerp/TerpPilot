@@ -161,7 +161,7 @@ def card(draft):
     """Everybody by name and address, and who of them is in copy, for the question before it is sent. Nobody is counted: "5 things" would say nothing about who gets it."""
     who = [(n, m) for n, m in draft[0]]
     call = lambda some: ", ".join(f"{n} ({m})" if n and n != m else m or n for n, m in some)
-    to, cc, bcc = [p for p in who if p[1] not in draft.copies | draft.hidden], [p for p in who if p[1] in draft.copies], [p for p in who if p[1] in draft.hidden]
+    to, cc, bcc = [p for p in who if not p[1] or p[1] not in draft.copies | draft.hidden], [p for p in who if p[1] and p[1] in draft.copies], [p for p in who if p[1] and p[1] in draft.hidden]
     return ", ".join(filter(None, (call(to), cc and "in copy " + call(cc), bcc and "hidden from the others " + call(bcc))))
 
 

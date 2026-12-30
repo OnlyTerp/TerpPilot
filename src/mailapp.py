@@ -94,7 +94,9 @@ class Program:
     NAME, EXE = "", ()
 
     def __init__(self, web):
-        self.web, self.ours, self.last, self.duty = web, None, [], ((), ())          # ours: the text that was written here last. last: the mails that were found last. duty: who has to be in the draft in copy, and who must not be in it
+        self.web, self.ours, self.last, self.duty = web, None, [], ((), ())
+        self.only = None                    # the one mail that a step is about, when it is known already
+        #        # ours: the text that was written here last. last: the mails that were found last. duty: who has to be in the draft in copy, and who must not be in it
 
     host = property(lambda self: self.web.host)
     terppilot = property(lambda self: self.web.terppilot)
@@ -175,6 +177,8 @@ class Program:
     # ---- which mail
     def one(self, step, files=False):
         """The mail he means: the one from somebody or about something, or the open one. files: one with something attached."""
+        if self.only:
+            return self.only
         who, about = self.web.of(step)
         if not who and not about:
             if not (m := self.open_mail()):
@@ -354,6 +358,31 @@ class Program:
     def answered(self, wait, since):
         return maildesk.heard_from(self.mails(wait["mail"]), wait, since)
 
+    def reaches(self, wait):
+        """Does his mail with this one lie here at all? Else that nothing came proves nothing."""
+        return any(p.mail.casefold() == str(wait.get("mail") or "").casefold() for p in self.people()) or any(str(wait.get("mail") or "").casefold() in m.to.casefold() for m in self.mails() if m.mine)
+
+    def invited(self, step):
+        """(the mail, what its invitation says)."""
+        mail = self.one(step)
+        if not isinstance(mail, Mail):
+            some = [m for m in mail if maildesk.INVITES.match(m.subject)]
+            if len(some) != 1:
+                raise Trouble("several mails fit: " + "; ".join(f'"{m.subject}" from {m.name or m.mail}' for m in mail[:5]) + ". Ask him which invitation")
+            mail = some[0]
+        got = self.invitation(mail)
+        if not got or not got.mail:
+            raise Trouble(f'"{agenda.title(mail.subject, 60)}" is no invitation that can be answered')
+        return mail, got
+
+    def answer(self, step, mail):
+        """An answer to just this mail, whatever is open."""
+        self.only = mail
+        try:
+            return self.reply(step)
+        finally:
+            self.only = None
+
     # ---- an invitation
     def invite(self, step):
         """Accept, decline or maybe, with a yes that names who hears of it. Another time is proposed in a mail to the one who invited him: that way it arrives in every program."""
@@ -404,7 +433,7 @@ class Program:
 class Classic(Program):
     """Outlook as it comes with Office, by its documented object model. The new Outlook has none: it is a web page, and mailweb.py works in that."""
     NAME, EXE = "Outlook on this PC", {"outlook.exe"}
-    INBOX, SENT, CALENDAR, MAIL, MEETING, THEIRS = 6, 5, 9, 43, 1, 3        # olFolderInbox, olFolderSentMail, olFolderCalendar, the class of a mail; olMeeting: he called it; olMeetingReceived: somebody else did
+    INBOX, SENT, CALENDAR, MAIL, INVITED, MEETING, THEIRS = 6, 5, 9, 43, 53, 1, 3        # olFolderInbox, olFolderSentMail, olFolderCalendar, the classes of a mail and of an invitation; olMeeting: he called it; olMeetingReceived: somebody else did
     TAG = "http://schemas.microsoft.com/mapi/proptag/0x"
 
     def there(self):
@@ -455,7 +484,7 @@ class Classic(Program):
         for item in self.each(items):
             if len(out) >= most:
                 break
-            if item.Class == self.MAIL:
+            if item.Class == self.MAIL or item.Class == self.INVITED and not mine:
                 out.append(self.made(item, mine))
         return out
 
@@ -487,7 +516,7 @@ class Classic(Program):
         return list(self.each(explorer.Selection)) if explorer is not None else []
 
     def chosen(self):
-        return [self.made(x) for x in self.items() if x.Class == self.MAIL and x.Sent]
+        return [self.made(x) for x in self.items() if x.Class in (self.MAIL, self.INVITED) and x.Sent]
 
     def open_mail(self):
         got = self.chosen()
@@ -514,9 +543,10 @@ class Classic(Program):
     def draft(self):
         item = self.writing()
         item.Recipients.ResolveAll()
-        who = [(str(r.Name), self.address(r.AddressEntry, r.Address)) for r in self.each(item.Recipients)]
-        body = str(item.Body or "").replace("\r\n", "\n").strip()
-        return who, str(item.Subject or ""), self.ours if self.ours and self.ours in body else body
+        some = [(str(r.Name), self.address(r.AddressEntry, r.Address), r.Type) for r in self.each(item.Recipients)]
+        body, about = str(item.Body or "").replace("\r\n", "\n").strip(), str(item.Subject or "")
+        files = [str(a.FileName) for a in self.each(item.Attachments) if not self.tag(a, "7FFE000B", False)]
+        return Draft([(n, m) for n, m, _ in some], about, self.ours if self.ours and self.ours in body else body, [m for _, m, kind in some if kind == 2], [m for _, m, kind in some if kind == 3], files, "forward" if re.match(r"(?i)(?:fwd?|wg|tr|rv) ?:", about) else "")          # olCC, olBCC
 
     def put(self, item, text, old=""):
         """In front of his signature and what is quoted, or over the text from before."""
@@ -541,28 +571,76 @@ class Classic(Program):
         text, mail = self.text(step), self.one(step)
         if not isinstance(mail, Mail):
             raise Trouble("several mails fit, so nothing was written: " + "; ".join(f"{m.subject} ({m.name})" for m in mail[:6]))
+        copies, files = self.copies(step), self.wanted(step)
         item = self.item(mail)
-        self.put(item.ReplyAll() if step.get("all") else item.Reply(), text)
-        return self.written(step, self.draft())
+        self.put(item.ReplyAll() if step.get("all") else item.Reply(), self.signed(text, mail.mail))
+        return self.written(step, self.completed(step, copies, files))
+
+    def include(self, copies):
+        some = self.writing().Recipients
+        for p, kind in copies:
+            one = some.Add(f"{p.name} <{p.mail}>" if p.name else p.mail)
+            one.Type = 2 if kind == "cc" else 3
+        some.ResolveAll()
+
+    def exclude(self, names):
+        some = self.writing().Recipients
+        for n in range(some.Count, 0, -1):
+            if any(mailstore.fits(x, Person(str(some.Item(n).Name), self.address(some.Item(n).AddressEntry, some.Item(n).Address))) for x in names):
+                some.Remove(n)
+
+    def attached(self, files):
+        for path in files:
+            self.writing().Attachments.Add(str(path))
+
+    def taken(self, mail):
+        """What hangs on another mail, on its way into this one."""
+        into, out = self.web.folder(), []
+        for a in self.each(self.item(mail).Attachments):
+            if not self.tag(a, "7FFE000B", False):
+                out.append(into / Path(str(a.FileName)).name)
+                a.SaveAsFile(str(out[-1]))
+        if not out:
+            raise Trouble(f'nothing is attached to "{agenda.title(mail.subject, 60)}"')
+        return out
 
     def write(self, step):
         text, who = self.text(step), self.whom(step)
+        copies, files = self.copies(step, who), self.wanted(step)
         item = self.app().CreateItem(0)         # olMailItem
         for p in who:
             item.Recipients.Add(f"{p.name} <{p.mail}>" if p.name else p.mail)
         item.Subject = " ".join(words.shown(step.get("subject")).split())[:200]
-        self.put(item, text)
-        return self.written(step, self.draft())
+        self.put(item, self.signed(text, who[0].mail))
+        return self.written(step, self.completed(step, copies, files))
 
     def forward(self, step):
         who, mail = self.whom(step), self.one(dict(step, **{"from": step.get("from"), "words": step.get("words")}))
         if not isinstance(mail, Mail):
             raise Trouble("several mails fit, so nothing was passed on")
+        copies, files = self.copies(step, who), self.wanted(step)
         item = self.item(mail).Forward()
         for p in who:
             item.Recipients.Add(f"{p.name} <{p.mail}>" if p.name else p.mail)
-        self.put(item, self.text(dict(text=step.get("text") or "FYI")))
-        return self.written(step, self.draft())
+        self.put(item, self.signed(self.text(dict(text=step.get("text") or "FYI")), who[0].mail))
+        return self.written(step, self.completed(step, copies, files))
+
+    def invitation(self, mail):
+        item = self.item(mail)
+        try:
+            meet = item.GetAssociatedAppointment(False)
+        except Exception:                       # an ordinary mail has no such thing
+            meet = None
+        if meet is None:
+            return None
+        naive = lambda t: dt.datetime(*t.timetuple()[:6])
+        return maildesk.Invitation(str(meet.Subject), naive(meet.Start), naive(meet.End), bool(meet.AllDayEvent), str(meet.Organizer), mail.mail, str(meet.Location or ""))
+
+    def respond(self, act, mail):
+        answer = self.item(mail).GetAssociatedAppointment(True).Respond(dict(accept=3, maybe=2, decline=4)[act], True)          # olMeetingAccepted, olMeetingTentative, olMeetingDeclined; without a window of its own
+        if answer is None:
+            raise Trouble("Outlook wants no answer to that invitation")
+        answer.Send()
 
     def redo(self, step):
         text, item = self.text(step), self.writing()
@@ -674,6 +752,22 @@ class Bird(Program):
 
     def own(self, mail="", most=3):
         return self.store.own(mail, most)
+
+    def today(self, now):
+        return super().today(now) or self.between(now, now.replace(hour=23, minute=59), True)
+
+    def between(self, start, end, named_=False):
+        """What stands in his calendar at that time: (title, start, end)."""
+        try:
+            return [(t, a, b) for _, t, a, b in self.store.entries(start - dt.timedelta(1), end) if a < end and b > start]
+        except (Trouble, OSError):
+            return []
+
+    def signature(self):
+        return self.store.signature()
+
+    def name(self):
+        return self.store.name() or super().name()
 
     # ---- its windows
     def windows(self):
@@ -894,13 +988,15 @@ class Bird(Program):
         for field in ("toAddrInput", "ccAddrInput", "bccAddrInput"):
             if (e := self.part(root, field)) and self.says(e).strip():
                 raise Trouble("an address in it is not finished, so I left it alone")
-        who = [(n.strip(' "') or m, m) for e in self.parts(root, page.CLASS, "pill-label") for n, m in mailstore.PEOPLE.findall(words.shown(e.CurrentName or ""))]
+        pills = lambda part: [(n.strip(' "') or m, m) for e in self.parts(part, page.CLASS, "pill-label") for n, m in mailstore.PEOPLE.findall(words.shown(e.CurrentName or ""))]
+        who, cc, bcc = pills(root), pills(self.part(root, "ccAddrContainer") or self.part(root, "addressRowCc")), pills(self.part(root, "bccAddrContainer") or self.part(root, "addressRowBcc"))
         body = self.text_of(self.paper(root)).strip()
         cut = re.search(r"(?m)^(?=.*\d[./-]\d+[./-]\d).{8,200}:\s*$", body)          # "On 12/28/2026 10:12 AM, Lena Hofmann wrote:": what is under it is what she wrote
         on = re.search(r"(?m)^ ?-{5,} ?\S.*\S ?-{5,}", body)                        # "-------- Forwarded Message --------"
-        self.passes, cut = bool(on), on or cut
+        cut = on or cut
         mine = body[:cut.start()].strip() if cut else body
-        return list(dict.fromkeys(who)), self.says(self.part(root, "msgSubject")), mine
+        files = [m[1].strip() for e in self.parts(self.part(root, "attachmentBucket"), 30003, 50007) if (m := re.match(r"(.+?\.\w{1,8})(?=$|[\s,])", words.shown(e.CurrentName or "")))]
+        return Draft(list(dict.fromkeys(who)), self.says(self.part(root, "msgSubject")), mine, [m for _, m in cc], [m for _, m in bcc], files, "forward" if on else "")
 
     def type(self, x, root, text, old=""):
         """At the top of the mail, over his text from before if that is what is changed. By the clipboard, which he gets back as it was."""
@@ -953,18 +1049,70 @@ class Bird(Program):
         return self.begun(had)
 
     def reply(self, step):
-        text, (_, tab, _) = self.text(step), self.at(step)
-        x, root = self.begin(("hdrReplyAllButton",) if step.get("all") else ("hdrReplyToSenderButton", "hdrReplyButton"), tab)
-        if step.get("all") is not True:
+        text, all_ = self.text(step), step.get("all")
+        copies, files = self.copies(step), self.wanted(step)           # everybody clear, and every file here, before anything is written
+        _, tab, mail = self.at(step)
+        everyone, one = ("hdrReplyAllButton",), ("hdrReplyToSenderButton", "hdrReplyButton")
+        if all_ == "try":                       # with one other person in it there is no such button
+            all_ = self.seen(self.part(tab, everyone[0]))
+        x, root = self.begin(everyone if all_ else one, tab)
+        if not all_:
             who = self.until(lambda: [p for p in self.draft()[0]], 3) or []
             if len(who) != 1:
                 raise Trouble(f"this reply would go to {everybody(who) if who else 'nobody I can read'}, so I wrote nothing in it")
-        self.type(x, root, text)
-        return self.written(step, self.draft())
+        self.type(x, root, self.signed(text, mail.mail))
+        return self.written(step, self.completed(step, copies, files))
+
+    def include(self, copies):
+        x, root = self.writing()
+        for p, kind in copies:
+            if not self.seen(box := self.part(root, f"{kind}AddrInput")):
+                self.push(self.part(root, f"addr_{kind}ShowAddressRowButton"))
+                box = self.until(lambda: (e := self.part(root, f"{kind}AddrInput")) and self.seen(e) and e, 3)
+            if not box:
+                raise Trouble("I do not find the line for a copy. The draft is still open and not sent")
+            self.fill(box, named(p))
+            box.SetFocus()
+            self.key(x, "enter")
+            if not self.until(lambda: p.mail.casefold() in {m.casefold() for _, m in self.draft()[0]}, 4):
+                raise Trouble(f"{p.name or p.mail} does not stand in it as it should. The draft is still open and not sent")
+
+    def exclude(self, names):
+        x, root = self.writing()
+        for who, mail in [p for p in self.draft()[0] if any(mailstore.fits(n, Person(*p)) for n in names)]:
+            label = next((e for e in self.parts(root, page.CLASS, "pill-label") if mail.casefold() in (e.CurrentName or "").casefold()), None)
+            pill = label and page.client().ControlViewWalker.GetParentElement(label)
+            if pill:
+                pill.SetFocus()
+                self.key(x, "delete")
+            if not pill or not self.until(lambda: mail.casefold() not in {m.casefold() for _, m in self.draft()[0]}, 3):
+                raise Trouble(f"I cannot take {who} out of this draft. It is still open and not sent, so he can do that himself")
+
+    def attached(self, files):
+        for path in files:
+            x, root = self.writing()
+            self.paper(root).SetFocus()
+            self.key(x, "ctrl+shift+a")
+            self.web.hand_over(x["window_id"], path)
+            if not self.until(lambda: path.name.casefold() in {f.casefold() for f in self.draft().files}, 20):
+                raise Trouble(f"{path.name} does not hang on the draft. It is still open and not sent")
+
+    def taken(self, mail):
+        """What hangs on another mail, on its way into this one."""
+        whole = self.raw(mail)
+        got = [(p.get_filename() or "attachment", p.get_payload(decode=True) or b"") for p in whole.iter_attachments()] if whole else []
+        if not got or any(not data for _, data in got):
+            raise Trouble(f'the file of "{agenda.title(mail.subject, 60)}" does not lie on this PC. Open that mail once, then it does' if mail.files else f'nothing is attached to "{agenda.title(mail.subject, 60)}"')
+        into, out = self.web.folder(), []
+        for name, data in got:
+            out.append(self.free(into, name))
+            out[-1].write_bytes(data)
+        return out
 
     def write(self, step):
         text, who = self.text(step), self.whom(step)
-        about = " ".join(words.shown(step.get("subject")).split())[:200]
+        copies, files = self.copies(step, who), self.wanted(step)
+        about, text = " ".join(words.shown(step.get("subject")).split())[:200], self.signed(text, who[0].mail)
         had = {x["window_id"] for x in self.windows()}
         self.ask_it("mailto:" + ",".join(quote(named(p), safe="@") for p in who) + "?" + "&".join(f"{k}={quote(v, safe='')}" for k, v in (("subject", about), ("body", text.replace("\n", "\r\n")))))
         x, root = self.begun(had)
@@ -972,10 +1120,11 @@ class Bird(Program):
         draft = self.until(lambda: (d := self.draft()) and plain(text) in plain(d[2]) and d, 5)
         if not draft or {m.casefold() for _, m in draft[0]} != {p.mail.casefold() for p in who}:
             raise Trouble("the new mail does not show what it should, so I left it there for him")
-        return self.written(step, draft)
+        return self.written(step, self.completed(step, copies, files))
 
     def forward(self, step):
         who = self.whom(step)
+        copies, files = self.copies(step, who), self.wanted(step)
         _, tab, _ = self.at(step)
         x, root = self.begin(("hdrForwardButton",), tab)
         box = self.part(root, "toAddrInput")
@@ -987,13 +1136,35 @@ class Bird(Program):
         if not got:
             raise Trouble("the addresses are not in it as they should be, so I left it there for him")
         if step.get("text"):
-            self.type(x, root, self.text(step))
-        return self.written(step, self.draft())
+            self.type(x, root, self.signed(self.text(step), who[0].mail))
+        return self.written(step, self.completed(step, copies, files))
+
+    # ---- an invitation
+    def invitation(self, mail):
+        return maildesk.invitation(self.raw(mail)) if mail.id else None
+
+    def respond(self, act, mail):
+        """By the buttons Thunderbird puts over an invitation. It keeps the meeting in his calendar and writes to the one who sent it."""
+        got = self.main()
+        if not (got[1] and (h := self.head(got[1])) and plain(h[2]) == plain(mail.subject) and self.same(mail, h[0], h[1])):
+            got = self.show(mail)
+        tab, had = got[1], {x["window_id"] for x in self.windows()}
+        name = dict(accept="imipAcceptButton", maybe="imipTentativeButton", decline="imipDeclineButton")[act]
+        e = self.until(lambda: next((e for n in (name, name.replace("Button", "RecurrencesButton")) if self.seen(e := self.part(tab, n))), None), 6)
+        if not e:
+            raise Trouble("Thunderbird shows no button for that answer over this mail. It may be answered already")
+        threading.Thread(target=self.push_aside, args=(e,), daemon=True).start()        # it can put a question of its own first
+        gone = lambda: not self.seen(self.part(self.main()[1], name))
+        if not self.until(gone, 12):
+            asks = next((w for w in self.windows() if w["window_id"] not in had), None)
+            raise Trouble("I pressed it, and the invitation still waits for an answer" + (f'. Thunderbird asks: "{agenda.title(asks["title"], 100)}"' if asks else "") + ". Look there before trying again")
 
     def redo(self, step):
         text, (x, root) = self.text(step), self.writing()
         old = self.draft()[2]
         old = self.ours if self.ours and plain(self.ours) in plain(old) else old
+        if maildesk.closing(old, self.name()):
+            text = self.signed(text)
         self.type(x, root, text, old)
         undo.note(self.host, "text", "the draft has its new text and is not sent. Ctrl+Z in it brings the old one back.")
         return self.web.says("The draft has the new text. It is not sent.")
