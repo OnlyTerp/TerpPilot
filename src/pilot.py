@@ -6774,7 +6774,7 @@ class TerpPilot:
 
     def after_all(self, goal, say, start, desktop):
         """The brain ended without a single step. What he asked for may be an ordinary press on something that shows, and that is done all the same. Nothing if it is not."""
-        if self.window is None or not (hasattr(self.window, "tap") or onhand.order(goal)):
+        if self.window is None or not (onhand.order(goal) or onhand.PLAYS.search(tongue.en(goal))):         # nothing is read for any other question
             return None
         try:
             self.window.read()
