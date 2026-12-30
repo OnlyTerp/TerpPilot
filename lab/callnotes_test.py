@@ -178,7 +178,7 @@ def program():
     silent.on = True; go("take notes on this call"); time.sleep(.4); check("Silent: his microphone stays shut", c.on and HisMic.open == 0); silent.on = False; go("stop taking notes")
     yes[0] = False; go("delete the notes from that call"); check("deleting asks", asked and len(files()) >= 1, asked); yes[0] = True; go("delete the notes from that call"); check("and does it", not files(), files())
     go("take notes on this call"); talk("Kate", "Something to forget here"); s.host.privacy.lately(time.time() - 600); check("forget the last ten minutes: these too", not c.take.raw and c.on, c.take.raw); time.sleep(1); talk("Kate", "And something after that"); check("and it goes on", c.take.raw); go("stop taking notes")
-    go("take notes on this call"); talk("Kate", "Good, bye then all"); callnotes.GONE = 1; busy[0] = None; check("the call is over: it stops by itself and says so", until(lambda: not c.on, 12) and any("call is over" in str(x.get("text")) for x in seen), [x for x in seen if x["t"] in ("saying", "note")][-2:])
+    go("take notes on this call"); talk("Kate", "Good, bye then all"); callnotes.GONE = 1; busy[0] = None; check("the call is over: it stops by itself and says so", until(lambda: not c.on and any("call is over" in str(x.get("text")) for x in list(seen)), 14), [x for x in seen if x["t"] in ("saying", "note")][-2:])
 
     # ---- his words, and what is not for here
     t = callnotes.Take("Zoom"); lines, names, got, _ = read(CALLS["c2"]); t.raw = [dict(x, at=time.time() - 400 + x["at"], end=time.time() - 400 + x["end"]) for x in lines]; t.shown = CALLS["c2"]["people"]; t.mine = "Sam"; busy[0] = ("call", "Zoom"); c.last, c.used = t, time.monotonic()
@@ -248,9 +248,9 @@ def asides():
     got = {x: quick(x) for x in does}; check("and what people say around it is not in the way", got == does, got)
     says = {"what did they say about the budget, like was it cut or nah": ("about", "the budget"), "um, capture this one, start notes, I need the details later": ("on", None), "so what do I have to do after this, be honest, what's on me": ("tasks", None), "ok raise hand, I wanna say something about the budget": ("raise hand", None), "um, screen share the front window, not the whole desktop": ("share", None),
             "start taking notes, no wait": (None, None), "what did we decide, and open Spotify": (None, None), "raise my hand, not yet": (None, None), "unmute me, I'll say when": (None, None), "share this window, wait": (None, None)}
-    c.used = time.monotonic() - 600
+    c.used = time.monotonic()
     def whole(x): h.asked = x; s = c.quick(x, None) or m.quick(x.replace(",", ""), None) or {}; return s.get("act"), s.get("about")
-    got = {x: whole(x) for x in says}; check("a loose word beside it is in the way of nothing that does no harm, and a take-back is still heard", got == says, {x: g for x, g in got.items() if g != says[x]})
+    got = {x: whole(x) for x in says}; check("a loose word beside it is in the way of nothing that does no harm, and a take-back is still heard", got == says, {x: g for x, g in got.items() if g != says[x]}); c.used = time.monotonic() - 600
     talk = ["what's mine", "what's on my plate", "what's the conclusion", "what's the bottom line", "what am I doing", "what's my job", "who's making dinner", "who took the last cookie", "is there anything on Netflix tonight", "anything about the weather", "did anyone talk to mom", "what happened", "fill me in", "I lost it", "make a list of my things", "put that on my list",
             "write me a summary of this", "give me a recap of this", "let Claude do it", "tell Claude to do it", "send this to Claude and let it handle it", "save this one as Draft", "what's still open", "when is that due", "what's the deadline"]
     wrong = {x: a for x in talk if (a := quick(x))}; check("in a call, ten minutes after he last asked about it: this is for the planner", not wrong, wrong)

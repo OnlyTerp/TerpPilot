@@ -314,8 +314,10 @@ class Meetings:
         rows = [" ".join(text.split()), *(callnotes.said_plainly(said) if len(said) < 200 else ())]
         for t in rows + ([x for x in callnotes.said_plainly(said, True) if x not in rows] if len(said) < 200 else []):
             if (step := self.meant(t)) and (t in rows or step["act"] in ("mute", "mute mic", "camera off", "raise hand", "lower hand", "stop sharing")):          # these show nobody more of him, so a loose word beside them is no reason to wait
-                if step.get("what"):
-                    step["what"] = callnotes.first(step["what"], said)
+                if what := step.get("what"):
+                    step["what"] = callnotes.first(what, said)
+                    if callnotes.BACKS.search(re.sub(r"^ ?not (?:this|that|the \w+)\b", "", what[len(step["what"]):].strip())):
+                        return None
                 return step
 
     def meant(self, t):
