@@ -251,7 +251,7 @@ def decide(q, goal="", ext=""):
     names, text = [n for n, _ in q.buttons], " ".join(q.text.split())
     if tip(q):
         return None if WEIGHTY.search(text) or (i := pick(names, FINE)) is None else Answer(i)
-    if GREETING.fullmatch(q.title) and not text and not q.boxes and all(GREETS.fullmatch(n) for n in names):
+    if GREETING.fullmatch(q.title) and names and not text and not q.boxes and all(GREETS.fullmatch(n) for n in names):
         return Answer(SHUT)
     if q.fills or q.boxes or not q.whole or not names or WEIGHTY.search(q.title) or not all(AGAIN.fullmatch(t.strip(" .\u2026")) for t in q.ticks):
         return None
@@ -384,6 +384,8 @@ def press(me, q, i):
     if gaming.closed(q.hwnd) or handover.above(pid_of(q.hwnd)):
         return False
     inside = q.hwnd in me.asked_by.tops if me.asked_by else False         # a sheet has the handle of the window it is in
+    if inside and i == SHUT:
+        return False                    # that frame is the one of his document
     now = sheet(q.hwnd) if inside else read(q.hwnd, 0)
     if not now or says(now) != says(q) or [n for n, _ in now.buttons] != [n for n, _ in q.buttons]:
         return False
