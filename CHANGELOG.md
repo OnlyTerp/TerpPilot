@@ -6,6 +6,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
+- **One order, then the next.** What you left unanswered or stopped no longer gets done along with your next order. You can still lean on what was before. Try this: "Add 40 euros for rent in March to the list." Then "And the same for April."
 - **Change the subject.** A question about an app that wasn't found no longer follows you into your next job. Try this: after a missing app, ask "Change the Build box to Release."
 - **Switch tabs by answering.** Say "Yes, switch it" when asked about a particular open browser tab. It won't approve a command.
 - **Tests by project name.** "Run the tests for the wave spawner" can find a folder called `wave-spawner` without its editor in front. Check the command and folder before approving.

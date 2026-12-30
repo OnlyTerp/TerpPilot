@@ -14,6 +14,7 @@ import re
 import time
 
 import onejob
+import privacy
 import tongue
 import words
 
@@ -28,6 +29,7 @@ BACK = re.compile(r"(?i)\b(?:(?:the |do |did )?same|again|also|too|as well|anoth
 POINTS = re.compile(r"(?i)\b(?:it|them|those|he|she|her|him|they|that(?! (?:my|your|our|his|her|their|the|an?|i|i'm|we|you|he|she|it|they|there|says|is|are|has|have)\b)|this(?! \w)|these(?! \w))\b")
 BEGINS = re.compile(r"(?i)^\W*(?:and|or|but|no|not|yes|yeah|yep|actually|wait|sorry|ok(?:ay)?,? (?:do|then)|for|with|in|on|to|from)\b")
 REPEATS = re.compile(r"(?i)\b(?:again|repeat|redo|retry|try|once more|one more|another|undo|restore|back)\b")
+FAR = re.compile(r"(?i)\b(?:before|earlier|previous(?:ly)?|ago|last time|back|again|still|finish|after all|undo|redo|retry|try|once more|resume|continue|old|the first|never ?mind)\b")          # not only the last one
 CLAUSE = re.compile(r"(?i)[.,;:!?]\s|\b(?:and|then)\b")
 FIELDS = ("text", "value", "new", "name", "title", "to", "for", "note", "path", "command", "item", "items", "words", "app", "url", "file", "target", "request", "ask", "at", "rows", "subject", "body")
 READS = {"status", "waiting", "read", "more", "find", "list", "show", "check", "where", "timers", "tell", "missed"}
@@ -53,6 +55,11 @@ def back(goal, talk=()):
         return True
     first = next((p for p in CLAUSE.split(re.sub(r"(?i)^\W*(?:(?:now|ok|okay|so|please|then)\W+)+", "", said)) if p and p.strip()), said)
     return bool(BACK.search(said) or POINTS.search(first) or BEGINS.match(said) or not (words.has_order(said) or onejob.parts(said)) and not said.endswith("?") and len(said.split()) < 7)
+
+
+def same(old, goal):
+    """Said again, or gone on with: that is one order. "April too" twice is two."""
+    return bool(old) and goal.startswith(old) and not back(old)
 
 
 def payload(step, window):
@@ -113,14 +120,15 @@ class Orders:
         """An order is over. steps: also those that needed no model."""
         self.now += [(place(s, window), payload(s, window)) for s in steps if isinstance(s, dict) and s.get("do") not in ("set", "type") and heavy(s, window)]
         goal = "" if private else " ".join(str(goal or "").split())
-        self.rows = [r for r in self.rows if r["goal"] != goal and not (r["goal"] and goal.startswith(r["goal"]))][1 - KEEP:]        # said again, or gone on with: that is one
-        self.rows.append(dict(goal=goal, status=status, tried=[] if private else self.now, at=time.monotonic()))
+        self.rows = [r for r in self.rows if not same(r["goal"], goal)][1 - KEEP:]
+        self.rows.append(dict(goal=goal, status=status, tried=[] if private else self.now, at=time.monotonic(),
+                              where=(str(getattr(window, "app", "") or ""), str(getattr(window, "title", "") or ""), str(getattr(window, "url", "") or ""))))
         self.begin()
 
     def before(self, goal):
-        """Those that are not this one."""
+        """Those that are not this one, without what he has made private since."""
         goal, now = " ".join(str(goal or "").split()), time.monotonic()
-        return [r for r in self.rows if now - r["at"] < LASTS and not (r["goal"] and goal.startswith(r["goal"]))]
+        return [r for r in self.rows if not privacy.names.hides(*r["where"]) and now - r["at"] < LASTS and not same(r["goal"], goal)]
 
     def told(self, goal):
         rows = self.before(goal)
@@ -139,14 +147,17 @@ class Orders:
         at, file = place(step, window), file_of(step, window)
         rows = self.before(goal)
         if rows and (p or file):
-            own, leans, repeats = marks(goal), back(goal, talk), REPEATS.search(goal)
+            own, leans, repeats, far = marks(goal), back(goal, talk), REPEATS.search(goal), FAR.search(goal)
+            near = marks(rows[-1]["goal"]).union(*(q for _, q in rows[-1]["tried"]))
+            if leans and p & own and p - own <= near:
+                rows = []                       # what the last one was about, with what he has just named: "the same for April"
             for n, r in enumerate(rows):
                 his, last = marks(r["goal"]), n == len(rows) - 1
                 again = much and p and not p <= own and any(at == where and len(p & q) >= .8 * len(p) for where, q in r["tried"])
-                if leans and (last or his & own or not own) and (repeats or p & own or not again or r["status"] not in OVER):
+                if leans and (last or far and (his & own or not own)) and (repeats or p & own or not again or r["status"] not in OVER):
                     continue                    # his words lean on that one
                 strange = 2 * len(p & (his - own)) - len(p)         # more than half of it only stands in the order from before
-                rest = r["status"] not in OVER and WRITES.search(r["goal"]) and (p and strange >= bool(p & own) or not p & own and file & his and not file & own)
+                rest = r["status"] not in OVER and (WRITES.search(r["goal"]) or back(r["goal"])) and (p and (strange >= bool(p & own) or p <= his and not p <= own) or not p & own and file & his and not file & own)
                 key = json.dumps(at, default=str)
                 if again or rest and (much or key not in self.warned):
                     self.warned.add(key)

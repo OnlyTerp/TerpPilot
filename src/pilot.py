@@ -6681,7 +6681,8 @@ class TerpPilot:
                         raise Hint("Some sessions could not be checked. Read status again before choosing a target, or keep watching.")
                     barred = self.guest and step.get("do") not in ("look", "done", "ask", "fail", "answer", "more") and self.guest.barred(step)
                     if not (barred or self.guest or game) and (why := self.ledger.orders.left(step, self.window, goal, talk)):
-                        raise Hint(why)
+                        trouble, fault = why, False         # a step of an order before this one. It costs this one no repair
+                        continue
                     if barred:
                         trouble = barred
                     elif guard and calls > 1 and step.get("do") == "look" and not glance and len(self.steps) == had:
