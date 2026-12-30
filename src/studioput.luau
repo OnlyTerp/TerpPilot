@@ -50,15 +50,17 @@ local function near(x, y)
     if typeof(x) == 'UDim2' or typeof(x) == 'UDim' or typeof(x) == 'Vector2' or typeof(x) == 'EnumItem' or typeof(x) == 'string' or typeof(x) == 'boolean' or typeof(x) == 'Instance' then return x == y end
     return true                                 -- sequences, fonts: Studio rounds them its own way
 end
-local LAST = {Parent = true, Part0 = true, Part1 = true, C0 = true, C1 = true, CFrame = true, Enabled = true}
+-- Places before joints: a joined part takes the others along when it is moved
 local function source(x) local ok, text = pcall(function() return editor:GetEditorSource(x) end) return if ok then text else x.Source end
 local function setSource(x, text)
     x.Source = text
 end
-local function fill(x, props, late)
+local function fill(x, props, links)
+    local function link(v) return type(v) == 'table' and v[1] == 'R' end
     for k, v in props do
-        if (LAST[k] or type(v) == 'table' and v[1] == 'R') == (late == true) and k ~= 'Name' then x[k] = value(v) end
+        if link(v) == links and k ~= 'Name' and k ~= 'Part0' and k ~= 'Part1' then x[k] = value(v) end
     end
+    if links then for _, k in {'Part0', 'Part1'} do if props[k] then x[k] = value(props[k]) end end end
 end
 local wrong
 local function holds()                          -- read it all back
@@ -96,7 +98,7 @@ local ok, why = pcall(function()
             local x = Instance.new(op.class)
             x.Name = op.name
             made[op.id] = x
-            fill(x, op.props)
+            fill(x, op.props, false)
             for k, v in op.attrs do x:SetAttribute(k, value(v)) end
             for _, t in op.tags do x:AddTag(t) end
             if op.source then setSource(x, op.source) end
@@ -109,7 +111,7 @@ local ok, why = pcall(function()
     for _, op in q.ops do if op.op == 'new' then fill(made[op.id], op.props, true) end end
     for _, item in late do
         local x, op = item[1], item[2]
-        fill(x, op.props) fill(x, op.props, true)
+        fill(x, op.props, false) fill(x, op.props, true)
         for k, v in op.attrs or {} do x:SetAttribute(k, value(v)) end
         if op.source then setSource(x, op.source) end
     end

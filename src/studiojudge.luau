@@ -571,11 +571,13 @@ local function walk(to, limit, close, upto)
     end
     if human() and body() then human():MoveTo(body().Position) end
 end
+local blocked
 local function touch(x, hold)
     local at, size = box(x)
     if not at then return `{x.Name} has no body that a player could touch` end
     alive()
     table.clear(met)
+    blocked = nil
     if x:IsA('Tool') and x.Parent == me.Character then return nil end
     local solid = fact.solid(x)
     local top = at.Y + size.Y / 2
@@ -612,6 +614,10 @@ local function touch(x, hold)
                 host.key('Space', true) task.wait(.1) host.key('Space', false) task.wait(.7)
             end
         else walk(x, 1.2, .5, hit) end
+        blocked = nil
+        if not hit() and (body() and (Vector3.new(at.X, body().Position.Y, at.Z) - body().Position).Magnitude > 1.5) then
+            for n, o in met do if o.Parent and o.CanCollide and o.Position.Y + o.Size.Y / 2 > spot.Y - 1.5 and not o:IsDescendantOf(x) then blocked = `{n} is in the way, so he can't reach {x.Name}` end end
+        end
         if way and hit() and not hold then put(spot + way * 1.5) end      -- one step back, or he stands in the doorway when it shuts
     end
     return nil
@@ -718,6 +724,7 @@ local function ran()
     local list = {}
     for n in met do table.insert(list, n) end
     table.sort(list)
+    if blocked then return '. ' .. blocked end
     return if #list > 0 then '. He ran into ' .. table.concat(list, ', ', 1, math.min(#list, 6)) else ''
 end
 local out = {}

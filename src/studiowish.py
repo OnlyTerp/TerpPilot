@@ -58,6 +58,7 @@ Time: a check waits up to 3 seconds for it to come true; for longer write X.gone
 
 A good check is one that every correct build passes and a build without this feature fails.
   - Check what he said, nothing he did not say: no exact counts, positions, sizes, texts or colours of your own. Things you invent must stand in the demand's text, or the builder can't know them.
+  - Why he wants it ("so people know where to go", "so it feels better") is no demand of its own.
   - Both sides of a condition: with enough coins it opens, with fewer it stays shut.
   - "For 4 seconds": it is so, wait 3, still so, wait 3, over. A time he left open: choose a short one and write it into the demand's text.
   - Where he is: X.distance < 8 (after a teleport, or where he comes back after respawn).
@@ -515,7 +516,7 @@ def lint(wish):
     said = numbers(wish.text) - {n for q, _ in wish.cannot for n in numbers(q)}
     for n in sorted(said):
         close = {n, n / 100, n * 60, n * 3600} | {n + d for d in (-1, 1, -.5, .5, 2, -2)}
-        if not close & seen and not any(d.lines and n in numbers(d.quote) and sum(1 for x in re.findall(rf"\b[A-Za-z]+(\d+)\b", " ".join(d.steps)) if float(x) >= n) for d in wish.demands):
+        if not close & seen and not any(d.lines and n in numbers(d.quote) and sum(1 for x in re.findall(r"\b[A-Za-z]+(\d+)\b", " ".join(d.steps)) if float(x) >= n) for d in wish.demands):
             wrong.append(f"he said {n:g}, and no check has that number")
     for c in COLORS:
         if re.search(rf"\b{c}\b", wish.text.lower()) and not re.search(rf"color (?:is|becomes|is not) (?:\w+ )?{c.replace('gray', 'gr[ae]y').replace('grey', 'gr[ae]y')}\b", checks):
@@ -537,6 +538,9 @@ def lint(wish):
 
 
 IMPOSSIBLE = re.compile(r"(?i)\b(?:robux|real money|purchas\w*|game ?pass\w*|dev(?:eloper)? products?|sav(?:e|es|ed|ing)|next time|tomorrow|come back|comes back|rejoin\w*|global\w*|all[- ]time|musics?|songs?|tracks?|soundtracks?|pictures?|images?|photos?|mesh\w*|animations?|emotes?|avatars?|badges?|voice\w*|friends?|servers?)\b")
+
+
+PURPOSE = re.compile(r"(?i)(?:and )?(?:so|because|since)\b.*\b(?:feels?|knows?|sees?|looks?|satisfying|rewarding|have to|fair|fun|exciting|notice|understand|find|tell|boring|confus\w+|annoying|easier|harder)\b")
 
 
 def understood(text, reply):
@@ -565,6 +569,8 @@ def understood(text, reply):
         d, bad = demand(quote, want, rows)
         demands.append(d)
         wrong += bad
+    # Why he wants it is nothing to check: "so new players know where they are"
+    demands = [d for d in demands if not PURPOSE.match(d.quote)] if any(not PURPOSE.match(d.quote) and any(x.get("see") for x in d.lines) for d in demands) else demands
     if not demands:
         wrong.append("there is no DEMAND")
     wish = Wish(text, name or "New Part", say or text, tuple(cannot), tuple(demands))
@@ -664,7 +670,6 @@ format sub lower upper find match gmatch gsub rep split len byte reverse""".spli
 def guarded(code):
     """The same code, and a loop that never waits is cut off with its line instead of hanging the rehearsal."""
     out, last, loops = [], 0, []
-    pos = 0
     for m in TOKEN.finditer(code):
         t = m[0]
         if t in ("while", "for"):
@@ -961,16 +966,20 @@ def as_text(wish):
     return "\n".join([f"NAME {wish.name}", f"SAY {wish.say}", *(f'NOT "{q}" | {why}' for q, why in wish.cannot), *(f'DEMAND "{d.quote}" | {d.want}\n' + "\n".join("  " + s for s in d.steps) for d in wish.demands)])
 
 
-def bent(wish, reply):
-    """Checks that the model wrote anew because they were wrong. The words stay his, and a check may not get easier."""
+def bent(wish, reply, failed=()):
+    """Checks that the model wrote anew because they were wrong. The words stay his, and a check may not get easier.
+    failed: which ones it was asked about. Small models give them other numbers, so its quote counts too."""
     demands, count = list(wish.demands), 0
     for m in re.finditer(r"(?ms)^\s*(DEMAND\s*\d+.*?)(?=^\s*DEMAND|^\s*===|\Z)", reply.split("===")[0].replace("**", "")):
         head, *rows = [x for x in m[1].splitlines() if x.strip() and not x.strip().startswith("```")]
         h = HEAD.fullmatch(head)
         i = int(h[1]) - 1 if h and h[1] and h[1].isdigit() else -1
-        if not 0 <= i < len(demands) or not rows:
+        if failed and i not in failed:
+            said = set(words(h[2] or h[3])) if h else set()
+            i = max(failed, key=lambda n: len(said & set(words(demands[n].quote))))
+        if not h or not 0 <= i < len(demands) or not rows:
             continue
-        old, (new, wrong) = demands[i], demand(demands[i].quote, h[3] or demands[i].want, rows)
+        old, new = demands[i], demand(demands[i].quote, h[3] or demands[i].want, rows)[0]
         did = [{x["act"] for x in d.lines if x.get("act") and x["act"] not in ("wait", "look")} for d in (old, new)]
         hard = [sum(1 for x in d.lines if x.get("see") and x["what"] not in ("there", "count")) for d in (old, new)]
         if did[0] and not did[1] or hard[0] and not hard[1] or new.lines == old.lines:
@@ -988,7 +997,7 @@ def examined(ask, made, others, origin):
             failed.append(f'{i}. "{d.quote}" | {d.want}\n' + "\n".join("     " + s for s in d.steps) + f"\n   Result: {v}")
     names = ", ".join(dict.fromkeys(x["name"] for x in made.tree if x["op"] == "new" and x["class"] not in ("Motor6D", "SpecialMesh", "Decal", "UICorner", "WeldConstraint")))[:900]
     reply = ask(DOCTOR.format(wish=made.wish.text, failed="\n".join(failed), names=names, how=HOW, language=GRAMMAR))
-    wish, count = bent(made.wish, reply)
+    wish, count = bent(made.wish, reply, [i for i, v in enumerate(made.verdicts) if v])
     fair = {int(n) for n in re.findall(r"(?m)^\s*FAIR\s+(\d+)", reply)}
     if passed := tuple(d for i, (d, v) in enumerate(zip(made.wish.demands, made.verdicts), 1) if v == EMPTY and i in fair):
         wish, count = replace(wish, fair=passed), count or 1
@@ -997,7 +1006,7 @@ def examined(ask, made, others, origin):
 
 def write(ask, wish, outline="", others=(), origin=(0, 0, 0), rounds=2, news=lambda made: None):
     """One build for the whole list, tried out, and what fails goes back with the exact failure, at most `rounds` times."""
-    where = f"  This place is not empty. 0, 0, 0 is the middle of a free spot, and there is no spawn pad on it.\n" if any(origin) else ""
+    where = "  This place is not empty. 0, 0, 0 is the middle of a free spot, and there is no spawn pad on it.\n" if any(origin) else ""
     reply = ask(BUILD.format(wish=wish.text, place=place(outline), demands=listed(wish.demands), name=wish.name, origin=where, hints=hints(wish)))
     best = checked(wish, merged((), sections(reply)), others, origin)
     asked = 1

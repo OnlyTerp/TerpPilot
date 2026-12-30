@@ -684,6 +684,16 @@ class Rehearsed(unittest.TestCase):
         code = DOOR.replace("door.Touched:Connect(function(hit)", "build.Lamp.Touched:Connect(function(hit) door.Color = Color3.new(1, 0, 0) end)\nbuild.Lamp.Position = door.Position\ndoor.Touched:Connect(function(hit)")
         self.assertIn("failed", self.faults(code, "wait 1\n  Door.color is red"))
 
+    def test_joined_parts_stand_where_they_were_put(self):
+        code = DOOR.replace("=== server", """for i = 1, 6 do
+    local post = make("Part", root, {Name = "Post" .. i, Size = v3(1, 6, 1), Position = v3(i * 4, 3, -30), Color = rgb(120, 80, 50)})
+    local sign = make("Part", root, {Name = "Sign" .. i, Size = v3(3, 1, 0.4), Position = v3(i * 4, 6.5, -30), Color = rgb(230, 200, 90), Anchored = false})
+    weld(post, sign)
+end
+npc("Guard", root, v3(20, 0, -10), {})
+=== server""", 1)
+        self.assertEqual(self.faults(code, "Sign3.y > Post3.y\n  Guard.y > 2"), "")
+
     def test_loose_parts_and_the_edge_of_the_screen(self):
         self.assertIn("falls down", self.faults(DOOR.replace("=== server", 'make("Part", root, {Name = "Roof", Size = v3(4, 1, 4), Position = v3(20, 30, -20), Anchored = false, Color = rgb(200, 50, 50)})\n=== server', 1)))
         self.assertIn("outside the screen", self.faults(DOOR.replace("=== server", 'make("TextLabel", make("ScreenGui", game.StarterGui, {Name = "Hud"}), {Name = "Score", Text = "0", Position = UDim2.fromScale(0.9, 0), Size = UDim2.fromScale(0.3, 0.1)})\n=== server', 1)))
