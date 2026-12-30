@@ -724,7 +724,17 @@ def menu(window, path, row=None, check=lambda: None):
     if row is None and (done := bar(top, path, window, check)) is not None:
         return done
     before, shown = tops(window.at["pid"]), []
-    opened = None
+    opened = qt_thread = None
+
+    def qt_popup():
+        # Qt popups have no owner. Only the single new menu on this window's own thread can be ours.
+        hits = [h for h in tops(window.at["pid"]) if h not in before
+                and u.GetWindowThreadProcessId(h, None) == qt_thread
+                and re.fullmatch(r"Qt\d+QWindowPopup\w*", native.kind(h))]
+        if len(hits) == 1:
+            with contextlib.suppress(COMError):     # already closed
+                if uia()[0].ElementFromHandle(hits[0]).CurrentControlType == MENU:
+                    return hits[0]
 
     def state_of(pattern):
         with contextlib.suppress(COMError):
@@ -765,11 +775,11 @@ def menu(window, path, row=None, check=lambda: None):
                         # Ask only the exact menu we expanded, never scan other windows on Stop.
                         if opened is not None and state_of(opened) == 1:
                             opened.Collapse()
-                        elif late := until(late_popup, .25):
+                        elif late := until(qt_popup if qt_thread else late_popup, .25):
                             shown.append(late)
                 raise
-            for h in tops(window.at["pid"]):
-                if h in before:
+            for h in ([qt_popup()] if qt_thread else tops(window.at["pid"])):
+                if not h or h in before:
                     continue
                 try:
                     if native.kind(h) == POPUP:
@@ -809,14 +819,31 @@ def menu(window, path, row=None, check=lambda: None):
     f = frame(row) if row else None
     if row is None:
         items = [r for r in window.rows.values() if r["role"] == "MenuItem"]
-        first = [r for r in items if flat(r.get("label")) == flat(path[0])]
-        el = element(window, first[0]) if len(first) == 1 else None
-        if not el or not (expand := opener(el)):
+        want = flat(path[0])
+        first = [r for r in items if flat(r.get("label")) == want]
+        if not first and want:
+            first = [r for r in items if bare(flat(r.get("label"))) == want]
+        if len(first) > 1:
+            raise ValueError(f"{len(first)} entries fit {want!r} in the menu bar")
+        if not first or not (el := element(window, first[0])):
             return None
-        if state_of(expand) == 0:               # don't close one that was already open
-            opened = expand
-        check()
-        expand.Expand()
+        if expand := opener(el):
+            if state_of(expand) == 0:               # don't close one that was already open
+                opened = expand
+            check()
+            expand.Expand()
+        elif re.fullmatch(r"Qt\d+QWindow\w*", native.kind(top)):
+            # Qt offers Invoke for both commands and menus. Never press a command to discover what is behind it.
+            legacy = pattern(el, 10018, uia()[1].IUIAutomationLegacyIAccessiblePattern)
+            if not legacy or legacy.CurrentDefaultAction != "ShowMenu":
+                return None
+            qt_thread = u.GetWindowThreadProcessId(top, None)
+            if not qt_thread or not el.CurrentIsEnabled or el.CurrentName != first[0]["label"]:
+                raise ValueError("the menu changed before it could be opened")
+            check()
+            invoke(el)
+        else:
+            return None
         left, said = path[1:], path[:1]
     else:
         if row["role"] in ("Button", "SplitButton") and "expand" in (row.get("actions") or []):       # the arrow is at its right end. Asking a split button to open can press it instead
@@ -834,7 +861,7 @@ def menu(window, path, row=None, check=lambda: None):
         while True:
             h, m, got = popped(.8 if row is None and len(said) == 1 else 3)        # the first from a bar: there is another way for those
             if not got:
-                if row is None and len(said) == 1:
+                if row is None and len(said) == 1 and not qt_thread:
                     return None
                 raise ValueError(f"no menu came up for {(row or {}).get('label') or said[-1]!r}")
             if not left:
