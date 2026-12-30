@@ -26,6 +26,7 @@ def afterwards(chrome):
     b = new(chrome); b.say(t="job", text="open Notepad").say(t="learned", n=1).say(t="result", status="done", text="Done: opened Notepad", ms=300); check("it worked: that is said first", b.seen()[0] == "Opened Notepad", b.seen())
     b.say(t="tip", text="make me a small game"); b.later(9); check("  then one whole job, before anything is to be connected", b.seen() == ["Try \u201cmake me a small game\u201d", "Click Type, then press Enter", "Type"], b.seen())
     b.js("$('main').click();1"); check("  its words stand in the box too", b.wait("$('box').value==='make me a small game'"), b.js("$('box').value")); b.js("write(false);1")
+    b.say(t="mode", to="practice"); b.js("$('main').click();1"); b.p.wait_for_timeout(200); check("  in practice the box is empty: there he writes himself", b.js("typing&&$('box').value") == "", b.js("$('box').value")); b.js("write(false);1"); b.say(t="mode", to="")
     b.say(t="job", text="make me a small game").say(t="learned", n=2).say(t="result", status="done", text="Done", ms=300)
     b.later(9); check("  that worked too: now it offers to connect something", b.seen() == ["Connect ChatGPT or Claude", "For longer tasks, now or later", "Connect"], b.seen()); check("  and all of it can be read", b.whole(), b.seen())
     b.js("$('main').click();1"); check("  the button opens the page for that, and signs nobody in", sent(b, t="panel", page="settings/brain") and not sent(b, t="signin"), b.js("OUT"))

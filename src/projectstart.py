@@ -314,7 +314,8 @@ class Projects:
         home.mkdir(parents=True, exist_ok=True)
         try:
             self.shown = playtest.Running([exe, f'--app={url}', f'--user-data-dir={home / "browser"}', '--no-first-run', '--no-default-browser-check', '--disable-sync', '--disable-extensions',
-                                           '--disable-background-networking', '--disable-component-update', '--window-size=960,760', '--host-resolver-rules=MAP * ~NOTFOUND,EXCLUDE 127.0.0.1'],
+                                           '--disable-background-networking', '--disable-component-update', '--window-size=900,680',
+                                           '--proxy-server=http://127.0.0.1:9', '--proxy-bypass-list=127.0.0.1'],          # everything else goes to a door that nobody opens
                                           str(home), home / 'browser.log', env=workers.plain_env())
         except (OSError, pc.Trouble):
             return None
