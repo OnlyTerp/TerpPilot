@@ -243,6 +243,20 @@ def spoken(chrome):
         b.say(t="hold", what="Post", head="Sign in to GitHub", item=""); b.p.wait_for_timeout(200); check("  a question that waits for a yes is never one of these lines", b.seen()[0] == "Sign in to GitHub", b.seen()); check("  nothing went wrong in the page", not b.wrong, b.wrong); b.p.close()
 
 
+def team(chrome):
+    b = Bar(chrome).ready()
+    row = dict(id="b", name="Blue", title="Compare prices", state="done", took=2000, tone="#5c9dff")
+    b.say(t="job", text="Compare the two prices").say(t="crew", rows=[row], over=True, result=dict(columns=["Price"], rows=[["12"]]), text="Compared prices", took=2000)
+    b.say(t="result", status="done", text="Compared prices", ms=2000)
+    check("the finished comparison stays with its answer", b.p.locator("#team").is_visible() and b.seen()[2] == "Show the table", b.seen())
+    b.say(t="job", text="Turn the volume down").say(t="result", status="done", text="Volume lowered", ms=25)
+    check("a quick new answer does not offer the old table", b.p.locator("#team").is_hidden() and b.seen()[2] == "Talk", b.seen())
+    b.say(t="job", text="Read prices").say(t="crew", rows=[dict(row, state="working")])
+    b.js("S.onclose()")
+    check("a lost connection removes unfinished work from the bar", b.p.locator("#team").is_hidden(), b.seen())
+    b.p.close()
+
+
 def practice(chrome):
     """Leave room for the real bar, even at the largest type and after a resize."""
     p = chrome.new_page(reduced_motion="reduce")
@@ -287,6 +301,6 @@ def window(chrome):
 if __name__ == "__main__":
     with sync_playwright() as play:
         exe = os.environ.get("TERPPILOT_CHROMIUM"); chrome = play.chromium.launch(**(dict(executable_path=exe) if exe else dict(channel="chrome")), args=["--autoplay-policy=no-user-gesture-required", "--mute-audio"])
-        for part in (spoken,) if ONLY else (speakers, blocked, held, silent, waiting, refused, early, stuck, twice, reader, spoken, practice, window): part(chrome)
+        for part in (spoken,) if ONLY else (speakers, blocked, held, silent, waiting, refused, early, stuck, twice, reader, spoken, team, practice, window): part(chrome)
         chrome.close()
     print(f"{good} good, {bad} bad"); sys.exit(bool(bad))
