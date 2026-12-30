@@ -436,7 +436,7 @@ ALL = 5000          # so many controls the driver is asked for at most
 TABLE = 1500        # rows in a classic table: with more, the driver gives up after a second and a half and the app hangs for ten. Then only its picture is read
 
 LONGER = 6000       # ms for a window that could not be read in the usual two seconds
-PART = 64               # letters that go to the driver at once: a fraction of a second, and a hold is heard after each
+PART = 192              # letters that go to the driver at once: under half a second in Notepad, and a hold is heard after each. Each part costs about a tenth of a second
 PATIENCE = {}       # by window: how long it gets from then on. Where even that was not enough: 0, and since when. A program that was only just starting is given another chance
 CHANCE = 300         # seconds until that chance
 

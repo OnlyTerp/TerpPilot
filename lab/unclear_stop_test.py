@@ -76,7 +76,7 @@ s = busy(""); hears(s, "Stop"); check("nothing is being done: nobody is asked", 
 s = busy(); s.near = 1.0; hears(s, "Stop"); check("somebody at the other end of the room: it goes on", not held(s) and not s.told, s.told); s.stop()
 
 # ---- a long text on its way to the driver: a hold is no use if all of it is one call
-TEXT = "".join(f"Line {n} of a long letter \U0001f600.\r\n" for n in range(40))
+TEXT = "".join(f"Line {n} of a long letter \U0001f600.\r\n" for n in range(60))
 class Driver:
     def __init__(self): self.got, self.parts = "", 0
     def call(self, tool, text="", **k): time.sleep(len(text) * .0008); self.got += text; self.parts += 1; return dict(ok=True, text="", ms=1, data={}, image=None)
@@ -84,7 +84,7 @@ d = Driver(); p = pilot.TerpPilot(d, None, lambda *a, **k: True); p.gone = lambd
 w = Fake(at=dict(pid=1, window_id=0), rows={}, term=None)
 with patch.object(pilot.deaf, "deliver", lambda me, window, tool, args: d.call(tool, **args)), patch.object(pilot.deaf, "way", lambda *a: ""), patch.object(pilot.chords, "focus", lambda hwnd: 7):
     out = []; t = threading.Thread(target=lambda: out.append(p.type_out(w, TEXT) if hasattr(p, "type_out") else p.send(w, "type_text", **w.at, text=TEXT)), daemon=True); t.start()
-    time.sleep(.2); p.hold("ears", "uncertain stop", timeout=5); time.sleep(.15); n = len(d.got); time.sleep(.3)
+    time.sleep(.2); p.hold("ears", "uncertain stop", timeout=5); time.sleep(.3); n = len(d.got); time.sleep(.3)
     check("a long text is held in the middle", 0 < n < len(TEXT) and len(d.got) == n, (n, len(d.got), len(TEXT)))
     p.release("ears"); t.join(5); check("  and goes on where it was, every letter once", d.got == TEXT and out and out[0]["ok"], (len(d.got), out))
     d.got, d.parts = "", 0; p.type_out(w, "Hello there.") if hasattr(p, "type_out") else p.send(w, "type_text", **w.at, text="Hello there."); check("a short one is one call as before", (d.got, d.parts), ("Hello there.", 1))
