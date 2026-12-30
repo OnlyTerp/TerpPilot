@@ -178,6 +178,8 @@ def counted(text, words):
 
 MOODS = dict(forest=r'forest|woodland|woods|jungle', desert=r'desert|dunes?|oasis|sahara', snow=r'snow\w*|winter\w*|frozen|icy|arctic', night=r'night\w*|midnight|moonlit|after dark')
 # A kind he named by its own word
+ONLY = dict(dagger=r'daggers?|knife|knives|dirks?|stilettos?|kris', twin=r'twin|double|2 bladed|both ends', rapier=r'rapiers?|foils?|epees?|fencing|musketeer\w*|duel\w*', katana=r'katanas?|samurai|ninja\w*|japanese')
+ALONE = ('pond', 'well', 'fountain', 'stall', 'gazebo', 'windmill', 'clocktower', 'trough', 'campfire', 'statue', 'bridge', 'arch', 'sign', 'cart', 'tent', 'bench', 'boat', 'cauldron')
 KINDS = dict(pond=dict(frozen=r'frozen|icy|ice'), sign=dict(notice=r'(?:notice|bulletin|quest|message|job) ?boards?'), orb=dict(stand=r'stand|holder|claw'), drone=dict(quad=r'rotors?|propellers?|quad\w*', dome=r'dome|round|saucer|dis[ck]'), sword=dict(rapier=r'rapiers?|foils?|epees?', dagger=r'daggers?', twin=r'twin bladed|double bladed|2 bladed|double ended'), barrel=dict(lid=r'lid'),
              lantern=dict(paper=r'paper', post=r'post|street'), axe=dict(double=r'double bladed|twin bladed|double headed'), tree=dict(cactus=r'cact\w+', pine=r'pines?|firs?|spruces?', birch=r'birch\w*', willow=r'willows?', palm=r'palms?', cypress=r'cypress\w*|poplars?', oak=r'oaks?|maples?'))
 
@@ -198,6 +200,11 @@ def named(order, design):
                 item['colors'] = {k: v for k, v in item['colors'].items() if k != 'leaves'}
                 if not item['colors']:
                     del item['colors']
+        if item.get('model') == 'sword' and item.get('kind') in ONLY and not re.search(rf"\b(?:{ONLY[item['kind']]})\b", text):
+            item['kind'] = 'broad' if re.search(r'\b(?:short|great|broad|bastard) ?swords?\b', text) else 'long'      # a dagger only if he says so
+            item.pop('size', None)
+        if item.get('count', 1) != 1 and item.get('model') in ALONE and re.search(rf"\ban? (?:(?!row|set|pair|group|ring|line)[a-z]+ ){{0,3}}?(?:{dict(THINGS)[item['model']]})\b(?<!s)", text) and counted(text, dict(THINGS)[item['model']]) is None:
+            item['count'] = 1
         fits = [k for k, words in KINDS.get(item.get('model'), {}).items() if re.search(rf'\b(?:{words})\b', text)]
         if item.get('model') == 'tree' and (len(fits) > 1 or sum(i.get('model') == 'tree' for i in design['items']) > 1):
             fits = []                         # a mixed wood stays as the brain has it

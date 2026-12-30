@@ -236,6 +236,10 @@ said, design = wish("A dagger that turns slowly in place like a showcase pedesta
 assert [i["model"] for i in design["items"]] == ["sword"]
 said, design = wish("A flame-red shortsword with etched runes", one(model="flame_shortsword"))
 assert design["items"][0]["model"] == "sword" and design["items"][0]["options"]["runes"] is True and design["items"][0]["colors"]["blade"] == "c83a32", design
+said, design = wish("A single greatsword, 1.4 meters long", one(model="sword", kind="twin"))
+assert design["items"][0]["kind"] == "broad"
+said, design = wish("A square with a stone well for Godot", dict(items=[dict(model="well", count=4)], arrange="square"))
+assert design["items"][0].get("count", 1) == 1
 said, design = wish("A lantern prop with blue floating runes beneath", one(model="lantern"), one(model="lantern"))
 assert "colors" not in design["items"][0] and "Not in it: runes." in said, "their color does not go to something else"
 said, design = wish("Four pine trees spaced 5 meters apart in a row", one(model="tree", kind="pine", count=4))
