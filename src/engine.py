@@ -25,6 +25,7 @@ from pathlib import Path
 import psutil
 
 import enginewords as say
+import gamescript
 import native
 import pc
 import privacy
@@ -55,6 +56,7 @@ MORE = {"faster": ("speed", 1.25), "quicker": ("speed", 1.25), "slower": ("speed
 PRESETS = dict(windows=("Windows Desktop", ".exe", "windows_release_x86_64.exe"), linux=("Linux", ".x86_64", "linux_release.x86_64"), web=("Web", ".html", "web_nothreads_release.zip"), mac=("macOS", ".zip", "macos.zip"))
 TITLE = re.compile(r"(?:^|- )Godot Engine(?: |$)")
 JOY = {"left stick": "the left stick", "right stick": "the right stick"}
+OLD = 'my helper in this project is from an older version. Say "take your helper out of this project", then ask me once more'
 NEW = "\0new"                                   # stands for a node that is not there yet
 number = itertools.count(1)
 
@@ -172,7 +174,7 @@ class Editor:
                 d = json.loads(back.read_text("utf-8"))
                 back.unlink(missing_ok=True)
                 if d.get("wrong"):
-                    raise Trouble(d["wrong"])
+                    raise Trouble(OLD if "too old" in d["wrong"] else d["wrong"])
                 return d
             except (OSError, ValueError):
                 pass
@@ -219,6 +221,9 @@ def files(folder, most=MOST):
 
 def find(name, every, prefer=()):
     """The files he can mean, the closest first: [(how close, path)]. prefer: endings that win when two are as close."""
+    whole = str(name).strip().strip("\"'").replace("\\", "/").removeprefix("res://")
+    if hits := [x for x in every if x.casefold() == whole.casefold()] or [x for x in every if x.casefold().endswith("/" + whole.casefold())] if "." in whole else []:
+        return [(9 - .1 * x.count("/"), x) for x in sorted(hits, key=lambda x: x.count("/"))]
     t = say.named(name)
     m = re.fullmatch(rf"(?P<n>.*?) ?\b(?P<sort>{say.SORT}|level)s?(?: file)?", t)
     ends = SORTS.get(m["sort"], ()) if m and m["n"] else ()
@@ -359,7 +364,8 @@ class Engine:
 {"do":"engine","act":"add","kind":"Camera2D","to":"Player","name":"Cam","count":1}  a node class or one of his scenes; "shape":"circle" for a collision shape; "text" for a label
 {"do":"engine","act":"rename","of":"Enemy","to":"Boss"}  "act":"copy", "remove" (it asks him itself), "select"
 {"do":"engine","act":"script","name":"coin","to":"Door"}  attaches one; "new":true makes it
-{"do":"engine","act":"set","of":"speed","on":"Player","to":300}  any Inspector value by its name; to: number, true, text, [x, y], {"color":[r,g,b]} from 0 to 1, a file; or "times":2, "plus":-10.  "act":"get" reads one, then look. {"do":"engine","act":"move","of":"it","way":"left","by":50}  without by: a little
+{"do":"engine","act":"set","of":"speed","on":"Player","to":300}  any Inspector value by its name, or a number, text or true that stands in the script of that node ("on":"player.gd" works too); to: number, true, text, [x, y], {"color":[r,g,b]} from 0 to 1, a file; or "times":2, "plus":-10.  "act":"get" reads one, then look. {"do":"engine","act":"move","of":"it","way":"left","by":50}  without by: a little
+{"do":"engine","act":"code","name":"enemy.gd"}  reads a script, then look.  {"do":"engine","act":"comment","name":"coin.gd","text":"Handles pickups"}  writes a comment at its top, or "above":"_ready" a function, a value or a line number
 {"do":"engine","act":"key","name":"dash","keys":[{"key":"Shift"}]}  input map: adds a key; "only":true takes the others off, "off":[{"key":"Space"}] this one; without keys: which key it is.  "mouse":1, "pad":0
 {"do":"engine","act":"layers","of":"Player"}  what it collides with and why not ("why":"Enemy"); "hits":"enemies" lets it, with "off":true no longer; "on":"layer 3" puts it there
 {"do":"engine","act":"import","name":"pixel kit","place":"downloads"}  {"do":"engine","act":"export","to":"windows"}  {"do":"engine","act":"save"}
@@ -402,6 +408,7 @@ class Engine:
         front = str(getattr(window, "app", "") or "").casefold().startswith(("godot", "unity.exe", "unrealeditor"))
         if not front and not re.search(r"(?i)\b(?:godot|the game|my game|import|the (?:error|crash))\b", text):
             return None
+        text = re.sub(r"(?i)(\w)(?:\.| dot )(gd|cs|tscn|gdshader)\b(?: (?:script|scene|shader)\b)?", lambda m: m[1] + dict(tscn=" scene", gdshader=" shader").get(m[2].casefold(), " script"), text)      # "player.gd" is no end of a sentence
         some = [dict(act="leave")] if re.fullmatch(r"(?:take|remove|delete|get)(?: out)? your helper(?: out)?(?: (?:of|from) (?:this|the|my) (?:project|game)| of (?:here|godot))?", say.clear(text)) else [dict(act="back")] if undo.asked(say.clear(text)) == dict(do="undo") else [dict(act="back", redo=True)] if re.fullmatch(r"redo(?: (?:it|that|the last (?:one|change|step)))?", say.clear(text)) else say.steps(re.sub(r"(?i) in godot\b", "", text))
         if not some or not front and any(s["act"] not in ("run", "stop", "error", "import", "agent") for s in some):
             return None
@@ -446,6 +453,10 @@ class Engine:
                     return True
                 hits = find(s["name"], files(e.folder)) if s.get("name") else [1]
                 return bool(hits) and (hits == [1] or hits[0][0] > 2.5) or act == "find" and bool(look and self.named(s["name"], look, loose=False))
+            if act == "comment":
+                return bool(self.script(e, s["name"], look))
+            if look is None and act == "get" and self.scripted(e, s):
+                return True
             if look is None:
                 return act not in ("set", "size", "move", "get", "remove", "copy", "select", "rename", "add") or not re.search(r"\b(?:window|file|page|lights?|sound|volume|text)\b", str(s))
             if act == "rename" and re.fullmatch(r"(?:the |this |that )?(?:folder|file|chat|tab|photo|picture)s?", str(s["of"])) or act == "set" and re.search(r"\b(?:minutes?|hours?|o'?clock|am|pm)\b", str(s.get("to", ""))):
@@ -454,7 +465,8 @@ class Engine:
                 self.which(s["of"], look, many=True)
             elif act in ("set", "get"):
                 if s.get("on") or s.get("hint") or not re.search(r"\b(?:it|this|that)\b", s["of"]):
-                    self.it = [n["path"] for n, _, _ in self.place(e, s, look)]
+                    hits, line = self.about(e, s, look)
+                    self.it = [n["path"] for n, _, _ in hits] if hits else [line[2]] if line[2] else []
                 else:
                     self.it = [n["path"] for n in self.which(s["of"], look, many=True)]
             elif act == "add":
@@ -775,6 +787,107 @@ class Engine:
             raise Unmatched(f"{listed([self.title(n, look) for n, _, _ in far][:4])} all have a {of}. Say whose, or select it")
         raise Unmatched(f"I find no {of}" + (f" on {self.title(on[0], look)}" if on else " in this scene"))
 
+    # ---- what stands in a script --------------------------------------------------
+    SCRIPT = re.compile(r"(?i)\.gd\b|\bscript\b")
+
+    def script(self, e, who, look=None):
+        """(the script, the node it is on or "") of "the player", "enemy.gd", "it". None when there is none."""
+        who = str(who or "").strip()
+        bare = re.sub(r"(?i)(?:'s)? (?:script|code|file)$|^(?:the script (?:of|on) )", "", who)
+        if look:
+            try:
+                n = self.which(bare or "it", look)
+                if n.get("script", "").endswith(".gd"):
+                    return n["script"].removeprefix("res://"), n["path"]
+            except Trouble:
+                pass
+            if re.fullmatch(say.THIS + r"|he|she|they|its|his|", bare) or self.script_word(who):
+                return (look["script"].removeprefix("res://"), "") if self.script_word(who) and look["script"].endswith(".gd") else None
+        elif self.script_word(who) or re.fullmatch(say.THIS + r"|he|she|they|its|his", bare):
+            return None                         # what is selected or open is known only with the helper
+        every = files(e.folder)
+        on = {n["script"] for f in every if f.endswith(".tscn") and not f.startswith("addons/") for n in nodes_of(read(e.folder / f)) if n["script"].endswith(".gd") and flat(n["name"]) == say.named(bare)} if not look else set()
+        if len(on) == 1:
+            return on.pop().removeprefix("res://"), ""
+        hits = [x for x in find(bare, [f for f in every if f.endswith(".gd") and not f.startswith("addons/")]) if x[0] > 2.5] if not on else []
+        return (hits[0][1], "") if hits and (len(hits) == 1 or hits[0][0] > hits[1][0] + .005) else None
+
+    def scripted(self, e, s, look=None):
+        """(script, its value, the node) for a "set" or a "get" that is about a line of a script."""
+        of, loose = re.sub(r"^(?:the |my |its |his |her |their )", "", str(s.get("of") or "").strip()), s["act"] == "get"
+        if not of or s.get("property") or isinstance(s.get("to"), (dict, list)):
+            return None
+        if s.get("to") is True and (m := MORE.get(of)) and m[1]:            # "make him faster"
+            of = m[0]
+        of = re.sub(r" (?:in|from) (?:his|her|its|the|this|that) (?:script|code)$", "", of)
+        m = re.fullmatch(r"(?P<p>.+?) (?:of|on|for|in|from) (?:the |my )?(?P<n>.+)|(?P<n2>.+?)(?:'s|s') (?P<p2>.+)", of)
+        w = of.split()
+        tries = [(s["on"], of)] if s.get("on") else ([(m["n"] or m["n2"], m["p"] or m["p2"])] if m else []) + [(" ".join(w[:i]), " ".join(w[i:])) for i in range(len(w) - 1, 0, -1)] + ([("it", of), ("this script", of)] if look else [])
+        seen = {}
+        for who, what in tries:
+            if not (at := self.script(e, who, look)):
+                continue
+            if at[0] not in seen:
+                seen[at[0]] = gamescript.declared(self.code(e, at[0]))
+            if hit := gamescript.named(what, seen[at[0]], flat, loose):
+                there = hit["shown"] and (not look or not self.SCRIPT.search(f"{s.get('on') or ''} {s['of']}") and any(n.get("script") == "res://" + at[0] for n in look["nodes"]))
+                return None if there else (at[0], hit, at[1])          # the Inspector has that one too, and a scene can have a number of its own for it
+        return None
+
+    def about(self, e, s, look):
+        """What a "set" or a "get" is about: (nodes with their values, None), or (None, a line of a script). The Inspector comes first, unless he names the script."""
+        given = dict(s)
+        if self.SCRIPT.search(f"{s.get('on') or ''} {s.get('of') or ''}") and (line := self.scripted(e, given, look)):
+            return None, line
+        try:
+            return self.place(e, s, look), None
+        except Trouble:
+            if line := self.scripted(e, given, look):
+                return None, line
+            raise
+
+    @staticmethod
+    def code(e, script):
+        """The text of a script, as it stands in the editor when it is open there."""
+        if e.ready():
+            try:
+                return e.ask("code", path="res://" + script)["text"]
+            except Trouble as why:
+                if str(why) != OLD:
+                    raise
+        return read(e.folder / script)
+
+    def recode(self, e, script, line, was, to, what):
+        """One line of a script, only if it still is what it was. True when it is on the disk too."""
+        d = e.ask("code", path="res://" + script, line=line, was=was, to=to)
+
+        def back():
+            if not e.ready():
+                raise undo.Left("Godot was closed since, so I left it.")
+            try:
+                e.ask("code", path="res://" + script, line=line, was=to, to=was)
+            except Trouble:
+                raise undo.Left(f"{Path(script).name} was changed there since, so I left it.")
+        undo.note(self.host, "other", what, back)
+        return "" if d["saved"] else f" {Path(script).name} has other changes that are not saved, so this one is not saved either."
+
+    def do_code(self, e, s):
+        at = self.script(e, s.get("name"), self.look(e) if e.ready() else None)
+        if not at:
+            raise Unmatched(f"I find no script {s.get('name') or ''}".rstrip() + " in this project")
+        text = self.code(e, at[0])
+        return f"{at[0]}, {len(text.splitlines())} lines:\n{text[:5500]}" + ("\n(the rest is left out)" if len(text) > 5500 else "")
+
+    def do_comment(self, e, s):
+        e = self.helped(e)
+        at = self.script(e, s.get("name"), self.look(e))
+        if not at:
+            raise Unmatched(f"I find no script {s.get('name') or ''}".rstrip() + " in this project")
+        text = self.code(e, at[0])
+        line, note = gamescript.comment(text, words_as_said(self.host, str(s.get("text") or "")), s.get("above") or "")
+        late = self.recode(e, at[0], line, [], [note + ("\r" if "\r\n" in text else "")], f"the comment in {Path(at[0]).name}")
+        return f"{Path(at[0]).name}, line {line}: {note.strip()}." .replace("..", ".") + late
+
     def turned(self, e, p, part, s):
         """What the value becomes, as the helper takes it."""
         now, kind = p["now"], p["type"]
@@ -836,7 +949,20 @@ class Engine:
         e = self.helped(e)
         look = self.look(e)
         s, told = dict(s), []
-        hits = self.place(e, s, look)
+        faster = s.get("to") is True and MORE.get(re.sub(r"^(?:the |my )", "", str(s["of"]).strip()))
+        hits, line = self.about(e, s, look)
+        if line:
+            script, p, path = line
+            if p["now"] is None:
+                raise Unmatched(f"{p['name']} in {Path(script).name} is worked out there: {p['raw'][:80]}. I only change plain values")
+            to = self.turned(e, p, None, dict(times=faster[1]) if faster and faster[1] else s)
+            if p["type"] == 3 and "." not in p["raw"] and to == int(to):
+                to = int(to)
+            new = gamescript.written(p, to)
+            end = "\r" if "\r\n" in self.code(e, script) else ""
+            late = self.recode(e, script, p["line"], [p["code"] + end], [new + end], f"{flat(p['name'])} in {Path(script).name}") if new != p["code"] else ""
+            self.it = [path] if path else []
+            return f"{flat(p['name']).capitalize()} in {Path(script).name} is {figure(to)}, it was {figure(p['now'])}." + (" A scene can have a number of its own for it, in the Inspector." if p["shown"] else "") + late
         self.it = [n["path"] for n, _, _ in hits]
         for n, p, part in hits:
             d = e.ask("set", node=n["path"], property=p["name"], to=self.turned(e, p, part, s))
@@ -876,10 +1002,16 @@ class Engine:
         return " ".join(told)
 
     def do_get(self, e, s):
-        e = self.helped(e)
-        look = self.look(e)
         s = dict(s, on=s.get("on") or None)
-        return " ".join(f"{self.title(n, look)}: {flat(p['name'])} is {figure(p['now'] if part is None else p['now'][part])}." for n, p, part in self.place(e, s, look))
+        hits, line = None, None if e.ready() else self.scripted(e, s)          # a file can be read without the helper
+        if not line:
+            e = self.helped(e)
+            look = self.look(e)
+            hits, line = self.about(e, s, look)
+        if line:
+            script, p, _ = line
+            return f"{flat(p['name']).capitalize()} is {figure(p['now']) if p['now'] is not None else p['raw'][:120]}, in {Path(script).name}, line {p['line']}." + (" A scene can have a number of its own for it, in the Inspector." if p["shown"] else "")
+        return " ".join(f"{self.title(n, look)}: {flat(p['name'])} is {figure(p['now'] if part is None else p['now'][part])}." for n, p, part in hits)
 
     # ---- nodes -------------------------------------------------------------------
     def kind(self, e, s, look):

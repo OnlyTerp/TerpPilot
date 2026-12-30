@@ -194,6 +194,7 @@ THROUGH = ONE(r"(?:why|how come)(?: the (?:hell|fuck|heck))? (?:does|do|is|are|c
 HIT = ONE(rf"(?:make|let|have) (?P<a>{THIS}|the .+?|my .+?|[a-z0-9]+?) (?P<no>not |stop |ignore )?(?:collide|colliding|hit|hitting|touch|bump into|detect|see)? ?(?:with )?(?P<b>.+?)(?: (?:too|also|as well|again|anymore))?")
 IMPORT = ONE(r"(?:import|bring in|pull in|add|copy in|drop in|copy)(?: me)? (?:(?:all )?(?:of )?(?:the |my |that |this )?(?P<what>.+?) )?(?P<sort>folder|pack|kit|zip|files?|assets?|stuff|download|pictures|sounds|images|sprites)(?: (?:i (?:just )?(?:downloaded|got|grabbed))| that i (?:just )?downloaded)?(?: (?:from|in|on|off) (?:my |the )?(?P<place>downloads?|desktop|documents|pictures|music)(?: folder)?)?(?: (?:in(?:to)?|to) (?:(?:the |my |this )?(?:project|game|godot)|here|it))?")
 EXPORT = ONE(rf"(?:export|build|package|compile)(?: (?:{GAME}|this|a build|the build|an? exe))?(?: (?:for|to|as) (?P<to>[\w ]+?))?{AGAIN}|(?:make|give|get)(?: me)? (?:a |an )?(?:(?P<to2>windows|web|linux|browser|html) )?(?:build|exe|export|web version)(?: (?:for|to|of the game for) (?P<to3>[\w ]+))?")
+COMMENT = ONE(r"(?:add|put|write|leave|make|insert)(?: me)? a (?:(?:short|little|quick) )?comment (?:(?:(?:to|at|on|in) (?:the )?(?:very )?(?:top|start|beginning|first line) (?:of|in) |(?:to|in|into) )(?:the |my |this )?(?P<name>.+?)|(?P<place>above|over|before) (?:the )?(?P<above>.+?) in (?:the |my )?(?P<name2>.+?)) (?:saying|that says|which says|to say|that reads|reading)(?: that)? (?P<text>.+)")
 SAVE = ONE(r"save(?: (?:it|this|that|everything|all|all of it|the (?:scene|project|game)|my (?:work|scene)))?")
 APP = r"claude(?: code)?|codex|omp|oh my pi|hermes|cursor|gemini|my (?:coding )?agent|the agent|my ai|the ai|an? agent|your agent|it"
 AGENT = ONE(rf"(?:give|hand|send|pass|show|forward) (?:this|that|the|it)?(?: (?:error|bug|crash|problem|mess|thing|issue))?(?: over| off)? to (?P<who>{APP})(?: (?:and|to|so) (?P<then>.+))?|(?:have|get|let|tell|ask) (?P<who2>{APP})(?: to)? (?P<then2>(?:fix|look at|deal with|sort out|repair|debug) (?:this|that|it|the)(?: (?:error|bug|crash|problem|mess|issue|thing))?.*)")
@@ -250,6 +251,8 @@ def one(t, first=True):
     if not t or len(t) > 160:
         return None
     full = lambda p: p.fullmatch(t)
+    if m := full(COMMENT):
+        return dict(act="comment", name=m["name"] or m["name2"], text=m["text"], **({"above": m["above"]} if m["above"] else {}))
     if full(RERUN):
         return dict(act="run", again=True)
     if full(RUN):

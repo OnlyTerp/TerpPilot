@@ -836,10 +836,10 @@ def said_like(name):
 
 class ExplorerFiles(dict):
     """Only a direct request can supply names. Never trust paths from a planner."""
-    def __init__(self, h, what, to="", *, create=False):
+    def __init__(self, h, what, to="", *, create=False, copy=False):
         super().__init__(do="sys", act="explorer")
         self.h, self.what, self.to = h, what, to
-        self.create, self.here = create, ""
+        self.create, self.here, self.copy = create, "", copy
 
     @classmethod
     def request(cls, h, raw):
@@ -853,9 +853,9 @@ class ExplorerFiles(dict):
                 return cls(h, name, create=True)
         if m := re.fullmatch(prefix + r"(?:delete|recycle) " + source + r"\.?", raw.strip()):
             return cls(h, m[1])
-        if m := re.fullmatch(prefix + r"move " + source + r' (?:in)?to (?:the )?([^?!*<>|]{1,240}?)\.?', raw.strip()):
-            if to := m[2].strip('" '):
-                return cls(h, m[1], to)
+        if m := re.fullmatch(prefix + r"(move|copy) " + source + r' (?:in)?to (?:the )?([^?!*<>|]{1,240}?)\.?', raw.strip()):
+            if to := m[3].strip('" '):
+                return cls(h, m[2], to, copy=m[1].casefold() == "copy")
 
     KIND = {"picture": KINDS["picture"], "photo": KINDS["picture"], "image": KINDS["picture"], "video": KINDS["video"], "pdf": KINDS["pdf"], "spreadsheet": KINDS["spreadsheet"], "text file": {"txt"}, "zip file": {"zip"}}
     SEVERAL = re.compile(rf"(?i)(?:all |every one )?(?:of )?(?:the |my |these |those )?({'|'.join(KIND)})s(?: (?:in here|here|in this folder))?")
@@ -2170,6 +2170,7 @@ CLEAR = {"copy": r"\b(?:cop(?:y|ies)|duplicate|back ?up|put|save|send|export|tra
 
 
 # "Open the first one" is about a list in front of him. A single file from before is no list, and with it on the table he was asked which of the two he means
+INSIDE = re.compile(r"(?:how many|count(?: up)?(?: all)?(?: the)?) (?P<kind>files?|folders?|items|things|pictures|photos|images|videos|pdfs|documents|spreadsheets)(?: and folders)?(?: (?:are|is)(?: there)?| do i have| have i got)?(?: (?:in )?(?:this folder|here|in here|the folder|that folder))(?: (?:right )?now)?")
 PLACE = re.compile(r"(?i)\b(?:first|second|third|fourth|fifth|last|next|[2-9](?:nd|rd|th)|1st)\b")
 THE_FILE = re.compile(r"(?i)\b(?:it|that|files?|downloads?|downloaded|installers?|documents?|pictures?|folder)\b")
 
@@ -3112,26 +3113,25 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if step.to:
             # A model, a filename or a previous turn cannot authorize a move.
             request = ExplorerFiles.request(step.h, getattr(self.host, "order", "") or "")
-            if not request or (request.what, request.to) != (step.what, step.to):
+            if not request or (request.what, request.to, request.copy) != (step.what, step.to, step.copy):
                 raise Trouble("Please say which files to move and where in one request.")
             paths = step.resolve()
-            source = Path(paths[0]).parent
-            to = step.to.removesuffix(" folder")
-            if (not to or ".." in Path(to).parts or words.shown(to) != to or to.startswith(("\\", "/"))
-                    or Path(to).drive and not Path(to).is_absolute()):
-                raise pc.Unmatched("Please name the destination folder directly.")
-            folder = source / to
-            if not folder.is_dir():
-                choices = self.files.where(to)
-                if len(choices) != 1:
-                    raise pc.Unmatched("Which destination folder do you mean?")
-                folder = choices[0]
-            if (not folder.is_dir() or folder == source or folder.drive.casefold() != source.drive.casefold()
-                    or envelope.away(folder, self.host.order) or tidy.windows_own(folder)):
-                raise Trouble("Please choose a different local folder on the same drive.")
+            folder = self.destination(step, paths)
             if set(step.resolve()) != set(paths):
                 raise Trouble("The files changed, so I left them alone.")
             self.halt = False
+            if step.copy:
+                new = {}
+                try:
+                    with self.noting(step, "copied") as did:
+                        for p in paths:
+                            if door.left() or self.halt:
+                                raise Trouble("Stopped copying files.")
+                            self.carry(p, str(folder / os.path.basename(p)), False, did, new)
+                finally:
+                    if new:
+                        undo.made(self.host, list(new), "the copy" if len(new) == 1 else "the copies", was=new)
+                return f"Copied {listed(os.path.basename(p) for p in paths)} to {folder.name}."
             with self.noting(step, "moved", verify_moves=True) as did:
                 for p in paths:
                     if door.left() or self.halt:
@@ -3141,6 +3141,43 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         paths = step.resolve()
         self.delete_files(step, paths)
         return f"Moved {listed(os.path.basename(p) for p in paths)} to the Recycle Bin."
+
+    def destination(self, step, paths):
+        """The folder he names, beside these files or one of his own."""
+        source, to = Path(paths[0]).parent, re.sub(r"(?i) folder$", "", step.to)
+        if (not to or ".." in Path(to).parts or words.shown(to) != to or to.startswith(("\\", "/"))
+                or Path(to).drive and not Path(to).is_absolute()):
+            raise pc.Unmatched("Please name the destination folder directly.")
+        folder = source / to
+        if not folder.is_dir():
+            choices = self.files.where(to)
+            if len(choices) != 1:
+                raise pc.Unmatched("Which destination folder do you mean?")
+            folder = choices[0]
+        if (not folder.is_dir() or folder == source or folder.drive.casefold() != source.drive.casefold()
+                or envelope.away(folder, self.host.order) or tidy.windows_own(folder)):
+            raise Trouble("Please choose a different local folder on the same drive.")
+        return folder
+
+    def do_inside(self, step, window):
+        """How many files are in the folder in front: counted on the disk, because the list on the screen shows files and folders alike and only some of them."""
+        folder = carry.shows(window.at["window_id"], "")[0] if window and native.kind(window.at["window_id"]) == "CabinetWClass" else ""
+        if not folder or not os.path.isdir(folder):
+            raise Trouble("open the folder first")
+        kind, n = str(step.get("kind") or ""), {"file": 0, "folder": 0}
+        with os.scandir(folder) as entries:
+            for e in entries:
+                if e.stat(follow_symlinks=False).st_file_attributes & 6:         # hidden, or Windows' own: he does not see them either
+                    continue
+                if e.is_dir():
+                    n["folder"] += 1
+                elif not KINDS.get(kind) or os.path.splitext(e.name)[1].lstrip(".").casefold() in KINDS[kind]:
+                    n["file"] += 1
+        some = lambda n, what: f"{n or 'no'} {what}{'s' * (n != 1)}"
+        name = os.path.basename(folder) or folder
+        if kind == "folder":
+            return f"There {'is' if n['folder'] == 1 else 'are'} {some(n['folder'], 'folder')} in {name}."
+        return f"There {'is' if n['file'] == 1 else 'are'} {some(n['file'], kind or 'file')}" + (f" and {some(n['folder'], 'folder')}" if n["folder"] and not kind else "") + f" in {name}."
 
     def delete_files(self, step, paths):
         paths = list(dict.fromkeys(map(os.fspath, paths)))
@@ -4217,18 +4254,23 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 if note_elsewhere(clause) or vault and not re.search(r" for \S", t[vault.end():]):
                     return None
                 return dict(do="sys", act="find", kind="markdown note")
-        if t.startswith(("delete ", "recycle ", "move ", "make ", "create ")) and getattr(window, "app", "").casefold() == "explorer.exe":
+        if getattr(window, "app", "").casefold() == "explorer.exe" and (m := INSIDE.fullmatch(t)) and native.kind(window.at["window_id"]) == "CabinetWClass":
+            kind = CALLED.get(m["kind"].removesuffix("s"), m["kind"].removesuffix("s"))
+            return dict(do="sys", act="inside", **({} if kind in ("file", "item", "thing") else dict(kind=kind)))
+        if t.startswith(("delete ", "recycle ", "move ", "copy ", "make ", "create ")) and getattr(window, "app", "").casefold() == "explorer.exe":
             raw = getattr(self.host, "hummed", "") or text
             if (step := ExplorerFiles.request(window.at["window_id"], raw)) and native.kind(step.h) == "CabinetWClass":
                 if step.create:
                     step.here = carry.shows(step.h, "")[0]
                     return step
                 try:
-                    step.resolve()
+                    paths = step.resolve()
+                    step.copy and self.destination(step, paths)
                 except pc.Unmatched:
                     return None
                 except Trouble:
-                    pass                        # said when the step runs
+                    if step.copy:               # "copy that to the clipboard" is about no folder
+                        return None             # else it is said when the step runs
                 return step
         if not t or len(t) > 110:
             return None

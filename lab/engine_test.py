@@ -17,7 +17,8 @@ def check(what, ok, got=""):
 ROOT = Path(tempfile.mkdtemp(prefix="engine-")) / "coin-cave"
 def w(name, text): p = ROOT / name; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text, "utf-8", newline="\n")
 w("project.godot", 'config_version=5\n\n[application]\n\nconfig/name="Coin Cave"\nrun/main_scene="res://scenes/main.tscn"\n\n[input]\n\njump={}\n')
-w("scripts/player.gd", "extends CharacterBody2D\n@export var speed := 220.0\n"); w("scripts/coin.gd", "extends Area2D\n")
+PLAYER = "extends CharacterBody2D\n@export var speed := 220.0\nconst DASH_VELOCITY = 600.0  # quick\nconst WALK_SPEED = 90\nvar lives: int = 3\nvar god_mode = false\nvar title = \"Kim\"\nvar top = DASH_VELOCITY * 2\n\nfunc _ready() -> void:\n\tvar gravity = 5\n"
+w("scripts/player.gd", PLAYER); w("scripts/coin.gd", "extends Area2D\n")
 w("scripts/enemy.gd", "extends CharacterBody2D\n\nfunc look() -> void:\n\t$Sprite.flip_h = true\n")
 w("scenes/enemy.tscn", '[gd_scene format=3]\n\n[ext_resource type="Script" path="res://scripts/enemy.gd" id="1"]\n\n[node name="Enemy" type="CharacterBody2D"]\nscript = ExtResource("1")\n\n[node name="Sprite2D" type="Sprite2D" parent="."]\n')
 w("scenes/coin.tscn", '[gd_scene format=3 uid="uid://abc1"]\n\n[node name="Coin" type="Area2D"]\n')
@@ -87,6 +88,12 @@ class Godot:
         self.nodes[d["node"]]["script"] = d["path"]; return self.did(lambda: None, now=d["path"])
     def on_back(self, d): return dict(what=self.steps and (self.steps.pop()(), "Rename Node")[1] or "")
     def on_scan(self, d): return dict(over=True)
+    def on_code(self, d):
+        p = ROOT / d["path"].removeprefix("res://"); lines, at = p.read_text("utf-8").split("\n"), d.get("line", 1) - 1
+        if "to" not in d: return dict(text="\n".join(lines))
+        if lines[at:at + len(d["was"])] != d["was"]: return dict(wrong=p.name + " was changed just now")
+        lines[at:at + len(d["was"])] = d["to"]; p.write_text("\n".join(lines), "utf-8", newline="\n"); return dict(saved=self.saved)
+    saved = True
 
 
 god = Godot(); yes, cards, said = [True], [], []
@@ -125,6 +132,7 @@ for text, want in {"I need a sprite and a collision shape on this.": [dict(act="
                    "Drop another enemy in there.": [dict(act="add", kind="enemy", more=True)], "Run the player scene by itself.": [dict(act="run", scene="player")], "Let's see it run.": [dict(act="run")]}.items(): check(f"understood: {text}", enginewords.steps(text) == want, enginewords.steps(text))
 for text in ("What's the weather?", "What's his name?", "What is the capital of France?", "Tell me a joke", "I need a break and a coffee", "Give me five minutes"): host.asked = text; got = E.quick(text, front); check(f"left alone: {text}", got is None, got)
 # ---- values
+script = lambda name="player": (ROOT / f"scripts/{name}.gd").read_text("utf-8")
 check("a value of what is selected", ask("Set the speed to 300.")[1] == "Player: speed is 300, it was 220." and val("Player", "speed") == 300 and val("Enemy", "speed") == 60)
 check("undo that", (back(), val("Player", "speed"))[1] == 220, val("Player", "speed"))
 check("three fifty is a number", ask("Make his speed three fifty.", chosen=["Enemy"])[1] and val("Enemy", "speed") == 350 and (back(), val("Enemy", "speed"))[1] == 60, val("Enemy", "speed")); god.chosen = ["Player"]
@@ -142,6 +150,7 @@ check("what is selected", ask("What's selected right now?", chosen=["Door"])[1] 
 check("a wish for a script that does something is not an empty script", E.quick("Write a script for the door that opens when the player touches it.", front) is None)
 check("the player's speed while something else is selected", ask("Set the player's speed to 250.", chosen=["Door"])[1] and val("Player", "speed") == 250)
 step, told = ask("Set the speed to 10.", chosen=["Door"]); check("two could be meant: nothing is changed", val("Player", "speed") == 250 and val("Enemy", "speed") == 60, told)
+check("nor in the script that happens to be open", script() == PLAYER, script())
 god.chosen = ["Player"]; check("a sentence with two parts stays whole, and one about something else does not", E.whole("Set the spawn timer to two seconds and make it autostart.", front) and not E.whole("Set a timer for ten minutes and play some music.", front) and E.whole("The jump is too weak, raise it by fifty.", front))
 # ---- the same, as a model writes it
 do = lambda **s: (past.begin(), E.serve(dict(s, do="engine"), front))[1]
@@ -171,6 +180,22 @@ check("where a sound is", ask("Where's that jump sound?")[1].startswith("jump.wa
 check("what uses it", ask("Which scenes use the coin?")[1] == "coin.tscn is used by main.tscn (2 times).", ask("Which scenes use the coin?"))
 check("a script from the project", ask("Stick the coin script on this.", chosen=["Door"])[1] == "coin.gd is on Door now." and god.nodes["Door"]["script"] == "res://scripts/coin.gd")
 ask("Make a new script for this, call it door.", chosen=["Door"]); check("a new one, beside the others", (ROOT / "scripts/door.gd").read_text().startswith("extends Area2D"))
+# ---- values and comments that stand in a script
+god.nodes["Player"]["v"].pop("jump_velocity"); n = len(cards)
+check("a value that only the script has", ask("What's the player's dash speed?", chosen=["Door"])[1] == "Dash velocity is 600, in player.gd, line 3.", ask("What's the player's dash speed?"))
+check("set there, and the rest of the line stays", ask("Set the player's dash speed to 650.")[1] == "Dash velocity in player.gd is 650, it was 600." and script() == PLAYER.replace("600.0 ", "650.0 "), script())
+back(); check("undo that puts the line back", script() == PLAYER, script())
+ask("Set the player's walk speed to 100."); check("a whole number stays one", "WALK_SPEED = 100\n" in script(), script()); back()
+check("the Inspector comes first: a scene can have a number of its own", ask("Set the player's speed to 240.")[1].startswith("Player: speed is 240") and script() == PLAYER, script())
+check("a name that only sounds like it is read, and never changed", "walk speed" in E.serve(dict(do="engine", act="get", of="walk", on="player.gd"), front).casefold() and isinstance(tried(E.serve, step=dict(do="engine", act="set", of="walk", on="player.gd", to=5), window=front), pc.Trouble) and script() == PLAYER, script())
+do = lambda **s: (past.begin(), E.serve(dict(s, do="engine"), front))[1]
+check("as a model writes it: by the name in the code", do(act="set", of="lives", on="player.gd", to=5) and do(act="set", of="god_mode", on="Player", to=True) and do(act="set", of="title", on="scripts/player.gd", to="Kim \"K\"") and all(x in script() for x in ("lives: int = 5\n", "god_mode = true\n", 'title = "Kim \\"K\\""\n')), script()); w("scripts/player.gd", PLAYER)
+for what, x in {"what is worked out": dict(of="top", to=5), "a number inside a function": dict(of="gravity", to=6), "a word for a number": dict(of="lives", to="many"), "code instead of a value": dict(of="dash_velocity", to="OS.execute()")}.items(): check(f"left alone in a script: {what}", isinstance(tried(do, act="set", on="player.gd", **x), pc.Trouble) and script() == PLAYER, script())
+check("a script by its file name", engine.find("coin.gd", engine.files(ROOT))[0][1] == "scripts/coin.gd" and do(act="code", name="coin.gd").startswith("scripts/coin.gd, 1 lines:\nextends Area2D"), engine.find("coin.gd", engine.files(ROOT)))
+told = ask("Add a comment at the top of coin.gd saying it handles pickups.")[1]; check("a comment at the top, in his words", script("coin") == "# It handles pickups\nextends Area2D\n", (told, script("coin"))); back(); check("and out again", script("coin") == "extends Area2D\n", script("coin"))
+do(act="comment", name="player.gd", text="starts here\nprint(1)", above="_ready"); check("above a function, and never more than a comment", "\n# Starts here print(1)\nfunc _ready()" in script(), script()); w("scripts/player.gd", PLAYER)
+god.saved = False; check("he has more there that is not saved: he hears it", "not saved" in ask("Set the player's dash speed to 650.")[1]); god.saved = True; w("scripts/player.gd", PLAYER)
+check("open a script by its file name", ask("Open player.gd.")[1] == "Opened player.gd.", ask("Open player.gd.")); check("none of this asks anything", len(cards) == n, cards)
 # ---- errors
 god.errors = [dict(kind="listed", text="A warning about something", stack=[["res://scripts/player.gd", 3, ""]]), dict(kind="stopped", text="Invalid assignment of property or key 'flip_h' with value of type 'bool' on a base object of type 'null instance'.", stack=[["res://addons/x/y.gd", 1, "z"], ["res://scripts/enemy.gd", 4, "look"]])]
 told = ask("Why did it crash?")[1]; check("the error in plain words, with the likely slip", "enemy.gd, line 4" in told and "$Sprite isn't there" in told and "Sprite2D" in told, told)
@@ -206,11 +231,13 @@ raw = (ROOT / "project.godot").read_text(); engine.put(ROOT); engine.put(ROOT); 
 check("switched on once, and the rest of the settings stays", now.count(engine.PLUGIN) == 1 and now.startswith(raw.rstrip()), now)
 (ROOT / "project.godot").write_bytes(b'[a]\r\n\r\n[editor_plugins]\r\n\r\nenabled=PackedStringArray("res://addons/his/plugin.cfg")\r\n'); engine.put(ROOT); now = (ROOT / "project.godot").read_bytes().decode()
 check("beside his own add-ons, with his line ends", f'PackedStringArray("res://addons/his/plugin.cfg", "{engine.PLUGIN}")\r\n' in now, now)
-(god.box / f"{Godot.PID}.here").unlink(); yes[0] = False; cards.clear(); E.now = None; before = (ROOT / "project.godot").read_bytes(); (ROOT / "project.godot").write_bytes(before.replace(engine.PLUGIN.encode(), b"x")); before = (ROOT / "project.godot").read_bytes()
+(god.box / f"{Godot.PID}.here").unlink(); cards.clear(); told = ask("What's the player's dash speed?")[1]; check("reading a script needs no helper and no card", told == "Dash velocity is 600, in player.gd, line 3." and not cards, (told, cards))
+yes[0] = False; cards.clear(); E.now = None; before = (ROOT / "project.godot").read_bytes(); (ROOT / "project.godot").write_bytes(before.replace(engine.PLUGIN.encode(), b"x")); before = (ROOT / "project.godot").read_bytes()
 try: step = E.quick("Add a camera to this.", front); E.serve(step, front); told = "done"
 except pc.Declined as e: told = str(e)
 check("without the helper it asks first, and a no changes nothing", len(cards) == 1 and "helper" in cards[0] and (ROOT / "project.godot").read_bytes() == before, (step, told, cards))
-check("the helper runs nothing that comes in", not re.search(r"\b(?:Expression|str_to_var|source_code|OS\.execute|create_process|shell_open|TCPServer|HTTPRequest)\b", engine.HELPER.read_text("utf-8")))
+helper = engine.HELPER.read_text("utf-8"); check("the helper runs nothing that comes in", not re.search(r"\b(?:Expression|str_to_var|GDScript\.new|OS\.execute|create_process|shell_open|TCPServer|HTTPRequest)\b", helper))
+check("the text of a script changes in one place, and only after the helper has seen that it is a plain value or a comment", helper.count("source_code") == 1 and 0 < helper.index("func do_code") < helper.index("if not _harmless(a.was, a.to):") < helper.index("source_code") < helper.index("func do_open"))
 # ---- Unity and Unreal, from the logs their makers document
 log = ROOT.parent / "local/Unity/Editor"; log.mkdir(parents=True); os.environ["LOCALAPPDATA"] = str(ROOT.parent / "local")
 (log / "Editor.log").write_text("Refreshing\nNullReferenceException: Object reference not set to an instance of an object\n  at Enemy.Update () [0x00000] in <0>:0 \n  at Enemy.Update () (at Assets/Scripts/Enemy.cs:31)\n\nAssets/Scripts/Door.cs(12,9): error CS0103: The name 'opn' does not exist in the current context\n\n", "utf-8")

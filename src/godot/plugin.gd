@@ -496,6 +496,76 @@ func do_script(a: Dictionary) -> Dictionary:
 	return _with(_after(n), {now = n.get_script().resource_path if n.get_script() else ""})
 
 
+# ---- a value or a comment in a script ---------------------------------------------
+func _box(path: String) -> CodeEdit:              # where this script is open, with what he has not saved yet
+	var ed := EditorInterface.get_script_editor()
+	var boxes := ed.get_open_script_editors().filter(func(x): return x.get_class() == "ScriptTextEditor")
+	var open := ed.get_open_scripts()
+	if boxes.size() == open.size():
+		for i in open.size():
+			if open[i].resource_path == path:
+				return boxes[i].get_base_editor() as CodeEdit
+	return null
+
+
+func _harmless(was: Array, to: Array) -> bool:    # a plain value in place of another one, or one line of comment: never anything that runs
+	if was.size() + to.size() == 1:
+		var line := str((was + to)[0])
+		return line.strip_edges().begins_with("#") and not "\n" in line
+	if was.size() != 1 or to.size() != 1 or "\n" in str(to[0]):
+		return false
+	var plain := RegEx.create_from_string("^((?:@\\w+(?:\\([^)]*\\))?\\s+)*(?:static\\s+)?(?:const|var)\\s+\\w+\\s*(?::\\s*\\w+\\s*=|:=|=)\\s*)(?:-?\\d[\\d_]*(?:\\.\\d+)?|true|false|\"(?:[^\"\\\\]|\\\\.)*\")(\\s*(?:#.*)?)$")
+	var a := plain.search(str(was[0]))
+	var b := plain.search(str(to[0]))
+	return a != null and b != null and a.get_string(1) == b.get_string(1) and a.get_string(2) == b.get_string(2)
+
+
+func do_code(a: Dictionary) -> Dictionary:
+	var path: String = a.path
+	if path.get_extension() != "gd" or not path.begins_with("res://") or not FileAccess.file_exists(path):
+		return {wrong = "there is no such script"}
+	var box := _box(path)
+	var text := box.text if box else FileAccess.get_file_as_string(path)
+	if not a.has("to"):
+		return {text = text}
+	if not _harmless(a.was, a.to):
+		return {wrong = "I only change plain values and comments in a script"}
+	var lines := Array(text.split("\n"))
+	var at := int(a.line) - 1
+	if at < 0 or at + a.was.size() > lines.size() or lines.slice(at, at + a.was.size()) != a.was:
+		return {wrong = "%s was changed just now" % path.get_file()}
+	var open := box != null and box.get_version() != box.get_saved_version()          # he has more there that is not saved
+	if box and not open and text.replace("\r", "") != FileAccess.get_file_as_string(path).replace("\r", ""):
+		return {wrong = "%s was changed outside of Godot. Let Godot load it again first" % path.get_file()}
+	if box:
+		box.begin_complex_operation()                   # one step for Ctrl+Z
+		if a.was.is_empty():
+			box.set_line(at, a.to[0] + "\n" + lines[at])
+		elif a.to.is_empty():
+			box.remove_text(at, 0, at + 1, 0)
+		else:
+			box.set_line(at, a.to[0])
+		box.end_complex_operation()
+		text = box.text
+	else:
+		for i in a.was.size():
+			lines.remove_at(at)
+		for i in a.to.size():
+			lines.insert(at + i, a.to[i])
+		text = "\n".join(lines)
+	if open:
+		return {saved = false}
+	var s = load(path)
+	if not s is Script:
+		return {wrong = "%s could not be loaded" % path.get_file()}
+	s.source_code = text                                # so that the editor, the scene and the file say the same
+	if ResourceSaver.save(s, path) != OK:
+		return {wrong = "%s could not be written" % path.get_file()}
+	if box:
+		box.tag_saved_version()
+	return {saved = FileAccess.get_file_as_string(path) == text}
+
+
 # ---- files, settings -------------------------------------------------------------
 func do_open(a: Dictionary) -> Dictionary:
 	var path: String = a.path
