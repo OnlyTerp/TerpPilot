@@ -464,11 +464,15 @@ OTHERS = (('#ffffff', '#14211b', '#0b6b45'), ('#eef3f8', '#12202e', '#0f5ea8'), 
           ('#16181d', '#f0f1f4', '#5cc8b2'), ('#f1f5f5', '#122424', '#0a6c74'), ('#fff7d6', '#221d05', '#1b4d8f'), ('#ffffff', '#1a1a1a', '#c4182b'))
 
 
+def cream(c):
+    h, l, _ = colorsys.rgb_to_hls(*c)
+    return c[0] - c[2] > .02 and l > .8 and .02 < h < .2
+
+
 def common(got):
     """Pale warm paper with something between rust and brown on it."""
-    ph, pl, _ = colorsys.rgb_to_hls(*got['paper'])
-    ah, _, _ = colorsys.rgb_to_hls(*got['accent'])
-    return got['paper'][0] - got['paper'][2] > .02 and pl > .8 and .02 < ph < .2 and (ah < .125 or ah > .97)
+    h = colorsys.rgb_to_hls(*got['accent'])[0]
+    return cream(got['paper']) and (h < .125 or h > .97)
 
 
 def rgb(text):
@@ -488,8 +492,13 @@ def colours(plan, wish_=''):
     """His palette as it can be read: the text and the strong colour are moved away from the background until they are, and violet becomes a blue or a red."""
     hexed = lambda c: '#' + ''.join(f'{round(v * 255):02x}' for v in c)
     got = {k: rgb(v) if isinstance(v := plan.get(k), str) and re.fullmatch(r'#[0-9a-fA-F]{6}', v) else rgb(other) for k, other in (('paper', '#f6f7f4'), ('ink', '#1c2321'), ('accent', '#0f6b4f'))}
-    if common(got) and not re.search(r'(?i)\b(?:cream|beige|brown|warm|orange|rust|colou?rs?)\b', wish_):
-        got = dict(zip(got, map(rgb, OTHERS[zlib.crc32(wish_.encode()) % len(OTHERS)])))
+    pick, own = zlib.crc32(wish_.encode()), re.search(r'(?i)\b(?:cream|beige|brown|warm|orange|rust|colou?rs?|white|black|dark|light|blue|green|red|yellow|pink)\b', wish_)
+    if common(got) and not own:
+        got = dict(zip(got, map(rgb, OTHERS[pick % len(OTHERS)])))
+    elif cream(got['paper']) and not own:                   # the paper of every second generated page: a tint of its own colour instead
+        h, _, s = colorsys.rgb_to_hls(*got['accent'])
+        paper, ink = ((1, .10), (.96, .11), (.92, .10), (.11, .94))[pick % 4]
+        got['paper'], got['ink'] = colorsys.hls_to_rgb(h, paper, min(s, .55 if paper > .5 else .3)), colorsys.hls_to_rgb(h, ink, min(s, .35))
 
     def away(c, need):
         h, l, s = colorsys.rgb_to_hls(*c)
@@ -517,6 +526,7 @@ RULES = '''How it is built:
 - Short and clear code: all files together under 700 lines. No comments that tell the obvious.
 - Finished: every control you show works. No "coming soon", no dead links, no lorem ipsum, no TODO.
 How it looks. It must not look machine-made:
+- The first screen is the thing itself, ready to use: a quiz shows its first question, a game its field, a list its entries. Never a start page with only a title and a button.
 - One clear idea, taken from what this app is about. One thing on the screen is the biggest; the rest is quiet. Sizes differ boldly, spacing has a rhythm, edges line up.
 - Only the colours of the plan as CSS variables, plus tints of them. No gradients at all, no violet, no glass, no glow, no shadows on everything.
 - No text in all capitals and no text-transform: uppercase, no wide letter-spacing. No emoji anywhere, also not as icons: use words, or a small inline SVG drawing with a purpose.
@@ -525,7 +535,7 @@ How it looks. It must not look machine-made:
 - Real, specific content from the start: names, amounts and dates that could be true. Dates are worked out from today in the code. Never "Item 1" or "John Doe".
 - Empty states say what to do first and offer the control for it.
 - Text at 16px or more, small text never under 13px, contrast at least 4.5 to 1 also on buttons, in pale rows and for hints. Numbers in columns with font-variant-numeric: tabular-nums.
-- At 390 pixels nothing scrolls sideways, everything is in one column in a sensible order, and what can be pressed is at least 44px high. At 1280 the width is used on purpose, not a narrow strip in the middle of nothing.
+- At 390 pixels nothing scrolls sideways, everything is in one column in a sensible order, and what can be pressed is at least 44px high. At 1280 the width is used on purpose, not a narrow strip in the middle of nothing: the main thing is large, and what belongs to it stands beside it.
 - [hidden] { display: none !important } stands in the style sheet if you use the hidden attribute.
 '''
 LOCAL = '''This app works with files of his PC or is a bot. For that a server is there already: app.py (not yours, do not write it) shows the page files and answers POST /api/NAME with the function api_NAME(data) of tool.py: it gets the JSON object
@@ -541,7 +551,7 @@ ANSWER = '''Answer ONLY with these tags, no other text:
 <file name="index.html">the whole file</file>   for each file
 <check name="add a habit">one step per line</check>   two to four checks that prove the things he asked for, the main one first. Each starts with an empty memory, as on the first visit
 <done>one short sentence for him: what he can do with it. No praise</done>
-<left>what you left out or invented, in a few words he understands, such as "the address and the prices are examples". Empty if nothing</left>
+<left>what you left out or invented, in a few words he understands, such as "the address and the prices are examples". He hears this read out: no file names, nothing of the plan, of code or of storage. Empty if nothing</left>
 The steps of a check:
 ''' + apptour.STEPS + '''
 Texts in a check stand exactly as they do in the page. Use see for what must be there after a press, not for what was there before it. Leave out what cannot be known beforehand, such as random values and dates of today.
@@ -552,7 +562,9 @@ EDITS = '''Answer ONLY with these tags, no other text:
 <check name="stays after a reload">steps</check>   for what is new now. The same name as an earlier check replaces that one; do that when the texts it uses are different now
 <drop check="name"/>   only for a check of something that he wants gone
 <done>one short plain sentence for him: what is different now</done>
-<left>what you could not do, or empty</left>
+<left>what he asked for just now and you could not do, or empty</left>
+He hears done and left read out: no file names, nothing about code.
+
 '''
 TAGS = re.compile(r'<(file|edit|check|done|left|drop|cause|use)\b((?:\s+\w+="[^"]*")*)\s*(?:/>|>(.*?)</\1>)', re.S)
 
@@ -700,7 +712,7 @@ class Job:
                     elif do == 'cause':
                         self.cause = text[:300]
                     elif text and not re.fullmatch(r'(?i)(?:nothing|none|empty|n/?a)[.\w ]{0,20}', text):
-                        self.left = first(text)[:200]
+                        self.left = text[:600]
             except ValueError as e:
                 wrong.append(f"{given.get('file') or given.get('name') or do}: {e}")
         self.files = {n: tidy(n, t) for n, t in files.items()}
@@ -986,7 +998,7 @@ def first(text):
 LOOK = '''You see an app that was just made for him: the page on a desktop (left) and on a phone (right){used}. His wish: {wish}
 {change}What the page says: {words}
 Name only what is really wrong with it as it stands, at most three things, the worst first: something he asked for that is not there, text that overlaps, is cut off or cannot be read, a broken or empty drawing, controls that lie on each other, a large area that is empty by mistake, made-up filler, or a look that every generated page has.
-The pictures end where they are cut, often in the middle of a long page: what is cut at their lower edge is never a fault. Do not praise, do not propose extras, do not repeat what is a matter of taste. Answer with JSON only: {{"wrong": ["what and where, with the words that stand there"]}}, and {{"wrong": []}} when it is fine.'''
+The pictures end where they are cut, often in the middle of a long page: what is cut at their lower edge is never a fault. Say it in plain words, without speaking of the pictures. Do not praise, do not propose extras, do not repeat what is a matter of taste. Answer with JSON only: {{"wrong": ["what and where, with the words that stand there"]}}, and {{"wrong": []}} when it is fine.'''
 
 
 def eyes(job, change='', before=None):
@@ -1144,6 +1156,19 @@ def stamp(app):
     return hashlib.sha256(''.join(listed(app.folder).values()).encode()).hexdigest()
 
 
+def heard(text, most=160):
+    """One or two sentences that he can listen to: without those about files and code, and never cut inside a word."""
+    rows = [x for x in re.split(r'(?<=[.!?;])\s+', text) if not re.search(r'(?i)\w\.(?:js|html?|css|py|json)\b|\b(?:the plan|your plan|localstorage|javascript|css|svg|viewport|screenshots?|(?:left|right|middle|first|second) (?:image|picture))\b', x)]
+    out = ''
+    for x in rows:
+        if out and len(out) + len(x) > most:
+            break
+        out = f'{out} {x}'.strip()
+    if len(out) > most * 1.5:
+        out = out[:most].rsplit(' ', 1)[0].rstrip(',;:') + ' and more'
+    return out.rstrip(';')
+
+
 def spoken_list(rows):
     rows = [r.strip(' .') for r in rows]
     return rows[0] if len(rows) == 1 else ', '.join(rows[:-1]) + ' and ' + rows[-1] if rows else ''
@@ -1246,7 +1271,7 @@ def ended(job, works, rest, kept):
     job.actor.past.add('files', f'I made {app.name} in {app.folder}. That stays until you delete the folder')
     if works is None:
         return 'unproven', f'{app.name} is written and starts, but I found no browser here to try it in, so I cannot say that it works.', job.calls
-    left = f' Left out or made up: {sentence(job.left)}' if job.left else ''
+    left = f' Left out or made up: {sentence(heard(job.left))}' if heard(job.left) else ''
     where = '' if kept else ' There is no Git on this PC, so only undo goes back.'
     job.say(f'It lies in {app.folder}')
     if not works:
@@ -1254,9 +1279,9 @@ def ended(job, works, rest, kept):
     if hidden:
         return 'unproven', f'{app.name} works in my own browser, but {hidden}. Its address is {app.url}{left}', job.calls
     tried = f'its {len(seen.checks)} checks pass' if len(seen.checks) > 1 else 'its check passes'
-    flaw = f' Not mended yet: {sentence(rest[0][:200])}' if rest else ''
+    flaw = f' Not mended yet: {sentence(heard(rest[0]))}' if rest and heard(rest[0]) else ' How it looks is not quite right everywhere yet.' if rest else ''
     blind = '' if job.sees else ' Your brain cannot see pictures, so I only measured how it looks.'
-    return 'done', f"{app.name} is ready and open. {sentence(job.said)} I tried it at desktop and phone size, and {tried}.{flaw}{left}{blind}{where} Say what should be different.", job.calls
+    return 'done', f"{app.name} is ready and open. {sentence(heard(job.said))} I tried it at desktop and phone size, and {tried}.{flaw}{left}{blind}{where} Say what should be different.", job.calls
 
 
 # ---- "bigger buttons", "no, the old colour", "why does it not work" --------------------------------------------------
@@ -1413,8 +1438,8 @@ def mended(job, app, before, old_checks, goal, wrong, works, rest):
         return 'unproven', f'{done} I found no browser here to try it in.', job.calls
     if not works:
         return 'unproven', f"{done} But it is not right yet: {sentence(rest[0][:200]) if rest else 'I could not try it to the end.'} Say fix it, or undo that.", job.calls
-    left = f' Not done: {sentence(job.left)}' if job.left else ''
-    flaw = f' One thing is still off: {sentence(rest[0][:200])}' if rest else ''
+    left = f' Not done: {sentence(heard(job.left))}' if heard(job.left) else ''
+    flaw = f' One thing is still off: {sentence(heard(rest[0]))}' if rest and heard(rest[0]) else ''
     return ('unproven' if hidden else 'done'), f"{done} I tried {app.name} again at desktop and phone size, and {'its check passes' if len(job.checks) == 1 else f'all {len(job.checks)} checks pass'}.{flaw}{left}" + (f' But {hidden}.' if hidden else ''), job.calls
 
 
