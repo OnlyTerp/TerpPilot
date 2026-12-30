@@ -92,7 +92,7 @@ class Program:
     NAME, EXE = "", ()
 
     def __init__(self, web):
-        self.web, self.ours, self.last = web, None, []           # ours: the text that was written here last. last: the mails that were found last
+        self.web, self.ours, self.last, self.passes = web, None, [], False           # passes: the draft passes another mail on. ours: the text that was written here last. last: the mails that were found last
 
     host = property(lambda self: self.web.host)
     terppilot = property(lambda self: self.web.terppilot)
@@ -159,6 +159,10 @@ class Program:
             self.web.outcome = f"{len(got)} emails fit. " + " ".join(f"{n}: {agenda.title(m.subject, 60)}, from {m.name or m.mail}, {day(m)}." for n, m in enumerate(got[:3], 1)) + " Which one?"
         return self.web.outcome if step.get("sure") else "Nothing is open yet, these fit:\n" + "\n".join(mailstore.shown(m, now, 120) for m in got[:8])
 
+    def calendar_shows(self):
+        """Is it the calendar that he has before him in it?"""
+        return False
+
     def those(self, step):
         """The mails that a step for several is about: those of certain senders, or the chosen ones."""
         names, about = self.web.senders(step), self.web.of(step)[1]
@@ -187,7 +191,11 @@ class Program:
         if not names:
             raise Trouble("it needs to: the name of the one who gets it")
         everyone = self.people()
-        return [mailstore.the_one(n, everyone) for n in names]
+        out = [mailstore.the_one(n, everyone) for n in names]
+        said = getattr(self.terppilot, "spoken", "") or getattr(self.terppilot, "goal", "") or ""
+        for p in out:
+            mailstore.sure_of(p, everyone, said)
+        return out
 
     def written(self, step, draft):
         """It stands there. Then it is sent if he said so, or left for him."""
@@ -202,7 +210,9 @@ class Program:
         who, about, text = draft
         if not who:
             raise Trouble("I cannot read who this goes to, so I did not send it")
-        self.web.ask(f"Send your email to {mailstore.addressed(who)}", f'"{about or "no subject"}": {text}')
+        if not text and not self.passes:
+            raise Trouble("there is no text in it yet, so I did not send it")
+        self.web.ask(f"Send your email to {mailstore.addressed(who)}", f'"{about or "no subject"}": {text or "nothing of your own"}' + " ... and under it the mail that you pass on" * self.passes)
         if self.draft() != draft:
             raise Trouble("the mail changed while I asked, so it was not sent")
         self.dispatch()
@@ -595,11 +605,21 @@ class Bird(Program):
         if native.u.GetForegroundWindow() != x["window_id"]:
             raise Trouble("Windows kept another window in front of Thunderbird")
         keys = keys.split("+")
-        at = dict(pid=x["pid"], window_id=x["window_id"])
+        at = dict(pid=x["pid"], window_id=x["window_id"], delivery_mode="foreground")          # as from a keyboard: what is posted to its window it lets lie
         if len(keys) > 1:
-            self.host.hands.call("hotkey", **at, keys=keys)
+            got = self.host.hands.call("hotkey", **at, keys=keys)
         else:
-            self.host.hands.call("press_key", **at, key=keys[0])
+            got = self.host.hands.call("press_key", **at, key=keys[0])
+        if not got.get("ok", True):
+            self.terppilot.emit("note", text=f"key: {str(got.get('text') or '')[:160]}")           # it can have come through all the same. What came of it is looked at by whoever pressed it
+
+    def focus(self, tab):
+        """The cursor on the mail, or on the list where several are chosen: what a key or Archive is about goes by that, and it can still be in a menu."""
+        pane, tree = next(iter(self.parts(self.part(tab, "messagepane"), 30003, 50030)), None), self.part(tab, "threadTree")
+        e = pane if self.seen(pane) else tree
+        if e:
+            with contextlib.suppress(comtypes.COMError):
+                e.SetFocus()
 
     # ---- which mail
     def head(self, tab):
@@ -607,9 +627,12 @@ class Bird(Program):
         who, about = self.part(tab, "fromRecipient0"), self.part(tab, "expandedsubjectBox")
         if not self.seen(who) or not about:
             return None
-        got = re.search(r"^(.*?) ?<?([^\s<>]+@[^\s<>]+?)>?(?= |$)", self.first(who))
+        shown = next((n for e in (self.part(tab, "fromRecipient0Display"), who) if e and (n := self.first(e))), "")
+        got = re.search(r"^(.*?) ?<?([^\s<>]+@[^\s<>]+?)>?(?= |$)", shown) or re.search(r"^(.+?)()$", shown)            # somebody in his address book stands there without the address
         texts = self.parts(about, 30003, 50020)
         when = self.part(tab, "dateLabel")
+        for e in self.parts(who, 30003, 50000) if got and not got[2] else ():        # the button beside the name is called after what it does, and is part of the line
+            got = re.search(r"^(.+?)()$", shown.removesuffix(e.CurrentName or "").strip()) or got
         return got and (got[1].strip(' "'), got[2], texts[-1].CurrentName if texts else "", " ".join(e.CurrentName or "" for e in self.parts(when, 30003, 50020)))
 
     @staticmethod
@@ -622,7 +645,7 @@ class Bird(Program):
         if not head:
             return None
         name, mail, about, when = head
-        some = [m for m in self.mails(mail) if m.mail.casefold() == mail.casefold() and plain(m.subject) == plain(about)]
+        some = [m for m in self.mails(mail or name) if self.same(m, name, mail) and plain(m.subject) == plain(about)]
         clock = lambda m: f"{m.at.hour % 12 or 12}:{m.at.minute:02d}" in when or f"{m.at.hour}:{m.at.minute:02d}" in when
         some = [m for m in some if clock(m)] if len(some) > 1 else some
         some = [m for m in some if str(m.at.day) in re.findall(r"\d+", when) or m.at.date() == dt.date.today()] if len(some) > 1 else some
@@ -631,10 +654,21 @@ class Bird(Program):
         shows = next((e for e in self.parts(self.part(tab, "messagepane"), 30003, 50030)), None)             # not in its index yet
         return Mail("", name, mail, "", about, dt.datetime.now(), True, False, "", [e.CurrentName for e in [self.part(tab, "attachmentName")] if self.seen(e)], self.text_of(shows), False, "")
 
+    @staticmethod
+    def same(m, name, mail):
+        """Is this mail from the one who stands there? By the address if it shows, else by the whole name."""
+        return m.mail.casefold() == mail.casefold() if mail else plain(m.name) == plain(name)
+
     def rows(self, tab):
-        """The chosen mails in the list that shows: (sender's address, subject and the rest of the line)."""
+        """The chosen mails in the list that shows: (sender, address if it shows, the rest of the line)."""
         tree = self.part(tab, "threadTree")
-        return [m for e in (self.parts(tree, 30079, True) if self.seen(tree) else []) if (e.CurrentAutomationId or "").startswith("threadTree-row") and (m := re.match(r"(.*?) ?<?([^\s<>]+@[^\s<>]+?)>?, (.*)", e.CurrentName or ""))]
+        return [m for e in (self.parts(tree, 30003, 50029) if self.seen(tree) else []) if (e.CurrentAutomationId or "").startswith("threadTree-row") and "selected" in (e.CurrentClassName or "").split() and (m := re.match(r"(.*?)(?: <([^\s<>]+@[^\s<>]+?)>)?, (.*)", e.CurrentName or ""))]
+
+    def count(self, tab):
+        """How many are chosen, as it says over the list: some of them can be further down and not show."""
+        e = self.part(tab, "threadPaneSelectedCount")
+        n = re.search(r"\d+", " ".join([self.first(e), *(x.CurrentName or "" for x in self.parts(e, 30003, 50020))])) if self.seen(e) else None
+        return int(n[0]) if n else 0
 
     def chosen(self):
         x, tab = self.main()
@@ -645,16 +679,18 @@ class Bird(Program):
         out, all_ = [], self.mails()
         for r in rows:
             clock = lambda m: f"{m.at.hour % 12 or 12}:{m.at.minute:02d}" in r[3] and (m.at.date() == dt.date.today() or f"{m.at.day}" in re.findall(r"\d+", r[3].partition(",")[0]))
-            some = [m for m in all_ if m.mail.casefold() == r[2].casefold() and m.subject and plain(m.subject) in plain(r[3]) and clock(m) and m not in out]
+            some = [m for m in all_ if self.same(m, r[1], r[2] or (r[1] if "@" in r[1] else "")) and m.subject and plain(m.subject) in plain(r[3]) and clock(m) and m not in out]
             if len(some) != 1:
                 raise Trouble("I cannot tell which mails are chosen, so I left them alone")
             out.append(some[0])
+        if (n := self.count(tab)) > len(out):
+            raise Trouble(f"{n} mails are chosen, and only {len(out)} of them show. Ask him whether he means all of them")
         return out
 
     def show(self, mail):
         """Opens it by its number, wherever it lies."""
         self.ask_it("mid:" + quote(mail.id, safe="@$.+-_=!*"))
-        there = lambda: (t := self.main()) and t[1] and (h := self.head(t[1])) and plain(h[2]) == plain(mail.subject) and h[1].casefold() == mail.mail.casefold() and t
+        there = lambda: (t := self.main()) and t[1] and (h := self.head(t[1])) and plain(h[2]) == plain(mail.subject) and self.same(mail, h[0], h[1]) and t
         got = self.until(there, 8)
         if not got:
             raise Trouble(f'the mail "{agenda.title(mail.subject, 60)}" did not open')
@@ -704,6 +740,8 @@ class Bird(Program):
         who = [(n.strip(' "') or m, m) for e in self.parts(root, page.CLASS, "pill-label") for n, m in mailstore.PEOPLE.findall(words.shown(e.CurrentName or ""))]
         body = self.text_of(self.paper(root)).strip()
         cut = re.search(r"(?m)^(?=.*\d[./-]\d+[./-]\d).{8,200}:\s*$", body)          # "On 12/28/2026 10:12 AM, Lena Hofmann wrote:": what is under it is what she wrote
+        on = re.search(r"(?m)^ ?-{5,} ?\S.*\S ?-{5,}", body)                        # "-------- Forwarded Message --------"
+        self.passes, cut = bool(on), on or cut
         mine = body[:cut.start()].strip() if cut else body
         return list(dict.fromkeys(who)), self.says(self.part(root, "msgSubject")), mine
 
@@ -750,7 +788,11 @@ class Bird(Program):
         e = next((e for id in button if self.seen(e := self.part(tab, id))), None)
         if not e:
             raise Trouble("there is no such button over this mail" + (". Probably only one person is in it" if "hdrReplyAllButton" in button else ""))
-        self.push(e)
+        if e.GetCurrentPattern(10000):
+            self.push(e)
+        else:                                   # Reply All has a menu of its own, and only its key begins the mail
+            self.focus(tab)
+            self.key(self.main()[0], "ctrl+shift+r")
         return self.begun(had)
 
     def reply(self, step):
@@ -767,7 +809,7 @@ class Bird(Program):
         text, who = self.text(step), self.whom(step)
         about = " ".join(words.shown(step.get("subject")).split())[:200]
         had = {x["window_id"] for x in self.windows()}
-        self.ask_it("mailto:" + ",".join(quote(p.mail, safe="@") for p in who) + "?" + "&".join(f"{k}={quote(v, safe='')}" for k, v in (("subject", about), ("body", text.replace("\n", "\r\n")))))
+        self.ask_it("mailto:" + ",".join(quote(named(p), safe="@") for p in who) + "?" + "&".join(f"{k}={quote(v, safe='')}" for k, v in (("subject", about), ("body", text.replace("\n", "\r\n")))))
         x, root = self.begun(had)
         self.ours = text
         draft = self.until(lambda: (d := self.draft()) and plain(text) in plain(d[2]) and d, 5)
@@ -781,7 +823,7 @@ class Bird(Program):
         x, root = self.begin(("hdrForwardButton",), tab)
         box = self.part(root, "toAddrInput")
         for p in who:
-            self.fill(box, p.mail)
+            self.fill(box, named(p))
             box.SetFocus()
             self.key(x, "enter")
         got = self.until(lambda: {m.casefold() for _, m in self.draft()[0]} == {p.mail.casefold() for p in who}, 4)
@@ -822,11 +864,20 @@ class Bird(Program):
                 e = next((e for id in button if self.seen(e := self.part(tab, id))), None)
                 if not e:
                     raise Trouble(f"there is no {verb} button here")
-                self.push(e)
+                stands = lambda t: [r[0] for r in self.rows(t)] or self.head(t)
+                was = stands(tab)
+                for wait in (2, 6):             # one that is only just opening lets the first press lie. The second goes to the very same mails, or to none
+                    self.focus(tab)
+                    self.push(e)
+                    if self.until(lambda: (now := self.main()[1]) and stands(now) != was, wait):
+                        break
+                else:
+                    raise Trouble(f"I pressed {verb}, and {'the mail is' if len(got) == 1 else 'they are'} still there. Look at it before trying again")
                 gone = len(got)
             else:
                 for m in got:
                     _, tab = self.show(m)
+                    self.focus(tab)
                     self.push(self.part(tab, button[0]))
                     self.until(lambda: not ((t := self.main()[1]) and (h := self.head(t)) and plain(h[2]) == plain(m.subject)), 4)
                     gone += 1
@@ -846,9 +897,12 @@ class Bird(Program):
 
     def unread(self, step):
         x, tab, mail = self.at(step)
-        if not mail.read:                       # the key turns read into unread and back, so here it would make it read
-            raise Trouble("it is unread already")
-        self.key(x, "m")
+        if not mail.id:
+            raise Trouble("Thunderbird has not noted this mail yet. Try again in a moment")
+        self.focus(tab)
+        self.key(x, "m")                        # its own key, which turns read into unread and back. An open mail is always read
+        if not self.until(lambda: any(m.id == mail.id and not m.read for m in self.mails(mail.mail)), 6):
+            raise Trouble("I pressed its key for unread, and it does not show yet whether it took it")
         return self.web.says(f'"{agenda.title(mail.subject, 60)}" is marked as unread.')
 
     # ---- what the mail itself says: its file
@@ -968,18 +1022,10 @@ class Bird(Program):
         tell = bool(others) and step.get("tell") is True
         self.web.moving(title, start, end, new, until, others, tell, [e[1:] for e in got], now)
         x, root = self.entry(title, start)
-        edits = [e for e in self.parts(self.part(root, "calendar-item-panel-iframe") or root, 30003, 50004) if self.seen(e) and re.fullmatch(r"\d+[./-]\d+[./-]\d+|\d\d?[:.]\d\d(?: ?[AaPp][Mm])?", self.says(e).strip())]
-        same = lambda e, at, part: self.says(e).strip().casefold() == self.like(self.says(e), at, part).casefold()
-        if len(edits) != 4 or not all(same(e, at, part) for e, (at, part) in zip(edits, ((start, "day"), (start, "time"), (end, "day"), (end, "time")))):
+        if not self.shows(self.times(root), start, end):
             self.leave(x)
             raise Trouble("the window of that entry does not show the time I expected, so I changed nothing")
-        for e, at, part in ((edits[0], new, "day"), (edits[1], new, "time"), (edits[2], until, "day"), (edits[3], until, "time")):
-            if not same(e, at, part):
-                self.fill(e, self.like(self.says(e), at, part))
-                e.SetFocus()
-                self.key(x, "tab")              # it is taken once the cursor leaves the box
-        if not self.until(lambda: all(same(e, at, part) for e, (at, part) in zip(edits, ((new, "day"), (new, "time"), (until, "day"), (until, "time")))), 3):
-            raise Trouble("the window does not show the new time as it should be, so I did not save it. It is still open")
+        self.set_times(x, root, new, until)
         if others:
             told = self.part(root, "notify-attendees-checkbox")
             box = told and self.pattern(told, 10015, page.U.IUIAutomationTogglePattern)
@@ -989,11 +1035,54 @@ class Bird(Program):
                 box.Toggle()
             if not self.until(lambda: bool(box.CurrentToggleState) == tell, 2):
                 raise Trouble("I cannot set whether the others are told, so I did not save it. It is still open")
-        self.push(self.part(root, "button-saveandclose"))
-        there = lambda: any(t == title and a == new for _, t, a, _ in self.store.entries(now, new + dt.timedelta(1)))
-        if not self.until(lambda: x["window_id"] not in {w["window_id"] for w in self.windows()} and there(), 12):
-            raise Trouble("I saved it, and the calendar does not show it at the new time. Look there before trying again")
+        self.saved_as(x, root, title, new, now)
         return self.web.moved_it(title, start, end, new, until, others if tell else [], now)
+
+    def calendar_shows(self):
+        tab = self.main()[1]
+        return bool(tab) and tab.CurrentAutomationId == "calendarTabPanel"
+
+    def times(self, root):
+        """The boxes of an entry: day and time it begins, day and time it ends."""
+        return [e for e in self.parts(self.part(root, "calendar-item-panel-iframe") or root, 30003, 50004) if self.seen(e) and re.fullmatch(r"\d+[./-]\d+[./-]\d+|\d\d?[:.]\d\d(?: ?[AaPp][Mm])?", self.says(e).strip())]
+
+    def shows(self, edits, start, end):
+        return len(edits) == 4 and all(self.says(e).strip().casefold() == self.like(self.says(e), at, part).casefold() for e, at, part in zip(edits, (start, start, end, end), ("day", "time") * 2))
+
+    def set_times(self, x, root, start, end):
+        edits = self.times(root)
+        if len(edits) != 4:
+            raise Trouble("I do not find the boxes for the time, so nothing was saved. The window is still open")
+        for e, at, part in zip(edits, (start, start, end, end), ("day", "time") * 2):
+            if self.says(e).strip().casefold() != (new := self.like(self.says(e), at, part)).casefold():
+                e.SetFocus()
+                self.fill(e, new)
+                self.part(root, "item-title").SetFocus()        # it is taken once the cursor leaves the box
+                self.until(lambda: self.says(e).strip().casefold() == new.casefold(), 1)
+        if not self.until(lambda: self.shows(edits, start, end), 3):
+            raise Trouble("the window does not show the time as it should be, so I did not save it. It is still open")
+
+    def saved_as(self, x, root, title, start, now):
+        self.push(self.part(root, "button-saveandclose"))
+        there = lambda: any(t == title and a == start for _, t, a, _ in self.store.entries(now, start + dt.timedelta(1)))
+        if not self.until(lambda: x["window_id"] not in {w["window_id"] for w in self.windows()} and there(), 12):
+            raise Trouble("I saved it, and the calendar does not show it at that time. Look there before trying again")
+
+    def add(self, e, now):
+        """A new entry, in Thunderbird's own window for one. He was asked."""
+        had = {w["window_id"] for w in self.windows()}
+        tab = self.calendar()[1]
+        self.push(self.part(tab, "sidePanelNewEvent"))
+        x, root = self.until(lambda: next(((w, r) for w in self.windows() if w["window_id"] not in had and (r := self.root(w)) and self.part(r, "item-title") and len(self.times(r)) == 4), None), 8) or (None, None)
+        if not x:
+            raise Trouble("the window for a new entry did not open")
+        for id, text in (("item-title", e["title"]), ("item-location", e["where"])):
+            if text:
+                self.fill(self.part(root, id), text)
+        self.set_times(x, root, e["start"], e["end"])
+        if self.says(self.part(root, "item-title")) != e["title"]:
+            raise Trouble("the window does not show the title as it should be, so I did not save it. It is still open")
+        self.saved_as(x, root, e["title"], e["start"], now)
 
     def leave(self, x):
         native.u.PostMessageW(x["window_id"], 0x10, 0, 0)
@@ -1009,12 +1098,17 @@ class Bird(Program):
         two = {"d": f"{at.day:02d}", "m": f"{at.month:02d}", "y": str(at.year)} if re.search(r"\b0\d", had) or order != "mdy" and len(re.findall(r"\d+", had)[0]) == 2 and first[0] < 10 else {"d": str(at.day), "m": str(at.month), "y": str(at.year)}
         return sign.join(two[x] for x in order)
 
+    def calendar(self):
+        """The window and the tab with the calendar, brought up."""
+        self.ask_it("-calendar")
+        got = self.until(lambda: (m := self.main()) and m[1] and m[1].CurrentAutomationId == "calendarTabPanel" and m, 6)
+        if not got:
+            raise Trouble("Thunderbird's calendar did not come up")
+        return got
+
     def entry(self, title, start):
         """The window of one entry, opened from the calendar."""
-        self.ask_it("-calendar")
-        x, tab = self.until(lambda: (m := self.main()) and m[1] and m[1].CurrentAutomationId == "calendarTabPanel" and m, 6) or (None, None)
-        if not x:
-            raise Trouble("Thunderbird's calendar did not come up")
+        x, tab = self.calendar()
         had = {w["window_id"] for w in self.windows()}
         clock = f"{start.hour % 12 or 12}:{start.minute:02d}", f"{start.hour}:{start.minute:02d}"
         row = next((e for e in self.parts(tab, page.AUTO, "unifinder-search-results-tree") if (n := e.CurrentName or "").startswith(title) and len(n) > len(title) + 12 and str(start.day) in re.findall(r"\d+", n[len(title):][:40]) and any(c in n[len(title):][:60] for c in clock)), None)
@@ -1036,6 +1130,11 @@ class Bird(Program):
         if not got:
             raise Trouble("the entry did not open")
         return got
+
+
+def named(p):
+    """"Anna Berger <anna@...>", without signs in the name that would make two addresses of it."""
+    return f"{n} <{p.mail}>" if (n := " ".join(re.sub(r"[^\w .-]", " ", p.name).split())) else p.mail
 
 
 def native_order():

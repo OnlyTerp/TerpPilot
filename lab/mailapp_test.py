@@ -40,17 +40,17 @@ def index(home, wal=False):
     if wal: db.execute("pragma journal_mode=wal")
     db.executescript("""create table folderLocations (id integer primary key, folderURI text, dirtyStatus integer, name text, indexingPriority integer);
         create table messages (id integer primary key, folderID integer, messageKey integer, conversationID integer, date integer, headerMessageID text, deleted integer default 0, jsonAttributes text, notability integer);
-        create table attributeDefinitions (id integer primary key, attributeType integer, extensionName text, name text, parameter blob); create table messageAttributes (conversationID integer, messageID integer, attributeID integer, value numeric);
-        create table identities (id integer primary key, contactID integer, kind text, value text, description text, relay integer);
+        create table attributeDefinitions (id integer primary key, attributeType integer, extensionName text, name text, parameter blob); 
+        create table identities (id integer primary key, contactID integer, kind text, value text, description text, relay integer); create table contacts (id integer primary key, name text);
         create table messagesText_content (docid integer primary key, c0body, c1subject, c2attachmentNames, c3author, c4recipients);
         insert into folderLocations values (1,'imap://robin@mail.example/INBOX',0,'Inbox',1),(2,'imap://robin@mail.example/Sent',0,'Sent',1),(3,'imap://robin@mail.example/Trash',0,'Trash',1);
         insert into attributeDefinitions values (43,0,'built-in','from',null),(58,0,'built-in','star',null),(59,0,'built-in','read',null),(60,0,'built-in','repliedTo',null);""")
     who = {}
     for n, ((name, mail), subject, text, files, ago, talk, done, folder) in enumerate(LIST, 1):
         if mail not in who:
-            who[mail] = len(who) + 1; db.execute("insert into identities values (?,?,'email',?,?,0)", (who[mail], who[mail], mail, name))
+            who[mail] = len(who) + 1; db.execute("insert into identities values (?,?,'email',?,'',0)", (who[mail], who[mail], mail)); db.execute("insert into contacts values (?,?)", (who[mail], "" if name == "Anna Berger" else name))
         db.execute("insert into messages values (?,?,?,?,?,?,0,?,0)", (n, folder, n, talk, int((NOW - dt.timedelta(hours=ago)).timestamp() * 1e6), f"m{n}@x.example", f'{{"59":true,"60":{str(done).lower()}}}'))
-        db.execute("insert into messageAttributes values (?,?,43,?)", (talk, n, who[mail])); db.execute("insert into messagesText_content values (?,?,?,?,?,?)", (n, text, subject, files, f"{name} <{mail}>", "Robin Vale <robin@vale.example>"))
+        db.execute("insert into messagesText_content values (?,?,?,?,?,?)", (n, text, subject, files, f"{name} <{mail}> {name if n % 2 else 'undefined'}", "Robin Vale <robin@vale.example>"))
     db.commit(); (home / "prefs.js").write_text('user_pref("mail.identity.id1.useremail", "robin@vale.example");\n')
     return db
 
@@ -63,7 +63,7 @@ def bird():
         got = says(b.mails); how = " while it is open and not put in order yet" if wal else ""
         check("all mails but the thrown away one are read" + how, len(got) == 9 and got[0].subject == "Answer today", got)
     before = {p.name: p.read_bytes() for p in home.iterdir() if not p.name.endswith("-shm")}; b.mails(); check("nothing of it is changed", before == {p.name: p.read_bytes() for p in home.iterdir() if not p.name.endswith("-shm")})
-    check("the ones of a name come by the index", {m.mail for m in b.mails("Lena")} == {LENA[1], LENS[1]}, b.mails("Lena"))
+    check("the ones of a name", {m.mail for m in b.mails("Lena")} == {LENA[1], LENS[1]}, b.mails("Lena"))
     best = mailstore.best(b.mails("Lena"), "Lena", "invoice"); check("the invoice from Lena is the one that is an invoice", [m.subject for m in best] == ["Invoice 2026-118"], best)
     check("a bill is an invoice", [m.subject for m in mailstore.best(b.mails(), "", "bill")][:1] == ["Invoice 2026-118"])
     check("unanswered: people only, and nothing he wrote back to", [m.subject for m in mailstore.unanswered(b.mails(), NOW)] == ["Can we meet on Thursday?", "Photos", "Your contract", "Invoice 2026-118"], mailstore.unanswered(b.mails(), NOW))
@@ -71,6 +71,9 @@ def bird():
     check("Anna Berger is not Anna Bergmann", one("Anna Berger").mail == ANNA[1] and one("anna bergmann").mail == OTHER[1], (one("Anna Berger"), one("anna bergmann")))
     check("Anna alone is asked about, with both addresses", str(one("Anna")).startswith("NO: there are 2") and ANNA[1] in one("Anna") and OTHER[1] in one("Anna"), one("Anna"))
     check("a name that was misheard is asked about, never taken", str(one("Anna Burger")).startswith("NO: there is no Anna Burger") and "Anna Berger" in one("Anna Burger"), one("Anna Burger"))
+    who = lambda said, p: says(mailstore.sure_of, one(p), people, said)
+    check("he said Anna and the brain chose one: he is asked", "Anna Berger" in str(who("write Anna that the contract is signed", "Anna Bergmann")) and "Ask him which" in who("write Anna that the contract is signed", "Anna Bergmann"), who("write Anna that the contract is signed", "Anna Bergmann"))
+    check("he said which one: he is not", who("tell Anna Berger I'll be late", "Anna Berger") is None and who("the one at Bergmann", "Anna Bergmann") is None and who("tell her I'll be late", "Anna Berger") is None)
     check("somebody unknown gets nothing", str(one("Peter Stone")).startswith("NO: there is no Peter Stone"), one("Peter Stone"))
     check("how he sounds comes from his own mails", [m.text for m in b.own(OTHER[1])] == ["Monday is fine. Robin"], b.own())
     db.close()
@@ -101,7 +104,7 @@ class Many(list):
     def GetFirst(s): s.at = 0; return s[0] if s else None
     def GetNext(s): s.at += 1; return s[s.at] if s.at < len(s) else None
     def ResolveAll(s): return True
-    def Add(s, who): m = mailstore.parseaddr(who); s.append(Fake(Name=m[0], Address=m[1], AddressEntry=None, Type=1))
+    def Add(s, who): m = mailstore.sender(who); s.append(Fake(Name=m[0], Address=m[1], AddressEntry=None, Type=1))
 
 
 class Paper:
