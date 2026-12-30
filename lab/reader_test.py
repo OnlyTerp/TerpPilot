@@ -86,6 +86,9 @@ def plain():
     web = types.SimpleNamespace(at=dict(window_id=0), tap=None); H.talk = lambda: ["he: give me the short version"]
     check("the short version, on a page: of the page", lambda: S.quick("give me the short version", web) == dict(do="page", ask="give me the short version", about="sum") and S.quick("give me the short version", win) is None)
     H.talk = lambda: ["he: how do tides work", "you: " + "The moon pulls at the sea. " * 12, "he: give me the short version"]; check("the short version of a long answer is for the planner", lambda: S.quick("give me the short version", web) is None); del H.talk
+    page_ = types.SimpleNamespace(title="Red panda", near="", pages=0); H.talk = lambda: ["he: find me a song"]
+    told = lambda ask, about: "find me a song" in S.question(page_, ask, about, "Red pandas eat bamboo.", False, [], False, False)
+    check("what was said before does not steer the short version of a page", lambda: not told("give me the short version", "sum") and not told("what does this say in english", "") and told("does it say who sings it", "")); del H.talk
     check("what a page in another language says", lambda: ask("What does this say in English?") == "page" and ask("what does this page say in german") == "page")
     check("a failed comment read returns to the same place even after the page grows", comment_scroll)
     check('"how do I fix it" as the very first words is a request, not the rest of one', lambda: not S.doing("how do i fix it") and not S.doing("how can i fix this"))

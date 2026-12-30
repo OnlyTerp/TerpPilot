@@ -740,9 +740,6 @@ class Playit:
         row = next((r for r in page.body if r["role"] in ("Button", "CheckBox") and SUBTITLED.fullmatch(r["label"] or "")), None)
         if not SHOWN_AT.search(page.url or "") or not row or not row.get("el"):
             raise Unsure("the player shows no button for subtitles")
-        none = lambda name: re.search(r"(?i)unavailable", name or "")
-        if none(row["label"]) and not self.until(lambda: not none(row["el"].CurrentName), 4):       # it says so too until they are loaded, and as long as an advert runs
-            raise Unsure("the player says it has no subtitles right now")
         was = self.ticked(row["el"])
         if was is None:
             raise Unsure("the player does not say whether they are on")
@@ -755,7 +752,7 @@ class Playit:
         for d in [d for d in me.past.done if d.n > count]:      # noted below, with a way back that looks how it is set by then
             me.past.drop(d)
         if not self.until(lambda: self.ticked(row["el"]) == on, 1.5):
-            raise Trouble("the player did not take that")
+            raise Trouble("the player offers no subtitles for this right now" if re.search(r"(?i)unavailable", row["label"]) else "the player did not take that")        # only then: YouTube can call them unavailable while they show
         self.outcome = f"The subtitles are {'on' if on else 'off'}."
         undo.note(self.host, "sound", f"The subtitles are {'off' if on else 'on'} again.", lambda: self.subs(page.steady(), not on))
 
