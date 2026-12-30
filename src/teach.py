@@ -672,7 +672,6 @@ class Watch:
 
 class Teach:
     DO, PAGE = {"teach"}, ("draw bar",)            # the bar's page has just begun, or found its way back after the PC slept
-    PROOF = "what he showed is kept that way"      # it tells him itself what came of it
     SHORT = '''teach: {"do":"teach","act":"watch"} "watch me do this", "let me show you how": he does it, you learn it.'''
     PROMPT = '''{"do":"teach","act":"watch","name":"send the weekly report to Sam"}   "watch me do this", "let me show you how": he does it once and it becomes a routine. name: only if he said one. Then done, no expect'''
 

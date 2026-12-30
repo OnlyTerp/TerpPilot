@@ -1208,7 +1208,6 @@ TITLE = re.compile(r"(?:make|turn) (?:this|this (?:line|paragraph|text)|the (?:m
 
 class Office:
     DO, PROMPT = {"cells", "doc"}, ""           # the planner is told in around, and only while there is something to use it on
-    PROOF = "the file in front was read again"
     CELLS = """The cells are not among the controls. Work in them with these steps only; never click, type or press keys for them:
 {"do":"cells","put":[["Rent",900],["Food","=B2*2"]],"at":"A5"}   values from this cell on, row by row, all in one step. Also a single value. null leaves a cell as it is, "" empties it. Numbers without quotes, dates as "2026-03-31", formulas in English with commas.
 {"do":"cells","total":"C"}      the right formula under the last row of that column. Also "as":"average", "count", "max" or "min".

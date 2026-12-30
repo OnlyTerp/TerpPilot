@@ -222,7 +222,6 @@ class Turn:
 
 class Handover:
     DO, PROMPT, PAGE = {"his turn"}, "", ("draw bar",)       # the bar's page has just begun, or found its way back after the PC slept
-    PROOF = "the request goes on"
 
     def __init__(self, host):
         self.host, self.turn, self.back, self.lock = host, None, None, threading.Lock()

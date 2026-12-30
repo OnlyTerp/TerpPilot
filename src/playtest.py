@@ -38,7 +38,6 @@ import privacy
 import reflex
 import tongue
 import undo
-from door import Outcome
 from pc import Trouble
 
 NOWINDOW, NEWGROUP = 0x08000000, 0x200
@@ -802,7 +801,7 @@ class Playtest:
         place = self.where(step, window)
         line = str(step.get("run") or "").strip()
         if self.job and self.job.state == "working" and os.path.normcase(self.job.root) == os.path.normcase(place.folder):
-            return Outcome("unsure", f"{self.job.called} is still changing {place.name}. I run it as soon as it is done.")
+            return f"{self.job.called} is still changing {place.name}. I run it as soon as it is done."
         way = self.way(place, line)
         self.may_run(place, way)
         if line:
@@ -863,7 +862,7 @@ class Playtest:
                 it.told = True                              # he hears it now, and not a second time
                 raise Broke(self.crash(place, it))
             time.sleep(.05)
-        return Outcome("unsure", f"{place.name} was started, but I see {'no address' if way.web else 'no window'} of it yet." if it.alive else f"{place.name} has ended.")
+        return f"{place.name} was started, but I see {'no address' if way.web else 'no window'} of it yet." if it.alive else f"{place.name} has ended."
 
     def crash(self, place, it):
         got = fault_in(it.text(), place.folder)
@@ -1426,10 +1425,9 @@ class Playtest:
         try:
             told = do(step, window)
         except Broke as e:
-            told = Outcome("failed", f"{e} Say fix it, and I hand that to your agent.")
-        if not isinstance(told, Outcome):
-            told = Outcome("unsure", told) if act in ("fix", "inspect") else Outcome("done", told, "project state read back")
-        return told.spoken(self.host)
+            told = f"{e} Say fix it, and I hand that to your agent."
+        self.host.say(told)
+        return None
 
     def quick(self, text, window=None):
         """What is certain without a model. It goes by words first: which project is in front takes a few milliseconds."""

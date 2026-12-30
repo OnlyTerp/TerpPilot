@@ -785,7 +785,6 @@ class Names:
 
 class Count:
     DO, PROMPT = {"count"}, ""          # the planner is told in around, and only when his words are about counting
-    PROOF = "it is listening for the numbers"
 
     def __init__(self, host):
         self.host, self.on, self.mouth, self.kept, self.lock = host, False, None, None, threading.RLock()       # kept: what was still open when the last count was stopped, and in which list

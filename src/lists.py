@@ -271,7 +271,6 @@ class Sure(dict):
 
 class Lists:
     DO, PAGE, WHOLE = {"list"}, {"lists"}, True         # WHOLE: his words as they were written down, because of the commas and the capitals
-    PROOF = "the list is kept"                  # a silent end: a file that was not written raises
     PROMPT = '''{"do":"list","act":"add","list":"shopping","items":["2 eggs"]}  or remove, read, clear, copy, open: his lists and "notes"'''
 
     def __init__(self, host):

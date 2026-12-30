@@ -118,20 +118,6 @@ def rolling(hwnd):
     return bool(found)
 
 
-def beside(hwnd):
-    """The windows of this program that show, such as the menu of a right click."""
-    found, pid = set(), w.DWORD()
-    u.GetWindowThreadProcessId(w.HWND(hwnd), c.byref(pid))
-
-    def look(h, _):
-        its = w.DWORD()
-        if u.IsWindowVisible(w.HWND(h)) and u.GetWindowThreadProcessId(w.HWND(h), c.byref(its)) and its.value == pid.value:
-            found.add(h)
-        return True
-    u.EnumWindows(native.PROC(look), 0)
-    return found
-
-
 UPS = 0x101, 0x105, 0x202, 0x205, 0x208         # a key or a button is let go
 
 
@@ -1198,7 +1184,6 @@ HAZY = "I dragged it, but I can't see whether it landed."
 
 class Strokes:
     DO = {"drag", "sketch"}
-    PROOF = "the window, or what it says of itself, is as it should be"         # a silent end: it has looked, see unproven for the rest
     unproven, hazy = "", None           # what he is told of the last step, if nobody could see whether it worked; the drag that did: the job, the window and where it began
     UNSEEN = True                       # what serve gives back can say that nothing came of it, so the brain reads that first
     OPEN = {"drag"}                     # other programs may use this one as well
@@ -2421,14 +2406,9 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             window.steady()
             return None
         if act == "right":
-            shown = lambda: (beside(window.at["window_id"]), [(r["role"], r["label"]) for r in window.steady().body])
-            was, end = shown(), time.perf_counter() + 1
             pen.press(x, y, "right")
             time.sleep(.12)
-            while (same := shown() == was) and time.perf_counter() < end:
-                time.sleep(.05)
-            if same:
-                self.unproven = f"I right-clicked {name}, but I see no menu."
+            window.steady()
             return None
         tabs = lambda: [t["id"] for t in pages.tabs(window.at["window_id"])] if hasattr(window, "tap") else []
         page, open_, same = hasattr(window, "tap"), tabs(), self.unchanged(window, act == "double", row if act != "double" else None)
@@ -2594,8 +2574,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         self.did = f"Selected {len(got)} row{'s' * (len(got) != 1)}" if got else "Selected nothing any more"
         if not ok:
             if not got and not before:
-                self.unproven = "The rows were pressed, but this window does not tell which ones are selected. Look"
-                return self.unproven
+                return "The rows were pressed, but this window does not tell which ones are selected. Look"
             raise Trouble(f"now selected: {', '.join(got)[:200] or 'nothing'}. That is not what was wanted")
 
     # ---- Paint

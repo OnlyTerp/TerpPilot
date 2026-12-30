@@ -908,7 +908,6 @@ def first(steps, st):
 # ---- the add-on -----------------------------------------------------------------------
 class Amend:
     DO, PROMPT = {"retouch"}, ""          # said in fixed ways, and none of them needs a model
-    PROOF = "the text in the box was read again"
     WHOLE = True                        # what is written is written as he said it
 
     def __init__(self, host):

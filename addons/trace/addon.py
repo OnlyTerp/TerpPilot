@@ -34,7 +34,6 @@ def terminal(window):
 
 class Addon:
     DO = {"trace"}
-    PROOF, unproven = "the window was read", ""
     PROMPT = """
     An error or stack trace that a program printed in the terminal or code editor in front. Errors on web pages and in documents: page.
     {"do":"trace","act":"explain"}  what went wrong, why, and in which line
@@ -95,7 +94,7 @@ class Addon:
         return "I cannot see the error in this terminal. Scroll up to the message."
 
     def serve(self, step, window):
-        act, self.unproven = str(step.get("act") or "explain"), ""
+        act = str(step.get("act") or "explain")
         if act not in ("explain", "where", "read", "open"):
             raise RuntimeError(f"trace cannot {act[:30]}")
         if window is None and not self.found:
@@ -122,7 +121,7 @@ class Addon:
 
     def open(self, got, window):
         self.over.clear()                       # first of all, so that a "stop" while it still looks for the file is not lost
-        spot, at, self.unproven = got.spot, voice.place(got.spot, False), "not seen open"
+        spot, at = got.spot, voice.place(got.spot, False)
         if not at:
             raise RuntimeError("the error does not say in which file it is")
         if not spot.mine:
@@ -142,7 +141,6 @@ class Addon:
         if p.poll():
             raise RuntimeError(f"{title} did not open the file")
         if seen:
-            self.unproven = ""
             return f"{at} is open in {title}.{gone}"
         return f"I asked {title} to open {at}, but I have not seen it come up yet.{gone}"
 

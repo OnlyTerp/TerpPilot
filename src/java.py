@@ -359,7 +359,6 @@ ASKED = re.compile(r"(?:please )?(?:(?:switch|turn) (?P<a>on|off) (?:the )?java(
 class Java:
     """His own words for it. The planner has no step for this."""
     DO, PROMPT = {"java"}, ""
-    PROOF = "Java's own list was read again"
 
     def __init__(self, host):
         self.host = host
@@ -376,8 +375,6 @@ class Java:
             if not self.host.approve("Switch on Java's bridge, so that I can work in Java programs" if step["on"] else "Switch off Java's bridge", COSTS if step["on"] else ""):
                 raise PermissionError("Switch Java's bridge")
             switch(step["on"])
-            if listed() != step["on"]:
-                raise RuntimeError("Java's bridge is as it was, it did not take that")
 
     def told(self, step):
         now = "on" if step["on"] else "off"

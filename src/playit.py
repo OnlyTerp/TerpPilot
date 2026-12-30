@@ -458,7 +458,6 @@ REPEATS = re.compile(r"(?i)(?:(?:enable|disable|turn (?:on|off)) )?(?:repeat|loo
 
 class Playit:
     DO, WHOLE = {"playit"}, True
-    PROOF, unproven = "the player says how it is", ""          # a silent end: it has looked, and says in unproven where the player told nothing
     PROMPT = ""                                 # it is for his words, and the brain has the play step of tunes.py
 
     def __init__(self, host):
@@ -615,7 +614,7 @@ class Playit:
     check = property(lambda self: self.host.terppilot.check)
 
     def serve(self, step, window):
-        self.outcome, self.unproven, self.where, choice, self.choice = "", "", "", self.choice, None
+        self.outcome, self.where, choice, self.choice = "", "", self.choice, None
         page, self.window = window if window is not None and hasattr(window, "tap") else None, window
         name, on = " ".join(str(step.get("name") or "").split())[:120], str(step.get("on") or "").casefold()
         try:
@@ -893,7 +892,7 @@ class Playit:
             raise No(what)
         page.click(row)
         undo.note(self.host, "other", "That download was started. Delete the file if you do not want it.")
-        self.outcome = self.unproven = f"I pressed {row['label']}."
+        self.outcome = f"I pressed {row['label']}."
 
     def subs(self, page, on):
         """The player's own button for them. One that is not there, or does not say how it is set, is for the brain."""
@@ -954,7 +953,7 @@ class Playit:
             except (Stop, comtypes.COMError):           # the page is being built
                 pass
             time.sleep(.08)
-        self.outcome = self.unproven = f"{thing.title[:70]} is open. I cannot tell from here whether it plays."
+        self.outcome = f"{thing.title[:70]} is open. I cannot tell from here whether it plays."
         return bool(pressed)
 
     def read_out(self, name, page):

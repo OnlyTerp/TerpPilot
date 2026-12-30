@@ -436,7 +436,6 @@ class List:
 
 class Trail:
     DO = {"trail"}
-    PROOF = "the page that came up was read"
     PROMPT = """
     {"do":"trail","act":"next"}     the next page of results; also "previous", "page" with "n":3, "more" (load more). "next result", "previous result", "results" (back to them), and "open" with "n":3: the first three in new tabs."""
     SHORT = '''trail: {"do":"trail","act":"next"} page of results; previous, more, results (back to them).'''

@@ -46,7 +46,6 @@ def day(text):
 
 class Addon:
     DO = {"repo"}
-    PROOF = dict(add="the list was read again", forget="the list was read again")
     PROMPT = """
     The user's git repositories, reading only:
     {"do":"repo","act":"changes","name":"terppilot"}  files changed and not committed. Without "name" every project with unsaved work

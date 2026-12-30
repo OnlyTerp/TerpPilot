@@ -43,7 +43,6 @@ def ended(step):
 
 class Addon:
     DO = {"steps"}
-    PROOF = "its own list of steps"
     PROMPT = """
     {"do":"steps","act":"start","what":"tidy the kitchen","aloud":true}   he finds it hard to begin with something of his own, away from the PC or at it: a few small steps, given to him one at a time. what: in his words, from what he said just now or before; if you do not know it, ask
     {"do":"steps","act":"done","aloud":true}   while small steps are open: he did this one, he gets the next. Also "smaller" (this one is too big), "skip", "now" (what was I doing?), "stop" (put the list away)

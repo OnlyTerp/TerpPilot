@@ -155,7 +155,7 @@ def changes(m):
         m.calls = lambda app: [call]
         step = dict(act="mute", did=True)
         answer = m.serve(step)
-        check("he muted himself: no press, no credit and no change to undo", not pressed and "already" in answer and not step["did"] and not notes and answer.status == "nothing", (pressed, step, answer))
+        check("he muted himself: no press, no credit and no change to undo", not pressed and "already" in answer and not step["did"] and len(notes) == 1 and notes[0][2] == "", (pressed, step, answer))
         del m.calls
     finally:
         meetings.Call.look, meetings.owner, page.address, page.tabs, meetings.undo.note = was

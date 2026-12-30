@@ -307,7 +307,6 @@ def about(app, web=False):
 
 class Appbook:
     DO = {"appbook"}
-    PROOF = "the app was read again"
     PROMPT = ""
 
     def __init__(self, host):

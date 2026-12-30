@@ -432,7 +432,6 @@ class Habits(runs.Runs):
     WHOLE = True                # a long request, and names, need his capitals and commas
     timers = None
     DO = {"habit"}
-    PROOF = "the routine is running, or its list is kept"     # a silent end: a routine that runs tells him itself how each step went
     PAGE = ("habit",)
     SHORT = '''habit: {"do":"habit","act":"run","name":"stream mode"} a saved routine. {"do":"habit","act":"watch","what":"the render is done","shows":"Finished"} "tell me when", "as soon as": this text appears; "then":"open Twitch" what follows. {"do":"habit","act":"course","how":"resume"} "carry on with that": the routine that you are told stopped midway goes on; "how":"skip" without that step.
 More: when something goes away, changes, passes a number, a program or download ends, somebody writes; save or change a routine ("when I say X", "have it wait until", "remember what I just did"), schedules ("every day at nine", "in 20 minutes").'''

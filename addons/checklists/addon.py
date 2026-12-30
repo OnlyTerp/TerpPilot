@@ -63,7 +63,6 @@ def when(at):
 
 class Addon:
     DO = {"checklists"}
-    PROOF = "the lists are kept that way"
     WHOLE = True                                # the commas say where one thing ends
     PROMPT = """
     Checklists used again and again, gone through one by one. Shopping, to-do and other lists where things come off are "list".

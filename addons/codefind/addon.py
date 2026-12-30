@@ -75,7 +75,6 @@ def test_like(rel):
 
 class Addon:
     DO = {"codefind"}
-    PROOF, unproven = "the project was read", ""
     PROMPT = """
     Finds code in the user's project by how its name sounds. "name" as the user said it: never guess the spelling.
     {"do":"codefind","act":"find","name":"parse config","kind":"function"}  where it is defined. "kind" (function, class, constant, file...) and "in" (a folder) are optional
@@ -259,7 +258,6 @@ class Addon:
         if act not in ("find", "uses", "list", "open", "project"):
             raise RuntimeError(f"codefind cannot {show(act)}")
         self.halted.clear()
-        self.unproven = ""
         if act in ("find", "uses", "list") or act == "open" and step.get("n") is None:
             self.hits = []                      # "the second one" is one of the new answer, or none
         return getattr(self, "do_" + act)(step, window)
@@ -419,7 +417,6 @@ class Addon:
                 raise RuntimeError(f"{show(name)} is not in {show(base(rel))} any more")
             line = min(now, key=lambda x: abs(x - line))
             says = f"{show(base(rel))}{inside(rel)}, line {line}"
-        self.unproven = "not seen open"
         if scan.ext(rel) == "code-workspace":   # the editor would leave the project for it
             return f"It is {says}. I did not open it, because the editor would take it for another project to switch to."
         got = editor.pick(window, [places.program(x) for x in map(places.Seen, self.windows())], Path(folder))
@@ -442,7 +439,6 @@ class Addon:
             if twin:
                 return f"I asked {called} for {says}. A file called {show(base(rel))} was already open there, so I cannot tell whether it is the right one now."
             if shown():
-                self.unproven = ""
                 return f"Opened {says}, in {called}."
         return f"I asked {called} to open {says}, but I have not seen it there yet."
 

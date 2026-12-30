@@ -285,16 +285,12 @@ class Jobs:
     def serve(self, step, window=None):
         act = step.get("act") or "list"
         if act == "list":
-            rows = self.listed()
-            text = self.tell(rows)
+            text = self.tell(self.listed())
             self.show()
-            if not rows:
-                return door.Outcome("unsure" if self.missing else "nothing", text)
-            return door.Outcome("done", text, f"{len(rows)} jobs listed")
+            return text
         if type(step) is not Own or getattr(self.host, "by_phone", False):
             raise Trouble("only he can say that a job goes on or is forgotten")
-        back = self.press(act, step["id"])
-        return back if isinstance(back, door.Outcome) else door.Outcome("done", back, f"job {act} accepted")
+        return self.press(act, step["id"])
 
     def told(self, step):
         return dict(go="Going on with it", forget="Forgot that one").get(step.get("act"), "Your jobs")
@@ -304,9 +300,9 @@ class Jobs:
         with self.pressed:                      # a double click is one
             row = next((r for r in self.rows() if r["id"] == one), None)
             if row is None:
-                raise door.Outcome("nothing", "that one is finished or gone by now. Ask again what you were doing").error(Trouble)
+                raise Trouble("that one is finished or gone by now. Ask again what you were doing")
             if act not in row["can"]:
-                raise door.Outcome("nothing", "that one is still running" if row["state"] == "working" else "there is nothing to go on with there" if act == "go" else "that cannot be forgotten").error(Trouble)
+                raise Trouble("that one is still running" if row["state"] == "working" else "there is nothing to go on with there" if act == "go" else "that cannot be forgotten")
             back = self.stores[row["store"]][1](act, one.partition("/")[2], row)
         self.show()
         name = course.short(row["text"], 60)

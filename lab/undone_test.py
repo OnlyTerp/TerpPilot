@@ -135,8 +135,7 @@ def looks():
         form, L, host = room(); a = moved(L); L.serve(dict(do=do), None); r = back(L); check(f"{do}: only a look, so undo moves the file back", r and r[0] and a.exists(), r)
     for step in (dict(do="call", act="muted"), dict(do="saved", act="list"), dict(do="renew", act="look"), dict(do="quiz")):
         form, L, host = room(); a = moved(L); Reads.DO = Reads.DO | {step["do"]}; L.serve(step, None); r = back(L); check(f"{step}: the same", r and r[0] and a.exists(), r)
-    form, L, host = room(); a = moved(L); result = L.serve(dict(do="newkind"), None); r = back(L)
-    check("a sentence from an unknown part is heard but not credited with a change", result.status == "unsure" and result == "It is dry." and r and r[0] and a.exists(), r)
+    form, L, host = room(); a = moved(L); L.serve(dict(do="newkind"), None); r = back(L); check("a kind from somebody else's add-on is said to be done, as before", r and not r[0] and "It is dry" not in r[1] and not a.exists(), r)
 
 
 for f in (table, forms, likes, rows, looks):

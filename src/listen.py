@@ -522,7 +522,6 @@ class Book:
 # ---- the add-on -----------------------------------------------------------
 class Listen:
     DO = {"listen"}
-    PROOF = "the player or the reading voice took it"       # a silent end: it sought and looked, or the voice goes on by itself
     SHORT = '''listen: {"do":"listen","act":"just","seconds":45} what was just said in a video, stream or call. {"do":"listen","act":"video","ask":"the short version"} about the YouTube video showing. Both then look. {"do":"listen","act":"read"} reads the page aloud, "act":"stop" ends that, both without say.
 More: jump in the video, read on or from a part.'''
     WHEN = re.compile(r"(?i)\b(?:skip|jump|rewind|fast forward|go back (?:\w+ ){1,3}(?:seconds?|minutes?)|go to (?:minute )?(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)|read\b.*\bfrom|(?:go on|carry on|continue|keep on|keep) (?:with|reading))\b")          # his words that need all of PROMPT at once

@@ -29,7 +29,6 @@ import sheet
 import things
 import undo
 import words
-from door import Outcome
 from pilot import Stop
 from strokes import Draft, asked
 
@@ -227,7 +226,6 @@ class _Receipt(threading.Event):
 
 class Draw:
     DO = {"draw"}
-    PROOF = "its own marks are as asked"        # a silent end: they are its own list, and what is missing there raises
     PAGE = ("draw ready", "draw done", "draw empty", "draw bar", "draw clear", "shell up")            # what ui/overlay.html tells, the bar, and the shell when the monitors changed: host.clicked(d) passes it to clicked()
     SHORT = '''draw: {"do":"draw","shapes":[{"k":"ring","on":5}]} k: ring, underline, mark, cross ("cross out"), tick (only a drawing: a box is ticked with click), point (arrow to it); on: a control's id, or words exactly as in the window. {"do":"draw","picture":"a cat"} {"do":"draw","diagram":"our signup, step by step"} with every fact from the talk or window. {"do":"draw","explain":"how attention works"} "explain", "show me how it works". "What am I looking at", "walk me through this", "what is wrong here": explain with "about":"screen", not answer. Then no say. {"do":"draw","clear":true}
 More: big text, arrows and shapes anywhere, charts, math, colours, change the diagram that is up, another monitor.'''
@@ -317,9 +315,7 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
         made, missing = self.show(shapes, window, wait=True, screen=(self.screen(window) if marks else self.place(step, window))["id"])
         if not made:
             raise pc.Trouble(f"I cannot find {missing[0]!r} in this window" if missing else "that drawing made no sense")
-        if missing:
-            return Outcome("unsure", "Drawn, except on these, which are not in the window: " + json.dumps(missing))
-        return Outcome("done", "Drawn.", "drawing displayed")
+        return "Drawn, except on these, which are not in the window: " + json.dumps(missing) if missing else None
 
     def post(self, window):
         """Read only the selection or the open post itself. On a feed, the first post can be anybody's."""
@@ -502,7 +498,6 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
             self.script = dict(script=draft.text, title=extra["title"] or what, batch=batch, isolated=isolated)
         self.host.shown = time.time() + 3
         self.host.log("diagram", topic=(what or change)[:80], pieces=len(there) + len(rest), where="screen")
-        return Outcome("done", "It is on your screen.", "diagram displayed")
 
     def wait(self, event, draft, begin=None, seconds=60):
         """Until that has happened, or he says stop: then nothing of it stays."""

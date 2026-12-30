@@ -48,7 +48,6 @@ def boxes(window):
 
 class Addon:
     DO = {"boxes"}
-    PROOF = "every box was looked at again"
     PROMPT = """
     You can tick or clear many check boxes of this window in one step. For one box, click it as always.
     {"do":"boxes","to":"on"}      all of them. "off" clears them

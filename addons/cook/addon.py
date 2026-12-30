@@ -71,7 +71,6 @@ def fits(r):
 
 class Addon:
     DO = {"cook"}
-    PROOF = dict(undo="the recipes are kept that way")
     PROMPT = """
     Goes through a recipe step by step. It searches none. A video is "follow", a step's timer is "timer".
     {"do":"cook","act":"open"}  the one in the window. "name":"pancakes": a saved one. "text": one they typed, every line as written

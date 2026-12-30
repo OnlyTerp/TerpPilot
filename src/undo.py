@@ -85,8 +85,7 @@ CONTRACT = {kind: how for how, kinds in dict(
     unknown=("dwell", "backup", "follow", "gamefeed", "guide", "hello", "lesson", "listen", "narrate", "skill", "teach", "weather")).items() for kind in kinds}
 
 
-QUIET["jobs"] = {"", "list"}
-CONTRACT |= dict(roblox="final", callnotes="final", jobs="final")
+CONTRACT |= dict(roblox="final", callnotes="final")
 
 
 class Left(Exception):
@@ -416,12 +415,7 @@ def restore(me, jobs, n):
                 stuck = True            # it stays on the list, so that "undo that" once more does not reach for something older
                 continue
             try:
-                back = d.back()
-                if isinstance(back, door.Outcome):
-                    if not back.done:
-                        return False, back
-                else:
-                    bad += back or []
+                bad += d.back() or []
                 good.append(d.said)
                 if getattr(d, "saved", None):
                     good.append("The file on disk still has the saved version." if d.saved == "yes" else "I left the file on disk alone.")
@@ -441,9 +435,7 @@ def restore(me, jobs, n):
                 continue
             except PermissionError as e:
                 # his no has no number of an error, Windows' no has one: a file that another program holds, mostly
-                if e.errno is None:
-                    return False, door.Outcome("declined", "You said no, so I left it.")
-                bad.append(f"I could not put back {(os.path.basename(str(e.filename or '')) or 'it') if d.said.endswith('.') else d.said}: Windows did not let me. If it is open in another program, close it there and say undo that again.")
+                bad.append("You said no, so I left it." if e.errno is None else f"I could not put back {(os.path.basename(str(e.filename or '')) or 'it') if d.said.endswith('.') else d.said}: Windows did not let me. If it is open in another program, close it there and say undo that again.")
                 continue                # he may still want it later, as after a stop in the middle
             except Exception as e:
                 bad.append(f"I could not put back {'it' if d.said.endswith('.') else d.said}: {str(e).rstrip('.')[:160]}.")

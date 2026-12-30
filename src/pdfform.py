@@ -19,7 +19,6 @@ import reflex
 import slips
 import tidy
 import undo
-from door import Outcome
 from pilot import No
 from pc import Trouble, barred, patient
 from pdfink import Tight
@@ -302,7 +301,7 @@ class Pdfform:
         if not form.blanks:
             if not any(p.chars for p in form.prints.values()):
                 raise Trouble(f"{name} is a scan, only a picture of paper, so I cannot see where its blanks are")
-            raise Outcome("nothing", f"I found nothing to fill in in {name}: no fields, no lines and no empty boxes").error(Trouble)
+            raise Trouble(f"I found nothing to fill in in {name}: no fields, no lines and no empty boxes")
         known = self.known(step, window, path)
         self.host.terppilot.check()
         got, refused = self.sorted(form, copy, self.ask(form, copy, known), known)
@@ -311,7 +310,7 @@ class Pdfform:
         name_ = lambda n: form.blanks[n - 1].label or f"blank {n}"
         if not got:
             empty = [name_(n) for n in sorted(mine) if not form.blanks[n - 1].has and n not in copy.answers and form.blanks[n - 1].kind != "tick"]
-            return Outcome("nothing", " ".join([f"I have nothing to put into {name} yet, so I left it as it is."] + refused + [f"It asks for {some(empty)}. Tell me, and I fill it in."] * bool(empty and not refused)))
+            return " ".join([f"I have nothing to put into {name} yet, so I left it as it is."] + refused + [f"It asks for {some(empty)}. Tell me, and I fill it in."] * bool(empty and not refused))
         answers, before = {**copy.answers, **got}, dict(copy.answers)
         while True:
             try:
@@ -325,7 +324,7 @@ class Pdfform:
                 if n in before:
                     answers[n] = before[n]
                 if not got:
-                    return Outcome("nothing", " ".join(refused))
+                    return " ".join(refused)
                 form = Form(copy.raw)           # half of it is written already
         self.proof(form, raw, answers)
         dest, place = self.save(path, copy, raw, answers, {})

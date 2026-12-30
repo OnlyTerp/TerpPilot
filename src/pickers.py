@@ -21,7 +21,6 @@ import reflex
 import system
 import undo
 import words
-from door import Outcome
 from habits import PARTIAL, wanted, written_to
 from pc import Declined, Trouble, Unmatched
 from system import CALLED, KINDS, listed, until
@@ -191,8 +190,6 @@ More: a folder, several or found files, move a download.'''
         back = do(step, window)
         if step.get("act") != "download" and self.did:
             undo.note(self.host, "other", f"I {self.did[0].lower()}{self.did[1:]}")
-        if self.did:
-            return Outcome("done", back or self.did, self.did)
         return back
 
     def told(self, step):
@@ -557,7 +554,7 @@ More: a folder, several or found files, move a download.'''
             raise Declined("the user said no, so it was not saved")
         self.confirm(b, str(at / name) if at else name, old, unchanged if at else None)
         if not at:
-            return Outcome("unsure", f"The window took the name {name}, but I could not verify where it was saved.")
+            return f"The window took the name {name}, but I could not verify where it was saved."
         saved = None
         def new():
             nonlocal saved
@@ -565,7 +562,7 @@ More: a folder, several or found files, move a download.'''
             saved = changed[0] if len(changed) == 1 else None
             return saved
         if not until(new, 3, .02):
-            return Outcome("unsure", f"The window took the name {name}, but I could not verify a save in {at.name}.")
+            return f"The window took the name {name}, but I could not verify a save in {at.name}."
         self.did = f"Saved {saved} in {at.name}"
 
     # ---- downloads --------------------------------------------------------------
@@ -616,7 +613,7 @@ More: a folder, several or found files, move a download.'''
                 if then and watch and waited > 5:       # it can take long, so it is watched for and he gets his voice back
                     watch.serve(dict(do="habit", act="watch", what="the download is done", file="downloads", then=f"{then} the download" + (f" to {to}" if to else "")), window)
                     self.did = f"It is still coming. I will {then} it when it is there"
-                    return Outcome("unsure", self.did + ".")
+                    return self.did + "."
                 if time.time() - moved > 15 and not any(written_to(folder / n) for n in coming):
                     raise Trouble("the download does not go on. The browser may be asking whether to keep the file; that is for him to say")
                 if waited > 240:

@@ -20,7 +20,6 @@ from urllib.parse import parse_qsl, urljoin, urlsplit
 import page as pages
 import reflex
 import words
-from door import Outcome
 from pc import Trouble
 from pilot import Unsure
 
@@ -1303,7 +1302,6 @@ class Pagelist:
             raise Unsure("that does more than show something")
         me.act(dict(do="click", id=now["id"]), page)
         self.outcome = f"Opened {words.shown(now['label'])[:80]}." if now["role"] == "Hyperlink" and now["label"] else f"Pressed {words.shown(now['label'])[:60]}." if now["label"] else "Pressed it."
-        return Outcome("done", self.outcome, "pressed the matched row")
 
     def around(self):
         return ""

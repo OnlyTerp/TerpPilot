@@ -47,7 +47,6 @@ def flat(text):
 
 class Addon:
     DO = {"hours"}
-    PROOF = dict(on="kept", off="kept", forget="kept")
     PROMPT = """
     How long each program was in front, counted only after he switched it on. Programs only: it does not know websites, files or games in a browser.
     {"do":"hours","act":"all","day":"today"}  where his time went. "day" is today, yesterday, a weekday or week (the last seven days)

@@ -183,7 +183,6 @@ def seen(page, row):
 
 class Surf:
     DO, WHOLE = {"web"}, True               # quick() gets his words as they came, because "on this page" matters here
-    PROOF = "the page was read again"
     SHORT = '''web: {"do":"web","act":"no cookies"} or "close popup". {"do":"web","act":"zoom","to":"in"} or out. {"do":"web","act":"tab","text":"invoice"} the tab with this on its page.'''
     WHEN = re.compile(r"(?i)\b(?:clos|shut|get rid|kill)\w*\b.*\btabs\b")          # his words that need all of PROMPT at once: closing the others is told there
     PROMPT = """

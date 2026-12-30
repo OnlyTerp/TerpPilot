@@ -24,7 +24,6 @@ import zipfile
 import privacy
 import tidy
 import words
-from door import Outcome
 from listen import sentences
 from pc import Declined, Trouble, older
 from reader import NOTHING, ORDER, STOPS, Read, Reader, pick
@@ -934,7 +933,7 @@ class Papers(Reader):
             got.gaps.append(f"only about {max(1, round(100 * share))} percent of it, taken from all over, because it is too long to read whole")
         self.still(turn)
         self.offer([path])
-        return self.respond(got, ask, "sum", text, None, turn)
+        self.respond(got, ask, "sum", text, None, turn)
 
     def answer(self, ask, turn, only=None):
         want = [x for x in tidy.wanted(ask) if x not in VAGUE]
@@ -961,12 +960,12 @@ class Papers(Reader):
                 if proof:
                     self.offer([b.path for b, _ in proof])
                     return self.tell(f"{out} {self.where(proof)}", first)
-                return self.tell(Outcome("unsure", f"I am not certain of this, because I cannot find the exact words for it again: {out}"))
+                return self.tell(f"I am not certain of this, because I cannot find the exact words for it again: {out}")
             other = out.removeprefix(NOTHING).strip()
             none = again and other or none
             want = [x for x in tidy.wanted(other) if x not in VAGUE and x not in want][:12]       # what else it may be called there: "animals" for "pets"
         self.still(turn)
-        return self.tell(Outcome("nothing", f"{none} {self.gaps(ask, files, every)}"))
+        self.tell(f"{none} {self.gaps(ask, files, every)}")
 
     def gaps(self, ask, files, every):
         """What was looked at when nothing was found, and what was not."""

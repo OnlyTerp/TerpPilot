@@ -51,7 +51,6 @@ flat = lambda x: " ".join(str(x or "").split())
 
 class Addon:
     DO = {"snippets"}
-    PROOF, unproven = "it was read again", ""
     PROMPT = """
     Whole code constructs typed at the cursor of a code editor, in the open file's language. Names as spoken; imports as spelled in code.
     {"do":"snippets","act":"function","name":"parse config","args":["path",{"name":"strict","default":true}],"returns":"dict"}
@@ -80,7 +79,7 @@ class Addon:
             self.broken = True                  # it stays as it is, so nothing in it is lost by writing over it
 
     def serve(self, step, window):
-        act, self.unproven = str(step.get("act") or ""), ""
+        act = str(step.get("act") or "")
         if act in HERE:
             return getattr(self, act)(step, window)
         if act not in render.ACTS:
@@ -203,7 +202,6 @@ class Addon:
                 time.sleep(.05)
                 window.read()
                 lent.seen = there = self.seen(window, text) > had
-        self.unproven = "" if there else "not seen in the editor"
         if lent.late:                           # the code stays there until it is taken: his old copy would land in the file instead
             return f"I pasted {what}, but the editor has not taken it yet. What you had copied before comes back as soon as it has, or in {lent.TAKES} seconds. Have a look."
         return (f"Wrote {what}." if there else f"I pasted {what}, but this editor does not let me read it back. Have a look.") + " What you had copied before is gone, because another program was holding the clipboard." * lent.lost

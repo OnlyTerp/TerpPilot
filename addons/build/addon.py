@@ -90,7 +90,7 @@ class Done:
         self.slips = self.found.slips if self.found else []
         self.idle = results.idle(text) if cmd.tool == "make" and self.code == 0 and not self.found else ""
         self.skipped = bool(cmd.tool == "make" and self.code == 0 and re.search(r"(?m)^make(?:\[\d+\])?: .*Error \d+ \(ignored\)", text))         # a "-" before a line of a Makefile
-        self.good = self.how == "ended" and self.code == 0 and not (self.found and self.found.failed) and not self.idle and not self.skipped and not self.nothing()
+        self.good = self.how == "ended" and self.code == 0 and not (self.found and self.found.failed) and not self.idle and not self.skipped
 
     def nothing(self):
         return bool(self.found and self.found.test and self.found.ran == 0 and not self.found.failed)
@@ -98,7 +98,6 @@ class Done:
 
 class Addon:
     DO = {"build"}
-    PROOF = dict.fromkeys(("wait", "status", "failed", "error"), "what the last run wrote was read") | dict(use="the choice is kept")
     PROMPT = """
     {"do":"build","act":"run","what":"test"}   runs the project's own tests in the background and tells how it went. "what" is test, build, lint or types
     {"do":"build","act":"run","what":"test","for":"parser"}   only the tests of that name. "failed":true: only those that failed last time
@@ -196,7 +195,7 @@ class Addon:
         if step.get("failed") and kind == "test":
             was = self.done.get((os.path.normcase(root), "test"))
             if was and was.good:
-                raise self.host.result("nothing", "nothing failed last time").error()
+                raise RuntimeError("nothing failed last time")
             failed = [s.id for s in was.slips] if was else []
             only = len(dict.fromkeys(failed))
             step = {**(was.by if was else {}), **step}          # with the script they failed in
@@ -204,11 +203,11 @@ class Addon:
                 failed = []                     # some have no name here, so a list would leave them out without a word
         cmd = self.find(root, step, kind, failed)
         if self.halts != halts:
-            return self.host.result("nothing", "Stopped before it started.")
+            return "Stopped before it started."
         if not self.host.approve(self.question(cmd, only), os.path.basename(root)):
-            return self.host.result("declined", "Then I did not start it.")
+            return "Then I did not start it."
         if self.closed or self.halts != halts:
-            return self.host.result("nothing", "Stopped before it started.")
+            return "Stopped before it started."
         if self.find(root, step, kind, failed) != cmd:
             raise RuntimeError("something in the project changed while I was asking, so I did not start it. Ask me again")
         with self.lock:
@@ -219,19 +218,15 @@ class Addon:
                 raise RuntimeError(f"{cmd.tool} could not be started: {getattr(e, 'strerror', '') or 'Windows refused'}")
             self.work, self.cmd, self.part = work, cmd, "the ones that failed" if failed is not None else " ".join(project.wanted(step["for"])) if step.get("for") and kind == "test" else ""
             self.by = {k: step[k] for k in ("script", "with") if step.get(k)}
-            work.planned = self.host.planned
             work.known.set()
         if self.halts != halts:                 # "stop" came while it started, when there was nothing yet to stop
             work.stop()
-            return self.host.result("unsure", "Stopped right after it started.")
+            return "Stopped right after it started."
         try:
             self.keep(root)
         except OSError:
             pass                                # it runs. Only next time he may have to say the folder again
         what = "the tests that failed" if failed is not None else f"the tests for {self.part}" if self.part else f"the {SAID[kind]}"
-        if work.planned:
-            work.over.wait()     # the runner enforces the time limit and stop
-            return work.receipt
         return f"Running {what} in {self.called(cmd)}. I will tell you when {'they are' if kind == 'test' else 'it is'} done."
 
     def free(self):
@@ -247,18 +242,9 @@ class Addon:
         with self.lock:
             self.done[os.path.normcase(cmd.root), cmd.kind] = self.latest = done
             self.work = None
-        work.receipt = self.receipt(done)
         self.host.log("done", ran=cmd.kind, how=done.how, good=done.good, seconds=round(done.took))
-        if not work.planned and done.how != "stopped" and not self.closed:
-            self.host.say(str(work.receipt))
-
-    def receipt(self, d):
-        words = self.told_of(d)
-        if d.idle or d.nothing() and d.how == "ended" and not d.skipped:
-            return self.host.result("nothing", words)
-        if not d.good:
-            return self.host.result("failed", words)
-        return self.host.result("done", words, f"{d.cmd.kind} exited {d.code}")
+        if done.how != "stopped" and not self.closed:
+            self.host.say(self.told_of(done))
 
     # ---- telling ----------------------------------------------------------
     def called(self, cmd):
@@ -355,16 +341,14 @@ class Addon:
             with self.lock:
                 work, cmd = self.work, self.cmd
             if not work:
-                raise self.host.result("nothing", "nothing of mine is running").error()
+                raise RuntimeError("nothing of mine is running")
             if not work.stop(8):
                 raise RuntimeError(f"I could not end the {SAID[cmd.kind]}. Something of it is still there")
-            if work.how == "stopped":
-                return self.host.result("done", f"Stopped the {SAID[cmd.kind]}.", "process stopped")
-            return self.host.result("nothing", f"The {SAID[cmd.kind]} {IS[cmd.kind]} over already.")
+            return f"Stopped the {SAID[cmd.kind]}." if work.how == "stopped" else f"The {SAID[cmd.kind]} {IS[cmd.kind]} over already."
         if act == "wait":
             if going := self.going():
                 return going + " I will tell you when it is over."
-            return self.receipt(self.past(step, window))
+            return self.told_of(self.past(step, window))
         if act == "status":
             with self.lock:
                 running = self.going() if self.work and (not step.get("what") or self.cmd.kind == step["what"]) else ""

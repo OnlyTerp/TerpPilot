@@ -25,7 +25,6 @@ import surf
 import trail
 import webstate
 import words
-from door import Outcome
 from pc import Trouble
 from pilot import Unsure
 
@@ -1087,7 +1086,6 @@ def every(page):
 
 class Results:
     DO, WHOLE = {"results"}, True
-    PROOF = "pressed the matched row"           # a silent end: pagelist.py did it
     PROMPT = """
     {"do":"results","act":"best","by":"price"}     finds the best in a list of results (shop, flights, stays) and says it. "by": price, dear, rating, reviews, time. Limits: "under":100, "stars":4, "free":true (delivery), "ad":false. "act" also: open, list or compare with "n":3, count."""
     SHORT = '''results: {"do":"results","act":"best","by":"price"} in this list; or rating. "under":100.'''
@@ -1217,7 +1215,7 @@ class Results:
                 if bad := webstate.wrong(page):
                     raise Trouble(f"I pressed {short(best.name)}. {bad.rstrip('.')}")
                 self.opened = tell(best, False)
-                return Outcome("done", self.opened, "opened result page")
+                return None
         raise Trouble(f"I pressed {short(best.name)}, but no other page came")
 
     # ---- the rest of what an add-on has -------------------------------------

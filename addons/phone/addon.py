@@ -14,7 +14,6 @@ ELSE = re.compile(r"(?i)\b(?:and|then|also|on|via|using|through|from|whatsapp|te
 
 class Addon:
     DO, WHOLE = {"phone"}, True         # WHOLE: "2.5 kg" and an address keep their marks
-    PROOF = "ntfy gave the message back with its number"
     PROMPT = """
     You can send a note or a link to the user's own phone, only when they ask for it:
     {"do":"phone","text":"buy milk"}                          a note, in their words

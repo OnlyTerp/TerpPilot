@@ -200,7 +200,7 @@ class Addon:
                     self.remember(data)
             except RuntimeError as e:           # what was asked for is done all the same. Then they hear it twice
                 self.host.log("trouble", why=e)
-        return self.host.result("done", said, str(self.did)) if self.did else said
+        return said
 
     def find(self, step, data):
         """The habit that is meant. "my run" finds "running"."""
@@ -221,7 +221,7 @@ class Addon:
             raise RuntimeError("that is too long for the name of a habit")
         there = next((x for x in self.known if x == name or self.known[x] == words), None)
         if there:
-            return self.host.result("nothing", f"I am tracking {there} already. {self.streak(there, data)}")
+            return f"I am tracking {there} already. {self.streak(there, data)}"
         today, _ = self.today(data)
         self.change(name, dict(since=today.isoformat(), days={}), None, f"I do not track {name} any more")
         return f"Tracking {name}. Tell me when you have done it."
@@ -311,10 +311,10 @@ class Addon:
         if late and day >= today - ONE:
             called = f"{day:%A}"
         if not had:
-            return self.host.result("nothing", f"There is nothing counted for {name} {called}.")
+            return f"There is nothing counted for {name} {called}."
         n = had if step.get("n") is None else min(had, self.times(step["n"]))
         if not self.host.approve(f"Take {f'{n} of {had} ' * (had > n)}{name} off {called}" + f", all {had}" * (had == n > 1), name):
-            return self.host.result("declined", f"Left as it was. {big(name)} stands at {had} for {called}.")
+            return f"Left as it was. {big(name)} stands at {had} for {called}."
         new = copy.deepcopy(habit)
         new["days"].pop(day.isoformat())
         if had > n:
@@ -326,7 +326,7 @@ class Addon:
         name, habit = self.find(step, data)
         had = len(days_of(habit))
         if had and not self.host.approve(f"Stop tracking {name} and delete its {many(had)}", name):
-            return self.host.result("declined", f"Still tracking {name}.")
+            return f"Still tracking {name}."
         self.change(name, None, habit, f"{big(name)} is tracked again" + f", with its {many(had)}" * bool(had))
         return f"Stopped tracking {name}." + f" Its {many(had)} {'is' if had == 1 else 'are'} deleted." * bool(had)
 
@@ -339,11 +339,11 @@ class Addon:
         want = want and (want if want in gone else spoken.which(want, gone) or want)
         last = next((x for x in reversed(self.past) if want in ("", x["name"])), None)
         if last is None:
-            raise self.host.result("nothing", f"there is nothing{f' about {want[:40]}' if want else ''} to take back since I started. To take a day off, say I did not do it, and which day").error()
+            raise RuntimeError(f"there is nothing{f' about {want[:40]}' if want else ''} to take back since I started. To take a day off, say I did not do it, and which day")
         rest = [x for x in self.past if x is not last]
         self.change(last["name"], copy.deepcopy(last["was"]), last["now"], "")
         self.past, self.did = rest, None        # taking back is not one more thing to take back
-        return self.host.result("done", f"Took that back. {last['said']}.", str(last["mark"]))
+        return f"Took that back. {last['said']}."
 
     # ---- for TerpPilot --------------------------------------------------------
     def way_back(self, step):

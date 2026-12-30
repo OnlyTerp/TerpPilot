@@ -159,7 +159,6 @@ def line(p):
 
 class Addon:
     DO = {"ports"}
-    PROOF = dict.fromkeys(("", "list", "who", "up"), "it only looked") | dict.fromkeys(("stop", "free"), "the port was looked at again")        # "open": nobody sees whether the page came
     PROMPT = """
     Servers a developer runs on this PC. Not for websites on the internet, Discord servers, or the firewall.
     {"do":"ports","act":"list"}                  which dev servers and databases run. "all":true adds every other program that listens

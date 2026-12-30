@@ -45,7 +45,6 @@ ABOUT = re.compile(r"(?i)\b(?:your|the bar|terp ?\w*)\b.*\b(?:text|letters?|word
 
 class Barsize:
     DO, PROMPT = {"barsize"}, ""        # no words for the planner: around() has them for a request that sounds like it
-    PROOF = "the setting was read again"
 
     def __init__(self, host):
         self.host, self.changed, self.outcome = host, -1e9, ""

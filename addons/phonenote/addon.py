@@ -51,7 +51,6 @@ def same(text):
 
 class Addon:
     DO, WHOLE = {"phonenote"}, True             # with its capitals, as he said it
-    PROOF = "the server gave the message back with its number"
     PROMPT = """
     {"do":"phonenote","text":"buy milk"}   "send this to my phone: buy milk". A push to his phone. He sees the text and is asked. Only his words, or what he asked to have sent
     {"do":"phonenote","act":"ready","text":"The render is done"}   "tell my phone when the render is done": he says yes now to this one text, because he may be away later. Then in the same reply habit watch as always, with "then":"tell my phone the render is done", the same words

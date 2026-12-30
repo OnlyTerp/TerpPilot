@@ -270,8 +270,8 @@ try:
     check("a brain's step: he is asked, and hears what was counted, not what the brain expected", gone > 30 and f"{gone} files in the Recycle Bin" in r["say"] and "99" not in r["say"] and "40 copies" not in r["say"], (gone, r["say"]))
     r = l.run("undo that", notes, 8, desk); check('"undo that" brings them back', tree() == was, r["say"])
     l, r = job("neither lark nor my script should start by itself", '{"do":"space","act":"startup","app":"Lark","to":"off"}\n{"do":"space","act":"startup","app":"My Script","to":"off"}\n{"do":"done","say":"Fine."}'); check("two steps in one request: he hears both", f"{LARK} will not" in r["say"] and "My Script will not" in r["say"], r["say"]); l.run("undo that", notes, 8, desk)
-    H.yes = False; l, r = job("stop lark from starting with windows"); check("a no is told as a no", r["status"] == "declined" and r["say"].startswith("You said no.") and not r["steps"], r)
-    l, r = job("lark should not be there when I switch the PC on", '{"do":"space","act":"startup","app":"Lark","to":"off"}\n{"do":"done","say":"Done."}'); check("and to a brain it is the end", r["status"] == "declined" and r["say"].startswith("You said no.") and not r["steps"], r); H.yes = True
+    H.yes = False; l, r = job("stop lark from starting with windows"); check("a no is told as a no", r["say"] == "Okay, I left it.", r)
+    l, r = job("lark should not be there when I switch the PC on", '{"do":"space","act":"startup","app":"Lark","to":"off"}\n{"do":"done","say":"Done."}'); check("and to a brain it is the end", r["status"] == "declined" and r["say"] == "Okay, I left it as it was.", r); H.yes = True
     l, r = job("stop videos from opening automatically", '{"do":"answer","say":"That is a setting of this page."}'); check("a request that only sounds like it reaches the brain", len(l.brain.asked) == 1 and "this page" in r["say"], (l.brain.asked, r))
 
     # ---- through the app itself: its queue, its card, his yes, his stop. Only the folders and the registry are ours ------

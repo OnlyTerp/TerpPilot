@@ -968,16 +968,14 @@ class Session:
             if window is None:
                 raise pc.Trouble("there is no window in front")
             if pc.shift(window.at["window_id"], step.get("to")) == pc.STILL:
-                return door.Outcome("nothing", "The window is already there.")
+                step["aloud"] = True                # there is nothing to see, so a "Sure thing" would be all he gets
         elif act in pc.FRAME or act == "close":
             if window is None:
                 raise pc.Trouble("there is no window in front")
             if pc.frame(act, window.at["window_id"]) == pc.STILL:
-                return door.Outcome("nothing", "The window is already like that.")
+                step["aloud"] = True
         else:
             raise pc.Trouble(f"{act!r} is not something I can do. There is {', '.join([*sorted(pc.SOUND | pc.MEDIA), 'seek', *pc.FRAME, 'move', 'close', 'close tab', 'back', 'forward', 'reload', 'keep scrolling', 'stop scrolling'])}")
-
-        return door.Outcome("done", "", act)
 
     def save_game_reminder(self, step, expected):
         """Commit a separately approved one-off, or leave the existing timers
@@ -1011,8 +1009,7 @@ class Session:
         if step.get("cancel"):
             old = self.timers.cancel(step["cancel"], lambda t: self.approve(f"Take this off the schedule, {when.at_times(t)}", t["what"]),
                                      order=getattr(getattr(self, "terppilot", None), "order", "") or getattr(self, "said", ""))
-            undo.note(self, "timer", f"the timer {old['what']}", lambda: self.timers.again(old) and None)
-            return door.Outcome("done", "", "removed from schedule")
+            return undo.note(self, "timer", f"the timer {old['what']}", lambda: self.timers.again(old) and None) and None
         if step.get("hours"):                   # nobody showed it that word, and without this an hour and thirty minutes was half an hour
             step["minutes"] = 60 * float(step.pop("hours")) + float(step.get("minutes") or 0)
         alarm, had = step.get("alarm") is True, self.timers.list
@@ -1021,15 +1018,12 @@ class Session:
         deed = undo.rings(self, self.timers, had, new, f"Cancelled: {when.told(new)}." if new.get("kind") else f"Cancelled the timer {new['what']}.")
         self.countdown = (new, deed) if deed and not new.get("kind") and new.get("long") else None
         loud = pc.volume() if alarm else None
-        text = " ".join(filter(None, (new.get("kind") and f"Okay, {when.told(new)}.", self.timers.trouble, alarm and silent.on and "It will show and make no sound, so it will not wake you." or loud and (loud[1] or not loud[0]) and "The PC is muted, so you would not hear it.")))
-        return door.Outcome("done", text, "timer scheduled")
+        return " ".join(filter(None, (new.get("kind") and f"Okay, {when.told(new)}.", self.timers.trouble, alarm and silent.on and "It will show and make no sound, so it will not wake you." or loud and (loud[1] or not loud[0]) and "The PC is muted, so you would not hear it."))) or None
 
     def feedback(self, step, _):
         self.data.mkdir(parents=True, exist_ok=True)
         with open(self.data / "feedback.md", "a", encoding="utf-8") as f:
             f.write(f"- {time.strftime('%Y-%m-%d %H:%M')} {privacy.scrub(' '.join(str(step.get('note')).split()))[:800]}\n")
-
-        return door.Outcome("done", "", "feedback appended")
 
     def complaint(self, text):
         """Something was wrong with TerpPilot. The app writes it down itself, with what had just happened: the voice once agreed to and did not."""
@@ -3732,11 +3726,8 @@ class Session:
 
         def go():
             try:
-                back = door.serve(mate, step, None)
-                if isinstance(back, door.Outcome):
-                    if back.status in ("done", "unsure"):
-                        undo.beside(self.terppilot, mate, step)   # only a concrete way back, never a guess
-                    back = back.end()[1]
+                back = mate.serve(step, None)
+                undo.beside(self.terppilot, mate, step)
                 if asks and asks["who"] == f"The add-on {mate.name}":
                     self.answer(False, "later", asks)
             except Exception as e:
@@ -6141,9 +6132,7 @@ class Session:
                         undo="Put it back",
                         timer=when.brief(s) if s["do"] == "timer" else "",
                         pc=f"{str(s.get('act')).capitalize()}{' ' + str(s['to']) if s.get('to') is not None else ''}").get(s["do"])
-            if not f["ok"] and f.get("code") in door.Outcome.endings:
-                text = dict(declined="You said no.", nothing="Nothing to do.", failed="That didn't work.", unsure="I couldn't verify that.")[f["code"]]
-            elif text is None:
+            if text is None:
                 text = self.memory.told(s) if (said := door.told(self.host, s)) is None else said       # left out as an add-on, his notes belong to no part
             guarded = f.get("guarded") and f["ok"]
             status = "Saving..." if f.get("saving") and f["ok"] else "Checking..." if guarded else ""
@@ -6878,13 +6867,13 @@ class Session:
             return dict(r, status="fail", say="I got no answer to draw from. Please try again.")
         diagram = goal + DRAW_FROM + r["say"]
         try:
-            result = self.terppilot.serve(dict(do="draw", diagram=diagram), self.terppilot.window)
+            self.terppilot.serve(dict(do="draw", diagram=diagram), self.terppilot.window)
         except Halt:
             status, say = "stopped", ""
         except Exception:
             status, say = "fail", "I couldn't finish the drawing. Please try again."
         else:
-            status, say = ("done", "It is on your screen.") if result.done else result.end()
+            status, say = "done", "It is on your screen."
         if (steps := r.get("steps")) and steps[-1].get("diagram") == diagram:
             r = dict(r, steps=[*steps[:-1], self.covered_up(steps[-1], None)])
         if stopped():
