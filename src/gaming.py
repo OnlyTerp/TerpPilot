@@ -214,12 +214,20 @@ class Obs:
         self.folder = Path(folder or os.path.join(os.environ.get("APPDATA", ""), "obs-studio", "logs"))
         self.fixed = folder is not None
         self.log, self.read, self.on, self.pid, self.dead = None, 0, False, 0, None
+        self.known = set()          # what ran at the last look: going through all of it by name takes 20 ms, so only when something new runs
 
     def program(self):
+        import psutil
         import system
-        if self.pid and re.search(r"(?i)\\obs(?:32|64)\.exe$", path := privacy.file(self.pid)):
+        path = privacy.file(self.pid) if self.pid else ""
+        if re.search(r"(?i)\\obs(?:32|64)\.exe$", path):
             return path
-        self.pid = next((p[0] for p in system.procs() if p[1].casefold() in ("obs64.exe", "obs32.exe")), 0)
+        now = set(psutil.pids())
+        if path or self.pid not in now:
+            self.pid = 0
+        if now - self.known:
+            self.pid = next((p[0] for p in system.procs() if p[1].casefold() in ("obs64.exe", "obs32.exe")), 0)
+        self.known = now
         return privacy.file(self.pid) if self.pid else ""
 
     def runs(self):
