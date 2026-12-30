@@ -20,7 +20,17 @@ Your own game, site or program is running, or its editor or terminal is in front
 
 **Going back.** Before the agent starts, TerpPilot copies the files of the project to `data/playtest`, and deletes the copies after a week. "Go back" puts back what the agent changed, removes what it added and returns what it deleted. What you changed yourself since then stays, and it says so. Your Git is only read: no commit, no stash, no reset. Files over 8 MB, files that look like they hold keys, and folders such as `node_modules` are not copied, so they cannot go back.
 
-**What it cannot do.** It does not play your game to see whether the jump feels right: that is for you. It sees that the program starts, that it stays up for a moment, and new errors it prints. The two pictures are not of the same moment. What your page writes into the console after a click is not seen, only what it writes when it is loaded. An agent in a chat of its own cannot be stopped from here. Projects in WSL, over SSH or in a container are out of reach.
+### Point at your preview
+
+Use a separate Chrome or Edge profile just for development, without sign-ins. For example, start Chrome with `chrome.exe --user-data-dir="%TEMP%\PilotPreview" --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222` from Command Prompt. Other programs on your PC can control that profile while the port is open. Close it when done.
+
+Set `TERPPILOT_PREVIEW_PORT=9222` in the environment you start TerpPilot from. Open your local dev server in that browser. For a hosted preview, also set `TERPPILOT_PREVIEW_ORIGIN` to its exact HTTPS origin (for example `https://preview.example.org`) and `TERPPILOT_PREVIEW_FOLDER` to your local project folder. Only pair your own site. A hosted preview still needs your normal way of updating it; TerpPilot doesn't publish.
+
+Keep one copy of the page open, in front. Name a button (“Make the Join now button bigger”), select its text or point at it, in that order of preference. Try “Why is this list empty?” for local error evidence without sending anything. For changes, check the file and line on the approval card. Your coding agent gets your words, the location, styles, recent errors and a close-up when available. If two places match equally, try another label. Keep the page in front for reload. Say “show me before and after” to compare, or “back” immediately after the fix on the same page to undo. Later, use “go back from the fix”.
+
+For a phone layout, put the preview at phone width first. The comparison uses the size you see. A visible change is not proof that the result is right.
+
+**What it cannot do.** It does not play your game to see whether the jump feels right: that is for you. It sees that the program starts, that it stays up for a moment, and new errors it prints. The two pictures are not of the same moment. Without a connected preview it sees only console errors from a fresh page load. An agent in a chat of its own cannot be stopped from here. Projects in WSL, over SSH or in a container are out of reach.
 
 **What was tried.** See the numbers in the [change log](../CHANGELOG.md): four small projects with planted mistakes and OpenCode with a free model as the agent. The commands for the other agents come from their own help and were not run with an account.
 
