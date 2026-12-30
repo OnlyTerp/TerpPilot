@@ -1499,13 +1499,14 @@ class Files:
                 there = [(d, rows) for d, rows in self.dirs.items() if any(under(d, r) for r in roots)]
             see((d, *r) for d, rows in there for r in rows if r not in had.get(d, ()))
         known = []
-        if not strict and (deep or not found):
+        unread = bool(more or behind) or any(overlaps(r) for r in list(self.rest))         # a second file of that name may lie where this has not looked yet, and Windows knows it
+        if not strict and (deep or not found or unread):
             index_ends = {"folder"} if kind == "folder" else ends
-            if locations:
+            if locations and (deep or not found):
                 indexed = tidy.index(want, index_ends, locations, when and (a, b), self.ask, names=True)
                 for p, _, _ in indexed:
                     see(((os.path.dirname(p), *r) for r in self.scan(os.path.dirname(p), os.path.basename(p))), names=True)
-            if not names_only and (deep or not found):
+            if not names_only and (deep or not found or unread):
                 known = tidy.index(want, index_ends, roots, when and (a, b), self.ask)
                 for p, n, t in known:
                     if changed_then:
@@ -3538,10 +3539,12 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         launch, folder = apps[near]["launch_path"].strip('"'), os.path.isdir(path)
         given = [path]
         if near.startswith("godot"):
-            root = path if folder else os.path.dirname(path)
+            root, scene = path if folder else os.path.dirname(path), path.casefold().endswith((".tscn", ".scn"))
+            while scene and not os.path.isfile(os.path.join(root, "project.godot")) and os.path.dirname(root) != root:
+                root = os.path.dirname(root)    # scenes mostly lie in a folder of the project
             if not os.path.isfile(os.path.join(root, "project.godot")):
                 return None
-            given = ["--path", root, "-e"]
+            given = ["--path", root, "-e", *([path] if scene else [])]
         elif folder and not re.search(r"(?i)\b(?:code|cursor|windsurf|sublime|studio|idea|pycharm|webstorm|rider|clion|goland|phpstorm|zed)\b", near):
             return None                         # any other would take the folder for a file
         return lambda: os.startfile(launch, "open", subprocess.list2cmdline(given))
@@ -3568,6 +3571,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if not fits:
                 raise Trouble(f"Windows does not offer {app} for this file; it offers {listed(dict.fromkeys(n for n, _ in offered))}" if offered else f"I found no installed app called {app} that takes {os.path.basename(path)}")
             start = fits[0][1]
+        elif os.path.basename(path).casefold() == "project.godot":
+            start = self.by_app(path, "Godot") or start             # Godot's setup tells Windows nothing, and Windows would ask him
         program = starts(path)
         if program:
             identity = pointing.stamp(path)

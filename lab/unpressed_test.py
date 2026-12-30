@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "lab")]
 import pilot
-from injection_test import Brain, Native, Page, Rig, button, text
+from injection_test import Brain, Page, Rig, button, text
 
 
 class Sure(Brain):
