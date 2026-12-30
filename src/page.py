@@ -491,7 +491,7 @@ def in_blocks(rows):
 
 
 def rows_of(found, known, web):
-    out, gecko, door = [], None, {}
+    out, gecko, door, twins = [], None, {}, Counter()
     for i in range(found.Length):
         if i % 100 == 99:                       # a page of thousands of lines
             letgo.check()
@@ -504,8 +504,12 @@ def rows_of(found, known, web):
             plain = plain or gecko and kind != 50004 and editor(e)
         if kind not in ROLES and not plain:
             continue
-        role, r = ROLES.get(kind, "Text"), e.CachedBoundingRectangle
-        out.append(dict(id=known.number(tuple(get(RUNTIME) or ())), role="Edit" if plain else role, label=(e.CachedName or "").strip(),
+        role, r, key = ROLES.get(kind, "Text"), e.CachedBoundingRectangle, tuple(get(RUNTIME) or ())
+        if not key:                             # LibreOffice: Windows has no number for what is in there. All of them were one then, and a press on Chart went to Border Style
+            key = "nameless", kind, e.CachedName or "", e.CachedAutomationId or ""
+            twins[key] += 1
+            key += twins[key],
+        out.append(dict(id=known.number(key), role="Edit" if plain else role, label=(e.CachedName or "").strip(),
                         value="" if get(PASSWORD) else written(e) if plain else gecko and kind == 50004 and len(get(VALUE) or "") > 1 and written(e, -1) or clean(get(VALUE)), plain=plain, enabled=bool(e.CachedIsEnabled), is_password=bool(get(PASSWORD)), filled=bool(get(PASSWORD) and get(VALUE)), focused=bool(get(FOCUS)),
                         selected=bool(get(PICKED)) if get(CANSELECT) else (get(TOGGLE) == 1 if get(TOGGLE) in (0, 1) else None),
                         open=get(UNFOLDED) if role == "TreeItem" else None, hint=e.CachedAutomationId or "",

@@ -5,7 +5,7 @@
 The guide on real windows is in guide_test.py.
 """
 from here import LAB, ROOT
-import sys, threading, time
+import base64, sys, threading, time
 from types import SimpleNamespace as Bag
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
 import cv2, numpy as np
@@ -82,12 +82,111 @@ def places():
     check("where it is not certain it says so", out.said and out.said[-1].startswith("I'm not sure"), out.said)
 
 
+def asked_about():
+    """What does this do, with the mouse on something the outlines were not found of."""
+    g, out = lesson(about=(320, 60)); g.sees = lambda: True
+    cv2.circle(g.sight.sight.read, (320, 60), 5, (200, 200, 200), 1)
+    g.explain()
+    check("what has no number is asked about by a cross in the picture", g.open and "red cross" in g.what and g.shows["at"] == [308, 48, 332, 72], (g.open, g.what))
+    picture = cv2.imdecode(np.frombuffer(base64.b64decode(g.crossed(g.sight.sight.drawn(g.sight.painted))), np.uint8), 1)
+    check("and the cross stands around it, not on it", picture[60, 302].tolist() == [0, 0, 255] and picture[60, 316:324].max() < 230, picture[60, 296:330].tolist())
+    says(g, dict(tell="That is the snap switch."))
+    check("the answer is said, with a ring there", out.said == ["That is the snap switch."] and out.drawn[-1] == [308, 48, 332, 72], (out.said, out.drawn))
+    g, out = lesson(about=(500, 300)); g.sees = lambda: True; g.explain()
+    check("over nothing at all it says so", not g.open and "can't tell" in out.said[-1], out.said)
+    check("the brain is shown the form as it has to write it", '{"tell":"..."}' in guide.ABOUT and "{{" not in guide.ABOUT)
+
+
+def pictures():
+    """Every picture goes out again with each question after it."""
+    import brain
+    b = brain.OpenBrain.__new__(brain.OpenBrain); b.talk, b.sees, b.room, b.cut, sent = [dict(role="system", content="x")], True, 10**9, 0, []
+    b.read = lambda t: sent.append(sum(not isinstance(m["content"], str) for m in b.talk)); b.keeps, b.guess, b.warmed, b.called, b.name = True, False, None, "m", "m"; b.cancelled = lambda: False
+    was, brain.busy.Tries = brain.busy.Tries, lambda *a: None
+    try:
+        for n in range(6):
+            b.read = lambda t: (sent.append(sum(not isinstance(m["content"], str) for m in b.talk)), setattr(b, "keeps", True)) and None
+            b.ask(f"question {n}", None, "AAAA")
+    finally: brain.busy.Tries = was
+    check("no more than two pictures go out with a question", max(sent) == 2 and sent[-1] == 2, sent)
+    check("the words of the earlier ones stay", all(f"question {n}" in str(b.talk) for n in range(6)))
+
+
+def names():
+    """The line and the number are about the same control, or it is not pointed at."""
+    def menu(id, role, label, at): return dict(id=id, role=role, label=label, value="", at=at, box=at, seen=True, enabled=True, is_password=False, focused=False, selected=None, look=0, read=1, guess="")
+    def start():
+        g, out = lesson(); g.sight.rows.clear(); g.sight.rows.update({5: menu(5, "MenuItem", "File", (30, 0, 70, 30)), 8: menu(8, "MenuItem", "View", (170, 0, 220, 30)), 9: menu(9, "Button", "Border Style", (400, 0, 440, 30)), 10: menu(10, "Button", "Terminal (Ctrl+`)", (450, 0, 500, 30))})
+        return g, out
+    g, out = start(); says(g, dict(on=8, act="click", say="Open File, top left, to find Auto Save."))
+    check("the number of View with the word File: File is pointed at", g.step and g.step.row["id"] == 5, g.step and g.step.row)
+    g, out = start(); says(g, dict(on=9, act="click", say="Click Chart on the toolbar, it's after Image."))
+    check("a name that is not here is asked about, not pointed at", g.step is None and not any(out.drawn) and "Border Style" in out.asked[-1], (out.drawn, out.asked))
+    says(g, dict(on=9, act="click", say="Click Chart on the toolbar."))
+    check("if it stays with it, he hears that it is not sure", g.step and out.said[-1].startswith("I'm not sure"), out.said)
+    for on, say in ((8, "Open the View menu, at the top."), (10, "Click the Terminal tab in the bottom panel."), (9, "Click the small arrow beside the lines.")):
+        g, out = start(); g.argued = 1; says(g, dict(on=on, act="click", say=say)); check(f"nothing in the way of: {say}", g.step and g.step.row["id"] == on, g.step and g.step.row)
+
+
+def endings():
+    """It says that it is done only once that was seen."""
+    g, out = lesson(); says(g, dict(on=3, act="click", say="Open Object.")); g.reply(g.asked, dict(then=dict(end="It is round now."))); out.asked.clear()
+    g.did(g.step); g.since -= 9; g.looked = time.perf_counter(); g.arrive(time.perf_counter())
+    check("a foreseen end that nothing has shown is asked about first", g.open and out.asked and not any("round now" in x for x in out.said), (g.open, out.asked, out.said))
+    g, out = lesson(); says(g, dict(on=3, act="click", say="Open Object.")); g.turn = 1; key = (1, 1, 2, "deep", "painted", g.step)
+    g.did(g.step); out.asked.clear()
+    g.reply(key, dict(did=True, on=1, act="click", say="Click the round one.")); g.reply(key, dict(then=dict(end="It is round now.")))
+    check("an answer that he did it, a moment late, is about the next step, and its end about the one after", g.open and g.n == 2 and g.step and g.step.row["id"] == 1 and 3 in g.ahead and 2 not in g.ahead, (g.n, g.ahead))
+    for goal, say, want in (("how do I get rid of the duplicates", "Go to Data, More Filters, Standard Filter, or press the button there.", True), ("where is the thing to add up numbers", "The add-up tool is the Select Function button beside the formula bar.", True),
+                            ("how do I cook rice", "Two cups of water to one of rice, twelve minutes.", False), ("what does this menu do", "It opens the tab list.", False)):
+        check(f"told in words where to press: {goal}", guide.in_words(goal, say) == want)
+
+
+def seen_first():
+    """An end that only a list of controls told is looked at in the picture before he hears it."""
+    g, out = lesson(); g.sees = lambda: True; g.sight.blind = False; pictures = []; g.ask = lambda what, picture=False, urgent=False: pictures.append((what, picture))
+    g.n, g.past = 2, [guide.Step(dict(on=3, act="click", say="Click OK."))]
+    controls, fast, image = ((0, 2, 1, kind, mode, None) for kind, mode in (("deep", "controls"), ("fast", "text"), ("deep", "image")))
+    g.asked = image; g.reply(controls, dict(end="The duplicates are gone."))
+    check("the picture is asked first", g.open and not out.said and pictures[-1][1] and "duplicates are gone" in pictures[-1][0], (out.said, pictures))
+    g.reply(fast, dict(end="The duplicates are gone.")); check("the one without a picture cannot end it meanwhile", g.open and not out.said, out.said)
+    ends = []; g.finish = lambda say, good: ends.append((say, good))
+    g.reply(image, dict(end="That should be it. See whether they are gone.", unsure=True)); check("not certain is not good", ends == [("That should be it. See whether they are gone.", False)], ends)
+
+
+def circles():
+    """The same button again and again is no way."""
+    g, out = lesson()
+    for n in range(4):
+        says(g, dict(on=3, act="click", say="Open Object.")); g.step and g.did(g.step)
+        if n == 1: check("the brain is told that this was the same one twice", "second time" in g.what and "another way" in g.what, g.what)
+    check("after the fourth time it stops and says so", not g.open and "going in circles" in out.said[-1], out.said)
+
+
+def same_number():
+    """LibreOffice gives none of its controls a number of its own."""
+    import page
+    P, known = page, page.Known()
+    class El:
+        def __init__(self, name): self.name = name
+        CachedControlType, CachedIsEnabled, CachedAutomationId, CurrentFrameworkId = 50000, True, "", ""
+        CachedName = property(lambda self: self.name); CachedBoundingRectangle = Bag(left=0, top=0, right=9, bottom=9)
+        def GetCachedPropertyValue(self, p): return () if p == P.RUNTIME else None
+    class Found(list):
+        Length = property(len); GetElement = list.__getitem__
+    first = [r["id"] for r in P.rows_of(Found(map(El, ("Chart", "Border Style", "More", "More"))), known, False)]
+    again = [r["id"] for r in P.rows_of(Found(map(El, ("New one", "Chart", "Border Style", "More", "More"))), known, False)]
+    check("each control has a number of its own, and keeps it", len(set(first)) == 4 and again[1:] == first, (first, again))
+
+
 def hands():
     """His click, told by where the mouse is."""
-    def click(g, at, wait=1.0):
+    def click(g, at, wait=1.0, slow=False):
         native.under_mouse, native.since = lambda hwnd: at, lambda key, who, ask=None: 1 if key == 1 else 0
         g.watch_painted(g.step, time.perf_counter())
         native.since = lambda key, who, ask=None: 0
+        if slow:                                # the menu that it opened lies over it, and a look is due before the click has been thought about
+            keep = g.sight.rows.pop(1); g.looked -= 5; g.watch_painted(g.step, time.perf_counter() + .1); g.sight.rows[1] = keep
         g.step and g.watch_painted(g.step, time.perf_counter() + wait)
     was = native.since, native.under_mouse
     try:
@@ -97,6 +196,12 @@ def hands():
         check("it waits while he does nothing", g.n == 1 and g.step and not out.asked, (g.n, out.asked))
         click(g, (40, 40))
         check("a click on it is the step done", g.n == 2 and [p.say for p in g.past] == ["Click the round one."], (g.n, out.asked))
+        g, out = lesson(); says(g, dict(on=1, act="click", say="Click the round one.")); out.asked.clear(); click(g, (40, 40), slow=True)
+        check("also when what it opened lies over it", g.n == 2 and not out.asked, (g.n, out.asked))
+        g, out = lesson(); says(g, dict(on=1, act="click", say="Click the round one.")); out.asked.clear(); g.mind = Bag(busy=True, waiting=None); g.sight.rows.pop(1)
+        for n in range(5): g.watch_painted(g.step, time.perf_counter() + 2 + n)
+        check("a question on its way is not thrown away by the next look", g.turn == 0 and not out.asked, (g.turn, out.asked))
+        g.mind = None
         g, out = lesson(); says(g, dict(on=1, act="click", say="Click the round one.")); out.asked.clear(); click(g, (40, 120))
         check("a click on another one is a wrong turn: the brain is told, and owes him a line", g.n == 1 and g.tells and out.asked and "something else" in out.asked[-1], (g.n, g.tells, out.asked))
         says(g, dict(on=1, act="click", say="Click the round one.", tell="That was the square one."))
@@ -119,6 +224,6 @@ def slowly():
 
 
 if __name__ == "__main__":
-    for part in (routes, places, hands, slowly):
+    for part in (routes, places, asked_about, pictures, names, endings, seen_first, circles, same_number, hands, slowly):
         part()
     print(f"{len(bad)} failed" if bad else "all good"); sys.exit(bool(bad))

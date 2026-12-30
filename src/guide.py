@@ -11,7 +11,7 @@ presses anything itself: this file only reads windows, draws, and talks.
           the screen now, and the brain checks it afterwards. That is why the next pointer does not wait for a model
 """
 import base64
-from collections import deque
+from collections import Counter, deque
 from contextlib import nullcontext, suppress
 import copy
 import ctypes as c
@@ -46,12 +46,12 @@ RULES = """You are the guide inside a voice assistant for Windows. The user want
 Line 1, the step he does now:
 {"on":12,"act":"click","say":"Open Settings, bottom left."}
  on: the [id] of the control, listed in the window now.
- act: click | type (the exact words, if the goal gives them, as "text") | choose (a combobox, the option as "text") | key ("keys":"enter", on = the box he is in) | scroll ("way":"down", no on) | do (nothing here to point at, such as opening another app, no on)
+ act: click | type (the exact words, if the goal gives them, as "text") | choose (a combobox, the option as "text") | key ("keys":"enter", on = the box he is in, or no on) | scroll ("way":"down", no on) | do (nothing here to point at, such as opening another app, no on)
  say: spoken, under 14 words, friendly and plain. Name the control by its visible words, and where it is if that helps. For type and choose, say what to put in. When it is not plain why he goes there, say that instead of where: "Open Notifications, that's where the digest lives."
  "tell":"...": only when I say that he did something else, or said something. One spoken line under 20 words: what he is looking at now and why the way on is another one, or the answer to his words. "That's Billing, it only has your plan." Leave it out if he took another good way or went ahead.
  "did":true: add it when the window shows that he did the step I was pointing at.
  "warn":"deletes" | "buys" | "sends" | "security": add it if this press deletes, spends money, sends or publishes, or changes sign-in, access or protection. Then the line starts with a plain warning, such as "Careful, this deletes it for good."
-or {"end":"..."}: the goal is reached and the window shows it. One short friendly line.
+or {"end":"..."}: the whole goal is reached and the window shows it. One short friendly line. Never while something is left for him to press, pick or type: that is a step. If nothing in the window shows it, add "unsure":true and say what he can check: "That should be it. See whether the double rows are gone."
 or {"stuck":"..."}: it cannot be done here, or what he asks for is not in this program. Say that plainly, then what to do instead.
  "unsure":true: add it to a step when you are not certain that this control does it. He is told so. A control you only suppose to exist is never pointed at.
 Line 2, about that step:
@@ -67,6 +67,7 @@ Rules:
 - The control you name in say is the one that on is about. If you mean another, change on.
 - One control per step. Fields that already hold the right value need no step. Take the shortest way.
 - For a combobox use one choose step, never a click to open it. A button that opens a list is a click, and the entry in it the next click.
+- He follows with clicks and keys. Take a way without dragging if there is one, such as a menu or a double-click.
 - A disabled control cannot be pressed. Point at what it waits for.
 - If he went ahead, leave out what the window shows as done. A password is his to make up and to type: never suggest one.
 - @x,y behind a control is where it is in the window, in thousandths: @0,0 is the top left corner. Only say a place that follows from it.
@@ -77,7 +78,7 @@ Rules:
 
 SEEN = """This window paints itself, so what is in it was read from its picture. The picture comes with this: what has no words has its number beside it there, in the same colour as its frame. Give the number as "on", with "act" as always. For what has no number, give "at":[x,y] instead: its middle, in pixels of this picture. An Icon you give must look like what you name; go by its shape and its place, and if two could be it, take "unsure":true. Shortcuts are good here: "act":"key","keys":"ctrl+b" for one that this program is known for.
 """
-ABOUT = """He asks what one control does. His mouse is on {what}. Answer with one JSON line only: {{"tell":"..."}}. In it, one or two short spoken sentences, under 30 words: its name, what it does in this program, and when he would use it. Go by its name, its picture and what you know of this very program. If that does not tell you, say that you are not sure, and what it looks like. Never guess as if you knew. Nothing is pressed."""
+ABOUT = """He asks what one control does. His mouse is on {what}. Answer with one JSON line only: {"tell":"..."}. In it, one or two short spoken sentences, under 30 words: its name, what it does in this program, and when he would use it. Go by its name, its picture and what you know of this very program; a small box of text beside it is what the program itself says about it. If that does not tell you, say that you are not sure, and what it looks like. Never guess as if you knew. Nothing is pressed."""
 LOST = """He says that he is lost and asks what now. Nothing is done yet. In tell: what he is looking at, in plain words, by what the window shows now: a mode he got into, a box that is open, the page he is on. Then the one step that gets him back to the usual view, or out of what is open without changing anything."""
 WARN = dict(deletes="Careful, this really deletes it.", buys="Careful, this spends real money.", sends="Careful, this really sends it.",
             security="Careful, this changes your security.")
@@ -122,6 +123,10 @@ SLOW = [re.compile(x) for x in (rf"^{SOFT}(?:do|show) {IT}(?: for me)? {SLOWLY} 
 LET = re.compile(r" (?:(?:but|and) )?(?:dont|do not) (?:you )?(?:do|press|click|change)(?: (?:it|that|this|anything|them))?(?: (?:for me|yourself|though|just show me))*$")       # "show me, don't do it": what a guide does anyway
 NAMELESS = rf"(?:this|that|the)(?: (?:little|small|weird|strange))?(?: (?:button|icon|thing|symbol|one|tool|box|switch|slider|tab|field|menu))?(?: (?:here|there|{'under my mouse|my mouse is on|im pointing at|i am pointing at'}))?"
 WHATS = re.compile(rf"^{SOFT}(?:what (?:does|do|is|would) {NAMELESS}(?: (?:even|actually))?(?: (?:do|for|mean|good for))?|whats {NAMELESS}(?: (?:for|do|good for))?|explain {NAMELESS})$")
+TOLD = re.compile(rf"^{SOFT}(?:how (?:do|can|would|could) (?:i|you)|where (?:is|are|do|can|would|could)|wheres) ")
+PLACES = re.compile(r"(?i)\b(?:click|press|select|choose|pick|open|go to|use|look|is|under|in)\b.*\b(?:menu|button|icon|tab|toolbar|ribbon|sidebar|panel|dropdown|dialog|checkbox|ctrl|shortcut)\b")
+NAMES = re.compile(r"\b(?:click|open|press|choose|pick|tick|untick|select|hit|expand|tap|check|uncheck)(?: on)?(?: the)? (.+)")
+PRESSES = re.compile(r"(?i)^(?:press|hit) (?:the )?(escape|esc|enter|tab)\b(?! \w+ (?:button|tab|key on))")
 CONTROL = re.compile(r"\b(?:button|icon|symbol|tool|switch|slider|thing)\b|\bdo$")
 ADRIFT = re.compile(rf"^{SOFT}(?:im|i am) (?:(?:so|totally|completely|kinda|a bit) )?(?:lost|stuck)(?: (?:here|in here|in this|now))?(?: (?:what now|what do i do(?: now)?|what|help(?: me)?|now what|how do i get (?:back|out)(?: of (?:this|here))?))*$|^{SOFT}(?:where am i|what (?:is|has) happened here|how do i get (?:back|out of (?:this|here)))$")
 
@@ -129,6 +134,28 @@ ADRIFT = re.compile(rf"^{SOFT}(?:im|i am) (?:(?:so|totally|completely|kinda|a bi
 def flat(text):
     """A control's name without counts, brackets and punctuation."""
     return " ".join(re.sub(r"[^\w&+#]+", " ", re.sub(r"\([^)]*\)", " ", str(text or "").casefold())).split())
+
+
+def in_words(goal, answer):
+    """Was "how do I" or "where is" answered with a description of where to press? In front of him it is better to point."""
+    return bool(TOLD.match(flat(goal)) and PLACES.search(str(answer or "")))
+
+
+def meant(s, row, rows):
+    """The control that the line of a step names, if that is another one than the step gives: "Open File" with the number of View. (row, whether it has to be asked).
+    A row without words, or a line that only describes it, tells nothing against it."""
+    say, own = flat(s.say), flat(row["label"])
+    if not own or not (m := NAMES.search(say)) or s.act not in ("click", "choose", "type"):
+        return row, False
+    mine = set(own.split())
+    if f" {own} " in f" {say} " or 2 * len(mine & set(say.split())) >= len(mine):
+        return row, False
+    named = {}
+    for r in rows.values():
+        if (name := flat(r["label"])) and f"{m[1]} ".startswith(name + " ") and (len(name) > 1 or r["role"] != "Text"):
+            named.setdefault(name, []).append(r)
+    best = named[max(named, key=len)] if named else []
+    return (best[0], False) if len(best) == 1 else (row, True)
 
 
 def far(goal):
@@ -418,11 +445,14 @@ class Step:
         self.on, self.at, self.role = get("on"), get("at"), str(get("role") or "")
         self.act = get("act") if get("act") in ACTS else "click" if self.on is not None or self.at else "do"
         self.say, self.text, self.keys, self.way = line_of(get("say")), get("text"), get("keys"), get("way") or "down"
+        if self.act == "do" and self.on is None and (m := PRESSES.match(self.say)):
+            self.act, self.keys = "key", m[1].lower()
         self.short = get("short")               # a shortcut the model knows, only for bykeys.py
         self.seen = [x for x in get("seen") or [] if isinstance(x, dict)]
         self.hint, self.why, self.warn, self.end = line_of(get("hint")), line_of(get("why")), get("warn"), get("end")
         self.name = self.row = self.pressed = self.last = None
         self.sure = self.hinted = self.settled = self.fresh = self.tabbed = False
+        self.proved = False                     # did the window show what the brain said it would, once this was done
         self.born = 0                           # which step the question was about that brought this one
         self.pick, self.lent = None, 0          # pick: the entry to choose once the list is open. lent: when the lead was done with it for him
         self.hit, self.typed_in = None, False   # in a window that paints itself: where his last click went; and whether he is in the box already
@@ -449,6 +479,9 @@ class Lesson:
         self.busy = threading.RLock()           # held while something is decided, so that a question is about one moment
         self.turn, self.asked, self.asks, self.wanted = 0, None, 0, 0       # turn: a new one makes older answers void
         self.what, self.skipped, self.owes, self.retried = "", [], False, False
+        self.vainly = Counter()                 # how often each control was pressed without the goal coming any nearer
+        self.checked = 0                        # the step after which it was looked at in a picture whether the goal is really reached
+        self.argued = 0                         # the step whose line named another control than its number, and which was asked about again
         self.vain = 0                           # the step about which an answer brought nothing, while another answer had foreseen it
         self.hot = self.noise = self.hidden = False
         self.sight = self.ear = self.drawn = None       # drawn: the address of the page a pointer is on, if one is showing
@@ -531,14 +564,34 @@ class Lesson:
         if not row and self.sight.painted:
             near = [r for r in self.sight.painted.values() if max(r["at"][0] - x, x - r["at"][2], r["at"][1] - y, y - r["at"][3]) < 8]
             row = near[0] if len(near) == 1 else None
+        if not row and self.sight.painted and self.sees():         # no outline was found there, but there is something, and the picture shows it
+            eye = self.sight.sight
+            box = [round(v / eye.k) for v in (x - eye.corner[0] - 12, y - eye.corner[1] - 12, x - eye.corner[0] + 12, y - eye.corner[1] + 12)]
+            if eye.part(eye.read, box).std(axis=(0, 1)).max() >= 6:
+                row = dict(id=None, role="Icon", label="", value="", at=[x - 12, y - 12, x + 12, y + 12], box=box, seen=True, enabled=True)
         if not row:
             return self.finish("I can't tell what your mouse is on. Point right at it, then ask again.", False)
         more = ""
         with suppress(page.comtypes.COMError, KeyError):
             more = str(row["el"].GetCurrentPropertyValue(30013) or "")[:200]        # the help text that the program itself gives
         self.shows = row
-        self.what = (f'[{row["id"]}] {row["role"].lower()} {json.dumps(row["label"][:80], ensure_ascii=False)}' + (f", which looks like {row['guess']}" if row.get("guess") else "") +
+        self.what = "what the red cross in the picture is on" if row["id"] is None else (f'[{row["id"]}] {row["role"].lower()} {json.dumps(row["label"][:80], ensure_ascii=False)}' + (f", which looks like {row['guess']}" if row.get("guess") else "") +
                      (f", beside {json.dumps(row['beside'][:80], ensure_ascii=False)}" if row.get("beside") else "") + (f". The program says about it: {json.dumps(more, ensure_ascii=False)}" if more else ""))
+
+    def sees(self):
+        """Can the model that thinks for this see a picture?"""
+        client = self.host.brain("deep")
+        return self.pictures and getattr(getattr(client, "real", client), "sees", False)
+
+    def crossed(self, shot):
+        """The picture with a red cross where his mouse is."""
+        import cv2, numpy as np
+        eye, page = self.sight.sight, cv2.imdecode(np.frombuffer(base64.b64decode(shot), np.uint8), 1)
+        x, y = (round((v - o) / eye.k * eye.sent) for v, o in zip(self.about, eye.corner))
+        for a, b in (((x - 26, y), (x - 11, y)), ((x + 11, y), (x + 26, y)), ((x, y - 26), (x, y - 11)), ((x, y + 11), (x, y + 26))):
+            cv2.line(page, a, b, (255, 255, 255), 5)
+            cv2.line(page, a, b, (0, 0, 255), 3)
+        return base64.b64encode(cv2.imencode(".png", page)[1]).decode()
 
     def enter(self, hwnd, app=""):
         """This window is the one to point in from now on."""
@@ -587,6 +640,11 @@ class Lesson:
             return self.lend(s)
         if self.sight.blind and self.sight.painted:
             return self.watch_painted(s, now)
+        clicked = native.since(1, "guide", u.GetAsyncKeyState) & 1 and native.under_mouse(mine)
+        if clicked and s and s.row and s.act == "click" and self.lending is not s and not s.pressed and now - s.shown > .15:
+            with suppress(page.comtypes.COMError):
+                b = s.row["el"].CurrentBoundingRectangle
+                s.pressed = now if b.left <= clicked[0] < b.right and b.top <= clicked[1] < b.bottom else s.pressed       # some, such as a menu of VS Code, take no focus and tell nothing of it
         if (not s and self.sight.blind) or (s and s.pictured):
             return self.watch_picture(s, now)
         due = self.hot and now - self.looked > (self.took / 2 if self.dull < 5 else max(.3, 2 * self.took)) or self.noise and now - self.looked > max(.6, 4 * self.took) or now - self.looked > 3
@@ -687,6 +745,7 @@ class Lesson:
         # Without a press on the control itself: did he take the same button of another row, or one beside it? What comes up then can look just like what was expected
         astray = not held and s.row and (self.here["cursor"] not in (s.row["id"], was["cursor"]) and self.here["cursor"] in was["state"] or sum(wording(r) == wording(s.row) for r in sight.rows.values()) > 1)
         if s.seen and all(sight.holds(x) for x in s.seen):
+            s.proved = not astray
             return "else" if astray else "sure"
         then = self.ahead.get(self.n + 1)       # he got to the next one some other way, such as with a shortcut, or it scrolled into view
         if then and then.fresh and (s.act == "scroll" or touch is None and s.row or self.here["url"] != was["url"] or self.here["title"] != was["title"]) and self.find(then):
@@ -727,6 +786,12 @@ class Lesson:
         self.step, self.n, self.since, self.retried, self.tells = None, self.n + 1, now, False, False
         if seen:
             self.what = f"He did it: {json.dumps(s.say, ensure_ascii=False)}."
+            if s.row and wording(s.row) and s.act == "click":
+                self.vainly[same := (s.row["role"], s.row["label"] or tuple(s.row["at"]))] += 1
+                if self.vainly[same] > 3:       # round and round. A switch that is pressed again is off again
+                    return self.finish("I'm going in circles here, so I stopped. I don't know the right button for this.", False)
+                if self.vainly[same] > 1:
+                    self.what += f" That was the same control for the {('second', 'third')[self.vainly[same] - 2]} time, and it did not get him there. If it is a switch, it may be back as it was. Take another way, or answer with stuck."
         if s.pick and flat(s.pick) not in flat((self.touch(s) or {}).get("name")):
             self.turn += 1                      # the list is open, and picking from it is a step of its own: what was foreseen comes after that
             self.ahead = {self.n: Step(dict(on=s.pick, act="click", say=f"And pick {s.pick}.")), **{k + 1: x for k, x in self.ahead.items() if k >= self.n}}
@@ -754,12 +819,14 @@ class Lesson:
             self.n += 1
             self.host.log("guide", do="ahead", n=self.n - 1)
             s = self.ahead.get(self.n)
-        if s and s.end and s.born >= self.n - 1:
+        if s and s.end and s.born >= self.n - 1 and self.past and self.past[-1].proved:
             return self.finish(s.end, True)
-        if s and s.end:                         # foreseen from too far away: it once said "Done" with the form not saved yet
+        if s and s.end:                         # foreseen from too far away, or nothing has shown it: it once said "Done" with the form not saved yet. The brain looks first
             s = self.ahead.pop(self.n) and None
         row = self.find(s) if s else None
-        if row or s and s.act in ("do", "scroll") and s.on is None:
+        if row and meant(s, row, self.sight.rows)[0] is not row:
+            row = s = self.ahead.pop(self.n) and None
+        if row or s and s.act in ("do", "scroll", "key") and s.on is None:
             sure = s.sure
             self.show(s, row)
             then = self.ahead.get(self.n + 1)
@@ -864,7 +931,7 @@ class Lesson:
                    'If the control is not listed, answer {"look":true} to request a picture.\n' if sees else
                    'Use listed controls by id. If a control is missing, answer with stuck.\n')
             if self.about:
-                return key, ABOUT.replace("{what}", what) + "\n\n" + v.describe(), shot
+                return key, ABOUT.replace("{what}", what) + "\n\n" + v.describe(), self.crossed(shot) if mode == "painted" else shot
             return key, (rules + f"Goal: {json.dumps(self.goal, ensure_ascii=False)}{self.video.get('note', '')}\nSteps he did: {told}{skip}\n{what}{now}\n\n" +
                                 how + v.describe() + "\n\nAnswer in the JSON lines."), shot
 
@@ -947,6 +1014,9 @@ class Lesson:
                     self.owes = False
                     self.host.say(s.why)
             return
+        if n + 1 == self.n and raw.get("did") and key not in self.count and self.step is None:
+            self.count[key] = n + 1             # it was asked whether he had done the last step, and by now the window has told. This is already the next one
+            raw, shown, n = {k: v for k, v in raw.items() if k != "did"}, None, self.n
         if n != self.n:
             return
         if raw.get("look"):
@@ -954,9 +1024,14 @@ class Lesson:
         if raw.get("stuck"):
             return self.finish(line_of(raw["stuck"]), False)
         if raw.get("end"):
+            if self.past and not self.past[-1].proved and not self.sight.blind and key[-2] in ("text", "controls") and self.checked != self.n and self.sees():
+                self.checked = self.n           # a list of controls does not tell what is in the cells of a table: it said "the duplicates are gone", and they were all there
+                return self.ask(f"{self.what} Somebody says of it: {json.dumps(line_of(raw['end']), ensure_ascii=False)}. See in the picture whether that is so. If it is not, give the step that is missing.", True)
+            if self.checked == self.n and key[-2] == "text" and self.sees():
+                return                          # the one that has the picture decides
             if self.step:
                 self.past.append(self.step)
-            return self.finish(line_of(raw["end"]), True)
+            return self.finish(line_of(raw["end"]), not raw.get("unsure"))
         if not {"on", "at", "say", "act"} & set(raw):       # nothing but the answer to what he said
             return self.tell(raw)
         self.take(raw, shown, key[-2] == "image")
@@ -980,7 +1055,7 @@ class Lesson:
     def tell(self, raw):
         if self.about and raw.get("tell"):      # all that was asked
             s = Step(dict(on=self.shows["id"], act="do"))
-            s.row = self.shows if self.shows["id"] in self.sight.rows else None
+            s.row = self.shows if self.shows["id"] is None or self.shows["id"] in self.sight.rows else None
             if s.row:
                 self.step = s
                 self.draw(s)
@@ -1005,6 +1080,13 @@ class Lesson:
             row = self.find(s)
             if not row:
                 return
+        if row:
+            row, doubt = meant(s, row, self.sight.rows)
+            if doubt and self.argued != self.n:
+                self.argued = self.n
+                return self.ask(f'{self.what} You gave number {row["id"]}, and that is {row["role"].lower()} {json.dumps(row["label"][:80], ensure_ascii=False)}, but your line was {json.dumps(s.say, ensure_ascii=False)}. Give the number of the control you mean, or say that it is not here.')
+            s.unsure = s.unsure or doubt
+            s.name = wording(row) if row["id"] == s.on else None
         same = old and s.act == old.act and flat(s.text) == flat(old.text) and ((row["id"], row["id"] or row["at"]) == (old.row["id"], old.row["id"] or old.row["at"]) if row and old.row else not row and not old.row and (s.at == old.at or s.say == old.say))
         if same:
             old.sure = True
@@ -1150,8 +1232,7 @@ class Lesson:
 
     # ---- windows that can only be looked at --------------------------------------------
     def glimpse(self):
-        client = self.host.brain("deep")
-        if not getattr(getattr(client, "real", client), "sees", False):
+        if not self.sees():
             return
         from PIL import Image
         shot = self.shot(320)
@@ -1202,6 +1283,8 @@ class Lesson:
                 s.typed_in = True               # he has only clicked into the box so far
                 return
             return self.other(s, "else" if how == "beside" else "maybe")
+        if s.pressed:                           # what comes of it is on its way. A look now would only see that the menu lies over it
+            return
         if self.one and now - s.shown > 6:
             return self.finish("", True)
         if self.lending is s:
@@ -1210,7 +1293,7 @@ class Lesson:
             self.look()
             if s.row and s.row["id"] is not None:
                 if (r := self.sight.rows.get(s.row["id"])) is None:
-                    return self.other(s, "maybe")
+                    return None if self.mind and (self.mind.busy or self.mind.waiting) else self.other(s, "maybe")         # asked again and again, no answer would ever be in time
                 if r["at"] != s.row["at"]:
                     s.row = r
                     self.draw(s, s.hinted)
@@ -1382,6 +1465,8 @@ class Guide:
 {"do":"guide","what":true}  "what does this button do?" about what his mouse is on.
 {"do":"guide","lost":true}  "I'm lost, what now?" about the window in front.
 If the goal belongs in another app or site, use open, tab or go first (without "say"), then guide. After guide, end with {"do":"done"} and no say: the guide does the talking.'''
+
+    in_words = staticmethod(in_words)
 
     def __init__(self, host):
         self.host, self.lesson = host, None

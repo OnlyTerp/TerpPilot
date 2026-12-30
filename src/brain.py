@@ -1283,6 +1283,8 @@ class OpenBrain(Web):
     def ask(self, text, on_text=None, picture=None):
         if picture and not self.sees:
             text, picture = text + sent.NO_PICTURE, None
+        if picture:                             # each goes out again with every question after it, half a megabyte or more. A server refuses the whole talk above a few
+            self.unseen([m for m in self.talk if not isinstance(m["content"], str)][:-1])
         self.talk.append(dict(role="user", content=[dict(type="image_url", image_url=dict(url="data:image/png;base64," + picture)), dict(type="text", text=text)] if picture else text))
         while len(self.talk) > 2 and sum(map(self.size, self.talk)) > self.room:
             del self.talk[1:3]                  # the oldest question and its answer

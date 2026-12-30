@@ -136,7 +136,7 @@ def test_guide_pictures():
 
     with patch.object(threading.Thread, "start"):
         L = guide.Lesson(Bag(brain=lambda kind: client), "Save", None)
-    L.sight = Bag(blind=True, title="Test", rows={}, describe=lambda: '[7] button "Save"')
+    L.sight = Bag(blind=True, title="Test", painted={}, paint=lambda: None, rows={}, describe=lambda: '[7] button "Save"')
     L.looked, L.post = L.since, lambda kind, data: receive(*data)
     L.shot = lambda size: captured.append(size) or image
     L.show = lambda s, r, aside="": shown.append((r, s.at, s.pictured))
@@ -205,7 +205,7 @@ def test_guide_recovery():
             else:
                 g = guide.Lesson(host, "Save", None)
         g.mind, g.spare, g.looked = deep, fast, g.since
-        g.sight = Bag(blind=False, title="Editor", rows={}, describe=lambda: "Editor")
+        g.sight = Bag(blind=False, title="Editor", painted={}, paint=lambda: None, rows={}, describe=lambda: "Editor")
         g.shot = lambda size: captures.append(size) or "picture"
         g.show = lambda s, r, aside="": shown.append((r, s.at))
         spoken.clear(); shown.clear(); captures.clear()
