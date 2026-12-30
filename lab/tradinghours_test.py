@@ -76,7 +76,7 @@ if T:
     for at, want in MOMENTS:
         check(f"{at} is {want}", f"they are {want}." in T.facts(ASKS[0], utc(*at)), T.facts(ASKS[0], utc(*at)))
     told = T.facts(ASKS[0], utc(2026, 12, 30, 16, 10))
-    for want in ("Wednesday, December 30, 11:10 AM", "Thu Dec 31 9:30 AM-4 PM", "Fri Jan 1 closed (New Year's Day)", "Mon Jan 18 closed (Martin Luther King Day)", "Fri Nov 26 until 1 PM"):
+    for want in ("Wednesday, December 30, 11:10 AM", "Thu Dec 31 9:30 AM-4 PM", "Fri Jan 1 closed (New Year's Day)", "Mon Jan 18, 2027 closed (Martin Luther King Day)", "Fri Nov 26, 2027 until 1 PM"):
         check(f"the days to come: {want}", want in told, told)
     for said in NOT:
         check(f"nothing for: {said}", not T.facts(said))
