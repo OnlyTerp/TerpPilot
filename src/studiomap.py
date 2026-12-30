@@ -40,7 +40,8 @@ def settings(op, text, numbers):
             if not 44 <= args['height'] <= 80:
                 return
             rest = rest[:hit.start()] + rest[hit.end():]
-    rest = re.sub(r'\b(?:this one|that one|selected one|the one|one selected|one row|one building|one step|one undo|one button|each one|new one)\b', '', rest)
+            rest = re.sub(rf'\buse {args["height"]}(?=[,.!?]|$)', '', rest)
+    rest = re.sub(r'\b(?:this one|that one|selected one|the one|one selected|one row|one building|one step|one undo|one button|each one|every one|old one|new one)\b', '', rest)
     if numbers.search(rest) or re.search(r'\d|%|#|\b(?:half|quarter|double|triple|twice|percent|dozen|hundred|thousand)\b', rest):
         return
     return args
@@ -151,7 +152,9 @@ def request(text, numbers):
     elif op == 'style':
         if not re.search(r'\b(?:all|every|each|across)\b', last) or has('only the selected|except|aside from|apart from|only in|just in|keep .* colors?|keep .* fonts?'):
             return studiolive.question(ASK)
-        args['panel'] = bool(has(r'(?:in|on|inside|under|across) (?:the |this )?(?:menu|panel|window|frame|screen)'))
+        args['panel'] = bool(has(r'(?:in|on|inside|under|across) (?:the |this )?(?:menu|panel|window|frame|screen|list)'))
+        if has(r'(?:in|on|inside|under|across) (?:the |this )?(?!the\b|this\b)\w+ (?:menu|panel|window|frame|screen|list)'):
+            return studiolive.question('Which single panel contains the buttons that should match?')
         sample = re.search(r'\b(?:selected|highlighted) ([a-z][a-z0-9_]*) button\b', text)
         if sample:
             args['sample'] = sample[1]
@@ -169,12 +172,22 @@ def request(text, numbers):
         return studiolive.question('Should I adjust Lighting only in an unpublished copy you already opened?')
     if op in ('guide','sign','anchor','fit'):
         # Match only names the person actually said, never select a likely neighbour.
-        if op in ('anchor', 'guide'):
-            locations = re.findall(r'\b(?:to|in|under|inside|across|throughout|within|towards?) (?:the )?([a-z][a-z0-9_]*)', last)
-            if set(locations) - {'whole','entire','district','place','map','ground','route','folder','model'}:
-                text = last
-        args['words'] = re.findall(r'[a-z][a-z0-9_]*', text)
-        args['final'] = re.findall(r'[a-z][a-z0-9_]*', last)
+        # A superseded or negated name is never a fallback when the final
+        # target does not exist. Carry a name only for a pure scope widening.
+        final = last
+        if op == 'anchor':
+            if re.search(r'\bnot (?!just (?:the |a |one )?building\b)', text):
+                return studiolive.question(ASK)
+            if last != text and re.search(r'\b(?:whole|entire) district\b', last):
+                scope = set(re.findall(r'[a-z0-9_]+', last))
+                if scope <= set('the whole entire district all just a one building instead for in under across throughout it i want do anchor everything that is unanchored loose part parts every not so gets anchored'.split()):
+                    final = text
+        elif op == 'guide':
+            if re.search(r'\bnot\b', last):
+                return studiolive.question(ASK)
+        elif last != text and not re.search(r'\b\w*(?:sign|frame|window|panel|menu)\b', last):
+            return studiolive.question(ASK)
+        args['words'] = re.findall(r'[a-z][a-z0-9_]*', final)
     return dict(act='job', kind='map', op=op, **args)
 
 

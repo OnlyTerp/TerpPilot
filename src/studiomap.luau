@@ -54,23 +54,12 @@ local function localEdit()
 end
 if not localEdit() then return 'TP:local' end
 local function named(list, class, suffix)
-    local function find(words)
-        local result
-        for _,o in list do
-            if class(o) then
-                local n=clean(o.Name)
-                local stem=suffix and n:match('^(.+)'..suffix..'$')
-                if table.find(words,n) or stem and table.find(words,stem) then
-                    if result then return false end
-                    result=o
-                end
-            end
-        end
-        return result
-    end
-    local final=find(q.final)
-    if final~=nil then return final end
-    return find(q.words)
+    return unique(list,function(o)
+        if not class(o) then return false end
+        local n=clean(o.Name)
+        local stem=suffix and n:match('^(.+)'..suffix..'$')
+        return table.find(q.words,n) or stem and table.find(q.words,stem)
+    end)
 end
 local function physical(o) return o:IsA('BasePart') end
 local function safe(o)

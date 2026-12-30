@@ -1176,6 +1176,30 @@ class World(Ground):
         self.assertGreater(self.run.stats[-1]["yields"], 0)
         self.reverse(before)
 
+    def test_negated_and_superseded_district_is_not_a_fallback(self):
+        for correction in ("I meant the Beach district, not Port. Anchor every loose part under Beach",
+                           "anchor everything in Beach instead",
+                           "make that every loose part of Beach",
+                           "anchor all loose parts in the whole district of Beach",
+                           "instead anchor all loose parts, not under Port"):
+            with self.subTest(correction=correction):
+                before = self.open(district="Port")
+                reply = self.say("Anchor every loose part under Port. Actually, wait, " + correction)
+                self.assertFalse(self.run.history)
+                self.assertEqual(before, self.run.state())
+                self.assertEqual(reply.end()[0], "ask")
+
+    def test_scoped_style_never_reaches_neighboring_list(self):
+        before = self.open(sel="button", neighbor=True)
+        self.say("Match every button in the list to the selected one")
+        after = self.run.state()
+        for key, row in before.items():
+            if ".Neighbor." in row["path"]:
+                self.assertEqual(after[key], row)
+        self.assertEqual(len({row["bg"] for row in after.values()
+                              if row["kind"] == "TextButton" and ".Shop." in row["path"]}), 1)
+        self.reverse(before)
+
     def test_bulk_failure_reverts_entire_recording(self):
         before = self.open(failAt=700)
         with self.assertRaisesRegex(pc.Trouble, "could not confirm"):

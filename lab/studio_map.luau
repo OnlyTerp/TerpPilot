@@ -165,6 +165,11 @@ for i,name in {'Equip','Browse','Details','Close'} do
     add(b,'UICorner').CornerRadius=r.UDim.new(0,if i==1 then 10 else 2)
     if i==1 and q.sel=='button' then selected={b} end
 end
+if q.neighbor then
+    local neighbor=frame:Clone()
+    neighbor.Name='Neighbor'
+    neighbor.Parent=screen
+end
 if q.sel=='road' then selected={road} elseif q.sel=='lamp' then selected={lamp} end
 -- Broad phase for independent ray/box tests. Store the initial part extents;
 -- post-edit probes use the live scene rather than this index.
