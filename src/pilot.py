@@ -3566,13 +3566,13 @@ class TerpPilot:
             self.served += saw == "here" and do != "set"        # what was written still has to be read
             if press:
                 press.sure = bool(saw)
-            if do in ("point", "click") and (saw is None or self.moving):
+            if do in ("point", "click") and not menu_offer and (saw is None or self.moving):
                 mark, times = self.motion_mark(window, row)
                 if times or saw is None:
                     self.moving.append(mark)
                 if saw is None:
                     raise MovingPicture(look=True, times=times + 1)
-            elif saw is None:
+            elif saw is None and not menu_offer:
                 raise MovingPicture("typed" if do in ("type", "set") else "did", look=True)
             if not saw and menu_offer:
                 raise tkmenu.Unconfirmed("I tried that menu item once and saw no change. Did it take effect?")

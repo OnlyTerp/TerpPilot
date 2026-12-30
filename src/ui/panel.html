@@ -1040,7 +1040,7 @@ function on(m){
  case'sent':typeof m.agent==='string'?booked(m):came(m);break;
  case'try words':if(!air&&wordTrial&&wordTrial.source===ws&&m.n===wordTrial.n&&$('sentence')?.value===wordTrial.text)
   $('spelling').textContent=wordTrial.result=[m.text,m.note].filter(Boolean).join('\n');break;
- case'veil':air=m.why;canShow=m.available===true;broadcast=m.broadcast===true;if(air){resetLink();forgetTrial()};open.delete('shown');if(SHY[page]||page==='settings')draw();if($('sentence')){$('sentence').readOnly=!!air;if(air){$('sentence').value='';$('spelling').textContent=''}}break;
+ case'veil':{air=m.why;const can=canShow+','+broadcast;canShow=m.available===true;broadcast=m.broadcast===true;const sw=can!==canShow+','+broadcast&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName);if(air){resetLink();forgetTrial()};open.delete('shown');if(SHY[page]||page==='settings'&&sw)draw();if($('sentence')){$('sentence').readOnly=!!air;if(air){$('sentence').value='';$('spelling').textContent=''}}break}
  case'news':case'checked version':{
   const manual=m.t==='checked version';
   if(manual)checking(false);else if((set.news===false&&!m.requested)||$('check').disabled)break;
