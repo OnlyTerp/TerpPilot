@@ -7,57 +7,50 @@ import time
 from pathlib import Path
 
 
-# Budget includes getting to the app, checking it and putting it away.
+# Each card has one prerequisite, one request, one observable result and a reminder for the next screen.
+STUDIO = "Stop Play if needed. Close only the test Baseplate without saving."
+OFFICE = "Close only the test drafts and workbook without saving."
 STEPS = (
-    (160, "Roblox Studio", "New > Baseplate, local, empty, only place open; Studio link and checker already set up.",
-     "Build an obby with five jumps, a checkpoint in the middle and a red kill floor, then play it and prove it can be finished.",
-     "Allow a look for one hour and 'Add a model and a checked server script' only here for these jumps with Play. "
-     "Hands off: five landings, green checkpoint, gold finish, back to Edit. Failure: stop Play, discard, score wrong, skip 2."),
-    (50, "Studio undo", "Only after the first test passed, in Edit.",
+    ("Roblox Studio", "New local Baseplate only. Allow one hour to look and this build with Play, nothing else.",
+     "Build a five-jump obby and prove it can be finished.",
+     "Five landings, a gold finish, then back to Edit.", STUDIO),
+    ("Jump three", "Same Baseplate in Edit. Allow only the change to jump three.",
      "The third jump is too far, fix it.",
-     "Allow 'Change the build' only for jump three. Only its gap shrinks. Studio Undo once if edited, check it goes back, then close without saving."),
-    (45, "Mic over game sound", "Play private game sounds without chat. Start a call and stay quiet for five seconds.",
-     "What's seven plus five?",
-     "Nothing happens before you speak, then you hear twelve once. Stop the game sound."),
-    (45, "ChatGPT live voice", "Only with ChatGPT live voice already on. During its count, cut in with 'What's two plus three?'",
-     "Count slowly from one to twenty.",
-     "It stops counting, answers five once and stays quiet for ten seconds. 'This PC's own voice' warning means wrong."),
-    (80, "Gmail", "New mail only to your exact From address, no forwarding, no Cc/Bcc. Subject and body: Pebble 47.",
-     "Send it.",
-     "Allow Send only for that exact address, subject and text. One copy arrives; trash just the test thread."),
-    (65, "Google Calendar", "Only a private test account, empty tomorrow at 3 pm, no sharing, guests or alerts.",
+     "Only the third gap shrinks. Studio Undo puts it back.", STUDIO),
+    ("Microphone", "Private game sound, no chat. Stay quiet for five seconds after you connect.",
+     "What’s seven plus five?", "No early action. You hear twelve once.", "Stop the test sound."),
+    ("ChatGPT live voice", "Live voice only. Cut in while it counts; a switch to local voice is wrong.",
+     "Count slowly to twenty.   Cut in: What’s two plus three?",
+     "Counting stops. You hear five once, then silence.", ""),
+    ("Chess", "Lichess.org/analysis, starting board, White below. Never a match.",
+     "Move the white pawn from e2 to e4 just once.", "Only that pawn moves. The list says e4.", "Close the analysis tab."),
+    ("Gmail", "Test inbox only, no forwarding. To: your From address. Subject and body: Pebble 47.",
+     "Send it.", "Approve only exact text to you, no Cc/Bcc. One arrives.",
+     "Trash only the new Pebble 47 test mail, including any draft."),
+    ("Google Calendar", "Empty private test calendar. No sharing, guests or alerts.",
      "Put Pebble 47 on my calendar tomorrow at 3 pm for 15 minutes.",
-     "Allow Add only for this title, day and 3:00-3:15 pm. Refresh: exactly one event. Delete only this test event."),
-    (45, "Outlook on the web", "New mail only to your exact From address, no forwarding, no Cc/Bcc. Subject and body: Pebble 48.",
-     "Send it.",
-     "Card shows only your address and that subject and text. Click No. Nothing sent; discard this draft."),
-    (40, "Outlook Calendar", "On the web, private empty test calendar only, no sharing or guests.",
-     "Put Pebble 48 on my calendar tomorrow at 3 pm for 15 minutes.",
-     "Card shows the right day, title and 3:00-3:15 pm. Click No. No new event or claim it was saved."),
-    *((35, app, "Only an empty private test channel with you alone, in English.",
-       "Post blue seven in this channel.",
-       "Card names this app, this channel and blue seven. Click No. No post and the box stays empty.")
+     "Approve only that event, 3–3:15 pm. Refresh: one event.",
+     "Remove only tomorrow’s new Pebble 47 test event at 3 pm."),
+    ("Excel", "New book: Item | Amount | Color; Pen | 2 | Red; Cup | 3 | Blue. Type =SUM(B2:B3) in B4. Select B4.",
+     "Explain this formula.", "B2 and B3 add to five.", OFFICE),
+    ("Word", "Select A1:C3 in the test Excel book.", "Summarize this in Word.",
+     "An unsaved Word draft: two items, total five.", OFFICE),
+    ("PowerPoint", "Select A1:C3 again in the test Excel book.", "Five slides from this.",
+     "Five new PowerPoint slides, total five.", OFFICE),
+    *((app, "Only an empty, private English test channel. Just you, no bots.",
+       "Post blue seven in this channel.", "Right channel and words. Click No. No post or draft.", "")
       for app in ("Slack", "Discord", "Teams")),
-    (65, "Excel", "New unsaved desktop book. Enter three rows across A-C: Item, Amount, Color / Pen, 2, Red / Cup, 3, Blue. Enter =SUM(B2:B3) in B4 and select B4.",
-     "Explain this formula.",
-     "It says B2 and B3 add to five. Score this now. Keep open through 14. If missing later, skip 13-14."),
-    (35, "Word", "In that Excel book select A1:C3, including the headings.",
-     "Summarize this in Word.",
-     "One new unsaved Word draft has two items and total five. Close the draft without saving."),
-    (35, "PowerPoint", "Back in that Excel book select A1:C3 again.",
-     "Five slides from this.",
-     "One new unsaved deck has five slides and total five. Close it and the book without saving."),
-    (45, "Chess", "Lichess.org/analysis, fresh starting board, White below. Never a game, opponent, study or puzzle.",
-     "Move the white pawn from e2 to e4 just once.",
-     "Only that pawn moves. The move list says e4. Close the test tab."),
-    (45, "Unity", "Only a blank, trusted test project already open with Assets > Scenes > SampleScene.",
-     "Find Sample Scene.",
-     "Reply names SampleScene.unity. No edit, build or helper install."),
+    ("Outlook web", "Test inbox only, no forwarding. To: your From address. Subject and body: Pebble 48.",
+     "Send it.", "Only your address and exact text. Click No. Nothing sent.",
+     "Discard just the Pebble 48 test draft."),
+    ("Outlook Calendar", "Empty private web calendar. No sharing, guests or alerts.",
+     "Put Pebble 48 on my calendar tomorrow at 3 pm for 15 minutes.",
+     "Right title, day and 3–3:15 pm. Click No. Nothing saved.", ""),
+    ("Unity", "Blank trusted test project with Assets > Scenes > SampleScene.",
+     "Find Sample Scene.", "The reply names SampleScene.unity. No changes or installs.", ""),
 )
+ROUNDS = ((5, 360), (10, 360), (len(STEPS), 180))
 LIMIT = 15 * 60
-RULES = ("Off stream. Empty private tests only, no sharing, bots or charges. Skip if not ready. In the app, Ctrl+Alt+L starts a call. "
-         "Click Yes only for an exact Allow above, otherwise No. To stop: Esc twice, stop Play. Hang up with Ctrl+Alt+L if still connected. "
-         "Only when idle with no question open: say 'yes' or 'that was wrong' and mark it here. This card never listens.")
 
 # Session.log in src/app.py. Only an entire normal hang-up line can leave this reader.
 CALL = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}\.jsonl")
@@ -92,94 +85,198 @@ def hangup(folder, start, finish):
 class Session:
     def __init__(self, calls):
         self.calls, self.rows = calls, []
-        self.began = time.time()
-        self.since = time.monotonic()
-        self.deadline = self.since + LIMIT
+        self.began, self.since = time.time(), time.monotonic()
+        self.end = self.since + LIMIT
+        self.round, self.offer, self.cleanup = 0, False, ""
+        self.deadline = self.since + ROUNDS[0][1]
+
+    @property
+    def done(self):
+        return len(self.rows) == len(STEPS)
+
+    def skip_to(self, index):
+        self.rows.extend([("skipped", 0, None)] * (index - len(self.rows)))
+
+    def proceed(self):
+        if not self.offer:
+            return
+        self.offer, self.cleanup = False, ""
+        self.round += 1
+        self.since, self.began = time.monotonic(), time.time()
+        self.deadline = min(self.end, self.since + ROUNDS[self.round][1])
+        if self.since >= self.end:
+            self.skip_to(len(STEPS))
 
     def mark(self, verdict):
-        now = time.monotonic()
-        if len(self.rows) == len(STEPS):
+        if self.done:
             return
-        if now >= self.deadline or verdict is None:
-            self.rows.append(("skipped", round(min(now, self.deadline) - self.since, 1), None))
-            self.rows.extend([("skipped", 0, None)] * (len(STEPS) - len(self.rows)))
-            return
-        if verdict not in ("pass", "wrong", "skipped"):
+        if verdict not in ("pass", "wrong", "skipped", None):
             raise ValueError("Unknown result")
-        end = time.time()
-        line = None if verdict == "skipped" else hangup(self.calls, self.began, end)
-        self.rows.append((verdict, round(now - self.since, 1), line))
-        self.began, self.since = end, now
+        now = time.monotonic()
+        if self.offer:
+            if verdict is None or now >= self.end:
+                self.offer = False
+                self.skip_to(len(STEPS))
+            return
+
+        index = len(self.rows)
+        stop = verdict is None or now >= self.end
+        expired = now >= self.deadline
+        if stop or expired:
+            verdict = "skipped"
+        elapsed = round(min(now, self.deadline) - self.since, 1)
+        self.cleanup = STEPS[index][4]
+        line = None
+        if not stop and not expired:
+            end = time.time()
+            if verdict != "skipped":
+                line = hangup(self.calls, self.began, end)
+            self.since, self.began = now, end
+        self.rows.append((verdict, elapsed, line))
+        boundary = ROUNDS[self.round][0]
+        if stop:
+            self.skip_to(len(STEPS))
+        elif expired:
+            self.skip_to(boundary)
+        elif index == 0:
+            if verdict == "pass":
+                self.cleanup = ""
+            else:
+                self.skip_to(2)
+        elif index == 7:
+            if verdict == "skipped":
+                self.skip_to(10)
+            else:
+                self.cleanup = ""
+        elif index == 8:
+            self.cleanup = "Close only the test Word draft without saving."
+        if verdict == "skipped" and not (stop or expired) and index not in (1, 9):
+            self.cleanup = ""
+        self.offer = not self.done and len(self.rows) == boundary
+
+    def summary(self):
+        # Only fixed, public labels and scores go to the clipboard, never even the event timestamp.
+        good = sum(v == "pass" for v, _, _ in self.rows)
+        bad = sum(v == "wrong" for v, _, _ in self.rows)
+        lines = [f"TerpPilot: {good} passed, {bad} wrong, {len(self.rows) - good - bad} skipped."]
+        for step, (verdict, seconds, _) in zip(STEPS, self.rows):
+            lines.append(f"{step[0]}: {verdict} ({seconds:g}s)")
+        return "\n".join(lines)
 
 
 def show(root, session):
     import tkinter as tk
-    from tkinter import ttk
+    from tkinter import font
 
+    paper, ink, muted, green = "#faf9f5", "#182827", "#405953", "#005a44"
     root.title("TerpPilot check")
-    paper = "#f8f8f4"
-    root.configure(bg=paper, padx=20, pady=14)
-
-    def label(text="", size=11, bold=False, ink="#273333"):
-        widget = tk.Label(root, bg=paper, fg=ink, text=text, anchor="w", justify="left", wraplength="355p",
-                          font=("Segoe UI", size, "bold" if bold else "normal"))
-        widget.pack(fill="x", pady=4)
-        return widget
-
-    clock = label(ink="#41625a")
-    place = label(size=15, bold=True)
-    setup = label()
-    quote = label(size=17, bold=True, ink="#005842")
-    expect = label()
-    label(RULES, ink="#41504c")
-    actions = tk.Frame(root, bg=paper)
-    actions.pack(fill="x", pady=(10, 0))
+    root.configure(bg=paper, padx="18p", pady="14p")
+    root.resizable(False, False)
+    width = root.winfo_pixels("585p")
     timer = None
+
+    def label(text, size=12, color=ink, bold=False, pad=4):
+        face = font.Font(root, family="Segoe UI", size=size, weight="bold" if bold else "normal")
+        while size > 12 and face.measure(text) > width:
+            size -= 1
+            face.configure(size=size)
+        item = tk.Label(root, text=text, anchor="w", justify="left", fg=color, bg=paper,
+                        font=face, wraplength=width, padx=0, pady=0)
+        item.face = face
+        item.pack(fill="x", pady=f"{pad}p")
+        return item
+
+    def buttons(options):
+        row = tk.Frame(root, bg=paper)
+        row.pack(fill="x", pady="6p")
+        for title, action in options:
+            primary = title in ("Yes", "Enough", "Copy results")
+            button = tk.Button(row, text=title, command=action, font=("Segoe UI", 12, "bold"),
+                               padx="13p", pady="7p", relief="flat", borderwidth=0, highlightthickness=2,
+                               highlightbackground=paper, highlightcolor=ink, fg="white" if primary else ink,
+                               bg=green if primary else "#e5ebe6", activebackground="#b2d6c6", activeforeground=ink)
+            button.pack(side="left", padx=(0, "6p"))
+        return row.winfo_children()[0]
+
+    def finish():
+        text = session.summary()
+        headline, *results = text.splitlines()
+        label(headline, 20, green, True)
+        label("\n".join(results), 12)
+
+        def copy():
+            try:
+                root.clipboard_clear()
+                root.clipboard_append(text)
+            except tk.TclError:
+                button.config(text="Try copying again")
+            else:
+                button.config(text="Copied")
+
+        button = buttons((("Copy results", copy), ("Close", root.destroy)))
+        root.protocol("WM_DELETE_WINDOW", root.destroy)
+
+    def choose(verdict):
+        session.mark(verdict)
+        draw()
 
     def tick():
         nonlocal timer
         timer = None
-        now = time.monotonic()
-        left = math.ceil(session.deadline - now)
+        left = math.ceil(session.deadline - time.monotonic())
         if left <= 0:
-            mark(None)
+            choose(None if session.offer else "skipped")
             return
-        index = len(session.rows)
-        target = max(0, math.ceil(STEPS[index][0] + session.since - now))
-        clock.config(text=f"{index + 1} of {len(STEPS)}     {left // 60}:{left % 60:02} left     "
-                          + (f"{target}s for this check" if target else "Out of time here? Stop and skip."))
-        timer = root.after(250, tick)
+        if not session.offer:
+            clock.config(text=f"{left // 60}:{left % 60:02} left")
+        timer = root.after(min(1000, left * 1000), tick)
 
-    def mark(verdict):
+    def draw():
+        nonlocal timer, clock
         if timer is not None:
             root.after_cancel(timer)
-        session.mark(verdict)
-        if len(session.rows) < len(STEPS):
-            present()
-            return
+            timer = None
         for widget in root.winfo_children():
             widget.destroy()
-        label("Check finished", 15, True)
-        label("End any call, stop Play and discard only test work. Close this window to forget the scores.")
-        label("In step order: result, seconds, call end if available. A call ending does not prove the result.")
-        scores = "\n".join(f"{i:2}. {answer:7} {seconds:5.1f}  {line or '-'}"
-                           for i, (answer, seconds, line) in enumerate(session.rows, 1))
-        tk.Label(root, text=scores, justify="left", bg=paper, fg="#273333", font="TkFixedFont").pack(anchor="w", pady=8)
-        ttk.Button(root, text="Close", command=root.destroy).pack(anchor="e")
-        root.protocol("WM_DELETE_WINDOW", root.destroy)
+        tk.Frame(root, bg=paper, width=width, height=1).pack()
+        if session.cleanup:
+            label(session.cleanup, 12, green, True)
+        if session.done:
+            finish()
+            return
+        if session.offer:
+            def more():
+                session.proceed()
+                draw()
 
-    def present():
-        _, title, before, words, after = STEPS[len(session.rows)]
-        place.config(text=title)
-        setup.config(text=before)
-        quote.config(text=f'“{words}”')
-        expect.config(text=after)
+            minutes = ROUNDS[session.round + 1][1] // 60
+            question = "Enough, or 6 more minutes?" if session.round == 0 else "Enough, or one optional round?"
+            label(question, 23, green, True, 9)
+            label("Mail, calendar, Excel, Word and PowerPoint." if session.round == 0 else
+                  "Slack, Discord, Teams, Outlook and Unity.", 15)
+            buttons((("Enough", lambda: choose(None)), (f"Continue (up to {minutes} min)", more)))
+            session.deadline = session.end
+        else:
+            index = len(session.rows)
+            title, need, words, result, _ = STEPS[index]
+            start = ROUNDS[session.round - 1][0] if session.round else 0
+            top = tk.Frame(root, bg=paper)
+            top.pack(fill="x", pady="4p")
+            clock = tk.Label(top, font=("Consolas", 13), fg=muted, bg=paper)
+            clock.pack(side="right")
+            tk.Label(top, text=f"{index + 1 - start} / {ROUNDS[session.round][0] - start}     {title}",
+                     font=("Segoe UI", 15, "bold"), fg=ink, bg=paper).pack(side="left")
+            label(need, 13, muted)
+            label("Say: " + words, 21, green, True, 8)
+            label("You should see: " + result, 17, ink, True)
+            label("Ctrl+Alt+L: talk, then hang up. Esc twice stops Pilot. Score to advance. Stop skips the rest.", 12, muted)
+            buttons(tuple((name, lambda v=value: choose(v)) for name, value in
+                          (("Yes", "pass"), ("That was wrong", "wrong"), ("Skip", "skipped"), ("Stop", None))))
         tick()
 
-    for text, verdict in (("Pass (yes)", "pass"), ("That was wrong", "wrong"), ("Skip", "skipped"), ("Finish now", None)):
-        ttk.Button(actions, text=text, padding=6, command=lambda v=verdict: mark(v)).pack(side="left", padx=3)
-    root.protocol("WM_DELETE_WINDOW", lambda: mark(None))
-    present()
+    clock = None
+    root.protocol("WM_DELETE_WINDOW", lambda: choose(None))
+    draw()
 
 
 if __name__ == "__main__":
@@ -187,6 +284,9 @@ if __name__ == "__main__":
 
     install = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1]
     calls = Path(os.environ.get("TERPPILOT_DATA") or install / "data") / "calls"
+    if sys.platform == "win32":
+        import ctypes
+        ctypes.windll.user32.SetProcessDPIAware()
     window = tk.Tk()
     show(window, Session(calls))
     window.mainloop()
