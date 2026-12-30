@@ -3979,7 +3979,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                                 raise Trouble("the file, folder or its location changed after I moved it")
                     elif os.path.lexists(a) and not os.path.lexists(b[0]):
                         continue
-                    elif not unchanged(b[0]):
+                    elif os.path.lexists(b[0]) and not unchanged(b[0]):
                         raise Trouble(str(undo.changed(self.host, b[0])))
                     no = f"There is another {name(a)} in {place(a)} now, so I left both." if os.path.exists(b[0]) else f"{name(b[0])} is not in {place(b[0])} any more."
                     ok = os.path.exists(b[0]) and (not os.path.lexists(a) or os.path.normcase(a) == os.path.normcase(b[0]))

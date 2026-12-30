@@ -368,7 +368,8 @@ def fit_undo():
         check("each column fitted", widths == {2: 19., 3: 20.} and app.get("B2", "bold"))
         if moved:
             widths[2] = 27.
-        undone = app.back("Fit", kept)
+        import json
+        undone = app.back("Fit", office.Excel.unpack(json.loads(json.dumps(office.Excel.pack(kept)))))
         if moved:
             check("leave the new width and bold alone", not undone and widths == {2: 27., 3: 20.} and app.get("B2", "bold"))
         else:

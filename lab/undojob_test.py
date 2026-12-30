@@ -98,6 +98,59 @@ class Jobs(unittest.TestCase):
         self.assertIn('mail is out', said)
         self.assertFalse(a.exists() or b.exists())
 
+    def test_repeated_edit_through_rename_and_restart(self):
+        self.past.attach(self)
+        a = self.make('cart.py')
+        b = a.with_name('basket.py')
+        a.rename(b)
+        undo.files(self, [(a, b)], 'rename')
+        self.files.put(b, self.root, 'mine', 'new', b'mine')
+        self.past = undo.Past()
+        self.past.attach(self)
+        self.assertTrue(self.say('undo that')[0])
+        self.assertFalse(a.exists() or b.exists())
+
+    def test_restart_after_stop_and_resume(self):
+        self.past.attach(self)
+        self.past.connect('same-request')
+        a = self.make('first.txt')
+        self.past = undo.Past()
+        self.past.attach(self)
+        self.past.begin()
+        self.past.connect('same-request')
+        b = self.make('last.txt')
+        self.assertTrue(self.say('undo that')[0])
+        self.assertFalse(a.exists() or b.exists())
+
+    def test_decline_leaves_earlier_changes_for_later(self):
+        a, b = self.make('a.txt'), self.make('b.txt')
+        b.write_bytes(b'his')
+        self.approve = lambda *args: False
+        ok, said = self.say('undo that')
+        self.assertFalse(ok)
+        self.assertIn('b.txt', said)
+        self.assertTrue(a.exists())
+        self.assertEqual(b.read_bytes(), b'his')
+
+    def test_moved_folder_with_his_new_file(self):
+        a, b = self.root / 'old', self.root / 'new'
+        b.mkdir()
+        undo.files(self, [(a, b)], 'moved folder')
+        (b / 'own.txt').write_bytes(b'his')
+        self.assertFalse(self.say('undo that')[0])
+        self.assertEqual((b / 'own.txt').read_bytes(), b'his')
+
+    def test_private_step_leaves_no_contents_or_way_back_after_restart(self):
+        from unittest.mock import patch
+        self.past.attach(self)
+        with patch('sent.BOOK.here', return_value=True):
+            a = self.make('private.txt')
+        self.past = undo.Past()
+        self.past.attach(self)
+        self.assertNotIn(a.name, self.say('what did you change')[1])
+        self.assertFalse(self.say('undo that')[0])
+        self.assertTrue(a.exists())
+
     def test_restart(self):
         self.past.attach(self)
         a = self.make('today.txt')

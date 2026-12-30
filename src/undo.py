@@ -281,6 +281,9 @@ class Past:
         """A long request stays together while consecutive steps are less than ten minutes apart."""
         return now - d.at < (DAY if files and d.kind == "files" else AGE) or later is not None and later.at - d.at < AGE
 
+    def alive(self, d, now, later=None, files=False):
+        return now - d.at < DAY if self.store else self.recent(d, now, later, files)
+
     def expire(self):
         """Lets go of what jobs() gives no more: the way back holds whole windows, documents and pictures. Asked now and then too, because he may do nothing more for hours."""
         with self.lock:
@@ -344,7 +347,7 @@ class Past:
         out, now, kinds = {}, time.time(), (what or "").split()
         for d in reversed(self.done):
             later = out[d.job][-1] if d.job in out else None
-            if not (now - d.at < DAY if self.store else self.recent(d, now, later, files=bool(kinds))):
+            if not self.alive(d, now, later, files=bool(kinds)):
                 continue
             if (getattr(d, "batch", False) if what == "batch" else d.kind in kinds if kinds else not d.waits()):
                 out.setdefault(d.job, []).append(d)
@@ -363,7 +366,7 @@ class Past:
         labels = dict(files="files", text="text", mail="mail", sound="sound", window="windows", setting="settings", clipboard="the clipboard", timer="timers", note="notes", list="lists", habit="routines", drawing="drawings", click="button presses", pick="selections", agent="agent work", event="calendar entries", tab="tabs", page="pages", went="where you were")
         active, old = [], []
         for d in deeds:
-            if self.recent(d, now, active[-1] if active else None):
+            if self.alive(d, now, active[-1] if active else None):
                 active.append(d)
             else:
                 old.append(labels.get(d.kind, "other steps"))
@@ -373,12 +376,12 @@ class Past:
             name = labels.get(d.kind, "other steps")
             # Never call an agent to build a preview. Steps kept alive only by
             # one that may still be waiting are uncertain too.
-            uncertain = d.waits is not bool or not self.recent(d, now, later)
+            uncertain = d.waits is not bool or not self.alive(d, now, later)
             if not uncertain:
                 later = d
             if d.kind == "went" and other or getattr(d.back, "nothing", False):
                 continue
-            if d.settle or uncertain or stuck and d.kind not in LOOSE:
+            if d.settle or uncertain or stuck and d.kind not in LOOSE and not getattr(d, "independent", False):
                 unsure.append(name)
             elif d.back is None:
                 stays.append(name)
@@ -394,7 +397,7 @@ class Past:
         Only where he is, a page or a window, is no reason for one. Nor is something that lies behind a press that stays: take() does not go past that either."""
         deeds, stuck = next(iter(self.jobs()), []), False
         for d in deeds if deeds and deeds[0].job == job else []:
-            if d.kind == "went" or stuck and d.kind not in LOOSE:
+            if d.kind == "went" or stuck and d.kind not in LOOSE and not getattr(d, "independent", False):
                 continue
             if d.back is None or d.kind == "page":
                 stuck = True
@@ -466,7 +469,7 @@ def take(me, step):
             past.asked, what = (time.time(), step, theirs, not own), lambda deeds: next((f", {d.said}" for d in deeds if d.back and d.said and not d.said.endswith(".")), "")
             return False, f"Which one, what you asked me for last{what(own[0])}, or what {theirs} did{what(jobs[0])}?" if own else f"The last change was not yours but {theirs}'s{what(jobs[0])}. Should I put that back?"
     if step.get("keep") or step.get("last"):
-        deeds = [d for d in jobs[0] if d.kind != "went"] if jobs else []
+        deeds = [d for d in jobs[0] if d.kind != "went" and not getattr(d.back, "nothing", False)] if jobs else []
         if not deeds:
             return False, "There is nothing of mine left to take back."
         if step.get("last"):
@@ -531,6 +534,9 @@ def restore(me, jobs, n):
                 continue
             if d.settle:
                 d.settle(True)
+            if getattr(d, "receipt", None) and d.receipt["op"] == "office" and hasattr(me, "guest") and me.guest:
+                bad.append("I left your Office changes alone.")
+                continue
             if d.waits():
                 bad.append("The agent is still working on those; stop it first.")
                 break
@@ -1523,6 +1529,10 @@ def replay(host, d):
     r = d.receipt
     op = r["op"]
     if op == "write":
+        if "source" in r:
+            import bugmate
+            if bugmate.own_file(Path(r["source"]), r["path"]) != Path(r["path"]):
+                raise Left("I can't verify the source file any more, so I left it alone.")
         return unwrite(host, r)
     if op == "recycle":
         return recycled(host, r["paths"], receipts=r["notes"], restore=d)
@@ -1554,7 +1564,9 @@ def replay(host, d):
         window = host.desktop.known(r["hwnd"])
         if window and window.at.get("pid") == r["pid"]:
             if op == "office" and (part := host.addons.get("office")):
-                return part.undo(window, r["title"], r["kept"])
+                import office
+                if saves.STAR.sub("", window.title).strip() == saves.STAR.sub("", d.place).strip():
+                    return part.undo(window, r["title"], office.Excel.unpack(r["kept"]) if r["excel"] else r["kept"])
             if op == "studio" and (part := host.addons.get("roblox")):
                 return part.resume_undo(window, r)
     raise Held(f"I can't reach {d.place or d.kind} for undo. I left it alone.")
@@ -1576,6 +1588,8 @@ def files(host, pairs, said, ask=None, *, restore=None, **more):
             if not os.path.exists(b):
                 bad += [] if os.path.exists(a) else [f"{name(b)} is not in {place(b)} any more."]
             elif os.path.lexists(a) and os.path.normcase(a) != os.path.normcase(b):
+                if getattr(past(host), "store", None):
+                    changed(host, a)
                 bad.append(f"There is another {name(a)} in {place(a)} now, so I left both.")
             elif not receipt["marks"].get(b) or moved_mark(b) != receipt["marks"][b]:
                 bad.append(str(changed(host, b)))

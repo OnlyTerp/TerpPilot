@@ -279,7 +279,7 @@ def edited(actor, seen, source, change, check):
         except Uncertain as e:
             raise undo.Left(str(e)) from None
     stamp = undo.mark(source.path)
-    receipt = dict(op='write', path=str(source.path), old=source.text.encode('utf-8'), before=before, after=stamp,
+    receipt = dict(op='write', path=str(source.path), source=str(seen.folder), old=source.text.encode('utf-8'), before=before, after=stamp,
                    ask='Undo my source change') if stamp and stamp[-1] == hashlib.sha256(text.encode('utf-8')).hexdigest() else None
     actor.past.add('files', 'the change to ' + source.path.name, back, place=str(source.path), group='code', receipt=receipt)
     return after

@@ -691,6 +691,26 @@ class Excel:
         """What takes this step back: how it was before, and how the cells are right after it. Nothing if a part of it cannot be taken back."""
         return None if None in self.saved else (self.saved, [self.now(s) for s in self.saved])
 
+    @classmethod
+    def pack(cls, value):
+        """Retain the distinction between rectangles, colours and a grid of cells in JSON."""
+        if isinstance(value, tuple):
+            kind = "pattern" if isinstance(value, cls.Pattern) else "theme" if isinstance(value, cls.Theme) else "tuple"
+            return {kind: [cls.pack(v) for v in value]}
+        if isinstance(value, list):
+            return [cls.pack(v) for v in value]
+        if value is not None and not isinstance(value, (str, int, float)):
+            raise TypeError("Excel value needs a live workbook")
+        return value
+
+    @classmethod
+    def unpack(cls, value):
+        if isinstance(value, dict):
+            key, items = next(iter(value.items()))
+            fields = tuple(cls.unpack(v) for v in items)
+            return fields if key == "tuple" else {"theme": cls.Theme, "pattern": cls.Pattern}[key](*fields)
+        return [cls.unpack(v) for v in value] if isinstance(value, list) else value
+
     def now(self, s):
         """What is in the cells of this change now. In new rows that is nothing, or else he wrote there and they stay."""
         what, sheet, box, _ = s
@@ -1538,7 +1558,11 @@ They are checked here, so end with done and no checks. Answer questions about th
                 back = go()
             at = getattr(window, "at", {})
             kept = app.kept()
-            receipt = dict(op="office", hwnd=at["window_id"], pid=at["pid"], title=title, kept=kept) if isinstance(app, (Libre, Word)) and at.get("pid") else None
+            receipt = None
+            if at.get("pid") and (isinstance(app, Libre) or kept and isinstance(app, (Word, Excel))):
+                with contextlib.suppress(TypeError):
+                    receipt = dict(op="office", hwnd=at["window_id"], pid=at["pid"], title=title,
+                                   excel=isinstance(app, Excel), kept=Excel.pack(kept) if isinstance(app, Excel) else kept)
             undo.note(self.host, "text", f"the {kind}", lambda: self.undo(window, title, kept), job=job,
                       group="table" if sheet else "document", place=getattr(window, "title", "") or kind, independent=True, receipt=receipt)
             return back
