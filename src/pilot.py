@@ -6135,7 +6135,8 @@ class TerpPilot:
                             and not (name_reply == "app" and step.get("do") == "open"
                                      and str(step.get("app") or "").casefold() == goal.strip().strip('"“”').casefold())
                             and not _explorer_search(self.window, step)
-                            and not (step.get("do") == "sys" and step.get("act") == "find")):
+                            and not (step.get("do") == "sys" and step.get("act") in ("find", "file"))
+                            and not (step.get("do") in ("cells", "doc", "write", "pick") or step.get("do") in ACTIONS and self.host and door.ask(self.host, "office", "fits", self.window))):       # the file that was found is opened and worked in: none of that asks the web
                         self.drop()
                         if name_reply == "app":
                             return finish("ask", "Which app should I open? Please give its full name.")
