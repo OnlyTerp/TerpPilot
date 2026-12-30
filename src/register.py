@@ -9,6 +9,7 @@ from xml.etree.ElementTree import ParseError
 from xml.sax.saxutils import escape
 from zipfile import ZipFile, BadZipFile
 
+import pc
 import tidy
 import undo
 from pc import Trouble
@@ -95,9 +96,15 @@ def replace(path, raw, check):
                 f.write(raw)
                 f.flush()
                 os.fsync(f.fileno())
-            check()
-            if not ctypes.WinDLL('kernel32', use_last_error=True).ReplaceFileW(str(path), part, None, 0, None, None):
-                raise ctypes.WinError(ctypes.get_last_error())
+
+            def swap():
+                check()
+                if not ctypes.WinDLL('kernel32', use_last_error=True).ReplaceFileW(str(path), part, None, 0, None, None):
+                    code = ctypes.get_last_error()
+                    if code == 1175:                    # the old one could not be taken away, and both are as they were
+                        raise PermissionError(code, 'the file is held')
+                    raise ctypes.WinError(code)
+            pc.patient(swap)                            # a virus scanner reads what was written just now
     except OSError as e:
         raise Trouble('Windows could not replace the register. Close it in other programs and check the file') from e
 
