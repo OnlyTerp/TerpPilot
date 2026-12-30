@@ -4234,9 +4234,11 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         rambles = step.get("ramble") is True
         raw = old["raw"] if old else text
         points = self.pointed(window) if rambles and not old else []
-        starting = dict(step=dict(direct=direct), at=time.time())
-        with self.lock:
-            self.beginning = starting
+        starting = None
+        if not old:                            # edits supersede one another; only the first draft needs a wait
+            starting = dict(step=dict(direct=direct), at=time.time())
+            with self.lock:
+                self.beginning = starting
 
         def gone():
             return mine not in self.wording or turn != self.turn or self.off.is_set()
@@ -4293,7 +4295,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             finally:
                 with self.lock:
                     self.wording.pop(mine, None)
-                    if self.beginning is starting:
+                    if starting is not None and self.beginning is starting:
                         self.beginning = None
         threading.Thread(target=go, daemon=True).start()
         if rambles:
