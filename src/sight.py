@@ -1107,7 +1107,7 @@ class Sight:
                 window.write(str(text), False, **dict(still=still) if still else {})
             else:
                 r = send(window, "type_text", **window.at, text=str(text))
-        return dict(ok=r["ok"], text=r["text"], ms=round(1000 * (time.perf_counter() - start), 1), **({"menu": r["menu"]} if r.get("menu") else {}))
+        return dict(ok=r["ok"], text=r["text"], ms=round(1000 * (time.perf_counter() - start), 1), **{k: r[k] for k in ("menu", "opened") if r.get(k)})
 
     def spread(self, mask):
         """A little around it as well: what moves is somewhere else a moment later."""

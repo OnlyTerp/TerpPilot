@@ -87,7 +87,7 @@ class Session:
         """own: menus and dialogs that this window opens as windows of their own still count as the target. kept: what he types is kept for his window meanwhile, see Kept, so a few letters stop nothing."""
         self.hwnd, self.check = hwnd, check
         self.backend = backend or Windows(hwnd, own)
-        self.backend.kept, self.downs = kept, 0         # downs: how many keys and buttons went down in here
+        self.backend.kept, self.backend.used, self.downs = kept, lambda: self.downs > 0, 0         # downs: how many keys and buttons went down in here
         self.lock, self.cancelled, self.closed = threading.RLock(), "", False
         self.held, self.progress, self.at = {}, None, None         # at: where the pointer was put last
         self.layout = self.backend.layout()
@@ -261,6 +261,8 @@ class Session:
             self.pause(.04)
 
     def key(self, vk, down=True):
+        import native
+        native.MINE[vk] = time.perf_counter()
         token = ("key", vk)
         if not down:
             return self.let_go(token)
@@ -523,7 +525,11 @@ class Batch:
 
 class Windows:
     def __init__(self, hwnd, own=False):
-        self.hwnd, self.interrupted, self.own, self.kept = hwnd, "", own, None
+        self.hwnd, self.interrupted, self.own, self.kept, self.used = hwnd, "", own, None, lambda: False
+        self.above = None
+        if own:
+            import native
+            self.above = native.home(hwnd)
         self.u, self.k = c.WinDLL("user32", use_last_error=True), c.WinDLL("kernel32", use_last_error=True)
         self.proc = c.WINFUNCTYPE(c.c_ssize_t, c.c_int, w.WPARAM, w.LPARAM)
         self.enum = c.WINFUNCTYPE(w.BOOL, w.HANDLE, w.HDC, c.POINTER(w.RECT), w.LPARAM)
@@ -586,6 +592,8 @@ class Windows:
             return True
         if not self.own or not hwnd:
             return False
+        if hwnd == self.above and self.used():          # a press on "Create" closed the dialog, and the window it belonged to is there again
+            return True
         import native
         return native.part_of(hwnd, self.hwnd)
 

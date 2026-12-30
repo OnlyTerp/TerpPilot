@@ -181,8 +181,13 @@ def openers(window, name):
             at[i] = tuple(r["at"][:2])
     if len(hits) < 2:
         return hits
-    level = lambda i: sum(abs(r["at"][1] - at[i][1]) < 5 and 0 < abs(r["at"][0] - at[i][0]) < 420 for _, r in rows)
-    return [i for i in hits if level(i) > 1]
+    return [i for i in hits if strip(window, i)]
+
+
+def strip(window, id):
+    """Does it stand in a row with other words, as in a menu bar?"""
+    x, y = window.painted[id]["at"][:2]
+    return sum(bool(r.get("label")) and r["role"] != "Icon" and abs(r["at"][1] - y) < 5 and 0 < abs(r["at"][0] - x) < 420 for r in window.painted.values() if r.get("at")) > 1
 
 
 def place(window, id):
@@ -197,8 +202,8 @@ def way(path):
     return " > ".join(map(str, path))
 
 
-def choose(me, window, path, id=None):
-    """The whole path in one go. Gives what knobs.menu gives: [] when it was chosen, and the names when the path only led to a menu. A ValueError says what was in the menu instead."""
+def choose(me, window, path, id=None, drops=False):
+    """The whole path in one go. id: the word that opens it, or the thing whose right-click menu is meant. drops: it is a list that opens at a press. Gives what knobs.menu gives: [] when it was chosen, and the names when the path only led to a menu. A ValueError says what was in the menu instead."""
     import deaf
     hwnd, keys = window.at["window_id"], None
     path = [str(x) for x in path]
@@ -211,6 +216,9 @@ def choose(me, window, path, id=None):
         if path and flat(path[0]) == flat(window.painted[id].get("label")):
             path = path[1:]
         path = [window.painted[id].get("label") or "?"] + path
+        rights = not drops and not strip(window, id)
+        if rights:                              # the right-click menu first. In there is not what a list at that place has, and nothing was pressed then
+            first = [(id, "right")] + [id] * (window.painted[id]["role"] != "Button")
     elif not keys:
         first = openers(window, path[0])
         if not first:
@@ -224,16 +232,18 @@ def choose(me, window, path, id=None):
 
     def through(hand, start):
         """From one opener to the end. False: this one opened something else."""
+        entry = start
         if keys:
             before = whole(hwnd)
             modifiers, code = chords.number(*keys, hwnd)
             hand.chord([chords.HELD[key][0] for key in ("ctrl", "alt", "shift", "win") if key in modifiers] + [code])
         else:
+            start, button = start if isinstance(start, tuple) else (start, "left")
             at = place(window, start)
             hand.move(*at, target=True)
             hand.pause(.09)                     # it lights up under the mouse, and that is not the menu
             before = whole(hwnd)
-            hand.click(*at)
+            hand.click(*at, button=button)
         box = None
         for n in range(1, len(path) + 1):
             parent, end = box, time.perf_counter() + (1.8 if n == 1 or n < len(path) else .5)
@@ -262,7 +272,7 @@ def choose(me, window, path, id=None):
             i = pick(path[n], [name for name, _ in there])
             if i is None:
                 escape(hand, n)
-                if n == 1 and len(first) > 1 and start != first[-1]:
+                if n == 1 and len(first) > 1 and entry != first[-1]:
                     return False
                 raise ValueError(f"there is no single {path[n]!r} in {way(path[:n])}, so nothing was chosen. There is: " + ", ".join(name for name, _ in there[:FEW]))
             if flat(shorn(there[i][0])) != flat(path[n]) and flat(there[i][0]) != flat(path[n]):

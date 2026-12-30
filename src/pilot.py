@@ -3204,7 +3204,7 @@ class TerpPilot:
 
         doing, out, outer = (), None, self.bars.leaving
         if step["do"] == "set" and (seen := (getattr(window, "painted", None) or {}).get(step.get("id"))) and seen["role"] not in ("Edit", "Icon") and not step.get("add") and isinstance(step.get("value"), str) and not hasattr(window, "tap") and deaf.way(window.at["window_id"], "mouse") == "front":
-            step = dict(do="menu", id=step["id"], path=[step["value"]])         # a word that opens a list, as "Object Mode" in Blender: the entry is chosen from that
+            step = dict(do="menu", id=step["id"], path=[step["value"]], drops=True)         # a word that opens a list, as "Object Mode" in Blender: the entry is chosen from that
         do, self.led, self.kept, given = step["do"], False, None, step
         if do == "key":
             bare = "".join(str(step["keys"]).split())
@@ -3753,7 +3753,7 @@ class TerpPilot:
                 r = self.put(step, window, text)
         elif do == "menu" and (window.blind or window.canvas) and deaf.way(window.at["window_id"], "mouse") == "front":
             import popup
-            r = self.knob(popup.choose, self, window, step["path"], step.get("id"))
+            r = self.knob(popup.choose, self, window, step["path"], step.get("id"), step.get("drops"))
             if r["back"]:
                 self.led, self.offers = True, r["back"]
                 self.told.append("In that menu: " + ", ".join(p[-1] for p in r["back"]))
@@ -3806,6 +3806,8 @@ class TerpPilot:
                 r = self.keys_in_front(step["keys"], window)
             if re.fullmatch(r"(?i)\s*(?:enter|return)\s*", step["keys"]) and runs(window):
                 window.ran = window.term.before if getattr(window, "term", None) else terminal.standing(window) or window.ran
+        if r.get("opened"):
+            self.told.append(f"That opened the window {json.dumps(r['opened'], ensure_ascii=False)}")
         if r.get("menu"):                       # it opened a menu that closes when his mouse goes back: the rest of the way is told, and chosen in one go
             opener = (row or {}).get("label") or step.get("keys") or step.get("target") or "?"
             self.led, self.offers, self.popped = True, [[opener, name] for name in r["menu"]], (window.at["window_id"], opener)
@@ -3888,7 +3890,7 @@ class TerpPilot:
             box = do == "click" and row["role"] == "Edit"       # the cursor may have been in it already; whether typing works is seen then
             if menu_offer:
                 check(final=True)
-            saw = "elsewhere" if r.get("menu") else watch.after(window, before, row["box"] if painted else None, .4 if box else 1.2)
+            saw = "elsewhere" if r.get("menu") or r.get("opened") else watch.after(window, before, row["box"] if painted else None, .4 if box else 1.2)
             if menu_offer:
                 check(final=True)
                 dialog = menu_dialog(menu)

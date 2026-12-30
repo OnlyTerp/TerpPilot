@@ -519,6 +519,7 @@ def front(me, window, tool, args):
             raise ValueError("that action has no confirmed foreground delivery")
         if own and tool != "fill":
             looks.append(popup.settle(hwnd, looks[0], .5, hand.pause))
+    before = set(knobs.tops(owner(hwnd))) if itself(hwnd) else None
     result = lend(me, window, "mouse" if press or tool == "scroll" else "keys", act, keys=not press)
     if progress is not None:
         result["data"] = dict(result.get("data") or {}, input=vars(progress))
@@ -528,6 +529,8 @@ def front(me, window, tool, args):
             time.sleep(.25)
             if popup.gone(*looks, popup.whole(hwnd), box) and len(names := [n for n, _ in popup.lines(looks[1], box, window.eyes)]) > 1:
                 result.update(back=None, menu=names)            # it was open, and closed when his mouse left it
+    if before is not None and result["ok"] and (new := [t for h in knobs.tops(owner(hwnd) or window.at.get("pid")) if h not in before and (t := native.title(h))]):
+        result.update(back=None, opened=new[0])             # what the press brought up is a window of its own, and nothing changed in this one
     return result
 
 
