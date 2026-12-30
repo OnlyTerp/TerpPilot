@@ -150,6 +150,7 @@ def rule():
     lines = ("user: Set a timer for 50 minutes for the tea and press Save on the form", "assistant: Your timer is set for 50 minutes.", "assistant: Saved.", "assistant: ok")
     for said in ("Make that 70 minutes", "No, 70 minutes", "Make it 70", "Actually 70"):
         check(f"{said!r} after an order of two parts is about its timer", unasked.corrects(said, "tea", (*lines, "user: " + said)))
+        check("  also before that one was answered", unasked.corrects(said, "tea", (lines[0], "user: " + said)))
     for said, asks in TIMES:
         check(f"one timer, {said!r}: {'asked' if asks else 'no question'}", bool(unasked.surely(0, [("tea", "5 pm 50 minutes")], "timer", said)) == asks)
 

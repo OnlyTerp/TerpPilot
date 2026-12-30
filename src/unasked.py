@@ -77,8 +77,8 @@ def corrects(order, name, talk):
     times = [w for w in said if w in TIME or w[0].isdigit()]
     if not OFF.fullmatch(now) and ("?" in now or not times or not (FIXES & set(said) or set(said) <= TIME | UNITS | set(times)) or not set(said) <= TIME | FIXES | BESIDE | set(words.clean(name)) | set(times) or said[0] == "and" or re.search(r"\b(?:a|the) second (?:one|timer|alarm|reminder)\b", now) or re.match(r"\W*wait (?:for )?(?:an? )?(?:\d|" + "|".join(TIME) + ")", now)):
         return False
-    talk = [t for t in talk if isinstance(t, str)]
-    while talk and talk[-1].startswith("user: "):
+    talk, mine = [t for t in talk if isinstance(t, str)], set(words.clean(now))
+    while talk and talk[-1].startswith("user: ") and (set(words.clean(talk[-1][6:])) <= mine or not KINDS["timer"].search(talk[-1].casefold())):          # this request itself. The one before it may have got no answer yet
         talk.pop()
     return any(KINDS["timer"].search(t.casefold()) or RINGS.search(t.casefold()) for t in talk[-4:])         # a request of two parts leaves more than one line, and nothing ends without his yes
 
