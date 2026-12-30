@@ -497,7 +497,7 @@ class Engine:
         return (s.get("came") or "Worked in the game engine").rstrip(".")
 
     def serve(self, step, window=None):
-        self.halt = False
+        self.halt, self.window = False, window
         e = self.near(window)
         if not e:
             raise Trouble("no game engine with a project is open here")
@@ -524,6 +524,7 @@ class Engine:
         step["came"] = " ".join(x for x in out if x)
         return step["came"]
 
+    window = None                               # the one in front when he asked
     now = None                                  # the editor after it was started again
 
     # ---- the helper -------------------------------------------------------------
@@ -1101,11 +1102,12 @@ class Engine:
     # ---- running, and what went wrong ---------------------------------------------
     def keyed(self, e, keys):
         """Without the helper: the keys Godot comes with."""
-        window = next((h for h, pid, title in native.titles() if pid == e.pid and TITLE.search(title)), None)
-        if window is None:
+        h = next((h for h, pid, title in native.titles() if pid == e.pid and TITLE.search(title)), None)
+        if h is None:
             raise Trouble("I do not see the window of Godot")
-        d = self.host.desktop
-        self.host.terppilot.act(dict(do="key", keys=keys), d.at(dict(window_id=window, pid=e.pid, app_name=os.path.basename(e.exe))))
+        front = self.window if (getattr(self.window, "at", None) or {}).get("window_id") == h else self.host.desktop.at(dict(window_id=h, pid=e.pid, app_name=os.path.basename(e.exe)))
+        front.read()                            # a key only goes to a window as it was seen last
+        self.host.terppilot.act(dict(do="key", keys=keys), front)
 
     @staticmethod
     def games(e):
