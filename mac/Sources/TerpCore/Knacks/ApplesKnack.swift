@@ -111,7 +111,7 @@ struct ApplesKnack: Knack {
     private static let nameFirst = Rule(#"\#(explicitNote) \#(named) (.+?)(?:\#(emptyBody)| \#(says) (.+))?"#)
     private static let nameLast = Rule(#"\#(creating)note \#(named) (.+?)(?:\#(emptyBody))?\#(inNotes)(?:\#(emptyBody)| \#(says) (.+))?"#)
     private static let bodyOnly = Rule(#"\#(explicitNote) \#(says) (.+)"#)
-    private static let extraInstruction = Rule(#"\b(?:and (?:leave|keep|don't|do not|no|then|with|nothing|make|call|write|type|give|put|it|just|only)|leave|leaving|keep it|with|blank|empty|nothing|body|title|no (?:text|content)|without|not|instead|then|in apple notes|that|which|saying|don't|do not|just|only|please|for me|so it)\b"#)
+    private static let extraInstruction = Rule(#"\b(?:or|but|and (?:change|rename|replace|share|leave|keep|don't|do not|no|then|with|nothing|make|call|write|type|give|put|it|just|only)|leave|leaving|keep it|with|blank|empty|nothing|body|title|no (?:text|content)|without|not|instead|then|in apple notes|that|which|saying|don't|do not|just|only|please|for me|so it)\b"#)
     private static let also = Rule(#"\b(?:and|then|but) (?:also )?(?:post|publish|share|delete|send|email|open|close|run|execute|launch)\b"#)
     private static let quickNote = Rule(#"\#(creating)note\#(inNotes) (?!(?:called|named|titled|entitled|that|which|saying|with|about|and|then|but|no|without|leave|keep|don't|do not|(?:the |its )?(?:title|name|call))\b)(.+)"#)
     private static let creation = Rule(#"\#(explicitNote)(?: .*)?|\#(creating)note .+\#(inNotes)(?: .*)?"#)
@@ -294,7 +294,10 @@ struct ApplesKnack: Knack {
                 let back = Self.lines(try ApplesMac.notes(["new", Self.page(name, text)], m.stopped), 2), id = back[0]
                 guard id.hasPrefix("x-coredata") else { throw Unsure("Notes did not say whether it made the note. Please look there") }
                 m.keep { _ = try ApplesMac.notes(["drop", id]) }
-                guard Self.holds(back[1], name + " " + text) else { throw Unsure("I made the note, but not all of it is in there. Please look at it") }
+                let firstLine = back[1].prefix { !$0.isNewline }
+                guard name.isEmpty || String(firstLine).flat == name, Self.holds(back[1], name + " " + text) else {
+                    throw Unsure("I made a note, but I couldn't verify its title and text. Please look at it in Notes")
+                }
                 return "Made the note" + (name.isEmpty ? " in Notes." : " “\(name)” in Notes.")
             }
             #endif
@@ -318,7 +321,9 @@ struct ApplesKnack: Knack {
                         guard Self.lines(try ApplesMac.notes(["read", id]), 3)[2] == now else { throw Trouble("that note was changed since, so I left it as it is") }
                         _ = try ApplesMac.notes(["put", id, was[2]])
                     }
-                    guard Self.holds(Self.bare(now), text) else { throw Unsure("I added to “\(all[i].name)”, but not all of it is in there. Please look at it") }
+                    guard Self.holds(Self.bare(now), Self.bare(was[2]) + " " + text) else {
+                        throw Unsure("I couldn't verify the change to “\(all[i].name)”. Please look at it in Notes")
+                    }
                     return "Added it to the note “\(all[i].name.cut(80))”." + (all[i].shared ? " Others see it too, because that note is shared." : "")
                 }
             }
@@ -398,7 +403,9 @@ struct ApplesKnack: Knack {
     static func bare(_ html: String) -> String {
         Rule("<[^>]*>").replace(html, " ").replacingOccurrences(of: "&nbsp;", with: " ").replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">").replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&#39;", with: "'").replacingOccurrences(of: "&amp;", with: "&")
     }
-    static func holds(_ whole: String, _ part: String) -> Bool { let p = Words.joined(part); return p.isEmpty || Words.joined(whole).contains(p) }
+    /// Ignore whitespace from Notes' formatting, not punctuation, extra text,
+    /// truncation or a pre-existing occurrence of the words to append.
+    static func holds(_ whole: String, _ expected: String) -> Bool { whole.flat == expected.flat }
 
     private static let parts = Rule(#"<(?:img|object|table|video|audio)\b|<ul(?:\s*>| (?![^>]*dash))"#, .caseInsensitive)
     /// Notes gives a note as simple HTML and takes it back like that. Pictures, tables and the ticks of a checklist would not survive it.

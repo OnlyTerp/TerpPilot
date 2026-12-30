@@ -88,6 +88,47 @@ import Testing
         if menu == "Run" { #expect(o?.askedApproval == true) }
     }
 
+    @Test(arguments: [
+        ("Open a tab in the Apple Terminal window that's in front", "New Tab"),
+        ("In the frontmost Terminal window, make me a new tab", "New Tab"),
+        ("Open a new integrated terminal in the VS Code window that's already open", "New Terminal"),
+        ("Play the active Godot project instead of just running the current scene", "Run Project"),
+        ("Start the entire project in the active Godot editor. Not just this scene", "Run Project")
+    ]) func scopeCanFollowTheCommand(_ text: String, _ item: String) {
+        #expect(FrontCommand.heard(text, nil)?.item == item)
+    }
+
+    @Test(arguments: [
+        "Don't open a new tab in Apple Terminal",
+        "Open another window in Terminal, not a window",
+        "Open a tab in Terminal if there isn't one",
+        "In Godot, run the current scene instead of just the current scene",
+        "Run the project in Godot and then play the scene",
+        "Read me the words ‘Run the game in Godot’"
+    ]) func qualificationsDoNotAuthorizeAnAction(_ text: String) {
+        #expect(FrontCommand.heard(text, nil) == nil)
+    }
+
+    @Test func watchSessionsIsNotWatchingAnAppWindow() {
+        #expect(WindowsOnly.notice("Until I say stop, watch all open Codex sessions")?.contains("Windows") == true)
+        #expect(WindowsOnly.notice("Keep monitoring all the existing chats in Codex until I stop you")?.contains("Windows") == true)
+        #expect(WindowsOnly.notice("Watch this window for the words build succeeded") == nil)
+        #expect(WindowsOnly.notice("What is ChatGPT?") == nil)
+    }
+
+    @Test func helperMustBeNamedAndTextOnly() {
+        #expect(Helpers.asked("Claude, my research helper, please explain macros", []) == .start("explain macros", who: ["claude"], compares: false))
+        #expect(Helpers.asked("Hey Claude, as my research helper, run this project", []) == .cannot)
+        #expect(Helpers.asked("Use Claude as my helper to explain this page", []) == .cannot)
+    }
+
+    @Test func frontTabVideoIsNotGlobalMedia() {
+        let s = Fake(form); s.isBrowser = true
+        #expect(FrontCommand.heard("Pause the web video playing in my foreground browser tab", s)?.item == "Pause")
+        #expect(FrontCommand.heard("Pause playback of the video in the frontmost tab", s)?.item == "Pause")
+        #expect(FrontCommand.heard("Pause the video in my other browser window", s) == nil)
+    }
+
     @Test func otherNaturalCommands() {
         #expect(Helpers.asked("Hey Claude, as a research helper, can you explain recursion to me?", []) == .start("explain recursion to me?", who: ["claude"], compares: false))
         #expect(Helpers.asked("Ask Claude in its research helper role to explain recursion", []) == .start("explain recursion", who: ["claude"], compares: false))
@@ -109,6 +150,38 @@ import Testing
         #expect(made.act == "notes" && made.string("how") == "new")
         #expect(made.string("name") == "Atlas" && made.string("text") == nil && made.string("selection") == nil)
         #expect(service.steps.count == 1 && outcome?.status == .done && brain.asked.isEmpty && s.did.isEmpty && d.did.isEmpty)
+    }
+
+    @Test func instructionsAreNeverAppleEntryText() throws {
+        let note = try #require(Knacks.asked("Create a note in Apple Notes, call it Travel, body book the train"))
+        #expect(note == ["do": "notes", "how": "new", "name": "Travel", "text": "Book the train"])
+        let ack = ApplesKnack().told(Step(note))
+        #expect(ack.contains("Travel") && ack.contains("Book the train"))
+    }
+
+    @Test func remindersUseTheSpokenTitle() {
+        let reminder = Knacks.asked("Add a reminder called Water plants with no body to Apple Reminders")
+        #expect(reminder == ["do": "reminders", "how": "add", "text": "Water plants"])
+        #expect(Knacks.asked("In Apple Reminders add a reminder title it Call Jo")?["text"] == "Call Jo")
+    }
+
+    @Test func calendarApprovalNamesTheActualEvent() throws {
+        let event = try #require(Knacks.asked("Add an event called Design review with no body to my calendar tomorrow at noon"))
+        #expect(event["do"] == "event" && event["title"] == "Design review")
+        #expect(CalendarKnack().question(Step(event), spoken: "")?.contains("“Design review”") == true)
+    }
+
+    @Test(arguments: [
+        "Make a note in Apple Notes called April in the folder Family",
+        "In Apple Notes create a note called Plans that says Book flights and pin it",
+        "Add a reminder called Water plants and pin it to Apple Reminders",
+        "Add an event called Review in the folder Family to my calendar tomorrow at noon"
+    ]) func noFallbackToTheWrongFolderOrPin(_ text: String) async {
+        #expect(Knacks.asked(text) == nil)
+        let service = NotesRecorder(), s = Fake(form), d = Desk(s), (p, brain) = pilot(d, [#"{"do":"answer","say":"Done"}"#], service)
+        let o = await p.run(text, direct: true)
+        #expect(o?.status == .fail && o?.say.isEmpty == false && o?.aloud == true)
+        #expect(service.steps.isEmpty && brain.asked.isEmpty && s.did.isEmpty && d.did.isEmpty)
     }
 
     @Test func aMentionIsNotANoteReceipt() {
