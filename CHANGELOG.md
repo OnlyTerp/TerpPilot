@@ -18,6 +18,10 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Hand speed.** Pick Careful, Normal or Fast for dragging, drawing and scrolling in the background, in Settings or by voice. What asks first still asks first. Try this: "Set hand speed to Fast."
 - **Unity and Unreal, a preview.** A small helper for the project in front, only after your yes. Nobody has tried it in the real editors yet, so use a copy of your project. Try this: "Install your editor helper." [Five-minute check](docs/EDITORS.md)
 
+- **Lists on web pages stay lists.** In an editor in Chrome, Edge or Firefox, a new or changed line of a list goes in by itself: the other points, headings and bold words stay, and nothing is sent. If an editor does not take it, your text is put back and you hear that. Try this in a mail or a note: "Add a point to the end of the list: bring the projector."
+- **A comment where you said it.** Ask for a comment in code: if anything else in the code would change, or the comment would stand somewhere else, nothing is written. Try this: "Add a comment above this function that says it leaves out the tax."
+- **A new row in a Google sheet** goes right under the table. On a row that is filled, below a gap or below the totals nothing is written, and you hear why. Try this: "Add a row for insurance, 120."
+
 ### Known gaps
 
 - Pointing at a list and the many new ways to say an order are English only.
