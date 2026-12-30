@@ -5030,6 +5030,21 @@ class Session:
             said = [heard if at > self.asked[0] or job and not isinstance(job[3], Errand) else "", *self.__dict__.get("looked_at", {}).copy().values(), text if ended > self.asked[0] else "", going.added if going else ""]
         return next(filter(self.unsays, said), "")
 
+    def meanwhile(self, since):
+        """What he has said to the request at work and is not surely another order: his words, or "". Something that takes long to go out asks this right before it goes, see mailattach.py."""
+        with self.lane:
+            text, ended = self.piece
+            heard, at = self.last_heard
+            with self.jobs.mutex:
+                waiting = [j[1] for j in self.jobs.queue if self.his_request(j) and j is not self.job]
+            said = [heard if at > since else "", *self.__dict__.get("looked_at", {}).copy().values(), text if ended > since else "", *(on.added for on in (self.going, self.typed_job) if on), *waiting]
+            goal = self.active or ""
+        ours = f" {' '.join(words.clean(goal))} "
+        for text in said:
+            if (now := " ".join(words.clean(text or ""))) and f" {now} " not in ours and words.verdict(text) is not True and not onejob.surely_new(self.behind_it(text, goal), goal):
+                return text
+        return ""
+
     @staticmethod
     def behind_it(text, goal):
         """What he said after that request, if both came as one sentence because he only paused. Else all of it."""

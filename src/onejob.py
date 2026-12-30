@@ -93,6 +93,17 @@ def shortcuts(goal, pieces):
     return pieces
 
 
+# Words that can only be about what is going out right now
+ABOUT_IT = re.compile(r"(?i)\b(?:it|its|that|this|them|those|these|not|no|don'?t|wait|hold|stop|leave|actually|instead|rather|later|yet|first|send\w*|sent|mail\w*|e-?mail\w*|message|draft|attach\w*|files?|cc|bcc|recipients?)\b")
+
+
+def surely_new(text, goal):
+    """Is this another order for certain, and nothing about the one at work? For something that goes out and cannot be taken back: any doubt holds it."""
+    said = tongue.en(text)
+    ours = {w for w in words.clean(goal) if len(w) > 2 and w not in SMALL}
+    return bool((words.has_order(said) or reflex.shaped(said)) and not (words.corrects(said) or ABOUT_IT.search(said.replace("\u2019", "'")) or ours & set(words.clean(said))))
+
+
 def parts(goal):
     """The things he wants done, roughly: the clauses that begin with something to do."""
     out = []

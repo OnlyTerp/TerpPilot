@@ -228,7 +228,7 @@ def interface(step, window, row):
 class Ticket:
     """Made from the resolved target on the card. Never keep an approval across calls."""
     def __init__(self, host, step, place, target, text, subject=''):
-        self.host, self.place = host, place
+        self.host, self.place, self.since = host, place, time.perf_counter()
         if private(host):
             raise Trouble("I can't keep a receipt in private mode. I didn't send or save anything.")
         self.before_press = getattr(step, 'before_press', None)
