@@ -272,6 +272,7 @@ def clear_empty(home):
 
 class Renew:
     DO, PROMPT = {"renew"}, ""          # the planner is not told of it: what a model wants never replaces the program
+    PROOF = "the release was looked up"
 
     def __init__(self, host):
         self.host, self.over, self.told_at, self.at_work = host, threading.Event(), -1e9, threading.Lock()

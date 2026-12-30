@@ -1,5 +1,6 @@
 """Does stage.film tell a full screen app from everything else? Its own plain windows on the hidden desktop.
     TERPPILOT_LAB=bar python lab/aside.py lab/film_test.py"""
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 from here import LAB, ROOT, SCRATCH
 import ctypes, sys, time
 sys.path[:0] = [ROOT, LAB]

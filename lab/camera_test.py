@@ -1,5 +1,6 @@
 """Does lab/film.py film what really stands there? Two windows of its own on the hidden desktop, one over the other, and one that changes its colour at a moment that is written down.
     python lab/aside.py lab/camera_test.py          needs ffmpeg"""
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 from here import LAB, ROOT, SCRATCH
 import ctypes, os, subprocess, sys, tempfile, time, tkinter
 from pathlib import Path

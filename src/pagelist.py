@@ -1276,6 +1276,7 @@ def harmless(row, own_name=False, closing=False):
 
 class Pagelist:
     DO = {"listed"}                             # not "pick": that opens file windows, see pickers.py
+    PROOF = "pressed the matched row"
     PROMPT = ""                                 # it is for his words, not for the planner
 
     def __init__(self, host):
@@ -1305,7 +1306,7 @@ class Pagelist:
             if click["id"] != row["id"] or pointing.check(self.host, step, page) != pointing.row_key(now):
                 raise Trouble("That result changed or is gone. Ask me for the list again.")
             return now
-        self.press(page, row, bool(step.get("shut")), recheck if isinstance(step, pointing.Pick) else None, step.get("how") or "")
+        self.press(page, row, bool(step.get("shut")), step.get("how") or "", recheck if isinstance(step, pointing.Pick) else None)
 
     def which(self, step, page):
         self.named = False
@@ -1332,7 +1333,7 @@ class Pagelist:
         self.named = not g.alike and (not hit.row["label"] or letters(hit.row["label"]) == letters(hit.title))
         return hit.row
 
-    def press(self, page, row, closing=False, recheck=None, how=""):
+    def press(self, page, row, closing=False, how="", recheck=None):
         """In view, still the same, and only what opens, closes, shows or plays something. All else, and all that would need his yes, is for the model, which knows what he asked for."""
         import surf
         me = self.host.terppilot

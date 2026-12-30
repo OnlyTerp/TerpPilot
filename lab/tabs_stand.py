@@ -1,6 +1,7 @@
 """A stand-in for Windows Terminal, which itself may not be opened in tests: a window of its kind with real shells in it, one for each tab, behind real pseudo consoles.
     pythonw lab/tabs_stand.py TITLE command [command ...]
 The window shows the console of one tab as text that Windows can hand over. Like the real one it takes letters only while it is in front. (On a hidden desktop Windows names none, so the stand-in of the driver marks its letters with 7.) Message 0x8001 with a number goes to that tab."""
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 import ctypes as c, sys, threading
 from ctypes import wintypes as w
 k, u = c.WinDLL("kernel32", use_last_error=True), c.WinDLL("user32", use_last_error=True); u.SetProcessDpiAwarenessContext(c.c_void_p(-4)); L = c.c_ssize_t

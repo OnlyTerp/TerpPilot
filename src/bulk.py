@@ -26,7 +26,8 @@ import settled
 import small
 import tongue
 import undo
-from pc import Trouble
+from outcome import Outcome
+from pc import Trouble, Unmatched
 
 PRESS = {"Button", "CheckBox", "RadioButton", "MenuItem", "Hyperlink", "SplitButton", "ListItem", "DataItem", "TreeItem", "TabItem", "Image"}
 NAMED = {"CheckBox", "RadioButton", "ListItem", "DataItem", "TreeItem"}         # these are called what the item is called, not what a press does
@@ -89,6 +90,7 @@ def rewritten(value, got, typed=True):
 
 class Bulk:
     DO, stood, window, slow = {"each"}, None, None, SLOW
+    PROOF = "each press was looked at"
     took = {}                               # what the form made of what was typed for this row, by the field: (typed, shown)
     SHORT = '''each: all/every/first N in one step. {"do":"each","id":12,"only":"about cats"} press matching buttons, also below; "most":3. For boxes with one shared button add "then":["Archive"] once for all. {"do":"each","rows":"clipboard","then":[14]} fill each row; 14 saves. No say.
 More: specific ids, per-item buttons, columns, skip.'''
@@ -147,7 +149,7 @@ More: specific ids, per-item buttons, columns, skip.'''
 
     def serve(self, step, window):
         self.upto_step = len(self.pressed)
-        self.batch = getattr(step, 'fingerprint', None)
+        self.fingerprint = getattr(step, 'fingerprint', None)
         if window is None or getattr(window, "blind", False):
             raise Trouble("there is no window here with controls that can be read")
         L = self.terppilot = self.host.terppilot
@@ -169,8 +171,9 @@ More: specific ids, per-item buttons, columns, skip.'''
         self.ticked = ""
         self.window, self.web, self.where = window, hasattr(window, "tap"), None
         self.yes, self.dialog, L.report = (set(), set()), None, ""      # yes: the items and the buttons it was given for; dialog: the question that came after a press, and its words
+        rows = step.get("rows") is not None
         try:
-            (self.fill if step.get("rows") is not None else self.press)(step)
+            (self.fill if rows else self.press)(step)
         except settled.Unsettled as e:
             self.settle()
             raise settled.Unsettled('unproven', self.report() + " I won't try again.") from e
@@ -178,6 +181,8 @@ More: specific ids, per-item buttons, columns, skip.'''
             self.settle()
             if self.done or self.half or self.deliveries:
                 L.report = self.report("Stopped" if isinstance(e, pilot.Halt) else "You said no, so I stopped")
+                if isinstance(e, pilot.No):
+                    raise pilot.No(L.report) from e
             raise
         except (Trouble, pilot.Stop, comtypes.COMError, ValueError) as e:
             self.broke = True
@@ -198,9 +203,22 @@ More: specific ids, per-item buttons, columns, skip.'''
                     undo.note(self.host, "other", f"I pressed {stays} more, and {'that stays as it is' if stays == 1 else 'those stay as they are'}.")
                 undo.note(self.host, "click", f"Took {'it' if len(self.did) == 1 else f'all {len(self.did)}'} back.", lambda items=self.did: self.back(items, window))
                 self.did = []
+        # Only a form can resume unstarted rows from its submission record. A list
+        # that stopped at an obstruction has a final report, not a request to replan.
+        # Check this try before settle brings back misses from earlier lists.
+        resume = rows and len(self.done) > had and not self.half and any(entry is None for _, entry, _ in self.missed)
         self.settle()
         L.report = self.report()
-        return L.report + "".join(f"\nNot done: {name}: {why}" for name, why in self.left[:40])
+        text = L.report + "".join(f"\nNot done: {name}: {why}" for name, why in self.left[:40])
+        if not self.total:
+            return Outcome("nothing", text)
+        if resume and getattr(L, "in_steps", 0):
+            trouble = Trouble(L.report)
+            trouble.further = True
+            raise trouble
+        if len(self.done) == had or self.left:
+            return Outcome("failed", text)
+        return Outcome("done", text, f"{len(self.done) - had} actions checked")
 
     def settle(self):
         """What an earlier try had left out and this one did not take on is still not done. Where it did go on, it is no longer true that it stopped there."""
@@ -879,7 +897,7 @@ More: specific ids, per-item buttons, columns, skip.'''
                 owner = self.host.addons.get('teamchat' if action['do'] == 'chat' else 'mailweb')
                 if not owner:
                     raise Trouble('I cannot check receipts here. I stopped before sending')
-                bound = sentproof.bind_item(action, self.batch, i - self.ends + 1)
+                bound = sentproof.bind_item(action, self.fingerprint, i - self.ends + 1)
                 if before_press:
                     bound.before_press = lambda: before_press(self.whole(), spot)
                 try:
@@ -1125,7 +1143,7 @@ More: specific ids, per-item buttons, columns, skip.'''
             if name[:2].replace("/", "\\") == "\\\\" or not (path.is_absolute() and path.is_file()):        # another PC's folder: only asking for it already signs him in there
                 found = [p for p, *_ in system.files.find(path.stem)[0] if Path(p).suffix.casefold() == path.suffix.casefold() or not path.suffix and Path(p).suffix.casefold() in (".csv", ".tsv", ".txt")] if system else []
                 if not found:
-                    raise Trouble(f"I found no file {name!r}")
+                    raise Unmatched(f"I found no file {name!r}")
                 path = Path(found[0])
             self.source = path.name
             if path.suffix.casefold() not in (".csv", ".tsv", ".txt"):
@@ -1177,7 +1195,7 @@ More: specific ids, per-item buttons, columns, skip.'''
             else:
                 lost.append(rows[0][n])
         if lost or not out:                 # with nothing to fill in, the empty form would be sent off once for each row
-            raise Trouble(f"no field of the same name for {', '.join(map(repr, lost[:12])) or 'any column'}. The first row is {json.dumps(rows[0][:12], ensure_ascii=False)}, the fields are "
+            raise Unmatched(f"no field of the same name for {', '.join(map(repr, lost[:12])) or 'any column'}. The first row is {json.dumps(rows[0][:12], ensure_ascii=False)}, the fields are "
                           f"{', '.join(f'{i} {name(r)!r}' for i, r in list(fields.items())[:20])}. Say with fill which goes where, by column name or number")
         return out, rows[1:]
 

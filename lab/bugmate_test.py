@@ -200,6 +200,15 @@ class Repair(unittest.TestCase):
         self.assertNotEqual('done', self.ask('fix it')['status'])
         self.assertFalse(self.cards)
 
+    def test_private_content_in_an_ordinary_source_file(self):
+        before = self.old + b"password = 'practice-only'\r\n"
+        self.path.write_bytes(before)
+        result = self.ask('fix this error')
+        self.assertFalse(self.cards)
+        self.assertEqual('fail', result['status'])
+        self.assertNotIn('practice-only', result['say'])
+        self.assertEqual(before, self.path.read_bytes())
+
     def test_ambiguous_declaration_and_quoted_or_commented_name(self):
         fault = bugcause.diagnose(self.error)
         for text in ['total = 1; ttool = 2\nprint(ttoal)', 'total = 7\nprint("ttoal")', 'total = 7\n# ttoal',
@@ -482,6 +491,21 @@ class Repair(unittest.TestCase):
                 self.path.write_bytes(self.old)
                 result, _ = self.run_script([True] * 3, lambda n: (1, 'old\n' + self.error) if n == 1 else (0, line))
                 self.assertEqual('unproven', result['status'])
+
+    def test_no_direct_fix_hands_back_without_running_or_editing(self):
+        # A verified source and error, but no similarly named declaration to suggest.
+        seen = bugmate.Seen(bugcause.diagnose(self.error), self.root, (8,))
+        self.enterContext(patch.object(bugmate, 'observe', return_value=seen))
+        self.enterContext(patch.object(bugmate, 'own_file', return_value=self.path))
+        self.path.write_bytes(b'print("orders")\nprint(ttoal)\n')
+        before = self.path.read_bytes()
+        self.assertEqual('No local diagnosis', self.ask('fix this error')['say'])
+        self.assertFalse(self.cards)
+        self.assertEqual(before, self.path.read_bytes())
+        self.assertIn('order.py', self.ask('what does this error mean')['say'])
+        self.assertEqual('fail', self.ask('fix it')['status'])  # a follow-up stays bound to the diagnosis
+        self.assertFalse(self.cards)
+        self.assertEqual(before, self.path.read_bytes())
 
     def test_no_diagnostic_leaves_ordinary_questions_to_the_existing_route(self):
         self.error = '2 tests passed'

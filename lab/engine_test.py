@@ -61,7 +61,7 @@ class Godot:
     def on_set(self, d):
         p = self.nodes[d["node"]]["v"][d["property"]]; was, p["now"] = p["now"], d["to"]
         return self.did(lambda: p.update(now=was), was=was, now=d["to"])
-    def on_patch(self, d):
+    def on_change(self, d):
         values = [(self.nodes[c["node"]]["v"][c["property"]], c) for c in d["changes"]]
         if any(p["now"] != c["expect"] for p, c in values):
             return dict(wrong="changed during edit")
@@ -144,6 +144,9 @@ for text in ["Open YouTube.", "Open my email.", "Play some music.", "Set a timer
 for text, act in {"Just run this scene.": "run", "Kill the game.": "stop", "Export it for Windows.": "export", "Take your helper out of this project": "leave", "Dupe this one.": "copy", "Put a collision shape on that, a circle.": "add"}.items():
     got = E.quick(text, front); check(f"what the page says: {text}", got and got.get("act") == act, got)
 def there(x, kind="Sprite2D"): return dict(kind=kind, where=[x, 280], v=dict(position=P("position", [x, 280], 5), scale=P("scale", [1.0, 1.0], 5), material=P("material", None, 24)))
+for text in ("Set the viewport size to 640 by 360", "Make the player sprite scale from the left edge", "Create a new scene called dungeon 04 from the template"):
+    host.asked = text; got = E.quick(text, front); check(f"not a thing in the scene, so it is left to the brain: {text}", got is None, got)
+w("materials/copper.tres", '[gd_resource type="CanvasItemMaterial" format=3]\n')
 usual, god.nodes = god.nodes, god.nodes | {"Wall": there(40), "Gate": there(700), "Door": there(560, "Area2D"), "Sparks": dict(kind="GPUParticles2D", v=dict(amount=P("amount", 8, 2), speed_scale=P("speed_scale", 1.0, 3)))}; del god.nodes["Player/Sprite2D"], god.nodes["Door/Sprite2D"]         # a scene with what these sentences name
 for text in ("Make the leftmost sprite a bit bigger and move it up 5 pixels.", "Double Player's speed and halve Enemy's speed.", "Make Gate the same size as the other sprite.", "Copy the material from Wall to Gate.", "Apply the Copper material to Door.", "Instantiate the Coin scene.",
              "Create a button called Retry and make it say Try Again.", "Make Sparks play twice as fast.", "Set the particle count of Sparks to 40.", "Instantiate the Coin scene as Bonus at 50, 80.", "Run just the open scene."):
@@ -349,7 +352,7 @@ check("none of those need a helper, even without a log", not cards, cards)
 cards.clear()
 step = dict(do="engine", act="add", kind="camera", to="this")
 told = tried(E.serve, step=step, window=front)
-check("no returns control to the planner", isinstance(told, pc.WithoutHelper), told)
+check("no returns control to the planner", isinstance(told, pc.ByHand), told)
 check("without the helper it asks first, and a no changes nothing", len(cards) == 1 and "helper" in cards[0] and (ROOT / "project.godot").read_bytes() == before, (step, told, cards))
 why = tried(engine.Engine(host).serve, step=step, window=front)
 check("after a no, even across starts use the ordinary editor instead", len(cards) == 1 and isinstance(why, pc.Unmatched), (cards, why))
@@ -374,6 +377,7 @@ def restart(argv, **opts):
 yes[0] = True
 with patch.object(engine, "editors", return_value=[started]), patch.object(E, "near", return_value=prior), patch.object(engine.psutil, "pid_exists", return_value=False), patch.object(engine.subprocess, "Popen", restart):
     E.serve(dict(do="engine", act="add", kind="camera", name="new view", to="root"), front)
+funcs = re.findall(r"(?m)^(?:static )?func (\w+)", engine.HELPER.read_text("utf-8")); check("Godot refuses a script with the same function twice", len(funcs) == len(set(funcs)) > 20, sorted(f for f in set(funcs) if funcs.count(f) > 1))
 check("an offer is per project, and yes continues the original request", len(cards) == 2 and "NewView" in god.nodes and "small helper" in cards[-1], cards)
 check("the helper runs nothing that comes in", not re.search(r"\b(?:Expression|str_to_var|source_code|OS\.execute|create_process|shell_open|TCPServer|HTTPRequest)\b", engine.HELPER.read_text("utf-8")))
 # ---- Unity and Unreal, from the logs their makers document

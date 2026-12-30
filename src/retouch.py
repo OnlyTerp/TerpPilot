@@ -911,6 +911,7 @@ def first(steps, st):
 # ---- the add-on -----------------------------------------------------------------------
 class Amend:
     DO, PROMPT = {"retouch"}, ""          # said in fixed ways, and none of them needs a model
+    PROOF = "the text in the box was read again"
     WHOLE = True                        # what is written is written as he said it
 
     def __init__(self, host):
@@ -941,7 +942,7 @@ class Amend:
         if not st.text.strip() and not sure:
             return None
         step, _ = first(steps, st)
-        return step or sure
+        return step         # the wording may be clear, but a missing target is not this box's to edit
 
     def serve(self, step, window):
         self.outcome = ""

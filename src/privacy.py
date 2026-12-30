@@ -36,6 +36,7 @@ FILES = [("calls", "call logs", True), ("agents.jsonl", "what other programs did
          ("learned", "how many of the first tips are done", False), ("hints.json", "which tips he has had", False), ("shell.json", "where the bar sits", False), ("captions.json", "how large and how high captions stand", False), ("port", "where other programs reach me on this PC, when the usual port was taken", False), ("shell-*", "the bar's own browser profile", False),
          ("window", "the same, without Electron", False), ("news.json", "which version of me is the newest, and when I looked", False), ("changed", "my own files that you had changed, from before an update", False), ("windows.json", "how your Windows settings were before I changed them", False), ("addons", "add-ons he put there", False)]
 FILES.append(("weather.json", "your town, for the weather", True))
+FILES.append(("scratch", "scripts it wrote for a longer job", True))
 FILES.append(("playtest", "backups of single files and projects from before a fix, and which agent and command you chose", True))  # includes job-source-*
 FILES.append(("deaf.json", "which programs hear keys only in a way of their own", True))
 FILES.append(("games.key", "the key with which your games tell me your numbers", True))
@@ -421,6 +422,7 @@ class Sure(dict):
 
 class Privacy:
     DO = {"privacy"}
+    PROOF = "the files here were looked at again"
     SHORT = '''privacy: {"do":"privacy","act":"forget","for":"10 minutes"} {"do":"privacy","act":"hide","name":"Chase"} never look at it. "act":"have" for "what do you know about me", "act":"where" for "what leaves this PC".'''
     WHEN = re.compile(r"(?i)\b(?:(?:delete|erase|clear|forget)\b.*\b(?:heard|said|talked|know about me)|wipe|forget everything|look at .* again)\b")          # his words that need all of PROMPT at once
     PROMPT = '''

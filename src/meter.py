@@ -359,6 +359,7 @@ AGENTS = re.compile(r"(?:limit|cap) (?:my |the |your |all )?(?:background )?(?:a
 
 class Meter:
     DO, PROMPT = {"meter"}, ""      # no words for the planner: whatever is not understood here goes to it as before
+    PROOF = "it only looked"
 
     def __init__(self, host):
         self.host = host

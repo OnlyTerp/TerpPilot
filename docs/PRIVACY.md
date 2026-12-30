@@ -19,7 +19,7 @@ If Automatic uses the 0.5.3 timing, TerpPilot may ask once on this PC after a sl
 | Your microphone, during a call, except while you dictate and after "hold on a second" | stays | OpenAI | stays | OpenAI | stays |
 | Your requests and the talk around them | stays | OpenAI, during a call | Anthropic | Anthropic, OpenAI | the service of your key |
 | Text, names and values in the window a request is about, and which windows and tabs are open | stays | stays | Anthropic | Anthropic | the service of your key |
-| Passages of your own documents, when you ask what is in them, a PDF form that you want filled in, and what else you have it look up on this PC, such as a text you copied | stays | stays | Anthropic | Anthropic | the service of your key |
+| Passages of your own documents, when you ask what is in them, a PDF form that you want filled in, and what else you have it look up on this PC, such as a text you copied, or the text files of the folder that a longer job is about | stays | stays | Anthropic | Anthropic | the service of your key |
 | What is going on besides: what is playing, your timers, routines and watches, the titles of the latest chats in your AI apps, the names of files it just found, whether you are in a video call, live, recording, presenting or sharing your screen, and that something is copied, but not what | stays | stays | with a request, Anthropic | with a request, Anthropic | with a request, the service of your key |
 | The title of the window in front, during a call | stays | OpenAI | with a request, Anthropic | OpenAI, and Anthropic with a request | with a request, the service of your key |
 | What it says to you, and what it asks before a yes | stays | OpenAI | stays | OpenAI | stays |
@@ -164,6 +164,7 @@ Plain files in the `data` folder, for you to open, change or delete.
 | `calendar.json` | The private address of your calendar, encrypted for your Windows account. Nothing of what is in it | deletes it |
 | `feedback.md` | "That was wrong": your words, and what had just happened. Stays until you delete it | deletes it |
 | `usage.json` | How long your calls were, how many questions went to a model and how many tokens they took, for each of the last 7 days. Numbers only | deletes it |
+| `scratch/` | Scripts that it wrote for a longer job and ran after your yes, such as one for Blender. They go after a week | deletes it |
 | `playtest/` | For your own game, site or program: single-file backups (`job-source-*`), copies of files from before an agent's fix, what was handed to the agent with the picture, what the program printed, and which agent and command you chose. [Connected previews](CODING.md#point-at-your-preview) can include a close-up of the element and its surroundings, visible text, styles, source location, console errors and failed request paths. Use test data, not private pages. The copies go after a week | deletes it, not your project |
 | `media.json` | Names of the clips it made, and old names of files it renamed | deletes it, not the clips |
 | `papers.db` | A copy of the text of your documents, so that a question about them finds its page. Made the first time you ask one, from the usual folders. Card numbers and keys are left out, and files and folders called after passwords, or on your private list, are not read | deletes it, not the documents |

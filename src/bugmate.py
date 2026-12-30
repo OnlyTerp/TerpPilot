@@ -415,6 +415,8 @@ def handle(actor, window, goal, start):
             return result('fail', cause + ' I cannot verify that file in this project, so I changed nothing.')
         change = bugcause.suggest(source.text.removeprefix('\ufeff'), seen.fault, source.path.suffix.lower())
         if not change:
+            if not previous:                     # no command or edit yet; a follow-up must stay on the diagnosed fault
+                return None
             return result('fail', cause + ' I cannot prove a single safe correction, so I changed nothing.')
 
         from bugrun import replay

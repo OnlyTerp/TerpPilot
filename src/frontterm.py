@@ -3,6 +3,7 @@ import hashlib
 import json
 import subprocess
 import stat
+from outcome import Outcome
 from pathlib import Path
 import re
 import tempfile
@@ -323,6 +324,8 @@ def agent(pilot, window, bound, args, check):
     # Reuse the agent-specific cursor, draft, permission, echo and send checks. The two
     # hand actions have separate guards and no continuation can reuse either one.
     class Front(pair.Addon):
+        result = Outcome
+
         def read(self, x, known=None):
             check()
             term = shown(window)
@@ -456,6 +459,8 @@ def handle(pilot, window, text, start, desktop, *, suggestion=None):
     stop = suggestion is None and terminal.STOP_IT.fullmatch(text)
     hwnd = window.at['window_id']
     def result(status, say):
+        if isinstance(say, Outcome):
+            status, say = say.end()
         return dict(status=status, say=say, calls=0, steps=pilot.steps, quick=False, repairs=0,
                     total_ms=round((time.perf_counter() - start) * 1000), proof=['seen'] if status == 'done' else [])
 

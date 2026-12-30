@@ -148,6 +148,7 @@ KEEP = ("menuing", "narrate", "keyboard", "key", "scroll", "scrolls", "pointer",
 
 class Menuing:
     DO = {"menuing"}
+    PROOF = "the window was read again"
     PROMPT = ""             # said in a few fixed ways, and none of them needs a model
 
     def __init__(self, host):

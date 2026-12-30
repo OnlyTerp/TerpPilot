@@ -1,4 +1,5 @@
 """Guest-only pointer receipts, real Notepad selection/scroll, and crash release."""
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 import argparse
 import ast
 import ctypes as c

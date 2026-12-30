@@ -20,7 +20,7 @@ ELSEWHERE = re.compile(r"\b(?:projects?|repo|repository|workspace|everywhere|acr
 def order(text, goal):
     """An imperative can be quoted, discussed, or expressly ruled out."""
     hit = EDIT.fullmatch(text)
-    if not hit or ELSEWHERE.search(text) or goal.lstrip().startswith(('"', '“', "'", '‘', '`')):
+    if not hit or hit[1] == 'give' and hit[2].startswith('me ') or ELSEWHERE.search(text) or goal.lstrip().startswith(('"', '“', "'", '‘', '`')):
         return None
     # A question inside a replacement string is data. "Could you rename ..."
     # is a polite imperative; a second question is not.
@@ -42,7 +42,7 @@ def requested(text, goal):
     verb, rest = hit.groups()
     # Require the object of the edit to be local. A code word in a later
     # clause (e.g. the subject of a ticket) does not name that object.
-    target = re.split(r'\b(?:to|with|about|because|so|for)\b', rest, maxsplit=1)[0].strip()
+    target = re.split(r'\b(?:to|with|about|because|so|for|or|and)\b', rest, maxsplit=1)[0].strip()
     return bool(CODE.search(target) or re.search(r'\b(?:this file|error message|selected|selection)\b', target)
                 or verb in ('change', 'edit', 'replace', 'update') and ' here' in rest and ' to ' in rest
                 or verb == 'rename' and re.fullmatch(r'\w+ to \w+', rest)

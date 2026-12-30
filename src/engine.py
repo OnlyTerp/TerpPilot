@@ -26,15 +26,17 @@ from pathlib import Path
 
 import psutil
 
-import editorlink
 import codepatch
+import editorlink
 import enginewords as say
 import editorwords
 import native
+import outcome
 import pc
 import privacy
 import undo
-from pc import Declined, Trouble
+from outcome import Outcome
+from pc import ByHand, Declined, Trouble
 
 HELPER = Path(__file__).parent / "godot" / "plugin.gd"
 CARD = '[plugin]\n\nname="TerpPilot"\ndescription="Lets TerpPilot work in this editor when you ask it to. Say \\"take your helper out of this project\\" to remove it."\nauthor="TerpPilot"\nversion="1"\nscript="plugin.gd"\n'
@@ -366,6 +368,7 @@ def logged(e):
 
 class Engine:
     DO, WHOLE = {"engine"}, True                # quick() gets his words as they came: "1.5" and "-20" count
+    PROOF = "Godot answered how it is now"
     PROMPT = ""                                 # around() gives the steps while an engine's editor is in front
     STEPS = """The Godot editor is in front. These steps work inside it, exactly and in the background. Never click, type or press keys there for what they can do:
 {"do":"engine","act":"run"}  the game; "current":true this scene only; "scene":"pause menu"; "again":true.  "act":"stop"
@@ -518,12 +521,10 @@ class Engine:
             elif act in ("set", "get"):
                 if s.get("property") == "visible" and re.fullmatch(say.THIS, s["of"]):
                     self.it = [n["path"] for n in self.which(s["of"], look, many=True)]
+                elif act == "set":
+                    self.plan_changes(e, [s], look)
                 else:
-                    hits = self.place(e, s, look)
-                    if act == "set":
-                        for _, p, part in hits:
-                            self.turned(e, p, part, s)
-                    self.it = [n["path"] for n, _, _ in hits]
+                    self.it = [n["path"] for n, _, _ in self.place(e, s, look)]
             elif act == "add":
                 self.kind(e, s, look)
                 if s.get("to") and s["to"] not in new:
@@ -628,8 +629,9 @@ class Engine:
             if self.halt:
                 break
             e = self.now or e
-        step["came"] = " ".join(x for x in out if x)
-        return step["came"]
+        back = outcome.together(out, self.PROOF)
+        step["came"] = str(back)
+        return back
 
     window = None                               # the one in front when he asked
     now = None                                  # the editor after it was started again
@@ -660,7 +662,8 @@ class Engine:
             raise Declined("I left the project as it is")
         pc.keep(marker, "")                     # an offer was answered, never permission for a later install
         if not yes:
-            raise pc.WithoutHelper("use Godot directly, without installing anything")
+            self.host.say("Okay, no helper. I put nothing into your project and go on in Godot's own window, with its menus and keys. Say stop if you don't want that.")
+            raise ByHand("the helper is not wanted in this project, so nothing was put into it. Do it in Godot's own window, with its menus, clicks and keys")
         was = [title for _, pid, title in native.titles() if pid == e.pid]
         for h, pid, title in native.titles():
             if pid == e.pid and TITLE.search(title):
@@ -1091,7 +1094,7 @@ class Engine:
             d = e.ask("set", **next(iter(changes.values())))
             results = [d]
         else:
-            d = e.ask("patch", changes=list(changes.values()))
+            d = e.ask("change", changes=list(changes.values()))
             results = d["changes"]
         self.keep(e, d, "the Inspector changes")
         told = []
@@ -1111,7 +1114,7 @@ class Engine:
         return " ".join(told)
 
     def do_set(self, e, s):
-        return self.change(e, [s])
+        return self.saved(e, s) if s.get("file") else self.change(e, [s])
 
     do_size = do_move = do_set
 
@@ -1995,7 +1998,7 @@ class Engine:
         if to not in PRESETS:
             raise Trouble("I can export for Windows, Linux, macOS and the web. The rest needs its own tools and keys, in Godot's Export window")
         if self.building and self.building.is_alive():
-            return "I am still exporting the last one."
+            return Outcome("unsure", "I am still exporting the last one.")
         platform, end, template = PRESETS[to]
         name = re.search(r'(?m)^config/name="([^"]*)"', read(e.folder / "project.godot"))
         stem = re.sub(r"[^\w -]+", "", name[1] if name else "").strip() or e.folder.name
@@ -2026,11 +2029,11 @@ class Engine:
                 exe = e.exe
                 r = subprocess.run([exe, "--headless", "--path", str(e.folder), "--export-release", called, str(out)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800, creationflags=NOWINDOW, stdin=subprocess.DEVNULL)
                 wrong = [x for x in (r.stdout + r.stderr).splitlines() if re.search(r"(?i)\berror\b", x)]
-                if out.is_file() and out.stat().st_mtime >= began - 2:
+                if not r.returncode and out.is_file() and out.stat().st_size and out.stat().st_mtime >= began - 2:
                     size = sum(x.stat().st_size for x in out.parent.iterdir() if x.is_file() and x.stat().st_mtime >= began - 2) / 1e6
                     result["say"] = f"The {dict(windows='Windows', linux='Linux', web='web', mac='macOS')[to]} build is ready: {out.name}, {size:.0f} megabytes, in {out.parent.relative_to(e.folder).as_posix() if out.parent.is_relative_to(e.folder) else out.parent}." + (" A browser only starts it from a web server or from itch.io, not with a double click." if to == "web" else "")
                 else:
-                    result["wrong"] = "the export did not work: " + (re.sub(r"^\s*(?:ERROR|SCRIPT ERROR): ?", "", wrong[0])[:240] if wrong else f"Godot ended with {r.returncode} and wrote no file")
+                    result["wrong"] = "the export did not work: " + (re.sub(r"^\s*(?:ERROR|SCRIPT ERROR): ?", "", wrong[0])[:240] if wrong else f"Godot ended with {r.returncode}" + " and wrote no file" * (not r.returncode or not out.is_file()))
             except (OSError, subprocess.TimeoutExpired) as x:
                 result["wrong"] = f"the export did not work: {'it took over half an hour' if isinstance(x, subprocess.TimeoutExpired) else x.strerror}"
             if result.get("late"):
@@ -2041,7 +2044,7 @@ class Engine:
         if self.building.is_alive():
             result["late"] = True
             undo.note(self.host, "other", "I exported the game; the old build was replaced")
-            return "Exporting. I tell you when it is ready."
+            return Outcome("unsure", "Exporting. I tell you when it is ready.")          # nothing can be done with it before that
         if "wrong" in result:
             raise Trouble(result["wrong"])
         undo.note(self.host, "other", f"I exported the game to {out.name}")

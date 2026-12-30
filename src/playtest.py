@@ -39,6 +39,7 @@ import privacy
 import reflex
 import tongue
 import undo
+from outcome import Outcome
 from pc import Trouble
 
 NOWINDOW, NEWGROUP = 0x08000000, 0x200
@@ -698,6 +699,7 @@ def expire_copies(home, jobs):
 
 class Playtest:
     DO = {"loop"}
+    PROOF = "the project was looked at again"
     PROMPT = """
     His own game, site or program is wrong or should change: never edit more than the open file.
     {"do":"loop","act":"fix","text":"his words"}  hands it to his coding agent and runs it again. act run, back, why, status, stop
@@ -899,7 +901,7 @@ class Playtest:
                 it.told = True                              # he hears it now, and not a second time
                 raise Broke(self.crash(place, it))
             time.sleep(.05)
-        return f"{place.name} was started, but I see {'no address' if way.web else 'no window'} of it yet." if it.alive else f"{place.name} has ended."
+        return Outcome("unsure", f"{place.name} was started, but I see {'no address' if way.web else 'no window'} of it yet.") if it.alive else f"{place.name} has ended."
 
     def crash(self, place, it):
         got = fault_in(it.text(), place.folder)
@@ -1462,7 +1464,9 @@ class Playtest:
         try:
             told = do(step, window)
         except Broke as e:
-            told = f"{e} Say fix it, and I hand that to your agent."
+            return Outcome("failed", f"{e} Say fix it, and I hand that to your agent.")
+        if isinstance(told, Outcome):
+            return told
         self.host.say(told)
         return None
 

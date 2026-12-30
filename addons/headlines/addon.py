@@ -55,6 +55,7 @@ def since(text, now):
 
 class Addon:
     DO, WHOLE = {"headlines"}, True             # WHOLE: "what is in the news, wait, no" is not cut down to a question
+    PROOF = "it only looked"
     PROMPT = """
     You can read headlines from the feeds of the publishers the user chose, when they ask what is in the news. Faster than any page:
     {"do":"headlines"}      the news. "about":"tech" for technology. "from":"BBC" only when they name a publisher: %s.

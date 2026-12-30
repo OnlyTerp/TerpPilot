@@ -268,6 +268,7 @@ def media_window(title, url="", calls=False):
 
 class Captions:
     DO, PAGE = {"captions"}, ("draw ready", "captions shown")        # from ui/overlay.html: it has just begun, and the first words stand there
+    PROOF = "its own captions are set that way"
     PROMPT = '{"do":"captions","act":"on","to":"en"}  live text of what plays; or off, bigger, higher, both, save'
 
     def __init__(self, host):

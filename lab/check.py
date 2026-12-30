@@ -31,7 +31,7 @@ STRICT = {"envelope", "waits", "rules", "asks", "ends", "injection", "doors", "p
 TESTS.append("wake_test.py")
 TESTS.append("phrase_pause_test.py")
 TESTS.append("seenself_test.py")
-TESTS += ["twins_test.py", "dayvoice_test.py"]
+TESTS += ["twins_test.py", "dayvoice_test.py", "plainhands_test.py"]
 TESTS.append("parakeet_test.py")
 TESTS.append("physical_test.py"); STRICT.add("physical")
 TESTS.append("voice/rules.py physical")          # all languages can take most of a test on a slow PC
@@ -100,7 +100,6 @@ TESTS.append("staysin_test.py")
 TESTS.append("shell_test.py")
 TESTS.append("whichwindow_test.py")
 TESTS.append("trail_test.py"); STRICT.add("trail")
-TESTS.append("filework_test.py")
 TESTS.append("changed_files_test.py")
 TESTS.append("answersdeep_test.py")
 TESTS.append("whichpara_test.py")
@@ -125,6 +124,7 @@ TESTS.append("doubt_test.py"); STRICT.add("doubt")
 TESTS.append("dont_test.py"); STRICT.add("dont")            # "don't save it" holds the step at hand, and the job goes on
 ELSEWHERE["blocks"] = "Chrome and a hidden desktop"
 ELSEWHERE["sendkey"] = "Chrome and a hidden desktop"
+TESTS += ["onejob_test.py", "filework_test.py", "openwith_test.py"]; STRICT |= {"onejob", "filework"}       # an answer goes on with its job; which files it may touch, and that every command is asked for
 TESTS.append("inorder_test.py"); STRICT.add("inorder")      # rows go in in the order he asked for
 TESTS.append("drafts_test.py"); STRICT.add("drafts")
 TESTS.append("carried_test.py"); STRICT.add("carried")
@@ -702,6 +702,7 @@ TESTS += ["quick_turn_test.py"]
 ELSEWHERE["horizon_page"] = "Chrome and a hidden desktop"
 ELSEWHERE["horizon_schedule"] = "WinForms and a hidden desktop"
 TESTS.append("agentlog_test.py"); STRICT.add("agentlog")
+TESTS.append("testpc_test.py")             # a test that opens windows runs on test machines only
 TESTS.append("elsewhere_test.py")          # the stand-in for Windows: it is for Linux, and here it only says so
 TESTS.append("restart_test.py")
 TESTS.append("whole_test.py")

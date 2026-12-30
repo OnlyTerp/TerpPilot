@@ -193,7 +193,9 @@ def intent(app, goal):
                 or re.fullmatch(rf'(?:discard|throw away|toss) (?:the |my )?unsaved (?:changes|edits|stuff) {saved}', text)
                 or re.fullmatch(rf"undo everything i(?:'ve| have) changed {source} {saved}", text)):
             return 'discard'
-        return 'edit' if codepatch.requested(text, goal) else None
+        if not re.search(r'\bsave\b|\b(?:can|could|will|would) i\b', text) and codepatch.requested(text, goal):
+            return 'edit'
+        return None
     return 'office save' if action == 'save' and app in OFFICE else action
 
 
