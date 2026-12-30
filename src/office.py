@@ -1924,9 +1924,6 @@ They are checked here, so end with done and no checks. Answer questions about th
             return "Wrote it."
         return None, go
 
-    def goal(self):
-        return str(getattr(self.host.terppilot, "goal", "") or "")
-
     @staticmethod
     def told_apart(app):
         """The paragraphs of the text, as places and as words. What stands in tables is in neither."""
