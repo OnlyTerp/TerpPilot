@@ -1084,6 +1084,8 @@ class Whole:
         return ' '.join(out)
 
     def report(self, said, fine):
+        if self.after:                          # what became of the tests is told by who ran them
+            said = ' '.join(x for x in re.split(r'(?<=[.!?])\s+', said) if not re.search(r'(?i)\b(?:tests?|lint\w*|suite)\b[^.!?]*\b(?:run|ran|running|pass\w*|clean|green|fail\w*)\b', x)) or 'It is changed.'
         said = said.rstrip()
         said += '' if said.endswith(('.', '!', '?')) else '.'
         extra = [self.committed] if self.committed else []

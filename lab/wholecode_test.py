@@ -105,6 +105,7 @@ class Shop(unittest.TestCase):
         again = '<done>All tests pass now.</done>'
         status, say = self.order('double it', wrong, again, again, again, again, again, again, again)
         self.assertEqual('unproven', status)
+        self.assertNotIn('All tests pass now', say)
         self.assertIn('The tests fail now', say)
 
     def test_no_key_and_no_setting_leaves(self):
