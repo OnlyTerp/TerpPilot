@@ -479,6 +479,10 @@ def mended(plan):
             put(i, to=goal)
         if u.kind == "display" and u["shows"] == "text" and not u["text"]:
             put(i, text=u.quote or u.name)
+        if u.kind == "pickup" and u["bounces"] and not u["back"]:
+            put(i, back=5)
+        if u.kind == "boost" and u["to"] == {"speed": 16, "jump": 7.2}.get(u["what"]) or u.kind == "boost" and u["what"] == "jump" and "to" not in u.given:
+            put(i, to=32 if u["what"] == "speed" else 20)
         if u.kind == "button" and u["all"] and not (u["needs"] and u["gives"]):
             put(i, all=False)
         elif u.kind == "button" and u["all"]:
@@ -886,6 +890,8 @@ def laid(plan, old=None):
                     ground.take(ox, oz, *footprint(u)[:2])
                     continue
                 gap = 1.6
+                if u.kind == "prop" and u["what"] == "ladder" and way in ("next to", "on", "above", "behind"):
+                    way, gap = "behind", 0
                 want = dict(behind=(ox, oz - od / 2 - deep / 2 - gap), before=(ox, oz + od / 2 + deep / 2 + gap)).get(way)
                 if want and ground.free(*want, wide, deep):
                     settle(u, *want)
@@ -1178,7 +1184,7 @@ def tell(u, plan):
             + (f", holding it {s['hold']} seconds" if s["hold"] else "") + (f", again after {s['wait']} seconds" if s["wait"] != 1 else "") + (f". It turns all his {s['needs']} into {s['worth']} {s['gives']} each" if s["all"] else ""),
         zone=lambda: f"{dict(hidden='an invisible spot', pad=f'{look}area on the ground', ring=f'{look}ring on the ground', arch=f'{look}arch', finish='a finish gate with a chequered line')[s['style']]}, {s['width']} studs wide, that notices " + ("each player" if s["players"] == 1 else f"when {s['players']} players are in it together") + (" once" if s["once"] else "") + (f" and again every {s['every']} seconds while he stays" if s["every"] else ""),
         timer=lambda: f"a clock at the top of the screen, \"{s['text']}\", that counts down {s['seconds']} seconds " + (when if s["begins"] == "signal" else "from the start of the game") + (f", over and over with {s['pause']} seconds between" if s["again"] else "") + (f". It turns {s['warncolor']} with {s['warn']} seconds left" if s["warn"] else "") + (f" and beeps for the last {s['warn']} seconds" if s["beeps"] else ""),
-        pickup=lambda: f"{s['count']} {big}{c} {s['style']}{'' if s['count'] == 1 or s['style'] == 'box' else 's'}{'es' if s['style'] == 'box' and s['count'] != 1 else ''} to walk into" + (f". They only appear {when}" if s["begins"] == "signal" else f", back after {s['back']} seconds" if s["back"] else ", gone for good when taken") + (f". They fly to a player within {s['magnet']} studs" if s["magnet"] else ""),
+        pickup=lambda: f"{s['count']} {big}{c} {s['style']}{'' if s['count'] == 1 or s['style'] == 'box' else 's'}{'es' if s['style'] == 'box' and s['count'] != 1 else ''} to walk into" + (f". They only appear {when}" if s["begins"] == "signal" else f", back after {s['back']} seconds" if s["back"] else ", gone for good when taken") + (f". They fly to a player within {s['magnet']} studs" if s["magnet"] else "") + (". Each time one appears it falls in from above and bounces a few times" if s["bounces"] else ""),
         chest=lambda: f"{look}{dict(chest='treasure chest', crate='crate', present='present')[s['style']]} whose lid opens in {s['slow']} seconds " + dict(use="when a player presses a key at it", near="when a player walks up", signal=when)[s["opens"]] + (", once for each player" if not s["again"] else f", for the same player again after {s['again']} seconds"),
         mover=lambda: f"{look}{s['style']} that carries players {dict(up='up and down', side='from side to side', away='away and back')[s['way']]}, {s['studs']} studs, {s['seconds']} seconds from stop to stop, with {s['stops']} stops and {s['wait']} seconds of rest at each" + (f". It goes one stop further {when}" if s["begins"] == "signal" else ""),
         platforms=lambda: (f"a {c} bridge of {s['count']} pieces" if s["space"] == 0 and s["count"] > 1 else f"{s['count']} {c} platform{'s' if s['count'] > 1 else ''}" + (f", {s['space']} studs apart" if s["count"] > 1 else "")) + (f", each {s['climb']} studs higher" if s["climb"] else "")
@@ -1209,7 +1215,7 @@ def tell(u, plan):
         weather=lambda: f"{dict(rain='rain', snow='snow', leaves='falling leaves', sand='a sandstorm')[s['kind']]} around every player, strength {s['strength']} of 10" + (f", growing from almost nothing over {s['builds']} seconds" if s["builds"] else "") + (f", falling {s['faster']} times as fast as usual" if s["faster"] > 1 else "") + (f", for {s['lasts']} seconds" if s["lasts"] else "") + ". Under a roof it stops for that player" + (f". It begins {when}" if s["begins"] == "signal" else ""),
         sounds=lambda: ("a place for his own music, silent until he pastes its Roblox sound id" if s["kind"] == "music" else f"a {'soft ' if s['volume'] <= .5 else ''}{s['kind']} sound that goes on") + dict(everywhere=" everywhere", place=f" within {s['width']} studs of its spot", high=f" for a player who is more than {s['width']} studs up")[s["where"]] + (f", fading in and out over {s['fade']} seconds" if s["fade"] else "") + (f", {when}" if s["begins"] == "signal" else ""),
         sign=lambda: f"{look}{dict(board='board on legs', post='sign on a post', wall='flat sign', arrow='sign with an arrow', note='paper note on a stand')[s['style']]} that says \"{s['text']}\"",
-        prop=lambda: (f"{s['count']} {c} {plural(s['what'])}" if s["count"] > 1 else f"{look}{s['what']}") + dict(bench=" to sit on", sofa=" to sit on", ladder=" to climb, from every side", house=" with a room to walk into", cave=" with a room to walk into", waterfall=" that players can walk through", windmill=" with turning sails", flag=" that waves", butterfly=" that fly about, wandering around", campfire=" that burns and gives light", tower=" with stairs to the top", lamp=" that gives light", bridge=" to walk over").get(s["what"], "") + (f", {s['width']} studs across" if s["width"] else "") + (f". It is not there at first and appears {when}" if s["begins"] == "signal" else ""),
+        prop=lambda: (f"{s['count']} {c} {plural(s['what'])}" if s["count"] > 1 else f"{look}{s['what']}") + dict(bench=" to sit on", sofa=" to sit on", ladder=" to climb, from every side", house=" with walls, a flat roof and a room to walk into", cave=" with a room to walk into", waterfall=" that players can walk through", windmill=" with turning sails", flag=" that waves", butterfly=" that fly about, wandering around", campfire=" that burns and gives light", tower=" with stairs to the top", lamp=" that gives light", bridge=" to walk over").get(s["what"], "") + (f", {s['width']} studs across" if s["width"] else "") + (f". It is not there at first and appears {when}" if s["begins"] == "signal" else ""),
         vehicle=lambda: f"{s['count']} {c} {s['style']}{'s' if s['count'] > 1 else ''} to sit in and drive, up to {s['speed']} studs a second" + (f". A player is put into it {when}" if source else ""),
         effect=lambda: "at its place " + (when if source else "") + (f" every {s['every']} seconds" if s["every"] else "") + (": a bright flash" if s["flash"] else "") + (": a harmless explosion" if s["blast"] else "") + (f": the screen fades to black for {s['dark']} seconds and back" if s["dark"] else ""),
         ability=lambda: dict(doublejump=f"players can jump once more in the air, with {s['power']} speed upwards", sprint=f"holding {s['key']} lets players run at speed {s['power']}" + (f" until they are out of breath after {s['stamina']} seconds, shown by a bar" if s["stamina"] else ""), glide=f"holding Space in the air lets players sink slowly, at speed {s['power']}", dash=f"{s['key']} throws the player forward at speed {s['power']}",
@@ -1509,6 +1515,8 @@ def pickup(u, plan, way):
     elif not s["back"]:
         rows += ["leave", "wait 10", f"{n}1.gone is yes"]
     out = [rows]
+    if s["bounces"]:
+        rows.append(f"{n}1.moving is yes")
     if s["magnet"]:
         out.append(["leave", "wait 1", f"go near {n}1 {max(2, s['magnet'] - 2.5):g}", f"{n}1.distance falls", f"{n}.times rises within 5"])
     return out
@@ -1765,7 +1773,7 @@ def display(u, plan, way):
     if s["fades"]:
         out.append([f"{n}.there is yes", f"wait {max(0, s['fades'] - 3)}", f"{n}.there is yes", f"{n}.gone is yes within {8:g}"])
     if "color" in u.given and s["shows"] != "health":
-        out.append([f"{n}.color is {s['color']}"])
+        out.append([*(way or [f"{n}.there is yes"]), f"{n}.color is {s['color']}"])
     return out
 
 
@@ -1925,7 +1933,7 @@ def places(u, plan):
             return x.name
         spots = [i for i in range(len(x.spots))] if near else []
         return x.name + str(1 + min(spots, key=lambda i: math.dist(x.spots[i][::2], (near.spots or (near.spot,))[0][::2]), default=0))
-    a, b = one(u), one(other, u)
+    a, b = one(u, other), one(other, u)
     (w1, d1, h1), (w2, d2, h2) = footprint(u), footprint(other)
     reach = math.hypot(w1 + w2, d1 + d2) / 2 + 8 + (h1 + h2) / 2
     if other.kind == "platforms" and other["count"] > 1 and other["space"]:
@@ -2049,11 +2057,31 @@ class Walk:
     def course(self):
         """Every jump of an obby, one after the other, with what stands on the way."""
         rows = [u for u in self.plan.uses if u.kind == "platforms" and u.spots]
-        chain, after = [], {where(u)[1].casefold(): u for u in self.plan.uses if u.kind in ("platforms", "mover") and where(u) and where(u)[0] == "after"}
-        for u in rows:                          # each one behind the one it follows
-            while u and u not in chain and not (where(u) and where(u)[0] == "after" and u in after.values() and not chain):
+        by = {u.name.casefold(): u for u in self.plan.uses}
+
+        def follows(u):
+            """The platforms or the ferry before it, also when he names something that stands on them."""
+            x, n = u, 0
+            while where(x) and n < 40 and (x is not u or where(x)[0] == "after"):
+                x, n = by.get(where(x)[1].casefold()), n + 1
+                if not x or x is u:
+                    return None
+                if x.kind == "platforms" and x.spots or x.kind == "mover":
+                    return x
+            return None
+
+        def begins(u):                          # nothing with jumps comes before it
+            seen = [u]
+            while (u := follows(u)) and u not in seen:
+                if u.kind == "platforms":
+                    return False
+                seen.append(u)
+            return True
+        chain, after = [], {follows(u).name: u for u in self.plan.uses if u.kind in ("platforms", "mover") and follows(u)}
+        for u in [x for x in rows if begins(x)] + rows:         # each one behind the one it follows
+            while u and u not in chain:
                 chain.append(u)
-                u = after.get(u.name.casefold())
+                u = after.get(u.name)
         for u in chain:
             if u.kind == "mover":
                 self.steps.append(f"cross {u.name}")
@@ -2121,7 +2149,7 @@ def demands(plan):
     rows = []
     for u in plan.uses:
         for steps in checks(u, plan) + places(u, plan):
-            rows.append((u.quote or u.name, f"{u.name}: {tell(u, plan)}", steps, u.kind == "sign" or u.kind == "display" and len(steps) == 1 or u.kind == "prop" and u["begins"] == "once" or u.kind == "respawn" and steps[-1].startswith("me.dead")))
+            rows.append((u.quote or u.name, f"{u.name}: {tell(u, plan)}", steps, u.kind == "sign" or u.kind == "display" and len(steps) < 3 and not re.match(r"set|hold|friends|wait|touch|use|leave", steps[0]) or u.kind == "prop" and u["begins"] == "once" or u.kind == "respawn" and steps[-1].startswith("me.dead")))
     for a, event, b, seconds in plan.links:
         first, target = moment(plan.use(a), event, plan), plan.use(b)
         if first is not None:
@@ -2226,9 +2254,9 @@ def unseen(plan):
     return tuple(text)
 
 
-THINGS = [("door|gate", "door"), ("shop|store|vending machine", "shop button npc"), ("shopkeeper|npc|villager|guide|wizard|merchant|blacksmith", "npc"), ("enem(?:y|ies)|zombies?|monsters?|boss|slimes?|ghosts?|guards?|spiders?", "enemy"), ("checkpoints?", "checkpoint"), ("coins?|gems?|crystals?", "pickup display prop machine quest shop button chest"),
+THINGS = [("door|gate", "door"), ("shop|store|vending machine", "shop button npc"), ("shopkeeper|npc|villager|guide|wizard|merchant|blacksmith", "npc"), ("enem(?:y|ies)|zombies?|monsters?|boss|slimes?|ghosts?|guards?|spiders?", "enemy"), ("checkpoints?", "checkpoint"), ("coins?|gems?|crystals?", "pickup display machine quest shop button chest"),
           ("lava", "hazard"), ("pets?", "pet"), ("cars?|karts?|trucks?", "vehicle"), ("elevator", "mover"), ("teleporters?|portals?", "teleporter"), ("trampolines?|jump ?pads?", "bouncer"), ("leaderboard|scoreboard", "leaderboard"), ("obby|parkour|platforms?", "platforms mover"), ("sword|axe|wand", "tool"),
-          ("chests?", "chest"), ("bridge", "platforms prop"), ("waterfall|cave|tower|windmill|campfire|ladder|fence|statue|fountain|bench|trees?|mushrooms?", "prop button bouncer pickup"), ("signs?|board", "sign leaderboard")]
+          ("chests?", "chest"), ("bridge", "platforms prop"), ("potions?|elixir", "pickup shop tool chest button"), ("waterfall|cave|tower|windmill|campfire|ladder|fence|statue|fountain|bench|trees?|mushrooms?|wall", "button bouncer pickup"), ("roof|house", ""), ("signs?|board", "sign leaderboard")]
 
 
 def absent(plan):
@@ -2250,6 +2278,9 @@ def absent(plan):
 def compared(ask, plan):
     gone = unseen(plan)
     hint = f"(Not there word for word: {', '.join(gone)}. Often another word says the same.)\n" if gone else ""
+    odd = [(u.name, x) for u in plan.uses if u.kind in ("spawner", "prop", "effect", "npc", "display", "zone") for x in re.findall(r"[A-Z]?[a-z]+", u.name)
+           if any(re.fullmatch(rf"(?i)(?:{rule})", x) and u.kind not in fits.split() for rule, fits in THINGS) and x.casefold().rstrip("s") not in tell(u, plan).casefold()]
+    hint += "".join(f"({name} is only called so: no {x} is in that line.)\n" for name, x in odd)
     gone = missing(plan, ask(AUDIT.format(wish=plan.text, told=told(plan), hints=hint)))
     if not gone:
         return gone

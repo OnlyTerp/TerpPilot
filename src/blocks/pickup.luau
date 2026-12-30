@@ -5,6 +5,7 @@
 -- spread | row circle scatter | row | how they lie
 -- back | 0..3600 | 5 | seconds until one is there again, 0 = never
 -- begins | once signal | once | signal = they only appear when a linked block sets it off, each time anew
+-- bounces | yes no | no | each time one appears it falls in from above and bounces a few times
 -- magnet | 0..30 | 0 | they fly to a player who is this many studs near
 === build
 local rows = math.ceil(COUNT / 6)
@@ -77,6 +78,18 @@ local function look(thing, on)                      -- hidden, not destroyed: th
     for _, p in thing:GetConnectedParts() do p.Transparency = if on then 0 else 1 end
     thing.CanTouch = on
 end
+--if bounces
+local TweenService = game:GetService("TweenService")
+local function drop(thing, place)                   -- while it falls it does not spin
+    thing:SetAttribute("Motion", nil)
+    thing.CFrame = place + Vector3.new(0, 5, 0)
+    TweenService:Create(thing, TweenInfo.new(1.2, Enum.EasingStyle.Bounce), {CFrame = place}):Play()
+    task.wait(1.2)
+    --if motion
+    thing:SetAttribute("Motion", MOTION)
+    --end
+end
+--end
 local things = {}
 for i = 1, COUNT do
     local thing = block[NAME .. i]
@@ -85,6 +98,9 @@ for i = 1, COUNT do
         thing.CFrame = place
         look(thing, true)
         free = true
+        --if bounces
+        task.spawn(drop, thing, place)
+        --end
     end
     table.insert(things, {part = thing, appear = appear, free = function() return free end})
     --if begins=signal
