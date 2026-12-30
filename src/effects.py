@@ -327,10 +327,10 @@ def settles(label):
 
 def deed(label):
     """Is this one of the last buttons of the web, and of which kind?"""
-    label = bare(" ".join(str(label or "").split()))
+    said, label = label, bare(" ".join(str(label or "").split()))
     if len(label) > 80 or tongue.plain(label) in tongue.WHOLE:
         return None
-    return next((k for k in DEEDS if DEEDS[k].match(label)), None) or SETTLES.get(binds(label)) or (None if not (m := ALSO.match(label)) else "personal" if m["who"] else "install" if m["get"] else "pay")
+    return next((k for k in DEEDS if DEEDS[k].match(label)), None) or SETTLES.get(binds(said)) or (None if not (m := ALSO.match(label)) else "personal" if m["who"] else "install" if m["get"] else "pay")
 
 
 # A harmless word in front, and behind it something else: "Play - sign in to continue", "Find and download", "Search for $5". "Play Mira Vale - Join Me" is a song
