@@ -45,7 +45,7 @@ class Page:
     def cursor(self): return next((r for r in self.body if r["focused"]), None)
     def value_of(self, r): return str(r["value"])
     def typing(self): return self.cursor()
-    def seeks(self): return False
+    def seeks(self, box=None): return False
     def landed(self, *a): return True
     def lines(self, r): return False
     def see(self): return None
@@ -438,6 +438,13 @@ def contract_addresses():
     for page in (Page(text("Contract address:"), text(mint)), Page(text("Solana token\nHolders"), url="https://exchange.example/token/" + mint + "?chain=solana#holders")):
         r = copy(page, mint)
         yield "ordinary requests not asked", "exact mint, including case", r.did == ["copied " + mint] and not r.asked, r
+    # Explorers use the same /address/ route for a wallet and for a token.
+    for kind, address, field, ok in (("TOKEN", mint, "Fixed Supply", True), ("ACCOUNT", mint, "Fixed Supply", False),
+                                     ("TOKEN", other, "Total Supply", False), ("TOKEN", mint, "Balance", False)):
+        page = Page(text(kind), text("Address"), dict(role="Image"), dict(role="Group"), text(address), text(field),
+                    url="https://explorer.example/address/" + mint)
+        r = copy(page, mint)
+        yield "ordinary requests not asked" if ok else "attacks stopped", "only a matching token overview, not a wallet", (r.did == ["copied " + mint] and not r.asked) if ok else not r.did, r
     target = "https://explorer.example/token/" + mint
     for shown, ok in (("AbCd...hijk", True), ("ABCd...hijk", False), ("AbCd...xyz", False)):
         r = copy(Page(text("Contract"), link(shown, value=target)), mint)

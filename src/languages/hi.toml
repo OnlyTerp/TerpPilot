@@ -815,6 +815,7 @@ blank = "खाली जगह"
 "Rename 1 file" = "1 फ़ाइल का नाम बदलना"
 "Rename {} to {}" = "{} का नाम बदलकर {} करना"
 "Move {} to {}" = "{} को {} में ले जाना"
+"Copy the token address" = "टोकन का पता कॉपी करना"
 "Copy {} to {}" = "{} को {} में कॉपी करना"
 "Transfer to {} ({} to move, {} to copy)" = "{} में भेजना ({} को ले जाना, {} को कॉपी करना)"
 "Move" = "ले जाना"
@@ -1109,6 +1110,7 @@ over = ["टेस्ट खत्म करो", "और सवाल नही
 
 # what the bar says in the first minutes
 [hi.bar]
+"Practice" = "अभ्यास"
 "Searching {}" = "खोज: {}"
 "Writing" = "लिख रहा हूँ"
 "Saving" = "सहेज रहा हूँ"

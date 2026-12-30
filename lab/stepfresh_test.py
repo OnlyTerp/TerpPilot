@@ -212,16 +212,25 @@ class Site(unittest.TestCase):
         self.enterContext(patch.object(native, "button_scope", return_value=(1, 1)))
         self.enterContext(patch.object(stepfresh.Step, "live", lambda *a: True))
         row = lambda id, label, focused=False, role="Edit", value="": dict(id=id, role=role, label=label, value=value, enabled=True, focused=focused)
-        def enter(at, filled=2, stirred=1, label="Message", full=True):
+        def enter(at, filled=2, stirred=1, label="Message", full=True, card=None, asks=True):
             window = Fake(tap=True, blind=False, canvas=None, at={"window_id": 1}, rows={1: row(1, "Search"), 2: row(2, "Message"), 3: row(3, "Send", role="Button")}, body=[], title="Chat", url="x", seen_from=0,
                           keeps=Fake(of=lambda hwnd: Fake(stirred=stirred)))
             def read():
                 window.rows = {1: row(1, "Search", at == 1), 2: row(2, label, at == 2, value="Hello"), 3: row(3, "Send", at == 3, role="Button")}
             window.read = read
-            return stepfresh.Step(window, dict(do="key", keys="enter"), full=full, filled=filled).verify()
+            gate = stepfresh.Step(window, dict(do="key", keys="enter"), full=full, filled=filled)
+            if asks:                                # the window is read for the card, and then he says yes
+                shown, label = label, card or label
+                read()
+                gate.early(None)
+                gate.begin(window, gate.step)
+                label = shown
+            return gate.verify()
         for full in (True, False):
-            self.assertIsNone(enter(2, full=full))
-        for wrong in (dict(at=1), dict(at=3), dict(at=2, filled=None), dict(at=2, filled=1), dict(at=2, stirred=0), dict(at=2, label="Reply to all"), dict(at=3, filled=3)):
+            for asks in (True, False):
+                self.assertIsNone(enter(2, full=full, asks=asks))
+                self.assertIsNone(enter(2, full=full, asks=asks, label="Message, draft"))      # its own name for the same box, once it is filled
+        for wrong in (dict(at=1), dict(at=3), dict(at=2, filled=None), dict(at=2, filled=1), dict(at=2, stirred=0), dict(at=2, card="Message", label="Reply to all"), dict(at=3, filled=3)):
             with self.subTest(wrong=wrong), self.assertRaises(stepfresh.Stale):
                 enter(**wrong)
 

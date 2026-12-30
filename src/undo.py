@@ -20,6 +20,7 @@ import win32gui
 import door
 import extras
 import knobs
+import letgo
 import native
 import pc
 import small
@@ -785,6 +786,10 @@ def about(me, step, window, row, held=False):
         deed = wrote(me, window, row, row and row["id"], full(window, row) if row else boxes(window), step["text"], "type")
 
     def done(step, *, attempted=True):
+        with letgo.finish():
+            told(step, attempted)
+
+    def told(step, attempted):
         if deed and not attempted:      # still at the highlight or final check: any new text belongs to him
             me.past.drop(deed)
         elif deed and not step:         # it failed, but a box may have made something else of the text, or got a part of it
@@ -1067,9 +1072,10 @@ def switch(a, b):
 
 def finished(me):
     """A request is over, and the window was just read: what its presses did can be seen in it."""
-    for d in me.past.done:
-        if d.settle and d.job == me.past.job:
-            d.settle()
+    with letgo.finish():                # a look after his stop: what landed has to be known, or it cannot be taken back
+        for d in me.past.done:
+            if d.settle and d.job == me.past.job:
+                d.settle()
 
 
 # ---- files --------------------------------------------------------------------

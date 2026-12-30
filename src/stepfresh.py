@@ -148,10 +148,20 @@ class Step:
         """He is asked a second time, because the window changed. In a normal window: do the same words stand beside the control as at first?"""
         return self.page or self.painted or self.window is not first.window or self.near(self.then, self.step.get("id")) == self.near(first.then, first.step.get("id"))
 
+    def arrived(self, now):
+        """"Set the message, press Enter" in one reply: when it was read the cursor stood nowhere yet, and it came to this box with the first of the two.
+        A page may call the same box "Message, draft" once there is something in it. What he said yes to is measured anew, see begin()."""
+        was = self.then.rows.get(self.filled)
+        if now and self.row is None and self.mine and was and self.window.rows.get(self.filled) is now and was["role"] in BOXES:
+            self.row = dict(was, label=now.get("label")) if self.page else dict(was)
+
     def early(self, id):
         """The window was just read again to ask him about this step. Is it still about the same thing?"""
         now = self.at(self.window, id)
-        if not self.painted and self.row and now and not (self.agrees(now) and self.meant(now, id)):
+        self.arrived(now)
+        if self.painted or getattr(self.window, "term", None) or not now:
+            return
+        if not self.row or not (self.agrees(now) and self.meant(now, id)):       # no row: a cursor stands somewhere now, and nobody knows why
             self.refuse()
 
     def verify(self, id=None):
@@ -179,8 +189,7 @@ class Step:
         if id is not None and id in before:
             id = self.found(id, before, tree, url, body)
         now = self.at(window, id)
-        if now and self.row is None and self.mine and (was := self.then.rows.get(self.filled)) and window.rows.get(self.filled) is now and was["role"] in BOXES:
-            self.row = dict(was)                    # "set the message, press Enter" in one reply: the cursor came here with the first of the two
+        self.arrived(now)
         if not self.page and now and now["role"] in PLACES and not self.titled():      # "report.txt" is in another folder, too
             self.refuse()
         if (now is None) != (self.row is None) or now and not self.agrees(now) or now is None and not self.titled():

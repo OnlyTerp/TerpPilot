@@ -34,9 +34,9 @@ WAYS = {
     "How long is left on the timer?": "how long does the timer have left|time left on the timer|what's the time left on the timer|how many minutes are left on the timer|how long has the timer got left|how the fuck long is left on the timer",
     "What alarms do I have?": "yo what alarms do I have set|do I have any alarms set|tell me my alarms|are there any alarms set|read me my alarms|check my alarms|any alarms on|what the fuck alarms do I have",
     "Cancel my 7 am alarm.": "kill my 7 am alarm|get rid of my seven am alarm",
-    "Quiet mode.": "quiet down|zip it|you talk too much|quiet please man|no talking thanks",
+    "Quiet mode.": "stop talking|stop talking please|hey terp stop talking|quiet down|zip it|you talk too much|quiet please man|no talking thanks",
     "I'm back": "im back|we are back|im back man",
-    "Goodbye.": "night terp|talk later|byebye",
+    "Goodbye.": "stop listening|okay stop listening|night terp|talk later|byebye",
     "Undo that.": "roll that back|undo the last action|undo that shit",
     "How are the agents doing?": "what's the status of the agents",
     "Who is waiting for me?": "who all need me",
@@ -47,7 +47,7 @@ WAYS = {
 NEAR = """how long do you boil pasta for|i set a timer for ten minutes for the pasta yesterday|is ten minutes enough for the pasta|remind me why i called sam|i was gonna call sam in half an hour but i forgot|remind me to call sam|don't wake me at half past six|i woke up at half past six|don't let me forget sam|i need to be up for it|make sure i remember sam
 i already set an alarm for every weekday at 6:45|what time is it in tokyo|what time is my meeting|write 17 times 23 on the board|what's 17 times 23 plus the total here|leave a 20 percent tip on the receipt|what's a 20 percent tip on $45 with tax|convert 5 miles to a marathon plan|what day is my march 3rd meeting|how long until the 5:30 meeting
 the pasta's been on for five minutes|five minutes on the pasta is not enough|did you pause the timer|don't pause the timer|restart the timer|what does my alarm sound like|how much time is left in the game|how long is left on the video|kill the lights|the pasta needs salt|keep the pasta going
-don't say goodbye|say bye to sam|you talk too much about sam|zip it up|zip it and send it|quiet down the music|roll that back to version two|undo the last action in photoshop|update me on codex later|catch me up on the meeting|what did codex say about the talk|did the agents finish the report|loop in sam|make the video loop in premiere|the time left on the clock is five minutes|night terp said hello|talk later to sam|cancel the timer on this page|pause the timer on the page""".replace("\n", "|").split("|")
+don't say goodbye|don't stop listening|stop talking to sam|say bye to sam|you talk too much about sam|zip it up|zip it and send it|quiet down the music|roll that back to version two|undo the last action in photoshop|update me on codex later|catch me up on the meeting|what did codex say about the talk|did the agents finish the report|loop in sam|make the video loop in premiere|the time left on the clock is five minutes|night terp said hello|talk later to sam|cancel the timer on this page|pause the timer on the page""".replace("\n", "|").split("|")
 FREE = {"id", "ids", "text", "of", "more", "aloud", "at", "on"}            # what is counted anew each time, or how he said it
 
 

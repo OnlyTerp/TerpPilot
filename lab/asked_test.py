@@ -117,6 +117,8 @@ for goal, act, field, want in [
         ("Tick Take out the bins", click(3), "bins", True)]:
     f, r, m = job(goal, act + done(), done())
     check("what the control shows without a check from the model: " + goal, f.v[field] == want and r["status"] == "done", r)
+three = Fake(rows={i: dict(role="CheckBox", label=f"Task {i}", selected=False) for i in (1, 2, 3)})
+check("one step for several boxes has no single check, and does not break the request off", truth.direct("Tick the first two", [dict(do="each", id=[1, 2])], three) == [])
 f, r, m = job("Set Note to lavender", put(5, "rose") + done(), done())
 check("it changed, but not to his words", r["status"] != "done", r)
 f, r, m = job("Set Note to lavender and send it", put(5, "lavender") + done(), done())

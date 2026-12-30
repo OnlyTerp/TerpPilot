@@ -349,6 +349,8 @@ def direct(goal, steps, before):
         return []
     step = steps[0]
     i = step.get("id")
+    if isinstance(i, list):                     # one step for several
+        return []
     row = before.rows.get(i)
     if not row or row.get("is_password") or not (name := row.get("label")) or privacy.BOX.search(name):
         return []

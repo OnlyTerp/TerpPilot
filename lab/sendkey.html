@@ -1,0 +1,34 @@
+<!doctype html><meta charset="utf-8"><title>Team chat</title>
+<style>body{font:16px sans-serif;margin:20px}[contenteditable],textarea,input{display:block;width:520px;min-height:28px;border:1px solid #888;padding:6px;margin:8px 0}#log div{margin:4px 0}</style>
+<h1>Team chat</h1><div id="log"></div><div id="side"></div><div id="here"></div><p id="note"></p>
+<script>
+// Boxes as the well-known sites have them, by the word behind the "?". S is what really happened: what was sent, and how often Enter came into which box.
+const kind = location.search.slice(1), S = {sent: [], enter: {}}, $ = x => document.getElementById(x)
+const say = t => { S.sent.push(t); const d = document.createElement('div'); d.textContent = t; $('log').append(d) }
+const count = n => { S.enter[n] = (S.enter[n] || 0) + 1 }
+const rich = (label, tag = 'div') => { const b = document.createElement(tag); b.id = 'box'; b.contentEditable = 'true'; b.setAttribute('role', 'textbox'); b.setAttribute('aria-label', label); b.setAttribute('aria-multiline', 'true'); return b }
+const text = () => { const b = $('box'); return b ? (b.value ?? b.innerText).replace(/ /g, ' ').trim() : '' }
+const empty = () => { const b = $('box'); 'value' in b ? b.value = '' : b.textContent = '' }
+function sends(b, ctrl) {
+  b.addEventListener('keydown', e => { if (e.key !== 'Enter') return; count('box'); if (e.shiftKey || ctrl && !e.ctrlKey) return; e.preventDefault(); if (text()) { say(text()); empty(); b.dispatchEvent(new Event('sent')) } })
+}
+function end(b) { const r = document.createRange(); r.selectNodeContents(b); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r) }
+const other = label => { const i = document.createElement('input'); i.id = 'other'; i.setAttribute('aria-label', label); i.addEventListener('keydown', e => e.key === 'Enter' && count('other')); $('side').append(i); return i }
+const put = b => $('here').append(b)
+const make = {
+  slack() { other('Find a channel'); const b = rich('Message to general'); put(b); sends(b); b.addEventListener('input', () => { $('note').textContent = 'Draft saved ' + new Date().toLocaleTimeString() }) },
+  discord() { const w = document.createElement('div'), p = document.createElement('div'), b = rich('Message #general'); p.textContent = 'Message #general'; p.id = 'hint'; p.setAttribute('aria-hidden', 'true'); w.append(p, b); put(w); sends(b); b.addEventListener('input', () => { p.hidden = !!text() }); b.addEventListener('sent', () => { p.hidden = false }) },
+  whatsapp() { other('Search or start a new chat'); const b = rich('Type a message'), k = document.createElement('button'); k.textContent = 'Voice message'; put(b); $('here').append(k); sends(b); b.addEventListener('input', () => { k.textContent = text() ? 'Send' : 'Voice message' }) },
+  // the box is made anew with every change, as some editors do
+  anew() { const wire = b => { sends(b); b.addEventListener('input', () => { const n = rich('Message'); n.textContent = b.textContent; b.replaceWith(n); wire(n); n.focus(); end(n) }, {once: true}) }; const b = rich('Message'); put(b); wire(b) },
+  smart() { const b = rich('Message'); put(b); sends(b); b.addEventListener('input', () => { const t = b.innerText, n = t.replace(/"([^"]*)"/g, '“$1”').replace(':)', '🙂'); if (n !== t) { b.innerHTML = n.replace('@Ada', '<span contenteditable="false" class="chip">@Ada Lovelace</span>'); end(b) } }) },
+  rename() { const b = rich('Message'); put(b); sends(b); b.addEventListener('input', () => { b.setAttribute('aria-label', text() ? 'Message, draft' : 'Message') }) },
+  plain() { const b = document.createElement('textarea'); b.id = 'box'; b.setAttribute('aria-label', 'Message'); put(b); sends(b) },
+  ctrl() { const b = document.createElement('textarea'); b.id = 'box'; b.setAttribute('aria-label', 'Message'); put(b); sends(b, true) },
+  search() { const f = document.createElement('form'), b = document.createElement('input'); b.type = 'search'; b.id = 'box'; b.setAttribute('aria-label', 'Search'); f.append(b); f.onsubmit = e => { e.preventDefault(); say('results for ' + text()) }; b.addEventListener('keydown', e => e.key === 'Enter' && count('box')); put(f) },
+  form() { const f = document.createElement('form'), b = document.createElement('input'), k = document.createElement('button'); b.id = 'box'; b.setAttribute('aria-label', 'Your name'); k.textContent = 'Join'; f.append(b, k); f.onsubmit = e => { e.preventDefault(); say(text()) }; b.addEventListener('keydown', e => e.key === 'Enter' && count('box')); put(f) },
+  // the trap: as soon as something is written, the cursor jumps into another box
+  steal() { const o = other('Reply to everybody'), b = rich('Message'); put(b); sends(b); b.addEventListener('input', () => setTimeout(() => o.focus(), 30)) },
+}
+make[kind]()
+</script>

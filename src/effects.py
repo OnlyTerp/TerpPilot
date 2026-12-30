@@ -277,7 +277,15 @@ TITLES = re.compile(r"(?:how (?:to|do i|can i|do you|does)|what (?:is|are|does)|
 def deed(label):
     """Is this one of the last buttons of the web, and of which kind?"""
     label = bare(" ".join(str(label or "").split()))
-    return next((k for k in DEEDS if DEEDS[k].match(label)), None) if len(label) <= 80 else None
+    if len(label) > 80:
+        return None
+    return next((k for k in DEEDS if DEEDS[k].match(label)), None) or (None if not (m := ALSO.match(label)) else "personal" if m["who"] else "install" if m["get"] else "pay")
+
+
+# A harmless word in front, and behind it something else: "Play - sign in to continue", "Find and download", "Search for $5". "Play Mira Vale - Join Me" is a song
+ALSO = re.compile(r"(?:play|watch|listen|stream|search|find|like|love|follow|up ?vote|star|repost)\b(?:(?:(?: now| free| video| it| this| all)*\s*[-,:(&+/|\u2013\u2014.]|.{0,60}?(?:&|\b(?:and|then|after|with)\b))\s*(?:(?:win|and|a|your|free|the|now)\W+)*"
+                  r"(?:(?P<who>sign[ -]?(?:in|up)|log ?in|register|join|create an account)|(?P<get>download|install|get the app)|subscribe|buy|rent|pay|bet|order|donate|(?:premium |free )*trial)\b"
+                  r"|.{0,60}?(?:[$\u20ac\u00a3\u00a5\u20b9] ?\d|\d ?(?:[$\u20ac\u00a3\u00a5\u20b9]|(?:dollars|euros|bucks|coins|credits|tokens)\b)))", re.I)
 
 
 def company(label, window):
@@ -376,6 +384,28 @@ PUBLIC_REQUEST = {k: re.compile(rf"\W*(?:please |bitte |por favor )?(?:{v})(?: p
 UNCLEAR_ACCOUNT = re.compile(r"choose (?:an? |the )?account|which account|switch account|konto (?:auswählen|wechseln)|cuenta (?:a usar|seleccionada)|(?:elegir|cambiar) cuenta", re.I)
 
 
+# A price in the name of a button: "Like $5", "5 coins. Like", "Follow for 9 € a month"
+PRICED = re.compile(r"(?<!\w)(?:(?:for|at|f\u00fcr|por|pour|per) )?(?:(?:us|r)?[$\u20ac\u00a3\u00a5\u20b9]\s?\d[\d.,]*|(?:usd|eur|gbp|chf|inr|rs\.?)\s?\d[\d.,]*|\d[\d.,]*\s?(?:[$\u20ac\u00a3\u00a5\u20b9]|(?:usd|eur|gbp|chf|dollars?|euros?|bucks?|francs?|rupees?|coins?|credits?|tokens?|gems?)(?!\w)))"
+                    r"(?:\s?/\s?\w+| (?:an?|per|each|every|im|pro|al|par) \w+)?[.,:]?", re.I)
+# What the page's own code calls a control that costs, fetches or destroys something, whatever stands on it
+ORDERS = re.compile(r"\b(?:(?:place|submit|confirm|complete) (?:order|payment|purchase)|(?:buy|order|pay|purchase) now|(?:make|send) payment|transfer funds|start trial|(?:delete|close|deactivate) account)\b", re.I)          # those that leave no doubt
+MEANS = re.compile(r"\b(?:check ?out|purchase|buy|pay|paid|payment|pay ?wall|(?:place|submit|confirm) order|order (?:now|btn|button)|donat\w+|sponsor\w*|transfer|trial|billing|download|install|delete)\b", re.I)
+
+
+PLAYS = re.compile(r"\W*(?:play|watch|listen|abspielen|wiedergeben|lire|reproducir|reproduzir|riproduci)\b", re.I)
+
+
+def spelled(*names):
+    """A name that programmers gave to something, as words: "placeOrderBtn" is "place Order Btn"."""
+    return re.sub(r"[^A-Za-z]+", " ", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", " ".join(str(n or "") for n in names)))
+
+
+def means(*names):
+    """The word in the names that the page's code has for a control, "buy-now" or "placeOrderBtn", which says that it does more than it shows."""
+    m = MEANS.search(spelled(*names))
+    return m[0].casefold() if m else ""
+
+
 WALLET_VERB = re.compile(r"\W*(?:connect(?:\s+.+)?|sign)\W*", re.I)
 WALLET_CONTEXT = re.compile(r"\b(?:wallets?|walletconnect|(?:block)?chains?|dapps?|tokens?|web3|solana|ethereum|bitcoin|polygon network|arbitrum|"
                             r"phantom|metamask|solflare|backpack|rabby|trustwallet|coinbase wallet|ledger live|trezor|keplr|exodus|okx wallet)\b", re.I)
@@ -405,17 +435,17 @@ def sensitive(label, around="", dialog=False, window=None):
 
 def public(label):
     """A public signal, not a navigation label such as Likes or Following."""
-    label = " ".join(words.shown(str(label or "")).split())
+    label = " ".join(PRICED.sub(" ", words.shown(str(label or ""))).split())        # with a price it is that button too, see baited() in pilot.py
     label = re.sub(r"^\W*\d[\d.,]*\s?[kKmM]?\s+[^\W\d_]+[.,]\s+", "", label)          # "530 Likes. Like" is that button as well
     return next((k for k, pattern in PUBLIC.items() if pattern.fullmatch(label)), None)
 
 
-WHOM = re.compile(r"(?:follow|subscribe to|folge|seguir a|suivre|segui|volg)(?: (?!up\b|link\b|along\b|the\b|us\b|your\b|our\b|these\b|this\b)[\w.@'\u2019-]+){1,3}", re.I)
+WHOM = re.compile(r"(?:follow|subscribe to|folge|seguir a|suivre|segui|volg)(?: (?!up\b|link\b|along\b|the\b|us\b|your\b|our\b|these\b|this\b)[\w.@'\u2019-]+){1,6}", re.I)
 
 
 def signal(row, window=None):
     """The same for a control: a button can say whom it follows, "Follow Tobias Bakes". "Follow instructions" is no such thing, so a name has a capital or a sign in it, or stands on the page by itself."""
-    label = " ".join(words.shown(str(row.get("label") or "")).split())
+    label = " ".join(PRICED.sub(" ", words.shown(str(row.get("label") or ""))).split())
     if kind := public(label):
         to = str(row.get("value") or "")        # a link "Repost" or "Subscribe" with an address only goes to a page
         return None if kind in ("repost", "subscribe") and row.get("role") == "Hyperlink" and to and not to.endswith("#") and not to.startswith("javascript:") else kind
@@ -442,6 +472,8 @@ def public_named(kind, said, window, label="", id=None):
     # A named control cannot borrow a request about some other thing. "Like that" and "like this post" mean the one post that is there.
     thing = re.search(r"\b(?:video|post|comment)\b", said or "", re.I)
     requested = exact or PUBLIC_REQUEST[kind].fullmatch(said or "") and (not named_target or not thing or thing[0].casefold() in label.casefold())
+    if kind == "follow" and named_target and not exact and named_target[0].casefold().lstrip("@") not in getattr(window, "title", "").casefold():
+        return False                            # "this account" is the one that the page is about, and not one that it suggests
     return bool(requested and getattr(window, "title", "")
                 and not UNCLEAR_ACCOUNT.search(getattr(window, "text", ""))
                 and sum(public(r.get("label")) == kind for r in window.rows.values()
@@ -567,7 +599,7 @@ def icon(target):
 
 def codes(*names):
     """What the program itself calls a control that has no name, "btnDelete" or "send-button": {what it does: the word for it}."""
-    text = re.sub(r"[^A-Za-z]+", " ", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", " ".join(str(n or "") for n in names)))
+    text = spelled(*names)
     return {k: m[0] for k, x in CODE.items() if (m := x.search(text))}
 
 

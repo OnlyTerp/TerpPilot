@@ -1162,6 +1162,7 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "{} things are late: {}. Should I do that now?" = "{} cosas van con retraso: {}. ¿Lo hago?"
 
 [es.cards]          # what it asks a yes for, said with the question at the end and shown on the bar
+"Copy the token address" = "Copiar la dirección del token"
 "Do {} once more" = "Hacer {} otra vez"
 "Do {} once more, although it was done before the job stopped" = "Hacer {} otra vez, aunque ya se hizo antes de que se parara el trabajo"
 "Do {} once more, although it was done before the job stopped ({})" = "Hacer {} otra vez, aunque ya se hizo antes de que se parara el trabajo ({})"
@@ -2148,6 +2149,7 @@ every = ["jeden {d}", "{d}s"]
 "{} things are late: {}. Should I do that now?" = "{} Dinge sind überfällig: {}. Soll ich das tun?"
 
 [de.cards]
+"Copy the token address" = "Die Token-Adresse kopieren"
 "Do {} once more" = "{} noch einmal machen"
 "Do {} once more, although it was done before the job stopped" = "{} noch einmal machen, obwohl es vor dem Stopp des Jobs schon getan wurde"
 "Do {} once more, although it was done before the job stopped ({})" = "{} noch einmal machen, obwohl es vor dem Stopp des Jobs schon getan wurde ({})"
@@ -3134,6 +3136,7 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "{} things are late: {}. Should I do that now?" = "{} choses sont en retard : {}. Je le fais ?"
 
 [fr.cards]
+"Copy the token address" = "Copier l'adresse du jeton"
 "Do {} once more" = "Faire {} encore une fois"
 "Do {} once more, although it was done before the job stopped" = "Faire {} encore une fois, même si ça a déjà été fait avant l'arrêt du travail"
 "Do {} once more, although it was done before the job stopped ({})" = "Faire {} encore une fois, même si ça a déjà été fait avant l'arrêt du travail ({})"
@@ -4121,6 +4124,7 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "{} things are late: {}. Should I do that now?" = "{} coisas estão atrasadas: {}. Posso fazer?"
 
 [pt.cards]
+"Copy the token address" = "Copiar o endereço do token"
 "Do {} once more" = "Fazer {} mais uma vez"
 "Do {} once more, although it was done before the job stopped" = "Fazer {} mais uma vez, embora já tenha sido feito antes de o trabalho parar"
 "Do {} once more, although it was done before the job stopped ({})" = "Fazer {} mais uma vez, embora já tenha sido feito antes de o trabalho parar ({})"
@@ -5105,6 +5109,7 @@ every = ["ogni {d}", "tutti i {d}"]
 "{} things are late: {}. Should I do that now?" = "{} cose sono in ritardo: {}. Lo faccio?"
 
 [it.cards]
+"Copy the token address" = "Copiare l'indirizzo del token"
 "Do {} once more" = "Fare {} un'altra volta"
 "Do {} once more, although it was done before the job stopped" = "Fare {} un'altra volta, anche se era già stato fatto prima che il lavoro si fermasse"
 "Do {} once more, although it was done before the job stopped ({})" = "Fare {} un'altra volta, anche se era già stato fatto prima che il lavoro si fermasse ({})"
@@ -5429,6 +5434,7 @@ every = ["ogni {d}", "tutti i {d}"]
 # What it suggests, its first hello and "what can you do?" are in hello. A line of the first minutes without a translation fails lab/tongue_test.py. The bar is 380 points wide and has two lines, so keep them short.
 
 [es.bar]
+"Practice" = "Práctica"
 "Searching {}" = "Buscando {}"
 "Writing" = "Escribiendo"
 "Saving" = "Guardando"
@@ -5592,6 +5598,7 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Otra vez"
 
 [de.bar]
+"Practice" = "Übung"
 "Searching {}" = "Suche {}"
 "Writing" = "Schreibe"
 "Saving" = "Speichere"
@@ -5747,6 +5754,7 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Noch einmal"
 
 [fr.bar]
+"Practice" = "Entraînement"
 "Searching {}" = "Recherche {}"
 "Writing" = "Écriture"
 "Saving" = "Enregistrement"
@@ -5902,6 +5910,7 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Réessayer"
 
 [pt.bar]
+"Practice" = "Prática"
 "Searching {}" = "Procurando {}"
 "Writing" = "Escrevendo"
 "Saving" = "Salvando"
@@ -6057,6 +6066,7 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Tentar de novo"
 
 [it.bar]
+"Practice" = "Esercitazione"
 "Searching {}" = "Cerco {}"
 "Writing" = "Scrivo"
 "Saving" = "Salvo"

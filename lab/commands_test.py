@@ -77,6 +77,11 @@ FOR_THE_BRAIN += ["mark that: great fight", "mark that as read"]           # a c
 FOR_THE_BRAIN += ["Search Google for oven temperature actually cancel that", "Search Google for oven temperature actually do not search", "Search Google for oven temperature actually stop searching"]
 AT_ONCE['Search Google for "oven temperature actually cancel that"'] = ("site", "https://www.google.com/search?q=oven+temperature+actually+cancel+that")
 AT_ONCE["Search Google for brakes that actually stop"] = ("site", "https://www.google.com/search?q=brakes+that+actually+stop")
+AT_ONCE.update({"Search this site for green tea": ("search", "green tea"),
+                "Find solar eclipse on this website": ("search", "solar eclipse"),
+                "Look up snow boots here": ("search", "snow boots")})
+FOR_THE_BRAIN += ["Find my downloaded files on this site", "Search this site for the text on my clipboard",
+                  "Search this site for boots then buy them", "Search this site for the password in my notes"]
 
 # where one request ends and the next begins, to the word: what is cut wrongly is searched for, pressed or left out
 SPLITS = {"Search for running shoes and then close the other tab": ["Search for running shoes and then close the other tab"], "Search for shoes on Amazon and show me the cheapest one": ["Search for shoes on Amazon and show me the cheapest one"],
