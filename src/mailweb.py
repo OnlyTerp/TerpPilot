@@ -455,6 +455,11 @@ class Mailweb:
              'minutes and where only if known. If it stands in a mail, open that mail first: how long and where is further down in it. It opens the calendar, asks him with the exact time, saves and reads back by itself: after it only {"do":"done"}. "in":"file" makes a calendar file instead.')
     ABOUT = re.compile(r"(?i)\b(?:calendar|kalender|calendario|calendrier|agenda|appointments?|termin|ics)\b")
 
+    @property
+    def BRIEF(self):
+        import dayplan
+        return dayplan.BRIEF
+
     def __init__(self, host):
         self.host, self.outcome, self.saved, self.start = host, "", {}, os.startfile
         self.app, self.ours = mailapp.Apps(self), None          # ours: the draft that was written here last, as (window, text)
@@ -565,7 +570,7 @@ class Mailweb:
             if step["do"] == "event":
                 if step.get("act") == "day":
                     import dayplan
-                    order = dayplan.order(self.terppilot.goal, step)
+                    order = dayplan.order(self.terppilot.request() if "task" in step else self.terppilot.goal, step)
                     if not order:
                         raise Trouble("I need the event and what you want to do with it.")
                     return dayplan.serve(self, window, order)

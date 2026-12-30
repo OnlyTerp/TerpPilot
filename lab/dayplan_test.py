@@ -40,7 +40,7 @@ class Week:
         self.touched, self.reads, self.cards, self.editor = [], [], [], {}
         self.opened, self.dialog, self.broken, self.notice = None, '', '', ''
         self.yes = lambda: True
-        self.p = Fake(goal='', check=lambda: None, waited=0, past=None)
+        self.p = Fake(goal='', request=lambda: self.p.goal, check=lambda: None, waited=0, past=None)
         self.web = mailweb.Mailweb(Fake(terppilot=self.p, private=lambda: None, approve=self.approve))
         self.web.wait = lambda w, test, wait=0: test(w.steady())
         self.read()

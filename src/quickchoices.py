@@ -3,7 +3,7 @@
 No file names, field values, web targets, names of people, or consent are
 interpolated. The returned step (possibly a bound subclass) must match too.
 """
-from wordsense import Meaning
+from wordsense import Brief, Meaning
 from workwords import HERE, LIST, WHAT, FRONT, WANT, OPEN
 
 
@@ -97,3 +97,21 @@ WEB = (
            ask=ASK, ignore=PAGE + ' page all each every out aloud loud available there are names as section'),
 )
 BY_OWNER = {c.key: c for c in GENERAL + WEB}
+
+
+# What the brain is told of these owners, which have no standing words for it. Each step is one the owner takes as it stands,
+# and none of them sends, deletes or starts anything.
+BRIEFS = dict(
+    hello=Brief('What this assistant itself can do.', (dict(do='hello', act='ideas'), 'What are you able to do, how do I use you'),
+                isnt='what some other program or page can do.', words='capable features abilities commands ideas help'),
+    narrate=Brief('Says its last answer once more.', (dict(do='narrate', act='again', aloud=True), 'Pardon, once more, I did not hear that'),
+                  isnt='something from a video or a call.', words='repeat again pardon missed answer said'),
+    meter=Brief('What its thinking has cost.', (dict(do='meter', act='cost'), 'How much was the last request'), (dict(do='meter', act='used'), 'How much have I used today'),
+                isnt='prices on a page, or what other programs use.', words='cost price tokens usage spent budget credits bill request task'),
+    barsize=Brief("The size of the assistant's own bar and text.", (dict(do='barsize', size='bigger'), 'Your text is too small'), (dict(do='barsize', size='smaller'), 'Make your bar smaller'),
+                  isnt='the text on a page or in Windows.', words='bar bigger smaller larger tiny enlarge shrink size terppilot font'),
+    webstate=Brief('Whether the page in front is broken or its site does not answer.', (dict(do='page state', ask='down'), 'Is this site dead, or is it me'),
+                   isnt='what the page says.', front=lambda host, window: hasattr(window, 'tap'), words='offline broken loading load reach unreachable error website site page internet'),
+    unhurried=Brief('How long the assistant waits before it answers.', (dict(do='patience', to='longer'), 'Give me more time, you cut me off'), (dict(do='patience', to='usual'), 'You can answer as fast as before'),
+                    isnt='a timer or a wait in another program.', words='wait pause interrupt cutting patience slower speaking talking finish time longer'),
+)

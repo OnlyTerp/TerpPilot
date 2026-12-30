@@ -309,7 +309,7 @@ WORDS = dict(one=1, two=2, three=3, four=4, five=5, ten=10, **{"half a": .5})
 class Chores:
     DO = {"chore"}
     PROMPT = '''{"do":"chore","act":"small"}  marked pictures ("mb":1), "jpg", "pdf"; "empty bin"; "bluetooth", "wifi" ("to":"off")'''
-    PAPERWORK = '''{"do":"chore","act":"paperwork","job":"merge"}  PDFs marked in Explorer into one, "skip":[2,-1] leaves out pages; "names" with "by":["customer","date"] (or "vendor"; the order he said last) renames invoices; "rows" makes a linked workbook from selected invoices or receipt photos (or appends to a marked register); "form" fills the marked PDF form from the other PDF. The step finds the marked files, reads them and shows him the plan: never ask which files, never open them'''
+    BRIEF = paperwork.BRIEF
 
     def __init__(self, host, bin=None, radios=None):
         self.host, self.bin, self.radios, self.halt, self.left = host, bin or Bin(), radios or Radios(), False, 0        # left: how many of what he marked are no pictures
@@ -334,10 +334,6 @@ class Chores:
         self.halt = True
 
     close = stop
-
-    def around(self):
-        """The whole of it only over a folder. Every request would have to carry it otherwise."""
-        return self.PAPERWORK if folders(getattr(getattr(self.host, "terppilot", None), "window", None)) else ""
 
     def told(self, s):
         act = str(s.get("act") or "").casefold().replace("-", "").replace("wi fi", "wifi")
@@ -508,7 +504,7 @@ class Chores:
         self.host.private()
         if not folders(window):
             raise Trouble("select the documents in File Explorer and say what to do with them")
-        work = paperwork.request(self.host.said) or paperwork.written(step)
+        work = paperwork.request(self.host.said) or paperwork.written(step, self.host.terppilot.request())
         media = self.host.addons.get("media")
         selected, folder = media.marked(window) if media else ([], None)
         return paperwork.Batch(self, selected, folder, invoices_only=work[0] in ('rows', 'spend', 'unpaid')).run(work, step)

@@ -98,6 +98,7 @@ PARTS = dict(tunes=("Music", "Finds music and plays it, without leaving what you
              gamefeed=("Your numbers in a game", "Health, money and score from Counter-Strike 2 and Dota 2 themselves"),
              handover=("Your part", "Waits while you sign in or type a code, then goes on by itself"))
 PARTS["mailweb"] = "Mail and calendar", "Finds, answers and clears mail in Thunderbird, Gmail or Outlook, and adds to your calendar. Asks before anything is sent, deleted or ended"
+PARTS["bugmate"] = "Errors in your code", "Says what a failed run in a terminal or an editor means, with file and line. Fixes one plain mistake, runs it again, and can take it back. Asks before each of these"
 PARTS["playtest"] = "Your own game or app", "Runs what you are making, hands what is wrong to your coding agent with a picture and the errors, runs it again, and can go back. Asks before anything is sent"
 PARTS["teamchat"] = "Slack, Discord and Teams", "Tells you what you missed and who waits for you, and leaves it unread. Writes to the right person, channel or thread, and names both before it sends"
 PARTS["ease"] = "Easier to see, hear and type", "Magnifier, Narrator, contrast, Sticky Keys, the pointer and more of Windows' own, on and off when you say so"

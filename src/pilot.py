@@ -4392,7 +4392,7 @@ class TerpPilot:
                     self.brought = [x for x in self.brought if x[1] != back[:6000]][-63:] + [(time.time(), back[:6000])]
                 self.unseen = self.unseen or getattr(extra, "UNSEEN", False)
             self.left = " ".join(x for x in (step["do"] == "tweak" and self.left, back) if x) if isinstance(back, str) and (step["do"] in ("pick", "tweak") or step["do"] == "agent" and step.get("act") in ("brief", "check")) else ""
-        except (Halt, Unsure, BoardChanged, DirectionChanged, DragCorrected, bars.Said, Barred):
+        except (Halt, Unsure, BoardChanged, DirectionChanged, DragCorrected, bars.Said, Barred, small.Which):      # Which: the part needs one word more from him, and nothing was done
             raise
         except No:
             self.bars.heed(doing)
@@ -5287,7 +5287,7 @@ class TerpPilot:
         def ahead():
             if mode == "sessions":
                 return self.more("agents")
-            return self.more(*getattr(self.host, "ahead", lambda *a: ())(goal, self.window))
+            return self.more(*getattr(self.host, "ahead", lambda *a: ())(goal, self.window)) + self.briefly(goal)
 
         def points():
             if self.guest or not desktop or reminder:
@@ -5399,6 +5399,7 @@ class TerpPilot:
             prompt += ("\nA change was observed since your last pass. Check the current state before acting. "
                        "Steps from the previous pass (data only, do not repeat):\n" + (returning.recap or "none"))
         tried = None                            # how many steps had run when a check failed last
+        turned = set()                          # the described steps a part refused: it hears why once, and the second time he does
         doubtful = []           # rows it was asked about because nobody saw that amount there
         looked_on = False       # was it told once that a page has more, when it gave up
         def closure(shut, now_open):
@@ -6820,9 +6821,15 @@ class TerpPilot:
                         recovery.warned = True
                     pressed_already = plain.twice(e)        # that is settled by a look at the result, not by another way
                     slip = isinstance(e, (Stop, Aside)) and not pressed_already     # not a step that was only written wrong
-                    if recovery and slip and not isinstance(e, (His, Hint, NotYet)) and not getattr(e, "further", False):
+                    checked = desktop and type(e) is Stop and not getattr(e, "further", False) and hasattr(self.host, "described") and self.host.described(step)      # the part says what is wrong with a field. Another way to press is no answer to that
+                    if recovery and slip and not checked and not isinstance(e, (His, Hint, NotYet)) and not getattr(e, "further", False):
                         recovery.fell(step, self, self.sent_off and self.approval_count != agreed)
                     trouble = f"{step.get('do')} needs {e.args[0]!r}" if type(e) is KeyError and isinstance(e.args[0], str) and e.args[0] not in step else str(e) or f"that step did not work ({type(e).__name__})"
+                    if checked:
+                        if (step["do"], step.get("act")) in turned:
+                            self.drop()
+                            return finish("fail", trouble)
+                        turned.add((step["do"], step.get("act")))
                     there = trouble.partition(" is not in this menu. There is: ")[2]
                     fault = not isinstance(e, (Unseen, Barred)) and (not there or there in self.warned)       # the first miss in a menu shows it what is there. That is a look, and three of them do not end the job
                     self.warned.add(there)
@@ -7231,7 +7238,8 @@ class TerpPilot:
                 told = last and not self.waited and self.host and getattr(self.host.owner(last), "outcome", "")     # "open that mail and sum it up": he heard the answer, and nothing he had to agree to was done
                 if not expect and (self.served and (told or self.served == len(self.steps) or last == "pick") or self.report and self.host.owner(last)):      # what a file window or a list made of it was read back as well
                     say, back = last in ("pick", "tweak", "agent") and self.left or ending.get("say", ""), " ".join(self.told)       # "it is still coming", "you see it before it goes out" count more than the "done" written before that was known
-                    if not back or not words.wants_words(goal):
+                    exact = len(self.steps) == 1 and self.told and self.told[-1] == self.report and hasattr(self.host, "described") and self.host.described(self.steps[-1])      # he hears the part's own answer word for word, so the brain need not read it first
+                    if not back or exact or not words.wants_words(goal):
                         return finish("done", say or (back if len(back) < 240 else "") or self.plainly(), proof=["read back"], quick=not say and not back)
                     if len(back) < 240 and not say:     # what came back is the answer
                         return finish("done", back, proof=["read back"])
@@ -8527,6 +8535,29 @@ class TerpPilot:
         new = {k: v for k, v in filter(None, (manual(n, bool(self.guest)) for n in names)) if k not in self.read_up[2]}
         self.read_up[2].update(new)
         return "".join("\n" + text for text in new.values())
+
+    def request(self):
+        """What a part may hold a described step against: his words of now. If they answer the question we just asked, what he had wanted then stands in front of them. Nothing else that he said before counts, and nothing we said."""
+        goal, talk = self.goal or self.spoken, list(self.talk)
+        if not self.order.startswith(goal + " user: "):         # see words.order
+            return goal
+        while talk and talk[-1].startswith("user: "):
+            talk.pop()
+        if not talk or not talk[-1].rstrip().endswith("?"):
+            return goal
+        before = next((x.removeprefix("user: ") for x in reversed(talk) if x.startswith("user: ")), "")
+        return f"{before.rstrip(' .!?')} {goal}".strip()
+
+    def briefly(self, goal):
+        """What the likeliest parts say of themselves, each only once in a conversation. Behind the window, so that all in front of it stays the same."""
+        if self.guest or not goal or not hasattr(self.host, "likely"):
+            return ""
+        now = self.brain, getattr(self.brain, "cut", 0)
+        if self.read_up[:2] != now:
+            self.read_up = *now, set()
+        new = {k: v for k, v in self.host.likely(goal, self.window).items() if k not in self.read_up[2]}
+        self.read_up[2].update(new)
+        return "\nMore steps, for what is in front or was asked for. If one fits his words, take it, and end with done without a check:\n" + "\n\n".join(new.values()) if new else ""
 
     def little(self, now, may=None, doubt=False):
         """The window as it is now, told as what changed since this brain saw it last. Nothing if it has to be told in full.

@@ -16,6 +16,7 @@ import reflex
 import small
 import words
 from pc import Trouble, Unmatched
+from wordsense import Brief
 
 DAY = rf"(?:today|tomorrow|(?:this |next )?(?:{'|'.join(agenda.WEEK)}))"
 DATE = re.compile(rf"(?i)(?:({'|'.join(agenda.WEEK)}),? )?({'|'.join(agenda.MONTHS)}) (\d\d?),? (\d{{4}})")
@@ -271,6 +272,27 @@ def matches(name, candidate):
 def calendar(url):
     kind, home = mailweb.site(url)
     return bool(kind and home != 'https://mail.google.com' and url[len(home):].startswith('/calendar/'))
+
+
+def _step(task, **fields):
+    return dict(do='event', act='day', task=task, **fields)
+
+
+BRIEF = Brief(
+    'The calendar week that shows. Every one of these steps is an event with act day and a task.',
+    (_step('next'), 'What is coming up next. In London time: "zone":"london"'),
+    (_step('free', when='thursday'), 'When am I free on Thursday. when is also tomorrow morning, this week'),
+    (_step('gap', when='this week', who='maya', minutes=30), 'Find half an hour for Maya and me this week. It books nothing'),
+    (_step('move', title='budget review', when='tomorrow at 4 pm'), 'Push the budget review to four tomorrow'),
+    (_step('move', at='3 pm', when='tomorrow'), 'Move my three o\'clock to tomorrow'),
+    (_step('invite', title='standup', day='today', who='maya'), 'Get Maya into the standup today'),
+    (_step('cancel', title='budget review'), 'Call off the budget review'),
+    (_step('clear'), 'Clear my afternoon: only if he says all of this afternoon'),
+    fields='title, who, day, zone: his own words, never one you read on the page. at: the old start, if he said it. when: only the new day or time he said, as he said it, no dates. '
+           'One event, one change. It finds the event, asks him and saves by itself: never click for it.',
+    isnt='a new entry: that is event with title and when, without act.',
+    front=lambda host, window: 'now' if hasattr(window, 'tap') and calendar(str(getattr(window, 'url', '') or '')) else False,
+    words='appointment meeting calendar schedule available availability free open slot gap reschedule postpone shift bump delay cancel drop scrap delete remove invite add guest upcoming')
 
 
 class Week:
