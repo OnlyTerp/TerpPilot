@@ -348,6 +348,26 @@ OPENS = re.compile(r"(?i)(?:^|(?<=[.!?:\n]))\W*(?:the|this|that|these|those|it|i
 WHOLE = re.compile(r"\d+(?:[.,]\d+)*|[^\W\d_]\w{2,}")
 
 
+# After a step with no proof the next step must itself be known harmless.
+# In particular, an approval for a different action cannot confirm the first one.
+READ_AFTER_UNSURE = {
+    "git": {"status", "log", "diff", "branches", "conflicts"},
+    "hub": {"list", "checks", "read"},
+    "jobs": {"", "list"}, "work": {"status", "used"}, "agent": {"status", "waiting"},
+    "build": {"status", "errors"}, "tabs": {"list", "count"}, "sys": {"find", "list"},
+    "mail": {"find", "read"}, "page": {"", "find", "read"}, "tools": {"", "find"},
+}
+
+
+def harmless_after_unsure(step):
+    do, act = step.get("do"), str(step.get("act") or "").casefold()
+    if do in ("look", "peek", "scroll", "window", "answer", "ask", "done", "fail"):
+        return True
+    if do == "pc":
+        return act in pc.MEDIA or act in pc.SOUND or act in pc.FRAME or act in ("move", "seek", "stop scrolling")
+    return isinstance(do, str) and act in READ_AFTER_UNSURE.get(do, ()) and not step.get("send")
+
+
 def unmatched(error, step):
     """Did a quick step only not know what he named? A message to an agent is not handed on: it must not go to another one that a brain thinks near."""
     if step["do"] == "agent" and step.get("act") not in ("go", "read", "doing", "watch", "catchup"):
@@ -4399,7 +4419,7 @@ class TerpPilot:
             if isinstance(e, pc.ReplyExpired):
                 raise No(str(e)) from e      # session watches stay open after a timeout
             if isinstance(e, Unheard) or getattr(e, "decision", None) == "unanswered":
-                result = door.Outcome("nothing", "Nobody answered, so I left it.")
+                result = door.Outcome("failed", "Nobody answered, so I left it.")
             elif isinstance(e, (No, pc.Declined)) or getattr(e, "decision", None) == "declined" or plain.refused(e):
                 self.bars.heed(doing)
                 result = door.Outcome("declined", str(e))
@@ -5587,6 +5607,9 @@ class TerpPilot:
         def left_box(meant, why=""):
             return finish("unproven", box_problem(meant, why))
 
+        # Receipts belong to the request, not a single reply from the planner.
+        uncertain, idle, receipt = "", None, None
+
         def finish(status, say, *, app_changed=False, **extra):
             later = score = ""
             self.compared = time.monotonic() if reading and status in ("done", "answer") else -1e9
@@ -5711,6 +5734,15 @@ class TerpPilot:
                 if status == "done":
                     status = "unproven"
                 say += " I couldn't save the separate " + ("alarm." if "alarm" in task.lower() else "reminder.")
+            if uncertain and status != "stopped":
+                extra.pop("proof", None)
+                extra.pop("quick", None)
+                if status in ("declined", "fail"):
+                    say = f"{say} {uncertain}"
+                else:
+                    status, say = "unproven", uncertain
+                    if receipt and receipt[0]:
+                        say += f" {receipt[0]}"
             say = with_receipts(status, say, extra)
             return dict(status=status, say=say, steps=self.steps, calls=calls, repairs=repairs,
                         first_action_ms=self.first, total_ms=round(1000 * total), focus_ms=round(self.focus_ms), **extra)
@@ -5887,7 +5919,6 @@ class TerpPilot:
             if reading and not (acted or self.steps) and reading.closed():
                 return ordinary(reading)
             calls, known_report, self.unfolded, before, manual = calls + 1, self.report, "", len(self.steps), ""
-            receipt = None
             # Re-evaluate the corrected transcript on every planning turn.
             local_only = local_lookup(goal)
             if self.steps and self.steps[-1]["do"] == "tweak":
@@ -6071,6 +6102,9 @@ class TerpPilot:
                     problem_code = "page_changed"
                     self.emit("repair", code=problem_code, why="the page changed while the brain was answering, so it is asked again")
                     continue
+                if uncertain and (reading and reading.forms or not harmless_after_unsure(item)):
+                    self.drop()
+                    return finish("unproven", "")
                 if reading and reading.forms:
                     try:
                         status, say, view = manyforms.fill(reading, item, lines, check_direction)
@@ -6678,6 +6712,15 @@ class TerpPilot:
                             raise Hint(why)
                         try:
                             result = self.serve(step, self.window)
+                            if result.status == "nothing":
+                                idle = result
+                                continue
+                            if result.status == "unsure":
+                                if not uncertain:
+                                    name = " ".join(filter(None, (step["do"], str(step.get("act") or "")[:60])))
+                                    uncertain = f"I couldn't confirm the {name} step. {result}".strip()
+                                    receipt = None
+                                continue
                             if not result.done:
                                 self.drop()
                                 return finish(*result.end())
@@ -6925,6 +6968,11 @@ class TerpPilot:
             if glance and not trouble and not more and len(self.steps) == had:
                 ending = ending or glance
             kind = (ending or {}).get("do")
+            if kind in ("answer", "done") and not trouble:
+                if uncertain:
+                    return finish("unproven", "")
+                if idle is not None and not self.steps:
+                    return finish(*idle.end())
             switch_reading = reading if kind == "window" and not (acted or self.steps or more or misheard) else None
             if reading and not (kind == "look" and "offset" in ending):
                 # A first reading is not a watch. Reconcile a vanished document

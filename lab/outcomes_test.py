@@ -52,6 +52,7 @@ COMMITS = dict(
     agent="send ask compare new", work="start tell stop", pair="tell", loop="fix run",
     field="tick untick", tabs="close", call="leave end_for_all", callnotes="delete",
     each="send", tool="call", sys="file", pdf="fill", terminal="run", space="free copies startup",
+    jobs="list go stop forget", listed="open",
     bookmark="forget", care="less drop", checklists="drop", cook="save drop", home="on off dim open run temperature",
     hours="start drop", loans="drop", mate="give", obsidian="forget", phonenote="send", ports="stop free",
     snippets="save drop", spending="add remove change back", streaks="less drop", worldclock="keep drop", score="add undo")
@@ -273,9 +274,56 @@ def undo_declined(folder):
     print("PASS undo: a no stops the remaining reversals without losing either entry")
 
 
+def paired_orders():
+    from injection_test import Page, Rig
+    harmless = [
+        ("nothing", "pc full", "pc play"),
+        ("nothing", "git switch", "git pull"),
+        ("nothing", "editor open", "build run"),
+        ("unsure", "pick save", "git status"),
+        ("unsure", "editor accept", "jobs list"),
+        ("unsure", "code type", "pc mute"),
+    ]
+    risky = ("mail send", "roblox publish", "git push", "hub merge", "sys delete", "checkout pay", "pick overwrite", "editor close")
+    errors = []
+    def case(state, first, second="", block=False):
+        calls = []
+        def serve(step, page):
+            calls.append(step["act"])
+            if len(calls) == 1:
+                return door.Outcome(state, "Already there." if state == "nothing" else "I could not check it.")
+            return door.Outcome("done", "Checked the second step.", "second receipt")
+        plan = [dict(do=name.split()[0], act=name.split()[1]) for name in (first, second) if name]
+        part = Fake(DO={s["do"] for s in plan}, serve=serve, told=lambda step: step["act"])
+        rig = Rig(Page(), [*plan, dict(do="done", say="Both changes are done.")],
+                  "Process both parts of the practice request in order", parts={"practice": part})
+        reply = rig.reply
+        success = bool(second and not block)
+        expected = "unproven" if state == "unsure" else "done" if success else "answer"
+        ok = (reply["status"] == expected and calls == [s["act"] for s in plan[:1 + success]] and
+              [s["act"] for s in reply["steps"]] == ([second.split()[1]] if success else []) and
+              "Both changes" not in reply["say"] and not rig.asked)
+        if state == "unsure":
+            ok &= first.split()[1] in reply["say"].lower() and not reply.get("proof")
+        elif success:
+            ok &= reply.get("proof") == ["second receipt"] and "Checked the second step" in reply["say"]
+        else:
+            ok &= reply["say"] == "Already there."
+        if not ok:
+            errors.append((state, first, second, calls, reply["status"], reply["say"]))
+    for triple in harmless:
+        case(*triple)
+    for action in risky:
+        case("unsure", "pick save", action, True)
+    case("nothing", "git switch")
+    case("unsure", "pick save")
+    assert not errors, errors
+    print("PASS six continuations, eight unsafe follow-ups blocked, two single-step ends")
+
+
 def dependency():
     from injection_test import Page, Rig
-    for state in ("declined", "nothing", "failed", "unsure"):
+    for state in ("declined", "failed"):
         calls = []
         def found(step):
             calls.append(step["act"])
@@ -305,3 +353,4 @@ with tempfile.TemporaryDirectory(dir=SCRATCH) as home:
     history(folder)
     dependency()
     undo_declined(folder)
+    paired_orders()

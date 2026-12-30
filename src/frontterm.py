@@ -10,6 +10,7 @@ import time
 
 import psutil
 
+import door
 import gaming
 import handover
 import native
@@ -297,14 +298,18 @@ def run_task(pilot, key, folder, action, check):
         while not work.over.wait(.1):
             pilot.check()
             if time.monotonic() >= end:
-                return f'{name} {" ".join(rest)} is running in {folder}. Say stop it to end it.'
+                return door.Outcome("unsure", f'{name} {" ".join(rest)} is running in {folder}. Say stop it to end it.')
     except BaseException:
         work.stop()
         raise
-    if work.how != 'ended' or work.code:
-        raise RuntimeError(f'The {kind} did not finish successfully. ' + report(work.text()[-500:] or 'No output.'))
     output = work.text().strip()
-    return f'{kind.capitalize()} finished successfully.' + (' ' + report(output[-350:]) if output else '')
+    found = lent('build', 'results').read(output, work.code) if kind == 'test' and work.how == 'ended' else None
+    if found and found.test and found.ran == 0 and not found.failed:
+        return door.Outcome('nothing', 'No tests ran.')
+    if work.how != 'ended' or work.code or found and found.failed:
+        raise RuntimeError(f'The {kind} did not finish successfully. ' + report(output[-500:] or 'No output.'))
+    say = f'{kind.capitalize()} finished successfully.' + (' ' + report(output[-350:]) if output else '')
+    return door.Outcome('done', say, f'{kind} exited {work.code}')
 
 
 def agent(pilot, window, bound, args, check):
@@ -316,6 +321,7 @@ def agent(pilot, window, bound, args, check):
     # Reuse the agent-specific cursor, draft, permission, echo and send checks. The two
     # hand actions have separate guards and no continuation can reuse either one.
     class Front(pair.Addon):
+        result = door.Outcome
         def read(self, x, known=None):
             check()
             term = shown(window)
@@ -432,7 +438,7 @@ def playback(pilot, window, goal, start, desktop):
             result = pc.player.ask('pause:' + app[:-4])
         except pc.Trouble:
             raise RuntimeError('I could not verify a playing session for this window.') from None
-        return 'This player is already paused.' if result.get('idle') else 'Paused the foreground player.'
+        return door.Outcome('nothing', 'This player is already paused.') if result.get('idle') else 'Paused the foreground player.'
     if (d := deck.deck(window)) and d.playing and native.u.GetForegroundWindow() == window.at['window_id'] and deck.press([d], False):
         return 'Paused the video in front.'
     raise RuntimeError('I found nothing playing in the foreground window.')
@@ -449,8 +455,12 @@ def handle(pilot, window, text, start, desktop, *, suggestion=None):
     stop = suggestion is None and terminal.STOP_IT.fullmatch(text)
     hwnd = window.at['window_id']
     def result(status, say):
+        proof = 'seen'
+        if isinstance(say, door.Outcome):
+            proof = say.proof
+            status, say = say.end()
         return dict(status=status, say=say, calls=0, steps=pilot.steps, quick=False, repairs=0,
-                    total_ms=round((time.perf_counter() - start) * 1000), proof=['seen'] if status == 'done' else [])
+                    total_ms=round((time.perf_counter() - start) * 1000), proof=[proof] if status == 'done' else [])
 
     def front():
         pilot.check()
@@ -500,7 +510,7 @@ def handle(pilot, window, text, start, desktop, *, suggestion=None):
             pilot.check()
         if action.kind == 'project':
             outcome = run_task(pilot, key, folder, action, same)
-            return result('done', outcome) if outcome else result('declined', 'I did not run the project.')
+            return result('done', outcome) if outcome is not None else result('declined', 'You said no. I did not run the project.')
         same()
         answer = report(inspect(folder, action.args))
         pilot.check()

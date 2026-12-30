@@ -354,7 +354,7 @@ def serve(part, step, window):
                 error.decision = ASKING.no
             raise
         if ASKING.no == "unanswered":
-            return Outcome("nothing", "Nobody answered, so I left it.")
+            return Outcome("failed", "Nobody answered, so I left it.")
         if ASKING.no:
             return Outcome("declined", answer if isinstance(answer, str) else "")
         return answer
