@@ -5000,7 +5000,8 @@ class TerpPilot:
         self.replied = getattr(getattr(talk, "reply", None), "text", "") or next((x.removeprefix("assistant: ") for x in reversed(self.talk) if isinstance(x, str) and x.startswith("assistant: ")), "")     # what he was told last
         after = None
         kept = lambda goal: self.ledger.meant(goal, talk) or self.ledger.joins(goal)
-        if desktop and not (went or returning or begun) and (led := kept(goal)):
+        own = lambda led, goal: bool(led.get("joined") and onejob.OPENS.search(goal))          # "Leave the call" and "Don't look at this site" begin like a change of the job before them. What needs no model is an order of its own
+        if desktop and not (went or returning or begun) and (led := kept(goal)) and not (quick and own(led, goal)):
             if quick:
                 return None
             while head and turns is LOCAL_TURNS:        # "go on" may be the beginning of "go on to the next page"
@@ -5010,7 +5011,7 @@ class TerpPilot:
                 if sure:
                     head, led = None, kept(goal)
             if led and turns is LOCAL_TURNS:
-                return self._carry_out(goal, window, turns, desktop, talk, led=led)
+                return own(led, goal) and self._carry_out(goal, window, turns, desktop, talk, True) or self._carry_out(goal, window, turns, desktop, talk, led=led)
         if turns is LOCAL_TURNS and desktop and not (quick or self.guest or went or returning or begun):
             after = horizon.after_report(goal, window, talk)
             if head and (after or horizon.bot_game(goal, window) or quick_turn.order(goal)):

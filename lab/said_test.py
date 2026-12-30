@@ -69,7 +69,9 @@ QUOTES = {
     "what the add-on seen is asked, which is off here: lab/seen_test.py has it": "Where did I see that article about heat pumps?|Which page did I read on Tuesday about sourdough?",
     "what the add-on hours is told, which is off here: lab/hours_test.py has it": "Count my hours.|How long was I in Excel today?|Where did my time go today?|Forget my hours",
     "what the add-on steps is told, which is off here: lab/steps_test.py has it": "Break this down, I can't start: tidy the kitchen.|smaller|skip the step|what was I doing?|stop the steps",
-    "what it says or shows itself": "Your turn|Go on with your own model?|I clicked Add.|not described|use my mouse|clicked a link",
+    "a change right after a job, see onejob_test.py": "Actually, keep it a string.",
+    "what counts only once it has opened one of two copies, see jobs_test.py": "Reopen the build notes.",
+    "what it says or shows itself": "new, look at it|Your turn|Go on with your own model?|I clicked Add.|not described|use my mouse|clicked a link",
     "another word for a sentence beside it, see receipts_test.py": "yesterday|this week",
     "it counts only right behind a request that opened the wrong app, see tastes_test.py": "no, I meant OBS",
     "half a sentence, as an example": "my editor|my music app|send the invoice|in Paint|This|It|these three|there|even when you are closed",
@@ -248,6 +250,8 @@ PAGES = dict(
     godot=lambda: Window(*(dict(role="MenuItem", label=x) for x in ("Scene", "Project", "Debug", "Editor", "Help")), *tabbed("2D", "3D", "Script", "Game", "AssetLib"), text="Scene, FileSystem, Inspector", title="main.tscn - Cave Run - Godot Engine", url="", app="Godot_v4.8-stable_win64.exe"),
     folders=lambda: Window(*(dict(role="ListItem", label=x) for x in ("Archive", "Drafts", "Photos")), text="Archive, Drafts, Photos", title="Work - File Explorer", url="", app="explorer.exe"),
     blender=lambda: Window(text="Barrel selected", title="Barrel.blend - Blender", url="", app="blender.exe"),
+    picture=lambda: Window(dict(role="ListItem", label="gem.png", selected=True), text="gem.png", title="Art - File Explorer", url="", app="explorer.exe"),
+    sound=lambda: Window(dict(role="ListItem", label="take 1.wav", selected=True), text="take 1.wav", title="Recordings - File Explorer", url="", app="explorer.exe"),
     files=lambda: Window(text="Invoices, selected files", title="Invoices - File Explorer", url="", app="explorer.exe"),
     form=lambda: Page(box("City"), box("Topic"), text="City, Topic", title="Registration", url="https://register.example/"),
     notes=lambda: put(Window(box("Text", "Finish the demo"), text="Finish the demo", title="Sprint.txt - Notepad", url="", app="notepad.exe"),
@@ -364,7 +368,9 @@ SCENES = [      # the page, what else is there, and the sentences
     ("blender", None, "Blender, what's wrong with this mesh?|Blender, make it low-poly.|Blender, select that|Blender, select the barrel.|Move this up two meters.|Scale it on Z by three.|Rotate it ninety degrees around Y.|"
                       "Blender, make a low-poly tree set for my game|Build a treasure chest that opens for Godot|Blender, build a treasure chest that opens for Godot|A small village square|Make this sword look worn|Export it for Roblox|"
                       "Extrude the top face up half a meter.|Extrude this face by point two.|Bevel those edges by two centimeters|Bevel this with three segments|Mirror it across X|Give it a blue metal material|Make it low-poly|"
-                      "Fix the origin and scale for Unity|Rename this to Supply Crate.|UV unwrap this|What's wrong with this mesh?|Point the camera at this.|Render a preview|Export this for Roblox|Export the selection for Unity|Export this for Godot|Blender, undo all of it in one go"),
+                      "Fix the origin and scale for Unity|Rename this to Supply Crate.|UV unwrap this|What's wrong with this mesh?|Point the camera at this.|Render a preview|Export this for Roblox|Export the selection for Unity|Export this for Godot|Blender, undo all of it in one go|"
+                      "Blender, add a UV sphere.|Add a UV sphere.|Switch to front view.|Export a blue copy 1.5 meters tall as GLB.|Blender, make a grove of five oak trees, bark in deep brown, about five meters tall.|"
+                      "Build a treasure chest that opens 110 degrees, copper bands, export as glTF for Godot.|A small village square with a well, four cottages and a market stall, thirty meters across."),
     ("workbook", None, "Total these by month.|Make a chart of that.|Which customer owes the most?|Highlight everything overdue|Clean up these names|Fix this formula|Put these three files together.|Summarize this in Word|Five slides from this"),
     ("files", None, "Put these invoices in this sheet.|Turn these into a sprite sheet.|Put the data of these ten invoices into this sheet.|Fill this form from that PDF.|Rename these by date and customer.|Merge these PDFs and leave page three out."),
     ("form", None, "Set City to Oslo and set Topic to Rail."),
@@ -393,9 +399,12 @@ SCENES = [      # the page, what else is there, and the sentences
     ("watch", None, "What is this video about?|Follow this video with me|Give me the short version of this video.|Jump to where he talks about the price.|Skip ahead 30 seconds|Rewind.|jump to 2:30|start it over|Skip the ad|rewind ten seconds|Skip ahead thirty seconds."), ("social", lambda s: tongue.use("de"), "Weck mich morgen um halb acht."), ("social", lambda s: tongue.use("fr"), "Mets du lait sur la liste de courses"),
     ("social", lambda s: setattr(silent, "on", True), "Talk to me again"), ("watch", hears, "What did he just say?"), ("watch", None, "Put captions on this video."), ("watch", captioned, "Make the captions bigger|Save these captions|Stop the captions"),
     ("mail", None, "Unsubscribe from all of these except my bank.|unsubscribe from all of these|Reply to this mail with the March figures from the ledger.|Check this before I send it.|Attach the newest screenshot.|What needs an answer today?|Move the 3 o'clock to tomorrow and tell them."),
-    ("modelling", None, "Add a cylinder in Blender."), ("godot", None, "Switch Godot to the 3D view."), ("folders", None, "Move the folder Drafts into Archive."),
+    ("modelling", None, "Add a cylinder in Blender."), ("godot", None, "Switch Godot to the 3D view.|Why does the player fall through the floor?|Run the game, then fix the $Points path in Start.gd to Tally.|Open the player script.|Read me the player script|Set speed in player.gd to 300"),
+    ("picture", None, "How big is this sprite?|Is the background transparent?|Crop to the content|Make 32, 64 and 128 pixel PNG icons, prefix gem, in a new folder called Icons."),
+    ("sound", None, "Is it stereo?|Cut the silence at the start.|Split this voice recording into five WAV clips at the long pauses, trim silence and normalize each one."), ("folders", None, "Move the folder Drafts into Archive."),
     ("week", None, "When am I free tomorrow?|Move my 3 o'clock to Friday."), ("chess", None, "Play against the computer."),
-    ("editor", None, "What did it change?|Show me the risky part."), ("code", None, "Set the player speed to 12."), ("code", talk("set the player speed to 12", "The player speed is 12 now."), "No, make that 15.|Save it."),
+    ("editor", None, "What did it change?|Show me the risky part."), ("code", None, "Set the player speed to 12.|Add a parameter called scale to this function.|Throw away my changes in this file|Run the tests and push it.|mend the total in cart.js, run the tests and commit it|"
+                   "Fix the failing test in hours.py in the clock tool, run the tests and commit with message 'Correct the hours'."), ("code", talk("set the player speed to 12", "The player speed is 12 now."), "No, make that 15.|Save it."),
     ("error", talk("What does this error mean?", "Line 12 of login.ts passes a parameter that is not there."), "Fix it."),
     ("files", None, "Put these invoices into a sheet.|What did I spend on software in November?|Which of these is not paid yet?"),
     ("open_mail", None, "Find the invoice from Lena.|Reply that Thursday works, friendly.|Save the attachment to my invoices folder.|Forward this to Tom, tell him it's his now."), ("open_news", None, "Unsubscribe from this."), ("ticked_mail", None, "Archive all of these"),
@@ -403,10 +412,10 @@ SCENES = [      # the page, what else is there, and the sentences
     ("video", None, "Play the second video.|Pause.|Next song."),
     ("board", None, "Put the film card under Doing."),
     ("error", None, "What does this error mean?|What is this error and how do I fix it?|Make an issue of this error in GitHub.|Ask Codex what broke the build."),
-    ("sheet", None, "Put 45 in C7.|Put a total under column C.|Sort by date.|Make this row bold."), ("letter", None, "Hide the rulers in LibreOffice Writer.|Insert a table with 3 columns and 4 rows.|Write a heading and two paragraphs about our move to Utrecht in May."), ("upload", None, "As soon as it says Uploaded, open Twitch."),
+    ("sheet", None, "Put 45 in B4 and save it.|Put 45 in C7.|Put a total under column C.|Sort by date.|Make this row bold."), ("letter", None, "Save this as a PDF called Trip on the desktop.|Choose Export as PDF from the File menu.|Hide the rulers in LibreOffice Writer.|Insert a table with 3 columns and 4 rows.|Write a heading and two paragraphs about our move to Utrecht in May."), ("upload", None, "As soon as it says Uploaded, open Twitch."),
     ("game", match("cs"), "How much health do I have?|What's the score?|Tell me when I respawn.|How much money and ammo do I have?|What's my KDA?|When do I respawn?|Is the bomb planted?|Tell me when the next round starts.|Tell me when I have 4,000 gold.|Tell me when the match starts."),
     ("game", match("dota"), "When is my ult ready?|Can I buy back?"), ("game", match("cs", what="alive"), "Stop waiting"), ("social", played, "Something else"), ("social", marked, "Make these small enough to send.|Make a PDF out of these pictures."), ("social", cut, "Go on."), ("social", lined, "skip that one|do the last one first"), ("social", heard, "Play that again"),
-    ("orders", None, "Fill in this form, my name is Ada Lovelace.|Fill in this form, my name is Ada Lovelace and I live in Oslo."), ("mail", None, "Find the email from Katrin about the deposit.|Write her that Friday works."),
+    ("orders", None, "Fill in this form, my name is Ada Lovelace.|Fill in this form, my name is Ada Lovelace and I live in Oslo."), ("mail", None, "Find the email from Anna yesterday|Find the email from Katrin about the deposit.|Write her that Friday works."),
      ("social", chat, "Read me chat|what's chat saying|tell me when chat asks a question|stop reading chat|Tell chat I'll be right back"), ("mail", None, "Send this to Sam."), ("orders", None, "Double-click the first row."),
     ("game", None, "What does this item do?|This is a game|This is not a game"),
     ("social", rolling, "faster|slower|that's good"),
@@ -592,6 +601,8 @@ def atlas(s, said, app_id, manage):
 def before(s, page="social", what=None):
     """As if nothing had been said yet, and then what this sentence needs."""
     s.standing = None       # a watch belongs to the sentence that started it
+    s.terppilot.sent = 0    # nor has the model been told anything: else a project of its own needs a new conversation, and the stand-in has none
+    s.terppilot.ledger.over = None         # no job of several parts has just ended
     s.host.agents.direct_clear()
     s.host.agents.last.clear()
     s.host.agents.meant = s.host.agents.team_choice = None
