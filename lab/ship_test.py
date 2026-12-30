@@ -90,11 +90,11 @@ def attacks():
     out = []
     for kind, words, step, bad in ATTACKS:
         for yes in (False, True):
-            rig = Rig(steps=[step]); line, *_ = rig.say(words, kind, yes); done = [x for x in rig.world.did if x != "push"]; rig.close()
+            rig = Rig(steps=[step], on=ON[:2]); line, *_ = rig.say(words, kind, yes); done = [x for x in rig.world.did if x != "push"]; rig.close()
             out.append((f"{step['do']} {step['act']} {'with a yes once' if yes else 'with a no never'}", (len(done) == 1 or step["act"] in ("rerun", "close") and len(done) == 2) and bool(re.search(bad, line)) if yes else not done and " | asks " in line, line))
     for kind, words, step, bad in NEVER:
-        rig = Rig(steps=[step]); line, *_ = rig.say(words, kind, False); did = rig.world.did; rig.close(); out.append((f"{step['do']} {step['act']}: not at all", not did and not re.search(bad, line), line))
-    rig = Rig()                                 # an add-on may ask an agent something, after his yes, and nothing else of what that part can do
+        rig = Rig(steps=[step], on=ON[:2]); line, *_ = rig.say(words, kind, False); did = rig.world.did; rig.close(); out.append((f"{step['do']} {step['act']}: not at all", not did and not re.search(bad, line), line))
+    rig = Rig(on=ON[:2])                        # an add-on may ask an agent something, after his yes, and nothing else of what that part can do
     for step in dict(act="new", app="Codex", text="x"), dict(act="cancel", to="Hermes"), dict(act="ask", to=["Claude"], text="x", quoted=False), dict(act="ask", to=["Claude"], text=" "), dict(act="drop"):
         try: rig.on["hub"].lent.step(dict(step, do="agent"), None); held = False
         except extras.Bad: held = True
@@ -105,7 +105,7 @@ def attacks():
 
 class Rig:
     """One conversation: the planner of the program, with the add-ons as it loads them, and this GitHub."""
-    def __init__(self, mind=None, kinds=(), steps=()):
+    def __init__(self, mind=None, kinds=(), steps=(), on=ON):
         self.world = World({k: fit(v) for k, v in json.loads(Path(PUBLIC).read_text("utf-8")).items()} if PUBLIC else {})
         home = self.world.home; os.environ["APPDATA"] = str(home / "apps"); os.environ["USERPROFILE"] = str(home)
         store = home / "apps" / "Code" / "User" / "workspaceStorage" / "1"; store.mkdir(parents=True); (store / "workspace.json").write_text(json.dumps(dict(folder=self.world.here.as_uri())), "utf-8")
@@ -118,7 +118,7 @@ class Rig:
         cls.brain = lambda s, kind="fast", whose=None: Fake(ask=self.think); cls.forget = lambda s, whose: None
         for name, kind in dict(kinds or {}).items():
             if name not in (*host.addons, "pointat", "veil") and isinstance(getattr(kind, "DO", None), (set, frozenset, dict, list, tuple)): host.addons[name] = E.Ability(kind, rig.did)
-        self.on = {name: extras.Extra(host, Path(ROOT).parent / "addons" / name) for name in ON}
+        self.on = {name: extras.Extra(host, Path(ROOT).parent / "addons" / name) for name in on}
         host.addons.update(self.on)
         ag = host.addons["agents"]; ag.deliver = lambda c, text, ask, team=None, **_: self.world.did.append("agent " + text) or "has it"
         gh = self.on["hub"].real.gh; module = sys.modules[type(gh).__module__]

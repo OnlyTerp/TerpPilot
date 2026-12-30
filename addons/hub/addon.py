@@ -15,7 +15,7 @@ PULL = "number,title,state,isDraft,author,body,baseRefName,headRefName,headRefOi
 ISSUE = "number,title,state,author,body,comments,url"
 RUNS = "databaseId,workflowName,workflowDatabaseId,status,conclusion,headSha,event,url,displayTitle,createdAt"
 REPO = "nameWithOwner,visibility,defaultBranchRef,isFork,parent,viewerDefaultMergeMethod,mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed,deleteBranchOnMerge"
-OTHERS = (("check-runs", "[.check_runs[] | {name, status, conclusion, app: .app.slug, detailsUrl: .details_url, startedAt: .started_at}]"), ("status", "[.statuses[] | {context, state}]"))
+OTHERS = (("check-runs", "[.check_runs[] | {name, status, conclusion, app: .app.slug, detailsUrl: .details_url, startedAt: .started_at, sha: .head_sha}]"), ("status", ".sha as $s | [.statuses[] | {context, state, sha: $s}]"))
 NOTES = "[.[] | {by: .user.login, body, path, line: (.line // .original_line)}]"
 MOST, FRESH, ROOM = 5500, 900, 200         # letters of a text that goes out, so that the card can show all of it; how long "it" is what was looked at last; letters of a question
 FOUND = "{total: .total_count, part: .incomplete_results, items: [.items[] | {number, title, draft, updated_at, repository_url, pr: (.pull_request != null), author: {login: .user.login}}]}"
@@ -160,19 +160,18 @@ class Addon(Ship):
             except Failed as e:
                 if "404" not in e.said:
                     raise
-        xs, sha = self.gh.together(lambda: self.gh.json("run", "list", "--repo", repo, f"--branch={branch}", "--limit", "40", "--json", RUNS), tip)
+
+        def other(what, only):                  # what other services say about the commit is not among the runs
+            try:
+                return [x for x in self.gh.json("api", "--method", "GET", f"repos/{repo}/commits/{self.safe(branch)}/{what}?per_page=100", "--jq", only) if x.get("app") != "github-actions"]
+            except Failed:
+                return None
+        xs, sha, *got = self.gh.together(lambda: self.gh.json("run", "list", "--repo", repo, f"--branch={branch}", "--limit", "40", "--json", RUNS), tip, *(lambda o=o: other(*o) for o in OTHERS))
         if not sha:
             if xs:
                 raise RuntimeError(f"GitHub shows no branch {branch[:60]} to your account")
             return ([], [], []), "", ""         # never pushed
-
-        def other(what, only):                  # what other services say about the commit is not among the runs
-            try:
-                return [x for x in self.gh.json("api", "--method", "GET", f"repos/{repo}/commits/{sha}/{what}?per_page=100", "--jq", only) if x.get("app") != "github-actions"]
-            except Failed:
-                return None
-        got = self.gh.together(*(lambda o=o: other(*o) for o in OTHERS))
-        rest, note = [x for part in got for x in part or []], " I could not see checks of other services." if None in got else ""
+        rest, note = [x for part in got for x in part or [] if x.get("sha", sha) == sha], " I could not see checks of other services." if None in got else ""
         seen, out = set(), tests(rest, repo)
         for x in xs:
             key = x.get("workflowDatabaseId"), x.get("event")
@@ -193,8 +192,8 @@ class Addon(Ship):
         branch = place.branch(n or (self.facts(repo).get("defaultBranchRef") or {}).get("name"))
         if not branch:
             raise RuntimeError("I cannot work with the name of that branch")
-        found, sha, note = self.runs(repo, branch)
-        if n and not any(found) and (main := place.branch((self.facts(repo).get("defaultBranchRef") or {}).get("name"))) and main != branch:
+        (found, sha, note), fact = self.gh.together(lambda: self.runs(repo, branch), lambda: self.facts(repo) if n else {})
+        if n and not any(found) and (main := place.branch((fact.get("defaultBranchRef") or {}).get("name"))) and main != branch:
             there = self.runs(repo, main)       # "the build" of somebody whose branch has none is the one of the main branch
             if any(there[0]):
                 self.keep(at, repo, "branch", 0, branch=main, sha=there[1])
@@ -528,23 +527,23 @@ class Addon(Ship):
         if len(ids) > 10:
             raise RuntimeError(f"{len(ids)} runs failed there. That is too many to start at once, do it on GitHub's page")
         look = lambda i: self.gh.json("run", "view", i, "--repo", repo, "--json", "attempt,status,workflowName,headSha")
-        runs = {i: look(i) for i in ids}
+        runs = dict(zip(ids, self.gh.together(*(lambda i=i: look(i) for i in ids))))
         if any(x["status"] != "completed" for x in runs.values()):
             raise RuntimeError("some of them are still running. They can be run again when they are through")
         flows = ", ".join(dict.fromkeys(clean(x["workflowName"], 40) or "one without a name" for x in runs.values()))
         if not self.headed(f"Run the failed jobs of {some(len(ids), 'workflow')} on {what} in {repo}{self.me()} again. GitHub then runs that code", flows):
             return "Nothing was started."
+        now = dict(zip(ids, self.gh.together(*(lambda i=i: look(i) for i in ids))))
         for k, i in enumerate(ids):
             try:
-                if look(i) != runs[i]:
+                if now[i] != runs[i]:
                     raise RuntimeError("something there changed while I asked, so I started nothing more")
                 self.gh.run("run", "rerun", i, "--failed", "--repo", repo, writes=True)
             except RuntimeError as e:
                 raise RuntimeError(f"{k} of {some(len(ids), 'workflow')} started again, then it stopped: {e}") if k else e
         started = lambda i: (lambda x: x["attempt"] > runs[i]["attempt"] or x["status"] != "completed")(look(i))
-        for i in ids:
-            if not self.back(lambda: started(i)):
-                raise RuntimeError(f"GitHub took the order, but I cannot see that the checks run again. {AGAIN}")
+        if not self.back(lambda: all(self.gh.together(*(lambda i=i: started(i) for i in ids)))):
+            raise RuntimeError(f"GitHub took the order, but I cannot see that the checks run again. {AGAIN}")
         return f"The failed checks of {what} are running again."
 
     def create(self, step, window):
