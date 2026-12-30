@@ -1,8 +1,8 @@
-"""A wait behind an answer that nobody needs: a page that shows the same as before need not stand still first.
+"""Two waits before and behind an answer that nobody needs: a page that shows the same as before need not stand still first, and the window is read while he types.
 
     python lab/onelook_test.py                      stand-ins. No window, nothing is read from this PC's screen
     python lab/onelook_test.py times                how long each takes, with the same stand-ins
-    python lab/aside.py lab/onelook_test.py page    in Chrome: a page that moves all the time and one that turns into another
+    python lab/aside.py lab/onelook_test.py page    in Chrome: a page that moves all the time, one that turns into another, and one that was read ahead
 """
 from here import LAB, ROOT
 import os, sys, tempfile, threading, time
@@ -11,7 +11,7 @@ from statistics import median
 from types import SimpleNamespace as Fake
 OWN = Path(tempfile.mkdtemp(prefix="onelook-")); os.environ.update(TERPPILOT_SETUP=str(OWN / "none.toml"), TERPPILOT_DATA=str(OWN))
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import fresh, page, speedpath
+import desktop, fresh, page, speedpath
 now, bad = time.perf_counter, []
 
 
@@ -57,6 +57,45 @@ def looks():
     old, took, n = Moving(other, at=2, idle=True, since=.2).go(); check("and what comes in it counts", old is True, (old, took, n))
 
 
+# ---- read while he types
+class Ahead:
+    """The desktop that is watched, with everything of Windows made up."""
+    def __init__(self, web=True, shut=False, idle=True, kind="CabinetWClass"):
+        self.reads, self.lists = [], []; d = self.d = object.__new__(desktop.Desktop); d.front, d.eager, d.apps, d.spoke, d.next, d.ahead, d.hands = 5, False, {}, 0.0, 0.0, threading.Lock(), None
+        d.look = d.notice = d.warm = lambda *a: None; d.windows = lambda *a: self.lists.append(1); d.shy = lambda h: shut; d.idle, d.talking = lambda: idle, lambda: False
+        me = self
+        class Page:
+            TELL = desktop.Window.TELL
+            def __init__(self, *a): pass
+            def recent(self, old=4): me.reads.append(threading.current_thread())
+        self.fakes = [(desktop.page, "Page", Page), (desktop, "Window", Page), (desktop.page, "modern", lambda h: web), (desktop.native, "kind", lambda h: kind), (desktop.native, "table", lambda h: 0), (desktop, "owner", lambda h: 1), (desktop.changes, "quiet", lambda h: 9)]
+    def watch(self, *typing):
+        kept = [(m, k, getattr(m, k)) for m, k, _ in self.fakes]
+        for m, k, v in self.fakes: setattr(m, k, v)
+        try:
+            for on in typing:
+                self.d.typing = lambda: on
+                self.d.watch_once(); [t.join(2) for t in self.reads]; time.sleep(.02)
+        finally:
+            for m, k, v in kept: setattr(m, k, v)
+        return len(self.reads), len(self.lists)
+
+
+def ahead():
+    check("nobody types: nothing is read", Ahead().watch(False, False) == (0, 0))
+    check("he types: the page and the list of windows are read", Ahead().watch(True) == (1, 1))
+    check("and Explorer", Ahead(web=False).watch(True) == (1, 1))
+    check("not a program that does not say when it changes, because that reading could not be used", Ahead(web=False, kind="Notepad").watch(True)[0] == 0)
+    check("not Explorer while a job works in it", Ahead(web=False, idle=False).watch(True)[0] == 0)
+    check("a private window is not read", Ahead(shut=True).watch(True, True)[0] == 0)
+    check("nor in the moment after he stopped typing", Ahead(shut=True).watch(True, False, False)[0] == 0)
+    import app
+    s = object.__new__(app.Session); s.drafting, s.drafted, s.mode, s.active = True, now(), "", None
+    typing = lambda: app.Session.grows(s)
+    check("words grow on the bar", typing()); s.drafted = now() - 3; check("a draft that was left there is no typing", not typing())
+    s.drafted = now(); s.mode = "hold"; check("nor is it while he talks to somebody else", not typing()); s.mode, s.active = "", "x"; check("nor while a request runs", not typing())
+
+
 # ---- the same in Chrome
 def in_chrome():
     from hands import Hands
@@ -77,6 +116,12 @@ def in_chrome():
         turn = "clearInterval(window.t);document.body.innerHTML='<h1>Sign in</h1><input aria-label=Name><button>Go</button>';1"; right = 0
         for _ in range(6): s.js(fill + tick); time.sleep(.5); right += one(slow, turn, .6)[0]
         check("another page that came up meanwhile is noticed", right == 6, right)
+        s.js("clearInterval(window.t);" + fill); time.sleep(1.5); page.Known.of(s.hwnd).stirred = now() - 9; d = object.__new__(desktop.Desktop); d.hands, d.spoke, d.next, d.ahead, d.front, d.shy = h, 0.0, 0.0, threading.Lock(), s.hwnd, lambda x: False; cold, warm = [], []
+        for _ in range(12):
+            page.Known.of(s.hwnd).last = None; g = page.Page(h, s.pid, s.hwnd); t = now(); g.recent(); cold.append(1000 * (now() - t)); page.Known.of(s.hwnd).last = None
+            d.next = 0; d.prepare(s.hwnd, True); time.sleep(.6); g = page.Page(h, s.pid, s.hwnd); t = now(); g.recent(); warm.append(1000 * (now() - t))
+        print(f"the first look of a request: {median(cold):.0f} ms ({min(cold):.0f} to {max(cold):.0f}) without, {median(warm):.0f} ms ({min(warm):.0f} to {max(warm):.0f}) when it was read while he typed"); check("read ahead is quicker", median(warm) < .5 * median(cold), (cold, warm))
+        d.next = 0; d.prepare(s.hwnd, True); time.sleep(.6); s.js("document.querySelector('button').textContent='Changed'"); time.sleep(.3); g = page.Page(h, s.pid, s.hwnd); g.recent(); check("what changed after that is seen", any(r["label"] == "Changed" for r in g.body), [r["label"] for r in g.body][:4])
     finally: page.SET_IN = slow; s.tab.close(); lab.lc.stop(); h.close()
 
 
@@ -88,5 +133,5 @@ if os.environ.get("TERPPILOT_LAB") == "hidden" and "page" not in sys.argv: sys.a
 if __name__ == "__main__":
     if "page" in sys.argv: in_chrome()
     elif "times" in sys.argv: times()
-    else: looks()
+    else: looks(); ahead()
     print("all good" if not bad else f"{len(bad)} wrong: {bad}"); sys.stdout.flush(); os._exit(bool(bad))
