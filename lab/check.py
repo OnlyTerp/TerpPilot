@@ -445,6 +445,8 @@ TESTS.append("photodates_test.py")          # iPhone photos: how much of a file 
 TESTS.insert(14, "first_things_test.py")
 TESTS.insert(17, "media_left_test.py")
 TESTS.append("undone_test.py")
+TESTS.append("first_minute_test.py")          # what works before a sign-in, a key or any choice, and the one click in the setup
+TESTS.append("first_bar_test.py")          # what the bar shows somebody new, in a Chrome without a window
 TESTS.append("tastes_test.py"); STRICT.add("tastes")          # whom a name put in for his may not speak for
 TESTS.append("notices_test.py"); STRICT.add("notices")
 TESTS.append("ramble_test.py")          # no rule may take long, whatever he says
@@ -901,7 +903,7 @@ def main(words):
             picked = share(TESTS, *part) if part else longest(t for t in TESTS if not words or name(t) in words)          # shared out before anything is left out: every machine has to come to the same
             if part: print(f"Share {part[0]} of {part[1]}: {len(picked)} of {len(TESTS)} tests", flush=True)
             if not CHROME and "sheet_test.py startup" in picked: picked.remove("sheet_test.py startup"); print("LOOK  no Chrome here, so lab/sheet_test.py was left out")
-            if not CHROME and not os.environ.get("TERPPILOT_CHROMIUM") and "barmic_test.py" in {x.split()[0] for x in picked}: picked = [x for x in picked if x.split()[0] != "barmic_test.py"]; print("LOOK  no Chrome here, so lab/barmic_test.py was left out")
+            if not CHROME and not os.environ.get("TERPPILOT_CHROMIUM") and {"barmic_test.py", "first_bar_test.py"} & {x.split()[0] for x in picked}: picked = [x for x in picked if x.split()[0] not in ("barmic_test.py", "first_bar_test.py")]; print("LOOK  no Chrome here, so lab/barmic_test.py and lab/first_bar_test.py were left out")
             if not shutil.which("node") and "mate_test.py" in picked: picked.remove("mate_test.py"); print("LOOK  no Node.js here, so lab/mate_test.py was left out")
             if CI and "bell_test.py" in picked: picked.remove("bell_test.py"); print("LOOK  nobody has tried yet whether Windows keeps timers for programs on GitHub's machines, so lab/bell_test.py was left out")
             failed = tests(picked, tmp, once, [reading] * reads, cost)

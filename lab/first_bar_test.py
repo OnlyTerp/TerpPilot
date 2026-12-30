@@ -1,0 +1,50 @@
+"""The bar's page alone, in a Chrome without a window, for somebody who has just installed it: one thing to try that is in the box already, and only afterwards what is still to be connected. Nothing is opened and nothing is heard.
+    python lab/first_bar_test.py"""
+import os, sys
+import barmic_test as mic
+from barmic_test import Bar, check, sync_playwright
+CARD = dict(t="limited", on=True, text="Connect ChatGPT or Claude", sub="For longer tasks, now or later", fix="connect", owed=True)
+
+
+def sent(b, **m): return [x for x in b.js("OUT") if all(x.get(k) == v for k, v in m.items())]
+def new(chrome, voice="none", card=CARD, learned=0): b = Bar(chrome, learned).ready(voice).say(t="tip", text="open Notepad"); return b.say(**card) if card else b
+
+
+def begins(chrome):
+    b = new(chrome); b.p.wait_for_timeout(200)
+    check("the first thing it says is what to try, not what is missing", b.seen() == ["Try \u201copen Notepad\u201d", "Click Type, then press Enter", "Type"], b.seen())
+    b.js("$('main').click();1"); check("the words stand in the box, marked", b.wait("$('box').value==='open Notepad'&&$('box').selectionEnd-$('box').selectionStart===12"), b.js("$('box').value"))
+    b.p.wait_for_timeout(100); b.p.keyboard.press("Enter"); check("so Enter is enough", b.wait("OUT.some(m=>m.t==='type'&&m.text==='open Notepad')"), b.js("OUT"))
+    b = new(chrome); b.js("$('main').click();1"); b.wait("$('box').value"); b.p.wait_for_timeout(100); b.p.keyboard.type("open paint"); check("whoever writes something else has only that in the box", b.js("$('box').value") == "open paint", b.js("$('box').value"))
+    b.p.keyboard.press("Enter"); check("  and it is sent as he wrote it", len(sent(b, t="type", text="open paint")) == 1, b.js("OUT"))
+    b = new(chrome); b.js("$('main').click();1"); b.wait("$('box').value"); b.p.wait_for_timeout(100); b.p.keyboard.press("Escape"); b.p.wait_for_timeout(200); check("Escape sends nothing and leaves nothing behind", not sent(b, t="type") and b.js("$('box').value") == "", b.js("OUT"))
+    b = new(chrome, learned=3, card=None); b.js("$('main').click();1"); b.p.wait_for_timeout(200); check("somebody who knows it has an empty box", b.js("$('box').value") == "")
+    check("no error on the page", not b.wrong, b.wrong)
+
+
+def afterwards(chrome):
+    b = new(chrome); b.say(t="job", text="open Notepad").say(t="learned", n=1).say(t="result", status="done", text="Done: opened Notepad", ms=300); check("it worked: that is said first", b.seen()[0] == "Opened Notepad", b.seen())
+    b.later(9); check("  then it offers to connect something", b.seen() == ["Connect ChatGPT or Claude", "For longer tasks, now or later", "Connect"], b.seen()); check("  and all of it can be read", b.whole(), b.seen())
+    b.js("$('main').click();1"); check("  the button opens the page for that, and signs nobody in", sent(b, t="panel", page="settings/brain") and not sent(b, t="signin"), b.js("OUT"))
+    b.js("shown-=40000;1"); b.later(9); check("  left alone it goes away again, and what to try next is back", b.seen()[2] == "Type" and "Connect" not in b.seen()[0], b.seen())
+    b.say(t="job", text="write a poem").say(t="result", status="error", text="That needs something that thinks for me.", ms=5); check("a request that needs it brings the button back", b.seen()[2] == "Connect", b.seen())
+    b.say(t="limited", on=False, text="Everything works again", sub="", fix=""); b.later(9); check("connected: nothing asks for it any more", b.seen()[2] == "Type", b.seen()); check("no error on the page", not b.wrong, b.wrong)
+
+
+def others(chrome):
+    sign = dict(t="limited", on=True, text="Sign in to ChatGPT", sub="For longer tasks, now or later", fix="chatgpt", owed=True)
+    b = new(chrome, card=sign); check("not signed in: something works first all the same", b.seen()[2] == "Type" and "open Notepad" in b.seen()[0], b.seen())
+    b.say(t="job", text="open Notepad").say(t="learned", n=1).say(t="result", status="done", text="Done: opened Notepad", ms=300); b.later(9); check("  then the sign-in", b.seen()[::2] == ["Sign in to ChatGPT", "Sign in"], b.seen()); b.js("shown-=40000;1"); b.later(9); check("  he chose that plan, so it stays there", b.seen()[2] == "Sign in", b.seen())
+    b.js("$('main').click();1"); check("  the button signs in", sent(b, t="signin", who="chatgpt"), b.js("OUT")); b.say(**dict(sign, sub="Finish it in its window or your browser", doing=True)); check("  and it says where that goes on", "browser" in b.seen()[1], b.seen())
+    b = new(chrome, card=sign, learned=3); check("somebody who has used it before and was signed out sees that at once", b.seen()[::2] == ["Sign in to ChatGPT", "Sign in"], b.seen())
+    b = new(chrome, card=dict(t="limited", on=True, text="No connection to Claude", sub="Short commands work, the rest when it is back", fix="", owed=False)); check("no internet is no matter of connecting: said at once, as before", "No connection" in b.seen()[0], b.seen())
+    b = new(chrome, voice="local", card=None); b.js("navigator.mediaDevices.enumerateDevices=async()=>[];plugged(true);1"); b.p.wait_for_timeout(200); b.say(t="write"); b.p.wait_for_timeout(200); check("who opens the box to type hears nothing of a microphone", "icrophone" not in b.js("$('told').innerText"), b.js("$('told').innerText"))
+    b.js("write(false);1"); b.say(t="toggle"); b.p.wait_for_timeout(300); check("  who wanted to talk does", "No microphone found" in b.js("$('told').innerText"), b.js("$('told').innerText"))
+
+
+if __name__ == "__main__":
+    with sync_playwright() as p:
+        exe = os.environ.get("TERPPILOT_CHROMIUM"); chrome = p.chromium.launch(**(dict(executable_path=exe) if exe else dict(channel="chrome")), headless=True)
+        for do in begins, afterwards, others: do(chrome)
+        chrome.close()
+    print(f"{mic.good} of {mic.good + mic.bad}"); sys.exit(bool(mic.bad))

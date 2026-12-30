@@ -76,7 +76,8 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
             if ($last) { throw [ApplicationException]"What arrived is not what was released: its checksum is another one. Nothing was unpacked. Run this again, and if that does not help, please tell us: $repo/issues" }
             Write-Host '    It did not arrive whole. Getting it once more' -ForegroundColor DarkGray           # Windows does not always say when a download broke off
         }
-        Expand-Archive -LiteralPath $zip (Join-Path $temp 'files') -ErrorAction Stop
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::ExtractToDirectory($zip, (Join-Path $temp 'files'))         # Expand-Archive does the same and takes many times as long
         Copy-Over (Join-Path $temp $(if ($main) { 'files\TerpPilot-main' } else { 'files\TerpPilot' })) $to (Join-Path $temp 'old')
     }
     function Get-Names($folder, $before = '') {             # every file in there, by its way from there
