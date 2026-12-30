@@ -72,9 +72,14 @@ def rules(code):
     return tuple(phrase(k) for k in ENGLISH)
 
 
+SITE = r'[a-z][a-z0-9-]{2,39}'
+SHOPS = re.compile(rf'\b({SITE}(?:,\s*{SITE}){{0,4}},? and {SITE}) windows\b', re.I)
+
+
 def shop_windows(words, listed, desktop):
     """Product titles can be identical. Only an explicit list of windows can name sites instead."""
-    if tongue.code != 'en' or not re.match(r'(?i)^(?:please )?(?:compare|check|read)\b', words):
+    if (tongue.code != 'en' or not re.match(r'(?i)^(?:please )?(?:compare|check|read)\b', words)
+            or not (match := SHOPS.search(words))):
         return {}
     _, excluding, negative, _ = rules('en')
     plain = tongue.plain(words)
@@ -82,10 +87,6 @@ def shop_windows(words, listed, desktop):
         return {}
     import page
     import reflex
-    site = r'[a-z][a-z0-9-]{2,39}'
-    match = re.search(rf'\b({site}(?:,\s*{site}){{0,4}},? and {site}) windows\b', words, re.I)
-    if not match:
-        return {}
     sites = re.split(r',\s*(?:and )?| and ', match[1], flags=re.I)
     if len({s.casefold() for s in sites}) != len(sites):
         return {}
@@ -147,7 +148,7 @@ def select(goal, desktop, front=None, previous=None):
                         if skip:
                             omit.add(hwnd)
     if not all_open and len(found) < 2:
-        if 'windows' in words.lower() and (shops := shop_windows(words, listed, desktop)):
+        if ('windows' in words or 'Windows' in words) and (shops := shop_windows(words, listed, desktop)):
             return shops, [], opened
         return None
     choices, missing = {}, []
