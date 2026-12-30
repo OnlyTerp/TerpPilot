@@ -59,6 +59,8 @@ import Testing
         #expect(Helpers.asked("In a fresh chat ask Claude as a research helper to explain red giants", []) == .start("explain red giants", who: ["claude"], compares: false))
         #expect(Helpers.asked("Start a fresh chat with a Claude helper to explain this screen", []) == .cannot)
         #expect(Helpers.asked("In a new chat ask the Claude and Codex helper to explain stars", []) == .cannot)
+        #expect(Helpers.asked("A new Claude helper to explain polar orbits", []) == .start("explain polar orbits", who: ["claude"], compares: false))
+        #expect(Helpers.asked("Via a new unrecognized channel ask Claude as a helper to explain polar orbits", []) == .cannot)
         #expect(Helpers.asked("Get a new Codex coding agent to explain monads", []) == .start("explain monads", who: ["chatgpt"], compares: false))
         #expect(Helpers.asked("Use Claude as a background research helper to explain enums", []) == .start("explain enums", who: ["claude"], compares: false))
         var job = Helper(task: "explain monads", who: ["chatgpt"])

@@ -353,12 +353,16 @@ public final class Helpers: @unchecked Sendable {
     private static let setupWords = Set("a an the to and me my as for with in by from on that can you please explicitly only just new fresh separate background coding research text agent helper chat session conversation using use ask have start launch open create act acting role it codex claude code chatgpt gemini antigravity".split(separator: " "))
     private static let textOnly = Rule(#"\b(?:no|without) (?:screen(?: context| access)?|attachments?|files?)\b"#)
     private static func newHelper(_ civil: String, original text: String) -> Order? {
-        guard let lead = delegate.start(civil), newRole.has(civil), roleWord.has(civil), provider.has(civil) else { return nil }
-        let rest = String(civil[lead.range.upperBound...])
-        guard let job = topic.find(rest) else { return .cannot }
+        guard newRole.has(civil), roleWord.has(civil), provider.has(civil) else { return nil }
+        let lead = delegate.start(civil)
+        let rest = String(civil[(lead?.range.upperBound ?? civil.startIndex)...])
+        guard let job = topic.find(rest) else { return lead == nil ? nil : .cannot }
         let setup = String(rest[..<job.range.lowerBound]), task = String(rest[job.range])
         let names = provider.all(setup)
-        guard newRole.has(setup), roleWord.has(setup), names.count == 1, let name = names.first,
+        guard newRole.has(setup), roleWord.has(setup), !names.isEmpty else { return nil }
+        // A named helper is a requirement, not a cue for the default planner
+        // to give its own answer under someone else's name.
+        guard names.count == 1, let name = names.first,
               textOnly.replace(setup, "").split(separator: " ").allSatisfy(setupWords.contains),
               !text.contains(where: { "\"“‘`".contains($0) }),
               !touches(task), !pointing.has(task) else { return .cannot }
