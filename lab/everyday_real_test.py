@@ -216,11 +216,12 @@ def one(mind, kinds, page, said, talk=()):
         if name not in (*rig.L.host.addons, "pointat", "veil") and isinstance(getattr(kind, "DO", None), (set, frozenset, dict, list, tuple)): rig.L.host.addons[name] = Ability(kind, window.did)
     rig.L.host.addons["strokes"] = Mouse()
     def go(url, *_): window.did.append("go " + url); window.moved(url, url); return window
+    here = [window]
     def opened(name, *_):
         window.did.append(f"open {name}"); new = PAGES["notepad"]() if "notepad" in str(name).casefold() else window
-        new.did = window.did; return new
+        new.did = window.did; here[0] = new; return new
     desk = Fake(describe=lambda w: "Open windows:\n" + json.dumps(dict(window=1, app=window.app, title=window.title, current=True), ensure_ascii=False) + '\n{"window":2,"app":"explorer.exe","title":"Downloads"}',
-                current=lambda: window, go=go, tab=lambda *a: window, open=opened, view=lambda *a: window, windows=lambda: [], rolling=lambda: False)
+                current=lambda: here[0], go=go, tab=lambda *a: window, open=opened, view=lambda *a: here[0], windows=lambda: [], rolling=lambda: False)
     start = time.perf_counter()
     try: r = rig.L.run(said, window, 5, desk, [*talk, "user: " + said])
     except Exception as x:
