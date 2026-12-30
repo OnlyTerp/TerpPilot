@@ -302,6 +302,10 @@ for evil in ("main.py\n>x", "a\x1b[31m", "a\u202eyp.niam", "x" * 201, "", None):
     check(f"file: refused {str(evil)[:12]!r}", do(w, "file", what=evil).startswith("!") and not host.steps)
 w = use(Code())
 check("symbol", do(w, "symbol", what="load cart") == "You are at load_cart, line 55.")
+w = use(Code())
+w.offered = lambda: ["sendFile (method)", "sendfile (function)", "sendfileLater (function)"] if w.typed else []
+check("match the actual symbol name, not the kind or substring", "at sendfile" in do(w, "symbol", what="sendfile") and w.ln == 55)
+check("a partial symbol does not jump elsewhere", "finds no symbol" in do(w, "symbol", what="later"))
 
 w = use(Code())
 check("search: how much was found", do(w, "search", what="fetch user") == "12 results in 3 files for fetch user." and not host.asked)
@@ -369,11 +373,13 @@ w = use(Code())
 check("terminal", do(w, "terminal") == "The terminal is open." and do(w, "terminal") == "The terminal is open already.")
 w = use(Code(fkeys=True))
 check("new terminal uses create, never toggle", "terminal" in do(w, "new_terminal").lower() and pressed() == ["ctrl+shift+`"])
-for act, label in (("accept", "Keep"), ("reject", "Undo")):
+for act, label in (("accept", "Keep this Change"), ("reject", "Undo this Change")):
     w = use(Code())
     w.more = {77: dict(role="Button", label="Keep"), 78: dict(role="Button", label="Undo")}
     check("never take ordinary undo as an AI edit", "change" in do(w, act) and not host.steps and not host.asked)
     w.more[79] = dict(role="Button", label="1 of 2 changes")
+    check("file-level Keep and Undo also have a counter", "change" in do(w, act) and not host.steps)
+    w.more[77]["label"], w.more[78]["label"] = "Keep this Change", "Undo this Change"
     check("one edit needs its own yes", do(w, act) == "! no" and not w.did and host.asked == ["click " + label], host.asked)
     host.yes = True
     check("only that edit, no claim on unchanged controls", "cannot" in do(w, act) and w.did == [label], w.did)
@@ -385,6 +391,8 @@ w = use(Code(fkeys=True))
 w.pressed = lambda k: setattr(w, "extra", "Found 5 references in 2 files")
 check("reports new reference count", "5 references in 2 files" in do(w, "references"))
 check("stale count is not proof", "5 references" not in do(w, "references"))
+w.pressed = lambda k: setattr(w, "extra", "\nFound 3 symbols in C:\\work\\private.js")
+check("VS Code reference announcement without private path", "3 symbols" in (x := do(w, "references")) and "private" not in x, x)
 w = use(Code(fkeys=True))
 w.pressed = lambda k: setattr(w, "box", "line") if k == "ctrl+g" else None
 original = w.act
