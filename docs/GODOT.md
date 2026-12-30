@@ -34,6 +34,8 @@ For changes to nodes in the editor, "Undo that" takes back what TerpPilot did, a
 
 "It" in the next part means the last node you named. Left and right use the scene's horizontal axis, not the view. Red, green and blue use tint, not pixels in a texture. Use unique names for materials and saved scenes. If a description matches more than one node, select the one you mean.
 
+When you change a child of a scene instance, such as a pickup's sound player, the helper turns on **Editable Children** for that instance. Saving the level keeps the change there, not in the original scene. Undo takes back the setting too if the helper turned it on. If several sound files have the same name, give the path from the project folder.
+
 For an older helper, ask to take it out, then approve installation of the new one when prompted. Save the project before restarting.
 
 ## Good to know
