@@ -96,7 +96,7 @@ print("Blender: spoken units, corrections, scope, no invented steps or code")
 
 CATALOG = dict(tree=dict(kinds=dict(oak=[4.4, 4.4, 5], pine=[2.9, 2.9, 5.2], bare=[3, 3, 4]), colors=["leaves", "bark"], options=["snow"], opens=False, held=False),
                chest=dict(kinds=dict(wood=[1, .64, .72]), colors=["wood", "trim", "lock", "gem"], options=["loot", "front"], opens=True, held=False),
-               sword=dict(kinds=dict(long=[.26, .06, 1.15], dagger=[.12, .04, .36]), colors=["blade", "guard", "grip"], options=["blade", "jewel"], opens=False, held=True),
+               sword=dict(kinds=dict(long=[.26, .06, 1.15], dagger=[.12, .04, .36]), colors=["blade", "guard", "grip"], options=["blade", "jewel", "runes"], opens=False, held=True),
                lantern=dict(kinds=dict(hand=[.2, .2, .4]), colors=["light"], options=[], opens=False, held=False),
                well=dict(kinds=dict(stone=[1.9, 1.8, 2.6]), colors=["stone", "roof"], options=[], opens=False, held=False),
                house=dict(kinds=dict(cottage=[4.6, 4, 4.4]), colors=["walls", "roof"], options=[], opens=True, held=False),
@@ -234,6 +234,10 @@ said, design = wish("A chest whose lid rotates open on a hinge", one(model="ches
 assert design["items"][0]["action"] == ["open"] and "size" not in design["items"][0], design
 said, design = wish("A dagger that turns slowly in place like a showcase pedestal", one(model="sword", kind="dagger", action=["spin"]))
 assert [i["model"] for i in design["items"]] == ["sword"]
+said, design = wish("A flame-red shortsword with etched runes", one(model="flame_shortsword"))
+assert design["items"][0]["model"] == "sword" and design["items"][0]["options"]["runes"] is True and design["items"][0]["colors"]["blade"] == "c83a32", design
+said, design = wish("A lantern prop with blue floating runes beneath", one(model="lantern"), one(model="lantern"))
+assert "colors" not in design["items"][0] and "Not in it: runes." in said, "their color does not go to something else"
 said, design = wish("Four pine trees spaced 5 meters apart in a row", one(model="tree", kind="pine", count=4))
 assert design["apart"] == 5
 said, design = wish("A treasure chest decorated with four small green gems", one(model="chest"))
@@ -250,8 +254,8 @@ assert design["items"][0]["options"]["twisted"] is True
 said, design = wish("A dagger with a green-glowing grip", one(model="sword", kind="dagger"))
 assert design["items"][0]["colors"]["grip"].endswith("e"), design
 square = dict(items=[dict(model="well")], arrange="square")
-said, design = wish("A village square with a well and a pond", square, square)
-assert "build it from solids" in asked[1] and "Not in it: pond." in said, "what is missing is said"
+said, design = wish("A village square with a well and a stage", square, square)
+assert "build it from solids" in asked[1] and "Not in it: stage." in said, "what is missing is said"
 said, _ = wish("A village square with a well and a moat", dict(square, missing=["a moat"]))
 assert "Not in it: a moat." in said
 twice = dict(one(model="tree"), new=[dict(name="oak", parts=["box 804020 0 0 0 1 .6 .5"]), dict(name="squirrel", parts=["box 804020 0 0 0 1 .6 .5"])])

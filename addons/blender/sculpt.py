@@ -2,7 +2,7 @@
 import json
 import re
 
-from .order import BEYOND, THINGS, UNMODELED, WHEN, check, excused, measure, moving, named, paint, plain, shaped, subject, lacking, spaced, told, trimmed, whole
+from .order import BEYOND, THINGS, UNMODELED, WHEN, check, excused, measure, moving, named, paint, plain, shaped, subject, said as named_in, lacking, spaced, told, trimmed, whole
 from .spoken import LEAD, numbers
 
 FORMATS = r'fbx|glb|gltf|obj'
@@ -178,6 +178,8 @@ def understood(text, order, catalog, again=False):
         if not design.get(key):
             design.pop(key, None)
     for item in things[0]:
+        if item.get('model') not in catalog and (known := {m for *_, m, _ in named_in(str(item.get('model')).replace('_', ' ').lower())} & set(catalog)):
+            item['model'] = min(known)        # "flame shortsword" is the sword
         if item.get('model') not in catalog:
             raise ValueError(f'There is no model {item.get("model")!r}, so it cannot be in items. Build it from solids under new, with a name and parts. If there are several, give that entry a count.')
         tidy(item, ITEM, catalog.get(item.get('model')))

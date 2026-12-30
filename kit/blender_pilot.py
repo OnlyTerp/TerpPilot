@@ -649,7 +649,7 @@ def assemble(ctx, design, source=None, close=None):
             lost = props.loose(prop, standing=False)
             require(not lost, f'{len(lost)} part(s) of {spec["name"]} touch nothing, one at {lost[0][1] if lost else ""}. Let every part overlap its neighbour.')
         low, high = props.span(prop)
-        lift = spec.get('lift', .25 * min(1.6, high.z - low.z) if 'hover' in spec.get('action', []) else 0)
+        lift = spec.get('lift', .25 * min(1.6, max(high.z - low.z, .6 * (high.x - low.x))) if 'hover' in spec.get('action', []) else 0)
         group, root = [], None
         for piece in prop.pieces:
             motion, pivot = piece.motion, piece.pivot.copy()
@@ -793,7 +793,8 @@ def pictures(scene, points, side=400, views=4, close=()):
     sky['Color'].default_value, sky['Strength'].default_value = (.62, .76, 1, 1), .75
     ctx = bpy.context
     actors = [o for o in scene.objects if o.animation_data and o.animation_data.action]
-    half = 1
+    half, (low, high), fonts = 1, extent(points), set(bpy.data.fonts)
+    size = [f'{v:.3g}' for v in (high - low) * scene.unit_settings.scale_length]
     if actors:
         end = max(o.animation_data.action.frame_range[1] for o in actors)
         names = {o.animation_data.action.name for o in actors}
@@ -821,6 +822,17 @@ def pictures(scene, points, side=400, views=4, close=()):
     cam.data.lens = 70
     scene.collection.objects.link(cam)
     scene.camera = cam
+    label = bpy.data.objects.new('Size', bpy.data.curves.new('Size', 'FONT'))      # how large it is, in the corner of the first view
+    label.data.body = f'{size[0]} m wide, {size[2]} m high'
+    ink = bpy.data.materials.new('Ink')
+    ink.use_nodes = True
+    ink.node_tree.nodes.clear()
+    glow, out = ink.node_tree.nodes.new('ShaderNodeEmission'), ink.node_tree.nodes.new('ShaderNodeOutputMaterial')
+    glow.inputs['Color'].default_value = (.03, .035, .06, 1)
+    ink.node_tree.links.new(glow.outputs[0], out.inputs['Surface'])
+    label.data.materials.append(ink)
+    label.parent, label.visible_shadow = cam, False
+    scene.collection.objects.link(label)
     alone = sum(o.type == 'MESH' and not o.parent for o in scene.objects) < 3      # the floor is one
     rise = .72 if not alone or hi.z - lo.z < .5 * max(hi.x - lo.x, hi.y - lo.y) and len(points) > 60 else .38
     cols = 2 if views > 1 else 1
@@ -855,6 +867,8 @@ def pictures(scene, points, side=400, views=4, close=()):
                 away = max(max(abs(p.x), abs(p.y)) * 1.05 * 70 / 18 + p.z for p in seen)
                 cam.location = aim + away * direction
                 cam.data.clip_start, cam.data.clip_end = away / 100, away * 50
+                label.hide_render, near = i > 0, away * .02
+                label.location, label.data.size = (-near * .245, -near * .243, -near), near * .03
                 require('FINISHED' in bpy.ops.render.render(scene=scene.name), 'Four-side render failed.')
                 bpy.data.images['Render Result'].save_render(path, scene=scene)
                 view = bpy.data.images.load(path, check_existing=False)
@@ -875,6 +889,12 @@ def pictures(scene, points, side=400, views=4, close=()):
     finally:
         scene.frame_set(1)
         bpy.data.images.remove(sheet)
+        written = label.data
+        bpy.data.objects.remove(label)
+        bpy.data.curves.remove(written)
+        bpy.data.materials.remove(ink)
+        for font in set(bpy.data.fonts) - fonts:
+            bpy.data.fonts.remove(font)
 
 
 def exports():
