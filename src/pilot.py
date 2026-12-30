@@ -4838,11 +4838,13 @@ class TerpPilot:
         private_reply = False
 
         def local_lookup(text):
-            if choosing and reflex.search_name(text, bool(name_reply or local_reply)):
+            # A request to look something up stays read-only. Asking for a
+            # filename in the middle of another job does not change that job.
+            if local_reply and reflex.search_name(text, True):
                 return True
             if any(reflex.local_search(part) and not reflex.searches_here(part, self.window) for part in tongue.parts(text)):
                 return True
-            return bool(local_reply or name_reply) and (not words.has_order(text) or
+            return bool(local_reply) and (not words.has_order(text) or
                                     re.search(r"\b(?:again|it|that|those|them|same|there|instead)\b", reflex.plain(text)) is not None)
 
         self.steps, self.waited, self.first, self.focus_ms, self.began, self.clock, self.lapped = [], 0.0, None, 0.0, start, [{}], start
@@ -5204,9 +5206,9 @@ class TerpPilot:
         if desktop and not self.guest and not head and not went and not led:
             done = quickly(goal)
             if done or quick:
-                if done and done["status"] == "done" and not self.shy and (name_reply or local_reply):
+                if done and done["status"] == "done" and not self.shy and choosing:
                     self.open = self.search_question = False
-                    self.name_question = ""
+                    self.name_question = self.question_channel = ""
                 return done
         if not head:
             self.roll.stop()
@@ -6174,9 +6176,14 @@ class TerpPilot:
                             raise Aside(why)
                     if reminder and step.get("do") not in ("ask", "answer", "timer", "done", "fail", "look"):
                         raise Stop("This is a reminder label. Use timer or ask for a time without reading the screen.")
-                    if private_reply and not local_only and _outside_reply(step, self.window, channel):
-                        self.drop()
-                        return finish("ask", "I kept that answer private. What should I do next? For a web search, please give me a separate public query.")
+                    if private_reply and not local_only:
+                        wrong_app = (name_reply == "app" and step.get("do") == "open"
+                                     and str(step.get("app") or "").casefold() != goal.strip().strip('"“”').casefold())
+                        if wrong_app or _outside_reply(step, self.window, channel):
+                            self.drop()
+                            if name_reply == "app":
+                                return finish("ask", "Which app should I open? Please give its full name.")
+                            return finish("ask", "I kept that answer private. What should I do next? For a web search, please give me a separate public query.")
                     # A shortcut declining a local search does not authorize a
                     # web search. A field write can submit text as it is typed.
                     if (local_only or private_reply) and step.get("do") == "tool" and self.host and getattr(self.host, "servers", None) and self.host.owner("tool") is self.host.servers:
@@ -7160,7 +7167,7 @@ class TerpPilot:
                         if launch_question(goal, name):
                             return finish("ask", "I left the app alone. Do you want me to open it?")
                         approval = not self.guest and envelope.launches(name, self.order or self.spoken)
-                        bind_reply = local_only and name_reply == "app"
+                        bind_reply = (local_only or private_reply) and name_reply == "app"
                         launch = self.prepare_open(desktop, str(name), approval=approval or bind_reply)
                         if approval and not agrees(f"Open {whole(name, 80)}", whole(name, 80)):
                             return finish("declined", "Okay, I left it closed.")
