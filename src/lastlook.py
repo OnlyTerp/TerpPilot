@@ -469,6 +469,8 @@ class Wish:
         if step.get("do") in ("look", "scroll", "answer", "window", "tab"):
             return
         self.jobs.add(pilot.past.job)
+        if not self.several and str(getattr(window, "app", "") or "").casefold() != "explorer.exe":
+            return                              # one order costs nothing here. In a folder "no, leave the March one" can come after it
         at = (getattr(window, "at", None) or {}).get("window_id")
         try:
             for root in [*(folders(pilot, window) if at not in self.programs else ()), *(spoken(self.said()) if self.several else ())]:
