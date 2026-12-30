@@ -5408,7 +5408,11 @@ class TerpPilot:
                 # ordinary unbound edits in whichever window is in front.
                 if not reading or not reading.forms or self.steps or scope.omitted or reading.goal != goal:
                     return finish("fail", "I couldn't match all the forms to separate windows. I left them alone.")
+                prompt = together
                 lines.records = manyforms.Records()
+                if getattr(self.brain, "sees", False):
+                    lines.form_picture = manyforms.picture(reading)
+                lines.forms_changed = reading.changes
             if reading and reading.plan_rules and reading.goal == goal and not self.steps:
                 lines.plan_rules = reading.plan_rules
                 lines.telling = None
@@ -5470,6 +5474,8 @@ class TerpPilot:
                     break
                 if kind == "error" and self.halted:
                     return finish("stopped", "")
+                if kind == "forms_changed":
+                    return finish("fail", "A window changed before I could check the forms. I left them alone.")
                 if kind == "skill_changed":
                     return finish("stopped", "") if self.halted else finish("ask", "The skill changed or was switched off. Please review it before continuing.")
                 if kind == "error":
@@ -7846,8 +7852,10 @@ class TerpPilot:
             put(steps.add(text))
 
         try:
-            more, sheet = {}, self.sheet
-            if sheet and sheet != self.pictured:        # never the same picture twice
+            more, sheet = {}, None if records else self.sheet
+            if picture := getattr(lines, "form_picture", None):
+                more = dict(picture=picture)
+            elif sheet and sheet != self.pictured:        # never the same picture twice
                 if len(sheet) == 5:
                     self.check_canvas(self.window, sheet)
                 more = dict(picture=sheet[2].drawn(self.window.painted))
@@ -7866,6 +7874,8 @@ class TerpPilot:
                     told = self.shown           # "as described before"
                 if told and told[5] is not None and self.brain.forgets(told[5], getattr(self.brain, "weigh", len)(prompt + extra) + 6000 * bool(more)):       # to make room for this question it would forget the window that the changes belong to
                     prompt, told = f"{prompt}\nAll of the window, as it is now:\n{told[3]}\n", told[:4] + (0, None)
+                if (changed := getattr(lines, "forms_changed", None)) and changed():
+                    return lines.put(("forms_changed", None))
                 for page in getattr(lines, "skill_pages", ()):
                     if not page.approved_for(getattr(self.host, "skills", None)):
                         return lines.put(("skill_changed", None))
