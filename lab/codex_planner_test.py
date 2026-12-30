@@ -107,6 +107,63 @@ class Planner(unittest.TestCase):
         self.assertEqual(w.calls("mcpServerStatus/list"), [dict(threadId=w.calls("turn/start")[0]["threadId"])] * 2)
         self.assertEqual(w.calls("thread/start")[0]["sandbox"], "read-only")
 
+    def test_an_older_codex_without_a_browser_can_still_answer(self):
+        w = Wire()
+
+        def older(argv, **options):
+            # --disable rejects an unknown feature. Config overrides that
+            # the installed version does not understand are ignored.
+            if ("--disable", "browser_use_external") in zip(argv, argv[1:]):
+                w.kill()
+            return w
+
+        self.launch.side_effect = older
+        self.assertEqual(self.make(w).ask("Two plus two?")["final"], "Four.")
+        self.assertEqual(len(w.calls("turn/start")), 1)
+
+    def test_old_codex_rejects_the_new_agent_table_before_inventory(self):
+        w = Wire()
+        server = dict(name="old", enabled=True, transport=dict(type="stdio"))
+
+        def older(argv, **options):
+            if "features.multi_agent_v2.disable_native_tools=true" in argv:
+                return subprocess.CompletedProcess(argv, 1, b"")
+            return self.output([dict(server, enabled="mcp_servers.old.enabled=false" not in argv)])
+
+        self.cli.side_effect = older
+        self.assertEqual(self.make(w).ask("Two plus two?")["final"], "Four.")
+        argv = self.launch.call_args.args[0]
+        self.assertIn("features.multi_agent_v2=false", argv)
+        self.assertIn("mcp_servers.old.enabled=false", argv)
+        self.assertNotIn("features.multi_agent_v2.disable_native_tools=true", argv)
+        self.assertEqual(len(w.calls("turn/start")), 1)
+
+    def test_a_failed_inventory_verification_never_downgrades(self):
+        entry = dict(name="old", enabled=True, transport=dict(type="stdio"))
+        self.cli.side_effect = [self.output([entry]), subprocess.CompletedProcess([], 1, b""), self.output([])]
+        with self.assertRaises(line.NoReplay):
+            self.make(Wire())
+        self.launch.assert_not_called()
+
+    def test_planner_does_not_inherit_coding_context_or_turn_off_hooks(self):
+        w = Wire()
+        b = self.make(w)
+        self.assertEqual(b.ask("Two plus two?")["final"], "Four.")
+        argv = self.launch.call_args.args[0]
+        settings = dict(arg.split("=", 1) for prev, arg in zip(argv, argv[1:]) if prev == "-c")
+        for key in ("skills.include_instructions", "features.memories", "features.skill_search",
+                    "features.view_image", "features.image_generation", "features.sleep_tool",
+                    "include_environment_context", "include_collaboration_mode_instructions"):
+            self.assertEqual(settings.get(key), "false", key)
+        self.assertEqual(settings.get("project_doc_max_bytes"), "0")
+        self.assertEqual(settings.get("features.multi_agent_v2.disable_native_tools"), "true")
+        self.assertEqual(settings.get("tools.experimental_request_user_input.enabled"), "false")
+        self.assertNotIn("features.hooks", settings)
+        self.assertNotIn("notify", settings)
+        self.assertNotIn("hooks", argv)
+        self.assertNotIn("include_permissions_instructions", settings)
+        self.assertTrue(w.calls("thread/start")[0]["ephemeral"])
+
     def test_unverified_inventory_never_starts_a_server(self):
         server = dict(name="local", transport=dict(type="stdio"), enabled=True)
         for answers in ([self.output([server])] * 2, [self.output([dict(server, name="bad.name")])],
