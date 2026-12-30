@@ -91,6 +91,10 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         full = "import pathlib; real = pathlib.Path.mkdir\ndef mkdir(p, *a, **k):\n    if p.name.startswith('new-'): raise OSError(28, 'No space left on device')\n    return real(p, *a, **k)\npathlib.Path.mkdir = mkdir\n"
         check("where nothing can be written it starts all the same", not (failed := ends([start(full + NEW)])) and not (gen / "Accessibility.py").exists(), str(failed))
         shutil.rmtree(gen, ignore_errors=True)
+        setup = subprocess.run([sys.executable, str(SRC / "wrappers.py")], env=env, capture_output=True, text=True, timeout=120, creationflags=0x08000000)
+        check("the way setup calls it", not setup.returncode and not setup.stderr and len(made()) >= 5 and all(complete(gen / x) for x in made() if x != "__init__.py"), setup.stderr[-300:])
+
+        shutil.rmtree(gen, ignore_errors=True)
         check("page.py comes up on a fresh installation", not (failed := ends([start("import page; assert page.U.IUIAutomation2 and page.U.IAccessible") for _ in range(3)])), str(failed))
 
 print("ALL GOOD" if not bad else f"{bad} FAILED")
