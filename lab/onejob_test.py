@@ -207,19 +207,26 @@ class Editor(ledger_test.Lab):
 
     def test_editor_exposes_only_the_focused_menu_entry_on_the_page(self):
         knobs = pilot.knobs
-        page = ledger_test.rig.Page(dict(role="MenuItem", label="File"))
+        page = ledger_test.rig.Page(dict(role="MenuItem", label="File", el=ledger_test.Fake(CurrentName="File")))
         top = page.rows[1]
         first = ledger_test.Fake(CurrentName="New Text File Ctrl+N", CurrentIsEnabled=True, CurrentIsOffscreen=False)
-        folder = ledger_test.Fake(CurrentName="Open Folder... Ctrl+K Ctrl+O", CurrentIsEnabled=True, CurrentIsOffscreen=False)
+        folder = ledger_test.Fake(CurrentName="Open Folder... Ctrl+K Ctrl+O", CurrentIsEnabled=True, CurrentIsOffscreen=True)
+        menu = ledger_test.Fake(CurrentName="File", CurrentIsOffscreen=False)
         page.tap = lambda *xy: page.rows.update({2: dict(top, id=2, label=first.CurrentName, el=first)})
         def children(root, role):
-            return [first, folder] if root == top["el"] and role == knobs.MENUITEM else []
+            if root is top["el"] and role == knobs.MENU:
+                return [menu] if 2 in page.rows else []
+            return [first, folder] if root is menu and role == knobs.MENUITEM else []
         with patch.object(knobs, "tops", return_value=[]), patch.object(knobs, "opener", return_value=True), \
                 patch.object(knobs, "elements", children), patch.object(knobs, "invoke") as invoke:
             knobs.page_menu(page, ["Open Folder"], top)
             invoke.assert_called_once_with(folder)
+            del page.rows[2]
             folder.CurrentIsEnabled = False
             with self.assertRaisesRegex(ValueError, "greyed out"):
+                knobs.page_menu(page, ["Open Folder"], top)
+            folder.CurrentIsEnabled = True
+            with self.assertRaises(ValueError):        # never borrow a pre-existing menu
                 knobs.page_menu(page, ["Open Folder"], top)
             invoke.assert_called_once()
         with self.assertRaises(ValueError):
@@ -241,6 +248,26 @@ class Editor(ledger_test.Lab):
 
 
 class Slow(ledger_test.Lab):
+    def test_a_matching_process_can_still_be_loading_a_file(self):
+        import system
+        with patch.object(system.native, "passing", return_value=False), patch.object(system.native, "kind", return_value="Frame"), \
+                patch.object(system.Opening, "launched", return_value=True):
+            for name, exe, start, ready in (
+                    ("banner.png", "gimp-3.exe", "GNU Image Manipulation Program", "[banner] (imported)-1.0 – GIMP"),
+                    ("wavelet.wav", "Audacity.exe", "Audacity", "wavelet"),
+                    ("crate.blend", "blender.exe", "* (Unsaved) - Blender 4.5.5 LTS", "crate.blend - Blender"),
+                    ("unpack.msi", "msiexec.exe", "Starting up", "Product installer")):
+                with self.subTest(exe=exe):
+                    opening = system.Opening(name, None, {})
+                    self.assertFalse(opening.fits(61, 8, exe, start))
+                    self.assertTrue(opening.fits(61, 8, exe, ready))
+            with patch.object(system.os.path, "isdir", return_value=True):
+                project = system.Opening("Market Project", "VS Code", {})
+                self.assertFalse(project.fits(61, 8, "Code.exe", "Visual Studio Code"))
+                self.assertFalse(project.fits(62, 9, "other.exe", "Market Project - Other"))
+                self.assertTrue(project.fits(61, 8, "Code.exe", "Market Project - Visual Studio Code"))
+                self.assertTrue(system.Opening("Market Project", "Windows Explorer", {}).fits(63, 10, "explorer.exe", "Market Project"))
+
     def test_the_next_look_is_at_the_file_not_the_splash_or_the_old_window(self):
         import system
         sheet = Form(title="deposits.ods — LibreOffice Calc", fields=FIELDS)
@@ -277,6 +304,18 @@ class Slow(ledger_test.Lab):
         with patch.object(system.terminal, "owner", return_value=8), patch.object(system.u, "IsWindow", side_effect=[True, False]):
             s.front(21)
         self.assertNotEqual(s.host.desktop.front, 21)
+
+    def test_a_handle_that_disappeared_before_the_next_look_is_forgotten(self):
+        import system
+        clock = ledger_test.Fast()
+        p = self.start(Form(fields=FIELDS), lambda text, p: [])
+        opening = system.Opening("report.xlsx", None, {})
+        opening.target = 21, 8
+        p.awaited = dict(before={}, name=opening.name, at=clock.monotonic(), opening=opening)
+        desk = ledger_test.Fake(front=21, windows=lambda *a: [])
+        with patch.object(pilot, "time", clock), patch.object(pilot.native.u, "IsWindow", return_value=False):
+            p.arrives(desk, lambda: False, lambda text: None, most=1)
+        self.assertIsNone(desk.front)
 
     def test_a_program_that_is_slow_to_come_up(self):
         """An office took half a minute after an update. The brain looked twice, saw nothing, and the job was over."""
