@@ -83,6 +83,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Shorter answers**, with the number first. Try this: "What's 17 times 23?"
 - **Less work.** The bar uses less of your processor while it waits, a ChatGPT plan has less to read for each question, and cutting the start off a long recording can take seconds instead of a minute.
 - An agent you let in can ask for a [close-up](docs/AGENTS.md) of small print without moving your mouse.
+- **Stop right behind a request counts.** Escape twice, the stop button or a typed "stop" in the first moment, before anything shows, sometimes came too early: the request was done all the same.
+- **What you say while a question waits is no longer lost.** Without a voice service, a new request spoken at that moment was dropped without a word. Now it has its turn once you have answered. It never counts as a yes.
 
 ### Known gaps
 

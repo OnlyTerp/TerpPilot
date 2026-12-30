@@ -16,7 +16,7 @@ def session(best=True):
     now = time.perf_counter()
     s.__dict__.update(truth=("", -99.0), handed=[], since=[], taken=0, turn=[], kept="", owed=0.0, put_off=[], off=(0.0, ""), piece=("", 0.0), state="live", mode="", playing=False, saying="", caught=0.0, covered=0.0,
                       pending=None, active=None, trying="", head=None, address_open=None, address_sent=None, address_doubt=None, jobs=queue.Queue(), lane=threading.RLock(), ear=now, wrote=now - 1, closed=now, turned=0.0, silenced=(0.0, ""), outcome=None, alone=False, claim=None,
-                      phrase=0, began=None, near=0.0, recent=[], tried="", epoch=1, got_for=("", []), last=None, ears=N(best=best, far=N(failed=None) if best else None, talking=False, level=1.0, model=1), log=lambda kind, **k: ran.append((kind, k)))
+                      phrase=0, began=None, near=0.0, read_until=0.0, recent=[], tried="", epoch=1, got_for=("", []), last=None, ears=N(best=best, far=N(failed=None) if best else None, talking=False, level=1.0, model=1), log=lambda kind, **k: ran.append((kind, k)))
     s.without.side_effect = s.meant.side_effect = lambda t: t
     for quiet in "practised pause_doubt made_up trails_off side_question takes_back overtaken played doubtful rung moded quoting ends in_line beside adds far running may_go_on".split():
         if hasattr(s, quiet): getattr(s, quiet).return_value = False
