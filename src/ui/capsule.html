@@ -53,7 +53,8 @@ button{cursor:default;transition:background .12s,color .12s,transform .12s}butto
 /* it goes on by itself, so it is not red and its button does not call for him */
 .heals #mark i{background:var(--off)}@media(forced-colors:active){.heals #mark i,.shut #mark i{background:GrayText}}
 #time{flex:none;color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}#time:empty{display:none}
-#main{grid-area:main;height:36px;margin-right:10px;min-width:58px;width:max-content;padding:0 15px;border-radius:18px;background:var(--soft);font-weight:550}#main:hover{background:rgba(255,255,255,.16)}
+#main,#micSettings{height:36px;min-width:58px;width:max-content;padding:0 15px;border-radius:18px;background:var(--soft);font-weight:550}#main:hover,#micSettings:hover{background:rgba(255,255,255,.16)}
+#main{grid-area:main;margin-right:10px}#micSettings{flex:none}
 .off #main,.broken #main,.typed #main{background:var(--lime);color:#11160a;font-weight:650}.off #main:hover,.broken #main:hover,.typed #main:hover{background:#c8ff6e}
 #main:disabled,#main:disabled:hover{background:var(--soft);color:var(--dim);font-weight:550}      /* not yet: grey, as lime is what works */
 #tools{grid-area:tools;display:flex;align-items:center;gap:2px;padding:9px 10px 0 45px}.inline #tools{padding:0 10px 0 0}
@@ -197,6 +198,7 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
      <svg id="ends" width="22" height="22" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path/></svg></div>
     <div id="words"><div id="line"></div><div id="sub"></div></div>
     <form id="type" data-still hidden><textarea id="box" rows="1" maxlength="4000" autocomplete="off" spellcheck="false" placeholder="Tell Terp what to do" aria-label="Tell Terp what to do"></textarea></form>
+    <button id="micSettings" hidden></button>
     <span id="time"></span>
    </div>
    <div id="far" role="progressbar" aria-label="How far it is" aria-valuemin="0" hidden></div>
@@ -262,7 +264,7 @@ function beside(m){const rests=m.shut!==A.shut,other=m.answer!==A.answer||m.pace
 function hear(){if(mic)mic.getAudioTracks()[0].enabled=!muted&&!A.shut;if(rough&&rough.s)rough.s.getAudioTracks()[0].enabled=!muted&&!A.shut;if(pc&&pc.sound)pc.sound.muted=!!way||A.mode==='text'}
 /* Something is wrong with the microphone. That stays until it is put right or he does something else, but not over a film. The button beside it opens the page of Windows where he can change it, and once Windows lets the bar hear, it says so by itself. */
 const BARRED='Windows blocked the microphone. Allow it in Settings, then try again.',AILS=[[/^Windows blocked the microphone/,'microphone'],[/^(Your microphone is silent|The microphone is gone)/,'sound'],[/^Another program holds the microphone/,'held']];
-const ails=t=>(AILS.find(x=>x[0].test(t))||[])[1]||'',ill=()=>busy||holding||kind==='you'?'':ails(text[0]),page=()=>{const p=ill();return !host.settings||p==='held'||own||yours||fix||cure||typing&&$('box').value.trim()?'':p};
+const ails=t=>(AILS.find(x=>x[0].test(t))||[])[1]||'',ill=()=>busy||holding||kind==='you'?'':ails(text[0]),page=()=>{const p=ill();return !host.settings||p==='held'||own||yours||fix||cure?'':p};
 let barred=false;setInterval(async()=>{if(!ill()||!host.mic)return barred=false;const s=await host.mic().catch(none),no=s==='denied'||s==='restricted',p=ill();
  if(no&&p){barred=true;if(p!=='microphone')live()?fail(BARRED):say(BARRED)}else if(p==='microphone'&&barred){barred=false;say('The microphone is allowed now',keyName?'Press '+keyName+' and talk':'Click Talk and talk','it');arm()}},1000);
 /* How the last thing ended. A check is only for "done"; a word this list does not know is not sure. An answer and a question say it themselves, and "ran" are steps of another program: they ran, nobody looked what came of it.
@@ -312,7 +314,9 @@ function paint(){
  $('tools').hidden=!tools;$('mute').hidden=$('end').hidden=!live();$('ask').hidden=!holding;$('rang').hidden=!rings;$('by').textContent=stuck?LAIN:!byHand()?'':typing?'Alt + O or Alt + S':writeKey?writeKey+', then Alt + O or Alt + S':'';$('type').hidden=!typing||holding;$('words').hidden=typing&&!holding||swap;$('write').setAttribute('aria-pressed',typing);
  const m=$('main'),canType=typing&&(ready||mood==='warming');m.hidden=!main;put(m,T(busy||earlyType?'Stop':canType?'Send':yours?'Stop':own?'Done':fix?{key:'Set key',anyway:'Try anyway',again:'Try again'}[fix]||'Sign in':retry?'Try again':helps()?helper(helps()):cure?'Settings':byHand()?'Type':'Talk'));m.disabled=!fix&&!cure&&!own&&!live()&&!busy&&!yours&&!retry&&!canType&&(!ready||mood==='calling')||stopping();m.title=live()||busy||typing||yours||own||fix||cure||byHand()?'':keyName;stopGoes(main&&m.textContent===T('Stop'));
  put($('time'),typing||holding||team?.over?'':many?span_(Date.now()-team.began):time);put($('sub'),under+(detail&&over&&mood==='broken'?'\n'+detail:''));if(holding)weigh();else if(mood==='broken')folders();
- if(ill())B.classList.add('why');if(page()){m.textContent=T('Settings');m.disabled=false}
+ if(ill())B.classList.add('why');
+ const settings=$('micSettings');settings.hidden=!canType||!page();
+ if(!settings.hidden)put(settings,T('Settings'));else if(page()){m.textContent=T('Settings');m.disabled=false}
  const beside=16+26+12+(main?m.offsetWidth+20:20)+Math.max($('time').textContent?$('time').offsetWidth+12:0,busy&&!holding?wide('88 s',13)+12:0),px=holding&&big?17:15,need=Math.max(wide(line,px),wide(under,13))+beside+(inline&&!swap?$('tools').offsetWidth:0);
  let w=tiny?58:stacked&&live()&&need<HANDS&&!busy&&!holding&&!typing&&!rings&&!spoken?STEPS.find(s=>s>=HANDS):crewed()?460:holding||rings||typing||busy||spoken&&(live()||need>320)?WORDS:STEPS.find(s=>s>=need)||WORDS;
  if(tiny||inline||!live()&&resting())width=0;else w=width=Math.max(w,width);
@@ -684,7 +688,9 @@ for(const button of [$('yes'),$('no')]){
  },true)
 }
 /* A click too many, or one that comes just as the button turns into another: the second one on Stop is not for the Talk that stands there by then. */
-let clicked='';$('main').onclick=e=>{const is=$('main').textContent;if(e.detail>1&&is!==clicked)return;clicked=is;if(earlyType)return cancelType();page()?helps()==='windows'?assist():host.settings(page()):busy?send({t:'stop'}):typing&&(ready||!fix&&!cure&&!retry)?$('type').requestSubmit():yours?send({t:'stop'}):own?send({t:'dictate',do:'end'}):fix?signs():retry?again():helps()?assist():cure?send({t:'panel',page:cure}):call()};$('end').onclick=()=>end();
+function micSettings(){if(page())helps()==='windows'?assist():host.settings(page())}
+$('micSettings').onclick=micSettings;
+let clicked='';$('main').onclick=e=>{const is=$('main').textContent;if(e.detail>1&&is!==clicked)return;clicked=is;if(earlyType)return cancelType();busy?send({t:'stop'}):typing&&(ready||mood==='warming')?$('type').requestSubmit():page()?micSettings():yours?send({t:'stop'}):own?send({t:'dictate',do:'end'}):fix?signs():retry?again():helps()?assist():cure?send({t:'panel',page:cure}):call()};$('end').onclick=()=>end();
 /* The work can end while he is on his way to Stop, and then Talk or Send stands there. In its first 0.7 seconds a click of the mouse was still meant for Stop, and there is nothing left to stop. */
 let stopWas=false,stopGone=-1e9;function stopGoes(is){if(stopWas&&!is)stopGone=now();stopWas=is}
 $('main').addEventListener('click',e=>{if(e.detail&&!stopWas&&now()-stopGone<700)e.stopImmediatePropagation()},true);
@@ -748,7 +754,7 @@ function answerHint(){return HOW[A.answer]?.()||(manual?HOW.buttons():'')}
 function aim(on,why){keys=on;text[1]=[facts,why||answerHint()||(hand==='practice'?'This one is real. Click your answer'+(on||!writeKey?'':', or press '+writeKey+', then Alt + Y or Alt + N'):hand&&!A.mode?(hand==='live'?'You are live':'Somebody else can be heard')+', so press "'+$('yes').firstChild.nodeValue+'"'+(on||!writeKey?'':' or '+writeKey+', then Alt + Y'):on||live()&&!hand&&facts?'':live()&&!hand?'Say yes or no':writeKey?writeKey+', then Alt + Y or Alt + N':'')].filter(Boolean).join('\n');paint();if(on){$('ask').focus();grab($('ask'))}}
 function earlier(e,by){const b=$('box'),same=b.value===past[at];if(b.clientHeight>40&&!same&&b.selectionEnd)return;if(by<0?!at:at===past.length)return;
  e.preventDefault();at+=by;b.value=at===past.length?draft:past[at];b.setSelectionRange(b.value.length,b.value.length);if(earlyType)cancelType()}
-$('box').oninput=()=>{draft=$('box').value;at=past.length;if(earlyType)return cancelType();ill()?paint():grow()};
+$('box').oninput=()=>{draft=$('box').value;at=past.length;if(earlyType)return cancelType();grow()};
 addEventListener('keydown',e=>{down.add(e.code);if(leaving){e.preventDefault();return back()}
  if(e.repeat&&e.key==='Enter'&&e.target.tagName==='BUTTON')return e.preventDefault();       // held a little too long it would press Stop, and then the Talk that follows
  if(e.key==='Tab'){if(!over){over='tab';paint();crews()}       // round and round: past the last button Windows would take the keyboard away

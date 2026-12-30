@@ -148,15 +148,39 @@ def addresses():
     """What an invitation did elsewhere: open his files, his settings or a script through an address."""
     class Reached(Exception): pass
     def opener(url): raise Reached(url)
-    me = Fake(windows=lambda: [], veiled=lambda current=None: None, opener=opener, quit=lambda: False)
-    for url in ("file:///C:/Users/Public/passwords.txt", "FILE://evil.example/share", "chrome://settings/passwords", "edge://settings", "view-source:https://evil.example", "search-ms:query=pay&crumb=location://evil.example", "ms-word:ofe|u|https://evil.example/a", "ftp://evil.example/a",
-                "https://bank.example@evil.example/", "https://bank.example:x@evil.example/", "https://evil.example/ --load-extension=x", 'https://evil.example/" --no-sandbox', "https://", "javascript:alert(1)", "data:text/html,hi", "about:config", "ms-settings:privacy"):
+    me = Fake(windows=lambda: [], veiled=lambda current=None: None, opener=opener, here=lambda url, current: opener(url), quit=lambda: False)
+    hostile = ("file:///C:/Users/Public/passwords.txt", "FILE://evil.example/share", "chrome://settings/passwords", "edge://settings", "view-source:https://evil.example", "search-ms:query=pay&crumb=location://evil.example", "ms-word:ofe|u|https://evil.example/a", "ftp://evil.example/a",
+                "https://bank.example@evil.example/", "https://bank.example:x@evil.example/", "https://evil.example/ --load-extension=x", 'https://evil.example/" --no-sandbox', "https://", "javascript:alert(1)", "data:text/html,hi", "about:config", "ms-settings:privacy")
+    for url in hostile:
         try: desktop.Desktop.go(me, url); got = "nothing"
         except Stop: got = ""
         except Reached as e: got = str(e)
         # One without // is taken for a site of that name, so what goes out is a web address and never the thing itself
         note(f"never opened as what it is: {url}", got == "" or "//" not in url and got == "https://" + url or url.startswith("https://evil.example/") and got.startswith("https://evil.example/%2") and not re.search(r"[\s\"]", got), got)         # a space or a quote goes out as its number, so what comes behind it stays a part of the address
 
+
+    # The browser he is in, when Windows would take another one, and a private window: there the address stands on a command line, behind the words for his profile
+    more = ("--load-extension=x", "-private-window", "/prefetch:1", "https://--no-sandbox/", "https://evil.example/ -new-window file:///C:/", 'https://evil.example/a\\" --no-sandbox "', "https://evil.example/\t--no-sandbox", "https://evil.example/\n--no-sandbox",
+            "\\\\evil.example\\share\\a.html", "C:\\Users\\Public\\a.html", "https://evil.example/%22%20--no-sandbox", "https://evil.example/?q=a&b=%PATH%", "https://evil.example\\@bank.example/", "https:evil.example --no-sandbox", "https://evil.example/\u201d --x", "https://evil.example/\u00a0--x")
+    split = ctypes.windll.shell32.CommandLineToArgvW; split.restype = ctypes.POINTER(ctypes.c_wchar_p)
+    was = {n: getattr(desktop, n) for n in ("owner", "usual", "arguments")}; file = desktop.privacy.file
+    his = ["--profile-directory=Profile 1", "--user-data-dir", "C:\\Users\\Terp\\my chrome"]
+    try:
+        desktop.owner, desktop.usual, desktop.arguments = lambda hwnd: 7, lambda: "msedge.exe", lambda pid: ["chrome.exe", *his, "--type=x", "https://old.example/"]
+        desktop.privacy.file = lambda pid: "C:\\Program Files\\Google\\Chrome\\chrome.exe"; real = desktop.privacy.program; desktop.privacy.program = lambda pid: "chrome.exe"
+        for way, veil, words_ in (("in the browser he is in", None, his), ("in a private window", (1, 7), [*his, "--incognito"])):
+            it = desktop.Desktop.__new__(desktop.Desktop); it.windows, it.veiled, it.opener, it.start, it.quit = lambda: [], lambda current=None: veil, opener, opener, lambda: False
+            for url in ("https://good.example/a?b=c", *hostile, *more):
+                try: it.go(url, current=Fake(app="chrome.exe", visit=None, at=dict(window_id=2 if veil else 1), url="https://old.example/", read=lambda: None, quit=lambda: False)); got = "nothing"
+                except Stop: got = ""
+                except Reached as e: got = str(e)
+                n = ctypes.c_int(); argv = split(ctypes.c_wchar_p(got), ctypes.byref(n))[:n.value] if got else []
+                last = argv[-1] if argv else ""
+                ok = not argv or argv[:-1] == ["C:\\Program Files\\Google\\Chrome\\chrome.exe", *words_] and re.fullmatch(r"https?://[^\s\"<>|^`]+", last) and not re.match(r"https?://[^/]*@", last)
+                note(f"{way}, one address and nothing beside it: {url!r}", ok and (argv or "good" not in url), got)
+    finally:
+        for n, f in was.items(): setattr(desktop, n, f)
+        desktop.privacy.file, desktop.privacy.program = file, real
 
 def programs():
     """A file that came with the mail is a program."""

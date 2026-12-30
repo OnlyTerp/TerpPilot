@@ -3395,6 +3395,14 @@ class Session:
         self.speak(answer)
         return True
 
+    def for_mate(self, text):
+        """The teammate in a game that these words are for, and its step. (None, None) if they are for none."""
+        if not (there := extras.those(self.host, "there")):
+            return None, None
+        step = self.host.quick(reflex.gist(text), self.desktop.current())
+        mate = step and self.host.owner(step["do"])
+        return (mate, step) if isinstance(mate, extras.Extra) and mate in there and "windows" not in mate.about["may"] else (None, None)
+
     def beside(self, text):
         """A job runs on the PC, and this is for the teammate that an add-on has in a game: "come back". It is done at once and the job goes on.
         Or that teammate itself is asking "like this?", and he says how else: "one higher". Then its question is over, as a no.
@@ -3412,12 +3420,8 @@ class Session:
             self.log("beside", text=text)
             threading.Thread(target=self.sounded, args=(step,), daemon=True).start()
             return True
-        there = extras.those(self.host, "there")
-        if not there:
-            return False
-        step = self.host.quick(reflex.gist(text), self.desktop.current())
-        mate = step and self.host.owner(step["do"])
-        if not isinstance(mate, extras.Extra) or mate not in there or "windows" in mate.about["may"]:
+        mate, step = self.for_mate(text)
+        if not mate:
             return False
         self.log("beside", text=text)
 
@@ -3564,6 +3568,8 @@ class Session:
         """An owner's uncertain withdrawal holds work; its yes cannot approve a card."""
         self.forbid(text, began)
         doubtful, action = words.stop_doubt(text) and not (words.instead(text) or words.leaves_out(text)), ""       # "no, the other one" and "don't save it" say what he wants: that is a correction, and no question
+        if doubtful and self.for_mate(text)[0]:
+            doubtful = False                    # "not there!" while a teammate builds: that is about its wall, and the job goes on
         if doubtful and self.active:
             task = getattr(self.terppilot, "live_task", None)
             if task and task.epoch == self.epoch and not task.switched:
