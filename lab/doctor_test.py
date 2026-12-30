@@ -109,6 +109,23 @@ def unseen():
     for how in "in", "out", "key", "unknown":
         with Swap(accounts, program=lambda who: "codex", state=lambda who, how=how: how): seen.append([(x["ok"], x["seen"]) for x in rows(d.signed_in, "chatgpt")][-1])
     check("  signed in, not yet, with a key that costs, and one that does not say", seen[:2] == [(True, ""), (False, "not yet")] and not seen[2][0] and "costs" in seen[2][1] and seen[3][0], seen)
+    import parts, welcome
+    plan, seen = parts.read(said=dict(brain=dict(use="claude", plan_only=True), voice=dict(use="none"))), {}
+    for how, there in ("in", {}), ("key", {}), ("unknown", {}), ("in", {"ANTHROPIC_API_KEY": "x", "ANTHROPIC_BASE_URL": "https://api.anthropic.com/", "CLAUDE_CODE_USE_VERTEX": "0"}):
+        with Swap(parts, now=lambda: plan, has=lambda name: name in there), Swap(welcome, sources=lambda name: (there.get(name, ""), "")), Swap(d.subprocess, run=lambda *a, **k: types.SimpleNamespace(stdout="2.1.358 (Claude Code)")), \
+                Swap(accounts, program=lambda who: "claude", billed=lambda: False, state=lambda who, plan=False, how=how: how if plan else "in"):
+            seen[how, len(there)] = rows(d.signed_in, "claude")[-1]
+            with Swap(d.os, environ=dict(d.os.environ, TERPPILOT_BRIEF="1")): brief = rows(d.signed_in, "claude")[-1]
+        check(f"  an update is not kept back by the account ({how}, {len(there)})", brief["ok"], brief)
+    check("a plan that the start does not take is not fine here either", seen["in", 0]["ok"] and all(not r["ok"] and r["needed"] for k, r in seen.items() if k != ("in", 0)) and "API billing" in seen["key", 0]["seen"] and "subscription" in seen["key", 0]["fix"], seen)
+    key = seen["in", 3]; check("  a key in Windows that comes before the plan: which one it is, and only that one", key["name"] == "Claude runs on your plan" and "ANTHROPIC_API_KEY" in key["seen"] and "BASE_URL" not in key["seen"] and "VERTEX" not in key["seen"] and "environment variables" in key["fix"], key)
+    page = (Path(__file__).resolve().parents[1] / "src/ui/panel.html").read_text("utf-8"); nothing = rows(d.mind, "brain", dict(use="none"), False)[0]
+    check("nothing connected yet: the way to it that is always there", "icon next to the clock" in nothing["fix"] and "under Planning" in nothing["fix"] and not nothing["needed"], nothing)
+    named = {}
+    for role in "brain", "thinker", "helper":
+        with Swap(parts, key=lambda *a, **k: "x"), Swap(__import__("configure"), unlocked=lambda *a: False, tried=lambda m: (["another"], "")):
+            named[role] = rows(d.mind, role, dict(use="api", key="OPENAI_API_KEY", maker="openai", model="mine", sees=False, effort="low"), False)[-1]["fix"]
+    check("a part is called what the settings page calls it", "under Planning" in named["brain"] and "under Hard questions" in named["thinker"] and "[helper]" in named["helper"] and "group('brain','Planning'" in page and "group('thinker','Hard questions'" in page and "under Brain" not in Path(d.__file__).read_text("utf-8"), named)
     check("half a speech model is said in words, anything else as it is", all("only a part" in d.unheard(x) for x in ("RuntimeError(\"RuntimeError: Unable to open file 'model.bin' in model 'x'\")", "To enable repo look-ups and downloads online, pass 'local_files_only=False' as input.")) and d.unheard("CUDA out of memory") == "CUDA out of memory")
     check("muted, or turned down to nothing", [d.silent(*x) for x in ((.8, 1), (0, 0), (.004, 0), (.02, 0))] == ["it is muted"] + ["its volume is at zero"] * 2 + [""])
     check("the microphone's switches as each Windows calls them", "Let desktop apps" in d.allow_it(26100) and "Allow desktop apps" in d.allow_it(19045) and "Privacy, Microphone" in d.allow_it(19045))

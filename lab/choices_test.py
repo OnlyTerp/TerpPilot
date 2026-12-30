@@ -523,6 +523,11 @@ def signed_in_while_looking():
               not any(t.is_alive() for t in workers) and seen == ["out", "in"] and not wide.called and not row["fix"] and not w.last["live"], (seen, row))
         refresh()
         check("the next ordinary look still runs once", seen == ["out", "in", "in"], seen)
+        for how, right in ("metered", False), ("in", True):          # signed in to an account that bills for each use is not what the start waits for
+            page.health = dict(ok=False, report="", checks=[dict(name="Signed in to ChatGPT", ok=False, needed=True, seen="not yet", fix="Click Sign in")])
+            with patch.object(accounts, "required", lambda who, how=how: how):
+                page.settle()
+            check(f"a sign-in after the health check puts its line right only if the start takes it: {how}", page.health["checks"][0]["ok"] == right, page.health)
 
 
 def trial_auth():
@@ -591,6 +596,7 @@ def claude_plan():
                 with patch.dict(where, {name: value}):
                     row = next(r for r in page.rows(page.said()) if r["id"] == "claude")
                     assert row["fix"] and SECRET not in str(row) and "gateway.example" not in str(row)
+                    assert name in row["about"] and "delete it" in row["about"]           # the settings page has no advanced setup to choose
                     for role in ("brain", "thinker"):
                         for action in ("try", "use"):
                             assert "advanced setup" in request(role, action)
@@ -1335,7 +1341,7 @@ def window():
         k("open brain").click(); slip = "sk-proj-" + "Zq8" * 9; box = k("address brain"); box.fill(slip); box.press("Enter"); g.wait_for_timeout(50); p.asked(sent[-1]); pump(); check("a key in the box for an address: the box is empty, and it says where a key goes", box.input_value() == "" and "goes into a Windows variable" in g.locator(".picks").inner_text() and "API key" in g.locator("#told").inner_text() and "Zq8" not in g.content(), box.input_value()); k("open brain").click()
         k("check").scroll_into_view_if_needed(); k("check").click(); g.wait_for_timeout(50); check("the health check starts from the page", last(do="check"), sent[-3:]); picture("health-before"); p.health = dict(busy=True); p.show(); pump(); check("it can be stopped", k("check").inner_text() == "Stop")
         p.health = dict(ok=False, report=choices.report(False, CHECKS), checks=[dict(c, **({"do": d} if (d := choices.remedy(c)) else {})) for c in CHECKS]); p.show(); pump(); box = k("check").locator("xpath=.."); text = box.inner_text(); box.scroll_into_view_if_needed(); check("what is wrong first, advice after it, what is fine only when asked", "7 things need" in text and "1 more is only advice" in text and "build 26100" not in text and text.index("Python packages") < text.index("Window\n"), text); g.locator("#main").evaluate("e=>e.scrollTop=e.scrollHeight"); picture("health", box)
-        check("beside a red dot stands what is wrong, not what should be so", all(x in text for x in ("Not signed in to Claude", "Codex is missing", "No key in OPENAI_API_KEY", "Programs may not use the microphone", "It crashed.")) and "\nSigned in" not in text, text)
+        check("beside a red dot stands what is wrong, not what should be so", all(x in text for x in ("Not signed in to Claude", "Codex is missing", "No key in OPENAI_API_KEY", "Programs may not use the microphone", "It does not have big-one", "It crashed.")) and "\nSigned in" not in text, text)
         check("a screen reader hears how the check ended", g.locator("#told").inner_text().startswith("Health check: 7 things need"), g.locator("#told").inner_text())
         for x in ("nvda", "narrator", "jaws", "tremor", "hover", "accessibility"): find.fill(x); check(f"{x} finds a setting", 0 < len(shown()) < 5, shown())
         find.fill("tremor"); g.wait_for_timeout(800); check("a search says how much it found", g.locator("#told").inner_text() == "1 setting found", g.locator("#told").inner_text()); find.fill("spotify"); g.wait_for_timeout(800); check("  and that it found nothing", "No setting with" in g.locator("#told").inner_text()); find.fill("spotify "); g.evaluate("location.hash='settings/ears'"); g.wait_for_timeout(150); at_ = lambda: g.evaluate("document.activeElement.dataset.k"); check("opened from the bar at one part: a search is over, and the keyboard is there", at_() == "open ears" and k("open ears").get_attribute("aria-expanded") == "true" and k("open ears").is_visible(), at_()); k("open ears").click()

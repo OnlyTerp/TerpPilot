@@ -210,6 +210,15 @@ def too_old(said):
     return m[0].strip() if m and tuple(map(int, m.groups())) < OLDEST else ""
 
 
+INSTEAD = "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"
+
+
+def instead():
+    """The Windows variables that Claude Code takes before a plan, of those that welcome.override looks at. Only their names."""
+    import welcome
+    return [n for n in INSTEAD if any(v.rstrip("/").lower() not in ("", "0", "false", "no", "off", "https://api.anthropic.com") for v in welcome.sources(n))]
+
+
 def signed_in(use):
     import accounts
     name, app = accounts.NAMES[use], accounts.PROGRAMS[use]
@@ -221,14 +230,19 @@ def signed_in(use):
         if old:                 # it does not know the question whether somebody is signed in either
             row(app, False, f"version {old} is too old", "Open a new PowerShell window and run: claude update. If Windows does not know claude there: https://code.claude.com/docs/en/setup")
             return
-    how = accounts.state(use)
+    # what the start itself asks: for a plan it takes neither a key in Windows nor a Console account. Not for renew.py, see TERPPILOT_BRIEF: that asks whether a new copy is worse than the old one, which knew nothing of this
+    how = accounts.state(use) if os.environ.get("TERPPILOT_BRIEF") else accounts.required(use)
+    if how == "override":
+        return row("Claude runs on your plan", False, f"Claude Code takes {' and '.join(instead()) or 'another service'} before your plan, so TerpPilot does not start it",
+                   "Do you still need that? If not, delete it: search Windows for 'environment variables'. Then start TerpPilot again. If you do, choose something else in the settings, under Planning and Hard questions")
     if use == "claude" and accounts.billed():
         row("Claude runs on your plan", False, "", accounts.HOW, needed=False)
     if how == "unfit":
         return row(app, False, "this PC's processor lacks AVX, which it needs", "Run .\\install.cmd and choose something else to think with, such as an API key. Is this a virtual machine? Then switch AVX on in its settings")
     if row(app, how != "missing", "", AGAIN + ". It offers to install it"):
-        row(f"Signed in to {name}", how in ("in", "unknown"), "it does not say, so the first call will tell" if how == "unknown" else "it uses an API key now, which costs per use" if how == "key" else "" if how == "in" else "not yet",
-            "Click Sign in on TerpPilot's bar, as soon as it runs")
+        row(f"Signed in to {name}", how in ("in", "unknown"), {"in": "", "unknown": "it does not say, so the first call will tell", "key": "it uses an API key now, which costs per use",
+                                                               "metered": "Claude Code uses API billing now, and not your plan", "unverified": "Claude Code does not say whether that is your plan"}.get(how, "not yet"),
+            "Click Sign in on TerpPilot's bar, as soon as it runs" + (", and choose your Claude subscription there" if how in ("metered", "unverified") else ""))
 
 
 def within(seconds, do):
@@ -303,7 +317,8 @@ def mind(role, m, ask):
     import parts
     import whynot
     if m["use"] == "none":
-        return row("Something that thinks along", False, "nothing is connected yet. Short commands work", "Click Connect on TerpPilot's bar whenever you want to", needed=False)
+        return row("Something that thinks along", False, "nothing is connected yet. Short commands work", "Whenever you want more, open the settings with TerpPilot's icon next to the clock, and choose something under Planning", needed=False)
+    where = dict(brain="in the settings, under Planning", thinker="in the settings, under Hard questions").get(role, f"in data/setup.toml, under [{role}]")          # what the settings page calls it. It has no line for a helper
     name = dict(brain="Brain", thinker="Thinker", helper="Helper")[role] + f", {parts.called(m['model'])}"
     if m["use"] == "api":
         if not row(f"Key in {m['key']}", parts.key(m["key"], fresh=True), "", configure.set_it(m["key"]) + ". Never write the key into a file here"):
@@ -317,9 +332,9 @@ def mind(role, m, ask):
         if wrong == "silent":
             row(f"{who} answers", False, "", "Check the internet connection, then try again", needed=False)
         if wrong == "address":
-            row(f"A model service at {m.get('address') or who}", False, "it answers, but not with a list of models", "Check the address in the settings", needed=False)
+            row(f"A model service at {m.get('address') or who}", False, "it answers, but not with a list of models", f"Check the address {where}", needed=False)
         if have:
-            row(f"{who} has {m['model']}", m["model"] in have, "", "Check the name of the model in the settings, under Brain", needed=False)
+            row(f"{who} has {m['model']}", m["model"] in have, "", f"Check the name of the model {where}", needed=False)
     if m["use"] == "local":
         key = m.get("key", "")
         if key and not row(f"Key in {key}", parts.key(key, fresh=True), "", configure.set_it(key) + ". Never write the key into a file here"):
@@ -373,7 +388,7 @@ def mind(role, m, ask):
             "It did not do as asked, though it has room enough. Run in the TerpPilot folder: .\\install.cmd -Brain local, and choose another model" if m["model"].startswith("terppilot-") else
             "It did not see the start of a long request. Run in the TerpPilot folder: .\\install.cmd -Brain local, and choose the same model again. That gives it more room" if m["use"] == "local" and whynot.at(m["address"]) == "Ollama" else
             f"It did not see the start of a long request. Load it again in its server with a context of {m.get('context') or 32768:,} tokens or more. docs/LOCAL.md shows how" if m["use"] == "local" else
-            "Choose another model in the settings, under Brain")
+            f"Choose another model {where}")
         if m["use"] == "local" and again > 6:
             row("Fast enough to talk to", False, f"{again:.1f} s for one word", quicker(m), needed=False)
     except TimeoutError:
@@ -382,8 +397,8 @@ def mind(role, m, ask):
         row(name, False, f"no answer within {ARGS.patience:.0f} s", quicker(m)
             if m["use"] == "local" else "Try again in a moment")
     except Exception as e:
-        row(name, False, brain.plainly(e) if not isinstance(e, ValueError) else repr(e)[:160], "Check the name and the address of the model in the settings, under Brain" if isinstance(e, ValueError) else
-            "Do what it says there, then check again. " + ("Still the same? docs/LOCAL.md has the usual reasons" if m["use"] == "local" else "Still the same? Choose another model in the settings, under Brain"))
+        row(name, False, brain.plainly(e) if not isinstance(e, ValueError) else repr(e)[:160], f"Check the name and the address of the model {where}" if isinstance(e, ValueError) else
+            "Do what it says there, then check again. " + ("Still the same? docs/LOCAL.md has the usual reasons" if m["use"] == "local" else f"Still the same? Choose another model {where}"))
     finally:
         if made:
             made.pop().close()
