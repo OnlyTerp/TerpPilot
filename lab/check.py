@@ -843,8 +843,8 @@ TESTS.append("pc_mic_test.py")
 TESTS.append("delivery_test.py")
 TESTS.append("alike_test.py")
 STRICT.add("delivery")
-TESTS += ["project_start_test.py"]
-STRICT.add("project_start")
+TESTS += ["project_start_test.py", "newapp_test.py"]
+STRICT |= {"project_start", "newapp"}
 TESTS += ["agent_queue_test.py"]
 STRICT.add("agent_queue")
 TESTS += ["agent_voice_test.py requests", "agent_voice_test.py origin", "omp_binding_test.py", "omp_cold_test.py", "omp_outbound_test.py",

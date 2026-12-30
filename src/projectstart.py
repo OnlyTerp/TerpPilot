@@ -184,7 +184,7 @@ class Projects:
     def begin(self, raw, stopped):
         import newapp
         app, actor = self.writer(raw), getattr(self.host, 'terppilot', None)
-        if not (app and newapp.connected(self.host, raw)) and hasattr(actor, 'past') and hasattr(self.host, 'brain') and not getattr(actor, 'guest', None):
+        if newapp.takes(self.host, raw, app) and hasattr(actor, 'past') and hasattr(self.host, 'brain') and not getattr(actor, 'guest', None):
             import playtest
             if stopped():
                 raise pc.Declined('Stopped.')

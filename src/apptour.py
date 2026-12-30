@@ -43,7 +43,7 @@ def steps(text):
 
 # Runs beside the page in a world of its own, so nothing in the page can change what it says.
 EYES = r'''(() => {
-  const shown = e => e.checkVisibility({opacityProperty: true, visibilityProperty: true}) && e.getClientRects().length > 0;
+  const shown = e => e.checkVisibility({opacityProperty: true, visibilityProperty: true}) && [...e.getClientRects()].some(r => r.width > 2 && r.height > 2);
   const flat = s => (s || '').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim() || (s || '').trim();
   const names = e => {
     const by = (e.getAttribute('aria-labelledby') || '').split(/\s+/).map(i => i && document.getElementById(i)?.innerText);

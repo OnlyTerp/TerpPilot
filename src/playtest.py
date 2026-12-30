@@ -1497,6 +1497,9 @@ class Playtest:
         order = self.host.order
         goal = getattr(self.host, 'goal', '') or order
         words = order.rsplit(' user: ', 1)[-1] if order.startswith(goal + ' user: ') else order
+        import newapp
+        if mine := newapp.about_it(self.host, words, window) or newapp.hinted(self.host, step.get('folder')):
+            return self.made_here(Place(str(mine.folder)), words) or LocalResult('ask', f'What should be different in {mine.name}?')
         sources = list(dict.fromkeys(n for n in codejob.selfcode.FILE.findall(words)
                                      if Path(n).suffix.lower() in codejob.bugmate.PROJECT_SOURCE))
         name = sources[0] if len(sources) == 1 else ''

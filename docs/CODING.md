@@ -40,9 +40,23 @@ Making a game in Godot, Unity or Unreal? That needs no add-on: [Making games by 
 
 Twelve add-ons for people who write code. All are off until you switch them on. An early version: they were tested against pretend windows and made-up output, and nobody has yet worked with them for a day in real editors and terminals. Speak English to them: other languages were not tried, and `code`, `terminal` and `trace` go by English words. When one does something odd, [open an issue](https://github.com/OnlyTerp/TerpPilot/issues/new/choose).
 
-## Start a project
+## Make an app from a wish
 
-With **Agents** on and OMP or Codex connected, try “Make me a landing page for my taco truck” or “Start a little platformer in Godot.” TerpPilot picks an unused name under **Projects** in your home folder. Check the folder, agent and first message before you say yes. No existing folder is reused. The agent can still ask you for permission in its own app.
+Say what you want: “Make me a habit tracker with a streak”, “I need a page for my cat cafe with the opening hours”, “Make a dashboard from the sales.csv in my Downloads.” You need no coding agent and no account besides your brain. If Codex, Claude Code or another agent that works without a window is on your PC, that one writes; otherwise your brain does. It asks at most one question, and only if the answer changes what is built.
+
+One card shows the new folder under **Projects**, who writes, what that one gets, and what runs. After your yes TerpPilot writes the app, starts it on this PC only, uses it in a browser of its own at desktop and phone size, reads its errors, looks at the pictures and mends what it finds. Then it opens for you. “Ready” means that its checks passed on the files as they are. You also hear what was left out or made up, such as an example address.
+
+Then say what should be different: “Bigger buttons”, “Keep it after a reload”, “No, the old colour.” Changes go in right away and are tried again, together with the earlier checks. “Undo that” takes the last one back. When you ask “Why does it not work?”, you hear the cause first, and nothing is changed before your yes. “Open my habit tracker” starts it again another day, at the same address, so your browser still has what you put in.
+
+- It is a plain page: `index.html`, `style.css` and `app.js`, without packages and without the internet. What you put in stays in your browser on this PC.
+- An app that works with your files, or a bot to try out, also has a small server that only this PC can reach. Its code may not start programs, use the network or delete files, and it is tried on a copy with sample files first.
+- Every version is kept with Git in that folder, if Git is on your PC.
+- It publishes nothing. Accounts, payments, real bots on Discord and apps for several people at once are not part of this.
+- Say “with Codex” or “with OMP” to have it built in a chat of that agent instead, see below.
+
+## Start a project with your agent
+
+With **Agents** on and OMP or Codex connected, try “Make me a landing page for my taco truck with Codex” or “Start a little platformer in Godot.” TerpPilot picks an unused name under **Projects** in your home folder. Check the folder, agent and first message before you say yes. No existing folder is reused. The agent can still ask you for permission in its own app.
 
 **Checked while it is built.** The same yes lets TerpPilot open the finished page in a browser of its own, without your sign-ins, press the one button or key you described, and look at the result. It reaches only that page on this PC. If something is broken, it tells you and sends what it saw to the same chat, at most twice; the third look is the last. This covers one chat until you close TerpPilot, say “stop” or write there yourself. It installs, pushes and publishes nothing, and answers no question of the agent. Say “just build” with your request to leave it out, and “check it yourself” to add it later.
 

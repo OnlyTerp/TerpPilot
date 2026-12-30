@@ -47,7 +47,7 @@ MAKE = (r"(?:make|build|create|code|write|program|develop|design|whip up|knock u
 KIND = r"(?:tracker|log|planner|diary|counter|timer|splitter|calculator|quiz|trainer|organi[sz]er|picker|generator|maker|chat|game|list|box|card|cards)"
 SURE = (r"(?:web|phone|mobile|browser|desktop|little|small|simple|tiny)? ?apps?\b(?! (?:store|icon|idea|bar|window|settings?))|web ?apps?|web ?sites?|web ?pages?|landing pages?|home ?pages?|one[- ]pager|(?:browser|web|arcade|puzzle|clicker|memory|word|card|typing|platform)[- ]?games?"
         rf"|(?:discord|telegram|slack|chat)[- ]?(?:style |like )?bots?|chat ?bots?|(?:habit|expense|budget|workout|water|mood|sleep|calorie|plant|reading|chore|book|period|medication|savings) ?(?:tracker|log|planner|diary|counter)s?|(?:\w+ )?{KIND} things?|flash ?cards?(?: app| tool| trainer)?|invoice (?:maker|generator|builder|tool|creator)|pomodoro(?: timer)?")
-MAYBE = r"games?|dashboards?|tools?|trackers?|planners?|calculators?|converters?|generators?|makers?|splitters?|quiz(?:zes)?|sites?|pages? (?:for|about|where|that|with|people|my|our|so)|programs?|scripts?|utilit(?:y|ies)|widgets?|to-?do lists?|bots?|boards?|counters?|timers? (?:that|with|app)|pickers?|organi[sz]ers?|viewers?|renamers?|things? (?:that|to|where|which|for|i can)|something (?:\w+ )?(?:that|where|which|i can)"
+MAYBE = r"games?|dashboards?|tools?|trackers?|planners?|calculators?|converters?|generators?|makers?|splitters?|quiz(?:zes)?|sites?|pages? (?:for|about|where|that|with|people|my|our|so)|programs?|scripts?|utilit(?:y|ies)|widgets?|to-?do lists?|bots?|boards?|counters?|timers? (?:that|with|app)|pickers?|organi[sz]ers?|viewers?|renamers?|thing (?:that|to|where|which|for|i can)|something (?:\w+ )?(?:that|where|which|i can)"
 A = r"(?:an?|my own|my|our|some|another|one|the)?"
 WISH = re.compile(rf"(?i)\b(?P<make>{MAKE})(?: like| maybe| just)? (?P<art>{A}) ?(?P<how>(?:[\w'’-]+,? ){{0,7}}?)(?P<sure>{SURE})(?=\W|$)")
 PERHAPS = re.compile(rf"(?i)\b(?P<make>{MAKE})(?: like| maybe| just)? (?P<art>an?|my own|some|another)? ?(?P<how>(?:[\w'’-]+,? ){{0,7}}?)(?P<what>{MAYBE})(?=\W|$)(?P<rest>.*)")
@@ -104,7 +104,7 @@ def new(text, app):
             or re.search(r"(?i)\b(?:this|these|that|those|it|its|him|her) $", how) or re.match(r'(?i)(?:sure|it|this|that|these|those|the|them|him|her|your|his|their)\b', how)):
         return False
     if 'what' not in m.groupdict():
-        return bool(HOME.match(app) or re.search(r'(?i)\b(?:app|site|page|game)s?$' if EDITOR.match(app) else r'(?i)\b(?:app|website|web site)$', m['sure'].strip()))
+        return bool(HOME.match(app) or re.search(r'(?i)\b(?:app|site|page|game)s?$' if EDITOR.match(app) else r'(?i)\b(?:web ?apps?|web ?sites?)$', m['sure'].strip()))
     what, rest = m['what'], m['rest']
     if not HOME.match(app) or not art and not re.match(r'(?i)(?:some)?thing', what):
         return False
@@ -189,6 +189,12 @@ def named(host, text):
     return known(host, max(hits)[2]) if hits else None
 
 
+def hinted(host, folder):
+    """The app of this session whose folder the planner names. It was told that name by what he heard."""
+    said = str(folder or '').strip(' "').replace('\\', '/').rstrip('/').rsplit('/', 1)[-1].casefold()
+    return next((a for a in memory(host).apps.values() if said and said in (a.folder.name.casefold(), a.name.casefold()) and read(a.folder)), None)
+
+
 def about_it(host, goal, window, talk=()):
     """The app that these words want different, or None. It has to be in front, or be what was just talked about."""
     mind = memory(host)
@@ -257,7 +263,7 @@ def write(folder, files):
         if os.path.lexists(path) and not projectrun.local(path):
             raise Trouble(f'{name} is a link, so I left it.')
         path.parent.mkdir(parents=True, exist_ok=True)
-        pc.keep(path, text)
+        pc.keep(path, text.encode('utf-8'))
 
 
 class Versions:
@@ -622,7 +628,7 @@ class Job:
                     elif do == 'cause':
                         self.cause = text[:300]
                     elif text and not re.fullmatch(r'(?i)(?:nothing|none|empty|n/?a)[.\w ]{0,20}', text):
-                        self.left = text[:300]
+                        self.left = first(text)[:200]
             except ValueError as e:
                 wrong.append(f"{given.get('file') or given.get('name') or do}: {e}")
         self.files = {n: tidy(n, t) for n, t in files.items()}
@@ -1047,8 +1053,9 @@ def open_it(job_or_host, app, actor=None):
             preview.close()
             raise
         app.preview, app.stamp = preview, stamp(app)
-    try:
-        page = host.desktop.go(app.url)
+    front = getattr(getattr(host, 'terppilot', None), 'window', None)
+    try:                                                    # in the tab that he looks at, when that is the app
+        page = host.desktop.go(app.url, **(dict(current=front) if str(getattr(front, 'url', '') or '').startswith(app.url) else {}))
     except (RuntimeError, Stop):
         return 'I could not open the browser'
     if not str(getattr(page, 'url', '')).startswith(app.url):
@@ -1184,7 +1191,7 @@ Rules that still hold:
 {rules}
 Change exactly what he asks and nothing else: all other texts, colours, sizes, controls and what he has saved in it stay as they are. When something stored gets another form, what is stored already must still be read.
 If he means something that was so before ("the old colour", "like it was"), take exactly the values from the earlier changes below, and leave the later changes that he does not mean.
-If it is so already as he wants it, change nothing and say so in <done>.
+If it is so already as he wants it, change nothing, say so in <done>, and add a <check> that proves it unless one does.
 If these words are not about the app itself but about using it or about something else on his PC, answer only <use/>.'''
 WHY = '''He says that something about the app is wrong. Below stands what was seen when it was used just now, and what has changed in the files since the last version.
 Find the cause in the files. Then mend it with the smallest edit and tell him the cause in <cause>one or two short plain sentences: what was broken and why</cause>.
@@ -1278,7 +1285,7 @@ def change(actor, app, goal, correction=None):
             why = sentence(job.cause or job.said)
             if not host.approve(f'Mend that in {app.name}?', app.name, many=[why, *difference(before, job.files, 0).splitlines()[:200]]):
                 return 'answer', f'{why} I changed nothing.', job.calls
-        if job.files == before and not slips:
+        if job.files == before and not slips and (wrong or job.checks == old_checks):
             return same(job, app, broken, dead, wrong)
         looked = f'''He then asked for this change, and only this: {goal}
 What was changed in the files:
@@ -1391,17 +1398,28 @@ def handle(actor, goal, start, desktop, correction):
     return None
 
 
+ENGINES = re.compile(r'(?i)\b(?:godot|unity|unreal|roblox|minecraft|blender|android|iphone|ios)\b')
+FRAMES = re.compile(r'(?i)\b(?:react|vite|next\.?js|vue|svelte|angular|node(?:\.?js)?|express|flask|fastapi|django|python|typescript|electron|tauri)\b')
+
+
 def connected(host, goal):
     """The part that hands a project to a chat in Codex or OMP: when he names one of them, or wants it built and nothing else."""
     from projectstart import BUILD_ONLY, NAMES
     projects = getattr(getattr(host, 'addons', {}).get('agents'), 'projects', None)
-    if not projects or not BUILD_ONLY.search(goal) and not any(re.search(rf'\b{a}\b', goal, re.I) for a in NAMES):
+    if not projects or not BUILD_ONLY.search(goal) and not FRAMES.search(goal) and not any(re.search(rf'\b{a}\b', goal, re.I) for a in NAMES):
         return None
     try:
         return projects if projects.writer(goal) else None
     except Exception as e:                                  # a connection that broke off is none
         host.log('note', text=f'newapp.connected: {type(e).__name__}')
         return None
+
+
+def takes(host, goal, app):
+    """Is this for here, and not for a chat with a connected agent? A game for an engine never is; a framework by name only when no agent is connected."""
+    if ENGINES.search(goal) or app and FRAMES.search(goal):
+        return False
+    return not (app and connected(host, goal))
 
 
 def told(got):
