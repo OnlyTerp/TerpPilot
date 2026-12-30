@@ -17,13 +17,13 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Review a change by ear.** With the add-ons `review` or `hub` on, hear in three sentences what a change does, where to look and what is known about its tests. It gives no verdict and merges nothing. Try this: "What did it change?" Then "Show me the risky part."
 - **Hand speed.** Pick Careful, Normal or Fast for dragging, drawing and scrolling in the background, in Settings or by voice. What asks first still asks first. Try this: "Set hand speed to Fast."
 - **Unity and Unreal, a preview.** A small helper for the project in front, only after your yes. Nobody has tried it in the real editors yet, so use a copy of your project. Try this: "Install your editor helper." [Five-minute check](docs/EDITORS.md)
-
 - **Lists on web pages stay lists.** In an editor in Chrome, Edge or Firefox, a new or changed line of a list goes in by itself: the other points, headings and bold words stay, and nothing is sent. If an editor does not take it, your text is put back and you hear that. Try this in a mail or a note: "Add a point to the end of the list: bring the projector."
 - **A comment where you said it.** Ask for a comment in code: if anything else in the code would change, or the comment would stand somewhere else, nothing is written. Try this: "Add a comment above this function that says it leaves out the tax."
 - **A new row in a Google sheet** goes right under the table. On a row that is filled, below a gap or below the totals nothing is written, and you hear why. Try this: "Add a row for insurance, 120."
 
 ### Known gaps
 
+- Lists on web pages were tried in plain editors and in ProseMirror, Quill and Lexical, not yet in Notion, Gmail or Slack themselves. New rows were tried in a copy of Google Sheets, not in Google's own.
 - Pointing at a list and the many new ways to say an order are English only.
 - The short review follows fixed rules. That it finds nothing does not mean that a change is safe.
 - The list for several coding agents was tried with stand-ins, not yet with real accounts.
