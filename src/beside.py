@@ -15,8 +15,8 @@ PAIR = 2048             # bytes: 512 samples of the microphone as it is, and 512
 TAPS = 6400             # an echo may last 0.4 s
 MOVE = 4800             # and up to 0.3 s more is only the way there, once that is known
 FRONT = TAPS - 1 + MOVE
-KEPT = 3 * RATE         # so much is looked at, each LOOK
-LOOK = 4096
+KEPT = 3 * RATE         # so much is looked at, after each LOOK
+LOOK, GLANCE = 4096, 1024        # with headphones on there is nothing to work out, and whether he has begun is looked at more often: he waits for it to be quiet
 STEPS = 30
 HOP, WIN = 128, 512
 SHAPE = np.sqrt(np.hanning(WIN + 1)[:-1]).astype(np.float32)
@@ -248,24 +248,26 @@ class Beside:
             self.last, self.born = at, self.born or at
         if self.new >= LOOK:
             self.look(talks)
+        elif not self.on and self.new % GLANCE == 0 and self.echo.there is False and self.end - self.last < AFTER and self.pairs.qsize() < 4:
+            self.look(talks, glance=True)
         elif self.on and self.given >= 2048 + WIN:
             self.give()
 
-    def look(self, talks):
+    def look(self, talks, glance=False):
         ringing = self.end - self.last < AFTER
-        if ringing and self.pairs.qsize() < 24:                # it cannot keep up on this PC: then with what it knows
+        if ringing and not glance and self.pairs.qsize() < 24:                # it cannot keep up on this PC: then with what it knows
             self.echo.learn(self.mic, self.ours, self.new)
-        new, self.new = self.new, 0
+        new, self.new = self.new, self.new if glance else 0
         if self.on:
             self.give()
             return
         if self.end - self.last > LATER or self.echo.there is None:
             return
         y = self.echo.of(self.ours) * bool(self.echo.there)
-        sound, lead = self.rest.out(self.mic - y, y)
-        first = max(0, len(sound) - RATE - LOOK, len(self.mic) - int((self.end - self.done) * RATE)) // WIN * WIN
+        sound, lead = self.rest.out(self.mic - y, y, not glance)
+        first = max(0, len(sound) - (RUN + 4) * WIN if glance else len(sound) - RATE - LOOK, len(self.mic) - int((self.end - self.done) * RATE)) // WIN * WIN
         voice = [(a, talks(sound[a:a + WIN]) > .5, float(lead[a // HOP:a // HOP + 4].mean()) if a // HOP < len(lead) else -9.0) for a in range(first, len(sound) - WIN + 1, WIN)]
-        self.seen.extend((self.end - (len(self.mic) - a) / RATE, v and l > LOUDER / 2) for a, v, l in voice if a >= len(sound) - new - WIN and self.echo.there)
+        self.seen.extend((self.end - (len(self.mic) - a) / RATE, v and l > LOUDER / 2) for a, v, l in voice if not glance and a >= len(sound) - new - WIN and self.echo.there)
         need = LOUDER if self.echo.trust > .3 or self.echo.there is False else FRESH
         for k in range(len(voice) - RUN + 1):
             if all(v and l > need for _, v, l in voice[k:k + RUN]):

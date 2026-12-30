@@ -81,6 +81,9 @@ class Narrate:
     def plain(text, ends=NOW):
         return re.sub(ends + "$", "", reflex.START.sub("", " ".join(words.clean(tongue.en(text))) + " ").strip()) if text else ""
 
+    def asks_again(self, text):
+        return self.again(text) or bool(WHAT.fullmatch(self.plain(words.calm(text))))
+
     def again(self, text):
         return bool(AGAIN.fullmatch(self.plain(text, NOW.replace("again|", ""))))       # here "again" is part of it
 

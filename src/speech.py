@@ -38,7 +38,7 @@ AGENT_REPLY = object()       # local callback provenance, never serialized
 
 class Silent:
     """Typing only."""
-    kind, sure, live, about = "none", True, False, ""
+    kind, sure, live, about, held = "none", True, False, "", 0.0
 
     def __init__(self, on_event=None, push=None):
         pass
@@ -329,7 +329,7 @@ class LocalVoice(Silent):
                     s[3] = share
             self.times.ends(n)
 
-    def heard_out(self):
+    def heard_out(self, question=""):
         """Has he heard all of it, but for the end of the last word?"""
         with self.lock:
             return bool(self.saying) and all(heard(s[1], s[3]) for s in self.saying)
@@ -642,5 +642,5 @@ def make(on_event, push, want=None):
     use = want["use"]
     if use == "chatgpt":
         from voice import Voice
-        return Voice(on_event)
+        return Voice(on_event, push)
     return LocalVoice(on_event, push, want) if use == "local" else Silent()

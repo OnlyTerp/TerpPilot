@@ -795,6 +795,9 @@ class Ears:
                         prior = np.concatenate(sound_of), said, ended
                         self.keep(prior[0], began, ended)
                         voiced.append((ended, self.level))
+                    elif said:                      # for whoever wants to know whose voice it was
+                        self.said.clear()
+                        self.said.append((np.concatenate(sound_of), began, ended))
                     if whose:
                         tell(whose.heard, sound_of, said, began, ended, self.level)
                     tell(*(self.heard, said, began, ended) if said else (self.nothing,))

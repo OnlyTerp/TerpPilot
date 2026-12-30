@@ -8,6 +8,8 @@ The voice can only talk. A hand-off is a request in the user's own words, and
 this file passes it on. Codex would also wake its own coding agent for each
 hand-off; that agent gets no tools here and is stopped at once.
 """
+import collections
+import difflib
 import json
 import queue
 import re
@@ -22,6 +24,7 @@ import meter
 import parts
 import sent
 import whynot
+import words
 
 VOICES = ("cove", "arbor", "breeze", "ember", "juniper", "maple", "sol", "spruce", "vale")
 
@@ -180,6 +183,45 @@ def plainly(e):
     return text if text[:1].isupper() and len(text) <= 110 and "http" not in text else FAILED         # what a program says to a program helps nobody
 
 
+GAP = .35               # seconds that the window goes back when it was only held, see hold() in capsule.html
+LEAD = .3               # so much earlier than its sound a word is written down (measured with the real service, 30 Dec 2026: .25 to .45)
+SEES = 1.5              # and that the service gets to go on by itself, before the rest is given to it again
+
+
+class Spoken:
+    """Which of its own words sounded when. The service writes them down as it says them, a word or two at a time."""
+
+    def __init__(self):
+        self.at = collections.deque(maxlen=400)
+
+    def add(self, bit):
+        self.at.extend((time.perf_counter() + LEAD, w) for w in words.clean(bit))
+
+    def between(self, began, ended, late=.65):
+        """What it said then, generously: that is not exact to half a second, and an echo comes later still. The same as speech.Times.between()."""
+        return " ".join(w for t, w in list(self.at) if began - late - .5 < t < ended + .5)
+
+
+def reached(given, said):
+    """How many words of the text it was given he has heard. It says that in its own words. None: it was saying something else."""
+    all_, had = words.clean(given), words.clean(said)
+    same = [m for m in difflib.SequenceMatcher(None, all_, had, autojunk=False).get_matching_blocks() if m.size > 1 or m.size == len(had)]
+    if had and 3 * sum(m.size for m in same) < len(had):
+        return None
+    return same[-1].a + same[-1].size if had else 0
+
+
+def rest_of(given, said):
+    """And what he has not. By sentences: the one in which it broke off counts as not said, but for its last word."""
+    at, lines = reached(given, said), [x for x in re.split(r"(?<=[.!?\u2026])\s+", given.strip()) if words.clean(x)]
+    for i, line in enumerate(lines if at is not None else ()):
+        those = words.clean(line)
+        if at < len(those) and not (at >= .85 * len(those) and sum(map(len, those[at:])) < 15):
+            return " ".join(lines[i:])
+        at = max(0, at - len(those))
+    return ""
+
+
 class Voice:
     """One warm `codex app-server`. Events arrive as on_event(kind, data) on a reader thread:
 
@@ -190,8 +232,11 @@ class Voice:
 
     kind, sure = "chatgpt", False       # now and then it stays silent when it should say something
 
-    def __init__(self, on_event):
-        self.on_event, self.about, self.p = on_event, "", None
+    def __init__(self, on_event, push=lambda **m: None):
+        self.on_event, self.push, self.about, self.p = on_event, push, "", None
+        self.times, self.owns, self.given = Spoken(), threading.RLock(), collections.deque(maxlen=3)        # given: what it was told to say last
+        self.free = lambda: True                # does he want nothing else right now? Then it may go on with what it was saying
+        self.anew()
         self.spent_turn, self.spent_prefix = None, ""
         self.n, self.lock, self.waiting = 0, threading.Lock(), {}
         self.answers, self.live, self.stopped_turns = queue.Queue(), False, 0
@@ -241,6 +286,8 @@ class Voice:
         while not self.answers.empty():
             self.answers.get()
         self.turn = dict(user="", assistant="")
+        self.given.clear()
+        self.anew()
         self.spent_prefix = ""
         request = dict(threadId=self.thread, outputModality="audio", transport=dict(type="webrtc", sdp=sdp), version="v3",
                        includeStartupContext=False, clientManagedHandoffs=True, prompt=PERSONA + self.about, delegationAckFiller=False,
@@ -257,9 +304,14 @@ class Voice:
         self.live = True
         return value
 
-    def say(self, text):
-        """Something for the voice to say now, in its own words."""
+    def say(self, text, keep=True):
+        """Something for the voice to say now, in its own words. keep: if he talks into it, the rest may be said later."""
         if self.live and text:
+            with self.owns:
+                self.given.append(text.removeprefix("[read] ") if keep else "")
+                self.deaf, self.new, self.waits = -99.0, words.clean(text) if self.off else [], words.clean(text) if keep else []
+                if self.off == "him":
+                    self.off = "turn"
             sent.BOOK.told(text)
             self.post("thread/realtime/appendSpeech", dict(threadId=self.thread, text=text))
 
@@ -294,14 +346,181 @@ class Voice:
         r = self.rpc("account/rateLimits/read", {}, 8)
         meter.book.codex((r.get("rateLimitsByLimitId") or {"": r.get("rateLimits") or {}}).values())
 
-    def hush(self):
-        """It stops by itself when he talks."""
+    # ---- he talks while it does -------------------------------------------
+    # The service stops by itself, but only about 1.5 s after he has begun. It tells nobody that he cut in: its turn is just over, with the words that were said, and nothing can make it stop sooner. Of a turn that was not cut off it says that two seconds late.
+    # So the window makes it quiet at once and keeps the sound. Was it nothing, it goes on from there, that much later. Was it he, the rest of that turn is never heard, and what it says next is.
+    def anew(self):
+        self.held, self.lag = 0.0, 0.0          # since when the window keeps it back; how far behind the service it is since then
+        self.off, self.over = "", True          # "turn": what is left of this turn is not heard. "him": nor what it says to that, until he talks again or it is given something to say. over: that turn has ended
+        self.late, self.runs = collections.deque(), False     # what it has said and he has not heard yet
+        self.heard, self.open, self.begun = "", False, False     # what he has heard of this turn; is it still in it, for him and for the service
+        self.broken, self.next, self.new, self.other = "", [], [], False      # what it was saying when he cut in, and the words that come next in that; those it was given since then; is it another turn already
+        self.waits = []                         # the words that it was given last, until it has begun to say them
+        self.resumed, self.deaf, self.turns = -99.0, -99.0, 0        # when it last went on after it was held; until when what it says by itself is for somebody else in the room; how many turns it has begun
 
-    def spoke(self, n, over):
-        """Only for speech that the window plays."""
+    def paused(self, n=0, share=None):
+        """The window keeps it back, because somebody seems to talk."""
+        with self.owns:
+            if not self.off:
+                self.held = self.held or time.perf_counter()
 
-    def paused(self, n, share):
-        """That as well."""
+    def behind(self, lag):
+        """The window left out a silence and is so far behind now."""
+        with self.owns:
+            self.lag = max(0.0, lag)
+
+    def talks(self):
+        return bool(self.held or self.open or self.late)
+
+    def heard_out(self, question=""):
+        """Has he heard all of it, but for the end of the last word? question: how it was to be asked."""
+        had, want, now = words.clean(self.heard), words.clean(question), self.held or time.perf_counter()
+        ahead = sum(at > now for at, _ in list(self.times.at)[-8:])         # written down, and not to be heard yet
+        had = had[:len(had) - ahead]
+        if not want or not had:
+            return False
+        for left in range(3):
+            whole = want[:len(want) - left]
+            if whole and sum(map(len, want[len(whole):])) < 15 and len(whole) >= .85 * len(want) and had[-len(whole[-6:]):] == whole[-6:]:
+                return True
+        return False
+
+    def hush(self, him=False):
+        """He talks, so it does not. What he has not heard is told along with that. him: and it says nothing to that either, as after "wait"."""
+        with self.owns:
+            if self.off:
+                self.off = "him" if him else self.off
+                return False
+            if not self.talks():
+                if him:                         # it is quiet already, and stays so
+                    self.off, self.over = "him", True
+                    self.push(t="speak", live=True, stop=True)
+                return False
+            text, rest, self.broken, self.new = self.heard, self.unsaid(), self.given[-1] if self.given else "", []
+            self.next = self.coming(self.broken, text)
+            self.off, self.over, self.other = "him" if him else "turn", not self.begun, False
+            self.held, self.lag, self.open = 0.0, 0.0, False
+            self.late.clear()
+            self.push(t="speak", live=True, stop=True)
+        cut = dict(heard=text, rest=[rest] if rest else [])
+        if text:
+            self.on_event("said", dict(text=text, final=True, **(dict(cut=cut) if rest else {})))
+        elif rest:
+            self.on_event("cut", cut)
+        return True
+
+    def unsaid(self):
+        given = self.given[-1] if self.given else ""
+        return rest_of(given, self.heard) if given else ""
+
+    @staticmethod
+    def coming(given, said):
+        at = reached(given, said)
+        return [] if at is None else words.clean(given)[at:]
+
+    @staticmethod
+    def goes_on_with(coming, text):
+        """Does it only go on, but for a word or two that he did hear or that it leaves out?"""
+        new = words.clean(text)
+        return bool(new) and any(coming[i:i + len(new)] == new for i in range(3))
+
+    def go_on(self, deaf=False):
+        """It was a cough, or nothing that asks it to stop. deaf: it was somebody else in the room, so what it may say to that is for nobody."""
+        with self.owns:
+            if deaf:
+                self.deaf = time.perf_counter() + 5
+            if not self.held:
+                return
+            now = time.perf_counter()
+            self.lag, self.held, self.resumed = self.lag + now - self.held + GAP, 0.0, now
+            self.push(t="speak", live=True, go=True)
+            if self.late and not self.runs:
+                self.runs = True
+                threading.Thread(target=self.follow, daemon=True).start()
+
+    def listens(self, new=False):
+        """He says something, so it may answer again. new: he wants something else, and what it was given before and has not begun to say is not wanted any more."""
+        with self.owns:
+            if new and self.waits and not self.off and not self.begun:
+                self.off, self.over, self.other, self.broken, self.next, self.waits = "turn", True, False, " ".join(self.waits), self.waits, []
+                self.push(t="speak", live=True, stop=True)
+            if self.off == "him":
+                self.off, self.over, self.other = "turn", not self.begun, False
+
+    def its(self, bit, text, final):
+        """What it says, as the service writes it down. He hears that now, or later, or not at all."""
+        now = time.perf_counter()
+        with self.owns:
+            begins, self.begun = not self.begun, not final
+            self.turns += begins
+            if begins and not self.off and now < self.deaf and not self.goes_on_with(self.coming(self.given[-1] if self.given else "", self.heard), text):      # it answers somebody who did not talk to it
+                self.off, self.over = "own", False
+                self.push(t="speak", live=True, stop=True)
+            if self.off:
+                self.other = begins and self.over or self.other and not begins
+                last = words.clean(text)[-3:]
+                if self.off == "turn" and (self.other and not self.goes_on_with(self.next, text) or len(last) == 3 and " ".join(last) in " ".join(self.new)):       # the answer to him, or what it was told to say. The end of the old one may come as a turn of its own, that is not wanted
+                    self.off, self.lag, begins = "", 0.0, True
+                    self.push(t="speak", live=True, go=True)
+                else:
+                    if final:
+                        self.next = [] if self.other else self.coming(self.broken, text)
+                    self.over = self.over and not begins or final
+                    if final and self.off == "own":
+                        self.off, self.deaf = "", -99.0
+                        self.push(t="speak", live=True, go=True)
+                        self.mends()
+                    return
+            if begins:
+                self.waits = []
+                if not self.late:
+                    self.heard = ""
+            if self.held or self.lag > .05 or self.late:
+                self.late.append((now, bit, text, final))
+                if not self.held and not self.runs:
+                    self.runs = True
+                    threading.Thread(target=self.follow, daemon=True).start()
+                return
+        self.sounds(bit, text, final)
+
+    def sounds(self, bit, text, final):
+        """Now he hears it."""
+        with self.owns:
+            self.heard, self.open = text, not final
+            self.times.add(bit)
+            if final and time.perf_counter() - self.resumed < 5:
+                self.mends()
+        self.on_event("said", dict(text=text, final=final))
+
+    def follow(self):
+        """What he hears later, at its time."""
+        while True:
+            with self.owns:
+                if self.held or not self.late:
+                    self.runs = False
+                    return
+                due = self.late[0][0] + self.lag - time.perf_counter()
+                got = self.late.popleft() if due <= 0 else None
+            if got:
+                self.sounds(*got[1:])
+            else:
+                time.sleep(min(due, .05))
+
+    def mends(self):
+        """The service stopped for a sound that asked for nothing. If it does not go on by itself, it is given the rest of it."""
+        rest, turns = self.unsaid(), self.turns
+        self.resumed = -99.0
+        if not rest:
+            return
+
+        def later():
+            end = time.perf_counter() + 8
+            time.sleep(SEES)
+            while turns == self.turns and self.live and not (self.off or self.held) and time.perf_counter() < end:
+                if self.free():
+                    return self.say(rest)
+                time.sleep(.05)
+        threading.Thread(target=later, daemon=True).start()
 
     # ---- plumbing ---------------------------------------------------------
     def send(self, message):
@@ -342,6 +561,7 @@ class Voice:
         return reply["result"] or {}
 
     reader = None
+    written = 0.0                               # when the service last wrote something of his down
 
     def listen(self, p):
         self.reader = threading.current_thread()
@@ -409,9 +629,13 @@ class Voice:
                     # A freshly repeated command is still a new command.
                     if text.startswith(prefix) and not previous.lstrip().startswith(prefix) and text[len(prefix):].strip():
                         text = text[len(prefix):]
-            text = text if final else previous + text
+            bit, text = text, text if final else previous + text
             self.turn[role] = "" if final else text
-            self.on_event("heard" if role == "user" else "said", dict(text=text.strip(), final=final))
+            if role == "user":
+                self.written = time.perf_counter()
+                self.on_event("heard", dict(text=text.strip(), final=final))
+            else:
+                self.its("" if final and previous else bit, text.strip(), final)
         elif kind == "itemAdded" and p["item"].get("type") == "handoff_request":
             i = p["item"]
             talk = [(t.get("role"), (t.get("text") or "").strip()) for t in i.get("active_transcript") or []]

@@ -196,7 +196,7 @@ for text, want in (("thread/realtime/start: unexpected status 429 Too Many Reque
                    ("thread/realtime/start: " + MARK, "The voice did not start. Press Talk"), ("thread/start: unexpected status 503 Service Unavailable", "Press Talk again in a few minutes"), (chatgpt.BILLED, "each call costs"),
                    ("initialize: " + MARK, "The voice did not start. Press Talk"), ("thread/realtime/error: " + MARK, "The voice did not start. Press Talk"), ("thread/realtime/start: unexpected status 403 Forbidden", "choose another voice"), ("thread/realtime/start: Your workspace is out of credits", "choose another voice")):
     said = voice.plainly(RuntimeError(text)); check(f"voice: {text}", want in said, said); speakable(f"voice: {text}", said.removesuffix(".") + ".")         # on the bar those with a button beside them end without one
-v = object.__new__(voice.Voice); vars(v).update(thread="t", answers=(a := queue.Queue()), about="", rpc=lambda *_: a.put(("error", MARK)))
+v = voice.Voice(lambda *_: None); vars(v).update(thread="t", answers=(a := queue.Queue()), about="", rpc=lambda *_: a.put(("error", MARK)))
 try: v.start("sdp"); e = None
 except RuntimeError as x: e = x
 check("voice: what the service says about a failed call is not read out", MARK not in voice.plainly(e) and MARK in str(e), e)

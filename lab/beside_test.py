@@ -128,12 +128,15 @@ s.heard_beside(0.0)
 check("its voice is held, not thrown away", s.pushed == [{"t": "speak", "hold": True}], s.pushed)
 s.sound(bytes(beside.PAIR))
 check("both tracks are looked at in a call", s.fed == [bytes(beside.PAIR)])
-for what, how in (("while he dictates", dict(dictation=types.SimpleNamespace(on=True))), ("on hold", dict(mode="hold")), ("outside a call", dict(state="off")), ("with a voice service", dict(alone=False)),
+for what, how in (("while he dictates", dict(dictation=types.SimpleNamespace(on=True))), ("on hold", dict(mode="hold")), ("outside a call", dict(state="off")), ("with a voice service and no ears on this PC", dict(alone=False, voice=types.SimpleNamespace(kind="chatgpt"), ears=types.SimpleNamespace(model=None))),
                   ("while another program plays", dict(speakers=types.SimpleNamespace(on=True, sounding=app.time.perf_counter())))):
     s = session(**how)
     s.both(b"x")
     check("but not " + what, s.fed == [], s.fed)
 
+s = session(alone=False, voice=types.SimpleNamespace(kind="chatgpt"), ears=types.SimpleNamespace(model="small.en"))
+s.both(b"x")
+check("with the live voice as well, if this PC has ears", s.fed == [b"x"], s.fed)
 now = app.time.perf_counter()
 s = session(speakers=types.SimpleNamespace(on=True, sounding=now - .6))
 s.both(b"x")
@@ -206,7 +209,7 @@ check("  but no other stop", not words.same_words("Stop.", "the top one") and no
 def gate(text, own="", raw=True, usual="", during="", dry=None, sure=False, out=False, **how):
     """What becomes of these words over its voice: what the gate says, and what was done."""
     done = []
-    s = session(voice=types.SimpleNamespace(heard_out=lambda: out, times=types.SimpleNamespace(between=lambda a, b, late=.65: own if late > .5 else during), hush=lambda: done.append("quiet")), speak=lambda t: done.append(t), no_head=lambda: None, piece=("", 0.0),
+    s = session(voice=types.SimpleNamespace(heard_out=lambda question='': out, times=types.SimpleNamespace(between=lambda a, b, late=.65: own if late > .5 else during), hush=lambda: done.append("quiet")), speak=lambda t: done.append(t), no_head=lambda: None, piece=("", 0.0),
                 choosing=lambda: False, timers=None, address_doubt=None, verdict=lambda p, t: words.verdict(t), doubt_stop=lambda *a: done.append("held") or s.job, job=False, **how)
     s.under.covers = lambda a, b=None: raw
     s.under.echo = types.SimpleNamespace(there=False if dry else True)
