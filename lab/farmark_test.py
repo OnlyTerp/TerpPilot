@@ -99,6 +99,7 @@ def code(folder):
     try:
         end, it = time.time() + 60, None
         while time.time() < end and not it: time.sleep(1); it = next((x for x in native.titles() if x[1] == p.pid and "Visual Studio Code" in x[2]), None)
+        if not it: check("VS Code opened", False, native.titles()); return
         time.sleep(6); g = page.Page(h, it[1], it[0]); g.app = "code.exe"; g.read(); host = st.Host(); me = pilot.TerpPilot(h, None, lambda *a: False); me.host = host; type(host).terppilot = me; type(host).owner = lambda self, do: None; me.person_working = lambda w: None; S = strokes.Strokes(host)
         end = time.time() + 30
         while not (area := next((r for r in g.steady().body if g.called(r) == "editor-instance" or r["role"] == "Edit" and "shop.py" in r["label"]), None)) and time.time() < end: time.sleep(.5)
@@ -113,7 +114,7 @@ def code(folder):
             if want is None: step, want = {"select": "def note_3(x)"}, "def note_3(x)"
             t = time.perf_counter(); r = told(lambda: S.serve({"do": "drag", **step}, g)); ms = round(1000 * (time.perf_counter() - t)); has = marked(); check(name, r is None and has == want, (r, len(has), repr(has[:80]), f"{ms} ms"))
         check("  the file is as it was", file.read_text("utf-8") == text and "\u25cf" not in native.title(it[0]), native.title(it[0]))
-    finally: p.terminate(); h.close()
+    finally: subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True); h.close()          # a part of it that stays would take the next start for itself
 
 
 def browser():
