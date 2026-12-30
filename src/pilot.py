@@ -8111,7 +8111,7 @@ class TerpPilot:
 
     def owing(self, goal):
         """What he ordered in his calendar or his mail and nothing shows yet. A game, a chat of a program and work that others gave have none."""
-        return "" if self.guest or not self.host or not self.steps else door.ask(self.host, "mailweb", "owes", goal, list(self.steps), self.window, wait=6, other="", broke="", right=door.text)
+        return "" if self.guest or not self.host or not self.steps else door.ask(self.host, "mailweb", "owes", goal, list(self.steps), self.window, wait=6, other="", broke="", right=door.text) or (door.ask(self.host, "office", "owes", goal, list(self.steps), self.window, wait=3, other="", broke="", right=door.text) if any(s.get("do") == "doc" for s in self.steps) else "")
 
     def honest(self):
         """What can be said about the last press when nobody knows whether it worked."""
