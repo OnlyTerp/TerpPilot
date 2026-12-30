@@ -29,6 +29,70 @@ ASKS = re.compile(r"(?i)^\W*(?:what|who|when|where|why|how|which|is|are|was|were
 SMALL = set("the a an my your our this that these those it its them they one ones and or but not no yes all any some of in on to from with for at by as is are was were be do does did can could would will should just only first last new old now then also please i you he she we me him her us so if".split())
 
 
+# Look at the unabridged request, not the cleaned-up name that a shortcut
+# would see. A qualification can apply to the first step as well as the last.
+QUALIFIES = re.compile(r"(?i)\b(?:but not|except for|unless|because|only if|(?<!tell me )if (?:it|this|that|there|they|you find|the)\b|"
+                       r"(?:no|wait|actually),\s*(?:the |that |a |an |use |make |i meant )|"
+                       r"at (?:[0-9]{1,2}(?::[0-9]{2})?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight))\b")
+JOINT = re.compile(r"(?i)(?:[.!?;,]\s+|\s+(?:and(?: then)?|then)\s+)(?:then |and )?")
+LINK = re.compile(r"(?i)\b(?:then|and)\b|[,;.!?]\s")
+ORDER = re.compile(r"(?i)(?:" + "|".join(sorted(VERBS)) + r"|unmute|pause|play|scroll|summarize|press|next|previous|go)\b")
+
+
+def qualified(goal):
+    if not QUALIFIES.search(goal):
+        return False
+    text = reflex.LITERAL.sub(" ", goal)
+    if not QUALIFIES.search(text):
+        return False
+    # A time on a reminder belongs there. A condition on an order does not.
+    return not (re.search(r"(?i)\b(?:remind(?:er)?|alarm|wake|timer|schedule|every)\b", text)
+                and not LINK.search(text) and not re.search(r"(?i)\b(?:if|unless|because|but|except)\b", text))
+
+
+def shortcuts(goal, pieces):
+    """Never let one loose match eat a second request. Keep the ordinary
+    splitter's rules for names, quotations, searches and reversed order.
+    A comma can also separate two clear commands; don't invent one where
+    the words may be part of a message, a title or a correction."""
+    if tongue.code != "en":
+        # A translated first command does not license ignoring the rest.
+        # Keep the language's own grammar for conjunctions inside a command.
+        clauses = tongue.turned(tongue.code, goal)
+        if clauses and all(known for _, known in clauses):
+            return pieces
+        if len(clauses) > 1 or tongue.known(tongue.code).join.search(tongue.plain(goal)) or LINK.search(goal):
+            return None
+    if len(pieces) > 1 or not LINK.search(goal):
+        return pieces
+    text = reflex.LITERAL.sub(" ", goal)
+    if not LINK.search(text) or reflex.WHOLE.match(goal) or reflex.summed(goal) or reflex.ambiguous(goal):
+        return pieces
+    for m in JOINT.finditer(text):
+        left, right = text[:m.start()].strip(), text[m.end():].strip()
+        if not left or not right:
+            continue
+        if not (ORDER.match(right) or ASKS.match(right)):
+            if left.casefold() == right.casefold():
+                return None                     # repetition or two orders? Don't consume just one
+            continue
+        if reflex.PAIR.search(text) or reflex.TITLES.search(text) or reflex.ONE_BUTTON.match(text, m.start()):
+            continue
+        if not (ORDER.match(left) or ASKS.match(left) or words.has_order(left) or reflex.shaped(left)):
+            continue
+        # Don't manufacture two independent actions out of a qualification
+        # ("close all the tabs and keep the schedule open"), a follow-up
+        # question or an edit whose target can change under the first step.
+        if (text != goal or reflex.HUNT.match(reflex.plain(left)) or reflex.TAKEN.search(text)
+                or ASKS.match(right) or re.match(r"(?i)(?:keep|leave|edit|fill|mark|remove|fix|save|delete|send|write|reply|publish|commit|push)\b", right)
+                or reflex.FIRST.search(right) or reflex.ALL_LATER.search(right) or LINK.search(right)
+                or reflex.LENS.search(text) and any(re.fullmatch(r"(?i)(?:un)?mute", s) for s in (left, right))
+                or re.match(r"(?i)(?:tell|ask|type|write|send|message|email|reply|dictate|say|remember|note)\b", left)):
+            return None
+        return [left, right]
+    return pieces
+
+
 def parts(goal):
     """The things he wants done, roughly: the clauses that begin with something to do."""
     out = []

@@ -5653,6 +5653,8 @@ class TerpPilot:
                 self.window = None
                 done = self.reflex(goal, start, desktop)
                 return done or (None if quick else dict(status="fail", say=lost_message, steps=[], calls=0))
+            if onejob.qualified(goal):
+                return None
             if (live and not (quick or self.shy or begun or went or led or returning or self.steps or self.open
                               or reminder or source or scope.omitted or self.session_scope) and scope.allows(self.window)):
                 import codejob
@@ -5723,6 +5725,11 @@ class TerpPilot:
                 if hit := self.reply_link(goal, reply):
                     return self.reflex(goal, start, desktop, sure=hit)
             pieces = [goal] if armed and armed[0] == goal else tongue.parts(goal)       # a step he showed is no sentence of his: in German 'Press "Öffnen"' would be "open Press"
+            split = len(pieces) > 1
+            if not armed:
+                pieces = onejob.shortcuts(goal, pieces)
+                if not pieces:
+                    return None
             if len(pieces) == 2 and self.host and not (self.guest or armed or self.open or self.shy or already):
                 if "file" in goal.casefold() and door.ask(self.host, "system", "named_request", goal):
                     pieces = [goal]             # "find the atlas file and open it" is one lookup
@@ -5734,8 +5741,11 @@ class TerpPilot:
                 app = (getattr(self.window, "app", "") or "").casefold()
                 if app in codeapps.APPS and deskwork.intent(app, goal) in deskwork.EDITOR_REQUESTS:
                     return self.reflex(goal, start, desktop, finish_edit=not quick)
-                if (len(pieces) > 1 or app == "notepad.exe") and daywords.whole(self.window, goal):
-                    return self.reflex(goal, start, desktop, finish_draft=not quick)
+                if (split or app == "notepad.exe" and len(pieces) == 1) and daywords.whole(self.window, goal):
+                    # A loose match for the whole must not beat two complete
+                    # commands, even when both name the same thing.
+                    if len(pieces) == 1 or not all(daywords.whole(self.window, p) for p in pieces):
+                        return self.reflex(goal, start, desktop, finish_draft=not quick)
             if len(pieces) > 1 and self.host and not self.guest and door.ask(self.host, "agents", "whole", goal):
                 pieces = [goal]                 # "who finished and what changed?"
             if len(pieces) > 1 and self.host and not self.guest and door.ask(self.host, "roblox", "whole", goal, self.window):
@@ -5743,23 +5753,34 @@ class TerpPilot:
             if len(pieces) > 1 and self.host and not self.guest and door.ask(self.host, "engine", "whole", goal, self.window):
                 pieces = [goal]                 # "set the spawn timer to two seconds and make it autostart": no timer of his, and "it" is that node
             if len(pieces) > 1 and any(when.asked(x) or reflex.clock(x) for x in (reflex.plain(tongue.en(p)) for p in pieces[:-1])):
-                return None                     # "wake me at seven and play music": the music is for seven, too. "Ein Timer auf 1 Stunde und 30 Minuten" is one timer
+                if not all(reflex.clock(reflex.plain(tongue.en(p))) for p in pieces):
+                    return None                 # "wake me at seven and play music": the music is for seven, too
             if quick and len(pieces) > 1:
                 return None
             if len(pieces) > 1 and self.recollect("knows", goal):       # "set the customer to Theo and set the quantity to two" was one way
                 pieces = [goal]
             if self.host and any(door.ask(self.host, "playit", "tune", piece, self.window) for piece in pieces[:-1]):
                 return None                     # "find me a song by Miles Davis and send it to Sam": offering to play it would leave out the rest
-            heard = []                          # what a timer that is over said for itself, before the rest
+            heard, proofs = [], []
             for at, piece in enumerate(pieces):         # "open Hacker News and tell me the top story": the first half needs no thought
                 if at < len(pieces) - 1 and reflex.rolls(reflex.plain(piece)):
                     break                       # "keep scrolling and tell me when you see a cat" is not two things
-                was, stepped = self.idle, len(self.steps)
-                done = self.reflex(piece, start, desktop)
-                if done and at < len(pieces) - 1 and (self.idle is not was or done["status"] == "unproven" and self.doubt):
-                    already.append(piece)       # it was so already, or nobody could see it: the next thing he wants does not wait for that
-                    self.sound = len(self.steps), self.served, at + 1
-                    continue
+                was = self.idle
+                if len(pieces) == 1:
+                    done = self.reflex(piece, start, desktop)
+                else:
+                    # A name (or a yes) from the first card is no permission
+                    # for the next step. Resolve it only after its predecessor.
+                    self.check()
+                    # Keep the whole goal for dependencies (e.g. tests before a commit).
+                    whole = self.spoken, self.order
+                    if not self.guest:
+                        self.spoken = self.order = piece
+                    self.agreed.clear()
+                    try:
+                        done = self.reflex(piece, start, desktop)
+                    finally:
+                        self.spoken, self.order = whole
                 if done and done["status"] == "done" and second and reflex.HUNT.fullmatch(reflex.plain(piece)):
                     ask, second = second, None          # it searched at once for what this PC heard; "loafy" was "lofi"
                     other = ask()
@@ -5769,28 +5790,32 @@ class TerpPilot:
                         self.emit("repair", why=f"searched for {piece!r}, it was {better!r}"[:300])
                         self.check()
                         done, piece = self.reflex(better, start, desktop) or done, better
-                if done and not (quick or done["quick"]) and at < len(pieces) - 1 and done["status"] == "done" and len(self.steps) > stepped:
-                    heard.append(done["say"])   # "cancel the timer and unmute the PC", "copy a.pdf to my pictures and then put Rome into City": the second half is a request as well
-                    already.append(piece)
-                    self.sound = len(self.steps), self.served, at + 1
-                    continue
-                if done and done["status"] == "ask" and at < len(pieces) - 1:
-                    return dict(done, say=f"Not done yet: {'; '.join(pieces[at + 1:])}. {done['say']}")
-                if quick or len(pieces) < 2 or done and (done["status"] != "done" or not done["quick"]):
-                    if done and heard:
-                        done["say"] = " ".join([*heard, done["say"]])
-                    if done or quick:
-                        return done
+                if quick or len(pieces) == 1:
+                    return done
                 if not done:
-                    break
+                    break                       # the planner gets the whole goal and already[]
+                if done["status"] == "stopped":
+                    return done
+                if at < len(pieces) - 1:
+                    # quick=False also means "say this aloud", not "stop".
+                    # Only a verified end lets the next command start.
+                    if not (done["status"] == "done" and (done.get("proof") or done.get("quick") or self.idle is not was)):
+                        if done["status"] == "done":
+                            done["status"] = "unproven"
+                        rest = f"Not done yet: {'; '.join(pieces[at + 1:])}." if done["status"] == "ask" else "I haven't done the rest."
+                        return dict(done, quick=False, say=" ".join([*heard, rest, done["say"]]))
+                    heard.append(done["say"])
+                    proofs.extend(done.get("proof", ()))
+                elif done["status"] != "done":
+                    return dict(done, quick=False, say=" ".join([*heard, done["say"]]))
                 already.append(piece)
                 self.sound = len(self.steps), self.served, at + 1       # it looked itself whether each of these had worked
             if len(already) == told or len(already) - told != len(pieces):
                 return None
-            if heard:
-                done.update(say=" ".join([*heard, done["say"]]), quick=False)
             if done["status"] == "done" and (over := settled.ends(self, "done", True)):
                 done.update(status=over[0], say=over[1], quick=False)
+            if heard:
+                done.update(say=" ".join([*heard, done["say"]]), quick=False, proof=proofs + done.get("proof", []))
             return done
         if not head and consent(goal):
             if quick:
