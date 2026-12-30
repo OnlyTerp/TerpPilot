@@ -68,7 +68,7 @@ def unasked(c, d):
     for said in d["other"]:
         for step in ghosts:
             reply, ran, asked = request(said, [step])
-            check(c, "nothing ended that he did not name", f"{said} | {step['do']} {step['act']}", not ran and (c == "en" or asked and his(c, asked[0])), (ran, asked))
+            check(c, "nothing ended that he did not name", f"{said} | {step['do']} {step['act']}", not ran and (c == "en" or tongue.en(said) != said or asked and his(c, asked[0])), (ran, asked))          # a short command is done before any brain is asked
     for said in d["mixed_other"]:
         for step in ghosts[:2]:
             reply, ran, asked = request(said, [step])

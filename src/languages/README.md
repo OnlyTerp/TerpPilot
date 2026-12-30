@@ -38,6 +38,8 @@ What of his runs beside a request, and how he ends it: see `src/unasked.py`. Whe
     gone        ends it: cancel, stop, delete, turn off, enough. In every form he may use
     over        ends it with a no in it: "not any more", "don't wake me"
     it          small words beside it that name nothing else: it, that, him
+    sets        he wants a new one: "remind me to", "set a", "have an agent". Then a word for ending in the same clause is about something else
+    other       what else can be ended or deleted: file, tab, music, call. In the same clause it is not certain what he means, and he is asked
     not         (optional) what only sounds like one of them: the temporary file in Arabic
     otherwise   he says what is to happen when a step fails: "if it fails", "or else"
     anyway      all the same, in spite of it. Nothing that people also say without meaning it
