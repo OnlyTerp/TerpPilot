@@ -724,7 +724,7 @@ class Mailweb:
             raise Trouble("I cannot read who this goes to, so I did not send it")
         if not text:
             raise Trouble("there is no text in it yet, so I did not send it")
-        self.ask(f"Send your email to {mailstore.everybody(who)}", f'"{about or "no subject"}": {text}')
+        self.ask(f"Send your email to {mailstore.addressed(who)}", f'"{about or "no subject"}": {text}')
         now = window.steady()
         if self.draft(now) != draft:
             raise Trouble("the mail changed while I asked, so it was not sent")

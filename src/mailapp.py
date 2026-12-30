@@ -202,7 +202,7 @@ class Program:
         who, about, text = draft
         if not who:
             raise Trouble("I cannot read who this goes to, so I did not send it")
-        self.web.ask(f"Send your email to {everybody(who)}", f'"{about or "no subject"}": {text}')
+        self.web.ask(f"Send your email to {mailstore.addressed(who)}", f'"{about or "no subject"}": {text}')
         if self.draft() != draft:
             raise Trouble("the mail changed while I asked, so it was not sent")
         self.dispatch()
@@ -846,9 +846,9 @@ class Bird(Program):
 
     def unread(self, step):
         x, tab, mail = self.at(step)
-        self.key(x, "m")                        # its own key, which turns read into unread and back
-        if not mail.read:
-            raise Trouble("it was unread already")
+        if not mail.read:                       # the key turns read into unread and back, so here it would make it read
+            raise Trouble("it is unread already")
+        self.key(x, "m")
         return self.web.says(f'"{agenda.title(mail.subject, 60)}" is marked as unread.')
 
     # ---- what the mail itself says: its file
@@ -867,7 +867,9 @@ class Bird(Program):
                             begin = all_.rfind(b"\nFrom ", 0, at) + 1
                             begin = begin if begin or all_[:5] == b"From " else 0
                             end = all_.find(b"\nFrom ", at)
-                            return message_from_bytes(all_[all_.find(b"\n", begin) + 1 if all_[begin:begin + 5] == b"From " else begin:end if end > 0 else len(all_)], policy=policy.default)
+                            got = message_from_bytes(all_[all_.find(b"\n", begin) + 1 if all_[begin:begin + 5] == b"From " else begin:end if end > 0 else len(all_)], policy=policy.default)
+                            if mail.id in str(got["message-id"]):          # else it only lies inside this one, forwarded by somebody else
+                                return got
         return None
 
     def files(self, step):
