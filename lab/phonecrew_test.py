@@ -113,6 +113,41 @@ class Android(unittest.TestCase):
         self.desk.shut = True
         self.post(status=423)
 
+    def test_glance(self):
+        self.crew.rows[0].update(extra=r'D:\private\Storefront', updated='2026-03-07T11:21:00Z')
+        self.crew.rows[1].update(updated=1772877600000)
+        self.crew.question = 'Which color for synthetic-secret?\nA second line'
+        board = self.post()['rows']
+        self.assertEqual([r['name'] for r in board], ['Ship', 'Checkout', 'Search', 'Build', 'Tests', 'Docs'])
+        self.assertEqual(board[0]['since'], 1772877600)
+        self.assertIn('Push release', board[0]['ask'])
+        self.assertFalse(board[0]['reply'])
+        self.assertEqual(board[1]['ask'], 'Which color for [hidden]?')
+        self.assertNotIn('private', str(board))
+        self.assertEqual(board[1]['place'], 'Storefront')
+        self.assertIn('system error', board[2]['note'])
+        self.assertEqual(self.post('read', of=board[1]['of'])['place'], 'Storefront')
+
+    def test_background_count_does_not_open_questions_or_change_a_card(self):
+        card = self.draft()
+        read = self.crew.said_in
+        self.crew.said_in = lambda *_args, **_kw: self.fail('notification read private text')
+        self.assertEqual(self.post('count'), dict(waiting=2, partial=False))
+        self.crew.said_in = read
+        self.post('send', of=card)
+        self.assertTrue(self.row('Checkout')['sent'])
+        self.assertFalse(self.row('Checkout')['reply'])
+
+    def test_failed_queue_job(self):
+        pack = dict(app='omp', root=r'D:\private\Checkout', jobs=[dict(task='Search', state='red', at=1772877600)])
+        self.crew.queue = SimpleNamespace(lists=[pack], gate=threading.RLock(), hidden=lambda p: False)
+        failed = self.row('1. Search')
+        self.assertEqual(failed['state'], 'failed')
+        self.assertIn('tests failed', failed['note'])
+        self.assertEqual(failed['place'], 'Checkout')
+        self.assertEqual(failed['since'], 1772877600)
+        self.assertNotIn('of', failed)
+
     def test_once(self):
         card = self.draft()
         self.assertFalse(self.crew.effects)

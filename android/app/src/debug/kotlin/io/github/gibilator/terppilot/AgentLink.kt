@@ -51,6 +51,11 @@ internal class AgentLink(val address: String, private val pin: String, private v
     fun post(path: String, body: JSONObject): JSONObject {
         val origin = "https://$address:47625"
         val c = URL(origin + path).openConnection(Proxy.NO_PROXY) as HttpsURLConnection
+        val measure = path == "/crew" && body.optString("action") == "list" && !requested
+        requested = true
+        fun mark(stage: String) {
+            if (measure) android.util.Log.i("PhoneStart", "$stage ${android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()} ms since process start")
+        }
         try {
             c.sslSocketFactory = tls
             c.instanceFollowRedirects = false
@@ -65,7 +70,9 @@ internal class AgentLink(val address: String, private val pin: String, private v
             if (cookie.isNotEmpty()) c.setRequestProperty("Cookie", cookie)
             val bytes = body.toString().toByteArray()
             c.setFixedLengthStreamingMode(bytes.size)
+            mark("TLS configured")
             c.outputStream.use { it.write(bytes) }
+            mark("Request written")
             val code = c.responseCode
             val response = (if (code == 200) c.inputStream else c.errorStream)?.bufferedReader()?.use { JSONObject(it.readText()) }
                 ?: throw IOException()
@@ -78,6 +85,8 @@ internal class AgentLink(val address: String, private val pin: String, private v
             return response
         } finally { c.disconnect() }
     }
+
+    private var requested = false
 
     // A foreground action and Android's quiet periodic check share one phone at the PC.
     suspend fun crew(action: String, of: String? = null, text: String? = null) = requests.withLock {

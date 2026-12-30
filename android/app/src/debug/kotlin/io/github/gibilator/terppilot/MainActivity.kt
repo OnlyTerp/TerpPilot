@@ -36,20 +36,27 @@ class MainActivity : Activity() {
     private var resumed = false
 
     override fun onCreate(state: Bundle?) {
+        val start = android.os.Process.getStartElapsedRealtime()
+        fun mark(stage: String) = android.util.Log.i("PhoneStart", "$stage ${android.os.SystemClock.elapsedRealtime() - start} ms since process start")
+        mark("onCreate")
         super.onCreate(state)
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         val paired = AgentLink.paired(this)
+        mark("Preferences ready")
         // Overlap the read-only, pinned handshake with layout. Never display a
         // response until the activity has focus and the phone is unlocked.
         val connection = if (paired && !getSystemService(KeyguardManager::class.java).isDeviceLocked) {
             scope.async(Dispatchers.IO) {
+                mark("Load link")
                 val pc = AgentLink.load(this@MainActivity)
-                FirstBoard(pc, pc.crew("list"))
+                mark("Keystore ready")
+                FirstBoard(pc, pc.crew("list")).also { mark("List received") }
             }
         } else null
         setContentView(R.layout.preview)
         agents = AgentPage(this, scope, connection)
         if (paired) agents.open() else localRequests()
+        mark("Layout ready")
     }
 
     internal fun localRequests() {
@@ -86,18 +93,7 @@ class MainActivity : Activity() {
             } else false
         }
         speak.setOnClickListener {
-            if (recognizing || !inFront) return@setOnClickListener
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-            try {
-                startActivityForResult(intent, SPEECH)
-                recognizing = true
-            } catch (_: ActivityNotFoundException) {
-                result.setText(R.string.no_speech)
-            } catch (_: SecurityException) {
-                result.setText(R.string.no_speech)
-            }
+            if (!recognizing && inFront && !speakDraft()) result.setText(R.string.no_speech)
         }
         scope.launch {
             session.view.collect { view ->
@@ -155,12 +151,33 @@ class MainActivity : Activity() {
         session.say(field.text.toString())
     }
 
+    internal fun speakDraft(forAgent: Boolean = false): Boolean {
+        if (recognizing || !inFront) return false
+        // No question, project, or draft is sent to the Android speech activity.
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        try {
+            startActivityForResult(intent, if (forAgent) AGENT_SPEECH else SPEECH)
+            recognizing = true
+            return true
+        } catch (_: ActivityNotFoundException) {
+            return false
+        } catch (_: SecurityException) {
+            return false
+        }
+    }
+
     @Deprecated("Android delivers the speech activity result here")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != SPEECH || !recognizing) return
+        if ((requestCode != SPEECH && requestCode != AGENT_SPEECH) || !recognizing) return
         recognizing = false
         val words = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (requestCode == AGENT_SPEECH) {
+            agents.dictated(if (resultCode == RESULT_OK) words else null)
+            return
+        }
         if (resultCode == RESULT_OK && !words.isNullOrBlank()) {
             val start = minOf(field.selectionStart, field.selectionEnd).coerceAtLeast(0)
             val end = maxOf(field.selectionStart, field.selectionEnd).coerceAtLeast(start)
@@ -208,5 +225,8 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    private companion object { const val SPEECH = 1 }
+    private companion object {
+        const val SPEECH = 1
+        const val AGENT_SPEECH = 2
+    }
 }

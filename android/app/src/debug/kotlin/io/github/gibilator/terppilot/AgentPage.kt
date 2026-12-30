@@ -2,7 +2,6 @@ package io.github.gibilator.terppilot
 
 import android.Manifest
 import android.app.KeyguardManager
-import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Build
@@ -13,6 +12,7 @@ import android.text.format.DateUtils
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import kotlinx.coroutines.*
 import org.json.JSONException
@@ -25,19 +25,22 @@ internal class FirstBoard(val pc: AgentLink, val board: JSONObject) {
     val received = SystemClock.elapsedRealtime()
 }
 
-/** A list, a question and a literal review. No external intents, approvals or editable destination. */
+/** A list, a question and a literal review. Speech edits only a draft. No approvals or editable destination. */
 internal class AgentPage(
     private val host: MainActivity, private val scope: CoroutineScope, private var connection: Deferred<FirstBoard>?
 ) {
-    private val dark = host.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-    private val ink = Color.parseColor(if (dark) "#F5F7F1" else "#151A10")
-    private val quiet = Color.parseColor(if (dark) "#BCC5B5" else "#495343")
-    private val green = Color.parseColor(if (dark) "#C4FF50" else "#396000")
-    private val tint = Color.parseColor(if (dark) "#293125" else "#E3EADA")
-    private val alert = Color.parseColor(if (dark) "#FFB599" else "#952F10")
     private val prefs = AgentLink.prefs(host)
     private val page = host.findViewById<ScrollView>(R.id.agents_page)
     private val body = host.findViewById<LinearLayout>(R.id.agents_body)
+    private val roster = AgentRows(body)
+    private val ink = roster.ink
+    private val green = roster.green
+    private val alert = roster.alert
+    private val quiet = roster.quiet
+    private val tint = roster.tint
+    private val large = host.resources.configuration.fontScale > 1.2f
+    private data class Speech(val question: JSONObject, val before: String, val selected: String, val after: String)
+    private var speech: Speech? = null
     private var link: AgentLink? = null
     private var task: Job? = null
     private var current = ""
@@ -48,7 +51,7 @@ internal class AgentPage(
     private fun dp(n: Int) = (n * host.resources.displayMetrics.density).toInt()
 
     init {
-        page.setBackgroundColor(Color.parseColor(if (dark) "#0B0D0A" else "#F7FAF3"))
+        page.setBackgroundColor(roster.ground)
     }
 
     fun open() {
@@ -67,7 +70,10 @@ internal class AgentPage(
     }
 
     private fun clear(screen: String) {
+        if (page.findFocus() is EditText) host.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(page.windowToken, 0)
         current = screen
+        host.findViewById<View>(R.id.agents_header).visibility =
+            if (screen == "list" || screen == "read" || screen == "review") View.GONE else View.VISIBLE
         body.removeAllViews()
         page.scrollTo(0, 0)
         sending = false
@@ -80,7 +86,10 @@ internal class AgentPage(
         body.addView(this, -1, -2)
     }
 
-    private fun pairOfButtons() = LinearLayout(host).also { body.addView(it, -1, -2) }
+    private fun pairOfButtons() = LinearLayout(host).also {
+        if (large) it.orientation = LinearLayout.VERTICAL
+        body.addView(it, -1, -2)
+    }
 
     private fun button(title: String, primary: Boolean = false, row: LinearLayout = body, action: () -> Unit) = Button(host).apply {
         text = title; textSize = 17f; isAllCaps = false; minHeight = dp(60)
@@ -88,12 +97,13 @@ internal class AgentPage(
         setTextColor(if (primary) Color.parseColor("#151A10") else ink)
         backgroundTintList = android.content.res.ColorStateList.valueOf(if (primary) Color.parseColor("#C4FF50") else tint)
         setOnClickListener { if (front && !sending && isShown) action() }
-        if (row === body) body.addView(this, -1, -2)
+        if (row === body || row.orientation == LinearLayout.VERTICAL) row.addView(this, -1, -2)
         else row.addView(this, LinearLayout.LayoutParams(0, -2, 1f))
     }
 
-    private fun field(hint: String, limit: Int, secret: Boolean = false): EditText {
+    private fun field(hint: String, limit: Int, secret: Boolean = false, microphone: Boolean = false): EditText {
         val caption = label(hint, 15, quiet)
+        val parent = if (microphone) LinearLayout(host).also { body.addView(it, -1, -2) } else body
         return EditText(host).apply {
             id = View.generateViewId(); caption.labelFor = id
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
@@ -102,7 +112,8 @@ internal class AgentPage(
             filters = arrayOf(InputFilter.LengthFilter(limit)); isSaveEnabled = false
             setTextColor(ink); setBackgroundColor(tint); minHeight = dp(56); textSize = 19f
             setPadding(dp(12), dp(10), dp(12), dp(10)); filterTouchesWhenObscured = true
-            body.addView(this, -1, -2)
+            if (microphone) parent.addView(this, LinearLayout.LayoutParams(0, -2, 1f))
+            else parent.addView(this, -1, -2)
         }
     }
 
@@ -183,46 +194,47 @@ internal class AgentPage(
         return response
     }
 
-    private fun home(message: String = "") {
+    private fun home(message: String = "", next: Boolean = false) {
         clear("list"); label("Checking your agents…", 21, quiet)
         if (!front) return
         run {
+            var advance = next
             while (front) {
                 val result = fetch("list")
                 if (!front) return@run
-                val signature = result.toString()
+                // Refresh displayed ages even when all PC revisions stay the same.
+                val signature = "${System.currentTimeMillis() / 60000}:$result"
                 if (lastBoard != signature) {
                     val y = if (lastBoard.isEmpty()) 0 else page.scrollY
                     clear("list"); lastBoard = signature
                     val rows = result.getJSONArray("rows")
                     val all = (0 until rows.length()).map { rows.getJSONObject(it) }
-                    val stops = all.filter { it.optBoolean("stop") }
-                    val counts = all.groupingBy { it.getString("state") }.eachCount()
-                    label("${counts["waiting"] ?: 0} waiting for you", 24, green, true)
-                    label("${counts["failed"] ?: 0} failed   ·   ${counts["done"] ?: 0} done   ·   ${counts["working"] ?: 0} working", 16, quiet)
-                    if (message.isNotBlank()) label(message)
-                    if (result.optBoolean("partial")) label("Some agents couldn’t be checked.", 15, alert)
-                    if (all.isEmpty()) label("Start a chat on your PC. Open agents will appear here.")
-                    for (row in all) {
-                        val state = row.getString("state")
-                        val name = "${row.getString("name")} · ${row.getString("app")}"
-                        when {
-                            state == "waiting" && row.has("of") -> button("$name\nRead question") { read(row) }.apply {
-                                setTextColor(green)
-                            }
-                            row.optBoolean("stop") -> button("$name\nWorking · Stop…") { stop(listOf(row)) }
-                            else -> label("$name\n" + when (state) {
-                                "waiting" -> "Waiting for you at the PC"
-                                "working" -> "Working · Stop on PC"
-                                else -> state.replaceFirstChar { it.uppercase() }
-                            }, 17, if (state == "failed") alert else ink)
+                    if (advance) {
+                        advance = false
+                        val waiting = all.filter { it.getString("state") == "waiting" && it.has("of") && !it.optBoolean("sent") }
+                        val upcoming = waiting.firstOrNull { it.optBoolean("reply") } ?: waiting.firstOrNull()
+                        if (upcoming != null) {
+                            AgentNotice.update(host, result)
+                            read(upcoming, message)
+                            return@run
                         }
                     }
-                    if (stops.size > 1) button("Stop all · review ${stops.size} one by one") { stop(stops) }
+                    roster.show(all, message, result.optBoolean("partial")) { row ->
+                        if (front && current == "list") {
+                            if (row.getString("state") == "waiting" && row.has("of") && !row.optBoolean("sent")) read(row)
+                            else detail(row, all)
+                        }
+                    }
                     val options = pairOfButtons()
-                    options.setPadding(0, dp(16), 0, 0)
-                    button("Connection settings", row = options) { settings() }
-                    button("On this phone", row = options) { local() }
+                    fun option(text: String, action: () -> Unit) {
+                        button(text, row = options, action = action).apply {
+                            background = host.getDrawable(android.R.drawable.list_selector_background)
+                            stateListAnimator = null; elevation = 0f; textSize = 15f; setTextColor(quiet)
+                        }
+                    }
+                    option("Connection settings") { settings() }
+                    option("On this phone") { local() }
+                    android.util.Log.i("PhoneStart", "Rows ready ${SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()} ms since process start")
                     body.viewTreeObserver.registerFrameCommitCallback {
                         if (front && current == "list") {
                             android.util.Log.i("PhoneReady", "Agent list drawn")
@@ -237,22 +249,96 @@ internal class AgentPage(
         }
     }
 
-    private fun read(row: JSONObject) {
+    private fun identity(row: JSONObject) {
+        label(roster.name(row), 20, ink, true)
+        val project = row.optString("place")
+        if (project.isNotBlank()) label(project, 16, quiet).setPadding(0, 0, 0, dp(8))
+    }
+
+    private fun detail(row: JSONObject, all: List<JSONObject>) {
+        task?.cancel()
+        clear("read")
+        identity(row)
+        val failed = row.getString("state") == "failed"
+        label(listOf(roster.status(row), roster.age(row)).filter { it.isNotEmpty() }.joinToString(" · "),
+            26, if (failed) alert else ink, true)
+        if (row.optString("note").isNotBlank()) label(row.getString("note"), 19)
+        if (row.optBoolean("stop")) {
+            button("Stop this agent") { stop(listOf(row)) }
+            val stops = all.filter { it.optBoolean("stop") }
+            if (stops.size > 1) button("Stop all · review ${stops.size} one by one") { stop(stops) }
+        } else if (row.getString("state") == "working") label("Check this turn on the PC.", 17, quiet)
+        button("Back to agents") { home() }
+    }
+
+    private fun read(row: JSONObject, message: String = "", draft: Speech? = null) {
         clear("read"); label("Checking the question…")
         run {
             val q = fetch("read", row.getString("of"))
-            clear("read"); label("${q.getString("name")} · ${q.getString("app")}", 19, green, true)
-            label(q.getString("question"), 20)
-            if (q.getBoolean("reply")) {
-                val answer = field("Your answer", 2000)
-                button("Review reply", true) {
-                    val text = answer.text.toString()
-                    if (text.isBlank()) answer.requestFocus() else run { review(fetch("review", q.getString("of"), text)) }
-                }
-            } else label("Waiting for you at the PC", 18, alert)
+            if (draft != null && (q.getString("question") != draft.question.getString("question") || !q.getBoolean("reply"))) {
+                error("That question changed. Check the list again.")
+                return@run
+            }
+            clear("read")
+            if (message.isNotBlank()) label(message, 16, green)
+            identity(q)
+            label(q.getString("question"), 26, ink, true)
+            if (q.getBoolean("reply")) compose(q, draft)
+            else label("Waiting for you at the PC", 19, alert, true)
             button("Back to agents") { home() }
         }
     }
+
+    private fun compose(q: JSONObject, draft: Speech?) {
+        val answer = field("Your answer", 2000, microphone = true)
+        if (draft != null) {
+            answer.setText(draft.before + draft.selected + draft.after)
+            answer.setSelection((draft.before.length + draft.selected.length).coerceAtMost(answer.length()))
+        }
+        val review = button("Review reply", true) {
+            val text = answer.text.toString()
+            if (text.isBlank()) answer.requestFocus() else run { review(fetch("review", q.getString("of"), text)) }
+        }
+        val tip = label("Android speech input may go online. Check the words before sending.", 14, quiet)
+        (answer.parent as LinearLayout).addView(ImageButton(host).apply {
+            setImageResource(R.drawable.agent_mic)
+            contentDescription = "Dictate answer"
+            filterTouchesWhenObscured = true
+            backgroundTintList = android.content.res.ColorStateList.valueOf(tint)
+            setOnClickListener {
+                if (!front || !isShown) return@setOnClickListener
+                if (host.speakDraft(forAgent = true)) {
+                    val start = minOf(answer.selectionStart, answer.selectionEnd).coerceAtLeast(0)
+                    val end = maxOf(answer.selectionStart, answer.selectionEnd).coerceAtLeast(start)
+                    val text = answer.text.toString()
+                    speech = Speech(q, text.take(start), text.substring(start, end), text.drop(end))
+                    task?.cancel()
+                    clear("speech")
+                } else tip.text = "Speech input isn’t available. Type your answer instead."
+            }
+        }, dp(60), dp(60))
+        answer.setOnEditorActionListener { _, action, _ ->
+            action == EditorInfo.IME_ACTION_DONE && review.performClick()
+        }
+        answer.post {
+            if (front && answer.isShown && answer.requestFocus())
+                host.getSystemService(InputMethodManager::class.java).showSoftInput(answer, InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
+
+    fun dictated(words: String?) {
+        val saved = speech ?: return
+        speech = null
+        if (current != "speech") return
+        val replacement = words?.takeIf { it.isNotBlank() && it.length + saved.before.length + saved.after.length <= 2000 }
+        val draft = if (replacement != null) saved.copy(selected = replacement) else saved
+        val message = if (replacement != null) "Check the words before you send." else "No words added."
+        // Activity results normally arrive before window focus returns.
+        afterSpeech = { read(saved.question, message, draft) }
+        focus(host.inFront)
+    }
+
+    private var afterSpeech: (() -> Unit)? = null
 
     private fun stop(rows: List<JSONObject>) {
         clear("read"); label("Checking this turn…")
@@ -263,7 +349,7 @@ internal class AgentPage(
         clear("review")
         val stop = card.getBoolean("stop")
         label(if (stop) "Request a stop" else "Review your reply", 17, green)
-        label("${card.getString("name")} · ${card.getString("app")}", 22, ink, true)
+        identity(card)
         if (!stop) label(card.getString("question"), 17, quiet)
         label(card.getString("text"), 21)
         if (rest.isNotEmpty()) label("${rest.size} more to review after this one", 15, quiet)
@@ -274,7 +360,7 @@ internal class AgentPage(
             sending = true
             run {
                 val result = fetch("send", card.getString("of"))
-                if (rest.isEmpty()) home(result.getString("message")) else stop(rest)
+                if (rest.isEmpty()) home(result.getString("message"), next = !stop) else stop(rest)
             }
         }
         confirm.isEnabled = false
@@ -312,7 +398,11 @@ internal class AgentPage(
 
     fun focus(active: Boolean) {
         if (!visible) return
-        if (!active && current in listOf("read", "review", "list", "pairing")) {
+        if (current == "speech" && front) {
+            val resume = afterSpeech ?: return
+            afterSpeech = null
+            resume()
+        } else if (!active && current in listOf("read", "review", "list", "pairing")) {
             task?.cancel()
             if (sending) error("Check the reply on the PC.")
             else { clear(if (AgentLink.paired(host)) "list" else "pair"); if (current == "pair") pair() }

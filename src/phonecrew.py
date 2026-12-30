@@ -11,13 +11,19 @@ import time
 from collections import Counter
 
 import agentdesk
-from agent_connect.core import ConnectError, DONE, NEEDS_YOU, WORKING
+from agent_connect.core import ConnectError, DONE, NEEDS_YOU, WORKING, when
 from phones import No, Trouble, keep
 import words
 
 CHANGED = "That changed or was already answered. Check the list again."
 THERE = "This needs you at the PC."
 STOP = "Stop after this step. Do not start another one."
+ORDER = {'waiting': 0, 'failed': 1, 'working': 2, 'starting': 2, 'lost': 3, 'next': 4, 'done': 5, 'stopped': 6}
+QUEUE_STATE = {'question': 'waiting', 'joined': 'done', 'checking': 'working', 'stopping': 'working',
+               'unknown': 'lost', 'queued': 'next', 'limited': 'next', 'red': 'failed', 'clash': 'failed'}
+NOTES = {'red': 'Its tests failed when I tried to join it', 'clash': 'It clashes with what is joined already',
+         'failed': 'It ended with an error', 'limited': 'Held back, the provider reported a limit',
+         'unknown': 'I lost track of it', 'stopping': 'Asked to stop'}
 # A connector must independently identify an ordinary question. These words
 # can only take that option away, never turn a permission into a question.
 PERMISSION = re.compile(r"(?i)\b(?:yes|yep|yeah|ok(?:ay)?|sure|go ahead|go for it|do it|proceed|continue|"
@@ -36,6 +42,21 @@ def restricted(text):
 
 def destination(row, job):
     return f"{row['title']} · {job['number']}. {job['task']}" if job else row['title']
+
+
+def place(value):
+    return words.shown(re.split(r'[\\/]', str(value or '').rstrip('\\/'))[-1])[:120]
+
+
+def details(row, job, state):
+    project = job.get('place') or place(row.get('place') or row.get('extra'))
+    at = when(job.get('at')) or when(row.get('updated'))
+    if state == 'working' and job.get('began'):
+        at = when(job['began']) or at
+    note = NOTES.get(job.get('state'), '')
+    if state == 'failed' and not note:
+        note = 'The app reported a system error.' if row.get('status') == 'systemError' else NOTES['failed']
+    return dict(place=project, since=int(at), note=note)
 
 
 def fingerprint(*parts):
@@ -69,7 +90,7 @@ def queued(team, groups, only=None):
                     yield None, app, None, {'id': job.get('id')}
                     continue
                 row = queue.current(pack, n, job, group) if group and job.get('id') else None
-                yield row, app, n, dict(job, list_key=pack.get('key'), number=n)
+                yield row, app, n, dict(job, list_key=pack.get('key'), number=n, place=place(pack.get('root')))
     finally:
         queue.gate.release()
 
@@ -98,8 +119,9 @@ class Board:
 
     def handle(self, phone, data):
         action = data.get('action')
-        if action not in ('list', 'read', 'review', 'stop', 'check', 'send') or set(data) != (
-                {'action'} if action == 'list' else {'action', 'of', 'text'} if action == 'review' else {'action', 'of'}):
+        listing = action in ('list', 'count')
+        if action not in ('list', 'count', 'read', 'review', 'stop', 'check', 'send') or set(data) != (
+                {'action'} if listing else {'action', 'of', 'text'} if action == 'review' else {'action', 'of'}):
             raise No(400, 'Choose an agent on the list.')
         session = self.desk.s
         team = session and session.host.addons.get('agents')
@@ -115,8 +137,8 @@ class Board:
 
         if gone():
             raise No(409, CHANGED)
-        if action == 'list':
-            result = self.list(phone, team, (id(session), id(team), rules, epoch))
+        if listing:
+            result = self.list(phone, team, (id(session), id(team), rules, epoch), action == 'count')
         else:
             of = data['of']
             if not isinstance(of, str):
@@ -126,10 +148,18 @@ class Board:
             raise No(409, CHANGED)
         return result
 
-    def list(self, phone, team, stamp):
+    def list(self, phone, team, stamp, count_only):
         groups = {g['app']: g for g in team.look(wait=.45, exhaustive=True)}
         tasks, withheld, items, incomplete = {}, set(), [], False
         names, scrub = self.desk.agent_names, self.desk.agent_words
+        waiting = 0
+
+        def add(row, job, state, app, name):
+            item = dict(app=names[app], name=name, state=state, **details(row, job, state))
+            item['place'] = scrub(item['place'])
+            items.append(item)
+            return item
+
         for row, app, n, job in queued(team, groups):
             identity = app, job.get('id')
             if row and identity not in tasks:
@@ -138,8 +168,10 @@ class Board:
             if job.get('id'):
                 withheld.add(identity)
             if n:
-                state = {'question': 'waiting', 'joined': 'done', 'working': 'checking'}.get(job['state'], job['state'])
-                items.append(dict(app=names[app], name=scrub(f"{n}. {job['task']}"), state=state))
+                state = QUEUE_STATE.get(job['state'], job['state'])
+                waiting += state == 'waiting'
+                if not count_only:
+                    add({}, job, state, app, scrub(words.shown(f"{n}. {job['task']}")))
         previous = getattr(phone, 'targets', {})
         seen = {target[0]: key for key, target in previous.items()}
         targets = {}
@@ -159,13 +191,16 @@ class Board:
                     if row['status'] in ('failed', 'systemError', 'error') or job.get('state') == 'failed':
                         state = 'failed'
                     elif job:
-                        state = {'question': 'waiting', 'joined': 'done'}.get(job['state'], job['state'])
+                        state = QUEUE_STATE.get(job['state'], job['state'])
                 if not state:
+                    continue
+                sent = state == 'waiting' and self.claim_key(row, '') in self.claims()
+                waiting += state == 'waiting' and not sent
+                if count_only:
                     continue
                 title = destination(row, job)
                 name = scrub(words.shown(title))
-                item = dict(app=names[app], name=name, state=state)
-                items.append(item)
+                item = add(row, job, state, app, name)
                 if (state not in ('working', 'waiting') or not row['title'] or name != title or len(row['title']) > 160
                         or group.get('partial') or not row['id'] or counts[row['id']] != 1 or row.get('_tern')
                         or row.get('_activity_unknown') or row.get('_stopping') or row['status'] in ('closed', 'not connected')):
@@ -175,12 +210,18 @@ class Board:
                 key = seen.get(revision) or secrets.token_urlsafe(18)
                 targets[key] = revision, stamp, row, stop, job, time.monotonic()
                 item.update(of=key, stop=bool(stop and self.claim_key(row, stop) not in self.claims()))
+                if state == 'waiting':
+                    question, reply = self.question(team, row, job)
+                    item.update(ask=words.shown(question.splitlines()[0])[:240], reply=reply and not sent, sent=sent)
+        if count_only:
+            return dict(waiting=waiting, partial=incomplete)
         phone.targets = targets
         if getattr(phone, 'reading', None) and phone.reading[0] not in targets:
             phone.reading = None
         if getattr(phone, 'review', None) and phone.review[1] not in targets:
             phone.review = None
-        items.sort(key=lambda x: {'waiting': 0, 'failed': 1, 'done': 2, 'working': 3}.get(x['state'], 4))
+        items.sort(key=lambda x: (ORDER.get(x['state'], 3),
+                                  x['since'] or float('inf') if x['state'] == 'waiting' else 0))
         return dict(rows=items, partial=incomplete)
 
     @staticmethod
@@ -265,7 +306,8 @@ class Board:
             return fresh
 
         fresh = current()
-        where = dict(name=destination(row, job), app=self.desk.agent_names[app])
+        where = dict(name=destination(row, job), app=self.desk.agent_names[app],
+                     place=self.desk.agent_words(job.get('place') or place(row.get('place') or row.get('extra'))))
         if action == 'read':
             if row['state'] != NEEDS_YOU and job.get('state') != 'question':
                 raise No(409, CHANGED)

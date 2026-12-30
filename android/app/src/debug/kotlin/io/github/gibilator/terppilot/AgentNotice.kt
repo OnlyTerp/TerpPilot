@@ -27,7 +27,7 @@ class AgentNotice : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         work = CoroutineScope(Dispatchers.IO).launch {
             try {
-                val board = AgentLink.load(this@AgentNotice).crew("list")
+                val board = AgentLink.load(this@AgentNotice).crew("count")
                 ensureActive()
                 if (AgentLink.paired(this@AgentNotice)) {
                     AgentLink.prefs(this@AgentNotice).edit().putLong("last", System.currentTimeMillis()).apply()
@@ -73,8 +73,13 @@ class AgentNotice : JobService() {
 
         @Synchronized fun update(c: Context, board: JSONObject) {
             if (!enabled(c) || !AgentLink.paired(c)) return
-            val rows = board.getJSONArray("rows")
-            val count = (0 until rows.length()).count { rows.getJSONObject(it).getString("state") == "waiting" }
+            val count = if (board.has("waiting")) board.getInt("waiting") else {
+                val rows = board.getJSONArray("rows")
+                (0 until rows.length()).count {
+                    val row = rows.getJSONObject(it)
+                    row.getString("state") == "waiting" && !row.optBoolean("sent")
+                }
+            }
             val prefs = AgentLink.prefs(c)
             val manager = c.getSystemService(NotificationManager::class.java)
             if (count == 0 && board.optBoolean("partial")) return

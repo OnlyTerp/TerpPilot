@@ -36,8 +36,9 @@ The [Android preview](../android/README.md) has a separate pairing just for your
 
 The next time you open the preview it checks who needs you, what failed and who is done. If the PC can’t be reached you see when you last heard from it. **Check again** gets a fresh list. It doesn’t resend a reply.
 
-- Read an agent’s question. For an ordinary question the PC can verify, type your answer, review the exact words and the name, then tap **Send reply**. A changed question or restarted PC cancels that review. **Permission to run, push, delete or do anything else stays at the PC.** If the PC can’t tell what kind of question it is, answer there too.
-- Ask one agent to stop, or choose **Stop all** and check each one separately. Some agents can be interrupted; others only get a message asking them to stop after this step. Check back to see what stopped.
+- Tap a waiting question. For an ordinary question the PC can verify, type your answer or tap the microphone. Android’s speech service may go online. It only fills in the answer. Review the exact words and the name, then tap **Send reply**. The next waiting question opens with a fresh answer box. A changed question or restarted PC cancels the review. **Permission to run, push, delete or do anything else stays at the PC.** If the PC can’t tell what kind of question it is, answer there too.
+- Tap a failed agent for the reason. Tap **Show** beside **at work** or **done** for the names. The time comes from the PC’s last update or, for work on a list, when it began.
+- Open a working agent. Choose **Stop this agent** or **Stop all** and check each one separately. Some agents can be interrupted; others only get a message asking them to stop after this step. Check back to see what stopped.
 - In **Connection settings**, turn on one quiet notice for all agents waiting. It contains a count, never names or messages. Android checks in the background about every 15 minutes, sometimes later. Turn it back on after restarting the phone.
 
 ## What a phone can do
