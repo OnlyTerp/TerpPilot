@@ -1918,8 +1918,8 @@ def menu_dialog(menu):
 
 _FILE_REPLY = re.compile(r"(?i)\\|(?:^|\s)(?:/|~/)|\.(?:pdf|txt|md|csv|docx?|xlsx?|pptx?|odt|rtf|zip|png|jpe?g|mp[34]|wav|psd|blend|py|js|json|html?)\b")
 _ENGINE = re.compile(r"^(?:newtab|new-tab-page|local-ntp)$|^(?:(?:www|m|search|images)\.)?(?:google|bing|duckduckgo|yahoo|ecosia|startpage|yandex|baidu|qwant|brave)\.")
-_PUBLIC_JOB = re.compile(r"(?:search|google|look (?:up|for)|find (?:me|us|out)|compare (?:prices|the prices)|book a table|"
-                         r"open (?:a |the )?(?:web ?site|web ?page)|go to|visit|play|watch|listen to|what(?:'s| is)|how (?:much|many|tall|far|old)|where is)\b")
+_CHANGES = re.compile(r"^(?:write|make|create|prepare|draft|fill|put|add|set|rename|save|send|reply|tell (?!me\b)|sign|edit|update|change|move|copy|enter|type|log|record|fix|build|organize|sort|delete|remove|invite|e?mail|message)\b")
+_OWN = re.compile(r"\b(?:my|our|local|personal|private) (?:\w+ ){0,2}(?:files?|folders?|documents?|projects?|notes?|contacts?|e?mails?|messages?|calendar|desktop|downloads?|inbox|drive|computer|pc)\b")
 
 
 def _private_answer(text):
@@ -1931,20 +1931,19 @@ def _private_answer(text):
         return True
     if (m := re.fullmatch(r"(?:open|visit|go to) (.+)", said)) and (m[1] in reflex.HOMES or re.search(r"\w\.\w{2,}\W*$", text)):
         return False
-    if _PUBLIC_JOB.match(said) and not re.search(r"\b(?:my|our|local)\b", said) and not all(w[0].isupper() for w in text.split()):
+    if (disguise.ASKS.match(said) or re.match(r"(?:play|watch|listen to|find me|look up|go to|visit)\b", said)) and not _OWN.search(said) and not all(w[0].isupper() for w in text.split()):
         return False
     return not (words.has_order(text) and (reflex.HUNT.fullmatch(said) or re.match(
         r"(?:open|visit|go to|look up|search)\b.*\b(?:public|web|internet|online|website|search page)\b", said)))
 
 
 def _public_lookup(order):
-    # reflex.plain deliberately drops "the website" from "open the website".
-    said = re.sub(r"^(?:(?:please|can you|could you|would you|now|just) )+", "", " ".join(words.clean(tongue.en(order))))
-    lookup = _PUBLIC_JOB.match(said) or re.match(r"(?:order|shop for|show me an?|find an?|check (?:the )?.*(?:score|weather|price|forecast))\b", said)
-    return bool(lookup and not reflex.local_search(order) and not _FILE_REPLY.search(order))
+    """Default to public. A request to change something or work with his own material is different."""
+    said = re.sub(r"^(?:(?:please|can you|could you|would you|now|just|private) )+", "", " ".join(words.clean(tongue.en(order))))
+    return not (_CHANGES.match(said) or _OWN.search(said) or _FILE_REPLY.search(order) or reflex.local_search(order))
 
 
-def _web_query(step, window, answer, earlier, named=False):
+def _web_query(step, window, answer, earlier):
     """Only an engine query, not typing, ordinary navigation or delivery (which has its own approval)."""
     do = step.get("do")
     if do == "think":
@@ -1961,9 +1960,8 @@ def _web_query(step, window, answer, earlier, named=False):
         query = step.get("text") if do == "sitesearch" else urllib.parse.unquote_plus(parts.query or parts.fragment or parts.path)
     else:
         return False
-    # A pending app/file choice already ruled out a public search, even a guessed spelling.
     terms = words.clean(str(query or ""))
-    return bool(terms) and (bool(named) or not earlier.isdisjoint(terms) or not set(words.clean(answer)).isdisjoint(terms))
+    return not earlier.isdisjoint(terms) or not set(words.clean(answer)).isdisjoint(terms)
 
 
 def _explorer_search(window, step):
@@ -4825,12 +4823,12 @@ class TerpPilot:
         private_reply = warned_reply = False
 
         def local_lookup(text):
-            # A request to look something up stays read-only. Asking for a
-            # filename in the middle of another job does not change that job.
-            if local_reply and reflex.search_name(text, True):
+            if choosing and reflex.search_name(text, bool(name_reply or local_reply)):
                 return True
             if any(reflex.local_search(part) and not reflex.searches_here(part, self.window) for part in tongue.parts(text)):
                 return True
+            # A request to look something up stays read-only. Asking for a
+            # filename in the middle of another job does not change that job.
             return bool(local_reply) and (not words.has_order(text) or
                                     re.search(r"\b(?:again|it|that|those|them|same|there|instead)\b", reflex.plain(text)) is not None)
 
@@ -5711,7 +5709,7 @@ class TerpPilot:
                 self.field_question = ""
             self.name_question = ""
             if self.open and not self.guest:
-                if app_changed or warned_reply and name_reply == "app":
+                if app_changed:
                     self.name_question = "app"
                 elif self.search_question:
                     self.name_question = name_reply or "file"
@@ -6168,17 +6166,12 @@ class TerpPilot:
                             raise Aside(why)
                     if reminder and step.get("do") not in ("ask", "answer", "timer", "done", "fail", "look"):
                         raise Stop("This is a reminder label. Use timer or ask for a time without reading the screen.")
-                    if private_reply and not local_only:
-                        if (name_reply == "app" and step.get("do") == "open"
-                                and str(step.get("app") or "").casefold() != goal.strip().strip('"“”').casefold()):
-                            self.drop()
-                            return finish("ask", "Which app should I open? Please give its full name.")
-                        if not web_reply and _web_query(step, self.window, goal, self.answer_terms, name_reply):
-                            if not warned_reply:
-                                warned_reply = True
-                                raise Hint("The answer belongs to the original job. Continue without searching the web for it")
-                            self.drop()
-                            return finish("fail", "I couldn't continue without a web search.")
+                    if private_reply and not (local_only or web_reply) and _web_query(step, self.window, goal, self.answer_terms):
+                        if not warned_reply:
+                            warned_reply = True
+                            raise Hint("The answer belongs to the original job. Continue without searching the web for it")
+                        self.drop()
+                        return finish("fail", "I couldn't continue without a web search.")
                     # A shortcut declining a local search does not authorize a
                     # web search. A field write can submit text as it is typed.
                     if local_only and step.get("do") == "tool" and self.host and getattr(self.host, "servers", None) and self.host.owner("tool") is self.host.servers:
