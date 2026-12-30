@@ -1,4 +1,4 @@
--- Studio Edit double: Lune datatypes, axis-aligned geometry and reversible property writes.
+-- Studio Edit double: Lune datatypes, upright boxes, sampled Terrain and reversible writes.
 local io = require('@lune/stdio')
 local serde = require('@lune/serde')
 local r = require('@lune/roblox')
@@ -32,7 +32,8 @@ local function add(parent,kind,name)
     return obj
 end
 function methods:IsA(k)
-    return self.ClassName==k or k=='BasePart' and (self.ClassName=='Part' or self.ClassName=='SpawnLocation')
+    return self.ClassName==k or k=='BasePart' and (self.ClassName=='Part' or self.ClassName=='SpawnLocation' or self.ClassName=='Terrain')
+        or k=='Light' and self.ClassName=='PointLight' or k=='Constraint' and self.ClassName=='PrismaticConstraint'
         or k=='GuiButton' and self.ClassName=='TextButton' or k=='LuaSourceContainer' and self.ClassName:find('Script')~=nil
 end
 function methods:GetDebugId() return self.id end
@@ -116,8 +117,70 @@ local function model(root,name,x,z,h)
     part(a,'Stem',x,h/4,z,.7,h/2,.7);part(a,'Top',x,h*.75,z,h/2,h/2,h/2)
     return a
 end
-local road=part(ws,'Road',0,-.5,0,14,1,152)
-if q.obstacle=='gap' then
+local city,hills,sky=q.map=='city',q.map=='hills',q.map=='sky'
+local level=if sky then 68 else 0
+local cells,terrain,road={}
+if hills then
+    terrain=add(ws,'Terrain')
+    terrain.Anchored=true;terrain.CanCollide=true
+    -- Eight-stud columns; a river cuts the pass. Probes return Terrain, not Parts.
+    for i=-12,11 do
+        for j=-12,11 do
+            local x,z=i*8+4,j*8+4
+            local water=math.abs(z)<=12
+            local top=if water then -12 else math.floor((70-z)/18)-2+math.floor((math.abs(x)-24)/16)
+            if math.abs(x)>58 then top+=math.floor(6*math.sin(x*.04+z*.08)) end
+            table.insert(cells,{x,top,z,water})
+        end
+    end
+    road=add(ws,'Model','Road')
+    local bridge=add(road,'Model','Bridge')
+    local function bend(z) return 24*math.cos(z*math.pi/140) end
+    for z=-65,65,10 do
+        local a,b=bend(z-5),bend(z+5)
+        local y=math.floor((70-z)/18)
+        local deck=part(if math.abs(z)<20 then bridge else road,'Part',(a+b)/2,y-.5,z,14,1,math.sqrt(100+(a-b)^2)+.5)
+        deck.CFrame*=r.CFrame.Angles(0,math.atan((b-a)/10),0)
+        if math.abs(z)<20 then
+            for _,side in {-1,1} do
+                local rail=part(bridge,'Part',0,0,0,.6,3,deck.Size.Z)
+                rail.CFrame=deck.CFrame*cf(side*6.7,2,0)
+                part(bridge,'Pier',(a+b)/2+side*5,(y-15)/2,z,2,y+13,2)
+            end
+        end
+    end
+    part(ws,'Road',-45,2,-38,10,1,16)
+elseif sky then
+    road=part(ws,'Part',0,level-1,60,24,2,32)
+    local course=add(ws,'Model','Model')
+    for i=1,7 do
+        local p=part(course,'Part',if i==7 then 0 else (-1)^i*6,level+i*2-1,60-18*i,16,2,12)
+        if i==2 or i==5 then
+            p.Anchored=false
+            local rail=part(course,'Rail',0,level+i*2-3,60-18*i,32,1,1)
+            local motor=add(p,'PrismaticConstraint')
+            motor.Attachment0=add(rail,'Attachment');motor.Attachment1=add(p,'Attachment')
+            motor.ActuatorType=r.Enum.ActuatorType.Motor;motor.Velocity=6
+        end
+    end
+    part(ws,'Part',0,0,0,32,2,32)
+else
+    road=part(ws,'Road',0,-.5,0,14,1,152)
+end
+if city then
+    for _,z in {-38,0,38} do
+        for _,side in {-1,1} do part(ws,'Road',side*53,-.5,z,92,1,12) end
+    end
+    for _,x in {-11,11} do
+        for _,z in {-57,-19,19,57} do part(ws,'Crosswalk',x,-.65,z,8,1.3,26) end
+    end
+end
+if hills or sky then
+    if sky then
+        local reserve=add(ws,'Model','Model')
+        part(reserve,'Part',-34,42,0,14,2,14).Anchored=false
+    end
+elseif q.obstacle=='gap' then
     part(ws,'Baseplate',-59,-2,0,132,2,250)
 else
     part(ws,'Baseplate',0,-2,0,250,2,250)
@@ -127,30 +190,85 @@ if q.obstacle and q.obstacle~='gap' then
     part(ws,q.obstacle,12,if path then -.95 else 1,11,7,if path then .1 else 4,10)
 end
 if q.crossing then part(ws,'Wall',0,2,5,14,4,.3) end
-part(ws,'Spawn',0,.25,67,5,.5,5,'SpawnLocation')
-part(ws,q.goal or 'Arena',0,3,-66,14,6,4)
-local sign=part(ws,(q.sign or 'Lobby')..'Sign',-12,6,22,5,1,.4)
+part(ws,'Spawn',if hills then 1.5 else 0,level+.25,67,5,.5,5,'SpawnLocation')
+part(ws,q.goal or 'Arena',if hills then 2.6 else 0,level+3+(if hills then 7 elseif sky then 14 else 0),-66,14,6,4)
+local sign=part(ws,(q.sign or 'Lobby')..'Sign',-12,level+6,if sky then 45 else 22,5,1,.4)
 local face=add(sign,'SurfaceGui');face.Face=r.Enum.NormalId.Back
 local label=add(face,'TextLabel');label.Text=q.sign or 'Lobby';label.TextScaled=false;label.TextSize=9;label.Size=u(1,0,1,0);label.Position=u(0,0,0,0);label.TextColor3=col(80,80,80);label.BackgroundColor3=col(35,42,51);label.BackgroundTransparency=0
 local district=add(ws,'Folder',q.district or 'City')
 local buildings=add(district,'Folder','Buildings')
-for i=1,60 do
-    local a=add(buildings,'Model','Block'..i)
-    for j=1,60 do
-        local p=part(a,'Brick'..j,35+i,j,20,1,1,1);p.Anchored=j%3==0
+if q.map then
+    for i=1,12 do
+        local a=add(buildings,'Model','Model')
+        local side=if i%2==0 then 1 else -1
+        local x=side*(if city then 42 else 74)
+        local z=if city then ({-76,-57,-19,19,57,76})[math.ceil(i/2)] else 60-math.floor((i-1)/2)*24
+        local y=if sky then 46+i*2 elseif hills then 10 else -1
+        local function block(dx,dy,dz,w,h,d)
+            return part(a,'Part',x+side*dx,y+dy,z+dz,w,h,d)
+        end
+        if hills then block(0,-13,0,24,26,18) else block(0,-1,0,24,2,18) end
+        -- Two rooms above one another. Leave the stairwell open on the far side.
+        block(-3,10,0,18,1,18)
+        block(0,20,0,24,1,18)
+        for step=1,10 do block(9,step-.1,7-step*1.35,6,1.2,1.35) end
+        for _,edge in {-1,1} do block(0,10,edge*8.75,24,20,.5) end
+        for floor=0,1 do
+            for _,e in {-1,1} do block(-11.75,5+floor*10,e*6, .5,10,6) end
+            block(-11.75,8.75+floor*10,0,.5,2.5,6)
+            if floor==1 then block(-14,10,0,4,1,8) end
+            add(block(0,9+floor*10,0,1,.5,1),'PointLight')
+        end
+        for j=0,299 do
+            local p=block(12,.5+math.floor(j/15),j%15-7,1,1,1)
+            p.Anchored=j%3==0
+        end
     end
+    if q.twins then add(ws,'Model',district.Name) end
+    if sky then
+        local moving=add(ws,'Folder','Lifts')
+        local lift=part(moving,'Part',22,78,10,9,1,9)
+        lift.Anchored=false
+        add(lift,'PrismaticConstraint')
+    end
+else
+    for i=1,60 do
+        local a=add(buildings,'Model','Block'..i)
+        for j=1,60 do
+            local p=part(a,'Brick'..j,35+i,j,20,1,1,1);p.Anchored=j%3==0
+        end
+    end
+    part(ws,'Boat',-33,0,20,6,2,6).Anchored=false
 end
-part(ws,'Boat',-33,0,20,6,2,6).Anchored=false
 local basement=add(ws,'Folder','Basement');part(basement,'Floor',10,-36,27,20,1,20)
 for i=1,9 do part(ws,'Debris'..i,-i,-50,12,1,1,1).Anchored=false end
 local grove=add(ws,'Folder','Grove')
 for i=1,12 do
-    local tree=model(grove,'Old'..(q.tree or 'Tree'),if i%2==1 then -21 else 21,65-i*10,5)
-    tree:PivotTo(tree.WorldPivot+v(0,-1,0))
+    local x=if hills then 52 elseif city then 22 else 21
+    x*=if i%2==1 then -1 else 1
+    local z=if q.map then 60-math.floor((i-1)/2)*24 else 65-i*10
+    if city then z=({-83,-64,-26,26,64,83})[math.ceil(i/2)] end
+    local y=-1
+    if hills then
+        for _,cell in cells do if cell[1]==x and cell[3]==z then y=cell[2] end end
+        if z==12 or z==-12 then
+            if q.flood then y=-12 else
+                y=2
+                part(ws,'Island',x,y-8,z,10,16,10)
+            end
+        end
+    elseif sky then
+        x*=2;y=level+math.floor(i/2)*3
+        part(ws,'Island',x,y-1,z,if q.ledge then .3 else 12,2,12)
+    end
+    local tree=model(grove,'Old'..(q.tree or 'Tree'),x,z,5)
+    tree:PivotTo(tree.WorldPivot+v(0,y,0))
     if i%2==0 then tree:PivotTo(tree.WorldPivot*r.CFrame.Angles(0,math.pi,0)) end
+    if q.map then tree.WorldPivot*=cf(i%3+1,2,-.5) end
 end
 local donor=model(storage,'New'..(q.tree or 'Tree'),0,0,9)
 local lamp=model(storage,'StreetLamp',0,0,6)
+if q.map then donor.WorldPivot*=cf(-2,3,1);lamp.WorldPivot*=cf(1,2,-.5) end
 if q.scripted then add(add(lamp,'Folder','Handle'),'ModuleScript','Foreign') end
 if q.duplicate then model(storage,'StreetLamp',0,0,4) end
 if q.block then part(ws,'Barrier',0,2,0,14,4,151) end
@@ -176,7 +294,8 @@ if q.sel=='road' then selected={road} elseif q.sel=='lamp' then selected={lamp} 
 local buckets={}
 for _,p in ws:GetDescendants() do
     if p.CanQuery then
-        for i=math.floor((p.CFrame.Position.X-p.Size.X/2)/10),math.floor((p.CFrame.Position.X+p.Size.X/2)/10) do
+        local reach=(math.abs(p.CFrame.RightVector.X)*p.Size.X+math.abs(p.CFrame.LookVector.X)*p.Size.Z)/2
+        for i=math.floor((p.CFrame.Position.X-reach)/10),math.floor((p.CFrame.Position.X+reach)/10) do
             buckets[i]=buckets[i] or {}
             table.insert(buckets[i],p)
         end
@@ -203,8 +322,9 @@ function methods:Raycast(origin,direction,params)
     for _,p in candidates(origin.X,origin.X+direction.X) do
         if p.CanQuery and p:IsDescendantOf(ws) and not excluded(p,params) then
             local near,far=0,1
+            local a,b=p.CFrame:PointToObjectSpace(origin),p.CFrame:VectorToObjectSpace(direction)
             for _,axis in {'X','Y','Z'} do
-                local dx=direction[axis];local extent=p.Size[axis]/2;local mid=p.CFrame.Position[axis]-origin[axis]
+                local dx=b[axis];local extent=p.Size[axis]/2;local mid=-a[axis]
                 if dx==0 then if math.abs(mid)>extent then far=-1;break end
                 else
                     local lo,hi=(mid-extent)/dx,(mid+extent)/dx
@@ -214,14 +334,33 @@ function methods:Raycast(origin,direction,params)
             if near<=far and near<best then best=near;hit={Instance=p,Position=origin+direction*near,Normal=v(0,1,0)} end
         end
     end
+    if terrain and not excluded(terrain,params) and direction.Y<0 then
+        for _,cell in cells do
+            local t=(cell[2]-origin.Y)/direction.Y
+            if t>=0 and t<=1 and t<best then
+                local pos=origin+direction*t
+                if math.abs(pos.X-cell[1])<=4 and math.abs(pos.Z-cell[3])<=4 then
+                    best=t;hit={Instance=terrain,Position=pos,Normal=v(0,1,0),Material=if cell[4] then r.Enum.Material.Water else r.Enum.Material.Grass}
+                end
+            end
+        end
+    end
     return hit
 end
 function methods:GetPartBoundsInBox(box,size,params)
     local hits={}
-    for _,p in candidates(box.Position.X-size.X/2,box.Position.X+size.X/2) do
+    local width=(math.abs(box.RightVector.X)*size.X+math.abs(box.LookVector.X)*size.Z)/2
+    for _,p in candidates(box.Position.X-width,box.Position.X+width) do
         if p.CanQuery and p:IsDescendantOf(ws) and not excluded(p,params) then
-            local d=box.Position-p.CFrame.Position;local e=(size+p.Size)/2
-            if math.abs(d.X)<e.X and math.abs(d.Y)<e.Y and math.abs(d.Z)<e.Z then table.insert(hits,p) end
+            local d=box.Position-p.CFrame.Position
+            if math.abs(d.Y)<(size.Y+p.Size.Y)/2 then
+                local intersect=true
+                for _,axis in {box.RightVector,box.LookVector,p.CFrame.RightVector,p.CFrame.LookVector} do
+                    local function reach(c,s) return (math.abs(axis:Dot(c.RightVector))*s.X+math.abs(axis:Dot(c.LookVector))*s.Z)/2 end
+                    if math.abs(d:Dot(axis))>=reach(box,size)+reach(p.CFrame,p.Size) then intersect=false;break end
+                end
+                if intersect then table.insert(hits,p) end
+            end
         end
     end
     return hits
@@ -233,7 +372,8 @@ local function snapshot()
     for _,o in objects do
         if o==lighting or o:IsDescendantOf(ws) or o:IsDescendantOf(storage) or o:IsDescendantOf(gui) then
             local row={path=o:GetFullName(),kind=o.ClassName}
-            if o:IsA('BasePart') then row.at=arr(o.CFrame.Position);row.dir=arr(o.CFrame.LookVector);row.size=arr(o.Size);row.anchor=o.Anchored;row.solid=o.CanCollide end
+            if o==terrain then row.cells=cells
+            elseif o:IsA('BasePart') then row.at=arr(o.CFrame.Position);row.dir=arr(o.CFrame.LookVector);row.size=arr(o.Size);row.anchor=o.Anchored;row.solid=o.CanCollide end
             if o.WorldPivot then row.at=arr(o.WorldPivot.Position);row.dir=arr(o.WorldPivot.LookVector) end
             if o==lighting then row.clock=o.ClockTime;row.bright=o.Brightness;row.ambient=o.Ambient and o.Ambient:ToHex();row.outdoor=o.OutdoorAmbient and o.OutdoorAmbient:ToHex() end
             if o.CornerRadius then row.radius=o.CornerRadius.Offset end

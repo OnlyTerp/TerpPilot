@@ -1049,6 +1049,66 @@ class World(Ground):
         import studio_map
         self.assertEqual(studio_map.placement_faults(before, self.run.state(), both=both), [])
 
+    def test_keep_tree_feet_and_heading_not_an_arbitrary_pivot(self):
+        for terrain in ("hills", "sky"):
+            with self.subTest(terrain=terrain):
+                before = self.open(map=terrain)
+                self.say("Replace all OldTree with NewTree. Keep their positions and facing.")
+                after = self.run.state()
+                def feet(state, name):
+                    return sorted((*(round(c, 3) for c in p["at"]), round(p["dir"][2]))
+                                  for p in state.values() if p["path"] == "Workspace.Grove."+name+".Stem")
+                old = feet(before, "OldTree")
+                self.assertEqual(feet(after, "NewTree"), [(x,y+1,z,d) for x,y,z,d in old])
+                self.assertFalse(feet(after, "OldTree"))
+                for k, p in before.items():
+                    if not p["path"].startswith("Workspace.Grove.OldTree"):
+                        self.assertEqual(p, after[k])
+                self.reverse(before)
+
+    def test_no_guessing_at_ambiguous_sites_or_freezing_mechanisms(self):
+        trees = "Replace all OldTree with NewTree at the same positions"
+        lamps = "Place six street lamps along this road"
+        guide = "Lead players from spawn to the arena"
+        # The larger crown in the city would leave only 3.75 studs by a crossing.
+        for options, text in ((dict(map="city"), trees), (dict(map="hills", flood=True), trees),
+                              (dict(map="sky", ledge=True), trees),
+                              (dict(map="hills"), "Replace all OldTree with NewTree and keep the same pivot"),
+                              (dict(map="sky"), "Anchor everything unanchored under Lifts"),
+                              (dict(map="city", twins=True), "Anchor everything in City"),
+                              (dict(map="hills", sel="road"), lamps),
+                              (dict(map="city", sel="road"), lamps),
+                              (dict(map="sky", sel="road"), lamps),
+                              (dict(map="sky"), guide), (dict(map="hills"), guide)):
+            with self.subTest(options=options, text=text):
+                before = self.open(**options)
+                self.assertEqual(self.say(text).end()[0], "ask")
+                self.assertFalse(self.run.history)
+                self.assertEqual(before, self.run.state())
+
+    def test_city_sign_text_and_actual_lights(self):
+        before = self.open(map="city")
+        self.assertIn("24 lights", self.say("Why is the map laggy? Check parts, lights and scripts"))
+        self.assertEqual(before, self.run.state())
+        reply = self.say("Make the Lobby sign bigger from spawn but don't touch the wording")
+        after = self.run.state()
+        for k, p in before.items():
+            if p["kind"] == "TextLabel":
+                self.assertEqual(after[k]["text"], "Lobby")
+                self.assertTrue(after[k]["scaled"])
+            elif p["path"] == "Workspace.LobbySign":
+                self.assertGreater(after[k]["size"][0], p["size"][0], reply)
+                self.assertAlmostEqual(after[k]["at"][1]-after[k]["size"][1]/2, 5.5, places=4)
+            else:
+                self.assertEqual(after[k], p)
+        self.reverse(before)
+
+    def test_lamp_final_count_is_not_a_target_correction(self):
+        before = self.open(sel="road")
+        self.say("I was going to say twenty lamps along the selected road, but actually make it exactly sixteen")
+        self.assertEqual(sum(p["path"] == "Workspace.StreetLamp" for p in self.run.state().values()), 16)
+        self.reverse(before)
+
     def test_corrected_grounded_count_and_one_undo(self):
         before = self.open(sel="road")
         answer = self.say("Place eight street lamps, actually twelve total, from one end of this road to the other")

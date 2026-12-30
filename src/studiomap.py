@@ -89,6 +89,10 @@ def request(text, numbers):
         text = re.sub(r'\b(undo|undoable|revert)\b[^.;!?]{0,40}\bif (?:it looks bad|i hate it|i don.t like it|the team hates it)[.!?]*$', r'\1', text)
     if op == 'fit':
         text = re.sub(r"\b(?:don't|do not) let (?:them|anything|the buttons) overlap\b", '', text)
+    if op == 'lamps':
+        text = re.sub(r"\bi was going to (?:say|ask for)\b(?=[^.;!?]*\bactually\b)", '', text)
+    if op == 'sign':
+        text = re.sub(r'\bmake it (?=(?:bigger|larger|readable|legible)\b)', 'make ', text)
     last = CORRECTION.split(text)[-1]
     if (re.match(r"^(?:hey[, ]+)?(?:what|why|when|where|how|would i|can i|can we|is|does|do i|should|stop|never|don't|do not)\b", text)
             or has(r'if|would happen|could happen|are you able|before doing|could we|tell me|show me how|asks?|says?|said to|instead of (?:doing|making)|skip|apart from|excluding|but not|no changes|do nothing|hold off|stop|forget it|don.t do|leave it|never mind|not yet|only (?:preview|inspect)|without (?:editing|modifying)')):
@@ -148,7 +152,7 @@ def request(text, numbers):
         old, new = names[0].pop(), names[1].pop()
         if old == new+'s':
             old = new
-        args.update(old='old'+old, new='new'+new)
+        args.update(old='old'+old, new='new'+new, pivot=bool(has('pivots?|cframes?')))
     elif op == 'style':
         if not re.search(r'\b(?:all|every|each|across)\b', last) or has('only the selected|except|aside from|apart from|only in|just in|keep .* colors?|keep .* fonts?'):
             return studiolive.question(ASK)

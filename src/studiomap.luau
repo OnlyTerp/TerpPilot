@@ -32,8 +32,11 @@ end
 if op=='lag' then
     local total,loose,meshes,colliders,largest,where=0,0,0,0,0,'none'
     local groups={}
+    local lights,code=0,0
     for i,o in workspace:GetDescendants() do
-        if o:IsA('BasePart') then
+        if o:IsA('Light') then lights+=1
+        elseif o:IsA('LuaSourceContainer') then code+=1
+        elseif o:IsA('BasePart') and not o:IsA('Terrain') then
             total+=1
             if o.CanCollide then colliders+=1 end
             if o:IsA('MeshPart') then meshes+=1 end
@@ -47,7 +50,7 @@ if op=='lag' then
         end
         if i%500==0 then task.wait() end
     end
-    return report(('Workspace: %d parts, %d unanchored (%d in %s), %d collidable, %d meshes. Physics is a candidate, not a measured cause. Compare Physics and render time in MicroProfiler. Nothing changed.'):format(total,loose,largest,where,colliders,meshes))
+    return report(('Workspace: %d parts, %d unanchored (%d in %s), %d collidable, %d meshes, %d lights, %d scripts including modules. Physics is a candidate, not a measured cause. Compare Physics and render time in MicroProfiler. Nothing changed.'):format(total,loose,largest,where,colliders,meshes,lights,code))
 end
 local function localEdit()
     return game.GameId==0 and game.PlaceId==0 and not game:GetService('RunService'):IsRunning()
@@ -61,7 +64,7 @@ local function named(list, class, suffix)
         return table.find(q.words,n) or stem and table.find(q.words,stem)
     end)
 end
-local function physical(o) return o:IsA('BasePart') end
+local function physical(o) return o:IsA('BasePart') and not o:IsA('Terrain') end
 local function safe(o)
     if physical(o) and o.Locked then return false end
     while o and o~=game do
@@ -109,10 +112,20 @@ local function ground(at,ignore)
     local params=RaycastParams.new()
     params.FilterDescendantsInstances=ignore
     local hit=workspace:Raycast(at+v(0,6,0),v(0,-14,0),params)
-    if hit and hit.Normal.Y>.99 and hit.Instance.Anchored and hit.Instance.CanCollide then
-        bind(hit.Instance,hit.Position)
+    if hit and hit.Normal.Y>.99 and hit.Material~=Enum.Material.Water and hit.Instance.Anchored and hit.Instance.CanCollide then
+        bind(hit.Instance,hit.Position,hit.Normal,hit.Material)
         return hit
     end
+end
+local function supported(box,size,ignore)
+    local base=box.Position-v(0,size.Y/2,0)
+    for _,sx in {-1,1} do
+        for _,sz in {-1,1} do
+            local hit=ground(base+box.RightVector*(sx*size.X/2)+box.LookVector*(sz*size.Z/2),ignore)
+            if not hit or math.abs(hit.Position.Y-base.Y)>.04 then return false end
+        end
+    end
+    return true
 end
 -- Reserve a character-width bypass, including low paths and noncolliding
 -- door/sign markers. The ground under a new object cannot itself be a way.
@@ -166,7 +179,8 @@ if op=='lamps' or op=='trees' then
     end
     if op=='lamps' then
         local road=selection[1]
-        if #selection~=1 or not physical(road) or not road:IsDescendantOf(workspace) or road.CFrame.UpVector.Y<.999 then
+        if #selection~=1 or not physical(road) or not road:IsDescendantOf(workspace) or road.CFrame.UpVector.Y<.999
+            or clean(road.Name)=='part' or clean(road.Name)=='model' then
             return ask('Which straight, level road part should I use?')
         end
         if q.road and clean(road.Name)~=q.road then return ask('Which selected road matches that name?') end
@@ -197,15 +211,7 @@ if op=='lamps' or op=='trees' then
                 local base=hit.Position
                 local bounds=CFrame.lookAt(base,base-outward)+v(0,size.Y/2,0)
                 if not clearSite(bounds,size,hit,{road}) then break end
-                -- Reject a center ray on a narrow ledge or a broken shoulder.
-                local supported=true
-                for _,sx in {-1,1} do
-                    for _,sz in {-1,1} do
-                        local corner=ground(base+along*(sx*size.X/2)+outward*(sz*size.Z/2),{})
-                        if not corner or math.abs(corner.Position.Y-base.Y)>.04 then supported=false end
-                    end
-                end
-                if not supported or not place(road.Parent,bounds*offset) then break end
+                if not supported(bounds,size,{}) or not place(road.Parent,bounds*offset) then break end
                 breathe()
             end
             if #places==start+count then return true end
@@ -222,19 +228,26 @@ if op=='lamps' or op=='trees' then
         for _,old in workspace:GetDescendants() do
             if old:IsA('Model') and clean(old.Name)==q.old then
                 if not inspect(old) or #places>=200 then return ask('Which smaller set of script-free models should I replace?') end
-                local pose=old:GetPivot()
-                local center=(pose*offset:Inverse()).Position
-                local bottom=center-v(0,size.Y/2,0)
+                -- A custom pivot need not be at the foot of either model.
+                local original,extent=old:GetBoundingBox()
+                local bottom=original.Position-v(0,extent.Y/2,0)
+                local bounds=original+v(0,(size.Y-extent.Y)/2,0)
+                local pose=bounds*offset
+                local pivot=old:GetPivot()
+                local same=(pose.Position-pivot.Position).Magnitude<.001
+                if same then pose=pivot end
                 local hit=ground(bottom,{old})
-                if not hit or (hit.Position-bottom).Magnitude>.04 or not clearSite(pose*offset:Inverse(),size,hit,{old})
-                    or not place(old.Parent,pose,old) then
-                    return ask('A replacement would float or overlap at its old pivot. Which matching model should I use?')
+                if original.UpVector.Y<.999 or pose.LookVector:Dot(pivot.LookVector)<.999
+                    or (q.pivot and not same)
+                    or not hit or (hit.Position-bottom).Magnitude>.04 or not supported(bounds,size,{old})
+                    or not clearSite(bounds,size,hit,{old}) or not place(old.Parent,pose,old) then
+                    return ask('A replacement would shift, float or overlap. Which matching model should I use?')
                 end
                 if #places%8==0 then task.wait() end
             end
         end
         if #places==0 then return ask('What is the exact old model name in Workspace?') end
-        note=('Replace %d %s models in Workspace with anchored copies of %s. Left pivots, facing and source unchanged.'):format(#places,places[1].old.Name,source:GetFullName())
+        note=('Replace %d %s models in Workspace with anchored copies of %s. Left base positions, facing and source unchanged.'):format(#places,places[1].old.Name,source:GetFullName())
     end
     apply=function()
         assert(scripts(source)==0)
@@ -255,7 +268,9 @@ elseif op=='anchor' then
     bind(root)
     local fixed,locked=0,0
     for i,p in root:GetDescendants() do
-        if physical(p) then
+        if p:IsA('Constraint') or p:IsA('JointInstance') or p:IsA('BodyMover') then
+            return ask('This includes a mechanism. Which stationary group should I anchor?')
+        elseif physical(p) then
             if p.Anchored then fixed+=1
             elseif p.Locked then locked+=1
             else change(p,'Anchored',true) end
@@ -304,21 +319,33 @@ elseif op=='sign' or op=='guide' then
         if face.Face~=(if front then Enum.NormalId.Front else Enum.NormalId.Back) then return ask('Which sign faces spawn?') end
         local h=math.max(sign.Size.Y*1.5,line.Magnitude*.09)
         local size=v(math.max(sign.Size.X*1.5,h*.65*#label.Text),h,sign.Size.Z)
-        -- Keep the mount fixed. A wider board can overhang a road even if
-        -- the sign itself doesn't intersect the pavement.
-        local drop=math.max(0,sign.CFrame.Position.Y-size.Y/2-(spawn.CFrame.Position.Y-spawn.Size.Y/2)+.25)
+        -- Keep the center if possible. Over a walkway, grow upward from the
+        -- existing lower edge instead, without lowering the head clearance.
+        local floor=spawn.CFrame.Position.Y-spawn.Size.Y/2
+        local drop=math.max(0,sign.CFrame.Position.Y-size.Y/2-floor+.25)
         local function clear(width)
             return vacancy(sign.CFrame-v(0,drop/2,0),v(width,h+drop,size.Z),{sign})
         end
+        local full=size
+        local mount=sign.CFrame
+        local fixed='center'
         while size.X>sign.Size.X and not clear(size.X) do size=v(size.X*.9,h,size.Z) end
         if size.X<=sign.Size.X or size.X<line.Magnitude*.035*#label.Text then
-            return ask('Where is there room for a legible sign clear of the road?')
+            size=full
+            mount+=v(0,(h-sign.Size.Y)/2,0)
+            local sight=workspace:Raycast(eye,mount.Position-eye)
+            if mount.UpVector.Y<.999 or mount.Position.Y-h/2-floor<5.25 or not vacancy(mount,size+v(0,10.5,0),{sign})
+                or (sight and sight.Instance~=sign) then
+                return ask('Where is there room for a legible sign clear of the road?')
+            end
+            fixed='lower edge'
         end
         bind(sign,sign.CFrame);bind(face,face.Face);bind(label,label.Text)
         change(sign,'Size',size)
+        if fixed=='lower edge' then change(sign,'CFrame',mount) end
         change(label,'TextScaled',true);change(label,'TextColor3',Color3.fromRGB(255,250,223))
         change(label,'BackgroundColor3',Color3.fromRGB(22,34,43));change(label,'BackgroundTransparency',0)
-        note='Enlarge 1 sign and scale its high-contrast label: '..sign:GetFullName()..'. Clear ray from spawn. Left wording and position alone.'
+        note='Enlarge 1 sign and scale its high-contrast label: '..sign:GetFullName()..'. Clear ray from spawn. Left wording and '..fixed..' fixed.'
     else
         local goal=named(world,function(o) return physical(o) and o~=spawn end)
         if not goal then return ask('Which single destination part should the arrows point to?') end
@@ -335,6 +362,7 @@ elseif op=='sign' or op=='guide' then
             local at=a+line*(i/steps)
             local hit=ground(at,{spawn,goal})
             if not hit or math.abs(hit.Position.Y-previous.Y)>1 or math.abs(hit.Position.Y-at.Y)>1.5
+                or not supported(CFrame.new(hit.Position),v(4,0,4),{spawn,goal})
                 or not vacancy(CFrame.new(hit.Position+v(0,3,0)),v(5,6,5),{spawn,goal}) then
                 return ask('The direct route is blocked. Which waypoint should I go through?')
             end
