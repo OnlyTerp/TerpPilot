@@ -153,19 +153,20 @@ def ask(setup, out, *what):
     from system import System
     from workers import Workers
     setup = parts.read(said=dict(brain=json.loads(Path(setup).read_text("utf-8"))))
-    mind = brain.make("brain", SYSTEM + DESK + "".join("\n\n" + inspect.cleandoc(x.PROMPT) for x in (System, Workers, Habits)), setup=setup)
+    told = SYSTEM + DESK + "".join("\n\n" + inspect.cleandoc(x.PROMPT) for x in (System, Workers, Habits))
     rows = {"same": [SAID] * 10, "two": TWO, "ends": ENDS}
-    for kind in what:
-        for said in rows[kind]:
+    for kind, _, start in (w.partition(":") for w in what):
+        for said in rows[kind][int(start or 0):]:
             for again in range(3):
+                mind = brain.make("brain", told, setup=setup)         # each time a new one: it remembers what it did
                 rig, ran = request(said, [], EVENING + ["user: " + said], mind)
+                mind.close()
                 if rig.reply["status"] not in ("error", "offline") and "too much" not in str(rig.reply.get("say")).lower():
                     break
                 time.sleep(20)
             line = dict(kind=kind, said=said, lost=rig.lost, asked=[a[0] for a in rig.asked], ran=ran, did=rig.did, status=rig.reply["status"], say=rig.reply.get("say"))
             with open(out, "a", encoding="utf-8") as f:
                 f.write(json.dumps(line, ensure_ascii=False, default=str) + "\n")
-    mind.close()
 
 
 if __name__ == "__main__":
