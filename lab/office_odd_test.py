@@ -249,6 +249,31 @@ def handoff():
         x.close()
 
 
+def note_edits():
+    start = "Collect from service desk.  Bring two boxes.\nKeep the stubs."
+    x = Excel([["Memo", "Total"], [start, 10]])
+    x.book.FullName, x.book.Hwnd = "Runs.xlsx", 57
+    x.host.yes = False
+    read = lambda: x.opened().values((1, 0, 1, 1))[0]
+    try:
+        got = x.do(put=[["Due Friday.", 25]], at="A2")
+        check("putting one sentence over a whole memo needs consent before either cell is touched",
+              x.host.asked and "no" in got and read() == [start, 10], got)
+        got = x.do(change="Keep the stubs.", to="Due Friday.", at="A2")
+        edited = start.replace("Keep the stubs.", "Due Friday.")
+        check("change one sentence without losing spaces, newlines or other fields", read() == [edited, 10], got)
+        for word in ("absent", " ", edited):
+            got = x.do(change=word, to="X", at="A2")
+            check("missing, repeated or whole-cell words cannot silently replace a memo", got.startswith("NO:") and read()[0] == edited, got)
+        got = x.do(change="Collect", to="=5", at="A2")
+        check("an edit at the start of a note stays literal", read()[0] == edited.replace("Collect", "=5"), got)
+        x.sheet.raw[2, 1] = "aaaa"
+        got = x.do(change="aaa", to="b", at="A2")
+        check("overlapping matches are ambiguous too", got.startswith("NO:") and read()[0] == "aaaa", got)
+    finally:
+        x.close()
+
+
 def records():
     note = "On arrival, check with the porter. " * 9 + "Use the west gate."
     rows = [["Contact", "Code", "Memo"], ["Lou", "007", note], ["Kai", "120", "Other"], ["Bea", "035", "South"]]
@@ -695,7 +720,7 @@ def invoices():
         x.close()
 
 
-for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, records, handoff, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
+for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, records, handoff, note_edits, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
     try: part()
     except Exception as e: check(f"{part.__name__} ran to its end", False, e)
 print(f"{sum(good)}/{len(good)}"); sys.stdout.flush(); raise SystemExit(not all(good))

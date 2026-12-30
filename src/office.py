@@ -37,7 +37,7 @@ import pywintypes                           # noqa: E402
 import win32com.client.dynamic as late      # noqa: E402
 
 LIBRE = pywintypes.IID("{82154420-0FBF-11d4-8313-005004526AB4}")        # a running LibreOffice answers to this, also the portable one
-CELLS, DOC = {"put", "copy", "swap", "total", "sort", "look", "insert", "delete", "read", "sheet", "table", "draft"}, {"add", "change", "look", "read", "draft"}
+CELLS, DOC = {"put", "change", "copy", "swap", "total", "sort", "look", "insert", "delete", "read", "sheet", "table", "draft"}, {"add", "change", "look", "read", "draft"}
 COLOURS = dict(red=0xC00000, green=0x2E7D32, blue=0x1F5FBF, yellow=0xFFF2A8, orange=0xE67700, purple=0x7048A8, pink=0xF4B6D2, grey=0xD9D9D9, gray=0xD9D9D9, black=0, white=0xFFFFFF, lime=0xB6FF3B)
 SUMS = dict(sum="SUM", total="SUM", average="AVERAGE", count="COUNT", max="MAX", min="MIN")
 ERRORS = {-2146826288: "#NULL!", -2146826281: "#DIV/0!", -2146826273: "#VALUE!", -2146826265: "#REF!", -2146826259: "#NAME?", -2146826252: "#NUM!", -2146826246: "#N/A", -2146826243: "#SPILL!", -2146826238: "#CALC!"}
@@ -58,6 +58,7 @@ TEXT_DATE = re.compile(r"(?i)(?:\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{4}[./-]\d{1,2
 SORT_NUMBER = re.compile(r"[+-]?(?:(?:\d+(?:[.,]\d*)?|[.,]\d+)[eE][+-]?\d+|\d+\s*/\s*\d+)")
 UNPADDED_DATE = re.compile(r"(?:\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{4}[./-](?:\d[./-]\d{1,2}|\d{1,2}[./-]\d))(?: \d{1,2}:\d\d(?::\d\d)?)?")
 MANY = 10                                   # replacing more filled cells than this is asked first, as a "Replace all" button is
+NOTE = re.compile(r"\S(?:[.!?]\s+|[。！？]\s*|[^\S\n]*\n\s*)\S")
 MAX_CELLS = 200000                          # bound the range before the program builds an array of it
 PIECE = 6000                                # letters of a long text the planner gets at once
 PLAIN = str.maketrans("\u2018\u2019\u201a\u201c\u201d\u201e\u2010\u2011\u2013\u2014\u00a0\u202f", "'''\"\"\"----  ")      # what Word makes of plain quotes, lines and spaces, and what a model makes of those again
@@ -1221,6 +1222,7 @@ class Office:
     DO, PROMPT = {"cells", "doc"}, ""           # the planner is told in around, and only while there is something to use it on
     CELLS = """The cells are not among the controls. Work in them with these steps only; never click, type or press keys for them:
 {"do":"cells","put":[["Rent",900],["Food","=B2*2"]],"at":"A5"}   values from this cell on, row by row, all in one step. Also a single value. null leaves a cell as it is, "" empties it. Numbers without quotes, dates as "2026-03-31", formulas in English with commas.
+{"do":"cells","change":"exact words in the cell","to":"new words","at":"B5"}   replace only that part of a note. Use change for a sentence, not put: put replaces the entire cell.
 {"do":"cells","swap":["A2:F2","A7:F7"]}   exchange just these two rows of values in place, in one step. Include every column of the records. No copy, sort or put needed.
 {"do":"cells","copy":"A1:F7","at":"H1"}   only for a requested copy. Copy exactly the requested rows into empty cells; skip excluded rows at the source, using separate blocks for gaps. Includes headings if in range. Add "trim":"B" to clean spaces in the copy of source column B. Do not retype the copy with put. Copy and swap: visible plain values only, no formulas; formatting stays in place.
 {"do":"cells","total":"C"}      the right formula under the last row of that column. Also "as":"average", "count", "max" or "min".
@@ -1631,6 +1633,30 @@ They are checked here, so end with done and no checks. Answer questions about th
             return f"Changed how {name} looks."
         return None, go
 
+    def cells_change(self, app, old, step):
+        box = workbook.bounded(boxed(step.get("at")))
+        to = step.get("to")
+        if box[:2] != box[2:] or not isinstance(old, str) or not old.strip() or not isinstance(to, str):
+            raise Trouble("give one cell, the exact words to change and the new words")
+        if not app.showing() or not app.plain_range(box) or str(app.formulas(box)[0][0]).startswith("="):
+            raise Trouble("change words only in plain, visible text cells")
+        text = app.values(box)[0][0]
+        if not isinstance(text, str) or text == old or old not in text or text.find(old) != text.rfind(old):
+            raise Trouble("give a unique part of the text in that cell, not the whole cell")
+        result = text.replace(old, to, 1)
+        question = None
+        if not to.strip() or NOTE.search(old):
+            question = Ask(f"Change the note in {called(box)}", f"{cut(old, 180)} becomes {cut(to, 180)}",
+                           (app.identity(), box, text, result))
+
+        def go():
+            app.write(box, [[only_text(result)]])
+            if app.values(box)[0][0] != result or str(app.formulas(box)[0][0]).startswith("="):
+                raise Trouble("the cell did not keep the edited note as plain text")
+            app.show(box)
+            return f"Changed the words in {called(box)}."
+        return question, go
+
     def cells_copy(self, app, source, step):
         a = workbook.bounded(boxed(source))
         at = workbook.bounded(boxed(step.get("at")))
@@ -1733,6 +1759,11 @@ They are checked here, so end with done and no checks. Answer questions about th
         shown = lambda them: ", ".join(them[:12]) + (f" and {len(them) - 12} more" if len(them) > 12 else "")
         question = (Ask(effects.reaching(reaches), shown(reaches), str(was)) if reaches else Ask(f"Empty {cells(empty)}", shown(empty), str(was)) if empty else
                     Ask(f"Replace {cells(lost)}", shown(lost), str(was)) if len(lost) > MANY else None)
+        if not question and lost:
+            memo = next(((old, v) for old, v in pairs if not old.startswith("=") and NOTE.search(old) and old not in v), None)
+            if memo:
+                question = Ask(f"Replace the entire note in {called(box)}", f"{cut(memo[0], 180)} becomes {cut(memo[1], 180)}",
+                               (app.identity(), box, was, new))
         if lost and self.transfer_job == self.host.terppilot.past.job:
             # A second step can otherwise undo a correct copy by retyping a few cells over it.
             sheet = app.identity(), app.title()
