@@ -324,7 +324,7 @@ def half_emoji():
 def left_out():
     """The brain forgot a word of a step. The part has no fault then, and he must not be told that it has; the brain hears which word."""
     s = session(); parts.NOW["addons"]["use"] = []; h = host.Host(s); h.load(["meter"]); s.host = s.terppilot.host = h; seen.clear(); Planner.asked.clear()
-    Planner.answers[:] = [dict(do="meter", act="show"), dict(do="fail", say="enough")]; r = within(20, ask, s, "do that one"); Planner.answers.clear(); news = [m["text"] for m in seen if m["t"] == "note"]
+    Planner.answers[:] = [dict(do="meter", act="show"), dict(do="fail", say="enough")]; kept, door.OURS = door.OURS, frozenset(); r = within(20, ask, s, "do that one"); door.OURS = kept; Planner.answers.clear(); news = [m["text"] for m in seen if m["t"] == "note"]
     check("a step with a word left out: nobody calls the part broken", r == ("fail", "enough") and "meter" in h.addons and not any("fault" in x for x in news), (r, news))
     check("and the brain hears which word", 'the step needs "page"' in Planner.asked[-1].replace("\\", ""), Planner.asked[-1][:300])
 
