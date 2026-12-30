@@ -1916,6 +1916,7 @@ class TerpPilot:
         self.field_question = ""            # only the state, never the field name or its value
         self.search_question = False        # carry only the local restriction, never the query text
         self.name_question = ""             # app or file name requested, no answer text retained
+        self.skill_question = False         # only a question from the planner can continue use of a skill
         self.reminder_question = False      # keep a reply about the time screen-free, too
         self.mend = lambda e: None          # the brain broke off with this: gives one that can go on, or nothing
         self.renew = None                  # between turns, when the conversation fills up
@@ -5252,6 +5253,7 @@ class TerpPilot:
 
         def finish(status, say, *, app_changed=False, **extra):
             later = score = ""
+            self.skill_question = status == "ask"
             # A substituted question needs the same follow-up as one the planner asked itself.
             if status in ("fail", "unverified") and not (self.steps or game or mode or self.guest) and (say or "").endswith(("?", "？", "؟")):
                 status = "ask"
@@ -5307,7 +5309,9 @@ class TerpPilot:
                     self.name_question = "app"
                 elif self.search_question:
                     self.name_question = name_reply or "file"
-                elif re.search(r"\b(?:which|what) (?:\w+ ){0,3}(?:app|application|program|edition)\b", say or "", re.I):
+                # A general clarification can be answered with a new instruction,
+                # not just the name of an app to launch.
+                elif re.search(r"\b(?:which|what) (?:\w+ ){0,3}(?:app|application|program|edition)\b(?! or control\b)", say or "", re.I):
                     self.name_question = "app"
                 elif re.search(r"\b(?:which|what) (?:\w+ ){0,3}(?:document|file|folder|pdf)\b", say or "", re.I):
                     self.name_question = "file"
