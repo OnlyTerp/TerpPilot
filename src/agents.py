@@ -1020,6 +1020,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         self.shown_t3 = {}                      # identity and pending request for the 24 displayed threads
         self.shown_terminal = {}              # opaque view identity for each OMP chat and Tern pane
         self.meant = None                       # (the conversation that was spoken of last, when): that is where "go there" leads
+        self.other_report = 0.0                 # "open it" after an unrelated answer isn't about a chat
         self.card = None                        # (app, id) of the conversation he has open over the bar
         self.shown_hermes = {}
         self.wondered = 0.0                     # when he was asked which pull request he means
@@ -2028,9 +2029,20 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             return conv if time.time() - at < 1800 else None
         return conv if time.time() - at < 120 else None
 
-    def lately(self):
+    def noted(self, goal, r):
+        steps = r.get("steps")
+        if not steps or steps[-1].get("do") != "agent":
+            self.other_report = time.time()
+            self.team_choice = None
+
+    def lately(self, opening=False):
         """The one that was spoken of just now, if he may still hear of it."""
         at, conv = self.told_of()
+        if opening and conv:
+            files = getattr(self.host, "system", None)
+            made = getattr(getattr(self.host, "media", None), "last", None)
+            if at <= self.other_report or files and files.found and at <= files.fresh or made and at <= made[0]:
+                return None
         return conv if conv and time.time() - at < 120 and not self.veiled(conv) else None
 
     def about_these(self, rows):
@@ -2456,7 +2468,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
 
         if kind != "choice" and name.lower() in ("it", "that one", "that agent"):
             prior = step.prior
-            if not prior or self.lately() != prior or not (row := self.still_open(prior, allow_closed=kind not in ("tell", "nudge"))):
+            if not prior or self.lately(opening=kind == "open") != prior or not (row := self.still_open(prior, allow_closed=kind not in ("tell", "nudge"))):
                 raise pc.Trouble("Which agent do you mean?")
         else:
             # The outer "agent"/"session" or choice's "one" is the only
@@ -6872,8 +6884,17 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             step["exact_project"] = True
         return step
 
+    def whole(self, goal):
+        """One question about the finish and the files, not two independent requests."""
+        match = agentdesk.PROGRESS.fullmatch(reflex.plain(reflex.smooth(goal)).replace("'", ""))
+        return bool(match and match["changes"])
+
     def quick(self, text, window=None):
         raw = getattr(self.host, "hummed", "") or text
+        if text in ("open it", "open that one"):
+            # Use the same words as Files. Don't fall through to T3's older "go there".
+            step = agentdesk.Request(self, "open", raw, "it")
+            return step if step.prior else None
         if (step := agentdesk.match(self, text, raw)) and self.team_fits(step, text):
             return step
         if HERMES_STOP.fullmatch(text):
