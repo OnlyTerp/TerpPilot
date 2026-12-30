@@ -558,6 +558,18 @@ class SeveralParts(unittest.TestCase):
         self.assertTrue(self.tried(said, "move", "report.pdf", "Desktop") and self.tried(said, "move", "photo.jpg", "Pictures"))
         self.assertFalse(self.tried(said, "move", "report.pdf", "Pictures") or self.tried(said, "move", "photo.jpg", "Desktop"))
 
+    def test_a_copy_and_a_new_name(self):
+        for join in (" and then ", ", then ", " and "):
+            a, b = "copy photo.jpg from my downloads to my pictures", "rename offer.txt in my documents to deal.txt"
+            for said in (a + join + b, b + join + a):
+                self.assertTrue(self.tried(said, "copy", "photo.jpg", "Pictures"), said)
+                self.assertFalse(self.tried(said, "copy", "photo.jpg", "Desktop") or self.tried(said, "copy", "offer.txt", "Pictures", "Documents"), said)
+                self.assertEqual([o.how for o in map(fileproof.request, fileproof.split(said))], ["copy", "rename"] if said.startswith("copy") else ["rename", "copy"])
+
+    def test_one_order_stays_one(self):
+        for said in ("Move a.txt and b.txt to my desktop", "Copy notes.txt to Salt and Pepper", 'Move a.txt to "Copy and move it"', "Find a.pdf in downloads and move it to my desktop", "Move a.pdf to my desktop, no wait, to my documents"):
+            self.assertEqual(len(fileproof.said(type("Host", (), dict(order=said)))), 1, said)
+
     def test_the_box_is_no_folder(self):
         said = "Move a.pdf to my desktop and put Rome in the City box"
         self.assertTrue(self.tried(said, "move", "a.pdf", "Desktop"))
