@@ -39,11 +39,11 @@ def without(features):
 
 def planner_overrides(exe, env, cwd):
     """An empty table merges with inherited MCP entries. Ask Codex which entries survive in this exact launch folder."""
-    # TerpPilot supplies its own window, steps and abilities. Leave Codex's
-    # coding context out of these ephemeral conversations, not his other apps.
+    # TerpPilot supplies its own steps and abilities. Keep Codex's environment
+    # context: it supplies the time zone, not just the time on the PC.
     common = ["-c", "mcp_servers={}", *without(OFF + PLANNER_OFF),
               "-c", "project_doc_max_bytes=0", "-c", "skills.include_instructions=false",
-              "-c", "include_environment_context=false", "-c", "include_apps_instructions=false",
+              "-c", "include_apps_instructions=false",
               "-c", "include_collaboration_mode_instructions=false", "-c", "tools.update_plan.enabled=false",
               "-c", "tools.experimental_request_user_input.enabled=false"]
 

@@ -153,7 +153,7 @@ class Planner(unittest.TestCase):
         settings = dict(arg.split("=", 1) for prev, arg in zip(argv, argv[1:]) if prev == "-c")
         for key in ("skills.include_instructions", "features.memories", "features.skill_search",
                     "features.view_image", "features.image_generation", "features.sleep_tool",
-                    "include_environment_context", "include_collaboration_mode_instructions"):
+                    "include_collaboration_mode_instructions"):
             self.assertEqual(settings.get(key), "false", key)
         self.assertEqual(settings.get("project_doc_max_bytes"), "0")
         self.assertEqual(settings.get("features.multi_agent_v2.disable_native_tools"), "true")
@@ -162,6 +162,9 @@ class Planner(unittest.TestCase):
         self.assertNotIn("notify", settings)
         self.assertNotIn("hooks", argv)
         self.assertNotIn("include_permissions_instructions", settings)
+        # Codex supplies the PC's time zone. TerpPilot's clock alone is local time only.
+        self.assertNotIn("include_environment_context", settings)
+        self.assertNotIn("include_environment_context_time", settings)
         self.assertTrue(w.calls("thread/start")[0]["ephemeral"])
 
     def test_unverified_inventory_never_starts_a_server(self):
