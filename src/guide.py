@@ -114,7 +114,8 @@ HOW = re.compile(rf"^{SOFT}how (?:do|can|would) (?:i|you) ((?!(?:use|see|check|f
 FAR = re.compile(r" (?:in|on|with|using) (?!this|here|the (?:app|page|site|window|screen)|my (?:pc|computer))(?:the )?\w+(?: \w+)?$")
 WHERE = re.compile(rf"^{SOFT}(?:where is|wheres|where are|where (?:do|can) i (?:press|click|find|get to)|point at|point to|show me where) (?:the |my )?(.+?)(?: (?:is|are))?(?: (?:button|link|tab|field|box|menu|option|setting))?$")
 # "Where's the sort button, I want the highest first": he asks where. What it is for is no order to do it
-WHY_TOO = re.compile(r"(\b(?:button|toolbar|icon|menu|tab)),? (?:i|so|because|cause|to) .+$")
+HERE = re.compile(r"\b(?:button|toolbar|icon|menu|tab|thing)$")
+WHY_TOO = re.compile(r"(\b(?:button|toolbar|icon|menu|tab|thing)),? (?:i|so|because|cause|to) .+$")
 KEYS = r"(?:with|using|by|without) (?:just |only )?(?:the |my |a )?(?:keyboard|mouse)(?: only| alone)?"
 BY_KEYS = re.compile(rf" (?P<how>{KEYS})$")                       # "show me how to turn on dark mode with the keyboard"
 FIRST_KEYS = re.compile(rf"^({SOFT}(?:show|teach|guide|walk) me) (?P<how>{KEYS}) (?=how |to |through )")
@@ -1202,7 +1203,7 @@ class Lesson:
         if not row or not row.get("seen") or s.act not in ("type", "choose") or row["role"] != "Text":
             return row
         x0, y0, x1, y1 = row["at"]
-        level = [r for r in self.sight.rows.values() if r["at"][1] < (y0 + y1) / 2 < r["at"][3] and r["at"][0] >= x1 and (r["role"] == "Edit" or re.fullmatch(r"[-+.,\d]+ ?\S{0,3}", r["label"] or ""))]
+        level = [r for r in self.sight.rows.values() if r["at"][1] < (y0 + y1) / 2 < r["at"][3] and r["at"][0] >= x1 and (r["role"] == "Edit" or re.fullmatch(r"[-+.,\doOlI]+ ?\S{0,3}", r["label"] or ""))]
         best = min(level, key=lambda r: r["at"][0], default=None)
         if not best or best["at"][0] - x1 > 500:
             return row
@@ -1212,7 +1213,7 @@ class Lesson:
     # ---- a second look at what has no words ----------------------------------------
     def doubtful(self, s, row):
         """A place or an icon that was picked from a picture. A model takes the one beside it for it now and then: that is asked about before he sees it."""
-        return bool(s.at and s.pictured or row and row.get("seen") and not row["label"]) and s.act != "scroll" and not self.of and self.spare is not None and self.sees()
+        return bool(s.at and s.pictured or row and row.get("seen") and (not row["label"] or row["role"] == "Text" and s.act in ("type", "choose") and not re.search(r"\d", row["label"]))) and s.act != "scroll" and not self.of and self.spare is not None and self.sees()
 
     def prove(self, s, row, aside=""):
         if self.proving and self.proving[0] is s:
@@ -1244,7 +1245,7 @@ class Lesson:
             cv2.rectangle(part, (box[0] - left - 3, box[1] - top - 3), (box[2] - left + 3, box[3] - top + 3), (255, 0, 255), 2)
             part = cv2.resize(part, None, fx=4, fy=4, interpolation=cv2.INTER_CUBIC) if part.shape[1] < 400 else part
             mind.briefed = None                 # the rules come again with its next question about a step
-            return key, PROOF.replace("{app}", f" ({self.sight.title[:60]})" if self.sight.title else "").replace("{say}", json.dumps(s.say, ensure_ascii=False)), base64.b64encode(cv2.imencode(".png", part)[1]).decode()
+            return key, PROOF.replace("{app}", f" ({self.sight.title[:60]})" if self.sight.title else "").replace("{say}", json.dumps(s.say, ensure_ascii=False) + " He types there, so it has to be the box itself and not only its name." * (s.act == "type")), base64.b64encode(cv2.imencode(".png", part)[1]).decode()
 
     def proof(self, s, raw):
         """What the second look says. No: the brain chooses again, once, and hears what is there."""
@@ -1653,7 +1654,7 @@ If the goal belongs in another app or site, use open, tab or go first (without "
                 if getattr(window, "hasty", False):
                     return dict(do="guide", where=m[1])
                 getattr(window, "recent", window.read)()
-            if sum(flat(r.get("label")) == want for r in list(window.rows.values())) == 1:
+            if sum(flat(r.get("label")) == want for r in list(window.rows.values())) == 1 or HERE.search(text) and not far(text):       # he names it as a part of a window. If it is not in this one, the guide says so, or what leads to it
                 return dict(do="guide", where=m[1])
         return None
 
