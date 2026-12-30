@@ -23,9 +23,12 @@ def exclusive(path):
     create.argtypes = (ctypes.c_wchar_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_void_p,
                        ctypes.c_ulong, ctypes.c_ulong, ctypes.c_void_p)
     create.restype = ctypes.c_void_p
-    handle = create(str(path), 0x80000000, 0, None, 3, 0, None)
-    if handle == ctypes.c_void_p(-1).value:
-        raise ctypes.WinError(ctypes.get_last_error())
+    def alone():
+        got = create(str(path), 0x80000000, 0, None, 3, 0, None)
+        if got == ctypes.c_void_p(-1).value:
+            raise ctypes.WinError(ctypes.get_last_error())
+        return got
+    handle = pc.patient(alone)          # a virus scanner can still have a file open that was written just now
 
     def release():
         nonlocal handle

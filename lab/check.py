@@ -163,6 +163,7 @@ TESTS.append("signing_test.py"); STRICT.add("signing")          # which jobs of 
 TESTS.append("key_test.py"); STRICT.add("key")
 TESTS.append("toolrisk_test.py"); STRICT.add("toolrisk")
 TESTS.append("refund_test.py"); STRICT.add("refund")          # money to a customer needs his yes
+TESTS.append("moneywords_test.py"); STRICT.add("moneywords")          # and so does every other button that moves money, ends something or binds him, in all languages
 TESTS.append("servers_late_test.py"); STRICT.add("servers_late")          # what a server that is still starting may not hide
 TESTS.append("geometry_test.py")
 TESTS.append("results_test.py")

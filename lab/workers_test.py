@@ -497,6 +497,7 @@ def apart():
 
 def results():
     """What he hears is short, true as far as a program can see, and says what is missing."""
+    host.said = ""                              # what the part before this one let him say asks for no such page, so he would be asked about it, and rightly
     for text, want in (("**Done.** See [the page](https://a.b/c).", "Done. See the page."), ("It is in C:" "\\Users" "\\X\\notes.md now", "It is in notes.md now"), ("- one\n- two", "one two"),
                        ("Look at https://a.b/c.", "Look at the link."), ("42. That is all of them", "42. That is all of them"), ("1. one\n2. two", "one two"), ("5 of 6, C# and 20%", "5 of 6, C# and 20%")):
         check(f"read out: {want}", W.aloud(text) == want, W.aloud(text))
