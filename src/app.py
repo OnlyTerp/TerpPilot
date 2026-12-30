@@ -1293,8 +1293,9 @@ class Session:
             keep = not (changed or mine.halted or mine.gone())
             if keep:
                 mine.brain, mine.sent, self.goals = fresh, 0, 0
+            swapped = old is not mine.brain and not keep and not mine.sent and not (mine.halted or mine.gone())      # refresh() put a clean one there meanwhile, and that is what was wanted
         (old if keep else fresh).close()
-        return keep
+        return keep or swapped
 
     def refresh(self):
         """Swap in a planner with a clean memory, between goals."""
