@@ -1285,6 +1285,13 @@ class StudioSelection(unittest.TestCase):
             subprocess.run([shutil.which("luau"), str(path)], check=True, cwd=folder, timeout=10)
 
 
+def shortcut_asks():
+    w = Box(app="RobloxStudioBeta.exe", title="Obby Rush - Roblox Studio", rows={}, text="", at=dict(window_id=0))
+    p = pilot.TerpPilot(None, None, lambda *_: False)
+    p.goal = p.spoken = p.order = "press alt p"
+    return all("publish" in (p.risk(dict(do="key", keys=k), w) or "").lower() for k in ("alt+p", "alt+shift+p"))
+
+
 class Keys(unittest.TestCase):
     def test_raw_shortcut(self):
         self.assertTrue(shortcut_asks())
