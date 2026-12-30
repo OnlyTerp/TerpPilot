@@ -172,7 +172,7 @@ def look_first(ending, pilot):
         deed = any(DEEDS.match(LEAD.sub("", x)) for x in CUT.split(pilot.goal))
         may = (deed or about and ending.get("needs") != "picture") and not re.search(r"(?i)\b(?:this|here|page|screen|window)\b", pilot.goal) and not re.search(r"(?i)\b(?:web|online|internet|news)\b", pilot.goal)
     else:                                       # what several files can tell is not asked of him, but who is meant is
-        may = bool(APP.search(say)) or bool(HERE.search(say) and CANNOT.search(say)) or several(pilot.goal) and not PERSON.search(say)
+        may = bool(APP.search(say)) or bool(HERE.search(say) and CANNOT.search(say) or NOT_SEEN.search(say)) or several(pilot.goal) and not PERSON.search(say)
     if not asks and (not may or pilot.steps):
         return ""
     system = (getattr(pilot.host, "addons", None) or {}).get("system")
@@ -217,6 +217,7 @@ CANNOT = re.compile(r"(?i)\b(?:can(?:['\u2019]t|not)|unable to|no way to|not abl
 WORK = re.compile(r"(?i)\b(?:run|execute|terminal|shell|command(?: line)?s?|git|repo\w*|branch\w*|rebase|merge|commit\w*|scripts?|build|tests?|code|from here|files?|folders?|project|export|convert|render)\b")
 
 
+NOT_SEEN = re.compile(r"(?i)\b(?:do(?:n['\u2019]t| not)|can(?:['\u2019]t|not)) (?:see|find)\b[^.?!]{0,60}\b(?:open|here|on (?:the |your )?screen)\b")
 IS_ONLY = re.compile(r"(?i)\b(?:this|the|your)\b[^.;]*?\b(?:is|shows|window)\b[^.;]*?(?=,? (?:so|and|which|but)\b|[.;]|$)")         # "This window is my email inbox, so I can't merge": that speaks of the window, not of somebody's mail
 
 
