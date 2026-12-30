@@ -3111,8 +3111,12 @@ class TerpPilot:
         what = None if flow else self.risk(step, window) or self.struck(step, window) or step.get("careful")     # careful: an add-on knows that this one needs a yes
         doing = bars.kinds(step, window, keeps, what)
         self.bars.heed(doing)
-        if background and (doing or keeps or painted or not page or window.blind or not (do == "click" or do == "set" and row["role"] == "Edit")):
-            raise Stop("Needs an ordinary step")
+        if background:
+            allowed = (do == "click" or do == "set" and row["role"] == "Edit") if page else (
+                do == "set" and row["role"] in ("Edit", "Document") and window.app.casefold() == "notepad.exe"
+                and native.kind(window.at["window_id"]) == "Notepad" and not self.guest)
+            if doing or keeps or painted or window.blind or not allowed:
+                raise Stop("Needs an ordinary step")
         if search is not None:
             # A background search has no approval or foreground fallback. Leave
             # anything else for an ordinary step with a fresh view and its own card.
@@ -5499,7 +5503,7 @@ class TerpPilot:
             departed = None
             lines.telling, lines.reading, self.lines = self.telling, not goal, lines
             import manyforms
-            if manyforms.requested(goal):
+            if manyforms.requested(goal) or reading and reading.goal == goal and reading.drafts:
                 if (told_late or goal != asked_for) and local and not (reading and reading.goal == goal or acted or self.steps or went or begun or returning):
                     # Said while the look was already under way, or longer by now. Hear him out, then look at all of its windows together.
                     while head:
@@ -5515,6 +5519,8 @@ class TerpPilot:
                 # A missing or ambiguous second title must never turn this into
                 # ordinary unbound edits in whichever window is in front.
                 if not reading or not reading.forms or self.steps or scope.omitted or reading.goal != goal:
+                    if reading and reading.drafts:
+                        return finish("fail", "I left the drafts alone. Open each file in a separate classic Notepad window. Write and copy need empty destinations.")
                     return finish("fail", "I couldn't match all the forms to separate windows. I left them alone.")
                 prompt = together
                 lines.records = manyforms.Records()

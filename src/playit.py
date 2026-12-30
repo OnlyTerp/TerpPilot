@@ -967,7 +967,7 @@ class Playit:
             raise Trouble("I cannot read that page")
 
         def look():
-            found[:] = [x for x in things(there.steady().body, there.url) if not x.short]
+            found[:] = [x for x in things(there.steady().body, there.url) or things(self.all(there), there.url) if not x.short]          # a search for a band: its picture fills the screen, and the songs begin below
             return (self.searched(name, there) or not plays_at(there.url)) and any(share(core(name), x) >= .5 for x in found)
         self.until(look, 5)
         if shown:                               # not just the next best: he saw one, or thinks so

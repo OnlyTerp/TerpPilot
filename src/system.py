@@ -806,6 +806,15 @@ class FilenameSearch(dict):
         self.clause = clause
 
 
+class Unnamed(Trouble):
+    """What he said is no name in this folder: "the oldest recording". The brain can look which one that is."""
+
+
+def said_like(name):
+    """A file's name without what nobody says."""
+    return " ".join(re.findall(r"[^\W_]+", name.casefold()))
+
+
 class ExplorerFiles(dict):
     """Only a direct request can supply names. Never trust paths from a planner."""
     def __init__(self, h, what, to="", *, create=False):
@@ -848,6 +857,16 @@ class ExplorerFiles(dict):
                 if any(hits[n] for n in names):
                     raise Trouble("That could name one file or several. Select the files first.")
                 names = [literal]
+            if missed := [n for n in names if not hits[n]]:
+                # Nobody says the hyphen in demo-recording.mp4, and "the demo file" may be demo.txt
+                with os.scandir(folder) as entries:
+                    alike = [({said_like(entry.name), said_like(os.path.splitext(entry.name)[0])}, entry.path) for entry in entries]
+                for n in missed:
+                    bare = re.sub(r"^(?:the|my|that) ", "", said_like(n))
+                    hits[n] = next((found for x in dict.fromkeys((said_like(n), bare, re.sub(r" files?$", "", bare)))
+                                    if (found := [path for keys, path in alike if x in keys])), [])
+            if not any(hits[n] for n in names):
+                raise Unnamed("I couldn't match each name to one file in this folder. Select the files and try again.")
             if any(len(hits[n]) != 1 for n in names):
                 raise Trouble("I couldn't match each name to one file in this folder. Select the files and try again.")
             paths = [hits[n][0] for n in names]
@@ -4159,6 +4178,13 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if (step := ExplorerFiles.request(window.at["window_id"], raw)) and native.kind(step.h) == "CabinetWClass":
                 if step.create:
                     step.here = carry.shows(step.h, "")[0]
+                    return step
+                try:
+                    step.resolve()
+                except Unnamed:
+                    return None
+                except Trouble:
+                    pass                        # said when the step runs
                 return step
         if not t or len(t) > 110:
             return None

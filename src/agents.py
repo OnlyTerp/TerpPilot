@@ -5109,7 +5109,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         if work:
             names = ", ".join(short(r["title"]) for r in work[:3]) if len(need) < 3 else ""
             out.append(count(len(work)) + " working" + (": " + names if names else ""))
-        if done:
+        if done and len(need) < 3:
             out.append(f"{count(len(done)).rsplit(' ', 1)[0]} finished this past hour")
         out.extend(warnings)
         out += [x.rstrip(".") for x in (self.unheard(app=app), self.held(app=app)) if x]

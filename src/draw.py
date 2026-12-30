@@ -383,53 +383,80 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
                         self.acks.pop(receipt.seq, None)
             return ids
         plate = lambda: onto([dict(id="board", k="board", under=True, parts=[pen.plate(x, y, bw, bh)])])
-        self.wait(draft.titled if not change else draft.over, draft, plate if not change else None)
-        head, subs, down, there = [], [], y + pad, {}             # the words that stand on top, where the room under them begins, and the things on the board: which drawing each of them is
+        if change:
+            self.wait(draft.over, draft)
+        else:
+            plate()
+        head, heading, subs, down, there = (), [], [], y + pad, {}
 
-        def headline(title, sub=""):                    # always as large and in the same place, so it can be there first
-            nonlocal head, subs, down
+        def headline(title, sub=""):
+            nonlocal head, heading, subs, down
+            if not title or head == (title, sub):
+                return
             es = diagram.excalidraw(diagram.make(f"title {title}" + (f"\nsub {sub}" if sub else "")), "t", True)
             a, b, c_, d = sheet.around(es)
-            write = lambda some: onto(sheet.groups(some, mid - k * (a + c_) / 2, y + pad - k * b, k)[0]) if some else []
-            if not head:
-                write([e for e in es if e["stage"] <= -2])
-            if not head or sub != head[1]:              # a second try may have another line under it; the title itself stays
-                self.drop([m for m in self.made if m["id"] in subs])
-                subs = write([e for e in es if e["stage"] > -2])
-            head, down = [title, sub], y + pad + k * (d - b)
+            size = min(k, (bw - 2 * pad) / max(1, c_ - a), bh * .22 / max(1, d - b))
+            def write(some, old):
+                groups = sheet.groups(some, mid - size * (a + c_) / 2, y + pad - size * b, size)[0]
+                for g, i in zip(groups, old):
+                    g["same"] = i
+                if len(old) > len(groups):
+                    self.drop([m for m in self.made if m["id"] in old[len(groups):]])
+                return onto(groups) if groups else []
+            heading = write([e for e in es if e["stage"] <= -2], heading)
+            subs = write([e for e in es if e["stage"] > -2], subs)
+            head, down = (title, sub), y + pad + size * (d - b)
 
         def lay(picture, most, first=0, final=False):
             """The things where they belong: what is there already glides to its new place, what is new gets drawn."""
             body = [e for e in diagram.excalidraw(picture, "d", True) if e["stage"] >= 1]
             a, b, c_, d = sheet.around(body)
             free = y + bh - pad - (down + 34 * s)
-            j = min((bw - 2 * pad) / (c_ - a), free / (d - b), most * s)
+            j = min((bw - 2 * pad) / max(1, c_ - a), free / max(1, d - b), most * s)
             place = mid - j * (a + c_) / 2, down + 34 * s + min(30 * s, (free - j * (d - b)) / 2) - j * b, j        # close to the headline: what stays empty is at the bottom, and goes in the end
             groups, long = sheet.things(body, *place, there, first)
             ids = onto(groups, final)
+            removed = set(there.values()) - set(ids)
             with self.lock:                             # a second try may have fewer of them
-                gone = [m for m in self.made if m["id"] in set(there.values()) - set(ids)]
+                gone = [m for m in self.made if m["id"] in removed]
             if gone:
                 self.drop(gone)
             there.clear()
             there.update((g["thing"], i) for g, i in zip(groups, ids))
             return body, place, long
-        if not change and draft.title:
-            headline(draft.title)
-        done = 0
-        while head and not draft.over.is_set():         # things appear while the rest is still being thought up
-            self.wait(draft.over, draft, seconds=.3)
+        # Only the subject, in his own words if they can be told apart, never the notes that go with it or an unchecked post.
+        if not change and not post and not draft.over.is_set():
+            goal = (getattr(self.host, "goal", "") or "").strip(" .!?")
+            topic = asked(goal) if goal else None
+            topic = topic or re.split(r"[.:;\n](?:\s|$)", what.strip())[0]       # said another way: the same words that the finished card shows
+            if topic:
+                title = textwrap.shorten(topic.partition(" (as a ")[0], 72, placeholder="...")
+                headline(title[:1].upper() + title[1:])
+        previous = ""
+        while not change and not draft.over.is_set():
+            self.wait(draft.line, draft)
+            if not draft.line.is_set() or draft.over.is_set():
+                break
+            draft.line.clear()
             now = script.so_far(draft.text)
-            if len(now) > done and not draft.over.is_set():
-                done = len(now)
-                try:
-                    picture = diagram.make(now)
-                    if any(1 <= p["stage"] < 90 for p in picture.parts):
-                        headline(draft.title, picture.extra["sub"])
-                        lay(picture, 1.2)
-                except Exception:                       # half a script need not make sense yet; a stop is seen by the next wait
-                    pass
-        self.wait(draft.over, draft)
+            if now == previous:
+                continue
+            previous = now
+            try:
+                picture = diagram.mend(now)[1]
+            except Exception:                           # half a script need not make sense yet
+                continue
+            if draft.over.is_set():
+                break
+            headline(picture.extra["title"], picture.extra["sub"])
+            if any(1 <= p["stage"] < 90 for p in picture.parts):
+                lay(picture, 1.2)
+                self.wait(draft.over, draft, seconds=.075)    # coalesce bursts, never hold up the last line
+        self.going(draft)
+        if not draft.over.is_set():
+            draft.stop()
+            self.drop([m for m in self.made if m["batch"] == batch])
+            raise pc.Trouble("I ran out of time drawing that diagram.")
         if not draft.picture:
             self.host.log("note", text=f"diagram: {draft.why}")
             with self.lock:
@@ -442,15 +469,15 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
         extra = draft.picture.extra
         if extra["title"] or extra["sub"]:
             headline(extra["title"] or extra["sub"], extra["sub"] if extra["title"] else "")
-        body, place, long = lay(draft.picture, 1.75, 0 if there or not change else 350, final=True)
-        rest, long = sheet.groups([e for e in body if e["stage"] >= 90], *place, first=max(long, 280 if there else 0))
+        body, place, long = lay(draft.picture, 1.75, final=True)
+        rest, long = sheet.groups([e for e in body if e["stage"] >= 90], *place, first=max(long, 280))
         if rest:                              # late arrows and the key count too
             onto(rest, final=True)
         self.trim(batch, pad)
+        self.wait(None, draft, seconds=long / 1000 + .3)
         with self.lock:
             self.going(draft)
             self.script = dict(script=draft.text, title=extra["title"] or what, batch=batch, isolated=isolated)
-        self.wait(None, draft, seconds=long / 1000 + .3)
         self.host.shown = time.time() + 3
         self.host.log("diagram", topic=(what or change)[:80], pieces=len(there) + len(rest), where="screen")
 
@@ -727,7 +754,15 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
             if what in (None, True, "last", "that", "it"):
                 if self.went and self.went[0] == self.batch:
                     return self.carry(None)
-                items = [m for m in self.made if m["batch"] == max((m["batch"] for m in self.made), default=0)]
+                if self.art and self.art.batch == self.batch and not self.art.over.is_set():
+                    # Also before its first token: don't undo an older drawing instead.
+                    self.art.stop()
+                    items = [m for m in self.made if m["batch"] == self.batch]
+                    if not items:
+                        return
+                else:
+                    last = max((m["batch"] for m in self.made), default=0)
+                    items = [m for m in self.made if m["batch"] == last]
                 if items and items[0]["batch"] == getattr(self.sheet, "batch", None):       # a diagram that is still growing does not come back
                     ended, self.sheet = self.sheet, None
             elif what == "*":
@@ -1160,12 +1195,14 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
             self.art.stop()
         x, y, wd, hd = x * at["w"], y * at["h"], max(.05, wd) * at["w"], max(.05, hd) * at["h"]
         x, y, k = self.free(at, (x, y, x + wd, y + hd))
-        self.art = self.begin(what, None, at, space=(x, y, wd * k, hd * k))
+        self.begin(what, None, at, space=(x, y, wd * k, hd * k))
 
     def begin(self, *a, **more):
         with self.lock:
             self.batch += 1
-        one = Lesson(self, *a, **more)
+            one = Lesson(self, *a, **more)
+            if one.free:
+                self.art = one                  # a clear must reach it even before the first stroke
         try:
             one.start()
         except pc.Trouble:
@@ -1197,6 +1234,11 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
     COLOR = re.compile(r"(?:make|turn|draw|paint|color|colour) (?:it|that|them) (\w+)")
     KIND = dict(circle="ring", ring="ring", underline="underline", highlight="mark", spotlight="spot")
 
+    def dismisses(self, text):
+        """Only a whole command while our diagram owns the current step, never a deletion in his app."""
+        said = reflex.eased(reflex.plain(text))
+        return bool(self.making and (self.CLEAR.fullmatch(said) or self.LAST.fullmatch(said)))
+
     def quick(self, text, window):
         text = re.sub(r"^(?:ok |okay |please |now |hey |and )+|(?: please| now| thanks| thank you)+$", "", text.strip())
         if (m := self.CARRY.fullmatch(text)) and any(not x["glue"] for x in self.made):
@@ -1206,7 +1248,13 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
                 return None                     # this could be one quoted or dictated part of another request
             return dict(do="draw", diagram="this post", about="post")
         if what := asked(text, window):
+            # The normalized command loses punctuation, case and sometimes units.
+            original = getattr(self.host, "asked", "")
+            if original and reflex.plain(original) == text:
+                what = asked(original.strip(" .!?"), window) or what
             return dict(do="draw", diagram=what)
+        if self.LAST.fullmatch(text) and self.art and not self.art.over.is_set():
+            return dict(do="draw", undo=True)
         if self.CLEAR.fullmatch(text) and (self.made or "draw" in text or "board" in text or "annotation" in text):
             return dict(do="draw", clear=True)
         if self.made and self.LAST.fullmatch(text) and (text.startswith("erase") or time.time() - self.drawn_at < 90):       # later than that, "undo" is about his own work
