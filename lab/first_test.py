@@ -519,7 +519,7 @@ def failures():
     odd = app.unstarted(KeyError("brain")); check("what Python says is not the first thing he reads", "brain" not in odd["why"] and "KeyError" in odd["more"], odd)
     for e, fix in ((RuntimeError(app.brains.plainly(RuntimeError("oauth token expired"))), "claude"), (RuntimeError(app.chatgpt.OUT), "chatgpt")): check(f"signed out at the start: Sign in, {fix}", app.unstarted(e).get("fix") == fix, app.unstarted(e))
     for raw, key in (("401 Unauthorized", "fix"), (app.chatgpt.BILLED, "fix"), ("429 rate limit", "page"), ("the codex app is not installed", "page"), ("Codex still offers tools to its own agent: x", "page"), (app.EARS, "page")):
-        why = app.plainly(RuntimeError(raw)); check(f"a call that fails has its button: {raw[:30]}", key in app.helps(why) and app.plainly(RuntimeError(why)) == why, why)
+        why = app.plainly(RuntimeError(raw)); check(f"a call that fails has its button: {raw[:30]}", key in app.problems.button(why) and app.plainly(RuntimeError(why)) == why, why)
     check("what a program says to a program is not shown", app.plainly(RuntimeError("account/read: no answer")) == app.plainly(OSError(2, "x")) == calls.FAILED, app.plainly(RuntimeError("account/read: no answer")))
 
 

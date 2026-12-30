@@ -258,14 +258,14 @@ check("their heading is", (Under("Reading Your Comments", "1,204 Comments").find
 # ---- Notepad++ is not Notepad: with both open, "close Notepad++" closed the other one
 import desktop, reflex
 D = desktop.Desktop.__new__(desktop.Desktop); both = [dict(window_id=1, app_name="Notepad.exe", title="Untitled - Notepad"), dict(window_id=2, app_name="notepad++.exe", title="new 1 - Notepad++")]; now = list(both)
-D.windows, D.apps, titles, native.titles = lambda: now, {desktop.plain(n): dict(name=n) for n in ("Notepad", "Notepad++", "7-Zip File Manager")}, native.titles, lambda: []
+D.only, D.windows, D.apps, titles, native.titles = None, lambda: now, {desktop.plain(n): dict(name=n) for n in ("Notepad", "Notepad++", "7-Zip File Manager")}, native.titles, lambda: []
 closes = lambda said: (r := reflex.find(said, NS(at=dict(window_id=9), url="", tabs=[], body=[], tap=lambda: None), desktop=D)) and r.kind == "close" and r.value["window_id"]
 for said, want in (("close Notepad++", 2), ("close Notepad", 1), ("Close notepad plus plus.", 2)): check(f"{said} closes window {want}", closes(said) == want, closes(said))
 now[:] = both[:1]; check("close Notepad++ with only Notepad open: nothing is closed", not closes("close Notepad++"), closes("close Notepad++"))
 now[:] = both[1:]; check("and the other way round", not closes("close Notepad"), closes("close Notepad"))
 # ---- apps with names in other alphabets: each one was called nothing, so all of them were the same one, and none could be opened
 E = desktop.Desktop.__new__(desktop.Desktop); there = [dict(window_id=1, app_name="WeChat.exe", title="文件传输助手")]; began = []
-E.windows, E.listed, E.apps, E.front, E.front_of = lambda age=2: there, ([], [], 0.0), None, None, lambda x: x["title"]
+E.only, E.tucked, E.windows, E.listed, E.apps, E.front, E.front_of = None, lambda want: None, lambda age=2: there, ([], [], 0.0), None, None, lambda x: x["title"]
 E.hands = NS(call=lambda *a: dict(ok=True, data=dict(apps=[dict(name=n, launch_path=n) for n in ("Блокнот", "Калькулятор", "微信", "Paint")])))
 E.start = lambda path: (began.append(path), there.append(dict(window_id=len(there) + 1, app_name="app.exe", title=f"1 - {path}")))
 check("other alphabets: every app keeps its own name", len(E.installed()) == 4 and E.has("Блокнот") and not E.has("网易云音乐") and E.running("微信") is None, list(E.installed()))

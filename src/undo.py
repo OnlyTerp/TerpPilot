@@ -72,6 +72,7 @@ QUIET["captions"] = {"", "on", "off", "bigger", "smaller", "higher", "lower", "t
 PICKS = {"ListItem", "TabItem", "TreeItem", "DataItem", "RadioButton", "Text"}      # one of several: pressing it again changes nothing
 # The two names of one switch. "Save" that became "Saved" is none: pressed again, it saves again.
 QUIET["web"].add("close tabs")          # manytabs.py says itself which ones it closed
+QUIET["jobs"] = {"", "list"}
 QUIET["meter"] = {"used", "show"}; QUIET["work"].add("used")
 SIDES = [("like", "liked"), ("follow", "following"), ("star", "starred"), ("bookmark", "bookmarked"), ("upvote", "upvoted"), ("show", "hide"), ("expand", "collapse"), ("play", "pause"), ("on", "off"), ("enable", "disable"), ("add", "remove")]
 QUIET |= {"hearsay": None, "quiz": None, "his turn": None, "call": {"muted", "muted mic", "seen", "missed"}, "renew": {"look", "news"}, "saved": {"list", "how", "forget"}}       # they only look, listen or ask
@@ -85,7 +86,7 @@ CONTRACT = {kind: how for how, kinds in dict(
     unknown=("dwell", "backup", "follow", "gamefeed", "guide", "hello", "lesson", "listen", "narrate", "skill", "teach", "weather")).items() for kind in kinds}
 
 
-CONTRACT |= dict(roblox="final", callnotes="final")
+CONTRACT |= dict(roblox="final", callnotes="final", jobs="final")       # a job that goes on or is forgotten has no way back
 
 
 class Left(Exception):

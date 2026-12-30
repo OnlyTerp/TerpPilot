@@ -27,6 +27,7 @@ class PC:
         self.gone = gone
         D = self.D = desktop.Desktop.__new__(desktop.Desktop)
         D.gone, D.mine, D.listed, D.starting = 77, lambda pid: False, (None, None, 0), lambda since: False         # a window he went to, as in the running program
+        D.tucked = lambda want: None                # none of them is hidden in the tray
         D.apps, D.front, D.only, D.windows, D.front_of, D.hands = None, None, None, self.windows, self.front, NS(call=self.call)
 
     def call(self, tool):
