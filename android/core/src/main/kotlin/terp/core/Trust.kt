@@ -58,20 +58,25 @@ object Trust {
     private val punctuation = Regex("""[.!。！।]+$""")
     private val spaces = Regex("""[\s,，、]+""")
 
-    /** An action-specific answer is meaningful only on the current review card. */
+    /** Recognize replies even on the wrong card so they cannot become follow-on commands. */
+    internal fun reviewAction(said: String): Event.Hold.Action? {
+        if (said.length > 64 || ".." in said) return null
+        val words = said.trim().lowercase().replace(punctuation, "").replace(spaces, " ")
+        return when (words.removePrefix("yes ")) {
+            "send it" -> Event.Hold.Action.SEND
+            "draft it" -> Event.Hold.Action.DRAFT
+            "open it" -> Event.Hold.Action.OPEN
+            else -> null
+        }
+    }
+
     internal fun confirmation(said: String, language: String, hold: Event.Hold): Boolean? {
         answer(said, language)?.let { return it }
-        if (said.length > 64 || ".." in said || hold.asked?.yes == false) return null
+        if (hold.asked?.yes == false || reviewAction(said) != hold.action) return null
         val primary = language.trim().lowercase().substringBefore('-').substringBefore('_')
         if (primary.isNotEmpty() && primary != "en") return null
-        val verb = when (hold.action) {
-            Event.Hold.Action.SEND -> if (hold.asked?.deed == Asked.Deed.SEND) "send" else return null
-            Event.Hold.Action.DRAFT -> "draft"
-            Event.Hold.Action.OPEN -> "open"
-            else -> return null
-        }
-        val words = said.trim().lowercase().replace(punctuation, "").replace(spaces, " ")
-        return if (words == "$verb it" || words == "yes $verb it") true else null
+        if (hold.action == Event.Hold.Action.SEND && hold.asked?.deed != Asked.Deed.SEND) return null
+        return true
     }
 
     /** true: a clear yes. false: a clear no. null: neither, so nothing happens and it goes on waiting. */

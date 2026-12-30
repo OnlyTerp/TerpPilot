@@ -235,8 +235,8 @@ class Session(
     private fun add(words: String): Boolean {
         if (words.isBlank()) return false
         // A typed reply or an old card cannot turn an approval into a new command.
-        val review = pending
-        if (review != null && Trust.confirmation(words, preferences.language.ifBlank(phoneLanguage), review.hold) == true) {
+        if (pending != null && (Trust.reviewAction(words) != null ||
+                Trust.answer(words, preferences.language.ifBlank(phoneLanguage)) == true)) {
             state = state.copy(answer = says(Line(Line.Key.NEED_YES_NO)))
             return false
         }
@@ -470,6 +470,8 @@ class Session(
     // Keep streamed sentences in order. A hush also drops every sentence still waiting.
     private fun speak(text: String, question: Question? = null, here: Boolean = false) {
         if (!preferences.speaks || text.isBlank() || hearing != null && question == null) return
+        // Starting a new reading retires the previous one, even if this one is interrupted.
+        question?.read = false
         val before = last
         val turn = generation
         last = scope.launch(Dispatchers.IO) {

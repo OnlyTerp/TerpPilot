@@ -325,6 +325,20 @@ class SessionTest {
         assertEquals(Status.DECLINED, done().status)
     }
 
+    @Test fun interruptedRereadingCannotReuseTheFirstReading() = checkSession(true) {
+        say("press send")
+        val card = question()
+        assertEquals(card, sound.said())
+        sound.questionComplete = false
+        readQuestion(card)
+        assertEquals(card, sound.said())
+        listen(card).finish("send it")
+        assertSame(card, view.value.question)
+        assertTrue(phone.did.isEmpty())
+        answer(card, false)
+        assertEquals(Status.DECLINED, done().status)
+    }
+
     @Test fun partialReadingCannotApproveSend() = checkSession(true) {
         sound.questionComplete = false
         say("press send")
@@ -335,6 +349,20 @@ class SessionTest {
         assertTrue(phone.did.isEmpty())
         answer(card, false)
         assertEquals(Status.DECLINED, done().status)
+    }
+
+    @Test fun aReplyForAnotherActionDoesNotBecomeACommand() = checkSession(true) {
+        say("press send")
+        val shown = question()
+        sound.said()
+        say("open it")
+        assertEquals(Line(Line.Key.NEED_YES_NO).toString(), view.value.answer)
+        listen(shown).finish("yes, draft it")
+        assertEquals(Line(Line.Key.NEED_YES_NO).toString(), view.value.answer)
+        answer(shown, false)
+        assertEquals(Status.DECLINED, done().status)
+        assertTrue(brain.requests.isEmpty())
+        assertTrue(phone.did.isEmpty())
     }
 
     @Test fun voiceSendIsBoundToTheCurrentReviewedAction() = checkSession(true) {
