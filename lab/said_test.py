@@ -404,6 +404,7 @@ def world(follow=False):
     def quick(self, goal, start, desktop=None):
         """A short command counts when it is certain, and then it is only written down."""
         hit.clear(); r = short(self, goal, start, desktop)
+        if r and not DID and r["status"] == "done" and r.get("steps"): DID.append(r["steps"][-1]["do"])         # a part said which page, and it was opened
         if r or not hit: return r
         h = hit[0]
         if h.kind == "erase" and not self.draft: return None         # there is nothing it wrote

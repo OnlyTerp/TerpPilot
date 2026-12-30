@@ -138,6 +138,8 @@ def edges():
     check("nothing is noted without an answer", not notes_of(a), notes_of(a))
     a = fresh("kim2"); a.says("text my mom that I am late"); a.says("on WhatsApp please"); check("the request goes on by itself with his answer in it", "text my mom on WhatsApp that I am late" in "\n".join(a.l.brain.asked) and notes_of(a) == ["My mom is on WhatsApp"], (a.l.brain.asked[:1], notes_of(a)))
     for said in ("message Claude to run the tests", "text him that I am late", "message Hermes hello", "write to Sam's document", "message board"): a = fresh("not" + said[-5:]); r = a.says(said); check(f"nobody to be asked about: {said}", "In which app" not in str(r["say"]), r)
+    a = fresh("mail"); r = a.says("write to my daughter at anna@example.com that I sorted it"); check("a mail address is where", "In which app" not in str(r["say"]), r)
+    a = Life(HOME / "three"); a.l.guest = Fake(now=None); check("another program is told nothing of his days", not a.host.quick("the coin from yesterday", a.page))
     a = fresh("inchat"); a.page = window("https://discord.com/channels/1", "Kim - Discord"); r = a.says("message Kim hello"); check("in a chat he is not asked", "In which app" not in str(r["say"]), r)
     a = fresh("usual"); a.says("the usual"); a.says("what is the weather in Lisbon"); check("a question is nobody's usual", not a.host.addons["habits"].names, a.host.addons["habits"].names)
     a = fresh("once"); a.page = window("https://x.com/home", "X"); a.says("no, in Chrome"); check("in Chrome this time: opened there, and nothing noted", a.went == [("https://x.com/home", "Chrome")] and not notes_of(a), (a.went, notes_of(a)))

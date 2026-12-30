@@ -112,6 +112,8 @@ class Before:
 
     # ---- his words ---------------------------------------------------------
     def quick(self, text, window=None):
+        if getattr(self.host.terppilot, "guest", None):
+            return None                         # what he did is nothing for another program
         said, wait = reflex.plain(text), self.wait
         if wait and time.monotonic() - wait[1] < ANSWER and (step := getattr(self, "for_" + wait[0])(text, said, wait[2])):
             return step
@@ -170,7 +172,7 @@ class Before:
 
     def whom(self, text, window):
         """ "Message Kim", and nobody knows where: asked once. Not if he is in a chat, says it himself, or has one app for all of it."""
-        if not self.memory or not (m := TO.match(text)) or ON.search(text):
+        if not self.memory or not (m := TO.match(text)) or ON.search(text) or re.search(r"(?i)@|\b(?:e-?mail|mail|letter)\b", text):
             return None
         who, his, app = tastes.who(m["who"]), self.his(), re.sub(r"(?i)\.exe$", "", str(getattr(window, "app", "") or "")).casefold()
         if not (m["who"][:1].isupper() or " " in m["who"]) or who in OTHERS or "'" in who.replace("’", "'") or who in self.asked or who in addressed.NAMES or who in {x.casefold() for x in addressed.NAMES.values()} or who in tastes.KNOWN:
