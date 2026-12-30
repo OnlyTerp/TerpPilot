@@ -225,10 +225,10 @@ internal class AgentPage(
                             return@run
                         }
                     }
-                    roster.show(all, message, result.optBoolean("partial")) { row ->
+                    roster.show(all, message, result.optBoolean("partial"), ::workingActions) { row ->
                         if (front && current == "list") {
                             if (row.getString("state") == "waiting" && row.has("of") && !row.optBoolean("sent")) read(row)
-                            else detail(row, all)
+                            else detail(row)
                         }
                     }
                     val options = pairOfButtons()
@@ -266,7 +266,12 @@ internal class AgentPage(
         if (project.isNotBlank()) label(project, 16, quiet).setPadding(0, 0, 0, dp(8))
     }
 
-    private fun detail(row: JSONObject, all: List<JSONObject>) {
+    private fun workingActions(group: LinearLayout, working: List<JSONObject>) {
+        val stops = working.filter { it.optBoolean("stop") }
+        if (stops.size > 1) button("Stop all · review ${stops.size} one by one", row = group) { stop(stops) }
+    }
+
+    private fun detail(row: JSONObject) {
         task?.cancel()
         clear("read")
         identity(row)
@@ -276,8 +281,6 @@ internal class AgentPage(
         if (row.optString("note").isNotBlank()) label(row.getString("note"), 19)
         if (row.optBoolean("stop")) {
             button("Stop this agent") { stop(listOf(row)) }
-            val stops = all.filter { it.optBoolean("stop") }
-            if (stops.size > 1) button("Stop all · review ${stops.size} one by one") { stop(stops) }
         } else if (row.getString("state") == "working") label("Check this turn on the PC.", 17, quiet)
         button("Back to agents") { home() }
     }
@@ -295,7 +298,7 @@ internal class AgentPage(
             identity(q)
             label(q.getString("question"), 26, ink, true)
             if (q.getBoolean("reply")) compose(q, draft)
-            else label("Waiting for you at the PC", 19, alert, true)
+            else label(roster.pcCue(q), 19, alert, true)
             button("Back to agents") { home() }
         }
     }

@@ -34,11 +34,13 @@ internal class AgentRows(private val body: LinearLayout) {
 
     fun name(row: JSONObject) = "${row.getString("name")} · ${row.getString("app")}"
 
+    fun pcCue(row: JSONObject) = if (row.optBoolean("permission")) "Allow it at the PC" else "Waiting for you at the PC"
+
     fun status(row: JSONObject): String = when (row.getString("state")) {
         "waiting" -> when {
             row.optBoolean("sent") -> "Reply attempted · Check the PC"
             row.optBoolean("reply") -> "Waits for you"
-            else -> "Waiting for you at the PC"
+            else -> pcCue(row)
         }
         "working" -> "At work"
         "starting" -> "Starting"
@@ -119,11 +121,14 @@ internal class AgentRows(private val body: LinearLayout) {
         }
     }
 
-    private fun fold(group: String, title: String, rows: List<JSONObject>, open: (JSONObject) -> Unit) {
+    private fun fold(group: String, title: String, rows: List<JSONObject>, open: (JSONObject) -> Unit,
+                     actions: (LinearLayout.() -> Unit)? = null) {
         if (rows.isEmpty()) return
         body.divider()
         val line = body.box(true)
-        line.word(title, 17, if (group == "working") green else ink, true, true)
+        val active = group == "working"
+        val heading = line.word(title, if (active && dark) 18 else 17, if (active) green else ink, true, true)
+        if (active && dark) heading.typeface = Typeface.create(heading.typeface, 800, false)
         val toggle = line.word("", 16, quiet)
         val agents = body.box()
         fun show() {
@@ -131,7 +136,10 @@ internal class AgentRows(private val body: LinearLayout) {
             toggle.text = if (visible) "Hide  −" else "Show  +"
             line.contentDescription = "$title. ${toggle.text}"
             agents.removeAllViews()
-            if (visible) rows.forEach { agents.agent(it, false, open) }
+            if (visible) {
+                rows.forEach { agents.agent(it, false, open) }
+                actions?.invoke(agents)
+            }
         }
         line.tap(title) {
             if (!expanded.add(group)) expanded.remove(group)
@@ -140,7 +148,8 @@ internal class AgentRows(private val body: LinearLayout) {
         show()
     }
 
-    fun show(all: List<JSONObject>, message: String, partial: Boolean, open: (JSONObject) -> Unit) {
+    fun show(all: List<JSONObject>, message: String, partial: Boolean,
+             workingActions: (LinearLayout, List<JSONObject>) -> Unit, open: (JSONObject) -> Unit) {
         val groups = all.groupBy {
             val state = it.getString("state")
             when {
@@ -183,7 +192,7 @@ internal class AgentRows(private val body: LinearLayout) {
             }
         }
         failed.forEach { body.agent(it, false, open) }
-        fold("working", "${working.size} at work", working, open)
+        fold("working", "${working.size} at work", working, open) { workingActions(this, working) }
         groups["other"]?.forEach { body.agent(it, false, open) }
         fold("next", "${next.size} not started", next, open)
         fold("done", "${done.size} done", done, open)

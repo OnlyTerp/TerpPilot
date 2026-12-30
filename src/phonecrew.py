@@ -40,6 +40,17 @@ def restricted(text):
     return agentdesk.APPROVAL.match(plain) or PERMISSION.search(plain)
 
 
+def permission_text(prompt):
+    """Unwrap the T3 tool caption, never the agent's own words or a reply."""
+    action = prompt.removeprefix('(wants an OK: ').removesuffix(')').strip()
+    verb, _, rest = action.partition(' ')
+    if verb.lower() not in ('push', 'run', 'delete', 'install', 'merge', 'deploy', 'publish', 'pay', 'send') or not rest:
+        return action or THERE
+    if verb.lower() == 'push' and rest.startswith('release to '):
+        rest = 'the ' + rest
+    return f"Wants to {verb.lower()} {rest.removesuffix('?')}"
+
+
 def destination(row, job):
     return f"{row['title']} · {job['number']}. {job['task']}" if job else row['title']
 
@@ -217,8 +228,8 @@ class Board:
                 targets[key] = revision, stamp, row, stop, job, time.monotonic()
                 item.update(of=key, stop=bool(stop and self.claim_key(row, stop) not in self.claims()))
                 if state == 'waiting':
-                    question, reply = self.question(team, row, job)
-                    item.update(ask=words.shown(question.splitlines()[0])[:240], reply=reply and not sent, sent=sent)
+                    question, reply, permission = self.question(team, row, job)
+                    item.update(ask=words.shown(question.splitlines()[0])[:240], reply=reply and not sent, sent=sent, permission=permission)
         if count_only:
             return dict(waiting=waiting, partial=incomplete)
         phone.targets = targets
@@ -257,7 +268,8 @@ class Board:
         app = row['app']
         if app == 'codex' and row.get('_request'):
             # Codex signals the kind, not the prompt. Its transcript can still be on the previous turn.
-            return team.asks(row) or THERE, False
+            permission = any(kind == 'waitingOnApproval' for kind, _ in row['_request'])
+            return team.asks(row) or THERE, False, permission
         try:
             messages = team.said_in(row, last=1, full=True)
             last = messages[-1] if messages else {}
@@ -271,11 +283,13 @@ class Board:
                 elif app in ('codex', 'omp') and job.get('state') == 'question':
                     verified = row['state'] == DONE and not row.get('_request') and bool(job.get('receipt'))
         except ConnectError:
-            return THERE, False
+            return THERE, False, False
         shown = self.desk.agent_words(text)
+        if app == 't3' and last.get('role') == 'tools' and shown.startswith('(wants an OK: '):
+            return permission_text(shown), False, True
         allowed = (verified and shown == text and len(text) <= 4000 and text.isprintable() and QUESTION.fullmatch(text)
                    and not restricted(text))
-        return shown[:4000] or THERE, bool(allowed)
+        return shown[:4000] or THERE, bool(allowed), False
 
     def act(self, phone, team, stamp, data, gone):
         action, key = data['action'], data['of']
@@ -317,15 +331,15 @@ class Board:
         if action == 'read':
             if row['state'] != NEEDS_YOU and job.get('state') != 'question':
                 raise No(409, CHANGED)
-            question, reply = self.question(team, fresh, job)
+            question, reply, permission = self.question(team, fresh, job)
             reply = reply and self.claim_key(row, '') not in self.claims()
             phone.reading = (key, question) if reply else None
-            return dict(where, of=key, question=question, reply=reply)
+            return dict(where, of=key, question=question, reply=reply, permission=permission)
         if action == 'review':
             reading = getattr(phone, 'reading', None)
             if not reading or reading[0] != key or self.claim_key(row, '') in self.claims():
                 raise No(409, CHANGED)
-            question, reply = self.question(team, fresh, job)
+            question, reply, _ = self.question(team, fresh, job)
             if not reply or reading[1] != question:
                 raise No(409, CHANGED)
             text, stop = data['text'], ''
@@ -345,7 +359,7 @@ class Board:
             if stop:
                 if self.stop_kind(team, live, job) != stop:
                     raise No(409, CHANGED)
-            elif self.desk.refuses(text) or self.question(team, live, job) != (question, True):
+            elif self.desk.refuses(text) or self.question(team, live, job) != (question, True, False):
                 raise No(409, CHANGED)
             return live
 

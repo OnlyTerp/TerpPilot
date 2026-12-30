@@ -120,7 +120,8 @@ class Android(unittest.TestCase):
         board = self.post()['rows']
         self.assertEqual([r['name'] for r in board], ['Ship', 'Checkout', 'Search', 'Build', 'Tests', 'Docs'])
         self.assertEqual(board[0]['since'], 1772877600)
-        self.assertIn('Push release', board[0]['ask'])
+        self.assertEqual(board[0]['ask'], 'Wants to push the release to origin')
+        self.assertTrue(board[0]['permission'])
         self.assertFalse(board[0]['reply'])
         self.assertEqual(board[1]['ask'], 'Which color for [hidden]?')
         self.assertNotIn('private', str(board))
@@ -178,11 +179,15 @@ class Android(unittest.TestCase):
         ship = self.post('read', of=self.row('Ship')['of'])
         self.assertFalse(ship['reply'])
         self.assertEqual(ship['question'], 'It needs your approval in Codex.')
+        self.assertTrue(ship['permission'])
+        self.crew.rows[1].update(_request=[('waitingOnUserInput', 'two')])
+        self.assertFalse(self.row('Ship')['permission'])
 
     def test_no_permission(self):
         ship = self.post('read', of=self.row('Ship')['of'])
         self.assertFalse(ship['reply'])
-        self.assertIn('Push', ship['question'])
+        self.assertEqual(ship['question'], 'Wants to push the release to origin')
+        self.assertTrue(ship['permission'])
         self.post('review', of=ship['of'], text='Use green', status=409)
         q = self.post('read', of=self.row('Checkout')['of'])
         for text in ('yes', 'OK, push it', 'delete that', 'synthetic-secret', 'Run the build', 'a\u202eb',
@@ -191,6 +196,15 @@ class Android(unittest.TestCase):
         for question in ('May I run the tests?', 'Push the branch?', 'Which file can I delete?'):
             self.crew.question = question
             self.assertFalse(self.post('read', of=self.row('Checkout')['of'])['reply'])
+        self.assertFalse(self.crew.effects)
+
+    def test_permission_keeps_names_and_amounts(self):
+        self.crew.said_in = lambda *a, **kw: [dict(role='tools', text='(wants an OK: Pay Ada $92 for Build-23?)')]
+        ship = self.post('read', of=self.row('Ship')['of'])
+        self.assertEqual(ship['question'], 'Wants to pay Ada $92 for Build-23')
+        self.assertTrue(ship['permission'])
+        self.assertFalse(ship['reply'])
+        self.post('review', of=ship['of'], text='Use green', status=409)
         self.assertFalse(self.crew.effects)
 
     def test_stop(self):

@@ -121,7 +121,8 @@ def walk():
     ui('Compare numbers', True); ui('Match this number', shot='03-compare')
     line.desk.answer.set()
     board = ui('Checkout', shot='04-home-light')
-    assert 'Which color' in board and 'system error' in board and 'Stop this agent' not in board
+    assert 'Which color' in board and 'system error' in board and 'Stop this agent' not in board and 'Stop all' not in board
+    assert 'Wants to push the release to origin' in board and 'Allow it at the PC' in board and 'wants an OK' not in board
     shell('settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1')
     shell('settings', 'put', 'system', 'font_scale', '1.5'); start()
     ui('Checkout', True, '04-large-light'); ui('Your answer')
@@ -137,10 +138,11 @@ def walk():
     ui('1 done', True); ui('Docs', True, '05-done', scroll=True); ui('Back to agents', True, '05-done-detail')
     ui('1 done', True); ui('2 at work', True)
     work = ui('Build', True, '05-expanded', scroll=True)
-    assert not re.search(r'Stop (this agent|all)', work)
-    ui('Stop this agent', True, '05-working-agent')
+    assert 'Stop this agent' not in work
+    assert 'Stop all' not in ui('Stop this agent', True, '05-working-agent')
     ui('Cancel', True, '05-stop-one'); assert not TEAM.effects
-    ui('Ship', True); permission = ui('Waiting for you at the PC', shot='06-permission')
+    ui('Ship', True); permission = ui('Allow it at the PC', shot='06-permission')
+    assert 'Wants to push the release to origin' in permission and 'wants an OK' not in permission
     assert 'Dictate answer' not in permission and 'EditText' not in permission
     ui('Back to agents', True)
     ui('Checkout', True); ui('Dictate answer', True); ui('Return test words', True)
@@ -172,7 +174,7 @@ def walk():
     assert TEAM.effects == [('Checkout', 'Use green')]
     TEAM.rows.pop()
     TEAM.rows[0].update(state='done', updated=now)
-    start(); ui('2 at work', True); ui('Build', True); ui('Stop all', True)
+    start(); ui('2 at work', True); ui('Stop all', True, '15-at-work', scroll=True)
     ui('Request stop', True, '15-stop-first'); ui('Request stop', True, '16-stop-second')
     ui('Stop requested', shot='17-stopped'); assert TEAM.effects == [('Checkout', 'Use green'), ('Build', 'stop'), ('Tests', 'stop')]
     TEAM.rows.append(dict(app='omp', title='Archive', id='Archive', state='working', status='working', updated=now,
@@ -189,7 +191,7 @@ def walk():
     ui('Allow', True); ui('Back to agents', True); ui('Checkout')
     shell('cmd', 'statusbar', 'expand-notifications'); ui('2 agents need you', shot='21-quiet')
     notification = adb('exec-out', 'cat', '/sdcard/window.xml').decode()
-    assert notification.count('2 agents need you') == 1 and not any(x in notification for x in ['Checkout', 'Use green', 'Ada', 'Push release'])
+    assert notification.count('2 agents need you') == 1 and not any(x in notification for x in ['Checkout', 'Use green', 'Ada', 'release to origin'])
     shell('cmd', 'statusbar', 'collapse')
     TEAM.rows.clear(); start(); ui('Start a chat', shot='22-empty')
     log = shell('logcat', '-d', '-s', 'ActivityTaskManager:I', 'PhoneReady:I', 'PhoneWalk:I', 'PhoneStart:I')
