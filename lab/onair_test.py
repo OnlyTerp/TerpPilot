@@ -157,6 +157,25 @@ def words_():
     f = onair.form_in(boxes("Go Live Notification", "Stream-Titel", "Kategorie", "Tags")); check("the form in German, and never the notice to his followers", f.title["label"] == "Stream-Titel" and f.category["label"] == "Kategorie")
     check("two boxes for a title are a question", refuses("two boxes", lambda: onair.form_in(boxes("Title", "Video title")))); check("no box, no form", onair.form_in(boxes("Search")) is None)
     o = bare(site="twitch"); o.host = Fake(brain=lambda kind: Fake(ask=lambda text, *a: brain.Timed(None).done(" They ask for your rank. "))); o.open_chat = lambda step: ((True, "twitch", "", None), [("ada", f"line {n}") for n in range(9)])
+    drafts = bare()
+    drafts.looks = None
+    sent = []
+    drafts.host = Fake(approve=lambda *a: False, terppilot=Fake(check=lambda: None))
+    rows = [dict(role=kind, label=name, web=True, enabled=True, id=i) for i, (kind, name) in enumerate(
+        (("Edit", "Title"), ("Button", "Upload thumbnail"), ("Button", "Select files"), ("Button", "Publish")))]
+    side = Fake(at=dict(window_id=1), url="https://studio.youtube.com/channel/demo/videos", body=rows, value_of=lambda row: "")
+    side.steady = lambda: side
+    drafts.draft_page = lambda: side
+    drafts.attach = lambda *a: sent.append(a)
+    offer = lambda: drafts.drafts(["One"], [Path("clip.mp4"), Path("thumb.png")])
+    check("Publish is not a draft save, even before a file is picked", refuses("Save draft", offer) and not sent)
+    rows[-1]["label"] = "Save draft"
+    check("no transfer on a declined draft", refuses("no", offer) and not sent)
+    def changed(*a):
+        rows[-1]["label"] = "Publish"
+        return True
+    drafts.host.approve = changed
+    check("replaced draft button after approval: no attachment", refuses("Save draft", offer) and not sent)
     quotes = []
     o.host.quote = lambda line, secret=False: quotes.append((line, secret))
     got = o.do_chat(dict(act="chat", sum=True))

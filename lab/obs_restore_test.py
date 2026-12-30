@@ -121,6 +121,13 @@ class Restore(unittest.TestCase):
             self.controller.serve(dict(act="mute", name="Desk", to="unmute"))
         self.assertEqual([], self.studio.writes)
 
+    def test_bare_unmute_means_the_sound_he_named_not_his_mic(self):
+        self.inputs["Desk"][1] = True
+        self.host.said = "Unmute Guest and leave my mic as it was"
+        self.controller.do_unmute({})
+        self.assertEqual([("Guest", False)], self.studio.writes)
+        self.assertTrue(self.inputs["Desk"][1])
+
     def test_named_level_preserves_mute_and_reads_back(self):
         volume = [0.7]
         original = self.controller.wire().ask
@@ -166,6 +173,10 @@ class Restore(unittest.TestCase):
             set_text("New")
         self.assertEqual("old", settings["text"])
         self.host.approve = lambda *a: True
+        self.host.said = "set Guest text to New. Actually leave the Guest text as it was"
+        set_text("New")
+        self.assertEqual("old", settings["text"])
+        self.host.said = "Change the text"
         set_text("Subs: 5 / 12")
         self.assertEqual("Subs: 5 / 12", settings["text"])
         self.host.back()
@@ -206,6 +217,14 @@ class Restore(unittest.TestCase):
         for name in ("../demo", "D:\\secret", "CON", "foo:bar", "."):
             with self.assertRaisesRegex(obs.Trouble, "name"):
                 self.controller.serve(dict(act="clip", name=name))
+
+    def test_chapters_cannot_guess_marks_or_coalesce_distinct_clips(self):
+        spans = self.controller.chapter_spans
+        self.assertEqual([(4, 10), (10, 16), (16, 24)], spans([0, 4, 10, 16], 24, 3))
+        self.assertEqual([(0, 4), (4, 10)], spans([0, 4], 10, 2))
+        for marks in ([], [4, 10], [1, 4, 10, 16], [4, 4, 16], [4, 19, 10], [4, 10, 24]):
+            with self.assertRaises(obs.Trouble):
+                spans(marks, 24, 3)
 
     def test_paused_running_and_stopped(self):
         self.host.said = "am i recording"

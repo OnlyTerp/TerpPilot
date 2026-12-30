@@ -291,6 +291,12 @@ CAMERA = re.compile(r"\b(?:web|face)?cam(?:era)?\b")
 LOOSE = {"the", "my", "scene", "screen", "source", "camera", "one", "obs", "a"}
 
 
+def leave_alone(wish, name):
+    """A later instruction to leave a control alone also applies to an earlier planned step."""
+    target = re.escape(flat(name))
+    return bool(target and re.search(rf"\b(?:leave|keep) (?:the |my )?(?:stream )?{target}(?: text| audio| level)? (?:alone|unchanged|as (?:it (?:is|was)|is)|where it (?:is|was))\b", flat(wish)))
+
+
 def find(want, names, what):
     """The one he means. Between two that fit it never guesses."""
     names, w = list(dict.fromkeys(names)), flat(want)
@@ -376,6 +382,7 @@ class Obs:
 {"do":"obs","act":"level","name":"Game","percent":30}  OBS mixer only, 0-100% linear volume, or "change":10 for ten percentage points louder, -10 for quieter. One step per input.
 {"do":"obs","act":"clip","name":"...","seconds":30}  saves what just happened. Optional name (no path), seconds cuts the last N seconds, "vertical":true, "subtitles":true make a short.
 {"do":"obs","act":"chapter","name":"great fight"}  marks this moment in the recording that is running; the name only if they gave one
+{"do":"obs","act":"highlights","titles":["...","...","..."],"drafts":true}  AFTER recording: find latest recording, cut clips at its chapter marks, make thumbnails and draft titles in order. Only with drafts:true and his approval upload as YouTube Studio drafts. Never publish. Use instead of chapter for existing marks.
 {"do":"obs","act":"replay","to":"start"}  the replay buffer, or stop
 {"do":"obs","act":"stream","to":"start"}  or stop; it asks him itself
 {"do":"obs","act":"status"}  live or not, how long, dropped frames, the scene; or "what":"scenes", "sources", "folder" (recordings), "muted" (with "name"); then look'''
@@ -478,7 +485,7 @@ class Obs:
         w = self.wire()
         names, was = self.scenes(w)
         brb = find("BRB", names, "scene")
-        if self.away or brb == was:
+        if brb == was:
             raise Trouble("Already on a break. Say I'm back when you're ready")
         back = find(step["back"], names, "scene") if step.get("back") else was
         safe_picture(w, brb)
@@ -533,7 +540,7 @@ class Obs:
         put(to)
         if not self.until(lambda: read() == to, 5):
             raise Trouble(f"OBS did not switch to {to}")
-        self.before = was
+        self.before, self.away = was, None
         undo.setting(self.host, "other", "the scene in OBS", was, read, put, now=to)
 
     @staticmethod
@@ -580,11 +587,48 @@ class Obs:
             raise Trouble(f"OBS did not {to} {name}")
         undo.setting(self.host, "other", f"{name} in OBS", was, read, put)
 
+    def fit_label(self, line, name, target):
+        """New text can be wider than the canvas. Shrink only plain top-left labels; keep custom layouts."""
+        w = line()
+        scene = self.scenes(w)[1]
+        rows = [r for r in w.ask("GetSceneItemList", sceneName=scene)["sceneItems"] if r["sourceName"] == name]
+        if len(rows) != 1 or target.get("inputUuid") and rows[0].get("sourceUuid") != target["inputUuid"]:
+            raise Trouble("I need a single copy of that label in the active scene")
+        row = rows[0]
+        item = dict(sceneName=scene, sceneItemId=row["sceneItemId"])
+        read = lambda: line().ask("GetSceneItemTransform", **item)["sceneItemTransform"]
+        t = read()
+        if t["boundsType"] != "OBS_BOUNDS_NONE" or t["alignment"] != 5 or t["rotation"] or min(t["scaleX"], t["scaleY"]) <= 0:
+            return
+        size = w.ask("GetVideoSettings")
+        width, height = size["baseWidth"] - t["positionX"], size["baseHeight"] - t["positionY"]
+        if min(width, height) <= 0 or min(t["positionX"], t["positionY"]) < 0:
+            raise Trouble("The label is positioned off screen. I left its position alone")
+        if t["width"] <= width and t["height"] <= height:
+            return
+        if row.get("sceneItemLocked") or any(t["crop" + side] for side in ("Top", "Bottom", "Left", "Right")):
+            raise Trouble("That label is locked or cropped and does not fit on screen")
+        scale = min(width / t["width"], height / t["height"])
+
+        def scales():
+            now = read()
+            return now["scaleX"], now["scaleY"]
+
+        def put(values):
+            line().ask("SetSceneItemTransform", **item, sceneItemTransform=dict(scaleX=values[0], scaleY=values[1]))
+        was = t["scaleX"], t["scaleY"]
+        put(tuple(value * scale for value in was))
+        if not self.until(lambda: (now := read())["width"] <= width + 1 and now["height"] <= height + 1, 2):
+            raise Trouble("OBS did not fit the label on screen")
+        undo.setting(self.host, "other", f"the size of {name} in OBS", was, scales, put)
+
     def do_text(self, step):
         text = step.get("text")
         if not isinstance(text, str) or not text.strip() or len(text) > 500 or "\0" in text:
             raise Trouble("Say the exact text to put on screen, up to 500 characters")
         name, target, line = self.target(self.wire(), str(step.get("name") or ""))
+        if leave_alone(self.host.terppilot.wish(), name):
+            return f"Left {name} as it was."
 
         def read():
             result = line().ask("GetInputSettings", **target)
@@ -605,14 +649,19 @@ class Obs:
                 raise Trouble("OBS did not take the text")
         public(text)
         was = read()
+        show = step.get("show") is True
         if was != text:
-            if not self.host.approve(f"Change {name} wherever it appears in OBS", text):
+            action = "Change and fit" if show else "Change"
+            if not self.host.approve(f"{action} {name} in OBS (text changes in every scene)", text):
                 raise No("you said no")
             if read() != was:
                 raise Trouble("The text changed while I asked. Ask me again")
             put(text)
             undo.setting(self.host, "other", f"the text of {name}", was, read, put, now=text)
-        if step.get("show") is True:
+        if show:
+            if was != text:
+                time.sleep(.2)               # OBS redraws text on its video thread, after the settings reply
+            self.fit_label(line, name, target)
             self.do_source(dict(name=name, to="show"))
         step["came"] = f"Set {name} in OBS"
 
@@ -648,6 +697,15 @@ class Obs:
 
         w = self.wire()
         mics, keys = inventory(w)
+        if not name and closed is None:
+            wish = flat(self.host.terppilot.wish())
+            command = "mute" if on else "unmute"
+            # A missing argument is normally his microphone. Never substitute it for a sound he named.
+            named = [n for n in keys if not re.fullmatch(MIC, flat(n)) and re.search(rf"\b{command} (?:the |my )?{re.escape(flat(n))}\b", wish)]
+            if len(named) > 1:
+                raise Trouble(f"Which sound should I {command}?")
+            if named:
+                name, his = named[0], False
         if his and not mics:
             raise Trouble("OBS has no microphone")
         names = mics if his else [find(name, keys, "sound")]
@@ -734,6 +792,8 @@ class Obs:
 
     def do_level(self, step):
         name, target, line = self.target(self.wire(), str(step.get("name") or ""))
+        if leave_alone(self.host.terppilot.wish(), name):
+            return f"Left {name} as it was."
         read = lambda: line().ask("GetInputVolume", **target)["inputVolumeMul"]
         was = read()
         percent, change = step.get("percent"), step.get("change")
@@ -852,6 +912,88 @@ class Obs:
                 said += f" But only that, because {plain.why(e)}."
         step["came"] = said
         return None if step.get("more") else said           # told() says it then, and "... and make it vertical" goes on
+
+    @staticmethod
+    def chapter_spans(marks, end, count):
+        if len(marks) == count + 1 and marks[0] == 0:
+            marks = marks[1:]                # OBS can put a chapter at the start itself
+        spans = list(zip(marks, [*marks[1:], end]))
+        if len(spans) != count or not all(0 <= a < b <= end for a, b in spans):
+            raise Trouble("The chapter marks do not match the number of titles. I did not guess where to cut")
+        return spans
+
+    def do_highlights(self, step):
+        titles = step.get("titles")
+        if not isinstance(titles, list) or not 1 <= len(titles) <= 4 or not all(isinstance(t, str) and t.strip() and len(t) <= 100 and not re.search(r"[<>\x00-\x1f]", t) for t in titles):
+            raise Trouble("Give one draft title per chapter, up to four at a time")
+        if any(PRIVATE.search(t) or privacy.secret(t) for t in titles):
+            raise Trouble(HIDDEN)
+        if step.get("publish") or type(step.get("drafts", False)) is not bool:
+            raise Trouble("I can only save drafts here")
+        cutter = getattr(self.host, "media", None)
+        if not cutter:
+            raise Trouble("The video editor is off")
+        w = self.wire()
+        if w.ask("GetRecordStatus")["outputActive"]:
+            raise Trouble("OBS is still recording. Ask again after it finishes")
+        directory = Path(w.ask("GetRecordDirectory")["recordDirectory"])
+        if directory != cutter.folder():
+            raise Trouble("OBS changed recording folders. Check the active profile first")
+        source = next((p for p in cutter.recordings() if not re.match(r"(?i)replay(?:[ _-]|$)", p.stem)), None)
+        if not source:
+            raise Trouble("I found no recording in the OBS folder")
+        cutter.closed([source])
+        info = media.probe(source)
+        if not info["video"]:
+            raise Trouble("The latest recording has no picture")
+        result = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "chapter=start_time", "-of", "json", str(source)],
+                                capture_output=True, creationflags=media.NOWINDOW, timeout=30)
+        if result.returncode:
+            raise Trouble("I could not read the chapter marks")
+        marks = [float(c["start_time"]) for c in json.loads(result.stdout).get("chapters", [])]
+        spans = self.chapter_spans(marks, info["seconds"], len(titles))
+        stamp = source.stat()
+
+        def work(job):
+            for i, (title, (start, end)) in enumerate(zip(titles, spans), 1):
+                job.check()
+                now = source.stat()
+                if (now.st_ino, now.st_mtime_ns, now.st_size) != (stamp.st_ino, stamp.st_mtime_ns, stamp.st_size):
+                    raise Trouble("The recording changed while I was cutting it")
+                job.lead = f"Clip {i} of {len(titles)}: "
+                seconds = end - start
+                clip = cutter.path(source, dict(name=f"{source.stem} - {i} - {title}"), "", ".mp4")
+                try:
+                    job.ffmpeg(["-ss", str(start), "-i", str(source), "-t", str(seconds), "-map", "0:V:0", "-map", "0:a:0?",
+                                "-map_chapters", "-1", "-map_metadata", "-1", "-metadata", f"title={title}", "-c:v", "libx264",
+                                "-preset", "veryfast", "-pix_fmt", "yuv420p", "-c:a", "aac", str(clip[0])], seconds, "Cutting")
+                    cutter.right(clip[0], seconds, sound=info["sound"])
+                    job.files.extend(cutter.done(clip, "")[1])
+                finally:
+                    clip[0].unlink(missing_ok=True)
+                frame = cutter.path(job.files[-1], {}, "thumbnail", ".png")
+                try:
+                    job.ffmpeg(["-ss", str(seconds / 2), "-i", str(job.files[-1]), "-frames:v", "1", "-update", "1", str(frame[0])], 1, "Taking the picture")
+                    if not frame[0].is_file() or frame[0].stat().st_size < 100:
+                        raise Trouble("I could not get a picture from this clip")
+                    job.files.extend(cutter.done(frame, "")[1])
+                finally:
+                    frame[0].unlink(missing_ok=True)
+            return f"Made {len(titles)} titled clips with thumbnails from {source.name}.", job.files
+
+        job = cutter.job("Chapter clips", work, edits=True)
+        if not step.get("drafts"):
+            return "Cutting the chapters and making thumbnails locally."
+        while not job.over.wait(.2):
+            if self.halt:
+                job.stop()
+                raise Trouble("Stopped before uploading")
+        self.host.terppilot.check()
+        if job.state != "done":
+            raise Trouble(job.result)
+        if not (studio := getattr(self.host, "onair", None)):
+            raise Trouble("I made the clips locally. The part that works in Studio is off")
+        return studio.drafts(titles, job.files)
 
     def found(self, path):
         """So that "it" means this one: open it, make it vertical, how long is it."""

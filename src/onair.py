@@ -511,6 +511,74 @@ Getting ready: use OBS scene, unmute, info, panel and quiet as requested. Do NOT
         with self.lock, self.dashboard(site) as (side, form):
             return self.says(side, form)
 
+    # ---- finished recordings: only the draft form, never the publication wizard ----
+    def draft_page(self):
+        hwnd = page.u.GetForegroundWindow()
+        if gaming.games.at(hwnd):
+            raise Trouble("Your clips are ready. I will not open a file picker over the game")
+        for side in self.browsers():
+            if side.at["window_id"] == hwnd and re.fullmatch(r"https://studio\.youtube\.com/channel/[\w-]+/videos(?:[/?#].*)?", page.address(hwnd) or ""):
+                if side.steady().url == page.address(hwnd):
+                    return side
+        raise Trouble("Your clips are ready. Open the draft upload form in YouTube Studio first")
+
+    def attach(self, side, row, path):
+        picker = getattr(self.host, "pickers", None)
+        if not picker or picker.find(side) or str(path) not in picker.files.found:
+            raise Trouble("The file window or list of clips changed. I stopped before choosing a file")
+        picker.serve({"do": "pick", "act": "file", "with": row["id"], "n": picker.files.found.index(str(path)) + 1}, side)
+
+    def drafts(self, titles, files):
+        """Only pairs made by the chapter cutter. An upload starts at the first file choice, not at Save."""
+        side = self.draft_page()
+        target = side.at["window_id"], side.url
+
+        def current():
+            self.check()
+            now = self.draft_page()
+            if (now.at["window_id"], now.url) != target:
+                raise Trouble("The Studio channel or page changed. Check its drafts before trying again")
+            return now
+
+        def one(label, roles):
+            rows = [r for r in side.body if r.get("web") and r["role"] in roles and bare(r["label"]) == label]
+            if len(rows) != 1:
+                raise Trouble(f"I need exactly one {label} in the Studio form. I stopped")
+            return rows[0]
+
+        def form():
+            save = one("Save draft", ("Button",))
+            return one("Select files", ("Button", "Edit")), one("Upload thumbnail", ("Button", "Edit")), one("Title", ("Edit",)), save
+
+        form()
+        chosen = "; ".join(f"{title}: {video.name}, {image.name}" for title, video, image in zip(titles, files[::2], files[1::2], strict=True))
+        if not self.host.approve(f"Upload to YouTube Studio as drafts only, channel {side.url.split('/')[4]}", chosen):
+            raise No("you said no")
+        for title, video, image in zip(titles, files[::2], files[1::2]):
+            side = current()
+            select, thumb, box, save = form()
+            listed = lambda: any(bare(r["label"]) == f"Draft: {title}" for r in current().body if r.get("web") and r["role"] == "Text")
+            if listed() or side.value_of(box) or save["enabled"]:
+                raise Trouble("There is already a draft or an unfinished upload. I left it alone")
+            self.attach(side, select, video)
+            side = current()
+            _, thumb, box, _ = form()
+            self.attach(side, thumb, image)
+            side = current()
+            box = form()[2]
+            side.set(box, title)
+            side = current()
+            _, _, box, save = form()
+            def attached(path):
+                return any(r.get("web") and (bare(r["label"]) == path.name or r["role"] == "Edit" and re.split(r"[\\/]", r.get("value") or "")[-1] == path.name) for r in side.body)
+            if not attached(video) or not attached(image) or side.value_of(box) != title or not side.awake(save) or side.named(save) != "Save draft":
+                raise Trouble("Studio is not ready to save this draft. Check the upload there")
+            self.check()
+            side.click(save)
+            if not undo.until(listed, 10):
+                raise Trouble("I could not verify that draft in Studio. Check it before trying again")
+        return f"Verified {len(titles)} drafts in YouTube Studio."
+
     # ---- the chat --------------------------------------------------------------------
     def chats(self, site=None):
         """Windows that can show a chat: [(is it his own, site, channel, window)], his own first, then the one used last."""
@@ -690,6 +758,13 @@ Getting ready: use OBS scene, unmute, info, panel and quiet as requested. Do NOT
         title, category = (str(step.get(k) or "") for k in ("title", "category"))
         if not title and not category:
             raise Trouble("say the new title or category")
+        wish = self.host.terppilot.wish()
+        if obs.leave_alone(wish, "title"):
+            title = ""
+        if obs.leave_alone(wish, "category"):
+            category = ""
+        if not title and not category:
+            return "I left your stream information alone."
         return self.change(self.site(step), title, category)
 
     def do_look(self, step):

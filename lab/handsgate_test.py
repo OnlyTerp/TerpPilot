@@ -109,6 +109,7 @@ REVIEWED = {
     "onair.Onair.pick": "harmless: fills the category into a form that is not saved yet. Onair.change asks before it is",
     "onair.Onair.change": "asks right there, always, between filling the form and Save",
     "onair.Onair.kept": "harmless: loads the form again to read what the site has now",
+    "onair.Onair.drafts": "asks before any file choice; only confirmed generated pairs on the same Studio channel, exact title and Save draft",
     "onair.Onair.do_say": "asks right there, always and to the letter, before the message is typed and sent",
     "outside.Outside.let_in": "no window at all: self.here is the list of programs that he let in",
     "pdfform.Pdfform.show": "harmless: loads the PDF again that it has just written",
