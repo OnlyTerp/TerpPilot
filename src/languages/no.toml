@@ -671,6 +671,26 @@ writes = ["skriv", "skrive", "si", "fortell", "svar", "svare", "søk", "søke", 
 never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", "hvis", "om", "ingen", "verken", "skal", "bør", "(la være|la vær|lat vere|unngå|forbudt|slipp å|i stedet for)", "vent med"]
 
 [no.cards]
+"Queue for {}: up to {} at once this session" = "Kø for {}: opptil {} samtidig i denne økten"
+"Stop agent {} in {}" = "Stopp agent {} i {}"
+"Reproduce the error. Only run code you trust" = "Framkall feilen igjen. Kjør bare kode du stoler på"
+"Check the change by running the same thing again" = "Sjekk endringen ved å kjøre det samme en gang til"
+"Undo my source change" = "Angre endringen min i koden"
+"Insert {} on line {}" = "Sett inn {} på linje {}"
+"Change {} to {} on line {}" = "Endre {} til {} på linje {}"
+"Install my editor helper in {}" = "Installer editorhjelperen min i {}"
+"Remove my editor helper from {}" = "Fjern editorhjelperen min fra {}"
+"Build the saved scene for Windows in a fresh Builds folder in {}" = "Bygg den lagrede scenen for Windows i en ny Builds-mappe i {}"
+"Build the light maps for this level in {}" = "Beregn lyskartene for dette nivået i {}"
+"Send these scan images to {} for reading" = "Send disse skannede bildene til {} for lesing"
+"Make {} with {} invoice rows" = "Lag {} med {} fakturarader"
+"Forget this job" = "Glem denne jobben"
+"Save \"{}\" in your {} calendar" = "Lagre \"{}\" i {}-kalenderen din"
+"Check this project with {}" = "Sjekk dette prosjektet med {}"
+"Join locally and run project code after each branch" = "Slå sammen lokalt og kjør prosjektets kode etter hver gren"
+"Invite {} to \"{}\"" = "Inviter {} til \"{}\""
+"Cancel \"{}\"" = "Avlys \"{}\""
+"Cancel \"{}\" and notify {}" = "Avlys \"{}\" og gi beskjed til {}"
 "Add \"{}\" to your calendar in {}" = "Legge til \"{}\" i kalenderen din i {}"
 "Move the event \"{}\"" = "Flytte hendelsen \"{}\""
 "Move the event \"{}\" and tell {}" = "Flytte hendelsen \"{}\" og gi beskjed til {}"
@@ -958,6 +978,10 @@ never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", 
 "Copy a table with the formula \"{}\" in it" = "Kopiere en tabell med formelen \"{}\" i"
 
 [no.about]
+"This can run project code and take a while. Nothing is published" = "Dette kan kjøre prosjektets kode og ta litt tid. Ingenting blir publisert"
+"only this occurrence" = "bare denne gangen"
+"The earlier one may still arrive. This could make two copies" = "Den forrige kan fortsatt komme fram. Da blir det to"
+"I verified this once already. This makes another copy" = "Jeg har alt sett at dette er gjort én gang. Dette lager en kopi til"
 "It is now {}. The new time is {}" = "Nå er det {}. Den nye tiden er {}"
 "It is now {}. The new time is {}. At that time there is also \"{}\"" = "Nå er det {}. Den nye tiden er {}. På det tidspunktet er det også \"{}\""
 "It is now {}. The new time is {}. {} will not be told" = "Nå er det {}. Den nye tiden er {}. {} får ikke beskjed"

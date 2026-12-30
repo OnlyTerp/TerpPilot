@@ -234,6 +234,8 @@ def quick(host, text, window):
         owner, example, expected = OWNERS[key]
         if owner not in host.addons:
             return None
+        if key == 'agents' and 'workers' in host.addons and door.ask(host, 'workers', 'quick', phrase(text), window):
+            return None                         # "how are the agents doing" is about those that work for him here
         step = door.ask(host, owner, 'quick', example, window)
         return step if step == expected else None
     if item := quickchoices.BY_OWNER.get(key):

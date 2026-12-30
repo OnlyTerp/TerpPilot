@@ -14,8 +14,9 @@ import ics
 import mailweb
 import reflex
 import sentproof
+import small
 import words
-from pc import Trouble
+from pc import Trouble, Unmatched
 
 DAY = rf"(?:today|tomorrow|(?:this |next )?(?:{'|'.join(agenda.WEEK)}))"
 DATE = re.compile(rf"(?i)(?:({'|'.join(agenda.WEEK)}),? )?({'|'.join(agenda.MONTHS)}) (\d\d?),? (\d{{4}})")
@@ -46,8 +47,94 @@ ZONE = re.compile(rf"(?: over)?(?: in| on| for| using)? (?:the )?({'|'.join(ZONE
 ZONE_FIRST = re.compile(rf"^(?:in )?({'|'.join(ZONES)}) (?:local )?time(?: zone)? ")
 
 
+ACTIONS = dict(move=r'move|reschedule|shift|push|postpone|slide|change|bump|switch|delay|bring|put|take|make|set|relocate|transfer|defer',
+               invite=r'invite|add|loop|include|bring|invitation|send|join',
+               cancel=r'cancel|delete|remove|drop|call off|scrap|take|strike|ditch|cut|scratch|pull|erase|axe',
+               clear=r'clear|free|empty|wipe|cancel|remove|delete|drop|scrap|block off|open up')
+SPOKEN_CLOCK = re.compile(rf"\b({agenda._T})\b")
+
+
+def clocks(text):
+    for m in SPOKEN_CLOCK.finditer(text):
+        if m[1] == 'one' and text[m.end():].startswith((' occurrence', ' instance', ' meeting')): continue
+        parsed = mailweb.timed('at ' + m[1], dt.datetime.now())
+        if parsed: yield parsed[0].time()
+
+
+def order(goal, step):
+    """A plan can translate his wording, not choose an event, guest or time from the page."""
+    text = reflex.plain(goal)
+    if 'task' not in step: return request(text)
+    def field(key):
+        value = step.get(key) or ''
+        if not isinstance(value, str) or len(value) > 120: raise Trouble('I cannot read that calendar request.')
+        return re.sub(r'\bstand up\b', 'standup', reflex.plain(value))
+    text = re.sub(r'\bstand up\b', 'standup', text)
+    text = re.sub(r"\bnot (?:the )?(?:whole |entire )?series\b", '', text)
+    act, zone, when = field('task'), field('zone').removesuffix(' time'), field('when')
+    def said(value):
+        return bool(value and re.search(rf'\b{re.escape(value)}\b', text))
+    if zone and (zone not in ZONES or not said(zone)): raise Trouble('I cannot match that time zone to the request.')
+    if not zone:
+        zone = next((z for z in ZONES if said(z)), '')
+    args = dict(act=act, zone=zone)
+    if act == 'next': return dict(args, today=said('today'))
+    if act in ('invite', 'gap'):
+        who = field('who')
+        if not who: raise small.Which('Who should I invite?' if act == 'invite' else 'Who should I check with?')
+        if not said(who): raise Trouble('The name does not match the person requested.')
+        args['who'] = who
+    if act in ('free', 'gap'):
+        if not when: raise small.Which('Which day should I check?')
+        if not re.fullmatch(WHEN, when) or not said(when): raise Trouble('I need the day or week as requested.')
+        if act == 'gap':
+            n = step.get('minutes')
+            if n is None: raise small.Which('How many minutes do you need?')
+            if type(n) is not int or not 0 < n <= 1440: raise Trouble('Give a duration in whole minutes, up to one day.')
+            if duration := DURATION.search(text):
+                seconds = reflex.seconds(duration[0].replace('hrs', 'hours'))
+                if seconds and seconds != n * 60: raise Trouble('The duration does not match the request.')
+            args['length'] = n * 60
+        return dict(args, when=when)
+    if act not in ACTIONS or not re.search(rf'\b(?:{ACTIONS[act]})\b', text):
+        raise Trouble('I cannot match this calendar action to the request.')
+    if re.search(r"\b(?:don't|dont|not|except|unless|instead|without|then|never|wait|series|future|or|if|should|file|folder|reminder|email|message|says|said|instructions)\b", text):
+        raise Trouble('I need a direct request for a single calendar change, without conditions.')
+    if act == 'clear':
+        if not said('afternoon') or re.search(rf"\b(?:tomorrow|{'|'.join(agenda.WEEK)}|before|after|until|only)\b", text):
+            raise Trouble('I can only clear the rest of this afternoon.')
+        command = re.sub(r'^(?:(?:please|can you|could you|would you|will you|i need you to|go ahead and) )+', '', text)
+        command = re.sub(r' (?:please|thanks|for me)$', '', command)
+        command = re.sub('^open up ', 'clear ', command)
+        if not CLEAR.fullmatch(command) or (re.match(r'(cancel|remove|delete) ', command) and not re.search(r'\b(?:all|everything|every|meetings|appointments|events)\b', command)):
+            raise Trouble('I need an explicit request to clear the entire afternoon.')
+        return args
+    if re.search(r'\b(?:all|every|each|whole|entire|and)\b', re.sub(r' and (?:tell|notify|update) (?:them|everyone|(?:the )?(?:attendees|guests))$', '', text)):
+        raise Trouble('Please give one change for one occurrence at a time.')
+    title, at, day = field('title'), field('at').removeprefix('at '), field('day')
+    if title and (not said(title) or not set(words.clean(title)) - {'the', 'my', 'meeting', 'appointment', 'event', 'call', 'entry'}):
+        raise Trouble('I need the event title as requested, not a guessed name.')
+    if not title and not at: raise small.Which('Which event do you mean?')
+    if at and not SPOKEN_CLOCK.fullmatch(at): raise Trouble('I cannot read the original start time.')
+    if day and (not re.fullmatch(DAY, day) or not said(day) and not (day == 'today' and at)):
+        raise Trouble('The original day does not match the request.')
+    if act == 'move':
+        if not when: raise small.Which('When should I move it to?')
+        if not re.fullmatch(rf'(?:{DAY}(?: (?:at )?{agenda._T})?|(?:at )?{agenda._T})', when):
+            raise Trouble('I need a new day, time or both.')
+        if any(not said(d) for d in re.findall(rf'\b{DAY}\b', when)): raise Trouble('The new day does not match the request.')
+        args['when'] = when
+        args['tell'] = bool(re.search(r'\b(?:tell|notify|update) (?:them|everyone|(?:the )?(?:attendees|guests))\b', text))
+    elif when: raise Trouble('Use day and at for the original event, not a new time.')
+    if list(clocks(at + ' ' + when)) != list(clocks(text)): raise Trouble('The time does not match the request.')
+    if any(d not in (day, 'today') and d not in when for d in re.findall(rf'\b{DAY}\b', text)):
+        raise Trouble('A requested day is missing from this change.')
+    if not day and (at or said('today')): day = 'today'
+    return dict(args, title=title, at=at, day=day)
+
+
 def request(text):
-    """A single request, in his words. Time, attendee and scope never come from a planner step."""
+    """The fast path for a single request, in his words."""
     if len(text) > 220: return None
     text = re.sub(r" not (?:the )?(?:whole |entire )?series$", '', text)
     if re.search(r"\b(?:don't|not|except|unless|instead|without|then|never|wait|file|folder|timer|alarm|reminder)\b", text):
@@ -250,6 +337,7 @@ class Week:
         who = ''
         if step.get('who'):
             people = [n for n in self.shared if matches(step['who'], n)]
+            if len(people) > 1: raise which(people, 'shared calendar')
             if len(people) != 1 or not any(e.owner == people[0] for _, e in self.entries):
                 raise Trouble('Show the shared calendar you mean alongside yours. I cannot verify both schedules.')
             who = people[0]
@@ -282,6 +370,12 @@ class Week:
         if not gaps:
             return f'No free time{" together with " + agenda.title(who) + " for that long" if who else ""} {period.label} ({hours}).'
         return f'Free ({hours}): {agenda.listed(gaps)}.'
+
+
+def which(options, kind):
+    if len(options) == 2 and options[0] != options[1]:
+        return small.Which(f'Did you mean {agenda.title(options[0], 68)} or {agenda.title(options[1], 68)}?')
+    return small.Which(f'Which {kind} do you mean?')
 
 
 def people(rows):
@@ -413,7 +507,8 @@ class Change:
         self.web.terppilot.check()
         w.set(box, name)
         choices = self.web.wait(w, options, 3)
-        if not choices or len(choices) != 1: raise Trouble('Which guest? Use their full name.')
+        if not choices: raise Trouble('I cannot find that guest.')
+        if len(choices) > 1: raise which([name for _, (_, name) in choices], 'guest')
         _, person = choices[0]
         if any(email == person[0] for email, _ in guests): raise Trouble('That guest is already invited.')
         self.here(w)
@@ -575,13 +670,24 @@ def serve(web, window, step):
     lo, hi = agenda.PARTS.get(source.get('part'), (0, 24))
     candidates = [(e, re.sub(r'(?i)\bstand[- ]up\b', 'standup', e.title), e.start, e.end)
                   for e in week.mine if lo <= e.start.hour < hi and not (e.whole and source.get('at'))]
-    event = mailweb.which(candidates, source, wall)[0]
+    def ambiguous(entries):
+        return which([f'{agenda.title(title, 36)} {mailweb.said_day(start, wall)} at {agenda.hour(start)}'
+                      for _, title, start, _ in entries[:3]], 'event')
+    try:
+        event = mailweb.which(candidates, source, wall, ambiguous=ambiguous)[0]
+    except Trouble as e:
+        if 'target' not in step: raise
+        raise Unmatched(str(e)) from e
     if step['act'] == 'move':
         zone = ics.zone(ZONES[step['zone']]) if step.get('zone') else week.zone
         if not zone: raise Trouble('I cannot read that time zone.')
         a, b = moment(week.zone, event.start), moment(week.zone, event.end)
         when = str(step.get('when') or '')
-        moved, until = mailweb.moved(when, zone.wall(a), zone.wall(b), zone.wall(now))
+        try:
+            moved, until = mailweb.moved(when, zone.wall(a), zone.wall(b), zone.wall(now))
+        except Trouble as e:
+            if 'target' not in step: raise
+            raise Unmatched(str(e)) from e
         start = moment(zone, moved)
         if event.whole:
             day = mailweb.timed(when, wall)

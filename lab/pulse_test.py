@@ -58,7 +58,7 @@ def download_pick():
         try: pc.do_file(step, None)
         except system.Trouble: return not opened and not pc.found and not pc.every and not pc.fresh
         return False
-    with patch("habits.written_to", return_value=False) as writing, patch.object(system, "os", files), patch.object(system, "starts", return_value=True), patch.object(system, "until", return_value=False):
+    with patch("habits.written_to", return_value=False) as writing, patch.object(system, "os", files), patch.object(system, "starts", return_value=True), patch.object(system, "until", return_value=False), patch.object(system.pointing, "stamp", side_effect=lambda path: (path, file.st_size)):
         def approve(*args):
             asked.append(args)
             writing.return_value = len(asked) == 1      # the browser resumes during the first question

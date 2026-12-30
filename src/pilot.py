@@ -5049,12 +5049,12 @@ class TerpPilot:
                 done = self.reflex(goal, start, desktop)
                 return done or (None if quick else dict(status="fail", say=lost_message, steps=[], calls=0))
             if (live and self.window and not (quick or self.shy or begun or went or led or returning or self.steps or self.open
-                                              or source or scope.omitted or self.session_scope) and scope.allows(self.window)
-                    and (terminal.STOP_IT.fullmatch(goal) or (getattr(self.window, "app", "") or "").casefold() in terminal.EDITORS
-                         or terminal.WINDOW.match(native.kind(self.window.at["window_id"])) or native.kind(self.window.at["window_id"]) == terminal.MINTTY)):
-                import frontterm
+                                              or source or scope.omitted or self.session_scope) and scope.allows(self.window)):
+                import bugmate, frontterm
                 try:
-                    if direct := frontterm.handle(self, self.window, goal, start, desktop):
+                    console = (terminal.STOP_IT.fullmatch(goal) or (getattr(self.window, "app", "") or "").casefold() in terminal.EDITORS
+                               or terminal.WINDOW.match(native.kind(self.window.at["window_id"])) or native.kind(self.window.at["window_id"]) == terminal.MINTTY)
+                    if direct := bugmate.handle(self, self.window, goal, start) or console and frontterm.handle(self, self.window, goal, start, desktop):
                         self.roll.stop()
                         return direct
                 except Stop as e:
@@ -7895,6 +7895,9 @@ class TerpPilot:
                 self.told, had, asked = [], len(self.steps), self.waited
                 try:
                     self.serve(extra, page)
+                except small.Which as e:
+                    self.open = True
+                    return end("ask", str(e), quick=False)
                 except (Stop, pc.Trouble) as e:
                     if isinstance(extra, pointing.Pick) or len(self.steps) > had or self.waited > asked or self.told or not unmatched(e, extra):
                         raise

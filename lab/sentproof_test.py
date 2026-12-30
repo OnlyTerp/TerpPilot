@@ -420,7 +420,7 @@ class Receipt(unittest.TestCase):
         self.assertEqual(w.did, [])
 
     def test_a_question_about_a_mail_that_is_there_is_answered(self):
-        page = SimpleNamespace(url='https://mail.google.com/mail/u/0/#inbox/abc')
+        page = Fake(url='https://mail.google.com/mail/u/0/#inbox/abc')
         for goal, say in (('When was this sent?', 'It was sent on Tuesday at 9.'), ('Who sent this?', 'Sent by Tom Reed, to you and Kim.'),
                           ('Summarize this thread', 'The invoice question is open. The mail was sent by Lena yesterday.')):
             self.assertEqual(sentproof.unsupported(say, page, '', goal), '', goal)
@@ -552,6 +552,17 @@ class Receipt(unittest.TestCase):
         page = Fake(body=rows, url='https://calendar.google.com/calendar/u/0/', loading=lambda: False, asks='')
         self.assertEqual(mailweb.Mailweb.saved_rows(page, e), [('540092', label)])
         self.assertEqual([r['id'] for r, _ in dayplan.Week(page).entries], ['parent'])
+
+    def test_whatsapp_heading_spans_composer_and_send_button(self):
+        for label, expected in [('Ana Ruiz', True), ('Somebody else', False)]:
+            w = Chat('whatsapp')
+            heading = row('heading', 'Text', label, at=(116, 195, 628, 223))
+            body = [heading, row('author', 'Text', 'Ana Ruiz:', at=(116, 242, 186, 260)),
+                    row('message', 'Text', 'Ana Ruiz', at=(116, 276, 302, 294)),
+                    row('box', 'Edit', 'Type a message to Ana Ruiz', at=(116, 344, 570, 399)),
+                    row('send', 'Button', 'Send', at=(570, 344, 618, 366))]
+            page = Fake(title=w.title, url=w.url, body=body)
+            self.assertEqual(bool(teamchat.View('whatsapp', page).here), expected)
 
     def test_grouped_discord_posts_have_one_sender_heading(self):
         class Grouped(Chat):
