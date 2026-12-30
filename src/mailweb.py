@@ -470,6 +470,7 @@ def sent_mail(sent, label):
         return (base(sent), sorted(addresses)), (m[2] or '').strip(), m[1].strip()
 
 
+NAMED = re.compile(r"[^\W\d_][\w.'’-]*(?: [^\W\d_][\w.'’-]*){1,3}")
 _NAME = r"(?!(?:I|[A-Z][a-z]+day|Today|Tomorrow)\b)[^\W\d_a-z][\w’'-]+(?: (?!I\b)[^\W\d_a-z][\w’'-]+)?"
 BOTH = re.compile(rf"\b(?i:reply|respond|answer|write back|get back)(?i: back)?(?i: to)? (?P<who>(?i:him|her|them)|{_NAME})(?P<more>(?:(?:,? and |,? & |, ){_NAME})+)")
 
@@ -859,15 +860,23 @@ class Mailweb:
             raise Trouble("no mail is being written here")
         rows = [r for r in window.body if r["web"]]
         at = next(n for n, r in enumerate(rows) if r["id"] == box["id"])
-        above, about, who = rows[max(0, at - 40):at], "", []
+        above, about, who, head = rows[max(0, at - 40):at], "", [], []
         for r in reversed(above):               # up to the head of the draft: a button to answer, or the text of the mail over it, is not part of it any more
             text = words.shown(str(self.value(window, r) if r["role"] in ("Edit", "ComboBox", "Document") else r["label"]) or "")
+            head.insert(0, (r, text))
             if r["role"] == "Edit" and not about and "@" not in text and not re.match(r"(?i)(?:to|cc|bcc|an)\b", r["label"] or "") and text:
                 about = text
             elif found := [(name.strip(" ,;"), mail) for name, mail in mailstore.PEOPLE.findall(text)]:
                 who = found + who
+                who += [(x.strip(), "") for x in re.split(r"[,;]", mailstore.PEOPLE.sub("", text)) if NAMED.fullmatch(x.strip())]
             elif own(r) and (REPLY.match(r["label"] or "") or REPLY_ALL.match(r["label"] or "")) or r["role"] in ("Header", "DataItem", "CheckBox"):
                 break
+        near = False                            # an answer to several can show some of them by their names alone, right behind the others: they get it, so they are named
+        for r, text in head:
+            if mailstore.PEOPLE.search(text):
+                near = True
+            elif near := near and not own(r) and r["role"] in ("Text", "Group", "ListItem") and bool(NAMED.fullmatch(text.strip(" ,;"))) and not re.match(r"(?i)(?:to|an|cc|bcc|subject)\b", text):
+                who.append((text.strip(" ,;"), ""))
         about = about or (lambda x: x and (x if re.match(r"(?i)(?:re|aw|sv|rif|res|odp) ?:", x) else f"Re: {x}"))(self.subject(window))
         return list(dict.fromkeys((n or m, m) for n, m in who)), about, str(window.value_of(box) or "").strip()
 
