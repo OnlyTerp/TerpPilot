@@ -6,6 +6,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
+- **Prepare a game release.** Try this: "Make a web export and see if it starts." Godot keeps older builds. For a static site in Git, say "Zip dist as game.zip without tests or secrets." Check the file list before you approve. You can also raise a version and write notes since the last tag, or draft a GitHub release. A remote tag is visible immediately, even when the release stays a draft.
+
 - **Work across tabs.** When you ask for something from one tab in another, TerpPilot waits past loading notices and checks which tab it read. If you switch away while it reads, it leaves your choice alone.
 - **Point at the list you just heard.** Jobs, files, windows, rows, links and choices in a form: say which one by number, name or colour, and go on from there. If two fit, it asks by name. Try this: "What was I doing?" Then "Go on with the last one." Or "Open the other one."
 - **Whole jobs.** Say all of it at once: "mend the total in cart.js, run the tests and commit it". It finds the files itself, does one part after the other, tries another way when one does not work, and waits for a program that is slow to open. You can change your mind on the way, also by typing, and your answer to a question goes on with the job. It changes text files in the folder you name, with undo, and shows every command before it runs. Try this: "Open the shop page folder, make the total a number and run the tests." Then "Actually, keep it a string."
