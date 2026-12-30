@@ -21,6 +21,7 @@ class Studio:
         self.conf = dict(command="cmd.exe", args=["/d", "/c", r"%LOCALAPPDATA%\Roblox\mcp.bat"])
         self.stale = False
         self.source = "print(stage.Parent)"
+        self.selection = ["one"]
         self.instances = [dict(id="studio-1", name="Obby Rush (placeId 1234567890)")]
         self.output = "ServerScriptService.RoundManager:17: attempt to index nil with 'Parent'\nStack Begin\nScript 'ServerScriptService.Helper', Line 9\nStack End"
         self.result = "OK"
@@ -56,7 +57,7 @@ class Studio:
                 prefix = args["code"].splitlines()[0]
                 data = json.loads(prefix.split("[==[", 1)[1].rsplit("]==]", 1)[0])
                 if data["act"] == "preview":
-                    text = "TP:selection:one"
+                    text = "TP:selection:" + ",".join(self.selection)
                 elif data["act"] == "excerpt":
                     text = "TP:line:" + self.source
                 else:
@@ -86,7 +87,7 @@ class Voice(unittest.TestCase):
         return self.yes
 
     def press(self, step, window, **kwargs):
-        if not self.approve(step["careful"]):
+        if step.get("careful") and not self.approve(step["careful"]):
             raise pc.Declined("No")
         kwargs["check_direction"]()
         self.keys.append(step["keys"])
@@ -117,6 +118,42 @@ class Voice(unittest.TestCase):
         self.say("stop the test")
         self.assertFalse(self.run.playing)
         self.assertEqual(self.run.calls.count("start_stop_play"), 2)
+        self.assertEqual(len(self.cards), 1, "Only the hour of looking asks")
+
+    def test_small_edits_are_the_order_large_edits_need_a_separate_yes(self):
+        self.yes = True
+        self.run.selection = [str(x) for x in range(50)]
+        self.assertIn("Undo that", self.say("anchor these"))
+        self.assertEqual(len(self.cards), 1)
+        self.yes = False
+        self.host.order = self.host.goal = "undo that"
+        self.owner.past.done[-1].back()
+        self.assertEqual(self.run.writes[-1]["act"], "undo")
+        self.run.selection.append("last")
+        with self.assertRaises(pc.Declined):
+            self.say("anchor these")
+        self.assertIn("51", self.cards[-1][0])
+        self.assertEqual(len(self.run.writes), 2)
+        self.yes = True
+        self.say("anchor these")
+        self.assertEqual(len(self.run.writes), 3)
+        self.assertEqual(len(self.cards), 3)
+        self.yes = False
+        with self.assertRaises(pc.Declined):
+            self.say("anchor these")
+        self.assertEqual(len(self.run.writes), 3)
+
+    def test_only_the_users_current_order_can_edit(self):
+        self.yes = True
+        self.host.goal = self.host.order = "anchor these"
+        step = self.part.quick(self.host.goal, self.window)
+        with self.assertRaises(pc.Trouble):
+            self.part.serve(dict(step), self.window)
+        for guest, phone, order in ((True, False, "anchor these"), (False, True, "anchor these"), (False, False, "read this page")):
+            self.owner.guest, self.host.by_phone, self.host.order = guest, phone, order
+            with self.assertRaises(pc.Trouble):
+                self.part.serve(step, self.window)
+        self.assertFalse(self.keys or self.cards or self.run.calls)
 
     def test_duplicate_and_switched_places(self):
         self.yes = True
@@ -124,6 +161,7 @@ class Voice(unittest.TestCase):
         with self.assertRaises(pc.Trouble):
             self.say("Anchor these")
         self.run.instances.pop()
+        self.run.selection = [str(x) for x in range(51)]
         def moved(*args):
             self.run.instances[0]["id"] = "other"
             return True
@@ -147,6 +185,7 @@ class Voice(unittest.TestCase):
         self.say("focus on it")
         undo.after(self.owner, step, self.window, known)
         self.assertIsNotNone(self.owner.past.done[-1].back)
+        self.host.order = self.host.goal = "undo that"
         self.owner.past.done[-1].back()
         self.assertEqual((self.run.writes[-1]["act"], self.run.writes[-1]["mark"]), ("undo", mark))
         self.say("set transparency to fifty percent")

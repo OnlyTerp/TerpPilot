@@ -245,8 +245,8 @@ class Roblox:
             self.access = run, title, time.monotonic() + 3600
         return Connection(run, self.host.terppilot.check, title)
 
-    def approve(self, what, window, conn, item=""):
-        if self.host.approve(what, item) is not True:
+    def confirm_target(self, window, conn, question="", item=""):
+        if question and self.host.approve(question, item) is not True:
             raise pc.Declined("You didn't say yes, so I left Studio alone.")
         self.front(window, conn.title)
         if conn.place() != (conn.id, conn.name):
@@ -254,9 +254,11 @@ class Roblox:
 
     def shortcut(self, window, title, act):
         key = KEYS[act]
-        what = f"Publish {title} to Roblox" if act == "publish" else f"{act.capitalize()} in {title} in Roblox Studio"
+        step = dict(do="key", keys=key)
+        if act not in ("play", "stop"):    # a shortcut cannot verify selection size or an undo mark
+            step["careful"] = f"Publish {title} to Roblox" if act == "publish" else f"{act.capitalize()} in {title} in Roblox Studio"
         window.read()
-        self.host.terppilot.act(dict(do="key", keys=key, careful=what), window, check_direction=lambda: self.front(window, title))
+        self.host.terppilot.act(step, window, check_direction=lambda: self.front(window, title))
         if act == "publish":
             return "I pressed Publish in Studio. Check its confirmation or finish the dialog there."
         return f"I pressed {key} in Studio. Check that it took."
@@ -266,7 +268,7 @@ class Roblox:
         if not isinstance(step, Spoken) or not studio(window) or h.terppilot.guest or h.by_phone or not h.order:
             raise pc.Trouble("Ask directly with Roblox Studio in front.")
         data = request(reflex.smooth(h.goal))
-        if not data or data["act"] != step["act"]:
+        if not data or data["act"] != step["act"] or not (h.order == h.goal or h.order.startswith(h.goal + " user: ")):
             raise pc.Trouble("Say one Studio request at a time.")
         h.private()
         title = self.front(window)
@@ -283,9 +285,7 @@ class Roblox:
             start = act == "play"
             if conn.playing() == start:
                 return "The test is already running." if start else "The test is already stopped."
-            self.approve(f"{'Run the scripts in' if start else 'End the test and discard play changes in'} {title}", window, conn)
-            if conn.playing() == start:
-                raise pc.Trouble("Studio already switched modes.")
+            self.front(window, title)
             self.last = None
             conn.call("start_stop_play", is_start=start)
             if conn.playing() != start:
@@ -305,36 +305,42 @@ class Roblox:
         preview = conn.execute(act="preview")
         if not preview.startswith("selection:"):
             raise pc.Trouble("Studio couldn't confirm the selection.")
-        item = h.goal
-        if act == "scale":
-            item += f" Set each part to {data['value'] * 100:g}% of its current size."
-        elif act == "spawn":
-            item += " Place one anchored spawn on top of the selected part."
-        elif act == "insert" and not data["selected"]:
-            item += " In " + ("StarterPlayerScripts." if data["kind"] == "LocalScript" else "ServerScriptService.")
-        self.approve(f"Change {title} in Roblox Studio", window, conn, item)
+        # The Edit operation checks these exact sorted IDs before it opens a
+        # single undo recording. He already asked for the change himself.
+        count = preview.count(",") + 1 if preview != "selection:" else 0
+        question = f"Change {title} with {count} objects selected in Roblox Studio" if count > 50 else ""
+        self.confirm_target(window, conn, question, h.goal)
         if conn.playing():
             raise pc.Trouble("A test started. Nothing changed.")
         mark = "TerpPilot " + act + " " + uuid.uuid4().hex[:12]
         self.done(conn.execute(**data, selection=preview, mark=mark))
-        undo.note(h, "other", f"the {act} edit in {title}", lambda: self.reverse(conn, window, mark), do="roblox")
+        undo.note(h, "other", f"the {act} edit in {title}", lambda: self.reverse(conn, window, mark, count), do="roblox")
         if act == "scale":
-            return f"Scaled the selected parts to {data['value'] * 100:g} percent."
-        return {"anchor": "Anchored the selection.",
-                "unanchor": "Unanchored the selection.", "spawn": "Added an anchored spawn on the selected part.",
-                "insert": f"Inserted {data.get('name')}.", "rename": f"Renamed it to {data.get('name')}.",
-                "group": f"Grouped the selection as {data.get('name')}.", "property": f"Set {data.get('key')} to {data.get('value')}."}[act]
+            said = f"Scaled the selected parts to {data['value'] * 100:g} percent."
+        elif act == "property":
+            said = f"Set {data['key']} to {data['value']}."
+        elif act == "insert":
+            where = "the selection" if data["selected"] else "StarterPlayerScripts" if data["kind"] == "LocalScript" else "ServerScriptService"
+            said = f"Inserted {data['name']} in {where}."
+        else:
+            said = {"anchor": "Anchored the selection.", "unanchor": "Unanchored the selection.",
+                    "spawn": "Added an anchored spawn on the selected part.", "rename": f"Renamed it to {data.get('name')}.",
+                    "group": f"Grouped the selection as {data.get('name')}."}[act]
+        return said + ' Say "Undo that" to put it back.'
 
     @staticmethod
     def done(result):
         if result != "OK":
             raise pc.Trouble(FAILURES.get(result, "Studio didn't confirm the change. Check before trying again."))
 
-    def reverse(self, conn, window, mark):
-        if self.host.addons.get("roblox") is not self or self.host.terppilot.guest or self.host.by_phone:
+    def reverse(self, conn, window, mark, count=0):
+        h = self.host
+        if h.addons.get("roblox") is not self or h.terppilot.guest or h.by_phone:
             raise pc.Trouble("Undo this in Studio.")
         self.front(window, conn.title)
-        self.approve(f"Undo the last edit in {conn.title} in Studio", window, conn)
+        direct = request(reflex.smooth(h.order)) == {"act": "undo"}
+        question = "" if direct and mark and count <= 50 else f"Undo the last edit in {conn.title} in Studio"
+        self.confirm_target(window, conn, question)
         if conn.playing():
             raise pc.Trouble("Stop the test before undoing an edit.")
         self.done(conn.execute(act="undo", mark=mark))

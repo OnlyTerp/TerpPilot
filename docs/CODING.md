@@ -79,7 +79,7 @@ command = "cmd.exe"
 args = ["/d", "/c", '%LOCALAPPDATA%\Roblox\mcp.bat']
 ```
 
-Leave only one place with that name open. TerpPilot asks to look in Studio for an hour; each edit or test still has its own question. Stop the test before editing.
+Leave only one place with that name open. TerpPilot asks to look in Studio for an hour. Your direct requests to play, stop and make reversible edits run without another question. Editing with over 50 objects selected asks first. Stop the test before editing.
 
 - Select parts in Explorer. "Make this part bigger" scales each by 25%. "Anchor these." "Turn off CanCollide." "Set transparency to fifty percent." "Put a spawn here" puts it on top of one selected part.
 - "Rename this to Lobby Door." "Find Lobby Door." "Move the camera to it." "Group these as Arena." "Undo that." A recorded change only goes back if it's still the last Studio edit.
