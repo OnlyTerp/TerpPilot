@@ -1637,6 +1637,8 @@ function X.touchHuman(hu, h)
                 limb = limb or root
                 again = {again and again[1] or limb, stride}
                 touch(limb, p)
+                local tool = D(p).parent             -- a tool that lies about is in his hand when he walks over its Handle
+                if h.player and tool and D(tool).class == 'Tool' and D(p).props.Name == 'Handle' and not humanOf(D(tool).parent) then METHODS.Humanoid.EquipTool(hu, tool) end
             end
             seen[p] = again
         end
@@ -2252,10 +2254,11 @@ function X.join(name, id)
     if get(players, 'CharacterAutoLoads') then load(p) end
     return p
 end
-function X.friend(i)                            -- joins while the clock is running, so nothing here may move the time on
-    local p = new('Player', 'Friend' .. i)
+function X.friend(i, name)                            -- joins while the clock is running, so nothing here may move the time on
+    name = name or 'Friend' .. i
+    local p = new('Player', name)
     D(p).near = false
-    D(p).props.UserId, D(p).props.DisplayName = 100 + i, 'Friend' .. i
+    D(p).props.UserId, D(p).props.DisplayName = 100 + i, name
     local gui, gear = new('PlayerGui'), new('StarterGear')
     D(p).gui, D(p).gear = gui, gear
     setParent(gui, p) setParent(gear, p)
@@ -2314,7 +2317,7 @@ local function side(x)                          -- where Roblox would run it, or
     local d = D(x)
     local way = get(x, 'RunContext').Name
     if d.class == 'Script' and way ~= 'Client' then
-        return if under(d, workspace) or under(d, services.ServerScriptService) or d.parent and under(d, players) and D(me).bag and under(d, D(me).bag) then 'server' else nil
+        return if under(d, workspace) or under(d, services.ServerScriptService) or d.parent and under(d, players) and x:FindFirstAncestorOfClass('Backpack') then 'server' else nil
     end
     if d.class == 'Script' then return if under(d, services.ReplicatedStorage) or under(d, workspace) or under(d, D(me).gui) then 'client' else nil end
     if not me then return nil end
@@ -2719,6 +2722,7 @@ end
 
 X.side_ = {side = 'client', name = 'judge', mute = false}
 local host = {
+    keep = function(x) X.partial = x end,
     run = services.RunService, game = game, workspace = workspace, task = task,
     clock = function() return now end,
     sleep = function(n)
@@ -2731,8 +2735,19 @@ local host = {
         else pause(n) end
     end,
     key = function(name, down) key(name, down) end,
-    prompt = function(p) p:InputHoldBegin() pause(get(p, 'HoldDuration') + .05) p:InputHoldEnd() end,
-    click = function(c, x)
+    prompt = function(p, who)
+        if who and who ~= me then               -- another player: his client is not here, only what the server hears of him
+            local at = p:FindFirstAncestorWhichIsA('PVInstance')
+            if not get(p, 'Enabled') or not at or (get(who, 'Character'):GetPivot().Position - at:GetPivot().Position).Magnitude > get(p, 'MaxActivationDistance') + 4 then return end
+            pause(get(p, 'HoldDuration'))
+            fire(sig(D(p), 'Triggered'), who)
+            fire(sig(D(services.ProximityPromptService), 'PromptTriggered'), p, who)
+            return
+        end
+        p:InputHoldBegin() pause(get(p, 'HoldDuration') + .05) p:InputHoldEnd()
+    end,
+    click = function(c, x, who)
+        if who and who ~= me then fire(sig(D(c), 'MouseClick'), who) return end
         if (get(me, 'Character'):GetPivot().Position - (bounds(x) and (select(1, bounds(x)) + select(2, bounds(x))) / 2 or x:GetPivot().Position)).Magnitude > get(c, 'MaxActivationDistance') + 8 then return end
         fire(sig(D(c), 'MouseHoverEnter'), me)
         fire(sig(D(c), 'MouseClick'), me)
@@ -2743,7 +2758,8 @@ local host = {
         fire(sig(D(b), 'Activated'), nil, 1)
         key('MouseButton1', true) key('MouseButton1', false)
     end,
-    give = function(name, n)
+    give = function(name, n, who)
+        local me = who or me
         local want, found = (name:lower():gsub('[%s_%-]', '')), false
         local was = ctx
         ctx = SERVER
@@ -2770,7 +2786,45 @@ local host = {
         pause(.4)
         return nil
     end,
-    kill = function() local was = ctx ctx = SERVER X.setHealth(humanOf(get(me, 'Character')), 0) ctx = was end,
+    kill = function(who) local was = ctx ctx = SERVER X.setHealth(humanOf(get(who or me, 'Character')), 0) ctx = was end,
+    compile = function(source, extra) return chunk(source, 'play', extra) end,
+    lone = function(x)                          -- a LocalScript made or changed it, so nobody else has it like that
+        local d = D(x)
+        return (d.near or d.seen ~= nil and next(d.seen) ~= nil) and not under(d, D(me).gui) or false
+    end,
+    line = function()                           -- which line of the play is running
+        for level = 1, 40 do
+            local from, n = debug.info(level, 'sl')
+            if not from then return nil end
+            if from == 'play' then return n end
+        end
+        return nil
+    end,
+    server = function(fn)                       -- what happens to another player happens on the server
+        local was, done, bad = ctx, false, nil
+        ctx = SERVER
+        start(function() local ok, why = pcall(fn) bad = not ok and why or nil done = true end)
+        ctx = was
+        while not done do pause(0) end
+        if bad then raise(bad, 0) end
+    end,
+    second = function(i)
+        local was = ctx
+        ctx = SERVER
+        local p = X.friend(i, 'Player' .. (i + 1))
+        ctx = was
+        return p
+    end,
+    quit = function(p)
+        local was = ctx
+        ctx = SERVER
+        fire(sig(D(players), 'PlayerRemoving'), p)
+        drain()
+        local c = get(p, 'Character')
+        if c then fire(sig(D(p), 'CharacterRemoving'), c) drain() destroy(c) end
+        destroy(p)
+        ctx = was
+    end,
     write = function(b, text) b:CaptureFocus() pause(.05) put(b, 'Text', text) pause(.05) b:ReleaseFocus(true) end,
     swing = function(t) t:Activate() end,
     look = function(x) aim = x end,
@@ -2782,7 +2836,7 @@ if lab then                                     -- lab/studio_fake.luau plays St
 end
 local result, stopped
 ctx = X.side_
-local fn, why = chunk(q.judge, 'judge', {host = host, demand = q.demand})
+local fn, why = chunk(q.judge, 'judge', {host = host, demand = q.demand, q = q})
 if not fn then raise(why) end
 owners[coroutine.running()] = X.side_
 task.spawn(function()
@@ -2795,4 +2849,4 @@ while not result and not stopped and now < limit do
     tick(if D(services.RunService).fast then .5 else STEP)
     if D(services.RunService).fast then limit += .5 end
 end
-print(json({lines = result, stopped = stopped or (if result then nil else 'it took too long'), errors = errors, prints = prints, seconds = now}))
+print(json({lines = result, stopped = stopped or (if result then nil else 'it took too long'), errors = errors, prints = prints, seconds = now, partial = if result then nil else X.partial}))

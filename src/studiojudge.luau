@@ -601,7 +601,9 @@ local function put(at)
 end
 local function cast(from, way, skip)
     local p = RaycastParams.new()
-    p.FilterDescendantsInstances = {me.Character, table.unpack(skip or {})}
+    local out = table.clone(skip or {})
+    for _, other_ in players:GetPlayers() do table.insert(out, other_.Character) end      -- nobody stands in his way
+    p.FilterDescendantsInstances = out
     p.RespectCanCollide = true
     return workspace:Raycast(from, way, p)
 end

@@ -331,6 +331,7 @@ class Made:
     origin: tuple = (0, 0, 0)
     plan: object = None                         # the blocks it was made of, see studioblocks.py
     code: object = None                         # beside blocks: what is new code, as a build of its own
+    proof: object = None                        # how it was tried, when it was made proof first, see studioproof.py. It stays with the build and is played again after each change
     reach: int = 40                             # studs of free ground it needs on each side of its middle
 
     @property
