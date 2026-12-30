@@ -918,10 +918,28 @@ def getting():
     check("  something that is no version: nothing is asked for", code == 1 and "It has to be a release" in said and "web" not in called, said + called)
     if not (to / ".venv/Scripts/python.exe").is_file():
         subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(to / ".venv")], check=True, **HIDDEN)
+    # Release checks can take longer than the old 12-second stand-in. Keep it open
+    # until the installer actually tells the user to close it, then let it exit normally.
+    notice = r"""
+function global:Write-Host {
+    Microsoft.PowerShell.Utility\Write-Host @args
+    if ("$args".Contains($env:STAND_NOTICE)) { [IO.File]::WriteAllText($env:STAND_EXIT, '') }
+}
+"""
+    wait = """import pathlib, sys, time
+until = time.monotonic() + 90
+while not pathlib.Path(sys.argv[1]).exists():
+    if time.monotonic() >= until: sys.exit(1)
+    time.sleep(.1)
+"""
     for name, words, want in ("the app", [], "choose Quit"), ("an agent's connection", ["terppilot.py", "mcp"], "Close that app"), ("a setup", [r"src\configure.py"], "in another window"):
-        p = subprocess.Popen([str(to / ".venv/Scripts/python.exe"), "-c", "import time; time.sleep(12)", *words], creationflags=0x08000000)
-        said, code, called = get(me, to / "get.ps1", TERPPILOT_VERSION="1.2.0")
-        check(f"{name} is open: it says what to close, waits, and goes on by itself", want in said and p.poll() == 0 and "install.ps1" in called, (p.poll(), said, called))
+        signal = HOME / (name + ".close")
+        with subprocess.Popen([str(to / ".venv/Scripts/python.exe"), "-c", wait, str(signal), *words], creationflags=0x08000000) as p:
+            try:
+                said, code, called = get(me, to / "get.ps1", more=notice, STAND_NOTICE=want, STAND_EXIT=str(signal), TERPPILOT_VERSION="1.2.0")
+                check(f"{name} is open: it says what to close, waits, and goes on by itself", want in said and p.poll() == 0 and "install.ps1" in called, (p.poll(), said, called))
+            finally:
+                signal.touch()
     p = subprocess.Popen([str(to / ".venv/Scripts/python.exe"), "-c", "import time; time.sleep(120)"], creationflags=0x08000000)
     try:
         said, code, called = get(me, to / "get.ps1", TERPPILOT_VERSION="1.2.0")

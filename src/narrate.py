@@ -363,15 +363,20 @@ class Narrate:
         return bool(s.state != "live" or s.mode or silent.on or s.speaking or s.pending or s.pondering or s.away or s.trying or s.ears.talking or blind or s.piece[0] or s.dictation.on or s.ringing
                     or s.terppilot.halted or s.voice.kind == "none" or time.time() < self.host.shown or time.perf_counter() < self.quiet)
 
+    def progress(self):
+        mine = self.long
+        if mine and mine["job"] is self.host.s.job:
+            return self.so_far(mine)
+
     def so_far(self, mine):
         """Only what is known: the last step that is finished, and what has begun. Of a private window, and in another language, just how many."""
         s, last, n = self.host.s, mine["last"], mine["n"]
         if not n:
             return ""
         if tongue.code != "en" or not last or s.hush or sent.BOOK.here() or s.secret(last, 1e9) or privacy.names.hides(both := f"{last} {mine['now']}", both):
-            return tongue.say("Still on it, one step is done." if n == 1 else f"Still on it, {n} steps are done.")
+            return tongue.say("One step done." if n == 1 else f"{n} steps done.")
         now = mine["now"] if mine["now"] and mine["rounds"] == self.rounds() else ""
-        return f"Still on it. Last finished: {stop(small(short(last, 50)))}" + (f" Now {stop(small(short(now, 50)))}" if now else "")
+        return f"I {stop(small(short(last, 50)))}" + (f" Now {stop(small(short(now, 50)))}" if now else "")
 
     def volunteer(self, text):
         s = self.host.s

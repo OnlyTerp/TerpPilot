@@ -31,6 +31,8 @@ data class Asked(
     val unknown: Set<Part> = emptySet(),
     /** A complete, named set of fields submitted to this app or site. */
     val form: Boolean = false,
+    /** An unambiguous, labelled navigation button in the native app. */
+    val navigationMenu: Boolean = false,
 ) {
     enum class Deed { SEND, POST, SHARE, CALL, BUY, PAY, BOOK, DELETE, INSTALL, ALLOW, SAVE, PRESS }
     enum class How { TAP, HOLD, SWIPE, ENTER, ON, OFF, SET }

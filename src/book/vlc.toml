@@ -26,6 +26,11 @@ keys = "ctrl+n"
 told = "Opened the box for a network address"
 
 [[do]]
+say = ["open a file", "open a video file", "open a media file", "open an audio file", "open the file picker"]
+keys = "ctrl+o"
+told = "Opened the box to choose a file"
+
+[[do]]
 say = ["open a folder of videos", "play a whole folder", "open a media folder"]
 keys = "ctrl+f"
 told = "Opened the choice of a folder"
@@ -55,6 +60,6 @@ told = "Toggled the minimal interface"
 toggle = true
 
 [[do]]
-say = ["open the vlc preferences", "open the vlc settings", "show the vlc settings"]
+say = ["open the vlc preferences", "open the vlc settings", "show the vlc settings", "open preferences", "open the preferences", "show preferences", "show the preferences"]
 keys = "ctrl+p"
 told = "Opened the preferences"

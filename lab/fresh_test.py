@@ -368,6 +368,19 @@ def plain():
     check("a chat goes on on a page that has long been there: nobody waits for it to stand still", waited() == 0, waited())
     check("  but the page is waited for when it has just come, was just worked in, or somebody just used the mouse", waited(stood=1) and waited(stirred=1) and waited(hand=1))
     check("  and when it has another address, is loading or says so, or has next to nothing on it", waited(url="v") and waited(loading=True) and waited(says="Loading...") and waited(rows=3))
+    def watched(silent, loading=False, grows=0, rows=9, says="Tom: hello"):
+        """A page that he asked about soon after it came: how long is it watched? silent: so many seconds it has announced nothing. grows: so often it gets longer from now on."""
+        P, now, was = page.Page(None, 7, 8), time.perf_counter(), (page.native.untouched, page.changes.quiet); left = [grows]
+        P.tabs, P.url, P.body = [dict(id=1, selected=True)], "u", [dict(role="Text", label=says) for _ in range(rows)]; P.loading = lambda: loading
+        def steady(): time.sleep(.02); left[0] > 0 and P.body.append(P.body[0]); left[0] -= 1
+        P.still, P.steady = lambda old: silent > 0, steady; page.Known.of(8).stood = ((1, "u"), now - 1); page.native.untouched, page.changes.quiet = lambda: 0, lambda hwnd: silent + time.perf_counter() - now
+        try: P.filled()
+        finally: page.native.untouched, page.changes.quiet = was
+        return round(time.perf_counter() - now, 2)
+    check("a page that has stood still long enough already is not watched for as long again", watched(.5) < .1, watched(.5))
+    check("  one that has only been still for a moment is watched for the rest of that time", .1 < watched(.2) < .35, watched(.2))
+    check("  and as long as ever when it still announces something, or grows", watched(0) >= .35 and watched(0, grows=3) >= .5, (watched(0), watched(0, grows=3)))
+    check("  or when the browser says that it is loading, the page does, or there is next to nothing on it", min(watched(.5, loading=True), watched(.5, says="Loading..."), watched(.5, rows=3)) >= .35, (watched(.5, loading=True), watched(.5, says="Loading..."), watched(.5, rows=3)))
     pilot.native.kind = real
     print(f"{sum(good)}/{len(good)}", flush=True); os._exit(not all(good))
 

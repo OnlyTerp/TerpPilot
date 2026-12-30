@@ -95,6 +95,7 @@ class Stand:
         if kind == "SetInputMute": self.inputs[d["inputName"]][1] = d["inputMuted"] != self.stuck; return 100, None
         if kind == "GetStreamStatus": return out(self.live, outputReconnecting=self.away, outputCongestion=0, outputSkippedFrames=self.dropped if self.live else 0, outputTotalFrames=self.frames if self.live else 0)
         if kind == "GetRecordStatus": return out(self.rec, outputPaused=self.paused)
+        if kind == "GetRecordDirectory": return 100, dict(recordDirectory=str(MADE))
         if kind == "GetReplayBufferStatus": return out(self.replay) if self.offers else (604, "Replay buffer is not available.")
         if kind in ("StartReplayBuffer", "StopReplayBuffer"): late(lambda: setattr(self, "replay", kind[2] == "a")); return 100, None
         if kind == "SaveReplayBuffer":
@@ -217,14 +218,35 @@ def way():
     said("mute my mic in obs"); said("undo that"); o.inputs["Zweites Mikrofon"][1] = True; said("mute my mic in obs"); said("unmute my mic in obs"); check("muted here, undone, then muted by himself: that one stays muted", mics() == (False, True), mics())
     r = said("am i live"); check("am I live: no", r[1] == "You are not live. The scene is Gaming.", r); r = said("am i recording"); check("am I recording: no", "not recording" in r[1], r); check("nothing of all this asked him", not cards())
 
+    before = orders()
+    for text, expected in (("list my OBS scenes", ("Gaming", "Starting Soon")), ("what sources are in my current scene", ("Chat Overlay", "Video Capture Device")),
+                           ("is Music muted in OBS", ("Music is not muted",)), ("where does OBS save my recordings", (str(MADE),))):
+        r = said(text)
+        check(text, all(x in r[1] for x in expected) and orders() == before and not cards(), r)
     # the stream: every way asks
+    import veil
+    cover = s.host.addons["veil"] = veil.Veil(s.host)
+    protected = []
+    respond = o.does
+    async def watching(kind, data):
+        if kind == "StartStream":
+            cover.streams(False)     # the periodic look may still see the previous state
+            protected.append(bool(cover.why))
+        return await respond(kind, data)
+    o.does = watching
     card, r = asked(s, "go live", False); check("go live asks, with what everybody would see; his no is a no", card == ("Go live in OBS", "Scene: Gaming. Microphone on") and not o.live and "StartStream" not in orders(), (card, r))
     card, r = asked(s, "go live", True, lambda: setattr(o, "scene", "Fin 🎬")); check("the scene changed while it asked: that yes was for another one", not o.live and "changed while I asked" in r[1], r); o.scene = "Gaming"
     o.fails = True; card, r = asked(s, "start streaming", True); check("OBS cannot start it: he hears that", not o.live and "not live yet" in r[1], r); o.fails, o.starts = False, 0
+    check("private before the first frame, uncovered again on failure", protected == [True] and not cover.why, protected)
     card, r = asked(s, "go live", True); check("his yes starts it, once, and it is read back", o.live and o.starts == 1 and r[1] == "You are live.", (r, o.starts)); r = said("go live"); check("live already: no question, no order", r[1] == "You are live already." and o.starts == 1, r)
     r = said("am i live and how many dropped frames"); check("am I live: for how long, and what was lost", "You are live, for 1 hour 2 minutes. 1,200 of 60,000 frames dropped, 2.0 percent." in r[1], r); r = said("undo that"); check("undo that never ends a stream", o.live and "StopStream" not in orders(), r)
     how(steps=[dict(do="obs", act="stream", to="stop"), dict(do="answer", say="Done.")]); card, r = asked(s, "we are finished here, wrap it up in obs", False); check("the brain wants to end it: asks as well, and no is no", card and card[0] == "End the stream in OBS" and card[1].startswith("You have been live for") and o.live and r[0] == "declined", (card, r))
+    check("his no to ending the stream keeps the screen private", cover.live and cover.why and protected == [True, True])
     card, r = asked(s, "end the stream", True); check("end the stream: asks, then does", not o.live and r[1] == "The stream has ended.", r)
+
+    check("the stream ended: his screen is his own again", not cover.why)
+    o.does = respond
+    s.host.addons.pop("veil").close()
 
     # what a page can make the brain write
     def page_wants(step, text, yes=False): o.got.clear(); how(steps=[dict(step, do="obs"), dict(do="answer", say="ok")]); soak.seen.clear(); r = later(s, text); until(lambda: s.pending or r(0.01), 10); card = cards(); s.answer(yes, "click") if s.pending else None; r(40); return card and card[0]["what"]
@@ -246,6 +268,18 @@ def way():
     obs.game, was = lambda: "ELDEN RING", obs.game; r = said("clip that"); obs.game = was; new = s.host.media.it(); check("a clip of a game has its name", new.name.startswith("ELDEN RING 2") and new.is_file() and not o.last.exists() and new.name in r[1], (new, r))
     did = []; keep, s.host.media.serve = s.host.media.serve, lambda step, window=None: did.append(step) or "On it"; r = said("clip that and make it vertical with subtitles"); s.host.media.serve = keep; check("vertical with subtitles goes to the part that cuts videos", did and did[0]["vertical"] and did[0]["subtitles"] and s.host.media.it() == o.last and "On it" in r[1], (did, r))
     keep, s.host.media.serve = s.host.media.serve, lambda step, window=None: did.append(step) or "On it"; did.clear(); r = said("clip that for tiktok with subtitles"); s.host.media.serve = keep; check("the same in one breath", did and did[0]["vertical"] and did[0]["subtitles"] and "On it, vertical and with subtitles." in r[1], (did, r))
+
+    from unittest.mock import patch
+    def trim(step, window=None):
+        did.append(step)
+        return "On it"
+    with patch.object(s.host.media, "serve", trim), patch.object(media, "probe", return_value=dict(seconds=46)):
+        did.clear()
+        r = said("clip the last thirty seconds")
+        check("cut from the end of the newly saved replay", len(did) == 1 and did[0].get("from") == -30 and did[0].get("file") == str(o.last) and "30 seconds" in r[1], (did, r))
+        did.clear()
+        r = said("clip the last 2 minutes")
+        check("not enough replay: give the real length, not a made-up two minutes", not did and "46 seconds" in r[1] and "only" in r[1].lower(), (did, r))
 
     # recording, as system.py asks for it
     import system; sys_ = system.System.__new__(system.System); sys_.host, sys_.button = s.host, lambda n: 1 / 0
@@ -311,6 +345,8 @@ def chapters():
     def quick(t): s.host.asked = reflex.smooth(t); return a.quick(reflex.plain(s.host.asked))
     names = {"Mark that: great fight": "great fight", "mark that moment: Boss down!": "Boss down", "can you mark this: Ada's best run, please": "Ada's best run", "add a chapter called The Long Way": "The Long Way", "Mark that.": None, "mark this moment": None, "add a chapter here": None, "put a chapter mark in the recording": None}
     others = ["mark that as read", "mark that mail as unread", "mark that, close the tab", "mark this row yellow", "mark that: great fight, then open Discord", "mark that: great and close the window", "don't mark that: great fight", "read me chapter two", "make a chapter about birds", "bookmark that", "question mark that"]
+    names.update({"Drop a marker in the recording": None, "Add a marker called Big Win": "Big Win"})
+    others.extend(["drop a marker on the map", "add a marker then end the stream"])
     check("OBS does not record: none of it is about OBS", not any(quick(t) for t in [*names, *others])); o.rec = True
     for t, name in names.items(): got = quick(t); check(f"{t!r}", got == dict(do="obs", act="chapter", more=True, **(dict(name=name) if name else {})), got)
     for t in others: check(f"{t!r} is not a chapter", quick(t) is None, quick(t))

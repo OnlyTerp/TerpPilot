@@ -32,6 +32,10 @@ class Which(Exception):
         return cls(f"Several {what} have the same name. Which row or section do you mean?")
 
 
+class Left(Which):
+    """He went somewhere else in the middle of a text. The words say how far it came, and with that the request ends."""
+
+
 # ---- the instructions ------------------------------------------------------
 RULES = """You control the apps on the user's Windows PC. You get a goal and the window as it is now. You answer with steps only: one JSON object per line. They run at once, from top to bottom.
 

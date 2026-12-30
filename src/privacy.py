@@ -280,6 +280,11 @@ class Names:
         self.stamp = None
 
 
+def captured(settings, sharing):
+    """His recording preference is for his own screen, never a live or shared one."""
+    return settings["record"] is True and not sharing
+
+
 def file(pid):
     """The file a running program was started from."""
     k.OpenProcess.restype, name, size = w.HANDLE, c.create_unicode_buffer(500), w.DWORD(500)
