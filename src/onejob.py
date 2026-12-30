@@ -83,6 +83,23 @@ def look_first(ending, pilot):
     return "look for it first: {\"do\":\"sys\",\"act\":\"find\"} with a word of its name, then look, open what fits and do what he asked. Only if nothing is found, or two fit, end and say so"
 
 
+# "I can't run that from here": it has a terminal, the file steps and the programs of this PC, and has not tried one of them
+CANNOT = re.compile(r"(?i)\b(?:can(?:['\u2019]t|not)|unable to|no way to|not able to|don['\u2019]t have (?:a |an |any )?(?:way|terminal|shell|access|tool\w*))\b")
+WORK = re.compile(r"(?i)\b(?:run|execute|terminal|shell|command(?: line)?s?|git|repo\w*|branch\w*|rebase|merge|commit\w*|scripts?|build|tests?|code|from here|files?|folders?|project|export|convert|render)\b")
+
+
+def cannot_here(ending, pilot):
+    """For any order: it says that it cannot do some work with files, code or a program, and has not taken one step. It goes back once, with what this PC has for it."""
+    say = str(ending.get("say") or "")
+    if ending["do"] not in ("fail", "ask", "answer") or pilot.steps or pilot.refused is not None or not CANNOT.search(say) or ONLY_HIS.search(say) or PERSON.search(say) or not WORK.search(say) or ASKS.match(pilot.goal):
+        return ""
+    part = (getattr(pilot.host, "addons", None) or {}).get("filework")
+    if not part:
+        return ""
+    known, pilot.read_up = "a whole job" in pilot.read_up[2], (*pilot.read_up[:2], pilot.read_up[2] | {"a whole job"})
+    return "you have not tried one step yet, and there is a way. " + part.means() + ("" if known else "\n" + part.STEPS) + "\nTake one of these now. What sends, publishes or throws work away stays his to allow. If it really cannot be done, end the same way again"
+
+
 def not_yet(ending, pilot, sent_on):
     """Why a job of several parts does not end here yet, or nothing. It is sent on once, and again only after it got something done. What it says after that counts."""
     say = str(ending.get("say") or "")

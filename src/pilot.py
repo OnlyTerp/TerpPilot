@@ -7212,6 +7212,10 @@ class TerpPilot:
                     and (why := onejob.look_first(ending, self))):
                 self.warned.add("look first")
                 trouble, kind, fault = why, None, False
+            if (kind in ("fail", "ask", "answer") and not trouble and local and calls < turns and "try first" not in self.warned and self.host and not (self.guest or game or mode or reminder or scope.omitted or source or detached() or self.drafts.get("at"))
+                    and (why := onejob.cannot_here(ending, self))):
+                self.warned.add("try first")
+                trouble, kind, fault = why, None, False
             if (kind in ("fail", "ask", "done", "answer") and not trouble and not self.unseen and local and calls < turns and not (game or mode or reminder or scope.omitted or batch or self.drafts.get("at")) and onejob.several(goal)
                     and (why := onejob.not_yet(ending, self, sent_on))):
                 sent_on.append(len(self.steps))
@@ -8763,7 +8767,7 @@ class TerpPilot:
             return ""
         self.read_up[2].add("a whole job")
         part = (getattr(self.host, "addons", None) or {}).get("filework")
-        return "\n" + onejob.HOW + ("\n" + part.STEPS if part else "")
+        return "\n" + onejob.HOW + (f"\n{part.means()}\n{part.STEPS}" if part else "")
 
     def little(self, now, may=None, doubt=False):
         """The window as it is now, told as what changed since this brain saw it last. Nothing if it has to be told in full.

@@ -150,6 +150,28 @@ class Gives(ledger_test.Lab):
             r, prompts, _ = self.ends([dict(do="ask", say=say)], goal="send the sheet to Anna")
             self.assertEqual(len(prompts), 1, say)
 
+    def test_i_cannot_run_that_from_here(self):
+        """It said so after no step at all, on a PC with git, a terminal and the file steps."""
+        import filework
+        def ends(goal, *plans):
+            w = Form(fields=FIELDS, button="Build")
+            p = self.start(w, lambda text, p: plans[min(len(p.brain.prompts), len(plans)) - 1])
+            p.host.addons["filework"] = filework.Filework(p.host)
+            p.host.owner = lambda do: self if do == "file" else None
+            p.serve = lambda step, window: p.steps.append(dict(step))
+            return self.say(p, goal, w), p.brain.prompts
+        no = [dict(do="fail", say="I can't run that from here. You need a terminal for it.")]
+        r, prompts = ends("rebase my branch onto main", no, [dict(do="file", act="run", path="Documents/shop", command="git rebase main"), dict(do="look")], [dict(do="fail", say="I can't finish the rebase, two files clash.")])
+        self.assertIn("This PC has: ", prompts[1])
+        self.assertIn('"act":"run"', prompts[1])
+        self.assertNotIn("This PC has: ", prompts[0])                           # an ordinary request hears of it only then
+        self.assertEqual((r["status"], len(prompts)), ("fail", 3))
+        r, prompts = ends("rebase my branch onto main", no, no)
+        self.assertEqual((r["status"], len(prompts)), ("fail", 2))              # once
+        for say in ("I can't sign in for you.", "I can't see her e-mail address.", "I can't help with that.", "There is no branch called that."):
+            got = ends("rebase my branch onto main", [dict(do="fail", say=say)])[1]
+            self.assertNotIn("This PC has: ", " ".join(got), say)
+
     def test_one_way_that_fails_is_not_the_end(self):
         no = [dict(do="fail", say="I could not open it in VS Code.")]
         r, prompts, w = self.ends(no, [dict(do="set", id=1, value="Frankfurt"), dict(do="look")], no, no)
