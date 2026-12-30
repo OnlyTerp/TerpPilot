@@ -122,5 +122,13 @@ def chrome():
     check("the request ends with that, and the brain is not asked what to say", got, "You went to another tab, so I stopped typing. About 3,100 letters are in the box.")
 
 
-notepad(); chrome()
+def escape():
+    """Windows tells only the first who asks that a key was pressed and let go. He presses Escape twice to stop everything, and typing must not be the one that hears it."""
+    once = {}; asks = types.SimpleNamespace(GetAsyncKeyState=lambda k: once.pop(k, 0))
+    with patch.object(page, "u", asks), patch.object(page.native, "u", asks):
+        page.native.since(0x1B, "escape"); once[0x1B] = 1
+        check("an Escape that is seen while a text is typed still counts as a stop", (page.held_keys(), page.native.since(0x1B, "escape") & 1), (True, 1))
+
+
+notepad(); chrome(); escape()
 print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))
