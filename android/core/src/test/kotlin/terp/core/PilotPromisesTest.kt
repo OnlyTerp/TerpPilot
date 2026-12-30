@@ -440,7 +440,7 @@ class PilotPromisesTest {
     @Test fun twoIdleLooksStopWhenThePageIsUnchanged() = runBlocking {
         val looking = Planner("""{"do":"look"}""")
         val phone = FakePhone(listOf(next))
-        assertEquals(Status.UNPROVEN, pilot(phone, looking).run("Organise my books").status)
+        assertEquals(Status.UNPROVEN, pilot(phone, looking).also { it.idleMs = 300 }.run("Organise my books").status)
         assertEquals(2, looking.asked.size)
         assertTrue(phone.did.isEmpty())
     }

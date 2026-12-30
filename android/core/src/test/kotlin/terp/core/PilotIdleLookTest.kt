@@ -25,7 +25,7 @@ class PilotIdleLookTest {
     }
 
     private fun runPlan(plan: Planner, goal: String = question): Outcome = runBlocking {
-        val result = Pilot(phone, phone, { plan }, { null }, { error("Unexpected review") }).run(goal)
+        val result = Pilot(phone, phone, { plan }, { null }, { error("Unexpected review") }).also { it.idleMs = 600 }.run(goal)
         assertTrue(phone.did.isEmpty())
         assertTrue(phone.served.isEmpty())
         assertEquals(0, phone.pictures)
@@ -84,6 +84,16 @@ class PilotIdleLookTest {
         assertEquals(Status.ANSWER, result.status)
         assertEquals(1, result.steps.size)
         assertEquals(4, plan.prompts.size)
+        assertTrue("Ticket 12 euros" in plan.prompts.last())
+    }
+
+    @Test fun `a page that loads for longer than two replies is waited for without the model`() {
+        val plan = Planner(look, look, answer)
+        var reads = 0
+        phone.onRead = { if (plan.prompts.size == 2 && ++reads == 3) replace(Row(1, Kind.TEXT, "Ticket 12 euros")) }
+        val result = runPlan(plan)
+        assertEquals(Status.ANSWER, result.status)
+        assertEquals(3, plan.prompts.size)
         assertTrue("Ticket 12 euros" in plan.prompts.last())
     }
 

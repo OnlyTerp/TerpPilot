@@ -17,7 +17,7 @@ class SpotifySelectionTest {
     }
 
     @Test fun quotedTitlesAndOrdinarySearchesStayLiteral() {
-        for ((goal, query) in listOf("play jazz on Spotify" to "jazz",
+        for ((goal, query) in listOf("play jazz on Spotify" to "jazz", "play chill playlist on Spotify" to "chill playlist", "play Discover Weekly playlist on Spotify" to "Discover Weekly playlist",
             "play ‘The Playlist’ on Spotify" to "The Playlist",
             "play “On the Speaker” on Spotify" to "On the Speaker")) {
             assertEquals(goal, Move.Do(listOf(Step("do" to "app", "kind" to "play",

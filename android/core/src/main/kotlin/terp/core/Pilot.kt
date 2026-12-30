@@ -43,6 +43,7 @@ class Pilot(
     private var edits = mutableListOf<Edit>()
     private var serviceUndo = false
     internal var silenceMs = 90_000L
+    internal var idleMs = 10_000L
     internal var pauseMs = 180_000L
     @Volatile private var later: Later? = null
     /** The untranslated English result of the last run, so conversation memory for models stays English. */
@@ -1161,6 +1162,12 @@ class Pilot(
             return listing.text + if (wantPhoto && picture == null) "\nA picture is unavailable." else ""
         }
 
+        /** Nothing on this page changes for a while, and the user says nothing new. */
+        suspend fun stays(page: Seen): Boolean = withTimeoutOrNull(idleMs) {
+            while (look().seen == page && !later.paused && !later.fresh) delay(250)
+            false
+        } ?: true
+
         suspend fun model(provider: suspend () -> Brain?): Brain {
             usedModel = true
             emit(Event.Thinking)
@@ -1183,10 +1190,14 @@ class Pilot(
             repeat(12) { turn ->
                 if (turns++ >= later.turns) return unproven()
                 if (turn > 0) emit(Event.Thinking)
-                val text = view(planner, see)
+                var text = view(planner, see)
                 // Honour the second look too. A result may have arrived while the model replied.
                 if (repeatedLook && lastLook != null && shown == lastLook &&
-                    later.all.size == 1 && !later.paused && !later.fresh) return unproven()
+                    later.all.size == 1 && !later.paused && !later.fresh) {
+                    // A page can load for longer than two replies take. Waiting for it needs no model.
+                    if (stays(lastLook)) return unproven()
+                    text = view(planner, see)
+                }
                 repeatedLook = false
                 val update = if (planner.near && turn > 0 && problem.isEmpty()) Describe.changes(previous, text) ?: text else text
                 previous = text
