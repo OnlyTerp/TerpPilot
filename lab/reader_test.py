@@ -168,7 +168,11 @@ def plain():
     import pilot; F = types.SimpleNamespace
     def ends(lines, asked=0):
         """The planner does these steps and then ends without a check. Gives how that comes out."""
-        said = F(DO={"page"}, outcome="", told=lambda s: "Read all of it"); said.serve = lambda step, w: setattr(said, "outcome", "It is about lamps.")
+        said = F(DO={"page"}, outcome="", told=lambda s: "Read all of it")
+        def already_read(step, w):
+            said.outcome = "It is about lamps."
+            return reader.Outcome("done", said.outcome, "read page")
+        said.serve = already_read
         brain = F(long=10 ** 9, name="b", drop=lambda: True, gone=lambda: False, ask=lambda text, on_text=None, picture=None: [on_text(x + "\n") for x in lines] and dict(final="", text=""))
         win_ = F(at=dict(window_id=1), read=lambda: None, rows={}, text="", describe=lambda: "A window.", title="", app="x.exe")
         L = pilot.TerpPilot(F(call=lambda *a, **k: dict(ok=True, data={}, image=None)), brain, lambda *a: False); L.host = F(owner=lambda do: said if do == "page" else None, quick=lambda *a: None); L.pointed = lambda g: ""; L.reflex = lambda *a, **k: None
