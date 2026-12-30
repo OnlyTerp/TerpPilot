@@ -127,7 +127,7 @@ def ordinary():
 
 def one_type():
     """Every way a step can end: through the planner, as a short command, inside another step and on the way back."""
-    import copy, door, outcome, settled, undo
+    import copy
     from outcome import Outcome
     words = dict(done="Exported.", declined="Left as it was.", nothing="It is exported already.", failed="2 of the 5 files were not exported.", unsure="I pressed Export, but couldn't see whether it worked.")
     ends = dict(done="done", declined="declined", nothing="answer", failed="fail", unsure="unproven")

@@ -242,10 +242,16 @@ def before(me, step, window, what=""):
             raise Unsettled("unproven", f"{said.rstrip()} So I did not {left}. Say it again if you still want that.")
 
 
+def came_up(press, window, step):
+    """Is it something that was not there before that press? "Replace" came with "it exists already", and pressing it is the answer."""
+    row = window.rows.get(step.get("id")) if step["do"] == "click" and window is not None and window.at["window_id"] == press.window else None
+    return bool(row and (label := proof.flat(row.get("label") or "")) and label not in press.words)
+
+
 def unseen(me, window, step):
     """What he hears of the last thing that was pressed for him, if it was to do something and nothing shows that it did. "" where that is known, or where pressing it changes nothing of his."""
     if save := getattr(me, "saves", None) and me.unsaved():
-        return "" if save.press.step == step else save.say()         # the same once more is another matter, see saves.py
+        return "" if save.press.step == step or save.state == "asks" or came_up(save.press, window, step) else save.say()         # the same once more is another matter, see saves.py. The answer to what it asked is part of it
     press = getattr(me, "pressed", None)
     if not press or not press.alone or press.picks or not proof.COMMITS.search(press.name) or proof.SENDS.match(press.name) or press.answered:
         return ""                               # what sent something has its own way to know, see proof.py
