@@ -196,6 +196,16 @@ class Office(unittest.TestCase):
             with self.subTest(said=said), self.assertRaises(Trouble): w.plan(said, **fields)
         self.assertFalse(w.touched or w.cards)
 
+    def test_explain_a_conflicting_step_without_clicking(self):
+        w = Week()
+        with self.assertRaisesRegex(Trouble, 'time'):
+            w.plan('Move Prep to 2 pm', task='move', title='Prep', when='4 pm')
+        with self.assertRaisesRegex(Trouble, 'name'):
+            w.plan('Invite Kim to Prep', task='invite', title='Prep', who='Maya')
+        with self.assertRaisesRegex(Trouble, 'duration'):
+            w.plan('Find 30 minutes with Maya this week', task='gap', who='Maya', minutes=60, when='this week')
+        self.assertFalse(w.cards or w.touched)
+
     def test_ask_once_for_the_missing_field(self):
         for said, task, fields, word in [
             ('When am I free?', 'free', {}, 'day'),

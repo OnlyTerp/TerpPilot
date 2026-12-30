@@ -73,7 +73,7 @@ def order(goal, step):
     act, zone, when = field('task'), field('zone').removesuffix(' time'), field('when')
     def said(value):
         return bool(value and re.search(rf'\b{re.escape(value)}\b', text))
-    if zone and (zone not in ZONES or not said(zone)): return None
+    if zone and (zone not in ZONES or not said(zone)): raise Trouble('I cannot match that time zone to the request.')
     if not zone:
         zone = next((z for z in ZONES if said(z)), '')
     args = dict(act=act, zone=zone)
@@ -81,45 +81,53 @@ def order(goal, step):
     if act in ('invite', 'gap'):
         who = field('who')
         if not who: raise small.Which('Who should I invite?' if act == 'invite' else 'Who should I check with?')
-        if not said(who): return None
+        if not said(who): raise Trouble('The name does not match the person requested.')
         args['who'] = who
     if act in ('free', 'gap'):
         if not when: raise small.Which('Which day should I check?')
-        if not re.fullmatch(WHEN, when) or not said(when): return None
+        if not re.fullmatch(WHEN, when) or not said(when): raise Trouble('I need the day or week as requested.')
         if act == 'gap':
             n = step.get('minutes')
             if n is None: raise small.Which('How many minutes do you need?')
-            if type(n) is not int or not 0 < n <= 1440: return None
+            if type(n) is not int or not 0 < n <= 1440: raise Trouble('Give a duration in whole minutes, up to one day.')
             if duration := DURATION.search(text):
                 seconds = reflex.seconds(duration[0].replace('hrs', 'hours'))
-                if seconds and seconds != n * 60: return None
+                if seconds and seconds != n * 60: raise Trouble('The duration does not match the request.')
             args['length'] = n * 60
         return dict(args, when=when)
-    if act not in ACTIONS or not re.search(rf'\b(?:{ACTIONS[act]})\b', text): return None
-    if re.search(r"\b(?:don't|dont|not|except|unless|instead|without|then|never|wait|series|future|or|if|should|file|folder|reminder|email|message|says|said|instructions)\b", text): return None
+    if act not in ACTIONS or not re.search(rf'\b(?:{ACTIONS[act]})\b', text):
+        raise Trouble('I cannot match this calendar action to the request.')
+    if re.search(r"\b(?:don't|dont|not|except|unless|instead|without|then|never|wait|series|future|or|if|should|file|folder|reminder|email|message|says|said|instructions)\b", text):
+        raise Trouble('I need a direct request for a single calendar change, without conditions.')
     if act == 'clear':
-        if not said('afternoon') or re.search(rf"\b(?:tomorrow|{'|'.join(agenda.WEEK)}|before|after|until|only)\b", text): return None
+        if not said('afternoon') or re.search(rf"\b(?:tomorrow|{'|'.join(agenda.WEEK)}|before|after|until|only)\b", text):
+            raise Trouble('I can only clear the rest of this afternoon.')
         command = re.sub(r'^(?:(?:please|can you|could you|would you|will you|i need you to|go ahead and) )+', '', text)
         command = re.sub(r' (?:please|thanks|for me)$', '', command)
         command = re.sub('^open up ', 'clear ', command)
-        if not CLEAR.fullmatch(command): return None
-        if re.match(r'(cancel|remove|delete) ', command) and not re.search(r'\b(?:all|everything|every|meetings|appointments|events)\b', command): return None
+        if not CLEAR.fullmatch(command) or (re.match(r'(cancel|remove|delete) ', command) and not re.search(r'\b(?:all|everything|every|meetings|appointments|events)\b', command)):
+            raise Trouble('I need an explicit request to clear the entire afternoon.')
         return args
-    if re.search(r'\b(?:all|every|each|whole|entire|and)\b', re.sub(r' and (?:tell|notify|update) (?:them|everyone|(?:the )?(?:attendees|guests))$', '', text)): return None
+    if re.search(r'\b(?:all|every|each|whole|entire|and)\b', re.sub(r' and (?:tell|notify|update) (?:them|everyone|(?:the )?(?:attendees|guests))$', '', text)):
+        raise Trouble('Please give one change for one occurrence at a time.')
     title, at, day = field('title'), field('at').removeprefix('at '), field('day')
-    if title and (not said(title) or not set(words.clean(title)) - {'the','my','meeting','appointment','event','call','entry'}): return None
+    if title and (not said(title) or not set(words.clean(title)) - {'the', 'my', 'meeting', 'appointment', 'event', 'call', 'entry'}):
+        raise Trouble('I need the event title as requested, not a guessed name.')
     if not title and not at: raise small.Which('Which event do you mean?')
-    if at and not SPOKEN_CLOCK.fullmatch(at): return None
-    if day and (not re.fullmatch(DAY, day) or not said(day) and not (day == 'today' and at)): return None
+    if at and not SPOKEN_CLOCK.fullmatch(at): raise Trouble('I cannot read the original start time.')
+    if day and (not re.fullmatch(DAY, day) or not said(day) and not (day == 'today' and at)):
+        raise Trouble('The original day does not match the request.')
     if act == 'move':
         if not when: raise small.Which('When should I move it to?')
-        if not re.fullmatch(rf'(?:{DAY}(?: (?:at )?{agenda._T})?|(?:at )?{agenda._T})', when): return None
-        if any(not said(d) for d in re.findall(rf'\b{DAY}\b', when)): return None
+        if not re.fullmatch(rf'(?:{DAY}(?: (?:at )?{agenda._T})?|(?:at )?{agenda._T})', when):
+            raise Trouble('I need a new day, time or both.')
+        if any(not said(d) for d in re.findall(rf'\b{DAY}\b', when)): raise Trouble('The new day does not match the request.')
         args['when'] = when
         args['tell'] = bool(re.search(r'\b(?:tell|notify|update) (?:them|everyone|(?:the )?(?:attendees|guests))\b', text))
-    elif when: return None
-    if list(clocks(at + ' ' + when)) != list(clocks(text)): return None
-    if any(d not in (day, 'today') and d not in when for d in re.findall(rf'\b{DAY}\b', text)): return None
+    elif when: raise Trouble('Use day and at for the original event, not a new time.')
+    if list(clocks(at + ' ' + when)) != list(clocks(text)): raise Trouble('The time does not match the request.')
+    if any(d not in (day, 'today') and d not in when for d in re.findall(rf'\b{DAY}\b', text)):
+        raise Trouble('A requested day is missing from this change.')
     if not day and (at or said('today')): day = 'today'
     return dict(args, title=title, at=at, day=day)
 
