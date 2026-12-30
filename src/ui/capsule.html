@@ -328,7 +328,7 @@ function paint(){
  if(tiny||typing&&!holding)return $('line').replaceChildren(),grow(),fit();
  /* two lines at most: of what is being said the newest two, of anything else the first two, also of a tip in another language, which takes more letters, and of why it did not start; all of it when he comes to read it, when no call is open and nobody says it, and always of a question */
  /* Keep every numbered destination readable while he decides, even after the small chip expires. */
- const all=wrap(line,w-beside,px),most=text[1]&&mood!=='broken'&&!((kind==='tip'||poked)&&lines.length)?1:2,box=$('line'),whole=all.length>most&&!!(holding||yours&&text[0]===yours||(over||(mine||!live()||(answer?.choice||answer?.unspoken)&&text[0]===answer.text)&&kind==='it')&&!busy&&kind!=='you');box.className=whole?'all':'';B.classList.toggle('long',whole);
+ const all=kind==='part'?[partTitle(line,w-beside)]:wrap(line,w-beside,px),most=text[1]&&mood!=='broken'&&!((kind==='tip'||poked)&&lines.length)?1:2,box=$('line'),whole=all.length>most&&!!(holding||yours&&text[0]===yours||(over||(mine||!live()||(answer?.choice||answer?.unspoken)&&text[0]===answer.text)&&kind==='it')&&!busy&&kind!=='you');box.className=whole?'all':'';B.classList.toggle('long',whole);
  if(whole){if(box.textContent!==line||box.querySelector('div'))box.textContent=line}
  else{const newest=spoken&&live()&&!busy,some=!newest?all.slice(0,most):most>1?all.slice(-most):[tail(line,w-beside)];if(!newest&&all.length>most){const e=some[most-1];some[most-1]=(wide(e+'\u2026',15)>w-beside?e.replace(/\s*\S+$/,''):e).replace(/[\s.,;:]+$/,'')+'\u2026'};
   if(box.firstChild&&!box.querySelector('div'))box.replaceChildren();while(box.childNodes.length>some.length)box.lastChild.remove();
@@ -445,6 +445,7 @@ function wrap(t,px,size=15){const out=[];for(const part of t.split('\n')){let ro
   for(let w of part.split(/\s+/).filter(Boolean)){while(wide(w,size)>px){let n=1,no=Math.min(w.length,Math.ceil(px));while(no-n>1){const k=n+no>>1;if(wide(w.slice(0,k),size)>px)no=k;else n=k}if(row)out.push(row);row='';out.push(w.slice(0,n));w=w.slice(n)}
    if(row&&wide(row+' '+w,size)>px){out.push(row);row=w}else row=row?row+' '+w:w}
   if(row)out.push(row)}return out.length?out:['']}
+function partTitle(t,px){if(wide(t,15)<=px)return t;let row='';for(const word of t.split(/\s+/)){const next=row?row+' '+word:word;if(wide(next+'\u2026',15)>px)break;row=next}return row+'\u2026'}
 /* the newest words that fit on one line */
 function tail(t,px){let row='';for(const w of t.split(/\s+/).filter(Boolean).reverse()){const more=row?w+' '+row:w;if(row&&wide(more,15)>px)break;row=more}return row}
 /* The height follows as smoothly as the width, from wherever it is at that moment. data-tall says at once where it ends: the window and the clicks belong to that, not to a moment on the way.
@@ -546,8 +547,8 @@ function on(m){counted(m);
  case'working':begun(m.text);wanted=m.text;busy='working';since=now();say(m.text);break;
  case'thinking':busy='thinking';say(m.web?'Checking the web':m.picture?'Looking at it':'Thinking it through','','',time);break;
  /* do: something that was tried. Without it, it only says what it waits for */
- case'step':if(!holding)stepped(m),say(m.text,m.ok===false&&m.do?'Did not work':'','',time);break;
- case'reads':if(busy&&!holding&&!stopping())say(wanted,m.text,'',time);break;      // his words stay, and which windows it looks at stands under them
+ case'step':if(!holding)stepped(m),say(m.text,m.ok===false&&m.do?'Did not work':m.part||'',m.part?'part':'',time);break;
+ case'reads':if(busy&&!holding&&!stopping())say(m.title||wanted,m.text,m.title&&m.text?'part':'',time);break;
  case'bulk':if(!holding)say(m.text,m.item||'','',time);break;
  case'guide':if(m.do==='step'&&!holding)say(m.say,m.done?'Done':'Step '+m.n+(m.of?' of '+m.of:''));break;
  case'habit':if(['run','ran','fired','missed','lost'].includes(m.do)&&m.text&&!holding){if(!m.do.startsWith('r'))late={text:m.text,at:now()};say(m.text,m.do==='run'&&m.of?`Step ${m.step} of ${m.of}`:'')}break;

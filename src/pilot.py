@@ -5182,8 +5182,9 @@ class TerpPilot:
                 return own(led, goal) and self._carry_out(goal, window, turns, desktop, talk, True) or self._carry_out(goal, window, turns, desktop, talk, led=led)
         if turns is LOCAL_TURNS and desktop and not (quick or self.guest or went or returning or begun):
             after = horizon.after_report(goal, window, talk)
-            if head and (after or horizon.bot_game(goal, window) or quick_turn.order(goal)):
-                # Never arm a continuation from an unfinished utterance.
+            if head and (after or horizon.bot_game(goal, window) or quick_turn.order(goal) or reflex.number_first(goal)):
+                # Never arm a continuation from an unfinished utterance. For a form beginning with a number,
+                # let the ordinary shortcut and its readback run first: a plan for the old form would be discarded.
                 while head:
                     goal, sure = head(goal)
                     if not goal or self.halted or self.gone():
@@ -6611,6 +6612,7 @@ class TerpPilot:
                 if real != goal or already != aware or self.ahead or self.window is not was or sure and across.defer_notes(goal):         # he went on talking: it starts over with all of it. Or he pointed into another window, and what it writes now has the numbers of this one
                     misheard, fresh, kept = real, False, self.drop()
                     calls -= 1
+            show_plan = local and not (head or self.steps or misheard or mode or game or reminder or returning)
             while True:
                 if progress and (self.halted or self.gone()):
                     return finish("stopped", "")
@@ -6620,6 +6622,9 @@ class TerpPilot:
                 except queue.Empty:
                     if self.halted:
                         return finish("stopped", "")
+                    if show_plan and not self.steps and time.perf_counter() - put >= .7:
+                        show_plan = None        # retire the planning line as soon as there is a proposal
+                        self.emit("planning")
                     if head and misheard:           # the brain is still reading
                         real, sure = head(None)
                         if real is None:
@@ -6687,6 +6692,10 @@ class TerpPilot:
                     stale, kept = True, self.drop()
                     self.emit("repair", why="The user changed the instructions. Checking the next step again.")
                     continue
+                if show_plan is None:
+                    show_plan = False
+                    row = getattr(self.window, "rows", {}).get(item["id"]) if type(item.get("id")) is int else None
+                    self.emit("planned", step=item, name=(row or {}).get("label") or "")
                 if second or late:
                     ask, second, fresh = second, None, True
                     heard = ask and ask()
@@ -8110,8 +8119,7 @@ class TerpPilot:
             def wait_notice(text):
                 self.wait_status = text
                 self.emit("note", text=text)
-                if self.host:
-                    self.host.say(text)
+                self.emit("waiting", text=text)
 
             def cancelled_wait():
                 if self.halted or self.gone():
@@ -8821,8 +8829,15 @@ class TerpPilot:
                 self.act(step, page)            # reads the window again and lets go if the control changed
                 reported = self.steps.pop()
                 self.first, moved, until = self.first or spent(), False, time.perf_counter() + 1.5
+                # With no change listener, try the proof immediately. If the window still looks the same,
+                # pace further reads as before. With a listener keep the normal wake-up on the first change.
+                wait = bool((getattr(page, "read_at", None) or (0, None))[1])
                 while not self.kept and not moved and time.perf_counter() < until:
-                    wait_for_change(page, self.check)
+                    if wait:
+                        wait_for_change(page, self.check)
+                    else:
+                        self.check()
+                        wait = True
                     moved = not native.u.IsWindow(page.at["window_id"]) or page.read().describe() != before
             elif hit.kind in ("click", "tab"):
                 press = proof.Press(step, hit.name, page) if hit.kind == "click" else None
@@ -9095,7 +9110,7 @@ class TerpPilot:
     def later(self, hit, page, desktop, end, spent, preference=None):
         """The short commands that take more than one press, or are about whole windows. Each one is seen to have worked, or says it did not."""
         kind, value, name = hit
-        pressed, text, was_at, known = False, None, undo.spot(page), None
+        pressed, text, was_at, known, reported = False, None, undo.spot(page), None, False
 
         def until(test, wait):
             stop = time.perf_counter() + wait
@@ -9213,6 +9228,7 @@ class TerpPilot:
                     pressed = isinstance(to, bool)          # a second press takes a tick away again, so from here on the brain must not do it. The same number twice is no harm
                     self.act(step, page)
                     self.steps.pop()
+                    reported = True             # act already showed this change by its field name
                     took = until(lambda: says(now()) == to, .6)
                     more = others() != had or bool(getattr(page, "asks", "")) or any(map(proof.bad, set(page.text.split("\n")) - was))
                     if not pressed and (more or not took):
@@ -9287,7 +9303,8 @@ class TerpPilot:
         self.first, self.draft = self.first or spent(), None
         self.steps.append(dict(step, ms=spent(), name=name))
         self.even = self.past.count
-        self.emit("step", step=step, ok=True, ms=spent(), name=name)
+        if not reported:
+            self.emit("step", step=step, ok=True, ms=spent(), name=name)
         return end("done", f"{text or 'Done: ' + name[:60]}.", quick=True, proof=["seen"])
 
     def aim(self, row, page):

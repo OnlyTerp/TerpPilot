@@ -1007,6 +1007,17 @@ SIGNED = re.compile(r"(?:^|\s)[^\w\s]*[-+.,\u2010-\u2015\u2212][^\w\s]*\d")     
 TICK = re.compile(r"(?:(?:check|tick)|(uncheck|untick)) (?:the |my )?(.+?) (?:check ?)?box")
 
 
+def number_first(text):
+    """A form starting with a numeric shortcut. Plan after checking that field, not once before it and again after it."""
+    if not text or not JOINED.search(text.lower()) or not FILL.match(plain(text)) or SIGNED.search(text):
+        return False
+    pieces = tongue.parts(text)
+    if len(pieces) < 2:
+        return False
+    first = FILL.fullmatch(plain(pieces[0]))
+    return bool(first and first[2].isdigit() and all(FILL.fullmatch(plain(piece)) for piece in pieces[1:]))
+
+
 def field(said, rows, options):
     """"Set the quantity to five", "set the priority to high", "check the gift wrap box": gives the control and what it has to say then, if only one has exactly that name and
     only one thing can be meant. Words he wants written are not that: how they are spelled cannot be heard."""

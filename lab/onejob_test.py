@@ -59,6 +59,18 @@ class Words(unittest.TestCase):
 
 
 class Goes(ledger_test.Lab):
+    def test_one_plan_after_the_first_field(self):
+        w = Form(fields=dict(Quantity="4", Room="Study"), button="Preview")
+        w.rows[1]["value"] = "7"
+        def plan(text, p):
+            return [dict(do="set", id=2, value="Study"), dict(do="done", say="Changed both fields.",
+                    expect=[dict(id=1, value="4"), dict(id=2, value="Study")])]
+        p = self.start(w, plan)
+        order = "Please set Quantity to 4, then set Room to Study."
+        r = p.run(order, w, pilot.LOCAL_TURNS, self.desk, (), head=lambda text: (order, True))
+        self.assertEqual((r["status"], w.sets), ("done", [("Quantity", "4"), ("Room", "Study")]))
+        self.assertEqual(len(p.brain.prompts), 1)
+
     def job(self, goal=BUILD, ends=None):
         """A job that got something done and ended. Gives the planner, its window and how it ended; p.new() is what the brain is asked from then on."""
         w = Form(fields=FIELDS, button="Build")
