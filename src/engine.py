@@ -346,11 +346,27 @@ def node_fix(order):
     return NODE_FIX.fullmatch(request)
 
 
+def scene_constant(order):
+    """A named constant with a literal value, not a calculation or a second edit."""
+    scene, request = scene_request(order)
+    if not scene or len(request) > 400:
+        return None
+    number = r"-?(?:\d+(?:\.\d+)?|\.\d+)"
+    match = re.fullmatch(rf"(?i)(?:set|change) (?:the )?([a-z_]\w*) constant to ({number}) (?:using|in) ([\w-]+\.gd)"
+                         rf"(?:[ ,.;!]+(?:(?:actually|no|wait|sorry)[, ]+)?(?:use|make|set|change|i meant?) "
+                         rf"(?:(?:it|that) )?(?:to )?({number})(?: instead)?)*[.!]?", request)
+    if match:
+        return match[3], match[1], match[4] or match[2]
+    return None
+
+
 def scene_script(order):
     """A single named GDScript he explicitly asks to change for a named scene."""
     scene, request = scene_request(order)
     if not scene or len(request) > 400:
         return ""
+    if literal := scene_constant(order):
+        return literal[0]
     scripts = re.findall(r"(?i)(?<!\S)([\w-]+\.gd)\b", request)
     if len(scripts) != 1 or not re.search(r"(?i)\b(?:using|in|inspect) [\w-]+\.gd\b", request):
         return ""
@@ -688,7 +704,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             return self.FREE
         scene, request = scene_request(order)
         if scene:
-            out.append(f'Work in {scene}: open it first, then use "current":true to test that scene, not the project.')
+            out.append(f'Work in {scene}: open it first. To test that scene use "current":true. To run the main project omit both current and scene; an edited component may not run on its own.')
             if value := scene_value(self.direct_order()):
                 out.append("Use the final value only: " + json.dumps(value[1]) + ". After any correction save again and repeat the playtest. A live get does not verify disk or an earlier build.")
         elif order and COPY_SCENE.match(order.strip()) and re.search(r"(?i)\b(?:scene|tscn)\b", order):
@@ -1153,7 +1169,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             return to
         if kind == 20:
             if isinstance(to, list) and len(to) in (3, 4):
-                return to
+                return to if len(to) == 4 else [*to, now[3]]
             raise Trouble("say a colour for that")
         if kind == 24:                          # a file: a texture, a sound
             if p["name"] in ("material", "material_override"):
@@ -1739,11 +1755,15 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             while True:
                 order = self.direct_order()
                 if order != edit["order"]:
-                    latest = scene_value(order)
-                    if not latest or not latest[2] or not self.current_edit(e) or self.halt or edit.get("script"):
+                    if not self.current_edit(e) or self.halt:
                         raise Trouble("The request changed. I can't confirm saving the latest edit")
                     edit["saved"] = False
-                    self.change(e, [latest[1]])
+                    if edit.get("script") and scene_constant(order):
+                        self.edit(e, self.window)
+                    elif not edit.get("script") and (latest := scene_value(order)) and latest[2]:
+                        self.change(e, [latest[1]])
+                    else:
+                        raise Trouble("The request changed. I can't confirm saving the latest edit")
                     edit = self.pending
                 saved = self.ask(e, "save_checked", scene=edit["scene"], checks=list(edit["checks"].values()), script=edit.get("script", ""))
                 if saved.get("scene") != edit["scene"] or not saved.get("verified"):
@@ -2061,7 +2081,13 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             return reply
 
         if script:
-            return codepatch.edit_script(h, guard, editor, linked_scene=scene)
+            previous = self.current_edit(e)
+            literal = scene_constant(order)
+            result = codepatch.edit_script(h, guard, editor, linked_scene=scene, literal=literal)
+            if (literal and previous and previous["saved"] and previous["order"] != order
+                    and previous.get("script") and previous["scene"] == scene and self.pending is not previous):
+                result += " " + self.do_save(e, {})
+            return result
         if not repair:
             return codepatch.edit_script(h, guard, editor)
 
@@ -2372,6 +2398,9 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         edit = self.current_edit(e)
         if edit:
             self.do_save(e, {})
+            # A correction during the save replaces the pending edit. Pin
+            # the build to the version that actually passed disk readback.
+            edit = self.pending
         platform, end, template = PRESETS[to]
         name = re.search(r'(?m)^config/name="([^"]*)"', read(e.folder / "project.godot"))
         stem = re.sub(r"[^\w -]+", "", name[1] if name else "").strip() or e.folder.name
