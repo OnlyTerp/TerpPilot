@@ -4669,6 +4669,9 @@ class TerpPilot:
         again, asked = secondlook.Again(self, done, look, ran, came), (self.open, self.search_question, self.field_question, self.name_question)
         self.open, self.search_question, self.field_question, self.name_question = False, False, "", ""        # nobody has answered anything
         self.emit("repair", code="second_look", why=f"it ended with {str(done.get('say') or '')[:200]!r}, so it looks once more")
+        end = time.perf_counter() + 1           # a window that has only just opened has something to show by then
+        while time.perf_counter() < end and not self.halted:
+            time.sleep(.05)
         last = self._work(self.goal, self.window, LOCAL_TURNS, given[3], given[4] if len(given) > 4 else (), late=given[8] if len(given) > 8 else None, went=again, voice_app=more.get("voice_app"))
         if last and last["status"] in ("unproven", "unverified") and len(last["steps"]) == len(ran_before) and done["status"] not in ("unproven", "unverified"):
             last = dict(last, status="error")   # it did nothing and knows less than before: what the first try said is better
