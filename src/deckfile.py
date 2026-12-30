@@ -208,12 +208,12 @@ def even(look, items, wide, levels, high_all, least):
     raise Tight({0: f"too many words for the room: {worst[0][:60]!r}"})
 
 
-def stack(look, points, a, big=24, small=18):
+def stack(look, points, a, big=26, small=22):
     """Up to four points under each other, with a line between them, spread over the height."""
     points, out = pairs(points), []
     room = a.h / len(points)
     pad = min(.32, room * .16)
-    sized = even(look, points, a.w, (Level(big if any(d for _, d in points) else big + 2, "ink", "head"), Level(small, "muted", before=4)), room - 2 * pad, 16)
+    sized = even(look, points, a.w, (Level(big if any(d for _, d in points) else big + 2, "ink", "head"), Level(small, "muted", before=4)), room - 2 * pad, 18)
     tall = [high(look, [(t, n) for t, n in zip(p, (0, 1)) if t], sized, a.w) for p in points]
     gap = min(.55, (a.h - sum(tall)) / len(points) / 2)
     y = a.y
@@ -231,7 +231,7 @@ def grid(look, head, rows, a, size=20, sums=False, accent=None, most=.95):
     rows = [[str(c) for c in r] for r in rows]
     cols = range(len(rows[0]))
     number = [all(re.fullmatch(r"[-+(]?\W{0,3}\d[\d.,:'’ ]*\W{0,3}(?:[a-zA-Z%/]{0,8})\)?|[-–—]?", r[c].strip()) for r in rows) and any(r[c].strip() for r in rows) for c in cols]
-    for size, whole in [(s, True) for s in range(size, 17, -1)] + [(s, False) for s in range(size, 13, -1)]:        # a little smaller is better than a name on two lines
+    for size, whole in [(s, True) for s in range(size, 19, -1)] + [(s, False) for s in range(size, 15, -1)]:        # a little smaller is better than a name on two lines
         need = [max(max(width(t, look.head, size), width(t, look.body, size, True)) / 72 for t in ([head[c]] if head else []) + [r[c] for r in rows]) + .36 for c in cols]
         words = [max((width(w, look.head, size) / 72 for r in ([head] if head else []) + rows for w in r[c].split()), default=0) + .36 for c in cols]
         spare = a.w - sum(need)
@@ -280,9 +280,9 @@ def cover(look, p, _, by):
     wide, foot = (7.6 if look.shape == "round" else 9.9), H - 1.25 if look.shape == "foot" else H - .5
     out = [title(look, (LEFT, 1.65, wide, 3.1), p["title"], 60, "on", "b", 36)]
     if p.get("sub"):
-        out.append(text(look, (LEFT, 4.98, wide, .95), [(p["sub"], 0)], Level(22, "on"), name="Subtitle"))
+        out.append(text(look, (LEFT, 4.98, wide, .95), [(p["sub"], 0)], Level(26, "on"), name="Subtitle", least=20))
     if by:
-        out.append(text(look, (LEFT, foot - .02 if look.shape == "foot" else foot - .55, 9, .5), [(by, 0)], Level(16, "on"), anchor="ctr", name="Date and author"))
+        out.append(text(look, (LEFT, foot - .02 if look.shape == "foot" else foot - .55, 9, .5), [(by, 0)], Level(18, "on"), anchor="ctr", name="Date and author"))
         if look.shape == "foot":
             out[-1] = out[-1]._replace(at=Area(LEFT, H - .88, 9, .5))
     return Sheet("Title", "deep", decor + out)
@@ -290,7 +290,7 @@ def cover(look, p, _, by):
 
 def beside(look, words, items, name):
     """The statement on the left and what proves it on the right. Two short points move towards the middle of the page, together with their statement."""
-    things = stack(look, items, Area(6.35, .98, W - LEFT - 6.35, 5.55), 28, 20)
+    things = stack(look, items, Area(6.35, .98, W - LEFT - 6.35, 5.55), 30, 23)
     head = title(look, (LEFT, .85, 4.75, 5.2), words, 36)
     used = max(things[-1].at.y + things[-1].at.h - .98, high(look, head.data, head.levels, 4.75))
     down = max(0, (5.4 - used) * .42)
@@ -308,7 +308,7 @@ def points(look, p, a, by):
         return beside(look, p["title"], items, f"Statement and {len(items)} points")
     both = pairs(items)
     if len(items) >= 4 and all(d for _, d in both):
-        table = grid(look, None, both, a, 21, accent="lead")
+        table = grid(look, None, both, a, 25, accent="lead")
         return Sheet("Statement and rows", "paper", [title(look, a.title, p["title"]), table])
     rest = stack(look, items, a, 24)
     down = max(0, a.h - (rest[-1].at.y + rest[-1].at.h - a.y)) * .3 if rest and len(items) < 3 else 0
@@ -322,19 +322,19 @@ def number(look, p, a, by):
         sizes = [text(look, (LEFT, 1.55, half - LEFT - .45, 2.6), [(p["number"], 0)], Level(s, "on", "head"), anchor="b", name="Number", least=s) for s in (150, 130, 112, 96, 84, 72, 60, 48) if width(p["number"], look.head, s) <= 72 * (half - LEFT - .5) and s * look.tall("head") * .94 <= 72 * 2.6][:1]
         if not sizes:
             raise Tight({0: "the big number is too long; put the unit into its label"})
-        label = text(look, (LEFT, 4.3, half - LEFT - .5, 1.9), [(p["label"], 0)], Level(24, "on"), name="What it is")
+        label = text(look, (LEFT, 4.3, half - LEFT - .5, 1.9), [(p["label"], 0)], Level(28, "on"), name="What it is", least=20)
         right = half + .75
         wide = W - LEFT - right
         head = title(look, (right, .85, wide, 1.9 if more else 5.4), p["title"], 32 if more else 38, "ink", "t" if more else "ctr", 24)
-        rest = stack(look, more, Area(right, 3.05, wide, 3.5), 24, 18) if more else []
+        rest = stack(look, more, Area(right, 3.05, wide, 3.5), 26, 22) if more else []
         down = max(0, 6.4 - rest[-1].at.y - rest[-1].at.h) * .42 if rest else 0
         head, *rest = [t._replace(at=t.at._replace(y=t.at.y + down)) for t in [head, *rest]]
         return Sheet(f"Number and {len(more)} points", "paper", [Thing("area", Area(0, 0, half, H), None, "deep"), head, sizes[0], label, *rest])
     half = a.w * .42 if more else a.w
     size = next((s for s in (120, 96, 80, 66, 54, 44) if width(p["number"], look.head, s) <= 72 * half), 36)
     x = [title(look, a.title, p["title"]), text(look, (a.x, a.y, half, a.h * .55), [(p["number"], 0)], Level(size, "accent", "head"), anchor="b", name="Number", least=36),
-         text(look, (a.x, a.y + a.h * .58, half, a.h * .4), [(p["label"], 0)], Level(22, "ink"), name="What it is")]
-    rest = stack(look, more, Area(a.x + half + .5, a.y, a.w - half - .5, a.h), 22, 17) if more else []
+         text(look, (a.x, a.y + a.h * .58, half, a.h * .4), [(p["label"], 0)], Level(24, "ink"), name="What it is")]
+    rest = stack(look, more, Area(a.x + half + .5, a.y, a.w - half - .5, a.h), 26, 22) if more else []
     down = (a.h - (rest[-1].at.y + rest[-1].at.h - a.y)) * .45 if rest else 0
     return Sheet("Number", "paper", x + [t._replace(at=t.at._replace(y=t.at.y + down)) for t in rest])
 
@@ -344,9 +344,9 @@ def compare(look, p, a, by):
     wide, sides = (a.w - gap) / 2, [p["left"], p["right"]]
     texts = [[(s["name"], 0)] + [(": ".join(filter(None, q)), 1) for q in pairs(s["points"])] for s in sides]
     better = {"left": 0, "right": 1}.get(p.get("better"))
-    levels = Level(30, "ink", "head"), Level(22, "ink", before=14, bullet=True)
+    levels = Level(32, "ink", "head"), Level(26, "ink", before=14, bullet=True)
     inner = Area(0, 0, wide - .8, a.h - .75)
-    sized = min((fit(look, t, levels, inner, "comparison") for t in texts), key=lambda v: v[1].size)
+    sized = min((fit(look, t, levels, inner, "comparison", 20) for t in texts), key=lambda v: v[1].size)
     tall = min(a.h, max(high(look, t, sized, inner.w) for t in texts) + 1.15)
     tall = max(tall, min(a.h, 4.2))
     for i, t in enumerate(texts):
@@ -363,11 +363,11 @@ def s_name(i):
 def timeline(look, p, a, by):
     steps = pairs(p["steps"])
     if len(steps) > 5:
-        return Sheet("Dates in rows", "paper", [title(look, a.title, p["title"]), grid(look, None, steps, a, 20, accent="lead")])
+        return Sheet("Dates in rows", "paper", [title(look, a.title, p["title"]), grid(look, None, steps, a, 24, accent="lead")])
     n, gap = len(steps), .3
     wide = (a.w - gap * (n - 1)) / n
     y = a.y + a.h * .36
-    for big, small in ((34, 24), (30, 22), (26, 20), (24, 18), (20, 16)):
+    for big, small in ((34, 26), (30, 24), (26, 22), (24, 20), (22, 18)):
         sized = Level(big, "accent", "head"), Level(small, "ink")
         if all(lines(d, look.head, big, 72 * wide) == 1 and high(look, [(t, 1)], sized, wide) <= a.h * .55 for d, t in steps):
             break
@@ -386,9 +386,9 @@ def process(look, p, a, by):
     steps = pairs(p["steps"])
     n, gap = len(steps), .45
     if n > 5:
-        return Sheet("Steps in rows", "paper", [title(look, a.title, p["title"]), grid(look, None, [(str(i), " · ".join(filter(None, s))) for i, s in enumerate(steps, 1)], a, 20, accent="lead")])
+        return Sheet("Steps in rows", "paper", [title(look, a.title, p["title"]), grid(look, None, [(str(i), " · ".join(filter(None, s))) for i, s in enumerate(steps, 1)], a, 24, accent="lead")])
     wide = (a.w - gap * (n - 1)) / n
-    sized = even(look, steps, wide, (Level(28 if n < 5 else 22, "ink", "head"), Level(20, "muted", before=6)), a.h - 1.6, 16)
+    sized = even(look, steps, wide, (Level(30 if n < 5 else 24, "ink", "head"), Level(24 if n < 5 else 20, "muted", before=6)), a.h - 1.6, 18)
     used = 1.25 + max(high(look, [(t, k) for t, k in zip(s, (0, 1)) if t], sized, wide) for s in steps)
     top = a.y + (a.h - used) * .38
     out = [title(look, a.title, p["title"])]
@@ -404,13 +404,13 @@ def process(look, p, a, by):
 def table(look, p, a, by):
     note = p.get("note")
     if len(p["rows"][0]) < 4 and len(p["rows"]) < 7 and all(len(c) < 28 for r in p["rows"] for c in r):         # a small table is no wider than the eye can follow, and larger
-        t = grid(look, p["head"], p["rows"], a._replace(w=a.w * (.6 if note else .72)), 24, bool(p.get("total")), most=.8)
-        side = text(look, (a.x + a.w * .7, a.y + .2, a.w * .3, t.at.h - .2), [(note, 0)], Level(22, "ink"), anchor="ctr", name="Note") if note else None
+        t = grid(look, p["head"], p["rows"], a._replace(w=a.w * (.62 if note else .8)), 28, bool(p.get("total")), most=.8)
+        side = text(look, (a.x + a.w * .7, a.y + .2, a.w * .3, t.at.h - .2), [(note, 0)], Level(24, "ink"), anchor="ctr", name="Note", least=18) if note else None
         return Sheet("Small table", "paper", [title(look, a.title, p["title"]), t] + [side] * bool(note))
     room = a._replace(h=a.h - .65) if note else a
-    t = grid(look, p["head"], p["rows"], room, 20, bool(p.get("total")), most=.72)
+    t = grid(look, p["head"], p["rows"], room, 24, bool(p.get("total")), most=.72)
     out = [title(look, a.title, p["title"]), t]
-    return Sheet("Table", "paper", out + ([text(look, (a.x, t.at.y + t.at.h + .25, a.w, .5), [(note, 0)], Level(16, "muted"), name="Note")] if note else []))
+    return Sheet("Table", "paper", out + ([text(look, (a.x, t.at.y + t.at.h + .25, a.w, .5), [(note, 0)], Level(18, "muted"), name="Note")] if note else []))
 
 
 def chart(look, p, a, by):
@@ -420,7 +420,7 @@ def chart(look, p, a, by):
     side = a.w * .3 if note else 0
     out = [title(look, a.title, p["title"]), Thing("chart", Area(a.x, a.y, a.w - side - (.5 if note else 0), a.h), p, None, (), "t", "Chart")]
     if note:
-        out.append(text(look, (a.x + a.w - side, a.y + .3, side, a.h - .6), [(note, 0)], Level(22, "ink"), anchor="ctr", name="What it means"))
+        out.append(text(look, (a.x + a.w - side, a.y + .3, side, a.h - .6), [(note, 0)], Level(24, "ink"), anchor="ctr", name="What it means", least=18))
     return Sheet("Chart" + (" and note" if note else ""), "paper", out)
 
 
@@ -442,7 +442,7 @@ def picture(look, p, a, by):
         return Sheet(f"Picture and {len(items)} points", "paper", [Thing("picture", Area(x, 0, W - x, H), p["file"], None, (), "t", p.get("alt") or p["title"]), head, *rest])
     half = a.w * .5
     x = [title(look, a.title, p["title"]), Thing("picture", Area(a.x + half + .3, a.y, a.w - half - .3, a.h), p["file"], None, (), "t", p.get("alt") or p["title"])]
-    return Sheet("Picture", "paper", x + (stack(look, items, Area(a.x, a.y, half - .1, a.h), 22, 17) if items else []))
+    return Sheet("Picture", "paper", x + (stack(look, items, Area(a.x, a.y, half - .1, a.h), 26, 22) if items else []))
 
 
 def following(look, p, a, by):
@@ -461,15 +461,15 @@ def following(look, p, a, by):
         return beside(look, p["title"], still, f"Open points, {len(still)}")
     out = [title(look, a.title, p["title"])]
     if steps:
-        side = 3.75 if still else 0
+        side = 4.4 if still else 0
         room = a._replace(w=a.w - side - .45 * bool(side))
         keep = [0] + [c for c in (1, 2) if any(s[c] for s in steps)]
         head = [("What", "Who", "When")[c] for c in keep] if len(keep) > 1 else None
-        out.append(grid(look, head, [[s[c] for c in keep] for s in steps], room, 24, accent="last" if 2 in keep else None, most=1.15))
+        out.append(grid(look, head, [[s[c] for c in keep] for s in steps], room, 26, accent="last" if 2 in keep else None, most=1.15))
         if still:
             box = Area(a.x + a.w - side, a.y, side, a.h)
             words = [("Still open", 0)] + [(s, 1) for s in still]
-            sized = fit(look, words, (Level(22, "ink", "head"), Level(18, "ink", before=9, bullet=True)), Area(0, 0, side - .7, a.h - .7), "open points")
+            sized = fit(look, words, (Level(26, "ink", "head"), Level(22, "ink", before=9, bullet=True)), Area(0, 0, side - .7, a.h - .7), "open points", 18)
             tall = min(a.h, max(out[-1].at.h, high(look, words, sized, side - .7) + .8, 3.2))
             out += [Thing("area", box._replace(h=tall), None, "tint"), Thing("text", Area(box.x + .35, box.y + .32, side - .7, tall - .5), words, None, sized, "t", "Still open")]
     else:
@@ -556,7 +556,7 @@ def cells(n, look, t):
                 f'<a:tcPr marL="{0 if c == 0 else emu(.15)}" marR="{0 if right and c == len(d["wide"]) - 1 else emu(.15)}" marT="{emu(.08)}" marB="{emu(.08)}" anchor="ctr">{none}{top}{edge}<a:noFill/></a:tcPr></a:tc>')
     out = ""
     if d["head"]:
-        out += f'<a:tr h="{emu(.5)}">' + "".join(cell(w, c, "muted", "body", "ink", 19050, sz=min(16, size)) for c, w in enumerate(d["head"])) + "</a:tr>"
+        out += f'<a:tr h="{emu(.5)}">' + "".join(cell(w, c, "muted", "body", "ink", 19050, sz=min(18, size)) for c, w in enumerate(d["head"])) + "</a:tr>"
     for i, row in enumerate(d["rows"]):
         last = i == len(d["rows"]) - 1
         total = d["sums"] and last
@@ -609,7 +609,7 @@ def plot(look, p):
     dots = "" if line or mark is None else f'<c:dPt><c:idx val="{mark}"/><c:invertIfNegative val="0"/><c:bubble3D val="0"/><c:spPr>{look.fill("accent")}</c:spPr></c:dPt>'
     show = '<c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/>'
     mute = "".join(f'<c:dLbl><c:idx val="{i}"/><c:delete val="1"/></c:dLbl>' for i in range(1, n - 1) if line and i != mark and p["values"][i] != max(p["values"]))
-    labels = f'<c:dLbls>{mute}<c:numFmt formatCode="{form}" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>{size(16, "ink")}<c:dLblPos val="{"t" if line else "outEnd"}"/>{show}</c:dLbls>'
+    labels = f'<c:dLbls>{mute}<c:numFmt formatCode="{form}" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>{size(20 if n < 9 else 16, "ink")}<c:dLblPos val="{"t" if line else "outEnd"}"/>{show}</c:dLbls>'
     ser = ""
     for k, (name, values) in enumerate(series(p)):
         col, role = "BC"[k], "soft" if k or mark is not None else "accent"
@@ -625,9 +625,9 @@ def plot(look, p):
     low = min(every)
     base = low - (max(every) - low) * .35 if line and low > 0 else None
     flat = kind == "bar"
-    legend = f'<c:legend><c:legendPos val="t"/><c:overlay val="0"/>{size(16, "ink")}</c:legend>' if two else ""
+    legend = f'<c:legend><c:legendPos val="t"/><c:overlay val="0"/>{size(20, "ink")}</c:legend>' if two else ""
     axes = (f'<c:catAx><c:axId val="111"/><c:scaling><c:orientation val="{"maxMin" if flat else "minMax"}"/></c:scaling><c:delete val="0"/><c:axPos val="{"l" if flat else "b"}"/><c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/>'
-            f'<c:spPr><a:ln w="12700">{look.fill("line")}</a:ln></c:spPr>{size(16, "muted")}<c:crossAx val="222"/><c:crosses val="autoZero"/><c:auto val="0"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="1"/></c:catAx>'
+            f'<c:spPr><a:ln w="12700">{look.fill("line")}</a:ln></c:spPr>{size(20 if n < 9 else 16, "muted")}<c:crossAx val="222"/><c:crosses val="autoZero"/><c:auto val="0"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="1"/></c:catAx>'
             f'<c:valAx><c:axId val="222"/><c:scaling><c:orientation val="minMax"/>{f"<c:min val={chr(34)}{max(0, base):.6g}{chr(34)}/>" if base is not None else "" if low < 0 else "<c:min val=" + chr(34) + "0" + chr(34) + "/>"}</c:scaling><c:delete val="1"/><c:axPos val="{"b" if flat else "l"}"/><c:numFmt formatCode="{form}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="111"/><c:crosses val="autoZero"/></c:valAx>')
     return (f'<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" {NS.partition(" xmlns:p=")[0]}><c:roundedCorners val="0"/><c:chart><c:autoTitleDeleted val="1"/><c:plotArea><c:layout/>{drawn}{axes}<c:spPr><a:noFill/></c:spPr></c:plotArea>{legend}'
             f'<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>{size(16, "ink")}<c:externalData r:id="rId1"><c:autoUpdate val="0"/></c:externalData></c:chartSpace>')

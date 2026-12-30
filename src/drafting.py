@@ -214,6 +214,7 @@ class Desk:
         return raw
 
     model = True
+    loose = ()                  # headlines that still say more than the notes
     only = None                 # the one page that he wants changed
     rounds = ROUNDS             # looks at the pages. None if he asked only for other colours or for speaker notes: then no word of his changes
 
@@ -224,8 +225,16 @@ class Desk:
 
     def founded(self, made):
         """The words once more against the notes, by somebody who did not write them."""
-        if bad := tale.doubted(self.doubt, opened(made.story), tale.Notes(made.notes, made.wish)):
-            made = self.mend(made, "A reader who has only the notes says that these are not in them. Take them out or say what the notes say:\n- " + "\n- ".join(bad))
+        notes = tale.Notes(made.notes, made.wish)
+        bad = tale.doubted(self.doubt, opened(made.story), notes)
+        for turn in range(3):
+            self.loose = tale.claimed(self.doubt, opened(made.story), notes)
+            if turn == 2 or not (bad or self.loose):
+                break
+            new = self.mend(made, "A reader who has only the notes says that these are not in them. Take them out or say what the notes say:\n- " + "\n- ".join(bad + self.loose))
+            if new.story == made.story:
+                break
+            made, bad = new, []
         return made
 
     def mend(self, made, said, shorter=False):
@@ -242,9 +251,9 @@ class Desk:
                 grades = critic.judged(self.see, critic.drawn(raw), CALLED[made.story["kind"]])
             except (ImportError, OSError, RuntimeError) as e:
                 self.part.host.log("note", text=f"the pages were not looked at: {e!r}"[:200])
-                return made, ""
+                return made, self.look_at([])
             if not grades:                          # a model without eyes
-                return made, ""
+                return made, self.look_at([])
             worth = critic.worth(grades)
             better = best is None or worth > best[0]
             if better:
@@ -266,7 +275,13 @@ class Desk:
         else:
             path.write_bytes(kept)
         weak = [str(n) for n, (grade, _, _) in best[2].items() if grade < 3]
-        return made, f"Look at page {' and '.join(sorted(weak))} before you send it." if weak else ""
+        return made, self.look_at(weak)
+
+    def look_at(self, weak):
+        """What he should read again himself: weak pages, and headlines that may say more than his notes."""
+        weak = sorted({*weak, *(m[1] for x in self.loose if (m := re.match(r"page (\d+):", x)))}, key=int)
+        over = ["The title may say more than your notes."] if any(x.startswith("the top:") for x in self.loose) else []
+        return " ".join([f"Look at page {' and '.join(weak)} before you send it."] * bool(weak) + over)
 
     def open(self, path, slides):
         """In front of him, in his own program. Gives how it goes away again, and how it comes back."""
@@ -328,6 +343,10 @@ def opened(story):
     return s
 
 
+def absent(left):
+    return f"Not in it: {'; '.join(left[:6])}{f'; and {len(left) - 6} more' if len(left) > 6 else ''}."
+
+
 def report(made, count, note):
     """What he hears: what it is, in whose look, why it is shorter than he said, and what is missing."""
     s = made.story
@@ -340,7 +359,7 @@ def report(made, count, note):
     if s["open"]:
         out.append(f"Still open: {'; '.join(s['open'])}.")
     if left := tale.unsaid(s, tale.Notes(made.notes, made.wish)):
-        out.append(f"Not in it: {'; '.join(left[:3])}{f'; and {len(left) - 3} more' if len(left) > 3 else ''}.")
+        out.append(absent(left))
     return " ".join([*out, note, f"Saved {Path(made.path).name} in TerpPilot Drafts."]).replace("  ", " ")
 
 
@@ -419,6 +438,9 @@ def change(part, window, goal, slide, asked, model):
             return False
         again()
         return True
+    notes = tale.Notes(new.notes, new.wish)
+    if left := [x for x in tale.unsaid(new.story, notes) if x not in tale.unsaid(s, notes)]:
+        note = f"{note} {absent(left)}"
     return f"Changed {f'slide {slide}' if slide else 'it'}. {note} Saved {Path(new.path).name}. Undo brings the one before back.".replace("  ", " "), undo
 
 
