@@ -84,6 +84,14 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         press(0x1B); time.sleep(.5); agent.new_name(dict(do="type", text="lake"), mine); agent.named = (mine, len(agent.steps)); check("enter when the box has closed by itself is a look", agent.new_name(enter, mine) == dict(do="look"), agent.new_name(enter, mine))
         agent.steps.append(dict(do="click", id=1)); check("and after another step it is an enter again", agent.new_name(enter, mine) == enter)
         press(0x11, 0x45); time.sleep(1); check("the search field is no box for a name", carry.renaming(mine) is None, carry.renaming(mine))
+        # A menu swallowed the shortcut. The next type must not go into
+        # Search (or the list), even when the planner supplied it already.
+        agent.steps.append(dict(do="key", keys="ctrl+shift+n"))
+        try:
+            agent.new_name(dict(do="type", text="Winter plans"), mine)
+            check("no rename box: hold the name back", False)
+        except pilot.Hint as e:
+            check("no rename box: hold the name back", "box" in str(e), e)
         press(0x1B); press(0x11, 0x4C); time.sleep(1); check("nor is the address field", carry.renaming(mine) is None, carry.renaming(mine)); check("and Enter there asks as before", asks_for("Go to the boats", "boats"))
         press(0x1B); time.sleep(.5); pick(item(mine, "notes.txt")); press(0x11, 0x41); time.sleep(.3); press(0x71); time.sleep(1); check("several files at once are asked about", carry.renaming(mine) is None and asks_for("Rename notes.txt to harbor", "harbor")); press(0x1B)
     finally:

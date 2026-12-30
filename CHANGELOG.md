@@ -17,6 +17,9 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- "Play that shit" plays it even when TerpPilot hears "play that should" or "play that ship", and also when your AI says that it can't play songs. TerpPilot then looks for the title itself. Try this: "Yeah, play that shit."
+- An order you give just as TerpPilot begins to talk is no longer lost. Its echo canceller made you sound far away, so it took you for somebody else in the room. Try this: ask "What version of Windows am I running?" and say "Open Chrome" over the answer.
+- Ask for a song and you get it on YouTube, not only a tip in words. TerpPilot says what it found and asks whether to play it. Try this: "Find me a good song by Miles Davis on YouTube", and then "Yeah."
 - Go to another program while TerpPilot types into a box in Chrome: the whole text still arrives in its own box, and what you type stays in yours. It used to break off without a word. If you go to another tab, or to another window of the same browser, it stops and says so. Try this: "Write a long thank-you note here", then click into Notepad.
 - A long text typed into Notepad arrives whole and once. Line breaks used to land a few letters late, and a text of more than 4,000 letters got a piece of itself twice. Try this in an empty Notepad: "Write me a long story about a lighthouse."
 - “Search this site for green tea” uses the site's own search box instead of sending a new query elsewhere.
@@ -26,8 +29,11 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - When a page marks its main list, asking which item has the most reviews no longer counts the suggestions beside it.
 - "Stop talking" turns quiet mode on again and "stop listening" ends the conversation. Both were taken for a stop and answered with "No matching TerpPilot work is running". A job that runs goes on. Try this: "Stop talking", and then "You can talk again."
 - "Play the one that's by Miles Davis" and "play Miles Davis Spotify" no longer search for all of these words. "Which tab is the invoice on?" finds the tab, and "you can talk to Sam now" no longer ends quiet mode. Try this in quiet mode: "You can talk to me again."
-- If your AI has no web search, a public market quote can open in your browser instead. Try this: "What's the price of gold today?"
+- If your AI has no web search, a public market quote or currency conversion can open in your browser instead. Try this: "What's the price of gold today?"
 - When you ask for one field or tick, TerpPilot looks at it again even if your AI forgot to check. Try this: "Set Quantity to 3."
+- A map drawn beside a form no longer stops TerpPilot choosing a travel mode. Try this in Directions: "Choose walking."
+- Editing an open document leaves it unsaved unless you ask to save. After a save, “Undo that” can still restore the text in the editor without changing the file on disk. Try this: “Fix the spelling in this note.”
+- In File Explorer, “Make a folder in here called Old Clips” creates and selects it without asking to send the name. “Undo that” removes the new folder only if it is still empty.
 - After reading or scrolling a page, "show more" keeps scrolling on that page. Try this: "Scroll down", then "More."
 - A site's search dialog no longer needs a yes just to look up your words. A message or a form with other details still does. Try this: "Search this site for spare parts."
 - Timers, alarms, reminders, sums, the weather, the clock, quiet mode and your agents understand many more ways of asking, slang and swearing included, at once and without your AI. Try this: "Gimme a ten minute timer for the pasta", "Don't let me forget to call Sam in half an hour", "What the hell is 15 percent of 80?" or "Get the timer going again."
