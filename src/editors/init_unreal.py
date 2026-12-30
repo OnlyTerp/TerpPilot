@@ -135,7 +135,8 @@ def resolve(actors, label, other=None):
             require(other and kind(other) and k in ('one', '', kind(other)), 'Which other actor?')
             hits = [a for a in actors.get_all_level_actors() if a != other and kind(a) == kind(other)]
     elif label.startswith('#'):
-        side, category, tint = label[1:].split(':')
+        description, _, given = label[1:].partition('|')
+        side, category, tint = description.split(':')
         def fits(a):
             if category in ('actor', 'object', 'one'): return True
             if category == 'light': return bool(a.get_components_by_class(ue.LightComponent))
@@ -148,6 +149,8 @@ def resolve(actors, label, other=None):
                 return p.y if side in ('left', 'right') else p.z
             edge = (min if side in ('left', 'bottom') else max)(map(coord, hits))
             hits = [a for a in hits if math.isclose(coord(a), edge, abs_tol=.001)]
+        if given:
+            hits = [a for a in hits if matches(a.get_actor_label(), given)]
     else:
         hits = [a for a in actors.get_all_level_actors() if called(a, label)]
     require(len(hits) == 1, 'Name one unique actor or select just one.')

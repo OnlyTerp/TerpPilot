@@ -694,6 +694,7 @@ class Engine:
     def described(text, look, other=None):
         if look.get("truncated"):
             raise Trouble("There are too many nodes to identify that one reliably")
+        text, _, name = text.partition("|")
         if text.startswith("#other:") and other:
             kind = text.partition(":")[2]
             side = tint = ""
@@ -725,6 +726,8 @@ class Engine:
             coordinate = lambda n: n["where"][0 if horizontal else 1]
             edge = (min if low else max)(map(coordinate, hits))
             hits = [n for n in hits if math.isclose(coordinate(n), edge, abs_tol=1e-5)]
+        if name:
+            hits = [node for node in hits if flat(Engine.title(node, look)).replace(" ", "") == name.casefold()]
         if len(hits) != 1:
             raise Trouble("I need a unique node name for that description")
         return hits[0]
@@ -1461,7 +1464,13 @@ class Engine:
             if not a:
                 raise Trouble(f"there is no action called {name}. There is {listed([flat(x) for x in actions][:8])}")
             return f"{flat(a).capitalize()} is on {listed(held(actions[a]))}." if actions[a] else f"{flat(a).capitalize()} is on no key yet."
-        a = self.action(name, actions) or snake(name)
+        if s.get("existing"):
+            hits = [k for k in actions if flat(k).replace(" ", "") == flat(name).replace(" ", "")]
+            if len(hits) != 1:
+                raise Trouble("Name one existing action, or ask to add a new action first")
+            a = hits[0]
+        else:
+            a = self.action(name, actions) or snake(name)
         if not a:
             raise Trouble("I need a name for the action")
         events, off = ([k for k in s.get(x) or [] if isinstance(k, dict)] for x in ("keys", "off"))

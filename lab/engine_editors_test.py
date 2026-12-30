@@ -44,6 +44,9 @@ def check(root, which, app, path):
         assert game.quick('Make Smoke play three times faster', window), which
         assert not game.quick('Set the walking speed of Smoke to 2', window)
         assert not game.quick('Set the walk speed of Smoke to 2', window)
+        assert not game.quick('Move Smog to 5 0 2 relative to Camera', window)
+        assert not game.quick('Set Smoke position to 3 4 5 relative', window)
+        assert game.quick('Shift Smoke left by 5, relative to where it is', window)
         assert not game.quick('Move Door up 4 units and build the lighting', window)
         assert not game.quick('Move Door up 4 units and delete it', window)
         assert not game.quick('Make Door bigger and send it to Sam', window)

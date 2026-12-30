@@ -190,7 +190,8 @@ namespace TerpPilot
             var hits = name == "@" ? Selection.gameObjects.Where(o => o.scene == scene) : all.Where(o => Matches(o.name, name) || (!unused && Called(o, name)));
             if (!unused && name.StartsWith("#"))
             {
-                var d = name.Substring(1).Split(':');
+                var parts = name.Substring(1).Split('|');
+                var d = parts[0].Split(':');
                 if (d[0] == "other")
                 {
                     string kind = other != null ? Kind(other) : "";
@@ -212,6 +213,7 @@ namespace TerpPilot
                         float edge = d[0] == "left" || d[0] == "bottom" ? candidates.Min(coordinate) : candidates.Max(coordinate);
                         hits = candidates.Where(o => Mathf.Approximately(coordinate(o), edge));
                     }
+                    if (parts.Length == 2) hits = hits.Where(o => Matches(o.name, parts[1]));
                 }
             }
             var found = hits.Take(2).ToArray();

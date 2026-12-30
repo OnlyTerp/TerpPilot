@@ -40,7 +40,7 @@ For an older helper, ask to take it out, then approve installation of the new on
 - **Importing** copies. Programs in a folder or zip are left out, and nothing in the project is replaced.
 - **Exporting** needs Godot's export templates, about 1.3 GB. If they are missing, it opens Godot's own window for them. The build goes to the folder in your export preset, or else to `build`. It makes a preset when there is none.
 - **A new key** in the input map does nothing by itself. A script has to ask for it, and you are told the line.
-- **Not tried:** Godot in another language, 3D scenes and C# projects. In Godot 4.2, 4.3, 4.5 and 4.7 the helper was only seen to load.
+- **Tested on a small 2D project:** the Godot 4.5.1 Linux editor, including grouped Inspector edits, node creation and undo. **Not tried:** Godot in another language, 3D scenes and C# projects. In Godot 4.2, 4.3 and 4.7 the helper was only seen to load.
 
 ## Unity and Unreal
 

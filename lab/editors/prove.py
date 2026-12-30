@@ -242,7 +242,34 @@ def grouped(which):
         speed = 'simulationSpeed' if which == 'unity' else 'custom_time_dilation'
         assert after['Sparks.' + speed] == 3 and after['Banner.text'] == 'Victory'
         reverse()
+        ask('Move Birch, the blue cube, to exactly 7, 8, 9 and halve its current size')
+        after = snapshot()
+        assert after[where.replace('Alder', 'Birch')] == [7, 8, 9] and after['Birch.scale'] == [1.5]*3
+        reverse()
+        ask("Shift Birch up 8 units relative to where it is and halve its size, both relative")
+        after = snapshot()
+        assert after[where.replace('Alder', 'Birch')] == ([20, 8, 0] if which == 'unity' else [0, 20, 8])
+        assert after['Birch.scale'] == [1.5]*3
+        reverse()
+        ask('Take the scale from Birch and apply it to Alder')
+        assert snapshot()['Alder.scale'] == [3]*3
+        reverse()
+        ask("Apply Stone as Alder's material and make its scale 2")
+        after = snapshot()
+        assert after['Alder.material'] == 'Stone' and after['Alder.scale'] == [2]*3
+        reverse()
+        ask("Set Alder's scale equal to that of the other cube")
+        assert snapshot()['Alder.scale'] == [3]*3
+        reverse()
+        ask("Match Lamp's brightness to Torch's")
+        assert snapshot()['Lamp.intensity'] == 10 and snapshot()['Torch.intensity'] == 10
+        reverse()
+        ask('Give Lamp an intensity of 6 and Torch an intensity of 8')
+        after = snapshot()
+        assert after['Lamp.intensity'] == 6 and after['Torch.intensity'] == 8
+        reverse()
         for text in ('Move the red cube up by 2 and double the brightness of Player',
+                     'Move the leftmost cube, Birch, up by 3', 'Double the size of Alder, the blue cube',
                      'Shift the top cube left by 4', 'Make Player as big as the other cube'):
             try:
                 ask(text)

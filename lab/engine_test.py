@@ -169,6 +169,11 @@ check("both targets named, not just the second", not val("Coin", "visible") and 
 if len(god.steps) > before:
     back()
 check("both names restored together", val("Coin", "visible") and val("Coin2", "visible"))
+_, answer = ask("Transfer Enemy's speed to Player.", chosen=["Coin"])
+check("explicit source before target", val("Player", "speed") == 60 and val("Enemy", "speed") == 60 and len(god.steps) == before + 1, answer)
+if len(god.steps) > before:
+    back()
+god.chosen = ["Player"]
 _, answer = ask("Add a label called Score and make it say Try Again.")
 check("label and its words together", "Player/Score" in god.nodes and god.nodes["Player/Score"]["v"].get("text", {}).get("now") == "Try Again" and len(god.steps) == before + 1, answer)
 if len(god.steps) > before:
@@ -244,6 +249,15 @@ sent = []; host.addons = dict(playtest=Fake(fix=lambda words, folder, facts, fil
 check("to his agent: the error, the lines and the right files", ask("Give this error to Claude and have it fix it.")[1] == "Sent." and any("flip_h" in f for f in sent[0][2]) and any(f.endswith("enemy.gd") for f in sent[0][3]) and any(f.endswith("enemy.tscn") for f in sent[0][3]) and sent[0][1] == str(ROOT), sent)
 god.errors = []; check("no error is said as it is", ask("Read me the error.")[1].startswith("I see no errors"))
 # ---- keys and layers
+before = dict(god.actions)
+_, answer = ask("Add K as a binding for the existing jump action in the input map.")
+check("a binding is not a new action name", god.actions == {**before, "jump": ["Space - Physical", "K - Physical"]}, answer)
+if god.actions != before:
+    back()
+_, answer = ask("Map the existing fly action to Q.")
+check("no invented action for an unknown binding", god.actions == before, answer)
+if god.actions != before:
+    back()
 told = ask("Add a dash button, put it on shift.")[1]; check("a new action, and what a script needs for it", god.actions.get("dash") == ["Shift - Physical"] and 'is_action_just_pressed("dash")' in told, told)
 back(); check("the action goes back", "dash" not in god.actions, god.actions)
 check("one more key, the old one stays", ask("Let me jump with W too.")[1] == "Jump is on Space and W now." and god.actions["jump"] == ["Space - Physical", "W - Physical"], god.actions)

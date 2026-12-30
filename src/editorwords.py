@@ -34,6 +34,7 @@ NAME = r'[a-z0-9]+(?: [a-z0-9]+){0,5}'
 KINDS = SHAPES + '|sprite|point light|spot light|light|camera|mesh|object|one|actor|node'
 SIDE = r'left|right|top|bottom|highest|lowest|upper|lower'
 TINT = r'red|green|blue'
+DESCRIPTOR = rf'(?:(?:{SIDE})(?: ?most| hand| side)? (?:(?:{TINT}) )?|(?:{TINT}) )(?:{KINDS})'
 
 
 def description(t):
@@ -55,6 +56,12 @@ def label(text, target=False):
             return '#other:' + text.partition(' ')[2].replace(' ', '')
         if by := description(text):
             return by
+        # A name in apposition is a second constraint, not a fallback if the
+        # description points elsewhere. Keep both until the editor can check.
+        if m := re.fullmatch(rf'({DESCRIPTOR}) (?:(?:which is|called|named) )?(.+)|(.+?) (?:the )?({DESCRIPTOR})', text):
+            by = description(m[1] or m[4])
+            name = label(m[2] or m[3])
+            return by + '|' + name if by and name else ''
         text = re.sub(r'^(?:(?:[a-z0-9]+ ){0,3}(?:camera|light|sprite|mesh|button|label|effect|particle system|particles|game ?object|object|actor|node) (?:called|named) |(?:game ?object|object|actor|node) )', '', text)
         text = re.sub(r' (?:game ?object|object|actor|node)$', '', text)
     if re.search(r'\b(?:send|delete|publish|push|build|save|mail|browser|screen|desktop|computer|application|report|page|not|never)\b', text):
@@ -158,10 +165,10 @@ def setting(text, which):
         return dict(op='material', name=name, other=asset) if asset else None
     if field == 'text':
         return dict(op='text', name=name, text=value)
-    if field in ('position', 'rotation', 'scale'):
+    if field in ('position', 'rotation', 'scale', 'zoom'):
         if which == 'godot' and field == 'rotation' and (n := say.number(value.removesuffix(' degrees'))) is not None:
             return dict(op='set', name=name, field=field, value=n)
-        if field == 'scale' and (n := say.number(value)) is not None:
+        if field in ('scale', 'zoom') and (n := say.number(value)) is not None:
             return dict(op='transform', name=name, field=field, x=n, y=n, z=n)
         if xyz := coordinates(value, which):
             return dict(op='transform', name=name, field=field, **xyz)
@@ -178,6 +185,22 @@ def single(t, which):
     if not re.search(r'\b(?:text|say|read|show|display|caption|label)\b', t):
         t = re.sub(rf'(?: (?:in {which}(?: engine)?|please|for me|right now|now|in the editor))+$', '', t)
     t = re.sub(r'^(?:show me|pull up) (?:the )?(?=(?:latest|most recent|last) (?:compiler|compile|console) error)', 'show the ', t)
+    if not re.search(r'\b(?:text|say|read|show|display|caption)\b', t):
+        t = re.sub(r'\b(?:exactly|precisely|about|roughly|approximately) (?=\d|minus )', '', t)
+        t = re.sub(rf'\b(?:absolute|current) (?=(?:{FIELDS}|scene|level|value|coordinates)\b)', '', t)
+        t = re.sub(r'\bexisting (?=(?:[a-z0-9]+ ){0,4}(?:action|input|mapping|blueprint|scene|prefab|material)\b)', '', t)
+        t = re.sub(r' (?:exactly|from where(?:ver)? it (?:is|sits|stands)|than it is|nothing (?:precise|exact|too drastic)(?: needed)?|no numbers(?: needed)?)$', '', t)
+        t = re.sub(r'(?<=\d) (?:degrees )?absolute(?: coordinates)?$', '', t)
+        t = re.sub(r'\b(?:a )?value of (?=\d)', '', t)
+        t = re.sub(r'\bcameraactor\b', 'camera actor', t)
+        t = re.sub(r'\b(prefab|blueprint) instance\b', r'\1', t)
+        t = re.sub(r' (prefab|blueprint|scene)(?: asset)? as (?:an? )?instance (?:labelled|labeled|named|called) ', r' \1 named ', t)
+        t = re.sub(r'^(?:cap|limit) (.+?) (?:at|to) ', r'set \1 to ', t)
+        t = re.sub(rf'^(?:give|set|make|change) (.+?) (?:to )?(?:an? )?({FIELDS}) (?:of )?(?=-?\d)', r'set \1 \2 to ', t)
+        t = re.sub(rf'^(?:set|change|make) (.+?) to (?:an? )?({FIELDS}) of (.+)$', r'set \1 \2 to \3', t)
+        t = re.sub(rf'^(?:set|change|make) (.+?) to ({say.NUM}) (brightness|intensity|energy|speed)$', r'set \1 \3 to \2', t)
+        t = re.sub(rf"({DESCRIPTOR})'s ({FIELDS}) the ({NAME})$", r'\1 \3 \2', t)
+        t = re.sub(rf'^(set|change|make) (.+?) ({FIELDS}) to ({say.NUM}) the ({DESCRIPTOR})$', r'\1 \2 the \5 \3 to \4', t)
     t = re.sub(r'^change the name (?:of (.+?) )?to ', lambda m: 'rename ' + (m[1] or 'it') + ' to ', t)
     t = re.sub(r'^(?:load|open) up ', 'open ', t)
     t = re.sub(r'^kick off (?:a |the )?(?=windows build)', '', t)
@@ -265,7 +288,7 @@ def single(t, which):
         if not m[2] or label(m[2]):
             return dict(op='add', name=label(m[2] or m[1]), kind=kind)
     if m := full(r'(move|put|place|position|rotate|scale|translate) (.+?) (?:to |at |by |to position |to coordinates )(.+)'):
-        value = re.sub('^(?:world )?(?:position|coordinates) ', '', m[3])
+        value = re.sub('^(?:world )?(?:position|location|coordinates) ', '', m[3])
         if (name := label(m[2], True)) and (xyz := coordinates(value, which)):
             field = {'rotate': 'rotation', 'scale': 'scale'}.get(m[1], 'position')
             if ' by ' in t or m[1] == 'translate':
@@ -298,6 +321,21 @@ FACTORS = {'double': 2, 'twice': 2, 'triple': 3, 'halve': .5, 'half': .5}
 def relative(t):
     """The helper reads the current value at the time of the edit, not while parsing."""
     t = re.sub(r"['’]s\b", '', t)
+    t = re.sub(r' (?:of )?what it is$', '', t)
+    t = re.sub(r'^(?:shrink|reduce|cut) (.+?) to half$', r'halve \1', t)
+    t = re.sub(r'^knock (.+?) percent off (.+)', r'decrease \2 by \1 percent', t)
+    t = re.sub(r'^bump (.+?) up (?:a little|a bit) in size$', r'make \1 a bit bigger', t)
+    t = re.sub(r'^bump (.+?) size up (?:a little(?: bit)?|a bit)$', r'make \1 a bit bigger', t)
+    t = re.sub(r'^shrink (.+?) to half (?:its |the )?size$', r'halve \1 size', t)
+    t = re.sub(r'^take (.+?) down to (?=.+ smaller$)', r'make \1 ', t)
+    t = re.sub(r'^knock (.+?) down by ', r'decrease \1 by ', t)
+    t = re.sub(r'^slow (.+?)(?: down)? to ', r'make \1 speed ', t)
+    t = re.sub(r'^(?:speed up|slow down) (.+?) so (?:that )?it (?:runs|plays|moves) ', r'make \1 ', t)
+    t = re.sub(r' (twice|double|half|triple) (?:its |the )?rate$', r' \1 speed', t)
+    t = re.sub(r' (power|intensity|energy|brightness) (twice|half|triple) as strong$', r' \1 \2', t)
+    t = re.sub(r'^make (.+?) speed (half|double|triple) speed$', r'make \1 speed \2', t)
+    t = re.sub(r'^(?:set|change) (.+?) to (?:run|play|move|go|animate) (?:at )?', r'make \1 ', t)
+    t = re.sub(r'^bump (.+?) up to ', r'make \1 ', t)
     t = re.sub(r'^(.+?) should (run|play|move|go|animate) ', r'make \1 \2 ', t)
     t = re.sub(r'^(?:make|have|let) (.+?) (?:run|play|move|go|animate) (?:at )?', r'make \1 ', t)
     t = re.sub(r'^(?:run|play) (.+?) at ', r'make \1 ', t)
@@ -320,7 +358,7 @@ def relative(t):
     t = re.sub(r'^(?:speed up|slow down) (.+?) (?:by |to )?(twice|double|half|triple)(?: speed)?$', r'make \1 speed \2', t)
     t = re.sub(r'^turn (.+?) (up|down) by ', lambda m: ('increase ' if m[2] == 'up' else 'decrease ') + m[1] + ' by ', t)
     t = re.sub(r'^((?:decrease|reduce|cut|shrink) .+) by half$', r'\1 by 50 percent', t)
-    if m := re.fullmatch(rf'(?:make|scale|set) (.+?) (?:to |by )?({say.NUM})(?: times| ?x) (?:as )?(big|large|bright|fast|heavy)', t):
+    if m := re.fullmatch(rf'(?:make|scale|set|reduce|increase) (.+?) (?:to |by )?({say.NUM})(?: times| ?x) (?:as )?(big|large|bright|fast|heavy)', t):
         field = GAIN[m[3]]
         name, _ = subject(m[1] + ' ' + field)
         factor = say.number(m[2])
@@ -336,7 +374,7 @@ def relative(t):
         if not field:
             name, field = label(m[2], True), 'scale'
         factor = FACTORS[m[1]]
-    elif m := re.fullmatch(r'(?:make|set|scale|turn|bump|speed up|slow down) (.+?) (?:to |by |up |down )?(twice|half|double|triple)(?: (?:as )?(big|large|bright|fast|heavy|speed|size|brightness))?', t):
+    elif m := re.fullmatch(r'(?:make|set|scale|turn|bump|reduce|increase|speed up|slow down) (.+?) (?:to |by |up |down )?(twice|half|double|triple)(?: (?:as )?(big|large|bright|fast|heavy|speed|size|brightness))?', t):
         name, field = subject(m[1])
         if not field:
             field = GAIN.get(m[3]) or VALUES.get(m[3]) or 'scale'
@@ -379,7 +417,14 @@ def relative(t):
 def matching(t):
     """Only the named property is copied; 'make these alike' is not a property."""
     t = re.sub(r'^match (.+?) with ', r'match \1 to ', t)
-    if m := re.fullmatch(r'(?:resize|scale) (.+?) (?:to )?(?:match|like|the same as) (?:the )?(?:size of |scale of )?(.+)', t):
+    t = re.sub(r'^transfer (?:a (?:copy|duplicate) of )?', 'copy ', t)
+    t = re.sub(rf"^give (.+?'s (?:{FIELDS})) to ", r'copy \1 to ', t)
+    t = re.sub(rf"^match (.+?'s (?:{FIELDS})) on ", r'copy \1 to ', t)
+    t = re.sub(r'^put (.+?) on the same ', r'give \1 the same ', t)
+    t = re.sub(r' equal to (?:that of )?', ' like ', t)
+    if m := re.fullmatch(r"(?:move|put|place|position) (.+?) (?:(?:in|at|to) the same (?:place|position|location) as (.+)|where (.+?) is|(?:at|to) (.+?)'s (?:place|position|location))", t):
+        dest, field, source = m[1], 'position', m[2] or m[3] or m[4]
+    elif m := re.fullmatch(r'(?:resize|scale) (.+?) (?:to )?(?:match|like|the same as) (?:the )?(?:size of |scale of )?(.+)', t):
         dest, field, source = m[1], 'scale', m[2]
     elif m := re.fullmatch(rf'(?:make |have )?(.+?) match (.+?) in ({FIELDS})|match (.+?) to (.+?) in ({FIELDS})', t):
         dest, field, source = m[1] or m[4], VALUES[m[3] or m[6]], m[2] or m[5]
@@ -389,6 +434,8 @@ def matching(t):
         field, source, dest = VALUES[m[1]], m[2], m[3]
     elif m := re.fullmatch(rf'(?:give|make|set|let|have) (.+?) (?:have |use |match |to )?(?:the )?(?:same )?({FIELDS}) (?:as|of|like|from|to match) (.+)', t):
         dest, field, source = m[1], VALUES[m[2]], m[3]
+    elif m := re.fullmatch(rf'(?:use|apply|give|set) (?:the )?same ({FIELDS}) (?:to|on|for) (.+?) (?:that|as) (.+?)(?: has| uses)?', t):
+        field, dest, source = VALUES[m[1]], m[2], m[3]
     elif m := re.fullmatch(rf'(?:use|apply) (?:the )?same ({FIELDS}) as (.+?) (?:on|for|to) (.+)', t):
         field, source, dest = VALUES[m[1]], m[2], m[3]
     elif m := re.fullmatch(rf'(?:copy|apply|use) (.+?)(?:\'s)? ({FIELDS}) (?:over )?(?:to|on|onto|for) (.+)', t):
@@ -421,7 +468,7 @@ def copied(name, field, source):
 
 def binding(t, which):
     context = ''
-    t = t.replace('enhanced input', 'input').replace('existing ', '')
+    t = t.replace('enhanced input', 'input').replace('existing ', '').replace(' within ', ' in ')
     t = re.sub(r'^(?:in|using|under) (?:the )?input (?=(?:bind|map|assign|set|rebind) )', '', t)
     t = re.sub(r'^change ', 'set ', t)
     if m := re.fullmatch(r'(.+?) (?:in|on|for) (?:the )?(?:(?:input )?(?:mapping )?context (.+)|(.+?) (?:input )?(?:mapping )?context)', t):
@@ -437,19 +484,27 @@ def binding(t, which):
         key = say.key(second)
         if not key or set(key) != {'key'}:
             return
-        action = re.sub(r"^(?:the )?(?:(?:positive (?:key|button)|key|binding) (?:of|for|on) )?(?:input )?(?:action |axis )?|(?:'s)? (?:input |positive )?(?:key|button|action|axis|binding)$", '', first)
+        first = re.sub(r'^(?:a |the )?(?:(?:positive (?:key|button)|key|binding) (?:of|for|on) )?(?:the )?', '', first)
+        action = re.sub(r"^(?:input )?(?:action |axis )?|(?:'s)? (?:input |positive )?(?:key|button|action|axis|binding|input)$", '', first)
         name = label(action)
         if name and not say.key(action) and (which == 'godot' or re.fullmatch('[A-Z]|Space|Enter|Tab|Escape', key['key'])):
             return dict(op='key', name=name, other=key['key'], context=context)
 
 
 def edit(t, which):
-    if re.search(r"\b(?:same|copy|match|like|as|equal|from)\b|^(?:use|give|apply) .+'s ", t) and (s := matching(t)):
+    if re.search(r"\b(?:same|copy|transfer|match|like|as|equal|from|where)\b|^(?:use|give|apply|move|put|place|position) .+'s ", t) and (s := matching(t)):
         return s
     if re.match(r'^set (?:.+? )?material(?: (?:on|of|for) .+?)? to ', t):
         return setting(t, which)
     if m := re.fullmatch(r'(?:replace|swap|change) (.+?material|(?:the )?material (?:on|of) .+?) (?:with|for) (.+)', t):
         return setting('set ' + m[1] + ' to ' + m[2], which)
+    if m := re.fullmatch(r"(?:apply|assign|use) (.+?) as (.+?)'s material|(?:assign|apply) (.+?) to (.+?) as its material|make (.+?) use (.+?) material", t):
+        asset = label(m[1] or m[3] or m[6])
+        name = label(m[2] or m[4] or m[5], True)
+        if name and asset:
+            return dict(op='material', name=name, other=asset)
+    if t.startswith('give ') and ' material to ' in t:
+        t = 'apply ' + t[5:]
     if m := re.fullmatch(r'(?:apply|use|assign|put|add|set) (?:the )?(?:material (.+?)|(.+?) material) (?:to|on|onto|for) (.+)|give (.+?) (?:the )?(.+?) material', t):
         name, asset = label(m[3] or m[4], True), label(m[1] or m[2] or m[5])
         if name and asset:
@@ -470,11 +525,21 @@ def edit(t, which):
 
 
 def clause(t, which):
+    # A relative qualifier is not part of the object name. Never drop it
+    # from an absolute transform or turn a reference frame into a direction.
+    if not re.search(r'\b(?:text|say|read|show|display|caption)\b', t):
+        suffix = re.search(r' (?:both )?relative(?: to(?: (?:now|what it is|where it is|(?:its )?(?:current )?(?:value|size|position|spot|location)))?)?(?: now| please)?$', t)
+        if suffix:
+            s = single(t[:suffix.start()], which)
+            if s and (s.get('mode') or s['op'] == 'move' or s.get('field') == 'offset'):
+                return [s]
+            return
     # "Spawn the prefab as Castle at 2, 3, 4" is creation followed by placement,
     # not an object named CastleAt234.
     if m := re.fullmatch(r'((?:instantiate|spawn|place|create|add|make|put|drop|insert) .+?) (?:at|in|to) (?:world )?(?:position |coordinates )?(.+)', t):
         xyz = coordinates(m[2], which)
-        if xyz and (first := single(m[1], which)) and first['op'] in ('add', 'spawn'):
+        start = re.sub(r'^create (?=.+? (?:prefab|blueprint)\b)', 'place ', m[1])
+        if xyz and (first := single(start, which)) and first['op'] in ('add', 'spawn'):
             return [first, dict(op='transform', name='@', field='position', **xyz)]
     if s := single(t, which):
         return [s]
@@ -493,6 +558,9 @@ def parse(text, which):
         t = re.sub(r'\b((?:button|label) (?:called|named) .+?) (?:that (?:says|reads)|with (?:the )?text|saying) ', r'\1 and make it say ', t)
     elif re.search(r'\b(?:move|movement|walk|walking|run|running) speed\b', t):
         return  # Unity and Unreal: speed refers only to particle playback.
+    t = re.sub(rf'^(?:take|copy) (?:the )?({FIELDS}) from (.+?) and (?:apply|give|copy) it to ', r'copy \1 from \2 to ', t)
+    if t.startswith('give '):
+        t = re.sub(rf' and ({NAME} an? (?:{FIELDS}) of )(?=\d)', r' and give \1', t)
     t = re.sub(r' (?:and )?(?:name|call) the (?:instance|actor|object) ', ' named ', t)
     t = re.sub(r' and (?=\d+(?: (?:pixels?|units?|cm))? (?:left|right|up|down|forward|back)\b)', ' then ', t)
     t = re.sub(r'\b(?:x|roll) (-?\d+) (?:y|pitch) (-?\d+) (?:z|yaw) (-?\d+)\b', r'\1 \2 \3', t)
@@ -511,8 +579,11 @@ def parse(text, which):
     for part in parts:
         if steps and re.fullmatch(rf'(?:(?:up|down|left|right|forward|back) .+|{say.NUM}(?: (?:pixels?|units?|cm))? (?:up|down|left|right|forward|back))', part):
             part = 'move it ' + part
-        if steps and re.fullmatch(r'.+? to (?:minus )?\d+(?: point \d+)?', part) and not part.startswith(('set ', 'change ', 'move ', 'rotate ', 'scale ', 'adjust ')):
-            part = 'set ' + part
+        if steps and not part.startswith(('set ', 'change ', 'move ', 'rotate ', 'scale ', 'adjust ', 'make ', 'give ')):
+            if re.fullmatch(r".+? to (?:minus )?\d+(?: point \d+)?", part) or re.fullmatch(rf"{NAME}(?:'s)? (?:{FIELDS}) \d+(?: point \d+)?", part):
+                part = 'set ' + part
+        if steps and not re.search(r'\b(?:text|say|read|show|display|caption)\b', part):
+            part = part.removesuffix(' too')
         some = clause(part, which)
         if not some:
             return
@@ -569,7 +640,7 @@ def godot(text):
             out.append(dict(act='add', kind=op['kind'], name=name))
             continue
         if act == 'key':
-            return [dict(act='key', name=name, keys=[dict(key=op['other'])])]
+            return [dict(act='key', name=name, keys=[dict(key=op['other'])], existing=True)]
         if act not in ('transform', 'move', 'material', 'text', 'set'):
             return
         if name == '@':
@@ -591,7 +662,7 @@ def godot(text):
             s[mode] = op['value']
         elif act == 'transform':
             s['to'] = [op[k] for k in 'xyz' if k in op]
-            if field == 'scale' and len(set(s['to'])) == 1 and len(s['to']) == 3:
+            if field in ('scale', 'zoom') and len(set(s['to'])) == 1 and len(s['to']) == 3:
                 s['to'] = op['x']
         elif field == 'autostart':
             s['to'] = bool(op['value'])
