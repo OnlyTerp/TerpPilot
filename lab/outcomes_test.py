@@ -9,7 +9,7 @@ sys.path[:0] = [ROOT, str(TOP / "kit")]
 if sys.platform != "win32":
     import native
     native.k.GetUserDefaultUILanguage = lambda: 0x409
-import door, extras, host, pc, settled
+import extras, host
 from injection_test import Page, Rig
 
 bad = []
