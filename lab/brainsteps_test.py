@@ -144,9 +144,9 @@ class Steps(unittest.TestCase):
         self.assertTrue(order(dict(job="next", look=True), "What comes after this", True).looks)
 
     def test_a_correction_in_the_same_breath_reaches_no_agent(self):
-        for words in ("Stop agent two, no, three", "Kill number two. Actually leave it", "Three agents: login, shop, wait, never mind"):
+        for words in ("Stop agent two, no, three", "Kill number two. Actually leave it", "Three agents: login, shop, wait, never mind", "Stop agent two. Wait, three", "Two agents, no, three agents: login, shop, tests"):
             self.assertTrue(agentqueue.CORRECTS.search(words), words)
-        for words in ("Okay, send agents to fix the login, add dark mode and run shop tests", "Who is waiting on me", "Start the next one, then tell me"):
+        for words in ("Okay, send agents to fix the login, add dark mode and run shop tests", "Who is waiting on me", "Start the next one, then tell me", "Three helpers: login, dark mode, shop tests, because the rest can wait", "Three agents, one job each, no more agents than that"):
             self.assertFalse(agentqueue.CORRECTS.search(words), words)
 
     def test_money_and_months_have_to_be_his(self):
@@ -155,6 +155,8 @@ class Steps(unittest.TestCase):
         self.assertIn("Which month", self.refused(lambda: w(dict(job="spend", month="May"), "What went to apps"), small.Which))
         self.refused(lambda: w(dict(job="spend", month="May"), "What went to apps in November"))
         self.refused(lambda: w(dict(job="spend", month="November"), "What did travel cost in November"))
+        for said in ("Do these two still need paying", "Is one of them waiting on payment", "What do I owe here"):
+            self.assertEqual(w(dict(job="unpaid"), said), ("unpaid", None))
         self.refused(lambda: w(dict(job="unpaid"), "Put these into a sheet"))
         self.assertEqual(w(dict(job="rows"), "Get my three receipts into Excel")[1], (3, ".xlsx"))
 

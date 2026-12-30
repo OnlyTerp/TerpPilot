@@ -109,7 +109,7 @@ BRIEF = Brief(
     front=lambda host, window: 'now' if str(getattr(window, 'app', '')).casefold() == 'explorer.exe' else False,
     words='bill receipt document spreadsheet workbook excel table money paid pay owe owing outstanding due settled balance spend spent expense cost total subscription software license sum')
 SOFTWARE = re.compile(r'(?i)\b(?:software|saas|apps?|programs?|licen[cs]es?|digital tools|dev(?:eloper)? tools)\b')
-OWING = re.compile(r"(?i)\b(?:un ?paid|paid|pay|owe[ds]?|owing|outstanding|due|open|unsettled|settled?|pending|balance|overdue|missing)\b")
+OWING = re.compile(r"(?i)\b(?:un ?paid|paid|pay(?:ing|ment|ments|able)?|owe[ds]?|owing|outstanding|due|open|unsettled|settled?|pending|balance|overdue|missing|cleared|covered)\b")
 
 
 def written(step, said=''):

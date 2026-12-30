@@ -2441,7 +2441,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         if kind == "project" and name != "build":
             return self.projects.handle(name, stopped)
         if kind in ("tell", "nudge", "stop", "start", "project") or kind == "queue" and not getattr(step.choice, "looks", False):
-            if (not raw or raw.strip() != step.raw.strip() or held_back(raw) or (bool(agentqueue.CORRECTS.search(body)) if kind == "queue" else redirected(body))      # "okay, send agents to ..." goes to the list and to no address
+            if (not raw or not chosen and raw.strip() != step.raw.strip() or held_back(raw) or (bool(agentqueue.CORRECTS.search(body)) if kind == "queue" else redirected(body))      # "okay, send agents to ..." goes to the list and to no address
                     or _private_value(body) or privacy.scrub(body) != body
                     or re.search(r"(?i)\b(?:never ?mind|scratch that|cancel that|wait no|no wait)\b", raw)):
                 return "Nothing was sent. Please say the agent and task again."
@@ -3650,7 +3650,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             # The brain only says which job of the list he means. His words, the project and the approvals are checked as for his own request.
             raw = getattr(self.host, "order", "") or getattr(self.host, "said", "")
             wanted = agentqueue.order(step, self.host.terppilot.request(), bool(self.queue.context(window)))
-            said = self.team_request(agentdesk.Request(self, "queue", getattr(self.host, "goal", "") or raw, body=raw, choice=wanted), window, chosen=True)
+            said = self.team_request(agentdesk.Request(self, "queue", reflex.gist(getattr(self.host, "goal", "") or raw), body=raw, choice=wanted), window, chosen=True)
             if said and getattr(self.host, "terppilot", None):
                 self.host.terppilot.report = said           # he hears it as it is, whatever a brain would make of it
             return said

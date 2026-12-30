@@ -417,7 +417,7 @@ class Bugmate:
         'The error in this window, from the failed run in a terminal, an editor or a message box. It reads the whole output and the source file itself.',
         (dict(do='fault', act='cause'), 'What went wrong here, why does it say that. Tells him file, line and cause'),
         (dict(do='fault', act='fix'), 'Fix that, get it working again, and run it once more'),
-        fields='fix finds one proven correction, asks him before each run and before the change, and runs the same command again. Take these before loop, page and think; never type a command or edit the file for it.',
+        fields='If he wants it repaired, whatever else he asks, it is fix: that tells him the cause as well. It finds one proven correction, asks him before each run and before the change, and runs the same command again. Take these before loop, page and think; never type a command or edit the file for it.',
         isnt='an error on a web page or of a program he only uses (page), or work on something new in the code.',
         front=here, least=1, words='bug crash exception failure failed failing broke broken trace traceback compile build run script message complaint complaining wrong cause reason happened diagnose repair patch correct solve resolve sort')
 
