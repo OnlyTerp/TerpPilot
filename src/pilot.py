@@ -1802,6 +1802,8 @@ def full(l, wide=False):
 
 
 # One more question for a job over several windows, where most of what goes wrong is seen by nobody: the check that comes with a done is written by the one who made the mistake.
+CLAIMS = re.compile(r"(?i)\b(?:added|put|saved|booked|scheduled|moved|sent|created|(?:in|on) your calendar)\b")
+DENIES = re.compile(r"(?i)\b(?:not|no|nothing|never|already|cannot|could)\b|n['\u2019]t\b")
 READING = {"look", "scroll", "more", "peek"}
 REVIEW = ("this does not count as done yet. Compare first, this once. Write down in plain words, before any step, one line of a few words, with - in front, for each thing that was asked for, and for each place that was named with it: "
           "what stood there, and what you wrote if that is different, or the words NOT LOOKED UP. Names, numbers and units have to be exactly as they stood there, with nothing added and nothing left out, and in the order that was asked for. "
@@ -5291,6 +5293,7 @@ class TerpPilot:
         compares, left_open, asked_open = False, [], []     # does the next answer compare, see REVIEW; which of its lines say that something was not looked up, and which of those it was asked about
         mended, broke, came = 0, None, self.came        # how often the brain was replaced during this goal, why this time, and what its steps brought back so far
         tries, lack = [], ""                    # the checks that failed so far, each with how many steps had run by then and what he was to be told; what the last one missed
+        reminded = False                    # that an order for his calendar or his mail is still open
         unproven, halves, kept, asked = False, False, True, ""     # asked: what it was told already that he may miss. halves: was it asked already whether one step was all of it. kept: is what the brain was told last still in its conversation
         acted = False                           # has the brain done anything for it yet
         basis, lost, unheard, text = None, 0, "", ""        # the page the brain is asked about, see outdated() in page.py; how many answers came too late for theirs; what the last question said besides the window; the skill that went with it
@@ -5532,6 +5535,9 @@ class TerpPilot:
             self.reminder_question = self.open and reminder
             if (status == "done" or status == "answer" and saves.KEPT.search(say)) and (kept := self.unsaved(extra.get("proof"))):
                 status, say = "unproven", kept.say()        # whatever the brain says: "saved" needs something that shows it
+            if (status == "done" or status == "answer" and CLAIMS.search(say or "") and not DENIES.search(say or "")) and (owed := self.owing(goal)):
+                status, say = "unproven", owed      # an order for his calendar or his mail is done when it stands there, whatever the brain says
+                extra.pop("proof", None)
             if status == "done":
                 say = (say or "") + self.twice()
             if status not in ("stopped", "declined", "error") and self.drafts.get("at") and (lied := self.draft_news(self.window) if self.window is not None else self.drafts.get("lied")):
@@ -6984,6 +6990,8 @@ class TerpPilot:
                 reviews.append(len(self.steps))
                 asked_open, doubtful = left_open, doubted()
                 trouble, fault, compares = REVIEW + (f". The amounts of these rows were on no page of that place that this program has read, so look each of them up there: {json.dumps(doubtful, ensure_ascii=False)}" if doubtful else "") + (". In your last comparison this was still open: " + " ".join(left_open) if left_open else "") + whole_texts(self.window) + self.ledger.record(), False, True
+            if kind == "done" and not trouble and not reminded and calls < turns and (owed := self.owing(goal)):
+                trouble, reminded = f"that is not done: {owed} He ordered a change in his calendar or his mail, and nothing so far has made it. Do it with its own step, event or mail, which reads back what it did. If it cannot be done, fail and say so", True
             if kind == "done" and not trouble and self.saves and self.window:
                 claims = [x for x in ending.get("expect") or [] if x]
                 try:
@@ -7373,6 +7381,10 @@ class TerpPilot:
         left = [x for x in self.unmet(goal) if not (GOES.match(tongue.en(x)) and not MORE.search(tongue.en(x)))]
         there = self.window.text if self.window and hasattr(self.window, "url") else ""
         return bool(left) and all(words.wants_words(x) and not MORE.search(tongue.en(x)) for x in left) and backed(say, there)
+
+    def owing(self, goal):
+        """What he ordered in his calendar or his mail and nothing shows yet. A game, a chat of a program and work that others gave have none."""
+        return "" if self.guest or not self.host or not self.steps else door.ask(self.host, "mailweb", "owes", goal, list(self.steps), self.window, wait=6, other="", broke="", right=door.text)
 
     def honest(self):
         """What can be said about the last press when nobody knows whether it worked."""
