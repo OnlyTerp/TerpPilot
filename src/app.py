@@ -931,13 +931,13 @@ class Session:
             done, told = getattr(undo.past(self), "done", ()), next((said for who, said in reversed(self.recent) if who == "assistant"), "")
             if done and time.time() - done[-1].at < 180 and "?" not in told:
                 return twins.SURE               # "Should I rename it as well?" "And do that ..." is about what was offered
+        if verb != "mute":
+            return None                         # what he has just checked or starred he may well check once more: there only the sound decides
         it = {"", "it", "that", "this", "them", "these", "those"}
-        for who, said in reversed(self.recent if verb != "do" else ()):
+        for who, said in reversed(self.recent):
             if who == "user" and (m := re.search(rf"\b(un)?{verb}\b(.*)", " ".join(words.clean(said)))) and (what in it or m[2].strip() in it or what in m[2]):
                 return twins.AMID if m[1] else twins.SURE
-        if verb == "mute" and (pc.volume() or (0, False))[1]:
-            return twins.SURE
-        return twins.ALONE if not (self.active or self.pending) and time.perf_counter() - max(self.asked) > 15 else None
+        return twins.SURE if what in it | {"the sound", "sound", "the audio", "the volume", "the music"} and (pc.volume() or (0, False))[1] else None
 
     def heard_twice(self, text):
         """The voice service writes the same phrase down a second later, and it makes the same mistake."""
@@ -4159,7 +4159,7 @@ class Session:
             rest = ""
         done = self.off[0] > began              # the voice service's words were faster
         if rest is None or not (done or self.running(text)):
-            if not done and not self.at_work() and not self.quoting(began) and (self.cancel_countdown(text) or self.forgets_note(text)):
+            if (self.countdown or FORGETS_NOTE.fullmatch(" ".join(words.clean(text)))) and not done and not self.at_work() and not self.quoting(began) and (self.cancel_countdown(text) or self.forgets_note(text)):
                 return ""
             return None
         if self.piece[0] and self.waiting() and not self.alone:

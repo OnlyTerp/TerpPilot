@@ -26,18 +26,20 @@ def judge(far, own=-3.0):
     return ask
 
 
-near = lambda text, far, state=None: twins.mend(*judge(far)(text), lambda verb, what: state)
+near = lambda text, far, state=twins.SURE: twins.mend(*judge(far)(text), lambda verb, what: state)
 for wrote, meant in {"And do that.": "Undo that.", "Hey Terp and do that.": "Hey Terp undo that.", "and do the rename": "Undo the rename", "On mute.": "Unmute.", "On mute my mic.": "Unmute my mic.", "I mute my mic and OBS.": "Unmute my mic in OBS.",
-                     "And check this box.": "Uncheck this box.", "and tick it.": "Untick it.", "An archive this mail.": "Unarchive this mail.", "And select all.": "Unselect all.", "Ado the rename.": "Undo the rename.", "A mute Discord for me.": "Unmute Discord for me.", "Oops, and do that now.": "Oops, undo that now.", "That's not right. And do it.": "That's not right. Undo it."}.items():
+                     "Ado the rename.": "Undo the rename.", "A mute Discord for me.": "Unmute Discord for me.", "Oops, and do that now.": "Oops, undo that now.", "That's not right. And do it.": "That's not right. Undo it."}.items():
     got = near(wrote, 4); check(f"{wrote!r}, and the sound fits the other as well: {meant!r}", got.lower() == meant.lower(), got)
-for wrote in ("And do that.", "And check this box.", "And mute the mic.", "I like this video.", "I follow him."):
-    got = near(wrote, 11); check(f"{wrote!r} that was really said stays", got == wrote, got)
-for wrote in ("And do that for me.", "And do that too.", "I like it when you do that.", "And pin it to the top.", "And then we do that.", "I'm like, wow.", "And do.", "Open the settings. And check it."):
+for wrote in ("And mute the mic.", "And mute it.", "I mute my mic."):
+    got = near(wrote, 11, None); check(f"{wrote!r} that was really said stays", got == wrote, got)
+for wrote in ("And do that for me.", "And do that too.", "I mute the TV during ads.", "I do the dishes now.", "I like it when you do that.", "And pin it to the top.", "And then we do that.", "I'm like, wow.", "And do.", "Open the settings. And check it."):
     got = near(wrote, 0); check(f"{wrote!r} is no such command, however it sounds", got == wrote, got)
-check("something was just done, so a little less will do", near("And do that.", 14, twins.SURE) == "Undo that." and near("And do that.", 8) == "And do that.")
-check("in the middle of a sentence it has to be plainer", near("And check it.", 5.2) == "Uncheck it." and near("And check it.", 5.2, twins.AMID) == "And check it.")
-check("no model here to ask: what has just happened decides", twins.mend("And do that.", None, lambda *a: twins.SURE) == "Undo that." and twins.mend("And do that.", None, lambda *a: twins.ALONE) == "And do that.")
-check("he had said nothing for a while, and an \"and\" goes on with something", near("And check it.", 12, twins.ALONE) == "Uncheck it." and near("I like it.", 9, twins.ALONE) == "I like it.")
+check("something was just done, so a little less will do", near("And do that.", 14) == "Undo that.")
+check("nothing was done: there is nothing to undo", near("And do that.", 0, None) == "And do that." and near("And do that.", 0, twins.AMID) == "And do that.")
+for wrote in ("And check it.", "And star this mail.", "I like it.", "I follow him.", "On select all.", "And lock it."):
+    check(f"{wrote!r} is never turned round, however it sounds", all(near(wrote, 0, state) == wrote for state in (None, twins.AMID, twins.SURE)))
+check("in the middle of a sentence it has to be plainer", near("And mute it.", 5.2, None) == "Unmute it." and near("And mute it.", 5.2, twins.AMID) == "And mute it.")
+check("no model here to ask: what has just happened decides", twins.mend("And do that.", None, lambda *a: twins.SURE) == "Undo that." and twins.mend("And do that.", None, lambda *a: None) == "And do that.")
 fits = lambda text, **far: twins.mend(text, Fake(weigh=lambda said: (-(next((n for k, n in far.items() if k.replace("_", " ") == " ".join(words.clean(" ".join(said)))), 20)), [])))
 for wrote, meant, far in (("Ticket.", "Tick it.", dict(ticket=3, tick_it=8, take_it=12)), ("Cancel the time.", "Cancel the timer.", dict(cancel_the_time=3, cancel_the_timer=6)), ("Market is unread.", "Mark it as unread.", dict(market_is_unread=5, mark_it_as_unread=9, mark_it_as_read=14)),
                           ("Ticket.", "Ticket.", dict(ticket=3, tick_it=8, take_it=8.5)), ("Nude Discord.", "Nude Discord.", dict(nude_discord=3, mute_discord=6, unmute_discord=6.5)), ("Ticket.", "Ticket.", dict(ticket=3, tick_it=11))):
@@ -61,9 +63,9 @@ def call(mode="", pending=None, done=None, recent=()):
     s = app.Session.__new__(app.Session); s.active, s.asked = None, (time.perf_counter(),) * 2; s.mode, s.pending, s.host, s.piece, s.recent, s.logged = mode, pending, Fake(addons={}), ("", 0.0), list(recent), []
     s.terppilot = Fake(past=Fake(done=[Fake(at=time.time() - done)] if done is not None else [])); s.log = lambda kind, **k: s.logged.append((kind, k)); return s
 text, model = judge(4)("And do that.")
-check("in a call", call().twin(text, model) == "Undo that.")
-check("while he dictates it stays", call(mode="dictate").twin(text, model) == text)
-check("and as the answer to a question", call(pending=dict(what="Send it")).twin(text, model) == text)
+check("in a call", call(done=5).twin(text, model) == "Undo that.")
+check("while he dictates it stays", call(mode="dictate", done=5).twin(text, model) == text)
+check("and as the answer to a question", call(pending=dict(what="Send it"), done=5).twin(text, model) == text)
 s = call(done=5); check("without a model: something was done five seconds ago", s.twin(text) == "Undo that."); check("the voice service's copy of it too", s.heard_twice("And do that") == "Undo that.")
 check("and that is what he is told", s.took_for("Undo that.") and not s.took_for("open the door"))
 check("nothing was done, and no model to ask", call().twin(text) == text and call(done=900).twin(text) == text)
