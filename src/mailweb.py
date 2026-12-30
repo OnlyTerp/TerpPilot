@@ -395,6 +395,42 @@ ADDRESS = re.compile(r"([^<>()@:;,]{2,60}?) ?[(<]([^\s<>()@]+@[^\s<>()@]+\.[^\s<
 ENTERS = re.compile(r"(?i)\b(?:put|add|schedule|book|create|plan|set up|make|enter|block|note|pencil|invite|trag\w*|plane?)\b")
 MOVES = re.compile(r"(?i)\b(?:move|reschedule|shift|push|postpone|bring forward|verschieb\w*|verleg\w*)\b")
 UNSENT = re.compile(r"(?i)\b(?:don['\u2019 ]?t|do not|never|not) send (?:it|this|that|them|anything|(?:the |my )?(?:e-?mail|mail|draft|reply|answer|message))\b")
+# Orders that change something in his calendar or his mail. Opening the mail that they are about is not doing them.
+_PLEASE = r"(?:(?:please|can you|could you|would you|will you|ok|okay|and|then|now|just|also|hey|so|yes|go ahead and|i want you to|i need you to) )*"
+PUTS = re.compile(rf"{_PLEASE}(?:put|add|schedule|enter|pencil(?: in)?|block|book|create|make|set up|plan|note|save|stick|write) (?P<what>.+)")
+SHIFTS = re.compile(rf"{_PLEASE}(?:move|reschedule|shift|push|shove|postpone|bring) (?P<what>.+?) (?:to|by|until|till|back|forward|an? hour|half an hour)\b.*")
+CHANGES = re.compile(rf"{_PLEASE}(?:send|forward|reply|respond|answer|e?mail|tell|write|archive|delete|unsubscribe|save|let \w+(?: \w+)? know|(?:accept|decline) )\b.*")
+ELSEWHERE = re.compile(r"\b(?:lists?|reminders?|remind|timers?|alarms?|notes?|board|card|sheet|spreadsheet|table|cart|basket|trello|slack|discord|teams|playlist|folder|file|document|doc|clipboard|routine)\b")
+MEETS = re.compile(r"\b(?:calendar|meeting|appointment|event|call|dentist|doctor|lunch|dinner|breakfast|stand ?up|review|session|interview|o'? ?clock|\d ?(?:am|pm))\b")
+NOT_THERE = "It is not in your calendar."
+SENT = re.compile(r"(?i)\b(?:sent|gesendet|enviad[oa]|envoyé|inviat[oa]|verzonden|wysłan\w*|skickat|gönderildi|отправлен\w*)\b|送信しました|已发送|보냈습니다|전송")
+
+
+def ordered(goal, now):
+    """What he wants changed, of the last order in his words: ("calendar", {title, start, whole}), ("moved", None) or ("mail", None). start is None when his words for it are not read here. None if he only asks or looks."""
+    for said in reversed([x for x in re.split(r" (?:and then|then) |[.;!] ?", reflex.plain(goal)) if x.strip()]):
+        if re.match(r"(?:do not|don't|never|did|does|do|is|are|was|has|have|what|when|who|where|why|how|which)\b", said):
+            continue
+        if (m := PUTS.fullmatch(said)) and not ELSEWHERE.search(said):
+            what = re.sub(r" ?\b(?:down )?(?:on|in|into|onto|to) (?:my |the )?(?:google |outlook )?calendar\b", "", m["what"])
+            title = re.split(rf" (?=(?:(?:on|at|for|from|by|next|this) )?(?:{'|'.join(when.DAYS)}|today|tomorrow|tonight|next week|noon|\d|(?:{when.HOUR})\b|half |quarter |the \d))", what)[0]
+            if what != m["what"] or title != what and NAMES_DAY.search(what) and re.match(rf"{_PLEASE}(?:put|add|schedule|enter|pencil|block|book)\b", said):
+                e = heard(said if what != m["what"] else said + " in my calendar", now)
+                return "calendar", dict(title=e["title"], start=e["start"], whole=e["whole"]) if e else dict(title=re.sub(r"^(?:an? |the |my )", "", title), start=None, whole=False)
+        if (m := SHIFTS.fullmatch(said)) and not ELSEWHERE.search(said) and MEETS.search(said):
+            return "moved", None
+        if CHANGES.fullmatch(said):
+            return "mail", None
+    return None
+
+
+def stands(label, title, start, whole=False):
+    """Is this the entry with that title at that time, as a calendar page tells of it? In a language that is not read here: its title and its day."""
+    if got := entry(label):
+        return flat(got[0]).startswith(flat(title)) and (whole or got[1] == start)
+    return flat(title) in flat(label) and str(start.day) in re.findall(r"\d+", flat(label).replace(flat(title), " ", 1))
+
+
 many = lambda n, thing="email": f"{n} {thing}{'s' * (n != 1)}"
 
 
@@ -471,6 +507,45 @@ class Mailweb:
 
     def told(self, step):
         return self.outcome.rstrip(".") or "Done"
+
+    LOOKS = {"window", "open", "tab", "go", "look", "scroll", "more", "peek", "answer", "think", "agenda", "wait"}
+    HANDS = {"click", "set", "type", "key", "menu", "select", "press"}
+
+    def owes(self, goal, steps, window):
+        """What he ordered in his calendar or his mail and nothing shows, in words for him, or nothing. It is asked before a request is called done.
+        A step of this part read back what it did, or it broke off. Finding and opening is no deed. What was pressed by hand counts when the calendar shows it."""
+        now, deeds = dt.datetime.now(), [s for s in steps if s.get("do") not in self.LOOKS and not (s.get("do") == "mail" and s.get("act") == "find") and not (s.get("do") == "page" and s.get("find"))]
+        if not steps or any(s.get("do") not in self.HANDS for s in deeds) and any(s.get("do") == "event" or s.get("do") not in self.HANDS | {"mail"} for s in deeds) or not (want := ordered(goal, now)):
+            return ""                           # some part that sees to its own work did it
+        kind, e = want
+        opened = self.outcome.replace("I opened it: ", "I only opened ").rstrip(".") + "." if any(s.get("do") == "mail" and s.get("act") == "find" for s in steps) and self.outcome.startswith("I opened it: ") else ""
+        if kind == "mail":
+            return "" if deeds or not any(s.get("do") == "mail" for s in steps) else f"That is not done yet. {opened}".strip()
+        web = window is not None and hasattr(window, "tap")
+        ours = self.app.of(window) if window is not None else None
+        here = bool(ours) or web and (self.is_calendar(getattr(window, "url", "") or "") or bool(base(getattr(window, "url", "") or "")))
+        if not here and not re.search(r"(?i)\bcalendar\b", goal) and not any(s.get("do") == "mail" for s in steps):
+            return ""                           # "add the review to Friday" on a board of his
+        if deeds and any(s.get("do") == "mail" for s in deeds) and kind == "moved":
+            return ""
+        if [s for s in deeds if s.get("do") in self.HANDS] and self.shown(e, goal, window, ours, now):
+            return ""
+        return (NOT_THERE if kind == "calendar" else "Nothing was moved in your calendar.") + (f" {opened}" if opened else " I do not see it there, so take it as not saved." if deeds else "")
+
+    def shown(self, e, goal, window, program, now):
+        """Does the calendar show it? In the program's own file, or as an entry on the page, and never as the text of a box that is still being filled in."""
+        words_ = [w for w in words.clean(e["title"] if e else goal) if len(w) > 3 and not NAMES_DAY.fullmatch(w) and w not in ("calendar", "meeting", "move", "schedule", "please", "from", "with", "appointment", "event", "noon")]
+        fits = lambda title: bool(words_) and (all if e else any)(w in words.clean(title) for w in words_)
+        if program and hasattr(program, "store"):
+            try:
+                return any(fits(t) and (not e or not e["start"] or a == e["start"] or e["whole"]) for _, t, a, _ in program.store.entries(now - dt.timedelta(1), now + dt.timedelta(400)))
+            except Trouble:
+                return False
+        if window is None:
+            return False
+        if any(own(r) and (r.get("hint") == "xSaveBu" or SAVE.match(r["label"] or "")) for r in window.body if r.get("web")):
+            return False                        # the page for the entry is still open
+        return any(r["role"] not in ("Edit", "ComboBox", "Spinner", "Document") and r["label"] and ((x := entry(r["label"])) and fits(x[0]) and (not e or not e["start"] or e["whole"] or x[1] == e["start"]) or not x and e and e["start"] and stands(r["label"], e["title"], e["start"], e["whole"])) for r in window.body)
 
     # ---- the steps
     def serve(self, step, window):
@@ -746,12 +821,24 @@ class Mailweb:
                 break
         if not below:
             raise Trouble("I do not see its Send button, so it was not sent")
+        here, had = window.url, {r["id"] for r in now.body}
         window.click(below)
         if not self.wait(window, lambda w: not self.editor(w), 10):
             raise Trouble("I pressed Send, and the mail is still open. Look there whether it went out before trying again")
+        if not self.wait(window, lambda w: any(r["id"] not in had and r["role"] in ("Text", "Group", "Pane", "StatusBar") and len(r["label"]) < 80 and SENT.search(r["label"]) for r in w.body if r["label"]), 3) and not self.among_sent(window, here, about, text):
+            raise Trouble("I pressed Send and the draft is gone, but it does not stand among the sent mails. Look there before trying again")
         self.ours = None
         undo.note(self.host, "mail", f"the email to {mailstore.everybody(who)} is sent and cannot be taken back.")
         return self.says(f"Sent to {mailstore.everybody(who)}.")
+
+    def among_sent(self, window, here, about, text):
+        """Where the page says nothing of it: does the mail stand among those he sent? By its subject and its first words. Then the page from before again."""
+        still, first = pilot.staying(window), " ".join(flat(text).split()[:4])
+        try:
+            undo.until(lambda: self.visited(window, base(here) + ("#sent" if site(here)[0] == "google" else "sentitems"), still), 2)
+            return bool(self.wait(window, lambda w: any(flat(re.sub(r"^(?:\w{2,3}: )+", "", about)) in flat(m["label"]) and first in flat(m["label"]) for m in mails(w)), 6))
+        finally:
+            undo.until(lambda: self.visited(window, here, still), 2)
 
     def person(self, name, window):
         """(name, address) of the one he means, out of the mails he has from them: the address stands in the head of the newest one."""
@@ -1296,6 +1383,19 @@ class Mailweb:
                         return got
         return asked or "google", HOMES[asked or "google"][-(asked != "outlook")], "0", None
 
+    def reads_back(self, side, url, e):
+        """The form is gone, and that alone says nothing: the entry has to stand in the calendar, in what shows now or on the page of its day."""
+        there = lambda w: any(r["role"] not in ("Edit", "ComboBox", "Spinner", "Document") and r["label"] and stands(r["label"], e["title"], e["start"], e["whole"]) for r in w.body)
+        if self.wait(side, there, 1.5):
+            return
+        kind, home = site(url)
+        user = re.search(r"/u/(\d+)/", url)
+        day = f"{e['start'].year}/{e['start'].month}/{e['start'].day}"
+        at = f"{home}/calendar/u/{user[1] if user else 0}/r/day/{day}" if kind == "google" else f"{home}/calendar/0/view/day/{day}"
+        still = pilot.staying(side)
+        if not undo.until(lambda: self.visited(side, at, still), 2) or not self.wait(side, there, 10):
+            raise Trouble(f"I pressed Save, and your calendar does not show \"{e['title']}\" on that day. Take it as not saved, and look there before trying again")
+
     def save(self, window, url, hwnd, e, mark):
         """In a tab of its own, which is closed again when the entry is saved. If anything is not as it should be, nothing is pressed and it stays open for him."""
         desk, back = self.host.desktop, window and window.at["window_id"]
@@ -1329,6 +1429,7 @@ class Mailweb:
         side.click(button[0])
         if not self.wait(side, lambda w: site(w.url)[0] == kind and len(w.body) > 5 and flat(e["title"]) not in map(flat, boxes(w))):
             raise Trouble("I pressed Save, and the page for the entry is still open. Look there whether it was saved")
+        self.reads_back(side, url, e)
         if showing(side.at["window_id"]).get("id") == mine and len(page.tabs(side.at["window_id"])) > 1:      # if he went somewhere else meanwhile, he stays there
             side.close_tab()
             undo.until(lambda: mine not in {t["id"] for t in page.tabs(side.at["window_id"])}, 2)
