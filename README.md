@@ -32,7 +32,7 @@ TerpPilot is an open source voice assistant for Windows that uses your PC with y
 |---|---|
 | **You need** | Windows 11 is the tested platform. Setup also accepts [64-bit Windows 10 from version 2004](docs/PROBLEMS.md#setting-it-up). No account is needed to start. For longer tasks, choose a Claude or ChatGPT plan, an API key, or [your own model server](docs/LOCAL.md) |
 | **It costs** | TerpPilot is free. Hosted models use your plan allowance or bill according to your API usage. [How to choose and check costs](docs/PROBLEMS.md#which-model-should-i-use) |
-| **Setup takes** | 1 to 4 minutes with a plan, 7 to 13 with a very small model of your own and no graphics card, [timed on new Windows machines](results/2026-12-23-setup-github.json) with a fast connection, without the sign-in and without getting the model. About 3 GB of disk. A model for your own 24 GB card is another 18 GB or so |
+| **Setup takes** | 2 to 6 minutes with a plan, 7 to 15 with a very small model of your own and no graphics card, [timed with 0.5.0 to 0.5.2 on new Windows machines](results/2026-12-29-setup-github.json) with a fast connection, without the sign-in and without getting the model. About 3 GB of disk. A model for your own 24 GB card is another 18 GB or so |
 | **What leaves your PC** | Cloud models may receive your request, window text, open app and tab names, saved memories and sometimes an image. ChatGPT live voice sends audio, the active window title, replies and memories to OpenAI. A model or speech server on another machine receives what you send it. [Data flows and exceptions](docs/PRIVACY.md) |
 | **It asks first** | Sending, posting, buying, installing and deleting wait for your yes |
 | **It is early** | Measured on one PC and on new Windows machines, mostly with practice pages. Look at [how well it works](#how-well-it-works) and [what it cannot do yet](#what-it-cannot-do-yet) before you trust it with something. Windows 10, an ARM processor, no NVIDIA card? [What is known about PCs like yours](docs/PROBLEMS.md#setting-it-up) |
@@ -72,8 +72,6 @@ Setup looks at what this PC has already. A plan you are signed in to becomes the
 **First Windows call.** When the small bar appears, press **Ctrl+Alt+L** to talk. If Windows asks, grant microphone access yourself. Press the same keys to hang up. Next time, open TerpPilot from Start or run `start.cmd`. [Ten things to say first](docs/FIRST.md) shows you around.
 
 **Optional voice start in the hands-free preview.** Listening between calls starts off. In an active call using the local voice and speech recognition on this PC, say **“Turn on start phrase listening.”** Wait for confirmation, then hang up. While TerpPilot is running and Windows is unlocked, try **“Hey Terp, what time is it?”** or **“Hey Hermes, draft a test plan.”** Anyone nearby can wake it. In a local call, say **“Turn off start phrase listening.”** That leaves the current call open.
-
-The setup times above are from an earlier version of the setup.
 
 **Already using TerpPilot on Windows?** From 0.5.0 on, open the panel and click **Check for updates** under the TerpPilot logo, beside your version. If a newer release is available, click **What's new** or **Update**. You can also say "update yourself".
 
@@ -125,7 +123,7 @@ Ask me what it should run on, then keep going until the health check passes.
 
 Short commands such as "next tab", "scroll down" or "volume to thirty" need no AI model, so they work the moment you stop talking. "No wait, make that four" changes what it is doing. "Undo that" puts back your last request, but not what was sent or deleted for good. "Show numbers" puts a small number on everything that can be pressed, for the one button that has no name. Hold **Ctrl+Alt+D** to write with your voice in any text box, except in terminals, games and password boxes. [What you can say](docs/COMMANDS.md) has most of it on one page.
 
-**To call it without a key,** say yes when setup asks, or switch on "Start with a phrase" in Settings, and say "Hey Terp, open YouTube". The microphone is then open all the time, except while the PC is locked or somebody else is signed in on its screen. Until the phrase, the sound stays on your PC. After it, a call starts as with the key, so with the ChatGPT voice OpenAI hears you from then on.
+**To call it without a key,** switch on "Start with a phrase" in Settings, or behind **More choices** during setup, and say "Hey Terp, open YouTube". The microphone is then open all the time, except while the PC is locked or somebody else is signed in on its screen. Until the phrase, the sound stays on your PC. After it, a call starts as with the key, so with the ChatGPT voice OpenAI hears you from then on.
 
 <p align="center"><img src="docs/media/capsule.png" alt="The bar three times: working, with a Stop button; asking before it sends, with the whole message; and done, with the result" width="860"></p>
 <p align="center"><sub>Unless it draws something for you, this bar is all you see of it.</sub></p>

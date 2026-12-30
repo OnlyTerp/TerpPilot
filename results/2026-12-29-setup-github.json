@@ -1,0 +1,135 @@
+{
+ "about": {
+  "what": "How long the step that runs the installer took on new Windows machines of GitHub, from the public runs. The one line sets up Claude with the voice of this PC",
+  "test": ".github/workflows/install.yml",
+  "runs": "https://github.com/OnlyTerp/TerpPilot/actions/runs/"
+ },
+ "results": [
+  {
+   "run": "52537275882",
+   "version": "0.5.2",
+   "setup": "one line",
+   "seconds": 353
+  },
+  {
+   "run": "52537275882",
+   "version": "0.5.2",
+   "setup": "plans",
+   "seconds": 214
+  },
+  {
+   "run": "52537275882",
+   "version": "0.5.2",
+   "setup": "local",
+   "seconds": 719
+  },
+  {
+   "run": "52530577078",
+   "version": "0.5.2",
+   "setup": "local",
+   "seconds": 891
+  },
+  {
+   "run": "52530577078",
+   "version": "0.5.2",
+   "setup": "one line",
+   "seconds": 189
+  },
+  {
+   "run": "52530577078",
+   "version": "0.5.2",
+   "setup": "plans",
+   "seconds": 165
+  },
+  {
+   "run": "52473349686",
+   "version": "0.5.1",
+   "setup": "local",
+   "seconds": 692
+  },
+  {
+   "run": "52473349686",
+   "version": "0.5.1",
+   "setup": "one line",
+   "seconds": 308
+  },
+  {
+   "run": "52473349686",
+   "version": "0.5.1",
+   "setup": "plans",
+   "seconds": 158
+  },
+  {
+   "run": "52458327690",
+   "version": "0.5.1",
+   "setup": "local",
+   "seconds": 859
+  },
+  {
+   "run": "52458327690",
+   "version": "0.5.1",
+   "setup": "plans",
+   "seconds": 215
+  },
+  {
+   "run": "52458327690",
+   "version": "0.5.1",
+   "setup": "one line",
+   "seconds": 193
+  },
+  {
+   "run": "52404270532",
+   "version": "0.5.0",
+   "setup": "one line",
+   "seconds": 207
+  },
+  {
+   "run": "52404270532",
+   "version": "0.5.0",
+   "setup": "local",
+   "seconds": 423
+  },
+  {
+   "run": "52404270532",
+   "version": "0.5.0",
+   "setup": "plans",
+   "seconds": 172
+  },
+  {
+   "run": "52323879513",
+   "version": "0.5.0",
+   "setup": "one line",
+   "seconds": 229
+  },
+  {
+   "run": "52323879513",
+   "version": "0.5.0",
+   "setup": "plans",
+   "seconds": 169
+  },
+  {
+   "run": "52323879513",
+   "version": "0.5.0",
+   "setup": "local",
+   "seconds": 543
+  },
+  {
+   "run": "52314006180",
+   "version": "0.5.0",
+   "setup": "one line",
+   "seconds": 226
+  },
+  {
+   "run": "52314006180",
+   "version": "0.5.0",
+   "setup": "local",
+   "seconds": 542
+  },
+  {
+   "run": "52314006180",
+   "version": "0.5.0",
+   "setup": "plans",
+   "seconds": 195
+  }
+ ]
+}
