@@ -4760,8 +4760,8 @@ class TerpPilot:
                 if quick and step.get("more") or self.shy:
                     return None                 # one long request: he may not be done with it
                 return self.reflex(goal, start, desktop)
-            if not (quick or self.guest or armed) and self.host and door.ask(self.host, "playit", "whole", goal):
-                return self.reflex(goal, start, desktop)         # "find me a good song by Miles Davis and play it"
+            if not (quick or self.guest or armed) and self.host and (door.ask(self.host, "playit", "whole", goal) or door.ask(self.host, "teamchat", "whole", goal, self.window)):
+                return self.reflex(goal, start, desktop)         # "find me a good song by Miles Davis and play it", "go to art and tell me what's new"
             if (reply and reply.document and not (armed or self.open or self.shy or self.session_scope or scope.omitted)
                     and hasattr(self.window, "tap") and reflex.FOLLOW_LINK.fullmatch(reflex.plain(tongue.en(goal)))):
                 self.check()
@@ -4849,7 +4849,7 @@ class TerpPilot:
                 w.shown, self.sheet = "before" if key == self.pictured else "now", key
             if eyes and w.painted and not w.sees:
                 w.sight.told(w.painted)
-            own = [door.ask(self.host, n, "seen", w, other="", right=door.text) for n in ("gdocs", "mailweb") if not self.guest and hasattr(w, "tap")]
+            own = [door.ask(self.host, n, "seen", w, other="", right=door.text) for n in ("gdocs", "mailweb", "teamchat") if not self.guest and hasattr(w, "tap")]
             view = w.describe()
             view += knobs.named(w, goal) + lies(w, view) + ("" if self.guest or not hasattr(w, "tap") else installer(goal, w.text)) + "".join(own) + (door.ask(self.host, "across", "more", w, named=dict(still=bool(head)), wait=15, other="", right=door.text) if self.near else "")
             if not self.guest and str(getattr(w, "app", "")).casefold() == "explorer.exe":
@@ -4956,7 +4956,7 @@ class TerpPilot:
             if horizon.observing(mode, goal):
                 return ""
             return (self.pointed(goal) + (self.recollect("recall", goal, other="") if goal and not scope.omitted else "") + ahead() + beside() +
-                    fits("servers", "fitting") + fits("skills", "guide") + fits("mailweb", "fits"))
+                    fits("servers", "fitting") + fits("skills", "guide") + fits("mailweb", "fits") + fits("teamchat", "fits"))
 
         peek, skills = False, getattr(self.host, "skills", None)        # does the brain want to see it
         def places():

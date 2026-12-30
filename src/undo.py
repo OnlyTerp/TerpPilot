@@ -60,7 +60,7 @@ QUIET["inbox"] = {"", "missed", "read", "from"}
 QUIET["pointed"] = None         # pointat.py: what it does goes down by itself, and copying needs no way back
 QUIET["sums"] = None            # it only answers
 QUIET["gamefeed"] = None        # a connection to a game is noted by the part itself
-QUIET |= dict(mail=None, event=None)        # mailweb.py says itself what it did
+QUIET |= dict(mail=None, event=None, chat=None)        # mailweb.py and teamchat.py say themselves what they did
 QUIET["headings"] = None             # it reads and scrolls, and what it presses counts by itself
 QUIET["lesson"] = None              # the file it makes is noted down by itself
 QUIET["playit"] = None              # where he was, a pause or the loop: it notes each by itself
@@ -76,7 +76,7 @@ QUIET |= {"hearsay": None, "quiz": None, "his turn": None, "call": {"muted", "mu
 # unknown: it can change something without an entry, and "undo that" passes over it.
 CONTRACT = {kind: how for how, kinds in dict(
     reads=("scrolls", "agenda", "check", "sums", "checkout", "formcheck", "page state", "hearsay", "his turn", "page", "papers", "peek", "quiz", "recall", "tools"),
-    notes=("ease", "field", "headings", "keyboard", "menuing", "pointer", "retouch", "spell", "windowing", "appbook", "sift", "tabs", "cells", "chore", "count", "doc", "event", "fill", "fix", "forget", "gdoc", "gsheet", "lift", "list", "mail", "notice", "numbers", "pdf", "playit", "pointed", "remember", "space", "timer", "tool", "tweak", "undo"),
+    notes=("ease", "field", "headings", "keyboard", "menuing", "pointer", "retouch", "spell", "windowing", "appbook", "sift", "tabs", "cells", "chat", "chore", "count", "doc", "event", "fill", "fix", "forget", "gdoc", "gsheet", "lift", "list", "mail", "notice", "numbers", "pdf", "playit", "pointed", "remember", "space", "timer", "tool", "tweak", "undo"),
     final=("barsize", "patience", "agent", "call", "captions", "drag", "draw", "each", "feedback", "gather", "results", "sitesearch", "trail", "gaming", "habit", "inbox", "java", "media", "meter", "obs", "onair", "pc", "pick", "pin", "play", "privacy", "program", "react", "renew", "rest", "saved", "sketch", "sys", "web", "work"),
     unknown=("dwell", "backup", "follow", "gamefeed", "guide", "hello", "lesson", "listen", "narrate", "skill", "teach", "weather")).items() for kind in kinds}
 

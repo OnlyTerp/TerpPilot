@@ -110,6 +110,7 @@ def screens():
     out.sort(key=lambda s: (not s["main"], s["x"], s["y"]))
     return [dict(s, id=i) for i, s in enumerate(out)]
 
+ADDONS = dict(teamchat="Teamchat", **ADDONS)         # early: "who is waiting for me" and "mute this until tomorrow" are about the chat in front, and it says nothing without one
 ADDONS = dict(quiz="Quiz", **ADDONS)         # asked first: while a test is on, "again" and "next" are about it
 
 
