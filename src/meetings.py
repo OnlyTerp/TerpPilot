@@ -42,6 +42,8 @@ NAMES = {key: re.compile(rule) for key, rule in {
     ("cam", False): rf"turn on (?:my )?{CAM}|turn (?:my )?{CAM} on|start (?:my )?video|{CAM} (?:aktivieren|einschalten|starten)|(?:activar|iniciar|activer|demarrer|ativar|attiva|avvia) {CAM}",
     ("hand", True): r"lower (?:your |my )?hand|hand senken|bajar la mano|baisser la main|(?:abaixar|baixar) a mao|abbassa la mano",
     ("hand", False): r"raise (?:your |my )?hand|hand heben|(?:levantar|alzar) la mano|lever la main|levantar a mao|alza la mano",
+    ("share", True): r"(?:you(?:'re| are) (?:presenting|sharing).*|stop (?:sharing|presenting|share|screen ?sharing|streaming)(?: (?:your |my |the )?(?:screen|content|window))?|(?:freigabe|prasentation) beenden|dejar de (?:compartir|presentar)|arreter (?:le partage|la presentation|de presenter)|(?:parar|interromper) (?:o )?compartilhamento|interrompi (?:la )?(?:condivisione|presentazione))",
+    ("share", False): r"(?:present now|share(?: (?:(?:your |my )?screen|content|screen now))?|open share tray|jetzt prasentieren|(?:bildschirm|inhalte?) (?:teilen|freigeben)|(?:presentar|compartir)(?: (?:ahora|pantalla|contenido))?|presenter maintenant|partager(?: (?:l.ecran|du contenu|le contenu))?|apresentar agora|compartilhar(?: (?:tela|conteudo))?|presenta ora|condividi(?: (?:schermo|contenuto))?)",
     ("stay", None): r"just leave(?: the)? (?:call|meeting)|nur (?:den anruf|die besprechung) verlassen",        # beside "end it for everyone"
     ("leave", None): r"leave(?: (?:the )?(?:call|meeting|huddle))?|disconnect|hang up|(?:(?:den )?anruf |(?:die )?besprechung |(?:das )?meeting )?verlassen|auflegen|verbindung trennen"
                      r"|salir(?: de la (?:llamada|reunion))?|(?:abandonar|dejar) la (?:llamada|reunion)|colgar|desconectar|quitter(?: l.appel| la reunion)?|raccrocher|se deconnecter"
@@ -54,8 +56,8 @@ NAMES = {key: re.compile(rule) for key, rule in {
     ("join", None): r"join(?: now| meeting| call)?|ask to join|jetzt teilnehmen|teilnahme anfragen|unirse ahora|solicitar unirme|participer|participar agora|partecipa",
 }.items()}
 KEYS = re.compile(r"\s*[(\[][^()\[\]]*[)\]]\s*$|,? *\bcurrently .*$|,? *\b(?:alt|ctrl|strg|shift|maj|umschalt|cmd)\b ?\+.*$|[\s.,\u200e]+$")
-THING = dict(mic="microphone", cam="camera", hand="hand")
-IS = dict(mic=("muted", "on"), cam=("off", "on"), hand=("down", "up"))
+THING = dict(mic="microphone", cam="camera", hand="hand", share="share")
+IS = dict(share=("not on", "on"), mic=("muted", "on"), cam=("off", "on"), hand=("down", "up"))
 REJOIN = {"rejoin", "rejoin meeting", "rejoin call", "wieder teilnehmen", "volver a unirse", "rejoindre \u00e0 nouveau", "participar novamente", "partecipa di nuovo"}
 HUDDLE = {"join huddle", "join the huddle", "start huddle", "start a huddle"}
 CHANNEL = re.compile(r"https://app\.slack\.com/client/T[A-Z0-9]+/[CG][A-Z0-9]+/?(?:\?[^#]*)?")
@@ -72,6 +74,14 @@ ASKS = [(re.compile(rf"(?:{x}){IN}"), act) for x, act in (
     (r"(?:raise|put up) my hand|put my hand up", "raise hand"), (r"(?:lower|put down|take down) my hand|(?:put|take) my hand down", "lower hand"),
     (r"am i (?:muted|unmuted|on mute)", "muted"), (r"(?:is )?my (?:mic|microphone) (?:muted|on|off)", "muted mic"), (rf"is {LENS} (?:on|off)|am i on camera|can they see me", "seen"))]
 LEAVE = re.compile(rf"(?:leave|exit|quit|get out of|get me out of|drop out of) (?:(?:the|this|my) )?{CALL}(?: (?:now|please))?|leave (zoom)")      # "quit zoom" closes the program
+# What he shows the others. "Share this page with Sam" and "share this post" are something else
+SHARE = re.compile(rf"(?:share|present|show(?: (?:them|everyone|everybody|the others|the call|people))?|screen ?share)(?! me\b)(?P<what> (?:this|that|the current|the active|my)(?: (?:window|app|program|page|tab|one))?| (?:my |the |this |my whole |the whole |my entire )?(?:screen|desktop|monitor)| (?:the |my )?[\w][\w' .-]{{1,40}}?(?: (?:window|sheet|deck|tab))?)??(?P<not>,? not (?:this|that)(?: one| window)?)?(?P<in> (?:in|on|to|with|for) (?:(?:the|this|my) (?:call|meeting|huddle|others|team|group)|everyone|everybody|them)| (?:in|on) (?:my |the )?(?:google |microsoft )?(?:zoom|teams|meet|discord|slack)(?: call| meeting| huddle)?)?(?: (?:now|please))?")
+UNSHARE = re.compile(rf"(?:stop|end|quit) (?:sharing|presenting|screen ?sharing|(?:the |my )?(?:screen ?share|presentation|share))(?: (?:my |the |this )?(?:screen|window|desktop|it|this|that))?{IN}")
+PICKS = dict(window=re.compile(r"(?i)(?:a |an? )?(?:application )?windows?|fenster|ventana|fen[e\u00ea]tre|janela|finestra|app(?:lication)?s|anwendungen|aplicaciones|aplicativos|applicazioni"),
+             screen=re.compile(r"(?i)(?:your |a )?entire screen|screens?|desktops?|bildschirme?|(?:gesamter|ganzer) bildschirm|pantalla(?: completa| entera)?|(?:tout )?l.[e\u00e9]cran(?: entier)?|tela(?: inteira)?|(?:intero )?schermo"))
+GOES = re.compile(r"(?i)share|go live|start sharing|present|teilen|freigeben|compartir|partager|compartilhar|condividi")
+SEEN = re.compile(r"^(?:(?:un)?pin|spotlight|remove|mute|ask to unmute|more (?:options|actions) (?:for|on)|view profile of|message) (?P<a>[A-Z\u00c0-\u00de](?:[\w-]|['\u2019](?!s\b))*(?: [A-Z\u00c0-\u00de](?:[\w.-]|['\u2019](?!s\b))*){0,2})(?:['\u2019]s (?:microphone|video|tile))?(?: (?:to|from) (?:your|the|everyone['\u2019]?s?)\b.*)?$|"
+                  r"^(?P<b>[A-Z\u00c0-\u00de][\w'\u2019-]*(?: [A-Z\u00c0-\u00de][\w'\u2019.-]*){0,2})(?: \([^)]*\))?, ?(?:[^,]*, ?)*?(?:computer audio|no audio connected|(?:un)?muted|video (?:is )?o(?:n|ff)|camera (?:is )?o(?:n|ff)|has context menu|is (?:speaking|presenting|sharing))\b.*$", re.I)       # how Meet, Zoom and Teams name the tile of somebody in the call
 END = re.compile(rf"(?:end|close|finish) (?:(?:the|this|my) )?{CALL} for (?:everyone|everybody|all)(?: of us)?(?: (?:now|please))?|(?:end|finish) (?:(?:the|this|my) )?(?:(zoom|teams|meet|discord|slack) )?(?:meeting|huddle)")
 ALOUD = re.compile(r"(?:talk|speak|say it)(?: to me)? anyways?|you can (?:talk|speak) (?:in|during) (?:this|my) (?:calls?|meetings?)")
 WRITE = re.compile(r"(?:do not|don't|stop) (?:talk|talking|speak|speaking) (?:in|during) (?:(?:the|this|my) )?(?:calls?|meetings?)|write (?:it )?instead of (?:talking|speaking)")
@@ -83,8 +93,8 @@ OWN = {"unmute": rf"\bunmute|\boff mute|{OPENS}\b(?:mic|microphone)\b", "camera 
 NOT = re.compile(r"\b(?:not|never|dont|without)\b|n't\b", re.I)
 DOES = {"mute": ("mic", False), "unmute": ("mic", True), "camera off": ("cam", False), "camera on": ("cam", True), "raise hand": ("hand", True), "lower hand": ("hand", False),
         "muted": ("mic", None), "seen": ("cam", None), "leave": ("leave", None), "end for all": ("all", None)}
-SAY = {"mute": "mute me", "unmute": "unmute me", "raise hand": "raise my hand", "lower hand": "lower my hand", "muted": "am I muted", "seen": "is my camera on", "leave": "leave the call", "end for all": "end the call for everyone"}
-DID = {"mute": "Muted you", "unmute": "Unmuted you", "camera off": "Camera is off", "camera on": "Camera is on", "raise hand": "Your hand is up", "lower hand": "Your hand is down", "leave": "Left the call", "end for all": "Ended the call"}
+SAY = {"share": "share this window", "stop sharing": "stop sharing", "mute": "mute me", "unmute": "unmute me", "raise hand": "raise my hand", "lower hand": "lower my hand", "muted": "am I muted", "seen": "is my camera on", "leave": "leave the call", "end for all": "end the call for everyone"}
+DID = {"share": "Shared it", "stop sharing": "Stopped sharing", "mute": "Muted you", "unmute": "Unmuted you", "camera off": "Camera is off", "camera on": "Camera is on", "raise hand": "Your hand is up", "lower hand": "Your hand is down", "leave": "Left the call", "end for all": "Ended the call"}
 NUMBERS = {2: "Two", 3: "Three", 4: "Four", 5: "Five", 6: "Six"}
 
 
@@ -211,7 +221,7 @@ class Call:
         return rows[0] if rows else None
 
 
-woken = set()
+woken, asleep = set(), set()
 
 
 def buttons(a):
@@ -285,7 +295,7 @@ def shown(call):
 
 class Meetings:
     DO, EVERY = {"call"}, 3             # seconds between two looks whether he is done, only while something waits for that
-    PROMPT = '{"do":"call","act":"mute"}  his own video call. act: unmute, camera on, camera off, leave, end for all'
+    PROMPT = '{"do":"call","act":"mute"}  his own video call. act: unmute, camera on, camera off, leave, end for all, share ("what":"Excel"), stop sharing'
 
     outcome = ""
 
@@ -302,6 +312,15 @@ class Meetings:
         t = " ".join(text.split())
         if len(t) > 80:
             return None
+        if re.fullmatch(r"(?:wait |sorry |oh )*(?:i'm (?:still )?(?:on mute|muted),? )?unmute(?: me)?", t) and t != "unmute me" or t == "mute":       # alone it may be the sound of the PC. In a call it is he, unless that is what is off
+            if (at := self.busy()) and at[0] == "call" and not (t == "unmute" and self.silenced()):
+                return dict(do="call", act="unmute" if "unmute" in t else "mute")
+            return None
+        if UNSHARE.fullmatch(t):
+            return dict(do="call", act="stop sharing", **(dict(app=app) if (app := next((x for x in UNSHARE.fullmatch(t).groups() if x), None)) else {})) if self.in_call() else None
+        if (m := SHARE.fullmatch(t)) and (m["what"] or m["in"]) and (m["in"] or re.fullmatch(r" (?:this|that|the current|the active|my) (?:window|app|program)| (?:my |the |my whole |the whole |my entire )?(?:screen|desktop)| .+ (?:window)", m["what"] or "") or m["not"] or t.startswith(("show them", "present", "screen"))) and self.in_call():
+            named = re.search(r"\b(zoom|teams|meet|discord|slack)\b", m["in"] or "")
+            return dict(do="call", act="share", what=(m["what"] or "this").strip(), **(dict(app=named[1]) if named else {}))
         for rule, act in ASKS + [(LEAVE, "leave"), (END, "end for all")]:
             if m := rule.fullmatch(t):
                 app = next((x for x in m.groups() if x), None)
@@ -325,12 +344,14 @@ class Meetings:
                 return "Nothing was written instead of said."
             return getattr(self, act)()
         act, mic = act.removesuffix(" mic"), act.endswith(" mic")
-        if act not in DOES:
+        if act not in DOES and act not in ("share", "stop sharing"):
             raise pc.Trouble(f"there is no {act!r} for a call; there is {', '.join(DOES)}")
         calls = self.calls(app)
         if not calls:
             at = self.busy()                # Zoom takes its buttons away while the mouse is somewhere else. Then the whole microphone is not what he means either
             hidden = at and at[0] == "call" and at[1] in APPS.values() and app in ("", at[1]) and f"You are in a call in {at[1]}, but I do not see its buttons, so I changed nothing. Move the mouse over it and say it again."
+            if not hidden and at and at[0] == "call" and at[1] in WEB.values() and act != "muted":       # Chrome lets a page go to sleep that other windows cover completely
+                hidden = f"You are in a call in {at[1]}, but I cannot see its page, so I changed nothing. Another window covers it, or another tab is in front. Bring it up and say it again."
             if not hidden and mic and not app and "system" in self.host.addons:         # outside a call "mute my mic" means the microphone itself, as before
                 return self.host.system.serve(dict(do="sys", act="mic", **({} if act == "muted" else dict(to=act))), window)
             return hidden or f"I see no {app + ' ' if app else ''}call that is on, so I changed nothing."
@@ -347,7 +368,7 @@ class Meetings:
         with shown(call):
             if call.tab and not until(lambda: any(call.app == name and re.match(rule, url := page.address(call.hwnd)) and call.found(url) for name, rule, _ in SITES), 2, .05):      # any page can call itself Meet
                 return "I see no call that is on, so I changed nothing."
-            text = self.leave(call) if act == "leave" else self.end(call) if act == "end for all" else self.switch(call, act, *DOES[act])
+            text = self.share(call, str(step.get("what") or "this"), window) if act == "share" else self.unshare(call) if act == "stop sharing" else self.leave(call) if act == "leave" else self.end(call) if act == "end for all" else self.switch(call, act, *DOES[act])
         step["did"] = not text                          # read back, so told() may say it as a fact
         return text
 
@@ -384,6 +405,11 @@ class Meetings:
                 out += [x for x in [Call(name, h, pid, False)] if x.found()]
             elif exe in WEB:
                 strip, url = page.tabs(h), page.address(h)
+                if not url and (h, pid) not in asleep and page.modern(h):          # nobody has asked this browser about a page yet, so it says nothing of it
+                    asleep.add((h, pid))
+                    page.wake(h)
+                    until(lambda: page.address(h), 1, .05)
+                    url = page.address(h)
                 out += [x for name, rule, _ in SITES if fits(name) and re.match(rule, url) for x in [Call(name, h, pid, True, tab_id=selected(strip))] if x.found(url)]
                 for t in strip:
                     if not t["selected"] and t["label"] != "(private)":
@@ -476,6 +502,168 @@ class Meetings:
         said = tongue.en(self.host.said and self.host.terppilot.goal).replace("\u2019", "'")
         if NOT.search(said) or not re.search(OWN[act], said, re.I | re.S):
             self.yes(call, what)
+
+    # ---- what the others see
+    def in_call(self):
+        """Also one that has let go of the microphone while he is muted: its buttons are there."""
+        if (at := self.busy()) and at[0] == "call":
+            return True
+        try:
+            return any(x.joined for x in self.calls())
+        except (OSError, comtypes.COMError):
+            return False
+
+    @staticmethod
+    def silenced():
+        try:
+            return bool(pc.speaker().GetMute())
+        except Exception:
+            return False
+
+    def people(self):
+        """The names that the tiles of the call show, as far as the call program says them."""
+        a, out = page.client(), []
+        for call in self.calls():
+            try:
+                top = a.ElementFromHandle(call.hwnd)
+                part = page.awake(top, call.hwnd) if call.web else top
+                found = part.FindAllBuildCache(4, a.visible, a.wanted) if part else None
+                for i in range(min(found.Length, 3000) if found else 0):
+                    if m := SEEN.match((found.GetElement(i).CachedName or "").strip()):
+                        name = m["a"] or m["b"]
+                        if flat(name).split()[0] not in ("you", "everyone", "all", "tab", "video", "notifications", "chat", "me", "microphone", "participants", "your", "my") and name not in out:
+                            out.append(name)
+            except comtypes.COMError:
+                continue
+        return out[:30]
+
+    def target(self, what, window, call):
+        """(kind, title, how it is named to him) of what is to be shown."""
+        what = " ".join(what.split())
+        if re.fullmatch(r"(?:my |the |this |my whole |the whole |my entire )?(?:screen|desktop|monitor)", what):
+            return "screen", "", "your whole screen, with everything that comes up on it"
+        rows = [(h, pid, title) for h, pid, title in native.titles() if h != call.hwnd and self.host.desktop.allowed(pid) and title.strip() and not privacy.names.shut(h)]
+        if re.fullmatch(r"(?:this|that|the current|the active|my)(?: (?:window|app|program|page|tab|one))?", what):
+            h = window.at["window_id"] if window is not None else 0
+            if h == call.hwnd:
+                raise pc.Trouble("the call itself is in front. Say which window, for example: share Excel")
+            hits = [r for r in rows if r[0] == h]
+        else:
+            want = [x for x in re.findall(r"\w+", flat(re.sub(r"^(?:the|my) | (?:window|tab)$", "", what)))]
+            hits = [r for r in rows if want and all(re.search(rf"\b{re.escape(x)}", flat(r[2] + " " + program(r[1]).removesuffix(".exe"))) for x in want)] or [r for r in rows if len(want) > 1 and re.search(rf"\b{re.escape(want[0])}\b", flat(r[2])) and len(want[0]) > 3]
+        if not hits:
+            raise pc.Trouble(f"I see no window called {what!r}, so I shared nothing" if not re.match(r"(?:this|that|the (?:current|active))\b", what) else "I see no window that I could share")
+        if len(hits) > 1:
+            raise pc.Trouble(f"{len(hits)} windows fit: {', '.join(r[2][:40] for r in hits[:3])}. Say which one")
+        return "window", hits[0][2], f"\u201c{hits[0][2][:80]}\u201d"
+
+    def share(self, call, what, window):
+        """What it shows is seen by everybody in the call, so it always asks, with the very window in the question. Then the program's own picker is used, and only a row with that title is chosen."""
+        if not call.joined:
+            return f"You have not joined that {call.app} call yet."
+        rows = call.parts.get("share") or []
+        if any(r[0] for r in rows):
+            return f"You are sharing already in {call.app}. Say \u201cstop sharing\u201d first."
+        if not rows:
+            return f"I do not see a Share button in {call.app}. Some calls hide their buttons until the mouse is over them, and some let only the host share."
+        kind, title, named = self.target(what, window, call)
+        self.yes(call, f"Show {named} to everybody in the {call.app} call")
+        before = self.pickable(call)
+        row = next(iter(call.parts.get("share") or []), None)
+        if not row or row[0]:
+            raise pc.Trouble("the call changed while I asked, so I pressed nothing")
+        self.press(call, row)
+        hit, opened = None, False
+
+        def find():
+            nonlocal hit, opened
+            if self.host.terppilot.halted:
+                raise pc.Trouble("stopped")
+            some = [x for x in self.pickable(call) if x[0] not in {b[0] for b in before}]
+            opened = opened or bool(some)
+            fits = [x for x in some if self.is_it(x[1], kind, title) and not (x[2] == 50019 and PICKS[kind].fullmatch(x[1].strip()))]
+            if len(fits) == 1 or kind == "screen" and fits:
+                hit = fits[0]
+                return True
+            for x in some:                      # the list of windows is behind a tab of its own
+                if x[2] in (50019, 50013, 50000) and PICKS[kind].fullmatch(x[1].strip()) and x[0] not in tried:
+                    tried.add(x[0])
+                    self.choose(x[3])
+                    break
+        tried = set()
+        if not until(find, 6, .15):
+            return f"I opened the choice of what to share in {call.app}, but I do not see {named} in it. Nothing is shared yet. Choose it there, or close it." if opened else f"I pressed {row[2]!r}, but no choice came up that I can read. Look at {call.app}."
+        self.choose(hit[3])
+
+        def go():
+            if call.look().parts.get("share") and any(r[0] for r in call.parts["share"]):
+                return "on"
+            b = [x for x in self.pickable(call) if x[2] in (50000, 50031) and x[0] not in {k[0] for k in before} and GOES.fullmatch(x[1].strip()) and x[3].CurrentIsEnabled]
+            return b[-1] if b else None
+        until(go, 3, .1)
+        for _ in range(4):                      # Chrome takes no press in the first moment after its question came up, so that nobody agrees by accident
+            if self.host.terppilot.halted:
+                raise pc.Trouble("stopped")
+            if not (last := go()) or last == "on":
+                break
+            press(last[3], lambda: None)
+            if until(lambda: go() in ("on", None), .9, .1):
+                break
+        if not until(lambda: any(r[0] for r in call.look().parts.get("share", [])), 5, .1):
+            raise pc.Trouble(f"I chose {named}, but {call.app} does not say that it is shared. Look at the call")
+        undo.note(self.host, "other", f"what you showed in {call.app}", lambda: self.unshare(call))
+
+    @staticmethod
+    def is_it(name, kind, title):
+        name, title = " ".join(name.split()), " ".join(title.split())
+        if kind == "screen":
+            return bool(re.fullmatch(r"(?i)(?:(?:your |the )?entire screen|(?:screen|desktop|display|bildschirm|pantalla|\u00e9cran|tela|schermo)(?: ?#?\d+)?)(?:[,.:].*)?", name))
+        return len(title) > 1 and (name == title or name.startswith(title) and not name[len(title):len(title) + 1].isalnum() or len(name) > 14 and name.endswith(("...", "\u2026")) and title.startswith(name.rstrip(".\u2026 ")))
+
+    @staticmethod
+    def choose(el):
+        for id, kind, do in ((10010, page.U.IUIAutomationSelectionItemPattern, "Select"), (10000, page.U.IUIAutomationInvokePattern, "Invoke"), (10015, page.U.IUIAutomationTogglePattern, "Toggle")):
+            try:
+                if p := el.GetCurrentPattern(id):
+                    return getattr(p.QueryInterface(kind), do)()
+            except (comtypes.COMError, ValueError):
+                continue
+        raise pc.Trouble("that choice cannot be made from here")
+
+    @staticmethod
+    def pickable(call):
+        """[(which element, its name, its kind, itself)] in the windows of the call program: Chrome's own question what to share is a window of its own."""
+        a, out = page.client(), []
+        if not hasattr(a, "choices"):
+            rules = [a.CreatePropertyCondition(page.KIND, x) for x in (50000, 50007, 50013, 50019, 50031, 50029)]          # button, row of a list, radio button, tab, split button, cell
+            for more in rules[1:]:
+                rules[0] = a.CreateOrCondition(rules[0], more)
+            a.choices = rules[0]
+        for h in [call.hwnd] + beside(call.pid, call.hwnd):
+            try:
+                found = a.ElementFromHandle(h).FindAllBuildCache(4, a.choices, a.wanted)
+                for i in range(min(found.Length if found else 0, 600)):
+                    e = found.GetElement(i)
+                    if e.CachedName:
+                        out.append((tuple(e.GetCachedPropertyValue(page.RUNTIME) or (id(e),)), e.CachedName, e.CachedControlType, e))
+            except comtypes.COMError:
+                continue
+        return out
+
+    def unshare(self, call):
+        """What nobody sees any more needs no yes."""
+        rows = [r for r in call.look().parts.get("share", []) if r[0]]
+        if not rows:
+            return f"You are not sharing anything in {call.app}, as far as I see."
+        self.press(call, rows[0])
+        off = lambda: not any(r[0] for r in call.look().parts.get("share", []))
+        stop = lambda: next((r for r in call.parts.get("share", []) if r[0] and r[2] != rows[0][2] and re.match(r"(?i)stop|(?:freigabe|pr\u00e4sentation) beenden|dejar|arr\u00eater|parar|interr", r[2])), None)
+        if not until(lambda: off() or stop(), 2, .06):
+            raise pc.Trouble(f"I pressed {rows[0][2]!r}, but {call.app} still shows that you are sharing. Look at the call")
+        if not off() and (more := stop()):      # Meet keeps "Stop presenting" behind "You are presenting"
+            self.press(call, more)
+            if not until(off, 3, .06):
+                raise pc.Trouble(f"{call.app} still shows that you are sharing. Look at the call")
 
     def departed(self, call):
         """Recheck every observation, including while the page or a confirmation is loading."""

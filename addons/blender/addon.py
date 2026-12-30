@@ -1,6 +1,7 @@
-"""Only the local user's words name an operation. Blender owns the scene and its undo stack."""
+"""The local user's words name an operation, or the planner's sentence for them, from the same small set. Blender owns the scene and its undo stack."""
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import threading
@@ -15,8 +16,8 @@ class Addon:
     WHOLE = True
     DO = {"blender"}
     PROMPT = '''
-    {"do":"blender"}  One request in the Blender window: select under the mouse or by name, transform, extrude, bevel, mirror, color, simplify, unwrap, prepare a game mesh, rename, check, aim camera, render preview, export FBX/GLB locally or undo the voice edits.
-    Give no arguments. The add-on takes the request from the user's own words. Never type scripts or keys to do these jobs. If it cannot do one, say why and stop.
+    {"do":"blender","words":"move this up 2 meters"}  One edit in the Blender window in front, as one of these sentences, word for word: select Barrel; select this (under the mouse); move this up 2 meters (down, left, right, forward, back; mm, cm, meters, units; or: move this 2 meters on x); rotate this 90 degrees around z; scale this by 1.5 (or: on z); extrude the top face 0.5 meters; extrude this face 0.5 meters; bevel this by 5 mm with 3 segments (or these edges); mirror this on x; make this matte red (glossy, metallic; one plain color); make this low poly (half the triangles); unwrap this (smart UV unwrap); apply scale; put the origin at the bottom (or center); fix the origin and scale for unity; rename this to Crate; check this mesh (counts triangles too); point the camera at this; render a preview; export this as fbx for roblox (glb; unity, godot); undo everything.
+    A smaller or bigger one without a number is 1.25 or 0.8. One step for each edit, only what he asked for. It reports by itself: end with done and no expect. Never type scripts or keys for these jobs. If none of them fits, say so and stop.
     '''
 
     def __init__(self, host):
@@ -33,13 +34,15 @@ class Addon:
         self.halt.clear()
         if not window or (window.app or '').casefold() != 'blender.exe':
             raise RuntimeError('Bring the Blender scene to the front first.')
-        # Pilot strips mark from all but its own undo records. No model-written arguments or Python.
-        if set(step) - {'do', 'more', 'mark'}:
+        # Pilot strips mark from all but its own undo records. The planner may only put his words into one of
+        # the sentences that parse() knows. No arguments, no Python.
+        if set(step) - {'do', 'more', 'mark', 'words'}:
             raise RuntimeError('Say the Blender edit directly. I cannot run scripts or extra instructions.')
         if 'mark' in step:
             command = dict(action='undo', mark=step['mark'])
         else:
-            command = parse(self.host.order.partition(' user: ')[0])
+            order = self.host.order.partition(' user: ')[0]
+            command = parse(order) or order and parse(re.sub(r'\s*\([^()]*\)', '', str(step.get('words') or '')))        # the brackets are ours, see PROMPT
         if not command:
             raise RuntimeError('Say one Blender edit at a time, including its amount and axis.')
         reply = self.exchange(window.at, command)
