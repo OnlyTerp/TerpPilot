@@ -280,6 +280,22 @@ def interval_limit(said):
         "for another ", said))
 
 
+# How else people ask for one: "gimme a ten minute timer", "don't let me forget to call Sam at six", "I gotta be up at seven"
+_SET = r"(?:timer|alarm|reminder)"
+WORDED = [(re.compile(rule), word) for rule, word in (
+    (rf"^(?!remind)((?:\w+ ){{0,3}}?)(?:fucking|fuckin|goddamn|damn|freaking|bloody|shitty|stupid) (?=(?:[\w']+ ){{0,4}}?{_SET}\b)", r"\1"),
+    (rf"^(?:gimme|give me|get me|i need|i want|i could use|can i (?:get|have)|let me get) (?=(?:an?|another) (?:[\w']+ ){{0,4}}?{_SET}\b)", "set "),
+    (r"^(?:make sure (?:that )?i (?:remember|don't forget|do not forget)|(?:don't|do not) let me forget|nudge me|ping me) ", "remind me "),
+    (r"^wake my (?:(?:lazy |sorry )?(?:ass|butt) )?up ", "wake me up "), (r"^i (?:need to|have to|gotta|got to|want to) (?:be up|get up|wake up) (?=at \w)", "wake me up "),
+    (r"^set (?:an? )?(?:repeating|recurring) alarm for (weekday|weekend)s ", r"set an alarm for every \1 "))]
+
+
+def worded(said):
+    for rule, word in WORDED:
+        said = rule.sub(word, said)
+    return said
+
+
 def asked(said, now=None):
     """said: reflex.plain() of his words. Two things at once, or anything that is not clear, is for the brain."""
     if not SPEAKS.search(said) or len(said) > 200:
@@ -610,12 +626,13 @@ def yours(what):
 # ---- a timer that runs already --------------------------------------------------
 EXTRA = re.compile(r"\b(more|extra|additional) (hours?|minutes?|mins?|seconds?|secs?)\b")
 ANOTHER = re.compile(rf"\b(?:another|an (?:extra|additional)) (?:(?=(?:hour|minute|min|second|sec)\b)|({reflex.SPAN}))")
+BARELY = re.compile(rf"\b(?:another ({reflex.FIGURE})|({reflex.FIGURE}) more) (?=(?:on|for) (?:the|my|that) )")          # "another five on the pasta": minutes
 S, WHO = reflex.SPANS.replace("(", "(?P<span>", 1), r"(?P<who>[\w']+(?: [\w']+){0,6})"
 LONGER = [re.compile(x) for x in (rf"add {S}(?: more)?(?: (?:on|to|onto|for) {WHO})?", rf"(?:(?:put|set|give me|i need|just) )?{S} more (?:on|to|onto|for|with) {WHO}", rf"put {S} (?:on|onto) {WHO}", rf"give {WHO} {S} more",
-                                  rf"(?:extend|lengthen) {WHO} by {S}", rf"make {WHO} {S} longer")]
+                                  rf"(?:extend|lengthen) {WHO} by {S}", rf"make {WHO} {S} longer", rf"{WHO} (?:needs|wants) {S} more", rf"let {WHO} (?:go|run|cook) (?:for )?{S} more", rf"keep {WHO} (?:going|on) for {S} more")]
 SHORTER = [re.compile(x) for x in (rf"(?:take|knock|shave|cut) {S} (?:off|from|off of|away from)(?: {WHO})?", rf"(?:take|knock|shave|cut) off {S}", rf"(?:subtract|remove|deduct) {S} from {WHO}", rf"shorten {WHO} by {S}", rf"make {WHO} {S} shorter")]
 HOLD = [re.compile(x) for x in (rf"(?:pause|hold|freeze|halt|suspend) {WHO}", rf"(?:put|set) {WHO} on (?:pause|hold)")]
-GO_ON = [re.compile(x) for x in (rf"(?:resume|unpause|unfreeze|continue|(?:carry|go|keep) on with|keep going with) {WHO}", rf"let {WHO} (?:run|go) on", rf"start {WHO} again")]
+GO_ON = [re.compile(x) for x in (rf"(?:resume|unpause|unfreeze|continue|(?:carry|go|keep) on with|keep going with) {WHO}", rf"let {WHO} (?:run|go) (?:on|again)", rf"start {WHO} again", rf"(?:keep|get) {WHO} (?:going|running)(?: again)?", rf"pick {WHO} back up")]
 ONE = re.compile(r"(?:(?:the|my|that|this) )?(?:(?P<a>(?!(?:the|my|an?)\b)[\w']+(?: [\w']+){0,5}?) )?timer(?P<s>s)?(?: (?:for|called|about) (?:(?:the|my) )?(?P<b>.+))?")
 ALL = re.compile(r"(?:all|both)(?: of)?(?: (?:the|my))?|every")
 WHILE = {"bit", "bits", "moment", "moments", "while", "second", "seconds", "sec", "secs", "min", "mins", "minute", "minutes", "hour", "hours", "hr", "hrs",
@@ -626,6 +643,7 @@ WHILE = {"bit", "bits", "moment", "moments", "while", "second", "seconds", "sec"
 def change(said):
     """said: his words, clean. Gives {act: more, less, pause or on; seconds; name; every}, or nothing. Pausing needs the word timer: "pause" and "pause the video" are for what plays.
     more and less without it are for one that has just this name, and it is the caller who knows whether there is any."""
+    said = BARELY.sub(lambda m: f"{m[1] or m[2]} more minutes ", said)
     said = EXTRA.sub(r"\2 more", ANOTHER.sub(lambda m: f"{m[1]} more " if m[1] else "one more ", said))
     said = " ".join(EXTRA.sub(r"\2 more", said).split())
     for act, rules in (("more", LONGER), ("less", SHORTER), ("pause", HOLD), ("on", GO_ON)):

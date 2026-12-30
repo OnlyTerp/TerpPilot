@@ -297,6 +297,7 @@ TESTS.append("t3_gone_test.py")          # T3 Code ended the hard way and left i
 TESTS.append("rowbook_test.py")          # rows that went into a form before a crash
 TESTS.append("roll_test.py")
 TESTS.append("users_stops_test.py"); STRICT.add("users_stops")          # what simulated users say to stop, hold on and be quiet
+TESTS.append("ways_test.py"); STRICT.add("ways")          # the many ways people say a short command, and what only sounds like it
 TESTS.append("said_test.py"); STRICT.add("said")         # every sentence the documents tell people to say
 TESTS.append("pc_admin_test.py"); STRICT.add("pc_admin")
 TESTS.insert(21, "monitors_test.py")
