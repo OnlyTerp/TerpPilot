@@ -89,7 +89,7 @@ class Apps(unittest.TestCase):
         bad = seen(checks={'add a book': 'step 2 (see Dune): "Dune" does not stand on the page'})
         got = self.say('make me a reading log app', [PLAN, PAGE, *['<edit file="app.js"><old>let books</old><new>let books</new></edit>'] * 5], [bad])
         self.assertEqual(got['status'], 'unproven')
-        self.assertIn('Dune', got['say'])
+        self.assertIn('add a book', got['say'])
         self.assertNotIn('ready', got['say'])
 
     def test_a_change_that_breaks_it_is_not_left_there(self):

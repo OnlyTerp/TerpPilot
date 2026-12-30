@@ -181,6 +181,7 @@ EYES = r'''(() => {
       return at;
     },
     clear: () => { const e = document.activeElement; if (!e?.matches('input,textarea,[contenteditable=true]')) return false; e.select ? e.select() : getSelection().selectAllChildren(e); return true; },
+    where: want => { const w = flat(want), all = [...document.body.querySelectorAll('*')].filter(e => shown(e) && (' ' + flat(e.innerText || e.value) + ' ').includes(' ' + w + ' ')); const e = all[all.length - 1]; return e ? `<${e.tagName.toLowerCase()}> "${(e.innerText || e.value).trim().replace(/\s+/g, ' ').slice(0, 90)}"` : ''; },
     has, words, measure, traits, pressable, home: () => scrollTo(0, 0), high: () => Math.max(document.documentElement.scrollHeight, innerHeight)};
 })()'''
 
@@ -323,7 +324,10 @@ class Walk(projectcheck.Tab):
                 await self.settle(.05)
         elif do in ('see', 'gone'):
             if not await self.until(f"{'!' if do == 'gone' else ''}terp.has({json.dumps(what)})"):
-                raise Failed(f"{said} {'still stands' if do == 'gone' else 'does not stand'} on the page")
+                if do == 'gone':
+                    raise Failed(f"{said} still stands on the page, in {await self.run(f'terp.where({json.dumps(what)})')}")
+                now = ' / '.join(x.strip() for x in (await self.run('terp.words()')).splitlines() if x.strip())
+                raise Failed(f'{said} does not stand on the page. It says now: {now[:500]}')
         elif do == 'reload':
             await self.load(fresh=False)
         elif do == 'wait':

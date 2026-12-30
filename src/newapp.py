@@ -1169,6 +1169,15 @@ def heard(text, most=160):
     return out.rstrip(';')
 
 
+def trouble(text):
+    """What does not work, without the steps of the check."""
+    if m := re.match(r'(?i)the check "(.+?)" fails', text):
+        return f'this does not work: {m[1]}'
+    if m := re.match(r'(\w*Error\b[^(]{0,120})', text):
+        return f'the page has an error in it, {m[1].strip()}'
+    return heard(text) or 'something in it is broken'
+
+
 def spoken_list(rows):
     rows = [r.strip(' .') for r in rows]
     return rows[0] if len(rows) == 1 else ', '.join(rows[:-1]) + ' and ' + rows[-1] if rows else ''
@@ -1275,7 +1284,7 @@ def ended(job, works, rest, kept):
     where = '' if kept else ' There is no Git on this PC, so only undo goes back.'
     job.say(f'It lies in {app.folder}')
     if not works:
-        return 'unproven', f"{app.name} opens, but it is not right yet: {sentence(rest[0][:220]) if rest else 'I could not try it to the end.'}{left}{where} Say fix it and I go on.", job.calls
+        return 'unproven', f"{app.name} opens, but it is not right yet: {sentence(trouble(rest[0])) if rest else 'I could not try it to the end.'}{left}{where} Say fix it and I go on.", job.calls
     if hidden:
         return 'unproven', f'{app.name} works in my own browser, but {hidden}. Its address is {app.url}{left}', job.calls
     tried = f'its {len(seen.checks)} checks pass' if len(seen.checks) > 1 else 'its check passes'
@@ -1414,7 +1423,7 @@ The first picture is the desktop BEFORE the change. Say only what is wrong becau
             job.versions.save('Back to the version before: ' + goal)
             open_it(job, app)
             remember(host, app)
-            return 'fail', f"I did not get that to work: {sentence((rest or ['it broke something else'])[0][:200])} {app.name} is as it was before.", job.calls
+            return 'fail', f"I did not get that to work: {sentence(trouble((rest or ['it broke something else'])[0]))} {app.name} is as it was before.", job.calls
         return mended(job, app, before, old_checks, goal, wrong, works, rest)
     finally:
         job.versions.close()
@@ -1437,7 +1446,7 @@ def mended(job, app, before, old_checks, goal, wrong, works, rest):
     if works is None:
         return 'unproven', f'{done} I found no browser here to try it in.', job.calls
     if not works:
-        return 'unproven', f"{done} But it is not right yet: {sentence(rest[0][:200]) if rest else 'I could not try it to the end.'} Say fix it, or undo that.", job.calls
+        return 'unproven', f"{done} But it is not right yet: {sentence(trouble(rest[0])) if rest else 'I could not try it to the end.'} Say fix it, or undo that.", job.calls
     left = f' Not done: {sentence(heard(job.left))}' if heard(job.left) else ''
     flaw = f' One thing is still off: {sentence(heard(rest[0]))}' if rest and heard(rest[0]) else ''
     return ('unproven' if hidden else 'done'), f"{done} I tried {app.name} again at desktop and phone size, and {'its check passes' if len(job.checks) == 1 else f'all {len(job.checks)} checks pass'}.{flaw}{left}" + (f' But {hidden}.' if hidden else ''), job.calls
