@@ -238,6 +238,7 @@ More: [Routines and reminders](ROUTINES.md).
 - "Tell me when the render is done." "Let me know when Bitcoin is above 150 thousand."
 - "As soon as it says Uploaded, open Twitch." It watches the window and acts within a second.
 - "When I say stream mode, open OBS, open Discord and turn the volume to 30."
+- "What was I doing?" Everything that runs, waits, stopped or is done, in one list with the reasons. Then "go on with the first one" or "forget the second one". Asking starts nothing.
 - "Where did you stop?" "Try again." "Skip it." When a routine stopped midway. "Continue", or later "go on with the task", when a long request did. "Let me teach you a routine called podcast setup" makes one step by step.
 - "When Sam writes, read it to me." "What are you watching?"
 - "Every weekday at nine, open my calendar." Only while TerpPilot is running. "Every weekday at nine, open my calendar, even when you're closed" also works while it is closed: Windows starts it first, after your yes. "Back up my documents to the external drive every Sunday at 8 pm" needs no such words.
@@ -259,6 +260,9 @@ More: [Routines and reminders](ROUTINES.md).
 - "Fill in this form, my name is Ada Lovelace and I live in Oslo." It fills in a copy of the PDF, tells you what is still empty, and never signs by itself.
 - "What did I miss in design?" "Who is waiting for me?" "Tell Ana I'm five minutes late." "Answer in the thread: the lighter one." With Slack, Discord or Microsoft Teams in front, or named: "Anything important in Slack?" Before it sends you see the person and the place, and what you had not read stays unread. "Thumbs up on that", "Mute this until tomorrow", "Mark that as unread" and "Set my status to lunch till one" need no yes.
 - "Find the email from Katrin about the deposit." "Write her that Friday works." In Thunderbird, or Gmail or Outlook in your browser. The answer is written and not sent. Then "shorter", "a bit warmer", and "send it", which asks first.
+- "Reply that it works and cc Tom." "Loop in Priya." "Reply to everyone except Omar." "Take Tom off." "Send Tom the invoice from Lena." "Forward this to Tom Reed." Before it sends you see everybody who gets it.
+- "Who is waiting for an answer from me?" "What needs me today, in order?" "Who hasn't answered me yet?" "If she hasn't answered by Thursday, remind me." With Thunderbird or Outlook open on this PC.
+- "Accept it." "Decline the meeting." "Propose Monday at 3 instead." With an invitation open.
 - "What needs an answer today?" "Save the attachment to my invoices folder." "Archive all of these." "Move the 3 o'clock to tomorrow and tell them." With your mail or calendar in front.
 - "What did I miss?" "Tell me when Sam writes." Switch on "Read my notifications" first.
 - "Check this before I send it." It underlines a wrong weekday, a total that does not add up, a missing attachment. It changes and sends nothing.
@@ -315,12 +319,13 @@ More: [Windows, files and clips](PC.md).
 - "Make these small enough to send." "Make a PDF out of these pictures." For the pictures you marked. The originals stay.
 - "Switch the sound to my headphones."
 - "Play that." "Play the second one." "Play the one by Daft Punk." What is on the page in front plays at once. "It" is what TerpPilot has just named, or else the first real result. A name that is not on the page is searched for, on the site you are on or on YouTube. "Loop this" and "stop looping" work on YouTube too.
-- "Open the third issue." "Open the most downloaded one." "Open the first one in the left list." "Click Star next to that repo." "Click the green button." "Close that." On many pages with a list, at once. Adverts do not count. Whenever something speaks against its first guess, such as two lists that are equally likely, it thinks first or asks you.
+- "Open the third issue." "Open the most downloaded one." "Open the first one in the left list." "Click Star next to that repo." "Click the green button." "Close that." On many pages with a list, at once if it only opens, closes, shows or plays something. Any other button takes a moment longer, because the AI looks at it first. Adverts do not count. Whenever something speaks against its first guess, such as two lists that are equally likely, it thinks first or asks you.
 - "Play some jazz." "Play Taylor Swift on Spotify." It starts behind the window you work in. "Something else" goes to the next one.
 - "Put this on the left half of my second screen." "Move the diagram to my other screen."
 - "Cut the first ten seconds off my last recording and add subtitles." Needs [ffmpeg](https://ffmpeg.org).
 - "Make three short vertical clips of the best parts with small white subtitles."
 - With [Godot](GODOT.md) in front: "Run it." "Why did it crash?" "Add a camera to this." "Set the speed to 300." "Let me jump with W too." "Export it for Windows."
+- [Unity and Unreal](EDITORS.md) preview, not tried in real editors: "Install your editor helper." In Unity: "Create a cube named Crate." In Unreal: "Spawn a point light named Lamp."
 - With [OBS connected](GAMES.md#on-a-stream): "Switch to the BRB scene." "Mute my mic in OBS." "Clip that." "Am I live?" While it records: "Mark that: great fight."
 - "Read this page to me."
 - "Tell me when they say my name." It follows what your PC plays, a meeting for example, and shows on the bar that it does. "Play that again" repeats the last seconds.
@@ -355,5 +360,6 @@ More: [Privacy](PRIVACY.md).
 - "Never look at Chase." "What's private?"
 - "What leaves this PC?" "What do you have on me?"
 - "Forget the last ten minutes." "Delete everything you have on me."
+- "Forget that." Right after "Remember that ...": it forgets the note you have just given.
 
 Something went wrong? Say so: "That was wrong, you should have clicked home." It writes that down with what it had just done, in `data/feedback.md` on your PC.

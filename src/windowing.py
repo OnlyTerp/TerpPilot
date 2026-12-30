@@ -15,6 +15,7 @@ import gaming
 import native
 import page
 import pc
+import pointing
 import privacy
 import reflex
 import system
@@ -139,7 +140,7 @@ class Windowing:
         if getattr(self.host.terppilot, "guest", None):        # another program asks: that goes the way it always went
             return None
         t, do = " ".join(text.split()), lambda act, **more: dict(do="windowing", act=act, **more)
-        fresh = time.time() - self.at < FRESH
+        fresh = time.time() - self.at < FRESH and pointing.active(self.host, "windows")
         counted = lambda rule, one: fresh and self.told_ and (rule.fullmatch(t) or self.here == (window and window.at["window_id"]) and one.fullmatch(t))       # in another window by now, "the second one" is something in that one
         if LIST.fullmatch(t):
             return do("list", aloud=True, more=True)           # "what apps are open source"
@@ -198,6 +199,14 @@ class Windowing:
             raise Trouble("only the user can ask for that")
         return getattr(self, "do_" + act)(step, window)
 
+    def check_target(self, step, window):
+        x = self.nth_told(int(step["n"]))
+        if isinstance(step, pointing.Pick):
+            key = pointing.check(self.host, step, window)
+            if key != (x["window_id"], x["pid"]) or self.name(x) != pointing.current(self.host).names[step.index]:
+                raise Trouble("That window changed. Ask me for the windows again.")
+        return x
+
     def private(self, x):
         """Must it stay without a name? Where a browser is, only its address says for certain, and that is asked when he has a list of private things."""
         h = x["window_id"]
@@ -225,9 +234,12 @@ class Windowing:
     def do_list(self, step, window):
         rows, here = self.host.desktop.windows(), window and window.at["window_id"]
         self.told_, self.here = [(x["window_id"], x["pid"]) for x in rows], here
+        names = [self.name(x) for x in rows]
+        focus = next((i for i, (hwnd, _) in enumerate(self.told_) if hwnd == here), None)
+        pointing.show(self.host, "windows", zip(self.told_, names), hwnd=here, seconds=FRESH, focus=focus)
         if not rows:
             return "No window is open."
-        lines = [f"{n}, {self.name(x)}" + (", in front" if x["window_id"] == here else ", minimised" if x["minimized"] else "") for n, x in enumerate(rows, 1)]
+        lines = [f"{n}, {name}" + (", in front" if x["window_id"] == here else ", minimised" if x["minimized"] else "") for n, (x, name) in enumerate(zip(rows, names), 1)]
         return self.say(f"{len(rows)} windows are open." if len(rows) > 1 else "One window is open.", lines)
 
     def say(self, head, lines):
@@ -267,6 +279,7 @@ class Windowing:
         shown = [x for x in names if not (privacy.names.hides(x, x) or PRIVATE.search(x))]
         shut = len(names) - len(shown)
         self.told_ = []                         # "the second one" is no window now
+        pointing.show(self.host, "windows", ())
         lines = [undo.short(x, 60) for x in shown] + ([f"{shut} private one{'s' * (shut > 1)}"] if shut else [])
         return self.say(head, lines) if lines else none
 
@@ -315,7 +328,10 @@ class Windowing:
         return said
 
     def do_to(self, step, window):
-        return self.show(self.nth_told(int(step["n"])))
+        x = self.check_target(step, window)
+        back = self.show(x)
+        pointing.used(self.host, step, x["window_id"])
+        return back
 
     # ---- its place and size -----------------------------------------------
     @contextlib.contextmanager
@@ -434,13 +450,15 @@ class Windowing:
         if not step.get("n") and window is None:
             raise Trouble("there is no window in front")
         if step.get("n"):
-            x = self.nth_told(int(step["n"]))
+            x = self.check_target(step, window)
         else:                                   # one without a title is on no list
             h = window.at["window_id"]
             x = self.find(h) or dict(window_id=h, pid=window.at.get("pid"), app_name=getattr(window, "app", "") or "", title=native.title(h))
         name, n = self.name(x), self.tabs(x)
-        if n > 1:
-            self.ask(f"Close this window with its {n} tabs", name)
+        if n > 1 or isinstance(step, pointing.Pick):
+            self.ask(f"Close this window with its {n} tabs" if n > 1 else "Close this window", name)
+            if isinstance(step, pointing.Pick):
+                self.check_target(step, window)
         if why := self.shut(x, name == SECRET):
             if step.get("n") and native.popups(x["window_id"]):
                 with contextlib.suppress(Stop):         # what it asks waits behind the others, where he would never find it

@@ -22,11 +22,12 @@ def main():
         import agent_dispatch_test
         import trust_probe, trust_paths, trust_secrets
 
-        classes = (addressed_test.Direct, addressed_test.Joined, agent_race_test.Race, agent_wake_test.Proof,
-                   agent_status_test.Parity, agent_status_test.Routes, origin_test.Origin,
-                   service_origin_test.Boundary, agent_dispatch_test.Dispatch,
-                   trust_probe.Trust, trust_probe.Idle, trust_secrets.Secret,
-                   trust_paths.Paths, trust_paths.Modes, trust_paths.Alone, trust_paths.Kept)
+        groups = dict(requests=(addressed_test.Direct, addressed_test.Joined, agent_race_test.Race, agent_wake_test.Proof),
+                      origin=(agent_status_test.Parity, agent_status_test.Routes, origin_test.Origin,
+                              service_origin_test.Boundary, agent_dispatch_test.Dispatch,
+                              trust_probe.Trust, trust_probe.Idle, trust_secrets.Secret,
+                              trust_paths.Paths, trust_paths.Modes, trust_paths.Alone, trust_paths.Kept))
+        classes = (cls for name in (sys.argv[1:] or groups) for cls in groups[name])
         suite = unittest.TestSuite(cls(name) for cls in classes for name in vars(cls) if name.startswith("test_"))
         return unittest.TextTestRunner().run(suite).wasSuccessful()
 

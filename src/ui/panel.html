@@ -216,7 +216,7 @@ const empty=(b,t)=>el('div','empty',el('b','',b),ty(t));
 let forms={};const form=(d,how)=>isNaN(d)?'Invalid Date':(forms[how]||(setTimeout(()=>forms={}),forms[how]=new Intl.DateTimeFormat([],HOW[how]))).format(d),HOW={time:{hour:'2-digit',minute:'2-digit',hour12:false},day:{weekday:'long',day:'numeric',month:'long'},weekday:{weekday:'long'}};
 const secs=ms=>ms==null?'':ms<100?'under 0.1 s':ms<9950?(ms/1000).toFixed(1)+' s':Math.round(ms/1000)+' s';
 function go(p){writing=null;if(p!=='agents')resetLink();if(p!=='settings'){goal='';forgetTrial()}if(code&&p!=='settings'){send({t:'phone',do:'cancel'});uncode(true)}if(page==='agents')seen(...work.values());page=['history','last','agents','routines','lists','memory','usage','settings'].includes(p)?p:'history';document.querySelectorAll('nav [data-page]').forEach(b=>b.dataset.page===page?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));$('main').scrollTop=0;ask();draw()}
-function ask(){if(page==='history')send({t:'history'});if(page==='last')look();if(page==='agents'){book();send({t:'agent',do:'list'});send({t:'work',do:'list'});if(!apps)setTimeout(()=>{if(!apps){apps=[];soon()}},10000)}if(page==='routines')send({t:'habit',do:'list'});if(page==='lists')send({t:'lists',do:'list'});if(page==='memory'){send({t:'memory',do:'list'});send({t:'pin',do:'list'})}if(page==='settings'){send({t:'choose',do:'look'});send({t:'agent',do:'hook'});send({t:'agenda',do:'look'});send({t:'styles',do:'list'});send({t:'obs',do:'look'});send({t:'skills',do:'list'})}}
+function ask(){if(page==='history')send({t:'history'});if(page==='last')look();if(page==='agents'){book();send({t:'agent',do:'list'});send({t:'work',do:'list'});if(!apps)setTimeout(()=>{if(!apps){apps=[];soon()}},10000)}if(page==='routines'){send({t:'habit',do:'list'});send({t:'jobs',do:'list'})}if(page==='lists')send({t:'lists',do:'list'});if(page==='memory'){send({t:'memory',do:'list'});send({t:'pin',do:'list'})}if(page==='settings'){send({t:'choose',do:'look'});send({t:'agent',do:'hook'});send({t:'agenda',do:'look'});send({t:'styles',do:'list'});send({t:'obs',do:'look'});send({t:'skills',do:'list'})}}
 function head(title,...right){return el('header','',el('div','',el('h1','',title)),...right)}
 let notices=null,preview=null,previewTimer;
 /* ---- pages --------------------------------------------------------------------------------------------------------- */
@@ -289,7 +289,7 @@ agents(){const out=el('div','page',head('Agents')),rank=w=>w.state==='needs_you'
  const none=apps.filter(a=>!a.agents.length&&!missing(a.app)),off=apps.filter(a=>!a.agents.length&&missing(a.app)).map(a=>a.app).filter(n=>!Object.values(linkedApps).some(x=>x[0]===n));if(!apps.some(a=>a.agents.length))out.append(empty('No active chats','Start a chat by voice or open a project in T3 Code. You can also say “spawn an agent to research microphones under 200 dollars”.'));if(none.length)out.append(el('div','empty',none.map(a=>!a.ok&&(a.why||'').startsWith(a.app)?a.why.replace(/\.$/,''):a.app+': '+(a.ok?'nothing open':a.why||'not running')).join('. ')+'.'));if(off.length)out.append(el('div','empty','Not found on this PC: '+off.join(', ')+'.'));
  if(logs.size)out.append(el('p','note foot','History is only in memory and goes when TerpPilot closes. Passwords and private windows are left out. What an agent in an app reads by itself is not known here.'));
  return out},
-routines(){const out=el('div','page',head('Routines')),h=habits||{},hints=[];if(unfinishedJobs.length)out.append(unfinishedWork());else if(course)out.append(lastRun(course));
+routines(){const out=el('div','page',head('Routines')),h=habits||{},hints=[];if(jobs.length)out.append(myJobs());if(course&&!jobs.some(j=>j.id===course.job&&j.state!=='done'))out.append(lastRun(course));
  const part=(title,list,hint,row)=>{if(!list||!list.length)return hints.push(hint);out.append(el('h2','',title));const k=title.split(' ').at(-1).toLowerCase(),more=rest(k,list.length,12);
   for(const x of open.has(k)?list:list.slice(0,12))out.append(row(x,drop('Remove',k+'/'+(x.id??x.name),x.text||x.name,()=>send({t:'habit',do:'remove',name:x.name,id:x.id}))));if(more)out.append(more)};
  const plain=(x,off)=>el('div','item',state('working','On'),el('div','',el('div','t cut',x.text),x.about&&el('div','o cut',x.about)),el('div','do',off));
@@ -375,7 +375,8 @@ settings(){const out=el('div','page',head('Settings')),P=C?parts():{},group=(tit
  if(P.wrong)out.append(P.wrong);
  group('Sound',set_('Silent','No microphone and no sound, until you switch this off. What would ring or speak is on the bar.','Press '+(writeKey||'the keyboard on the bar')+' and type. Alarms show too, but cannot wake you. "Be silent from now on" and "talk to me again" do the same.',flip('Silent',!!set.silent,on=>{set.silent=on;if(on)stopSample();send({t:'set',silent:on});draw()})),
   also(set_('Audio output','Choose speakers or headphones for TerpPilot only. If they disconnect, replies and rings stay quiet until they return.','',null,speakers(),el('p','no')),'sound playback headset device'));
- group('What it runs on',P.brain,P.thinker,P.voice,P.ears,tongue());
+ group('What it runs on',P.brain,P.thinker,P.voice,P.ears,
+  C&&C.ahead_title&&also(set_(C.ahead_title,C.ahead_hint,'',null,choice('think_ahead',C.ahead_title,C.ahead_options,C.ahead_mode,on=>send({t:'choose',do:'use',what:'privacy',id:'think_ahead',on}))),'privacy think ahead while I speak'),tongue());
  const say=el('input');say.id='own-phrase';say.value=set.phrase||'';say.maxLength=40;say.spellcheck=false;say.setAttribute('aria-label','Your start phrase');say.onchange=()=>send({t:'set',phrase:say.value});
  group('Keys',!set.silent&&set_('Start and end a call','Works in any app, games included.','',shortcut('callkey','Change the key for calls',keyName),keyIssue('callkey')),
   !set.silent&&set_('Hold to talk','Hold '+(!keyName||/^Taken/.test(keyName)?'the call key':keyName)+', speak, let go. You are heard only while it is down.','A tap still starts and ends a call.',sw('Hold to talk','talk',!!set.talk)),
@@ -386,6 +387,7 @@ settings(){const out=el('div','page',head('Settings')),P=C?parts():{},group=(tit
  set.silent||group('Dictation',set_('Tidy up after dictating','Mends grammar and slips. The text goes to the model that plans for you.','It takes a moment, and is only used when no number, name or "not" has changed.',sw('Tidy up after dictating','tidy',!!set.tidy)),
   set_('Your words','Names and words it should get right, in calls and when you dictate, one to a line.','If it always hears something else, write that first: cloud code = Claude Code.',null,own,el('label','more wordtest','Try a sentence',sentence),el('div','wordtest','Preview',spelling)));
  group('What it can do',P.addons,craft&&skills(),
+  set_('Hand speed','How quickly I drag, draw and scroll in the background. Try Careful if an app misses a move.','The same actions still need your yes. Or say “Set hand speed to Fast”.',null,choice('hand_speed','Hand speed',[['careful','Careful'],['normal','Normal'],['fast','Fast']])),
   !set.silent&&also(set_('Say every step out loud','You hear each step when it is done, and what needs your yes is read to you in full.','For when you do not look at the screen. Without it you only hear what came of it. "What did you just do?" and "What is on the screen?" always work.',sw('Say every step out loud','steps',!!set.steps)),'accessibility blind low vision screen reader nvda narrator jaws'),
   also(set_('Size of Terp itself','The bar, this window and what it writes on your screen. Or say "make your text bigger" and "normal size again".','Strong contrast is black, with a clear edge and no grey words. Windows and your apps stay as they are. On a small screen the bar grows only as far as it still fits.',null,...looks()),'zoom scale bigger smaller letters text magnify low vision accessibility high contrast'),
   set_('Hear what the PC plays','Ask "what did he just say?". The words then go to the model and the voice you use. Other people on a call are heard too, so tell them.','Keeps the last three minutes in memory during a call or while captions are on, never on disk. Captions are written down on this PC. "Tell me when they say my name" asks you first while this is off, and works without a call.'+(C&&C.speech.ears.some(x=>x.on&&x.away)?' When you ask, they go to your speech server, which writes them down.':''),sw('Hear what the PC plays','listen',!!set.listen)),
@@ -663,7 +665,7 @@ const called=(some,last='or')=>{const all=some.map(x=>'\u201c'+x+'\u201d');retur
 const also=(e,words)=>{e.dataset.words=words;return e};
 /* Beside a screen reader, and a yes without aiming; see access.py */
 let beside={},grown=1;
-const choice=(key,name,all)=>el('div','voices',...all.map(([v,n])=>{const b=keyed(btn(n,()=>{set[key]=v;send({t:'set',[key]:v});draw()}),key+' '+v);b.style.textTransform='none';b.setAttribute('aria-pressed',set[key]===v);b.setAttribute('aria-label',name+': '+n);return b}));
+const choice=(key,name,all,now=set[key],put=v=>{set[key]=v;send({t:'set',[key]:v});draw()})=>el('div','voices',...all.map(([v,n])=>{const b=keyed(btn(n,()=>put(v)),key+' '+v);b.style.textTransform='none';b.setAttribute('aria-pressed',now===v);b.setAttribute('aria-label',name+': '+n);return b}));
 function readers(){const m=beside.mode,who=beside.name||'the screen reader';
  return [el('p','','Beside a screen reader only one of the two should talk. '+(m==='text'?'Now '+who+' reads what Terp has to say, and Terp is silent.':m==='voice'?'Now Terp talks, and in a call '+who+' gets nothing to read from it.':beside.name?beside.name+' is running, and in a call both may talk at once.':'Automatic: it reads, as soon as NVDA, Narrator or JAWS runs.')+' While it can be heard on loudspeakers the microphone rests.'),
   choice('reader','Beside a screen reader',[['auto','Automatic'],['text','It reads'],['voice','Terp talks'],['off','Off']])]}
@@ -829,22 +831,27 @@ function settle(x,last,busy){const f=el('form'),key=o=>'opt '+x.id+' '+o.id,val=
   if(o.kind!=='some')keyed(e,key(o));if(o.kind!=='some')label.htmlFor=e.id=id;e.setAttribute('aria-labelledby',label.id);e.removeAttribute('aria-label');e.setAttribute('aria-describedby',hint.id+(wrong?' '+id+'-w':''));if(wrong)e.setAttribute('aria-invalid',true);box.append(e);
   const no=wrong&&el('div','no',wrong+'.');if(no)no.id=id+'-w';f.append(el('div','fld'+(o.kind==='some'||o.kind==='many'?' wide':''),el('div','',label,hint,o.variable&&el('div','o','Only the name goes here, never the key itself.'+(o.variable==='missing'?' There is nothing in that variable yet.':o.variable==='there'?' There is something in it.':'')),no),box))}
  f.append(el('div','do',b,said));f.onsubmit=e=>{e.preventDefault();const all=dirty();if(!all.length||C.doing)return;asSent.set(x.id,new Map(all.map(o=>[key(o),JSON.stringify(val(o))])));send({t:'choose',do:'set',what:'addons',id:x.id,options:Object.fromEntries(all.map(o=>[o.id,val(o)]))})};fresh();return f}
-let unfinishedJobs=[];
-function followed(m){const was=course;pressed=0;unfinishedJobs=m.jobs||[];course=(m.steps||[]).length?m:null;if(!course)open.delete('course');if(was?.going&&course&&!m.going&&page==='routines'&&!air){const r=ran(m);$('told').textContent=r.name+'. '+r.say}}       // said once, when it ends
-function unfinishedWork(){
- const section=el('section','unfinished',el('h2','','Unfinished work'));
- section.setAttribute('aria-label','Unfinished work');
- unfinishedJobs.forEach((job,i)=>{
-  const id='unfinished '+job.id,expanded=open.has(id),act=what=>{if(Date.now()-pressed<1500)return;pressed=Date.now();send({t:'habit',do:'course',act:what,job:job.id})},
-   ago=Math.max(0,Math.floor((Date.now()/1000-job.when)/60)),done=job.steps.filter(x=>x.state==='done'),
-   title=(i+1)+'. '+job.goal,detail=keyed(btn(expanded?'Hide checked steps':'Show checked steps',flap(id)),id);
-  detail.setAttribute('aria-expanded',expanded);
-  const row=el('div','item',state(job.going?'working':'',job.going?'Running':'Unfinished'),el('div','',el('div','t',title),el('div','o',job.going?'Working now':job.why),el('div','o',done.length+' checked · '+(ago<1?'just now':ago+(ago===1?' minute ago':' minutes ago'))))),
-   acts=el('div','do',detail);
-  if(!job.going){acts.append(keyed(btn('Go on',()=>act('resume')) ,id+' resume'),keyed(btn('Forget',()=>act('forget')),id+' forget'))}
+/* what runs, waits, stopped or is done, from every part that has jobs. jobs.py makes the list, and a button only names the row */
+let jobs=[],counting=0;
+function jobsSoon(){if(page!=='routines')return;clearTimeout(counting);counting=setTimeout(()=>send({t:'jobs',do:'list'}),400)}
+function followed(m){const was=course;pressed=0;course=(m.steps||[]).length?m:null;if(!course)open.delete('course');jobsSoon();if(was?.going&&course&&!m.going&&page==='routines'&&!air){const r=ran(m);$('told').textContent=r.name+'. '+r.say}}       // said once, when it ends
+function myJobs(){
+ const section=el('section','unfinished',el('h2','','What you were doing'));
+ section.setAttribute('aria-label','What you were doing');
+ jobs.forEach((job,i)=>{
+  const id='job '+job.id,expanded=open.has(id),act=what=>{if(Date.now()-pressed<1500)return;pressed=Date.now();send({t:'jobs',do:what,id:job.id})},
+   ago=Math.max(0,Math.floor((Date.now()/1000-job.when)/60)),title=(i+1)+'. '+job.text,ended=['cut','failed','stopped','paused','done'].includes(job.state),
+   about=[job.why,job.at].filter(Boolean).join('. '),since=ended?ago<1?'just now':ago<60?ago+(ago===1?' minute ago':' minutes ago'):Math.floor(ago/60)+(ago<120?' hour ago':' hours ago'):'';
+  const said=job.said[0].toUpperCase()+job.said.slice(1),
+   row=el('div','item',state({cut:'failed',failed:'failed',working:'working',yours:'needs_you',done:'done'}[job.state]||'',said),el('div','',el('div','t',title),el('div','o',said+(about?'. '+about:'')),since&&el('div','o',since))),acts=el('div','do');
+  if((job.done||[]).length){const b=keyed(btn(expanded?'Hide checked steps':'Show checked steps',flap(id)),id);b.setAttribute('aria-expanded',expanded);acts.append(b)}
+  if(job.can.includes('go'))acts.append(keyed(btn('Go on',()=>act('go')),id+' go'));
+  if(job.can.includes('stop'))acts.append(keyed(btn('Stop',()=>act('stop')),id+' stop'));
+  if(job.can.includes('forget'))acts.append(keyed(btn('Forget',()=>act('forget')),id+' forget'));
   row.setAttribute('role','group');row.setAttribute('aria-label',title);
-  row.append(acts);
-  if(expanded)row.append(el('div','past',done.length?el('ul','',...done.map(x=>el('li','',x.text))):el('p','o','No steps have been checked yet.')));
+  if(acts.childElementCount)row.append(acts);
+  if(expanded&&(job.done||[]).length)row.append(el('div','past',el('ul','',...job.done.map(x=>el('li','',x)))));
+  const no=sent.get(id);if(no)row.append(el('div','say no',no));
   section.append(row)
  });return section
 }
@@ -1055,8 +1062,9 @@ function on(m){
   const access=set.agents;set={...set,...m};if(set.silent)stopSample();if(page==='agents'&&linkView&&set.agents!==access)draw();const z=sized();if(z!==grown){grown=z;window.shell?.grow?.(z)}}
   showSettings();break;
  case'choices':if(!m.addons.some(x=>x.id==='skills'&&x.on))craft=null;else if(!craft&&page==='settings')send({t:'skills',do:'list'});if(!m.addons.some(x=>x.id==='agenda'&&x.on))cal=null;else if(!cal)send({t:'agenda',do:'look'});chosen(m);if(!obs&&page==='settings')send({t:'obs',do:'look'});break;case'sample':sample(m);break;case'signed in':if(page==='settings')ask();break;case'key':keyName=m.name||'Taken by another program';writeKey=m.write||'';showSettings();break;
- case'agent':if(m.do==='hook'){hook=m;if(page==='settings')soon();break}if(m.do==='list')onPc=m.here||null;agentEvent(m);if(page==='agents'){soon();if(m.do!=='list')book()}count();break;
- case'work':if(page==='last'&&m.do==='card'){clearTimeout(looking);looking=setTimeout(look,700)}if(m.do==='trouble')sent.set('job '+m.id,m.text);else if(m.do==='card'){sent.delete('job '+m.id);work.set(m.id,{at:Date.now(),...m})}else if(m.do==='gone')(m.ids||[]).forEach(i=>work.delete(i));else if(m.do==='list')for(const w of m.jobs||[])work.set(w.id,{at:Date.now(),...w});if(page==='agents'){soon();if(m.do==='card'||m.do==='gone')book()}count();break;
+ case'agent':jobsSoon();if(m.do==='hook'){hook=m;if(page==='settings')soon();break}if(m.do==='list')onPc=m.here||null;agentEvent(m);if(page==='agents'){soon();if(m.do!=='list')book()}count();break;
+ case'jobs':pressed=0;if(m.do==='trouble')sent.set('job '+m.id,m.text);else{jobs=(m.rows||[]);jobs.forEach(j=>j.said||(j.said=j.state))}if(page==='routines')soon();break;
+ case'work':jobsSoon();if(page==='last'&&m.do==='card'){clearTimeout(looking);looking=setTimeout(look,700)}if(m.do==='trouble')sent.set('job '+m.id,m.text);else if(m.do==='card'){sent.delete('job '+m.id);work.set(m.id,{at:Date.now(),...m})}else if(m.do==='gone')(m.ids||[]).forEach(i=>work.delete(i));else if(m.do==='list')for(const w of m.jobs||[])work.set(w.id,{at:Date.now(),...w});if(page==='agents'){soon();if(m.do==='card'||m.do==='gone')book()}count();break;
  case'access':{const was=beside;beside=m;if(was.name!==m.name||was.mode!==m.mode)showSettings();break}
  case'skills':craft=m;if(page==='settings')soon();break;
  case'obs':obs=m;if(page==='settings')soon();break;
@@ -1069,7 +1077,7 @@ function on(m){
  case'notice':notices=m;if(page==='memory')soon();break;
  case'pin':pins=m;if(page==='memory')soon();break;case'memory':mem=m;if(page==='memory')soon();break;
  case'job':if(redo.get(redo.id)==='Asking'&&m.text===redo.goal)told(redo.id,'Asked again');break;
- case'habit':if(m.do==='list')habits=m;if(m.do==='course')followed(m);if(m.do==='run'){sent.delete('habit/'+m.name);busy_.set(m.name,'Step '+m.step+' of '+m.of+': '+m.text)}if(m.do==='ran'){busy_.delete(m.name);if(!m.ok)sent.set('habit/'+m.name,m.text)}if(page==='routines')soon();count();break;case'result':if(page==='history'||page==='last')setTimeout(ask,300);break}}
+ case'habit':if(m.do==='list')habits=m;if(m.do==='course')followed(m);if(m.do==='run'){sent.delete('habit/'+m.name);busy_.set(m.name,'Step '+m.step+' of '+m.of+': '+m.text)}if(m.do==='ran'){busy_.delete(m.name);if(!m.ok)sent.set('habit/'+m.name,m.text)}if(page==='routines')soon();count();break;case'result':jobsSoon();if(page==='history'||page==='last')setTimeout(ask,300);break}}
 addEventListener('visibilitychange',()=>{if(document.hidden&&page==='agents')seen(...work.values());else if(!document.hidden){if(page!=='settings'&&!writing)ask();tick()}});
 /* 'settings/brain' opens that part of the page as well, and the keyboard goes there: at once, or when what is there has come, unless he does something else first */
 function visit(p){const[to,...rest]=decodeURIComponent(p).split('/'),part=rest.join('/');if(part){if(to==='settings'){typed.delete('setting');goal=part==='phrase'?'sw Start with a phrase':'open '+part}open.add((to==='agents'?'was ':'set ')+part);if(to==='agents'){aim=part;open.add(part.startsWith('work/')?'mine':part.split('/')[0])}history.replaceState(null,'','#'+to)}go(to)}

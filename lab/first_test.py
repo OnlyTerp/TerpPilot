@@ -2,6 +2,7 @@
 
     python lab/first_test.py
 """
+import io
 import os
 import re
 import sys
@@ -11,7 +12,7 @@ import time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
-import accounts, app, offer, parts, tongue, voice as calls, whynot
+import accounts, app, offer, offline, parts, tongue, voice as calls, whynot
 good = bad = 0
 tempfile.gettempdir()          # looked up once, and now: later a part of this empties the environment, and then it would be the folder of the project
 
@@ -89,12 +90,15 @@ def says():
         status = '{"loggedIn": true}' if line[1:] == ["auth", "status"] else ""
         return Fake(returncode=0, stdout=status, stderr="")
     accounts.subprocess.run = installed
-    accounts.input, accounts.print = lambda text: asked.append(text) or "", lambda *a: None
-    check("  only Enter is no yes: nothing is installed", not accounts.get("claude") and not ran and "Install it now with winget" in asked[0], (ran, asked))
+    which, official, accounts.shutil.which, accounts.official = accounts.shutil.which, accounts.official, lambda name: "winget", lambda who: ran.append(["official", who])
+    answers = iter(["", "n"]); accounts.input, accounts.print = lambda text: asked.append(text) or next(answers), lambda *a: None
+    check("  only Enter is no yes: it asks again, and with a no nothing is installed", not accounts.get("claude") and not ran and len(asked) == 2 and all("Install it now with winget" in x and accounts.OFFICIAL["claude"] in x for x in asked), (ran, asked))
     accounts.input = lambda text: asked.append(text) or "y"; there = ["claude.exe"]; accounts.program = lambda who: there[0]
     check("  yes: it is fetched, and its sign-in follows", accounts.get("claude") and ran[:2] == [["winget", "install", "-e", "--source", "winget", "--id", "Anthropic.ClaudeCode"], ["claude.exe", "auth", "login"]], ran)
     check("  and whoever has terms asks him himself", not any("accept" in x for line in accounts.GET.values() for x in line))
-    ran.clear(); asked.clear(); there[:] = [None]; check("  that did not work: it says what else to do, and nobody is signed in to anything", not accounts.get("claude") and len(ran) == 1 and "install.cmd" in asked[-1], (ran, asked))
+    ran.clear(); asked.clear(); there[:] = [None]; check("  that did not work: it says what else to do, and nobody is signed in to anything", not accounts.get("claude") and [x[0] for x in ran] == ["winget", "official"] and "install.cmd" in asked[-1], (ran, asked))
+    ran.clear(); accounts.shutil.which = lambda name: None; accounts.official = lambda who: (ran.append(["official", who]), there.__setitem__(0, "claude.exe")); check("  without winget it comes from its maker, and its sign-in follows", accounts.get("claude") and ran[:2] == [["official", "claude"], ["claude.exe", "auth", "login"]], ran)
+    accounts.shutil.which, accounts.official = which, official; there[:] = [None]
     began, popen, accounts.subprocess.Popen = [], accounts.subprocess.Popen, lambda line, **k: began.append((line, k["creationflags"], k["cwd"])) or "p"
     check("  it all happens in a window that he sees", accounts.start("claude") == "p" and began[0][0][1:] == [str(Path(accounts.__file__).resolve()), "claude", "--get"] and began[0][0][0].endswith("python.exe") and began[0][1] == 0x10, began)
     check("  and does not begin in a folder of his, where Python would look for winget first", Path(began[0][2]) == Path(accounts.__file__).resolve().parent, began)
@@ -120,7 +124,7 @@ def deferred_plan():
     with patch.dict(os.environ, {"TERPPILOT_LAB": "deferred"}, clear=True), patch.object(parts, "NOW", setup), \
             patch.object(parts, "way_out", return_value={}), patch.object(accounts, "program") as program, \
             patch.object(accounts.subprocess, "run", return_value=status) as auth, \
-            patch.object(brain.subprocess, "Popen", return_value=Fake(stderr=[])) as start:
+            patch.object(brain.subprocess, "Popen", return_value=Fake(stderr=io.BytesIO())) as start:
         program.return_value = None
         check("installation was deferred", accounts.wanting() == [("claude", "missing")] and not auth.called)
         program.return_value = "fake-claude.exe"
@@ -284,20 +288,18 @@ def server():
     accounts.state, accounts.start = lambda who: now[who], lambda who: opened.append(who) or True
     accounts.used = lambda s=None: ["chatgpt", "claude"]
     app.missing, app.Session = lambda *_: [], lambda *a: Fake(own=set(), host=Fake(addons={}), wake=Fake(use=lambda *a: None))
-    setup, parts.NOW = parts.NOW, parts.read(said=dict(thinker=dict(use="chatgpt")))         # both are needed
+    setup, parts.NOW = parts.NOW, parts.read(said=HOME)
     s, seen = app.Server(port=47799, logs=home / "data/calls"), []
     pushed = app.Server.push
     s.push = lambda **m: (seen.append(m), pushed(s, **m))
     import threading
     threading.Thread(target=s.prepare, daemon=True).start()
     last = lambda kind: next((m for m in reversed(seen) if m["t"] == kind), {})
-    check("signed out: it says so and offers a click", until(lambda: last("broken").get("fix") == "chatgpt") and last("broken")["head"] == "Sign in to ChatGPT", last("broken"))
-    check("  and that another one follows", last("broken")["why"] == "First of two, in its own window. Claude is next", last("broken"))
-    s.sign_in("chatgpt"); s.sign_in("chatgpt"); s.sign_in("rm -rf"); time.sleep(.3)
-    check("two clicks open one window, and nothing else can be opened", opened == ["chatgpt"], opened)
-    now["chatgpt"] = "in"
-    check("then the next one", until(lambda: last("broken").get("fix") == "claude"), last("broken"))
-    now["claude"] = "in"
+    check("signed out: it says so and offers a click", until(lambda: last("broken").get("fix") == "claude") and last("broken")["head"] == "Sign in to Claude", last("broken"))
+    check("  and that another one follows", last("broken")["why"] == "First of two, in its own window. ChatGPT is next, for the voice", last("broken"))
+    s.sign_in("claude"); s.sign_in("claude"); s.sign_in("rm -rf"); time.sleep(.3)
+    check("two clicks open one window, and nothing else can be opened", opened == ["claude"], opened)
+    now.update(claude="in", chatgpt="in")
     check("signed in: it starts by itself", until(lambda: bool(last("ready"))), seen[-3:])
     check("a new PC gets the three things to try", last("ready").get("learned") == 0, last("ready"))
     s.push(t="result", status="error", ms=1, text="no"); check("a failure teaches nothing", s.learned == 0)
@@ -311,6 +313,19 @@ def server():
     now["chatgpt"] = "out"; opened.clear(); time.sleep(5.2); s.sign_in("chatgpt"); time.sleep(.2); now["chatgpt"] = "in"
     check("signed out later on: a click, and it notices when it is done", until(lambda: last("signed in").get("who") == "ChatGPT") and opened == ["chatgpt"], (opened, last("signed in")))
     parts.NOW = setup; SHOWN.extend(seen)
+
+
+HOME = dict(brain=dict(use="local", model="m"), thinker=dict(use="claude"))          # the model for his requests is on this PC. Only the one for hard questions, or the voice, wants a sign-in
+
+
+def at_once():
+    """What his requests need is not signed in to, or has no key: that holds nothing up. The session starts, is told what is missing, and its card has the button."""
+    for name, use, now, setup, fix in (("signed out", ["claude"], dict(claude="out"), dict(brain=dict(use="claude")), "claude"), ("no key", [], {}, dict(brain=dict(use="api", key="NO_SUCH_KEY_HERE")), "key"), ("nothing connected", [], {}, dict(brain=dict(use="none")), "connect")):
+        got = []
+        s, seen, last, _ = rig(use, now, dict(setup, voice=dict(use="none")), lambda *a: got.append(a[5]) or Fake(own=set(), host=Fake(addons={}), wake=Fake(use=lambda *a: None)))
+        stop = threading.Timer(4, s.closed.set); stop.start(); s.prepare(); stop.cancel()
+        check(f"{name}: it starts at once and knows what helps", bool(last("ready")) and not last("broken") and got and got[0][1] == fix, (got, seen[-2:]))
+        if got: card = offline.Limited(None, *got[0]).card(); check(f"  and the bar has the button for it: {fix}", card["fix"] == fix and card["owed"], card)
 
 
 SHOWN = []             # every message of these starts, for translated()
@@ -330,6 +345,8 @@ def translated():
         for getter in (None, "npm"):
             accounts.getter = lambda who, getter=getter: getter
             for who in accounts.NAMES: line, under, _ = accounts.words(who, how); SHOWN.append(dict(t="broken", head=line, why=under))
+    for m, known in ((dict(use="none"), None), (dict(use="api", key="NO_SUCH_KEY_HERE"), None), *((dict(use=who), {who: how}) for who in accounts.NAMES for how in ("missing", "key", "out"))):
+        parts.NOW = parts.read(said=dict(brain=m)); card = offline.Limited(None, *offline.wants(parts.now()["brain"], known)).card(); SHOWN.append(dict(t="broken", head=card["text"], why=card["sub"]))
     lines = {x for m in SHOWN if m["t"] in ("broken", "failed") for x in (m.get("head"), m.get("why")) if x and not x.startswith("The brain took")}
     check("the starts said what they say", len(lines) > 20 and "Your key is missing" in lines, sorted(lines))
     for c in tongue.ALL:
@@ -356,7 +373,7 @@ def rig(use, now, setup, begins=None):
 def voice():
     """ChatGPT is only the voice: the rest starts without it."""
     import threading
-    now = dict(claude="out", chatgpt="out"); s, seen, last, windows = rig(["chatgpt", "claude"], now, {})
+    now = dict(claude="out", chatgpt="out"); s, seen, last, windows = rig(["chatgpt", "claude"], now, HOME)
     threading.Thread(target=s.prepare, daemon=True).start()
     check("what plans comes first, and he hears that the voice wants one too", until(lambda: last("broken").get("fix") == "claude") and last("broken")["why"].endswith("ChatGPT is next, for the voice"), last("broken"))
     s.sign_in("claude"); check("a click: it says where to look", until(lambda: "browser" in last("broken")["why"], 2), last("broken"))
@@ -377,8 +394,8 @@ def voice():
     for name, on, setup in (("silent", True, {}), ("another voice", False, dict(voice=dict(use="none")))):
         silent.on, parts.NOW = on, parts.read(said=setup); seen.clear(); s.voiceless("out"); check(f"  nothing about a voice either, if he chose {name} while the rest was starting", not seen, seen)
     silent.on = False
-    now = dict(chatgpt="out"); s, seen, last, windows = rig(["chatgpt"], now, dict(brain=dict(use="chatgpt")))
-    threading.Thread(target=s.prepare, daemon=True).start(); until(lambda: last("broken")); time.sleep(.3); accounts.used = lambda s=None: []; parts.NOW = parts.read(said={}); t = time.time()
+    now = dict(chatgpt="out"); s, seen, last, windows = rig(["chatgpt"], now, dict(HOME, thinker=dict(use="chatgpt")))
+    threading.Thread(target=s.prepare, daemon=True).start(); until(lambda: last("broken")); time.sleep(.3); accounts.used = lambda s=None: []; parts.NOW = parts.read(said=HOME); t = time.time()
     check("he chooses something else instead: it goes on at once", until(lambda: bool(last("ready")), 1.5), (time.time() - t, seen))
 
 
@@ -410,7 +427,7 @@ def crossed():
         tries.append(1)
         if len(tries) == 1: hold.wait(5); raise RuntimeError("Claude is signed out on this PC. Sign in to Claude Code, then ask me again.")
         return Fake(own=set(), host=Fake(addons={}), wake=Fake(use=lambda *a: None))
-    s, seen, last, windows = rig(["claude"], now, dict(voice=dict(use="none")), begins)
+    s, seen, last, windows = rig(["claude"], now, dict(HOME, voice=dict(use="none")), begins)
     def begin():
         try: s.prepare()
         except Exception as e: s.failed(e, begin)
@@ -420,7 +437,7 @@ def crossed():
     check("that start failed while the window was still open: he is signed in, so it starts again", until(lambda: bool(last("ready")), 3) and len(tries) == 2, (tries, seen[-2:]))
     s.stuck, windows[:] = begin, []; s.signing.clear(); now["claude"] = "out"; s.session = None; s.sign_in("claude"); until(lambda: windows); windows[0].code = 0
     check("the window ends well and nobody is signed in: he can go on from there", until(lambda: last("broken")["why"].startswith("It was not finished"), 3), last("broken"))
-    s, seen, last, windows = rig(["claude"], now, dict(voice=dict(use="none"))); hold.clear()
+    s, seen, last, windows = rig(["claude"], now, dict(HOME, voice=dict(use="none"))); hold.clear()
     app.Session = lambda *a: hold.wait(5) and Fake(own=set(), host=Fake(addons={}), wake=Fake(use=lambda *a: None))
     threading.Thread(target=s.prepare, daemon=True).start(); until(lambda: last("broken")); s.sign_in("claude"); until(lambda: windows); now["claude"] = "in"; until(lambda: last("warming"), 5)
     windows[0].code = 1; time.sleep(.6); check("signed in, and he closed that window himself: nothing says that it was not finished", not s.under["claude"], s.under); hold.set()
@@ -480,14 +497,6 @@ def no_way():
     s, seen, last, _ = rig([], {}, {}); tries = []; again = lambda: tries.append(1); s.failed(RuntimeError("Claude cannot be reached."), again); s.sign_in("again"); s.sign_in("again"); time.sleep(.2); check("  or at once with a click, and two clicks are one", tries == [1], tries); s.closed.set()
 
 
-def other_plan():
-    """What was asked ahead was about the brain he had chosen before."""
-    now, key = dict(claude="out"), parts.key; s, seen, last, windows = rig([], now, dict(brain=dict(use="api"), voice=dict(use="none")))
-    accounts.used = lambda s=None: [x for x in [parts.now()["brain"]["use"]] if x in accounts.NAMES]; parts.key = lambda *a, **k: ""; s.ahead(); [f.result() for f in s.first.values()]
-    threading.Thread(target=s.prepare, daemon=True).start(); until(lambda: last("broken")); parts.NOW = parts.read(said=dict(voice=dict(use="none")))
-    check("no key, so he takes his plan instead: that sign-in is asked for", until(lambda: last("broken").get("fix") == "claude" or last("ready"), 4) and not last("ready"), seen[-2:]); s.closed.set(); parts.key = key
-
-
 def names():
     """The bar knows the keys before anything waits: they are the way to the sign-in for somebody without a mouse."""
     s, seen, *_ = rig([], {}, {}); s.run = s.ahead = lambda: None; s.pressed = lambda: None; s.socket = object(); window = Fake(pid=0, poll=lambda: None)
@@ -511,7 +520,7 @@ def failures():
     odd = app.unstarted(KeyError("brain")); check("what Python says is not the first thing he reads", "brain" not in odd["why"] and "KeyError" in odd["more"], odd)
     for e, fix in ((RuntimeError(app.brains.plainly(RuntimeError("oauth token expired"))), "claude"), (RuntimeError(app.chatgpt.OUT), "chatgpt")): check(f"signed out at the start: Sign in, {fix}", app.unstarted(e).get("fix") == fix, app.unstarted(e))
     for raw, key in (("401 Unauthorized", "fix"), (app.chatgpt.BILLED, "fix"), ("429 rate limit", "page"), ("the codex app is not installed", "page"), ("Codex still offers tools to its own agent: x", "page"), (app.EARS, "page")):
-        why = app.plainly(RuntimeError(raw)); check(f"a call that fails has its button: {raw[:30]}", key in app.helps(why) and app.plainly(RuntimeError(why)) == why, why)
+        why = app.plainly(RuntimeError(raw)); check(f"a call that fails has its button: {raw[:30]}", key in app.problems.button(why) and app.plainly(RuntimeError(why)) == why, why)
     check("what a program says to a program is not shown", app.plainly(RuntimeError("account/read: no answer")) == app.plainly(OSError(2, "x")) == calls.FAILED, app.plainly(RuntimeError("account/read: no answer")))
 
 
@@ -525,7 +534,7 @@ server()
 voice()
 refused()
 crossed()
-other_plan()
+at_once()
 no_way()
 translated()
 failures()

@@ -19,6 +19,7 @@ from urllib.parse import parse_qsl, unquote, urlencode, urljoin, urlsplit
 import count
 import page as pages
 import pagelist
+import pointing
 import pilot
 import reflex
 import surf
@@ -919,7 +920,7 @@ def sorted_out(items, want):
     return base, chosen(items, want), min(signs, default="")
 
 
-def answer(items, want, whole=False):
+def answer(items, want, whole=False, shown=None):
     """What he hears. want: act (best, count, list, compare), by, n, and what they have to fit: under, over, incl, money, free, stars, votes, ad, sold, direct."""
     act, by, n = want["act"], want.get("by"), want.get("n") or 1
     base, some, sign = sorted_out(items, want)
@@ -933,6 +934,8 @@ def answer(items, want, whole=False):
         some = [i for i in (some if said else base)][:n]
         if len(some) < min(n, 2):
             raise Unsure("there are not that many here")
+        if shown is not None:
+            shown.extend(some)
         lines = " ".join(f"{k}: {tell(i, act == 'compare')}." for k, i in enumerate(some, 1))
         return (f"Only {len(some)} here. " if len(some) < n else "") + lines + (contrast(some) if act == "compare" else "")
     if said and not some:
@@ -940,6 +943,8 @@ def answer(items, want, whole=False):
     top = pick(some, by, n)
     if not top:
         raise Unsure(f"nothing here says how {'long it takes' if by == 'time' else 'it is rated' if by in ('rating', 'reviews') else 'much it costs'}")
+    if shown is not None:
+        shown.extend(top)
     if n > 1:
         return f"The {len(top)} {BY[by]} of {of}{' ' + said if said else ''}. " + " ".join(f"{k}: {tell(i, False)}." for k, i in enumerate(top, 1))
     best, more = top[0], []
@@ -947,8 +952,12 @@ def answer(items, want, whole=False):
     if same:
         more.append(f"{len(same)} more {'is' if len(same) == 1 else 'are'} the same there.")
     if best.ad and (real := pick([i for i in some if not i.ad], by)):
+        if shown is not None:
+            shown.append(real[0])
         more.append(f"The {BY[by]} that is not an advert is {tell(real[0], False)}.")
     if best.bid and by == "price" and (real := pick([i for i in some if not i.bid], by)):
+        if shown is not None and real[0] not in shown:
+            shown.append(real[0])
         more.append(f"The {BY[by]} with a fixed price is {tell(real[0], False)}.")
     blank = sum(value(i, by) is None and not i.sold for i in some)
     if blank:
@@ -1132,12 +1141,17 @@ class Results:
         self.opened = ""
         try:
             items, whole = self.read(window)
-            return answer(items, want, whole) if want["act"] != "open" else self.open(window, items, want, whole)
+            if want["act"] == "open":
+                return self.open(window, items, want, whole)
+            shown = []
+            text = answer(items, want, whole, shown)
+            pointing.page(self.host, window, ((i.row, i.name) for i in shown))
+            return text
         except Unsure:
             if want.keys() - {"act", "by", "n"} or want["act"] != "open" or self.opened:
                 raise
             other = pagelist.Pagelist(self.host)            # no list of prices, but perhaps a table: "the cheapest" of the tokens
-            other.serve(dict(do="pick", by=want["by"]), window)
+            other.serve(dict(do="listed", by=want["by"]), window)
             self.opened = other.outcome.removeprefix("Opened ").rstrip(".")
 
     @staticmethod

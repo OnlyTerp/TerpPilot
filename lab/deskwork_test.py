@@ -1,0 +1,138 @@
+"""No approval for an overwrite, new destination, or a draft that isn't ours."""
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+import deskwork
+
+
+class Desk(unittest.TestCase):
+    def test_format(self):
+        warning = 'Non-standard file format. This document may contain formatting or content that cannot be saved in the currently selected file format “Excel 2007 (*.xlsx)”.'
+        buttons = ['Close', 'Use ODF Format', 'Use Excel 2007 Format']
+        self.assertEqual(deskwork.keep(warning, buttons, '.xlsx'), 2)
+        self.assertEqual(deskwork.keep('This workbook may lose some features in the current format.', ['Keep Current Format', 'Save As'], '.xls'), 0)
+        self.assertIsNone(deskwork.keep(warning, buttons, '.docx'))
+        self.assertIsNone(deskwork.keep(warning, buttons + buttons, '.xlsx'))
+        for text in ['Overwrite this file?', 'Save changes?', 'This format is not safe. Enable macros?', 'Replace this file in the current format?']:
+            self.assertIsNone(deskwork.keep(text, ['Keep Current Format', 'Save As'], '.docx'))
+            self.assertIsNone(deskwork.keep(text, ['Yes', 'No'], '.docx'))
+
+    def test_explicit_target(self):
+        for text in ('Open VS Code here', 'Open up the current directory with Visual Studio Code', 'Load this folder in VS Code please'):
+            self.assertEqual(deskwork.intent('explorer.exe', text), 'folder')
+            self.assertIsNone(deskwork.intent('code.exe', text))
+        for text in ('Copy the top code snippet', 'Copy code example number one', 'Put the first block of code on the clipboard'):
+            self.assertEqual(deskwork.intent('browser', text), 'example')
+        for text in ('Shut down my integrated terminal', 'Close the terminal in VS Code', 'End the current terminal session'):
+            self.assertEqual(deskwork.intent('code.exe', text), 'terminal')
+        for text in ('Save my changes', 'Please save the current workbook in place', 'Save this in its current format'):
+            self.assertEqual(deskwork.intent('excel.exe', text), 'office save')
+        for text in ('Save this as a copy', 'Close all files', 'Show the terminal', 'Close VS Code', 'Open another folder in VS Code',
+                     'Do not copy the first code sample', 'Copy the first two code examples', 'Save and quit', 'Close this without saving'):
+            for app in ('code.exe', 'explorer.exe', 'browser', 'winword.exe', 'notepad.exe'):
+                self.assertIsNone(deskwork.intent(app, text), (app, text))
+
+    def test_word_order_and_scope(self):
+        for app, text, result in [
+                ('browser', 'Copy onto my clipboard the first block of code from this tutorial.', 'example'),
+                ('browser', 'From this documentation page, copy the very first sample.', 'example'),
+                ('code.exe', 'In VS Code, terminate the terminal I have open', 'terminal'),
+                ('code.exe', 'Save my edits to the file in front of me', 'save'),
+                ('soffice.bin', 'Save this spreadsheet without changing the format.', 'office save'),
+                ('winword.exe', 'Close the document I have open right now.', 'office close'),
+                ('explorer.exe', "Start Visual Studio Code in the directory I'm looking at.", 'folder'),
+                ('notepad.exe', 'Condense what you just wrote into a two-sentence version.', 2),
+                ('notepad.exe', 'I only need two sentences instead of that long version.', 2),
+                ('browser', 'Copy the first example then paste it', None),
+                ('code.exe', 'Save changes to a different file', None),
+                ('code.exe', 'Hide the terminal window', None),
+                ('explorer.exe', 'Open the selected folder in VS Code', None),
+                ('notepad.exe', 'Do not replace that with two sentences', None),
+                ('notepad.exe', 'Read back the first two sentences', None),
+                ('notepad.exe', 'Write two sentences and add them below mine', None)]:
+            self.assertEqual(deskwork.intent(app, text), result, text)
+
+    def test_in_place_not_another_file(self):
+        for question, action in [
+            ("Hit save on the Excel file I'm editing.", 'office save'),
+            ('Keep the current format and save my work.', 'office save'),
+            ("Save the spreadsheet where it is without converting it.", 'office save'),
+            ("Close out the saved spreadsheet I'm viewing.", 'office close'),
+            ('Exit this workbook, not the whole program.', 'office close'),
+            ('Close the current file, it is already saved.', 'office close'),
+            ('Could you close the document I just saved?', 'office close'),
+            ('Would you mind closing the document on my screen?', 'office close'),
+            ('Quick favor, save the work I just finished in the active document.', 'office save'),
+            ('Save the workbook in focus, keeping its present format.', 'office save'),
+            ('Press Ctrl+S on the file I am editing.', 'office save'),
+            ('Save the current document in the same format it is already in.', 'office save'),
+            ("I'd like this document to be saved in place.", 'office save'),
+            ('I would like my current workbook saved.', 'office save'),
+            ("Please save my changes. I don't want to change the format.", 'office save'),
+        ]:
+            with self.subTest(question=question):
+                self.assertEqual(deskwork.intent('soffice.bin', question), action)
+        for text in ('save as original', 'save this as a new version', 'is the file saved?', 'how do I save here?',
+                     'close all but the current window', 'did I close the window?', 'save and close the file',
+                     'save this to disk and send it', 'save the file without asking', 'the document says close this',
+                     'Close the planned budget spreadsheet', 'Save the file so I can use it and email my boss',
+                     'Keep the original format or close it', 'Close the current file or the program',
+                     'Ctrl+Shift+S', 'Ctrl+S and close it', 'Save this after pressing Ctrl+S',
+                     'What to save?', 'What file to save?', 'What is save?', 'What do I save here?'):
+            self.assertIsNone(deskwork.intent('soffice.bin', text), text)
+
+    def test_clipboard_or_draft_not_their_contents(self):
+        self.assertEqual(deskwork.intent('browser', 'I need the first sample copied off this webpage.'), 'example')
+        self.assertEqual(deskwork.intent('browser', 'Grab the top snippet and copy it to my clipboard.'), 'example')
+        for text in ('Put a copy of the very first example in the documentation on my clipboard.',
+                     'Copy the first code sample you can see in this browser window.',
+                     'Quickly copy the initial snippet from this article, would you?'):
+            self.assertEqual(deskwork.intent('browser', text), 'example', text)
+        self.assertEqual(deskwork.restart('Scratch that whole thing. Give me a couple of sentences instead.'), 2)
+        self.assertEqual(deskwork.restart('Too wordy. Can you pare this Notepad draft down to three sentences?'), 3)
+        for text in ('Copy the first line of the code', 'Copy the first example from the clipboard',
+                     'Show me how to copy the first snippet', 'Type “copy the first example”', 'Copy the first example twice'):
+            self.assertIsNone(deskwork.intent('browser', text), text)
+        for text in ('Delete that file and write two sentences', 'Rewrite the last two sentences',
+                     'Make it two or three sentences', 'Replace this with two sentences about golf',
+                     'Write two sentences and post them', 'Never write two sentences'):
+            self.assertIsNone(deskwork.restart(text), text)
+
+    def test_qualifiers_change_the_request(self):
+        for text in ('Save all', 'Save any changes to the original document and exit', 'Save as a text file',
+                     'Open the save file', 'Save it in another location', 'Save a copy', 'Save to my other workbook',
+                     'Save the workbook and then close it', 'Close the document after saving', 'Close this worksheet',
+                     'Is it time to save the document?'):
+            self.assertIsNone(deskwork.intent('excel.exe', text), text)
+        self.assertIsNone(deskwork.intent('code.exe', 'Commit my changes'))
+        self.assertEqual(deskwork.intent('code.exe', 'Set speed = -0.25'), ('speed', '-0.25'))
+        for text in ('Append two sentences', 'Give me two sentences about Paris', 'Tell me the two sentences',
+                     'Write one or two sentences', 'Make it one to two sentences', 'Is this just two sentences?',
+                     'This note is only two sentences.', 'Shorten the first two sentences', 'Make the last two sentences short',
+                     'Write two sentences, then delete the previous file', 'Copy that text into two sentences'):
+            self.assertIsNone(deskwork.restart(text), text)
+
+    def test_revision_and_in_place_references(self):
+        for text in ("Change the note so it's just three sentences.", 'Ditch the lengthy version. Three sentences will do.',
+                     'Swap out that Notepad entry for a short three-sentence summary of the same thing.',
+                     'Please cut back what you just typed to three sentences.'):
+            self.assertEqual(deskwork.restart(text), 3, text)
+        for text in ("Save what's in the foreground.", 'Please keep my edits in the current document.',
+                     'Make sure my work is saved.', 'Save this document, same name and format.',
+                     'Save my changes in the format the file is already in.',
+                     'Save the file without changing its name or format.'):
+            self.assertEqual(deskwork.intent('winword.exe', text), 'office save', text)
+
+    def test_restart(self):
+        for s in ('Never mind. Just write two sentences.', 'Instead, shorten it to 2 sentences.', 'Make that three sentences instead'):
+            self.assertIn(deskwork.restart(s), (2, 3))
+        for s in ('Write two more sentences', 'Read two sentences', 'Keep this and add two sentences', 'Write two sentences on dogs and send it'):
+            self.assertIsNone(deskwork.restart(s))
+        self.assertEqual(deskwork.extract('The build is 1.2. It works! Next up, testing.', 2), 'The build is 1.2. It works!')
+        self.assertFalse(deskwork.extract('Only a fragment', 2))
+
+
+if __name__ == '__main__':
+    unittest.main()

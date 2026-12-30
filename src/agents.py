@@ -28,6 +28,7 @@ import psutil
 import addressed
 import agentdesk
 import agentlog
+import agentqueue
 import catchup
 import deeds
 import door
@@ -1020,6 +1021,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         self.was = self.left()                  # what the last run left open. Read now: later the file also holds what he asked since the start, and that would be waited for twice
         self.contacts = {c["app"]: c for c in (self.was or {}).pop("contacts", [])}
         self.projects = projectstart.Projects(self, (self.was or {}).pop("projects", []))
+        self.queue = agentqueue.Queue(self, (self.was or {}).pop("queue", []))
         self.can_resume = self.was is not None  # a later Forget can read the file, but must never activate its messages
         self.lock, self.number, self.keeper = threading.RLock(), 0, None
         self.destination_reads = collections.defaultdict(threading.Lock)
@@ -2436,11 +2438,15 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             _, _, kind, body, previous = pending
         if kind == "project" and name != "build":
             return self.projects.handle(name, stopped)
-        if kind in ("tell", "nudge", "stop", "start", "project"):
+        if kind in ("tell", "nudge", "stop", "start", "project", "queue"):
             if (not raw or raw.strip() != step.raw.strip() or held_back(raw) or redirected(body)
                     or _private_value(body) or privacy.scrub(body) != body
                     or re.search(r"(?i)\b(?:never ?mind|scratch that|cancel that|wait no|no wait)\b", raw)):
                 return "Nothing was sent. Please say the agent and task again."
+        if kind == "queue":
+            if not isinstance(step.choice, agentqueue.Request) or step.choice != agentqueue.plan(raw, bool(self.queue.context(window))):
+                raise ChangedThread()
+            return self.queue.handle(step.choice, window, stopped)
         if kind == "project":
             return self.projects.begin(raw, stopped)
         if kind == "start":
@@ -2474,7 +2480,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                 out = ["Finished in the last hour:" if done else "I saw no finishes in the last hour."]
                 for row in done[:2]:
                     try:
-                        out.append(self.changed(row, concise=True))
+                        out.append(self.changed(row, concise=True, review=False))
                     except pc.Trouble:
                         out.append(f"{self.name(row)} finished. I couldn't check the files.")
                 if len(done) > 2:
@@ -2537,7 +2543,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             self.go(step, window, conv=row, panel_turn=step.turn)
             return f"Opened {label}."
         if kind == "changed":
-            return self.changed(row, concise=True)
+            return self.changed(row, concise=True, review=True, window=window, jump=body == "risk")
         if kind == "reply":
             return f"{label} said: {brief(spoken(privacy.scrub(self.wrote(row))))}"
         if kind == "question" or kind == "doing" and row["state"] == NEEDS_YOU:
@@ -2604,7 +2610,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             raise pc.Trouble(f"I couldn't confirm delivery in {APPS[app]}. Check there before trying again.") from e
         return str(result) if isinstance(result, DispatchOnly) else f"{self.name(row)} {result}"
 
-    def team_start(self, window, body, stopped):
+    def connected_project(self, window, stopped):
         """The editor's project name must identify one connected folder. Show the full path before launch."""
         import workers
         window = window or getattr(getattr(self.host, "terppilot", None), "window", None)
@@ -2619,13 +2625,17 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         name = fields[-2].strip()
         got = self.look(exhaustive=True)
         self.require_lists(got)
-        places = {Path(r["extra"]) for a in got if a["ok"] for r in a["rows"]
-                  if r.get("extra") and Path(r["extra"]).name.casefold() == name.casefold()
-                  and not self.private_folder(r["app"], r["extra"]) and not self.digest_private(r)
-                  and r.get("status") not in ("closed", "not connected")}
+        rows = [r for a in got if a["ok"] for r in a["rows"]
+                if r.get("extra") and Path(r["extra"]).name.casefold() == name.casefold()
+                and not self.private_folder(r["app"], r["extra"]) and not self.digest_private(r)
+                and r.get("status") not in ("closed", "not connected")]
+        places = {Path(r["extra"]) for r in rows}
         if len(places) != 1 or stopped():
             raise pc.Trouble("I couldn't verify one connected folder for this project. Nothing was sent.")
-        folder = workers.place(places.pop())
+        return workers.place(places.pop()), rows
+
+    def team_start(self, window, body, stopped):
+        folder, _ = self.connected_project(window, stopped)
         if (not (folder / ".git").exists() or "omp" not in self.hub.apps or self.private_folder("omp", folder)
                 or self.private("omp") or self.private("omp", body)):
             raise pc.Trouble("I need a local repository and a connected OMP session. Nothing was sent.")
@@ -3741,7 +3751,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             if SIGNED.search(self.explicit_title(order, step.get("text") or "")):
                 raise pc.Trouble("Which thread do you mean? I could not verify the full name.")
         if act == "changed":
-            return self.changed(self.find(names[0], newest=True), step.get("folder") or "")
+            return self.changed(self.find(names[0], newest=True), step.get("folder") or "", review=True, window=window)
         if act == "read":
             return self.read(self.read_target(original, names[0], window))
         if act == "watch":
@@ -4473,14 +4483,19 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         text = privacy.scrub(text)
         return "\n".join(filter(None, map(shown, text.splitlines())))[:6000].rstrip()
 
-    def changed(self, conv, named="", *, concise=False):
+    def changed(self, conv, named="", *, concise=False, review=True, window=None, jump=False):
         """"What did the login one change": from git in its folder, never from what it says."""
         name = self.name(conv)
-        since = self.chat(conv)[2]
+        msgs, _, since = self.chat(conv)
         if not since:
             raise pc.Trouble(f"I cannot see when {name} began")
         folder = deeds.home(name, conv.get("extra"), named)
         did = deeds.changes(folder, since)
+        if review and not named and did["git"] and did["files"]:
+            if answer := deeds.review(self.host, folder, did, msgs, window, jump):
+                self.about_these([conv])
+                self.reviewed = self.digest_identity(conv), getattr(window, "title", None), time.monotonic()
+                return answer
         if concise:
             return deeds.told(folder, did, name, agentlog.clock(since), conv["state"] == WORKING, concise=True)
         inside = lambda at: re.match(r"[A-Za-z]:[\\/]", str(at or "")) and Path(at).resolve().is_relative_to(folder)
@@ -4816,7 +4831,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             raise pc.Trouble("Which folder should the agent work in? Give its full path.")
         return f'a new chat "{title}" with {command} in {project}'
 
-    def new(self, step, window=None, *, cancelled=None, direct=None, project_choice=None, progress=None, fresh=None):
+    def new(self, step, window=None, *, cancelled=None, direct=None, project_choice=None, progress=None, fresh=None, batch=None):
         # Only a background handoff may outlast its foreground request. A
         # planner-provided "pack" field is not authority to ignore local Stop.
         request_stopped = self.local_cancellation() if cancelled is None else cancelled
@@ -4853,7 +4868,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                 rf"(?:(?:start|launch|create|begin|open|make|spin up) (?:a )?)?(?:new|fresh) "
                 rf"(?:{CALLED[model]})(?: agent| chat| session)? in (?:{CALLED['tern']})(?: to |[:,] +)(.+)", said, re.I | re.S)
             his = bool(launch and self.tern_message(launch[1], text) and not folder and not step.get("title"))
-        elif not fresh and app in ("claude", "codex", "agy") and (re.search(rf"\b(?:{CALLED['t3']})\b", name.lower()) or self.t3s(window)) and "t3" in self.hub.apps:
+        elif not fresh and batch is None and app in ("claude", "codex", "agy") and (re.search(rf"\b(?:{CALLED['t3']})\b", name.lower()) or self.t3s(window)) and "t3" in self.hub.apps:
             app, model = "t3", model or APPS[app]       # "start a new Claude thread" with T3 Code in front of him
         if app not in ("codex", "agy", "omp", "t3", "hermes", "tern") or app not in self.hub.apps:
             raise pc.Trouble(f"I can start a new chat in Codex, Antigravity, OMP, Hermes Agent, T3 Code or Tern, not in {APPS.get(app, name or 'that app')}")
@@ -4925,6 +4940,10 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             if uses_hermes and not model:
                 place += " with Hermes Agent"
             his = his and not uses_hermes
+        if batch is not None:
+            if self.queue.sending is not step or app not in projectstart.NAMES or app != step["app"] or not folder:
+                raise ChangedThread()
+            private_names = (title, folder)
         if fresh:
             if fresh is not self.projects or app not in projectstart.NAMES or direct is not None or not folder:
                 raise ChangedThread()
@@ -4951,6 +4970,10 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             if direct is not None:
                 if not isinstance(direct, _Direct) or direct["app"] != app or direct["text"] != text or self.private(app, title):
                     raise ChangedThread()
+                if app == "omp":
+                    options["require_ready"] = True
+            elif batch is not None:
+                # The exact tasks, provider and worktrees were shown together before dispatch.
                 if app == "omp":
                     options["require_ready"] = True
             elif fresh:
@@ -4990,7 +5013,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                           sender=ME, note=note, cwd=where["id"] if where else str(folder) if folder else None,
                           wait=False, **options)
         except ConnectError as e:
-            if direct is not None and isinstance(e, Needs):
+            if (direct is not None or batch is not None) and isinstance(e, Needs):
                 raise
             raise pc.Trouble(f"{APPS[app]}: {plain(e)}")
         if "late" in options:
@@ -5028,6 +5051,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         self.push("sent", conv, ok=True, why="", waiting=True, text="" if getattr(turn, "shut", True) else text)
         if fresh:
             fresh.remember(created, conv, stopped)
+        if batch is not None:
+            self.queue.accepted(batch, conv, got)
         self.follow(conv, conv["receipt"], True, got, turn=turn)
         if isinstance(direct, _Direct) and app == "omp" and got == "queued":
             return "OMP accepted the request."
@@ -6044,6 +6069,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                 now["contacts"] = list(self.contacts.values())
             if getattr(self, "projects", None) and self.projects.last:
                 now["projects"] = [self.projects.last]
+            if getattr(self, "queue", None) and self.queue.lists:
+                now["queue"] = self.queue.lists
             if self.eyes:                       # without any, a version from before can still read the file
                 now["eyes"] = self.eyes
             if adding is not None:
@@ -6088,7 +6115,10 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         try:
             raw = pc.bytes_of(path) if path else None
             was = json.loads(raw.decode("utf-8-sig")) if raw is not None else {}
-            if not isinstance(was, dict) or set(was) - {"open", "kept", "eyes", "answers", "contacts", "projects"} or not isinstance(was.get("eyes", []), list):
+            if not isinstance(was, dict) or set(was) - {"open", "kept", "eyes", "answers", "contacts", "projects", "queue"} or not isinstance(was.get("eyes", []), list):
+                return None
+            queue = was.get("queue", [])
+            if not isinstance(queue, list) or not all(map(agentqueue.valid, queue)):
                 return None
             projects = was.get("projects", [])
             if not isinstance(projects, list) or len(projects) > 1 or not all(map(projectstart.valid, projects)):
@@ -6130,9 +6160,15 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                     or type(c["at"]) not in (int, float) or not math.isfinite(c["at"])
                     or any(not re.fullmatch("[0-9a-f]{64}", c[k]) for k in ("project", "chat")) for c in contacts):
                 return None
-            return dict({k: was.get(k, []) for k in ("kept", "open")}, eyes=eyes, answers=answers, contacts=contacts, projects=projects)
+            return dict({k: was.get(k, []) for k in ("kept", "open")}, eyes=eyes, answers=answers, contacts=contacts, projects=projects, queue=queue)
         except (pc.Trouble, OSError, ValueError, TypeError, OverflowError, RecursionError):
             return None
+
+    def keep_answer(self, key, answer):
+        """Under self.lock: the same twenty newest replies for teams, single chats and restored conversations."""
+        self.answers[key] = answer
+        if len(self.answers) > 20:
+            del self.answers[min(self.answers, key=lambda k: self.answers[k]["at"])]
 
     def restore_answers(self, groups):
         """Saved replies are read-only. Reattach only after a complete visible inventory."""
@@ -6158,7 +6194,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                 key = conv["app"], conv["id"]
                 current = self.answers.get(key)
                 if not current or current["at"] < saved["at"]:
-                    self.answers[key] = dict(saved, conv=rows[0], reply_id=next(self.answer_ids))
+                    self.keep_answer(key, dict(saved, conv=rows[0], reply_id=next(self.answer_ids)))
             self.was["answers"] = remaining
             self.save()
 
@@ -6637,6 +6673,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                         continue
                     mark, looked = now, time.time()
                     a = self.reply(ad, mine)
+                    if not a["done"] and getattr(self, "queue", None):
+                        self.queue.event(mine)
                     if owed and not (a := self.after(ad, mine, a)):
                         self.push("dropped", conv)
                         return self.settle(mine["team"], key, lost="you took it from there yourself")
@@ -6708,6 +6746,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                 return
             mine["turn"].end(why=plain(e))
             self.push("sent", conv, ok=False, why=plain(e), waiting=False)
+            if getattr(self, "queue", None):
+                self.queue.event(mine, failed=True)
             if mine["team"]:
                 return self.settle(mine["team"], key, lost=plain(e))
             pc.news(self.host, f"{self.name(conv)}: {plain(e).rstrip('.')}.")
@@ -6781,6 +6821,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         mine["turn"].end(text, "" if text else "It is done, but wrote nothing back")
         if gone and gone.is_set() or mine.get("what") == "history":
             return
+        if getattr(self, "queue", None):
+            self.queue.event(mine, text)
         with self.lock:
             before = self.answers.get(key)
             duplicate = text and ((before and before["text"] == text and before["at"] > mine["since"])
@@ -6809,7 +6851,10 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             return
         self._last_contact(conv, reply=True)
         if mine["team"]:                        # only what came of all of them is said
-            self.answers[key] = dict(conv=conv, text=text, at=time.time(), pos=0, heard=True, told=0.0, reply_id=next(self.answer_ids))
+            with self.lock:
+                if gone and gone.is_set():
+                    return
+                self.keep_answer(key, dict(conv=conv, text=text, at=time.time(), pos=0, heard=True, told=0.0, reply_id=next(self.answer_ids)))
             return self.settle(mine["team"], key, text)
         if not text:
             return pc.news(self.host, f"{self.name(conv)} is done, but wrote nothing back.",
@@ -6861,9 +6906,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         with self.lock:
             if gone and gone.is_set() or "digest" in conv and self.veiled(conv):
                 return
-            self.answers[conv["app"], conv["id"]] = a
-            for k in sorted(self.answers, key=lambda k: self.answers[k]["at"])[:-20]:
-                del self.answers[k]
+            self.keep_answer((conv["app"], conv["id"]), a)
             self.save()
         if defer or not self._reply_live(conv, gone):
             a["heard"] = False                  # no call: it waits for him on the bar
@@ -7162,10 +7205,18 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         """One question about the finish and the files, or one message that he thinks aloud: heard without its commas, "tell Claude the cart is broken no wait only the drawer and make the button bigger" would be cut at the "and"."""
         match = agentdesk.PROGRESS.fullmatch(reflex.plain(reflex.smooth(goal)).replace("'", ""))
         got = ramble.addressed(goal) if tongue.code == "en" and not TERN.search(goal[:80]) else None
-        return bool(match and match["changes"] or got and got[0] in self.hub.apps)
+        return bool(match and match["changes"] or got and got[0] in self.hub.apps
+                    or agentqueue.plan(goal, bool(getattr(self, "queue", None) and self.queue.lists)))
 
     def quick(self, text, window=None):
         raw = getattr(self.host, "hummed", "") or text
+        if getattr(self, "queue", None) and (request := agentqueue.plan(raw, bool(self.queue.context(window)))):
+            return agentdesk.Request(self, "queue", raw, body=raw, choice=request)
+        if text in ("is that safe to merge", "is it safe to merge", "show me the risky part", "jump to the risky part") and (last := getattr(self, "reviewed", None)):
+            if last[1] == getattr(window, "title", None) and time.monotonic() - last[2] < 120:
+                step = agentdesk.Request(self, "changed", raw, "it", "risk" if "risky" in text else "")
+                if step.prior and self.digest_identity(step.prior) == last[0]:
+                    return step
         if text in ("open it", "open that one"):
             # Use the same words as Files. Don't fall through to T3's older "go there".
             step = agentdesk.Request(self, "open", raw, "it")
@@ -7419,6 +7470,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         """Independent work an explicit Stop everything can still cancel."""
         with self.lock:
             return bool(self.summing() or self.writing or self.kept or self.eyes
+                        or getattr(self, "queue", None) and self.queue.armed
                         or self.was and (self.was["kept"] or self.was["open"])
                         or any(x.get("what") != "history" and not x["gone"].is_set() for x in self.open.values()))
 
@@ -7427,6 +7479,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         self.letgo()
         with self.lock:
             self.draft = self.team_choice = None
+            if getattr(self, "queue", None):
+                self.queue.clear()
             if getattr(self, "projects", None):
                 self.projects.pending = None
             watched = bool(self.eyes or self.retry_eyes)
@@ -7455,6 +7509,24 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                 return "I stopped waiting here, but could not save the cancellation. The notifications may return after a restart."
         return "Not waiting for any agent any more" + (f", and the message for {' and '.join(names[:2])} does not go out" if names else "")
 
+    def let_go(self, kind, key):
+        """This one message does not go out, or this one answer is not waited for. All others stay."""
+        with self.lock:
+            was = self.was or dict(kept=[], open=[])
+            if kind == "message":
+                out = [k for k in (*was["kept"], *self.kept) if self._draft_id(k) == key]
+                self.kept = [k for k in self.kept if not any(k is x for x in out)]
+                was["kept"] = [k for k in was["kept"] if not any(k is x for x in out)]
+                if not self.save() and self.file and not self.off.is_set() and not self._mark_removed(out):
+                    raise pc.Trouble("I could not take it out of the file, so it may ask again after a restart")
+                return
+            mine = lambda x: f"{x['conv']['app']}/{x['conv']['id']}" == key
+            was["open"] = [x for x in was["open"] if not mine(x)]
+            for x in self.open.values():
+                if x["what"] == "answer" and mine(x):
+                    x["gone"].set()
+            self.save()
+
     def forget(self, since, *, held=None):
         """What was written to them and what they answered from then on is gone from here. Gives what he should know, a message that waited does not go out any more, and whether it is off the disk too."""
         self.letgo()
@@ -7475,6 +7547,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                                 answers=[a for a in self.was.get("answers", []) if a["at"] < since])
             self.answers = {k: a for k, a in self.answers.items() if a["at"] < since}
             self.contacts = {k: c for k, c in self.contacts.items() if c["at"] < since}
+            if getattr(self, "queue", None):
+                self.queue.clear(since)
             if getattr(self, "projects", None) and self.projects.last and self.projects.last["at"] >= since:
                 self.projects.last = self.projects.pending = self.projects.failure = None
                 self.projects.close()

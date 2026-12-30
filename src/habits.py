@@ -49,10 +49,10 @@ from pilot import No, Stop
 from native import u
 from tutor import key
 from words import one
-from pc import Alarm, Declined, Trouble, Unmatched, bytes_of, check_reminders, clock, held, keep, lasting, news
+from pc import Alarm, Declined, Trouble, Unmatched, WakeEvent, bytes_of, check_reminders, clock, held, keep, lasting, news
 
 k = c.WinDLL("kernel32", use_last_error=True)
-for f, args, out in ((k.CreateEventW, [c.c_void_p, w.BOOL, w.BOOL, w.LPCWSTR], w.HANDLE), (k.SetEvent, [w.HANDLE], w.BOOL), (k.CloseHandle, [w.HANDLE], w.BOOL),
+for f, args, out in ((k.SetEvent, [w.HANDLE], w.BOOL), (k.CloseHandle, [w.HANDLE], w.BOOL),
                      (k.OpenProcess, [w.DWORD, w.BOOL, w.DWORD], w.HANDLE), (k.GetExitCodeProcess, [w.HANDLE, c.POINTER(w.DWORD)], w.BOOL),
                      (k.FindFirstChangeNotificationW, [w.LPCWSTR, w.BOOL, w.DWORD], w.HANDLE), (k.FindNextChangeNotification, [w.HANDLE], w.BOOL),
                      (k.FindCloseChangeNotification, [w.HANDLE], w.BOOL), (k.WaitForSingleObject, [w.HANDLE, w.DWORD], w.DWORD),
@@ -437,7 +437,7 @@ class Habits(runs.Runs):
 More: when something goes away, changes, passes a number, a program or download ends, somebody writes; save or change a routine ("when I say X", "have it wait until", "remember what I just did"), schedules ("every day at nine", "in 20 minutes").'''
     WHEN = re.compile(r"(?i)\b(?:when(?:ever)? i say|(?:tell|remind|warn|notify|alert|ping) me\b.*\b(?:when|if|once|every|as soon)|let me know\b.*\b(?:when|if|once)|as soon as|give me a shout|every (?:day|morning|noon|evening|night|week\w*|hour|month|\w+day|\d+|\w+ (?:minutes|hours))|on weekdays|out of \w+ mode|mode should|wake me\b.*\bwith|routine|remember what i|(?:have|let|make)\b.*\bwait (?:until|till|for)|(?:carry|go) on with|where (?:you|we|it) (?:stopped|left off)|when\b.*\b(?:done|finished|ready|over|writes|answers|says)|stop watching|in (?:\w+ )?\w+ (?:minutes|hours?)|tomorrow at)\b")          # his words that need all of PROMPT at once
     PROMPT = '''{"do":"habit","act":"run","name":"stream mode"}  start a saved routine; "with":"cats" fills its blank, "with":{"who":"Sam"} one of several
-{"do":"habit","act":"routine","name":"stream mode","steps":["open OBS","turn the music down"]}  save one ("when I say X, do ..."): each step one request in HIS words. A blank is {it} ("search Google for {it}"), several are {who}, {topic}: it asks for them itself at every start, so do not ask now. Also "wait 10 seconds", "wait until it says Ready" (it: the window in front, no name there), "if it says Offline, press Connect, otherwise open Twitch", "ask me before you go on"
+{"do":"habit","act":"routine","name":"stream mode","steps":["open OBS","turn the music down"]}  save one ("when I say X, do ..."): each step one request in HIS words. A blank is {it} ("search Google for {it}"), several are {who}, {topic}: it asks for them at every start, so do not ask now. Also "wait 10 seconds", "wait until it says Ready" (it: the window in front, no name there), "if it says Offline, press Connect, otherwise open Twitch", "ask me before you go on"
 {"do":"habit","act":"add","name":"stream mode","steps":["wait until it says Ready"],"before":"open Twitch"}  puts steps in, without before at the end. "drop" with "step":"open OBS" takes one out, "delete" drops the routine
 {"do":"habit","act":"keep","name":"stream mode"}  "remember what I just did as ..."; "last":3 for only that many
 {"do":"habit","act":"watch","what":"the render is done","shows":"Finished","then":"upload it"}  "tell me when ...". what: said once it has happened. then: only what he asked for after it, his words. Current window, or "window":2. It needs one of these conditions, here shows:
@@ -470,7 +470,7 @@ After these, end with done and no expect.'''
         if any(self.left.values()):
             self.save()                         # good for one start only: after a crash an older list would have him hear old messages
         self.returned = {x["id"]: "While I was closed:" for x in self.state["watchers"]}       # set before the app was last closed, or put back by "undo that", and not looked at yet
-        self.wake, self.call = k.CreateEventW(None, False, False, None), EVENT(self.changed)
+        self.wake, self.call = WakeEvent(), EVENT(self.changed)
         self.since, self.seen, self.dark, self.zone = time.time(), time.time(), (0, 0), None        # when this began; when the waiting thread last came by; the last time that it did not, because the PC slept
         self.checking = False
         self.late = late.Late(host, lambda: not any(x["id"] in self.returned for x in self.state["watchers"]) and not self.checking, self.dealt)
@@ -663,9 +663,6 @@ After these, end with done and no expect.'''
                 if d["do"] == "run":
                     self.begin(self.find(d.get("name")))
                 else:
-                    if d.get("job"):
-                        self.select(self.chosen_job(d))
-                        self.selected_job = d["job"]
                     if self.state["course"].get("led") and d.get("act") == "resume":
                         self.host.do("go on with job " + course.identity(self.state["course"]))
                     else:
@@ -834,7 +831,8 @@ After these, end with done and no expect.'''
     def close(self):
         self.closed = True
         self.late.close()
-        k.SetEvent(self.wake)
+        if wake := self.wake:
+            k.SetEvent(wake)
         self.thread.join(3)
         with self.lock:
             chats = [x for x in self.state["watchers"] if x["kind"] == "writes" and self.live.get(x["id"], {}).get("lines")]
@@ -1842,6 +1840,7 @@ After these, end with done and no expect.'''
             wait_any(len(all_), (w.HANDLE * len(all_))(*all_), max(0, min(30_000, int(1000 * wait) + 1)), 0x4FF, 4)
             while peek(c.byref(message), None, 0, 0, 1):        # the notices are handed out in here
                 u.DispatchMessageW(c.byref(message))
+        self.wake = None
         self.alarm.close()
         [self.disarm(e) for e in self.eyes.values()]
         [k.FindCloseChangeNotification(h) for h in self.folders.values()]

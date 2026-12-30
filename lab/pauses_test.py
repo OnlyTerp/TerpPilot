@@ -35,9 +35,11 @@ class Brain:
 
 
 class Call:
-    def __init__(c, halves, kind="chatgpt", think=.9, steps=1, pace=.4, ears=True, do="click"):
+    def __init__(c, halves, kind="chatgpt", think=.9, steps=1, pace=.4, ears=True, do="click", ahead=True):
         c.do = do; c.halves, c.think, c.steps, c.pace, c.did, c.kind, c.log = halves, think, steps, pace, [], kind, []
         s = c.s = app.Session.__new__(app.Session)
+        if ahead is not None:           # the timing tests exercise early planning; privacy_cases uses the real policy
+            s.think_ahead = lambda: ahead
         s.odd, s.ringing = {}, False
         c.terppilot = pilot.TerpPilot(Fake(call=lambda *a, **k: dict(ok=True, data={}, image=None)), Brain(c), lambda *a: False)
         c.terppilot.act = lambda step, w, *_: (c.terppilot.check(), c.did.append((c.now(), step["id"], c.terppilot.goal)), c.terppilot.steps.append(dict(step, ms=1)))
@@ -89,6 +91,57 @@ def one_request(kind, gap, turns, halves, **more):
     c = Call(halves, kind, **more).play(gap, turns=turns); check(f"{kind}{', passed on in two' if turns else ''}, {gap} s: {halves[0][:18]} | {halves[1][:18]}", ids(c) == [2] and c.s.jobs.empty() and words.clean(c.did[0][2]) == words.clean(" ".join(halves)), (c.did, c.log))
 
 
+def privacy_cases():
+    """Count calls at the model boundary, including any empty prompt with a draft picture."""
+    old = app.parts.NOW
+    try:
+        for kind, use, choice, route, allowed in [
+            ("chatgpt", "chatgpt", None, "normal", True), ("chatgpt", "claude", None, "normal", True),
+            ("local", "claude", None, "normal", True), ("local", "local", None, "normal", True),
+            ("local", "claude", True, "normal", True), ("chatgpt", "chatgpt", False, "normal", False),
+            ("chatgpt", "claude", False, "split", False), ("local", "claude", False, "shortcut", False),
+        ]:
+            setup = dict(voice=dict(use=kind), brain=dict(use=use, model="test"))
+            if choice is not None:
+                setup["privacy"] = dict(think_ahead=choice)
+            app.parts.NOW = app.parts.read(said=setup)
+            halves = ("Click Add.", "in the other window.") if route == "shortcut" else ("Set the item to coffee.", "with cream.")
+            c = Call(halves, kind, think=.55, pace=.02, do="set", ahead=None)
+            asked, brain = [], c.terppilot.brain
+            send = brain.ask
+            def ask(prompt, feed, picture=None):
+                asked.append((c.now(), c.terppilot.goal, picture is not None))
+                return send(prompt, feed, picture)
+            brain.ask = ask
+            if not allowed and kind == "local":
+                brain.reads_ahead = True
+                c.s.rests()
+                c.s.begins()
+            c.play(.72, long=.6, turns=route == "split")
+            early = [t for t, _, _ in asked if t < c.end]
+            complete = [words.clean(goal) == words.clean(" ".join(halves)) for _, goal, _ in asked]
+            check(f"{kind} -> {use}, choice={choice}, {route}: {len(early)} calls before last word",
+                  bool(early) == allowed and any(complete) and (allowed or all(complete)), (asked, c.log))
+        app.parts.NOW = app.parts.read(said={})
+        c = Call(("Click Add.", "in the other window."), ahead=None)
+        c.s.preview_credit = 10
+        now = time.perf_counter()
+        c.s.here(c.halves[0], now - 1, now - EAR)
+        time.sleep(.4)
+        check("automatic does not preview a missed live shortcut for another company", not c.terppilot.brain.asked)
+        c.s.state = "over"
+        app.parts.NOW = app.parts.read(said=dict(privacy=dict(think_ahead=False)))
+        c = Call(("Set the item to coffee.", "with cream."), ahead=None)
+        s = c.s
+        h = s.going = app.Head(c.halves[0])
+        h.begun, h.ended = True, time.perf_counter() - 1.5
+        added = s.adds(c.halves[1], h.ended + .7, h.ended + 1.24)
+        check("a reread for work in progress still waits for the rest", added and s.unfinished(h))
+        s.state = "over"
+    finally:
+        app.parts.NOW = old
+
+
 def pauses():
     """The brain is still at it when he goes on. What happens when it was faster than he is comes further down."""
     jobs = [threading.Thread(target=one_request, args=(kind, gap, turns, halves), kwargs=dict(think=max(1.6, gap + .2))) for kind, turns in (("chatgpt", False), ("chatgpt", True), ("api", False), ("local", False)) for gap in (.4, .8, 1.2, 1.8) for halves in SAYS]
@@ -115,6 +168,7 @@ def fast_steps():
         check(f"{step} need not wait", s.missing(h, step) == 0)
     for step in (dict(do="click", id=3), dict(do="click", id=6), dict(do="click", id=99), dict(do="set", id=5),
                  dict(do="type", id=1, text="foo\n"), dict(do="close"), dict(do="key", keys="enter")):
+        h.ended = time.perf_counter() - .4      # each from the same moment, however slow the PC is
         check(f"{step} waits even after drafting", s.missing(h, step) > .4)
     s.going = None
     values = {1: "first", 2: "second"}
@@ -200,6 +254,9 @@ def noise():
     """A television after his order holds nothing up for long, and is no part of it."""
     c = Call(("Add an order for a lamp.", "the committee met on Tuesday."), think=.6); c.s.on_voice = lambda *a: None; c.play(.9, long=5, level=.015)
     check("somebody far away is not waited for", ids(c)[:1] == [1] and c.did[0][0] < 2.1 and 2 not in ids(c), (c.did, c.log))
+    c = Call(("Add an order for a lamp.", "the committee met on Tuesday."), think=.6); c.s.on_voice = lambda *a: None; whole = c.s.whole
+    c.s.whole = lambda *a: (time.sleep(max(0, c.zero + 1.2 - time.perf_counter())), whole(*a)); c.play(.9, long=5, level=.015)
+    check("nor when the television is on before the order has begun", ids(c)[:1] == [1] and c.did[0][0] < 2.5 and 2 not in ids(c), (c.did, c.log))
     c = Call(("Add an order for a lamp.", ""), think=.6); c.s.here, here = (lambda text, *a: text and here(text, *a)), c.s.here; c.s.on_voice = lambda *a: None; c.play(.9, long=6)
     check("a noise without words does not hold it up", c.did and c.did[0][0] < 4, (c.did, c.log))
 
@@ -275,6 +332,8 @@ def his_own_pauses():
 
 def stops():
     c = Call(("Add an order for Ada Lovelace.", "Stop."), think=1.6).play(1.0); check("stop is a stop", ids(c) == [], (c.did, c.log))
+    c = Call(("Add an order for Ada Lovelace.", "Stop."), think=1.6); c.s.whole = lambda *a: None; c.play(1.0)          # on a busy PC the order can still wait when the stop is there. The voice service passes both on afterwards
+    check("a stop before the order was passed on: it is not done when the voice service passes it on", ids(c) == [] and not c.s.head, (c.did, c.log))
     c = Call(("Add an order for Ada Lovelace.", "Yes, do it."), think=1.6).play(1.0); check("a yes is no part of it", 2 not in ids(c), (c.did, c.log))
 
 
@@ -309,7 +368,9 @@ def promises():
 
 if __name__ == "__main__":
     parts = [rule, promises, fast_steps, nothing_on_half, free_at_once, read_as_one, softly, his_own_pauses, pauses, two_orders, after_the_first_step, breaks_off, open_question, after_the_end, odd_timing, other_spelling, noise, stops, no_later]
-    todo = [f for f in parts if not sys.argv[1:] or f.__name__ in sys.argv[1:]]
+    if not sys.argv[1:] or "privacy_cases" in sys.argv[1:]:
+        privacy_cases()
+    todo = [f for f in parts if not sys.argv[1:] or "turns" in sys.argv[1:] or f.__name__ in sys.argv[1:]]
     for f in (promises, pauses):            # the first one speaks other languages, and there is one for the whole program
         if f in todo: f(); todo.remove(f)
     crew = [threading.Thread(target=f) for f in todo]; [t.start() for t in crew]; [t.join() for t in crew]

@@ -35,6 +35,7 @@ FILES = [("calls", "call logs", True), ("agents.jsonl", "what other programs did
          ("private.txt", "apps and sites to leave alone", False), ("agents.key", "the key for other programs, while that switch is on", False), ("callers.json", "which programs you let in", True), ("addons-read.json", "how each added add-on was when you switched it on", False), ("claude.key", "the key with which Claude Code asks him something, while that switch is on", False), ("obs.key", "the password of OBS", True), ("stream.json", "where you stream", True), ("words.txt", "your own list of words", False), ("games.txt", "programs you called a game, or not one", False), ("gaming.json", "how loud a game was, and whether pop-ups were on, before I changed it", False), ("choices.json", "which model each source last used", False),
          ("learned", "how many of the first tips are done", False), ("hints.json", "which tips he has had", False), ("shell.json", "where the bar sits", False), ("captions.json", "how large and how high captions stand", False), ("port", "where other programs reach me on this PC, when the usual port was taken", False), ("shell-*", "the bar's own browser profile", False),
          ("window", "the same, without Electron", False), ("news.json", "which version of me is the newest, and when I looked", False), ("changed", "my own files that you had changed, from before an update", False), ("windows.json", "how your Windows settings were before I changed them", False), ("addons", "add-ons he put there", False)]
+FILES.append(("mailstyle.json", "how you begin and end your mails, counted from your sent ones", True))
 FILES.append(("weather.json", "your town, for the weather", True))
 FILES.append(("playtest", "copies of your project from before a fix, and which agent and command you chose for it", True))
 FILES.append(("deaf.json", "which programs hear keys only in a way of their own", True))
@@ -45,11 +46,14 @@ FILES.append(("phones.json", "which phones you paired", True))
 FILES.append(("phone.pem", "the certificate of the page for your phone, while that switch is on", False))
 FILES.append(("trouble.txt", "what went wrong in the window of the bar, and where a part of me broke off", True))
 FILES += [("rows.log", "which rows went into a form lately, as fingerprints", True), ("rows.key", "the key those fingerprints are made with", True)]
+FILES += [("deliveries.db", "outgoing fingerprints and delivery receipts", True)]
 FILES.append(("addons-removed", "add-ons you removed or replaced", False))
 FILES.append(("trouble.txt", "what went wrong in the window of the bar", True))
 FILES.append(("hermes_chats.json", "local references to Hermes chats", True))
 FILES.append(("voice-ready.json", "whether the start phrase can be heard right now", False))
 FILES.append(("agent_links", "which agent connections I added, for disconnecting them", False))
+FILES.append(("terminal-projects.json", "in which new projects you let me run the tests, for a day and as fingerprints", True))
+FILES.append(("think-ahead-asked", "that I asked once whether the AI may read along while you speak", False))
 
 # ---- secrets --------------------------------------------------------------
 _PASS = r"passwor[dt]|kennwort|mots? de passe|contrase[nñ]a|senha|palavra-passe|parola d'ordine|clave (?:secreta|de acceso|del? wi-?fi)|passcode|passphrase"          # in the six languages he can speak
@@ -242,9 +246,10 @@ class Names:
             if self.list or self.hides("", old[0], old[1]):
                 import page                     # here, because it needs this file
                 self.sites[hwnd] = old = title.value, page.address(hwnd) or old[1]
-        if (hwnd, pid.value) not in self.programs:
-            self.programs[hwnd, pid.value] = program(pid.value)
-        return self.hides(self.programs[hwnd, pid.value], title.value, old[1] if old[0] == title.value else "")
+        app = self.programs.get((hwnd, pid.value))
+        if app is None:
+            self.programs[hwnd, pid.value] = app = program(pid.value)
+        return self.hides(app, title.value, old[1] if old[0] == title.value else "")
 
     def add(self, name):
         name = " ".join(str(name or "").split())[:60]
@@ -310,7 +315,7 @@ def discard(paths, since):
     held = []
     for path in paths:
         try:
-            with pc.KEEPS.get(os.path.normcase(path.with_suffix("")), threading.Lock()):     # let an active pc.keep finish
+            with pc.writing(path.with_suffix("")):     # let an active pc.keep finish
                 if not since or path.lstat().st_mtime >= since:
                     path.unlink()
         except FileNotFoundError:
@@ -502,6 +507,7 @@ class Privacy:
     # ---- private apps and sites
     def hide(self, step, window):
         name = names.add(self.this(window) if step.get("this") else step.get("name"))
+        self.host._pointing = None
         self.host.push(t="note", text=f"Private: {name}")
         return f"Okay, I leave {name} alone from now on. I cannot read it, picture it or click in it until you say otherwise."
 
@@ -575,7 +581,7 @@ class Privacy:
                 habits.lesson.end()
                 habits.which, habits.lately = None, ("", 0)
                 habits.state.update(routines={}, watchers=[], schedules=[], missed=[], late=[], course={})
-                habits.waiting, habits.shown_jobs, habits.run_windows = [], [], {}
+                habits.waiting, habits.run_windows = [], {}
                 habits.names, habits.live = {}, {}
             pc.k.SetEvent(habits.wake)          # and those for what was planned, at once
             habits.show()
@@ -729,6 +735,7 @@ class Privacy:
     def lately(self, since):
         """Everything from then on: on disk, in memory, and in the conversations with the models. Gives the files that another program would not let go of."""
         s, data, held = self.host.s, Path(self.host.data), []
+        self.host._pointing = None
         s.forget_chess(since)
         # Forget at the source first. A replay or caption started while we empty it
         # must not pick up an old sample after its own copy has already been cleared.
@@ -745,6 +752,11 @@ class Privacy:
             rowbook.forget(data, since)
         except Trouble:
             held.append(rowbook.BOOK)
+        import sentproof
+        try:
+            sentproof.forget(data, since)
+        except Trouble:
+            held.append(sentproof.BOOK)
         if s.file:                              # Windows does not let go of a file that is open
             path = self.writing()
             s.file.close()
