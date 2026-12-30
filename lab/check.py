@@ -234,6 +234,7 @@ TESTS.append("handedon_test.py")
 TESTS.append("gaps_test.py")
 TESTS.append("opening_test.py")
 TESTS.append("pc_net_test.py")
+TESTS.append("backupseen_test.py")          # what a backup need not read again
 TESTS.insert(12, "oddpcs_test.py")
 TESTS.append("spare_test.py")
 TESTS.append("verified_test.py"); STRICT.add("verified")          # when a picture may go to TrustedRouter, and when not

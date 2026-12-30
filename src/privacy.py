@@ -330,7 +330,7 @@ def unfinished(data, since):
     held = discard(copies(data, since), since)
     if since:                                   # the wipe takes these folders whole
         for folder, pattern in (("calls", r".+\.cut"), ("memory", r"(learned|noticed|pins)\.json\.new"), ("lists", r".+\.txt\.new"),
-                                ("backups", r"(names|once|\d+(\.result)?)\.new"), ("addons-data", r"(skills|meetings)\.json\.new")):
+                                ("backups", r"(names|once|\d+(\.(result|seen))?)\.new"), ("addons-data", r"(skills|meetings)\.json\.new")):
             try:
                 if not os.lstat(data / folder).st_file_attributes & 0x400:     # never through a link
                     held += discard((p for p in (data / folder).iterdir() if re.fullmatch(pattern, p.name, re.I)), since)
