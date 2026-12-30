@@ -60,13 +60,12 @@ class Phrase:
 class Whose:
     def __init__(self, aside=lambda text, began: False):
         self.aside, self.phrases, self.lock = aside, deque(maxlen=24), threading.Lock()         # with the live voice the answer comes on another thread than the phrases
+        self.usual = deque(maxlen=24), deque(maxlen=24)         # his heights and rings since the program was started, for another()
         self.forget()
 
     def forget(self):
-        """How he sounds: loud, high, and with which ring. And who was heard so far. Only another() remembers him from the call before."""
+        """How he sounds: loud, high, and with which ring. And who was heard so far. Only another() remembers him from earlier calls."""
         self.phrases.clear()
-        if len(getattr(self, "high", ())) >= FEW and len(self.rings) >= FEW:
-            self.before = float(np.median(self.high)), np.mean(self.rings, 0)
         self.loud, self.high, self.rings = deque(maxlen=12), deque(maxlen=8), deque(maxlen=8)
 
     def heard(self, sound, text, began, ended, level):
@@ -90,8 +89,10 @@ class Whose:
         self.loud.append(p.level)
         if p.voiced >= VOICED:
             self.high.append(p.pitch)
+            self.usual[0].append(p.pitch)
         if p.shape is not None:
             self.rings.append(p.shape)
+            self.usual[1].append(p.shape)
 
     def off(self, p, least=VOICED):
         """How far this is from how he sounds. 1 is far enough for somebody else. What is not known yet counts for nothing."""
@@ -100,17 +101,14 @@ class Whose:
         ring = float(np.sqrt(np.mean((p.shape - np.mean(self.rings, 0)) ** 2))) / RINGS if len(self.rings) >= FEW and p.shape is not None else 0
         return soft ** 2 + high ** 2 + ring ** 2
 
-    before = None                           # his height and ring in an earlier call, since the program was started
-
     def another(self, sound):
         """Does this phrase sound like another voice than his, however loud it is? Of his own one in twenty does and of others two in three, so this is a reason to think twice and no more."""
         with self.lock:
-            his = (float(np.median(self.high)), np.mean(self.rings, 0)) if len(self.high) >= FEW and len(self.rings) >= FEW else self.before
-            if not his:
+            if len(self.usual[0]) < FEW:
                 return False
             pitch, voiced, shape = ring(sound)
-            high = math.log(pitch / his[0]) / HIGHER if voiced >= VOICED else 0
-            return high ** 2 + (float(np.mean((shape - his[1]) ** 2)) / RINGS ** 2 if shape is not None else 0) > 1.5
+            high = math.log(pitch / np.median(self.usual[0])) / HIGHER if voiced >= VOICED else 0
+            return high ** 2 + (float(np.mean((shape - np.mean(self.usual[1], 0)) ** 2)) / RINGS ** 2 if shape is not None and len(self.usual[1]) >= FEW else 0) > 1.5
 
     def one_voice(self):
         """Do the two latest phrases sound like the same person, however loud each was? No, if too little of them was heard to tell."""
