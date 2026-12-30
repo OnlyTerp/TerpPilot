@@ -157,6 +157,22 @@ def boxes(words):
     return out
 
 
+def bring(words, seen):
+    """Scrolls the page until these words are seen. On many pages Chrome scrolls for the paragraph and not for the words, or to some other place."""
+    import page
+    for way in (lambda: words.GetEnclosingElement().GetCurrentPattern(10017).QueryInterface(page.U.IUIAutomationScrollItemPattern).ScrollIntoView(), lambda: words.ScrollIntoView(True)):
+        try:
+            way()
+        except (page.comtypes.COMError, ValueError, AttributeError):
+            continue
+        end = time.perf_counter() + 1.2         # some pages glide there
+        while not (there := seen()) and time.perf_counter() < end:
+            time.sleep(.03)
+        if there:
+            return True
+    return False
+
+
 def exact(hit, text):
     """Chrome finds the words and then gives a place some letters further on, one for each paragraph before it. Look back for where they really are."""
     want = re.compile(r"\s+".join(map(re.escape, text.split())), re.I)
@@ -175,6 +191,8 @@ def exact(hit, text):
                 got = some.GetText(-1)
                 m = want.search(got)
                 if m and m.span() == (0, len(got)):
+                    some.MoveEndpointByUnit(0, 0, 1)            # a start on the edge of a link or a bold word belongs to the text before it, and Chrome then knows no place for the words
+                    some.MoveEndpointByUnit(0, 0, -1)           # from inside it is that very letter, and part of the link
                     return some
                 wide_ = some.Clone()
                 wide_.MoveEndpointByUnit(0, 0, -20)
@@ -1025,14 +1043,9 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
                 hidden = hidden or hit
                 left.MoveEndpointByRange(0, hit, 1)
             if hidden:
-                hidden.ScrollIntoView(True)
-                end = time.perf_counter() + .8
-                while time.perf_counter() < end:
-                    time.sleep(.05)
-                    at = boxes(hidden)
-                    if at and inside[1] <= at[0][1] <= inside[3]:
-                        time.sleep(.12)
-                        return hidden
+                if bring(hidden, lambda: (at := boxes(hidden)) and inside[1] <= at[0][1] <= inside[3]):
+                    time.sleep(.12)
+                    return hidden
         except (page.comtypes.COMError, ValueError, AttributeError):
             pass
 
