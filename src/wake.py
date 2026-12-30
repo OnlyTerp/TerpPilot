@@ -41,6 +41,7 @@ FITS = -6.8             # how much less likely than the first words the phrase m
 # any sound is taken off, and only the sound is left. Of the phrase itself that was 12 to 27, in a quiet room, across it, and in a game or music, and beside the written words -1 at worst: a name that was really said, "Hey Trip", is
 # 2 to 9 better than the phrase. One word in the place of the whole phrase is less likely to be what he said, and may be better by 4
 SOUNDS, BESIDE, BESIDE_ONE, LEAST = 10.5, -2, -5, -12.5
+LARGE = 8               # so much more it takes with a large model: that one writes names down as they are said, and the phrase is even less likely to it without any sound
 ALONE_FRAMES = 42       # frames of voice, with the start of the breath, that the phrase alone takes at most
 ALIKE_SOUND = .7        # how far the written words may be from the phrase, by the letters, for that to be asked
 
@@ -107,6 +108,12 @@ def clear_source(monitor, began, ended):
 ALONE = re.compile(r"(?i)\W*(?:please )?(?:open|launch|open up|show me)\W*")
 
 
+def unglued(text, phrase):
+    """"Hey, TerpType hello everyone": the phrase and his first word, written as one."""
+    own = r"\W*".join(map(re.escape, phrase.split()))
+    return re.sub(rf"^(\W*(?i:{own}))(?=[A-Z][a-z])(?!Pilot)", r"\1 ", text)
+
+
 def begins(text, phrase):
     """Do the written words begin with something like his phrase?"""
     one, said = likely.Sounds([phrase]), text.split()
@@ -141,6 +148,7 @@ class Phrase:
         self.address, self.head, self.lead, self.again = "", "", -99.0, False       # the app that was named, how, how sure that is (0: the model wrote it down by itself), and whether a bit more sound would tell
         self.alone = False                      # was it only the name
         self.expects, self.nothing = {}, None   # see silent()
+        self.large = len(model.feature_extractor.mel_filters) > 80
         self.model, self.phrase, self.names, said = model, phrase, likely.Sounds([phrase]), phrase.split()
         self.starts = likely.Sounds([" ".join(said[:k]) for k in range(1, len(said))])
         self.code = tongue.code
@@ -157,6 +165,7 @@ class Phrase:
         """True, False, or None: that may be the start of it, and he paused. "Pilot, wake up" is said like that."""
         self.address, self.head, self.lead, self.again = "", "", -99.0, False
         taken, said = self.writes(sound, self.wide)
+        said = unglued(said, self.phrase)
         # Only while wake listening is already enabled. The settled, longer transcription has to name the same app, or the address has to fit all of the sound.
         self.address = addressed.wake_target(said)
         if self.address:
@@ -181,7 +190,7 @@ class Phrase:
             return True
         if fits - beside < LEAST or (sounds := fits - self.silent(own)) < SOUNDS:
             return False
-        return sounds - beside + self.silent(heard) > (BESIDE if n > 1 else BESIDE_ONE)
+        return sounds - beside + self.silent(heard) > (BESIDE if n > 1 else BESIDE_ONE) + LARGE * self.large
 
     def silent(self, text):
         """How likely the model thinks these words are at the start of a sentence, whatever it hears."""
@@ -702,6 +711,7 @@ class Wake:
             return addressed.HEADS[self.address][0]             # nothing came behind it yet
         text = "" if calling and 0 > self.judge.lead > PLAIN else ears.read(self.s.ears.model, sound, self.s.names)        # the name was written down as something else before, and will be again
         if not calling:
+            text = unglued(text, self.called) if self.mode == "said" and self.first else text
             if self.mode == "said" and self.first and not self.address and not self.parts and (not begins(text, self.called) if text else voiced > ALONE_FRAMES):
                 text = self.judge.rest(sound) or text       # "Hey, Kurt, send the invoice": the sound was his phrase, and only what is behind it is what he wants. Or it was too unsure of all of it
             return text

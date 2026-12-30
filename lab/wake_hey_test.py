@@ -92,11 +92,11 @@ class Written(unittest.TestCase):
     WAS_NOT = (("Hey Trip, play dead!", "Hey Trip,", -9.4, -2.1, -27.8, -24.0), ("Hey Turk, set up the tent.", "Hey Turk,", -9.6, -.8, -27.8, -23.7), ("Hey there, long time no see.", "Hey there,", -15.7, -1.1, -27.8, -13.4),
                ("Hey Kurt, send the invoice to Karen", "Hey Kurt,", -15.2, -.8, -27.8, -21.4), ("Haters are going to hate.", "Haters", -24.7, -.8, -25.8, -16.9))
 
-    def hears(self, text, heard, fits, beside, silent, silent_heard):
+    def hears(self, text, heard, fits, beside, silent, silent_heard, large=False):
         import re
         import likely
         p = wake.Phrase.__new__(wake.Phrase)
-        p.model, p.phrase, p.wide, p.names, p.starts = SimpleNamespace(many=False), "Hey Terp", 3000, likely.Sounds(["Hey Terp"]), likely.Sounds(["Hey"])
+        p.large, p.model, p.phrase, p.wide, p.names, p.starts = large, SimpleNamespace(many=False), "Hey Terp", 3000, likely.Sounds(["Hey Terp"]), likely.Sounds(["Hey"])
         bare = lambda t: re.sub(r"\W+", " ", t).strip()
         p.writes, p.named = lambda *a: ("sound", text), lambda *a: ""
         p.weigh = lambda taken, t: fits if bare(t) == "Hey Terp" else beside if bare(t) == bare(heard) else -40
@@ -113,6 +113,11 @@ class Written(unittest.TestCase):
             with self.subTest(row[0]):
                 self.assertFalse(self.hears(*row))
 
+    def test_large_model(self):
+        """What distil-large-v3 gave."""
+        self.assertTrue(self.hears("Hey, Curr, send the invoice.", "Hey, Curr,", -13.2, -3.0, -37.0, -17.8, True))
+        self.assertFalse(self.hears("Hey, Trip, play Dad!", "Hey, Trip,", -11.2, -1.7, -37.0, -22.7, True))
+
     def test_what_he_wants_is_read_behind_the_phrase(self):
         """"Hey, Kurt, send the invoice" is what the model writes once more when it reads all of it."""
         w = wake.Wake.__new__(wake.Wake); w.s = SimpleNamespace(ears=SimpleNamespace(model=None), names=None); w.fresh()
@@ -120,7 +125,7 @@ class Written(unittest.TestCase):
         asked = []; w.judge = SimpleNamespace(rest=lambda sound: asked.append(1) or "Hey Terp, send the invoice.")
         read, wake.ears.read = wake.ears.read, lambda *a, **k: said
         try:
-            for said, want, times in (("Hey, Kurt, send the invoice.", "Hey Terp, send the invoice.", 1), ("", "Hey Terp, send the invoice.", 1), ("Hey Turb, send it.", "Hey Turb, send it.", 0), ("Hater, send it.", "Hater, send it.", 0)):
+            for said, want, times in (("Hey, Kurt, send the invoice.", "Hey Terp, send the invoice.", 1), ("", "Hey Terp, send the invoice.", 1), ("Hey Turb, send it.", "Hey Turb, send it.", 0), ("Hater, send it.", "Hater, send it.", 0), ("Hey, TerpType hello.", "Hey, Terp Type hello.", 0), ("Hey Terps, look.", "Hey Terps, look.", 0)):
                 with self.subTest(said):
                     asked.clear(); self.assertEqual((w.heard(), len(asked)), (want, times))
         finally:
