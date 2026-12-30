@@ -397,10 +397,11 @@ class Private(Stop):
 
 
 class His(Stop):
-    """Only he can do this. The request waits for him then, see handover.py. kind: what for, if it is not what the page shows."""
+    """Only he can do this. The request waits for him then, see handover.py. kind: what for, if it is not what the page shows. say: what he is told, if that is not usual for the kind."""
 
-    def __init__(self, kind=None):
-        super().__init__("this window runs as administrator, so only he can press anything in it" if kind == "admin" else HIS)
+    def __init__(self, kind=None, say=""):
+        self.say = say
+        super().__init__(say or ("this window runs as administrator, so only he can press anything in it" if kind == "admin" else HIS))
         self.kind = kind
 
 
@@ -2182,9 +2183,13 @@ class TerpPilot:
                 if what := self.sensitive(focused, window):
                     return what
             elif effects.UNSAFE_PAGE.search(getattr(window, "text", "")):
-                raise Stop(effects.SENSITIVE_WHY["unsafe"])
-            elif effects.SENSITIVE["password_change"].search(getattr(window, "text", "")):
-                raise Stop(effects.SENSITIVE_WHY["password_change"])
+                raise His("other", effects.SENSITIVE_WHY["unsafe"])
+            elif not (focused and effects.searchy(str(focused.get("label") or ""))) and (page and effects.changes_password(window) or effects.SENSITIVE["password_change"].search(getattr(window, "text", ""))):
+                raise His("other", effects.SENSITIVE_WHY["password_change"])
+        if do == "key" and not page and self.shields(key_name(step["keys"], False), window):
+            raise His("other", effects.SENSITIVE_WHY["shield"])
+        if do in ("point", "drag", "draw") and not page and knobs.windows_security(window):       # in a picture nobody can tell whether a switch goes on or off
+            raise His("other", effects.SENSITIVE_WHY["shield"])
         if do == "point":
             seen = (getattr(window, "painted", None) or {}).get(step.get("id")) or {}
             if what := self.sensitive(dict(role="Button", label=read_as(seen) or str(step["target"]), id=step.get("id")), window):
@@ -2515,10 +2520,16 @@ class TerpPilot:
         # Browser interstitials need not expose a dialog. Only a plain forward
         # action uses their warning text; Back/Cancel/Details remain available.
         if effects.UNSAFE_FORWARD.match(label) and effects.UNSAFE_PAGE.search(getattr(window, "text", "")):
-            raise Stop(effects.SENSITIVE_WHY["unsafe"])
+            raise His("other", effects.SENSITIVE_WHY["unsafe"])
+        if effects.SHIELD_OFF.match(label) and not hasattr(window, "tap") or effects.loosens(row) and knobs.windows_security(window):
+            raise His("other", effects.SENSITIVE_WHY["shield"])
+        if effects.FINISHES.fullmatch(label) and hasattr(window, "tap") and effects.changes_password(window):
+            raise His("other", effects.SENSITIVE_WHY["password_change"])
         kind = effects.sensitive(label, nearby, dialog, window)
+        if kind == "password_change" and row["role"] == "Hyperlink" and re.match(r"(?i)https?://[^#]+$", str(row.get("value") or "")):
+            kind = None                         # it only leads to that page
         if kind in ("unsafe", "password_change"):
-            raise Stop(effects.SENSITIVE_WHY[kind])
+            raise His("other", effects.SENSITIVE_WHY[kind])
         if kind:
             return f"{label}: {effects.SENSITIVE_WHY[kind]}"
         if effects.repository_change(label, self.wish(), window):
@@ -2670,6 +2681,11 @@ class TerpPilot:
         if not (text or self.guest or RISK.search(self.goal) or effects.wants(self.goal) or effects.coded(row.get("hint"), row.get("automation_id"), window.called(row) if hasattr(window, "called") else "")):
             return None                             # nothing speaks for more than an ordinary icon
         return "Press a button without a name" + (f': "{whole(text)}"' if text else f": it is next to {whole(near, 80)}" if (near := around()[0]) else "")
+
+    @staticmethod
+    def shields(keys, window):
+        """Could this key take protection away in Windows Security? Windows does not say what has the cursor there, and often not even which switches there are. So these keys are his there."""
+        return keys in ("space", "enter", "up", "down", "left", "right") and (knobs.windows_security(window) or any(effects.SHIELD_OFF.match(str(r.get("label") or "")) for r in window.rows.values()))
 
     def by_key(self, keys, window):
         """The space bar presses what has the cursor, and in a normal window a letter can press the button it is underlined in."""
@@ -6730,7 +6746,7 @@ class TerpPilot:
                     self.warned.add(there)
                     if isinstance(e, His) and not self.guest:
                         self.emit("repair", code=problem_code, why=trouble)
-                        ending = dict(do="his", kind=e.kind or handover.wall(self.window) or "other")
+                        ending = dict(do="his", kind=e.kind or handover.wall(self.window) or "other", say=e.say)
                     elif not plain.twice(e) and not isinstance(e, Hint):
                         if isinstance(step.get("id"), (list, dict)):      # a list or the like cannot be looked up, and that must not end the job
                             step.pop("id", None)
@@ -6820,7 +6836,7 @@ class TerpPilot:
                 prompt = resume_prompt(view, trouble)
                 continue
             if ending and ending["do"] == "his":
-                return his(ending["kind"])
+                return his(ending["kind"], ending.get("say", ""))
             if more:
                 boundary, self.provisional = self.provisional, None
                 if boundary and words.corrects(more.removeprefix(self.goal).strip()):

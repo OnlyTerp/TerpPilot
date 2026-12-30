@@ -805,6 +805,7 @@ def run(test, tmp, limit=170, cost=None):
 
 
 TESTS.append("speechguards_test.py")
+TESTS += ["jobs_test.py", "problems_test.py"]; ELSEWHERE |= {"jobs_real": "a Windows guest: it starts the whole program and kills it", "yours_real": "Chrome and Windows Security on a Windows guest"}
 STRICT.add("speechguards")
 TESTS.append("codex_planner_test.py")
 STRICT.add("codex_planner")

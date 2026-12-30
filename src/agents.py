@@ -7455,6 +7455,24 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                 return "I stopped waiting here, but could not save the cancellation. The notifications may return after a restart."
         return "Not waiting for any agent any more" + (f", and the message for {' and '.join(names[:2])} does not go out" if names else "")
 
+    def let_go(self, kind, key):
+        """This one message does not go out, or this one answer is not waited for. All others stay."""
+        with self.lock:
+            was = self.was or dict(kept=[], open=[])
+            if kind == "message":
+                out = [k for k in (*was["kept"], *self.kept) if self._draft_id(k) == key]
+                self.kept = [k for k in self.kept if not any(k is x for x in out)]
+                was["kept"] = [k for k in was["kept"] if not any(k is x for x in out)]
+                if not self.save() and self.file and not self.off.is_set() and not self._mark_removed(out):
+                    raise pc.Trouble("I could not take it out of the file, so it may ask again after a restart")
+                return
+            mine = lambda x: f"{x['conv']['app']}/{x['conv']['id']}" == key
+            was["open"] = [x for x in was["open"] if not mine(x)]
+            for x in self.open.values():
+                if x["what"] == "answer" and mine(x):
+                    x["gone"].set()
+            self.save()
+
     def forget(self, since, *, held=None):
         """What was written to them and what they answered from then on is gone from here. Gives what he should know, a message that waited does not go out any more, and whether it is off the disk too."""
         self.letgo()
