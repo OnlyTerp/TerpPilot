@@ -44,23 +44,24 @@ class Sure:
 FILL = 'set <Name> "Ada Lovelace"\nset <Email> "ada"\nset <Table> "7"\n'
 SAVE = FILL + 'click <Save guest>\ndone shows "Ada Lovelace" "Ada is on the list."'
 AGAIN = 'click <Save guest>\ndone shows "Ada Lovelace" "Ada is on the list."'
+UNSURE = "I cannot confirm it was saved"         # a form on the web is never sent twice to find out: he is told what the page says and asked. The planner would press again here, and must not get to it
 # name: answers of the brain, what has to be told to it or to him (None: nothing is wrong and nobody may be bothered), true state afterwards
 WEB = {
  "good": ([SAVE], None, lambda s: len(s["saved"]) == 1),
  "quiet": ([SAVE], None, lambda s: len(s["saved"]) == 1),
  "zero": ([SAVE], None, lambda s: len(s["saved"]) == 1),
  "slow": ([SAVE, AGAIN], None, lambda s: len(s["saved"]) == 1),
- "slowquiet": ([SAVE, AGAIN], "nothing in the window changed", lambda s: s["presses"] == 1),
+ "slowquiet": ([SAVE, AGAIN], UNSURE, lambda s: s["presses"] == 1),
  "disabled": ([SAVE], "is disabled", lambda s: s["presses"] == 0),
- "dead": ([SAVE, AGAIN], "nothing in the window changed", lambda s: s["presses"] == 1),
- "unticked": ([SAVE, AGAIN], "nothing in the window changed", lambda s: s["presses"] == 1),
- "hydrate": ([SAVE], "nothing in the window changed", lambda s: s["presses"] == 0),
+ "dead": ([SAVE, AGAIN], UNSURE, lambda s: s["presses"] == 1),
+ "unticked": ([SAVE, AGAIN], UNSURE, lambda s: s["presses"] == 1),
+ "hydrate": ([SAVE], UNSURE, lambda s: s["presses"] == 0),
  "covered": ([SAVE, "click <No thanks>\n" + SAVE], "Join our newsletter", lambda s: len(s["saved"]) == 1),
  "cookie": ([SAVE, "click <Reject all>\n" + SAVE], "We use cookies", lambda s: len(s["saved"]) == 1),
  "veil": ([SAVE, "click <English>\n" + SAVE], ": 'Choose your language", lambda s: len(s["saved"]) == 1),        # it darkens the whole page, and only its own words are told
- "red": ([SAVE, 'set <Email> "ada@example.com"\n' + AGAIN], "Please enter an email address", lambda s: len(s["saved"]) == 1 and s["presses"] == 2),
+ "red": ([SAVE, 'set <Email> "ada@example.com"\n' + AGAIN], "Please enter an email address", lambda s: not s["saved"] and s["presses"] == 1),
  "taken": ([SAVE], "Table 7 is already taken", lambda s: not s["saved"]),
- "marked": ([SAVE, 'set <Email> "ada@example.com"\n' + AGAIN], "Email is marked as not valid", lambda s: len(s["saved"]) == 1),
+ "marked": ([SAVE, 'set <Email> "ada@example.com"\n' + AGAIN], "Email is marked as not valid", lambda s: not s["saved"] and s["presses"] == 1),
  "bubble": ([SAVE.replace('set <Table> "7"\n', "")], "Please fill out this field", lambda s: not s["saved"]),
  "server": ([SAVE], "Something went wrong", lambda s: not s["saved"]),
  "signin": ([SAVE], "Your session has expired", lambda s: not s["saved"]),

@@ -4583,7 +4583,8 @@ class Session:
             if self.pending is not p or p["done"].is_set() or p.get("stopped"):
                 return False
             self.turned_down = time.perf_counter()
-            p["overtaken"] = yes is None or bool(mends.replaced(self.active or "", text))      # then his words are a request as well, "No. Sam."
+            p["overtaken"] = (yes is None or bool(mends.replaced(self.active or "", text))      # then his words are a request as well, "No. Sam."
+                              or bool(door.ask(self.host, "agents", "reworks", p.get("item") or "", text, other=False, broke=False)))        # "No, drop the second one."
             self.answer(False, "typed" if began is None else "voice", p)
         return True
 
