@@ -718,6 +718,7 @@ blank = "boşluk"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Planının canlı sesi şimdilik bitti, bu yüzden bu görüşme bilgisayarın kendi sesini kullanıyor."
 
 [tr.cards]
+"Add \"{}\" to your calendar in {}" = "Takvimine eklemek: \"{}\", uygulama: {}"
 "Move the event \"{}\"" = "\"{}\" etkinliğinin saatini değiştirmek"
 "Move the event \"{}\" and tell {}" = "\"{}\" etkinliğinin saatini değiştirmek ve haber vermek, alıcı: {}"
 "Start the project in {} with {}" = "{} içindeki projeyi {} ile başlatmak"

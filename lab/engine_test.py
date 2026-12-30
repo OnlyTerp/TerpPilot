@@ -80,7 +80,7 @@ class Godot:
     def on_action(self, d):
         had = d["name"] in self.actions; before = self.actions.get(d["name"], [])
         if d.get("back"): self.actions.pop(d["name"]) if not d.get("had") else self.actions.update({d["name"]: [x["key"] + " - Physical" for x in d["events"]]}); return dict(saved=True)
-        self.actions[d["name"]] = ([] if d.get("only") else before) + [x["key"] + " - Physical" for x in d["events"]]
+        self.actions[d["name"]] = ([] if d.get("only") else [x for x in before if x.split()[0] not in [y["key"] for y in d.get("off", [])]]) + [x["key"] + " - Physical" for x in d["events"]]
         return dict(had=had, before=[dict(key=x.split()[0]) for x in before], now=self.actions[d["name"]], saved=True)
     def on_script(self, d):
         if d.get("text"): w(d["path"].removeprefix("res://"), d["text"])
@@ -120,6 +120,10 @@ n = len(god.asked); hasty = Fake(app=front.app, at=front.at, hasty=True); check(
 for text, want in {"minus two and a half": -2.5, "a hundred and twenty": 120, "one point five": 1.5, "three hundred": 300, "forty five": 45, "one thousand two hundred": 1200, "three fifty": 350, "two twenty five": 225, "the door": None, "two doors": None, "ten fifty": None, "point five": .5}.items():
     check(f"number: {text}", enginewords.number(text) == want, enginewords.number(text))
 check("decimals and signs survive", [enginewords.steps(x)[0]["to"] for x in ("Set the zoom to 1.5", "Set x to -20", "Set the volume to minus 6.5")] == [1.5, -20, -6.5], [enginewords.steps(x) for x in ("Set the zoom to 1.5", "Set x to -20")])
+for text, want in {"I need a sprite and a collision shape on this.": [dict(act="add", kind="sprite", to="this"), dict(act="add", kind="collision shape", to="this")], "Make four copies of this.": [dict(act="copy", of="this", count=4)], "This needs a circle collider.": [dict(act="add", kind="collider", to="this", shape="circle")], "Quit the game, I wanna fix something.": [dict(act="stop")], "Bump his speed up a little.": [dict(act="set", of="his speed", times=1.25)], "Give him five health.": [dict(act="set", of="health", on="him", to=5)],
+                   "Make E the interact key.": [dict(act="key", name="interact", keys=[dict(key="E")])], "This guy's huge, make him half the size.": [dict(act="size", of="him", times=.5)], "Scoot this left like 50 pixels.": [dict(act="move", of="this", way="left", by=50)], "Show me where it broke.": [dict(act="error", go=True)],
+                   "Drop another enemy in there.": [dict(act="add", kind="enemy", more=True)], "Run the player scene by itself.": [dict(act="run", scene="player")], "Let's see it run.": [dict(act="run")]}.items(): check(f"understood: {text}", enginewords.steps(text) == want, enginewords.steps(text))
+for text in ("What's the weather?", "What's his name?", "What is the capital of France?", "Tell me a joke", "I need a break and a coffee", "Give me five minutes"): host.asked = text; got = E.quick(text, front); check(f"left alone: {text}", got is None, got)
 # ---- values
 check("a value of what is selected", ask("Set the speed to 300.")[1] == "Player: speed is 300, it was 220." and val("Player", "speed") == 300 and val("Enemy", "speed") == 60)
 check("undo that", (back(), val("Player", "speed"))[1] == 220, val("Player", "speed"))
@@ -130,13 +134,20 @@ check("twice as big", ask("Make it twice as big.", chosen=["Door"])[1] and val("
 check("up is a smaller y", ask("Move it up a bit.", chosen=["Coin"])[1] == "Moved Coin up by 16 pixels." and val("Coin", "position") == [220, 264], val("Coin", "position"))
 check("hidden, and shown again", ask("Hide this for now.", chosen=["Player"])[1] == "Player is hidden now." and ask("Show it again.")[1] and val("Player", "visible") is True, (ask("Hide this for now."), ask("Show it again."), god.chosen))
 check("a colour", ask("Make this guy green.", chosen=["Enemy"])[1] == "Enemy is green now." and val("Enemy", "modulate")[1] > val("Enemy", "modulate")[0])
+was = val("Player", "speed"); check("faster is more of its speed", ask("Make him faster.", chosen=["Player"])[1] and val("Player", "speed") > was)
+check("what a value is", ask("What's his jump velocity?")[1] == "Player: jump velocity is -500.", ask("What's his jump velocity?"))
+was = val("Player", "jump_velocity"); ask("The jump is too weak, raise it by fifty.", chosen=["Player"]); check("what the remark was about", val("Player", "jump_velocity") == was - 50, val("Player", "jump_velocity"))
+check("a place in numbers", ask("Move it to 300 200.", chosen=["Door"])[1] and val("Door", "position") == [300, 200]); check("both", ask("Hide both of these.", chosen=["Coin", "Coin2"])[1] and (val("Coin", "visible"), val("Coin2", "visible")) == (False, False))
+check("what is selected", ask("What's selected right now?", chosen=["Door"])[1] == "Selected: Door, an Area2D.", ask("What's selected right now?"))
+check("a wish for a script that does something is not an empty script", E.quick("Write a script for the door that opens when the player touches it.", front) is None)
 check("the player's speed while something else is selected", ask("Set the player's speed to 250.", chosen=["Door"])[1] and val("Player", "speed") == 250)
 step, told = ask("Set the speed to 10.", chosen=["Door"]); check("two could be meant: nothing is changed", val("Player", "speed") == 250 and val("Enemy", "speed") == 60, told)
-check("a sentence with two parts stays whole, and one about something else does not", E.whole("Set the spawn timer to two seconds and make it autostart.", front) and not E.whole("Set a timer for ten minutes and play some music.", front) and not E.whole("Hide this.", front))
+god.chosen = ["Player"]; check("a sentence with two parts stays whole, and one about something else does not", E.whole("Set the spawn timer to two seconds and make it autostart.", front) and not E.whole("Set a timer for ten minutes and play some music.", front) and E.whole("The jump is too weak, raise it by fifty.", front))
 # ---- the same, as a model writes it
 do = lambda **s: (past.begin(), E.serve(dict(s, do="engine"), front))[1]
 check("a model's names: wait_time, a node by its path, a list, a colour in numbers", do(act="set", of="wait_time", on="SpawnTimer", to=3) and val("SpawnTimer", "wait_time") == 3 and do(act="set", of="position", on="Door", to=[1, 2]) and val("Door", "position") == [1, 2]
       and do(act="set", of="modulate", on="Door", to=dict(color=[1, 0, 0])) and val("Door", "modulate") == [1, 0, 0] and do(act="add", kind="Camera2D", to="Player", name="Cam") and "Player/Cam" in god.nodes)
+was = val("Player", "jump_velocity"); do(act="set", of="jump_velocity", on="Player", plus=-50); check("a model's sum is taken as it stands", val("Player", "jump_velocity") == was - 50)
 check("a value of the wrong kind changes nothing", [x for x in (dict(of="speed", on="Player", to="fast"), dict(of="visible", on="Player", to=3), dict(of="position", on="Player", to=[1, 2, 3])) if not isinstance(tried(do, act="set", **x), pc.Trouble)] == [])
 # ---- nodes
 check("a class by its everyday name, under what is selected", ask("Add a camera to this.", chosen=["Player"])[1].startswith("Added Camera2D under Player") and god.nodes["Player/Camera2D"]["kind"] == "Camera2D")
@@ -172,7 +183,10 @@ told = ask("Add a dash button, put it on shift.")[1]; check("a new action, and w
 back(); check("the action goes back", "dash" not in god.actions, god.actions)
 check("one more key, the old one stays", ask("Let me jump with W too.")[1] == "Jump is on Space and W now." and god.actions["jump"] == ["Space - Physical", "W - Physical"], god.actions)
 check("which key", ask("What key is jump on?")[1] == "Jump is on Space and W.")
-told = ask("What does this collide with?", chosen=["Player"])[1]; check("layers of the object", "layer 2" in told and "world (layer 1)" in told and "Door" in told and "collides with Enemy" not in told, told)
+check("one key off, another on", ask("Take space off jump and use up arrow instead.")[1] == "Jump is on W and Up now.", god.actions)
+check("on another layer", ask("Put this on layer three.", chosen=["Player"])[1] == "Player is on enemies (layer 3) now, and on no other." and val("Player", "collision_layer") == 4); god.nodes["Player"]["v"]["collision_layer"]["now"] = 2
+told = ask("What does this collide with?", chosen=["Player"])[1]; check("layers of the object", "layer 2" in told and "world (layer 1)" in told and "collides with nothing" in told, told)
+check("said the other way round", E.quick("He keeps falling through the floor, why?", front) == dict(do="engine", act="layers", of="he", why="the floor"))
 told = ask("Why does he walk right through the enemies?")[1]; check("why it goes through", "does not look for enemies (layer 3)" in told, told)
 ask("Make it hit the enemies too."); check("the mask gets that layer, and keeps the others", val("Player", "collision_mask") == 5, val("Player", "collision_mask"))
 ask("Make it stop colliding with the enemies."); check("and loses it again", val("Player", "collision_mask") == 1, val("Player", "collision_mask"))

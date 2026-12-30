@@ -813,6 +813,7 @@ blank = "חסר"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "הקול החי בתוכנית שלך נגמר בינתיים, ולכן השיחה הזאת משתמשת בקול של המחשב עצמו."
 
 [he.cards]
+"Add \"{}\" to your calendar in {}" = "להוסיף את \"{}\" ליומן שלך ב-{}"
 "Move the event \"{}\"" = "להזיז את האירוע \"{}\""
 "Move the event \"{}\" and tell {}" = "להזיז את האירוע \"{}\" ולהודיע ל-{}"
 "Start the project in {} with {}" = "להפעיל את הפרויקט ב-{} עם {}"

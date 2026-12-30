@@ -888,6 +888,7 @@ blank = "luka"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Głos na żywo z twojego planu na razie się wyczerpał, więc ta rozmowa używa własnego głosu tego komputera."
 
 [pl.cards]
+"Add \"{}\" to your calendar in {}" = "Dodać \"{}\" do twojego kalendarza w {}"
 "Move the event \"{}\"" = "Przenieść wydarzenie \"{}\""
 "Move the event \"{}\" and tell {}" = "Przenieść wydarzenie \"{}\" i powiadomić, kogo: {}"
 "Start the project in {} with {}" = "Uruchomić projekt w {} poleceniem {}"

@@ -1058,7 +1058,7 @@ def in_full(text, said, rows):
         tries += [x, *([re.search(r"(?:^| )((?:the |my |that |this |a )?" + re.escape(m[2]) + ")$", x)[1], m[2]] if m else [])]
         if m and m[1] and (m[2] == "okay" and re.search(r"(?i)\w okay\W*$", text) or words.DIGITS.get(m[2], "1") != "1"):       # "click okay", "click nine". "Click that one" is not the page called 1, and in "Click. Okay." he only broke off
             tries.append(words.DIGITS.get(m[2], "ok"))
-    there = [r for r in rows if r["role"] in PRESSABLE and (r.get("label") or "").count(" ") < 12]
+    there = [r for r in rows if r["role"] in PRESSABLE and r.get("label") and r["label"].count(" ") < 12]
     exact, counted = {bare_words(r["label"])[0] for r in there}, {bare_words(r["label"])[1] for r in there}       # as in literally(), for all of them at once
     return next((x for x in dict.fromkeys(tries) if x and (x in exact or " " in x and " ".join(words.numbers(x)) in counted)), None)
 
@@ -1157,18 +1157,10 @@ def paid(rows):
 
 
 def nth(n, rows, url):
-    """The nth result on the page, by the form its links have on this site. Nothing on a site that is not known."""
-    rule = next((item for site, item in ITEMS if site.search(url or "")), None)
-    if not rule:
-        return None
-    here, found, advert = rule.search(url), {}, paid(rows)
-    for r in rows:
-        m = rule.search(r.get("value") or "") if r["role"] == "Hyperlink" and not advert(r) else None
-        if m and not (here and m[1] == here[1]):            # a video's own page links to itself
-            old = found.setdefault(m[1], r)
-            if len(r["label"]) > len(old["label"]) and rule.pattern.startswith("youtube"):
-                found[m[1]] = r                             # its title rather than its picture
-    return list(found.values())[n] if n < len(found) else None
+    """The nth result on the page, by the form its links have on this site. Nothing on a site that is not known: there the page's own list is looked for by pagelist.py, which is asked first."""
+    import pagelist
+    found = pagelist.known(rows, url) or ()
+    return found[n] if n < len(found) else None
 
 
 FINDS = re.compile(r"(?i)\bsearch\b|\b(?:suchen?|suchfeld|suchbegriff\w*|buscar|b[u\u00fa]squeda|busca|pesquisar?|procurar|recherche[rz]?|chercher|cerca(?! de\b)|ricerca)\b")         # as sites write it in the languages of languages.toml

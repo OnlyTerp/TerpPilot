@@ -1039,7 +1039,11 @@ function wakeChecked(c,stream){
 const recorder=`registerProcessor('capture',class extends AudioWorkletProcessor{
  constructor(options){super();this.channels=options.channelCount;this.used=0}
  process([input]){
-  if(!input.length)return true;
+  // A source can end between wire packets. The unused end of a fresh packet is already silent.
+  if(!input.length){
+   if(this.used){this.port.postMessage(this.packet,[this.packet.buffer]);this.used=0}
+   return true
+  }
   for(let i=0;i<input[0].length;i++){
    if(!this.used)this.packet=new Int16Array(512*this.channels);
    for(let k=0;k<this.channels;k++)this.packet[k*512+this.used]=Math.max(-1,Math.min(1,input[k][i]))*32767;
@@ -1056,13 +1060,15 @@ async function capture(c,source,channels,got){
   }got(b)};
   source.connect(n);n.connect(c.destination);return
  }
+ // Registering a worklet changes render threads. Keep the capture clock stopped until
+ // the source is connected, otherwise the first render quantum can pass without a reader.
  const url=URL.createObjectURL(new Blob([recorder],{type:'text/javascript'}));
- try{await c.audioWorklet.addModule(url)}finally{URL.revokeObjectURL(url)}
+ try{await Promise.all([c.suspend(),c.audioWorklet.addModule(url)])}finally{URL.revokeObjectURL(url)}
  if(c.state==='closed')return;
  const n=new AudioWorkletNode(c,'capture',{channelCount:channels,channelCountMode:'explicit',numberOfOutputs:0});
  n.port.onmessage=e=>{if(c.state!=='closed')got(e.data)};
  n.onprocessorerror=()=>{if(c===near)fail('Microphone stopped. Please say that again.')};
- source.connect(n)
+ source.connect(n);await c.resume()
 }
 function tap(stream){const c=new AudioContext({sampleRate:16000,sinkId:{type:'none'}});try{
  capture(c,c.createMediaStreamSource(stream),1,b=>{if(c!==near||mic!==stream||ws?.readyState!==1)return;

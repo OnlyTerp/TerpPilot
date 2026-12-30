@@ -678,6 +678,7 @@ blank = "mezera"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Živý hlas tvého tarifu je zatím vyčerpaný, takže tento hovor používá vlastní hlas tohoto počítače."
 
 [cs.cards]
+"Add \"{}\" to your calendar in {}" = "Přidat \"{}\" do tvého kalendáře v {}"
 "Move the event \"{}\"" = "Přesunout událost \"{}\""
 "Move the event \"{}\" and tell {}" = "Přesunout událost \"{}\" a dát vědět, komu: {}"
 "Start the project in {} with {}" = "Spustit projekt v {} pomocí {}"

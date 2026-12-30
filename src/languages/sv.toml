@@ -653,6 +653,7 @@ blank = "lucka"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Din plans liveröst är slut för tillfället, så det här samtalet använder datorns egen röst."
 
 [sv.cards]
+"Add \"{}\" to your calendar in {}" = "Lägga till \"{}\" i din kalender i {}"
 "Move the event \"{}\"" = "Flytta händelsen \"{}\""
 "Move the event \"{}\" and tell {}" = "Flytta händelsen \"{}\" och meddela {}"
 "Start the project in {} with {}" = "Starta projektet i {} med {}"

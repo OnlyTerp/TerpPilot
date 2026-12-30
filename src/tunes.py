@@ -11,6 +11,7 @@ from urllib.parse import quote, unquote, urlsplit
 
 import native
 import page as pages
+import pagelist
 import pc
 import phrasing
 import privacy
@@ -303,8 +304,7 @@ class Tunes:
         """What can be started on this page, in its order."""
         rows = page.steady().body
         if name == "youtube":                   # no advert and no short of ten seconds
-            hits = [reflex.nth(n, rows, page.url) for n in range(12)]
-            return [r for r in hits if r and "/shorts/" not in r["value"]]
+            return pagelist.known(rows, page.url) or []
         chips = [r["at"][0] for r in rows if r["role"] == "Hyperlink" and re.search(r"/search/|#", r.get("value") or "") and r["label"] in ("All", "Playlists")]
         left = min(chips, default=0) - 60       # further left is his own library
         return [r for r in rows if r["role"] == "Button" and r["enabled"] and r["at"][0] > left and PLAYS.fullmatch(r["label"])]

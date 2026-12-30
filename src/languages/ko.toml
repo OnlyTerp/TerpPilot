@@ -696,6 +696,7 @@ blank = "빈칸"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "요금제의 실시간 음성을 지금은 다 써서, 이번 통화는 이 PC의 목소리를 씁니다."
 
 [ko.cards]
+"Add \"{}\" to your calendar in {}" = "\"{}\" 일정을 캘린더에 추가하기, 앱: {}"
 "Move the event \"{}\"" = "일정 \"{}\" 옮기기"
 "Move the event \"{}\" and tell {}" = "일정 \"{}\" 옮기고 {}에게 알리기"
 "Start the project in {} with {}" = "{}에 있는 프로젝트를 {} 명령으로 시작하기"

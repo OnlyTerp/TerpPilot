@@ -29,6 +29,7 @@ TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handl
          "going_test.py", "picture_test.py", "marks_test.py", "docs_test.py", "exists_test.py", "everyday_real_test.py", "browsers_test.py", "chords_test.py words", "papers_test.py", "check_test.py", "release_test.py", "dictate_test.py", "styles_test.py", "rewrite_test.py", "planner_test.py", "likely_test.py", "bell_test.py", "programs_test.py", "redpen_test.py", "skills_test.py", "gaming_test.py", "handover_test.py", "panel_test.py"]
 STRICT = {"envelope", "waits", "rules", "asks", "ends", "injection", "doors", "privacy", "outside", "servers", "workers", "tongue", "skills", "omp", "tern"}            # who may do what, and what needs a yes: these get no second try
 TESTS.append("wake_test.py")
+TESTS.append("seenself_test.py")
 TESTS.append("parakeet_test.py")
 TESTS.append("physical_test.py"); STRICT.add("physical")
 TESTS.append("voice/rules.py physical")          # all languages can take most of a test on a slow PC
@@ -362,6 +363,7 @@ TESTS.append("lease_test.py")          # a model that is alive and says nothing,
 TESTS.append("recalls_test.py"); STRICT.add("recalls")
 TESTS.append("addon_options_test.py")
 TESTS.append("addon_settings_test.py")
+TESTS.append("turnon_test.py"); STRICT.add("turnon")
 TESTS.append("gamefeeddeep_test.py")
 TESTS.append("player_test.py"); ELSEWHERE["pill"] = ELSEWHERE["front"] = ELSEWHERE["boxes"] = "a hidden desktop"
 TESTS.insert(8, "silence_test.py"); STRICT.add("silence")          # with "window" the whole way by keys, on a hidden desktop
@@ -838,6 +840,7 @@ TESTS.append("t3_standalone_test.py")
 STRICT.add("t3_standalone")
 TESTS.append("agent_whole_request_test.py")
 TESTS.append("fast_voice_test.py")
+TESTS.append("rightthing_test.py")          # sentences on 209 kept pages: which thing is meant
 TESTS.append("noask_test.py")          # 120 ordinary requests: which may bring a question and which may not
 TESTS.append("spoken_files_test.py")
 STRICT.add("agent_whole_request")

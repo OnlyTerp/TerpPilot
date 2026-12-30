@@ -696,6 +696,7 @@ blank = "空欄"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "プランのライブ音声を今は使い切ったので、この通話ではこのPC自身の声を使います。"
 
 [ja.cards]
+"Add \"{}\" to your calendar in {}" = "\"{}\" を {} のカレンダーに追加します"
 "Move the event \"{}\"" = "予定 \"{}\" の時間を変更します"
 "Move the event \"{}\" and tell {}" = "予定 \"{}\" の時間を変更し、{} に知らせます"
 "Start the project in {} with {}" = "{} のプロジェクトを {} で起動します"

@@ -742,6 +742,7 @@ blank = "खाली जगह"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "आपके प्लान की लाइव आवाज़ फिलहाल खत्म हो गई है, इसलिए इस कॉल में इसी PC की अपनी आवाज़ है।"
 
 [hi.cards]
+"Add \"{}\" to your calendar in {}" = "\"{}\" को आपके कैलेंडर में जोड़ना, {} में"
 "Move the event \"{}\"" = "इवेंट \"{}\" का समय बदलना"
 "Move the event \"{}\" and tell {}" = "इवेंट \"{}\" का समय बदलना और {} को बताना"
 "Start the project in {} with {}" = "{} वाला प्रोजेक्ट {} से शुरू करना"

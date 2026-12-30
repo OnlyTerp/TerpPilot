@@ -866,6 +866,7 @@ blank = "празно място"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Живият глас от твоя план засега е изчерпан, затова този разговор използва собствения глас на компютъра."
 
 [bg.cards]
+"Add \"{}\" to your calendar in {}" = "Добавяне на \"{}\" в календара ти в {}"
 "Move the event \"{}\"" = "Преместване на събитието \"{}\""
 "Move the event \"{}\" and tell {}" = "Преместване на събитието \"{}\" и уведомяване на {}"
 "Start the project in {} with {}" = "Стартиране на проекта в {} с {}"

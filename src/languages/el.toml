@@ -709,6 +709,7 @@ blank = "κενό"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Η ζωντανή φωνή του πλάνου σου εξαντλήθηκε προς το παρόν, γι' αυτό η κλήση χρησιμοποιεί τη φωνή του ίδιου του υπολογιστή."
 
 [el.cards]
+"Add \"{}\" to your calendar in {}" = "Προσθήκη \"{}\" στο ημερολόγιό σου στο {}"
 "Move the event \"{}\"" = "Μετακίνηση του συμβάντος \"{}\""
 "Move the event \"{}\" and tell {}" = "Μετακίνηση του συμβάντος \"{}\" και ενημέρωση, για: {}"
 "Start the project in {} with {}" = "Εκκίνηση του έργου στο {} με {}"

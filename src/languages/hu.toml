@@ -732,6 +732,7 @@ writes = ["írd", "írj", "írja", "írjál", "írd meg", "mondd", "mondja", "mo
 never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "hogy", "miért", "miképp", "mi történik", "mi lesz", "vajon", "letiltott", "blokkolt", "(tilos|kerüld|kerülje|tiltott|felesleges|ahelyett)", "óvakodj"]
 
 [hu.cards]
+"Add \"{}\" to your calendar in {}" = "\"{}\" felvétele a naptáradba itt: {}"
 "Move the event \"{}\"" = "A(z) \"{}\" esemény áthelyezése"
 "Move the event \"{}\" and tell {}" = "A(z) \"{}\" esemény áthelyezése és értesítés neki: {}"
 "Start the project in {} with {}" = "A projekt indítása itt: {}, ezzel: {}"

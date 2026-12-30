@@ -171,6 +171,15 @@ check("  and so is what sounds like it but is far louder, or came when it had be
 s.under.echo.there = False
 check("  or with headphones on", not s.repeats("Here is what I need", 1.0, 1.9))
 
+s = session(near=.1, ears=types.SimpleNamespace(level=1.0))
+s.under.covers = lambda t: t < 5
+s.placed("Open the first file.", 1.0)
+s.ears.level = .1
+check("after he talked over its voice his normal voice is not far away", not s.far(), s.near)
+s.ears.level = .2
+s.placed("Open the first file.", 9.0)
+check("  and how loud he is, is still learned from the usual track", abs(s.near - .15) < 1e-9, s.near)
+
 import speech  # noqa: E402
 import struct  # noqa: E402
 

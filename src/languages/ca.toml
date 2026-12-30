@@ -661,6 +661,7 @@ blank = "buit"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "La veu en directe del teu pla s'ha esgotat de moment, així que aquesta trucada fa servir la veu pròpia d'aquest ordinador."
 
 [ca.cards]
+"Add \"{}\" to your calendar in {}" = "Afegir \"{}\" al teu calendari a {}"
 "Move the event \"{}\"" = "Canviar d'hora l'esdeveniment \"{}\""
 "Move the event \"{}\" and tell {}" = "Canviar d'hora l'esdeveniment \"{}\" i avisar {}"
 "Start the project in {} with {}" = "Iniciar el projecte de {} amb {}"
