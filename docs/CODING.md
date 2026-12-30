@@ -30,9 +30,9 @@ Keep one copy of the page open, in front. Name a button (“Make the Join now bu
 
 For a phone layout, put the preview at phone width first. The comparison uses the size you see. A visible change is not proof that the result is right.
 
-**What it cannot do.** It does not play your game to see whether the jump feels right: that is for you. It sees that the program starts, that it stays up for a moment, and new errors it prints. The two pictures are not of the same moment. Without a connected preview it sees only console errors from a fresh page load. An agent in a chat of its own cannot be stopped from here. Projects in WSL, over SSH or in a container are out of reach.
+**What it cannot do.** It does not play your game to see whether the jump feels right: that is for you. It sees that the program starts, that it stays up for a moment, and new errors it prints. The two pictures are not of the same moment. For a site without a connected preview it loads the page once more in Edge or Chrome without a window, without your sign-ins, and sees only the console errors of that load. An agent in a chat of its own cannot be stopped from here. Projects in WSL, over SSH or in a container are out of reach.
 
-**What was tried.** See the numbers in the [change log](../CHANGELOG.md): four small projects with planted mistakes and OpenCode with a free model as the agent. The commands for the other agents come from their own help and were not run with an account.
+**What was tried.** On 30 December 2026, on a Windows test machine, with four small made-up projects (a pygame game, a Godot game, a site with Node, a Tk program) and twelve planted mistakes: OpenCode with a free model mended all twelve, each after one sentence and one yes, in 22 to 153 seconds until the agent was done. Typed, not spoken. Claude Code, Codex, Cursor and Gemini CLI were only started there without an account, and TerpPilot said that a sign-in is missing. OMP, Aider and a chat in one of the apps were tried with stand-ins or not at all.
 
 ## The add-ons
 

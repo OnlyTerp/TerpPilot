@@ -22,7 +22,7 @@ import system
 import undo
 import words
 from habits import PARTIAL, wanted, written_to
-from pc import Declined, Trouble
+from pc import Declined, Trouble, Unmatched
 from system import CALLED, KINDS, listed, until
 
 u = c.WinDLL("user32")                      # handles of its own, so the types set here change nothing for the other parts
@@ -462,7 +462,7 @@ More: a folder, several or found files, move a download.'''
     def where(self, name):
         to = self.files.files.where(name)[0]
         if not to.is_dir():
-            raise Trouble(f"there is no folder {name!r}")
+            raise Unmatched(f"there is no folder {name!r}")
         return to
 
     def folder(self, step, window):

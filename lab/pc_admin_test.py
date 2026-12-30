@@ -162,6 +162,17 @@ def no_scripts(home):
         f = home / "complains.py"; f.write_text("import sys\nfor x in sys.stdin:\n    sys.stderr.write('something went wrong here\\n' * 8000); sys.stderr.flush(); print('{\"ok\": true}', flush=True)\n")
         pc.subprocess.Popen = lambda cmd, **k: real([sys.executable, str(f)], **k); p = pc.Player(); t = time.time(); r = [raised(lambda: p.ask("now", 4)) for _ in range(3)]; p.close()
         check("PowerShell writes a lot of errors over the days: it goes on answering", not any(isinstance(x, Exception) for x in r) and len(p.wrong) <= 60 and time.time() - t < 8, (r, time.time() - t))
+        # Windows' media service hangs: every request asks what is playing, and none may wait for it again and again
+        p, slow = pc.Player(), dict(by=.6, dead=True)
+        def ask(what, wait=5):
+            time.sleep(slow["by"])
+            if slow["dead"]: p.silent = time.monotonic(); raise pc.Trouble("no answer")
+            p.silent = None; return dict(title="Harbour Lights", playing=True)
+        def took(): t = time.perf_counter(); r = p.glance(.3); return time.perf_counter() - t, r
+        p.ask = ask; first = took(); time.sleep(.5); rests = took(); p.silent -= p.REST + 1; again = took(); time.sleep(.8)
+        check("no answer: only the first request waits, not one a minute from then on", first[0] >= .28 and rests[0] < .1 and again[0] < .1 and again[1] == {} and p.quiet(), (first, rests, again))
+        p.silent -= p.REST + 1; slow.update(dead=False, by=.05); took(); time.sleep(.3); back = took(); check("  and once it answers again, the next request knows the song", back[1].get("title") == "Harbour Lights" and p.silent is None, back)
+        time.sleep(.1); slow["by"] = .15; check("  and waits for it as before", took()[0] >= .14)
         pc.subprocess.Popen = no; p = pc.Player(); r = raised(lambda: p.ask("pause")); check("PowerShell itself is refused", isinstance(r, pc.Trouble) and str(r) == p.RULE, r)
         check("  and what is playing is just not known", pc.Player().glance() == {})
     finally: pc.subprocess.Popen = real

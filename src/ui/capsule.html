@@ -472,7 +472,8 @@ function ageBar(){const age=now()-last;if(yours&&text[0]===yours||ill()&&!full||
  if(crew.size||direct)crews();else sideButton();if(team){clocks();if(teamLine())paint()}drafts();aging=0;
  if(busy||team||crew.size||direct?.done||typing||(inked?wipe:undo).isConnected||!holding&&!over&&!own&&!yours&&ready&&kind!=='tip'&&(live()?text[0]&&way!=='hold'&&way!=='dictate':!resting()))ageLater()}
 /* Words that stand in the box or in an answer and are not sent yet: the program does not close under them to make way for a new version of itself */
-let unsent=false;function drafts(){const on=!!((typing?$('box').value:'')+(cur?$('back').value:'')).trim();if(on!==unsent)send({t:'drafting',on:unsent=on})}
+/* It hears that they grow, once a second and never which words, so that it can read the window in front meanwhile */
+let unsent=false,grew='',tell=0;function drafts(){const all=((typing?$('box').value:'')+(cur?$('back').value:'')).trim(),on=!!all;if(on!==unsent||on&&all!==grew&&now()-tell>1000){send({t:'drafting',on:unsent=on});grew=all;tell=now()}}
 /* What he says arrives as everything since it last answered. Shown is only what is new since the last pause, or since the last thing that was done;
    and not what was already done by the time the voice service had written it down. */
 let from=0,turn=0,spoke=0,asked={text:'',at:-1e9};const plain=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');

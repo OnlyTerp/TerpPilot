@@ -403,7 +403,7 @@ class Errand(queue.Queue):
 def agent_readback(result):
     """A local shortcut can return a private reply without using addressed.run."""
     return any(step.get("do") == "agent" and step.get("act") in (
-        "more", "yet", "read", "status", "waiting", "doing", "which", "team", "catchup", "told", "day")
+        "more", "yet", "read", "status", "waiting", "doing", "which", "team", "glance", "catchup", "told", "day")
         for step in result.get("steps") or ())
 
 
@@ -588,6 +588,7 @@ class Session:
         self.push, self.logs, self.file = push, logs, None
         self.jobs, self.pending, self.answered, self.head = outside.Jobs(), None, 0.0, None
         self.drafting = False                   # do words stand on the bar that he has not sent yet
+        self.drafted = -9.0                     # when they last grew
         self.active, self.state, self.epoch, self.hush = None, "idle", 0, False
         self.did = ""                       # the last step of the job that runs
         self.pondering = False              # a stronger model is thinking about it, and nothing is being done on the PC
@@ -682,6 +683,7 @@ class Session:
         reflex.EXTRA[:] = [self.host.shaped]
         self.terppilot.roll.over = lambda why: self.log("rolled", why=why)
         self.desktop.rolling = lambda: self.terppilot.roll.on
+        self.desktop.typing = self.grows
         self.desktop.talking = lambda: self.state == "live" and self.mode != "hold" and not self.active and self.ears.talking
         self.desktop.idle = lambda: not (self.active or self.trying or self.head or self.part()) and self.jobs.empty()
         self.terppilot.save_game_reminder = self.save_game_reminder
@@ -5685,6 +5687,10 @@ class Session:
         if not r.get("addressed") and not agent_readback(r) and r.get("say") and r["status"] != "done" and (self.mode or self.state != "live"):
             self.recent = (self.recent + [("assistant", r["say"])])[-8:]
 
+    def grows(self):
+        """Is he typing a request right now? A draft that he left there does not count."""
+        return self.drafting and time.perf_counter() - self.drafted < 2 and self.mode != "hold" and not self.active
+
     def left_out(self, text):
         """"Don't send it", typed while something runs: that is no request of its own behind the one it is about."""
         if self.mode or not words.forbids(text)[2]:
@@ -7616,6 +7622,7 @@ class Server:
                 s.under.ratio = float(d.get("ratio") or 0)
             elif d["t"] == "drafting":
                 s.drafting = d.get("on") is True
+                s.drafted = time.perf_counter() if s.drafting else -9.0
             elif d["t"] == "offer":
                 s.call += 1
                 try:

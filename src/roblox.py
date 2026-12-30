@@ -46,7 +46,7 @@ PATTERNS = [(act, re.compile(regex, re.I)) for act, regex in SIMPLE.items()]
 # "Find me a tutorial", "find out why" and "select all" name no part of the place
 NO_NAME = re.compile(r"(?i)(?:me|us|out|all|any\w*|every\w*|some\w*|an?|another|more|other|who|what|why|how|where|when|if)\b.*|(?:.* )?(?:i|that|who|which|about|with|for|from|on|in|can)\b.*")
 # What leaves the PC or goes to somebody else has to be in his own words, whatever the planner makes of them
-OWN = {"publish": re.compile(r"(?i)\b(?:publish|push|ship|upload|releas|updat)\w*|\blive\b"), "fix": re.compile(rf"(?i)\b(?:fix|sort|solve|repair|bugs?|errors?|{AGENT})\b")}
+OWN = {"scale": re.compile(r"(?i)\b(?:big\w*|small\w*|large\w*|siz\w+|scal\w+|grow|shrink|half|twice|doubl\w+|tin\w+|huge|times)\b"), "publish": re.compile(r"(?i)\b(?:publish|push|ship|upload|releas|updat)\w*|\blive\b"), "fix": re.compile(rf"(?i)\b(?:fix|sort|solve|repair|bugs?|errors?|{AGENT})\b")}
 
 
 def request(text):
@@ -224,7 +224,7 @@ class Roblox:
     DO = {"roblox"}
     WHOLE = True
     PROMPT = '''{"do":"roblox","words":"play"}'''
-    SAYS = '''Roblox Studio is in front. For the place use {"do":"roblox","words":"..."}, one of these sentences as it stands here, never your own, and no click: play; stop the test; why is it erroring; have Codex fix this error; make this bigger (or smaller, twice as big, half as big); anchor these; unanchor these; turn off can collide; set transparency to 50 percent; put a spawn here; rename this to Lava; group these as Arena; insert a script called Shop (or local script, module script; "in this" at the end puts it into the selection); open the Shop script; find Lobby Door; move the camera to it; undo; publish. It reports by itself: end with done and no expect.'''
+    SAYS = '''Roblox Studio is in front. For the place use {"do":"roblox","words":"..."}, one of these sentences as it stands here, never your own, and no click: play; stop the test; why is it erroring; have Codex fix this error; make this bigger (or smaller, twice as big, half as big); anchor these; unanchor these; turn off can collide (or on); set transparency to 50 percent; put a spawn here; rename this to Lava; group these as Arena; insert a script called Shop (or local script, module script; "in this" at the end puts it into the selection); open the Shop script; find Lobby Door; move the camera to it; undo; publish. If none of them means it, ask him: the nearest one is wrong. It reports by itself: end with done and no expect.'''
 
     def __init__(self, host):
         self.host = host
@@ -308,6 +308,8 @@ class Roblox:
                 raise pc.Trouble("that is none of the sentences for Studio. " + self.SAYS)
             if data["act"] in OWN and not OWN[data["act"]].search(h.order):
                 raise pc.Trouble("he did not ask for that")
+            if data.get("key") == "CanCollide" and not data["value"] and re.search(r"(?i)\b(?:back on|collisions? on|turn on|solid)\b", h.order):
+                raise pc.Trouble("he wants collisions on: turn on can collide")
         h.private()
         title = self.front(window)
         act = data["act"]

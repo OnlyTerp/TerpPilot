@@ -981,11 +981,23 @@ def long_message_is_asked_about_shortly():      # what one agent wrote goes to a
 def a_call_starts_with_what_came_in_before():
     s = fresh(); s.host.addons, s.host.agents = dict(agents=1), Fake(missed=lambda: "\nWhile no call was open: Billing in Codex answered: It passed."); return s.can().endswith("answered: It passed.")
 def asked_to_hear_it_so_it_is_said():       # "give me the rest", "has Codex answered yet": no question mark, no "tell me", and it was only shown
-    def ends(goal, step):
+    import native
+    from unittest.mock import patch
+    def ends(goal, step, locked=False):
         s = fresh(); s.voice.sure = True; s.desktop, s.goals, s.thinker, quiet = Fake(current=lambda: None), 0, None, []; s.host.addons = dict(agents=Fake(session_rules=lambda: (1, 1)))          # what agents answered is said only while their add-on is on
         s.terppilot.run = lambda *a, **k: dict(status="done", say="It did.", quick=False, steps=[step], calls=0, first_action_ms=1); s.done_quietly = lambda goal, said: quiet.append(said)
-        threading.Thread(target=s.work, daemon=True).start(); s.jobs.put((1, goal, [], None)); time.sleep(.3); return s.told, quiet
-    return ends("give me the rest", dict(do="agent", act="more", aloud=True)) == (["It did."], []) and ends("put the lamp on", dict(do="click")) == ([], ["It did."])
+        class Over(BaseException): pass
+        line = [(1, goal, [], None)]
+        s.jobs = Fake(get=lambda: line.pop() if line else (_ for _ in ()).throw(Over()), empty=lambda: True)
+        with patch.object(native, "locked", return_value=locked):
+            try: s.carry_out()
+            except Over:
+                if any(m["t"] == "result" and m.get("status") == "done" for m in s.pushed):
+                    return s.told, quiet
+    readback = dict(do="agent", act="more", aloud=True)
+    return (ends("give me the rest", readback) == (["It did."], [])
+            and all(ends("give me the rest", readback, locked) == ([], []) for locked in (True, None))
+            and ends("put the lamp on", dict(do="click")) == ([], ["It did."]))
 def late_goodbye_spares_the_next_call():        # End, then Start at once: closing takes half a second and must not reach the new call
     s = fresh(); s.desktop = Fake(eager=True); s.door, s.call, order = threading.Lock(), 1, []
     s.voice.hang_up = lambda: (order.append("closing"), time.sleep(.4), order.append("closed")); s.log = lambda *a, **k: None; s.stop = lambda quiet=False: None
@@ -1216,8 +1228,19 @@ def heard_here_is_no_yes():             # approvals wait for the voice service's
     s = fresh(); t, out = asked(s); says(s, "Delete the standing mat order?"); here(s, "Yes, do it."); time.sleep(.1); open_ = not out; s.answer(False, "test"); t.join(2); return open_ and out == [False]
 # ---- his call of 2026-12-22 ----
 def heard_twice_but_said_once():        # the voice service's words were faster, then this PC's ears came with "volume but 30"
-    s, ran = tried(True); speaks(s, "Um, can you turn the volume to 30"); time.sleep(.5); first_ = len(ran) == 1; now = time.perf_counter(); s.here("Can you turn the volume but 30?", now - 2, now - .9); time.sleep(.8)
-    hand(s, "Um, can you turn the volume to 30"); hear(s, "Um, can you turn the volume to 30"); time.sleep(.3); here(s, "Go to home."); time.sleep(.2); return first_ and [g for g, _ in ran][1:] == ["Go to home."]
+    s, ran = tried(True)
+    service = "Um, can you turn the volume to 30"
+    speaks(s, service)
+    if not waits(lambda: ran, 2):
+        return False
+    now = time.perf_counter()
+    s.here("Can you turn the volume but 30?", now - 2, now - .9)
+    settle(.8)
+    hand(s, service); hear(s, service); settle(.3)
+    here(s, "Go to home.")
+    waits(lambda: len(ran) >= 2, 2)
+    settle(.2)
+    return [g for g, _ in ran] == [service, "Go to home."]
 def chatter_in_front():
     s, ran = tried(True); here(s, "Thank you. Can you close the calculator for me?"); time.sleep(.2); return ran == [("Thank you. Can you close the calculator for me?", True)]
 def chatter_before_it_as_a_phrase_of_its_own():         # the voice service already has the beginning of the order, behind words that ask for nothing

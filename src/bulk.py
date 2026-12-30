@@ -257,8 +257,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                 w.steady()
                 if not w.doc:
                     return list(w.body)
-                a = page.client()
-                rows = page.rows_of(w.doc.FindAllBuildCache(4, a.kinds, a.wanted), w.known_page, True)
+                rows = page.rows_of(page.asked(w.at["window_id"], w.doc, "kinds"), w.known_page, True)
                 return [r for r in rows if r["at"][2] - r["at"][0] > 1 and r["at"][3] - r["at"][1] > 1]
             except comtypes.COMError:
                 if last:
@@ -304,9 +303,8 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
     def words(self, box, label):
         """What an item says, piece by piece, without its button."""
         self.terppilot.check()
-        a = page.client()
         try:
-            rows = page.rows_of(box.FindAllBuildCache(4, a.kinds, a.raw), self.window.known_page, True)
+            rows = page.rows_of(page.asked(self.window.at["window_id"], box, "kinds", "raw"), self.window.known_page, True)
             name = " ".join((box.CurrentName or "").split())
         except comtypes.COMError:
             return ()
@@ -568,11 +566,16 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
             try:
                 doc, p = self.window.doc.CurrentBoundingRectangle, page.scrolling(self.window.doc)
                 high, part = doc.bottom - doc.top, p.CurrentVerticalViewSize
-                was, end = self.window.point(row), time.perf_counter() + .4
+                was = self.window.point(row)
                 off = was[1] - (doc.top + doc.bottom) / 2
-                p.SetScrollPercent(-1, min(100, max(0, p.CurrentVerticalScrollPercent + 100 * off * part / (high * max(.5, 100 - part)))))
-                while self.window.point(row) == was and time.perf_counter() < end:
-                    time.sleep(.02)
+                to = min(100, max(0, p.CurrentVerticalScrollPercent + 100 * off * part / (high * max(.5, 100 - part))))
+                for _ in range(3):          # a browser at times drops such a request without a word; the same place asked for again is the same place
+                    p.SetScrollPercent(-1, to)
+                    end = time.perf_counter() + .15
+                    while self.window.point(row) == was and time.perf_counter() < end:
+                        time.sleep(.02)
+                    if self.window.point(row) != was:
+                        break
                 self.still(row)
             except (comtypes.COMError, ValueError, AttributeError):
                 pass

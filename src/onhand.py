@@ -13,7 +13,7 @@ import tongue
 
 ORDER = re.compile(r"(?:click|press|tap|hit|push|select|choose|pick|open(?: up)?|go(?: over| back)? to|take me to|bring me to|get me to|bring up|pull up|show me|switch to|check)(?: on)? (?:the |my |that |this )?(?P<what>.+)")
 PLAYS = re.compile(r"\b(?:play|put on|throw on|watch|listen to|bump|blast)\b", re.I)            # that is for playit.py
-KIND = re.compile(r" (?:button|link|icon|page|section|option|menu|feed|tab|one|post|story|article|video|result|item|entry|picture|thumbnail)$")
+KIND = re.compile(r" (?:button|link|icon|page|section|option|menu|feed|tab|one|post|story|article|video|result|item|entry|picture|thumbnail|chat|thread|conversation)$")
 CARE = re.compile(r"\b(?:sign|log|register|account|password|passkey|join|follow|unfollow|like|unlike|save|block|report|call|download|upload|enable|disable|turn|switch off|permission|accept|agree|allow|cookies?|invite|book|bid|vote|add|cart|basket|subscribe|unsubscribe|donate)\b", re.I)
 PROGRAM = re.compile(r"(?i)\.(?:exe|msi\w*|appx\w*|bat|cmd|ps1|vbs|jar|scr|reg|iso|img|dmg|pkg|apk|zip|rar|7z)$")
 AD = re.compile(r"(?im)^\W*(?:sponsored|advertisement|promoted|ads?|anzeige|gesponsert|werbung|publicidad|patrocinado|annonce|sponsoris\u00e9|publicit\u00e9|publicidade|sponsorizzato|pubblicit\u00e0)\W*$")
@@ -42,7 +42,7 @@ def order(goal):
     m = ORDER.fullmatch(said)
     if not m or len(said.split()) > 12 or reflex.JOINED.search(said) or reflex.NOT_NOW.match(said) or re.search(r"\b(?:not|don't|dont|never|if|when|until|unless)\b", said):
         return ""
-    return KIND.sub("", m["what"])
+    return KIND.sub("", re.sub(r"^one (?=(?:about|with|called|named|from|on) )", "", m["what"]))         # "the one about lunch"
 
 
 def hit(goal, window):

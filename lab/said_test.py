@@ -29,6 +29,14 @@ keys = lambda t: [key(x) for x in t.split("|")]
 
 # ---- what stands in quotes and is not for saying to it --------------------------
 QUOTES = {
+    "no Notepad is on the stand-in desktop; everyday_test.py has it": "open Notepad",
+    "what counts only while a game engine is in front, see engine_test.py": "Run it.|Add a camera to this.|Make it hit the enemies too.|Why does he walk right through the enemies?|Set the speed to 300.|Let me jump with W too.|Export it for Windows.|Take your helper out of this project|Just run this scene.|Run it again.|Kill the game.|Run the game.|Take me to that line.|Give it a timer and call it attack timer.|Put a collision shape on that, a circle.|Add three more coins.|Rename this to boss.|Dupe this one.|Get rid of that one.|Stick the coin script on this.|Make a new script for this, call it door.|Make it twice as big.|Move it up a bit.|Hide this for now.|Make this guy green.|Set the spawn timer to two and a half seconds and make it autostart.|Open the pause menu.|Go to line 20 in the enemy script.|Where's that jump sound?|Which scenes use the coin?|Add a dash button, put it on shift.|What key is jump on?|What does this collide with?|Import the pixel kit folder from my downloads.|Give this error to Claude and have it fix it.|make the jump velocity minus 450, no wait, minus 500.",
+    "what it asks before its first change in a game engine": "Put my small helper into the project and start Godot again?",
+    "what counts only with a repository in front, see ship_test.py": "Why is the build red?|Review this PR.",
+    "what counts only with a team chat in front, see teamchat_test.py": "What did I miss in design?|Thumbs up on that|Mute this until tomorrow|Mark that as unread|Set my status to lunch till one",
+    "it needs the list of posts, cards_test.py has it": "Upvote the post about games",
+    "what he says to a message on the card, see shaped_test.py": "drop the second one|put the third one first|also say do not touch the tests|just send what I said|word for word",
+    "what counts only while agents are at work: agent_references() below has them": "What is everyone doing?|Who's asking for permission?|Tell it yes, but only the tests.|Give the build agent a nudge.|Tell all of them to stop after this.",
     "a button or a switch": "Your words|Read my notifications|Show in recordings and streams|Streaming Start|Streaming Stop|Hear what the PC plays|Tidy up after dictating|Hold to talk|Start with a phrase|web|Sign in|Talk|Look again|Download|Like|Save|Your yes|Show it anyway|Private while others watch|Answer Claude Code here|Say when an agent waits|What it runs on|Knowing your apps",
     "what the app shows, or its name": "That was too much at once for ...|has no model loaded|no model is asked at that address|is busy|Ollama does not answer|Ready for the plane|Online|No connection to Claude|TerpPilot|Could not start|Could not start. My brain stopped working on that.|Should I still do it?|saved|Waiting for Ollama|Not running here: llama.cpp|Nothing answers at ...|only read a part of what I sent|Hear it|Try|Your speech server ... does not work|is signed out on this PC|plan is used up for now|has no credit left|There is no credit left for this key|did not accept the key|does not have the model I use|has no model called|that is too much right now|is overloaded right now|has a problem of its own right now|That was too much at once|cannot be reached|does not answer. Is it running?|is still loading|There is not enough memory|cannot use the chat template|does not trust the connection|Your network wants you to sign in first|is missing on this PC|is too old|stopped by itself|took too long to answer|broke off in the middle|does not take what I send it|Your plan's voice is used up|The voice did not start|My brain stopped working on that|Your key is missing|Windows blocked the microphone|Your microphone is silent|TerpPilot could not start|Waiting for the internet|Claude is billed to your API key, not to your plan|Taken by another program|Your screen is shared in ...|You are live|Say Hey Terp|failed|40 of these went in earlier|Claude Code cannot run here|The microphone did not open|Another program holds the microphone|No sound from your microphone|No program for models runs on this PC|has no model|wants a key|does not accept the key in ...|gives ... only ... tokens",
     "it needs the two windows with those forms, manyhands_test.py has them": "Check Trails in Ridge Map, uncheck Weekends in Cloud Calendar and turn on Margins in Oak Reader.|Fill Ridge Map, City is Oslo, Topic is Rail, check Trails and fill Oak Reader, City is Lyon, Topic is Food, check Margins.",
@@ -739,6 +747,7 @@ def agent_references(s):
                 check(f"open the last {who}: {text}", not asked and right, STEP)
     s.host.noted("Read the weather.", dict(status="done", steps=[dict(do="answer")]))
     check("not a chat after another report", s.host.quick("open it", None).get("do") == "sys")
+    codex = a.hub["codex"]; idle, codex.rows = codex.rows, [(i, name, agents_test.DONE, 30, "") for i, name, *_ in codex.rows] + [("c9", "Build", agents_test.WORKING, 30, "")]; a.look(only=["codex"])       # with nobody at work or done, "which one" is about something else
     for text, kind in (("The login UI one.", "choice"), ("Which one finished while I was away and what changed?", "changes")):
         for raw in (text, words.names(next(spoken(text, False))[1])):
             _, asked, _ = say(s, raw, key(text))
@@ -751,6 +760,11 @@ def agent_references(s):
                     check("opened the UI chat, not API", go.call_count == 1 and go.call_args.kwargs["conv"]["id"] == "t30")
     _, asked, _ = say(s, "Which one finished and open Discord?")
     check("a separate action still runs", not asked and len(STEP) == 2 and STEP[0].get("act") == "which" and STEP[1] == ("app", "discord"), STEP)
+    for text in ("What is everyone doing?", "Who's asking for permission?", "Tell it yes, but only the tests.", "Give the build agent a nudge.", "Tell all of them to stop after this."):
+        with patch.dict(MOMENT, {"it": ("social", lambda s: a.about_these([a.hub["t3"].chats[0]]))}): _, asked, _ = say(s, text, "it")
+        step = STEP[0] if len(STEP) == 1 and not asked else None
+        check(f"while agents are at work: {text}", step and step["act"] in ("team", "status", "waiting"), (step, STEP))
+    codex.rows = idle; a.look(only=["codex"])
 
 
 def conversational(s):
@@ -992,7 +1006,8 @@ def main():
                       and STEP[0].get("app") == "Hermes Agent" and STEP[0].get("text") == body, STEP)
                 continue
             if forward:
-                body = heard[len(prefix):] if how.startswith("literal ") else heard.partition(" to ")[2]
+                body = heard[len(prefix):] if how.startswith("literal ") else re.split(rf"(?i)\b{re.escape(prefix.split()[-1])}\b[ ,:]*", heard, maxsplit=1)[-1]       # "Tell Claude to ..." or "Tell Claude the cart is ..."
+                if STEP and "to" in STEP[0]: body = re.sub(r"(?i)^uh ", "", body)       # one that corrects itself goes to the card, put in order, and nobody wants to read "uh" there
                 expected = json.loads(plain[1])
                 expected[0]["text"] = body.lower()
                 check(f"same agent, literal message: {text}", not asked and body and same() == (plain[0], json.dumps(expected))

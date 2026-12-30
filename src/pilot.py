@@ -61,6 +61,7 @@ import extras
 import fresh
 import overlay
 import pc
+import phrasing
 import spots
 import plain
 import privacy
@@ -281,6 +282,7 @@ CLOSES = re.compile(r"\W*(?:(?:okay|ok|hey|so|now|please|can you|could you|would
 WITHOUT = re.compile(r"\b(?:without|ohne|sin|sem|sans|senza|not|don.?t)\b", re.I)
 # He only wants to be somewhere, and nothing more. Otherwise bringing up a window is a step on the way, whatever the brain says with it
 THERE = re.compile(r"(?:\W*(?:okay|ok|hey|so|now|please|can you|could you|would you|just|i want to|i'd like to|i wanna|let's|let me|will you|alright)\b)*\W*(?:open|go|show|switch|bring|take me|pull up|focus|get (?:me )?(?:back )?to|back|jump|return)\b(?!.*\b(?:and|then)\b)", re.I)
+INSTALLED = re.compile(r"(?i)\b(?:app|desktop (?:version|one|program))\b")
 # "Open Kubek by Marlo" is not done with a page of results: he wants the one thing. "Search for", "find" and the like are
 OPENS_ONE = re.compile(r"\W*(?:(?:okay|ok|hey|yo|so|now|nah|no|actually|please|can you|could you|would you|just|go to \w+ and|open \w+ and|pull up \w+ and)\b\W*)*(?:open|play|put on|start|watch|click|throw on)\b(?!.*\b(?:search|results?|find|look)\b)", re.I)
 # He wants to be somewhere, or to have something opened, played or looked up: whether that came can be told by the address. For "follow him" or "turn on dark mode" it cannot
@@ -342,6 +344,15 @@ ARROW = {"Open", "Close", "\u00d6ffnen", "Schlie\u00dfen", "Ouvrir", "Fermer", "
 
 OPENS = re.compile(r"(?i)(?:^|(?<=[.!?:\n]))\W*(?:the|this|that|these|those|it|its|there|here|they|their|he|she|his|her|you|your|we|our|my|and|but|so|or|yes|no|not|now|then|well|okay|right|sure|about|around|roughly|nearly|almost|over|under|some|most|many|several|all|both|each|approximately|approx|estimated|officially|originally|actually|reportedly|recently|probably|possibly|presumably|usually|generally|typically|historically|exactly|precisely|according|currently|today|yesterday|tomorrow|as|in|on|at|by|for|from|with|within|since|until|after|before|during|between|while|when|where|which|what|who|how|if|although|though|however|also|only|just|once|more|less|least|up|down|out|still|again|even|because)\b")        # begin a sentence and are no name
 WHOLE = re.compile(r"\d+(?:[.,]\d+)*|[^\W\d_]\w{2,}")
+
+
+def unmatched(error, step):
+    """Did a quick step only not know what he named? A message to an agent is not handed on: it must not go to another one that a brain thinks near."""
+    if step["do"] == "agent" and step.get("act") not in ("go", "read", "doing", "watch", "catchup"):
+        return False
+    while error and not isinstance(error, pc.Unmatched):
+        error = error.__cause__ or error.__context__
+    return bool(error)
 
 
 def backed(say, there):
@@ -4879,8 +4890,8 @@ class TerpPilot:
                 if quick and step.get("more") or self.shy:
                     return None                 # one long request: he may not be done with it
                 return self.reflex(goal, start, desktop)
-            if not (quick or self.guest or armed) and self.host and door.ask(self.host, "playit", "whole", goal):
-                return self.reflex(goal, start, desktop)         # "find me a good song by Miles Davis and play it"
+            if not (quick or self.guest or armed) and self.host and (door.ask(self.host, "playit", "whole", goal) or door.ask(self.host, "teamchat", "whole", goal, self.window)):
+                return self.reflex(goal, start, desktop)         # "find me a good song by Miles Davis and play it", "go to art and tell me what's new"
             if (reply and reply.document and not (armed or self.open or self.shy or self.session_scope or scope.omitted)
                     and hasattr(self.window, "tap") and reflex.FOLLOW_LINK.fullmatch(reflex.plain(tongue.en(goal)))):
                 self.check()
@@ -4974,7 +4985,7 @@ class TerpPilot:
                 w.shown, self.sheet = "before" if key == self.pictured else "now", key
             if eyes and w.painted and not w.sees:
                 w.sight.told(w.painted)
-            own = [door.ask(self.host, n, "seen", w, other="", right=door.text) for n in ("gdocs", "mailweb") if not self.guest and hasattr(w, "tap")]
+            own = [door.ask(self.host, n, "seen", w, other="", right=door.text) for n in ("gdocs", "mailweb", "teamchat") if not self.guest and hasattr(w, "tap")]
             view = w.describe()
             view += knobs.named(w, goal) + lies(w, view) + ("" if self.guest or not hasattr(w, "tap") else installer(goal, w.text)) + "".join(own) + (door.ask(self.host, "across", "more", w, named=dict(still=bool(head)), wait=15, other="", right=door.text) if self.near else "")
             if not self.guest and str(getattr(w, "app", "")).casefold() == "explorer.exe":
@@ -5083,13 +5094,33 @@ class TerpPilot:
             if horizon.observing(mode, goal):
                 return ""
             return (self.pointed(goal) + (self.recollect("recall", goal, other="") if goal and not scope.omitted else "") + ahead() + beside() +
-                    fits("servers", "fitting") + fits("skills", "guide") + fits("mailweb", "fits"))
+                    fits("servers", "fitting") + fits("skills", "guide") + fits("mailweb", "fits") + fits("teamchat", "fits"))
 
         peek, skills = False, getattr(self.host, "skills", None)        # does the brain want to see it
         def places():
             if reminder or detached() or mode == "sessions" or horizon.observing(mode, goal) or not desktop or getattr(self.brain, "given", False):
                 return ""
             return "\n" + (scope.describe() if scope.omitted else desktop.describe(self.window))
+        def meanwhile():
+            """The same list, begun now on a thread of its own, so that it is made while the window is read. Gives what waits for it."""
+            if reminder or detached() or mode == "sessions" or horizon.observing(mode, goal) or not desktop or scope.omitted or getattr(self.brain, "given", False):
+                return places
+            window, hidden, got, ready, who = self.window, lambda: {x["window_id"] for x in getattr(desktop, "listed", ((), ()))[1] if privacy.names.shut(x["window_id"])}, [], threading.Event(), getattr(door.ASKING, "who", "")
+            def go():
+                door.ASKING.who = who
+                try:
+                    before = hidden()
+                    got[:] = desktop.describe(window), before
+                except BaseException:           # places() finds it as well, and says so where it is waited for
+                    got.clear()
+                finally:
+                    ready.set()
+            door.hand(go)
+            def wait():
+                while not ready.wait(.01):
+                    self.check()
+                return "\n" + got[0] if got and self.window is window and hidden() <= got[1] else places()       # else: another window by now, or reading it showed that it is a private one
+            return wait
         said = ""
         if (talk or reply) and not (self.session_scope or scope.omitted):
             recent = list(talk)
@@ -5113,6 +5144,7 @@ class TerpPilot:
                     return clarify("I couldn't read the windows you named. Please bring one I can use to the front.", 0)
                 was_open = titles()         # a document may close while its reader is still starting
                 reading = manyeyes.Reading(self, desktop, *choices)
+        listing = meanwhile()
         try:
             view = look(True)
         except Stop as e:
@@ -5145,7 +5177,7 @@ class TerpPilot:
                 self.check()
         if head:
             spared(goal)                    # so that it does not think about what is done already
-        slow, place, aware = getattr(self.brain, "slow", False), places(), list(already)      # aware: what it is told is done
+        slow, place, aware = getattr(self.brain, "slow", False), listing(), list(already)      # aware: what it is told is done
         advice = lambda: ('' if self.guest else tongue.note()) + ('\nHe asks for advice, so leave it to think.' if slow and desktop and words.wants_advice(goal) else "")      # a small model likes to answer these off the top of its head
         little = self.little(view + place)
         prompt = (f"Goal: {json.dumps(goal, ensure_ascii=False)}{advice()}{done_already()}{said}\n" + (little + points() if little else f"\n{view}{points()}{place}") if goal else
@@ -6724,7 +6756,7 @@ class TerpPilot:
                     self.leads = None           # the page that comes up now is no proof for the press before it
                     t, name, was = time.perf_counter(), ending.get("app"), undo.spot(self.window)
                     # "Looking it up in the contacts." once ended a job there. The second time in a row it means it
-                    onward = (kind in ("window", "tab") and not THERE.match(goal) or (bool(RESULTS.search(str(ending.get("url"))) and OPENS_ONE.match(tongue.en(goal))) if kind == "go" else bool(words.more_to_do(goal)))) and {k: v for k, v in (self.steps or [{}])[-1].items() if k != "ms"} != {k: v for k, v in ending.items() if k != "say"}
+                    onward = (kind in ("window", "tab") and not THERE.match(phrasing.GLAD.sub("", goal)) or (bool(RESULTS.search(str(ending.get("url"))) and OPENS_ONE.match(tongue.en(goal))) if kind == "go" else bool(words.more_to_do(goal)))) and {k: v for k, v in (self.steps or [{}])[-1].items() if k != "ms"} != {k: v for k, v in ending.items() if k != "say"}
                     if kind == "go":
                         url = web_address(str(ending.get("url")))
                         if disguise.split(url) is disguise.UNREAD:
@@ -6802,6 +6834,9 @@ class TerpPilot:
                             return finish("unproven", "I couldn't confirm the starting count in the requested window.")
                     if not batch and ending.get("say") and not onward and not self.unseen and not game and not (kind == "go" and webstate.wrong(self.window)):        # the host itself saw the tab, page or window come up
                         return finish("done", ending["say"], proof=[kind])
+                    if not (batch or self.unseen or game or mode) and self.in_front(goal):      # it wanted to look once more, and there is nothing left to see
+                        said = next((x.get("say") for x in behind or () if x.get("do") == "done"), "")
+                        return finish("done", ending.get("say") or said or f"{' '.join(name.split())[:60]} is in front.", proof=[kind])
                 except Halt:
                     return finish("stopped", "")
                 except AppChanged as e:
@@ -6884,6 +6919,8 @@ class TerpPilot:
                     if len(back) < 240 and not say:     # what came back is the answer
                         return finish("done", back, proof=["read back"])
                     kind = "look"                       # he wants to be told something, and the brain has not seen yet what came back
+            if kind == "checked" and not trouble and not (game or mode or batch) and self.in_front(goal, wait=1.5 if truth.sought(tongue.en(goal)) in (["homepage"], ["home"]) else .6):
+                return finish("done", ending.get("say", ""), proof=["in front"])          # whatever the brain would like to see besides
             if kind == "checked" and not trouble:
                 here, closed = self.window, ""
                 while True:
@@ -6922,6 +6959,8 @@ class TerpPilot:
                     if (self.arrived() and (self.only_goes(goal) or self.reads(goal, ending.get("say", ""))) or self.there(goal)) and not self.honest():
                         return finish("done", ending.get("say", ""), proof=["read back"])
                     return finish("unproven", self.honest() or self.unsure(""))
+                if not no and not (game or mode or batch) and self.in_front(goal, wait=.8 * (not missing)):
+                    return finish("done", ending.get("say", ""), proof=["in front"])
                 if missing and tried == len(self.steps) and not no:         # nothing was done since, so a third way to say it proves no more
                     return last_look(expect)
                 unproven, tried = not missing and not no, len(self.steps)
@@ -7011,7 +7050,7 @@ class TerpPilot:
                             and self.pressed.busy(self.window)
                             and not (not self.guest and hasattr(self.window, "tap") and self.pressed.arrived(self.window)))
 
-            quiet = kind == "look" and not (trouble or opened or more or self.told or game or mode) and len(self.steps) == had
+            quiet, listing = kind == "look" and not (trouble or opened or more or self.told or game or mode) and len(self.steps) == had, places
             if not quiet:
                 vain, vainly = 0.0, 0
             try:
@@ -7038,6 +7077,7 @@ class TerpPilot:
                     if observer.wait_expired:
                         return finish("ask", f"I waited {horizon.WAIT_SECONDS} seconds for the app and it is still busy. Should I keep waiting?")
                 else:
+                    listing = places if game else meanwhile()
                     view = look()
                     if game and game.launching:
                         view = game.wait_for_board(self.window, view, lambda: self.halted or self.gone(), look)
@@ -7082,7 +7122,7 @@ class TerpPilot:
             if hasattr(self.window, "gist") and not self.window.bare() and lost < 4 and not getattr(self.brain, "given", False):        # ready steps are asked for once
                 press = self.pressed if self.pressed and self.pressed.window == self.window.at["window_id"] else None
                 basis = self.window, self.window.gist(), bool(press and press.nothing(self.window)), done
-            known = view + places()
+            known = view + listing()
             forgot = (stale or cut) and not kept         # with that answer the brain lost the question as well
             now = self.little(known, doubt=bool(trouble)) or f"The window now:\n{known}"
             told, self.told, self.unseen = self.told, [], False
@@ -7185,7 +7225,8 @@ class TerpPilot:
 
     def unmet(self, goal):
         """The parts of his request that the quick steps at its beginning have left."""
-        return tongue.parts(self.rest[1] if self.rest and self.rest[0] == goal else goal)[self.sound[2]:]
+        said, begun_ = self.rest[1] if self.rest and self.rest[0] == goal else goal, self.sound[2]
+        return tongue.parts(said if begun_ else phrasing.APPOSED.sub(r"\1", phrasing.GLAD.sub("", said)))[begun_:]        # "Fire, can you open Claude, the desktop app" is one thing
 
     def there(self, goal):
         """"Go to Wikipedia and look up black holes", and that article was open in a tab already: nothing was left to press, and no change shows that it worked. What he wants to see has to stand in the address or the title."""
@@ -7200,6 +7241,30 @@ class TerpPilot:
             if not wants or not wants <= has:
                 return False
         return True
+
+    def in_front(self, goal, wait=0):
+        """He only wanted to open, switch or go to something, it was done, and the window in front says that it is that. Then nothing is left to ask the brain about. wait: for what a press brings, in seconds."""
+        left, last = self.unmet(goal), self.steps[-1] if self.steps else None
+        end = time.perf_counter() + wait * bool(last and last["do"] == "click")
+        if (len(left) != 1 or not last or len(self.steps) == self.sound[0] or not self.window or any(s["do"] not in GOING | {"click"} for s in self.steps[self.sound[0]:])
+                or self.saves or not THERE.match(part := tongue.en(left[0])) or not self.only_goes(goal)
+                or getattr(self.window, "tabs", None) and INSTALLED.search(goal)):          # its web page is not the app
+            return False
+        press = self.pressed if last["do"] == "click" else None
+        if last["do"] == "click" and (not press or press.step is not last and press.step.get("id") != last.get("id") or press.window != self.window.at["window_id"]):
+            return False
+        while True:
+            self.check()
+            if press or hasattr(self.window, "tap"):
+                try:
+                    self.window.read()
+                except Stop:
+                    return False
+            if truth.in_front(part, self.window, last, press):
+                return not (press and press.complaint(self.window, "few")) and not (hasattr(self.window, "url") and webstate.wrong(self.window))
+            if time.perf_counter() >= end:
+                return False
+            time.sleep(.05)
 
     def only_goes(self, goal):
         """Is all that is left of his request to be somewhere, or to have something open? "Dark mode is on" is not proven by the settings page."""
@@ -7466,8 +7531,8 @@ class TerpPilot:
                 self.told, had, asked = [], len(self.steps), self.waited
                 try:
                     self.serve(extra, page)
-                except Stop as e:
-                    if len(self.steps) > had or self.waited > asked or self.told or not isinstance(e.__cause__ or e.__context__, pc.Unmatched):
+                except (Stop, pc.Trouble) as e:
+                    if len(self.steps) > had or self.waited > asked or self.told or not unmatched(e, extra):
                         raise
                     self.stuck = None
                     self.emit("repair", why=f"reflex: {e!r}"[:300])

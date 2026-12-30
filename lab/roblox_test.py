@@ -257,7 +257,7 @@ class Voice(unittest.TestCase):
         planned("let players walk through this", "turn off can collide")
         self.assertEqual([w["act"] for w in self.run.writes], ["anchor", "property"])
         self.assertEqual(len(self.cards), 1)
-        for order, say in (("what is this?", "publish"), ("what does the output say?", "have Codex fix this error"), ("nail this down", "delete everything"), ("nail this down", "")):
+        for order, say in (("what is this?", "publish"), ("what does the output say?", "have Codex fix this error"), ("nail this down", "delete everything"), ("zoom in on this part", "make this bigger"), ("turn collisions back on", "turn off can collide"), ("nail this down", "")):
             with self.assertRaises(pc.Trouble):
                 planned(order, say)
         self.yes = False
