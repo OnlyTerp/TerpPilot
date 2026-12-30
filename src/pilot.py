@@ -5088,7 +5088,7 @@ class TerpPilot:
                     return self.reflex(goal, start, desktop, sure=hit)
             if not (armed or self.guest or self.shy or self.open or already):
                 app = (getattr(self.window, "app", "") or "").casefold()
-                if app == "notepad.exe" and deskwork.restart(goal) or app == "code.exe" and deskwork.intent(app, goal) == "edit":
+                if app == "notepad.exe" and deskwork.restart(goal) or app == "code.exe" and deskwork.intent(app, goal) in ("edit", "discard"):
                     return self.reflex(goal, start, desktop, finish_edit=not quick)
             pieces = [goal] if armed and armed[0] == goal else tongue.parts(goal)       # a step he showed is no sentence of his: in German 'Press "Öffnen"' would be "open Press"
             if len(pieces) > 1 and self.host and not self.guest and door.ask(self.host, "agents", "whole", goal):
@@ -7827,7 +7827,7 @@ class TerpPilot:
                 return end("answer", "There is nothing of mine left to take back.", quick=False)
             if not (sure or self.shy or self.guest or independent or self.open) and page and goal == self.goal:
                 action = deskwork.match(self, page, goal)
-                if action == "edit" and (not finish_edit or not self.host):
+                if action in ("edit", "discard") and (not finish_edit or not self.host):
                     return None
                 if action and not self.more_to_come(dict(do="type")):
                     pressed = True
@@ -7842,9 +7842,9 @@ class TerpPilot:
                         if result is None:
                             return None
                         status, say, calls = result
-                    elif action == "edit":
+                    elif action in ("edit", "discard"):
                         import codewindow
-                        status, say, calls = codewindow.Editor(self, page.read()).change()
+                        status, say, calls = codewindow.Editor(self, page.read()).change(discard=action == "discard")
                     else:
                         status, say = deskwork.perform(self, page, desktop, action)
                         calls = 0
@@ -7872,7 +7872,8 @@ class TerpPilot:
                     return None                 # nothing was done, and the brain can look at what there is
                 self.first = self.first or spent()
                 text = "; ".join(self.told) or self.plainly()
-                if extra["do"] in ("pointed", "playit", "before") and text.endswith("?"):         # two things were as near
+                if text.endswith("?") and (extra["do"] in ("pointed", "playit", "before")
+                                            or extra["do"] in ("engine", "roblox") and extra.get("act") == "edit"):
                     self.open = True
                     return end("ask", text, quick=False)
                 return end("done", text if text[-1:] in ".!?" else text + ".", quick=not self.told, proof=["read back"])

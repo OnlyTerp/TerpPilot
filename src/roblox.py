@@ -11,6 +11,7 @@ import time
 import uuid
 from pathlib import Path
 
+import codepatch
 import native
 import pc
 import privacy
@@ -53,6 +54,8 @@ def request(text):
     text = " ".join(text.replace("’", "'").strip(" .!?").split())
     if build := studiobuild.request(text):
         return build
+    if codepatch.script(text):
+        return dict(act="edit")
     if len(text) > 160:
         return
     text = re.sub(r"(?i)^(?:(?:in roblox studio|in studio|hey terp|please|can you|could you|would you)[, ]+)+|(?: in (?:roblox )?studio|,? please)$", "", text)
@@ -81,6 +84,8 @@ def request(text):
         text = re.sub(rf"(?i)^((?:call|rename|name) {THIS} (?:to )?){NAME}, (?:no|sorry|actually), (?:make that )?", r"\1", text)
     if re.search(r"(?i)\b(?:and|then|or|no|wait|instead|actually|before|after|but|don't|not|cancel|except)\b", text):
         return
+    if re.match(r"(?i)(?:call|rename|name) (?:this|that|the) (?:function|variable|method|parameter|argument)\b", text):
+        return  # A larger script edit isn't an Explorer object rename.
     if m := re.fullmatch(rf"(?i)(?:call|rename|name) {THIS} (?:to )?({NAME})", text):
         return dict(act="rename", name=m[1])
     if m := re.fullmatch(rf"(?i)group {THIS}(?: together)?(?: (?:as|into|called) ({NAME}))?", text):
@@ -306,7 +311,7 @@ class Roblox:
                 raise pc.Trouble("Say one Studio request at a time.")
         else:
             data = request(re.sub(r"\s*\([^()]*\)", "", str(step.get("words") or "")))         # the brackets are ours, see SAYS
-            if not data or data["act"] in ("build", "adjust", "prove"):
+            if not data or data["act"] in ("build", "adjust", "prove", "edit"):
                 raise pc.Trouble("that is none of the sentences for Studio. " + self.SAYS)
             if data["act"] in OWN and not OWN[data["act"]].search(h.order):
                 raise pc.Trouble("he did not ask for that")
@@ -322,6 +327,8 @@ class Roblox:
                 return self.shortcut(window, title, act)
             if act == "error" and (issue := failure(window.read().text)):
                 return self.describe(issue, False)
+            if act == "edit":
+                raise pc.Trouble("I cannot edit the script without Studio's local connection.")
             raise pc.Trouble("Connect Studio as the roblox server in setup.toml. See Coding by voice.")
         if act in ("build", "adjust", "prove"):
             return studiobuild.run(self, window, conn, data)
@@ -340,6 +347,12 @@ class Roblox:
             return self.diagnose(conn, window, data)
         if conn.playing():
             raise pc.Trouble("Stop the test first so the edit stays in the place.")
+        if act == "edit":
+            if h.order != h.goal:
+                raise pc.Trouble("Ask for just the edit with the script open in Studio.")
+            self.confirm_target(window, conn, f"Read the open script in {title} for this edit",
+                                "Send this script to your configured brain to propose one change.")
+            return self.edit(conn, window)
         if act in ("script", "find", "focus"):
             self.front(window, title)
             self.done(conn.execute(**data))
@@ -372,6 +385,23 @@ class Roblox:
                     "spawn": "Added an anchored spawn on the selected part.", "rename": f"Renamed it to {data.get('name')}.",
                     "group": f"Grouped the selection as {data.get('name')}."}[act]
         return said + ' Say "Undo that" to put it back.'
+
+    def edit(self, conn, window):
+        def guard():
+            self.confirm_target(window, conn)
+            if not conn.editing():
+                raise pc.Trouble("I need Studio in Edit mode.")
+
+        def editor(act, **data):
+            reply = conn.execute(act=act, **data)
+            if act == "patch" or reply in FAILURES:
+                return self.done(reply)
+            doc = decoded(reply)
+            if PRIVATE.search(doc["text"]) or privacy.secret(doc["text"]):
+                raise pc.Trouble("I cannot safely send this script for editing.")
+            return doc
+
+        return codepatch.edit_script(self.host, guard, editor)
 
     @staticmethod
     def done(result):
@@ -414,11 +444,11 @@ class Roblox:
             raise pc.Trouble("The place or error changed. Ask why it's erroring again first.")
         agents = self.host.addons.get("agents")
         if not agents:
-            raise pc.Trouble("Switch on Agents to hand off this error.")
+            raise pc.Trouble("I cannot hand off this error because Agents is switched off.")
         to = data["to"]
         if not to:
             if not agents.lately():
-                return "Which coding agent? Say, for example, have Codex fix it."
+                raise pc.Trouble("I cannot hand off this error because no coding agent is available.")
             to = "that one"
         # pack forces the ordinary Agents approval, including for a named recipient.
         # Send one error and at most the matching line, never the file or log.

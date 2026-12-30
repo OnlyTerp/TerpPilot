@@ -24,6 +24,7 @@ from pathlib import Path
 
 import psutil
 
+import codepatch
 import enginewords as say
 import native
 import pc
@@ -363,7 +364,7 @@ class Engine:
 {"do":"engine","act":"key","name":"dash","keys":[{"key":"Shift"}]}  input map: adds a key; "only":true takes the others off, "off":[{"key":"Space"}] this one; without keys: which key it is.  "mouse":1, "pad":0
 {"do":"engine","act":"layers","of":"Player"}  what it collides with and why not ("why":"Enemy"); "hits":"enemies" lets it, with "off":true no longer; "on":"layer 3" puts it there
 {"do":"engine","act":"import","name":"pixel kit","place":"downloads"}  {"do":"engine","act":"export","to":"windows"}  {"do":"engine","act":"save"}
-"on", "of" and "to" take a node's name, or "it" for the selected one. What a script should do is not a step: that is work for his coding agent. Each step is read back in Godot itself: after the last one end with done and no expect."""
+"on", "of" and "to" take a node's name, or "it" for the selected one. Small edits to the open script are handled directly, not by changing a node. Each step is read back in Godot itself: after the last one end with done and no expect."""
 
     def __init__(self, host):
         self.host, self.halt, self.kinds, self.last = host, False, {}, 0.0
@@ -400,6 +401,8 @@ class Engine:
         if window is None or len(text) > 400:
             return None
         front = str(getattr(window, "app", "") or "").casefold().startswith(("godot", "unity.exe", "unrealeditor"))
+        if front and window.app.casefold().startswith("godot") and codepatch.script(text):
+            return dict(do="engine", act="edit", more=True)
         if not front and not re.search(r"(?i)\b(?:godot|the game|my game|import|the (?:error|crash))\b", text):
             return None
         some = [dict(act="leave")] if re.fullmatch(r"(?:take|remove|delete|get)(?: out)? your helper(?: out)?(?: (?:of|from) (?:this|the|my) (?:project|game)| of (?:here|godot))?", say.clear(text)) else [dict(act="back")] if undo.asked(say.clear(text)) == dict(do="undo") else [dict(act="back", redo=True)] if re.fullmatch(r"redo(?: (?:it|that|the last (?:one|change|step)))?", say.clear(text)) else say.steps(re.sub(r"(?i) in godot\b", "", text))
@@ -506,6 +509,8 @@ class Engine:
         e = self.near(window)
         if not e:
             raise Trouble("no game engine with a project is open here")
+        if step.get("act") == "edit":
+            return self.edit(e, window)
         some = step["steps"] if step.get("act") == "each" else [step]
         out = []
         self.it, self.first, self.now = [], e.ask("look")["chosen"] if len(some) > 1 and e.ready() else None, None
@@ -1231,6 +1236,24 @@ class Engine:
             out.append(f"Scene open in the editor: {look['scene']}")
             paths.append(look["scene"])
         return out, [str(e.folder / p.removeprefix("res://")) for p in dict.fromkeys(paths) if p]
+
+    def edit(self, e, window):
+        h = self.host
+        if (h.terppilot.guest or h.by_phone or h.order != h.goal or not codepatch.script(h.goal)
+                or e.engine != "godot" or not window or e.pid != window.at["pid"]):
+            raise Trouble("Ask directly with the Godot script in front.")
+        if not e.ready():
+            raise Trouble("I cannot edit the open script without the Godot helper.")
+
+        def guard():
+            h.terppilot.check()
+            front = h.desktop.current()
+            if (not front or front.at["pid"] != e.pid or front.at["window_id"] != window.at["window_id"]
+                    or privacy.names.shut(front.at["window_id"]) or not e.ready()):
+                raise Trouble("I lost the open Godot editor.")
+
+        h.private()
+        return codepatch.edit_script(h, guard, lambda act, **data: e.ask(act, still=lambda: self.halt, **data))
 
     def do_agent(self, e, s):
         part = getattr(self.host, "addons", {}).get("playtest")

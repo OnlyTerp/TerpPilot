@@ -4,6 +4,36 @@ local history = game:GetService("ChangeHistoryService")
 local selected = selection:Get()
 local act = q.act
 
+if act == "buffer" or act == "patch" then
+    local script = game:GetService("StudioService").ActiveScript
+    local doc = script and game:GetService("ScriptEditorService"):FindScriptDocument(script)
+    if not doc or not script:IsDescendantOf(game) then return "TP:editor" end
+    local text = doc:GetText()
+    if #text > 48000 then return "TP:invalid" end
+    local line = doc:GetSelection()
+    local name, id, mark = script:GetFullName(), doc:GetDebugId(32), doc:GetSelectedText()
+    if act == "buffer" then
+        return "TP:" .. game:GetService("HttpService"):JSONEncode({
+            file = name, document = id, text = text, line = line, selection = mark,
+        })
+    end
+    local before = q.before
+    if id ~= before.document or name ~= before.file or text ~= before.text
+        or line ~= before.line or mark ~= before.selection then return "TP:moved" end
+    local first, last = text:find(q.old, 1, true)
+    if not first or text:find(q.old, first + 1, true) then return "TP:invalid" end
+    -- ScriptDocument uses one-based UTF-8 byte columns and an exclusive end.
+    local function position(offset)
+        local prefix = text:sub(1, offset - 1)
+        local _, lines = prefix:gsub("\n", "")
+        return lines + 1, offset - (prefix:match("^.*()\n") or 0)
+    end
+    local row, col = position(first)
+    local endRow, endCol = position(last + 1)
+    if not doc:EditTextAsync(q.new, row, col, endRow, endCol) then return "TP:moved" end
+    return "TP:OK"
+end
+
 local function signature()
     local ids = {}
     for _, object in selected do

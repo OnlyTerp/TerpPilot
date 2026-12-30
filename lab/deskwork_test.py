@@ -73,6 +73,16 @@ class Desk(unittest.TestCase):
                      'Add a message to Discord', 'Change the text color here', 'Set a timer here'):
             self.assertIsNone(deskwork.intent('code.exe', text), text)
 
+    def test_discard_is_this_file_only(self):
+        for text in ('Throw away my changes in this file', 'Please discard the changes to this file.',
+                     'Revert my unsaved changes in the open file'):
+            self.assertEqual(deskwork.intent('code.exe', text), 'discard', text)
+            self.assertIsNone(deskwork.intent('browser', text))
+        for text in ('Never discard my changes in this file', 'Discard all changes in the project',
+                     'Throw away my changes in this file and push', 'Discard changes to server.py',
+                     'How do I revert changes in this file?', 'Undo the rename'):
+            self.assertIsNone(deskwork.intent('code.exe', text), text)
+
     def test_patch_needs_an_exact_unique_anchor(self):
         text = 'def cost(n):\n    return n * 7\n\nprint(cost(1))\n'
         def proposal(old, new):
