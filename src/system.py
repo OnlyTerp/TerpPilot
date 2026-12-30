@@ -2049,11 +2049,11 @@ PLACE = re.compile(r"(?i)\b(?:first|second|third|fourth|fifth|last|next|[2-9](?:
 THE_FILE = re.compile(r"(?i)\b(?:it|that|files?|downloads?|downloaded|installers?|documents?|pictures?|folder)\b")
 
 
-TOKEN_NAME = r"(?:the |this |that )?(?:(?:token )?contract|token|mint) address"
+TOKEN_NAME = r"(?:the |this |that )?(?:(?:token(?:'s)? )?contract|token|mint) address"
 COPY_TOKEN = re.compile(rf"(?:copy {TOKEN_NAME}(?: to (?:my |the )?clipboard)?|put {TOKEN_NAME} (?:on|in) (?:my |the )?clipboard)")
 BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 ADDRESS = rf"(?:[{BASE58}]{{32,44}}|0x[0-9a-fA-F]{{40}})"
-TOKEN_URL = re.compile(rf"https?://[^/?#]+/(?:[^/?#]+/)*(?:token|mint|coin)/({ADDRESS})/?(?:[?#].*)?")
+TOKEN_URL = re.compile(rf"https?://[^/?#]+/(?:[^/?#]+/)*(?:tokens?|mint|coin)/({ADDRESS})/?(?:[?#].*)?")
 TOKEN_LABEL = re.compile(rf"(?i:(?:token contract|contract|mint)(?: address)?|token address)\s*:?\s*({ADDRESS})?")
 SHORT_ADDRESS = re.compile(r"([A-Za-z0-9]{3,12})(?:\.{3}|\u2026)([A-Za-z0-9]{3,12})")
 
@@ -2076,13 +2076,32 @@ def token_address(window):
     found = set()
     if link := TOKEN_URL.fullmatch(here.url):
         found.add(link[1])
+    rows = here.body
+    if not found and getattr(here, "doc", None):
+        # The info panel often lies below the chart. Read it without scrolling
+        # or pressing a site's own Copy button.
+        from surf import Surf
+        rows = Surf.whole(here)
     follows = False
-    for row in here.body:
+    for i, row in enumerate(rows):
         label = row["label"].strip() if row["role"] in ("Text", "Hyperlink", "Button") else ""
         if follows and re.fullmatch(ADDRESS, label):
             found.add(label)
-        if follows and row["role"] == "Hyperlink" and (short := SHORT_ADDRESS.fullmatch(label)):
-            link = TOKEN_URL.fullmatch(row.get("value") or "")
+        if follows and row["role"] in ("Hyperlink", "Button") and (short := SHORT_ADDRESS.search(label)):
+            # The link can be an icon in a button displaying the abbreviation.
+            # Never associate it by proximity alone: it must be inside the button.
+            source = row
+            if row["role"] == "Button":
+                source = None
+                for j in range(i + 1, len(rows)):
+                    child = rows[j]
+                    if child["role"] == "Hyperlink" and page.inside(child["at"], row["at"]):
+                        if source:
+                            raise Trouble("there is more than one link on the address. I left the clipboard alone")
+                        source = child
+                    elif child["role"] not in ("Group", "Image", "Text") or child["role"] == "Text" and child["label"] not in label:
+                        break
+            link = source and TOKEN_URL.fullmatch(source.get("value") or "")
             if not link or not link[1].startswith(short[1]) or not link[1].endswith(short[2]):
                 raise Trouble("the short address does not match a full token link. I left the clipboard alone")
             found.add(link[1])

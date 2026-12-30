@@ -1844,6 +1844,7 @@ class TerpPilot:
     def __init__(self, hands, brain, approve, emit=lambda kind, **f: None):
         self.hands, self.brain, self.approve, self.emit = hands, brain, approve, emit
         self.halted, self.busy, self.window = False, threading.Lock(), None
+        self.more_page = None               # the last completed request, for "show more" on that same page
         self.bars = bars.Bars()             # what he said not to do while it worked
         self.sent = 0                       # a job can fail before the first planner request
         self.project_context = None
@@ -2153,9 +2154,13 @@ class TerpPilot:
                     return f'Press {keys} in {words.plain(r["label"]) or "the password box"}'
                 box, (text, more) = words.plain(r["label"]), window.says(r, text)
                 text = " ".join(text.split())
-                if not self.lifted(text, self.spoken, window.text) and not self.hidden(text, window.text.replace(text, " ", 1)):
-                    if effects.searchy(r["label"]) or not effects.talks(r["label"]) and window.seeks():
-                        return None
+                own = text and text.casefold() in (self.order or self.spoken).casefold()
+                if (own or not self.lifted(text, self.spoken, window.text)) and not self.hidden(text, window.text.replace(text, " ", 1)):
+                    named = effects.searchy(r["label"])
+                    if named or not effects.talks(r["label"]):
+                        search = window.seeks()
+                        if search or named and search is not None:
+                            return None
                     if not effects.talks(r["label"]) and not re.search(r"(?i)\benter\b", self.order or self.spoken) and (it := self.button_of(window, r)):
                         raise Hint(f"the button {it['id']} {json.dumps(it['label'], ensure_ascii=False)} beside that box does the same. Click it instead of pressing enter")
                 return f'Send "{text}"{more} in {box or "this box"}' if len(text) < 240 else f'Press enter in {box or "this box"}, after "{text[-120:]}"{more}'
@@ -2802,7 +2807,7 @@ class TerpPilot:
         consequential = bool(step.get("careful") or step["do"] in ("point", "menu")
                              or step["do"] == "key" and RISKY_KEYS.search(str(step.get("keys", "")))
                              or step["do"] == "click" and acts(target.get("label") or ""))
-        gate = stepfresh.Step(window, step, getattr(self, "activity", None), full=consequential) if isinstance(window, Fresh) else None
+        gate = stepfresh.Step(window, step, getattr(self, "activity", None), full=consequential, filled=last["id"] if (last := (self.steps or [{}])[-1]).get("do") in ("set", "click") and "id" in last else None) if isinstance(window, Fresh) else None
         if anew and gate and (first := getattr(self, "gate", None)) and not gate.follows(first):       # no card can tell him that "Delete" is on the line of somebody else now
             raise Stop("the window changed while waiting for approval, so the approval was dropped")
         self.gate = gate
@@ -4214,6 +4219,16 @@ class TerpPilot:
             self.activity = hooks.enter_context(activity.Watch()) if existing is None and len(given) > 1 and isinstance(given[1], Fresh) else existing
             try:
                 done = self._work(*given, **more)
+                if done:
+                    self.more_page = None
+                    page, steps = self.window, done.get("steps") or ()
+                    last = steps[-1] if steps else {}
+                    scroll = last.get("do") == "scroll" and last.get("way") in ("down", "up") and last.get("id") is None
+                    read = (not steps or last.get("do") in ("look", "results", "read")) and re.search(
+                        r"(?i)\b(?:read|summari[sz]e|on (?:this|the) page|this (?:page|article|site))\b", self.goal)
+                    if (done.get("status") in ("done", "answer") and not self.guest and (scroll or read)
+                            and getattr(page, "url", "") and hasattr(page, "which") and (doc := page.which())):
+                        self.more_page = time.monotonic(), page.at["window_id"], doc, page.url, last.get("way") if scroll else "down"
                 return done
             except Halt:                        # he said it while a window was still being looked at
                 self.drop()
@@ -6353,6 +6368,8 @@ class TerpPilot:
             if kind == "done" and not trouble:
                 kind = "checked"
                 expect = [dict(x, shows=x["name"]) if isinstance(x, dict) and x.get("name") and x.get("id") is not None and not {"shows", "value", "gone", "changed"} & set(x) else x for x in ending.get("expect") or [] if x]
+                if not expect and self.window and not self.saves:
+                    expect = truth.direct(goal, self.steps, first_look.get(self.window.at["window_id"]))
                 last = self.steps[-1]["do"] if self.steps else ""
                 told = last and not self.waited and self.host and getattr(self.host.owner(last), "outcome", "")     # "open that mail and sum it up": he heard the answer, and nothing he had to agree to was done
                 if not expect and (self.served and (told or self.served == len(self.steps) or last == "pick") or self.report and self.host.owner(last)):      # what a file window or a list made of it was read back as well
@@ -6942,6 +6959,10 @@ class TerpPilot:
                 self.roll.stop()
                 self.act(dict(do="click", id=entry["id"], careful=f"{entry['label']}: {effects.SENSITIVE_WHY['wallet']}"), page)
                 return end("unproven", f"I pressed {entry['label']}. I can't verify the connection.", quick=False)
+            if web and not hit and not self.guest and not self.shy and self.more_page and reflex.plain(goal) in ("more", "show more", "show me more"):
+                when_seen, hwnd, doc, url, way = self.more_page
+                if time.monotonic() - when_seen < 90 and page.at["window_id"] == hwnd and page.read().url == url and page.which() == doc:
+                    hit = reflex.Reflex("scroll", way, f"scrolled {way}")
             hit = hit or reflex.find(goal, page, look if page is not None and not game else lambda: [], desktop)
             if game and (hit.kind in gaming.INSIDE if hit else gaming.PRESS.fullmatch(reflex.plain(goal))):
                 return end("declined", gaming.NO)
