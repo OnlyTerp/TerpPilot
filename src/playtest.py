@@ -695,15 +695,24 @@ def expire_copies(home, jobs):
             pass
 
 
+class NoAgent(Trouble):
+    """No chat or installed tool could accept a repair."""
+
+
+class LocalResult:
+    def __init__(self, status, say):
+        self.status, self.say = status, say
+
+
 class Playtest:
     DO = {"loop"}
     PROMPT = """
-    His own game, site or program is wrong or should be different: never edit its code yourself.
-    {"do":"loop","act":"fix","text":"his words"}  hands it to his coding agent and runs it again. act run, back, why, status, stop
+    His own game, site or program needs a change: {"do":"loop","act":"fix","text":"his words","folder":"the folder he named"}.
+    It can make a small reviewed local edit without a coding agent. Never claim a handoff without a receipt. act run, back, why, status, stop
     """
     # The rest is told while his project is in front or an agent is at work on it, see around(). Every request would have to carry it otherwise
     DETAILS = """loop is only for what he makes himself. "who":"Codex" only if he names one (Claude, Cursor, Gemini, OpenCode, OMP and Aider as well). act "run" also runs it again; "run":"npm run dev" only if he tells the command, "folder" only if he names one. "back" undoes the last fix, also for "that made it worse"; "why" it crashed; "status" of the agent; "show" before and after; "changed"; "stop" closes the program; "cancel" the agent; "use" with "who". End with done and no expect."""
-    SHORT = 'loop: his own game or site: {"do":"loop","act":"fix","text":"the jump feels floaty"} to his coding agent. act run, back, why, stop.'
+    SHORT = 'loop: his own game or site: {"do":"loop","act":"fix","text":"the jump feels floaty"} for a repair. act run, back, why, stop.'
     WHEN = re.compile(r"(?i)\b(?:my (?:game|app|site|project)|the (?:game|jump|player|enem\w+|level|sprite)|crash\w*|coding agent)\b")
 
     def __init__(self, host):
@@ -1035,7 +1044,7 @@ class Playtest:
         job.who = next((k for k in order if k in HEADLESS and accounts.find(HEADLESS[k][1])), "")
         if not job.who:
             called = HEADLESS[want][0] if want in HEADLESS else "Antigravity" if want == "agy" else ""
-            raise Trouble(f"{called} has no chat open in {job.root}, and I found no {HEADLESS[want][1] if want in HEADLESS else 'way to start it'} on this PC" if want else
+            raise NoAgent(f"{called} has no chat open in {job.root}, and I found no {HEADLESS[want][1] if want in HEADLESS else 'way to start it'} on this PC" if want else
                           f"I found no coding agent, but I can read or search the project, change one file or fix one failing test. For larger jobs, connect a coding agent in {job.root}")
 
     def words(self, step):
@@ -1449,6 +1458,41 @@ class Playtest:
         self.last = time.time()
         return "Kept." if job else "Fine."
 
+    def repair(self, step, window, actor):
+        import codejob
+        # words.order includes earlier user lines on a reply. The latest one,
+        # not arbitrary old conversation or planner text, supplies the work.
+        order = self.host.order
+        goal = getattr(self.host, 'goal', '') or order
+        words = order.rsplit(' user: ', 1)[-1] if order.startswith(goal + ' user: ') else order
+        sources = list(dict.fromkeys(n for n in codejob.selfcode.FILE.findall(words)
+                                     if Path(n).suffix.lower() in codejob.bugmate.PROJECT_SOURCE))
+        name = sources[0] if len(sources) == 1 else ''
+        try:
+            hint = str(step.get('folder') or '').strip(' "')
+            folder = codejob.locate(goal if words != order else order, name, actor.check, hint)
+            if folder:
+                place = Place(str(folder))
+            elif words != order:
+                return LocalResult('ask', 'Which project folder should I use? Please give me its full local path.')
+            else:
+                try:
+                    place = self.where(step, window)
+                except Trouble as e:
+                    return LocalResult('ask', str(e))
+            try:
+                return self.mend(step, window, place, words=words)
+            except NoAgent as error:
+                if self.named(dict(text=words)):
+                    return LocalResult('fail', str(error))
+                return LocalResult(*codejob.local_fix(actor, Path(place.folder), words, name))
+        except codejob.WhichProject as e:
+            return LocalResult('ask', str(e))
+        except codejob.Uncertain as e:
+            return LocalResult('fail', str(e))
+        except (OSError, ValueError, RuntimeError, SyntaxError, psutil.Error):
+            return LocalResult('fail', 'I could not verify the local project or edit.')
+
     # ---- what the program asks of a part -----------------------------------------------------
     def serve(self, step, window=None):
         act = str(step.get("act") or "fix")
@@ -1459,9 +1503,15 @@ class Playtest:
             raise Trouble(f"I cannot {act[:30]} a project")
         self.host.private()                                 # his code and his errors stay out of the logs
         try:
-            told = do(step, window)
+            actor = getattr(self.host, 'terppilot', None)
+            if act == 'fix' and actor and not getattr(actor, 'guest', None) and getattr(self.host, 'order', ''):
+                told = self.repair(step, window, actor)
+                if isinstance(told, LocalResult):
+                    return told
+            else:
+                told = do(step, window)
         except Broke as e:
-            told = f"{e} Say fix it, and I hand that to your agent."
+            told = f"{e} Say fix it to try a repair."
         self.host.say(told)
         return None
 
@@ -1533,13 +1583,13 @@ class Playtest:
             place = None
         if place:
             what = dict(app="is his own program", web="is a page of his own project, running on this PC", code="shows his own project", term="is at work in his own project")[place.kind]
-            out.append(f"The window in front {what}: {place.name}. What he finds wrong in it or wants different there goes to his coding agent with loop fix; you do not press or edit anything for that.")
+            out.append(f"The window in front {what}: {place.name}. Use loop fix for a repair. Do not promise an agent or claim a handoff.")
         if self.job:
             out.append(f"loop: {self.job.called} is {'at work on' if self.job.state == 'working' else 'through with'} \"{clean(self.job.words)[:120]}\" in {self.job.place.name}.")
         return "\n".join([*out, self.DETAILS] if out else out)
 
     def told(self, step):
-        return dict(fix="Handed it to the coding agent", run="Started the project", back="Put the files back", stop="Closed the project", status="Said how far the agent is", show="Showed before and after", changed="Said what was changed",
+        return dict(fix="Checked the project repair", run="Started the project", back="Put the files back", stop="Closed the project", status="Said how far the agent is", show="Showed before and after", changed="Said what was changed",
                     why="Said why it crashed", cancel="Stopped the agent", use="Noted which agent does it", keep="Kept the change").get(step.get("act") or "fix", "Worked on the project")
 
     def forget(self, since=0):

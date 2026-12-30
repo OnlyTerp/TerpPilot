@@ -4609,6 +4609,14 @@ class TerpPilot:
             self.bars.is_out(out, outer, went, self.past.count)
             if not went:
                 undo.sent(self, step, known)    # stopped or broken off, and some of it may be out already
+        if step["do"] == "loop" and back is not None:
+            import playtest
+            if isinstance(back, playtest.LocalResult):
+                self.emit("step", step=step, ok=back.status == "done", ms=round((time.perf_counter() - start) * 1000), name=None)
+                if back.status in ("done", "unproven"):
+                    self.steps.append(dict(step))
+                    self.served += 1
+                return back
         if isinstance(back, door.Run) and back.verdict[1] != "good":
             settled.received(self, step, back.verdict, back.pending)
         if hazy := unproven(extra):
@@ -6943,7 +6951,10 @@ class TerpPilot:
                             raise Hint(why)
                         try:
                             stood = self.past.count
-                            self.serve(step, self.window)
+                            local = self.serve(step, self.window)
+                            if local is not None:
+                                self.drop()
+                                return finish(local.status, local.say)
                             if self.refused is not None:        # what the brain wrote behind it took a yes for granted
                                 if self.past.count == stood:    # else the first half of it is done: committed, and not pushed
                                     self.steps.pop()
@@ -8156,7 +8167,10 @@ class TerpPilot:
                 pressed = True
                 self.told, had, asked = [], len(self.steps), self.waited
                 try:
-                    self.serve(extra, page)
+                    local = self.serve(extra, page)
+                    if local is not None:
+                        self.open = local.status == "ask"
+                        return end(local.status, local.say, quick=False)
                 except small.Which as e:
                     self.open = True
                     return end("ask", str(e), quick=False)

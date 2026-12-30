@@ -638,6 +638,65 @@ class Repair(unittest.TestCase):
         self.assertIn('multiple', result['say'])
         self.assertFalse(self.cards)
 
+    def test_loop_without_an_agent_uses_the_answer_not_a_planner_invented_destination(self):
+        import playtest
+        for base in ('Documents', 'Desktop'):
+            folder = self.root / base / 'clock-tool'
+            folder.mkdir(parents=True)
+            (folder / 'clock.py').write_text('retries = 2\n')
+        order = 'Change retries in clock.py to 5 in the clock tool folder.'
+        host = Fake(data=self.root, terppilot=self.actor, order=order, goal=order, private=lambda: None, desktop=Fake(windows=lambda: []))
+        loop = playtest.Playtest(host)
+        self.actor.host = host
+        self.actor.said_more = lambda: False
+        step = dict(do='loop', act='fix', folder=str(folder), text='Change retries to 9')
+        with patch('workers.place', side_effect=lambda n: self.root / n), patch.object(playtest.accounts, 'find', return_value=None):
+            result = loop.serve(step)
+            self.assertEqual('ask', result.status)
+            for base in ('Desktop', 'Documents'):
+                self.assertIn(str(self.root / base / 'clock-tool'), result.say)
+            self.assertFalse(self.cards)
+            target = self.root / 'Documents' / 'clock-tool'
+            host.goal = str(target)
+            host.order = host.goal + ' user: ' + order
+            self.actor.approve = lambda *args: self.cards.append(args) or 'retries = 5' in str(args)
+            result = loop.serve(dict(do='loop', act='fix'))
+            self.assertEqual('unproven', result.status, result.say)
+            self.assertNotIn('agent', result.say)
+            self.assertEqual('retries = 5\n', (target / 'clock.py').read_text())
+            self.assertEqual('retries = 2\n', (folder / 'clock.py').read_text())
+            self.assertIn(str(target / 'clock.py'), self.cards[0][1])
+
+    def test_loop_does_not_follow_a_step_outside_the_named_project(self):
+        import playtest
+        folder = self.root / 'Documents' / 'orbit'
+        folder.mkdir(parents=True)
+        (folder / 'order.py').write_bytes(self.old)
+        order = 'Open orbit and fix order.py.'
+        host = Fake(data=self.root, terppilot=self.actor, order=order, goal=order, private=lambda: None, desktop=Fake(windows=lambda: []))
+        loop = playtest.Playtest(host)
+        with patch('workers.place', side_effect=lambda n: self.root / n), patch.object(playtest.accounts, 'find', return_value=None):
+            result = loop.serve(dict(do='loop', act='fix', folder=str(self.root)))
+        self.assertEqual('ask', result.status)
+        self.assertFalse(self.cards)
+        self.assertEqual(self.old, self.path.read_bytes())
+
+    def test_loop_project_from_step_must_have_his_source_and_agreement(self):
+        import playtest
+        folder = self.root / 'code' / 'moon-light'
+        folder.mkdir(parents=True)
+        (folder / 'lamp.py').write_text('size = 4\n')
+        order = 'In moon light, change size in lamp.py to 6.'
+        host = Fake(data=self.root, terppilot=self.actor, order=order, goal=order, private=lambda: None, desktop=Fake(windows=lambda: []))
+        loop = playtest.Playtest(host)
+        self.actor.host = host
+        self.actor.said_more = lambda: False
+        with patch('workers.place', side_effect=lambda n: self.root / n), patch.object(playtest.accounts, 'find', return_value=None):
+            result = loop.serve(dict(do='loop', act='fix', folder=str(folder)))
+        self.assertEqual('declined', result.status, result.say)
+        self.assertIn(str(folder / 'lamp.py'), self.cards[0][1])
+        self.assertEqual('size = 4\n', (folder / 'lamp.py').read_text())
+
     def test_named_order_cannot_delegate_a_negated_commit_or_run_a_quoted_request(self):
         from codejob import compound
         for text in ("Explain how to resolve the merge conflict in total.py and commit it.",

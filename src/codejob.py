@@ -65,12 +65,28 @@ def compound(goal):
             return 'script', source[0], outputs[0] if outputs else run[0], run[0] if outputs and run != outputs else ''
 
 
-def locate(goal, name, check):
-    """Match an actual folder name in his words, never just a common filename."""
+def folder_words(text):
+    return ' ' + re.sub(r'[\W_]+', ' ', selfcode.FILE.sub(' ', text).casefold()).strip() + ' '
+
+
+def locate(goal, name, check, hint=''):
+    """Match his project, not an arbitrary planner path or common filename."""
     import workers
-    spoken = ' ' + re.sub(r'[\W_]+', ' ', selfcode.FILE.sub(' ', goal).casefold()) + ' '
+    spoken = folder_words(goal)
     found = set()
-    for base in ('Documents', 'Desktop'):
+    proposed = Path(hint) if hint else None
+    def fits(path):
+        return bugmate.own_file(path, name, bugmate.PROJECT_SOURCE) if name else bugmate.local_folder(path)
+
+    # A literal path supplied by him (including a reply) distinguishes copies.
+    for path in bugrun.lent('build', 'project').paths(goal):
+        folder = Path(re.split(r'[,;]|\s+user:', path, maxsplit=1)[0].rstrip(' .'))
+        if fits(folder):
+            found.add(folder)
+    explicit = bool(found)
+    if not explicit and proposed and proposed.is_absolute() and folder_words(proposed.name) in spoken and fits(proposed):
+        found.add(proposed)
+    for base in (() if explicit else ('Documents', 'Desktop')):
         try:
             home = workers.place(base)
         except pc.Trouble:
@@ -85,11 +101,49 @@ def locate(goal, name, check):
                 if len(key) < 3 or ' ' + key + ' ' not in spoken or not folder.is_dir():
                     continue
                 check()
-                if bugmate.own_file(folder, name, bugmate.PROJECT_SOURCE):
+                if fits(folder):
                     found.add(folder)
     if len(found) > 1:
-        raise Uncertain('There are multiple copies of that project; open the one you want first.')
-    return next(iter(found), None)
+        qualified = {p for p in found if folder_words(p.parent.name + ' ' + p.name) in spoken}
+        if len(qualified) == 1:
+            found = qualified
+    if len(found) > 1:
+        raise WhichProject('I found multiple copies. Which folder: ' + ' or '.join(map(str, sorted(found)[:3])) + '?')
+    folder = next(iter(found), None)
+    if proposed and not explicit:
+        if proposed.is_absolute():
+            agrees = proposed == folder
+        else:
+            agrees = folder and folder_words(proposed.name) == folder_words(folder.name)
+        if not agrees:
+            raise WhichProject('Which project folder should I use? Please give me its full local path.')
+    return folder
+
+
+class WhichProject(Uncertain):
+    pass
+
+
+def local_fix(actor, folder, order, name):
+    """Only his own order selects the operation and source. A step can locate it, not authorize it."""
+    choice = compound(order)
+    if not choice:
+        if (not name or selfcode.NO.search(selfcode.LIMIT.sub('', order)) or termflow.private(order)
+                or not re.search(r'(?i)\b(?:change|fix|repair|update|adjust|correct|set|edit|replace|add|make)\b', order)
+                or re.match(r'(?i)^(?:explain|read|how|what|why|quote|type|say|tell|draft|imagine|describe|summarize|if)\b', order)
+                or re.search(r'(?i)\b(?:merge|conflict|restore|revert|undo)\b', order)):
+            return 'fail', selfcode.NO_AGENT
+        choice = 'edit', name, '', ''
+    def no_revision():
+        if actor.said_more():
+            raise Uncertain('The order changed, so I stopped before doing anything more.')
+    job = Job(actor, order, folder, no_revision, choice, (), actor.host.desktop)
+    try:
+        return job.run()
+    except (Uncertain, OSError, ValueError, RuntimeError, SyntaxError, pc.Trouble, psutil.Error):
+        if job.changed:
+            return 'unproven', 'I saved a change but could not verify it. Review the file or say undo that.'
+        raise
 
 
 def expectation(text, value):
@@ -286,6 +340,32 @@ class Job:
         if self.action == 'version':
             return self.release(seen, source)
         test = selfcode.tests(self.files, seen) if not self.entry else bugrun.entry(seen, self.entry)
+        if self.action == 'edit':
+            raw = source.text.removeprefix('\ufeff').replace('\r\n', '\n')
+            key = r'[\s_-]+'.join(map(re.escape, re.split(r'[\s_-]+', self.folder.name)))
+            instruction = re.sub(rf'(?i)\b(?:in|inside) (?:the )?{key}(?: (?:project|folder))?\b,?\s*', '', self.order)
+            body = selfcode.numeric(instruction.strip(), raw, source.path.suffix[1:])
+            if body is None:
+                body = selfcode.suggest(self.actor, self.order, seen, raw, test, '', self.check, 'value')
+            if not body:
+                return 'declined', 'I left the source alone.'
+            if body == raw:
+                return 'answer', 'The source already has that value.'
+            if source.path.suffix == '.py':
+                ast.parse(body)
+            elif source.path.suffix == '.json':
+                json.loads(body)
+            if '\r\n' in source.text:
+                body = body.replace('\n', '\r\n')
+            if not self.save([(seen, source, body)]):
+                return 'declined', 'I left the source alone.'
+            if test and self.actor.approve('Check the change? Only run code you trust.', test.card):
+                self.check()
+                code, output = test.execute(self.changed[self.name], self.current)
+                self.check()
+                if test.passed(code, output):
+                    return 'done', f'Changed {self.name}; the test passed.'
+            return 'unproven', f'I saved the change to {self.name} but have not proved it works.'
         if not test:
             raise Uncertain('I cannot identify one matching test or runnable script.')
         if self.action == 'merge':
@@ -405,4 +485,4 @@ def handle(actor, goal, start, desktop, correction):
         say = str(error) if isinstance(error, Uncertain) else 'I could not verify the project, edit or check.'
         if job and job.changed:
             return result('unproven', say + ' Review the saved changes before continuing.')
-        return result('fail', say)
+        return result('ask' if isinstance(error, WhichProject) else 'fail', say)
