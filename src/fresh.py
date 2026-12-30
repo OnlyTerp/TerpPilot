@@ -36,11 +36,14 @@ class Changes:
 
     def __init__(self):
         self.count, self.last, self.hooks = {}, {}, {}      # by window; by window; by program: its hook, since when, last asked for
+        self.destroyed = {}                        # by hook: a destroyed child may no longer have a parent
         self.asks, self.start, self.id = queue.SimpleQueue(), threading.Lock(), None
 
     def heard(self, hook, event, hwnd, thing, child, thread, ms):
         if thing == -9:
             return                                  # only the mouse pointer
+        if event == 0x8001:                         # EVENT_OBJECT_DESTROY: wake a pending proof only, not the other windows' caches
+            self.destroyed[hook] = time.perf_counter()
         top = hwnd and u.GetAncestor(hwnd, 2) or 0  # 0: a part that is gone already, so it can have been in any window
         for _ in range(6):                          # and the windows it belongs to: a dialog or a browser's question is read together with the one behind it
             self.count[top] = self.count.get(top, 0) + 1
@@ -69,7 +72,9 @@ class Changes:
                 self.hooks[pid][2] = now
                 answer.set()
             for pid in [p for p, x in self.hooks.items() if now - x[2] > IDLE]:
-                u.UnhookWinEvent(self.hooks.pop(pid)[0])
+                hook = self.hooks.pop(pid)[0]
+                u.UnhookWinEvent(hook)
+                self.destroyed.pop(hook, None)
 
     def mark(self, hwnd):
         """Something that stays equal for as long as this window announces nothing. Nothing if that cannot be told."""
@@ -94,6 +99,23 @@ class Changes:
 
 
 changes = Changes()
+
+
+def wait_for_change(window, check, seconds=.4):
+    """Wake on a change since the *start* of the read. A silent app still gets a bounded proof read.
+    The listener already has both counters; do not send a window message on every tick."""
+    begun, mark = getattr(window, "read_at", None) or (getattr(window, "seen_from", 0), getattr(window, "announced", None))
+    if not mark:
+        time.sleep(.05)
+        return
+    hwnd, until = window.at["window_id"], time.perf_counter() + seconds
+    while (changes.count.get(hwnd, 0) == mark[2] and changes.count.get(0, 0) == mark[3]
+           and changes.destroyed.get(mark[0], 0) <= begun):
+        check()
+        left = until - time.perf_counter()
+        if left <= 0:
+            break
+        time.sleep(min(.01, left))
 
 
 def frame_of(hwnd):
@@ -134,7 +156,8 @@ class Fresh:
             with native.lit():                  # covered Chrome can report the old button even on a new reading, until it draws again
                 time.sleep(.2)
         self.seen_from = time.perf_counter()
-        return self.seen_from, changes.mark(self.at["window_id"]) if hasattr(self, "tap") or native.kind(self.at["window_id"]) in self.TELL else None, frame_of(self.at["window_id"])
+        self.announced = changes.mark(self.at["window_id"]) if hasattr(self, "tap") or native.kind(self.at["window_id"]) in self.TELL else None
+        return self.seen_from, self.announced, frame_of(self.at["window_id"])
 
     def keep(self, begun):
         """This reading, begun at that moment, is the one to go by. One made from the picture is not kept, nor one that something was done to meanwhile."""

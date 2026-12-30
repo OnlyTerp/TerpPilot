@@ -13,7 +13,6 @@ import sqlite3
 import struct
 import time
 from collections import namedtuple
-from email.utils import parseaddr
 from pathlib import Path
 
 import undo
@@ -22,17 +21,24 @@ from pc import Trouble
 
 Mail = namedtuple("Mail", "id name mail to subject at read answered folder files text mine talk")
 Person = namedtuple("Person", "name mail")
-MOST, BIG = 4000, 200 * 2 ** 20              # mails that are looked through for words; bytes of a file that is put together in memory
+MOST, BIG, PATIENCE = 4000, 200 * 2 ** 20, 2.5       # mails that are looked through for words; bytes of a file that is put together in memory; seconds for one look
 OUT = re.compile(r"(?i)(?:^|[/.])(?:trash|deleted(?: items| messages)?|bin|junk|spam|bulk mail|drafts?|templates|outbox|unsent messages|papierkorb|gelöscht\w*|entwürfe|papelera|borradores|corbeille|brouillons|cestino|bozze|lixeira|rascunhos|kosz|prullenbak)$")
 MACHINE = re.compile(r"(?i)^(?:[\w.+-]*(?:no|not|do.?not)[._-]?reply[\w.+-]*|(?:[\w+-]+\.)*(?:news\w*|newsletters?|notifications?|updates?|offers?|deals|marketing|mailer[\w-]*|bounces?|alerts?|receipts?|billing|promo\w*|digest)(?:[.+-][\w.+-]*)?)@")
 SAME = dict(bill=("invoice", "bill"), bills=("invoice", "bill"), invoice=("invoice", "bill"), invoices=("invoice", "bill"))
 MANNER = ('A mail is written the way he writes: short, his words, his language, the greeting that the other one uses, his first name under it if he signs so. Say only what he said: no promise, time or reason of your own. '
-          'Two people with one name: the step asks which one, never choose for him. Everybody in a mail is answered only if he says all.\n')
+          'Two people with one name: the step asks which one, never choose for him. Everybody in a mail is answered only if he says all. Shorter, warmer and the like are about the draft as it stands now: do it at once. A question of his about his mail is answered with {{"do":"answer","say":"..."}}.\n')
 PEOPLE = re.compile(r"([^<>()@;,]{0,60}?) ?[(<]?([\w.+'-]+@[\w-]+(?:\.[\w-]+)+)[)>]?")
 plain = lambda text: " ".join(words.clean(str(text or "")))
 
 everybody = lambda who: undo.listed([n if n == m or sum(plain(n) == plain(x) for x, _ in who) < 2 else f"{n} ({m})" for n, m in who])
 addressed = lambda who: undo.listed([n if n == m or not m else f"{n} ({m})" if n else m for n, m in who])      # for the card: anybody can call himself Anna Berger, only the address says who gets it
+
+
+def sender(author):
+    """(name, address). Behind them the index writes the name from the address book, or "undefined"."""
+    m = re.match(r'\s*"?(.*?)"?\s*<([^<>\s]+@[^<>\s]+)>', str(author or ""))
+    alone = re.search(r"[^<>\s]+@[^<>\s]+", str(author or ""))
+    return (words.shown(m[1]).strip(), m[2]) if m else ("", alone[0] if alone else "")
 
 
 def merged(path):
@@ -108,6 +114,16 @@ def the_one(name, people):
     raise Trouble(f"there is no {name} in his mail" + (": ask whether he means " + " or ".join(dict.fromkeys(f"{p.name} ({p.mail})" for p in near)) if near else ". Ask him for the address"))
 
 
+def sure_of(person, people, said):
+    """Two people have a name he said, and the brain took one of them: then he is asked, unless he said what tells them apart, as an address or as the other name."""
+    said, has = set(words.clean(said)), set(words.clean(person.name))
+    if not (named := has & said):
+        return
+    others = [p for p in people if p.mail.casefold() != person.mail.casefold() and named <= set(words.clean(p.name))]
+    if others:
+        raise Trouble(f"he said {' '.join(w.capitalize() for w in words.clean(person.name) if w in named)}, and that can be " + " or ".join(f"{p.name} ({p.mail})" for p in [person, *others[:3]]) + ". Ask him which one")
+
+
 def best(mails, who, about):
     """Those that fit best: first the ones that say his words in the subject or the name of a file, then the ones that say them only in the text. The newest first."""
     want = [w for w in words.clean(about) if w not in ("the", "a", "an", "my", "about", "from", "email", "mail", "message", "one")]
@@ -179,21 +195,26 @@ class Thunderbird:
                     raise Trouble("Thunderbird's index of his mails cannot be read just now") from e
                 time.sleep(.15)
 
-    def rows(self, db, ids=None, newest=MOST):
-        """The mails with these numbers in the index, or the newest ones."""
+    def rows(self, db, who="", newest=MOST):
+        """The newest mails, or those whose sender has this name. That goes through many more, and stops after a moment: the newest are first."""
         names = dict((name, str(n)) for n, name in db.execute("select id, name from attributeDefinitions"))
-        some = f"m.id in ({','.join(map(str, map(int, ids)))})" if ids is not None else "1"
-        me, out = self.me(), []
+        me, out, end = self.me(), [], time.perf_counter() + PATIENCE
+        said = [who.strip(" <>")] if "@" in who else words.clean(who)
+        long = max(said, key=len, default="").replace("%", "").replace("_", "")
         for id, talk, date, key, attrs, folder, uri, text, subject, files, author, to in db.execute(
                 "select m.id, m.conversationID, m.date, m.headerMessageID, m.jsonAttributes, f.name, f.folderURI, t.c0body, t.c1subject, t.c2attachmentNames, t.c3author, t.c4recipients "
-                f"from messages m join folderLocations f on f.id = m.folderID join messagesText_content t on t.docid = m.id where m.deleted = 0 and {some} order by m.date desc limit ?", (newest,)):
+                "from messages m join folderLocations f on f.id = m.folderID join messagesText_content t on t.docid = m.id where m.deleted = 0 and (? = '' or t.c3author like ?) order by m.date desc limit ?", (long, f"%{long}%", newest)):
+            if time.perf_counter() > end:
+                break
             if OUT.search(str(uri)) or OUT.search(str(folder)):
+                continue
+            name, mail = sender(author)
+            if who and not fits(who, Person(name, mail)):
                 continue
             try:
                 has = json.loads(attrs or "{}")
             except ValueError:
                 has = {}
-            name, mail = parseaddr(str(author or ""))
             flag = lambda what: bool(has.get(names.get(what, "")))
             out.append(Mail(str(key or ""), name, mail, str(to or ""), str(subject or ""), dt.datetime.fromtimestamp((date or 0) / 1e6), flag("read"), flag("repliedTo"), str(folder),
                             [x for x in str(files or "").split("\n") if x.strip()], str(text or ""), mail.casefold() in me, talk))
@@ -201,21 +222,17 @@ class Thunderbird:
 
     def mails(self, who=""):
         """The newest mails, or those of everybody who can be meant by a name."""
-        def job(db):
-            if not who:
-                return self.rows(db)
-            at = db.execute("select id from attributeDefinitions where name = 'from'").fetchone()
-            some = [n for n, mail, name in db.execute("select id, value, description from identities where kind = 'email'") if fits(who, Person(str(name or ""), str(mail)))]
-            if not at or not some:
-                return []
-            return self.rows(db, [x[0] for x in db.execute(f"select messageID from messageAttributes where attributeID = ? and value in ({','.join(map(str, some))}) order by messageID desc limit {MOST}", at)])
-        return self.ask(job)
+        return self.ask(lambda db: self.rows(db, who))
 
     def people(self):
         """Everybody he has mail from or wrote to."""
         me = self.me()
-        got = self.ask(lambda db: [Person(str(name or ""), str(mail)) for mail, name in db.execute("select value, description from identities where kind = 'email' order by id")])
-        return [p for p in got if p.mail.casefold() not in me and not MACHINE.match(p.mail)]
+        got = self.ask(lambda db: [Person(str(name or shown or ""), str(mail)) for mail, name, shown in db.execute("select i.value, c.name, i.description from identities i left join contacts c on c.id = i.contactID where i.kind = 'email' order by i.id")])
+        out = {p.mail.casefold(): Person("" if p.name.casefold() == p.mail.casefold() else p.name, p.mail) for p in got}
+        for m in self.mails():                  # somebody in his address book has no name there
+            if m.mail and not out.get(m.mail.casefold(), Person("", "")).name:
+                out[m.mail.casefold()] = Person(m.name, m.mail)
+        return [p for key, p in out.items() if key not in me and not MACHINE.match(p.mail)]
 
     def own(self, mail="", most=3):
         """The last things he wrote, to this person if there are any: how he sounds."""

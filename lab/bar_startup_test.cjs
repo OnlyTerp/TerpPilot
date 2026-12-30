@@ -95,6 +95,15 @@ test('opening Practice never mistakes the submitted command for a draft of the f
   }
   assert.deepEqual(requests, [['let me practise', false]])
 })
+test('the program hears that a draft grows, and never which words', () => {
+  const { $, run, push, later, sent } = bar()
+  push({t:'write'})
+  for (const text of ['m', 'my s', 'my secret', 'my secret', 'my secret']) { $('box').value = text; run('drafts()'); later(1100) }
+  assert.deepEqual(sent('drafting'), Array(3).fill({t:'drafting', on:true}))
+  assert.ok(!JSON.stringify(sent()).includes('my'))
+  $('box').value = ''; run('drafts()')
+  assert.deepEqual(sent('drafting').at(-1), {t:'drafting', on:false})
+})
 test('Practice does not pair a made-up outcome with the last real request', () => {
   const { $, run, push } = bar()
   $('told').children = [element(), element()]

@@ -50,7 +50,15 @@ export default function terppilot(pi: any): void {
 	};
 	const put = (file: string, value: unknown) => {
 		writeFileSync(`${file}.tmp`, JSON.stringify(value));
-		renameSync(`${file}.tmp`, file);
+		// Windows refuses this while somebody reads the old file, which takes a moment at most.
+		for (let left = 10; ; left--) {
+			try {
+				return renameSync(`${file}.tmp`, file);
+			} catch (error: any) {
+				if (!left || !["EPERM", "EACCES", "EBUSY"].includes(error?.code)) throw error;
+				Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+			}
+		}
 	};
 
 	const cardState = () => {
@@ -131,7 +139,11 @@ export default function terppilot(pi: any): void {
 		const text = JSON.stringify(row);
 		if (text === shown && state === "ours") return true;
 		mkdirSync(DIR, { recursive: true });
-		put(card(), row);
+		try {
+			put(card(), row);
+		} catch {
+			return false; // the next poll tries again
+		}
 		shown = text;
 		return true;
 	};

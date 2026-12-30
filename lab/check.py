@@ -57,7 +57,8 @@ TESTS += ["runs_test.py", "once_test.py", "course_test.py", "course_ui_test.py",
 STRICT |= {"runs", "runsafe"}
 TESTS += ["rehearsal_test.py", "plan_preview_test.py", "human_takeover_test.py"]
 TESTS.insert(9, "account_test.py"); STRICT.add("account")
-TESTS[9:9] = ["mailweb_test.py words", "mailapp_test.py"]
+TESTS[9:9] = ["mailweb_test.py words", "mailapp_test.py", "teamchat_test.py words"]
+TESTS.append("kept_messages_test.py"); STRICT.add("kept_messages")
 TESTS.append("timers_test.py")
 TESTS.insert(9, "livetab_test.py"); STRICT.add("livetab")          # with "window" it opens a real Chrome
 TESTS.insert(17, "bulkrows_test.py")
@@ -160,6 +161,8 @@ TESTS.append("afresh_test.py")
 TESTS.append("stepfresh_test.py")
 TESTS.append("stepfresh_picture_test.py")
 TESTS.append("stepfresh_order_test.py")
+TESTS.append("drag_turn_test.py")
+ELSEWHERE["first_target"] = "Chrome, Cua Driver and a hidden desktop"
 TESTS.append("ease_test.py")
 TESTS.insert(8, "mate_test.py"); TESTS.append("patience_test.py")          # not in the list above: every lane writes there
 TESTS.append("filling_test.py")
@@ -189,6 +192,7 @@ ELSEWHERE["web_refused"] = "browser mode: Playwright and real Google Chrome on a
 TESTS.insert(10, "forgetdeep_test.py"); STRICT.add("forgetdeep")
 TESTS.append("realgate_test.py"); STRICT.add("realgate"); ELSEWHERE["real"] = "a Windows that is thrown away afterwards; it has a workflow of its own"
 ELSEWHERE["mailweb"] = "Chrome and a hidden desktop"
+ELSEWHERE["teamchat"] = "Chrome and a hidden desktop"
 ELSEWHERE["chat"] = "Chrome and a hidden desktop"
 ELSEWHERE["camera"] = "ffmpeg and a hidden desktop"
 TESTS.append("backup_test.py")
@@ -241,6 +245,7 @@ TESTS.append("openline_test.py")
 TESTS.append("provider_cancel_test.py")
 TESTS.append("handedon_test.py")
 TESTS.append("gaps_test.py")
+TESTS.append("followup_test.py")
 TESTS.append("opening_test.py")
 TESTS.append("pc_net_test.py")
 TESTS.insert(12, "oddpcs_test.py")
@@ -260,6 +265,7 @@ TESTS.append("gallery_test.py")
 TESTS.append("whendeep_test.py")
 TESTS.append("users_langs_test.py")       # short commands in the five other languages, and what only looks like one
 TESTS.append("formcheck_test.py"); TESTS.append("webstate_test.py")
+TESTS.append("onepiece_test.py"); ELSEWHERE["onepiece"] = "Chrome and a hidden desktop"
 TESTS.append("webparts_test.py"); STRICT.add("webparts")          # who of them gets which sentence
 TESTS.append("saves_test.py")
 TESTS.append("refused_test.py")          # the file is busy, read-only or taken, the disk is full, he may not write there
@@ -271,6 +277,7 @@ ELSEWHERE["retouch"] = ELSEWHERE["scrolls"] = ELSEWHERE["digits"] = "Chrome and 
 TESTS.append("scrolls_test.py")
 TESTS.append("brisk_test.py")
 TESTS.append("keptdeep_test.py")
+TESTS.append("onelook_test.py")
 TESTS.append("tabkeeper_test.py"); STRICT.add("tabkeeper")
 ELSEWHERE |= dict.fromkeys(("results", "gather", "trail", "sitesearch", "sift", "tabkeeper", "formcheck", "webstate"), "Chrome and a hidden desktop")          # the part with a browser
 TESTS.append("users_yes_test.py"); STRICT.add("users_yes")
@@ -456,6 +463,8 @@ TESTS.append("photodates_test.py")          # iPhone photos: how much of a file 
 TESTS.insert(14, "first_things_test.py")
 TESTS.insert(17, "media_left_test.py")
 TESTS.append("undone_test.py")
+TESTS.append("first_minute_test.py")          # what works before a sign-in, a key or any choice, and the one click in the setup
+TESTS.append("first_bar_test.py")          # what the bar shows somebody new, in a Chrome without a window
 TESTS.append("tastes_test.py"); STRICT.add("tastes")          # whom a name put in for his may not speak for
 TESTS.append("notices_test.py"); STRICT.add("notices")
 TESTS.append("known_test.py"); STRICT.add("known")
@@ -799,6 +808,8 @@ TESTS.append("pc_mic_test.py")
 TESTS.append("delivery_test.py")
 TESTS.append("alike_test.py")
 STRICT.add("delivery")
+TESTS += ["project_start_test.py"]
+STRICT.add("project_start")
 TESTS += ["agent_voice_test.py", "omp_binding_test.py", "omp_cold_test.py", "omp_outbound_test.py",
           "omp_reply_test.py", "omp_status_test.py", "omp_upgrade_test.py"]
 STRICT |= {"agent_voice", "omp_binding", "omp_cold", "omp_outbound", "omp_reply", "omp_status", "omp_upgrade"}
@@ -828,8 +839,8 @@ TESTS.append("agent_whole_request_test.py")
 TESTS.append("fast_voice_test.py")
 TESTS.append("noask_test.py")          # 120 ordinary requests: which may bring a question and which may not
 TESTS.append("spoken_files_test.py")
-TESTS.append("handed_on_test.py")
 STRICT.add("agent_whole_request")
+TESTS.append("his_day_test.py")
 for suite in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):          # not "name": that is a function here
     TESTS.append(suite + "_test.py")
     STRICT.add(suite)
@@ -916,7 +927,7 @@ def main(words):
             picked = share(TESTS, *part) if part else longest(t for t in TESTS if not words or name(t) in words)          # shared out before anything is left out: every machine has to come to the same
             if part: print(f"Share {part[0]} of {part[1]}: {len(picked)} of {len(TESTS)} tests", flush=True)
             if not CHROME and "sheet_test.py startup" in picked: picked.remove("sheet_test.py startup"); print("LOOK  no Chrome here, so lab/sheet_test.py was left out")
-            if not CHROME and not os.environ.get("TERPPILOT_CHROMIUM") and "barmic_test.py" in {x.split()[0] for x in picked}: picked = [x for x in picked if x.split()[0] != "barmic_test.py"]; print("LOOK  no Chrome here, so lab/barmic_test.py was left out")
+            if not CHROME and not os.environ.get("TERPPILOT_CHROMIUM") and {"barmic_test.py", "first_bar_test.py"} & {x.split()[0] for x in picked}: picked = [x for x in picked if x.split()[0] not in ("barmic_test.py", "first_bar_test.py")]; print("LOOK  no Chrome here, so lab/barmic_test.py and lab/first_bar_test.py were left out")
             if not shutil.which("node") and "mate_test.py" in picked: picked.remove("mate_test.py"); print("LOOK  no Node.js here, so lab/mate_test.py was left out")
             if CI and "bell_test.py" in picked: picked.remove("bell_test.py"); print("LOOK  nobody has tried yet whether Windows keeps timers for programs on GitHub's machines, so lab/bell_test.py was left out")
             failed = tests(picked, tmp, once, [reading] * reads, cost)

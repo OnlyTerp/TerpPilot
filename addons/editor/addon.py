@@ -42,9 +42,9 @@ class Addon:
     {"do":"editor","act":"search","what":"fetchUser"}  shows that text in all files
     {"do":"editor","act":"rename","to":"userCount"}    the symbol at the cursor, written as the code writes its names
     {"do":"editor","act":"new_terminal"}              a new integrated terminal, not the panel toggle
-    {"do":"editor","act":"accept"}                    one visible agent edit; reject for the other way. Never all edits or a merge
+    {"do":"editor","act":"accept"}                    keeps one visible agent edit. "reject" throws it away. Never all edits or a merge
     {"do":"editor","act":"command","what":"Join Lines"}  one from its command palette
-    {"do":"editor","act":"definition"}                 also implementation, references, next_error, previous_error, breakpoint, debug, go_on, stop, over, into, out, comment, uncomment, format, fold, unfold, fold_all, unfold_all, duplicate, up, down, delete, next_match, all_matches, split, next_tab, previous_tab, terminal, palette, back, forward, save_all, close
+    {"do":"editor","act":"definition"}                 also implementation, references, next_error, previous_error, breakpoint, debug (starts the debugger), go_on, stop, over, into, out, comment, uncomment, format, fold, unfold, fold_all, unfold_all, duplicate, up, down, delete, next_match, all_matches, split, next_tab, previous_tab, terminal, palette, back, forward, save_all, close
     They work where the cursor is. End with done and no expect: the user is told what was seen. If it fails, tell him why and do not press again.
     """
 

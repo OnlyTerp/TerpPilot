@@ -3,6 +3,7 @@ Sets TerpPilot up. Everything goes into this folder (.venv, src/shell/node_modul
 models, which go where their own makers put them. Running it again repairs or changes a setup, and goes on where a cut-off one stopped.
 
   install.cmd                                            asks what you want
+  install.cmd -Brain none -Voice local -Yes              short commands only, without any account. Something that thinks along comes later, from its settings
   install.cmd -Brain claude -Voice chatgpt -Yes          your Claude and ChatGPT plans, no questions
   install.cmd -Brain local -Voice local -Yes             nothing leaves this PC. Finds Ollama, LM Studio, llama.cpp, Basalt or vLLM by itself
   install.cmd -Brain local -Model qwen3.6:35b -Address http://127.0.0.1:11434/v1 -Voice local -Yes
@@ -15,7 +16,7 @@ models, which go where their own makers put them. Running it again repairs or ch
   -Keep       leaves data/setup.toml as it is
 #>
 param(
-    [ValidateSet('', 'claude', 'chatgpt', 'api', 'local')][string]$Brain = '',
+    [ValidateSet('', 'claude', 'chatgpt', 'api', 'local', 'none')][string]$Brain = '',
     [ValidateSet('', 'chatgpt', 'local', 'none')][string]$Voice = '',
     [string]$Model = '', [string]$Address = '', [string]$Key = '', [ValidateSet('', 'anthropic', 'openai')][string]$Maker = '',
     [ValidateSet('auto', 'on', 'off')][string]$Gpu = 'auto',
@@ -58,6 +59,7 @@ function Ask-Yes($text) {       # Enter alone is a yes, as the big Y says. Anyth
     Note 'That was neither, so it counts as a no.'
     return $false
 }
+function Ask-Part($text) { if ($script:AllOfThem) { return $true }; return Ask-Yes $text }          # one of the programs that he has said yes to in one go, see "what is missing"
 function Ask-Card($exe, $what, $seconds = 20) {     # what nvidia-smi says, or nothing when it does not come back: with a driver that hangs it never does
     try {
         $how = New-Object Diagnostics.ProcessStartInfo $exe, "--query-gpu=$what --format=csv,noheader,nounits"
@@ -107,9 +109,14 @@ function Update-Path {      # a program that was installed a moment ago is not o
 }
 function Get-Program($id, $name) {
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { return }
-    if (-not (Ask-Yes "$name is missing. Install it with winget?")) { return }
-    winget install -e --id $id --source winget --accept-source-agreements --accept-package-agreements | Out-Host          # without a source it asks the Microsoft Store as well, and stops when that one fails
+    if (-not (Ask-Part "$name is missing. Install it with winget?")) { return }
+    Out-Program { winget install -e --id $id --source winget --accept-source-agreements --accept-package-agreements }          # without a source it asks the Microsoft Store as well, and stops when that one fails
     Update-Path
+}
+function Out-Program([scriptblock]$run) {        # what another program says. After one yes to all of them nobody has to read it, unless it goes wrong
+    if (-not $script:AllOfThem) { & $run | Out-Host; return }
+    $said = @(& $run 2>&1 | ForEach-Object { "$_" })
+    if ($LASTEXITCODE -ne 0) { $said | Where-Object { $_ -match '\w{3}' } | Select-Object -Last 6 | ForEach-Object { Note $_ } }
 }
 function Get-File($url, $to) {
     $temp = Join-Path ([IO.Path]::GetTempPath()) ('terppilot-' + [Guid]::NewGuid().ToString('N'))         # it cannot write into a folder with [ ] in its name
@@ -226,8 +233,9 @@ exit $LASTEXITCODE
         $told = @(powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File @run @known *>&1 | ForEach-Object { "$_" })           # what it asked would not be on the screen, and it would wait for ever
         $script:Told = $told
         $told | Set-Content -LiteralPath "$file.txt" -Encoding UTF8
+        $theirs = $LASTEXITCODE
         if (-not (Test-Path -LiteralPath $file) -or (Get-Why ($told -join "`n")) -eq $Stopped) { Warn $Stopped; $script:Blocked = $true }
-        $told | Select-Object -Last 12 | ForEach-Object { Note $_ }
+        if (-not $newcomer -or $theirs) { $told | Select-Object -Last 12 | ForEach-Object { Note $_ } }          # what their program says when it went well is about their program
     }
     $script:Page = "The maker's own page shows other ways to get it: $page. Then run install.cmd -Keep."
 }
@@ -255,10 +263,11 @@ function Find-Python {      # 64-bit, for Intel and AMD: the packages come for n
 }
 function Get-Python {       # one question for both ways. For this user only, so no administrator, and the Intel and AMD one also on an ARM PC, where winget would take the other
     $easy = [bool](Get-Command winget -ErrorAction SilentlyContinue)
-    if (-not (Ask-Yes "Python 3.11 is missing. Install it for you alone, $(if ($easy) { 'with winget, or if that fails ' })from python.org (about 25 MB)?")) { return }
+    if ($script:AllOfThem) { Say 'Getting Python 3.11. Its installer shows a small window for a moment' }
+    if (-not (Ask-Part "Python 3.11 is missing. Install it for you alone, $(if ($easy) { 'with winget, or if that fails ' })from python.org (about 25 MB)?")) { return }
     if ($easy) {
         # without the py launcher: that one goes in for everybody on this PC, so Windows would ask for an administrator
-        winget install -e --id Python.Python.3.11 --source winget --scope user --architecture x64 --custom Include_launcher=0 --accept-source-agreements --accept-package-agreements | Out-Host
+        Out-Program { winget install -e --id Python.Python.3.11 --source winget --scope user --architecture x64 --custom Include_launcher=0 --accept-source-agreements --accept-package-agreements }
         $code = $LASTEXITCODE
         Update-Path
         $exe = Find-Python
@@ -302,8 +311,9 @@ function Get-Trust {        # pip 24.2 and newer goes by the certificates that W
 function Install-Packages([string[]]$What) {        # says what is big, so that nobody thinks it hangs, and everything if it fails
     $all = New-Object 'Collections.Generic.List[string]'
     $null = New-Item -ItemType File -Force $Half
+    # --no-compile: Python does that by itself for what is used, when it is used. For all of it at once it took a minute on a new PC, most of the whole wait
     $global:LASTEXITCODE = 1            # a program that cannot even start, because a scanner has just taken it, leaves the number of the one before it
-    & $Py -m pip install --disable-pip-version-check --progress-bar off @What 2>&1 | ForEach-Object {
+    & $Py -m pip install --disable-pip-version-check --progress-bar off --no-compile @What 2>&1 | ForEach-Object {
         $all.Add("$_")
         if ("$_" -match '^\s*Downloading (\S+?)-\d\S* \((\d[\d.]* MB)\)') { Note "$($Matches[1]), $($Matches[2])" }
         elseif ("$_" -match '^\s*Installing collected packages: (.+)') { Note "All of it is here and gets unpacked now ($(@($Matches[1] -split ',').Count) in all). Nothing moves on the screen until that is done" }
@@ -399,11 +409,31 @@ try {
 }
 catch {}
 
+# ---- what is missing? One question for all of it, before anything else ----
+$newcomer = -not $Keep -and -not $Yes -and -not (Test-Path -LiteralPath (Join-Path $Root 'data\setup.toml'))          # the first time, with somebody in front of it: as little to read and to answer as there can be
+$driver = Join-Path $env:LOCALAPPDATA 'Programs\Cua\cua-driver\bin\cua-driver.exe'
+$runtime = "$env:SystemRoot\System32\msvcp140_1.dll"
+$python = $null
+if ($newcomer) {
+    if (-not (Test-Path -LiteralPath $Py)) { $python = Find-Python }
+    $lack = @(
+        if (-not $python -and -not (Test-Path -LiteralPath $Py)) { 'Python 3.11, from python.org. TerpPilot is written in it. For you alone' }
+        if (-not (Test-Path -LiteralPath $driver)) { 'Cua Driver, open source, from cua.ai. It clicks and types in your apps' }
+        if (-not (Test-Path -LiteralPath $runtime)) { "Microsoft's Visual C++ runtime. Speech recognition needs it. Windows asks you to allow this one" }
+    )
+    if ($lack.Count -gt 1) {
+        Say 'It needs these free programs, which are not on this PC yet:'
+        $lack | ForEach-Object { Write-Host "    - $_" }
+        $script:AllOfThem = Ask-Yes "Get all $($lack.Count)?"
+        if (-not $script:AllOfThem) { Note 'Then I ask about each one' }
+    }
+}
+
 # ---- a Python of its own ----
 $good = $false
 if ((Test-Path -LiteralPath $Py) -and -not (Test-Path -LiteralPath $Half)) { $null = & $Py -c 'import pip' 2>$null; $good = $LASTEXITCODE -eq 0 }
 if (-not $good) {
-    $found = Find-Python
+    $found = if ($python) { $python } else { Find-Python }
     if (-not $found) { $found = Get-Python }
     if (-not $found) { Stop-Here "Python 3.11 is needed, next to any other Python you have. Get the 'Windows installer (64-bit)', also on a PC with an ARM processor, from https://www.python.org/downloads/release/python-3119/, click Install Now (no administrator needed), then run this again." }
     if (Test-Path -LiteralPath $Venv) { Say 'Its own Python was cut off halfway, or the one it came from is gone. Making it again' } else { Say 'Making a Python of its own, in .venv' }
@@ -429,11 +459,10 @@ if ($LASTEXITCODE -ne 0) { Stop-Here "$($uses.Trim()) Correct it, or run install
 $uses = $uses -split '\s+'
 
 # ---- what else is missing ----
-$driver = Join-Path $env:LOCALAPPDATA 'Programs\Cua\cua-driver\bin\cua-driver.exe'
 $cua = -not (Test-Path -LiteralPath $driver)
 if ($cua) {
-    Say 'To click and type in your apps, TerpPilot needs Cua Driver (open source, by Cua)'
-    $cua = Ask-Yes 'Run its official installer, https://cua.ai/driver/install.ps1?'
+    if (-not $script:AllOfThem) { Say 'To click and type in your apps, TerpPilot needs Cua Driver (open source, by Cua)' }
+    $cua = Ask-Part 'Run its official installer, https://cua.ai/driver/install.ps1?'
     if (-not $cua) { Note 'Left out. Without it TerpPilot can talk, but not press or type anything.'; $env:TERPPILOT_HANDLESS = '1' }          # his own choice: the check at the end takes it as one
 }
 $accounts = Join-Path $Root 'src\accounts.py'
@@ -444,13 +473,16 @@ $plans = @{
         with = 'npm.cmd'; pack = 'install', '-g', '@openai/codex' }
 }
 $get = @()
+$marker = Join-Path $Root 'data\agreed'          # the plans whose program he agreed to on the button that he clicked, see welcome.py
+$clicked = @(if (Test-Path -LiteralPath $marker) { "$(Get-Content -LiteralPath $marker)" -split ' ' })
+Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
 foreach ($who in 'claude', 'chatgpt') {
     if ($uses -notcontains $who -or "$(& $Py $accounts $who)" -ne 'missing') { continue }
     $p = $plans[$who]
-    Say $p.what
+    if ($clicked -notcontains $who) { Say $p.what }
     $p.easy = [bool](Get-Command $p.with -ErrorAction SilentlyContinue)
-    if (Ask-Yes $(if ($p.easy) { "Install it with $($p.with.Replace('.cmd', '')), $($p.pack | Where-Object { $_ -match '[./]' }), or if that fails with its official installer, $($p.from)?" } else { "Run its official installer, $($p.from)?" })) { $get += $who }
-    else { Note "Left out. TerpPilot cannot start without it: run install.cmd again for it, or to choose something else than $($p.name)." }
+    if ($clicked -contains $who -or (Ask-Yes $(if ($p.easy) { "Install it with $($p.with.Replace('.cmd', '')), $($p.pack | Where-Object { $_ -match '[./]' }), or if that fails with its official installer, $($p.from)?" } else { "Run its official installer, $($p.from)?" }))) { $get += $who }
+    else { Note "Left out. Without it only short commands work. Its settings, or install.cmd, get it later." }
 }
 function Test-Room {         # for what the card needs, on top of the rest where that is not here yet
     foreach ($d in $drives) {
@@ -475,11 +507,12 @@ if ($uses -contains 'ears') {
     }
     elseif ($card -and -not (Test-Path -LiteralPath (Join-Path $Venv 'Lib\site-packages\nvidia')) -and -not (Test-Room)) { $card = $false }
 }
-if (-not (Test-Path "$env:SystemRoot\System32\msvcp140_1.dll")) {        # speech recognition is built with it, and a new Windows does not have it. With typing only as well: its package comes along, and the voice can be switched on later
+if (-not (Test-Path $runtime)) {        # speech recognition is built with it, and a new Windows does not have it. With typing only as well: its package comes along, and the voice can be switched on later
     Say "Microsoft's Visual C++ runtime: speech recognition needs it"
-    if (Get-Command winget -ErrorAction SilentlyContinue) { Note 'It goes in for the whole PC, so Windows asks for an administrator, in a window of its own. If nobody here can say yes to that, answer no' }
+    if ($script:AllOfThem) { Note 'Windows asks you to allow it, in a window of its own' }
+    elseif (Get-Command winget -ErrorAction SilentlyContinue) { Note 'It goes in for the whole PC, so Windows asks for an administrator, in a window of its own. If nobody here can say yes to that, answer no' }
     Get-Program 'Microsoft.VCRedist.2015+.x64' "Microsoft's Visual C++ runtime"
-    if (-not (Test-Path "$env:SystemRoot\System32\msvcp140_1.dll")) { Warn 'Not there yet. If the check at the end cannot load speech recognition, install https://aka.ms/vs/17/release/vc_redist.x64.exe' }
+    if (-not (Test-Path $runtime)) { Warn 'Not there yet. If the check at the end cannot load speech recognition, install https://aka.ms/vs/17/release/vc_redist.x64.exe' }
 }
 
 # ---- and now everything that takes time ----
@@ -504,8 +537,8 @@ if ($window) {          # it only waits for the network, so it comes while the r
     $coming = Start-Fetch "$from/$name" $zip
 }
 
-$long = if ($uses -notcontains 'ears') { 3 } elseif ($card) { 15 } else { 10 }          # as measured on new PCs, results/2026-12-23-setup-github.json. The one for a card is reckoned, from its 2.8 GB more
-Say "$(if (-not $Yes) { 'No more questions until it is done. ' })$(if ($good) { "Much of it is here already, so it takes less than the $long minutes of a first time" } else { "It takes about $long minutes on a fast connection" })"
+$long = if ($uses -notcontains 'ears') { '2 to 5' } elseif ($card) { '5 to 15' } else { '2 to 10' }          # the first as measured on new PCs with a fast line, the second on slow ones, results/2026-12-23-setup-github.json. Those for a card are reckoned, from its 2.8 GB more
+Say "$(if (-not $Yes) { 'No more questions until it is done. ' })$(if ($good) { "Much of it is here already, so it takes less than the $long minutes of a first time" } else { "It takes $long minutes. You can do something else meanwhile" })"
 
 Step 'Python packages. The first time that is a few hundred MB, so it takes some minutes'
 if (-not (Install-Packages @('-r', (Join-Path $Root 'requirements.txt')))) { Stop-Here $Why }
@@ -633,7 +666,7 @@ $how = if ($places.Programs) { 'press the Windows key, type TerpPilot and press 
 
 # ---- does all of it work, and what is the one next thing? ----
 function Test-Health {              # shows what doctor.py says while it says it, and gives the first thing that is missing. A sign-in is not: the app asks for that
-    $said = New-Object 'Collections.Generic.List[string]'; $end = $false
+    $said = New-Object 'Collections.Generic.List[string]'; $end = $false; $right = 0
     $was = [Console]::OutputEncoding
     try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch {}
     $global:LASTEXITCODE = 1            # stays if it cannot even start: that is never a "Ready"
@@ -641,10 +674,13 @@ function Test-Health {              # shows what doctor.py says while it says it
     # A CPU-only PC may need several minutes to read the first request.
     & $Py (Join-Path $Root 'src\doctor.py') --patience 720 | ForEach-Object {
         $said.Add("$_")
+        if ($newcomer -and "$_" -match '^\s+PASS\s') { $right++; return }           # what is in order needs no line of its own, the first time
         if ("$_" -match '^    (Do this first, for: |All that )') { $end = $true }          # its last words are for somebody who runs it alone. Here the ones below say it
         if (-not $end) { Write-Host $_ }
     }
     $script:ok = $LASTEXITCODE      # 0 all there, 2 only a sign-in is missing
+    if ($right) { Note "$right things are in order" }
+    $script:deaf = [bool]($said -match '^\s+NOTE\s+Microphone\s*$')
     try { [Console]::OutputEncoding = $was } catch {}
     foreach ($first in '^    Do this first, for: (.+)', '^\s+FIX\s+(?!Signed in to )(\S.*)') {          # it knows best what comes first: the line that failed first may only be a consequence
         for ($i = 0; $i -lt $said.Count; $i++) {
@@ -682,16 +718,18 @@ while ($true) {
 }
 $voice = "$(& $Py -c 'import sys; sys.path.insert(0, sys.argv[1]); import parts; print(parts.read()[sys.argv[2]][sys.argv[3]])' (Join-Path $Root 'src') voice use)"
 $listens = $voice -ne 'none' -and $(try { [IO.File]::ReadAllText((Join-Path $Root 'data\settings.json')) | ConvertFrom-Json } catch {}).wake -eq $true         # you chose that it waits for its name between calls
-$first = "$(if ($ok -eq 2) { 'click Sign in on it, then ' })$(if ($listens) { 'say `"Hey Terp, open YouTube`". Or ' })press $(if ($voice -eq 'none') { 'Ctrl+Alt+K and type' } else { 'Ctrl+Alt+L and say' }): Open YouTube"
-Write-Host "  Ready$(if ($ok -eq 2) { ', except for signing in' })." -ForegroundColor Green
+$first = "$(if ($listens) { 'say `"Hey Terp, open Notepad`". Or ' })press $(if ($voice -eq 'none' -or $deaf) { 'Ctrl+Alt+K and type' } else { 'Ctrl+Alt+L and say' }): Open Notepad"
+Write-Host '  Ready.' -ForegroundColor Green
+$rest = if ($ok -eq 2) { 'That works before you sign in. For everything longer, click Sign in on the bar.' }
 $goes = $false
 if ($env:TERPPILOT_STARTS) {         # update.cmd and start.cmd start it themselves after this, so nobody is asked twice
     Write-Host "  When its small bar is at the bottom of your screen, $first" -ForegroundColor Green
+    if ($rest) { Note $rest }
     Note "Later on: $how."
     Write-Host ''
     exit 0
 }
-if (-not $Yes -and (Ask-Yes 'Start it now?')) {
+if ($newcomer -or (-not $Yes -and (Ask-Yes 'Start it now?'))) {           # he has just come to set it up and answered all there was: the first time it simply starts
     try { Start-Process $starts "`"$start`"" -ErrorAction Stop; $goes = $true }         # in this folder already. Said outright, the older PowerShell reads a [ ] in its name as a pattern and finds nothing
     catch { Warn "It did not start: $($_.Exception.Message)" }
 }
@@ -699,8 +737,9 @@ Write-Host ''
 if ($goes) {
     Write-Host '  It is starting. In a few seconds a small bar comes up at the bottom of your screen.' -ForegroundColor Green
     Write-Host "  When it is there, $first" -ForegroundColor Green
+    if ($rest) { Note $rest }
     Note "Next time: $how."
 }
-else { Write-Host "  To start it, $how." -ForegroundColor Green; Write-Host "  A small bar comes up at the bottom of your screen. When it is there, $first" -ForegroundColor Green }
+else { Write-Host "  To start it, $how." -ForegroundColor Green; Write-Host "  A small bar comes up at the bottom of your screen. When it is there, $first" -ForegroundColor Green; if ($rest) { Note $rest } }
 Write-Host ''
 exit 0

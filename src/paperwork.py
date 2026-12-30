@@ -285,7 +285,7 @@ class Batch:
     def copy(self, name, raw, plan):
         from chores import write
         dest = tidy.free(str(self.folder / name))
-        self.approve(f'Make {Path(dest).name}', plan)
+        self.approve(f'Make PDF {Path(dest).name}', plan)
         write(dest, lambda f: f.write(raw))
         self.chores.ready([dest], 'the PDF', batch=True)
         if Path(dest).read_bytes() != raw:
