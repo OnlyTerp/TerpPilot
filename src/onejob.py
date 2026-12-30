@@ -165,11 +165,12 @@ def look_first(ending, pilot):
     about = git or bool(THING.search(f"{say} {pilot.goal}"))
     asks = about and not PERSON.search(say) and bool(OPEN_IT.search(say) or WHERE.search(say) or job and re.search(r"(?i)\bwhere (?:is it|are they)\b", say))
     if ending["do"] == "answer":                # "I can't see the weather app in this window, open it" is no answer
-        asks, may = False, about and bool(HERE.search(say)) and bool(CANNOT.search(say))
+        asks, may = False, bool(HERE.search(say)) and bool(CANNOT.search(say))
     elif ending["do"] == "fail":
-        may = about and bool(HERE.search(say))
+        may = bool(HERE.search(say)) and (about or not PERSON.search(pilot.goal))            # what he named need not be called a file: it goes back only when one is called that
     elif ending["do"] == "think":               # a job with his files is nothing to think about in the window that happens to be in front
-        may = about and not re.search(r"(?i)\b(?:this|here|page|screen|window)\b", pilot.goal) and ending.get("needs") != "picture" and not re.search(r"(?i)\b(?:web|online|internet|news)\b", pilot.goal)
+        deed = any(DEEDS.match(LEAD.sub("", x)) for x in CUT.split(pilot.goal))
+        may = (deed or about and ending.get("needs") != "picture") and not re.search(r"(?i)\b(?:this|here|page|screen|window)\b", pilot.goal) and not re.search(r"(?i)\b(?:web|online|internet|news)\b", pilot.goal)
     else:                                       # what several files can tell is not asked of him, but who is meant is
         may = bool(APP.search(say)) or bool(HERE.search(say) and CANNOT.search(say)) or several(pilot.goal) and not PERSON.search(say)
     if not asks and (not may or pilot.steps):
