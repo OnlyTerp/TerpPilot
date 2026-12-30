@@ -8,6 +8,7 @@ class Proof(Joined):
         s.names=SimpleNamespace()
         s.ears.model=True
         s.ears.feed=Mock()
+        s.ears.keep=Mock()
         s.voice.hush=Mock()
         s.played=lambda *a: False
         s.rung=s.ends=s.in_line=s.beside=s.called_off=s.moded=lambda *a: False

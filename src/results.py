@@ -1137,7 +1137,7 @@ class Results:
             if want.keys() - {"act", "by", "n"} or want["act"] != "open" or self.opened:
                 raise
             other = pagelist.Pagelist(self.host)            # no list of prices, but perhaps a table: "the cheapest" of the tokens
-            other.serve(dict(do="pick", by=want["by"]), window)
+            other.serve(dict(do="listed", by=want["by"]), window)
             self.opened = other.outcome.removeprefix("Opened ").rstrip(".")
 
     @staticmethod
