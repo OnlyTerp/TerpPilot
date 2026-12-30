@@ -114,6 +114,7 @@ more = { "jedna" = 1, "jednu" = 1, "jedno" = 1, "dve" = 2, "dvoch" = 2, "jednej"
 
 [sk.presses]
 twofold = ["vybrať", "použiť", "prevod", "zmeniť", "obnoviť"]
+amount = ["suma", "sumu", "čiastka", "koľko"]
 purse = ["zostatok", "peňaženka", "iban", "číslo účtu", "bežný účet", "banka", "stávka", "disponibilný"]
 shop = ["košík", "do košíka", "veľkosť", "doprava"]
 refunds = ["vrátiť peniaze", "vrátiť platbu", "vrátiť zákazníkovi", "vrátiť peniaze zákazníkovi", "vrátiť sumu", "refundovať", "refundovať zákazníkovi", "refundovať zákazníka", "vykonať refundáciu", "vystaviť refundáciu", "odoslať refundáciu", "schváliť refundáciu", "vystaviť vrátenie peňazí", "vydať refundáciu", "vrátiť prostriedky", "vyplatiť", "odoslať výplatu", "vykonať výplatu", "poslať výplatu", "schváliť výplatu", "vyplatiť peniaze", "vystaviť dobropis", "vystaviť vrátenie platby"]

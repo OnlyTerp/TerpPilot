@@ -141,6 +141,7 @@ mine = ["moram", "mora", "moramo", "morate", "moraju", "moraš", "trebam", "treb
 
 [hr.presses]
 twofold = ["koristi"]
+amount = ["iznos", "svota", "koliko"]
 purse = ["saldo", "stanje računa", "novčanik", "iban", "banka", "tekući račun", "ulog"]
 shop = ["košarica", "veličina", "dostava", "dodaj u košaricu"]
 refunds = ["vrati novac", "vrati sredstva", "vrati uplatu", "vrati kupcu", "vrati novac kupcu", "izvrši povrat", "izdaj povrat", "izdaj povrat novca", "odobri povrat", "potvrdi povrat", "pošalji povrat", "obradi povrat", "refundiraj", "refundiraj kupca", "povrat kupcu", "izvrši povrat novca", "povrat novca kupcu", "refundiraj kupcu", "vrati iznos", "izdaj odobrenje", "isplati", "pošalji isplatu", "izvrši isplatu", "odobri isplatu", "isplati sada", "pokreni isplatu", "povrat [novca|sredstava]"]

@@ -23,6 +23,7 @@ beside = ["m'ho", "ho", "t'ho", "te'n", "me'n", "això", "bé", "si us plau", "s
 
 [ca.presses]
 twofold = ["retirada", "canvia", "utilitza", "mou"]
+amount = ["import", "quantitat", "suma"]
 purse = ["saldo", "cartera", "moneder", "iban", "compte corrent", "banc", "apostes"]
 shop = ["cistella", "carret", "talla", "enviament"]
 refunds = ["reemborsa", "reemborsar", "reemborsa (el client|client|la comanda|el pagament|al client)", "reemborsar (client|el client|al client)", "retorna els diners", "retornar els diners", "emet el reemborsament", "emet reemborsament", "emetre reemborsament", "processa el reemborsament", "aprova el reemborsament", "envia el reemborsament", "fes el reemborsament", "confirma el reemborsament", "torna els diners", "emet un reemborsament", "fer reemborsament", "retorna l'import", "envia el pagament", "envia pagament", "enviar pagament", "fes el pagament", "aprova el pagament", "efectua el pagament"]

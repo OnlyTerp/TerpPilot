@@ -678,6 +678,7 @@ not = ["(en|et|ei|emme|ette|eivät) [mä |minä |sä |enää |edes ](muista|muis
 
 [fi.presses]
 twofold = ["uusi", "vaihda", "käytä"]
+amount = ["summa", "määrä", "paljonko"]
 purse = ["saldo", "lompakko", "iban", "tilinumero", "pankki", "käyttötili", "panos", "nostettavissa"]
 shop = ["ostoskori", "lisää koriin", "koko", "toimitus"]
 refunds = ["hyvitä", "hyvitä (asiakas|asiakkaalle|asiakasta|tilaus|maksu|rahat)", "palauta (rahat|maksu|rahat asiakkaalle|maksu asiakkaalle)", "tee hyvitys", "tee palautus", "myönnä hyvitys", "anna hyvitys", "suorita hyvitys", "suorita palautus", "hyväksy hyvitys", "vahvista hyvitys", "lähetä hyvitys", "luo hyvityslasku", "käsittele hyvitys", "myönnä palautus", "palauta maksu", "maksa ulos", "lähetä maksu", "suorita maksu", "hyväksy maksu", "tee maksu", "lähetä voitonmaksu", "maksa"]
