@@ -109,6 +109,8 @@ def meant(text):
         return None
     how, what = m["how"], m.groupdict().get("what") or ""
     weak = bool(re.fullmatch(WEAK, how)) or how in ("turn", "see", "hear", "put", "throw")
+    if what.endswith(" again"):                 # from its start, or on from here? That is not for here
+        return None
     if not what:
         return dict(it=True) if how.endswith("play") and how != "play" else None        # "play" alone goes on with what is there, see reflex.py
     got = wanted(what)
@@ -138,6 +140,8 @@ def wanted(what, hunt=False):
             return dict(n=n, **(dict(short=True) if (m["of"] or "").startswith("short") else {}))
     m = None if hunt else NAMED.fullmatch(what)
     name = m and (m["a"] or m["c"] or " ".join(filter(None, (m["b"], m["by"])))) or what
+    if name in reflex.PLACED | {"same", "current", "whole", "next few"}:         # "the next song" is the player's, see reflex.py
+        return None
     some = SOME.match(name)
     name, some = name[some.end():], bool(some and some[0].strip())
     name = SONG_BY.sub("", name)
@@ -329,6 +333,8 @@ class Playit:
         web = window is not None and hasattr(window, "tap")
         if web and self.media(window) and (deed := self.other(tongue.en(said))):
             return deed
+        if any(rule.fullmatch(reflex.plain(tongue.en(said))) for rule, *_ in reflex.FIXED):
+            return None                         # "play the next song", "resume": the player's own keys, see reflex.py
         got = self.abroad(said) or meant(tongue.en(said))
         if not got:
             return None
@@ -393,12 +399,24 @@ class Playit:
     # ---- what was named last ------------------------------------------------------
     def noted(self, goal, r):
         if (say := str((r or {}).get("say") or "").strip()) and r.get("status") in ("done", "answer", "ask"):
-            self.said = [*self.said[-3:], (time.time(), say)]
+            self.said = [*self.said[-3:], (time.time(), say, self.place(getattr(self.host.terppilot, "window", None)))]
+
+    def place(self, window):
+        """Which page that is: its site, its path and what was searched for there."""
+        url = str(getattr(window, "url", "") or "")
+        return url and (*urlsplit(url)[1:3], self.sought(window).casefold())
 
     def sentences(self):
         """What TerpPilot said last, the newest first: what came of requests, and what its voice said by itself."""
         talk = [t.partition(":")[2].strip() for t in getattr(self.host.terppilot, "talk", ()) if not re.match(r"(?i)(?:user|him|you):", str(t))][-3:]
-        return [s for at, s in reversed(self.said) if time.time() - at < RECENT] + [t for t in reversed(talk) if t]
+        return [x[1] for x in reversed(self.said) if time.time() - x[0] < RECENT] + [t for t in reversed(talk) if t]
+
+    def here(self, page):
+        """The name it gave him last, if that was on this very page. He went on to another one since? Then "it" is what stands there."""
+        at, say, place = (*self.said[-1], None)[:3] if self.said else (0, "", None)
+        if not self.said:
+            say, at = next(iter(self.sentences()), ""), time.time()
+        return quoted(say)[0] if time.time() - at < RECENT and place in (None, "", self.place(page)) else []
 
     def named(self):
         """The last name TerpPilot gave him, as something to search for."""
@@ -484,7 +502,7 @@ class Playit:
             return other or self.go_on(page)
         if hit := next((x for s in spoken for x in [told(full, s)] if x), None):
             return hit
-        if spoken and full and (names := quoted(spoken[0])[0]) and not any(self.searched(x, page) for x in names):
+        if full and (names := self.here(page)) and not any(self.searched(x, page) for x in names):
             return None                         # it named something, and that is not here: it is looked for
         if full:
             return full[0]

@@ -21,7 +21,7 @@ NTH = {"Play the first one.": 0, "play the second one": 1, "play the third video
 NAMES = {"Play the Harbour one.": "harbour", "play the one by Mira Vale": "mira vale", "Play Paper Lanterns.": "paper lanterns", "put on Paper Lanterns by Mira Vale": "paper lanterns by mira vale", "Put on some Mira Vale": "mira vale", "play that Mira Vale song": "mira vale", "play a good Mira Vale song": "mira vale song",
          "find me a fire-ass Mira Vale song and play it": "mira vale song", "search for paper lanterns and play the first one": "paper lanterns", "play the video about tide pools": "tide pools", "play me something good by Mira Vale": "mira vale", "Play Damn by Mira Vale": "damn by mira vale", "play the video called Me and the sea": "me and the sea"}
 TITLES = ("Play Not Like Us", "Never Gonna Give You Up", "Don't Stop Me Now", "Blinding Lights by The Weeknd", "Blinding Lights", "Back in Black", "Around the World by Daft Punk", "When I Come Around", "My Way by Frank Sinatra", "Hold On", "The Sound of Silence", "Stop by the Spice Girls", "Before I Forget by Slipknot")         # real songs, whose names have words in them that mean something else elsewhere
-NONE = """don't play that|play|stop playing|no wait, don't play it|play it when I say go|what's playing|I like to play the piano|the kids play outside|how do I play this?|play it and email it to Sam tomorrow|never play that again|open the door|close it|start the timer""".split("|")
+NONE = """play the next song please|play the previous song|don't play that|play|stop playing|no wait, don't play it|play it when I say go|what's playing|I like to play the piano|the kids play outside|how do I play this?|play it and email it to Sam tomorrow|never play that again|open the door|close it|start the timer""".split("|")
 
 
 def words_alone():
@@ -93,7 +93,7 @@ def rig(page, said="play it", steps=(), named=()):
     quick = {}
     real = I.TerpPilot.run
     def run(L, goal, window, turns, desk, talk=(), *a, **k):
-        P = playit.Playit(L.host); L.host.addons["playit"] = P; quick["P"] = P; P.said = [(time.time(), x) for x in named]
+        P = playit.Playit(L.host); L.host.addons["playit"] = P; quick["P"] = P; P.said = [(time.time(), *(x if isinstance(x, tuple) else (x, None))) for x in named]
         if not blind: type(L.host).quick = lambda s, text, w: P.quick(reflex.smooth(text), w)
         L.services["pc"] = lambda s, w: page.did.append(s["act"])
         L.host.desktop = desk; desk.go = lambda url, stay, w: went(page, url); desk.numbers = {}
@@ -118,6 +118,8 @@ def pages():
         return check(what + f": {said!r}", played(r) == want and r.asked_brain == brain, (r.did, r.reply)) and r
     on("the first that is no advert, channel or short", "Yeah, play that shit.", "aaaaaaaaaaa"); on("its place", "play the second one", "bbbbbbbbbbb"); on("its place", "Play the third one", "ccccccccccc")
     on("what TerpPilot named", "play it", "ccccccccccc", named=["Try \u2018Cold Morn\u00eby\u2019 by Mira Vale if you want something that hits hard."]); on("in passing, without quotes", "play it", "ccccccccccc", named=["Cold Mornëy by Mira Vale hits hard."])
+    r = on("named here, and not to be seen: it is looked for", "play it", "aaaaaaaaaaa", named=["Try \u201cGlass Harbour\u201d by Mira Vale."]); check("by its name", r and any("glass%20harbour" in x.casefold() for x in r.did), r and r.did)
+    r = on("named on another page, long left: what stands here", "play the damn thing", "aaaaaaaaaaa", named=[("Try \u201cGlass Harbour\u201d by Mira Vale.", ("www.youtube.com", "/results", "glass harbour"))]); check("without a search", r and len(r.did) == 1, r and r.did)
     on("a name on the page", "Play Cold Morney", "ccccccccccc"); on("the maker's name", "play the Harbour Lights one", "aaaaaaaaaaa"); on("heard a little wrong", "play cold mornay", "ccccccccccc"); on("a short, asked for", "play the short", "sssssssssss")
     on("the hour of it, asked for", "play the 1 hour one", "ddddddddddd")
     r = on("the next one", "play the next one", "bbbbbbbbbbb")
