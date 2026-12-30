@@ -164,7 +164,7 @@ def note(window):
     if not file.shown.strip():
         return ""
     return (f"\n{file.state()} Its box above shows only the first letters, so never say that something is not in it. What he wants decides the step:\n"
-            '- Something in it is to be different (set, keep, make, rename, add, remove, fix): {"do":"code"} at once, once for each change, then done. It takes his own words, finds the place in all of the file, changes it and checks it. '
+            '- Something in it is to be different (set, keep, make, rename, add, remove, fix): {"do":"openfile"} at once, once for each change, then done. It takes his own words, finds the place in all of the file, changes it and checks it. '
             "Do not look for the place first, and never type or set code yourself.\n"
-            '- He wants to be somewhere in it (go to, take me to, show me): its line number with {"do":"page","find":"its words"}, then {"do":"code","line":120}. Telling him the line is not going there.\n'
+            '- He wants to be somewhere in it (go to, take me to, show me): its line number with {"do":"page","find":"its words"}, then {"do":"openfile","line":120}. Telling him the line is not going there.\n'
             '- He asks something about it: {"do":"page","ask":...} reads all of it, with line numbers.')

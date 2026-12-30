@@ -246,7 +246,7 @@ def ago(seconds):
 
 
 class Reader:
-    DO = {"page", "code"}
+    DO = {"page", "openfile"}
     SHORT = '''page: {"do":"page","ask":"how big is the deposit"} answers from ALL of the page, PDF, document or log. {"do":"page","about":"error"} "what is this error", also "sum", "marked", "change" (what is new). Never scroll for an answer. No say.'''
     WHEN = re.compile(r"(?i)\b(?:(?:this|that|the) error|sum\b.*\bup|summar\w+|chang\w+ since|explain\b.*\b(?:marked|selected))\b")          # his words that need all of PROMPT at once
     PROMPT = '''{"do":"page","ask":"how big is the deposit"}    answers from ALL of the page, PDF, document, log or error in this window, and says it itself. "about":"error" for an error and its fix, "sum" to sum it up, "marked" for the marked text, "change" for what is new since he last looked. To work with it, "find":"deposit, rent" instead of ask: you get what stands there, then look. Never scroll or search for an answer. Then done, no "say" and no expect.'''
@@ -547,7 +547,7 @@ class Reader:
         self.outcome, about, ask = "", str(step.get("about") or ""), str(step.get("ask") or self.host.said).strip()
         if window is None:
             raise Trouble("there is no window in front to read")
-        if step["do"] == "code":
+        if step["do"] == "openfile":
             return self.go_to(step["line"], window) if step.get("line") else self.change_code(window)
         self.turn += 1
         self.job = self.host.s.active
@@ -579,7 +579,7 @@ class Reader:
         import codewindow
         file = openfile.of(window.read()) if openfile.fits(window) else None
         if not file:
-            raise Trouble("code works only in the file that is open in VS Code")
+            raise Trouble("openfile works only in the file that is open in VS Code")
         if isinstance(line, bool) or not str(line).isdigit() or not 0 < int(line) <= (file.text.count("\n") + 1 if file.whole else 10 ** 6):
             raise Trouble("there is no such line in this file")
         self.UNSEEN = False
@@ -590,7 +590,7 @@ class Reader:
         """One change in the open file of VS Code. What to change are his own words and never those of the planner: the step only says that they are about this file."""
         import codewindow
         if not openfile.fits(window):
-            raise Trouble("code works only in the file that is open in VS Code")
+            raise Trouble("openfile works only in the file that is open in VS Code")
         self.UNSEEN = False
         editor = codewindow.Editor(self.host.terppilot, window.read())
         status, say, _ = editor.change() or ("fail", "his words fit no single place in this file, or the cursor is not in it. Ask him what to change, or say that it was not done", 0)
@@ -760,7 +760,7 @@ class Reader:
             out, none, spoken = self.write(ask_with(look), turn, self.picture(window) if look else None, more)
             self.known = mind.real, text
         if got.file and out.upper().startswith(ORDERED):
-            raise Trouble('nothing was done yet: he did not ask, he wants the file changed or to be at a place in it. A change: {"do":"code"}. A place: {"do":"code","line":its line number}')
+            raise Trouble('nothing was done yet: he did not ask, he wants the file changed or to be at a place in it. A change: {"do":"openfile"}. A place: {"do":"openfile","line":its line number}')
         if none and more:          # the text does not have it, but a picture on the page might
             gaps.append("the pictures on it only as far as they show")
             out, none, spoken = self.write(ask_with(True), turn, self.picture(window), False)
@@ -893,7 +893,7 @@ class Reader:
         return 0 < self.fixing == self.turn and bool(FIX.fullmatch(text))
 
     def told(self, step):
-        if step["do"] == "code":
+        if step["do"] == "openfile":
             return "Go to the line" if step.get("line") else "Change the open file"
         return dict(error="Read the error", marked="Read what you marked", change="Compared it with your last look", sum="Read all of it").get(step.get("about"), "Read all of it")
 
