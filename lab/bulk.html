@@ -10,6 +10,23 @@ const POSTS=[['Maya','My cat learned to open the fridge'],['Theo','Shipping the 
 const feed=wordy=>{M.append(make('h1',{},'Feed'));POSTS.forEach(([w,t],i)=>{let on=w==='Hugo';const b=make('button'),paint=()=>{b.textContent=on?'Liked':'Like';wordy?b.setAttribute('aria-label',(on?'Liked ':'Like ')+w+"'s post"):b.setAttribute('aria-pressed',on)};
   b.onclick=()=>{on=!on;say((on?'like ':'unlike ')+w);paint()};paint();M.append(make('article',{},make('b',{},w),make('p',{},t),b,make('button',{onclick:()=>say('reply '+w)},'Reply')))})};
 const PAGES={
+ choices(){
+  const names=['Travel alerts','News digest','Offers','Tips'],row=(n,on)=>make('li',{},make('input',{type:'checkbox',value:n,'aria-label':n,...(on?{checked:''}:{})}),' '+n);
+  S.draw=(action='Save',mode='')=>{
+   S.log.length=0;
+   const list=make('ul',{id:'choices'},...names.map(n=>row(n,mode==='extra'&&n==='Tips')));
+   const button=make('button',{onclick:()=>{
+    const picked=Array.from(list.querySelectorAll('input:checked'));say(picked.map(c=>c.value));
+    if(mode==='error')return M.append(make('p',{role:'alert'},'Error: preferences could not be saved'));
+    if(mode==='lost')return picked.forEach(c=>c.checked=false);
+    if(mode==='redraw'||mode==='other')return list.replaceChildren(...names.map((n,i)=>row(mode==='other'?'Different '+n:n,i<3)));
+    if(action==='Archive')picked.forEach(c=>c.parentNode.remove());
+   }},action);
+   M.replaceChildren(make('h1',{},'Preferences'),make('div',{style:'display:flex;gap:70px'},
+    ...(mode==='filters'||mode==='extra'?[make('aside',{},make('h2',{},'Filters'),make('ul',{},row('Unread',true),row('Past week',false)),make('label',{},make('input',{type:'checkbox',checked:'','aria-label':'Remember me'}),' Remember me'))]:[]),
+    make('section',{},make('h2',{},'Mail'),list,button)))
+  };S.draw()
+ },
  batch(){
   S.draw=(action='Delete',mode='',names=['Station plan','July rota','Taxi bill','Keep this one'])=>{
    const list=make('ul'),marked=()=>Array.from(list.querySelectorAll('input:checked')),button=make('button',{onclick:()=>{

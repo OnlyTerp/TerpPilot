@@ -213,6 +213,28 @@ def batch(T):
         check(f"no to {action} leaves every box and the button alone", not T.log and not T.js("document.querySelector('input:checked') !== null") and T.r["status"] == "declined" and len(T.asked) == 1 and action in T.asked[0][0], (T.r, T.asked))
 
 
+def choices(T):
+    T.open("choices")
+    names = ["Travel alerts", "News digest", "Offers"]
+    def do(action, mode, goal=None):
+        T.js(f"S.draw('{action}','{mode}')")
+        time.sleep(.3)
+        T.asked.clear()
+        T.run(goal or f"Tick the first three and press {action}", dict(do="each", id=T.id(names[0]), most=3, then=[action]))
+    do("Archive", "filters", "Archive the first three on the right")
+    check("a filter and remember me are not in this list", T.log == [names] and T.r["status"] == "done" and T.js("Array.from(document.querySelectorAll('aside input'),c=>c.checked)") == [True, False, True], (T.log, T.asked, T.r))
+    do("Archive", "extra", "Archive the first three on the right")
+    check("an unapproved tick in that same list still blocks the press", not T.log and T.r["status"] == "ask", (T.log, T.asked, T.r))
+    for action, mode in (("Save", ""), ("Apply", "redraw"), ("Done", ""), ("OK", "redraw"), ("Update", "filters")):
+        do(action, mode)
+        check(f"{action}: report the ticks and actual press, not a promise of persistence", T.log == [names] and T.r["status"] == "done" and f"Ticked 3 and pressed {action}." in T.r["say"] and len(T.asked) == 1, (T.log, T.asked, T.r))
+    for mode in ("error", "lost", "other"):
+        do("Save", mode)
+        check(f"{mode}: the same boxes must still be ticked without an error", T.log == [names] and T.r["status"] == "unproven" and not T.r.get("proof"), (T.log, T.r))
+    do("OK", "", "Archive the first three messages")
+    check("a bare OK cannot prove an archive", T.log == [names] and T.r["status"] == "unproven", (T.log, T.r))
+
+
 def yes(T):
     T.open("mail"); T.yes = lambda n, what, many: T.js("S.add('Grandma');1") or True if n == 1 else True
     T.run("unsubscribe from all of these", dict(do="each", id=T.id("Unsubscribe")))
@@ -362,7 +384,7 @@ def claude(T):
 
 
 def main():
-    T = Lab(); only = sys.argv[1:] or ["words", "alone", "lists", "batch", "yes", "stops", "forms", "odd", "tongues", "native"]
+    T = Lab(); only = sys.argv[1:] or ["words", "alone", "lists", "batch", "choices", "yes", "stops", "forms", "odd", "tongues", "native"]
     passed = False
     try:
         for part in only: print("--", part); globals()[part](T)

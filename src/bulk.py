@@ -88,14 +88,14 @@ def rewritten(value, got, typed=True):
 class Bulk:
     DO, stood, window, slow = {"each"}, None, None, SLOW
     took = {}                               # what the form made of what was typed for this row, by the field: (typed, shown)
-    SHORT = '''each: "all of these", "every ...", "the first three": one step, never single clicks. {"do":"each","id":12,"only":"about cats"} this button on every item that fits, also further down; "most":3. {"do":"each","rows":"clipboard","then":[14]} a form filled once per row, 14 saves it. No say.
-For checkboxes with one common button use "then":["Archive"] to press it once after marking them. More: certain ids, a second button after each, columns by hand, rows he did himself.'''
+    SHORT = '''each: all/every/first N in one step. {"do":"each","id":12,"only":"about cats"} press matching buttons, also below; "most":3. For boxes with one shared button add "then":["Archive"] once for all. {"do":"each","rows":"clipboard","then":[14]} fill each row; 14 saves. No say.
+More: specific ids, per-item buttons, columns, skip.'''
     WHEN = re.compile(r"(?i)\b(?:(?:delete|remove|archive|mark|like|unlike|follow|unfollow|unsubscribe|(?:un)?tick|check|uncheck|accept|decline|mute|add|star|report)\b.*\b(?:all|every\w*|each|these|those|(?:first|last|next) (?:\d+|two|three|four|five|six|ten|dozen)))\b")          # his words that need all of PROMPT at once
     PROMPT = '''
-    {"do":"each","id":12,"only":"about cats"}   one press on every item of a list. id: one example of the button or box; all like it are found, also further down the page. only: which items, in his words; without it all. What is ticked or liked already is left out. Certain ones: "id":[12,19,31]. "most":5 for a number of them. "then":["Block"]: buttons that come up after each press
-    {"do":"each","id":[12,19,31],"then":["Archive"]}   checkboxes with one shared button: mark the boxes, then press that button once. Include it in then; marking alone does not archive anything.
-    {"do":"each","rows":"clipboard","then":[14]}   a form filled and saved once per row. rows: clipboard, marked, a file's name, or [["Name"],["Ada"]]. then: the button that saves. Columns find their fields by name; if told that they do not, add "fill":{"8":"Name"}. "skip":["Ada",2]: rows that he did himself, by what stands in them or by number, 1 is the first
-    From three items on use each, not single steps. It asks for the yes, checks and reports by itself: after it only done, no checks and no say.'''
+    {"do":"each","id":12,"only":"about cats"}   press all like button or box 12, also below. Skip already ticked or liked. only: filter in his words, else all. "id":[12,19,31] for specific items; "most":5 to limit. "then":["Block"] after each button.
+    {"do":"each","id":[12,19,31],"then":["Archive"]}   for checkboxes include the shared button in then: press once after all ticks.
+    {"do":"each","rows":"clipboard","then":[14]}   fill a form per row; 14 saves. rows: clipboard, marked, filename or [["Name"],["Ada"]]. Columns match fields by name; if not, add "fill":{"8":"Name"}. "skip":["Ada",2]: rows he did, by contents or number (first is 1).
+    For 3+ items use each, not single steps. It asks, checks and reports. Follow only with done, no checks or say.'''
 
     def __init__(self, host):
         self.host, self.job, self.did = host, None, []          # did: what this step pressed that "undo that" can put back
@@ -109,7 +109,7 @@ For checkboxes with one common button use "then":["Archive"] to press it once af
         self.sent = []                      # the rows of a form that were sent off, each with what went into which field
         self.missed, self.before, self.tried = [], [], []       # not done and not pressed either: (what it says, its entry in left or None if it was not begun, what was noted as it gave up); those of the tries before; what this try has taken on
         self.ends = 0                       # how many had come to an end before this try
-        self.unproven = ""
+        self.unproven = self.ticked = ""
         self.was = {}                       # how each button was before its press
         self.book, self.silent = None, False                    # which rows went into this form, on the disk; silent: a form that never says whether it took one
         self.himself = {}                   # was this row in already, because he did it by hand? What he said to that
@@ -162,6 +162,7 @@ For checkboxes with one common button use "then":["Archive"] to press it once af
             self.begun, self.kept, self.again, self.stood = self.total, self.notes, False, None
         self.ends = len(self.done) + len(self.left)
         self.half, self.broke, self.grows, had = "", False, False, len(self.done)
+        self.ticked = ""
         self.window, self.web, self.where = window, hasattr(window, "tap"), None
         self.yes, self.dialog, L.report = (set(), set()), None, ""      # yes: the items and the buttons it was given for; dialog: the question that came after a press, and its words
         try:
@@ -213,6 +214,8 @@ For checkboxes with one common button use "then":["Archive"] to press it once af
             out = f"{stopped} after {of}." + (f" {self.half} was pressed, but not seen through." if self.half else "")
         elif self.unproven and not n:
             return self.unproven
+        elif self.ticked and n == self.total:
+            out = self.ticked
         elif not self.total:
             out = "None of them fits that, so I pressed nothing." if self.unfit else "There was nothing to do."
         else:
@@ -284,7 +287,7 @@ For checkboxes with one common button use "then":["Archive"] to press it once af
                 hits = [r for r in same if tokens(r["label"])[end] == want[end]]
         return hits
 
-    def climb(self, row, others):
+    def climb(self, row, others, container=False):
         """The boxes around one button, from the inside out, as long as no other button of the list is in them."""
         self.terppilot.check()
         a, out, el = page.client(), [], row["el"]
@@ -299,13 +302,40 @@ For checkboxes with one common button use "then":["Archive"] to press it once af
                     break
                 b = el.CachedBoundingRectangle
                 if any(b.left <= x < b.right and b.top <= y < b.bottom for x, y in others):
+                    if container:
+                        return el
                     break
                 out.append((el.CachedControlType, el))
                 if not others and self.words(el, row["label"]):
                     break
         except comtypes.COMError:
             pass
-        return out
+        return None if container else out
+
+    def list_boxes(self, rows, one):
+        """The nearest container shared by rows of this list, not a filter or switch elsewhere."""
+        boxes = [r for r in rows if r["role"] == "CheckBox"]
+        if self.web:
+            others = [((r["at"][0] + r["at"][2]) / 2, (r["at"][1] + r["at"][3]) / 2) for r in boxes if r["id"] != one["id"]]
+            group = self.climb(one, others, container=True)
+            if group:
+                children = page.asked(self.window.at["window_id"], group, "kinds")
+                ids = {r["id"] for r in page.rows_of(children, self.window.known_page, True) if r["role"] == "CheckBox"}
+                return [r for r in boxes if r["id"] in ids]
+        else:
+            # Native snapshots give the tree by parent number rather than by element.
+            def parents(r):
+                seen = []
+                while (i := r.get("parent_index")) in self.window.rows and i not in seen:
+                    seen.append(i)
+                    r = self.window.rows[i]
+                return seen
+            paths = [(r, parents(r)) for r in boxes]
+            for parent in parents(one):
+                together = [r for r, path in paths if parent in path]
+                if len(together) > 1:
+                    return together
+        return boxes                    # without a boundary, no extra tick is safe to ignore
 
     def words(self, box, label):
         """What an item says, piece by piece, without its button."""
@@ -319,9 +349,10 @@ For checkboxes with one common button use "then":["Archive"] to press it once af
         said = [x for n, x in enumerate(said) if x not in said[max(0, n - 2):n]]                # a heading and the words in it are two entries
         return tuple(said) or ((name.removesuffix(label).strip() or name,) if name else ())
 
-    def items(self, one, more=()):
+    def items(self, one, more=(), rows=None):
         """The list this button belongs to, top to bottom, every item with what it says: (items, how many buttons of that name stand somewhere else, all rows)."""
-        rows = self.whole()
+        if rows is None:
+            rows = self.whole()
         hits, seen, self.beyond = {r["id"] for r in self.alike(rows, one)} | set(more), {}, 0
         for r in rows if self.web else ():  # a list of thousands: the first of those that are still to do, and of those that are not
             if r["id"] in hits and r["id"] not in more and r["id"] != one["id"]:
@@ -364,6 +395,9 @@ For checkboxes with one common button use "then":["Archive"] to press it once af
         """Which items it will be, before anything is pressed."""
         ids = step["id"] if isinstance(step["id"], list) else ()
         found, far, rows = self.items(one, [int(i) for i in ids])
+        if one["role"] == "CheckBox" and step.get("then"):
+            members = {r["id"] for r in self.list_boxes(rows, one)}
+            found = [x for x in found if x["row"]["id"] in members]
         beyond = 0 if ids else self.beyond
         already = 0
         if ids:
@@ -524,7 +558,7 @@ For checkboxes with one common button use "then":["Archive"] to press it once af
                     return True
 
     def batch(self, items, label):
-        """One approval per card, one press for the whole selection. A tick is never a receipt."""
+        """One approval per card, one press for the whole selection. A tick never proves the button was pressed."""
         lines = [self.line(x) for x in items]
         if len(set(map(flat, lines))) != len(items) or not all(lines) or not flat(label) or len(label) > 200:
             raise Trouble("I cannot tell the items and button apart")
@@ -555,7 +589,10 @@ For checkboxes with one common button use "then":["Archive"] to press it once af
                     self.half = ""
                 marked += 1
             self.apply(items, label, before, card, address)
-            proved = self.results(items, label, before, address)
+            ticks = flat(label) in ("save", "apply", "update", "done", "ok") and bool(re.search(r"\b(?:tick|check|select|enable|choose|turn on)\b", flat(L.wish())))
+            proved = self.results(items, label, before, address, ticks)
+            if ticks and len(proved) == len(items) == self.total:
+                self.ticked = f"Ticked {marked} and pressed {label}."
             why = f'I could not verify "{label}" for the others.' if proved else f'I only marked {marked}. I could not verify "{label}".'
         except pilot.His:
             raise
@@ -613,7 +650,7 @@ For checkboxes with one common button use "then":["Archive"] to press it once af
             if (len(hits) != 1 or hits[0]["id"] != button["id"] or hits[0].get("enabled") is not True
                     or spot is not None and (self.window.point(hits[0]) != spot or self.over(hits[0]))):
                 raise pilot.Stop(question)
-            checked = [r for r in rows if r["role"] == "CheckBox" and r.get("selected") is not False]
+            checked = [r for r in self.list_boxes(rows, items[0]["row"]) if r.get("selected") is not False]
             if (self.web and self.window.url != address or len(checked) != len(items) or not all(r.get("selected") for r in checked)
                     or any(not self.now(x["row"], checked) or not self.fits(x) for x in items)):
                 raise pilot.Stop("The selection changed. Which items should I use?")
@@ -630,7 +667,19 @@ For checkboxes with one common button use "then":["Archive"] to press it once af
         self.tap(button, ready)
         self.pressed.append(((), label))
 
-    def results(self, items, label, before, address):
+    def checked_again(self, items, rows):
+        """Only when the ticks themselves were requested. A redraw may give each box a new id."""
+        if any(r.get("wrong") or r["role"] == "Text" and bad(r["label"]) for r in rows):
+            return set()
+        live, _, _ = self.items(items[0]["row"], rows=rows)
+        key = lambda x: (x["row"]["label"], x["row"].get("hint"), x["parts"])
+        found = {}
+        for x in live:
+            k = key(x)
+            found[k] = k not in found and x["row"].get("selected") is True
+        return {n for n, x in enumerate(items) if found.get(key(x))}
+
+    def results(self, items, label, before, address, ticks):
         """Count only the approved rows that disappeared or acquired the requested state."""
         action = flat(label)
         state = {"flag": "flagged", "star": "starred", "archive": "archived", "complete": "completed", "resolve": "resolved", "close": "closed", "move": "moved"}.get(action)
@@ -639,12 +688,10 @@ For checkboxes with one common button use "then":["Archive"] to press it once af
         wanted = re.compile(rf"(?<!\w)(?<!not )(?<!not yet )(?<!never ){re.escape(state)}(?!\w)") if state else None
         anchors = {self.key_of(r) for r in before if r.get("head") or r["role"] in ("CheckBox", "Button", "Header")}
         anchors.difference_update(self.key_of(x["row"]) for x in items)
-        end, since = time.perf_counter() + 1.5, {}
-        while True:
-            self.terppilot.check()
-            rows = self.here(self.whole())
-            if self.web and self.window.url != address:
-                return set()
+
+        def observed(rows):
+            if ticks:
+                return self.checked_again(items, rows)
             boxes = {self.key_of(r): r for r in rows if r["role"] == "CheckBox"}
             names, proved = None, set()
             for n, x in enumerate(items):
@@ -662,7 +709,16 @@ For checkboxes with one common button use "then":["Archive"] to press it once af
                     is_now = flat(" ".join((now["label"], str(now.get("value") or ""), *words)))
                     if wanted.search(is_now) and not wanted.search(was) and not bad(is_now):
                         proved.add(n)
-            # A refresh can hide every row briefly, even on an unsuccessful press.
+            return proved
+
+        # A refresh can hide every row briefly, even on an unsuccessful press.
+        end, since = time.perf_counter() + 1.5, {}
+        while True:
+            self.terppilot.check()
+            rows = self.here(self.whole())
+            if self.web and self.window.url != address:
+                return set()
+            proved = observed(rows)
             t = time.perf_counter()
             since = {n: since.get(n, t) for n in proved}
             steady = {n for n, start in since.items() if t - start >= .4}
