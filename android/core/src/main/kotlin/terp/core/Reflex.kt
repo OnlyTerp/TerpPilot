@@ -230,6 +230,7 @@ object Reflexes {
         // Normalize the command before an opening quote, never the quoted search itself.
         val quote = search.indexOfAny(charArrayOf('"', '“', '‘', '\''))
         val request = if (quote > 0) search.take(quote).replace(Regex(" {2,}"), " ") + search.drop(quote) else search
+        if (SpotifyRequest.needsSelection(request)) return null
         ReflexApps.read(literal, request)?.let { return Move.Do(listOf(it)) }
         if (ReflexApps.unknownPlayer(literal)) return Move.Tell(Line(Line.Key.UNKNOWN_MUSIC_APP))
         if (time.matches(s)) return Move.Tell(Line(Line.Key.TIME_IS, Line.Time(LocalTime.now())))
