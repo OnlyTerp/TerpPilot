@@ -24,7 +24,7 @@ LONG, SOME = 30, 12             # so many words are a ramble whatever is in them
 MOST = 28                       # names that the model gets to see
 WIDE = 6                        # words of one spoken name
 SURE = .77                      # a name that fits less well is not told
-ENOUGH = .35                    # seconds that looking for names may take in a huge project
+ENOUGH = .7                     # seconds that looking for names may take in a huge project
 
 # He takes something back while he speaks. "Actually" alone is no correction, and "no" only where a new try follows
 TURNS = re.compile(r"(?i)(?:^|[\s,.;:!?-])(?:(?:no|nope|oh|oops),? (?:wait(?! (?:time|list|state)s?\b)|sorry|actually|scratch|not|make that|to the|the|in the|on the|i mean)|(?:wait|sorry|hold on),? (?:no|actually|not|make|i mean)|scratch that|strike that|forget (?:that|it|the)|never ?mind|"
@@ -115,6 +115,7 @@ def branches(folder):
 
 CUES = set("function method class component hook file module script page page's branch table type enum constant variable service worker".split())
 PLAIN = CUES | set("button system manager service controller server client model view container wrapper helper handler provider factory window image input error event state value count index table leave".split())       # as the last word of a name they say nothing by themselves
+DULL = words.COMMON | set("should must not no yes now then than just only also too very really maybe but so if when where who why how all any some more most less much many same other one two three first second third last new old good bad off out over under into about after before again because think thing things".split())      # a name made of these alone is hardly ever what he means
 CUT = re.compile(r"[^\W_]+(?:['\u2019][^\W_]+)*|\.(?=\w)|[^\w\s]")
 TESTY = re.compile(r"(?i)(?:^|[/._-])(?:tests?|specs?)(?:[/._-]|$)")
 
@@ -123,6 +124,9 @@ TESTY = re.compile(r"(?i)(?:^|[/._-])(?:tests?|specs?)(?:[/._-]|$)")
 def _heard():
     match = _find("match")
     return re.compile("(?i)" + "|".join([r"\b[b-hj-z]\b", rf"\b(?:{'|'.join(match.LETTERS)})\b", r"hundred|ty [a-z]+\b", *(f"(?:{p.pattern})" for p, _ in match.HEARD)]))
+
+
+STRANGE = re.compile(r"[^\w./@+$\[\]()# -]|\w+ \w+ \w+ \w+ \w+")       # whoever wrote the project chose its file names. One that is a sentence tells the model nothing
 
 
 class Repo:
@@ -160,9 +164,9 @@ class Repo:
             self.of, self.twigs = now, Names(sorted(self.trees))
         return now
 
-    def heard(self, text, wait=1.0):
+    def heard(self, text, wait=None):
         """[(what he said, the name, what it is, where)], in the order he said them. Many only sound alike: which he means, the sense of the sentence says."""
-        if not (now := self.ready(wait)):
+        if not (now := self.ready(wait or (.5 if self.project.now else 3))):          # what it knew a moment ago is good enough. The first look at a project was begun while he spoke
             return []
         odd = _heard()
         until, match, found = time.perf_counter() + ENOUGH, _find("match"), {}
@@ -209,7 +213,7 @@ class Repo:
             forms = [match.Name([x.lstrip("0") or "0" if x.isdigit() else x for w in line.split() for x in match.cut(w)] or [line.casefold()])]
             if odd.search(line):                # spelled letters, and what the ears make of words that only programmers say
                 forms += [q for q, _ in match.spoken(line)[:4]]
-            for q in forms:
+            for q in () if len(low) > 1 and all(w in DULL for w in low) else forms:
                 for kind, of in kinds:
                     for i in of.flat.get(q.flat, ())[:6]:
                         name = of.names[i]
@@ -222,7 +226,7 @@ class Repo:
                         exact.append((kind, name, match.close(q, of.forms[i])))
             if exact:
                 told(piece, exact, .97)
-            elif len(low) in (2, 3, 4) and not all(w in words.COMMON or w.isdigit() for w in low):
+            elif len(low) in (2, 3, 4) and not all(w in DULL or w.isdigit() for w in low):
                 later.append((piece, line))
             elif len(low) == 1 and not end and (len(low[0]) > 8 and low[0] not in words.COMMON or any(c.isupper() for c in bare[0][1:])):
                 later.append((piece, line))
@@ -231,7 +235,9 @@ class Repo:
                 break
             if any(taken[piece[0][0][1]:piece[-1][0][2]]):
                 continue
-            near = [(kind, name, fits) for kind, of in kinds for fits, name in of.ask(line)[:2] if fits >= SURE]
+            whole, number = len(line.replace(" ", "")), bool(re.search(r"\d", line))
+            fair = lambda bits: (len(bits) > 1 or len("".join(bits)) > .8 * whole) and (not number or any(x.isdigit() for x in bits)) and not all(x in DULL for x in bits)        # "dash feels" is not FEEL, and "5 seconds" is a time
+            near = [(kind, name, fits) for kind, of in kinds for fits, name in of.ask(line)[:3] if fits >= SURE and fair(match.cut(name))]
             if near:
                 top = max(f for *_, f in near)
                 told(piece, [x for x in near if x[2] > top - .04], top)
@@ -253,7 +259,7 @@ class Repo:
         some, out = {}, sorted(out, key=lambda x: (-x[0], bool(TESTY.search(x[5])), x[5].count("/")))
         for x in out:                           # one word can be the name of many things
             some.setdefault(x[1], []).append(x)
-        out = sorted((x for xs in some.values() for x in xs[:4]), key=lambda x: -x[0])[:MOST]
+        out = sorted((x for xs in some.values() for x in xs[:4] if len(x[3]) < 100 and len(x[5]) < 200 and not STRANGE.search(x[3] + x[5])), key=lambda x: -x[0])[:MOST]
         return [x[2:] for x in sorted(dict(((x[3], x[4]), x) for x in reversed(out)).values(), key=lambda x: x[1])]
 
     @staticmethod
@@ -367,7 +373,7 @@ _FRONT = re.compile(r"(?i)^\W*(?:(?:no|nope|wait|okay|ok|um+|uh+|hm+|oh|yeah|yes
 _DROP = r"(?:drop|remove|delete|skip|take out|leave out|leave off|forget|scratch|lose|kill|cut|cut out|never ?mind|get rid of|without)"
 _DROPS = re.compile(rf"(?i){_DROP} {_AT('n')}(?: (?:and|,) {_AT('m')})?(?: (?:again|please|out|for now|completely))*")
 _ABOUT = re.compile(rf"(?i){_DROP} (?:the )?(?:one|part|point|pot|bit|thing|line|sentence|stuff) (?:about|with|where|that says) (?:the )?(?P<what>[^,.;]+)")
-_ADDS = re.compile(r"(?i)(?:(?:also|and|then|plus)\W+)*(?:(?<=also )(?=(?:don['\u2019]?t|do not|make sure|never|keep|leave|use|run|it|please)\b)|(?<=also, )(?=(?:don['\u2019]?t|do not|make sure|never|keep|leave|use|run|it|please)\b)|(?:say|mention|put in|add)[\s,:]+(?:also )?(?!.*\b(?:to|on|in) (?:my|the) (?:\w+ )?(?:lists?|notes?|calendar|cart|basket|diary|agenda|to-?dos?)\b)(?:that[\s,]+)?|(?:tell|remind) (?:it|him|her|them|claude|codex|omp|hermes)[\s,:]+(?:also )?(?:that[\s,]+)?)(?P<what>.+)", re.S)
+_ADDS = re.compile(r"(?i)(?:(?:also|and|then|plus)\W+)*(?:(?<=also )(?=(?:don['\u2019]?t|do not|make sure|never|keep|leave|use|run|it|please)\b)|(?<=also, )(?=(?:don['\u2019]?t|do not|make sure|never|keep|leave|use|run|it|please)\b)|(?:say|mention|put in|add)[\s,:]+(?:also )?(?!.*\b(?:to|on|in) (?:my|the) (?:\w+ )?(?:lists?|notes?|calendar|cart|basket|diary|agenda|to-?dos?)\b)(?:that[\s,]+)?|(?:(?:tell|remind) (?:it|him|her|them)|(?<=also )tell (?:claude|codex|omp|hermes))[\s,:]+(?:also )?(?:that[\s,]+)?)(?P<what>.+)", re.S)
 _FIRST = re.compile(rf"(?i)(?:(?:put|move|make|do) )?{_AT('n')} (?:first|at the (?:top|start|beginning)|on top|to the (?:top|start|front)|up front)")
 _LAST = re.compile(rf"(?i)(?:(?:put|move|make|do) )?{_AT('n')} (?:last|at the (?:end|bottom)|to the (?:end|bottom))")
 _SWAP = re.compile(rf"(?i)(?:swap|switch) {_AT('n')} (?:and|with) {_AT('m')}(?: around)?")

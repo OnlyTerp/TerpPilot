@@ -418,6 +418,8 @@ class Engine:
             if some[0]["act"] == "error":       # what stopped it stands on the screen, and a new helper would not know it
                 return None
         look, new = e.ask("look") if e.ready() else None, set()
+        if re.fullmatch(r"(?:copy|turn(?: \w+)?) (?:it|this|that)(?: thing)?(?: off| on)?", say.clear(text)) or look and not look.get("playing") and re.fullmatch(r"stop (?:it|this|that)", say.clear(text)):
+            return None                         # said of the music, the light and the cat just as well
         self.it, self.first = [], look["chosen"] if look else None
         try:
             for s in some:
@@ -447,6 +449,8 @@ class Engine:
                 return bool(hits) and (hits == [1] or hits[0][0] > 2.5) or act == "find" and bool(look and self.named(s["name"], look, loose=False))
             if look is None:
                 return act not in ("set", "size", "move", "get", "remove", "copy", "select", "rename", "add") or not re.search(r"\b(?:window|file|page|lights?|sound|volume|text)\b", str(s))
+            if act == "rename" and re.fullmatch(r"(?:the |this |that )?(?:folder|file|chat|tab|photo|picture)s?", str(s["of"])) or act == "set" and re.search(r"\b(?:minutes?|hours?|o'?clock|am|pm)\b", str(s.get("to", ""))):
+                return False                    # a node can be called so, and his folder and his kitchen timer are more likely
             if act in ("size", "move", "remove", "copy", "select", "rename"):
                 self.which(s["of"], look, many=True)
             elif act in ("set", "get"):
@@ -467,6 +471,8 @@ class Engine:
                 return bool(find(s["name"] + " script", files(e.folder)))
             elif act == "key" and not s.get("keys") and s.get("name") and not s.get("new"):
                 return bool(self.action(s["name"], look["actions"]))
+            elif act == "key" and s.get("keys") and s.get("name") and not s.get("new"):          # "set the alarm to seven"
+                return bool(self.action(s["name"], look["actions"]) or re.search(r"\b(?:bind|map|assign|keys?|button)\b", str(getattr(self.host, "asked", "") or "").casefold()))
             elif act == "run" and s.get("scene"):
                 return bool(find(s["scene"] + " scene", files(e.folder)))
             return True
@@ -535,7 +541,7 @@ class Engine:
         had = (e.folder / "addons/terppilot/plugin.gd").is_file() and PLUGIN in read(e.folder / "project.godot")
         if had and self.waited(lambda: e.ready(), 6):          # it is only starting
             return e
-        if not self.host.approve(f"Put my small helper into the project {name} and start Godot again? It adds the folder addons/terppilot and switches it on. Without it I can only run, stop and look for files there"):
+        if not self.host.approve(f"Put my small helper into the project {name} and start Godot again", "It adds the folder addons/terppilot and switches it on. Without it I can only run, stop and look for files there"):
             raise Declined("I left the project as it is")
         for h, pid, title in native.titles():
             if pid == e.pid and TITLE.search(title):
@@ -566,7 +572,7 @@ class Engine:
     def do_leave(self, e, s):
         if not (e.folder / "addons/terppilot").is_dir():
             raise Trouble("my helper is not in this project")
-        if not self.host.approve("Take my helper out of this project? It removes the folder addons/terppilot"):
+        if not self.host.approve("Take my helper out of this project", "It removes the folder addons/terppilot"):
             raise Declined("I left it there")
         if e.ready():
             e.ask("leave")
@@ -973,7 +979,7 @@ class Engine:
         if any(n["path"] == "." for n in some):
             raise Trouble("that is the root of the scene, and I leave it")
         inside = sum(any(x["path"].startswith(n["path"] + "/") for n in some) for x in look["nodes"])
-        if not self.host.approve(f"Remove {listed(names)} from this scene" + (f", with the {inside} node{'s' * (inside != 1)} inside" if inside else "") + "?"):
+        if not self.host.approve(f"Remove {listed(names)} from this scene" + (f", with the {inside} node{'s' * (inside != 1)} inside" if inside else "")):
             raise Declined("I removed nothing")
         d = e.ask("remove", nodes=[n["path"] for n in some])
         self.keep(e, d, listed(d["gone"]))

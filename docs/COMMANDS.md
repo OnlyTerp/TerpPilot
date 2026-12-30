@@ -256,6 +256,7 @@ More: [Routines and reminders](ROUTINES.md).
 - "Find 45 minutes tomorrow from nine to noon, leaving ten minutes around each meeting." It tells you which gaps are long enough. Leave off the last part if you need no extra time.
 - "What does my lease say about pets?" It looks in the documents on your PC and names the file and the page.
 - "Fill in this form, my name is Ada Lovelace and I live in Oslo." It fills in a copy of the PDF, tells you what is still empty, and never signs by itself.
+- "What did I miss in design?" "Who is waiting for me?" "Tell Ana I'm five minutes late." "Answer in the thread: the lighter one." With Slack, Discord or Microsoft Teams in front, or named: "Anything important in Slack?" Before it sends you see the person and the place, and what you had not read stays unread. "Thumbs up on that", "Mute this until tomorrow", "Mark that as unread" and "Set my status to lunch till one" need no yes.
 - "Find the email from Katrin about the deposit." "Write her that Friday works." In Gmail or Outlook in your browser. The answer is written and not sent.
 - "What did I miss?" "Tell me when Sam writes." Switch on "Read my notifications" first.
 - "Check this before I send it." It underlines a wrong weekday, a total that does not add up, a missing attachment. It changes and sends nothing.

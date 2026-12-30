@@ -30,9 +30,9 @@ Keep one copy of the page open, in front. Name a button (“Make the Join now bu
 
 For a phone layout, put the preview at phone width first. The comparison uses the size you see. A visible change is not proof that the result is right.
 
-**What it cannot do.** It does not play your game to see whether the jump feels right: that is for you. It sees that the program starts, that it stays up for a moment, and new errors it prints. The two pictures are not of the same moment. Without a connected preview it sees only console errors from a fresh page load. An agent in a chat of its own cannot be stopped from here. Projects in WSL, over SSH or in a container are out of reach.
+**What it cannot do.** It does not play your game to see whether the jump feels right: that is for you. It sees that the program starts, that it stays up for a moment, and new errors it prints. The two pictures are not of the same moment. For a site without a connected preview it loads the page once more in Edge or Chrome without a window, without your sign-ins, and sees only the console errors of that load. An agent in a chat of its own cannot be stopped from here. Projects in WSL, over SSH or in a container are out of reach.
 
-**What was tried.** See the numbers in the [change log](../CHANGELOG.md): four small projects with planted mistakes and OpenCode with a free model as the agent. The commands for the other agents come from their own help and were not run with an account.
+**What was tried.** On 30 December 2026, on a Windows test machine, with four small made-up projects (a pygame game, a Godot game, a site with Node, a Tk program) and twelve planted mistakes: OpenCode with a free model mended all twelve, each after one sentence and one yes, in 22 to 153 seconds until the agent was done. Typed, not spoken. Claude Code, Codex, Cursor and Gemini CLI were only started there without an account, and TerpPilot said that a sign-in is missing. OMP, Aider and a chat in one of the apps were tried with stand-ins or not at all.
 
 ## The add-ons
 
@@ -150,6 +150,15 @@ Leave only one place with that name open. TerpPilot asks to look in Studio for a
 - "Rename this to Lobby Door." "Find Lobby Door." "Move the camera to it." "Group these as Arena." "Undo that." A recorded change only goes back if it's still the last Studio edit.
 - "Open the Round Manager script." "Insert a script" puts it in ServerScriptService. "Put a local script in this" uses the selection. "Add a module script called Inventory."
 - "Why is it erroring?" looks for the latest script error in Output, tries to open the line and explains a likely cause. "Fix it" asks your recent coding agent, or name one: "Have Codex fix this error." **Review the message and destination.** Only after your yes does that agent get the place name, script path, line number, error and at most that one source line. Its own settings decide what it can do.
+
+### Build in a new Baseplate
+
+Use a **new, empty, unpublished Baseplate**, with only that Studio window open. Leave Open Cloud permissions off. Connect Studio as above and choose a brain. Download the Windows tools from [Luau's releases](https://github.com/luau-lang/luau/releases), unzip them, set the Windows user environment variable `TERPPILOT_LUAU` to the full path of `luau-analyze.exe`, and restart TerpPilot. Without the checker the build stops.
+
+- Try "Build an obby with five jumps that get harder, a checkpoint in the middle and a red kill brick under it, then play it and prove it can be finished." Listen to the plan. Check the place and approve the build separately from looking. The model gets the plan and a list of permitted calls, not the place or your code. It writes only the connections between parts and fixed server functions. TerpPilot checks the calls and runs Luau's analyzer locally. It doesn't check Roblox API types.
+- Change the plan: "No, make the last two moving platforms and the kill brick lava." Check the revised request before saying yes. In Edit, try "The third jump is too far, fix it." That extends just the third landing towards you. "Prove the obby again" uses Studio's own Play controls, W and Space, then stops the test. Keep Studio in front and leave the controls alone. An unverified finish isn't a pass. If interrupted, check the mode and say "Stop the test" if needed.
+- In **separate fresh places**, try "Build a door with a button", "Add a coin pickup with a counter", "Make a round timer", "Create a shop pad without real purchases" or "Build an NPC that walks a path." Then "Make the button blue", "Make the coin worth five", "Set the round to twenty seconds", "Set the price to ten coins" or "Set the NPC speed to eight". The shop trades pretend coins for a glow in that session only.
+- Each build is one Studio undo, and each later correction is another. "Undo that" only reverses the matching last recorded change. Nothing saves or publishes the place.
 
 ## What leaves your PC
 

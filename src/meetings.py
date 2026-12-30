@@ -67,16 +67,17 @@ IN = r"(?: (?:in|on|for|from) (?:my |the )?(?:google |microsoft )?(zoom|teams|me
 CALL = r"(?:(?:google |microsoft )?(zoom|teams|meet|discord|slack) )?(?:video )?(?:call|meeting|huddle|voice chat|voice channel)"
 LENS = r"(?:(?:my |the )?(?:camera|cam|webcam)|my video)"
 ASKS = [(re.compile(rf"(?:{x}){IN}"), act) for x, act in (
-    (r"mute (?:me|myself)|(?:put|set) (?:me|myself) on mute|go on mute", "mute"), (r"unmute (?:me|myself)|take me off mute", "unmute"),
+    (r"mute (?:me|myself)|(?:put|set) (?:me|myself) on mute|go on mute", "mute"), (r"un-?mute (?:me|myself)|take me off mute", "unmute"),
     (r"mute (?:my |the )?(?:mic|microphone)|turn (?:off (?:my|the) (?:mic|microphone)|(?:my|the) (?:mic|microphone) off)|(?:mic|microphone) off", "mute mic"),
     (r"unmute (?:my |the )?(?:mic|microphone)|turn (?:on my (?:mic|microphone)|my (?:mic|microphone) (?:back )?on)|(?:mic|microphone) on", "unmute mic"),
     (rf"(?:turn |switch )?{LENS} off|(?:turn off|switch off|shut off|kill|stop) {LENS}", "camera off"), (rf"(?:turn |switch )?{LENS} (?:back )?on|(?:turn on|switch on|start) {LENS}", "camera on"),
-    (r"(?:raise|put up) my hand|put my hand up", "raise hand"), (r"(?:lower|put down|take down) my hand|(?:put|take) my hand down", "lower hand"),
+    (r"(?:raise|put up) my hand|put my hand up|raise hand|hand up(?: for me)?", "raise hand"), (r"(?:lower|put down|take down) my hand|(?:put|take) my hand down", "lower hand"),
     (r"am i (?:muted|unmuted|on mute)", "muted"), (r"(?:is )?my (?:mic|microphone) (?:muted|on|off)", "muted mic"), (rf"is {LENS} (?:on|off)|am i on camera|can they see me", "seen"))]
 LEAVE = re.compile(rf"(?:leave|exit|quit|get out of|get me out of|drop out of) (?:(?:the|this|my) )?{CALL}(?: (?:now|please))?|leave (zoom)")      # "quit zoom" closes the program
 # What he shows the others. "Share this page with Sam" and "share this post" are something else
-SHARE = re.compile(rf"(?:share|present|show(?: (?:them|everyone|everybody|the others|the call|people))?|screen ?share)(?! me\b)(?P<what> (?:this|that|the current|the active|my)(?: (?:window|app|program|page|tab|one))?| (?:my |the |this |my whole |the whole |my entire )?(?:screen|desktop|monitor)| (?:the |my )?[\w][\w' .-]{{1,40}}?(?: (?:window|sheet|deck|tab))?)??(?P<not>,? not (?:this|that)(?: one| window)?)?(?P<in> (?:in|on|to|with|for) (?:(?:the|this|my) (?:call|meeting|huddle|others|team|group)|everyone|everybody|them)| (?:in|on) (?:my |the )?(?:google |microsoft )?(?:zoom|teams|meet|discord|slack)(?: call| meeting| huddle)?)?(?: (?:now|please))?")
-UNSHARE = re.compile(rf"(?:stop|end|quit) (?:sharing|presenting|screen ?sharing|(?:the |my )?(?:screen ?share|presentation|share))(?: (?:my |the |this )?(?:screen|window|desktop|it|this|that))?{IN}")
+SHARE = re.compile(rf"(?:let (?:them|everyone|everybody|the others|people) see|share|present|show(?: (?:them|everyone|everybody|the others|the call|people))?|screen ?share)(?! me\b)(?P<what> (?:this|that|the current|the active|my|the front)(?: (?:window|app|program|page|tab|one)(?: (?:i've got|i have|that's|that is) (?:open|up|here|in front))?)?| the window (?:in front(?: of me)?|i've got open|i have open|i'm in)| (?:my |the |this |my whole |the whole |my entire )?(?:screen|desktop|monitor)| (?:the |my )?[\w][\w' .-]{{1,40}}?(?: (?:window|sheet|deck|tab))?)??(?P<not>,? not (?:this|that)(?: one| window)?)?(?P<in> (?:in|on|to|with|for) (?:(?:the|this|my) (?:call|meeting|huddle|others|team|group)|everyone|everybody|them)| (?:in|on) (?:my |the )?(?:google |microsoft )?(?:zoom|teams|meet|discord|slack)(?: call| meeting| huddle)?)?(?: (?:now|please))?")
+SHOWN = re.compile(r"(?:this|that)$|\b(?:(?:this|that) one|screen|desktop|window|deck|slides?|slideshow|sheet|spreadsheet|table|tab|page|site|app|program|presentation|doc|document|excel|word|powerpoint|browser|chrome|figma|code|editor|design|mock-?ups?|chart|map|demo|notepad|numbers|budget|report)\b")          # what stands in a window. "Show them who's boss" does not
+UNSHARE = re.compile(rf"un-?share(?: (?:it|this|that|my screen|my window))?|(?:stop|end|quit|kill) (?:sharing|presenting|showing(?= (?:my|the|this) (?:screen|window))|screen ?sharing|(?:the |my )?(?:screen ?share|presentation|share)(?: thing)?)(?: (?:my |the |this )?(?:screen|window|desktop|it|this|that))?{IN}")
 PICKS = dict(window=re.compile(r"(?i)(?:a |an? )?(?:application )?windows?|fenster|ventana|fen[e\u00ea]tre|janela|finestra|app(?:lication)?s|anwendungen|aplicaciones|aplicativos|applicazioni"),
              screen=re.compile(r"(?i)(?:your |a )?entire screen|screens?|desktops?|bildschirme?|(?:gesamter|ganzer) bildschirm|pantalla(?: completa| entera)?|(?:tout )?l.[e\u00e9]cran(?: entier)?|tela(?: inteira)?|(?:intero )?schermo"))
 GOES = re.compile(r"(?i)share|go live|start sharing|present|teilen|freigeben|compartir|partager|compartilhar|condividi")
@@ -309,7 +310,18 @@ class Meetings:
 
     # ---- what the host calls ----------------------------------------------
     def quick(self, text, window):
-        t = " ".join(text.split())
+        import callnotes                        # which needs this file's neighbours, and is there anyway
+        said = str(getattr(self.host, "asked", "") or "")
+        rows = [" ".join(text.split()), *(callnotes.said_plainly(said) if len(said) < 200 else ())]
+        for t in rows + ([x for x in callnotes.said_plainly(said, True) if x not in rows] if len(said) < 200 else []):
+            if (step := self.meant(t)) and (t in rows or step["act"] in ("mute", "mute mic", "camera off", "raise hand", "lower hand", "stop sharing")):          # these show nobody more of him, so a loose word beside them is no reason to wait
+                if what := step.get("what"):
+                    step["what"] = callnotes.first(what, said)
+                    if callnotes.BACKS.search(re.sub(r"^ ?not (?:this|that|the \w+)\b", "", what[len(step["what"]):].strip())):
+                        return None
+                return step
+
+    def meant(self, t):
         if len(t) > 80:
             return None
         if re.fullmatch(r"(?:wait |sorry |oh )*(?:i'm (?:still )?(?:on mute|muted),? )?unmute(?: me)?", t) and t != "unmute me" or t == "mute":       # alone it may be the sound of the PC. In a call it is he, unless that is what is off
@@ -318,7 +330,7 @@ class Meetings:
             return None
         if UNSHARE.fullmatch(t):
             return dict(do="call", act="stop sharing", **(dict(app=app) if (app := next((x for x in UNSHARE.fullmatch(t).groups() if x), None)) else {})) if self.in_call() else None
-        if (m := SHARE.fullmatch(t)) and (m["what"] or m["in"]) and (m["in"] or re.fullmatch(r" (?:this|that|the current|the active|my) (?:window|app|program)| (?:my |the |my whole |the whole |my entire )?(?:screen|desktop)| .+ (?:window)", m["what"] or "") or m["not"] or t.startswith(("show them", "present", "screen"))) and self.in_call():
+        if (m := SHARE.fullmatch(t)) and (m["what"] or m["in"]) and (m["in"] and (not m["what"] or SHOWN.search(m["what"])) or re.fullmatch(r" (?:this|that|the current|the active|my|the front) (?:window|app|program).*| the window (?:in front(?: of me)?|i've got open|i have open|i'm in)| (?:my |the |my whole |the whole |my entire )?(?:screen|desktop)| .+ (?:window)", m["what"] or "") or m["not"] or t.startswith(("show them", "let ", "present", "screen")) and SHOWN.search(m["what"] or "")) and self.in_call():
             named = re.search(r"\b(zoom|teams|meet|discord|slack)\b", m["in"] or "")
             return dict(do="call", act="share", what=(m["what"] or "this").strip(), **(dict(app=named[1]) if named else {}))
         for rule, act in ASKS + [(LEAVE, "leave"), (END, "end for all")]:
@@ -543,7 +555,7 @@ class Meetings:
         if re.fullmatch(r"(?:my |the |this |my whole |the whole |my entire )?(?:screen|desktop|monitor)", what):
             return "screen", "", "your whole screen, with everything that comes up on it"
         rows = [(h, pid, title) for h, pid, title in native.titles() if h != call.hwnd and self.host.desktop.allowed(pid) and title.strip() and not privacy.names.shut(h)]
-        if re.fullmatch(r"(?:this|that|the current|the active|my)(?: (?:window|app|program|page|tab|one))?", what):
+        if re.fullmatch(r"(?:(?:this|that|the current|the active|my|the front)(?: (?:window|app|program|page|tab|one)(?: (?:i've|i have|that) .*)?)?|the window (?:in front(?: of me)?|i'?ve got open|i have open|i'm in)|(?:what|the (?:thing|window)) i'm (?:looking at|in|on)|the (?:front window|one in front))", what):
             h = window.at["window_id"] if window is not None else 0
             if h == call.hwnd:
                 raise pc.Trouble("the call itself is in front. Say which window, for example: share Excel")

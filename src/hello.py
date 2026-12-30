@@ -52,6 +52,7 @@ ANYWHERE = [("draw", "draw me how a rocket flies"), ("workers", "have an agent c
 # These work on every PC, with every brain, without a model and without the internet, so they are what he hears of when the rest did not work.
 SURE = [("", "set a timer for ten minutes"), ("system", "take a screenshot"), ("", "turn it down a bit")]
 BROWSER = "open YouTube"
+FIRST = "open Notepad"      # what somebody new tries first: every Windows has it, he sees at once that it worked, and it needs no model, no account and no internet
 LATER = {"what are my agents doing"}           # nothing to see for somebody who has just begun
 SAFE_APPS = [("spotify", "Spotify"), ("notepad", "Notepad"), ("calculator", "Calculator"), ("paint", "Paint")]          # to open one of these is no harm, and everybody sees at once that it worked
 
@@ -235,7 +236,7 @@ class Hello:
             out += [x for x in goes[:2] if x not in out]
         if "draw" in self.host.addons:
             out.append("what am I looking at?")
-        return [x for x in dict.fromkeys(out) if there or slow() or short(x)]       # without the internet only a brain on this PC can answer
+        return [x for x in dict.fromkeys(out) if short(x) or not self.alone() and (there or slow())]       # without the internet only a brain on this PC can answer
 
     def goes(self, name, window):
         """A link or a tab with exactly that name. Never a button: that could do anything."""
@@ -248,14 +249,20 @@ class Hello:
 
     def anywhere(self):
         out, sure = [text for need, text in ANYWHERE if (not need or need in self.host.addons) and not (self.teaching and text in LATER) and (need != "workers" or agents())], self.sure()
+        if self.alone():
+            return sure + [FIRST, *[BROWSER] * online()]
         if not online():
             return sure + [x for x in out if x not in sure and slow() and "YouTube" not in x]
         return sure + [x for x in out if x not in sure] if slow() else out
 
+    def alone(self):
+        """Is there no model at the moment? It starts all the same, see offline.py, and then only what needs none may be suggested."""
+        return bool(getattr(self.host.s, "limited", None))
+
     def three(self, window):
         """The first three things to try: one that happens at once, one that shows that it sees the screen, and one it makes for him.
         With a brain that is slow or cannot be reached two of them need none, so nobody's first request is a minute of waiting."""
-        have, easy = self.ideas(window), slow() or not online()
+        have, easy = self.ideas(window), slow() or not online() or self.alone()
         quick = [x for x in have if short(x)]
         long = [x for x in have if x not in quick]
         first = (quick + [BROWSER if online() else SURE[0][1]])[0]
@@ -266,7 +273,9 @@ class Hello:
 
     def tip(self, window):
         """The one that is his now, in his language if it has words for it."""
-        if tongue.code == "en" and self.level() == 0 and "practice" not in (self.told_ or []):
+        if tongue.code == "en" and self.level() == 0:
+            return FIRST if self.place(window) != "notepad" else SURE[0][1]
+        if tongue.code == "en" and self.level() == 1 and "practice" not in (self.told_ or []):
             return "let me practise"
         three, n = self.three(window), min(self.level(), LESSONS - 1)
         return (his(three[n:n + 1]) or his([x for x in [BROWSER] * online() + self.sure() if x not in three[:n]]) or three[n:n + 1])[0]
@@ -329,7 +338,7 @@ class Hello:
         if s.turn or s.piece[0] or s.active or s.heard_from and s.ear is None:
             return
         self.greeted = time.time()
-        text = line("hi", f"Hi, I'm Terp. {self.at(window)}: {{}}. I do the rest.", bare(self.shown))
+        text = line("hi", f"Hi, I'm Terp. {'Try' if self.shown == FIRST else self.at(window)}: {{}}. I do the rest.", bare(self.shown))
         self.host.push(t="saying", text=text)
         s.tell("[read] " + text)                    # word for word, and once more if the voice stays silent
 

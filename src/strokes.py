@@ -523,6 +523,22 @@ def picture(hwnd):
         g.SelectObject(mine, old), g.DeleteObject(sheet), g.DeleteDC(mine), u.ReleaseDC(hwnd, dc)
 
 
+def changed(a, b, least):
+    """Which pixels of two looks at the same thing differ by more than `least` in one of their three colours.
+    picture() cuts the fourth byte of each pixel off a look. With that byte back OpenCV compares the looks where they lie, some 15 times as fast as numpy."""
+    def whole(x):
+        base, start = x.base, x.ctypes.data
+        if x.strides[1:] == (4, 1) and x.strides[0] >= 4 * x.shape[1] and isinstance(base, np.ndarray) and base.flags.c_contiguous:
+            begin = base.ctypes.data
+            if begin <= start and start + (x.shape[0] - 1) * x.strides[0] + 4 * x.shape[1] <= begin + base.nbytes:
+                return np.lib.stride_tricks.as_strided(x, x.shape[:2] + (4,), writeable=False)
+    if a.shape == b.shape and a.size and a.dtype == b.dtype == np.uint8 and 0 <= least <= 255:
+        one, two = whole(a), whole(b)
+        if one is not None and two is not None:
+            return cv2.inRange(cv2.absdiff(one, two), (0, 0, 0, 0), (least, least, least, 255)) == 0
+    return np.abs(a.astype(np.int16) - b).max(2) > least
+
+
 def paper(image):
     """The colour of the board itself: the one that is there most."""
     part = image[::8, ::8]
@@ -2699,13 +2715,12 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
     @staticmethod
     def other(a, b, page, least=60, but=None):
         """How many pixels of the page differ by more than `least` between these two looks at the window. but: not where this ink is, nor right beside it."""
-        from PIL import Image, ImageFilter
         x0, y0, x1, y1 = page
         if a.shape != b.shape:
             return 1e9
-        differs = (np.abs(a[y0:y1, x0:x1].astype(np.int16) - b[y0:y1, x0:x1]).max(2) > least) & page.free()
-        if but is not None:
-            differs[:but.shape[0], :but.shape[1]] &= np.asarray(Image.fromarray(but).filter(ImageFilter.MaxFilter(9))) == 0
+        differs = changed(a[y0:y1, x0:x1], b[y0:y1, x0:x1], least) & page.free()
+        if but is not None and but.size:
+            differs[:but.shape[0], :but.shape[1]] &= cv2.dilate(but, np.ones((9, 9), np.uint8)) == 0
         return np.count_nonzero(differs)
 
     @staticmethod
@@ -2805,7 +2820,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                 if self.other(now, before, across) > 40:          # not all that moves is the drawing, and his things may be back on the clipboard only when Paint has taken it
                     if home(now):
                         return now, True
-                    fresh = (np.abs(now[y0:y1].astype(np.int16) - before[y0:y1]).max(2) > 60) & across.free()
+                    fresh = changed(now[y0:y1], before[y0:y1], 60) & across.free()
                     if inked(now[y0:y1][fresh]).sum() > .3 * len(ys):
                         lost = lost or time.perf_counter()
                         if time.perf_counter() - lost > .3:

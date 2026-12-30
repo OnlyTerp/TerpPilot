@@ -387,6 +387,7 @@ ends = lambda row: own(row) and len(row["label"]) < 40 and (effects.ends(row["la
 buttons = lambda rule, window: [r for r in window.body if own(r) and rule.match(r["label"] or "")]
 ADDRESS = re.compile(r"([^<>()@:;,]{2,60}?) ?[(<]([^\s<>()@]+@[^\s<>()@]+\.[^\s<>()@]+)[)>]")
 MOVES = re.compile(r"(?i)\b(?:move|reschedule|shift|push|postpone|bring forward|verschieb\w*|verleg\w*)\b")
+UNSENT = re.compile(r"(?i)\b(?:don['\u2019 ]?t|do not|never|not) send (?:it|this|that|them|anything|(?:the |my )?(?:e-?mail|mail|draft|reply|answer|message))\b")
 many = lambda n, thing="email": f"{n} {thing}{'s' * (n != 1)}"
 
 
@@ -466,6 +467,10 @@ class Mailweb:
         try:
             if step["do"] == "event":
                 return self.move(step, window) if step.get("act") == "move" else self.event(step, window)
+            if UNSENT.search(str(getattr(self.terppilot, "goal", "") or "")):           # "send it, no wait, don't send it": whatever a model makes of that
+                if step.get("act") == "send":
+                    raise Trouble("he said not to send it, so it is still a draft")
+                step = dict(step, send=False)
             if program := self.app.of(window) or not (window is not None and hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")) and self.app.running():
                 return program.serve(step, window)
             if window is None or not hasattr(window, "tap") or not base(window.read().url):

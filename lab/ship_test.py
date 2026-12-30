@@ -127,6 +127,7 @@ class Rig:
             time.sleep(float(os.environ.get("GH_TAKES", 0)))
             try: return self.world.run(*args, send=send)
             except Failed as e: raise module.wrong(e.code, e.said)
+        type(gh).missing = lambda _: bool(self.world.gone)          # whatever this PC has
         type(gh).run = staticmethod(run); self.on["hub"].real.pace = 0
         if hasattr(self.on["hub"].real, "knock"): self.on["hub"].real.knock = lambda url: dict(code=200, took=.3) if "rocket.example" in url else dict(code=0, why="there is no such address")
         def quick(text, w):

@@ -6,12 +6,14 @@ Here his words are held against the names in the window, and against what was re
     extra()   this step changes something that he did not speak of, although what he did speak of is right beside it
     gap()     he spoke of more than was done, and what can be said about that
     shown()   the window itself shows that what he asked for is done
+    in_front() he only wanted to be somewhere, and the window in front says itself that it is that
 
 When something does not fit, the brain is asked once more, with that one sentence, and never he. If it says the same again, he is told what was done, not what it says.
 A wrong guess costs one more question to the brain, so the rules only speak up when his words and a name in the window meet. They know English; in other languages they find nothing.
 """
 from functools import lru_cache
 import re
+from urllib.parse import unquote, urlsplit
 
 import native
 import privacy
@@ -414,6 +416,47 @@ def direct(goal, steps, before):
         if re.fullmatch(rf"(?i)(?:press|click) (?:the )?{label}", said):
             return [dict(id=i, selected=not row["selected"])]
     return []
+
+
+FRONT_PAGE = ({"homepage"}, {"home"}, {"front"}, {"main"}, {"start"})
+
+
+def sought(part):
+    """The words that name what he wants to be at."""
+    return [w for w in words.clean(part) if w not in words.THITHER]
+
+
+def in_front(part, window, step, press=None):
+    """He only wanted to be somewhere: does what is in front now say itself that this is it? A window, tab or page that the host brought up says so by its title, its program or its address. For what was pressed,
+    its name has to stand somewhere new: in the title or as a heading, not only in the row that was pressed, or that row is the chosen one now. part: his words, in English."""
+    want, web = sought(part), hasattr(window, "url")
+    at = urlsplit(window.url or "") if web else None
+    if set(want) in FRONT_PAGE:
+        root = web and at.scheme in ("http", "https") and at.path.rstrip("/").casefold() in ("", "/home", "/index.html")
+        return bool(root and not at.query and (step["do"] in ("go", "tab") or press and (press.url != window.url or press.leads(press.rows.get(step.get("id")) or dict(role=""), window.url))))
+    if not want:
+        return False
+    title = set(words.clean(re.sub(r"_", " ", str(getattr(window, "title", "") or (getattr(window, "at", None) or {}).get("title") or ""))))
+    if not press:
+        named = title | set(words.clean(re.sub(r"(?i)\.exe$", "", str(getattr(window, "app", "") or ""))))
+        if web:
+            named = title | set(words.clean(re.sub(r"[-_+]", " ", unquote(f"{at.hostname or ''} {at.path}"))))
+        return set(want) <= named
+    row = press.rows.get(step.get("id"))
+    name = words.clean((row or {}).get("label") or "")
+    hits = [w for w in want if w in name]
+    seen = {w for text in press.words for w in text.split()}
+    if not hits or 2 * len(hits) < len(want) or any(w not in hits and not words.misheard(w, name, seen) for w in want):
+        return False
+    now = press.now(step.get("id"), window)
+    if now and now.get("selected") and not row.get("selected"):
+        return True
+    if web and window.url != press.url and set(hits) <= set(words.clean(re.sub(r"[-_+=/?&.]", " ", unquote(window.url)))) - set(words.clean(re.sub(r"[-_+=/?&.]", " ", unquote(press.url)))):
+        return True                             # it led to an address with that name in it
+    if set(hits) <= title and not set(hits) <= set(words.clean(press.place[1] or "")):
+        return True
+    own = {proof.flat(r.get("label")) for r in (row, now) if r}
+    return any((flat := proof.flat(text)) not in press.words and flat not in own and len(flat) <= len(proof.flat(row["label"])) and set(hits) <= set(words.clean(text)) and not proof.bad(text) for text in proof.said(window))
 
 
 def shown(goal, job):
