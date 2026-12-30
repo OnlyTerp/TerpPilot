@@ -162,6 +162,59 @@ class FirstLook(unittest.TestCase):
         self.job('In Writer read Aster and tell me about it.')
         self.assertFalse(self.w[2].reads)
 
+    def shops(self):
+        for n, shop in enumerate(('Aster', 'Beryl', 'Clove'), 1):
+            w = self.w[n]
+            w.title, w.app = 'Paper 500 sheets | ' + shop + ' Office Supplies', 'chrome.exe'
+            w.url = 'https://www.' + shop.lower() + '.com/product'
+        return self.enterContext(patch('page.address', side_effect=lambda h: self.w[h].url))
+
+    def test_compare_by_shop_instead_of_shared_product_name(self):
+        sent = []
+        self.shops()
+        first, = self.job('Compare paper prices in the Beryl, Aster and Clove windows.',
+                          host=SimpleNamespace(push=lambda **m: sent.append(m)))
+        for n in (1, 2, 3):
+            self.assertIn(f'report {n}', first)
+        self.assertFalse(self.w[4].reads)
+        self.assertEqual([m['text'] for m in sent if m['t'] == 'reads'], ['Reading: Beryl, Aster, Clove'])
+
+    def test_site_name_alone_does_not_select_a_disguised_or_ambiguous_window(self):
+        self.shops()
+        self.w[1].url = 'https://www.aster.com.example.org/'
+        self.job('Compare the Aster and Beryl windows.')
+        self.assertFalse(self.w[2].reads)
+        self.w[1].url = 'https://aster.com/'
+        self.w[3].title = 'Printer - Aster'
+        self.w[3].url = 'https://aster.com/printer'
+        self.job('Compare the Aster and Beryl windows.')
+        self.assertFalse(self.w[2].reads or self.w[3].reads)
+
+    def test_one_site_or_quoted_or_negated_comparison_never_probes_addresses(self):
+        address = self.shops()
+        self.job('Check the Aster window for Beryl paper.')
+        self.job('Type "Compare the Aster and Beryl windows."')
+        self.job('Do not compare the Aster and Beryl windows.')
+        address.assert_not_called()
+        self.assertFalse(self.w[2].reads or self.w[3].reads)
+
+    def test_site_cannot_change_address_during_read_and_keep_its_report(self):
+        self.shops()
+        self.w[2].before = lambda: setattr(self.w[2], 'url', 'https://another.org/')
+        first, = self.job('Compare the Aster, Beryl and Clove windows.')
+        self.assertNotIn('report 2', first)
+        self.assertIn('could not read', first)
+        self.assertIn('report 3', first)
+
+    def test_inaccessible_automation_provider_does_not_cancel_other_results(self):
+        def stale():
+            raise pilot.knobs.COMError(-2147220991, 'element unavailable', (None, None, None, 0, None))
+        self.w[2].before = stale
+        first, = self.job('Compare Aster, Beryl and Clove.')
+        self.assertIn('could not read', first)
+        self.assertNotIn('report 2', first)
+        self.assertIn('report 3', first)
+
     def test_one_failure_does_not_lose_the_others(self):
         def closed():
             raise pilot.Stop('closed')
