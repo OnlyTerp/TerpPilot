@@ -59,6 +59,9 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Shorter answers**, with the number first. Try this: "What's 17 times 23?"
 - **Less work.** The bar uses less of your processor while it waits, a ChatGPT plan has less to read for each question, and cutting the start off a long recording can take seconds instead of a minute.
 - An agent you let in can ask for a [close-up](docs/AGENTS.md) of small print without moving your mouse.
+- **It says what it did.** After a file went to the Recycle Bin or a window came up, it no longer says "I couldn't confirm the result". Try this: "Delete the file old build on my desktop."
+- A quiet call no longer ends while you are beginning a sentence. Try this after half a minute of silence: "How long is left?"
+- In some folder windows and LibreOffice sheets, short commands no longer have to wait for your AI. Try this there: "Undo that."
 
 ### Known gaps
 
