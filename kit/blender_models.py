@@ -98,6 +98,10 @@ def export(ctx, cmd, helper):
             and cmd['forward'] in ('-Y', '+Y') and isinstance(cmd['clip'], str) and type(cmd['value']) in (int, float)
             and 0 <= cmd['value'] <= 10000 and type(cmd['kit']) is bool and type(cmd['atlas']) is bool, 'Choose one model size and destination.')
     sources = [o for o in ctx.selected_objects if o.type == 'MESH' and o.visible_get() and not o.hide_render]
+    if cmd['target'] == 'godot' and ctx.mode == 'OBJECT' and any(o.animation_data and o.animation_data.action for o in sources) and not any(o.find_armature() for o in sources):
+        # A lid or a door that moves by itself: its hinge and its motion are only right in the file as it stands.
+        require(not (cmd['value'] or cmd['kit'] or cmd['atlas'] or cmd['clip']), 'This model has parts that move. Set its size in Blender first, then export it as it stands.')
+        return dict(say=f"{helper.title(sources)} with its motion. {helper.roundtrip(ctx, sources, 'godot', 'glb', True)} Kept the original.")
     require(ctx.mode == 'OBJECT' and sources and all(o.data.polygons and not o.data.shape_keys and not o.animation_data for o in sources),
             'Select the visible meshes in Object Mode, without shape keys or object animation.')
     rigs = {o.find_armature() for o in sources}
