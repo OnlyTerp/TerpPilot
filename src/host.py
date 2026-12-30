@@ -37,7 +37,6 @@ FITS = [
     ("agents", "A yes, a permission or a password is never passed on to another AI. Say that he gives it himself, in that app."),
     ("draw", "Marks already stay on their words while the page scrolls or moves. If he asks for that, say so."),
     ("system", 'A file step\'s "to" can be just a folder\'s name. Never look for that folder with find: that replaces the files found before.'),
-    ("playtest", "His own game, site or program is wrong or should be different: loop, not agent, work or a press in it."),
     ("agents", "A job for an AI app about what is on the screen: his words, then the facts it needs from the window (folder, file, the error word for word). It cannot see his screen."),
 ]
 # A model at home reads its instructions itself after every start, for many seconds, so it carries every ability in a short form (SHORT). The full instructions (PROMPT) come with a request when his words or the window call for them, when a step failed, or when it asks.

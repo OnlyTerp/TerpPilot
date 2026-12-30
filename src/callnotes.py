@@ -284,7 +284,7 @@ class Take:
 
 class Callnotes:
     DO, PAGE = {"callnotes"}, {"callnotes", "draw bar"}
-    PROMPT = '{"do":"callnotes","act":"on"}  notes of his call, only if he asks for notes; or off, just, decided, tasks, recap'
+    PROMPT = '{"do":"callnotes","act":"on"}  notes of his call, only if he asks; or off, just, decided, tasks, recap'
 
     def __init__(self, host):
         self.host, self.home, self.lock = host, host.data / "addons-data" / "callnotes", threading.RLock()
