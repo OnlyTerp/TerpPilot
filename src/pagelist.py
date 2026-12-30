@@ -608,7 +608,7 @@ def own(rows, here="", groups=None, bare=True):
     g = some[0]
     if any(rival(o, g) for o in some[1:]):
         return None
-    g = Group([t for t in g.things if not t.to or same(t.to, here) != mine] or g.things, g.head, g.weight, g.left, g.right, g.heads)         # the page that is open is not one of them
+    g = Group([t for t in g.things if not t.to or same(t.to, here) != mine] or g.things, g.head, g.weight, g.left, g.right, g.heads, alike=g.alike)         # the page that is open is not one of them
     return bare_of_adverts(g) if bare else g
 
 
@@ -621,7 +621,7 @@ def rival(o, g):
 
 def bare_of_adverts(g):
     good = [t for t in g.things if not t.ad]
-    return Group(good, g.head, g.weight, g.left, g.right, g.heads) if good else g
+    return Group(good, g.head, g.weight, g.left, g.right, g.heads, alike=g.alike) if good else g
 
 
 # ---- what is written on them ------------------------------------------------------------
@@ -1203,12 +1203,46 @@ def reached(page, r):
         return True
 
 
+# Every word on a control has to be one of these before it is pressed without the model: they show something, and change nothing. In the languages that TerpPilot is spoken to in. "Next" and "watch" are not
+# here: on a form the one sends it, and on GitHub the other one subscribes.
+SHOWS = set("""open view show see expand collapse unfold fold preview more less all details detail read learn play pause listen menu comments replies reviews notes files photos images videos history overview
+    description info information about help faq chapters transcript lyrics answers filters filter options list grid map gallery page profile homepage website documentation docs changelog release results
+    offnen ansehen anzeigen anschauen zeigen mehr weniger alle weiterlesen lesen erfahren ausklappen einklappen aufklappen zuklappen abspielen wiedergeben anhoren kommentare bewertungen bilder verlauf hilfe beschreibung ubersicht
+    abrir ver mostrar mas menos todo todos todas leer saber detalles desplegar reproducir escuchar comentarios resenas opiniones fotos historial ayuda descripcion resumen
+    ouvrir voir afficher plus moins tout tous toutes lire suite savoir deplier replier ecouter commentaires avis photos historique aide apercu
+    apri vedi mostra visualizza espandi comprimi altro meno tutto tutti tutte leggi scopri dettagli riproduci ascolta commenti recensioni foto cronologia aiuto descrizione anteprima
+    mais ler saiba detalhes expandir recolher reproduzir ouvir comentarios avaliacoes ajuda descricao historico""".split())
+FILLS = set("the a of to in on for this these from der die das den dem im zu von el la los las de del en le les du des un une il lo gli i di o os as da do em".split())
+STARTS = re.compile(r"(?:play|pause|abspielen|reproducir|reproduzir|riproduci) (?!.*\b(?:and|und|y|et|e|ed|to win|now)\b).+")
+
+
+def harmless(row, own_name=False, closing=False):
+    """Does a press on this only open, close, show or play something? own_name: it is a thing of the list, and what stands on it is its name."""
+    import overlay
+    import trail
+    name = overlay.plain(re.sub(r"\d[\d.,]* ?[kKmM]?\b", " ", row["label"] or "")).strip()          # "1.2K comments"
+    words_ = re.findall(r"[^\W\d_]+", name)
+    if closing:
+        return not words_ or bool(overlay.CROSS.fullmatch(row["label"]) or overlay.SHUT.fullmatch(name + " ") or GOES.fullmatch(" ".join(row["label"].split())))
+    if row["role"] == "Hyperlink":
+        to = str(row.get("value") or "")
+        if not re.match(r"https?://", to) or trail.deeds(to):
+            return False
+        if own_name:
+            return True
+    elif row["role"] == "TabItem" or own_name and row["role"] in ("ListItem", "TreeItem", "DataItem"):
+        return True
+    elif row["role"] not in ("Button", "SplitButton", "MenuItem"):
+        return False
+    return bool(set(words_) & SHOWS) and not set(words_) - SHOWS - FILLS or bool(STARTS.fullmatch(name))
+
+
 class Pagelist:
     DO = {"pick"}
     PROMPT = ""                                 # it is for his words, not for the planner
 
     def __init__(self, host):
-        self.host, self.outcome = host, ""
+        self.host, self.outcome, self.named = host, "", False        # named: what was chosen is a thing of the list and carries its own name
 
     def quick(self, said, window):
         if window is None or not hasattr(window, "tap") or str(window.app).casefold() not in reflex.BROWSERS:
@@ -1229,9 +1263,10 @@ class Pagelist:
             row = self.which(step, page)
         except (pages.comtypes.COMError, ValueError, StopIteration):
             raise Unsure("the page changed while I read it") from None
-        self.press(page, row)
+        self.press(page, row, bool(step.get("shut")))
 
     def which(self, step, page):
+        self.named = False
         if step.get("shut"):
             return closes(page)
         if step.get("colour"):
@@ -1244,10 +1279,11 @@ class Pagelist:
             if not row:
                 raise Unsure("it has nothing of that name")
             return row
+        self.named = not g.alike and (not hit.row["label"] or letters(hit.row["label"]) == letters(hit.title))
         return hit.row
 
-    def press(self, page, row):
-        """In view, still the same, and then like every other press, with the same question before it."""
+    def press(self, page, row, closing=False):
+        """In view, still the same, and only what opens, closes, shows or plays something. All else, and all that would need his yes, is for the model, which knows what he asked for."""
         import surf
         me = self.host.terppilot
         if row["id"] not in page.rows or not inview(page, row):
@@ -1259,6 +1295,8 @@ class Pagelist:
         now = page.rows.get(row["id"])
         if not now or now["label"] != row["label"] or str(now.get("value") or "") != str(row.get("value") or ""):
             raise Unsure("that moved")
+        if not harmless(now, self.named, closing) or me.risk(dict(do="click", id=now["id"]), page):
+            raise Unsure("that does more than show something")
         me.act(dict(do="click", id=now["id"]), page)
         self.outcome = f"Opened {words.shown(now['label'])[:80]}." if now["role"] == "Hyperlink" and now["label"] else f"Pressed {words.shown(now['label'])[:60]}." if now["label"] else "Pressed it."
 
