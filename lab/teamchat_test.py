@@ -178,13 +178,13 @@ def slack(T):
     T.open("slack", open="releases"); T.do("thumbs up on that", act="react", emoji="thumbs up"); check("Slack: a thumbs up on the newest message", [(x["text"][:6], x["emoji"], x["on"]) for x in T.S("reacted")] == [("2.9 is", "+1", True)] and not T.cards, (T.S("reacted"), T.r))
     T.open("slack", open="random"); T.do("mute this until tomorrow", act="mute", until="tomorrow"); check("Slack: muted until tomorrow by its own menu", T.S("muted") == [["random", "tomorrow"]], (T.S("muted"), T.r))
     T.open("slack"); T.do("set my status to lunch", act="status", text="Lunch"); a = T.S("status"); T.do("clear my status", act="status", clear=True); check("Slack: a status is set and cleared", a and a["text"] == "Lunch" and T.S("status") is None, (a, T.S("status"), T.r))
-    T.open("slack"); T.do("find the logo file", act="find", words="new logo", file=True); check("Slack: a file is found by fewer words than he said", "logo-final.svg" in T.r and "Tom Reed" in T.r, T.r)
+    T.open("slack"); T.do("find the logo file", act="find", words="new logo", file=True); check("Slack: a file is found by fewer words than he said", "logo-final.svg" in T.r and "Tom Reed" in T.r and "in design" in T.r, T.r)
     T.open("slack", open="Sofia Marsh"); T.do("mark that as unread", act="unread"); check("Slack: marked as unread", T.S("marked") == ["Sofia Marsh"], T.r)
 
 
 def discord(T):
     T.open("discord", keep=1); had = T.unread(); T.do("what did I miss in playtest", act="missed", channel="playtest"); told = "".join(T.heard).partition("----")[2]; check("Discord: the unread of one channel from the Inbox, without opening it", T.unread() == had and not T.S("read") and "[playtest, kestrel, Today at 10:15 AM] @Robin Vale are you hosting" in told and "moth meme" not in told, (T.unread(), told, T.r))
-    T.open("discord"); T.do("tell mika the build is up", act="send", to="mika", text="The new build is up"); check("Discord: a private message from inside a server", T.sent() == [("mika", "", "The new build is up", False)] and T.S("keys") == ["enter"], (T.sent(), T.S("keys"), T.r))
+    T.open("discord"); T.do("tell mika the build is up", act="send", to="mika", text="The new build is up"); check("Discord: a private message from inside a server", T.sent() == [("mika", "", "The new build is up", False)] and T.S("keys") == ["enter"] and T.S("open.n") == "dev", (T.sent(), T.S("keys"), T.r))
     T.open("discord", open="bugs"); T.do("reply to kestrel", act="reply", text="On it", **{"from": "kestrel"}); check("Discord: a reply to one message", T.sent() == [("bugs", "@Robin Vale th", "On it", False)] and "kestrel" in T.cards[0][0], (T.sent(), T.cards, T.r))
     T.open("discord"); T.do("tell juni hi", act="send", to="juni", text="hi"); check("Discord: half a name is nobody", not T.sent(), (T.sent(), T.r))
     T.open("discord", open="art"); T.do("a heart on juno's sketch", act="react", emoji="heart", **{"from": "juno"}); check("Discord: a heart on hers", [(x["text"][:5], x["emoji"]) for x in T.S("reacted")] == [("First", "heart")], (T.S("reacted"), T.r))
@@ -201,6 +201,7 @@ def teams(T):
     T.open("teams"); T.do("set my status to busy", act="status", set="busy"); check("Teams: busy", T.S("presence") == "Busy", T.r)
     T.open("teams"); T.do("set my status to busy until 11:50 pm", act="status", set="busy", until="11:50 pm"); check("Teams: busy until a time, by its own clock", T.S("presence") == "Busy" and T.S("until") in ("23:50", "30 minutes", "1 hour", "2 hours"), (T.S("until"), T.r))
     T.open("teams", keep=1); T.do("anything I need to answer", act="missed"); told = "".join(T.heard).partition("----")[2]; check("Teams: also what the Activity says", "When do we get the numbers" in told and "500 flyers" in told, told)
+    T.open("teams"); T.do("tell the harbor launch group I'm late", act="send", channel="Harbor launch", text="I'm late"); check("Teams: a group is found, also when it was called a channel", T.sent() == [("Harbor launch", "", "I'm late", False)], (T.sent(), T.r))
     T.open("teams", open="Harbor launch"); T.do("tell the group I'm late", act="send", text="I'm joining late"); check("Teams: the group in front", T.sent() == [("Harbor launch", "", "I'm joining late", False)] and "group Harbor launch" in T.cards[0][0], (T.sent(), T.cards, T.r))
 
 

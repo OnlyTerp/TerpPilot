@@ -225,7 +225,8 @@ class View:
                     first -= 1
                 before = [x["label"] for x in rows[first:n] if x["role"] in ("Button", "Text")]
                 before = [x for i, x in enumerate(before) if x not in before[:i]]
-                starts.append((first, n, before[-1] if before else "", label, " ".join(before[:-1])))
+                over = first and re.match(r"#\s?\S", rows[first - 1]["label"]) and len(rows[first - 1]["label"]) < 90 and rows[first - 1]["at"][3] <= r["at"][1] + 4          # in what a search found, the channel stands over the message
+                starts.append((first - bool(over), n, before[-1] if before else "", label, rows[first - 1]["label"].lstrip("# ") if over else " ".join(before[:-1])))
             elif self.app == "discord" and r["role"] == "Text" and (m := HEAD.fullmatch(label)):
                 starts.append((n, n + (len(rows) > n + 1 and rows[n + 1]["label"] == m["who"]), m["who"], m["at"] or m["hour"], ""))
         for i, (first, n, name, at, where) in enumerate(starts):
@@ -412,6 +413,7 @@ class Teamchat:
             time.sleep(.05)
 
     def says(self, text):
+        text = text[:3].replace("the", "The") + text[3:]
         self.outcome = self.terppilot.report = text
         return text
 
@@ -481,7 +483,7 @@ class Teamchat:
     def resolve(self, app, window, name, kind):
         """The one conversation he means, of all there are, or he is asked. kind: person or channel, if he said which."""
         name = re.sub(r"(?i)^(?:the )?[#@]?|\s+(?:channel|chat|group)$", "", " ".join(str(name).split())).strip() or str(name)
-        right = lambda c: not kind or not c.kind or c.kind == kind or kind == "person" and c.kind == "group"
+        right = lambda c: not kind or not c.kind or c.kind == kind or c.kind == "group"          # people call a group a chat, a person or a channel
         view = self.view(app, window)
         some = [c for c in the_one(name, view.list) if right(c)]
         if len(some) == 1 and same(some[0].name, name):
@@ -504,7 +506,7 @@ class Teamchat:
     def open(self, app, window, name, kind=""):
         """Goes there and reads back that it is there. Gives the page, and what he had open before."""
         before = self.wait(window, lambda w: (x := View(app, w)).here and x, 1) or self.view(app, window)
-        if before.here and same(before.here.name, name) and kind in ("", before.here.kind):
+        if before.here and same(before.here.name, name) and (not kind or before.here.kind in ("", kind, "group")):
             return before, None
         conv, _ = self.resolve(app, window, name, kind)
         window.click(conv.row)
@@ -522,7 +524,11 @@ class Teamchat:
                 self.unseen(app, window)
             if went["was"]:
                 view = self.view(app, window)
-                if row := next((c.row for c in view.list if same(c.name, went["was"].name)), None):
+                row = next((c.row for c in view.list if same(c.name, went["was"].name)), None)
+                if not row:                 # Discord lists the channels of a server and the private talks in turns
+                    some = [c for c in self.switch(app, window, went["was"].name) if same(c.name, went["was"].name) and c.kind in ("", went["was"].kind)]
+                    row = some[0].row if len(some) == 1 else self.shut(window)
+                if row:
                     window.click(row)
                     self.wait(window, lambda w: (x := View(app, w)).here and same(x.here.name, went["was"].name), 3)
         except (Stop, Trouble, comtypes.COMError) as e:
@@ -914,7 +920,7 @@ class Teamchat:
         m = self.pick(view.messages, step) if step.get("from") or step.get("words") else None
         self.unseen(app, window, m)
         self.leave(app, window, went and dict(went, unread=False))
-        return self.says(f"{self.called(view.here, app)} is unread again.".replace("the ", "The ", 1) if view.here.kind != "person" else f"{view.here.name}'s message is unread again.")
+        return self.says(f"{self.called(view.here, app)} is unread again." if view.here.kind != "person" else f"{view.here.name}'s message is unread again.")
 
     def mute(self, step, app, window):
         view, went = self.open(app, window, str(step.get("channel") or step.get("to"))) if step.get("channel") or step.get("to") else (self.front(app, window), None)
