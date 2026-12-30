@@ -1,134 +1,196 @@
-"""media.py without ffmpeg and without a recording: which file is meant, which moment, and what lies in a zip. Everything in a folder of its own.
+"""The file steps of a longer job, on real files in a folder of its own: what may be read, what is changed without a question, what asks, what never runs, and the way back.
 
-    python lab/filework_test.py
+No window, no model, no network. The commands are real ones: Python, and Git where it is installed.
 """
 from here import LAB, ROOT, SCRATCH
-import os, shutil, sys, threading, time, types, zipfile
-from unittest import mock
+import atexit
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
 from pathlib import Path
-sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import media, pc
-RUN, good = Path(SCRATCH) / "filework", []
-def check(name, f):
-    try: ok, why = f(), ""
-    except Exception as e: ok, why = False, repr(e)[:300]
-    good.append(ok is True); print("PASS" if ok is True else "FAIL", name, why or ("" if ok is True else repr(ok)[:300]), flush=True)
-def refuses(f):
-    try: return f()
-    except pc.Trouble: return True
+from types import SimpleNamespace as Fake
 
-class Host:
-    """What host.py gives, as far as it is needed here."""
-    data, said, yes = RUN, "", staticmethod(lambda: True)
-    push = log = say = lambda s, *a, **k: None
-    def approve(s, *a): return s.yes()
-class Files:
-    how, places = "", {}
-    def __init__(s): s.dirty = set()
-    def find(s, *a, names_only=False): return [], 0, []
-shutil.rmtree(RUN, ignore_errors=True); (RUN / "obs").mkdir(parents=True)
-host = Host(); host.system = types.SimpleNamespace(found=[], fresh=0, files=Files()); host.system.whole = lambda: host.system.found
-m = media.Media(host, RUN / "obs"); m.marked = lambda w: ([], None)
-def done():
-    j = m.jobs[-1]; assert j.over.wait(20), "it did not end"
-    return j
+sys.path[:0] = [ROOT, LAB]
+import filework
+import onejob
+import undo
+from pc import Declined, Trouble
 
-# ---- a name in another alphabet
-for n, name in enumerate(("Интервью", "会議 2", "Größe", "newest")):
-    (RUN / "obs" / f"{name}.mp4").write_text(name, "utf-8"); os.utime(RUN / "obs" / f"{name}.mp4", (time.time() - 900 + n, time.time() - 900 + n))
-check("a name in another alphabet is that file, and not his newest recording", lambda: [m.named(x).stem for x in ("Интервью", "会議 2.mp4", "größe")] == ["Интервью", "会議 2", "Größe"])
-check("one that is not there is said, and nothing else is taken", lambda: refuses(lambda: m.named("Отчёт")))
-check("\"the last video\" still is the newest", lambda: [m.named(x).stem for x in ("the last video", "recording")] == ["newest"] * 2)
+HOME = Path(tempfile.mkdtemp(prefix="filework", dir=SCRATCH)).resolve()
+atexit.register(shutil.rmtree, HOME, ignore_errors=True)
+GOAL = "Open the shop page folder, make the cart total a number in cart.js, then run the tests and commit it. Don't touch the notes"
+CART = "// The basket\r\nfunction total(items) {\r\n  return sum(items).toFixed(2);\r\n}\r\n"
 
-for name in ("clip.mp4", "demo.mov", "demo.mp4"): (RUN / "obs" / name).write_text(name)
-os.utime(RUN / "obs" / "clip.mp4", (1000, 1000))
-host.system.found = [str(RUN / "obs" / "demo.mp4")]
-check("two recordings of the same name with different endings stay two when joined", lambda: [p.name for p in m.pick(dict(file=["Demo.MOV", "demo.mp4"]), True)] == ["demo.mov", "demo.mp4"])
-check("clip.mp4 names a file, even when another recording is newer", lambda: m.named("clip.mp4").name == "clip.mp4")
-check("a named clip cannot fall back to the latest or to another ending", lambda: all(refuses(lambda: m.named(name)) for name in ("clip.mov", "demo.mkv", "my video.mp4")))
-check("a number and a name cannot join a clip to itself", lambda: refuses(lambda: m.pick(dict(file=["1", "Demo.MP4"]), True)))
-other = RUN / "clip.mp4"; other.write_text("another recording")
-host.system.found = [str(other)]
-check("the same basename in two folders needs a full path", lambda: refuses(lambda: m.named("clip.mp4")))
-check("full paths can distinguish those two recordings", lambda: m.pick(dict(file=[str(other), str(RUN / "obs" / "clip.mp4")]), True) == [other, RUN / "obs" / "clip.mp4"])
-alias = RUN / "other.mov"; os.link(other, alias)
-check("two hard links cannot join a clip to itself", lambda: refuses(lambda: m.pick(dict(file=[str(other), str(alias)]), True)))
-with mock.patch.object(media, "probe", side_effect=AssertionError("already probing")):
-    check("a queue cannot start a join whose inputs now coincide", lambda: refuses(lambda: m.edit(types.SimpleNamespace(after=None), {}, [other, alias])))
-host.system.found = []
-indexed = RUN / "cafe\u0301.mp4"; indexed.write_text("match")
-hits = [(str(p), 1, 0) for p in (other, RUN / "obs" / "demo.mov", indexed)]
-with mock.patch.object(host.system.files, "find", return_value=(hits, len(hits), [])) as find:
-    check("an index result still needs the exact name and ending", lambda: m.named("CAFÉ.mp4") == indexed and refuses(lambda: m.named("clip.mov")))
-    check("an explicit file name never asks about document contents", lambda: all(call.kwargs.get("names_only") for call in find.call_args_list))
-    find.return_value = hits + [hits[-1]], len(hits) + 1, []
-    check("duplicate index entries for one path count once", lambda: m.named("CAFÉ.mp4") == indexed)
-    find.return_value = hits, len(hits) + 1, []
-    check("a short index list cannot rule out a second exact match", lambda: refuses(lambda: m.named("CAFÉ.mp4")))
 
-# ---- moments the way they are said
-check("\"1 minute 30\" is not one minute", lambda: [media.clock(x) for x in ("1 minute 30", "1m30", "1 minute and 30", "1h30", "2 hours 5 minutes 10")] == [90, 90, 90, 5400, 7510] or media.clock("1 minute 30"))
-check("\"1:20 min\" is not twenty minutes", lambda: [media.clock(x) for x in ("1:20 min", "1:20s", "1:05:10")] == [80, 80, 3910])
-check("\"1:20 h\" is an hour and twenty minutes, and not eighty seconds", lambda: [media.clock(x) for x in ("1:20 h", "1:20 hours", "1:05:10 h")] == [4800, 4800, 3910] or media.clock("1:20 h"))
-check("what it says itself it understands", lambda: [media.clock(media.spoken(x)) for x in (45, 80, 600, 7500)] == [45, 80, 600, 7500])
-check("and all the others as before", lambda: [media.clock(x, 600) for x in (80, "80", "1:20", "1m20s", "2 minutes", "-30", "-1:20", "-1 minute 30", "end", "2 minutes and 5 seconds", ".5s")] == [80, 80, 80, 80, 120, 570, 520, 510, 600, 125, .5])
+class Files(unittest.TestCase):
+    def setUp(self):
+        self.home = HOME / self.id().rpartition(".")[2]
+        self.docs = self.home / "Documents"
+        self.shop = self.docs / "shop-page"
+        self.shop.mkdir(parents=True)
+        (self.home / "Desktop").mkdir()
+        (self.shop / "cart.js").write_bytes(CART.encode())
+        (self.shop / "NOTES.txt").write_text("keep strings\n", "utf-8")
+        self.cards, self.yes = [], True
+        self.pilot = Fake(goal=GOAL, guest=None, check=lambda: None)
+        self.past = undo.Past() if hasattr(undo, "Past") else None
+        self.backs = []
+        self.pilot.past = Fake(add=lambda kind, said, back=None, **k: self.backs.append((kind, said, back)))
+        self.system = Fake(found=[])
+        self.host = Fake(data=self.home / "data", terppilot=self.pilot, addons=dict(system=self.system), approve=lambda what, item="", *a, **k: self.cards.append((what, item)) or self.yes)
+        self.f = filework.Filework(self.host)
+        self.f.roots = lambda: dict(documents=self.docs, desktop=self.home / "Desktop", scratch=self.f.scratch())
 
-# ---- two of the same name in one zip
-for x in "ab": (RUN / x / "notes").mkdir(parents=True); (RUN / x / "report.pdf").write_text(x); (RUN / x / "notes" / "one.txt").write_text(x)
-def packed(*files):
-    host.system.found = [str(RUN / f) for f in files]; m.serve(dict(act="zip", file="all", name="both")); j = done(); shutil.rmtree(RUN / "out", ignore_errors=True)
-    with zipfile.ZipFile(j.files[0]) as z: z.extractall(RUN / "out")
-    j.files[0].unlink()
-    return {p.relative_to(RUN / "out").as_posix(): p.read_text() for p in (RUN / "out").rglob("*") if p.is_file()}
-check("two files of the same name from two folders are both there after unpacking", lambda: (lambda x: x == {"report.pdf": "a", "report 2.pdf": "b"} or x)(packed("a/report.pdf", "b/report.pdf")))
-check("two folders of the same name as well", lambda: (lambda x: x == {"notes/one.txt": "a", "notes 2/one.txt": "b"} or x)(packed("a/notes", "b/notes")))
-check("one folder is as it was", lambda: (lambda x: x == {"a/report.pdf": "a", "a/notes/one.txt": "a"} or x)(packed("a")))
+    def do(self, act, path, **more):
+        return self.f.serve(dict(do="file", act=act, path=path, **more), None)
 
-# ---- clips he stopped while it asked
-gate = threading.Event(); host.yes = lambda: gate.wait(20) or True; host.said = ""
-m.planned = dict(at=time.time(), src=RUN / "gone.mp4", said="", how={}, words=[], keep=[(0, 9)], whole=9, few=False, parts=[(0, 5, "one")], faces={}, busy=set(), made=set())
-m.serve(dict(act="clips", go=True)); j = m.jobs[-1]; end = time.time() + 20
-while j.state != "needs_you" and time.time() < end: time.sleep(.01)
-j.stop(); gate.set(); done()
-check("stopped while it asked: the clips can still be made afterwards", lambda: j.state == "stopped" and not m.planned["busy"] and m.waiting()[1] == [1] and m.serve(dict(act="clips", go=True)) == "On it"); done()
+    def refused(self, words, act, path, **more):
+        with self.assertRaisesRegex(Trouble, words):
+            self.do(act, path, **more)
 
-# ---- the names it can put back, when the disk is full or the power goes while they are written
-m.kept = dict(made=["a.mp4"], renames=[["old", "new"]]); m.keep(); (RUN / "before").unlink(missing_ok=True); os.link(m.book, RUN / "before"); was = m.book.read_bytes(); m.kept["made"].append("b.mp4"); m.keep()
-check("the list of what it made and renamed is replaced as a whole, never written over", lambda: (RUN / "before").read_bytes() == was and media.Media(host, RUN / "obs").kept["made"] == ["a.mp4", "b.mp4"])
+    # ---- looking
+    def test_a_folder_and_a_file(self):
+        self.assertIn("cart.js (", self.do("list", "Documents/shop-page"))
+        self.assertIn("toFixed", self.do("read", "Documents/shop-page/cart.js"))
+        self.system.found = [str(self.shop)]
+        self.assertIn("toFixed", self.do("read", "shop-page/cart.js"))         # below what was found
+        self.assertIn("toFixed", self.do("read", "cart.js"))
+        self.refused(r"There is: .*cart\.js", "read", "Documents/shop-page/card.js")
+        self.assertEqual(self.cards, [])
 
-# ---- sound files put together, and a PC without ffmpeg
-def says(f):
-    try: return f()
-    except pc.Trouble as e: return str(e)
-real = media.probe, media.Job.ffmpeg; ran = []; (RUN / "songs").mkdir(); songs = [RUN / "songs" / x for x in ("one.mp3", "two.mp3", "film.mp4")]; [p.write_text("x") for p in songs]; host.system.found = [str(p) for p in songs]
-media.probe = lambda p: dict(path=str(p), seconds=5 if "joined" in Path(p).name else 2.5, size=9, video=".mp4" in str(p), sound="mp3", w=0, h=0, fps="0/1", rate=0, even=True, same=[("mp3",)])
-def ffmpeg(job, args, *a): ran.append(args); Path(args[-1]).write_text("made")
-media.Job.ffmpeg = ffmpeg; m.serve(dict(act="edit", file=["1", "2"])); j = done()
-check("two sound files make one, and no picture is looked for in them", lambda: (j.state, [p.name for p in j.files]) == ("done", ["one - joined.mp3"]) and j.result.startswith("The sound is ready") and ":v:0" not in " ".join(ran[0]) or (j.state, j.result, ran))
-r = says(lambda: m.serve(dict(act="edit", file=["film", "two"]))); check("a film and a song are not joined: said at once", lambda: "two.mp3 is only sound" in r or r)
-media.probe, media.Job.ffmpeg = real; was, os.environ["PATH"] = os.environ["PATH"], str(RUN)
-check("no ffmpeg on this PC: it says so", lambda: "needs ffmpeg" in says(lambda: m.serve(dict(act="edit", file="film", speed=2)))); os.environ["PATH"] = was
+    def test_what_nobody_may_read(self):
+        (self.shop / ".env").write_text("KEY=1", "utf-8")
+        (self.shop / "passwords.txt").write_text("x", "utf-8")
+        (self.shop / "settings.json").write_text('{"api_key": "sk-' + "a1b2c3d4" * 5 + '"}', "utf-8")
+        (self.shop / "photo.png").write_bytes(b"\x89PNG\0\0")
+        for name in (".env", "passwords.txt", "settings.json", "photo.png"):
+            self.refused("alone|own program", "read", f"Documents/shop-page/{name}")
+        self.assertNotIn("passwords", self.do("list", "Documents/shop-page"))
+        for path in ("C:/Windows/win.ini", "../../secret.txt", "Documents/../../x.txt", "//server/share/a.txt", ""):
+            with self.assertRaises(Trouble, msg=path):
+                self.do("read", path)
 
-# ---- what a crash or a power cut left behind in the middle of a video
-left, now = RUN / "obs" / ".terp-media-abcd1234", RUN / "obs" / ".terp-media-efgh5678"
-for d in (left, now): d.mkdir(); (d / "joined.mp4").write_bytes(b"x" * 99)
-for p in (left / "joined.mp4", left): os.utime(p, (time.time() - 2 * 86400,) * 2)          # the recording in it is as old as the folder
-some = [RUN / "obs" / f"{n}.mp4" for n in ("Интервью", "Größe")]; inside = []
-with mock.patch.object(media, "probe", lambda p: dict(seconds=5, sound=True, video=True)), mock.patch.object(m, "right", lambda *a: dict(seconds=10)), mock.patch.object(m, "plan", lambda *a: ()), \
-     mock.patch.object(m, "join", lambda *a: None), mock.patch.object(m, "make", lambda job, e, i, source, tmp: (inside.append((tmp.parent, tmp.is_dir())), ("Ready.", []))[1]):
-    m.edit(types.SimpleNamespace(after=None), dict(speed=2), some)
-for _ in range(100): time.sleep(.05 * left.exists())          # it may go beside the work
-check("the next video takes away what a crash left in his folder, and nothing that is in use or his", lambda: inside == [(RUN / "obs", True)] and not left.exists() and (now / "joined.mp4").exists() and all(p.exists() for p in some) and [p.name for p in (RUN / "obs").glob(".terp*")] == [now.name] or [p.name for p in (RUN / "obs").iterdir()])
+    # ---- changing
+    def test_a_change_in_what_he_named(self):
+        said = self.do("change", "Documents/shop-page/cart.js", old="  return sum(items).toFixed(2);\n", new="  return Number(sum(items).toFixed(2));\n")
+        self.assertIn("Number(", said)
+        self.assertEqual((self.shop / "cart.js").read_bytes(), CART.replace("sum(items).toFixed(2)", "Number(sum(items).toFixed(2))").encode())         # the line ends stay as they were
+        self.assertEqual(self.cards, [])
+        kind, _, back = self.backs[0]
+        back()
+        self.assertEqual((kind, (self.shop / "cart.js").read_bytes()), ("files", CART.encode()))
 
-# ---- "stop" in the moment in which Windows starts a program for it
-import subprocess, workers
-started, box = [], []
-def starts(line, **more): started.append(subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)); hasattr(started[-1], "_handle") or setattr(started[-1], "_handle", started[-1].pid); m.jobs[-1].stop(); return started[-1]
-with mock.patch.object(workers, "bundle", lambda: box), mock.patch.object(workers, "end", lambda b: [p.kill() for p in b]), \
-     mock.patch.dict(sys.modules, win32job=types.SimpleNamespace(AssignProcessToJobObject=lambda b, h: b.append(started[-1]))), \
-     mock.patch.object(media, "subprocess", types.SimpleNamespace(Popen=starts, DEVNULL=subprocess.DEVNULL, PIPE=subprocess.PIPE)):
-    begin = threading.Event(); j = m.job("Cut", lambda job: begin.wait(20) and job.ffmpeg([], 1, "Cutting")); begin.set()
-    check("stopped just as its program was being started: that one ends as well", lambda: j.over.wait(5) and j.state == "stopped" and started[-1].wait(5) != 0)
-    started[-1].kill()
+    def test_undo_leaves_what_he_changed_since(self):
+        self.do("change", "Documents/shop-page/cart.js", old="// The basket", new="// Basket")
+        (self.shop / "cart.js").write_text("his own", "utf-8")
+        with self.assertRaises(undo.Left):
+            self.backs[0][2]()
+        self.assertEqual((self.shop / "cart.js").read_text("utf-8"), "his own")
 
-print(f"{sum(good)} of {len(good)}"); sys.exit(sum(good) != len(good))
+    def test_one_place_only(self):
+        self.refused("2 times", "change", "Documents/shop-page/cart.js", old="items", new="rows")
+        self.refused("no such lines.*(?s:.*)toFixed", "change", "Documents/shop-page/cart.js", old="return 7", new="return 8")
+        self.assertEqual((self.shop / "cart.js").read_bytes(), CART.encode())
+
+    def test_what_he_did_not_name_or_wants_left_alone_asks(self):
+        other = self.docs / "taxes"
+        other.mkdir()
+        (other / "list.txt").write_text("one\n", "utf-8")
+        self.yes = False
+        for path in ("Documents/taxes/list.txt", "Documents/shop-page/NOTES.txt"):
+            text = "one" if "list" in path else "keep strings"
+            with self.assertRaises(Declined, msg=path):
+                self.do("change", path, old=text, new="two")
+        self.assertEqual([what for what, _ in self.cards], ["Change list.txt in taxes?", "Change NOTES.txt in shop-page?"])
+        self.assertIn("-one\n+two", self.cards[0][1])                           # he sees the lines
+        self.assertEqual((other / "list.txt").read_text("utf-8"), "one\n")
+
+    def test_nothing_is_written_over_unread(self):
+        self.refused("Read it first", "write", "Documents/shop-page/cart.js", text="new")
+        self.do("read", "Documents/shop-page/cart.js")
+        self.do("write", "Documents/shop-page/cart.js", text="new\n")
+        self.assertEqual([what for what, _ in self.cards], ["Replace all of cart.js in shop-page?"])          # also in a folder that he named
+        self.assertEqual((self.shop / "cart.js").read_text("utf-8"), "new\n")
+        self.do("write", "Documents/shop-page/more/new.txt", text="hello\n")
+        self.assertEqual((self.shop / "more/new.txt").read_text("utf-8"), "hello\n")
+        self.backs[-1][2]()
+        self.assertFalse((self.shop / "more/new.txt").exists())
+        self.refused("own program", "write", "Documents/shop-page/summary.docx", text="x")
+
+    # ---- running
+    def test_every_command_is_asked_for(self):
+        (self.shop / "test.py").write_text("print('all', 'good')\n", "utf-8")
+        self.assertIn("(it worked). It said:\nall good", self.do("run", "Documents/shop-page", command="python test.py"))
+        self.assertIn("python", self.cards[0][1].casefold())
+        self.assertIn(str(self.shop), self.cards[0][1])
+        self.do("run", "Documents/shop-page", command="python test.py")
+        self.assertEqual(len(self.cards), 2)                                    # one yes is for one run
+        (self.shop / "test.py").write_text("raise SystemExit(3)\n", "utf-8")
+        self.assertIn("ended with 3 (it did NOT work)", self.do("run", "Documents/shop-page", command="python test.py"))
+        (self.shop / "test.py").write_text("open('ran.txt', 'w')\n", "utf-8")
+        self.yes = False
+        with self.assertRaises(Declined):
+            self.do("run", "Documents/shop-page", command="python test.py")
+        self.assertFalse((self.shop / "ran.txt").exists())
+
+    def test_a_script_of_its_own_lies_apart_and_he_sees_it(self):
+        self.do("write", "scratch/job.py", text="print('made', 2 + 2)\n")
+        self.assertEqual((self.cards, self.backs), ([], []))
+        self.assertIn("made 4", self.do("run", "Documents/shop-page", command="python scratch/job.py"))
+        self.assertIn("job.py:\nprint('made', 2 + 2)", self.cards[0][1])
+        self.assertEqual(sorted(x.name for x in self.shop.iterdir()), ["NOTES.txt", "cart.js"])
+
+    def test_a_program_with_a_window(self):
+        tool = self.home / "Blender/blender.exe"
+        tool.parent.mkdir()
+        tool.write_bytes(b"MZ")
+        apps = {"blender": dict(name="Blender", launch_path=f'"{tool}"')}
+        self.host.desktop = Fake(installed=lambda: apps, meant_app=lambda want, apps: want if want in apps else None)
+        self.assertEqual(self.f.command("blender -b crate.blend --python scratch/job.py", self.shop), [str(tool), "-b", "crate.blend", "--python", self.f.scratch().as_posix() + "/job.py"])
+        self.assertRaisesRegex(Trouble, "gimp is not installed", self.f.command, "gimp -i", self.shop)
+        apps["blender"]["launch_path"] = str(self.shop / "blender.exe")
+        (self.shop / "blender.exe").write_bytes(b"MZ")
+        self.assertRaisesRegex(Trouble, "in the project", self.f.command, "blender -b x.blend", self.shop)
+
+    def test_what_never_runs(self):
+        for line in ("del cart.js", "powershell -c ls", "cmd /c dir", "python test.py && del x", "node a.js | more", "python a.py > b.txt", "python -c 'print(1)'", "node -e 1", "curl http://x.invalid", "",
+                     "git push", "git push --force", "git reset --hard", "git clean -fd", "git checkout -- cart.js", "git -c core.pager=x log", "git commit --amend -m x", "git merge --abort", "git config user.name x",
+                     "git branch -D main", "git stash drop", "git tag -d v1", "npm publish", "git commit -m 'a' ; git push"):
+            with self.assertRaises(Trouble, msg=line):
+                self.do("run", "Documents/shop-page", command=line)
+        self.assertEqual(self.cards, [])                                        # he is not even asked
+
+    def test_a_push_only_if_he_said_so(self):
+        self.pilot.goal = "Commit the shop page, don't push anything"
+        self.refused("did not ask to push", "run", "Documents/shop-page", command="git push")
+        self.pilot.goal = "Commit the shop page and push it"
+        self.yes = False
+        with self.assertRaises(Declined):
+            self.do("run", "Documents/shop-page", command="git push")
+
+    @unittest.skipUnless(shutil.which("git"), "Git is not installed")
+    def test_a_commit(self):
+        git = lambda *a: subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@t.invalid", *a], cwd=self.shop, capture_output=True, text=True, creationflags=0x08000000 if sys.platform == "win32" else 0).stdout.strip()
+        git("init", "-q"); git("config", "user.name", "T"); git("config", "user.email", "t@t.invalid"); git("add", "."); git("commit", "-qm", "first")
+        self.do("change", "Documents/shop-page/cart.js", old="// The basket", new="// Basket")
+        self.assertIn("It is a git repository", self.do("list", "Documents/shop-page"))
+        self.do("run", "Documents/shop-page", command="git add cart.js")
+        self.assertIn("it worked", self.do("run", "Documents/shop-page", command='git commit -m "Round the total"'))
+        self.assertEqual((git("log", "-1", "--format=%s"), git("status", "--porcelain")), ("Round the total", ""))
+
+    def test_the_planner_hears_of_it_only_in_a_longer_job(self):
+        self.assertEqual(filework.Filework.PROMPT, "")
+        self.assertTrue(onejob.several(GOAL))
+        import pilot
+        p = pilot.TerpPilot(None, Fake(cut=0), None)
+        p.host = self.host
+        self.host.addons["filework"] = self.f
+        self.assertEqual(p.ways("open Spotify"), "")
+        self.assertIn('"act":"change"', p.ways(GOAL))
+        self.assertEqual(p.ways(GOAL), "")                                      # once in a conversation
+
+
+if __name__ == "__main__":
+    unittest.main()

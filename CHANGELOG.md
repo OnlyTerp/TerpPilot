@@ -7,10 +7,12 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### New
 
 - **Point at the list you just heard.** Jobs, files, windows, rows, links and choices in a form: say which one by number, name or colour, and go on from there. If two fit, it asks by name. Try this: "What was I doing?" Then "Go on with the last one." Or "Open the other one."
+- **Whole jobs.** Say all of it at once: "mend the total in cart.js, run the tests and commit it". It finds the files itself, does one part after the other, tries another way when one does not work, and waits for a program that is slow to open. You can change your mind on the way, also by typing, and your answer to a question goes on with the job. It changes text files in the folder you name, with undo, and shows every command before it runs. Try this: "Open the shop page folder, make the total a number and run the tests." Then "Actually, keep it a string."
 - **Say it your way.** Many more ways to say an order work at once in Godot, Roblox Studio, VS Code, spreadsheets and everyday questions, and still only when all of the sentence fits. Try this: "Run just the open scene." or "Trim what you just wrote to two sentences."
 - **Several coding agents from one list.** With Codex or OMP connected to the project in your editor, each task gets a local branch and folder of its own, after your yes. "What's left?" and "Who is waiting for me?" tell you more, and finished work is tested before it is joined on a new local branch. Nothing is pushed. Try this: "Fix the login bug, add dark mode and write tests for the shop, three agents."
 - **A sheet from your invoices.** Select PDFs or receipt pictures in File Explorer. Each row links to its file, and what is missing, there twice or does not add up is marked. Windows reads the pictures on your PC. Try this: "Put these invoices into a sheet." [What it checks](docs/APPS.md)
 - **Your week.** With your calendar open in the browser: what is next, when you are free, move or cancel one event, invite somebody. Every change asks first, with everybody who is invited. Try this: "When am I free tomorrow?" or "Move my 3 o'clock to Friday."
+- **Find it by name.** Look in open Explorer folders, recent files, your editor project, your home folder and OneDrive. Thunderbird can find a message that's on screen before it's indexed. Try "Find the email from Anna yesterday", "Find my note about the roof repair" or "When is the event with a note about the dentist?" If two fit, you'll hear both names.
 - **Did it go out?** For mail and chat on the web and for calendar entries it looks for the sent message or the saved entry. If it cannot tell, it says so and does not send again by itself. Try this: "Did that go out?"
 - **It builds, you hear whether it works.** Ask Codex or OMP for a small website or app. One yes covers this chat: when the agent is done, the page is started on your PC and the thing you asked for is tried once in a browser of its own. What is broken goes back to the agent, for up to three rounds. A project that needs a command to start asks before each run. Try this: "Build me a small tip calculator." Say "just build" if you want no check.
 - **Fix a small error.** With an error from your own project in the terminal, hear which line it is and why. For a mistyped name or a missing sign it can change that one place, and run the same thing before and after. Each step asks first. Try this: "What does this error mean?" Then "Fix it."
@@ -20,6 +22,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Known gaps
 
+- Whole jobs were tried typed, in practice projects, with small models. A long one can still end before everything is done, and then it says what is open.
 - Pointing at a list and the many new ways to say an order are English only.
 - The short review follows fixed rules. That it finds nothing does not mean that a change is safe.
 - The list for several coding agents was tried with stand-ins, not yet with real accounts.
@@ -73,6 +76,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- A name still finds the file when you guessed the wrong kind. It tells you what it found instead of opening it. Try this: "Find the parents list document" when the list is a CSV spreadsheet.
+- After opening a file, it goes on in that file's window, not a start screen or the window behind it. Try this: "Open my deposits sheet and read me the first row."
 - It hears you better while its own voice talks, also a quick "stop". A yes said over the loudspeaker is asked for once more, so its own voice can never answer for you.
 - **Long texts in a browser** are typed faster, and no letter is lost or turned into a shortcut when you go on working meanwhile. Try this: "Write a long bug report about the jump in this box", and go on in your editor.
 - The bar goes on taking clicks after several quick ones.

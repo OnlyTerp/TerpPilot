@@ -12,6 +12,7 @@ import gaming
 import page as pages
 import pc
 import pilot
+import pointing
 import privacy
 import reflex
 import sent
@@ -343,6 +344,44 @@ def staying(rows):
     return True, next((r for r in own if r["role"] == "Button" and STAY.fullmatch((r["label"] or "").strip())), None)
 
 
+class TabQuestion(pointing.Question):
+    def present(self, host):
+        pointing.show(host, "tabs", self.rows, window=self.window, seconds=45, verb="open")
+        if shown := pointing.current(host):
+            self.token, self.indices, self.verb = shown.token, tuple(range(len(self.rows))), "open"
+        return super().present(host)
+
+
+def chosen_tab(shown, i):
+    if not gaming.closed(shown.hwnd) and not sent.BOOK.shut(shown.hwnd):
+        for t in pages.tabs(shown.hwnd):
+            if (t["id"], t["label"]) == shown.keys[i]:
+                return reflex.Reflex("tab", t, t["label"])
+    return pointing.Question(do="ask", say="That tab changed. Which tab do you want now?")
+
+
+def named_tab(host, window, want, find):
+    hwnd = window.at["window_id"]
+    if not pointing.local(host) or gaming.closed(hwnd) or sent.BOOK.shut(hwnd) or want in reflex.WHICH_TAB or want in reflex.FIRSTS:
+        return
+    tabs = [t for t in pages.tabs(hwnd) if t["label"] != SECRET]
+    if want in reflex.SITES:
+        hits = [t for t in tabs if fits(want, t["label"]) == 2]
+    else:
+        hits = reflex.tab_matches(want, tabs) or reflex.tab_matches(want, tabs, mail=True)
+    if not hits or len(hits) == 1 and not find or reflex.drawn_tab(want, getattr(window, "body", ())):
+        return
+    recent = getattr(host.desktop, "seen", {})
+    rank = lambda t: (" ".join(words.clean(reflex.bare(t["label"]))) == want, t["selected"], recent.get(reflex.bare(t["label"]), 0))
+    hits.sort(key=rank, reverse=True)
+    if len(hits) == 1 or rank(hits[0]) > rank(hits[1]):
+        return reflex.Reflex("tab", hits[0], hits[0]["label"])
+    rows = [((t["id"], t["label"]), words.shown(t["label"])[:80]) for t in hits[:5]]
+    question = TabQuestion(do="ask", say="Which tab? " + " or ".join(f"{n}. {name}" for n, (_, name) in enumerate(rows, 1)))
+    question.rows, question.window = rows, window
+    return question
+
+
 class Tabkeeper:
     DO, WHOLE = {"tabs"}, True                  # quick() gets his words as they came
     PROMPT = """
@@ -365,7 +404,11 @@ class Tabkeeper:
             return dict(do="tabs", act="new", browser=target, more=True)  # wait for "and search for ..."
         if not browser:
             return None
-        step = asked(reflex.plain(said))
+        text = reflex.plain(said)
+        if not reflex.JOINED.search(text) and (m := re.fullmatch(r"(?:switch to|go to|open|show me|find) (?:the |my )?(.+) tab", text)):
+            if hit := named_tab(self.host, window, m[1], text.startswith("find ")):
+                return hit
+        step = asked(text)
         if step and step["act"] == "open again" and self.mine():
             return dict(do="undo", what="tab")  # the last one closed here: that way back also looks whether he closed one himself since
         if step and step["act"] != "open again" and (named := browsers(low)):
