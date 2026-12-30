@@ -43,8 +43,16 @@ class RememberThatTest {
         leftToPlanner("remember that I parked on level 3 and set a timer for two hours")
     }
 
+    @Test fun aSecondInstructionIsNotLimitedToKnownVerbs() = runBlocking {
+        leftToPlanner("Remember that I parked on level 3 and email Mia my location")
+        leftToPlanner("Remember that I parked on level 3 then take a photo")
+        leftToPlanner("Remember that I like tea. Can you find a cafe?")
+    }
+
     @Test fun aNegativeFactIsNotARefusal() = runBlocking {
         leftToPlanner("remember that I don't keep sugar in the house")
+        leftToPlanner("Remember that my brother doesn't keep sugar in the house")
+        leftToPlanner("Remember that we never save receipts")
     }
 
     @Test fun anAmbiguousVerbAfterAndNeedsThePlanner() = runBlocking {
