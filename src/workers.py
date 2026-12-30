@@ -1715,6 +1715,21 @@ After a start say in a few words that an agent is on it, never that the job is d
         self.push(do="gone", ids=[x.id for x in gone])
         return held + clear(self.home, since, {x.id for x in self.all})        # also of those that are on the list no more, and what is left of one that could not be written
 
+    def dismiss(self, x):
+        """He does not want to see this one any more, and it is not picked up again. What it made stays in its folder."""
+        if not x.ended:
+            raise pc.Trouble(f"{x.name} is still working")
+        with self.lock:
+            self.all[:] = [y for y in self.all if y is not x and y.boss is not x]
+        x.drop()
+        try:
+            (WORK / ".jobs" / f"{x.id}.json").unlink(missing_ok=True)
+        except OSError as e:                    # its note is held: it would be back after a restart, so he hears it
+            with self.lock:
+                self.all.append(x)
+            raise pc.Trouble("another program holds the note about it, so it stays for now") from e
+        self.push(do="gone", ids=[x.id])
+
     def stop(self):
         self.end_all(self.going())
 

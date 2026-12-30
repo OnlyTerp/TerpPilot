@@ -9,7 +9,7 @@ from pathlib import Path
 import sys, json, tempfile, threading
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / 'src'))
-import addressed, mends, once, recall, words, tongue
+import addressed, beside, mends, once, recall, words, tongue
 
 def noop(*a, **kw):
     pass
@@ -37,7 +37,7 @@ def observe(d):
 
 # Avoid loading the desktop, transcription and network stacks.
 tree = ast.parse((root / 'src/app.py').read_bytes())
-methods = {'Session': 'start open forget ring_up finish end shut dropped no_head sound stop drop_speech unasked clicked hurried answer written typed errand carry_out'.split(), 'Server': 'live asks'.split(), 'LiveTask': ['__init__']}
+methods = {'Session': 'start open forget ring_up finish end shut dropped no_head sound stop previewing drop_speech unasked clicked hurried answer written typed errand carry_out'.split(), 'Server': 'live asks'.split(), 'LiveTask': ['__init__']}
 tree.body = [n for n in tree.body if isinstance(n, ast.ClassDef) and n.name in (*methods, 'Errand') or (isinstance(n, ast.Assign) and getattr(n.targets[0], 'id', None) in ('CALLS', 'BRIEF', 'LATE', 'BACK'))]
 for c in tree.body:
     if isinstance(c, ast.ClassDef) and c.name in methods:
@@ -52,7 +52,7 @@ silent = NS(on=False)
 VOICES = ['synthetic']
 plainly = str
 accounts = NS(whose=point)
-helps = lambda x: {}
+problems = NS(button=lambda text: {})
 spare_voice = NS(start=lambda s, go: go(), tell=noop, over=noop)
 spare = NS(between=noop, hand=lambda s: NS(acquire=noop))
 sent = NS(BOOK=NS(begin=stop_at))
@@ -107,15 +107,16 @@ class Delayed:
 threading = NS(Thread=Delayed, Lock=real_threads.Lock, RLock=real_threads.RLock, Event=real_threads.Event)
 
 # Keep the extracted classes together so their method lookups see the same fakes.
-app = dict(addressed=addressed, asyncio=asyncio, collections=collections, functools=functools, json=json,
+app = dict(addressed=addressed, beside=beside, asyncio=asyncio, collections=collections, functools=functools, json=json,
            queue=queue, re=re, threading=threading, time=time, tongue=tongue, words=words,
            Voice=Voice, Head=Head, WSMsgType=WSMsgType, VOICES=VOICES, native=native,
            parts=parts, access=access, silent=silent, plainly=plainly, accounts=accounts,
-           helps=helps, spare_voice=spare_voice, spare=spare, sent=sent, meter=meter,
+           problems=problems, spare_voice=spare_voice, spare=spare, sent=sent, meter=meter,
            door=door, dictate=dictate, held=held, glide=glide, extras=extras, outside=outside,
            begun=begun, horizon=horizon, privacy=privacy, once=once, mends=mends, recall=recall, agent_readback=lambda r: False)
 exec(compile(tree, 'src/app.py', 'exec'), app)
 Errand, Session, Server = app['Errand'], app['Session'], app['Server']
+Session.under, Session.usual, Session.wake_result = beside.Beside(), collections.deque(), None
 
 class Channel:
 

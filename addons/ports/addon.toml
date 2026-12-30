@@ -5,7 +5,8 @@ version = "0.1"
 
 # programs: it asks Windows which programs listen (psutil), hands a http://localhost address to your browser, and ends a program after your yes.
 # private: names of your project folders stay out of the logs. It uses no network: whether something is up it reads from Windows' own list.
-may = ["programs", "private"]
+# windows: "stop the server" needs a project name in the editor title or terminal prompt.
+may = ["windows", "programs", "private"]
 
 [[try]]
 say = "What's running on port three thousand?"

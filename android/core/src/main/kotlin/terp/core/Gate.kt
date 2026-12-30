@@ -474,11 +474,26 @@ object Gate {
     // A risky word or nearby text can demand a question. Neither tells us the effect of a generic press.
     private val direct = Regex("""(?:turn (?:on|off)|enable|disable) \p{L}[\p{L}\p{N} ‐‑-]*|log out|sign out|emergency call|sos|notruf|power off|restart|reboot""")
 
+    private val menuLabels = setOf("open navigation drawer", "open navigation menu", "main menu",
+        "navigation menu", "open main menu", "open side menu", "navigation drawer")
+    private val menuCodes = setOf("", "home", "navigation button", "navigation drawer", "open drawer",
+        "open navigation drawer", "menu button", "drawer toggle", "navigation menu", "main menu")
+
+    private fun navigationMenu(page: Seen, target: Row): Boolean {
+        if (page.partial || page.hidden != 0 || page.dialog != null || page.url.isNotBlank() ||
+            page.app.isBlank() || page.pack.isBlank() || target.kind != Kind.BUTTON || !target.enabled ||
+            target.selected != null || target.holds || target.value.isNotBlank() ||
+            target.hint.isNotBlank() && !target.hint.equals(target.label, true) ||
+            target.label.trim().lowercase() !in menuLabels || code(target) !in menuCodes) return false
+        return page.rows.none { it.secret || it.web || it.url.isNotBlank() ||
+            it.id != target.id && it.label.trim().lowercase() in menuLabels }
+    }
+
     fun knownPress(asked: Asked): Boolean = with(asked) {
         word.isNotBlank() && when (how) {
             Asked.How.ON, Asked.How.OFF -> true
             Asked.How.SET -> body.isNotBlank()
-            Asked.How.TAP -> direct.matches(word.trim().lowercase())
+            Asked.How.TAP -> navigationMenu || direct.matches(word.trim().lowercase())
             else -> false
         }
     }
@@ -486,6 +501,9 @@ object Gate {
     internal fun effect(asked: Asked, page: Seen, target: Row, act: String): Asked {
         if (asked.deed != Asked.Deed.PRESS || !asked.yes) return asked
         if (!unknown(target) && knownPress(asked) && (target.kind != Kind.CHECKBOX || target.selected != null || act == "set")) return asked
+        if (act == "click" && asked.how == Asked.How.TAP && asked.total == null && asked.to.isEmpty() &&
+            asked.boxes.isEmpty() && asked.body.isEmpty() && asked.things.isEmpty() && asked.says.isEmpty() && !asked.forever &&
+            navigationMenu(page, target)) return asked.copy(navigationMenu = true)
         saving(asked, page, target, act)?.let { return it }
         val missing = asked.copy(unknown = setOf(Asked.Part.WHAT))
         // Only an explicit submit on a simple, complete form. No guesses from a resource id, a gesture or an earlier screen.
@@ -1009,6 +1027,9 @@ object Gate {
         if (paired(text) != null || literalLevel.matches(text)) return null
         // “The volume box” is a box somewhere, never the sound of the phone.
         putNumber.matchEntire(text)?.let { return NumberEdit(it.groupValues[2] + if (it.groupValues[2] in wholeVolume) it.groupValues[3].takeIf { box -> box == " box" }.orEmpty() else "", it.groupValues[1]) }
+        if ("volume" in text || "sound" in text) {
+            Reflexes.bareVolume(spoken)?.let { (name, value) -> return NumberEdit(name, value.toString()) }
+        }
         val match = numberEdit.matchEntire(if (text.startsWith("volume ")) "set " + volumeTo.replace(text, "$1 ") else text) ?: return null
         return NumberEdit(match.groupValues[1], match.groupValues[2])
     }
@@ -1136,9 +1157,20 @@ object Gate {
         if (goal.length > 320 || '\n' in goal) return false
         val text = fieldName(goal).trimEnd('.', '!')
         val name = noChange.matchEntire(text)?.groupValues?.get(1)
-            ?: numberEdit.matchEntire(text)?.groups?.get(3)?.value ?: return false
-        if (step.act == "phone" && step.string("act") == "volume")
-            return name in wholeVolume
+            ?: numberEdit.matchEntire(text)?.groups?.get(3)?.value
+            ?: if (step.act == "phone" && ", " in text && Reflexes.controlLevel(text.substringBefore(", ")))
+                noChange.matchEntire(text.substringAfter(", "))?.groupValues?.get(1) ?: return false
+            else return false
+        if (step.act == "phone") {
+            return name.split(" and ", " or ").any {
+                val control = it.removePrefix("the ").removePrefix("my ")
+                when (step.string("act")) {
+                    "volume", "louder", "quieter", "mute", "unmute" -> control in wholeVolume || control == "audio volume"
+                    "brightness", "brighter", "darker" -> control == "brightness" || control == "screen brightness" || control == "display brightness"
+                    else -> false
+                }
+            }
+        }
         val r = when (step.act) {
             "set" -> s.row(step.id)
             "type" -> s.focused()

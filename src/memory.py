@@ -26,6 +26,7 @@ import words
 from pilot import place, renumbered, risky, wording
 from pc import Notes, Trouble, bytes_of, keep
 import tastes
+from words import one
 
 WAYS, MEANT = 300, 100          # how many are kept; the ones not used for longest go first
 KEEP = re.compile(r"\b(?:remember|keep in mind|don't forget|(?:make a )?note(?: down)?)(?: (?:for (?:me|later|next time|the future)))?(?:,? that\b|:|(?= (?:my|our|i|i'm|i've|we)\b))[\s,:]*(.+?)[\s.!]*+$", re.I | re.S)
@@ -62,6 +63,7 @@ DOES = re.compile(r"\b(?:click|press|hit|tap|call|ring|dial|follow|unfollow|add|
 PLACES = set("page tab folder menu screen section view window panel list item setting preference option".split())      # "the billing page" is the button "Billing"
 NAMED = re.compile(r"\w['’]s\b|(?<=[\w,] )(?!Terp)[A-Z][a-z]")        # Priya's, or a capital in the middle
 NO = re.compile(r"^(?:(?:oh|uh|um|no|nope|nah|wait|okay|ok|sorry|hey|terp|bro|man) )*(?:(?:no|nope|nah) (?!no\b|thanks|thank|problem|worries|need|just|don't|stop|wait|it's (?:fine|ok)|that's (?:fine|ok|it|all|good|right))\w|not (?:that|this|the)\b|i (?:mean|meant)\b|wrong \w|the other\b)")
+LASTING = re.compile(r"(?i)\b(?:always|never|every time|from now on|whenever)\b")
 POINTS = re.compile(r"\b(?:other|meant|mean|wrong|not that|one|instead)\b")
 GO = re.compile(r"^(?:go(?: back)?(?: over)? (?:to|into|on)|take me(?: back)? to|get me to|bring me to|bring up|pull up|open up|show me|show|switch(?: back| over)? to|click(?: on)?|press|hit|tap|navigate to|find|open) ")
 # Which control these mean changes from day to day, so a way is only learned when the control itself says the word: "next page" and "Next".
@@ -143,10 +145,6 @@ def put_in(blank, goal, run, more=()):
     return shape(said[0], blank["up"], blank["one"])
 
 
-def one(text, n=400):
-    return re.sub(r"\s+", " ", str(text or "")).strip()[:n]
-
-
 def key(goal):
     """"Can you go to the drafts please" and "open my drafts" are the same request."""
     said = GO.sub("open ", reflex.plain(reflex.gist(goal)))
@@ -207,6 +205,14 @@ def turned(note):
     return said[:1].upper() + said[1:].rstrip(".") + "."
 
 
+A_FOLDER = re.compile(r"\b(?:the|my|that|a) ((?:[\w'-]+ ){1,4}?)(?:folder|file|project|directory)\b", re.I)
+
+
+def arrives(goal, way):
+    """"Open the brawl folder in my documents", and all that the brain did was open Documents: said to be done once, that was the answer from then on, without the brain."""
+    return not (all(p.get("do") == "open" for p in way["path"]) and (m := A_FOLDER.search(goal))) or bool({*m[1].casefold().split()} & {*re.findall(r"[\w'-]+", " ".join(p["name"] for p in way["path"]).casefold())})
+
+
 class Memory:
     DO, PROMPT, PAGE = {"remember", "forget", "recall"}, "", {"memory"}         # the planner knows the first two already; the third is only for the words above
 
@@ -218,6 +224,8 @@ class Memory:
         self.stuck = self.unread = False        # stuck: it could not be written the last time. unread: nor read at the start, so nothing goes over it
         self.changed, self.last = [], None      # what each change of the notes took away and added, for undo; the last request that worked
         self.ways, self.meant, self.writing = {}, [], None
+        if desk := getattr(host, "desktop", None):
+            desk.his_browser = self.browser
         try:
             kept = json.loads((bytes_of(self.path) or b"").decode("utf-8-sig"))
             self.ways = {k: x for k, x in kept["ways"].items() if self.sound(x)}
@@ -317,7 +325,7 @@ class Memory:
             self.changed.append((add, drop, time.time(), old, took, added))
             mark = step["mark"] = len(self.changed) - 1
         said = "Everything I knew about you is back." if bare else "Forgot all of it again." if whole else f"Forgot that again: {'; '.join(add)}." if add else f"Remembered that again: {'; '.join(drop)}."
-        undo.note(self.host, "note", said[:200], (lambda: self.back(dict(mark=mark)) and None) if add or drop or bare or whole else undo.gone("I knew that before you said it, so there is nothing to forget."))
+        undo.note(self.host, "note", said[:200], (lambda: self.back(dict(mark=mark)) and None) if add or drop or bare or whole else undo.gone("I knew that before you said it, so there is nothing to forget."), noted=bool(add) and not (drop or bare or whole))
         self.show()
 
     def back(self, step):
@@ -339,7 +347,10 @@ class Memory:
             return
         if not one(step.get("note")):
             raise Trouble("there was nothing to remember")
-        note = self.his(one(step["note"]))
+        self.put(step, self.his(one(step["note"])))
+
+    def put(self, step, note):
+        """A note that is his own words, or what he clearly did: it takes the place of the one it contradicts."""
         kind, had = replaces(note), self.notes.all(True)
         matches = [n for n in had if replaces(n) == kind] if kind else []
         if len(matches) > 1:
@@ -450,11 +461,18 @@ class Memory:
 
     def recall(self, goal):
         """What belongs to this request and is not in front of the brain already: older notes about it, and how he corrected it before."""
-        listed, about = self.notes.fit(), words.about(goal)
+        listed, about = self.general(), words.about(goal)
         found = [n for n in self.notes.fit(700, goal) if n not in listed and words.about(n) & about]
         fixes = [m for m in self.meant if key(m["said"]) == key(goal) or words.about(m["said"]) and words.about(m["said"]) <= about][-3:]
         quote = lambda x: json.dumps(x[:200], ensure_ascii=False)
-        return (("\nHe also told you: " + "; ".join(found)) if found else "") + "".join(f"\nHe said {quote(m['said'])} before and then corrected you: {quote(m['then'])}" for m in fixes) + tastes.line(goal, self)
+        return (("\nHe also told you: " + "; ".join(found)) if found else "") + "".join(f"\nHe said {quote(m['said'])} before and then corrected you: {quote(m['then'])}" for m in fixes) + tastes.line(goal, self) + (before.line(goal) if (before := getattr(self.host, "addons", {}).get("before")) else "")
+
+    def general(self, room=1500, text=""):
+        """The notes that a model gets with every request. Where his things are on the web and where he writes to whom stay on this PC until a request is about them, see recall."""
+        return self.notes.fit(room, text, lambda n: (got := tastes.told(n)) and (got[0] == "person" or "://" in got[2]))
+
+    def browser(self, url, inside=False):
+        return tastes.browser(url, tastes.of(self), inside)
 
     def names(self):
         """What he calls things, and the apps he prefers, see tastes.py."""
@@ -475,7 +493,7 @@ class Memory:
         """The way to try in this window, or nothing."""
         k, here = key(goal), (place(window) if window else "", ANYWHERE)
         for at in here:
-            if (x := self.ways.get(at + "\t" + k)) and self.proven(x, []):
+            if (x := self.ways.get(at + "\t" + k)) and self.proven(x, []) and arrives(goal, x):
                 return x
         hits = [x for name, x in list(self.ways.items()) if x.get("blanks") and x["place"] in here and (got := fits(name.partition("\t")[2], goal, x["blanks"], k.split())) is not None and self.proven(x, got)]
         return hits[0] if len(hits) == 1 else None
@@ -530,13 +548,16 @@ class Memory:
             if last and last["way"]:
                 self.went(last["way"], False)
             return
+        steps, said = r.get("steps") or [], " ".join(words.clean(goal))
+        if any(s.get("do") in ("before", "remember") for s in steps):
+            return                              # that is a note already
+        if last and NO.match(said) and LASTING.search(said) and now - last["at"] < 120 and r.get("status") not in ("stopped", "declined"):
+            return self.means(last, goal)       # a rule for the future counts, however this one went
         if r.get("status") != "done":
             return
-        steps = r.get("steps") or []
         whole = bool(trail) and len(trail) == len(steps) <= STEPS and all(str(s.get("do")).replace("type", "set") == p.get("do", "click") for s, p in zip(steps, trail)) and all(self.keeps(p) for p in trail)
         clicks = whole and len(trail) <= 4 and all(p.get("do", "click") == "click" for p in trail)
         at, path = (trail[0]["place"], [{k: p[k] for k in ("role", "name", "on")} for p in trail]) if clicks else ("", [])
-        said = " ".join(words.clean(goal))
         elliptic = POINTS.search(said) or not reflex.VERBS.match(reflex.plain(goal))        # "no, open the settings" is a new wish, not another meaning of the old one
         if NO.match(said) and elliptic and last and now - last["at"] < 120:
             self.corrected(last, goal, said, at, path)
@@ -704,9 +725,15 @@ class Memory:
             return                              # he got what he asked for and changed his mind
         if path and at == last["place"] and named and not exact and self.lasts(last["goal"], path) and (self.leads(last["goal"], path) or self.covers(last["goal"], path)):
             self.learn(last["goal"], at, path, fixed=True)
+        self.means(last, goal)
+
+    def means(self, last, goal):
+        """What he said then is what he means by the request before it. A rule for good never makes room for others."""
         if not privacy.secret(last["goal"] + "\n" + goal) and words.about(goal) - words.about("the other one meant mean wrong not that instead"):
             with self.lock:
-                self.meant = [m for m in self.meant if key(m["said"]) != key(last["goal"])][1 - MEANT:] + [dict(said=one(last["goal"], 200), then=one(goal, 200), at=round(time.time()))]
+                old = [m for m in self.meant if key(m["said"]) != key(last["goal"])]
+                extra = len(old) + 1 - MEANT
+                self.meant = [m for m in old if LASTING.search(m["then"]) or (extra := extra - 1) < 0] + [dict(said=one(last["goal"], 200), then=one(goal, 200), at=round(time.time()))]
                 self.save()
 
     def lately(self, since):

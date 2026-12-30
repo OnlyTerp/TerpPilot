@@ -76,6 +76,7 @@ class Hands:
         if os.environ.get("TERPPILOT_VOICE_COMPANION") == "1":
             raise Handless("Desktop control is off in the voice companion.")
         self.started, self.gone, self.life = time.monotonic(), set(), self.life + 1            # gone: what this driver does not have any more
+        self.readers = set()
         self.p = subprocess.Popen([str(self.driver), "mcp", "--legacy-mcp"], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                   creationflags=0x08000000,
@@ -160,7 +161,16 @@ class Hands:
         with self.lock:
             if not self.p or self.p.poll() is not None:          # none: it could not be started, or this is being closed
                 self.again()
-            row, at, rest = str((params.get("arguments") or {}).get("element_token") or "").partition("@")
+            args = params.get("arguments") or {}
+            # Windows UI Automation keeps handles to each program it inspected,
+            # even after exit. Retire our private driver only between readings,
+            # never on an action. again() also fences off the old control numbers.
+            if params.get("name") == "get_window_state" and (pid := args.get("pid")) and pid not in self.readers:
+                if len(self.readers) >= 8 and sum(not psutil.pid_exists(p) for p in self.readers) >= 8:
+                    self.p.kill()
+                    self.again()
+                self.readers.add(pid)
+            row, at, rest = str(args.get("element_token") or "").partition("@")
             if at:                              # see pass_on
                 life, _, n = rest.partition(":")
                 if life != str(self.life):
@@ -240,7 +250,7 @@ class Hands:
         shut = tool not in ("bring_to_front", "list_windows") and gaming.closed(at, look=tool == "get_window_state" and args.get("include_accessibility_tree") is False)
         if shut:                                # not read, not pictured, not touched
             return dict(ok=False, text=shut, data={}, ms=0, image=None, private=True)
-        if tool in ("type_text", "press_key", "hotkey") and (terminal.WINDOW.match(kind(at)) or kind(at) == terminal.MINTTY):
+        if tool in ("type_text", "press_key", "hotkey") and (terminal.WINDOW.match(kind(at)) or kind(at) == terminal.MINTTY or args.get("terminal_pids") and args.get("terminal_cursor")):
             return terminal.hands(self.pass_on, tool, args)
         if java.WINDOW.match(kind(at)):
             return java.hands(self.pass_on, tool, args)

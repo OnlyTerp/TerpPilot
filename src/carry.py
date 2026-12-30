@@ -479,6 +479,8 @@ class Trip:
                 taken = self.came and self.pump(self.safe, .3)
                 u.PostMessageW(self.hwnd, *((0x202, 0, 0) if taken else (0x100, 27, 1)))
             if self.pump(gone, 1.5):
+                if taken:                       # the app lets go of the mouse first and hands it over a moment later. With our window gone by then it would hear that nobody took it, and keep what was moved
+                    self.pump(lambda: self.caught, .5)
                 break
 
     def where(self):

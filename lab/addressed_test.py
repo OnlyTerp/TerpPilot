@@ -293,7 +293,7 @@ class Joined(Direct):
         now = s.ear
         with patch.object(threading, "Timer") as timer, patch.object(threading, "Thread") as delayed:
             s.here(raw, now-1, now)
-            with patch.object(s, "may_go_on", side_effect=(True,False)):
+            with patch.object(s, "may_go_on", side_effect=(True,False,False)):         # when it comes, at the end of the wait, and once more before it goes on
                 s.on_voice("handoff", dict(text="draft a wrong plan.", talk=[]))
                 delayed.call_args.kwargs["target"]()
             self.assertEqual(s.piece,(raw,now))

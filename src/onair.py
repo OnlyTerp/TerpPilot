@@ -78,7 +78,7 @@ LOOSE = re.compile(r"(?i)(?:something|some|anything|whatever|what(?!')|that|this
 MORE = re.compile(r"(?i)\b(?:and|then) (?:then )?(?:start|go live|open|tell|switch|mute|unmute|play|read|turn|set|close|begin|end|stop|clip|post|send)\b")
 ASKS = re.compile(rf"(?:what(?:'s| is)|check|read(?: me)?|tell me|look at|is) (?:{OF}(?:title|category|info)(?: and (?:the |my )?(?:title|category))?|(?:the |my )?(?:title|category) {ON})(?: right now| now| right| okay| correct| still right)?|check my stream")
 CHAT = rf"(?:(?:the |my |our )?(?:{NAME} )*chat)"
-READ = re.compile(rf"(?:read|show)(?: me)?(?: out)? {CHAT}(?: out(?: loud)?| to me)?|what(?:'s| is) (?:in |happening in |going on in )?{CHAT}(?P<sum> saying| talking about| up to)?|(?P<gist>sum up|summarize) {CHAT}|"
+READ = re.compile(rf"(?:read|show)(?: me)?(?: out| aloud)? {CHAT}(?: out(?: loud)?| aloud| to me)?|what(?:'s| is) (?:in |happening in |going on in )?{CHAT}(?P<sum> saying| talking about| up to)?|(?P<gist>sum up|summarize) {CHAT}|"
                   rf"what (?:are (?:they|people|viewers) saying|(?:did|does) (?:they|people) say) in {CHAT}|(?:is there )?anything (?:new )?in {CHAT}")
 LISTEN = re.compile(rf"(?:tell me|let me know|say something) (?:when(?:ever)?|if|every time) (?:(?:somebody|someone|anybody|anyone) in )?{CHAT} (?:asks?|has)(?: me)?(?: (?:something|anything|a question|questions))?|"
                     rf"read(?: me)?(?: out)? {CHAT}(?:'s)? questions(?: out loud| to me)?|"

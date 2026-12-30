@@ -15,9 +15,9 @@ The check can send a sample request to the configured model, which may count tow
 ## Setting it up
 
 **My antivirus stopped the install line. Is it a virus?**
-No, but good that you ask. A line that fetches a script and runs it at once is also what malware uses, so scanners judge the line without looking at the script. On 22 December 2026 Microsoft Defender stopped it on one PC, when another program had started it as `powershell -Command "irm ... | iex"`, and called it `Trojan:Win32/Commando.C!ml`. A day later the same line, pasted, started that way and saved as a file, ran on a clean Windows at GitHub with every protection on, and nothing was reported. So we cannot promise that it stays quiet on yours.
+No, but good that you ask. A line that fetches a script and runs it at once is also what malware uses, so scanners judge the line without looking at the script. On 30 December 2026 Microsoft Defender stopped it 2 times out of 3 on a test PC when another program started it as `powershell -Command "irm ... | iex"`, and called it `Trojan:Win32/Commando.C!ml`. Typed into a PowerShell window that was open already, the same line ran with Defender on. We cannot promise that it stays quiet on yours.
 
-Leave your protection as it is and go the other way: get the TerpPilot ZIP of the [newest release](https://github.com/OnlyTerp/TerpPilot/releases/latest) and extract it, or clone the repository, and run `install.cmd`. You can read [get.ps1](../get.ps1), which is what the line runs, and [src/install.ps1](../src/install.ps1), which does the work, before you start anything. If a step is still stopped, [tell us which](https://github.com/OnlyTerp/TerpPilot/issues/new/choose).
+Leave your protection as it is. If a program or a shortcut started the line, open PowerShell yourself and type or paste it there. If that is stopped too, get the TerpPilot ZIP of the [newest release](https://github.com/OnlyTerp/TerpPilot/releases/latest) and extract it, or clone the repository, and run `install.cmd`. You can read [get.ps1](../get.ps1), which is what the line runs, and [src/install.ps1](../src/install.ps1), which does the work, before you start anything. If a step is still stopped, [tell us which](https://github.com/OnlyTerp/TerpPilot/issues/new/choose).
 
 **Windows asks whether I trust `install.cmd`.**
 It does that with files from the internet. The file is a few lines of text: open it with Notepad and look.
@@ -168,7 +168,7 @@ It says what happened and what to do. Here is a little more, by the words you se
 | "plan is used up for now" | It is your plan's own limit, shared with everything else you use it for. Wait for the time it names, or choose another brain in the settings |
 | "has no credit left", "There is no credit left for this key" | Add credit where the account or the key is from. A spending limit that you set there counts as well |
 | "did not accept the key" | The key is wrong, old or was deleted. Put a new one into the variable it names (search Windows for "environment variables"), then quit TerpPilot and start it again. If it says to delete `ANTHROPIC_API_KEY`: Claude Code takes that key before your plan |
-| "Your key is missing" | Click **Set key** on the bar. In Windows' window click New, take the name that the bar shows, and put your key under Value. TerpPilot goes on by itself |
+| "Your key is missing" | Short commands work without it. Click **Set key** on the bar. In Windows' window click New, take the name that the bar shows, and put your key under Value. TerpPilot goes on by itself |
 | "does not have the model I use", "has no model called" | For Claude or ChatGPT, [check your plan and change the model](#my-plan-cannot-use-the-selected-model). For Ollama, `ollama list` shows what you have |
 | "that is too much right now", "is overloaded right now", "has a problem of its own right now" | Nothing is wrong on your PC. Wait a few minutes |
 | "That was too much at once" | Ask for a smaller part. With a local model, load it with a longer context: [LOCAL.md](LOCAL.md#when-it-does-not-work) |

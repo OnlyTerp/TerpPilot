@@ -1006,6 +1006,128 @@ def partial_targets():
         a.close()
 
 
+def team_requests():
+    """A partial name, a correction, a stale choice and a separate decision for every delivery."""
+    from unittest.mock import patch
+    import host
+    a1 = ("api", "Login API", WORKING, 1, "busy")
+    a2 = ("ui", "Login UI", WORKING, 2, "busy")
+    ask = ("deploy", "Deploy", NEEDS_YOU, 3, "waiting")
+    app = App("claude", [a1, a2, ask])
+    app.talk["deploy"] = [dict(role="agent", text="Do you want to proceed?", at=time.time())], time.time() + 60
+    with patch.object(agents.parts, "stays", return_value=True):
+        h = Host(yes=True)
+        a = Agents(h, Hub({"claude": app}))
+    h.addons = {"agents": a}
+    h.quick = host.Host.quick.__get__(h)
+    h.terppilot = SimpleNamespace(guest=False, halted=False)
+
+    def route(raw):
+        h.order = h.said = raw
+        approvals = h.asked
+        step = h.quick(agents.reflex.gist(raw), None)
+        h.asked = approvals
+        return step
+
+    def say(raw):
+        step = route(raw)
+        assert step, raw
+        try:
+            return a.serve(step)
+        except (pc.Trouble, pc.Declined) as e:
+            return str(e)
+
+    try:
+        with patch.object(agents.native, "locked", return_value=False), patch.object(a, "follow"):
+            a.known = []
+            for raw in ("How is everybody doing?", "Who finished?"):
+                assert not route(raw), raw
+            a.look()
+            a.about_these([app.list()[0]])
+            for raw in ("Tell my travel agent to book the earlier flight.", "Ask the real estate agent about the parking.", "What did the estate agent say?",
+                        "Tell it like it is.", "Ask it to", "Tell the Claude agent to run the tests."):
+                assert not route(raw), raw
+            say("Tell the log in API agent to find out what actually broke.")
+            assert [(i, text) for i, text, *_ in app.sent] == [("api", "find out what actually broke")], app.sent
+            app.sent.clear()
+            h.asked.clear()
+            for raw in ("Tell the login API agent to push it, actually never mind.", "Tell the login API agent to ship it, no wait, don't."):
+                assert "nothing was sent" in say(raw).lower() and not app.sent and not h.asked, raw
+            assert "Deploy" in say("What is everyone doing?")
+            assert "proceed?" in say("What did it just ask?")
+            assert "answer" in say("Tell it yes, but only the tests.").lower()
+            assert not app.sent and not h.asked
+            a.about_these([app.list()[0]])
+            say("Tell it yes.")
+            assert not app.sent and not h.asked
+            say("Tell it yes, but only the tests.")
+            assert len(h.asked) == 1 and len(app.sent) == 1
+            assert app.sent[0][:2] == ("api", "Run only the tests. Don't push or make other changes.")
+            app.sent.clear()
+            h.asked.clear()
+            app.rows = [("b", "Build", WORKING, 1, "busy"), ("b1", "Build One", WORKING, 1, "busy"),
+                        ("b2", "Build Agent Two", WORKING, 1, "busy"), ("it", "IT Support", WORKING, 1, "busy")]
+            a.look()
+            say("Tell the Build One agent to check tests.")
+            say("Tell the Build Agent Two agent to check CI.")
+            say("Tell IT Support agent to check the VPN.")
+            assert [i for i, *_ in app.sent] == ["b1", "b2", "it"], app.sent
+            app.sent.clear()
+            h.asked.clear()
+            app.rows = [a1, a2, ask]
+            a.look()
+            report = say("Tell the login agent to check tests.")
+            assert "Login API" in report and "Login UI" in report and not app.sent and not h.asked
+            say("The login UI one.")
+            assert [(i, text) for i, text, *_ in app.sent] == [("ui", "check tests")]
+            assert len(h.asked) == 1 and "Login UI" in h.asked[0]
+            app.sent.clear()
+            h.asked.clear()
+            say("Tell the login agent to run tests.")
+            app.rows = [a1, ("other", *a2[1:]), ask]
+            say("The login UI one.")
+            assert not app.sent and not h.asked
+            app.rows = [a1, a2, ask]
+            h.yes = False
+            say("Give the login API agent a nudge.")
+            assert not app.sent and len(h.asked) == 1
+            h.asked.clear()
+            original = h.approve
+
+            def once(*args, **kw):
+                h.yes = not h.asked
+                return original(*args, **kw)
+
+            h.approve = once
+            say("Tell all my agents to stop after this.")
+            assert len(app.sent) == 1 and len(h.asked) == 2 and app.sent[0][0] != "deploy"
+            assert "stop after this" in app.sent[0][1].lower()
+            app.sent.clear()
+            h.asked.clear()
+
+            def switched(*args, **kw):
+                app.rows = [a1, ("other", *a2[1:]), ask]
+                return True
+
+            h.approve = switched
+            say("Tell the login UI agent to run tests.")
+            assert not app.sent and not a.kept
+            app.rows = [a1, a2, ask]
+            h.order = h.said = "Tell it to review the build."
+            a.about_these([app.list()[0]])
+            h.hummed = h.order
+            request = a.quick("tell it to review the build")
+            a.about_these([app.list()[1]])
+            fails(lambda: a.serve(request), "which agent")
+            fails(lambda: a.serve(dict(request)), "verify")
+            assert not app.sent
+            h.by_phone = True
+            say("Tell the login API agent to check CI.")
+            assert not app.sent
+    finally:
+        a.close()
+
+
 def partial_status():
     """A short panel, a truly partial index and then a complete read of the same app."""
     from unittest.mock import patch
@@ -2315,7 +2437,7 @@ if __name__ == "__main__":
     elif sys.argv[1:2] == ["project"]:
         project_sessions()
     else:
-        groups = {"sessions": (first_words, long_work, two_helpers, offline, withdrawals, queue_recovery, queue_writes, cancelled_drafts, waiting_chat, delivery_privacy, codex_waiting, project_sessions, named_answers, full_named_answers, planned_reads, chief),
+        groups = {"sessions": (first_words, long_work, two_helpers, offline, withdrawals, queue_recovery, queue_writes, cancelled_drafts, waiting_chat, delivery_privacy, codex_waiting, project_sessions, named_answers, full_named_answers, planned_reads, chief, team_requests),
                   "on_it": (on_it,)}
         for group in sys.argv[1:] or groups:
             if group not in groups:

@@ -147,6 +147,7 @@ class CanvasFrames(unittest.TestCase):
         if approval:
             p.risk = lambda step, window: "Clear the red tile?" if step["do"] == "point" else None
         with patch.object(sight.Sight, "windows", {}), patch.object(sight, "capture", side_effect=capture) as shot, \
+                patch.object(sight.native, "unsafe_point", return_value=""), \
                 patch.object(sight, "lines_in", return_value=[]), patch.object(sight.tk, "boxes", return_value=[]):
             if case in ("failed", "no opt-in", "no vision"):
                 # Even a previously sent picture of this exact tile is no authority.
@@ -9047,6 +9048,7 @@ class Calls(unittest.TestCase):
         s.terppilot, s.desktop = planner(Stage(), lambda t: "look wait\n")
         s.terppilot.brain.slow = True
         s.terppilot.brain.reads_ahead = True   # a local planner allowed to read the window when idle
+        s.think_ahead = lambda: True
         s.lane, s.jobs, s.epoch = threading.RLock(), queue.Queue(), 1
         s.state, s.alone, s.mode, s.playing, s.piece = "live", True, "", False, ("", 0)
         s.active = s.pending = s.head = None

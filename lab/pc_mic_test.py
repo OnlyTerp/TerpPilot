@@ -90,7 +90,7 @@ const heard={};let sent=0,noise=.001,told=[],mics=[],other='A',wrong='';const ro
 class Room{constructor(o={}){this.none=o.sinkId?.type==='none';this.state='running';this.currentTime=0;this.sampleRate=o.sampleRate||48000;rooms.push(this)}
  async resume(){this.state='running'}async suspend(){this.state='suspended'}async close(){this.state='closed'}createScriptProcessor(){return this.tap={connect:x=>x}}
  createGain(){return {connect:()=>{this.playing=true},disconnect:()=>{this.playing=false}}}
- createMediaStreamSource(s){this.from=s;return{connect:x=>x}}createAnalyser(){return{connect:x=>x,getFloatTimeDomainData(b){b.fill(noise)},getByteFrequencyData(){}}}createMediaStreamDestination(){return{stream:{}}}}
+ createMediaStreamSource(s){this.from=s;return{connect:x=>x,disconnect(){}}}createAnalyser(){return{connect:x=>x,getFloatTimeDomainData(b){b.fill(noise)},getByteFrequencyData(){}}}createMediaStreamDestination(){return{stream:{getTracks:()=>[]}}}}
 const talk=()=>{const was=sent;for(const r of rooms)if(r.tap?.onaudioprocess&&r.state==='running')r.tap.onaudioprocess({inputBuffer:{getChannelData:()=>new Float32Array(512).fill(.1)}});return sent-was};
 const open=async()=>{if(wrong)throw Object.assign(new Error('x'),{name:wrong});const t={readyState:'live',enabled:true,stop(){t.readyState='ended'}},s={of:other,getTracks:()=>[t],getAudioTracks:()=>[t]};mics.push(s);return s};
 const g={console,Math,JSON,Date,URLSearchParams,Intl,setTimeout:(f,ms)=>at(f,ms),setInterval:(f,ms)=>at(f,ms,ms||1),clearTimeout:off,clearInterval:off,requestAnimationFrame:f=>at(f,16),performance:{now:()=>clock},
@@ -102,9 +102,9 @@ g.heardOf=x=>{if(x instanceof ArrayBuffer||x?.byteLength)sent++;else if(/"ear"/.
 const shown=()=>js('text.join(" ")'),out={};
 (async()=>{
  js('call()');await pass(1000);out.call=[js('!!pc&&!!mic'),talk()];out.sound=js('ctx.playing');
- for(const r of rooms)if(!r.none)r.state='suspended';          // what Chromium does when the output it plays on is gone
+ for(const r of rooms)if(!r.none){r.state='suspended';r.onstatechange()}   // Chromium reports the loss of its output
  out.deaf=talk();await pass(1500);out.mute=js('ctx.state');
- js('hang()');await pass(100);js("ctx.state='suspended'");await pass(3000);out.rest=js('ctx.state');
+ const old=js('ctx');js('hang()');await pass(3000);out.rest=[old.state,js('ctx===null')];
  const now=()=>js('mic?mic.of+" "+mic.getAudioTracks()[0].readyState:"none"'),fresh=async()=>{js('hang()');wrong='';other='A';await pass(3000);js('call()');await pass(1000);js("say('','','quiet')")};
  await fresh();plug('B','NotReadableError');await pass(1500);out.slow=[now(),shown()];wrong='';await pass(3000);out.slow.push(now(),shown());
  await fresh();plug('B','NotReadableError');await pass(60000);out.never=[now(),shown(),mics.length];
@@ -122,6 +122,7 @@ const shown=()=>js('text.join(" ")'),out={};
  js("hang();phrase='';fail").call(0,none());out.far=[none()===TELL,js('text[0]')===TELL,js('kind')];
  const ids={},rows=[{textContent:''},{textContent:''}];g.document.getElementById=i=>ids[i]??=thing();const box=g.document.getElementById('told');box.children=rows;box.lastElementChild=rows[1];
  const over=()=>{js("deaf=true;busy='';typing=true;above()");return rows[1].textContent===TELL};
+ js('wished=false');out.only=over();js('wished=true');
  out.far.push(over());js('write(false)');out.far.push(over());far('');out.far.push(none()===out.here);
  console.log(JSON.stringify(out));process.exit()
 })().catch(e=>{console.log(String(e.stack));process.exit(1)})
@@ -138,7 +139,7 @@ def bar():
     check("a call: the ears on this PC get the microphone", out["call"] == [True, 1], out["call"])
     check("the headphones are pulled out in a call: the ears still get it", out["deaf"] == 1, out["deaf"])
     check("  and the voice goes on a second later", out["mute"] == "running", out["mute"])
-    check("  without a call nothing is woken", out["rest"] == "suspended", out["rest"])
+    check("  after hangup the old output stays closed and nothing is woken", out["rest"] == ["closed", True], out["rest"])
 
     a, said, b, then = out["slow"]
     check("a Bluetooth headset that takes three seconds: the other microphone goes on meanwhile, and nothing is said to be gone", a == "A live" and "gone" not in said, out["slow"])
@@ -151,6 +152,7 @@ def bar():
     check("his start phrase was just heard and the microphone changes: the voice service gets the new one only after that", out["caught"] == ["B live", 0, 1], out["caught"])
     check("after another microphone the program still hears when he begins and stops talking", out["talks"] == [True, False], out["talks"])
     check("over Remote Desktop with no microphone: all of where to let it through, not to plug one in", "Plug one in" in out["here"] and out["far"][:3] == [True, True, "it"], (out["here"], out["far"]))
+    check("  who only opens the box to type hears nothing of a microphone", out["only"] is False, out["only"])
     check("  it stands over the text box too, until he has read it once; back at the PC itself it is as before", out["far"][3:] == [True, False, True], out["far"])
     check("one that did not begin gets a sentence, not Chromium's own words", all("Another program holds the microphone" in x and len(x) < 140 for x in out["why"]), out["why"])
 

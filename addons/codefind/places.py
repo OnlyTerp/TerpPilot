@@ -11,6 +11,7 @@ from .match import Names
 
 # program: (what it is called, its folder in AppData, its command, its program file)
 CODES = {"code": ("VS Code", "Code", "code", "Code.exe"), "cursor": ("Cursor", "Cursor", "cursor", "Cursor.exe"), "windsurf": ("Windsurf", "Windsurf", "windsurf", "Windsurf.exe"),
+         "antigravity ide": ("Antigravity IDE", "Antigravity IDE", "antigravity ide", "Antigravity IDE.exe"),
          "vscodium": ("VSCodium", "VSCodium", "codium", "VSCodium.exe"), "code - insiders": ("VS Code Insiders", "Code - Insiders", "code-insiders", "Code - Insiders.exe")}
 LONG = {"visual studio code": "code", "vs code": "code", "visual studio code - insiders": "code - insiders", "codium": "vscodium"}
 OTHERS = re.compile(r"(?:idea|pycharm|webstorm|rider|clion|goland|phpstorm|rubymine|rustrover|datagrip|studio)(?:64)?|devenv|visual studio|microsoft visual studio|notepad\+\+|sublime_text|sublime text|zed|nvim|neovide|gvim|intellij idea.*|pycharm.*")

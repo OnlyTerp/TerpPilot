@@ -106,7 +106,7 @@ class Tap:
     """The sound of every program on this PC, without one program and what it started. (only=True: that one alone, for tests.) full: left and right, as they are played."""
 
     def __init__(self, pid, only=False, full=False):
-        from pycaw.api.audioclient import WAVEFORMATEX, IAudioClient
+        from pycaw.api.audioclient import IAudioClient
         comtypes.CoInitializeEx(0)
         which, done, asked = Which(1, pid, not only), OnReady(), c.POINTER(Asked)()
         blob = Blob(vt=65, size=c.sizeof(which), data=c.addressof(which))
@@ -118,10 +118,14 @@ class Tap:
         code, made = asked.GetActivateResult()
         if code:
             raise OSError(f"Windows said no ({code & 0xFFFFFFFF:#x})")
+        self.begin(made.QueryInterface(IAudioClient), 0x20000, full)         # what plays
+
+    def begin(self, client, flags, full=False):
+        from pycaw.api.audioclient import WAVEFORMATEX
         self.wide, rate = (2, FULL) if full else (1, RATE)
         shape = WAVEFORMATEX(wFormatTag=3, nChannels=self.wide, nSamplesPerSec=rate, nAvgBytesPerSec=4 * self.wide * rate, nBlockAlign=4 * self.wide, wBitsPerSample=32)
-        self.client = made.QueryInterface(IAudioClient)
-        self.client.Initialize(0, 0x20000 | 0x40000 | 0x80000000 | 0x08000000, 2_000_000, 0, c.byref(shape), None)     # what plays; ring when there is some; convert it
+        self.client = client
+        self.client.Initialize(0, flags | 0x40000 | 0x80000000 | 0x08000000, 2_000_000, 0, c.byref(shape), None)     # ring when there is some; convert it
         self.k = c.WinDLL("kernel32")
         self.k.CreateEventW.restype = w.HANDLE
         self.bell = w.HANDLE(self.k.CreateEventW(None, False, False, None))
@@ -138,7 +142,7 @@ class Tap:
             many = n * self.wide
             out.append(np.zeros(many, np.float32) if flags & 2 else np.ctypeslib.as_array(c.cast(data, c.POINTER(c.c_float)), (many,)).copy())
             self.parts.ReleaseBuffer(n)
-        got = np.concatenate(out) if out else np.zeros(0, np.float32)
+        got = out[0] if len(out) == 1 else np.concatenate(out) if out else np.zeros(0, np.float32)
         return got.reshape(-1, 2) if self.wide > 1 else got
 
     def close(self):
@@ -558,9 +562,9 @@ More: jump in the video, read on or from a part.'''
             return False                        # other people may be talking: only when he switched it on
 
     def sought(self):
-        """Has he asked for it himself just now, "tell me when they say my name"? Then it needs no switch and no call, and it is over when that is."""
-        there = getattr(self.host, "addons", {}).get("hearsay")
-        return bool(there and there.on)
+        """Has he asked for it himself just now, "tell me when they say my name" or "take notes on this call"? Then it needs no switch and no call, and it is over when that is."""
+        parts_ = getattr(self.host, "addons", {})
+        return any(there and there.on for there in map(parts_.get, ("hearsay", "callnotes")))
 
     def wanted(self):
         if not self.shut.is_set() and self.sought():
@@ -1294,6 +1298,8 @@ More: jump in the video, read on or from a part.'''
     def quick(self, text, window):
         go, hit = lambda act, **more: dict(do="listen", act=act, **more), None
         if re.fullmatch(r"what(?:'d| did) (?:he|she|they|the guy|that guy)(?: just)? say(?: just(?: now)?| there| right(?: now)?| again)?|what was that(?: he| she| they)(?: just)? said", text):
+            if (notes := getattr(self.host, "addons", {}).get("callnotes")) and notes.on:
+                return None                     # there it stands with the name of whoever said it
             return go("just", seconds=20, last=True) if self.ring.loud and time.monotonic() - self.ring.loud < 25 else None
         there, since = window is not None, time.monotonic() - self.book.when if self.book and self.book.when else 1e9
         if hit := readalong.asks(text, self.reading, since, there):

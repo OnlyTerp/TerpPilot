@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]; sys.stdout.reconfigure(encoding="utf-8")
 import soak_test as soak                        # the app with every program around it as a stand-in
-import bulk, host, late, parts, plain, proof, reflex, tongue, when, words
+import bulk, host, late, parts, plain, playtest, proof, reflex, tongue, when, words
 CODES = "en de es fr pt it".split()
 good = bad = 0
 
@@ -139,7 +139,7 @@ def forms(n):
 
 GAP = "Zebra"
 ASKED = {("backup", "yes"), ("meetings", "yes"), ("mailweb", "ask"), ("workers", "allow")}          # these hand it on to approve()
-OPEN = {f"{GAP} {GAP} to {GAP}", f"{GAP} {GAP} things to {GAP}", f"{GAP} {GAP} in OBS", f"{GAP}, do this", f"Turn {GAP} {GAP}", f"Do that with all {GAP} pictures {GAP}", f"Rename {GAP} file",      # the verb or the day comes from the code around it: written out below
+OPEN = {f"{GAP} {GAP}", f"{GAP} {GAP} to {GAP}", f"{GAP} {GAP} things to {GAP}", f"{GAP} {GAP} in OBS", f"{GAP}, do this", f"Turn {GAP} {GAP}", f"Do that with all {GAP} pictures {GAP}", f"Rename {GAP} file",      # the verb or the day comes from the code around it: written out below
         f"The add-on {GAP}",                    # whose words are its own
         f"{GAP}, and {GAP} more cells", f"{GAP}, {GAP} and so on", f"{GAP}{GAP}. {GAP}", f"{GAP}, in {GAP}", f"Delete {GAP}", f"Unsubscribe from these {GAP}", f"Turn your {GAP} on in {GAP}", f"Change your {GAP} {GAP}", f"Change the {GAP} {GAP} of {GAP}", f"Start the {GAP} card again"}       # only names
 MORE = ["Move Zebra to Kiwi", "Copy 7 things to Kiwi", "Show Zebra in OBS", "Hide Zebra in OBS", "Every day at 9:00, do this", "Tomorrow at 9:00, do this", "Turn Wi-Fi off", "Turn Bluetooth on", "Do that with all 60 pictures in Kiwi", "Rename 1 file",
@@ -148,6 +148,13 @@ MORE = ["Move Zebra to Kiwi", "Copy 7 things to Kiwi", "Show Zebra in OBS", "Hid
         "Take this off the schedule, every 30 minutes", "Paste the copied text, 3 lines, into the terminal and press enter", "Paste the copied text, 4 lines, into the terminal and press enter, and press Enter 3 more times", "Paste the copied text, 3 lines, into the terminal, and press Enter 1 more time", "Install Zebra", "Remove Zebra", "Update 4 programs. A yes also accepts their licences. What may close if it is open", 'Set an alarm for "7:00 Zebra"',
         'Type "' + "a long letter to Zebra " * 25 + '" in Mail', "Delete", "Standing mat: Delete", "Turn your camera on in Zebra", "Turn your microphone on in Zebra", "Start the Wi-Fi card again", "Unsubscribe from these 3 senders", "Still do this", "Do these 3 now", "Delete 1 email", "Delete 12 emails", "Unsubscribe from Zebra", "Change your Twitch title", "Change your Twitch title and category", "Change the Twitch title of Zebra", "Put back 3 files that Zebra moved", "Back up Zebra to Kiwi, every Sunday at 8 PM",
         "It takes a minute or two. Your call ends, and I start again by myself. Your settings, history and add-ons stay. If 0.4.1 does not come up, 0.4.0 comes back"]
+
+
+MORE += ["Send to Zebra, privately, in Slack", "Send to the group Zebra in Teams", "Post in Zebra, for everybody there, in Discord", "Reply in the thread under Zebra's message in Kiwi, in Slack", "Reply to Zebra's message in Kiwi, in Discord"]          # teamchat.py puts them together itself
+MORE += ["Change the build in Zebra", "Add a model and a checked server script in Zebra", "Play the obby in Zebra with timed keys and stop the test"]          # studiobuild.py
+MORE += ["Archive 5 emails", "Archive 1 email", "Delete 5 emails", "Delete 1 email", "Repair formula in Zebra: =A1 → =A2", "Clean up names in Zebra", "Monthly totals for Zebra",
+         "Flag overdue rows in Zebra", "Chart for Zebra", "Change Zebra with 51 objects selected in Roblox Studio",
+         "Undo the last edit in Zebra in Studio"]
 
 
 def questions():
@@ -225,6 +232,20 @@ def lent(s):
                 assert soak.until(lambda: told, 5); time.sleep(.001); s.on_voice("said", dict(text=said or told[0], final=True)); counts = bool(s.pending and s.pending["put"]); s.answer(False, "voice"); t.join(3); s.push = was
                 if said: c == "en" or check(f"{c}: a yes after {said!r} does not count for {told[0]!r}", not counts)
                 else: check(f"{c}: {told[0]!r} counts, with the name in it", counts and "Zebra" in told[0] and (c == "en" or not ENGLISH.search(told[0]) and next(m for m in shown if m["t"] == "hold")["what"] != what), shown[:1])
+
+
+def leaves():
+    """What stands on the card before a coding agent changes his project: what it gets and what happens then. His words and the facts for the agent stay as they are."""
+    root = r"C:\work\Zebra"
+    for kind, pic, way, error in itertools.product(("web", "app"), (True, False), (None, Fake(web=True, shown="kiwi"), Fake(web=False, shown="kiwi")), (True, False)):
+        job = Fake(place=Fake(kind=kind), pic=pic, way=way, words="Zebra", near=["kiwi.py"], root=root, facts=['The newest "Zebra"'] * error)
+        tongue.use("en"); whole = playtest.Playtest.card(None, job)
+        for c in CODES[1:]:
+            tongue.use(c); own = [(a, b) for a, b in zip(whole, playtest.Playtest.card(None, job), strict=True) if '"' not in a]
+            check(f"{c}: what a coding agent gets is told in his language", all(a != b and not ENGLISH.search(b) for a, b in own) and any(root in b for _, b in own), own)
+    for c in CODES[1:]:
+        tongue.use(c); said = tongue.card('Move the event "Flight to Lisbon"'); check(f"{c}: a title with a \"to\" in it stays whole", '"Flight to Lisbon"' in said and not said.startswith("Move"), said)
+    tongue.use("en")
 
 
 def done_his_part(s):
@@ -319,7 +340,7 @@ def main():
     for c in CODES:
         check(f"{c}: nothing is understood wrong", not count[c]["WRONG"] and not count[c]["never: WRONG"], [x for x in lost[c] if x[0] == "WRONG"])
         check(f"{c}: nearly all of it at once", count[c]["quick"] >= 158, [x[2] for x in lost[c]])
-    done_his_part(s); clocks(); words_(); cards(s); lent(s); way(s)
+    done_his_part(s); clocks(); words_(); cards(s); leaves(); lent(s); way(s)
     print(f"{good}/{good + bad}")
 
 

@@ -14,7 +14,7 @@ TerpPilot is a voice assistant for Windows that works in the user's own apps. Py
 
 1. **Check the PC, then get the files.** On a Mac, stop here and follow [mac/README.md](mac/README.md): it is another program. On Linux, stop here too and follow [linux/README.md](linux/README.md): that one is a preview, tested on virtual desktops, and two people have told us how it went on real PCs. For this one it has to be Windows, in the user's normal session: not WSL, not a container, not over SSH. `git clone https://github.com/OnlyTerp/TerpPilot` into a folder that can stay, or download and extract the TerpPilot ZIP of the [newest release](https://github.com/OnlyTerp/TerpPilot/releases/latest). Do not start the one-line installer as `powershell -Command "irm ... | iex"`: malware uses that form, and virus scanners stop it whatever the script does.
 2. **Ask two things**, unless they already said:
-   - *What should do the thinking?* `claude` (their Claude plan, best tested), `chatgpt` (their ChatGPT plan), `local` (a model on their PC) or `api` (a key).
+   - *What should do the thinking?* `claude` (their Claude plan, best tested), `chatgpt` (their ChatGPT plan), `local` (a model on their PC), `api` (a key) or `none` (short commands only, no account; they connect something later).
    - *How do they want to talk to it?* `chatgpt` (live voice, sounds best, needs a ChatGPT plan), `local` (Whisper and Windows' own voice: their speech stays on the PC, and it was the quickest one measured) or `none` (typing). A better voice or other ears on a speech server of their own come later, on the settings page: [docs/LOCAL.md](docs/LOCAL.md#4-give-it-a-better-voice-or-other-ears).
 3. **For `local`, look first:** `nvidia-smi` for the card, and which server runs (Ollama 11434, LM Studio 1234, llama.cpp 8080, vLLM 8000). Read [docs/LOCAL.md](docs/LOCAL.md) for models by card size. Ask before you download a model: they are many gigabytes.
 4. **Say what will be installed and get a yes**, because `-Yes` accepts it all: Python packages in `.venv`, Electron, [Cua Driver](https://cua.ai/docs/cua-driver), speech models, and, if they are missing, Python, Microsoft's Visual C++ runtime, Claude Code or Codex. Node.js is not needed. It takes about 3 GB. With an NVIDIA card of 6 GB or more (14 GB if a local model shares it), another 2.8 GB for hearing with it, about 1.3 GB of it to download: `-Gpu off` leaves that out.
@@ -23,6 +23,7 @@ TerpPilot is a voice assistant for Windows that works in the user's own apps. Py
    ```powershell
    .\install.cmd -Brain claude -Voice chatgpt -Yes
    .\install.cmd -Brain claude -Voice local -Yes
+   .\install.cmd -Brain none -Voice local -Yes
    .\install.cmd -Brain local -Voice local -Model MODEL -Yes
    .\install.cmd -Brain local -Voice local -Address http://127.0.0.1:8080/v1 -Model MODEL -Yes
    .\install.cmd -Brain api -Address https://openrouter.ai/api/v1 -Key OPENROUTER_API_KEY -Model MODEL -Voice local -Yes
@@ -94,6 +95,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/placed.py` | rewriting: what kind of place the marked text stands in |
 | `src/deck.py` | pause, play, next, ads, and moving a video: which player is meant, the one in front first |
 | `src/playit.py` | "play that", "the second one", "put on some jazz", "loop this": what can be played on the page in front, which one is meant, and whether it plays |
+| `src/pagelist.py` | the one answer to which list on a page is the page's own, and with it "open the second one", "the cheapest", "in the left list", "star next to that", "the green button", "close that" |
 | `src/onhand.py` | an ordinary press on something that shows, when the brain gave up on it without a try |
 | `src/fault.py` | where something went wrong, as a code for the report: kinds and places, never a message |
 | `src/ledger.py` | how far one long request got: what the brain is told of it in every question, going on with it after a stop or a restart, and nothing sent twice. Kept like the run of a routine, see `src/course.py` |
@@ -101,11 +103,13 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/reflex.py`, `src/words.py` | short commands that need no model |
 | `src/sums.py` | sums, units, dates and the time, answered without a model |
 | `src/begun.py` | which first parts of a longer request are done while the user still says the rest, and what becomes of them |
-| `src/tastes.py` | the user's own names for things and the apps they prefer, read out of their notes |
+| `src/tastes.py` | the user's own names for things, their pages, the apps and the browser they prefer, and who is in which app, read out of their notes |
+| `src/before.py` | "the coin from yesterday", "like last time", "the usual", "message Sam": what they did before, read out of the logs and the notes, and asked once where nobody knows |
 | `src/notices.py` | what they ask for again and again, counted and offered, never set up by itself |
 | `src/recalls.py` | what it knows about one topic, and forgetting that or what it learned |
 | `src/tongue.py`, `src/languages.toml`, `src/languages/`, `src/offer.py` | languages other than English: what is understood and said, and the offer to somebody new. The words are in the second and in the folder, one file for each newer language: [how to add one](src/languages/README.md) |
 | `src/likely.py`, `src/speakers.py`, `src/whose.py`, `src/wake.py`, `src/aloud.py` | names on the screen as a help for hearing, telling the PC's own sound from the user, whether a yes came from another voice, the start phrase, how text is read out |
+| `src/twins.py` | short commands that sound alike: "undo that" and "and do that", told apart by the sound and by what has just happened |
 | `src/desktop.py`, `src/page.py`, `src/hands.py` | windows, web pages, clicks and typing |
 | `src/dictate.py` | writing by voice: from what was heard to what stands in the box. The files below down to `src/lastsaid.py` each do one part of it, by rules and without a model |
 | `src/meant.py` | is a word a command here, or only itself: "comma", and "the the" |
@@ -142,14 +146,17 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/pc.py`, `src/when.py`, `src/bell.py`, `src/lists.py`, `src/weather.py`, `src/inbox.py` | sound and timers, clock times, ringing while closed, lists and notes, weather, notifications |
 | `src/habits.py`, `src/teach.py`, `src/lesson.py`, `src/pins.py`, `src/react.py`, `src/skills.py` | routines, watchers and schedules, learning by watching, lessons to share, notes that wait, pressing at the right moment, SKILL.md folders |
 | `src/rehearsal.py`, `src/ui/practice.html` | "let me practise": the first two minutes in a made-up chat. While it is open his words go there and nowhere else |
+| `src/jobs.py` | "what was I doing?": one list over the parts that have jobs, with go on and forget. It keeps nothing itself; `add` takes one more store |
+| `src/problems.py` | the problems the bar can name, and the one button that helps with each |
 | `src/late.py` | requests whose time went by, and what waits behind the one that is running |
 | `src/backup.py`, `src/copies.py`, `src/scheduler.py` | backups that go on while TerpPilot is closed: arranging them, the small program that copies, and Windows' own scheduler |
 | `src/draw.py`, `src/diagram.py`, `src/script.py`, `src/scene.py`, `src/guide.py`, `src/follow.py` | marks and diagrams on the screen, pointing the way step by step, following a video |
 | `src/easel.py`, `src/things.py`, `src/craft/lessons.json` | the picture of an explanation: where everything stands in each form, what things look like, and one good answer for each form that the model gets to see |
+| `src/playtest.py` | the loop of somebody who makes a game, a site or a program: run it, hand what is wrong to the coding agent, run it again, go back |
 | `src/agents.py`, `src/agent_connect/`, `src/workers.py`, `src/waits.py`, `src/deeds.py`, `src/agentlog.py` | messages to the user's Claude, Codex, Antigravity, OMP, T3 Code and Tern apps, background agents, agents that wait for an answer, what an agent really did, and what each was told and answered |
 | `src/outside.py`, `src/callers.py`, `src/terppilot.py`, `src/servers.py` | other programs using this PC through TerpPilot, and TerpPilot using MCP servers |
 | `src/rewrite.py`, `src/styles.py`, `src/digits.py`, `src/access.py`, `src/narrate.py` | changing marked text, saved texts, numbers on controls, screen readers, saying again what happened |
-| `src/media.py`, `src/tunes.py`, `src/listen.py`, `src/captions.py`, `src/hearsay.py`, `src/meetings.py`, `src/obs.py`, `src/onair.py`, `src/gaming.py`, `src/gamefeed.py` | editing recordings, music, what the PC plays, live captions, listening for a name, calls, OBS and streams, games |
+| `src/media.py`, `src/tunes.py`, `src/listen.py`, `src/captions.py`, `src/hearsay.py`, `src/meetings.py`, `src/callnotes.py`, `src/minutes.py`, `src/voiceprint.py`, `src/obs.py`, `src/onair.py`, `src/gaming.py`, `src/gamefeed.py` | editing recordings, music, what the PC plays, live captions, listening for a name, calls, notes of a call (writing it down, who took on what, whose voice), OBS and streams, games |
 | `src/planes.py` | `doctor.py --offline`: what works without the internet |
 | `src/configure.py`, `src/doctor.py`, `src/install.ps1`, `get.ps1` | setup, update and health check |
 | `src/renew.py`, `src/swap.py` | "update yourself": it fetches and checks a release, and puts it in place or back |

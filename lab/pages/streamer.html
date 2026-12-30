@@ -17,7 +17,7 @@ function form(into,save){                       // title, the notice to follower
   if(site==='dash')into.append($('textarea',{'aria-label':'Go Live Notification'},'I am live!'))
   const down=()=>S.tall&&into.append($('p',{style:'height:2000px'},'More about your stream'))
   down()
-  if(site!=='yt'){
+  if(site!=='yt'||S.categories){
     const list=$('ul',{role:'listbox',hidden:''}), card=$('p',{},S.card?S.category:'')
     const q=$('input',{type:'search',role:'combobox','aria-expanded':'false','aria-label':site==='kick'?'Search for a category':'Category',autocomplete:'off'}); q.value=S.card?'':S.category
     let wait; q.oninput=()=>{dirty=1;clearTimeout(wait);wait=setTimeout(()=>{list.replaceChildren(...S.games.filter(g=>g.toLowerCase().includes(q.value.toLowerCase())).map(g=>$('li',{role:'option','aria-selected':'false',tabindex:'-1',onclick:()=>{picked=g;q.value=S.card?'':g;card.textContent=S.card?g:'';list.hidden=true;touch()}},g)));list.hidden=!list.children.length},250)}

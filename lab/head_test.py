@@ -43,6 +43,8 @@ def run(script, first="five mats", slow=.03):
             time.sleep(wait); what(l, head)
     threading.Thread(target=talk, daemon=True).start()
     r = l.run(first, window, 8, desk, [], head=lambda known: head.wait(known, lambda: l.halted))
+    end = time.time() + 5
+    while l.brain.asking and time.time() < end: time.sleep(.005)          # an answer that was given up is noticed at its next line, and that may be behind the end of the request
     return r, [x[0] for x in log], done, log
 def check(name, ok, seen):
     good.append(bool(ok)); print("PASS" if ok else "FAIL", name, "" if ok else seen)
@@ -98,7 +100,7 @@ for name, script, first, want, *slow in [        # slow: seconds a line takes, w
   ("he goes on after it thought", [(.8, more(both)), (.3, over(both))], "five mats", (["ask", "ask"], [7, 8])),
   ("all of it comes with the end", [(.8, over(both))], "five mats", (["ask", "ask"], [7, 8])),
   ("forget it", [(.2, over(None))], "five mats", (["ask"], [])),
-  ("stop", [(.05, lambda l, h: setattr(l, "halted", True))], "five mats", (["ask"], [])),
+  ("stop", [(.05, lambda l, h: setattr(l, "halted", True))], "five mats", (["ask", "cut"], []), .15),
   ("the window is read while he talks", [(.8, more("five mats")), (.2, over("five mats"))], "", (["ask", "ask"], [1, 2, 3])),
   ("and he goes on after that", [(.8, more("five mats")), (.05, more(both)), (.6, over(both))], "", (["ask", "ask", "cut", "ask"], [7, 8]), .15),
   ("it was only a cough", [(.2, over(None))], "", (["ask"], [])),
@@ -210,6 +212,7 @@ import outside
 
 def session(piece, alone=False, **more):
     s = object.__new__(app.Session); s.lane, s.jobs, s.shown = threading.RLock(), outside.Jobs(), []
+    s.think_ahead = lambda: True         # these calls exercise speculative planning
     s.withheld = app.dictate.Withheld()
     s.ears, s.alone, s.state, s.pending, s.epoch, s.piece, s.recent = Fake(talking=False, level=.08), alone, "live", None, 3, piece, [("user", "message the bot and say hi")]
     s.claim, s.trying, s.since, s.turn, s.taken, s.got, s.kept, s.owed, s.handed, s.phrase, s.raw = None, None, [], [], 0, [], "", 0.0, [], 0, ""
@@ -226,11 +229,12 @@ s = session(("the home list", now), alone=True); check("without a voice service 
 s = session(("", 0.0)); check("silence: the question is asked", not s.answered_ahead(WHICH, now - 4), s.recent)
 
 # the voice service needs a second to pass his words on; the brain reads them meanwhile, and nothing happens twice
-def called(**more):
+def called(*, worker=True, **more):
     s = session(("", 0.0), voice=Fake(kind="chatgpt", know=lambda *_: None, go_on=lambda: None), playing=0.0, covered=0.0, caught=0.0, closed=0.0, mode="", wrote=0.0, heard_from=0.0, tried="", outcome=None, turned=0.0, answered=0.0, ear=None, host=Fake(doing=lambda t: False, addons={}),
                 terppilot=recording(roll=Fake(on=False)), trying="", saying="", began=None, asked=(0, 0), fired=0.0, promised=0.0, turns=0, agreed=(-9.0, -1), head=None, dictation=Fake(on=False, drop=lambda why="": None), active=None, speaking=False, last=None, going=None, latest=None, near=0.0, **more)
-    s.moded, s.took = lambda *_: False, []
-    threading.Thread(target=lambda: [s.took.append(s.jobs.get()) for _ in range(9)], daemon=True).start()       # the one that does the work takes a job at once
+    s.moded, s.fetched = lambda *_: False, []
+    if worker:
+        threading.Thread(target=lambda: [s.fetched.append(s.jobs.get()) for _ in range(9)], daemon=True).start()       # the one that does the work takes a job at once
     return s
 def settle(s):                                      # until the one that does the work has taken what there is
     end = time.time() + 2; time.sleep(.02)
@@ -240,7 +244,7 @@ def said(s, text, gap=.01):
     t = time.perf_counter() - gap; s.here(text, t - 1, t); settle(s)
     s.turn += pilot.words.clean(text); s.raw = (s.raw + " " + text).strip()           # the voice service writes it down a little later
 def handed(s, text): s.passed_on(dict(text=text, talk=[("user", text)])); settle(s)
-def waits(s): return [j[3] for j in s.took]
+def waits(s): return [j[3] for j in s.fetched]
 s = called(); said(s, "Send Priya the invoice for the mats"); head = s.head
 check("it reads an order before the voice has passed it on", head and waits(s) == [head] and head.waits, waits(s))
 time.sleep(.6); check("a moment later it is certain, and that is the same job", not head.waits and head.text == "Send Priya the invoice for the mats" and waits(s) == [head] and not s.head and not head.known, (head.waits, waits(s)))
@@ -258,6 +262,96 @@ check("a question is read ahead as well", head and head.waits, waits(s)); head.u
 s = called(); said(s, "yes please"); check("an answer is not", s.head is None and not waits(s), waits(s))
 s = called(); said(s, "Send Priya the invoice"); head = s.head; said(s, "for the mats"); check("he goes on: it reads all of it", s.head is head and head.waits and head.text == "Send Priya the invoice for the mats", head.text)
 s = called(); said(s, "What is the best lamp here?"); head = s.head; time.sleep(.01); s.piece = ("", 0.0); said(s, "Scroll down."); check("a short command does not wait behind it", not head.waits and head.text is None and waits(s)[-1] == -1, (head.waits, waits(s)))
+
+# "Click the fruit": short enough to try here. Apple is there, but no control says "fruit".
+def missed(first="Click the fruit.", *, late=None, credit=10, stopped=False):
+    s = called(worker=False, held_over=late, preview_credit=credit)
+    ended = time.perf_counter() - .7
+    s.here(first, ended - 1, ended)
+    s.job = s.jobs.get_nowait()
+    assert s.job[3] == -1
+    s.turn, s.raw = pilot.words.clean(first), first
+    if stopped:
+        s.epoch += 1
+    s.tried_it(first, -1, None)
+    return s
+
+fruit = "Click the fruit."
+s = missed()
+check("a missed shortcut starts a planner job before the handoff", s.head and s.head.waits and s.jobs.qsize() == 1, s.head)
+def streamed(s):
+    job, head = s.jobs.get_nowait(), s.head
+    l, window, log, done = make(steps)
+    l.pointed = lambda g: ""
+    written_step, first_press, finish = threading.Event(), threading.Event(), threading.Event()
+    def stream(prompt, on_text, **kw):
+        on_text("click ")
+        on_text("1\n")
+        written_step.set()
+        finish.wait(2)
+        on_text('answer "ok"\n')
+        return dict(final="", text="")
+    l.brain.ask = stream
+    l.act = lambda step, *a: (done.append(step["id"]), first_press.set())
+    s.terppilot = l
+    worker = threading.Thread(target=lambda: l.run(job[1], window, 8, desk, [], head=lambda known: s.all_said(head, known, Fake(start=lambda: None))), daemon=True)
+    worker.start()
+    check("a complete step waits for the handoff", written_step.wait(2) and not done and head.waits, done)
+    s.speaking, s.spoke = True, time.perf_counter()
+    s.mine(head)
+    check("a voice reply is not permission for that missed shortcut", head.waits and not done, done)
+    s.passed_on(dict(text=fruit, talk=[("user", fruit)]))
+    check("after handoff the step runs before stream end", first_press.wait(1) and not finish.is_set(), done)
+    finish.set()
+    worker.join(2)
+    s.tell_again = lambda: None
+    s.passed_on(dict(text=fruit, talk=[("user", fruit)]))
+    check("a repeated handoff cannot repeat the click", not worker.is_alive() and done == [1] and s.jobs.empty(), done)
+streamed(s)
+s = missed()
+head = s.jobs.get_nowait()[3]
+def correction(known, *args):
+    if known == fruit:
+        head.more("Click the fruit in")
+    else:
+        final = "Click the fruit in row three."
+        s.turn = pilot.words.clean(final)
+        s.passed_on(dict(text=final, talk=[("user", final)]))
+    return app.Head.wait(head, known, *args)
+head.wait = correction
+check("a half sentence cannot restart the paid planner", s.all_said(head, fruit, None) == (None, True), head.text)
+check("a changed final retires the guess and uses only the new words", head.text is None and not head.waits
+      and s.jobs.qsize() == 1 and s.jobs.get_nowait()[1] == "Click the fruit in row three.", (head.text, s.jobs.qsize()))
+check("a rejected guess must earn another chance", s.preview_credit < 10, s.preview_credit)
+
+s = missed()
+head = s.jobs.get_nowait()[3]
+more = "from row two."
+when = time.perf_counter()
+s.here(more, when - .4, when)
+s.passed_on(dict(text=fruit, talk=[("user", fruit)]))
+check("a pause followed by more words replaces the guess with one joined request",
+      head.text is None and s.jobs.qsize() == 1 and s.jobs.get_nowait()[1] == fruit + " " + more, (head.text, s.handed))
+
+s = missed("Click the fruit basket.")
+head = s.jobs.get_nowait()[3]
+s.turn = pilot.words.clean(fruit)
+s.passed_on(dict(text=fruit, talk=[("user", fruit)]))
+check("a shorter final is not a joined continuation", head.text is None and s.jobs.get_nowait()[1] == fruit, head.text)
+
+s = missed()
+head = s.jobs.get_nowait()[3]
+s.host.stop, s.host.busy, s.routine, s.ringing = lambda: None, lambda: False, lambda: False, False
+s.terppilot.roll.stop, s.terppilot.brain, s.answer = lambda: None, Fake(drop=lambda: True), lambda *a: None
+s.tell_again = lambda: None
+s.called_off("stop", time.perf_counter())
+s.passed_on(dict(text=fruit, talk=[("user", fruit)]))
+check("a spoken stop during the read also spends the delayed handoff", not head.waits and head.text is None and s.jobs.empty(), head.text)
+s = missed(late=dict(text=fruit, talk=[("user", fruit)]))
+check("the handoff crossed the shortcut miss: just the confirmed job", s.jobs.qsize() == 1 and not s.head and s.jobs.get_nowait()[3] is None, s.head)
+for why, options in (("stop crossed the miss", dict(stopped=True)), ("no credit for a wrong guess", dict(credit=9))):
+    s = missed(**options)
+    check(why, not s.head and s.jobs.empty(), s.head)
 
 # the voice answers a request by itself, as if it were small talk
 def chats(text, step, tries=9):
@@ -288,7 +382,7 @@ s.better("Priya actually wants five of those mats, and it is urgent.")
 check("the brain gets the better words", head.waits and head.text.startswith("Priya") and s.piece[0] == head.text and waits(s) == [head], head.text)
 s.better("Priya actually wants five of those mats and it is urgent"); check("the same words again change nothing", head.text.startswith("Priya actually wants five of those mats, and"), head.text)
 s = called(); said(s, "Send Priya the invoice for the mats"); head = s.head; s.better("Send Priya the invoice for the mats."); check("no better words, no new thinking", head.text == "Send Priya the invoice for the mats", head.text)
-s = called(); s.better("Priya actually wants five of those mats"); check("nothing was being thought about: nothing starts here", not s.took and not s.head, s.took)
+s = called(); s.better("Priya actually wants five of those mats"); check("nothing was being thought about: nothing starts here", not s.fetched and not s.head, s.fetched)
 
 # the ears of this PC are still loading, or off: then the voice service's own words have to do
 def written(s, text):
@@ -312,7 +406,7 @@ said(s, FIVE); head = s.head; written(s, FIVE); check("the ears had it: nothing 
 s = called(); s.closed = s.caught = 0.0; s.since, s.quiet, s.complaint = [], None, lambda *a: None; s.ear = time.perf_counter()
 written(s, FIVE); head = s.head; t = time.perf_counter(); s.here(FIVE, t - 3, t - .5); time.sleep(.02); check("the ears are only late: their words change nothing", s.head is head and head and head.text == FIVE and waits(s) == [head], (head and head.text, waits(s)))
 s, head = loading("I like to play guitar.", None); s.terppilot.coming = lambda: CLICK; s.spoke = time.perf_counter(); written(s, FIVE); time.sleep(.15)
-check("no ears, a request right behind small talk: it is done", s.took and s.took[-1][3].text == FIVE and not s.took[-1][3].waits, [(j[1], j[3].text) for j in s.took])
+check("no ears, a request right behind small talk: it is done", s.fetched and s.fetched[-1][3].text == FIVE and not s.fetched[-1][3].waits, [(j[1], j[3].text) for j in s.fetched])
 # the ears had it, and it was written down before the brain took it over
 s, head, before = chats(FIVE, None); s.closed = s.caught = 0.0; s.since, s.quiet, s.complaint = [], None, lambda *a: None
 written(s, FIVE); s.terppilot.coming = lambda: CLICK; time.sleep(.15); took = not head.waits and head.text == FIVE
@@ -325,7 +419,7 @@ def pause(read, slow=True, mode="", talking=False):
     if head: threading.Thread(target=lambda: head.wait("", lambda: False, lambda: s.rested(head)), daemon=True).start()
     return s, head
 read = [False]; s, head = pause(read)
-check("a pause: it reads the window", head and head.idle and head.text == "" and waits(s) == [head] and s.took[0][1] == "", waits(s))
+check("a pause: it reads the window", head and head.idle and head.text == "" and waits(s) == [head] and s.fetched[0][1] == "", waits(s))
 time.sleep(.15); before = head.waits; read[0] = True; time.sleep(.15); check("it has read, and nobody talks: over", before and not head.waits and head.text is None and s.head is None, (before, head.waits, head.text))
 read = [False]; s, head = pause(read); s.begins(); read[0] = True; time.sleep(.15)
 check("he begins to talk meanwhile: it waits for his words, and reads only once", head.waits and s.head is head and waits(s) == [head], (head.waits, waits(s)))
@@ -392,18 +486,21 @@ s = hiccup(0); s.follow_account, s.moved, over = odd, 0, []; s.end = over.append
 check("the call still ends when nobody speaks", over and "hung up" in over[0], over)
 
 # a model on this PC reads the window between two requests. Ending the call then is no request that was stopped
-def ended(words, over, read=lambda: None):
+def ended(words, over, read=lambda: None, preview=False):
     """The real work loop with the real planner. What is shown and said when the call ends with these words asked."""
     l, window, *_ = make(lambda t: ['{"do":"look"}'] * 40); window.read = read; l.pointed = lambda g: ""; told, head = [], app.Head(words); line, ended.head = [(1, words, [], head)], head
+    if preview:
+        head.preview = words
     class Over(BaseException): pass
     def get():
         if line: return line.pop()
         raise Over
     s = Fake(jobs=Fake(get=get, put=lambda j: None), epoch=1, speech_cut=0, spoken_at=0.0, voice_app=None, state="live", active=None, alone=True, goes_on=False, pending=None, pondering=False, asked=(0, 0), wrote=0, goals=0, going=None, hush=False, last=None, recent=[], trying="", lane=threading.RLock(), only_shown=False, terppilot=l, desktop=Fake(describe=lambda w: "", current=lambda: window),
-             host=Fake(addons={}, noted=lambda *a: None, shown=0), offers=lambda *a: {}, push=lambda **m: told.append((m["t"], m.get("text"))), log=lambda *a, **k: None, speak=lambda x: told.append(("spoken", x)), tell=lambda x: told.append(("told", x)), done_quietly=lambda *a: None, rests=lambda: None, refresh=lambda: None, went_on=lambda h: "", takes=lambda goal, early: None, halfway=lambda n: "Stopped.")
-    s.chess_revision, s.chess_report, s.from_phone = 0, "", lambda: False
+             host=Fake(addons={}, noted=lambda *a: None, shown=0), offers=lambda *a: {}, push=lambda **m: told.append((m["t"], m.get("text"))), log=lambda *a, **k: None, speak=lambda x: told.append(("spoken", x)), tell=lambda x: told.append(("told", x)), done_quietly=lambda *a: None, rests=lambda: None, refresh=lambda: None, went_on=lambda h: "", takes=lambda goal, early: None, took_for=lambda goal: False, halfway=lambda n: "Stopped.")
+    s.chess_revision, s.chess_report, s.from_phone, s.latest = 0, "", lambda: False, None
     s.status_visible = lambda scope, **kw: app.Session.status_visible(s, scope, **kw)
-    s.planner_talk = lambda talk: app.Session.planner_talk(s, talk)
+    s.planner_talk, s.doubt = lambda talk, goal: app.Session.planner_talk(s, talk, goal), lambda goal: ""
+    s.think_ahead = lambda: True
     s.all_said = lambda h, known, slow: h.wait(known, lambda: l.halted)
     def hang_up(): over(head); s.speech_cut += 1; s.epoch = 2; l.halted = True
     t = threading.Timer(.3, hang_up); t.start()
@@ -415,7 +512,12 @@ told = ended("Delete the mats", lambda h: h.over("Delete the mats")); check("a r
 def gone(): raise RuntimeError("driver exited")
 told = ended("", lambda h: None, gone); check("the window cannot be read while nobody has asked anything: nothing is said", told == [], told)
 check("and his next words are not taken by the reading that broke off", not ended.head.more("Open the mail") and not ended.head.over("Open the mail"), ended.head.text)
-told = ended("Delete the mats", lambda h: None, gone); check("with a request it says that something broke", any(k == "result" and "broke" in x for k, x in told), told)
+told = ended(fruit, lambda h: None, gone, preview=True)
+check("a failed preview cannot speak or consume a later handoff", not told and not ended.head.over(fruit), told)
+told = ended("Delete the mats", lambda h: None, gone)
+check("with a request it reports the error and stop, not the traceback",
+      any(k == "result" and "error" in x and "stopped" in x for k, x in told)
+      and all("driver exited" not in x and "RuntimeError" not in x for _, x in told if x), told)
 
 print(f"{sum(good)}/{len(good)}", flush=True)
 os._exit(not all(good))

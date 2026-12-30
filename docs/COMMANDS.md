@@ -213,14 +213,18 @@ More: [Agents: yours, and its own](TEAM.md).
 - “Hey Hermes, draft a test plan.” “Hey OMP, check the build.” “Hey, use T3 Code and review the tests.” [Direct voice requests on Windows](TEAM.md#voice-requests-on-windows) work with desktop access off.
 - “Go to the login one in Tern.” [Connect Tern](TEAM.md#tern) first. Going to a pane sends nothing.
 - "Go to the login thread." "Back to the other one." "Open the thread that is waiting for me." In [T3 Code](TEAM.md#t3-code), without a model.
+- "Why is the build red?" "What's new on my repo?" "Write the release notes." With the add-on `hub`, off until you switch it on. [More of these](CODING.md#shipping-on-your-own).
 - "How are my PRs doing?" "Tell me when PR 133 is merged." "Go to the thread for PR 133." For the pull requests of your [threads in T3 Code](TEAM.md#t3-code), without a model.
 - "Ask Claude and Codex what we should charge, and tell me where they disagree."
 - "Give Codex what Claude just said." "Who is waiting for me?" "Read me the rest."
 - "Read the last hour of my agents' chats and give me a summary." "Catch me up on Codex." Two or three sentences out loud, and a line for each chat on the screen.
 - "Write Codex a proper prompt to make the login page quicker." You say it in a few words, it writes the whole message, and you see it before it goes out.
+- "Tell Claude the cart is broken, no wait, only the drawer, and make the close button bigger, and don't touch the tests." Think aloud: it puts that in order and shows it to you first. Then "drop the second one", or "also say run the linter".
 - "What did you tell Codex?" "What did the agents do today?" In the panel, under Agents, every agent has a History: what you asked, exactly what was sent to it, what came back, and what it asked you.
 
 ## Writing code
+
+With your own game, site or program in front: "The jump feels floaty, fix it." "It crashes when I open the shop." "Run it again." "Is it done yet?" "Show me before and after." "That's worse, go back." [How that works](CODING.md#run-it-fix-it-run-it-again).
 
 "Run the tests." "What did I change?" "Where is parse config defined?" Twelve add-ons, off until you switch them on: [Coding by voice](CODING.md).
 
@@ -233,6 +237,7 @@ More: [Routines and reminders](ROUTINES.md).
 - "Tell me when the render is done." "Let me know when Bitcoin is above 150 thousand."
 - "As soon as it says Uploaded, open Twitch." It watches the window and acts within a second.
 - "When I say stream mode, open OBS, open Discord and turn the volume to 30."
+- "What was I doing?" Everything that runs, waits, stopped or is done, in one list with the reasons. Then "go on with the first one" or "forget the second one". Asking starts nothing.
 - "Where did you stop?" "Try again." "Skip it." When a routine stopped midway. "Continue", or later "go on with the task", when a long request did. "Let me teach you a routine called podcast setup" makes one step by step.
 - "When Sam writes, read it to me." "What are you watching?"
 - "Every weekday at nine, open my calendar." Only while TerpPilot is running. "Every weekday at nine, open my calendar, even when you're closed" also works while it is closed: Windows starts it first, after your yes. "Back up my documents to the external drive every Sunday at 8 pm" needs no such words.
@@ -242,16 +247,19 @@ More: [Routines and reminders](ROUTINES.md).
 - "Count my hours." Then "How long was I in Excel today?" or "Where did my time go today?" With the add-on **hours**, off until you switch it on in the settings, and it counts only after your yes. It knows programs, not websites: a page counts for its browser. [What it keeps](PRIVACY.md#what-is-on-your-disk). "Forget my hours" deletes it.
 - "Remember that my dog is called Biscuit." "What do you know about me?"
 - "Remember that when I say the den I mean Discord." "Remember that my browser is Brave." Then "open the den" and "bring up my browser" are understood. [More](ROUTINES.md#your-names-and-your-apps)
+- "Remember this page as my bug list." "No, always in Brave." "Message Sam that I'm late." "The pull request from yesterday." "The usual." "My editing setup." [What it knows after a week](ROUTINES.md#what-it-knows-after-a-week)
 - "What did you learn from me?" "Forget what you learned." [What it learns, and how to forget it](PRIVACY.md#what-it-learns-from-you).
 - "What have you noticed?" What you ask for again and again, as an offer. It counts from the start; "forget what you noticed" deletes the counts, and "stop noticing" ends it as well.
 
 ## Your day and your papers
 
-- "What does my day look like?" "When is my next meeting?" Paste your calendar's private address in the panel first. It only reads.
+- "What does my day look like?" "When is my next meeting?" Paste your calendar's private address in the panel first, or keep your appointments in Thunderbird. It only reads.
 - "Find 45 minutes tomorrow from nine to noon, leaving ten minutes around each meeting." It tells you which gaps are long enough. Leave off the last part if you need no extra time.
 - "What does my lease say about pets?" It looks in the documents on your PC and names the file and the page.
 - "Fill in this form, my name is Ada Lovelace and I live in Oslo." It fills in a copy of the PDF, tells you what is still empty, and never signs by itself.
-- "Find the email from Katrin about the deposit." "Write her that Friday works." In Gmail or Outlook in your browser. The answer is written and not sent.
+- "What did I miss in design?" "Who is waiting for me?" "Tell Ana I'm five minutes late." "Answer in the thread: the lighter one." With Slack, Discord or Microsoft Teams in front, or named: "Anything important in Slack?" Before it sends you see the person and the place, and what you had not read stays unread. "Thumbs up on that", "Mute this until tomorrow", "Mark that as unread" and "Set my status to lunch till one" need no yes.
+- "Find the email from Katrin about the deposit." "Write her that Friday works." In Thunderbird, or Gmail or Outlook in your browser. The answer is written and not sent. Then "shorter", "a bit warmer", and "send it", which asks first.
+- "What needs an answer today?" "Save the attachment to my invoices folder." "Archive all of these." "Move the 3 o'clock to tomorrow and tell them." With your mail or calendar in front.
 - "What did I miss?" "Tell me when Sam writes." Switch on "Read my notifications" first.
 - "Check this before I send it." It underlines a wrong weekday, a total that does not add up, a missing attachment. It changes and sends nothing.
 - "Add milk to my shopping list." "What's on my shopping list?" You can take things off by name or by their place: the second and the fourth.
@@ -307,13 +315,17 @@ More: [Windows, files and clips](PC.md).
 - "Make these small enough to send." "Make a PDF out of these pictures." For the pictures you marked. The originals stay.
 - "Switch the sound to my headphones."
 - "Play that." "Play the second one." "Play the one by Daft Punk." What is on the page in front plays at once. "It" is what TerpPilot has just named, or else the first real result. A name that is not on the page is searched for, on the site you are on or on YouTube. "Loop this" and "stop looping" work on YouTube too.
+- "Open the third issue." "Open the most downloaded one." "Open the first one in the left list." "Click Star next to that repo." "Click the green button." "Close that." On many pages with a list, at once if it only opens, closes, shows or plays something. Any other button takes a moment longer, because the AI looks at it first. Adverts do not count. Whenever something speaks against its first guess, such as two lists that are equally likely, it thinks first or asks you.
 - "Play some jazz." "Play Taylor Swift on Spotify." It starts behind the window you work in. "Something else" goes to the next one.
 - "Put this on the left half of my second screen." "Move the diagram to my other screen."
 - "Cut the first ten seconds off my last recording and add subtitles." Needs [ffmpeg](https://ffmpeg.org).
 - "Make three short vertical clips of the best parts with small white subtitles."
+- With [Godot](GODOT.md) in front: "Run it." "Why did it crash?" "Add a camera to this." "Set the speed to 300." "Let me jump with W too." "Export it for Windows."
 - With [OBS connected](GAMES.md#on-a-stream): "Switch to the BRB scene." "Mute my mic in OBS." "Clip that." "Am I live?" While it records: "Mark that: great fight."
 - "Read this page to me."
 - "Tell me when they say my name." It follows what your PC plays, a meeting for example, and shows on the bar that it does. "Play that again" repeats the last seconds.
+- "Take notes on this call." Then "What did they just say?", "What did we decide?", "Who promised what?" and "Recap the call." [How it works and what stays on your PC](APPS.md#calls-and-meetings)
+- "Share this window." "Stop sharing." In Zoom, Teams, Meet or Discord. It asks first, with the name of the window. "Mute me" and "Raise my hand" work from any window.
 - "Put captions on this video." "Translate this Spanish stream into English." Small white lines at the bottom of the screen, made on your PC. "Make the captions bigger", "Save these captions" and "Stop the captions" work too. Switch on "Hear what the PC plays" in Settings first. This was tried with computer-made speech only. Name the language, because it often guesses wrong. It translates into English only.
 - "Follow this video with me." It plays one step, points at the place in your own window, and goes on when you did it.
 - "Hold down the space bar for five seconds." "Double-click the first row." "Hold space until I say stop."
@@ -332,7 +344,7 @@ More: [Windows, files and clips](PC.md).
 | "What can you do?" | names a few things that fit the window in front. "Skip the tips" ends the first hints, "show me around again" brings them back |
 | "Goodbye." | hangs up |
 
-In a voice call with TerpPilot, when a job takes long and nobody has spoken for about 15 seconds, it says which step is finished, and what it has begun if it knows: "Still on it. Last finished: clicked Add." At most three times for one job, each time later, and never into your words, a question, quiet mode, Silent, or while you are live or in a call. A name from a page, a mail or a window title is only said if you said it yourself: otherwise it is "clicked a link". Of a private window, and in a language other than English, it only says how many steps are done. Try it with something that takes a while, and say nothing.
+In a voice call with TerpPilot, when a job takes long and nobody has spoken for about 15 seconds, it says which step is finished, and what it has begun if it knows: "I clicked Add." At most three times for one job, each time later, and never into your words, a question, quiet mode, Silent, or while you are live or in a call. A name from a page, a mail or a window title is only said if you said it yourself: otherwise it is "clicked a link". Of a private window, and in a language other than English, it only says how many steps are done. Try it with something that takes a while, and say nothing.
 
 **Other languages.** Settings, Language: English, 31 others from Arabic to Vietnamese, or Detect. Then "Abre YouTube y baja un poco", "Weck mich morgen um halb acht" and "Mets du lait sur la liste de courses" work at once too. On a new PC whose Windows speaks one of them the bar offers it once. What it asks you a yes for is in your language, and so is what the bar says in the first minutes. Some PCs need another speech model for it, and Settings says so. No native speaker has checked any of it. The settings page and some words on the bar stay English. Dictation writes in the language you chose, but corrections such as "no, make that Thursday" work only in English. **[What works in which language, and what counts as a yes](LANGUAGES.md)**.
 
@@ -343,5 +355,6 @@ More: [Privacy](PRIVACY.md).
 - "Never look at Chase." "What's private?"
 - "What leaves this PC?" "What do you have on me?"
 - "Forget the last ten minutes." "Delete everything you have on me."
+- "Forget that." Right after "Remember that ...": it forgets the note you have just given.
 
 Something went wrong? Say so: "That was wrong, you should have clicked home." It writes that down with what it had just done, in `data/feedback.md` on your PC.

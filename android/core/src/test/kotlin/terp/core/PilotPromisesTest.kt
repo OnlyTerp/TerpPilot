@@ -437,9 +437,27 @@ class PilotPromisesTest {
         assertTrue(planner.asked.last(), "end with fail" in planner.asked.last())
     }
 
+    @Test fun twoIdleLooksStopWhenThePageIsUnchanged() = runBlocking {
+        val looking = Planner("""{"do":"look"}""")
+        val phone = FakePhone(listOf(next))
+        assertEquals(Status.UNPROVEN, pilot(phone, looking).also { it.idleMs = 300 }.run("Organise my books").status)
+        assertEquals(2, looking.asked.size)
+        assertTrue(phone.did.isEmpty())
+    }
+
+    @Test fun changedContentAllowsAnotherLook() = runBlocking {
+        val looking = Planner("""{"do":"look"}""", """{"do":"look"}""", """{"do":"answer","say":"There it is."}""")
+        val phone = FakePhone().apply { onRead = { rows = listOf(Row(1, Kind.TEXT, "Page $reads")) } }
+        assertEquals(Status.ANSWER, pilot(phone, looking).run("How are things going?").status)
+        assertEquals(3, looking.asked.size)
+    }
+
     @Test fun `it gives up after twelve looks and after sixty steps`() = runBlocking {
         val looking = Planner("""{"do":"look"}""")
-        assertEquals(Status.UNPROVEN, pilot(FakePhone(listOf(next)), looking).run("Go on").status)
+        val changing = FakePhone(listOf(next)).apply {
+            onRead = { rows = listOf(next, Row(8, Kind.TEXT, "Update $reads")) }
+        }
+        assertEquals(Status.UNPROVEN, pilot(changing, looking).run("Go on").status)
         assertEquals(12, looking.asked.size)
         val busy = pilot(FakePhone(listOf(next)), Planner("""{"do":"wait","seconds":0}""".repeat(70) + fail)).run("Go on")
         assertEquals(Status.UNPROVEN, busy.status)

@@ -25,6 +25,8 @@ import gaming
 import gecko
 import habits
 import undo
+import workbook
+import reflex
 from across import BROWSERS, COLUMN, GRID, ITEM, ROW, Across, Table, alike, flat
 from cues import JOINS
 from listen import whole
@@ -265,6 +267,7 @@ class Gdocs:
     DO, PROMPT = {"gsheet", "gdoc"}, ""         # the planner is told in seen, and only while such a page is in front
     SHEET = """The cells are not among the controls. Work in them with these steps only; never click, type or press keys for them:
 {"do":"gsheet","read":"all"}   every row of this sheet, or "A1:D40"; then look.
+{"do":"gsheet","table":"month"}   selected table with headings. month: monthly totals, owes: biggest balance by customer, due: overdue count and amount, late: overdue flags, names: cleaned names, chart: bar column, explain or repair: selected formula.
 {"do":"gsheet","put":[["Rent",900],["Food","=B2*2"]],"at":"A5"}   values from this cell on, row by row, all in one step. Also a single value. null leaves a cell as it is, "" empties it. Read first when you do not know what stands there.
 They are checked here, so end with done and no checks. For a question about the sheet use page."""
     DOC = """Its text is not among the controls:
@@ -811,7 +814,7 @@ For other questions about the text use page."""
     # ---- the steps ---------------------------------------------------------------
     def serve(self, step, window):
         sheet = step["do"] == "gsheet"
-        may = ("read", "put") if sheet else ("read", "add", "count", "find")
+        may = ("read", "put", "table") if sheet else ("read", "add", "count", "find")
         act = [k for k in may if step.get(k) is not None]
         if window is None or not hasattr(window, "tap") or not self.fits(window.read(), "spreadsheets" if sheet else "document"):
             raise Trouble(f"there is no Google {'sheet' if sheet else 'document'} in front")
@@ -842,7 +845,77 @@ For other questions about the text use page."""
             out.append(f"(only the first {t.high - 1} rows could be read)")
         return "\n".join(out) if len(lines) > 1 else "Nothing is in there."
 
-    def gsheet_put(self, window, step):
+    @staticmethod
+    def amount(value, comma):
+        text = str(value).strip().strip("$€£").strip()
+        if comma:
+            text = text.translate(str.maketrans(".,", ",."))
+        if re.fullmatch(r"-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?", text):
+            return float(text.replace(",", ""))
+        return value
+
+    def gsheet_table(self, window, step):
+        on, act = self.begin(window), step["table"]
+        key, box = on["key"], workbook.bounded(boxed(on["was"]))
+        sheet = self.whole(window, lambda _: True).all()
+        self.here(window, key)
+        comma = key[0] in self.commas
+        top, left, last, right = box
+        old, expected = "", None
+        if act in ("explain", "repair"):
+            if (top, left) != (last, right):
+                raise Trouble("select one formula cell")
+            old = says(on["bar"])
+            answer = workbook.formula(called(box), old, sheet.text(top + 1, left), act == "repair")
+            if act == "explain":
+                return answer
+            rows = [[answer]]
+        else:
+            if last >= sheet.high - 1 or right >= sheet.wide:
+                raise Trouble("the saved copy does not show the entire selected table")
+            data = [[sheet.text(y + 1, x) for x in range(left, right + 1)] for y in range(top, last + 1)]
+            table = workbook.Table(box, data, act == "names")
+            signs = set()
+            for x, name in enumerate(table.heads):
+                if name in workbook.HEADS["balance"] | workbook.HEADS["paid"] | workbook.HEADS["amount"] or act == "chart" and x:
+                    for row in table.data:
+                        signs.update(money(row[x]))
+                        row[x] = self.amount(row[x], comma)
+            if len(signs) > 1:
+                raise Trouble("select one currency at a time")
+            if act == "owes":
+                return table.debtor()
+            if act == "due":
+                due = table.overdue()
+                return f"{len(due)} rows overdue, {workbook.money(sum(v for _, v in due))} outstanding."
+            if act == "names":
+                rows, expected = table.names()
+            elif act == "month":
+                rows, expected = table.monthly()
+            elif act in ("late", "chart"):
+                rows, expected = table.indicators(act)
+            else:
+                raise Trouble("choose a Google Sheets table operation")
+            left = right + 2
+            if comma:
+                rows = [[v.replace(",", ";") if v.startswith("=") else v for v in row] for row in rows]
+        if len(rows) * len(rows[0]) > MOST:
+            raise Trouble(f"select fewer rows. I can write {MOST} cells at once")
+        dest = called((top, left, top + len(rows) - 1, left + len(rows[0]) - 1))
+        source = called(box)
+        if act == "repair":
+            detail = f"Repair formula in {source}: {old} → {rows[0][0]}"
+        else:
+            detail = {"names": "Clean up names in {}", "month": "Monthly totals for {}",
+                      "late": "Flag overdue rows in {}", "chart": "Chart for {}"}[act].format(source)
+        if not self.host.approve(f"Write {dest} in Google Sheets and let Google save it", detail):
+            raise Declined("the user said no, so nothing was changed")
+        self.here(window, key)
+        if self.begin(window)["was"] != on["was"]:
+            raise Trouble("the selection changed, so I left it alone")
+        return self.gsheet_put(window, dict(at=dest, put=rows), old, expected)
+
+    def gsheet_put(self, window, step, before=None, expected=None):
         at, rows = boxed(step.get("at") or ""), step["put"]
         if at is None or None in at:
             raise Trouble("say from which cell on, such as B5")
@@ -855,6 +928,8 @@ For other questions about the text use page."""
             raise Trouble(f"those values would go outside {called(at)}, so nothing was changed")
         place = called((min(r for r, _ in want) - 1, min(c for _, c in want), max(r for r, _ in want) - 1, max(c for _, c in want)))
         key, was = self.fits(window), self.walk(window, want)
+        if before is not None and any(v != before for v in was.values()):
+            raise Trouble(f"{place} has other contents. I left it alone")
         new = {c: v for c, v in want.items() if not held(v, was[c])}
         if not new:
             undo.note(self.host, "text", "", undo.gone("That changed nothing, so there is nothing to take back."))
@@ -876,6 +951,12 @@ For other questions about the text use page."""
         now.update(self.write(window, new, {c: was[c] for c in new}, kept))
         if wrong := [c for c in sorted(new) if not held(new[c], now[c])]:
             raise Trouble(f"{len(wrong)} of {len(new)} cells do not show what was put in: {named(wrong[0])} shows {now[wrong[0]][:60]!r} instead of {new[wrong[0]][:60]!r}")
+        if expected:
+            def matches(sheet):
+                return all(held(str(v), sheet.text(at[0] + y + 1, at[1] + x)) for y, row in enumerate(expected) for x, v in enumerate(row))
+            if not matches(self.whole(window, matches)):
+                raise Trouble(f"the calculated values in {place} did not match. Say undo to take the change back")
+            return f"Checked {place} in Google Sheets."
         return self.sums(window, [c for c in sorted(new) if new[c][:1] == "="]) or f"Filled in {place}."
 
     def unput(self, window, key, was, kept, now):
@@ -1030,6 +1111,9 @@ For other questions about the text use page."""
         if re.fullmatch(r"(?i)(?:please )?(?:(?:how many words (?:are )?in|count the words in) this (?:document|doc)|what(?:'s| is) the word count)[.?!]?", text.strip()):
             if hasattr(window, "tap") and (self.key(page.address(window.at["window_id"])) or ("", ""))[1] == "document":
                 return dict(do="gdoc", count="words", more=True)
+        if hasattr(window, "tap") and (action := workbook.request(reflex.plain(text))) and action not in ("slides", "summary", "combine"):
+            if (self.key(page.address(window.at["window_id"])) or ("", ""))[1] == "spreadsheets":
+                return dict(do="gsheet", table=action, more=True)
         m = PUT.fullmatch(text.strip())
         if not m or not hasattr(window, "tap") or (self.key(page.address(window.at["window_id"])) or ("", ""))[1] != "spreadsheets":
             return None

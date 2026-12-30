@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "lab")]; sys.stdout.reconfigure(encoding="utf-8")
 import lab_chrome as lc, page
 from fresh import Changes, changes
+from undo import until
 from hands import Hands; from desktop import Desktop; from pilot import TerpPilot, Stop
 
 good = []
@@ -53,8 +54,12 @@ def covered(h, at):
     try: pid, hwnd = lc.reuse(h, at + "?kind=list&n=30")
     finally: subprocess.Popen = real
     tab = lc.Tab(lc.pages()[0]["webSocketDebuggerUrl"])
-    native.u.SetWindowPos(native.w.HWND(hwnd), None, 60, 60, 900, 600, 0x14); time.sleep(.5)          # Windows makes no window larger than the screen, and on a small one the cover has to be
-    P = page.Page(None, pid, hwnd).read(); row = next(r for r in P.body if r["label"] == "Go")
+    native.u.SetWindowPos(native.w.HWND(hwnd), None, 60, 60, 900, 600, 0x14)          # Windows makes no window larger than the screen, and on a small one the cover has to be
+    P = page.Page(None, pid, hwnd)
+    row = until(lambda: next((r for r in P.read().body if r["role"] == "Button" and r["label"] == "Go"), None), 6)
+    if not row:
+        tab.close()
+        raise AssertionError(f"Chrome did not show Go on the practice page: {P.title!r}, {len(P.body)} rows")
     # Cover the actual Chrome window with a normal window, including its edges.
     r = native.w.RECT()
     if not native.u.GetWindowRect(hwnd, native.c.byref(r)): raise native.c.WinError(native.c.get_last_error())
@@ -140,8 +145,17 @@ def main():
             (old, was), (new, now) = timed(a.visible), timed(a.showing)
             check(f"{kind} {n}: the same {len(new)} rows, {was:.0f} ms before, {now:.0f} ms now", old == new and len(new) > 40, (len(old), len(new)))
             check("   the far link that floats over the page is in it", any("Floats over" in r["label"] for r in new))
-            time.sleep(1.3); P.read(); t = time.perf_counter(); first = says(P); P.recent(); ms = 1000 * (time.perf_counter() - t)
-            check(f"   and again without reading: {ms:.1f} ms", says(P) == first and (ms < 25 or "deaf" in sys.argv), ms)
+            # A late announcement, even about the browser's title, requires a new reading.
+            # Measure only on a quiet page. Never retry a slow answer on a quiet page.
+            end = time.monotonic() + 6
+            while True:
+                P.read(); begun = P.begun
+                t = time.perf_counter(); first = says(P); P.recent(); ms = 1000 * (time.perf_counter() - t)
+                quiet_page = begun[1] is not None and changes.mark(hwnd) == begun[1]
+                if quiet_page or time.monotonic() >= end:
+                    break
+            check(f"   and again without reading: {ms:.1f} ms", quiet_page and P.begun is begun and says(P) == first and (ms < 25 or "deaf" in sys.argv),
+                  (ms, "quiet" if quiet_page else "still changing", "read again" if P.begun is not begun else "kept"))
 
         lc.reuse(h, at + "?kind=list&n=800"); time.sleep(1.5); P.read(); tab = lc.Tab(lc.pages()[0]["webSocketDebuggerUrl"])
         for name, js in CHANGES.items():
@@ -231,6 +245,24 @@ def plain():
         w = Seen(hwnd); w.read(); do(); return w.recent().reads == 2
     C.mark(1)
     check("nothing happened: not read again", not later(lambda: None))
+    w = Seen()
+    w.holds = lambda x: w.text == x
+    w.busy = lambda: False
+    p = TerpPilot(None, None, lambda *a: False)
+    def painted():
+        shows["text"] = "two"
+        made.says(1)
+    delay = threading.Timer(.24, painted)
+    delay.start()
+    pending = p.shows(w, ["two"])
+    delay.join()
+    check("proof reads only the first view and the announced change", not pending and w.reads == 2, (pending, w.reads))
+    # A WinForms child is already unparented by the time the hook sees EVENT_OBJECT_DESTROY.
+    w.read()
+    made.says(99, event=0x8001)
+    began = time.perf_counter()
+    fresh.wait_for_change(w, lambda: None)
+    check("an orphaned child still wakes proof for its process", time.perf_counter() - began < .06)
     check("the window, a part of it: read again", later(lambda: made.says(1)) and (made.up.update({11: 1}), later(lambda: made.says(11)))[1])
     check("only the mouse pointer: not read again", not later(lambda: made.says(1, -9)))
     check("another window of the same program: not read again", not later(lambda: made.says(2)))
@@ -368,6 +400,19 @@ def plain():
     check("a chat goes on on a page that has long been there: nobody waits for it to stand still", waited() == 0, waited())
     check("  but the page is waited for when it has just come, was just worked in, or somebody just used the mouse", waited(stood=1) and waited(stirred=1) and waited(hand=1))
     check("  and when it has another address, is loading or says so, or has next to nothing on it", waited(url="v") and waited(loading=True) and waited(says="Loading...") and waited(rows=3))
+    def watched(silent, loading=False, grows=0, rows=9, says="Tom: hello"):
+        """A page that he asked about soon after it came: how long is it watched? silent: so many seconds it has announced nothing. grows: so often it gets longer from now on."""
+        P, now, was = page.Page(None, 7, 8), time.perf_counter(), (page.native.untouched, page.changes.quiet); left = [grows]
+        P.tabs, P.url, P.body = [dict(id=1, selected=True)], "u", [dict(role="Text", label=says) for _ in range(rows)]; P.loading = lambda: loading
+        def steady(): time.sleep(.02); left[0] > 0 and P.body.append(P.body[0]); left[0] -= 1
+        P.still, P.steady = lambda old: silent > 0, steady; page.Known.of(8).stood = ((1, "u"), now - 1); page.native.untouched, page.changes.quiet = lambda: 0, lambda hwnd: silent + time.perf_counter() - now
+        try: P.filled()
+        finally: page.native.untouched, page.changes.quiet = was
+        return round(time.perf_counter() - now, 2)
+    check("a page that has stood still long enough already is not watched for as long again", watched(.5) < .1, watched(.5))
+    check("  one that has only been still for a moment is watched for the rest of that time", .1 < watched(.2) < .35, watched(.2))
+    check("  and as long as ever when it still announces something, or grows", watched(0) >= .35 and watched(0, grows=3) >= .5, (watched(0), watched(0, grows=3)))
+    check("  or when the browser says that it is loading, the page does, or there is next to nothing on it", min(watched(.5, loading=True), watched(.5, says="Loading..."), watched(.5, rows=3)) >= .35, (watched(.5, loading=True), watched(.5, says="Loading..."), watched(.5, rows=3)))
     pilot.native.kind = real
     print(f"{sum(good)}/{len(good)}", flush=True); os._exit(not all(good))
 

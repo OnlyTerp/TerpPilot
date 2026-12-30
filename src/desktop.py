@@ -52,7 +52,7 @@ OWN = {"microsoft.windowscalculator": "calculator|rechner|taschenrechner|calcula
        "microsoft.windowsstore": "microsoft store|store|app store", "microsoft.windowssoundrecorder": "sound recorder|voice recorder|audiorecorder|sprachrekorder|enregistreur vocal|grabadora de voz",
        "windows.immersivecontrolpanel": "settings|windows settings|einstellungen|parametres|configuracion|impostazioni|configuracoes|definicoes"}
 OWN.update({"notepad.exe": OWN["microsoft.windowsnotepad"], "calc.exe": OWN["microsoft.windowscalculator"], "taskmgr.exe": "task manager|taskmanager|gestionnaire des taches|administrador de tareas|gestione attivita|gerenciador de tarefas",
-            "code.exe": "vs code|vscode"})
+            "code.exe": "vs code|vscode", "obs64.exe": "obs|obs studio", "obs32.exe": "obs|obs studio"})
 EXPLORER = "file explorer|windows explorer|explorer|datei explorer|dateiexplorer|explorateur de fichiers|explorador de archivos|esplora file|explorador de arquivos".split("|")       # its Start menu entry names no program, so it is in no list
 REMOVES = re.compile(r"(?:un|de)install\w*\b.*|(?:desinstall|desinstal|disinstall)\w*\b.*|.*\buninstall(?:er)?")        # "Uninstall Foo" stands beside Foo in the Start menu
 SHARED = {"update", "python", "pythonw", "java", "javaw", "electron", "chrome proxy", "msedge proxy", "explorer", "mmc", "rundll32", "msiexec", "cmd", "wscript", "nw"}        # one name, many programs
@@ -136,6 +136,8 @@ def place(host):
 
 class Desktop:
     quit = staticmethod(lambda: False)      # did he say stop? Then what starts slowly is not waited for any longer
+    typing = staticmethod(lambda: False)    # do words grow on the bar that he has not sent yet. Only that is known here, never which
+    quietly = False                 # is it for those that windows are read ahead
     behind = None                   # the window that kept the keyboard when Windows refused to bring another one to the front
     listed = [], [], 0.0            # the last list of windows: what Windows said then, what the driver said, and when
 
@@ -151,6 +153,7 @@ class Desktop:
         self.spoke, self.ahead, self.next = 0.0, threading.Lock(), 0.0      # when he last did; one reader ahead at a time, and not before then
         self.went, self.gone, self.looks = went.Went(), None, threading.Lock()      # did he go there himself; and the last window he went to, for the dictation
         self.up, self.since, self.ours = None, 0.0, False       # what is in front right now, since when, and did a step for him bring it up
+        self.used, self.uses = {}, 0            # in which order he went to the windows. Windows forgets that for those that are made small
         self.taken, self.prior, self.sent = None, None, (None, 0.0)     # what look() made of self.front; the window he worked in before that one; and the last one that was brought up for him, and when
         self.begun, self.said = 0.0, -9.0       # when he began to say something, and when he was last heard
         self.more = None            # anything else worth knowing, added by the call
@@ -202,12 +205,20 @@ class Desktop:
                 self.up, self.since, self.ours = hwnd, now, bool(self.front) and not self.idle() and owner(hwnd) == owner(self.front)
             if self.front != self.taken:
                 self.sent = self.front, now
+                self.use(self.front)
             if by_hand:
                 self.gone = hwnd
             if hwnd not in (self.front, self.behind) and not (went.bare(hwnd) and self.shows_up(self.front)) and (by_hand or self.meant(hwnd, now)):
                 self.prior, self.front = None if hwnd == self.prior else self.front, hwnd
+                self.use(hwnd)
             self.taken = self.front
             return hwnd
+
+    def use(self, hwnd):
+        self.used.pop(hwnd, None)
+        self.used[hwnd] = self.uses = self.uses + 1
+        while len(self.used) > 200:
+            self.used.pop(next(iter(self.used)))
 
     def meant(self, hwnd, now):
         """May what he says now be about this window, although he did not go there with his own hand? He has to have had the time to see it, and may not have begun to speak before it came."""
@@ -226,10 +237,12 @@ class Desktop:
             self.notice(self.front)
         if self.eager and self.apps is None:
             self.installed()                    # nearly a second, so not when he asks for one
+        typing = self.typing()
         if self.eager and self.front:
             self.warm(self.front)
-            self.prepare(self.front)
-            if self.talking():
+        if (self.eager or typing or time.perf_counter() - self.spoke < 2.5) and self.front:
+            self.prepare(self.front, typing)
+            if typing or self.talking():
                 self.windows()                  # so that the list is there when he is done
 
     def notice(self, hwnd):
@@ -261,14 +274,18 @@ class Desktop:
             except Exception:       # it is only a head start
                 pass
 
-    def prepare(self, hwnd):
-        """A very long page takes a second to read. So it is read while he is still talking, and once more if it changes meanwhile."""
-        now, talking, web = time.perf_counter(), self.talking(), page.modern(hwnd)
+    def prepare(self, hwnd, typing=False):
+        """A very long page takes a second to read. So it is read while he is still talking, and once more if it changes meanwhile. The same while he types on the bar, but then never a private window.
+        What was read stays on this PC, and is only used when he sends his words and nothing changed there, see Fresh.still."""
+        now, talking, web = time.perf_counter(), typing or self.talking(), page.modern(hwnd)
         begins, self.spoke = talking and now - self.spoke > 1, now if talking else self.spoke
         if now - self.spoke > 2.5 or now < self.next or self.ahead.locked() or page.Known.of(hwnd).stirred > self.spoke or 0 < changes.quiet(hwnd) < .25:
             return                              # the last two: what he asked for is being done already; something moves all the time, or is just coming up
-        if not web and not (begins and self.idle() and native.kind(hwnd) in Window.TELL and native.table(hwnd) <= TABLE):
-            return                              # reading Explorer again takes away the numbers a job is working with, so only once and only before there is one. And asking for a huge table would stop that app for seconds
+        if not web and not ((begins or typing) and self.idle() and native.kind(hwnd) in Window.TELL and native.table(hwnd) <= TABLE):
+            return                              # reading Explorer again takes away the numbers a job is working with, so only before there is one, and only once while he speaks. And asking for a huge table would stop that app for seconds
+        self.quietly = typing or self.quietly and not talking       # he types, or did just now
+        if self.quietly and self.shy(hwnd):
+            return
 
         def go():
             with self.ahead:
@@ -322,7 +339,7 @@ class Desktop:
         found = [x for x in listed
                  if x["title"] != "Program Manager" and x["app_name"].casefold() not in HIDDEN
                  and (x["is_on_screen"] or x["minimized"]) and x["bounds"]["width"] > 60 and self.allowed(x["pid"])]
-        found.sort(key=lambda x: (x["window_id"] != self.front, x["minimized"], native.elsewhere(x["window_id"]), -(x["z_index"] or 0)))         # of two windows of a program the one on this desktop
+        found.sort(key=lambda x: (x["window_id"] != self.front, x["minimized"], native.elsewhere(x["window_id"]), -self.used.get(x["window_id"], 0) if x["minimized"] else 0, -(x["z_index"] or 0)))         # of two windows of a program the one on this desktop
         with self.counting:             # a layout opens several apps at once, and no two windows may get the same number
             for x in found:
                 self.numbers.setdefault(x["window_id"], len(self.numbers) + 1)
@@ -427,8 +444,31 @@ class Desktop:
             raise Stop("a private window is in front, and this browser cannot be told to open a page there. I did not open it in the normal one, where it would stay in the history. Open a new tab there yourself, or go to a normal window first")
         self.start(f'"{exe}" ' + subprocess.list2cmdline([*profile_words(pid), word, url]))
 
-    def here(self, url, current):
-        """Opens an address in the browser he is in, also when Windows would take another one."""
+    def his_browser(self, url, inside=False):
+        """The browser he always wants this address in, by name. memory.py knows."""
+        return ""
+
+    def browser(self, url, current):
+        """The program file of the browser that he wants this address in, or nothing. One he named just now has to be there; one he named some day is only a wish."""
+        import tastes
+        asked = getattr(url, "browser", "")
+        name = asked or self.his_browser(url, str(getattr(current, "app", "") or "").casefold() in BROWSERS)
+        if not name:
+            return None
+        exe = tastes.exe(name)
+        for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+            with contextlib.suppress(OSError):
+                file = winreg.QueryValue(root, rf"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{exe}").strip('"')
+                if Path(file).is_file():
+                    return Path(file)
+        if asked:
+            raise Stop(f"I could not find {name} on this PC")
+        return None
+
+    def here(self, url, current, exe=None):
+        """Opens an address in the browser he is in, also when Windows would take another one. exe: the one he wants it in."""
+        if exe and exe.name.casefold() != str(getattr(current, "app", "") or "").casefold():
+            return self.start(f'"{exe}" ' + subprocess.list2cmdline([url]))
         app = str(getattr(current, "app", "") or "").casefold() if hasattr(current, "visit") else ""
         if app in PRIVATELY and app != usual() and (exe := privacy.file(pid := owner(current.at["window_id"]))) and Path(exe).name.casefold() == app and not re.search(r"(?i)\btor browser\b", exe):
             return self.start(f'"{exe}" ' + subprocess.list2cmdline([*profile_words(pid), url]))
@@ -472,7 +512,8 @@ class Desktop:
             raise Stop("that is not a web address I can open")
         browsers = lambda: [x for x in self.windows() if x["app_name"].casefold() in BROWSERS]
         veil = self.veiled(current)
-        if current is not None and hasattr(current, "visit") and current.app.casefold() in BROWSERS and (not veil or current.at["window_id"] == veil[0]):
+        exe = None if veil else self.browser(url, current)
+        if current is not None and hasattr(current, "visit") and current.app.casefold() in ({exe.name.casefold()} if exe else BROWSERS) and (not veil or current.at["window_id"] == veil[0]):
             looked(current)
             if place(urlsplit(current.url).hostname) == place(parts.hostname):        # already on this site: stay in the same tab
                 with contextlib.suppress(page.NoBar):       # then in a new tab
@@ -490,7 +531,7 @@ class Desktop:
         import deck
         deck.leave(current)
         since, begun = time.time(), time.perf_counter()
-        self.privately(parts.geturl(), veil[1]) if veil else self.here(parts.geturl(), current)
+        self.privately(parts.geturl(), veil[1]) if veil else self.here(parts.geturl(), current, exe)
         for _ in self.waits(since):
             time.sleep(.05)
             if quit() and not over:
@@ -686,6 +727,12 @@ class Desktop:
                 (want in (plain(x["app_name"]), plain(x["title"])) or plain(x["title"]).endswith(" " + want))]
         return hits[0] if len(hits) == 1 else None
 
+    def showing(self, name):
+        """The open windows of that app, the one he used last first."""
+        want = plain(name)
+        return [x for x in self.windows() if (want in (plain(x["app_name"]), plain(x["title"])) or want in OWN.get(x["app_name"].casefold(), "").split("|") or plain(x["title"]).endswith(" " + want))
+                and (not native.LATE.search(x["title"]) or native.LATE.search(want))] if want else []         # Discord Updater is not Discord yet
+
     def titled(self, name):
         """The one open window called just that, in any alphabet, unless he is in it. A browser's title is only the page in front, so those do not count."""
         full = lambda x: " ".join(words.clean(x)).replace("'", "")
@@ -695,13 +742,45 @@ class Desktop:
         hits = [x for x in self.windows() if full(x["title"]) == want and x["app_name"].casefold() not in BROWSERS]
         return hits[0] if len(hits) == 1 and hits[0]["window_id"] != self.front else None
 
+    def tucked(self, want):
+        """An ownerless main window hidden by its app, not a tool, dialog or browser tab."""
+        if not want or want in SHARED or self.only is not None:
+            return None
+        names = {f"{want}.exe", *(exe for exe, aliases in OWN.items() if want in aliases.split("|"))} - BROWSERS - HIDDEN
+        if not names:
+            return None
+        labels = {want, *(label for exe in names for label in OWN.get(exe, '').split('|') if label)}
+        u, candidates, pid = native.u, [], native.w.DWORD()
+
+        def visit(h, _):
+            if (not u.IsWindowVisible(h) and u.GetWindowLongW(h, -16) & 0xC00000 == 0xC00000
+                    and not u.GetWindowLongW(h, -20) & 0x08000080 and u.IsWindowEnabled(h) and not native.home(h)):
+                title = native.title(h)
+                if title and any(f' {label} ' in f' {plain(title)} ' for label in labels) and native.kind(h) != "#32770" and not native.passing(h, title):
+                    u.GetWindowThreadProcessId(h, native.c.byref(pid))
+                    candidates.append((h, pid.value, title))
+            return True
+        u.EnumWindows(native.PROC(visit), 0)
+        found = []
+        for h, p, title in candidates:
+            try:
+                app = psutil.Process(p).name()
+            except psutil.Error:
+                continue
+            if app.casefold() in names and self.allowed(p):
+                found.append(dict(pid=p, window_id=h, title=title, app_name=app))
+        if len(found) > 1:
+            raise AppChanged(f"More than one {want} window is hidden. Which one do you want?")
+        if found and not gaming.closed(found[0]["window_id"]) and not handover.above(found[0]["pid"]):
+            return found[0]
+
     def has(self, name):
         """Is there exactly one app this can mean, running or installed?"""
         want = plain(name)
-        if any(want in (plain(x["app_name"]), plain(x["app_name"]).removesuffix(" exe")) for x in self.windows()):
+        if want and any(want == plain(x["app_name"]) or want in OWN.get(x["app_name"].casefold(), "").split("|") for x in self.windows()):
             return True
         apps = self.installed()                 # and not self.apps: another thread may want the list anew just now
-        return bool(want) and (want in apps or any(want in OWN.get(program_of(a), "").split("|") for a in apps.values()) or sum(k.endswith(" " + want) and self.fair(k, want) for k in apps) == 1)
+        return bool(want) and (want in apps or any(want in OWN.get(program_of(a), "").split("|") for a in apps.values()) or sum(k.endswith(" " + want) and self.fair(k, want) for k in apps) == 1 or bool(self.tucked(want)))
 
     @staticmethod
     def app_id(app):
@@ -790,11 +869,29 @@ class Desktop:
             return self.folder(want.removeprefix("my ").removesuffix(" folder"), go_on)
         if own:
             return self.front_of(own)
-        running = [x for x in self.windows() if want in (plain(x["app_name"]), plain(x["title"])) or
-                   plain(x["title"]).endswith(" " + want)]
+        running = self.showing(name)
         go_on()
-        if running := [x for x in running if not native.LATE.search(x["title"]) or native.LATE.search(want)]:          # Discord Updater is not Discord yet
+        if running:
             return self.front_of(running[0])
+        if hidden := self.tucked(want):
+            go_on()
+            hwnd, pid = hidden["window_id"], native.w.DWORD()
+            native.u.GetWindowThreadProcessId(hwnd, native.c.byref(pid))
+            if pid.value != hidden["pid"] or native.title(hwnd) != hidden["title"]:
+                raise AppChanged(f"The {name} window changed. Please choose it again.")
+            native.u.ShowWindowAsync(native.w.HWND(hwnd), 9)
+            end = time.perf_counter() + 2
+            while time.perf_counter() < end:
+                go_on()
+                if native.u.IsWindowVisible(hwnd) and not native.u.IsIconic(hwnd):
+                    seen = next((x for x in self.windows(0) if x["window_id"] == hwnd and x["pid"] == hidden["pid"]), None)
+                    if seen:
+                        window = self.front_of(seen)
+                        if native.u.GetForegroundWindow() == hwnd:
+                            return window
+                        break
+                time.sleep(.04)
+            raise Stop(f"I could not bring {name} out of the tray.")
         apps = self.installed()
         if want in EXPLORER and want not in apps:
             near, app = "explorer", dict(name="File Explorer", launch_path=os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "explorer.exe"))

@@ -532,6 +532,8 @@ class Lent(fence.Closed):
     def step(self, step, window):
         """Do one of the planner's own steps ("click", "set", "type", "key"...) in the window. The user is asked wherever he would be asked otherwise."""
         self._asks("step", "windows")
+        if fence.flat(step).get("do") == "agent":
+            return self.tell_agent(fence.flat(step), window)
         if window is not None and type(window) is not Glass:
             raise Bad(f"{self.name}: host.step needs the window that serve got, or one from host.desktop")
         window, step = window and object.__getattribute__(window, "_host"), fence.flat(step)
@@ -541,6 +543,20 @@ class Lent(fence.Closed):
         if getattr(getattr(hands, "serving", None), "lent", None) is not self:
             vars(hands).setdefault("beside", set()).add(self.name)         # by itself, at his own mouse and keys: every stop ends that
         self._asking(hands.act, step, window)
+
+    def tell_agent(self, step, window):
+        """A message to an agent of his, such as the reason why a build failed. The part for agents finds the chat, shows him the whole text and asks, because these words are not his."""
+        part = getattr(self._host, "addons", {}).get("agents")
+        if step.get("act") != "ask" or not isinstance(step.get("text"), str) or not step["text"].strip() or set(step) - {"do", "act", "to", "text"}:
+            raise Bad(f'{self.name}: to an agent there is only {{"do":"agent","act":"ask","to":["Claude"],"text":"..."}}')
+        if part is None or isinstance(part, Extra):
+            raise RuntimeError("the part for your agents is switched off")
+        try:
+            self._asking(part.serve, step, window and object.__getattribute__(window, "_host"))
+        except pc.Declined as e:
+            raise PermissionError(str(e)) from e
+        except pc.Trouble as e:                 # a kind of error that an add-on can name
+            raise RuntimeError(str(e)) from e
 
     def fetch(self, url, query=None, send=None, how=""):
         """Ask one of its sites, see sites.py. Reading is free, sending waits for the user's yes, and that question is in our words."""
@@ -583,12 +599,16 @@ class Extra:
     """One of them, as the host uses it. It cannot be slow, loud or in the way."""
     OPEN, recipe, ended = (), None, False       # ended: its files changed while it was on. recipe: what it is made of when it has no Python, see recipe.py
 
-    def __init__(self, host, folder, said=None):
+    def __init__(self, host, folder, said=None, *, approved=None):
         self.about = manifest(folder)
         self.options = settled(self.about, said)
         self.name, self.host, self.late = self.about["name"], host, 0
         self.prints = prints(folder)
-        why = changed(host.data, self.name, self.prints)
+        # A new local consent may be staged before it is saved. Never use it
+        # for another folder, another revision or an unreviewed permission.
+        if approved is not None and (folder != PLACES[0] / self.name or linked(folder) or approved != self.prints):
+            raise Bad("The add-on changed after the question.")
+        why = changed(host.data, self.name, self.prints) if approved is None else ""
         if why:
             raise Bad(f"{why}. It stays off until you switch it on again in the settings")
         if recipe.is_one(self.about):
@@ -771,11 +791,11 @@ def those(host, what):
     return [a for name, a in list(host.addons.items()) if name in yes]
 
 
-def load(host, name, taken, parts=(), said=None):
+def load(host, name, taken, parts=(), said=None, *, approved=None):
     """Build one. taken: the step names that exist already. parts: the add-ons that do. said: what the user set for it."""
     if name in parts:
         raise Bad(f"there is a part called {name} already")
-    x = Extra(host, find(name), said)
+    x = Extra(host, find(name), said, approved=approved)
     twice = x.DO & set(taken)
     if twice:
         x.close()

@@ -1,0 +1,225 @@
+"""Game engines by voice, against a stand-in for the helper inside Godot: the same questions and answers in the same files, and a small scene behind them. No Godot, no window, no model.
+
+    python lab/engine_test.py
+"""
+import io, json, os, re, sys, tempfile, threading, time, zipfile
+from pathlib import Path
+from types import SimpleNamespace as Fake
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src")); sys.stdout.reconfigure(encoding="utf-8")
+import engine, enginewords, native, pc, undo
+bad = []
+
+
+def check(what, ok, got=""):
+    print("PASS" if ok else "FAIL", what, "" if ok else f"-> {got}"[:400]); ok or bad.append(what)
+
+
+ROOT = Path(tempfile.mkdtemp(prefix="engine-")) / "coin-cave"
+def w(name, text): p = ROOT / name; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text, "utf-8", newline="\n")
+w("project.godot", 'config_version=5\n\n[application]\n\nconfig/name="Coin Cave"\nrun/main_scene="res://scenes/main.tscn"\n\n[input]\n\njump={}\n')
+w("scripts/player.gd", "extends CharacterBody2D\n@export var speed := 220.0\n"); w("scripts/coin.gd", "extends Area2D\n")
+w("scripts/enemy.gd", "extends CharacterBody2D\n\nfunc look() -> void:\n\t$Sprite.flip_h = true\n")
+w("scenes/enemy.tscn", '[gd_scene format=3]\n\n[ext_resource type="Script" path="res://scripts/enemy.gd" id="1"]\n\n[node name="Enemy" type="CharacterBody2D"]\nscript = ExtResource("1")\n\n[node name="Sprite2D" type="Sprite2D" parent="."]\n')
+w("scenes/coin.tscn", '[gd_scene format=3 uid="uid://abc1"]\n\n[node name="Coin" type="Area2D"]\n')
+w("scenes/main.tscn", '[gd_scene format=3]\n\n[ext_resource type="PackedScene" uid="uid://abc1" path="res://scenes/coin.tscn" id="3"]\n\n[node name="Main" type="Node2D"]\n\n[node name="Coin" parent="." instance=ExtResource("3")]\n\n[node name="Coin2" parent="." instance=ExtResource("3")]\n')
+w("scenes/ui/pause_menu.tscn", '[gd_scene format=3]\n\n[node name="PauseMenu" type="Control"]\n'); w("scripts/pause_menu.gd", "extends Control\n"); w("sounds/jump.wav", "x")
+P = lambda name, now, kind, **k: dict(dict(name=name, now=now, type=kind, hint=0, about="", own=False), **k)
+
+
+class Godot:
+    """The helper's side. It keeps values and names, and every change is one step that can be taken back."""
+    PID = 4242
+
+    def __init__(self):
+        self.box = ROOT / ".godot/terppilot"; self.box.mkdir(parents=True, exist_ok=True); (self.box / f"{self.PID}.here").write_text("{}"); self.over = False
+        body = lambda x, y, layer, mask: dict(position=P("position", [x, y], 5), scale=P("scale", [1.0, 1.0], 5), visible=P("visible", True, 1), modulate=P("modulate", [1, 1, 1, 1], 20), rotation=P("rotation", 0.0, 3), collision_mask=P("collision_mask", mask, 2), collision_layer=P("collision_layer", layer, 2))
+        self.nodes = {".": dict(kind="Node2D", v={}), "Player": dict(kind="CharacterBody2D", script="res://scripts/player.gd", v=body(100, 280, 2, 1) | dict(speed=P("speed", 220.0, 3, own=True), jump_velocity=P("jump_velocity", -400.0, 3, own=True))),
+                      "Player/Sprite2D": dict(kind="Sprite2D", v={}), "Player/CollisionShape2D": dict(kind="CollisionShape2D", v={}, shape="RectangleShape2D", off=False), "Enemy": dict(kind="CharacterBody2D", script="res://scripts/enemy.gd", v=body(420, 280, 4, 1) | dict(speed=P("speed", 60.0, 3, own=True))),
+                      "Enemy/CollisionShape2D": dict(kind="CollisionShape2D", v={}, shape="RectangleShape2D", off=False), "Coin": dict(kind="Area2D", scene="res://scenes/coin.tscn", v=body(220, 280, 8, 2)), "Coin2": dict(kind="Area2D", scene="res://scenes/coin.tscn", v=body(260, 280, 8, 2)),
+                      "Door": dict(kind="Area2D", v=body(560, 290, 1, 1)), "Door/Sprite2D": dict(kind="Sprite2D", v={}), "SpawnTimer": dict(kind="Timer", v=dict(wait_time=P("wait_time", 1.0, 3), autostart=P("autostart", False, 1), one_shot=P("one_shot", False, 1)))}
+        self.chosen, self.steps, self.actions, self.errors, self.asked, self.open_ = ["Player"], [], {"jump": ["Space - Physical"], "move_left": ["A - Physical"]}, [], [], None
+        threading.Thread(target=self.run, daemon=True).start()
+
+    def run(self):
+        ask = self.box / f"{self.PID}.ask"
+        while not self.over:
+            time.sleep(.003)
+            try: d = json.loads(ask.read_text("utf-8")); ask.unlink()
+            except (OSError, ValueError): continue
+            self.asked.append(d); out = getattr(self, "on_" + d["act"], lambda d: dict(wrong="this helper is too old for that"))(d); new = self.box / "tmp"; new.write_text(json.dumps(out)); os.replace(new, self.box / f"{d['id']}.say")
+
+    def did(self, back, **more): self.steps.append(back); return dict(history=1, step=len(self.steps), **more)
+    def on_look(self, d):
+        nodes = []
+        for path, n in self.nodes.items():
+            x = dict(path=path, kind=n["kind"], **{k: n[k] for k in ("script", "scene", "shape", "off") if k in n})
+            if "collision_layer" in n["v"]: x.update(layer=n["v"]["collision_layer"]["now"], mask=n["v"]["collision_mask"]["now"])
+            nodes.append(x)
+        return dict(scene="res://scenes/main.tscn", root="Main", nodes=nodes, chosen=self.chosen, playing="", script="res://scripts/player.gd", main="res://scenes/main.tscn", project="Coin Cave", actions=self.actions, layers={"2d": {"1": "world", "2": "player", "3": "enemies", "4": "pickups"}, "3d": {}}, version=dict(major=4, minor=8))
+    def on_kinds(self, d): return dict(kinds="Node Node2D Node3D Timer Button Label Camera2D Camera3D Sprite2D Sprite3D Area2D CollisionShape2D CollisionShape3D CharacterBody2D AudioStreamPlayer PointLight2D ProgressBar".split(), own={})
+    def on_properties(self, d): return dict(of={p: list(self.nodes[p]["v"].values()) for p in d["nodes"] if p in self.nodes})
+    def on_set(self, d):
+        p = self.nodes[d["node"]]["v"][d["property"]]; was, p["now"] = p["now"], d["to"]
+        return self.did(lambda: p.update(now=was), was=was, now=d["to"])
+    def on_undo(self, d):
+        if len(self.steps) != d["step"]: return dict(left=True)
+        self.steps.pop()(); return dict(left=False)
+    def on_add(self, d):
+        made = []
+        for _ in range(d["count"]):
+            path, i = ("" if d["under"] == "." else d["under"] + "/") + d["name"], 2
+            while path in self.nodes: path = re.sub(r"\d*$", "", path) + str(i); i += 1
+            self.nodes[path] = dict(kind=d["kind"] or "Area2D", v={}, **({"scene": d["scene"]} if d["scene"] else {})); made.append(path)
+        return self.did(lambda: [self.nodes.pop(p) for p in made], made=made)
+    def on_rename(self, d):
+        n = self.nodes.pop(d["node"]); self.nodes[d["to"]] = n
+        return self.did(lambda: self.nodes.update({d["node"]: self.nodes.pop(d["to"])}), was=d["node"], now=d["to"])
+    def on_remove(self, d): gone = {p: self.nodes.pop(p) for p in d["nodes"]}; return self.did(lambda: self.nodes.update(gone), gone=list(gone))
+    def on_errors(self, d): return dict(errors=self.errors, playing=False)
+    def on_open(self, d): self.open_ = d; return dict(script=d["path"], line=d.get("line", -1), file=d["path"])
+    def on_action(self, d):
+        had = d["name"] in self.actions; before = self.actions.get(d["name"], [])
+        if d.get("back"): self.actions.pop(d["name"]) if not d.get("had") else self.actions.update({d["name"]: [x["key"] + " - Physical" for x in d["events"]]}); return dict(saved=True)
+        self.actions[d["name"]] = ([] if d.get("only") else [x for x in before if x.split()[0] not in [y["key"] for y in d.get("off", [])]]) + [x["key"] + " - Physical" for x in d["events"]]
+        return dict(had=had, before=[dict(key=x.split()[0]) for x in before], now=self.actions[d["name"]], saved=True)
+    def on_script(self, d):
+        if d.get("text"): w(d["path"].removeprefix("res://"), d["text"])
+        self.nodes[d["node"]]["script"] = d["path"]; return self.did(lambda: None, now=d["path"])
+    def on_back(self, d): return dict(what=self.steps and (self.steps.pop()(), "Rename Node")[1] or "")
+    def on_scan(self, d): return dict(over=True)
+
+
+god = Godot(); yes, cards, said = [True], [], []
+engine.project = lambda pid: ("godot", str(ROOT), "godot.exe") if pid == Godot.PID else None
+native.titles = lambda: [(1, Godot.PID, "main.tscn - Coin Cave - Godot Engine"), (2, 77, "Inbox - Mail")]
+past = undo.Past(); host = Fake(terppilot=Fake(past=past, window=None), approve=lambda what, *a, **k: cards.append(what) or yes[0], say=said.append, addons={}, asked="", goal="", desktop=None)
+E = engine.Engine(host); front = Fake(app="Godot_v4.8-stable_win64.exe", at=dict(pid=Godot.PID, window_id=1)); mail = Fake(app="outlook.exe", at=dict(pid=77, window_id=2))
+
+
+def ask(text, window=front, chosen=None):
+    """(the step, what he is told) as his words go through the app."""
+    past.begin()
+    god.chosen = chosen or god.chosen; host.asked = text; step = E.quick(text, window)
+    if not step: return None, ""
+    try: return step, E.serve(step, window)
+    except (pc.Trouble, undo.Left) as e: return step, "TROUBLE " + str(e)
+
+
+def back(): return undo.take(Fake(past=past, goal="", told=[], host=host, serve=None, check=lambda: None, emit=lambda *a, **k: None, halted=False), {})
+def tried(f, **k):
+    try: return f(**k)
+    except pc.Trouble as e: return e
+val = lambda node, name: god.nodes[node]["v"][name]["now"]
+# ---- his words, and what is not about the game
+for text in ["Open YouTube.", "Open my email.", "Play some music.", "Set a timer for ten minutes.", "Rename this file to notes.", "Close this window.", "Make this window bigger", "Turn off the lights", "Move it to the left monitor", "Send this to Sam.", "Delete this line.", "Select all.", "Add an order for Ada", "What's wrong with my printer?", "Show me my downloads.", "Turn the volume down.", "Tell Sam the game is ready.", "Set the alarm to seven.", "Set the timer to ten minutes.", "Rename the folder to holiday.", "Copy that.", "Turn that thing off.", "Stop it."]:
+    host.asked = text; got = E.quick(text, front); check(f"left alone: {text}", got is None, got)
+for text, act in {"Just run this scene.": "run", "Kill the game.": "stop", "Export it for Windows.": "export", "Take your helper out of this project": "leave", "Dupe this one.": "copy", "Put a collision shape on that, a circle.": "add"}.items():
+    got = E.quick(text, front); check(f"what the page says: {text}", got and got.get("act") == act, got)
+check("another program in front: only what names the game", ask("Rename this to boss.", mail)[0] is None and E.quick("Run the game.", mail)["act"] == "run")
+n = len(god.asked); hasty = Fake(app=front.app, at=front.at, hasty=True); check("his ears get an answer without a question to Godot", E.quick("Hide this for now.", hasty) and len(god.asked) == n)
+for text, want in {"minus two and a half": -2.5, "a hundred and twenty": 120, "one point five": 1.5, "three hundred": 300, "forty five": 45, "one thousand two hundred": 1200, "three fifty": 350, "two twenty five": 225, "the door": None, "two doors": None, "ten fifty": None, "point five": .5}.items():
+    check(f"number: {text}", enginewords.number(text) == want, enginewords.number(text))
+check("decimals and signs survive", [enginewords.steps(x)[0]["to"] for x in ("Set the zoom to 1.5", "Set x to -20", "Set the volume to minus 6.5")] == [1.5, -20, -6.5], [enginewords.steps(x) for x in ("Set the zoom to 1.5", "Set x to -20")])
+for text, want in {"I need a sprite and a collision shape on this.": [dict(act="add", kind="sprite", to="this"), dict(act="add", kind="collision shape", to="this")], "Make four copies of this.": [dict(act="copy", of="this", count=4)], "This needs a circle collider.": [dict(act="add", kind="collider", to="this", shape="circle")], "Quit the game, I wanna fix something.": [dict(act="stop")], "Bump his speed up a little.": [dict(act="set", of="his speed", times=1.25)], "Give him five health.": [dict(act="set", of="health", on="him", to=5)],
+                   "Make E the interact key.": [dict(act="key", name="interact", keys=[dict(key="E")])], "This guy's huge, make him half the size.": [dict(act="size", of="him", times=.5)], "Scoot this left like 50 pixels.": [dict(act="move", of="this", way="left", by=50)], "Show me where it broke.": [dict(act="error", go=True)],
+                   "Drop another enemy in there.": [dict(act="add", kind="enemy", more=True)], "Run the player scene by itself.": [dict(act="run", scene="player")], "Let's see it run.": [dict(act="run")]}.items(): check(f"understood: {text}", enginewords.steps(text) == want, enginewords.steps(text))
+for text in ("What's the weather?", "What's his name?", "What is the capital of France?", "Tell me a joke", "I need a break and a coffee", "Give me five minutes"): host.asked = text; got = E.quick(text, front); check(f"left alone: {text}", got is None, got)
+# ---- values
+check("a value of what is selected", ask("Set the speed to 300.")[1] == "Player: speed is 300, it was 220." and val("Player", "speed") == 300 and val("Enemy", "speed") == 60)
+check("undo that", (back(), val("Player", "speed"))[1] == 220, val("Player", "speed"))
+check("three fifty is a number", ask("Make his speed three fifty.", chosen=["Enemy"])[1] and val("Enemy", "speed") == 350 and (back(), val("Enemy", "speed"))[1] == 60, val("Enemy", "speed")); god.chosen = ["Player"]
+check("he takes it back in the same breath", ask("Jump's too weak, make the jump velocity minus 450. No wait, minus 500.")[1] and val("Player", "jump_velocity") == -500, val("Player", "jump_velocity"))
+check("two things in one sentence, one of them somewhere else", ask("Set the spawn timer to two and a half seconds and make it autostart.", chosen=["Door"])[1] and (val("SpawnTimer", "wait_time"), val("SpawnTimer", "autostart")) == (2.5, True), ask("Set the spawn timer to two and a half seconds and make it autostart.", chosen=["Door"]))
+check("twice as big", ask("Make it twice as big.", chosen=["Door"])[1] and val("Door", "scale") == [2, 2])
+check("up is a smaller y", ask("Move it up a bit.", chosen=["Coin"])[1] == "Moved Coin up by 16 pixels." and val("Coin", "position") == [220, 264], val("Coin", "position"))
+check("hidden, and shown again", ask("Hide this for now.", chosen=["Player"])[1] == "Player is hidden now." and ask("Show it again.")[1] and val("Player", "visible") is True, (ask("Hide this for now."), ask("Show it again."), god.chosen))
+check("a colour", ask("Make this guy green.", chosen=["Enemy"])[1] == "Enemy is green now." and val("Enemy", "modulate")[1] > val("Enemy", "modulate")[0])
+was = val("Player", "speed"); check("faster is more of its speed", ask("Make him faster.", chosen=["Player"])[1] and val("Player", "speed") > was)
+check("what a value is", ask("What's his jump velocity?")[1] == "Player: jump velocity is -500.", ask("What's his jump velocity?"))
+was = val("Player", "jump_velocity"); ask("The jump is too weak, raise it by fifty.", chosen=["Player"]); check("what the remark was about", val("Player", "jump_velocity") == was - 50, val("Player", "jump_velocity"))
+check("a place in numbers", ask("Move it to 300 200.", chosen=["Door"])[1] and val("Door", "position") == [300, 200]); check("both", ask("Hide both of these.", chosen=["Coin", "Coin2"])[1] and (val("Coin", "visible"), val("Coin2", "visible")) == (False, False))
+check("what is selected", ask("What's selected right now?", chosen=["Door"])[1] == "Selected: Door, an Area2D.", ask("What's selected right now?"))
+check("a wish for a script that does something is not an empty script", E.quick("Write a script for the door that opens when the player touches it.", front) is None)
+check("the player's speed while something else is selected", ask("Set the player's speed to 250.", chosen=["Door"])[1] and val("Player", "speed") == 250)
+step, told = ask("Set the speed to 10.", chosen=["Door"]); check("two could be meant: nothing is changed", val("Player", "speed") == 250 and val("Enemy", "speed") == 60, told)
+god.chosen = ["Player"]; check("a sentence with two parts stays whole, and one about something else does not", E.whole("Set the spawn timer to two seconds and make it autostart.", front) and not E.whole("Set a timer for ten minutes and play some music.", front) and E.whole("The jump is too weak, raise it by fifty.", front))
+# ---- the same, as a model writes it
+do = lambda **s: (past.begin(), E.serve(dict(s, do="engine"), front))[1]
+check("a model's names: wait_time, a node by its path, a list, a colour in numbers", do(act="set", of="wait_time", on="SpawnTimer", to=3) and val("SpawnTimer", "wait_time") == 3 and do(act="set", of="position", on="Door", to=[1, 2]) and val("Door", "position") == [1, 2]
+      and do(act="set", of="modulate", on="Door", to=dict(color=[1, 0, 0])) and val("Door", "modulate") == [1, 0, 0] and do(act="add", kind="Camera2D", to="Player", name="Cam") and "Player/Cam" in god.nodes)
+was = val("Player", "jump_velocity"); do(act="set", of="jump_velocity", on="Player", plus=-50); check("a model's sum is taken as it stands", val("Player", "jump_velocity") == was - 50)
+check("a value of the wrong kind changes nothing", [x for x in (dict(of="speed", on="Player", to="fast"), dict(of="visible", on="Player", to=3), dict(of="position", on="Player", to=[1, 2, 3])) if not isinstance(tried(do, act="set", **x), pc.Trouble)] == [])
+# ---- nodes
+check("a class by its everyday name, under what is selected", ask("Add a camera to this.", chosen=["Player"])[1].startswith("Added Camera2D under Player") and god.nodes["Player/Camera2D"]["kind"] == "Camera2D")
+check("its name in the same sentence", ask("Give it a timer and call it attack timer.", chosen=["Enemy"])[1] and god.nodes["Enemy/AttackTimer"]["kind"] == "Timer")
+ask("Put a collision shape on that, a rectangle.", chosen=["Door/Sprite2D"]); check("a collision shape goes to the body, not to its picture", "Door/CollisionShape2D" in god.nodes and god.asked[-1]["shape"] == "rectangle", list(god.nodes))
+ask("Add three more coins.", chosen=["Player"]); check("more of his own scene: beside the last one, not inside the player", {"Coin3", "Coin4", "Coin5"} <= set(god.nodes) and god.asked[-1]["beside"] == "Coin2", god.asked[-1])
+check("a new name, with his second thought", ask("Call this one slime... no, actually, call it big slime.", chosen=["Enemy"])[1].startswith("Enemy is BigSlime now") and "BigSlime" in god.nodes)
+back(); check("and back", "Enemy" in god.nodes, list(god.nodes))
+yes[0] = False; cards.clear(); step, told = (E.quick("Get rid of that one.", front) and None, ""); god.chosen = ["Coin2"]
+try: E.serve(E.quick("Get rid of that one.", front), front); told = "done"
+except pc.Declined: told = "declined"
+check("removing asks, and a no is a no", told == "declined" and cards and "Coin2" in cards[0] and "Coin2" in god.nodes, (told, cards))
+yes[0] = True; ask("Get rid of that one.", chosen=["Coin2"]); check("after a yes it is gone, once", "Coin2" not in god.nodes and "Coin" in god.nodes and len(cards) == 2, cards)
+god.steps.append(lambda: None); r = back(); check("he did something himself since: undo leaves it", "Coin2" not in god.nodes, r)
+god.chosen = []; step, told = E.quick("Rename this to boss.", front), ""; check("nothing is selected: he hears it", step and "TROUBLE nothing is selected" in ask("Rename this to boss.")[1], step)
+n = len(god.steps); check("undo that, when the last step there was his own", ask("Undo that.")[1] == "Took back: Rename Node." and len(god.steps) == n - 1)
+# ---- files
+check("the scene, not its script", ask("Open the pause menu.")[1] == "Opened pause_menu.tscn.")
+check("a script at a line", ask("Go to line 20 in the enemy script.")[1] and god.open_["path"] == "res://scripts/enemy.gd" and god.open_["line"] == 20, god.open_)
+check("where a sound is", ask("Where's that jump sound?")[1].startswith("jump.wav is in sounds."))
+check("what uses it", ask("Which scenes use the coin?")[1] == "coin.tscn is used by main.tscn (2 times).", ask("Which scenes use the coin?"))
+check("a script from the project", ask("Stick the coin script on this.", chosen=["Door"])[1] == "coin.gd is on Door now." and god.nodes["Door"]["script"] == "res://scripts/coin.gd")
+ask("Make a new script for this, call it door.", chosen=["Door"]); check("a new one, beside the others", (ROOT / "scripts/door.gd").read_text().startswith("extends Area2D"))
+# ---- errors
+god.errors = [dict(kind="listed", text="A warning about something", stack=[["res://scripts/player.gd", 3, ""]]), dict(kind="stopped", text="Invalid assignment of property or key 'flip_h' with value of type 'bool' on a base object of type 'null instance'.", stack=[["res://addons/x/y.gd", 1, "z"], ["res://scripts/enemy.gd", 4, "look"]])]
+told = ask("Why did it crash?")[1]; check("the error in plain words, with the likely slip", "enemy.gd, line 4" in told and "$Sprite isn't there" in told and "Sprite2D" in told, told)
+check("and to its line", ask("Take me to that line.")[1].startswith("enemy.gd, line 4") and (god.open_["path"], god.open_["line"]) == ("res://scripts/enemy.gd", 4))
+sent = []; host.addons = dict(playtest=Fake(fix=lambda words, folder, facts, files: sent.append((words, folder, facts, files)) or "Sent."))
+check("to his agent: the error, the lines and the right files", ask("Give this error to Claude and have it fix it.")[1] == "Sent." and any("flip_h" in f for f in sent[0][2]) and any(f.endswith("enemy.gd") for f in sent[0][3]) and any(f.endswith("enemy.tscn") for f in sent[0][3]) and sent[0][1] == str(ROOT), sent)
+god.errors = []; check("no error is said as it is", ask("Read me the error.")[1].startswith("I see no errors"))
+# ---- keys and layers
+told = ask("Add a dash button, put it on shift.")[1]; check("a new action, and what a script needs for it", god.actions.get("dash") == ["Shift - Physical"] and 'is_action_just_pressed("dash")' in told, told)
+back(); check("the action goes back", "dash" not in god.actions, god.actions)
+check("one more key, the old one stays", ask("Let me jump with W too.")[1] == "Jump is on Space and W now." and god.actions["jump"] == ["Space - Physical", "W - Physical"], god.actions)
+check("which key", ask("What key is jump on?")[1] == "Jump is on Space and W.")
+check("one key off, another on", ask("Take space off jump and use up arrow instead.")[1] == "Jump is on W and Up now.", god.actions)
+check("on another layer", ask("Put this on layer three.", chosen=["Player"])[1] == "Player is on enemies (layer 3) now, and on no other." and val("Player", "collision_layer") == 4); god.nodes["Player"]["v"]["collision_layer"]["now"] = 2
+told = ask("What does this collide with?", chosen=["Player"])[1]; check("layers of the object", "layer 2" in told and "world (layer 1)" in told and "collides with nothing" in told, told)
+check("said the other way round", E.quick("He keeps falling through the floor, why?", front) == dict(do="engine", act="layers", of="he", why="the floor"))
+told = ask("Why does he walk right through the enemies?")[1]; check("why it goes through", "does not look for enemies (layer 3)" in told, told)
+ask("Make it hit the enemies too."); check("the mask gets that layer, and keeps the others", val("Player", "collision_mask") == 5, val("Player", "collision_mask"))
+ask("Make it stop colliding with the enemies."); check("and loses it again", val("Player", "collision_mask") == 1, val("Player", "collision_mask"))
+god.nodes["Enemy/CollisionShape2D"]["shape"] = ""; check("an empty shape is the reason", "still empty" in ask("Why does he walk right through the enemies?")[1])
+# ---- a folder into the project
+kit = ROOT.parent / "Downloads/pixel-kit"; (kit / "sfx").mkdir(parents=True); (kit / "gem.png").write_bytes(b"x"); (kit / "sfx/break.wav").write_bytes(b"y"); (kit / "setup.exe").write_bytes(b"MZ"); (kit / "license.txt").write_text("CC0")
+import system; system.places = lambda: dict(downloads=[ROOT.parent / "Downloads"], desktop=[], documents=[])
+told = ask("Import the pixel kit folder from my downloads.")[1]; have = sorted(p.name for p in (ROOT / "pixel_kit").rglob("*") if p.is_file())
+check("copied, without the program in it", have == ["break.wav", "gem.png", "license.txt"] and (kit / "gem.png").exists() and "1 picture, 1 sound and 1 other file" in told, (told, have))
+check("never over what is there", "already" in ask("Import the pixel kit folder from my downloads.")[1])
+z = io.BytesIO()
+with zipfile.ZipFile(z, "w") as f: f.writestr("top/a.png", "a"); f.writestr("../../evil.png", "e"); f.writestr("top/run.bat", "b"); f.writestr("C:/evil2.png", "e")
+(ROOT.parent / "Downloads/dungeon tiles.zip").write_bytes(z.getvalue()); real, busy = os.replace, [1, 1, 1]
+def scanned(a, b):
+    if str(a).endswith("dungeon_tiles.tmp") and busy: busy.pop(); raise PermissionError(13, "Access is denied")
+    return real(a, b)
+os.replace = scanned; told = ask("Import the dungeon tiles zip from my downloads.")[1]; os.replace = real; check("a virus scanner still reads what was unpacked: it waits a moment for that", not busy and "are in dungeon_tiles now" in told, (busy, told))
+check("a zip: nothing lands outside", [p.name for p in (ROOT / "dungeon_tiles").rglob("*") if p.is_file()] == ["a.png"] and not list(ROOT.parent.glob("evil*")) and not list(ROOT.parent.parent.glob("evil*")), [str(p) for p in (ROOT / "dungeon_tiles").rglob("*")])
+# ---- the helper itself
+raw = (ROOT / "project.godot").read_text(); engine.put(ROOT); engine.put(ROOT); now = (ROOT / "project.godot").read_text()
+check("switched on once, and the rest of the settings stays", now.count(engine.PLUGIN) == 1 and now.startswith(raw.rstrip()), now)
+(ROOT / "project.godot").write_bytes(b'[a]\r\n\r\n[editor_plugins]\r\n\r\nenabled=PackedStringArray("res://addons/his/plugin.cfg")\r\n'); engine.put(ROOT); now = (ROOT / "project.godot").read_bytes().decode()
+check("beside his own add-ons, with his line ends", f'PackedStringArray("res://addons/his/plugin.cfg", "{engine.PLUGIN}")\r\n' in now, now)
+(god.box / f"{Godot.PID}.here").unlink(); yes[0] = False; cards.clear(); E.now = None; before = (ROOT / "project.godot").read_bytes(); (ROOT / "project.godot").write_bytes(before.replace(engine.PLUGIN.encode(), b"x")); before = (ROOT / "project.godot").read_bytes()
+try: step = E.quick("Add a camera to this.", front); E.serve(step, front); told = "done"
+except pc.Declined as e: told = str(e)
+check("without the helper it asks first, and a no changes nothing", len(cards) == 1 and "helper" in cards[0] and (ROOT / "project.godot").read_bytes() == before, (step, told, cards))
+check("the helper runs nothing that comes in", not re.search(r"\b(?:Expression|str_to_var|source_code|OS\.execute|create_process|shell_open|TCPServer|HTTPRequest)\b", engine.HELPER.read_text("utf-8")))
+# ---- Unity and Unreal, from the logs their makers document
+log = ROOT.parent / "local/Unity/Editor"; log.mkdir(parents=True); os.environ["LOCALAPPDATA"] = str(ROOT.parent / "local")
+(log / "Editor.log").write_text("Refreshing\nNullReferenceException: Object reference not set to an instance of an object\n  at Enemy.Update () [0x00000] in <0>:0 \n  at Enemy.Update () (at Assets/Scripts/Enemy.cs:31)\n\nAssets/Scripts/Door.cs(12,9): error CS0103: The name 'opn' does not exist in the current context\n\n", "utf-8")
+u = engine.Editor("unity", ROOT, "Unity.exe", 5); got = engine.logged(u); check("Unity's log", [(x["stack"][0][0], x["stack"][0][1]) for x in got] == [("Assets/Scripts/Enemy.cs", 31), ("Assets/Scripts/Door.cs", 12)], got)
+check("said with file and line", "Door.cs, line 12" in E.do_error(u, {}), E.do_error(u, {}))
+w("Saved/Logs/Cave.log", "[2026.12.30-09.00.00:000][  0]LogInit: Display: ok\n[2026.12.30-09.00.01:000][  1]LogScript: Error: Accessed None trying to read property Target\n")
+check("Unreal's log", engine.logged(engine.Editor("unreal", ROOT, "x", 5))[-1]["text"].startswith("Accessed None"))
+god.over = True; print("FAILED: " + ", ".join(bad) if bad else "all good"); sys.exit(bool(bad))

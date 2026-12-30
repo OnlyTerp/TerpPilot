@@ -21,6 +21,8 @@
 # The helper must accept reasoning_effort="none". Failure stops the request, never silently tries a paid service.
 # Ask "how much did that cost" afterwards: unknown prices stay unknown; plan allowance is not a cash bill.
 
+# With nothing yet, short commands only:
+#   use = "none"
 # With a Claude key:
 #   use = "api"
 #   key = "ANTHROPIC_API_KEY"  # and maker = "anthropic", which is what it takes without an address
@@ -61,6 +63,10 @@
 # address = "http://127.0.0.1:11434/v1"
 # model = "..."
 
+
+[privacy]
+# think_ahead = false           # false: wait for the end; true: let the planner read even short requests early
+# Omit for Automatic: on with OpenAI voice and planner or all local; otherwise longer requests at a pause, as in 0.5.3.
 
 [voice]
 # use = "chatgpt"               # live voice on your ChatGPT plan

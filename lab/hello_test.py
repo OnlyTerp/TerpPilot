@@ -159,11 +159,11 @@ def rules():
     # welcome
     def begun(level=0, **change):
         H = Hello(host(p)); at = [level]; H.begin(lambda: at[0], lambda: at.__setitem__(0, 3)); vars(H.host.s).update(change); H.closed.set(); H.clicked(dict(t="open")); return H, at
-    H, at = begun(); print("  ", H.host.said_); check("the first call offers a safe practice window", len(H.host.said_) == 1 and "let me practise" in H.host.said_[0] and len(H.host.said_[0].split()) < 20, H.host.said_)
+    H, at = begun(); print("  ", H.host.said_); check("the first call offers something that needs no model", len(H.host.said_) == 1 and "open Notepad" in H.host.said_[0] and len(H.host.said_[0].split()) < 20, H.host.said_)
     check("the command is not the last thing it says, or the microphone could take it for his", not reflex.shaped(H.host.said_[0].split(". ")[-1]))
     fresh = Hello(host(p)); fresh.begin(lambda: 0, None); fresh.closed.set()
     check("the voice is told to begin only for that one", fresh.due and not H.due and not begun(3)[0].due)
-    check("and on the bar", dict(t="tip", text="let me practise") in H.host.pushed, H.host.pushed); H.clicked(dict(t="open")); check("never twice", len(H.host.said_) == 1)
+    check("and on the bar", dict(t="tip", text="open Notepad") in H.host.pushed, H.host.pushed); H.clicked(dict(t="open")); check("never twice", len(H.host.said_) == 1)
     again = Hello(host(p, home=H.host.data)); again.begin(lambda: 0, None); again.closed.set(); again.clicked(dict(t="open")); check("also not after a restart", again.host.said_ == [])
     check("'skip' right after it ends it", H.quick("skip", p) == dict(do="hello", act="skip")); H.serve(dict(do="hello", act="skip"), p); check("no more tips", at == [3] and H.quick("skip", p) is None)
     for name, change in (("he talks already", dict(heard_from=1.0)), ("he said something", dict(turn=["open"])), ("he asked for something", dict(active="open"))):
@@ -211,8 +211,8 @@ def rules():
             return dict(r)
         real = Fake(jobs=Fake(get=get), epoch=1, speech_cut=0, voice_app=None, state="live", active=None, alone=False, pending=None, asked=(0, 0), wrote=0, goals=0, only_shown=False, offers=lambda *a: {}, push=lambda **m: None, log=lambda *a, **k: None, desktop=Fake(current=lambda: None),
                     lane=threading.RLock(), refresh=lambda: None, rests=lambda: None, takes=lambda goal, early: None, halfway=lambda n: "Stopped.", terppilot=Fake(run=run, bars=bars.Bars(), sent=0, brain=Fake(long=9)), host=Fake(addons=dict(hello=H), hello=H, noted=lambda *a: None, shown=0), done_quietly=lambda *a: told.append("shown"), tell=lambda x: told.append(x if broke else "said"), pondering=False, dealt=None, job=0, trying=None)
-        real.chess_revision, real.chess_report, real.from_phone = 0, "", lambda: False
-        real.status_visible, real.planner_talk = lambda *a, **k: True, lambda *a, **k: contextlib.nullcontext()
+        real.chess_revision, real.chess_report, real.from_phone, real.latest = 0, "", lambda: False, None
+        real.status_visible, real.planner_talk, real.took_for = lambda *a, **k: True, lambda *a, **k: contextlib.nullcontext(), lambda goal: False
         try: app.Session.carry_out(real)
         except Over: return told
     check("asked for help out loud, it answers out loud", all(spoken(x, dict(do="hello", act="ideas")) == ["said"] for x in ("help", "Help me out", "Show me what you can do.")), spoken("help", dict(do="hello", act="ideas")))

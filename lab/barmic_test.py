@@ -9,7 +9,7 @@ FAKE = """window.OUT=[];window.ASKED=[];window.STATUS='granted';window.WRONG='';
 window.shell={typing:async()=>true,muted(){},on(){},front(){},settings:p=>ASKED.push(p),mic:async()=>STATUS};
 window.WebSocket=class{constructor(){window.S=this;this.readyState=1;setTimeout(()=>this.onopen&&this.onopen({}),20)}send(x){typeof x==='string'&&OUT.push(JSON.parse(x))}close(){}};
 navigator.mediaDevices.enumerateDevices=async()=>[{kind:'audioinput',deviceId:'default',label:'Desk',groupId:'1'}];
-navigator.mediaDevices.getUserMedia=async()=>{if(WRONG)throw new DOMException('no',WRONG);const c=new AudioContext(),o=c.createOscillator(),g=c.createGain(),d=c.createMediaStreamDestination();window.LOUD=g.gain;g.gain.value=0;o.connect(g).connect(d);o.start();return d.stream};"""
+navigator.mediaDevices.getUserMedia=async()=>{if(WRONG)throw new DOMException('no',WRONG);const c=new AudioContext(),o=c.createOscillator(),g=c.createGain(),d=c.createMediaStreamDestination();(window.GAINS=window.GAINS||[]).push(g.gain);window.LOUD={set value(v){for(const x of GAINS)x.value=v}};g.gain.value=0;o.connect(g).connect(d);o.start();return d.stream};"""
 
 
 def check(name, ok, more=""):
@@ -20,13 +20,24 @@ def check(name, ok, more=""):
 class Bar:
     def __init__(self, chrome, learned=3):
         self.p = chrome.new_page(viewport=dict(width=760, height=420), device_scale_factor=2); self.wrong = []; self.p.on("pageerror", lambda e: self.wrong.append(str(e)))
-        self.p.add_init_script(FAKE); self.p.goto(PAGE.as_uri() + "?k=x"); self.p.wait_for_timeout(100); self.learned = learned
+        # The bar is served from loopback. A file: page has an opaque origin and cannot load a blob worklet.
+        self.p.route("http://127.0.0.1/?k=x", lambda r: r.fulfill(path=PAGE, content_type="text/html",
+                     headers={"Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; font-src data:"}))
+        self.p.add_init_script(FAKE); self.p.goto("http://127.0.0.1/?k=x"); self.p.wait_for_timeout(100); self.learned = learned
     def say(self, **m): self.p.evaluate("m=>S.onmessage({data:JSON.stringify(m)})", m); return self
     def ready(self, voice="local"): self.say(t="ready", learned=self.learned, voice=voice).say(t="key", name="Ctrl + Alt + J", write="Ctrl + Alt + K"); return self
     def js(self, code): return self.p.evaluate(code)
     def wait(self, code, ms=4000):
-        try: self.p.wait_for_function(code, timeout=ms); return True
-        except Exception: return False
+        # wait_for_function evaluates a string inside the page, forbidden by the bar's CSP.
+        # Compile the predicate with the test itself; surface script errors instead of timing out.
+        return self.p.evaluate("""async ms=>{
+            const end=performance.now()+ms;
+            while(!(""" + code + """)){
+                if(performance.now()>=end)return false;
+                await new Promise(resolve=>setTimeout(resolve,16))
+            }
+            return true
+        }""", ms)
     def seen(self): return self.js("[$('line').innerText.replace(/\\s+/g,' '),$('sub').textContent,$('main').offsetParent?$('main').textContent:'']")
     def whole(self):
         """Can all of it be read? The bar grows to its new width first, and a busy PC takes its time for that."""
@@ -117,6 +128,33 @@ def speakers(chrome):
     panel.evaluate("set.silent=true;sample({wav:'AQ=='})")
     check("Silent stops previews too", panel.evaluate("playedOutputs.length") == 0)
     context.close()
+
+
+def stalled(chrome):
+    """A clip on the capture clock, not a wall-clock estimate of how many callbacks ran."""
+    b = Bar(chrome).ready()
+    b.js("""async()=>{
+      window.received=0;S.send=x=>{if(x instanceof ArrayBuffer)for(const n of new Int16Array(x))if(n>8000)received++};
+      window.legacy=0;const old=AudioContext.prototype.createScriptProcessor;
+      AudioContext.prototype.createScriptProcessor=function(...args){legacy++;return old.apply(this,args)};
+      const original=AudioContext.prototype.createMediaStreamSource;
+      AudioContext.prototype.createMediaStreamSource=function(s){
+        if(this.sampleRate!==16000)return original.call(this,s);
+        const clip=this.createBuffer(1,16000,16000);clip.getChannelData(0).fill(.5);
+        // Speak immediately, not 100 ms after tap. The last 128 samples are not a whole wire packet.
+        const source=this.createBufferSource();source.buffer=clip;source.start(this.currentTime);return source
+      };
+      mic=await mike();near=tap(mic)
+    }""")
+    check("the stall starts in the middle of the clip", b.wait("received>=2048") and b.js("received<16000"), b.wrong)
+    b.js("()=>{const end=performance.now()+300;while(performance.now()<end){}}")
+    b.wait("received>=16000")
+    count = b.js("received")
+    check(f"300 ms busy: received {count}/16000 clip samples", count == 16000, b.wrong)
+    check("capture runs without the page's audio callback", b.js("legacy") == 0, b.wrong)
+    b.js("S.onclose()")
+    check("a broken microphone connection asks him to repeat", "repeat" in " ".join(b.seen()).lower(), b.seen())
+    b.p.close()
 
 
 def blocked(chrome):
@@ -348,6 +386,6 @@ def window(chrome):
 if __name__ == "__main__":
     with sync_playwright() as play:
         exe = os.environ.get("TERPPILOT_CHROMIUM"); chrome = play.chromium.launch(**(dict(executable_path=exe) if exe else dict(channel="chrome")), args=["--autoplay-policy=no-user-gesture-required", "--mute-audio"])
-        for part in (spoken,) if ONLY else (speakers, blocked, held, silent, waiting, refused, early, stuck, twice, reader, spoken, first_call, edges, team, practice, window): part(chrome)
+        for part in (spoken,) if ONLY else (stalled, speakers, blocked, held, silent, waiting, refused, early, stuck, twice, reader, spoken, first_call, edges, team, practice, window): part(chrome)
         chrome.close()
     print(f"{good} good, {bad} bad"); sys.exit(bool(bad))

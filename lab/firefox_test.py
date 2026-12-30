@@ -198,7 +198,7 @@ def elsewhere():
     """He clicks into another box, or goes to another tab, in the middle of it; and a box for his mail address opens by itself and takes the cursor."""
     clear(); comes_back(mine); long = "This is a longer text, so that it is typed in more than one piece, and that takes a moment."; chars, key, n = P.chars, P.key, []
     def then(real, at, do):
-        def now(x, *more): real(x, *more); n.append(x); len(n) == at and (do(), time.sleep(.3))
+        def now(x, *more, **how): real(x, *more, **how); n.append(x); len(n) == at and (do(), time.sleep(.3))
         n.clear(); return now
     P.tap(*P.reach(row("Message"))); time.sleep(.2); P.chars = then(chars, 1, lambda: T.js("a.focus()"))
     try: why = said(lambda: P.write(long, True))

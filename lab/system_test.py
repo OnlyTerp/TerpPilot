@@ -366,6 +366,8 @@ try:
     check("a yes types what he saw into it, without what he could not see", lambda: do("paste", P, id=box("Terminal input")["id"]) is None and note() == "echo one; echo two" and item == ["echo one; echo two\n"], 1500)
     H.approve = turned; check("not when something else was copied meanwhile", lambda: refuses(lambda: do("paste", P, id=box("Terminal input")["id"]), says="changed while he was asked") and note() == "echo one; echo two", 1500); H.approve = ask; S.clip.text("line one\nline two")
     check("what is copied is not told while the log would keep it", lambda: do("clipboard") == "A text of 4 words is copied."); H.private = lambda: H.asked.append("private"); check("and told when the host can leave it out", lambda: "line two" in do("clipboard") and H.asked[-1] == "private")
+    made = "sk-pr" + "oj-" + "a1B2c3D4" * 5; S.clip.text(made); check("a key he has just copied goes to nobody", lambda: do("clipboard") == "A password or key is copied, so I did not read it.")
+    S.clip.text(f"The notes for Sam and Ann:\nOPENAI_API_KEY={made}\nthat was all"); check("  nor out of a longer text, of which the rest is read", lambda: made not in (r := do("clipboard")) and "that was all" in r)
     lc.stop()
 finally:
     S.close(); forms.kill(); hands.close(); import lab_chrome as lc; lc.stop()

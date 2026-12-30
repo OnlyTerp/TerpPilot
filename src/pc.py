@@ -39,7 +39,7 @@ class Declined(Trouble):
 
 
 class Unmatched(Trouble):
-    """What he named is not plain from here, and nothing was done yet. A quick path that ends like this hands his request on to the brain, which can look at what there is, and asks as always before it deletes anything."""
+    """What he named is not plain from here, and nothing was done yet. A quick path that ends like this hands his request on to the brain, which can look at what there is, and asks as always before it deletes or sends anything."""
 
 
 class ReplyExpired(Declined):
@@ -223,6 +223,8 @@ class Player:
         """What is playing, for somebody who has better things to do than wait for it: nothing, if it is not there at once. The look goes on, and the next one is quick."""
         if self.quiet():
             return {}
+        if self.silent is not None:             # it gave no answer the last time: ask again, but let nobody wait for it until it does
+            wait = 0
         with self.door:
             if self.look is None or self.look.done():
                 self.look = look = concurrent.futures.Future()
@@ -513,10 +515,12 @@ class Notes:
     def all(self, sure=False):
         return [x for x in map(self.note, self.lines(sure)) if x]
 
-    def fit(self, room=1500, text=""):
-        """As many as there is room for, in letters, so that a long memory never makes a request slower: first what the text is about, then the newest."""
+    def fit(self, room=1500, text="", but=lambda note: False):
+        """As many as there is room for, in letters, so that a long memory never makes a request slower: first what the text is about, then the newest. but: those that stay out unless the text is about them."""
         notes, want, out, whole = self.all(), words.about(text), [], room
         for n, note in sorted(enumerate(notes), key=lambda x: (len(want & words.about(x[1])) if want else 0, x[0]), reverse=True):
+            if but(note) and not want & words.about(note):
+                continue
             if len(note) + 3 > whole:           # a whole page that he put on one line himself would keep out every other one too
                 continue
             room -= len(note) + 3

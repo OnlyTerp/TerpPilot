@@ -531,6 +531,79 @@ class PilotTest {
         assertTrue(form.did.isEmpty())
     }
 
+    private fun numberOnlyMessages(header: Boolean = true) = object : FakePhone(listOf(Row(5, Kind.ROW, "Example Contact")), "Messages", "com.google.android.apps.messaging") {
+        override fun canDraftTo(recipient: String) = recipient.all(Char::isDigit)
+        init {
+            onPress = { row ->
+                if (row.id == 5) {
+                    key++
+                    val who = if (header) Row(4, Kind.TEXT, "Example Contact", code = "conversation_title")
+                        else Row(4, Kind.TEXT, "To: Example Contact")
+                    rows = listOf(who, message, send)
+                }
+            }
+        }
+    }
+
+    @Test fun namedMessageRecoversWithoutAnEmptyPickerAndRequiresSendReview() = runBlocking {
+        val phone = numberOnlyMessages()
+        val model = Prepared(
+            """{"do":"message","to":"Example","text":"Testing","say":"Sent."}""",
+            """{"do":"click","id":5}{"do":"look"}""",
+            """{"do":"set","id":1,"value":"Testing"}""" + press + saved
+        )
+        val result = pilot(model, phone) { it.action != Event.Hold.Action.SEND }
+            .run("Open Messages and send Example a message saying Testing")
+        assertTrue("No blank-address draft", phone.served.isEmpty())
+        assertEquals(result.say, Status.DECLINED, result.status)
+        assertEquals(listOf("press Example Contact", "set Message"), phone.did.filterNot { it == "key close keyboard" })
+        assertTrue(holds.none { it.action == Event.Hold.Action.DRAFT })
+        val approved = holds.single { it.action == Event.Hold.Action.SEND }
+        assertTrue("Example Contact" in approved.question)
+        assertTrue("Testing" in approved.question)
+    }
+
+    @Test fun namedMessageDoesNotTreatAnOldTextAsTheRecipient() = runBlocking {
+        val phone = numberOnlyMessages(header = false)
+        val model = Prepared("""{"do":"message","to":"Example","text":"Testing"}""",
+            """{"do":"click","id":5}{"do":"look"}""",
+            """{"do":"set","id":1,"value":"Testing"}""" + press + saved)
+        val result = pilot(model, phone) { true }.run("Send Example a message saying Testing")
+        assertNotEquals(Status.DONE, result.status)
+        assertTrue(holds.none { it.action == Event.Hold.Action.SEND })
+        assertTrue("press Send" !in phone.did)
+    }
+
+    @Test fun numericMessageStillHasItsOwnDraftReview() = runBlocking {
+        val phone = numberOnlyMessages()
+        val model = Prepared("""{"do":"message","to":"2025550142","text":"Testing"}""")
+        val result = pilot(model, phone) { false }.run("Text 2025550142 saying Testing")
+        assertEquals(Status.DECLINED, result.status)
+        assertEquals(Event.Hold.Action.DRAFT, holds.single().action)
+        assertTrue(phone.served.isEmpty() && phone.did.isEmpty())
+    }
+
+    @Test fun namedMessageNeverGuessesANumberOrDispatchesASecondInvalidDraft() = runBlocking {
+        for (recipient in listOf("Example", "2025550142")) {
+            val phone = numberOnlyMessages()
+            val model = Prepared("""{"do":"message","to":"Example","text":"Testing"}""",
+                """{"do":"message","to":"$recipient","text":"Testing"}""")
+            val result = pilot(model, phone) { true }.run("Send Example a message saying Testing")
+            assertEquals(Status.ASK, result.status)
+            assertTrue("Open Messages and look" in model.asked.last())
+            assertTrue(phone.did.isEmpty() && phone.served.isEmpty() && holds.isEmpty())
+        }
+    }
+
+    @Test fun namedMessageCanAskAboutAmbiguousConversationsBeforeTyping() = runBlocking {
+        val phone = numberOnlyMessages().apply { rows += Row(6, Kind.ROW, "Example Other") }
+        val model = Prepared("""{"do":"message","to":"Example","text":"Testing"}""",
+            """{"do":"ask","say":"Which Example?"}""")
+        val result = pilot(model, phone) { true }.run("Send Example a message saying Testing")
+        assertEquals(Status.ASK, result.status)
+        assertTrue(phone.did.isEmpty() && phone.served.isEmpty() && holds.isEmpty())
+    }
+
     @Test fun `a navigation claim cannot say a draft was sent`() = runBlocking {
         val draft = """{"do":"message","to":"Tom","text":"Hello","say":"Sent."}"""
         val result = pilot(Prepared(draft + press)) { true }.run("Text Tom hello")

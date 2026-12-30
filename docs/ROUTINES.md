@@ -22,13 +22,13 @@ Before a run of three or more steps, you hear one short sentence about the plan.
 
 If a step does not work, a routine does the others and tells you at the end. "Try again" then does only what failed. It stops at that step if it was one that [waits, asks or decides](#steps-that-wait-ask-or-decide), if it took too long, or if you showed it by hand. It also stops when you say "stop" or close TerpPilot.
 
-It remembers how far each unfinished job got. For the first ten minutes short words are enough for the selected job. After that, or once you asked for something else, say its name or number, for up to twelve hours. Ask "What is unfinished?" for the list, then say "go on with the second one" or "forget the second one". The numbers refer to that list, even when you finish another job first.
+It remembers how far each unfinished job got. For the first ten minutes short words are enough for the selected job. After that, or once you asked for something else, say its name or number, for up to twelve hours. Ask "What is unfinished?" for these alone, or "What was I doing?" for everything at once: also background agents, messages that have not gone out, answers you wait for, watches and what stands in line. Each says why it stopped. Then say "go on with the second one" or "forget the second one". The numbers refer to that list, even when you finish another job first.
 
 - "Where did you stop?" "Try again." "Skip it." "Start over."
 - "Go on from step three." "Go on with stream mode."
 - "Pause the routine." The step it is at ends first, and one more may still run. "Stop" ends it at once.
 
-The panel shows **Unfinished work** under **Routines**: each goal, why it stopped, how long ago, and its checked steps. **Go on** and **Forget** apply only to that job. If a step may have been done halfway, have a look before you say "try again".
+The panel shows the same list under **Routines**, **What you were doing**: each goal, why it stopped, how long ago, and its checked steps. **Go on** and **Forget** apply only to that job. After a crash nothing goes on by itself: the bar says so once, with a button to the list. If a step may have been done halfway, have a look before you say "try again".
 
 When you type or click in the window it is working in, it briefly says it will wait. After you stop, it reads the window again before planning another step. Text you changed is left alone; if the job still needs that field, it asks what to change. Say "stop" while it waits to end the job. This pause never counts as approval.
 
@@ -134,6 +134,18 @@ It counts from the start, but only what you ask it for, not what you do with the
 ## Memory
 
 "Remember that my dog is called Biscuit." It keeps what you tell it to remember, as plain text on your PC. Ask "what do you remember about me?" or "what do you know about my dog?", and take things back with "forget that my dog is called Biscuit" or "forget everything about my dog". [What else it learns, and how to forget all of it](PRIVACY.md#what-it-learns-from-you).
+
+### What it knows after a week
+
+- **Your pages.** "Remember that my board is on Trello", or on a page: "Remember this page as my bug list." Then "open my board" works from anywhere, at once.
+- **Your browser.** "No, always in Brave", said after a page came up in another one. It opens there again, and from then on every page does. "Always open my board in Chrome" is about that one only.
+- **Your people.** "Message Sam that I'm late." The first time it asks in which app. Name the app yourself once, and it does not ask. "Sam is on Discord now" changes it. Sending still needs your yes.
+- **What you had open.** "The pull request from yesterday." An issue, a repo, a Google doc or sheet, an article, a video, a coin or any page works too, also from this morning, last night or Monday. It knows only pages you asked it something on, for as long as the logs stay, and asks if there were several.
+- **Like last time.** Say that behind any request, and your AI is told what was done the last time you asked for that.
+- **Your usual.** "The usual." The first time it asks what that is. What you ask for next becomes your usual, an ordinary routine.
+- **Your windows.** "Remember this as my editing setup", and later "my editing setup". Apps that are closed are opened, and each window goes to its place.
+
+All of this stands in the panel, under Memory, Routines or the saved layouts, where you can delete it. English only for now.
 
 ### Your names, and your apps
 

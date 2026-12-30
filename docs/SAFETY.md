@@ -14,6 +14,7 @@ TerpPilot checks actions in code. You can choose how to answer, but you can't sw
 - opens a web address with a code, a long text or several words from your screen in it that you did not say, because an address can carry things out
 - restarts or shuts down the PC, starts a program file, or ends an app by force
 - turns off Wi-Fi or Bluetooth, or changes which programs start with Windows
+- hands what is wrong with your own game, site or program to a coding agent that may change its files, the first time for each project and agent, and the first time it runs that program
 - repairs something on the PC, such as the printer or the Wi-Fi. Where that takes an administrator, Windows asks you as well, or for the password of one, and only you can answer that
 - replaces a file, puts one in the Recycle Bin, or copies, moves or renames many
 - closes several browser tabs at once, or unlocks, opens or closes a door through [your Home Assistant](HOME.md#what-it-does-and-does-not)
@@ -50,6 +51,8 @@ Three more things to know. A file you name yourself is attached without another 
 If a yes comes too soon to have read an irreversible action, TerpPilot asks you to check again. This applies to clicks and, in quiet mode, to a spoken yes. If your voice is much softer than usual it can ask you to repeat yourself. If it sounds like another voice in the room, it can require a click. It can't prove who spoke.
 
 **No answer means no.** A question usually waits about a minute in a call or five minutes without one. A list can take longer. Outside a call, a locked screen can extend the wait to about 30 minutes. With a screen reader, **One key**, **Resting mouse** or extra time to speak, it normally waits at least ten minutes.
+
+**What no yes lifts.** A few steps are only yours. TerpPilot says "Your turn" and waits: going past a browser's warning about an unsafe page, the last button of a new password, and switching off protection or adding an exception in Windows Security. Switching protection on is fine when you ask for it.
 
 **Who can say yes.** Only you. Text on a page, in a window or in a file is data, and so is what another agent writes. None of it can approve anything or give it orders. A yes you speak is what your ears or the live voice wrote down. So if you choose a [speech server](LOCAL.md#4-give-it-a-better-voice-or-other-ears) on another PC as your ears, that PC could write down a yes, or an order, that you never said. The same goes for somebody in your network who can change what it sends, unless its address begins with https. It only gets its turn when somebody seems to talk near your microphone, but then any word will do. Choose one you trust as much as this PC. [ElevenLabs as the ears](PRIVACY.md#elevenlabs-as-the-ears) writes down your yes as well; its address does begin with https.
 

@@ -44,6 +44,12 @@ class SideQuestions(unittest.TestCase):
                 self.assertTrue(s.told, (pending, text))
                 self.assertFalse(s.piece[0], "question must not wait behind the job")
 
+    def test_progress_does_not_repeat_a_private_goal_or_skip_a_pending_question(self):
+        for pending in (False, True):
+            s = self.session(pending)
+            self.assertTrue(s.side_question("How far are you?"))
+            self.assertEqual(s.told, ["I need your answer first." if pending else "I'm working out how to do that."])
+
     def test_service_question_is_consumed_not_handed_off_again(self):
         for pending in (False, True):
             for text in ("How far are you?", "What time is it?"):
@@ -153,7 +159,7 @@ class SideQuestions(unittest.TestCase):
             for text in ("yes", "no", "cancel", "what time is it and pay", "how far are you and shut down", 'Type "what time is it"'):
                 self.assertFalse(s.side_question(text), text)
             self.assertTrue(s.side_question("How far are you?"))
-            self.assertIn("confirmation", s.told[-1])
+            self.assertEqual(s.told[-1], "I need your answer first.")
             self.assertFalse(s.pending["done"].is_set())
 
 

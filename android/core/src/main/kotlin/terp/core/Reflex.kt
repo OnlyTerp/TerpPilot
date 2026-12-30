@@ -121,7 +121,7 @@ object Reflexes {
         "(?:(?:(?:tell me |give me |show me |read me |do you have |have you got |what(?:'s| is) )?the )?(?:current |local )?time|" +
             "(?:tell me )?what time is it|(?:tell me|do you know) what time it is|what time do you have)(?: now| right now| here| locally| at the moment)?"
     )
-    private val level = Regex("(?:(?:set|turn|put|change) )?($VOLUME|$LIGHT) (?:(?:(?:up|down|back) )?(?:to|at) )?([a-z0-9 -]+?)(?: ?%| per ?cent)?")
+    private val level = Regex("(?:(?:set|turn|put|change) )?($VOLUME|$LIGHT) (?:(?:(?:up|down|back) )?(?:to|at) )?([a-z0-9 -]+?)( ?%| per ?cent)?")
     private val settings = Regex("$SHOW (?:the |my )?(.+?)(?: settings| in settings)")
     private val directPage = Regex("$SHOW (?:the |my )?(battery saver|power saving(?: mode)?|sounds? (?:and|&) vibration|default apps|about (?:(?:this |my )?phone|(?:this |my )?device))")
     private val where = Regex("where (?:do|can) i change (?:the |my )?(.+?)\\? (?:take me there|show me)")
@@ -210,11 +210,36 @@ object Reflexes {
             when (it.act) {
                 "phone" -> it.string("act") != "battery"
                 "settings" -> !settingsFollowUp(said)
+                "app" -> it.string("kind") in setOf("alarms", "timers", "stopwatch")
                 "open", "click", "key", "scroll", "alarm", "timer", "dial", "navigate" -> true
                 else -> false
             }
         })) return null
         return move
+    }
+
+    private fun levelValue(hit: MatchResult): Int? {
+        val target = hit.groupValues[1]
+        val value = hit.groupValues[2]
+        // "Audio 2" can be a track label. Require a control word, command, preposition or unit.
+        if (!target.endsWith("brightness") && !target.endsWith("volume") && hit.value == "$target $value") return null
+        return when (value) {
+            "max", "maximum", "full" -> 100
+            // Half a percent is not halfway up the scale.
+            "half", "halfway", "half way" -> if (hit.groups[3] == null) 50 else null
+            else -> spokenInt(value)?.takeIf { it in 0..100 }
+        }
+    }
+
+    internal fun controlLevel(text: String) = level.matchEntire(text)?.let(::levelValue) != null
+
+    // Recognise the same bare volume targets for field checks and the answer to our question.
+    internal fun bareVolume(said: String): Pair<String, Int>? {
+        if (said.length > 320 || ".." in said || '…' in said || actionQuestion(said)) return null
+        val hit = level.matchEntire(plain(said).lowercase()) ?: return null
+        val target = hit.groupValues[1].removePrefix("the ").removePrefix("my ")
+        if (target != "volume" && target != "sound") return null
+        return target to (levelValue(hit) ?: return null)
     }
 
     private fun shortcut(said: String, screen: Screen?, apps: List<AppInfo>): Move? {
@@ -228,10 +253,12 @@ object Reflexes {
         // Quoted words are data. Keep their spacing, punctuation and case.
         val literal = if ('"' in said || '“' in said) unwrapped(said.trim()) else text
         ReflexForms.read(literal, screen)?.let { return Move.Do(listOf(it)) }
+        if (s.contains("chart")) Flowchart.draft(said.flat.removeSuffix(".").removeSuffix("!").replace(start, ""))?.let { return it }
         val search = if ('‘' in said || " '" in said) unwrapped(said.trim()) else literal
         // Normalize the command before an opening quote, never the quoted search itself.
         val quote = search.indexOfAny(charArrayOf('"', '“', '‘', '\''))
         val request = if (quote > 0) search.take(quote).replace(Regex(" {2,}"), " ") + search.drop(quote) else search
+        if (SpotifyRequest.needsSelection(request)) return null
         ReflexApps.read(literal, request)?.let { return Move.Do(listOf(it)) }
         if (ReflexApps.unknownPlayer(literal)) return Move.Tell(Line(Line.Key.UNKNOWN_MUSIC_APP))
         if (time.matches(s)) return Move.Tell(Line(Line.Key.TIME_IS, Line.Time(LocalTime.now())))
@@ -240,12 +267,9 @@ object Reflexes {
         ReflexTimes.guidance(s)?.let { return it }
         ReflexMeasures.read(text)?.let { return it }
         level.matchEntire(s)?.let {
-            val name = if (it.groupValues[1].endsWith("brightness")) "brightness" else "volume"
-            val n = when (val value = it.groupValues[2]) {
-                "max", "maximum", "full" -> 100
-                "half", "halfway", "half way" -> 50
-                else -> spokenInt(value)?.takeIf { it in 0..100 }
-            }
+            val target = it.groupValues[1]
+            val name = if (target.endsWith("brightness")) "brightness" else "volume"
+            val n = levelValue(it)
             if (n != null && name == "volume" && Gate.volumeChoice(screen, it.groupValues[1].removePrefix("the ").removePrefix("my ")))
                 return Move.Tell(Line(Line.Key.CLARIFY_VOLUME))
             if (n != null) return move("phone", "act" to name, "to" to n)
@@ -324,8 +348,11 @@ object Reflexes {
 
     // Do not let a planner hunt around the launcher for a missing or ambiguous app.
     fun launchOnly(said: String): Boolean {
+        if (actionQuestion(said)) return false
         val s = plain(said).lowercase()
         val name = launch.matchEntire(s)?.groupValues?.get(2) ?: return false
+        // If split kept the whole request, the rest still needs interpreting.
+        if (separator.containsMatchIn(name)) return false
         return simpleApp.matches(s) || name.endsWith(" app") || s.startsWith("launch ")
     }
 
@@ -363,7 +390,7 @@ object Reflexes {
 
     /** The installed apps that tie on [said] without a default. */
     fun tied(said: String, apps: List<AppInfo>): List<AppInfo> {
-        if (apps.isEmpty() || said.length > 320 || ".." in said || '…' in said) return emptyList()
+        if (apps.isEmpty() || said.length > 320 || ".." in said || '…' in said || actionQuestion(said)) return emptyList()
         val text = plain(said)
         val s = text.lowercase()
         val hits = if (recordVoice.matches(s)) Words.recorder(apps) else launchMatches(text, s, apps)?.second.orEmpty()
@@ -409,7 +436,7 @@ object Reflexes {
         if (fixed.any { (rule, move) -> move is Move.Do && rule.matches(s) }) return true
         if (time.matches(s) || sumAnswer(s) != null) return true
         if (ReflexTimes.read(s)?.string("for") == "") return true
-        if (level.matches(s) && read(s, null, emptyList()) != null) return true
+        if (controlLevel(s)) return true
         if (apps.isNotEmpty() && launch.matches(s)) {
             val (_, hits) = launchMatches(text, s, apps) ?: return false
             val app = hits.singleOrNull() ?: return false

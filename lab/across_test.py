@@ -20,7 +20,7 @@ HERE = (Path(__file__).parent / "across.html").as_uri(); good, u = [], native.u
 
 
 def check(name, ok, seen=""):
-    good.append(bool(ok)); print("PASS" if ok else "FAIL", name, "" if ok else f"| {seen!r}"[:700], flush=True)
+    good.append(bool(ok)); print("PASS" if ok else "FAIL", name, "" if ok else f"| {seen!r}"[:1500], flush=True)
 
 
 def refuses(says, f):
@@ -581,9 +581,9 @@ def cell_guard():
     from unittest.mock import patch
     for when in ("wake", "move"):
         events = []
-        browser = Fake(at={"window_id": 10}, point=lambda _: (2, 3), fox=False,
+        browser = Fake(at={"window_id": 10}, point=lambda _: (2, 3), fox=False, in_front=lambda: True,
                        stir=lambda: events.append("wake"), strays=lambda *a: False)
-        browser.tap = page.Page.tap.__get__(browser)
+        browser.tap = page.Page.touch.__get__(browser)
         def guard(*a):
             if when in events:
                 raise pc.Trouble("you went to another tab")
@@ -633,7 +633,7 @@ def without_model(R):
     R.numbers()
     only("orders", "inputs"); n = R.n("inputs")
     r = R.say("Look up the totals of these orders on this page and add them in the spreadsheet", "orders", lambda p: f'window {n}\n' + J(do="fill", from_=name(p, "this window"), to=name(p, f"window {n}"), cols=dict(Total="Amount"), by={"Order": "Order number"}) + '\ndone "Added them."')
-    rows = R.rows("inputs"); check("each total goes next to its own order number, and the unknown one stays empty", rows[3:6] == [[ORDERS[20], TOTALS[20], ""], [ORDERS[3], TOTALS[3], ""], ["TP-1", "", ""]] and not any(map(any, rows[6:])), rows[:7])
+    rows = R.rows("inputs"); check("each total goes next to its own order number, and the unknown one stays empty", rows[3:6] == [[ORDERS[20], TOTALS[20], ""], [ORDERS[3], TOTALS[3], ""], ["TP-1", "", ""]] and not any(map(any, rows[6:])), (r["status"], r["say"], R.brain.asked[1:], rows[:7]))
     # a native table: written to, and read for a mail
     only("ledger", "orders"); n = R.n("ledger")
     r = R.say("Add May with 12 dollars and June with 1310.5 to the budget ledger", "orders", lambda p: f'window {n}\n' + J(do="fill", to=name(p, f"window {n}"), cols=["Month", "Amount"], rows=[["May", "$12.00"], ["June", "1310.5"]]) + '\ndone "Added."')

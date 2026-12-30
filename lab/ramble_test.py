@@ -12,7 +12,7 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parents[1] / "src"
 sys.path[:0] = [str(SRC)]; sys.stdout.reconfigure(encoding="utf-8")
 LONG, LIMIT = 3000, .4          # letters, and seconds of work. It aims at 50 ms; a busy PC gets some slack, and what goes wrong here takes minutes
-MODULES = "words tongue reflex when lists dictate digits pins weather count".split()
+MODULES = "words tongue reflex when lists dictate digits pins weather count ramble".split()
 FIRST = {"text", "said", "goal", "heard", "first", "want", "line", "phrase"}
 GIVEN = dict(said="open the browser", what="open the browser", then="open the browser", second="and play it", whole="open the browser", name="shopping", n=3, seen="", own=(), ordinary=lambda w: False,
              label={"open"}, need={"open"}, rows=[], tabs=[], page=None, look=lambda: [], recent={}, desktop=None, alarm=True, text="open the browser", got=["open", "the"])

@@ -13,6 +13,7 @@ import crewlook
 import hands
 import native
 import pilot
+import reflex
 import tongue
 
 
@@ -49,6 +50,28 @@ def position(text, name):
     return text.find(name) if tongue.code == 'ko' else f' {text} '.find(f' {name} ')
 
 
+THAT_ONE = re.compile(r"(?:(?:go|switch|jump|move|take me|bring me|get me) (?:back )?(?:over )?to|show me|show|open|bring up|pull up) (?:that|the) (?:one|shop|store|site|window|page)|(?:go|take me|bring me) (?:over )?there")
+
+
+def that_one(goal, said, desktop):
+    """"Go to that one", right after an answer that names an open window: (its number, its name). The last sentence with such a name counts, for that is what the answer comes to:
+    "Pixel Depot takes 18.40 and Asset Harbor 16.75. Asset Harbor is the cheapest." Nothing if that sentence names two of them."""
+    if not said or tongue.code != 'en' or not (THAT_ONE.fullmatch(reflex.plain(goal)) or THAT_ONE.fullmatch(tongue.plain(goal))):
+        return None
+    there = {}
+    for x in desktop.windows():
+        name = document(x['title'])
+        if (key := tongue.plain(name)) and key not in across.PLAIN and key not in ('new tab', 'untitled') and not desktop.shy(x['window_id']):
+            there.setdefault(key, []).append((desktop.numbers[x['window_id']], name))
+    for sentence in reversed(re.split(r'(?<=[.!?])\s+', said)):
+        flat = tongue.plain(sentence)
+        hits = [key for key in there if position(flat, key) >= 0]
+        hits = [key for key in hits if not any(key != other and position(other, key) >= 0 for other in hits)]       # "Asset Harbor" is in "Asset Harbor sale"
+        if hits:
+            return there[hits[0]][0] if len(hits) == 1 and len(there[hits[0]]) == 1 else None
+    return None
+
+
 def named(text, desktop, *, outside=None):
     """Only a veto on shortcuts. Titles need neither a driver listing nor a page read. TerpPilot's own windows are
     nothing he could mean, and two windows that share the name he said are one name."""
@@ -70,6 +93,43 @@ def rules(code):
         # Korean inflections attach directly to titles and negations.
         return re.compile(body if code == 'ko' else rf'(?<!\S)(?:{body})(?!\S)')
     return tuple(phrase(k) for k in ENGLISH)
+
+
+SITE = r'[a-z][a-z0-9-]{2,39}'
+SHOPS = re.compile(rf'\b({SITE}(?:,\s*{SITE}){{0,4}},? and {SITE}) windows\b', re.I)
+
+
+def shop_windows(words, listed, desktop):
+    """Product titles can be identical. Only an explicit list of windows can name sites instead."""
+    if (tongue.code != 'en' or not re.match(r'(?i)^(?:please )?(?:compare|check|read)\b', words)
+            or not (match := SHOPS.search(words))):
+        return None
+    _, excluding, negative, _ = rules('en')
+    plain = tongue.plain(words)
+    if negative.search(plain) or excluding.search(plain):
+        return None
+    import page
+    sites = re.split(r',\s*(?:and )?| and ', match[1], flags=re.I)
+    if len({s.casefold() for s in sites}) != len(sites):
+        return None
+    choices, missing = {}, []
+    for name in sites:
+        hits = [x for x in listed if x['app_name'].casefold() in reflex.BROWSERS
+                and position(tongue.plain(x['title']), name.casefold()) >= 0]
+        if len(hits) != 1:
+            return None
+        x, = hits
+        number = desktop.numbers[x['window_id']]
+        if number in choices or number in missing:
+            return None
+        if not visible(x, desktop) or not (address := page.address(x['window_id'])):
+            missing.append(number)
+            continue
+        host = page.host_of(address)
+        if not address.startswith('https://') or not re.fullmatch(re.escape(name.casefold()) + r'\.[a-z]{2,}', host):
+            return None
+        choices[number] = dict(x, read_site=host, read_name=name)
+    return (choices, missing) if len(choices) >= 2 else None
 
 
 def select(goal, desktop, front=None, previous=None):
@@ -112,6 +172,8 @@ def select(goal, desktop, front=None, previous=None):
                         if skip:
                             omit.add(hwnd)
     if not all_open and len(found) < 2:
+        if ('windows' in words or 'Windows' in words) and (shops := shop_windows(words, listed, desktop)):
+            return *shops, opened
         return None
     choices, missing = {}, []
     for x in listed:
@@ -147,11 +209,14 @@ class Reading:
             self.current = next(iter(choices))
             self.p.window = desktop.at(choices[self.current])
         self.limit = min(LIMIT, max(600, 24000 // len(choices)))
-        self.texts, self.boxes, self.tabs = {}, {}, {}
+        self.texts, self.boxes, self.tabs, self.switches = {}, {}, {}, {}
+        self.forms = None
+        self.drafts = False
+        self.plan_rules = ''
         self.stop = threading.Event()
         self.look = None
         if hasattr(self.p.host, 'push'):
-            named = {n: re.sub(r'\.\w{1,5}$', '', document(x['title'])) for n, x in choices.items()}
+            named = {n: x.get('read_name') or re.sub(r'\.\w{1,5}$', '', document(x['title'])) for n, x in choices.items()}
             order = sorted(named, key=lambda n: position(self.order, tongue.plain(named[n])) % (len(self.order) + 1))         # unnamed windows come last
             self.look = crewlook.Glance(self.p.host.push, {n: choices[n]['window_id'] for n in order}, self.busy, lambda: self.p.halted)
             self.p.host.push(t='reads', text=f'{tongue.bar("Reading")}: ' + ', '.join(named[n][:40] for n in order))
@@ -259,6 +324,11 @@ class Reading:
             return 'could not read it'
         if x['title'] != y['title']:
             return 'title changed; could not read it'
+        if 'read_site' in x:
+            import page
+            address = page.address(hwnd)
+            if not address.startswith('https://') or page.host_of(address) != x['read_site']:
+                return 'site changed; could not read it'
         if n in self.tabs:
             import page
             if self.tabs[n] != next((t['id'] for t in page.tabs(hwnd) if t['selected']), None):
@@ -298,7 +368,8 @@ class Reading:
                 return '', ''
             # Reading all open windows does not name any one of them for writing.
             counts = Counter(name for y in current.values() for name in names(y['title']))
-            places = {}
+            places, periods = {}, {}
+            charts = re.search(r'\b(?:charts?|prices?|percentage|percent)\b', self.order)
             other = [ADVICE]
             minimized = {self.d.numbers[h] for h, x in current.items() if x.get('minimized')}
             for n in self.missing:
@@ -312,6 +383,10 @@ class Reading:
                         w, text = self.p.window, result
                     else:
                         w, text = result
+                    if 'read_site' in x:
+                        import page
+                        if not w.url.startswith('https://') or page.host_of(w.url) != x['read_site']:
+                            raise pilot.Stop('Site changed')
                     if hasattr(w, 'open_tab') and (tab := w.open_tab()) is not None:
                         self.tabs[n] = tab
                     if state := self.state(n, current):
@@ -320,19 +395,32 @@ class Reading:
                     if n != self.current:
                         met(w, here=False)
                     self.texts[n] = text
-                    if len(self.choices) > 1 and hasattr(w, 'search_step'):
+                    if charts:
+                        selected = {r['label'] for r in getattr(w, 'body', ()) if r.get('selected')
+                                    and r['role'] == 'TabItem' and re.fullmatch(r'\d{1,3}[mHDWMY]', r.get('label') or '')}
+                        if len(selected) == 1:
+                            periods[n] = selected.pop()
+                    if len(self.choices) > 1 and 'read_site' not in x and hasattr(w, 'search_step'):
                         positions = [at for name in names(x['title']) if counts[name] == 1 and (at := position(self.order, name)) >= 0]
                         if positions and (box := manysearch.offer(self.p, w)):
                             places[n] = min(positions)
                             self.boxes[n] = box
                     if n != self.current:
                         other.append(self.chunk(n))
-                except (pilot.Stop, OSError, RuntimeError, ValueError, AttributeError, KeyError):
+                except (pilot.Stop, OSError, RuntimeError, ValueError, AttributeError, KeyError, pilot.knobs.COMError):
                     other.append(self.unavailable(n, 'could not read it' if x['window_id'] in current else 'not open'))
             if self.current not in self.texts:
                 self.p.sheet = self.p.window = None
             first = self.chunk(self.current) if self.current in self.texts else 'The current window changed.'
             self.boxes = {n: self.boxes[n] for n in sorted(places, key=places.get)}
-            return first, '\n'.join(other) + manysearch.hint(self.boxes)
+            import manyforms
+            import manyhands
+            if plans := manyforms.offer(self, counts):
+                return first, manyforms.question(self, plans)
+            if len(set(periods.values())) > 1:
+                other.append('Mixed chart intervals: ' + ', '.join(f'Window {n}: {v}' for n, v in periods.items())
+                             + '. State the mismatch. Compare only changes explicitly labeled for the same requested period '
+                             'in every window; otherwise do not rank them. Never treat the selected periods as equivalent.')
+            return first, '\n'.join(other) + (manyhands.offer(self, counts) or manysearch.hint(self.boxes))
         finally:
             self.close()

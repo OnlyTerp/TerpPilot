@@ -44,8 +44,9 @@ FITS = [
 MORE = """More you can do. For what stands behind "More:" write only {"do":"more","of":"media"}: you get its exact steps. Never guess them; ask before you say it cannot be done. After these steps end with done and no expect, or with look where it says so."""
 ADDONS = {"captions": "Captions", **ADDONS}      # before media: "put captions on this video" is about what plays, if something does
 ADDONS["meter"] = "Meter"          # not in the list above: every lane writes there
+ADDONS = dict(roblox="Roblox", **ADDONS)       # in Studio, play is a test, not a song
 ADDONS = dict(pointat="Pointat", **ADDONS)      # first: "delete this" with his mouse on something is about that
-KEEPS = {"workers", "agents", "programs", "captions", "meetings"}      # "stop" ends what is going on in front of him, not what works on in the background, or the call he is in
+KEEPS = {"workers", "agents", "programs", "captions", "meetings", "callnotes"}      # "stop" ends what is going on in front of him, not what works on in the background, or the call he is in
 ADDONS["mailweb"] = "Mailweb"
 ADDONS["playit"] = "Playit"                     # before the music: what he sees comes first
 ADDONS["tunes"] = "Tunes"                       # late, so that the parts above have had their look at his words first
@@ -56,9 +57,11 @@ ADDONS["renew"] = "Renew"           # its own new versions
 ADDONS["java"] = "Java"
 ADDONS["ease"] = "Ease"
 ADDONS["notices"] = "Notices"       # after habits: it offers what those can do
+ADDONS["before"] = "Before"         # after system and habits: a layout or a routine of that name comes first
 ADDONS["pdfform"] = "Pdfform"
 ADDONS["inbox"] = "Inbox"           # after the others: what they understand comes first
 ADDONS["hearsay"] = "Hearsay"
+ADDONS = dict(callnotes="Callnotes", **ADDONS)         # before the lists and the reading: "put my tasks on my list" and "what did they just say" are about the call while its notes run
 ADDONS["dwell"] = "Dwell"
 ADDONS["spelling"] = "Spelling"
 
@@ -90,6 +93,8 @@ ADDONS["formfill"] = "Fields"
 ADDONS["windowing"] = "Windowing"         # after system: "show desktop" and "bring them back" are answered there
 ADDONS = dict(formcheck="Formcheck", **ADDONS)         # before surf: "scroll to the first missing field" is about the form
 ADDONS["appbook"] = "Appbook"         # late: what an add-on does better than a shortcut comes first
+ADDONS["pagelist"] = "Pagelist"       # after everything that knows its own list: the first one, the newest one, the one on the left of any page
+ADDONS = dict(engine="Engine", **ADDONS)         # early: in Godot "copy this" and "go to line 20" are about the game. It takes nothing while no engine is open
 
 
 def screens():
@@ -109,6 +114,8 @@ def screens():
     out.sort(key=lambda s: (not s["main"], s["x"], s["y"]))
     return [dict(s, id=i) for i, s in enumerate(out)]
 
+ADDONS = dict(playtest="Playtest", **ADDONS)         # before the agents: "tell Codex the jump is floaty" over his own game goes there with what is on the screen
+ADDONS = dict(teamchat="Teamchat", **ADDONS)         # early: "who is waiting for me" and "mute this until tomorrow" are about the chat in front, and it says nothing without one
 ADDONS = dict(quiz="Quiz", **ADDONS)         # asked first: while a test is on, "again" and "next" are about it
 
 
@@ -209,6 +216,7 @@ class Mind:
             self.real.kill()
 
 
+ADDONS = dict(jobs="Jobs", **ADDONS)           # "what was I doing?" is about all of them, so no part answers it for itself
 ADDONS = dict(digits="Digits", **ADDONS)         # before the others: while its numbers are up, "open 3" means the number
 ADDONS = dict(digits=ADDONS["digits"], pointer="Pointer", **{k: v for k, v in ADDONS.items() if k != "digits"})       # and while the mouse glides, "down" and "faster" mean the mouse
 
@@ -252,7 +260,7 @@ class Host:
     lately = ()                                 # the parts of LATELY he used, the last one first: [(name, when)]
 
     def __init__(self, session):
-        self.s, self.push, self.log, self.approve = session, session.push, session.log, session.approve
+        self.s, self.push, self.log = session, session.push, session.log
         self.hands, self.desktop, self.data = session.hands, session.desktop, session.data
         self.minds, self.addons, self.failed = dict(fast=Mind(), read=Mind(limit=160_000), deep=Mind("thinker"), art=Mind("thinker", swift=True), chart=Mind("thinker", 60_000, craft()), help=Mind("helper", swift=True)), {}, {}      # art: a picture must not wait for a lesson, and a local model can think about one until it has written nothing. read: holds a whole document and the questions about it
         self.turn = threading.Lock()            # see when_up
@@ -269,6 +277,9 @@ class Host:
     timers = property(lambda self: self.s.timers)
     wanted = property(lambda self: self.s.wanted)
     engaged = property(lambda self: bool(self.s.active or self.s.pending or self.s.dictation.on or self.live and (self.s.ears.talking or self.s.speaking or self.s.playing)))      # nothing that can wait comes in between
+
+    def approve(self, *what, **more):
+        return door.answered(self.s.approve(*what, **more))
 
     def when_up(self, warm, over):
         """Runs warm, which gets something ready that nobody has asked for yet: only once the planner is up, because he waits for that one, and one after the other.
@@ -437,7 +448,7 @@ class Host:
     def load(self, names=ADDONS):
         return self.fill(self.addons, names, parts.now())
 
-    def fill(self, addons, names, setup):
+    def fill(self, addons, names, setup, *, approved=None):
         """Starts what this setup wants and is not there yet."""
         for name in parts.addons(names, setup):
             if name in addons:
@@ -463,8 +474,8 @@ class Host:
             self.failed.pop(name, None)
             try:
                 taken = steps() | pilot.ACTIONS | pilot.MOVES | pilot.HOST | {"look", "done", "ask", "fail", "more"} | {d for a in addons.values() for d in a.DO}
-                addons[name] = door.build(name, lambda: extras.load(self, name, taken, {**ADDONS, **addons}, setup.get("options", {}).get(name)))
-                if name not in (extras.switched(self.data) or {}):      # he wrote its name into the file himself
+                addons[name] = door.build(name, lambda: extras.load(self, name, taken, {**ADDONS, **addons}, setup.get("options", {}).get(name), approved=approved))
+                if approved is None and name not in (extras.switched(self.data) or {}):      # he wrote its name into the file himself
                     extras.switch(self.data, name, addons[name].prints)
             except pc.Trouble as e:
                 self.log("note", text=f"{name}: {e}")

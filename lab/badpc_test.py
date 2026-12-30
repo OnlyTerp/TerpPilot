@@ -678,6 +678,17 @@ def checkbox_identity():
     check("a replacement checkbox blocks the press", first != page_form(box=(1, 4)))
     check("a replacement account selector blocks the press", first != page_form(account=(1, 5)))
     check("the same checkbox changed state", first != page_form(ticked=True))
+    def pair(bacon, onion=False):
+        w.rows = {i: dict(role="CheckBox", label=label, selected=on, id=i, web=True, el=Fake(GetCachedPropertyValue=lambda prop, i=i: (2, i)))
+                  for i, (label, on) in enumerate((("Bacon", bacon), ("Onion", onion)))}
+        return w
+    for bacon, when in ((False, "not yet"), (True, "already")):         # two boxes in one answer: the page may have been read since the first press, or not
+        pair(bacon).ticked = 0, False
+        expected = pilot.checkbox_form(w, 1, planned={}, pressed=0)
+        pair(True); check(f"the box before it is ticked, and the page was {when} read again", expected and pilot.same_checkbox_form(w, 1, expected, {}))
+        pair(False); check(f"  the tick before it did not hold ({when})", not pilot.same_checkbox_form(w, 1, expected, {}))
+        pair(True, True); check(f"  this box was ticked by somebody else ({when})", not pilot.same_checkbox_form(w, 1, expected, {}))
+    del w.ticked
     check("an unidentified page control cannot authorize a press", page_form(box=()) is None)
     check("a missing account identity cannot authorize a press", page_form(account=None) is None)
     w.rows[0]["el"] = None
@@ -724,6 +735,23 @@ def checkbox_identity():
     check("the last native choice can arrive before the press", expected == pilot.checkbox_form(w, 1))
     w.rows[0]["value"] = "Math"
     check("a different native choice cannot arrive in its place", expected != pilot.checkbox_form(w, 1))
+    # Chrome lists the options of a drop-down as rows of their own while it is open, and for a moment after it was asked for them.
+    def listed(value, options=("Math", "Art", "Music"), open_=False, box=False):
+        rows = [dict(role="ComboBox", label="Course", value=value), *[dict(role="ListItem", label=x) for x in options if open_],
+                dict(role="Edit", label="Weight", value="5"), dict(role="CheckBox", label="Send me a receipt", selected=box)]
+        numbers = [0, *[7 + n for n in range(len(options)) if open_], 1, 2]
+        w.rows, w.options = dict(zip(numbers, rows)), {0: ["Math", "Art", "Music"]}
+        return w
+    chosen = {(1, 0): ("set", "Art", "Course"), (1, 1): ("set", "5", "Weight")}
+    expected = pilot.checkbox_form(listed("Math", open_=True), 2, planned=chosen, previous=put(0, "Art"))
+    check("its own drop-down has closed again: that is the same form", pilot.same_checkbox_form(listed("Art"), 2, expected, chosen))
+    check("and a list that is still there is no change either", pilot.same_checkbox_form(listed("Art", open_=True), 2, expected, chosen))
+    check("another choice in that drop-down is one", not pilot.same_checkbox_form(listed("Music"), 2, expected, chosen))
+    check("so are rows that are not its options", not pilot.same_checkbox_form(listed("Art", ("Math", "Art", "Delete all"), True), 2, expected, chosen))
+    check("and the box itself", not pilot.same_checkbox_form(listed("Art", box=True), 2, expected, chosen))
+    listed("Art").rows[1]["value"] = "5.00"
+    check("a number the page writes its own way is still found under its own box", pilot.same_checkbox_form(w, 2, expected, chosen))
+    form("Mail")
     w.options = {}
     w.rows[0] = dict(role="DataItem", label="Hours Row 3", value="4.0")
     expected = pilot.checkbox_form(w, 1, planned={(1, 0): ("set", "7.5", "Hours Row 3")})

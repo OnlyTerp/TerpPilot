@@ -26,6 +26,7 @@ import sent
 import spare
 import words
 import parts
+import pagelist
 import reflex
 from pilot import SHELL_WINDOW, Stop
 from listen import sentences, whole
@@ -511,6 +512,8 @@ class Reader:
                 or re.search(r"(?i)\b(side ?bar|aside|side list|margin|whole page|entire page|header|footer|navigation)\b", ask)):
             return
         if (main := page.main_part(window.doc)) and (text := tidy(whole(main, window.doc))):
+            got.text, got.near, got.thin = text, "", False
+        elif not main and (text := tidy(pagelist.written(window))):
             got.text, got.near, got.thin = text, "", False
 
     def serve(self, step, window):

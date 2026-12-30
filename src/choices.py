@@ -42,6 +42,7 @@ import scribe
 import silent
 import sites
 import speech
+import tongue
 import welcome
 import whynot
 from host import ADDONS
@@ -74,6 +75,7 @@ PARTS = dict(tunes=("Music", "Finds music and plays it, without leaving what you
              captions=("Live captions", "The words of a video, stream or call at the bottom of the screen, also in English. Needs the switch Hear what the PC plays"),
              privacy=("Forgetting", "Forgets when you ask, and deletes old call logs. Apps you keep private stay private either way"),
              hearsay=("Listening for a name", "Tells you when this PC plays your name or a word you wait for, and plays the last seconds again, slower. Only after you ask, and the bar shows it"),
+             callnotes=("Notes of a call", "Writes down a call on this PC when you say so: who promised what, what was decided, a mail about it as a draft. The bar shows it"),
              styles=("Dictation fits the program", "Chats, mails, searches and code each in their way, and saved texts"),
              inbox=("Notifications", "What did I miss, and who wrote. Has a switch of its own below"),
              teach=("Learn by watching", "Do it once while it watches, and it becomes a routine"), rest=("You do the rest", "Put one row of a list into a form while it watches, and it does the other rows after your yes"), pickers=("Dates, colors and files", "Calendars, long lists, color fields and attaching files"),
@@ -95,7 +97,9 @@ PARTS = dict(tunes=("Music", "Finds music and plays it, without leaving what you
              veil=("Private while others watch", "While you are live or share your screen: sticky notes are hidden, a reminder does not say what it is about, and it asks before it shows or reads out lists, your day or notifications"),
              gamefeed=("Your numbers in a game", "Health, money and score from Counter-Strike 2 and Dota 2 themselves"),
              handover=("Your part", "Waits while you sign in or type a code, then goes on by itself"))
-PARTS["mailweb"] = "Web mail and calendar", "Finds, answers and clears mail in Gmail or Outlook in the browser, and adds to your calendar. Asks before anything is deleted or ended"
+PARTS["mailweb"] = "Mail and calendar", "Finds, answers and clears mail in Thunderbird, Gmail or Outlook, and adds to your calendar. Asks before anything is sent, deleted or ended"
+PARTS["playtest"] = "Your own game or app", "Runs what you are making, hands what is wrong to your coding agent with a picture and the errors, runs it again, and can go back. Asks before anything is sent"
+PARTS["teamchat"] = "Slack, Discord and Teams", "Tells you what you missed and who waits for you, and leaves it unread. Writes to the right person, channel or thread, and names both before it sends"
 PARTS["ease"] = "Easier to see, hear and type", "Magnifier, Narrator, contrast, Sticky Keys, the pointer and more of Windows' own, on and off when you say so"
 PARTS["meter"] = "Usage", "Answers how much you used, and sets limits when you say so"      # not in the list above: every lane writes there
 PARTS["pointat"] = "What you point at", "\"Copy this\", \"delete these three\", \"put this there\": it knows where your mouse was at each word. Kept for half a minute, only during a call"
@@ -117,8 +121,10 @@ PARTS["headings"] = ("A page by its headings", "Reads out headings, links, butto
 PARTS["notices"] = "What it noticed", "Offers a routine or a time for what you ask for again and again. Never does it by itself"
 PARTS["digits"] = ("Numbers on buttons", "Say show numbers, then click 14. Grid does it where there are no buttons")
 PARTS["barsize"] = "Its own size", "Say make your text bigger, normal size again, or stronger contrast on the bar"
+PARTS["roblox"] = "Roblox Studio", "Play, read errors and edit the selection. Connect the roblox server for Studio tools."
 
 
+PARTS["jobs"] = "What you were doing", "One list of your jobs that run, wait or stopped, each with its reason. Go on or forget one. After a crash nothing goes on by itself"
 PARTS["unhurried"] = "More time to speak", "Waits longer when you pause, once you say give me more time to speak"
 
 
@@ -131,6 +137,7 @@ PARTS |= dict(gather=("All pages of results", "Turns the pages of a list, says t
               sift=("Filters and sorting", "Uses a shop's own sort order and filters by voice"), sitesearch=("Searching a site", "Finds the site's own search box and says when it found nothing"),
               checkout=("Before you buy", "Reads the items, fees and total of an order, and says what to look at twice"), formcheck=("Forms that do not go through", "Says what is still empty, not ticked or wrong"),
               webstate=("What is wrong with a page", "Says whether a page is missing, down, blocked or still loading"), tabkeeper=("Many tabs at once", "Closes the others, the doubles or those of one site after one yes, and lists them"))
+PARTS["engine"] = "Game engines", "Works in Godot by voice: run the game, read the error, add nodes, change values, keys and layers. Reads the errors of Unity and Unreal"
 PARTS["backup"] = "Backups", "Copies your folders to another drive on a schedule, also while it is closed. Never deletes a copy"
 
 
@@ -619,7 +626,7 @@ def back(a):
         return False
 
 
-def refit(s, new, halt, redo=()):
+def refit(s, new, halt, redo=(), *, offered=None, approved=None):
     """Builds what this setup needs and the old one does not have. Gives the function that puts it in force; until that is called, nothing has changed.
     redo: add-ons that are built anew because the user has just set something in them."""
     old, h, made = parts.now(), s.host, []
@@ -627,7 +634,7 @@ def refit(s, new, halt, redo=()):
     speaks = new["voice"] != old["voice"]
     hears = new["ears"] != old["ears"] or (new["voice"]["use"] == "local") != (old["voice"]["use"] == "local")          # not s.alone: a call may just run on this PC's own voice for once, see spare_voice.py
     want = wanted(new)
-    again = [*dict.fromkeys((*anew(h, old), *redo))]
+    again = [offered] if offered else [*dict.fromkeys((*anew(h, old), *redo))]
     was = [n for n in wanted(old) if n not in again]
     adds = want != was
     mine = planner = thinker = listens = voice = None
@@ -636,7 +643,13 @@ def refit(s, new, halt, redo=()):
             if at := next((n for n, a in h.addons.items() if (n not in want or n in again) and working(a) or n in redo and a.busy()), None):
                 raise No(f"{title(at)}: something is still running. Stop it, or let it finish first.")
             mine = {n: a for n, a in h.addons.items() if n in want and n not in again}
-            h.fill(mine, ADDONS, new)
+            if offered:
+                # This yes is for just one add-on. Do not retry a failed
+                # neighbour or start another one left out at startup.
+                names = [offered] if offered in ADDONS else []
+                h.fill(mine, names, dict(new, addons=dict(new["addons"], extra=[] if names else [offered])), approved=approved)
+            else:
+                h.fill(mine, ADDONS, new)
             made += [a for n, a in mine.items() if h.addons.get(n) is not a]
             if at := next((n for n in want if n not in mine and n not in was), None):
                 raise No(f"{title(at)} did not start: {h.failed.get(at, '')}")
@@ -684,7 +697,8 @@ def refit(s, new, halt, redo=()):
         raise
 
     def swap():
-        idle(s)
+        if not offered:
+            idle(s)
         gone = []
         if adds:
             gone += [a for n, a in h.addons.items() if mine.get(n) is not a]
@@ -721,7 +735,8 @@ def refit(s, new, halt, redo=()):
         s.introduce()
         if speaks and not plans or keeps and not planner and (plans or adds):
             s.refresh()                         # it knows which voice it has, for when somebody asks. And one that joined just now does not know the new add-ons yet
-        idle(s)
+        if not offered:
+            idle(s)
         for x in gone:
             if x:
                 try:
@@ -1040,6 +1055,10 @@ class Choices:
                 news[n] = "its files changed while it was on"
         rows = self.rows(s)
         self.server.push(t="choices", wrong=wrong, looking=self.found is None, told=configure.display_routes(s), leaves=parts.leaves(s), doing=self.doing, tried=self.tried,
+                         ahead_mode=file.get("privacy", {}).get("think_ahead", "auto"), ahead_title=tongue.say("Think ahead while I speak"),
+                         ahead_options=[("auto", tongue.say("Automatic")), (True, tongue.say("On")), (False, tongue.say("Off"))],
+                         ahead_hint=tongue.say("The AI can see unfinished requests, including words you take back.") if parts.think_ahead(s) else
+                                    tongue.say("Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish."),
                          brains=rows, brain=source(s["brain"]), thinker=source(s["thinker"]) if file.get("thinker", {}).get("use") else "same",
                          absent=[SERVERS[a] for a in SERVERS if f and f[a] is None and not any(r["id"] == "at " + a for r in rows)],
                          live=accounts.words("chatgpt", f["chatgpt"])[0] if f.get("chatgpt") in ("out", "key", "missing") else "",
@@ -1292,7 +1311,7 @@ class Choices:
         self.show(last=wrong, slip=dict(what=what, id=id))
         return True
 
-    def change(self, do, d):
+    def change(self, do, d, *, current=None):
         what, id = str(d.get("what")), str(d.get("id") or "")
         self.tried.pop(f"{what} ", None)        # what was said about a key in the box for an address
         if self.slipped(do, d):
@@ -1315,6 +1334,18 @@ class Choices:
             self.halt = threading.Event()       # a stopped request keeps its own signal
             self.doing = dict(what=what, id=id, say="Trying it" if what in ("brain", "thinker") or id.startswith("at ") else "Getting it ready")
             self.show()
+            if what == "privacy":
+                if do != "use" or id != "think_ahead" or (type(d.get("on")) is not bool and d.get("on") != "auto"):
+                    raise No("There is no such choice.")
+                original = configure.setup_snapshot()
+                said = self.said(repair=False)
+                if current and (id in said.get("privacy", {}) or not current()):
+                    return                         # a card never overrides a newer choice in Settings
+                if d["on"] == "auto":
+                    said.get("privacy", {}).pop(id, None)
+                else:
+                    said.setdefault("privacy", {})[id] = d["on"]
+                return self.put(said, original=original, current=current)
             if do == "address":
                 return self.serve(what, id) if what in ("ears", "voice") else self.address(id)
             if do == "get":
@@ -1488,6 +1519,38 @@ class Choices:
         self.put(said, original=original)
         return got
 
+    def accepted(self, s, name, stamp, current):
+        """From a local approval card, between recognition and the first step.
+        The worker itself can swap here. Waiting for its own job would deadlock."""
+        if not self.one.acquire(False):
+            raise No("Settings are busy.")
+        try:
+            with self.starts:
+                original = configure.setup_snapshot()
+                said = self.said(repair=False)
+                if (self.server.session is not s or not current() or parts.read(said=said) != parts.now()
+                        or configure.setup_snapshot() != original):
+                    raise No("The request or settings changed.")
+                a = said.setdefault("addons", {})
+                now = None
+                if name in ADDONS:
+                    if a.get("use") and name not in a["use"]:
+                        a["use"] = [*a["use"], name]
+                    if name in a.get("leave_out", []):
+                        a["leave_out"] = [n for n in a["leave_out"] if n != name]
+                else:
+                    folder = extras.PLACES[0] / name
+                    now = extras.prints(folder)
+                    if (extras.find(name) != folder or extras.linked(folder) or seal(now) != stamp
+                            or not current()):
+                        raise No("The add-on changed.")
+                    if name not in a.get("extra", []):
+                        a["extra"] = [*a.get("extra", []), name]
+                self.halt.clear()
+                self.replace(parts.read(said=said), said, original=original, offered=name, approved=now, current=current)
+        finally:
+            self.one.release()
+
     def to_addons(self, d, _):
         original = configure.setup_snapshot()
         id, on, said = str(d.get("id")), d.get("on") is True, self.said()
@@ -1548,7 +1611,7 @@ class Choices:
             self.server.session.introduce()
         return why
 
-    def put(self, said, redo=(), *, original, claude_plan=False):
+    def put(self, said, redo=(), *, original, claude_plan=False, current=None):
         """In force, now and at the next start."""
         if self.cold and not said.get("brain", {}).get("use"):
             raise No("Your setup file has a mistake, and perhaps everything ran on this PC. Choose a model under Planning first, or correct data/setup.toml.")
@@ -1560,19 +1623,19 @@ class Choices:
             stopped(self.halt)
             if configure.setup_snapshot() != original:
                 raise No("Your setup changed while I was preparing this choice. Choose it once more.")
-            self.replace(parts.read(said=said), said, redo, original=original)
+            self.replace(parts.read(said=said), said, redo, original=original, current=current)
         again, self.server.stuck = self.server.stuck, None
         if again:
             threading.Thread(target=again, daemon=True).start()
 
-    def replace(self, new, said, redo=(), *, original=...):
+    def replace(self, new, said, redo=(), *, original=..., offered=None, approved=None, current=None):
         if original is ...:
             original = configure.setup_snapshot()
         old, was, server, held = parts.shown(), self.said(), self.server, parts.NOW
         s = server.session
         new = s.standin.keep(new, was, said) if s and s.standin else new
-        swap, undo = refit(s, new, self.halt, redo) if s else (lambda: None, lambda: None)
-        if self.halt.is_set():
+        swap, undo = refit(s, new, self.halt, redo, offered=offered, approved=approved) if s else (lambda: None, lambda: None)
+        if self.halt.is_set() or current and not current():
             undo()
             raise No("Stopped. Nothing was changed.")
         if parts.NOW is not held:               # another brain took over or went back while this was built, see fallback.py
@@ -1585,7 +1648,13 @@ class Choices:
             keep = before and (damaged or not before.startswith(OURS))
             # Keep a byte-for-byte copy of an invalid file. Do not parse it
             # again, or let a later preference change replace that backup.
-            pc.keep(parts.FILE, edited(OURS if damaged else before, said), before_replace=lambda: configure.prepare_replace(original, keep))
+            def prepare():
+                configure.prepare_replace(original, keep)
+                if current and not current():
+                    raise pc.Trouble("The request ended.")
+                if approved is not None:
+                    extras.switch(s.data, offered, approved)
+            pc.keep(parts.FILE, edited(OURS if damaged else before, said), before_replace=prepare)
             self.good = {t: dict(v) for t, v in said.items()}
         except (OSError, pc.Trouble) as e:
             undo()
@@ -1607,7 +1676,7 @@ class Choices:
             pass                                # only a convenience
         parts.NOW = new
         s and s.standin and s.standin.chosen(was, said)
-        if s and s.active:
+        if s and s.active and not offered:
             self.say("Takes over when this request is done")
         swap()
         if s and old["voice"] != new["voice"]:

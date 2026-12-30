@@ -545,6 +545,18 @@ def quiets(text):
     return bool(is_stop(text) or says_no(text) or mode(text) in ("hush", "hold") or HUSH.match(" ".join(clean(tongue.en(text)))))
 
 
+def same_words(heard, own):
+    """Is that what the voice itself said at that moment? own: its words then. A yes may have come back garbled ("hold it" of "on it"). Anything else has to be the very words, so that a stop of his is not taken for one of its own."""
+    few, own = clean(heard), clean(own)
+    return bool(few and own) and (any(own[i:i + len(few)] == few for i in range(len(own))) or verdict(heard) is True and (sounds_own(few, own) or any(verdict(w) is True for w in own)))      # "yeah" of "say yes to send it"
+
+
+def within(heard, saying):
+    """Are these words, just so, a part of what the voice said?"""
+    few, own = clean(heard), clean(saying)
+    return bool(few) and any(own[i:i + len(few)] == few for i in range(len(own)))
+
+
 def sounds_own(few, own):
     """Can these few words be a wrong hearing of what the voice said at that place? "stop" of "the top"."""
     n = len(few)
@@ -1182,6 +1194,11 @@ def only_complaint(text):
 COMMON = SMALL | FILLER | set("he she they his her their him them user user's called named name you your are was were has have had get go open close show play put make take look find want wants need needs know tell said say please again".split())
 
 
+def one(text, n=400):
+    """All of it on one line."""
+    return " ".join(str(text or "").split())[:n]
+
+
 def about(text):
     """The words that say what it is about, for finding a note again: "my dogs" and "my dog's name" are both about the dog."""
     said = {x.removesuffix("'s") for x in numbers(unquoted(text)) if x not in COMMON} - COMMON
@@ -1191,6 +1208,17 @@ def about(text):
 def one_of(x):
     """What is left when the s is gone, written one way for one and for many: boxe and box, batterie and battery, movie and movie."""
     return re.sub(r"(?<=\w\w)ie$", "y", re.sub(r"(?<=\w)(ss|x|ch|sh)e$", r"\1", x))
+
+
+# "Switch to the Berlin tab", "can you open Claude for me, the desktop app": what is left without these is the name of what he wants in front
+THITHER = set("open up go to show switch bring take pull jump return get back over into onto focus me us my our the a an this that for of on in at it its please can could would will you your just now right quick quickly real here there let's lets let i want wanna like so okay ok hey alright "
+              "app application window tab page site website program desktop windows version chat thread conversation session one about file article document versus vs v".split())
+
+
+def misheard(word, name, seen):
+    """Is this word of his one of that name, written as it was heard: "turt" for "Terp"? Never a number, and never a word that stands in the window itself: then he meant the other one."""
+    return (len(word) > 2 and not re.search(r"\d", word) and word not in seen
+            and any(len(x) > 2 and x[0] == word[0] and difflib.SequenceMatcher(None, word, x).ratio() >= .5 for x in name))
 
 
 def stem(text):

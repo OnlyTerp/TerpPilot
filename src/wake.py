@@ -29,6 +29,7 @@ WORD = 14               # frames of voice that may be one quick word such as "He
 SOFT = 40               # frames that are kept from before anybody was noticed. Of a "Hey" out of the quiet the voice detector is not sure at first
 GAP = 8                 # so much of a pause, a quarter of a second, is left in what the model looks at: a longer one makes it lose the words around it
 FURTHER = 16            # frames more, and that up to three times, before it is decided about what may be the name of an app
+BLIP = 3                # frames of something like a voice that are no word yet: a shot in a game, a drum
 DONE = 22               # and after which he has said what he wanted
 EARLY = 6               # and after which it is read already, so that the words are there when he is done
 LATE = .35              # seconds after he lets go of the key in which a word from before that may still come in, as in dictate.py
@@ -36,6 +37,14 @@ LONG = 28 * RATE // FRAME       # frames the speech model can read in one go
 PATIENCE = 8            # seconds he has to go on after the phrase, if no call comes up
 SHARE = .015            # of the whole processor, at most, for looking at what is said while a television is on
 FITS = -6.8             # how much less likely than the first words the phrase may be, as a logarithm. "Hey the user" came out at -6.1 or better, but for one voice that swallows it, and "Hey Trip" at -7.6
+
+# "Hater, compare this price" and "Hey, Kurt, send the invoice" were his phrase as well: the model would rather write a word that it knows. So what each of them would weigh without
+# any sound is taken off, and only the sound is left. Of the phrase itself that was 12 to 27, in a quiet room, across it, and in a game or music, and beside the written words -1 at worst: a name that was really said, "Hey Trip", is
+# 2 to 9 better than the phrase. One word in the place of the whole phrase is less likely to be what he said, and may be better by 4
+SOUNDS, BESIDE, BESIDE_ONE, LEAST = 10.5, -2, -5, -12.5
+LARGE = 8               # so much more it takes with a large model: that one writes names down as they are said, and the phrase is even less likely to it without any sound
+ALONE_FRAMES = 42       # frames of voice, with the start of the breath, that the phrase alone takes at most
+ALIKE_SOUND = .7        # how far the written words may be from the phrase, by the letters, for that to be asked
 
 # An app's name after "Hey" is often written down wrong: "Hey homies", "8, use T3 code". So the model is also asked how well the address itself fits the sound, beside the words it
 # wrote for the same moment, as a logarithm. In six hours of meetings, reading, videos and noise nothing came above -12, and nothing above -14 for T3 Code. What sounds alike gets far more, see ALIKE
@@ -100,6 +109,18 @@ def clear_source(monitor, began, ended):
 ALONE = re.compile(r"(?i)\W*(?:please )?(?:open|launch|open up|show me)\W*")
 
 
+def unglued(text, phrase):
+    """"Hey, TerpType hello everyone": the phrase and his first word, written as one."""
+    own = r"\W*".join(map(re.escape, phrase.split()))
+    return re.sub(rf"^(\W*(?i:{own}))(?=[A-Z][a-z])(?!Pilot)", r"\1 ", text)
+
+
+def begins(text, phrase):
+    """Do the written words begin with something like his phrase?"""
+    one, said = likely.Sounds([phrase]), text.split()
+    return any(one.near(likely.sound(" ".join(said[:k])))[0] <= .45 for k in range(1, min(len(said), len(phrase.split()) + 2) + 1))
+
+
 def behind(text, phrase):
     """What he said after the phrase, however the model wrote the phrase down."""
     one, said = likely.Sounds([phrase]), text.split()
@@ -127,6 +148,8 @@ class Phrase:
         self.others = [("", x, likely.Sounds([x])) for x in (phrase, *ALIKE)]
         self.address, self.head, self.lead, self.again = "", "", -99.0, False       # the app that was named, how, how sure that is (0: the model wrote it down by itself), and whether a bit more sound would tell
         self.alone = False                      # was it only the name
+        self.expects, self.nothing = {}, None   # see silent()
+        self.large = len(model.feature_extractor.mel_filters) > 80
         self.model, self.phrase, self.names, said = model, phrase, likely.Sounds([phrase]), phrase.split()
         self.starts = likely.Sounds([" ".join(said[:k]) for k in range(1, len(said))])
         self.code = tongue.code
@@ -139,6 +162,7 @@ class Phrase:
         """True, False, or None: that may be the start of it, and he paused. "Pilot, wake up" is said like that."""
         self.address, self.head, self.lead, self.again = "", "", -99.0, False
         taken, said = self.writes(sound, self.wide)
+        said = unglued(said, self.phrase)
         # Only while wake listening is already enabled. The settled, longer transcription has to name the same app, or the address has to fit all of the sound.
         self.address = addressed.wake_target(said)
         if self.address:
@@ -154,10 +178,27 @@ class Phrase:
         far, n = min(((float(self.names.near(likely.sound(" ".join(said[:k])))[0]), k) for k in range(1, min(len(said), len(self.phrase.split()) + 1) + 1)), default=(1, 0))
         if n == len(said) < len(self.phrase.split()) and self.starts.near(likely.sound(" ".join(said))).min() < min(.45, far):       # "Pilot, wakeup" is two words and yet all of it
             return None
-        if far > .45:
+        if far > ALIKE_SOUND or not n:
             return False
         heard = " ".join(said[:n])                      # it sounds alike. How well does the phrase itself fit the sound, beside these words?
-        return self.weigh(taken, self.phrase + re.search(r"\W*$", heard)[0]) - self.weigh(taken, heard) > FITS
+        own = self.phrase + re.search(r"\W*$", heard)[0]
+        fits, beside = self.weigh(taken, own), self.weigh(taken, heard)
+        if far <= .45 and fits - beside > FITS:
+            return True
+        if fits - beside < LEAST or (sounds := fits - self.silent(own)) < SOUNDS:
+            return False
+        return sounds - beside + self.silent(heard) > (BESIDE if n > 1 else BESIDE_ONE) + LARGE * self.large
+
+    def silent(self, text):
+        """How likely the model thinks these words are at the start of a sentence, whatever it hears."""
+        if (text, self.wide) not in self.expects:
+            if len(self.expects) > 300:
+                self.expects.clear()
+            if self.nothing is None or self.nothing[0] != self.wide:
+                from faster_whisper.audio import pad_or_trim
+                self.nothing = self.wide, self.model.encode(pad_or_trim(self.model.feature_extractor(HISS[:2 * RATE])[:, :-1], self.wide))
+            self.expects[text, self.wide] = self.weigh(self.nothing[1], text)
+        return self.expects[text, self.wide]
 
     def writes(self, sound, wide):
         """What the model takes in of the sound, and its first words."""
@@ -212,18 +253,27 @@ class Phrase:
             if not found or lead <= SURE[found]:
                 return ""
             self.head, self.lead = head, lead
+        said = self.reads(sound, self.head)
+        return said if addressed.wake_target(said) else ""
+
+    def reads(self, sound, head):
+        """The words, when it is known that they begin with these."""
         short = getattr(self.model, "short", None)
         if short:
             short.on = True
         try:
-            got = list(self.model.transcribe(sound, language="en", beam_size=1, without_timestamps=True, condition_on_previous_text=False, temperature=0, prefix=self.head if "use" in self.head else self.head + ",")[0])
+            got = list(self.model.transcribe(sound, language=tongue.code if getattr(self.model, "many", False) else "en", beam_size=1, without_timestamps=True, condition_on_previous_text=False, temperature=0, prefix=head if "use" in head else head + ",")[0])
         finally:
             if short:
                 short.on = False
         if not got or min(p.avg_logprob for p in got) < ears.MIN_LOGPROB:
             return ""
-        said = ears.clean(ears.unlooped(" ".join(p.text.strip() for p in got), len(sound) / RATE))
-        return said if addressed.wake_target(said) else ""
+        return ears.clean(ears.unlooped(" ".join(p.text.strip() for p in got), len(sound) / RATE))
+
+    def rest(self, sound):
+        """All of it, read behind his phrase, for when the model wrote something else in its place."""
+        got = self.reads(sound, self.phrase)
+        return got if begins(got, self.phrase) else ""
 
     def weigh(self, taken, text):
         return self.weighs(taken, [text], self.wide)[0]
@@ -377,8 +427,12 @@ class Wake:
         self.softly, self.unread, self.room = 0, 0, 0.0      # frames since his last loud one; those that came after his words were read; how loud it was before he began
         self.guess, self.ahead, self.voiced = None, False, False      # what he has said up to this pause; was it read ahead in this one; was the last frame a voice, however soft
         self.extra_name = self.opened = self.lead = 0
+        self.behind = self.faint = self.calm = 0        # frames far below his loudest word, and how many of them were quiet in a row; and those that may be a voice, but not a loud one, since his words were read
+        self.wrote = [], 0, 0                   # what was read in his last pause, how much of a voice there was by then, and where that pause began
+        self.sounded = []                       # the sound of what he has said last, without the quiet behind it
         self.still, self.parts, self.onset, self.address = [], [], None, ""       # which frames of what is kept are quiet; what is read already of a very long request, and when that began; the app it is for
         self.talks, self.top, self.lately = None, 0.0, collections.deque(maxlen=4)       # the loudest moment of this breath, as in ears.py
+        self.hushed = 0
 
     def catch(self, mode, sub=""):
         self.mode = mode
@@ -428,7 +482,9 @@ class Wake:
             self.fresh()
         if self.mode == "held" and self.at < self.pressed:      # from before the key, and still here because this PC's own model took long to load. Read in one go, it would reach his speech server
             return
-        self.rest = np.concatenate((self.rest, np.frombuffer(x, np.int16).astype(np.float32) / 32768))
+        samples = np.frombuffer(x, np.int16).astype(np.float32)
+        samples /= 32768
+        self.rest = np.concatenate((self.rest, samples)) if len(self.rest) else samples
         while len(self.rest) >= FRAME and self.at > self.hung_up:
             frame, self.rest = self.rest[:FRAME], self.rest[FRAME:]
             if self.mode == "held":
@@ -482,10 +538,20 @@ class Wake:
         return self.at - len(self.kept) * FRAME / RATE
 
     def talking(self, frame):
-        if not self.talks:                      # only now: at the start of the program everybody would wait for it, up to seven seconds
-            self.talks = ears.voices() or (lambda frame: float(np.sqrt(np.mean(frame * frame)) > .01))
         level = float(np.sqrt(np.mean(frame * frame)))
         self.lately.append(level)
+        # Below the onset floor a frame cannot begin a phrase. After a quiet
+        # second park the detector in its fresh state (as in ears.voices).
+        # waits still keeps the lead-in. Never skip inside a breath or a key hold.
+        if not self.mode and not self.kept and not self.deaf and level <= .002:
+            if self.hushed == 32:
+                self.voiced = False
+                return False, level
+            self.hushed += 1
+        else:
+            self.hushed = 0
+        if not self.talks or self.hushed == 32:
+            self.talks = ears.voices() or (lambda frame: float(np.sqrt(np.mean(frame * frame)) > .01))
         # Far behind this voice a video or a television goes on: that does not keep his request open. Nor the breath before it, but of the phrase itself every sound counts
         sure = self.talks(frame)
         self.voiced = sure > .35
@@ -652,6 +718,9 @@ class Wake:
             return addressed.HEADS[self.address][0]             # nothing came behind it yet
         text = "" if calling and 0 > self.judge.lead > PLAIN else ears.read(self.s.ears.model, sound, self.s.names)        # the name was written down as something else before, and will be again
         if not calling:
+            text = unglued(text, self.called) if self.mode == "said" and self.first else text
+            if self.mode == "said" and self.first and not self.address and not self.parts and (not begins(text, self.called) if text else voiced > ALONE_FRAMES):
+                text = self.judge.rest(sound) or text       # "Hey, Kurt, send the invoice": the sound was his phrase, and only what is behind it is what he wants. Or it was too unsure of all of it
             return text
         if not addressed.wake_target(text) and addressed.wake_target(loose := addressed.loosely(text)) == self.address:
             text = loose
@@ -684,11 +753,15 @@ class Wake:
         """After the phrase: what he wants, in the same breath or the next one, until the call is up and he is quiet."""
         self.kept.append(frame)
         on, level = self.talking(frame)
+        self.calm = 0 if self.voiced or level > .25 * self.top else self.calm + 1
+        self.behind = self.behind + 1 if self.calm < EARLY and sum(list(self.lately)[-3:]) < 3 * .45 * self.top else 0
+        on = on and self.behind < ears.BEHIND       # a game or a song that goes on far behind him does not keep his request open, as in ears.py. But behind a pause he may go on more softly
         self.still.append(not (on or self.voiced))
         self.softly, self.unread = 0 if on else self.softly + 1, self.unread + 1
-        soft = self.loud and self.voiced and self.softly <= ears.SOFT and level > max(.0007, .03 * self.top, 1.2 * self.room)       # his last words, said far more softly, as in ears.py. Longer than that it is somebody else
+        soft = self.loud and self.voiced and max(self.softly, self.behind) <= ears.SOFT and level > max(.0007, .03 * self.top, 1.2 * self.room)       # his last words, said far more softly, as in ears.py. Longer than that it is somebody else
         self.loud, self.quiet = self.loud + on, 0 if on or soft else self.quiet + 1
-        if on or self.voiced:                   # he goes on, or says a last word softly: then all of it is read once more
+        self.faint = 0 if on else self.faint + self.voiced
+        if on or self.faint > BLIP:             # he goes on, or says a last word softly: then all of it is read once more
             self.guess = None
         if on:
             self.former, self.stale = "", False
@@ -697,9 +770,13 @@ class Wake:
         self.ahead = self.ahead and not (on or soft)      # once for each pause, or a television would have it read all the time
         if (not self.ahead and self.quiet >= EARLY or self.softly == EARLY > self.quiet) and (self.first or self.loud > 3):      # what comes in meanwhile waits in the queue
             self.ahead = True
-            self.guess = self.heard()
+            self.guess, self.faint = self.heard(), 0
             if self.softly == EARLY:
                 self.former = self.guess
+            if self.first and not self.parts and self.quiet == EARLY:
+                same = words.clean(self.guess) == self.wrote[0] != [] and self.loud - self.wrote[1] <= BLIP
+                self.wrote = words.clean(self.guess), self.loud, self.wrote[2] if same else len(self.kept) - self.quiet
+                self.quiet = len(self.kept) - self.wrote[2]         # not a word more: that was a shot or a beat, and he has been quiet all the time
         halt = False
         if self.softly == DONE > self.quiet and not self.parts and (self.first or self.loud > 3):     # somebody still says something softly. A stop, a yes and a no do not wait for that
             self.former = self.surest(self.heard()) if self.stale else self.former
@@ -708,7 +785,7 @@ class Wake:
                 self.guess = self.former
         if self.first and not halt and not self.parts and len(self.kept) < LONG and self.quiet >= DONE + self.more():
             if self.guess is None:
-                self.guess = self.heard()
+                self.guess, self.faint = self.heard(), 0
             if self.half(self.surest(self.guess)):      # what would go out, and that can be the earlier reading
                 return
         if self.first and self.address and (len(self.kept) >= LONG or self.ahead and self.quiet == EARLY and len(self.kept) > .7 * LONG):       # a long one is read in pieces and goes on its way as one
@@ -725,6 +802,7 @@ class Wake:
                 text = wrote if self.s.unsure(wrote) else self.s.unclear_words(wrote, self.began) or ""
             if not text:
                 self.s.log("lost", why="nothing was read in it", seconds=round(len(self.kept) * FRAME / RATE, 1))
+            self.sounded = self.kept[:len(self.kept) - max(0, self.quiet - GAP)]
             self.first, self.kept, self.loud, self.guess, self.said, self.parts, self.onset, self.former = False, self.kept[-8:], 0, None, [], [], None, ""
             self.stale = False
             if addressed.parts(text)[1] if addressed.wake_target(text) else text:
@@ -775,6 +853,11 @@ class Wake:
             s.speak(addressed.doubt(s, text))
             return True
         text = rest or text
+        said = self.mode == "said" and (began, ended)
+        if said and self.sounded:               # he may go on, and then all of it is read again as one
+            s.ears.keep(np.concatenate(self.sounded), began, ended)
+            if not s.pending and s.adds_behind(text, began, ended):         # and that is what this is: the beginning is being thought about
+                return True
         s.log("woke", how=self.mode)
         addressed.sent(s, text, ended)
         given = s.address_sent
@@ -783,6 +866,7 @@ class Wake:
             if not still():
                 return
             self.request.still = still          # checked again when it gets its turn in the queue
+            self.request.said = said
             # The last captured frame predates recognition and any wait for this thread.
             self.request.entered = int(at * 1_000_000_000)
             self.spoken = True

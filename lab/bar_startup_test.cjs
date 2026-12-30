@@ -21,6 +21,7 @@ function element() {
     dataset: {}, children: [], childNodes: [], firstChild: { setAttribute: noop },
     lastChild: { replaceChildren(...nodes) { this.childNodes = nodes } }, lastElementChild: {}, value: '', textContent: '', offsetWidth: 60,
     style: { setProperty: noop }, classList: { toggle: noop, add: noop, remove: noop, contains: () => false },
+    cloneNode() { const e = element(); e.children = this.children.map(() => element()); return e },
     getContext: () => ({ measureText: text => ({ width: 6 * text.length }) }),
     setAttribute(k,v) { if(k==='role') this.role=v }, append: noop, remove: noop, focus: noop, querySelector: x => x === 'kbd' ? {textContent:'Alt'} : null,
     appendChild(child) { this.childNodes.push(child); return child },
@@ -69,9 +70,9 @@ function bar(voice = 'chatgpt', firstOffer) {
   // Keep paint, call, hang, the message dispatcher, form and click handlers intact.
   run(script.replace("stir();say('Waking up'", `
     ws=wire; globalThis.captureAbove=above; more=grow=above=far=fit=weigh=steps=roomy=none;
-    sound=async()=>{}; listen=cue=blip=none;
-    meter=()=>({}); globalThis.captureTap=tap; tap=()=>({close:none});
-    ctx={createMediaStreamDestination:()=>({stream:{}}),close:none};
+    listen=cue=blip=none;
+    globalThis.captureMeter=meter; meter=()=>({close:none}); globalThis.captureTap=tap; tap=()=>({close:none});
+    sound=async()=>{ctx??={createMediaStreamDestination:()=>({stream:{getTracks:()=>[]}}),close:none}}; sound()
     stir();say('Waking up'`))
   const push = message => context.window.preview(message)
   if (voice !== null) push({t: 'ready', voice})
@@ -94,6 +95,15 @@ test('opening Practice never mistakes the submitted command for a draft of the f
     if (m.t === 'type') requests.push([m.text, drafting])
   }
   assert.deepEqual(requests, [['let me practise', false]])
+})
+test('the program hears that a draft grows, and never which words', () => {
+  const { $, run, push, later, sent } = bar()
+  push({t:'write'})
+  for (const text of ['m', 'my s', 'my secret', 'my secret', 'my secret']) { $('box').value = text; run('drafts()'); later(1100) }
+  assert.deepEqual(sent('drafting'), Array(3).fill({t:'drafting', on:true}))
+  assert.ok(!JSON.stringify(sent()).includes('my'))
+  $('box').value = ''; run('drafts()')
+  assert.deepEqual(sent('drafting').at(-1), {t:'drafting', on:false})
 })
 test('Practice does not pair a made-up outcome with the last real request', () => {
   const { $, run, push } = bar()
@@ -230,6 +240,34 @@ test('wake check needs a fresh enabled idle frame on the same stream', async () 
   push({t:'wait', phrase:'', on:false})
   frame()
   assert.deepEqual(sent('wake checked'), [{t:'wake checked', of:2},{t:'wake checked', of:4}])
+})
+
+test('hanging up retires both meters and the local playback track, not the next call', async () => {
+  const {run, mics} = bar('local')
+  run(`
+    meter=captureMeter; roughly=none
+    const connected=new Set(), playing=new Set(), pending=new Set()
+    const audio=ctx; sound=async()=>{ctx=audio}
+    ctx.close=()=>pending.clear()
+    ctx.createAnalyser=()=>({})
+    ctx.createMediaStreamSource=stream=>({connect(){connected.add(stream);pending.add(stream)},disconnect(){connected.delete(stream)}})
+    ctx.createMediaStreamDestination=()=>{
+      const track={stop(){playing.delete(track)}}
+      playing.add(track)
+      return {stream:{getTracks:()=>[track]}}
+    }
+  `)
+  for (let i=0; i<2; i++) {
+    const call=run('call()')
+    mics[i].resolve(stream())
+    await call
+    assert.equal(run('connected.size'), 2)
+    assert.equal(run('playing.size'), 1)
+    run('hang()')
+    assert.equal(run('connected.size'), 0)
+    assert.equal(run('playing.size'), 0)
+    assert.equal(run('pending.size'), 0)
+  }
 })
 
 function player() {

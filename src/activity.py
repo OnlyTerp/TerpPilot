@@ -4,6 +4,7 @@ Hooks live only during a request. Injected input is ignored. A missing hook is a
 Timestamps use perf_counter, the same high-resolution clock as fresh observations.
 Only work in the window counts: typing, a click, a turn of the wheel, dragging. The mouse passing over it, a key coming up and the key he talks with do not,
 because each one that counts costs the job a pause and one more answer of its model.
+A prepared action also yields to bare mouse motion. Its separate counter never delays ordinary work.
 """
 import ctypes as c
 from ctypes import wintypes as w
@@ -34,9 +35,19 @@ def moused(message, down):
     return message in (0x201, 0x204, 0x207, 0x20B, 0x20A, 0x20E) or message == 0x200 and any(map(down, (1, 2, 4)))          # a move with a button down is dragging
 
 
+# ctypes keeps pointer types alive. A fresh layout per hook would stay after the job ended.
+class Key(c.Structure):
+    _fields_ = [("code", w.DWORD), ("scan", w.DWORD), ("flags", w.DWORD), ("time", w.DWORD), ("extra", c.c_size_t)]
+
+
+class Mouse(c.Structure):
+    _fields_ = [("point", w.POINT), ("data", w.DWORD), ("flags", w.DWORD), ("time", w.DWORD), ("extra", c.c_size_t)]
+
+
 class Watch:
     def __init__(self):
         self.events, self.serial = {}, 0
+        self.pointer = 0
         self.ready, self.error, self.thread_id = False, "", 0
         self.started = threading.Event()
         self.thread = None
@@ -79,12 +90,6 @@ class Watch:
         k.GetModuleHandleW.argtypes, k.GetModuleHandleW.restype = [w.LPCWSTR], w.HMODULE
         k.GetCurrentThreadId.restype = w.DWORD
 
-        class Key(c.Structure):
-            _fields_ = [("code", w.DWORD), ("scan", w.DWORD), ("flags", w.DWORD), ("time", w.DWORD), ("extra", c.c_size_t)]
-
-        class Mouse(c.Structure):
-            _fields_ = [("point", w.POINT), ("data", w.DWORD), ("flags", w.DWORD), ("time", w.DWORD), ("extra", c.c_size_t)]
-
         def down(key):
             return bool(u.GetAsyncKeyState(key) & 0x8000)
 
@@ -94,9 +99,12 @@ class Watch:
             return u.CallNextHookEx(None, code, message, data)
 
         def mouse(code, message, data):
-            if code >= 0 and moused(message, down):
+            if code >= 0 and (message == 0x200 or moused(message, down)):
                 event = c.cast(data, c.POINTER(Mouse)).contents
-                self.record(u.GetAncestor(u.WindowFromPoint(event.point), 2), bool(event.flags & 1))
+                if not event.flags & 1:
+                    self.pointer += 1
+                    if message != 0x200 or moused(message, down):
+                        self.record(u.GetAncestor(u.WindowFromPoint(event.point), 2))
             return u.CallNextHookEx(None, code, message, data)
 
         handlers, hooks, held = (callback(key), callback(mouse)), [], set()

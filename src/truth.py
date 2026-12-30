@@ -6,12 +6,14 @@ Here his words are held against the names in the window, and against what was re
     extra()   this step changes something that he did not speak of, although what he did speak of is right beside it
     gap()     he spoke of more than was done, and what can be said about that
     shown()   the window itself shows that what he asked for is done
+    in_front() he only wanted to be somewhere, and the window in front says itself that it is that
 
 When something does not fit, the brain is asked once more, with that one sentence, and never he. If it says the same again, he is told what was done, not what it says.
 A wrong guess costs one more question to the brain, so the rules only speak up when his words and a name in the window meet. They know English; in other languages they find nothing.
 """
 from functools import lru_cache
 import re
+from urllib.parse import unquote, urlsplit
 
 import native
 import privacy
@@ -209,6 +211,42 @@ def done(step, row, opened=False):
     return f"pressed {step['keys']}" if do == "key" else f"pressed {name}" if do == "point" else None
 
 
+def form_label(name):
+    """Progress is spoken aloud: field names only, never the contents."""
+    name = " ".join((name or "").split())
+    return name[:60] if name and not privacy.BOX.search(name) and not privacy.secret(name) else ""
+
+
+def form_blocker(goal, window, before, touched):
+    """State only visible problems, never guess which empty fields are required."""
+    for row in window.rows.values():
+        if row.get("wrong") and not row.get("is_password") and (name := form_label(row.get("label"))):
+            return f"The form marks {name} as invalid. What should go there?"
+    if SWITCH.search(goal) or BOXES & set(touched.values()):
+        for name, on in missing(goal, window, before, touched):
+            if label := form_label(name):
+                return f"{label} is still {'on' if on else 'off'}. I couldn't change it."
+    for row in window.rows.values():
+        if (row["role"] in ("Edit", "Spinner", "ComboBox") and not row.get("value") and not row.get("is_password")
+                and (name := form_label(row.get("label"))) and spoken(goal, name)):
+            return f"{name} is still empty. I couldn't fill it in."
+    return ""
+
+
+def form_progress(trail, problem):
+    steps = []
+    for action in trail:
+        if action.get("role") not in ("Edit", "Spinner", "ComboBox", "CheckBox", "RadioButton", "Button"):
+            continue
+        name = form_label(action.get("name"))
+        if name and name.casefold() not in problem.casefold():
+            if action.get("do") == "set":
+                steps.append(f"filled in {name}" if action.get("value") else f"cleared {name}")
+            elif action["role"] in ("Button", "CheckBox", "RadioButton"):
+                steps.append(f"pressed {name}")
+    return f"{did(steps)}. {problem}" if steps else problem
+
+
 def did(steps):
     """"I set Nights to 4 and pressed Save booking"."""
     steps = [s for i, s in enumerate(steps) if s and s not in steps[:i]]
@@ -311,7 +349,7 @@ def gap(goal, job):
                 so_far(deeds) + tongue.say(f"I only opened {deeds[-1][7:]}, and chose nothing in it."), False)
     if unsaved(goal, press, window) and not any(s.press is press and s.state == "yes" and s.how == "the file" for s in getattr(job, "saves", {}).values()):      # it stands in the file, also when the window shows nothing of it
         return (f"nothing in the window changed after {press.name}, so nobody knows whether this program saves with that. If there is a button or a menu command that saves, use it. If not, end the same way again",
-                so_far(deeds[:-1]) + tongue.say(f"I pressed {press.name}, but nothing in the window changed, so I cannot tell whether it worked."), True)
+                so_far(deeds[:-1]) + tongue.say(f"I pressed {press.name}, and nothing shows whether it worked."), True)
     if not english:
         return None
     before, out = job.looked.get(window.at["window_id"]), bool(job.waited) or any(map(ONCE.search, deeds))
@@ -344,9 +382,19 @@ def agrees(goal, name, on):
 
 
 def direct(goal, steps, before):
-    """A check for an exact, single change he named, when the brain supplied none. The caller still has to see the change on a new read."""
-    if not before or tongue.code != "en" or len(steps) != 1:
+    """Checks for exact changes he named when the brain supplied none. The caller still has to see every change on a new read."""
+    if not before or tongue.code != "en" or not steps:
         return []
+    if len(steps) > 1:
+        # Only independent replacements on the same form, in the order named.
+        # Never infer a save or a send from the contents of a field.
+        if any(s["do"] != "set" or type(s.get("id")) is not int for s in steps) or len({s["id"] for s in steps}) != len(steps):
+            return []
+        parts = re.split(r"(?i),? (?:and then|and|then) (?=(?:set|put|type|enter) )", goal)
+        if len(parts) != len(steps):
+            return []
+        checks = [x for part, step in zip(parts, steps) for x in direct(part, [step], before)]
+        return checks if len(checks) == len(steps) else []
     step = steps[0]
     i = step.get("id")
     if isinstance(i, list):                     # one step for several
@@ -360,14 +408,55 @@ def direct(goal, steps, before):
     label = re.escape(name.strip())
     if step["do"] == "set" and row["role"] in ("Edit", "ComboBox") and not step.get("add"):
         field = re.fullmatch(rf"(?i)set (?:the )?{label} to (.+)", said) or re.fullmatch(rf"(?i)(?:put|type|enter) (.+) in(?:to)? (?:the )?{label}", said)
-        if field and field[1] == str(step["value"]) and not privacy.secret(field[1]):
-            return [dict(id=i, value=field[1])]
+        if field and field[1] == str(step["value"]) and not NEXT.search(field[1]) and not privacy.secret(field[1]):
+            return [dict(id=i, field=name, value=field[1])]
     if step["do"] == "click" and row["role"] in TICKS | {"Button"} and type(row.get("selected")) is bool:
         if re.fullmatch(rf"(?i)(?:un)?(?:tick|check|select) (?:the )?{label}|turn (?:on|off) (?:the )?{label}", said):
             return [dict(id=i, selected=wants(said, name))]
         if re.fullmatch(rf"(?i)(?:press|click) (?:the )?{label}", said):
             return [dict(id=i, selected=not row["selected"])]
     return []
+
+
+FRONT_PAGE = ({"homepage"}, {"home"}, {"front"}, {"main"}, {"start"})
+
+
+def sought(part):
+    """The words that name what he wants to be at."""
+    return [w for w in words.clean(part) if w not in words.THITHER]
+
+
+def in_front(part, window, step, press=None):
+    """He only wanted to be somewhere: does what is in front now say itself that this is it? A window, tab or page that the host brought up says so by its title, its program or its address. For what was pressed,
+    its name has to stand somewhere new: in the title or as a heading, not only in the row that was pressed, or that row is the chosen one now. part: his words, in English."""
+    want, web = sought(part), hasattr(window, "url")
+    at = urlsplit(window.url or "") if web else None
+    if set(want) in FRONT_PAGE:
+        root = web and at.scheme in ("http", "https") and at.path.rstrip("/").casefold() in ("", "/home", "/index.html")
+        return bool(root and not at.query and (step["do"] in ("go", "tab") or press and (press.url != window.url or press.leads(press.rows.get(step.get("id")) or dict(role=""), window.url))))
+    if not want:
+        return False
+    title = set(words.clean(re.sub(r"_", " ", str(getattr(window, "title", "") or (getattr(window, "at", None) or {}).get("title") or ""))))
+    if not press:
+        named = title | set(words.clean(re.sub(r"(?i)\.exe$", "", str(getattr(window, "app", "") or ""))))
+        if web:
+            named = title | set(words.clean(re.sub(r"[-_+]", " ", unquote(f"{at.hostname or ''} {at.path}"))))
+        return set(want) <= named
+    row = press.rows.get(step.get("id"))
+    name = words.clean((row or {}).get("label") or "")
+    hits = [w for w in want if w in name]
+    seen = {w for text in press.words for w in text.split()}
+    if not hits or 2 * len(hits) < len(want) or any(w not in hits and not words.misheard(w, name, seen) for w in want):
+        return False
+    now = press.now(step.get("id"), window)
+    if now and now.get("selected") and not row.get("selected"):
+        return True
+    if web and window.url != press.url and set(hits) <= set(words.clean(re.sub(r"[-_+=/?&.]", " ", unquote(window.url)))) - set(words.clean(re.sub(r"[-_+=/?&.]", " ", unquote(press.url)))):
+        return True                             # it led to an address with that name in it
+    if set(hits) <= title and not set(hits) <= set(words.clean(press.place[1] or "")):
+        return True
+    own = {proof.flat(r.get("label")) for r in (row, now) if r}
+    return any((flat := proof.flat(text)) not in press.words and flat not in own and len(flat) <= len(proof.flat(row["label"])) and set(hits) <= set(words.clean(text)) and not proof.bad(text) for text in proof.said(window))
 
 
 def shown(goal, job):

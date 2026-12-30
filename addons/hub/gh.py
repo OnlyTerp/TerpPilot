@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import threading
+import time
 import unicodedata
 
 GONE = "(hidden, it looks like a key)"
@@ -60,7 +61,7 @@ def program():
     for base in filter(None, (os.environ.get("ProgramFiles"), os.environ.get("ProgramW6432"))) if windows else ():
         if os.path.isfile(there := os.path.join(base, "GitHub CLI", "gh.exe")):         # installed since TerpPilot was started, so not in its PATH yet
             return there
-    raise RuntimeError("GitHub's program gh is not on this PC. Get it from cli.github.com, then type gh auth login in a terminal")
+    raise RuntimeError("GitHub's program gh is not on this PC. Get it from cli.github.com, then type gh auth login in a terminal. Until then I can only read what stands on the open GitHub page")
 
 
 def surroundings(folder):
@@ -74,7 +75,18 @@ class Gh:
     WAIT, MOST = 30, 4_000_000
 
     def __init__(self, folder):
-        self.folder, self.command, self.p, self.stopped, self.lock = str(folder), None, None, False, threading.Lock()
+        self.folder, self.command, self.now, self.stopped, self.lock = str(folder), None, set(), False, threading.Lock()
+        self.looked = -99.0, False
+        self.wide = True                        # may several be asked at once? The tests answer one after the other
+
+    def missing(self):
+        """Is gh not on this PC? Asked while he still talks, so the answer is kept for a while."""
+        if not self.command and time.monotonic() - self.looked[0] > 60:
+            try:
+                self.looked = time.monotonic(), not program()
+            except RuntimeError:
+                self.looked = time.monotonic(), True
+        return not self.command and self.looked[1]
 
     def run(self, *args, send=None, writes=False, part=False):
         """What it prints. part: enough is enough, the rest of a long log is not waited for. writes: when this is cut off, nobody knows whether it went through."""
@@ -85,9 +97,10 @@ class Gh:
         with self.lock:
             command = self.command or [program()]
             try:
-                p = self.p = subprocess.Popen([*command, *args], cwd=self.folder, env=surroundings(self.folder), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kinds)
+                p = subprocess.Popen([*command, *args], cwd=self.folder, env=surroundings(self.folder), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kinds)
             except OSError as e:
                 raise RuntimeError(f"gh does not start: {e.strerror}")
+            self.now.add(p)
         out, err, full = bytearray(), bytearray(), threading.Event()
 
         def read(pipe, to, most):
@@ -116,6 +129,9 @@ class Gh:
         except subprocess.TimeoutExpired:
             end(p)
             raise RuntimeError("GitHub did not answer in time" + unsure)
+        finally:
+            with self.lock:
+                self.now.discard(p)
         for t in threads[:2]:
             t.join(2)                           # a browser it opened can hold on to these
         if self.stopped:
@@ -133,10 +149,34 @@ class Gh:
         except ValueError:
             raise RuntimeError("gh gave an answer I cannot read" + (f". {AGAIN}" if more.get("writes") else ""))
 
+    def together(self, *asks):
+        """Several looks at once, because each takes its moment. What came of them, in that order. The first that went wrong counts for all."""
+        if not self.wide or len(asks) < 2:
+            return [ask() for ask in asks]
+        got = [None] * len(asks)
+
+        def one(n):
+            try:
+                got[n] = True, asks[n]()
+            except Exception as e:
+                got[n] = False, e
+        threads = [threading.Thread(target=one, args=(n,), daemon=True) for n in range(1, len(asks))]
+        for t in threads:
+            t.start()
+        one(0)
+        for t in threads:
+            t.join()
+        for good, x in got:
+            if not good:
+                raise x
+        return [x for _, x in got]
+
     def stop(self):
         self.stopped = True
-        if self.p:
-            end(self.p)
+        with self.lock:
+            now = list(self.now)
+        for p in now:
+            end(p)
 
 
 def end(p):

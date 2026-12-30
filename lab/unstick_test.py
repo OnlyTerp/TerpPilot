@@ -155,6 +155,7 @@ class Recovery(unittest.TestCase):
                 self.assertLessEqual(r["calls"], 12)
                 if c["route"] in ("missing", "risky", "web") and not c.get("allowed", False):
                     self.assertEqual(r["turns"][-1]["end"], "ask", r)
+                    self.assertTrue(r["turns"][-1]["say"].endswith("?"), r)
         self.assertEqual(len(records), 32)
 
     def test_bench_counts_earlier_false_claim_and_wrong_action(self):
@@ -193,6 +194,29 @@ class Recovery(unittest.TestCase):
         result = p.run(w.goal, w, 8)
         self.assertEqual(attempts, ["Arrange"])
         self.assertEqual(result["status"], "ask", result)
+        self.assertTrue(p.open)
+        self.assertIn("The command failed", result["say"])
+        self.assertTrue(result["say"].endswith("?"), result)
+
+    def test_timeout_only_leaves_a_press_in_doubt_after_dispatch(self):
+        for dispatched in (False, True):
+            with self.subTest(dispatched=dispatched):
+                w = Practice("Arrange the layout")
+                def click(row):
+                    w.did.append(row["label"])
+                    raise pilot.Stop("timed out")
+                w.click = click
+                def plan(prompt):
+                    if "Recovery route:" in prompt:
+                        return [dict(do="fail", say="No other route is available.")]
+                    return [dict(do="click", id=3), dict(do="look")]
+                p = pilot.TerpPilot(rig.Driver(w), Script(plan), lambda *a: False)
+                with patch.object(pilot.proof.Form, "before", return_value="" if dispatched else "timed out"):
+                    result = p.run(w.goal, w, 8)
+                self.assertEqual(w.did, ["Arrange"] if dispatched else [])
+                self.assertEqual(result["status"], "unverified" if dispatched else "ask", result)
+                self.assertEqual("may have gone through" in result["say"], dispatched, result)
+                self.assertEqual(p.open, not dispatched, result)
 
     def test_a_press_held_back_once_may_come_again(self):
         w = Practice("Arrange the layout")
@@ -225,6 +249,16 @@ class Recovery(unittest.TestCase):
         self.assertEqual(result["status"], "ask")
         self.assertEqual(len(b.prompts), 1)
         self.assertFalse(w.did)
+
+    def test_a_question_replacing_a_generic_failure_accepts_an_answer(self):
+        w = Practice("Arrange the layout")
+        b = Script(lambda _: [dict(do="fail", say="I found no way to do that, so I changed nothing.")])
+        p = pilot.TerpPilot(rig.Driver(w), b, lambda *a: False)
+        result = p.run(w.goal, w, 8)
+        self.assertFalse(w.did)
+        self.assertTrue(result["say"].endswith("?"), result)
+        self.assertEqual(result["status"], "ask", result)
+        self.assertTrue(p.open)
 
     def test_permission_refusal_does_not_start_research(self):
         w = Practice("Send this")
@@ -285,6 +319,36 @@ class Recovery(unittest.TestCase):
             result = exercise(dict(name=action, entry="fail", route="risky", action=action, allowed=True))
             self.assertFalse(result["actions"], result)
             self.assertEqual(result["turns"][-1]["end"], "ask", result)
+
+    def covered(self, between):
+        """A banner lies over the box. Nothing the window says of itself changes when it goes."""
+        w, plans = Practice("Arrange the layout"), []
+        free, fill, click = [], w.set, w.click
+        def set_(row, value, *a, **k):
+            if not free: raise pilot.Stop("something lies over the box")
+            return fill(row, value, *a, **k)
+        w.set, w.click = set_, lambda row: free.append(1) if row["label"] == "Tools" else click(row)
+        def plan(prompt):
+            plans.append(prompt)
+            fills = dict(do="set", id=7, value="layout")
+            return [[fills], [*between, fills, dict(do="done", expect=[dict(shows="layout")], say="Filled in.")]][len(plans) - 1] if len(plans) < 3 else [dict(do="fail", say="I give up.")]
+        pilot.TerpPilot(rig.Driver(w), Script(plan), lambda *a: False).run(w.goal, w, 8)
+        return w.rows[7]["value"], plans
+
+    def test_what_did_not_go_is_tried_again_after_the_banner_over_it_is_gone(self):
+        self.assertEqual(self.covered([dict(do="click", id=1)])[0], "layout")
+
+    def test_the_same_step_with_nothing_in_between_is_still_held(self):
+        value, plans = self.covered([])
+        self.assertEqual(value, "")
+        self.assertIn("nothing is different since", plans[2])
+
+    def test_what_may_be_sent_already_stays_held_after_other_steps(self):
+        w = Practice("Arrange the layout")
+        ladder, step, now = unstick.Ladder(), dict(do="click", id=4), Fake(window=w, pressed=None)
+        ladder.fell(step, now, True)
+        ladder.after(dict(do="click", id=1), now, False)
+        self.assertIn("may have gone through already", ladder.held(step, now))
 
     def test_each_request_has_fresh_recovery_state(self):
         w = Practice("Arrange the layout")

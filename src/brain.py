@@ -9,6 +9,7 @@ Every brain is one conversation: ask(text, on_text, picture) gives dict(text, fi
 except, where asked for, a web search, and it cannot act. kill() ends it at once, close() politely, gone() says whether it still runs.
 """
 import collections
+import contextlib
 import copy
 import errno
 import json
@@ -103,6 +104,23 @@ class Timed:
             self.out.append(text)
             if self.on_text:
                 self.on_text(text)
+
+    def retry(self, e, tries):
+        """Only the planner can retract a fragment, and only before its first step leaves the parser."""
+        if self.out:
+            rewind = getattr(self.on_text, "rewind", None)
+            if not (rewind and (busy.cut(e) or busy.late(e)) and rewind()):
+                return False
+            self.out.clear()
+            self.first = None
+        if tries.disconnects + tries.once >= 2 and (busy.cut(e) or busy.late(e)) and not (tries.brain.dead or tries.brain.dropped):
+            # The outer reconnect loop can start an entirely new question. It must not reset this budget.
+            b = tries.brain
+            who = getattr(b, "called", "Anthropic")
+            raise line.NoReplay(parts.unsealed(e, who, own=b.slow) or str(broke(e, who, b.name, b.kept, getattr(b, "near", False), begun=b.stream is not None))) from e       # what helps is the reason: a wrong clock, a server that does not run
+        if isinstance(e, tries.brain.lib.APIConnectionError):
+            tries.brain.moved(e)               # refresh the route, but still count this attempt
+        return tries.again(e)
 
     def done(self, final=None, *, search=None):
         end, text = time.perf_counter(), "".join(self.out)
@@ -243,11 +261,13 @@ class Warm:
 class Numbered(Warm):
     """A brain that can be told to stop writing. Its questions have numbers, so that giving one up, however late that comes, never touches the one after it."""
     number = asking = unwanted = 0              # of the last question, of the one that is being answered, and of the last one nobody waits for any more
+    here = threading.local()                    # number: of the question that this thread asks. The next one can have begun before this one is read to its end
     dropped = property(lambda self: 0 < self.number == self.unwanted)
 
     def begin(self):
         self.number += 1
-        self.asking = self.number
+        self.asking = self.here.number = self.number
+        return self.number
 
     def drop(self):
         n = self.asking
@@ -508,8 +528,11 @@ class CodexBrain(Numbered):
             self.kill()
             raise
 
-    def new_side(self):
-        thread = self.rpc("thread/start", self.how)["thread"]["id"]
+    plan_rules = ""
+
+    def new_side(self, rules=""):
+        how = dict(self.how, baseInstructions=self.how["baseInstructions"] + "\n" + rules) if rules else self.how
+        thread = self.rpc("thread/start", how)["thread"]["id"]
         self.check_thread(thread)
         return Side(thread)
 
@@ -651,6 +674,8 @@ class CodexBrain(Numbered):
 
     def tell(self, asked, *said, but=None, note=None):
         """A question and what came of it. The thread it was put to knows that, and may need a note instead."""
+        if self.plan_rules:
+            return
         items = [dict(type="message", role="user", content=asked), *said]
         if len(self.sides) < self.MOST:         # with all of them there, nobody new has to be told
             self.past += items
@@ -670,7 +695,7 @@ class CodexBrain(Numbered):
                 pass
 
     def ask(self, text, on_text=None, picture=None):
-        self.begin()
+        mine = self.begin()
         try:
             return self.answer(text, on_text, picture)
         except (OSError, ValueError, RuntimeError):
@@ -678,19 +703,33 @@ class CodexBrain(Numbered):
                 raise line.NoReplay(self.BLOCKED) from None
             raise
         finally:
-            self.asking = 0
+            if self.asking == mine:             # else the next question has begun already, and that one can be given up too
+                self.asking = 0
 
     def answer(self, text, on_text, picture):
-        t, last, begun, given_up = Timed(on_text), "", None, lambda: self.several and self.dropped        # begun: the piece of its answer that is still being written
+        mine = self.here.number
+        dropped = lambda: self.unwanted >= mine         # and not self.dropped: that is about the newest question, and when that one has begun, this one was given up all the same
+        t, last, begun, given_up = Timed(on_text), "", None, lambda: self.several and dropped()        # begun: the piece of its answer that is still being written
         search = Lookup() if "webSearch" in self.fine else None
         picture = "data:image/png;base64," + picture if picture and self.sees else None
         asked = [*([dict(type="input_image", image_url=picture, detail="high")] if picture else []), dict(type="input_text", text=text)]
-        while not (side := min((s for s in self.sides if s.ready), key=lambda s: s.new, default=None)):
-            self.tidy(False)
-            self.until(lambda: given_up() or not all(s.busy for s in self.sides))
-            if given_up():                      # never put, but whoever gave it up counts on it being known
-                self.tell(asked, item("user", self.CUT))
-                return t.done(search="none" if search else None)
+        # Create the temporary conversation under the same lock as tidy().
+        # It has no earlier questions and must never feed an ordinary side.
+        if self.plan_rules:
+            try:
+                side = self.new_side(self.plan_rules)
+            except line.NoReplay:
+                self.kill()
+                raise
+            if dropped():
+                return t.done()
+        else:
+            while not (side := min((s for s in self.sides if s.ready), key=lambda s: s.new, default=None)):
+                self.tidy(False)
+                self.until(lambda: given_up() or not all(s.busy for s in self.sides))
+                if given_up():                      # never put, but whoever gave it up counts on it being known
+                    self.tell(asked, item("user", self.CUT))
+                    return t.done(search="none" if search else None)
         self.sides = [side, *(s for s in self.sides if s is not side)]
         side.news, side.busy, side.read, side.new = collections.deque(), True, False, False
         try:
@@ -699,10 +738,10 @@ class CodexBrain(Numbered):
             except RuntimeError:
                 side.busy = False
                 raise
-            self.turn = self.number, side.id, turn.get("id")
+            self.turn = mine, side.id, turn.get("id")
             turn_id = turn.get("id") if isinstance(turn.get("id"), str) and turn["id"].strip() else None
-            if self.dropped:                    # before it had a name
-                self.cut_off(self.number)
+            if dropped():                       # before it had a name
+                self.cut_off(mine)
             while True:
                 self.until(lambda: given_up() or side.news)
                 if given_up():
@@ -714,7 +753,7 @@ class CodexBrain(Numbered):
                 if search and method.startswith("item/") and (not turn_id or params.get("turnId") != turn_id):
                     if method != "item/started" or params["item"].get("type") in self.fine:
                         continue               # an old turn must not supply this answer or its search
-                if begun is not None and not self.dropped and (method == "error" and params.get("willRetry") or method == "item/agentMessage/delta" and params.get("itemId", "") != begun):
+                if begun is not None and not dropped() and (method == "error" and params.get("willRetry") or method == "item/agentMessage/delta" and params.get("itemId", "") != begun):
                     self.kill()                 # the line broke in the middle, and Codex asks anew by itself: its first steps would run a second time. A new planner is told which ones ran
                     raise Cut()
                 if search and method == "error":
@@ -746,9 +785,11 @@ class CodexBrain(Numbered):
                     break
             if self.several:
                 self.tell(asked, item("assistant", last if search else last or "".join(t.out), phase="final_answer"), but=side)
-            return t.done(last, search=search.receipt(not self.dropped) if search else None)
+            return t.done(last, search=search.receipt(not dropped()) if search else None)
         finally:
             side.news, side.read = None, not given_up()
+            if self.plan_rules:
+                self.sides.remove(side)
 
     def gone(self):
         return self.p.poll() is not None
@@ -959,7 +1000,7 @@ class AnthropicBrain(Web):
                         m = self.stream.get_final_message()
                     wanted()
                 except Exception as e:
-                    if len(t.out) == n and (isinstance(e, a.APIConnectionError) and self.moved(e) or tries.again(e)):
+                    if (not n and t.retry(e, tries)) or (n and len(t.out) == n and tries.again(e)):
                         continue
                     if self.dropped:            # while it waited
                         raise RuntimeError("dropped") from e
@@ -1408,7 +1449,7 @@ class OpenBrain(Web):
                 self.went = before              # nobody was reached, so nothing went
             if not (isinstance(e, o.APIError) or busy.cut(e) or busy.late(e)):          # the last two: the line broke in the middle of an answer, and the library lets that through as it is
                 raise
-            if not t.out and (isinstance(e, o.APIConnectionError) and self.moved(e) or self.tries.again(e)):
+            if t.retry(e, self.tries):
                 return True
             if self.dead:                       # maybe while it waited
                 raise RuntimeError("stopped") from e
@@ -1449,7 +1490,7 @@ class OpenBrain(Web):
         if why == "length":                     # half an answer is none, even when it was written down completely
             raise Down(f"{self.name} ran out of room before it finished answering." + (" Give it a longer context, 32,000 tokens or more." if self.near else " Ask me for a smaller part of it."))
         if not t.out:
-            if why in ("stop", "tool_calls") and not self.dropped and not self.tries.once:
+            if why in ("stop", "tool_calls") and not self.dropped and not self.tries.once and not self.tries.disconnects:
                 self.tries.once = True          # the model ended cleanly and said nothing, or only thought. Nothing has run, so ask once more
                 print(f"{self.name} gave an empty answer ({'after thinking' if mused else 'calls of tools that say nothing' if calls else 'not a word'}), asked once more", flush=True)
                 return True
@@ -1618,6 +1659,35 @@ class FastPlanner:
         self.strong.kill()
 
 
+@contextlib.contextmanager
+def one_plan(brain, rules):
+    """One bounded question under the planner lock. Do not teach the ordinary planner new step types."""
+    if isinstance(brain, FastPlanner):
+        brain.previous = ""       # do not append a proposal from an unrelated helper task
+        brain = brain.strong
+    if isinstance(brain, CodexBrain):
+        brain.plan_rules = rules
+        try:
+            yield
+        finally:
+            brain.plan_rules = ""
+    elif isinstance(brain, (OpenBrain, AnthropicBrain)):
+        talk = brain.talk
+        if isinstance(brain, OpenBrain):
+            brain.talk = [dict(role="system", content=brain.rules + "\n" + rules)]
+        else:
+            system, brain.talk = brain.system, []
+            brain.system = [*system, dict(type="text", text=rules)]
+        try:
+            yield
+        finally:
+            brain.talk = talk
+            if isinstance(brain, AnthropicBrain):
+                brain.system = system
+    else:
+        yield       # fixed-system clients get the rules in the offer
+
+
 def make(role, system, web=False, setup=None):
     """A brain for this role, "brain" (plans), "thinker" or "helper", as the setup says. web: it may search the web, if this kind can."""
     setup = setup or parts.now()
@@ -1644,6 +1714,8 @@ def holds(m):
 
 def made(m, system, web):
     use = m["use"]
+    if use == "none":
+        raise Down("Nothing is connected yet that thinks for me.")
     def configured(b):
         if not m.get("sees", True):
             b.sees = False

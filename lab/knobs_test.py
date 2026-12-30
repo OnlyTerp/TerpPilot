@@ -81,6 +81,54 @@ for name, mark, was, value in (("two and a half", ".", 2, "2.5"), ("the same in 
 r = spin(Box(".", "1", most=500), "900"); check("number box: more than it takes is still said", "500" in r[0], r); r = spin(Box(".", "1"), "many"); check("number box: a word it does not know: what it shows now is said", "now says" in r[0], r)
 
 
+def late_options(names, *, replace=False, aria="autocomplete=list", delay=1.1, redrawn=0, slips=0, blank=()):
+    """An autocomplete that accepts typing at once, but confirms only a click on a late option."""
+    clock, picked = Fake(now=0), []
+    box = dict(id=1, role="ComboBox", label="City", el=Fake(CurrentName="City", CurrentAriaProperties=aria, GetCurrentPattern=lambda _: True))
+    view = Fake(body=[box], rows={1: box}, value_of=lambda r: "Oslo", set=lambda r, text: None, fox=False,
+                point=lambda r: slip() or (r["id"], 1), tap=lambda x, y: picked.append(x), quit=lambda: False, had_stop=lambda: False)
+    def slip():
+        """The entry is taken away just as its place is asked for."""
+        view.slips = getattr(view, "slips", 0) + 1
+        if view.slips <= slips:
+            view.drawn += 1; raise page.Stop("'Oslo' is no longer there")
+    def steady():
+        view.drawn = getattr(view, "drawn", 0) + (clock.now >= delay)
+        options = [dict(id=i + 10 * min(view.drawn, redrawn), label=name, role="ListItem", enabled=True, el=object()) for i, name in enumerate(names, 2)] if clock.now >= delay and view.drawn not in blank else []
+        view.body = [box, *options]
+        view.rows = {r["id"]: r for r in view.body}
+        if replace and options:
+            view.rows[1] = dict(box, label="Another city")
+        return view
+    view.steady = steady
+    clock.perf_counter = lambda: clock.now
+    clock.sleep = lambda delay: setattr(clock, "now", clock.now + delay)
+    with patch.multiple(knobs, time=clock, uia=lambda: (None, None), opener=lambda _: None,
+                        elements=lambda *args: [], inside=lambda *args: False):
+        problem = why(lambda: knobs.choose(view, box, "Oslo"))
+    return picked, problem, clock.now
+
+
+picked, problem, elapsed = late_options(["Oslo"], aria="", delay=.68)
+check("a list arriving at the first deadline gets a confirming read", picked == [2] and not problem and elapsed < .85, (picked, problem, elapsed))
+for aria in ("", "autocomplete=inline;haspopup=false"):
+    picked, problem, elapsed = late_options([], aria=aria)
+    check("typing without a list takes no extra wait", not problem and not picked and elapsed <= .75, elapsed)
+for aria in ("autocomplete=list", "autocomplete=both", "haspopup=listbox", "expanded=true"):
+    picked, problem, elapsed = late_options(["Oslo"], aria=aria)
+    check("a delayed choice is committed, not just typed", picked == [2] and not problem and 1.1 <= elapsed < 1.3, (picked, problem, elapsed))
+for names, replaced in ((["Oslo", "Oslo"], False), (["Oslo"], True)):
+    picked, problem, _ = late_options(names, replace=replaced)
+    check("do not pick an ambiguous or displaced suggestion", not picked and problem, (picked, problem))
+
+picked, problem, _ = late_options(["Oslo"], redrawn=4)
+check("a list that is drawn anew meanwhile: the same name, where it stands now", picked == [42] and not problem, (picked, problem))
+picked, problem, _ = late_options(["Oslo"], redrawn=99)
+gone, why_not, _ = late_options(["Oslo"], redrawn=99, slips=99); check("  nor is one pressed whose entry is always gone", not gone and why_not, (gone, why_not))
+gone, why_not, _ = late_options(["Oslo"], redrawn=1, slips=1); check("  it is drawn anew just as the place of the entry is asked for: looked up once more", len(gone) == 1 and not why_not, (gone, why_not))
+gone, why_not, _ = late_options(["Oslo"], blank=(3, 4)); check("  and it is empty for a moment on the way", len(gone) == 1 and not why_not, (gone, why_not))
+check("  one that never rests is left alone", not picked and problem, (picked, problem))
+
 # ---- dates
 def pc(day="M/d/yyyy", noon=("AM", "PM"), months=()):
     """Another PC: how it writes a date, and its names."""
@@ -130,6 +178,7 @@ class Page:
     fox = False
     def point(s, x): return x["id"], 0
     def tap(s, x, y): s.at = x
+    def on_to(s, x): pass
     def digits(s, text): typed[s.at] = int(text)
 was = knobs.field; knobs.field = lambda p, x: typed.get(x["id"]); r = why(lambda: knobs.fill(Page(), dict(id=9, role="Edit"), fields, "14:30"))
 check("page: a time box with seconds is not left half empty, which counts as empty", not r and typed == {1: 14, 2: 30, 3: 0}, (r, typed)); typed.clear()
@@ -266,7 +315,7 @@ def tk_input():
             check("Tk: no Escape to another thread of that program", not escapes)
             windows.append(2)
             r = why(lambda: tk.opened(1, {1}))
-            check("Tk: no false closure", "still open" in r and escapes == [(2, knobs.ESCAPE)], r)
+            check("Tk: no false closure", "still open" in r and escapes == [(1, 0), (2, knobs.ESCAPE)], (r, escapes))          # first its own window hears that the button is up: until then the menu takes no key
             api.IsWindowVisible = lambda h: False
             check("Tk: confirmed closure", "I closed it" in why(lambda: tk.opened(1, {1})))
 
@@ -425,6 +474,43 @@ def stopped_custom():
 
 
 stopped_custom()
+
+
+def qt_bar():
+    """The menu bar gives Invoke even for a submenu. A neighbouring command must never be tried to see what it does."""
+    for case in ("choose", "stop", "command", "duplicate", "other thread", "renamed", "not a menu"):
+        hits, keys, clock = [], [], Fake(now=0.)
+        clock.perf_counter = lambda: clock.now
+        clock.sleep = lambda n: setattr(clock, "now", clock.now + n)
+        api = Fake(IsWindowEnabled=lambda h: True, IsWindowVisible=lambda h: not keys,
+                   GetWindowThreadProcessId=lambda h, _: 2 if h == 2 and case == "other thread" else 1,
+                   PostMessageW=lambda h, *a: keys.append(h))
+        kind = lambda h: "Qt5QWindowIcon" if h == 1 else "Qt5QWindowPopupDropShadowSaveBits"
+        root = Fake(CurrentName="Tools Alt+s" if case != "renamed" else "Help Alt+h", CurrentIsEnabled=True)
+        item = Fake(CurrentName="Preferences Ctrl+P", CurrentIsEnabled=True)
+        legacy = Fake(CurrentDefaultAction="Press" if case == "command" else "ShowMenu")
+        client = Fake(ElementFromHandle=lambda h: Fake(CurrentControlType=50003 if case == "not a menu" else knobs.MENU))
+        w = Fake(at=dict(window_id=1, pid=1), rows={1: dict(role="MenuItem", label="Tools Alt+s")})
+        if case == "duplicate":
+            w.rows[2] = dict(role="MenuItem", label="Tools Alt+t")
+
+        def stop():
+            if hits and case == "stop":
+                raise ValueError("stopped")
+
+        with patch.multiple(knobs, time=clock, u=api, native=Fake(kind=kind),
+                            tops=lambda pid: [1, 2] if hits and not keys else [1], java=lambda h: None,
+                            bar=lambda *a: None, element=lambda *a: root, elements=lambda *a: [item],
+                            opener=lambda el: None, pattern=lambda *a: legacy, ticked=lambda *a: False,
+                            uia=lambda: (client, Fake(IUIAutomationLegacyIAccessiblePattern=object)),
+                            invoke=lambda el: hits.append(el.CurrentName)):
+            err = why(lambda: knobs.menu(w, ["Tools", "Preferences"], check=stop))
+        want = ["Tools Alt+s", "Preferences Ctrl+P"] if case == "choose" else ["Tools Alt+s"] if case in ("stop", "other thread", "not a menu") else []
+        check("Qt menu: " + case, hits == want and keys == ([2] if case == "stop" else []) and
+              (case != "stop" or err == "stopped"), (hits, keys, err))
+
+
+qt_bar()
 
 
 # ---- lists and pages that scroll
