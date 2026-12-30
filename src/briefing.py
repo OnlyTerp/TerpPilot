@@ -127,16 +127,31 @@ def powerpoint(prog, parts):
     return back
 
 
-def create(app, act, title):
+def written(sections, slides):
+    """Planner text is literal data. Reject rather than silently cutting its conclusion."""
+    if not isinstance(sections, list) or not (5 if slides else 1) <= len(sections) <= 5:
+        raise Trouble("write five sections for slides or one to five for a summary")
+    for pair in sections:
+        if not isinstance(pair, list) or len(pair) != 2 or any(
+                not isinstance(s, str) or not s.strip() or len(s) > limit or not s.isprintable()
+                for s, limit in zip(pair, (45, 175))):
+            raise Trouble("each section needs a short heading (45 characters) and one paragraph (175 characters)")
+    return [tuple(pair) for pair in sections]
+
+
+def create(app, act, title, sections, offline):
     slides = act == "slides"
     if hasattr(app, "sheet"):
         box = workbook.selection(app)
         parts = figures(workbook.Table(box, app.values(box)))
-    else:
+    elif offline:
         parts = extracts(app)
+    else:
+        parts = written(sections, slides)
     if slides and len(parts) < 5:
         raise Trouble("select enough material for five distinct slides")
-    parts = [(short(head, 45), short(text)) for head, text in parts]
+    if offline or hasattr(app, "sheet"):
+        parts = [(short(head, 45), short(text)) for head, text in parts]
     if isinstance(app, office.Libre):
         desktop = app.made.createInstance("com.sun.star.frame.Desktop")
         kind = "simpress" if slides else "swriter"
@@ -153,4 +168,5 @@ def create(app, act, title):
         doc = prog.Documents.Add()
         prog.Visible = True
         back = summary(office.Word(doc.ActiveWindow), parts, title)
-    return f"Made {'five slides' if slides else 'a summary'} in {name}. The draft is not saved.", back
+    note = "Offline: I used extracts from the document. " if offline else ""
+    return f"{note}Made {'five slides' if slides else 'a summary'} in {name}. The draft is not saved.", back
