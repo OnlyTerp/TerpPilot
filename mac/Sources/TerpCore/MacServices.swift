@@ -370,15 +370,19 @@ public final class MacServices: Services, @unchecked Sendable {
         case "play song":
             try Self.playSong { try self.tool("/usr/bin/osascript", ["-e", $0], polls: 200) }
         case "play", "pause":
-            if let why = Self.leftAlone(act, Self.sounding()) {
-                if act == "play" { throw Trouble(why) }         // it does not play, so what was to come after it waits
+            let was = Self.sounding()
+            if let why = Self.leftAlone(act, was) {
+                if act == "play" || was == nil { throw Trouble(why) }
                 return tongue == .de && act == "pause" ? "Es läuft gerade nichts." : why.capital + "."
             }
             Self.media(16)
-        case "next": Self.media(17)
-        case "previous": Self.media(18)
-        case "brighter": for _ in 0..<2 { Self.media(2) }
-        case "darker": for _ in 0..<2 { Self.media(3) }
+            throw Unsure("I sent the media key, but macOS doesn't tell me which player responded")
+        case "next", "previous":
+            Self.media(act == "next" ? 17 : 18)
+            throw Unsure("I sent the \(act) track key, but I can't verify the track")
+        case "brighter", "darker":
+            for _ in 0..<2 { Self.media(act == "brighter" ? 2 : 3) }
+            throw Unsure("I sent the brightness keys, but I can't verify the display level")
         case "screen off": try tool("/usr/bin/pmset", ["displaysleepnow"])
         case "sleep": try tool("/usr/bin/pmset", ["sleepnow"])
         case "restart", "shut down", "log out":
@@ -473,6 +477,7 @@ public final class MacServices: Services, @unchecked Sendable {
     /// The key only switches between playing and not. Pausing what is silent would start it, and playing what plays would stop it.
     static func leftAlone(_ act: String, _ sounding: Bool?) -> String? {
         switch (act, sounding) {
+        case (_, nil): "I can't read the playback state, so I left the media key alone"
         case ("pause", false): "nothing is playing"
         case ("play", true): "another app has its sound on already. I can't tell whether that is your music, so I left it alone"
         default: nil
@@ -486,11 +491,18 @@ public final class MacServices: Services, @unchecked Sendable {
             var out = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
             return AudioObjectGetPropertyData(of, &a, 0, nil, &size, &out) == noErr ? out : nil
         }
-        func number(_ of: AudioObjectID, _ what: AudioObjectPropertySelector) -> UInt32 {
+        func number(_ of: AudioObjectID, _ what: AudioObjectPropertySelector) -> UInt32? {
             var a = AudioObjectPropertyAddress(mSelector: what, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain), v = UInt32(0), size = UInt32(4)
-            return AudioObjectGetPropertyData(of, &a, 0, nil, &size, &v) == noErr ? v : 0
+            return AudioObjectGetPropertyData(of, &a, 0, nil, &size, &v) == noErr ? v : nil
         }
-        return list(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList)?.contains { number($0, kAudioProcessPropertyIsRunningOutput) != 0 && number($0, kAudioProcessPropertyPID) != UInt32(getpid()) }
+        guard let processes = list(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList) else { return nil }
+        for process in processes {
+            guard let running = number(process, kAudioProcessPropertyIsRunningOutput) else { return nil }
+            if running == 0 { continue }
+            guard let pid = number(process, kAudioProcessPropertyPID) else { return nil }
+            if pid != UInt32(getpid()) { return true }
+        }
+        return false
     }
 
     private static func device() -> AudioDeviceID? {

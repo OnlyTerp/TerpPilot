@@ -31,7 +31,7 @@ struct BrowsingKnack: Knack {
     private static let joinedUp = Rule(#"\b(?:and|then|but)\b"#)
     private static let half: Set<String> = ["the", "a", "an", "my", "to", "on", "of", "in", "for", "at", "with", "um", "uh", "it", "this", "that"]
     private static let plainly: [(Rule, String)] = [
-        (Rule(#"how many(?: browser)? tabs (?:(?:do|have) i (?:have|got)(?: open)?|are (?:there|open|there open)|(?:do i have|i have) open|are open)(?: (?:here|in this window|in this browser))?|count (?:my|the)(?: open)? tabs"#), "count tabs"),
+        (Rule(#"(?:(?:tell me |show me )?how many (?:open )?(?:browser )?tabs(?: (?:do i have|have i got|i have|i've got|are there|are|there are|are currently)(?: open)?)?|count (?:up )?(?:(?:all|of|my|the|open|browser|current) )*tabs|(?:(?:what's|whats|what is|give me|tell me|show me) )?(?:(?:my|the|current|open|browser) )*tab count)(?: (?:here|in (?:this|the current|my current|the active|the front) (?:browser )?(?:window|browser)|for this window))?"#), "count tabs"),
         (Rule(#"(?:re ?open|open|restore|bring back|get back)(?: up)? (?:the|that|my)(?: last| recently| just)? closed tab(?: again)?|re ?open (?:the|that|my)(?: last)? tab|bring (?:the|that|my) closed tab back|(?:re ?open|bring back|restore) the tab i (?:just )?closed|undo (?:the )?close tab"#), "reopen tab"),
         (Rule(#"(?:(?:open|start|launch|give me|get me|make)(?: up)?(?: me)? )?(?:(?:a|an|another) )?(?:new )?(?:private|incognito|in ?private)(?: browsing| browser)? (?:window|tab|mode)|(?:go|start) (?:incognito|private browsing)"#), "private window"),
         (Rule(#"copy (?:the |this )?(?:link|url|address|web address) (?:of|to|for|from) (?:the |this )(?:current )?(?:web ?)?(?:page|site|website|tab|article|video)|copy (?:the |this )(?:(?:current|page|page's|site|site's|tab's) )?(?:url|web address)|copy (?:the |this )(?:page|page's|site|site's|tab's) (?:link|address)"#), "copy address"),
@@ -82,10 +82,9 @@ struct BrowsingKnack: Knack {
         case "close popup": return try Self.close(s, m)
         case "tab": return try Self.go(to: step.string("text") ?? "", s, m)
         case "count tabs":
-            try s.read(); if s.partial { try s.readAll() }
-            let n = s.tabs.count
-            // Safari hides the tab bar when there is only one.
-            return n == 0 ? "I see no tab bar here, so it is probably just this one." : n == 1 ? "Just this one tab." : "I count \(n) tabs in this window."
+            let n = try s.readTabs(retryAll: true).count
+            guard n > 0 else { throw Trouble("I can't see the tab bar, so I can't count the tabs") }
+            return n == 1 ? "Just this one tab." : "I count \(n) tabs in this window."
         case "reopen tab":
             try s.read()
             let before = s.tabs.count, title = s.title

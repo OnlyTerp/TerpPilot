@@ -818,6 +818,13 @@ public final class Pilot: @unchecked Sendable {
         }
         if !quick { endGuide(); if guest { dropNumbers() } }
         if Reflexes.onward.full(Reflexes.plain(tongue.command(goal))) == nil { sought = nil }
+        if marked == nil, let why = WindowsOnly.notice(goal) {
+            return quick ? nil : finish(.fail, why)
+        }
+        if interactive, Self.followTarget == nil, let command = FrontCommand.heard(goal, screen) {
+            if quick { return nil }
+            return await foreground(command)
+        }
         // A correction of the folder does not authorize repeating (or changing)
         // an earlier action, even one like quitting an app that has no undo.
         if let prefix = fix?.countedAfter {
@@ -845,6 +852,11 @@ public final class Pilot: @unchecked Sendable {
         }
         let split = tongue.parts(goal), parts = split.isEmpty ? [goal] : split
         if quick && parts.count > 1 { return nil }
+        if marked == nil, parts.count > 1 {
+            for part in parts {
+                if let why = WindowsOnly.notice(part) { return finish(.fail, why) }
+            }
+        }
         if Self.skillSearch(goal, parts: parts) == .local {
             if quick { return nil }
             guard interactive, lock.withLock({ skills != nil }) else {
@@ -1120,6 +1132,47 @@ public final class Pilot: @unchecked Sendable {
             return finish(.done, "", aloud: false)
         } catch is Halt { return finish(.stopped, "", aloud: false) }
         catch { return finish(.fail, plainly(error)) }
+    }
+
+    private func foreground(_ command: FrontCommand) async -> Outcome {
+        emit(.began); stopRolling()
+        do {
+            guard let s = screen else { throw Trouble("bring the app to the front first") }
+            try ensureShowing(s, requireFocus: true)
+            guard !s.isClosed else { throw Closed.no }
+            try s.readAll()
+            let title = s.title, page = s.currentPage
+            guard let step = try command.target(s) else {
+                return finish(.answer, "The player already shows the opposite of \(command.item). I left it alone.")
+            }
+            // Use the regular approval, target and Stop checks, including for
+            // Run Project. Never ask the planner to try an uncertain press again.
+            try await act(step, beforeDispatch: {
+                try self.ensureShowing(s, requireFocus: true)
+                guard !s.isClosed, s.title == title, s.currentPage == page,
+                      let now = try command.target(s), now.act == step.act, now.id == step.id,
+                      now.strings("path") == step.strings("path") else {
+                    throw Trouble("the control or window changed, so I stopped")
+                }
+            })
+            if case .playback(_, let other) = command {
+                let until = ContinuousClock.now + .milliseconds(600)
+                repeat {
+                    try check()
+                    guard desktop.current()?.key == s.key, !s.isClosed, s.currentPage == page,
+                          (try? s.readAll()) != nil, s.currentPage == page else { break }
+                    if command.changed(s, id: step.id) {
+                        return finish(.done, "The player changed from \(command.item) to \(other).")
+                    }
+                    try await Task.sleep(for: .milliseconds(50))
+                } while ContinuousClock.now < until
+            }
+            let item = step.strings("path").last ?? command.item
+            return finish(.unproven, "I pressed \(item), but I couldn't verify the result.")
+        } catch is Halt { return finish(.stopped, "", aloud: false)
+        } catch is Declined { return finish(.declined, "I didn't press \(command.item).")
+        } catch let u as Unsure { return finish(.unproven, u.description.capital + ".")
+        } catch { return finish(.fail, plainly(error)) }
     }
 
     private func reflex(_ text: String, quick: Bool, continuing: Bool = false, directCount: Bool = false) async -> Outcome? {

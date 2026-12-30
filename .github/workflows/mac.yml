@@ -20,7 +20,7 @@ jobs:
         with:
           persist-credentials: false
       - working-directory: mac
-        run: swift test --no-parallel --filter 'MacParity|BlindMac|TheMediaKey|BrowsingTheBrowser|HelperWords|ApplesWords|LayoutsWords'
+        run: swift test --no-parallel --filter 'MacParity|BlindMac|TheMediaKey|BrowsingTheBrowser|BrowsingWords|HelperWords|ApplesKnackTests|LayoutsHeard'
   mac:
     if: github.ref != 'refs/heads/omp/next-macsame'
     runs-on: macos-26

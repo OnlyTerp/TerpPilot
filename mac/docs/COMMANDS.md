@@ -1,0 +1,94 @@
+# Coming from TerpPilot for Windows 0.5.4
+
+The Mac app is a separate Swift program. This compares the [Windows voice guide](../../docs/COMMANDS.md), its [coding](../../docs/CODING.md), [game](../../docs/GODOT.md) and [hands-free](../../docs/HANDSFREE.md) commands, and the [add-on catalog](../../docs/GALLERY.md) by ability. You don't install the Windows program on a Mac. The Windows doctor requires Windows. Some of its Python helpers can find a process or a command on other systems, and Godot can export **to** macOS. None of those loads a Windows ability into the Mac app.
+
+- **Mac** means there is a Mac command. **Mac · model** means you can ask the Mac planner to work with visible controls, not that it has the Windows integration. A model or a particular app may still be unable to do it.
+- **Windows** means the named TerpPilot feature isn't in this Mac app. The example is a request to the assistant, not text to dictate. A refusal is not a successful action. For similar names, the distinction matters: a helper is **not** your existing chat, Quiet is **not** microphone-off, and a menu press is **not** a successful build.
+- **Read** means checked in the Mac source or manual, not exercised here. Source names below are under [TerpCore](../Sources/TerpCore) or [its built-in commands](../Sources/TerpCore/Knacks). **Runner** means a focused Swift test on GitHub macOS 26, with synthetic transcriptions and app controls. It tests the specified command or refusal, not every paraphrase, live audio, a signed-in account or an installed third-party app.
+
+## Coding and games
+
+| What you ask for | On Mac | Evidence and limits |
+|---|---|---|
+| Open Terminal, VS Code, Godot or another installed app | Mac | Read: MacDesktop, Reflex. VS Code is an alias for Visual Studio Code. |
+| Run a shell command and read its output | Mac · model | Read: Gate, MacServices. Shows the command for approval. Starts a separate zsh in your home folder, **not** the tab's shell, environment or project. Output can go to your planner. |
+| Read the error you can see; watch for “Build Succeeded” | Mac · model | Read: Prompts, Watch. Leave the window open. Not a project diagnosis or access to hidden logs. |
+| Research, compare answers, revise, queue, stop, read, copy or save a helper's reply | Mac | Read: Helpers. Up to three assistants. A helper can write an answer, not use your tools or edit a repo. Attaching window text turns off web search. |
+| Let other programs use Terp; use configured MCP tools or read an approved local skill | Mac | Read: Outside, MCP, Skills. Opt in yourself. Incoming requests cannot approve anything. |
+| Play a visible puzzle, wait for a turn, drag, point, hold or release keys | Mac · model | Read: Pilot, Grip, GameProgress. Needs a compatible model and visible game. Not a fast-action player or direct game telemetry. |
+
+## Browser and desktop
+
+| What you ask for | On Mac | Evidence and limits |
+|---|---|---|
+| Open an app or known site, switch windows, quit, minimize, maximize, full screen | Mac | Read: Reflex, MacDesktop, MacServices, AXScreen. Quitting the app is not closing one window. |
+| Back, forward, refresh, new/next/previous/close tab, reopen, private window, find a named tab, bookmark, copy URL, zoom | Mac | Read: Reflex, Browsing, Pilot. Uses the browser's native controls. No promise of identical shortcuts in every browser. |
+| Search the web or the current site; open a known page by name | Mac | Read: Reflex. Uses a search field or known address. Not the Windows application shortcut catalog. |
+| Ask for research without opening a browser | Mac | Read: Helpers. Web access depends on the provider; not the same verified-search service as Windows. |
+| Click by name, choose between duplicates, use the menus, scroll continuously or until a phrase appears | Mac | Read: Reflex, Phrases. “Next one” continues a search. |
+| Reject cookies, dismiss a popup | Mac | Read: Browsing. A missing safe decline button isn't permission to accept. |
+| Filter, sort or compare visible results; choose a row, go to the next page, check a cart or incomplete form, ask why a site failed | Mac · model | Read: Prompts, Pilot. No dedicated cross-page price scan, full checkout audit, network diagnosis for a site or saved way back to search results. |
+| Ask about a page, selected text, errors or what changed since last time | Mac · model | Read: Recap, Prompts. Visible text, not full browser history. |
+| Fill forms, draft without sending, correct yourself, continue after Stop, ask where it stopped | Mac · model | Read: Pilot, TaskLedger, Slips. Rechecks the target. Sending, buying, posting and deleting still require approval. |
+| Repeat a press over a visible list; watch for a button, phrase, price or progress, then act | Mac | Read: Bulk, Watch, React. Limited to the visible controls and the named window. Not a background crawler. |
+| Compare two windows or move data between them; drag, drop, attach or use a save dialog | Mac · model | Read: Pilot, Prompts, Fingers. Depends on what the windows expose. No dedicated spreadsheet import or background file-drop adapter. |
+| Mark a button; show menu steps and shortcut; draw, simplify, save or copy a flow diagram | Mac | Read: Reflex, DiagramKnack, Diagram. Drawing by sight needs a model. Not the Windows keyboard-only tutorial. |
+| Undo a change or restore window positions | Mac | Read: Pilot, MacServices. Last request where reversible, not historical selective undo. A sent message stays sent. |
+
+## Files, notes and office work
+
+| What you ask for | On Mac | Evidence and limits |
+|---|---|---|
+| Find, count, reveal, open, zip, rename, group or trash files; latest download, screenshot or PDF | Mac | Read: Files, FilesMac. Finder and Spotlight, not a Windows Explorer selection. Folder counts can be shown briefly. |
+| Look for disk usage, sort or restore Downloads, clean old installers | Mac | Read: Space, SpaceTidy. Review the plan. Trash recovery depends on access. |
+| Resize or convert images, make a PDF, remove location data, read a picture or count pages | Mac | Read: Pictures, PicturesMac. Keeps originals. |
+| Ask about local documents or a lease | Mac | Read: Papers, PapersMac. Needs readable text and accessible folders. Scans are not searchable as text. |
+| Check your day or free time, find or add a meeting, warn before a meeting, add or complete a reminder | Mac | Read: CalendarKnack, ApplesKnack. Uses Apple Calendar and Reminders, not a Thunderbird profile or private feed. No guarantee of Windows scheduling buffers. |
+| Keep shopping or task lists, remove items, store or recall a note about a name | Mac | Read: Lists, ListsPins. Ask for the note; don't count on an automatic popup. |
+| Remember, recall or forget a fact; save a phrase as a routine; run an Apple Shortcut | Mac | Read: Reflex, MacServices, Shortcuts. No Windows app-preference learning or shared routine file. |
+| Ask about the weather, sunrise or sunset | Mac | Read: WeatherKnack. Your town goes to Open-Meteo. |
+| Read or change marked text, dictate lists, numbers, punctuation and corrections, save or insert snippets | Mac | Read: Dictation, Rewrite, Snippets. Use Control–Option–D. A rewrite needs a model. Snippets won't type into terminals. |
+| Read clipboard text, paste plain text, check a draft or total before sending | Mac | Read: Snippets, RedPen. No password-manager text or Windows clipboard history. |
+| Write in Word, edit visible cells, fill an onscreen PDF, sort a sheet, draft or find mail, handle an attachment, read or reply in team chat | Mac · model | Read: Prompts, Gate. Ordinary accessible controls only. No Windows Office, Sheets, PDF-copy, Thunderbird, mail or team-chat connector; no guarantee of preserving unread state or formulas. |
+
+## Sound, video and the Mac
+
+| What you ask for | On Mac | Evidence and limits |
+|---|---|---|
+| Sound level, mute, microphone, change speakers or headphones | Mac | Read: MacServices, Speakers. Hardware can refuse a change. Not a mixer for arbitrary apps. |
+| Music library, playlists, artist, like, song name, Spotify volume or search | Mac | Read: MusicKnack, MusicScripts. Spotify search is not proof a track played. No Windows ranked video-result picker. |
+| Skip an ad, rewind, seek, restart a YouTube video | Mac | Read: Film, Pilot. Needs the player and the right visible controls. |
+| Mute, camera, raise hand, leave a call | Mac | Read: Meetings. Zoom, Meet, Teams, Discord, Slack, FaceTime or Webex when controls can be identified. Not automatic window sharing. |
+| Dark mode, brightness keys, Wi-Fi, lock, sleep, restart, power off, log out, empty Trash, screenshot | Mac | Read: MacServices, Gate. Say “lock the Mac”. A desktop screenshot is not a capture restricted to one window. |
+| Slow computer, memory, battery, connection, sound, printer or storage trouble | Mac | Read: Health, Space. Mac checks and selected repairs, not Windows device repair. |
+| Install, remove or update programs; check TerpPilot's version or health | Mac | Read: Apps, DoctorKnack. Homebrew for packages. A TerpPilot update opens its release page; it doesn't replace itself. |
+
+## Talking, accessibility, time and privacy
+
+| What you ask for | On Mac | Evidence and limits |
+|---|---|---|
+| Start, hold to talk, type, stop, hang up, quiet, talk again, dictate, “Hey Terp” | Mac | Read: Words, Wake, Assistant. Control–Option–L; Escape twice stops. Wake is opt-in. Quiet silences replies only. |
+| Other languages, live calls or a speech server | Mac | Read: Tongue, Ears, CodexCall, SpeechServer. English, German, French, Spanish, Italian, Portuguese and Simplified Chinese; not every short command translates. Live approvals require a click. |
+| Numbers, grid, type into a numbered field, hover, right-click, ask where a control is | Mac | Read: Reflex, Grid, Pilot. Use named controls first. |
+| Keyboard shortcuts, mouse actions, describe visible content, read selections | Mac · model | Read: Gate, Keys, Fingers, Pilot. Not continuous Windows switch access or a screen reader. |
+| Timer, alarm, snooze, reminder, time left, weekday schedule | Mac | Read: Agenda, Reflex. Keep TerpPilot running. A schedule doesn't grant approval. |
+| Sums, tips, units, dates, time in another city | Mac | Read: QuickSums, QuickUnits, QuickPlaces. |
+| Help for this app, repeat, history, copy last answer | Mac | Read: Recap. A history summary is not a list of consent decisions. |
+| Keep an app or site private, list exclusions, explain data sharing, forget recent history or wipe saved data | Mac | Read: Closed, Privacy, [privacy guide](PRIVACY.md). See the exclusions from a wipe. |
+
+## Add-ons and their closest equivalents
+
+| What you ask for | On Mac | Evidence and limits |
+|---|---|---|
+| Load a Windows add-on from the gallery or use its saved state | Windows | Read: `src/host.py` loads the Windows catalog. Mac uses Knacks. Installing an app with Homebrew does not install a TerpPilot add-on. |
+| `convert`, `reckon`, `worldclock`, proofreading and current song | Mac | Read: QuickUnits, QuickSums, QuickPlaces, RedPen and MusicKnack have separate implementations. |
+| `define`, `headlines`, `steps`, `cook`, `followup`, `standup`, `trace`, `tally` | Mac · model | Read: Helpers, Prompts. Ask for a written answer or show the relevant text. No saved recipe position, guaranteed current news, connected work history, hidden stack frames or verified whole-page total. |
+| `boxes`, `checklists`, `bookmark`, `focus`, `player` | Mac | Read: Bulk, Lists, reading aloud, timers and Music can do parts. No import of saved book positions or Windows checklists, general per-player isolation or automatic repeating focus blocks. |
+| `build`, `code`, `codefind`, `editor`, `git`, `hub`, `pair`, `ports`, `repo`, `review`, `snippets`, `terminal` | Windows | Read: no Windows repo, editor, spoken-code grammar, scaffold, CI, dev-server or attached terminal service. See the separate Mac menu commands, snippets, visible text and approved shell above. |
+| `air`, `money`, `home`, `house`, `phone`, `phonenote`, `obsidian`, `seen`, `hours`, `clips` | Windows | Read: no matching air/UV, exchange-rate, connected home, phone, vault, browsing-history, app-time or clipboard-history integration. Weather and clipboard text still work. |
+| `care`, `loans`, `rounds`, `score`, `spending`, `streaks`, `turns` | Windows | Read: no matching maintenance, lending, exercise interval, score, expense, habit or speaking-turn trackers. Try a named list or a timer instead. |
+| `blender`, `mate` | Windows | Read: no Blender bridge or Minecraft teammate. Opening a game or moving the pointer isn't connecting to its engine. |
+
+## What still needs a person
+
+On an Apple silicon Mac, install a stable signed copy, then check [permissions](PROBLEMS.md#permissions). Only the person using it can allow **Accessibility** (including the relevant apps), **Microphone**, **Screen Recording**, **Files and Folders**, **Automation** for Finder, Notes, Music, Spotify and System Events, **Calendars** and **Reminders**. Don't grant everything to run the tests. Check the actual app's menu names, toolbar state, browser accessibility tree, window placement on a second display, voice and Stop timing, device switching, undo in Notes, and denied permissions. Account sign-ins, live assistants, calls, websites, Apple Intelligence and prompts from macOS were not exercised. [More things to try](MANUAL.md#to-try-on-a-real-mac).
