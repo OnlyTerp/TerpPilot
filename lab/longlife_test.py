@@ -24,7 +24,7 @@ if sys.platform != "win32":
     sys.modules["_winapi"] = ModuleType("_winapi")  # styles imports it for Windows subprocesses
     module = comtypes.client.GetModule
     comtypes.client.GetModule = lambda dll: None if dll == "oleacc.dll" else module(dll)  # no actual COM in this fixture
-import app, agentlog, agents, brain, desktop, dictate, fresh, gecko, hands, page, pc, pilot, privacy, sent, terminal
+import app, agentlog, agents, brain, desktop, dictate, fresh, gecko, hands, page, pc, pilot, privacy, sent, terminal, workers
 
 
 class LongLife(unittest.TestCase):
@@ -224,6 +224,29 @@ class LongLife(unittest.TestCase):
         retained = [key for key in pc.KEEPS if key.startswith(os.path.normcase(self.data))]
         print("retained numerical file locks per 1000:", sum(Path(x).stem.isdigit() for x in retained))
         self.assertEqual(len(retained), 0)
+
+    def test_only_agents_kept_for_follow_up_keep_waiting_threads(self):
+        team = workers.Workers.__new__(workers.Workers)
+        team.host, team.all, team.closed = Fake(), [], True
+        timers, released = [], []
+        team.let_go, team.pump = released.append, lambda: None
+        # Capture real timers (and their cancellation flags) without starting hundreds of threads.
+        with patch.object(threading.Timer, "start", lambda t: timers.append(t)), patch.object(workers, "WORK", self.data):
+            for n in range(40):
+                job = workers.Worker(team, str(n), "compare prices")
+                job.card = job.save = lambda: None
+                job.state, job.ended, job.claude = "done", n + 1, Fake(worker=job)
+                team.all.append(job)
+                team.finished(job)
+            waiting = [timer for timer in timers if not timer.finished.is_set()]
+            self.assertEqual(len(released), 40 - workers.KEEP)
+            self.assertEqual(len(waiting), workers.KEEP)
+            job.state, job.ended = "working", None     # follow-up raced expiry
+            waiting[-1].function()
+            self.assertIsNotNone(job.claude)
+            for job in team.all:
+                job.drop()
+            self.assertFalse(any(not timer.finished.is_set() for timer in timers))
 
     def test_every_team_reply_arrives_but_only_latest_twenty_stay(self):
         a, delivered = object.__new__(agents.Agents), []
