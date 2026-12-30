@@ -345,9 +345,14 @@ class LinuxDesktop:
             raise Trouble("I can't see the windows of this desktop. Accessibility is off, or its Python package is missing. The command terppilot doctor says what to do")
         me = os.getpid()
         out = [w for w in found if w.pid != me and not _OURS.search(w.bundle) and not _SHELL.search(w.bundle)]
+        known: dict[int, str] = {}
         for w in out:
             if a := self.app_of(w):
                 w.app = a.name                                      # "Files", not "org.gnome.Nautilus"
+                known.setdefault(w.pid, a.name)
+        for w in out:
+            if w.pid and w.pid in known and self.app_of(w) is None:
+                w.app = known[w.pid]                                # the dialogs of LibreOffice call themselves "soffice", and that is no app
         return out
 
     def _running(self) -> list[App]:
@@ -431,6 +436,8 @@ class LinuxDesktop:
                 s._info, s.title, s.frame = w, w.title, w.frame
                 return s
         node, program = None, w.bundle or w.app
+        if not made and patience <= 0 and w.pid and self._talks(w.pid):         # the user has opened it a moment ago, and it is about to tell something
+            patience = 1.0
         end = time.monotonic() + (0 if program in self._mute else patience)
         while self._spi:
             node = self._node(w)
@@ -473,7 +480,7 @@ class LinuxDesktop:
                 known = self._spi.windows()
                 title = next((flat(t) for n, _, _, t, _ in known if n == node), "")
                 if title != flat(w.title) and title in [flat(x.title) for x in others]:
-                    return None
+                    return self._left_over(w, known)
                 twins = [x for x in others if flat(x.title) == flat(w.title)]
                 if twins:
                     return self._which(w, twins, node, known)
@@ -490,7 +497,17 @@ class LinuxDesktop:
         fits = [f for f in same if f[0] not in taken]
         if len(same) <= len(twins) or len(fits) > 1:                # one of them is not known there yet, or both are new
             fits = [f for f in fits if f[1] == w.current]
+        if not fits and w.current:                                  # a message of GTK 3 is called "Question" there, whatever stands on its title bar. It is the one that has the keyboard
+            shown = {flat(x.title) for x in self.stack() if x.pid == w.pid}
+            fits = [(n, active) for n, p, _, t, active in known if p == pid and active and flat(t) not in shown]
         return fits[0][0] if len(fits) == 1 else None
+
+    def _left_over(self, w: WindowInfo, known: list) -> Any:
+        """The only window of this program that is called something else there than on the screen, if there is just one on both sides."""
+        mine, told = [x for x in self.stack() if x.pid == w.pid], [(n, flat(t)) for n, p, _, t, _ in known if p == w.pid]
+        apart = [x for x in mine if flat(x.title) not in {t for _, t in told}]
+        free = [n for n, t in told if t not in {flat(x.title) for x in mine}]
+        return free[0] if len(free) == 1 and len(apart) == 1 and self._id(apart[0]) == self._id(w) else None
 
     def _speaking(self, node: Any, w: WindowInfo, id_: Any, key: int) -> Screen:
         def now() -> WindowInfo:
@@ -509,6 +526,8 @@ class LinuxDesktop:
             s.pid, s.bundle = w.pid or s.pid, w.bundle or s.bundle
         if a := self.app_of(w):
             s.app, s.is_browser = a.name, a.is_browser or s.is_browser
+        elif any(x.pid == w.pid and x.app == w.app and self.app_of(x) for x in self.stack() if w.pid):
+            s.app = w.app                                           # a dialog of an app that is known by its other window
         return s
 
     # -- moving them --
