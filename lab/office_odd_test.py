@@ -227,11 +227,18 @@ def handoff():
         check("no extra question for the named empty destination", not x.host.asked, got)
         check("trim just the named column while copying the full records", x.opened().values((1, 4, 1, 6)) == [["230", "Kai Yu", memo]]
               and x.sheet.raw[2, 2] == "  Kai   Yu ", got)
+        got = x.do(put=[["New heading"], ["ID", "Owner", "Notes"]], at="D1")
+        check("a later heading must not spill over a freshly copied record without consent", "no" in got and (1, 4) not in x.sheet.raw
+              and x.opened().values((1, 4, 1, 6)) == [["230", "Kai Yu", memo]], got)
+        x.host.terppilot.past.begin()
+        got = x.do(put="Kai Hill", at="F2")
+        check("a copy does not block the next job's ordinary edit", x.opened().values((1, 5, 1, 5)) == [["Kai Hill"]], got)
         got = x.do(copy="A1:C2", at="J1", trim="D")
         check("an unknown trim column cannot give a dirty copy", got.startswith("NO:") and (1, 10) not in x.sheet.raw, got)
     finally:
         x.close()
     x = Excel([["Name", "Notes"], ["Amy", "  =1+1 "], ["Bob", None]])
+    x.book.FullName, x.book.Hwnd = "Names.xlsx", 52
     try:
         x.host.order = "Copy to D1, trimming spaces from notes."
         got = x.do(copy="A1:B3", at="D1", trim="B")
