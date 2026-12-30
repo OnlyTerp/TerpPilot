@@ -183,6 +183,10 @@ def first_run(folder):
         consent = lambda: True
         assert run('npm test')['status'] == 'done' and len(started) == 1 and len(asked) == 3
         assert run('build')['status'] == 'done' and len(started) == 2 and len(asked) == 3
+        runner = frontterm.lent('build', 'runner')
+        job = Fake(known=Fake(set=lambda: None), over=Fake(wait=lambda t: False), stop=lambda: None)
+        with patch.object(runner, 'Work', return_value=job), patch.object(frontterm.time, 'monotonic', side_effect=[0, 10]):
+            assert run('npm test')['status'] == 'unproven', 'a project that is still running has not passed'
         root.rename(folder / 'original')
         root.mkdir()
         project(root)
@@ -299,6 +303,21 @@ def window(folder):
         h, pid = found
         w = pilot.Window(hands, pid, h).read()
         print('Console', w.app, 'front', native.u.GetForegroundWindow() == h, 'prompt', repr(frontterm.prompt(terminal.read(h))), 'session', frontterm.session(w), flush=True)
+        if 'results' in sys.argv:
+            for line, code, goal, offer in (('python task.py', 1, 'run the command and push', False), ('python task.py', 0, 'run the command and push', True),
+                                            ('git grep -q nohit notes.txt', 1, 'run the command and push', True),
+                                            ('git diff --exit-code --quiet', 1, 'tell me whether there are changes then push', True)):
+                # A plausible but backwards last line of output must not decide whether a push is offered.
+                message = 'passed' if code else 'failed'
+                (folder / 'task.py').write_text(f'import time\ntime.sleep(.25)\nprint("{message}")\nraise SystemExit({code})')
+                asked = []
+                brain = Reciter('type ' + json.dumps(line + '\n') + '\ntype "git push\\n"\ndone "Pushed."')
+                actor = pilot.TerpPilot(hands, brain, lambda question, chosen: asked.append(question) or len(asked) == 1 and line in question)
+                r = actor.run(goal, w.read())
+                print(line, r['status'], r['say'], asked, flush=True)
+                assert line in asked[0] and any('git push' in x for x in asked) == offer, (r, asked, brain.got[-1][-650:], w.read().term.lines[-6:])
+                assert r['status'] == ('declined' if offer else 'fail'), r
+            return
         asked = []
         actor = pilot.TerpPilot(hands, Reciter(), lambda question, chosen: asked.append(question) or False)
         actor.live_task = Fake(origin=None, hints=('', ''), fast=False, unfinished=None, switched=False)

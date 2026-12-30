@@ -1946,6 +1946,7 @@ class TerpPilot:
 
     def __init__(self, hands, brain, approve, emit=lambda kind, **f: None):
         self.hands, self.brain, self.approve, self.emit = hands, brain, approve, emit
+        self.runs, self.retry_run, self.run_warning = [], None, ""
         self.halted, self.busy, self.window = False, threading.Lock(), None
         self.more_page = None               # the last completed request, for "show more" on that same page
         self.bars = bars.Bars()             # what he said not to do while it worked
@@ -3341,8 +3342,8 @@ class TerpPilot:
             what = None if flow else self.risk(step, window) or self.struck(step, window) or step.get("careful")     # careful: an add-on knows that this one needs a yes
         doing = bars.kinds(step, window, keeps, what)
         self.bars.heed(doing)
-        if getattr(self, "doubt", None) and not self.in_steps:
-            self.doubt.before(step, window, what, self.steps, self.goal)
+        if not getattr(self, "in_steps", 0):
+            settled.before(self, step, window, what)
         if background:
             allowed = (do == "click" or do == "set" and row["role"] == "Edit") if page else (
                 do == "set" and row["role"] in ("Edit", "Document") and window.app.casefold() == "notepad.exe"
@@ -3665,6 +3666,9 @@ class TerpPilot:
             if terminal_check:
                 terminal_check()
                 self.check()
+            elif re.search(r"[\r\n]", str(step["text"])) and (term or runs(window)):
+                entered = re.sub(r"(?:\r\n?|\n)$", "", str(step["text"]))
+                self.runs.append((("terminal", "unknown", 0), terminal.observe(window, entered, self.goal)))
             r = self.send(window, "type_text", **window.at, text=str(step["text"]), **(terminal_target if terminal_check else {})) if term or terminal_check else self.type_out(window, str(step["text"]))
             if term and re.search(r"[\r\n]", str(step["text"])):
                 window.ran = line + re.split(r"[\r\n]", str(step["text"]))[0]
@@ -3730,6 +3734,8 @@ class TerpPilot:
             if terminal_check:
                 terminal_check()
                 self.check()
+            elif re.fullmatch(r"(?i)\s*(?:enter|return|(?:ctrl|strg)\+[mj])\s*", step["keys"]) and runs(window):
+                self.runs.append((("terminal", "unknown", 0), terminal.observe(window, "", self.goal)))
             r = self.send(window, tool, **window.at, **args, **(terminal_target if terminal_check else {}))
             if not terminal_check and deaf.unsent(r):      # a verified terminal step cannot change its delivery target
                 r = self.keys_in_front(step["keys"], window)
@@ -4283,8 +4289,8 @@ class TerpPilot:
 
     def serve(self, step, window):
         """A step of an add-on, or of the PC itself."""
-        if self.doubt and not self.in_steps:
-            self.doubt.before(step, window, "", self.steps, self.goal)
+        if not self.in_steps:
+            settled.before(self, step, window)
         self.in_steps += 1
         try:
             return TerpPilot._serve(self, step, window)
@@ -4394,6 +4400,8 @@ class TerpPilot:
                 raise No(str(e)) from pc.Declined(str(e))
             stop = Stop(str(e)[:200] or f"{step['do']} broke off without saying why ({type(e).__name__}). Look before trying it again")      # Python's own timeouts have no words, and no words passed for no trouble
             stop.further = getattr(e, "further", False)        # a list that got on: the same step goes on with the rest
+            if isinstance(extra, extras.Extra) and not stop.further and (kind := settled.run_kind(step)):
+                self.runs.append(((kind, "failed", 0), None))
             if self.in_steps == 1 and settled.changes(step) and not (stop.further or unmatched(e, step) or self.doubt and self.doubt.status != "fail"):
                 self.doubt = settled.Doubt(step, window, "fail", plain.failed(e), len(self.steps))
             raise stop
@@ -4402,6 +4410,8 @@ class TerpPilot:
             self.bars.is_out(out, outer, went, self.past.count)
             if not went:
                 undo.sent(self, step, known)    # stopped or broken off, and some of it may be out already
+        if isinstance(back, door.Run) and back.verdict[1] != "good":
+            self.runs.append((back.verdict, back.pending))
         if hazy := unproven(extra):
             self.doubt = settled.Doubt(step, window, "unproven", hazy, len(self.steps))
         elif self.doubt and self.doubt.name == settled.name(step) and self.refused is None:
@@ -4766,6 +4776,10 @@ class TerpPilot:
 
         self.steps, self.waited, self.first, self.focus_ms, self.began, self.clock, self.lapped = [], 0.0, None, 0.0, start, [{}], start
         self.refused, self.doubt, self.in_steps = None, None, 0
+        self.runs, self.run_warning = [], ""
+        self.retry_run = getattr(self, "held_run", None) if not self.guest else None
+        if not quick and not self.guest:
+            self.held_run = None
         self.opened, self.leads, self.sound, self.rest = 0, None, (0, 0, 0), None        # rest: his words, and those of them that were left when he was done talking
         self.shy = quick == "part"          # shy: he is still talking, so only what lets() says
         if self.gone() or self.guest and self.guest.now and self.guest.now.halted:        # it can be over before it begins

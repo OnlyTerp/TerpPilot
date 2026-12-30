@@ -7,6 +7,7 @@ brain finds another way, as ever.
 import re
 
 import bars
+import door
 import effects
 import undo
 
@@ -62,6 +63,94 @@ def outward(step, window, what=""):
     way = " ".join(str(step.get(k) or "") for k in ("do", "act", "how")).replace("_", " ").casefold()
     out |= {k for k, rule in OUT.items() if rule.search(way)}
     return out | {k for k in ("send", "push", "publish") if step.get(k) is True}
+
+
+RUNS = dict(test="tests", build="build", lint="lint check", types="type check", checks="GitHub checks", git="Git command", terminal="terminal command", editor="editor task")
+AGAIN = re.compile(r"(?i)\b(?:anyway|regardless|even so|all the same|despite that|do it still)\b")
+
+
+def run_kind(step):
+    """A part broke off with an exception rather than a receipt. This includes reads of checks and a finished run."""
+    do, act = name(step)
+    if do == "build" and act != "use":
+        return str(step.get("what") or "test") if act in ("", "run") else "build"
+    if do == "hub" and act in ("checks", "why", "rerun", "deploy"):
+        return "checks"
+    if do == "git" or do == "terminal" and act == "run" or do == "editor" and act in ("debug", "go on", "stop", "command"):
+        return do
+
+
+def consequences(step, window, what):
+    """A push from a palette or the command line counts just like the Git step."""
+    kinds = outward(step, window, what)
+    do, act = name(step)
+    if do == "editor" and act == "command":
+        line = step.get("what")
+    elif do in ("click", "point"):
+        row = (getattr(window, "rows", None) or {}).get(step.get("id")) or {}
+        line = row.get("label") or step.get("target")
+    elif do == "hub" and act == "deploy":
+        return set()                        # looks at the deployment, does not deploy
+    elif (do == "terminal" and act == "run" or do in ("key", "type", "code") and
+          (getattr(window, "term", None) or getattr(window, "integrated", None) or any(
+              r.get("focused") and re.search(r"(?i)\b(?:terminal|powershell|pwsh|command prompt)\b", str(r.get("label") or ""))
+              for r in (getattr(window, "rows", None) or {}).values()))):
+        line = step.get("text") or step.get("say") or getattr(getattr(window, "term", None), "before", "")
+    else:
+        return kinds
+    line = str(line or "").casefold()
+    kinds |= {k for k, rule in OUT.items() if rule.search(line)}
+    if re.search(r"\b(?:rm|del|delete|remove-item)\b", line):
+        kinds.add("delete")
+    if re.search(r"\bsend\b", line):
+        kinds.add("send")
+    return kinds
+
+
+def reason(kind, how, n):
+    """Only fixed words and a count. Never put program output on a later approval card."""
+    which = RUNS.get(kind, "command")
+    if how == "failed":
+        if 0 < n < 10**10 and kind == "test":
+            return f"{n} test{'s' if n != 1 else ''} failed"
+        return f"The {which} failed"
+    if how == "late":
+        return f"The {which} timed out"
+    if how == "stopped":
+        return f"The {which} {'were' if which.endswith('s') else 'was'} stopped"
+    if how == "running":
+        return f"The {which} {'are' if which.endswith('s') else 'is'} still running"
+    if how == "empty":
+        return f"The {which} did not run"
+    return f"I couldn't verify the result of the {which}"
+
+
+def before(me, step, window, what=""):
+    """A run is not a failed click. A later edit or commit cannot turn it green, and 'anyway' needs a new order."""
+    runs = getattr(me, "runs", None)
+    if runs or getattr(me, "retry_run", None):
+        me.run_warning = ""
+        kinds = consequences(step, window, what)
+        action = next((k for k in LEFT if k in kinds), "")
+        if action:
+            if me.retry_run and me.retry_run[0] == action and AGAIN.search(me.goal or ""):
+                me.run_warning = me.retry_run[1] + "."
+            for result, pending in runs:
+                if pending is not None:
+                    # Wait only at a consequence, never when he merely asked to start something in the background.
+                    result = door.ask(me.host, "terminal" if result[0] == "terminal" else "build", "finish", 6, part=pending, wait=7, right=door.verdict, other=(result[0], "unknown", 0))
+                    me.check()
+                kind, how, n = result
+                if how == "good":
+                    continue
+                why = reason(kind, how, n)
+                if not me.guest:
+                    me.held_run = action, why
+                status = "fail" if how in ("failed", "late", "stopped") else "unproven"
+                raise Unsettled(status, f"{why}, so I didn't {action}.")
+            runs.clear()
+    if getattr(me, "doubt", None):
+        me.doubt.before(step, window, what, me.steps, me.goal)
 
 
 class Doubt:

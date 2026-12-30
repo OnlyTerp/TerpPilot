@@ -159,6 +159,152 @@ def with_git(folder):
             part.close()
         pushed = head(server) != first
         check(f"real Git, {how}: {'pushed' if wants == 'done' else 'nothing pushed'}", pushed == (wants == "done") and rig.reply["status"] == wants, (rig.reply, pushed))
+    tested(folder, repo, server, git, head)
+
+
+def tested(folder, repo, server, git, head):
+    """One reply from the planner, a real small Python project and a real push to a local folder. Count offers too, not just pushes."""
+    import app, door, threading, tongue
+    from injection_test import Brain
+    cards = []
+    def approve(what, item="", who=""):
+        cards.append((what, item))
+        return True
+    session = Fake(push=lambda **m: None, log=lambda *a, **k: None, hands=None, desktop=None, data=folder / "data", approve=approve, unanswered=False, recent=[], goals=0)
+    h = host.Host(session)
+    h.say = lambda *a, **k: None
+    build, changes = (extras.Extra(h, TOP / "addons" / name) for name in ("build", "git"))
+    module = sys.modules[type(build.real).__module__]
+    limit = module.LIMIT
+    (repo / ".git/info/exclude").write_text("__pycache__/\n")
+    run = dict(do="build", act="run", folder=str(repo), what="test")
+    push = dict(do="git", act="push", project=str(repo))
+    done = dict(do="done", say="Pushed.")
+    watch = dict(do="build", act="status", what="test")
+    cases = (("two failed", "self.fail()", False), ("passed", "pass", True),
+             ("late failure", "time.sleep(.15); self.fail()", False), ("slow pass", "time.sleep(.15)", True),
+             ("timed out", "time.sleep(30)", False), ("stopped", "time.sleep(30)", False),
+             ("status red", "self.fail()", False), ("status green", "pass", True),
+             ("wait red", "self.fail()", False), ("wait green", "pass", True),
+             ("and commit", "self.fail()", False), ("commit too", "pass", True))
+    try:
+        for label, body, green in cases:
+            module.LIMIT = .01 if label == "timed out" else limit
+            (repo / "test_small.py").write_text("import time, unittest\nclass Small(unittest.TestCase):\n"
+                                               f"    def test_one(self): {body}\n    def test_two(self): {body}\n")
+            git(repo, "add", "test_small.py")
+            git(repo, "commit", "-q", "--allow-empty", "-m", label)
+            before = head(server)
+            assert before and before != head(repo)
+            said, steps = "run the tests and push", [run]
+            if label == "stopped":
+                steps.append(dict(do="build", act="stop"))
+            if "commit" in label:
+                said = "run the tests and commit and push"
+                (repo / "a.txt").write_text(label)
+                steps.append(dict(do="git", act="commit", project=str(repo), message="After testing"))
+            session.terppilot = Fake(spoken=said, order=said, goal=said, past=None)
+            if label.startswith(("status", "wait")):
+                build.serve(run, None)
+                work = build.real.work
+                assert not work or work.over.wait(10)
+                steps = [dict(watch, act=label.split()[0])]
+                said = "push if the tests passed"
+            cards.clear()
+            rig = Rig(Page(), [*steps, push, done], said, parts=dict(build=build, git=changes))
+            after = head(server)
+            offered = sum(what.startswith("Push ") for what, item in cards)
+            status = rig.reply["status"]
+            check(f"real tests, {label}: {'offered and pushed' if green else 'no push offered'}",
+                  offered == int(green) and (after == head(repo) and status == "done" if green else after == before and status in ("fail", "unproven") and "push" in rig.reply["say"].lower()),
+                  (cards, rig.reply, before, after))
+            if label == "two failed":
+                check("he hears why it stayed here", "2" in rig.reply["say"] and "failed" in rig.reply["say"].lower(), rig.reply)
+                session.terppilot = rig.L
+                def decline(what, item="", who=""):
+                    class Asked(Exception): pass
+                    def shown(**k):
+                        if k.get("t") == "hold":
+                            cards.append((k["what"], k.get("by", "")))
+                            raise Asked
+                    s = object.__new__(app.Session)
+                    s.__dict__.update(terppilot=rig.L, pending=None, mode="", alone=False, state="x", worker=door.me(), showing=threading.Lock(),
+                                      speakers=Fake(others=lambda: False), push=shown, log=session.log, behind=lambda *a: "", voice=Fake(), host=h,
+                                      from_phone=lambda: False, aside=lambda: False)
+                    try:
+                        s.ask_him(what, item, who, own=True)
+                    except Asked:
+                        tongue.asked = False
+                        return False
+                session.approve = decline
+                cards.clear()
+                rig.L.brain = Brain([push, done])
+                desk = Fake(describe=lambda w: "", current=lambda: rig.window, windows=lambda: [], rolling=lambda: False)
+                later = rig.L.run("push it anyway", rig.window, 4, desk)
+                check("a new order asks about the push with the failed tests on the card; no still means no",
+                      later["status"] == "declined" and len(cards) == 1 and all(word in " ".join(cards[0]).lower() for word in ("push", "test", "failed")) and head(server) == before, (cards, later))
+                session.approve = approve
+            if work := build.real.work:
+                assert work.stop(5)
+        # This one really stays up past the gate. No later push is queued when the worker finally ends.
+        (repo / "test_small.py").write_text("import time, unittest\nclass Small(unittest.TestCase):\n    def test_wait(self): time.sleep(30)\n")
+        git(repo, "add", "test_small.py")
+        git(repo, "commit", "-qm", "Still running")
+        before = head(server)
+        cards.clear()
+        rig = Rig(Page(), [run, push, done], "run the tests and push", parts=dict(build=build, git=changes))
+        work = build.real.work
+        assert work and work.stop(5)
+        check("a run whose end was not seen: no offer even after it ends",
+              rig.reply["status"] == "unproven" and "still running" in rig.reply["say"] and len(cards) == 1 and head(server) == before, (cards, rig.reply))
+        # A successful branch change does not cancel the failure of its hook.
+        git(repo, "branch", "topic")
+        git(repo, "config", "--unset", "core.hooksPath")
+        hook = repo / ".git/hooks/post-checkout"
+        hook.write_text("#!/bin/sh\nexit 1\n", newline="\n")
+        hook.chmod(0o755)
+        cards.clear()
+        switch = dict(do="git", act="switch", branch="topic", project=str(repo))
+        rig = Rig(Page(), [switch, push, done], "switch to topic and push", parts=dict(git=changes))
+        check("real Git: failing post-checkout changed the branch but did not offer to push it",
+              git(repo, "branch", "--show-current") == "topic" and len(cards) == 1 and "post-checkout" in str(cards)
+              and head(server) == before and rig.reply["status"] == "fail" and "push" in rig.reply["say"], (cards, rig.reply))
+    finally:
+        module.LIMIT = limit
+        build.close()
+        changes.close()
+
+
+def checks(folder):
+    """The checks part, including missing results. The remote answers are fixtures; the log is not a result."""
+    session = Fake(push=lambda **m: None, log=lambda *a, **k: None, data=folder, hands=None, desktop=None, recent=[], goals=0)
+    hub = extras.Extra(host.Host(session), TOP / "addons/hub")
+    hub.real.aim = lambda *a: ()
+    green, red = [dict(name="failed before", run="")], [dict(name="green", run="")]
+    more = [("send", SEND), ("merge", dict(do="git", act="merge")), ("publish", dict(do="roblox", act="publish")),
+            ("delete", dict(do="sys", act="file", how="delete", n=1)), ("pay", dict(do="shop", act="pay")),
+            ("push", dict(do="git", act="push")), ("push", dict(do="git", act="commit", push=True)),
+            ("push", dict(do="terminal", act="run", text="git push")), ("push", dict(do="editor", act="command", what="Git: Push"))]
+    try:
+        for which, step in more:
+            hub.real.checks_of = lambda: ("pull request 7", ([], red, []), "", "example/project")
+            ran = []
+            part = Fake(DO={step["do"]}, unproven="", outcome="", serve=lambda s, w: ran.append(s) or "Done.")
+            rig = Rig(Page(), [dict(do="hub", act="checks"), step, dict(do="done", say="All done.")],
+                      "check CI and " + which + " it anyway", parts=dict(hub=hub, other=part))
+            check(f"red checks and {step}: no offer even with anyway in that request",
+                  not ran and not rig.asked and rig.reply["status"] == "fail" and which in rig.reply["say"], (ran, rig.reply))
+        for act, found, note, want in (("checks", (green, [], []), "", True), ("why", ([], red, []), "", False),
+                                       ("checks", ([], [], []), "", False), ("checks", (green, [], red), "", False),
+                                       ("checks", (green, [], []), " A different commit.", False)):
+            hub.real.checks_of = lambda: ("pull request 7", found, note, "example/project")
+            ran = []
+            part = Fake(DO={"git"}, unproven="", outcome="", serve=lambda s, w: ran.append(s) or "Done.")
+            rig = Rig(Page(), [dict(do="hub", act=act), dict(do="git", act="merge"), dict(do="done", say="Merged.")],
+                      "check the build and merge if it works", parts=dict(hub=hub, git=part))
+            check(f"{act}, {found}{note}: merge only if green", bool(ran) == want and (want or rig.reply["status"] in ("fail", "unproven")), (ran, rig.reply))
+    finally:
+        hub.close()
 
 
 def half(folder):
@@ -185,6 +331,7 @@ failed_holds_it()
 unproven_holds_it()
 ordinary()
 half(Path(SCRATCH))
+checks(Path(SCRATCH))
 if shutil.which("git"):
     with tempfile.TemporaryDirectory(dir=SCRATCH, ignore_cleanup_errors=True) as home:
         with_git(Path(home))
