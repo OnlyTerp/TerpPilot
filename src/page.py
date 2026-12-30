@@ -791,7 +791,20 @@ def behind(el):
 def address(window_id):
     """Only the address of the page that is showing, or nothing."""
     try:
-        doc = showing(client().ElementFromHandle(window_id), window_id)
+        a = client()
+        root = a.ElementFromHandle(window_id)
+        doc = showing(root, window_id)
+        if not doc and native.kind(window_id) == MODERN + "1":
+            # With Ctrl+F the browser may expose only Find. The page's own window still tells its
+            # address. Use it for identification only; Find, not the page, has the keyboard.
+            find = root.FindFirst(4, a.CreatePropertyCondition(CLASS, "FindBarView"))
+            if find and not drawn(find, root, vivaldi=False):
+                for pane in panes(window_id):
+                    visible = a.ElementFromHandle(pane).FindFirst(7, a.document)
+                    if visible and fits(visible, root.CurrentName or ""):
+                        if doc:
+                            return ""
+                        doc = visible
         return doc and doc.GetCurrentPropertyValue(VALUE) or ""
     except comtypes.COMError:
         return ""
@@ -921,7 +934,7 @@ def web_toolbar(root):
     views = root.FindAll(4, a.CreatePropertyCondition(CLASS, "WebUIToolbarWebView"))
     for view in map(views.GetElement, range(views.Length)):
         parent = a.RawViewWalker.GetParentElement(view)
-        if parent and parent.CurrentClassName == "ToolbarView" and not drawn(view, root, vivaldi=False):
+        if parent and parent.CurrentControlType == 50021 and not drawn(view, root, vivaldi=False):
             return view
 
 

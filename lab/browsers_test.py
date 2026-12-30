@@ -144,6 +144,17 @@ def trees():
     check("Chrome: without a toolbar the page's address is neither read nor typed into", ask(bare, lambda _: page.field(5) is None and no_bar(None)))
     detached = El(50004, cls="OmniboxViewViews"); lost = El(50032, kids=[detached]); detached.up = None
     check("Chrome: a field which cannot be traced to the window is not its address field", ask(lost, lambda _: page.field(5)) is None)
+    for browser in ("Edge", "Brave"):
+        frame = toolbar(real); frame.CurrentClassName = browser + "ToolbarView"
+        check(f"{browser}: the browser's HTML toolbar rather than the one drawn in the page", ask(El(50032, kids=[fake, frame]), lambda _: page.field(5)) is real)
+    def finding(root):
+        # Ctrl+F shows a FindBarView instead of the browser tree. The page's own visible HWND still exposes its document.
+        a.ElementFromHandle = {5: root, 6: El(50033, kids=[fake])}.get
+        page.panes = lambda _: [6]
+        return page.address(5), page.field(5)
+    find = El(50033, cls="FindBarView", kids=[El(50004, "Find", url="decoy.test")])
+    check("Chrome: while Find has the cursor the address still belongs to the page, and Find is never the bar", ask(El(50032, "News - Google Chrome", [find]), finding) == ("https://news.test/", None))
+    check("Chrome: no page address from an unrelated modal window", ask(El(50032, "News - Google Chrome", [El(50033)]), finding) == ("", None))
     # Opera: the first tab can stand in a group
     corner = El(50019, "GX Corner", cls="TabGx"); bar = El(50018, "", [El(50026, "", [corner], cls="TabGroupViewGx"), El(50019, "News", cls="TabGx")], cls="TabBarGx")
     check("Opera: all of its tabs and not only those of the first group", ask(El(50032, "News", [bar, news2 := doc("News", "https://news.test/")]), tabs_of) is bar)
