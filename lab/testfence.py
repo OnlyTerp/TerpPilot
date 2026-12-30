@@ -1,0 +1,246 @@
+"""One disposable profile per lab test, including its Python children.
+
+The outside boundary is the disposable machine (testpc). Python's audit
+hook catches mistakes inside it; it is not a sandbox for untrusted code.
+"""
+import atexit
+import os
+from pathlib import Path
+import re
+import sys
+import tempfile
+
+LAB = Path(__file__).resolve().parent
+TOP = LAB.parent
+ACTIVE = False
+ORIGINAL = ()
+# Do not pass through arbitrary variables: even apparently harmless names can
+# hold a proxy URL with a password, a login socket, or another app's profile.
+KEEP = set("""PATH PATHEXT COMSPEC SYSTEMROOT WINDIR SYSTEMDRIVE PROGRAMDATA PROGRAMFILES PROGRAMFILES(X86) PROGRAMW6432
+COMMONPROGRAMFILES COMMONPROGRAMFILES(X86) COMMONPROGRAMW6432 ALLUSERSPROFILE PUBLIC COMPUTERNAME NUMBER_OF_PROCESSORS
+PROCESSOR_ARCHITECTURE PROCESSOR_IDENTIFIER PROCESSOR_LEVEL PROCESSOR_REVISION OS LANG LC_ALL TZ TERM CI GITHUB_ACTIONS
+RUNNER_ENVIRONMENT RUNNER_OS GITHUB_SHA GITHUB_WORKSPACE PYTHONUTF8 PYTHONIOENCODING PYTHONUNBUFFERED PYTHONDONTWRITEBYTECODE
+LAB_STUCK TERPPILOT_HERE TERPPILOT_BROWSER TERPPILOT_GUEST_INK ELSEWHERE_HOME ELSEWHERE_SAID""".split())
+PRIVATE = "HOME USERPROFILE APPDATA LOCALAPPDATA ONEDRIVE ONEDRIVECOMMERCIAL ONEDRIVECONSUMER TERPPILOT_DATA TERPPILOT_SETUP XDG_CONFIG_HOME XDG_DATA_HOME CODEX_HOME CLAUDE_CONFIG_DIR AGY_HOME HERMES_HOME T3CODE_HOME AWS_SHARED_CREDENTIALS_FILE GOOGLE_APPLICATION_CREDENTIALS AZURE_CONFIG_DIR SSH_AUTH_SOCK".split()
+
+
+def normal(path):
+    return os.path.normcase(os.path.abspath(os.fsdecode(path))).removeprefix('\\\\?\\')
+
+
+def private():
+    paths = {normal(TOP / 'data'), normal(Path.home()), *ORIGINAL}
+    paths.update(normal(os.environ[k]) for k in PRIVATE if os.environ.get(k) and os.path.isabs(os.environ[k]))
+    return tuple(sorted(paths))
+
+
+def inside(path, roots):
+    return any(path == root or path.startswith(root + os.sep) for root in roots)
+
+
+def environment(own, test, timeout=None):
+    """Called before imports for a file, before Popen for check.py."""
+    previous = private()
+    env = {k: v for k, v in os.environ.items() if k.upper() in KEEP}
+    home = own / 'home'
+    roaming, local = home / 'AppData/Roaming', home / 'AppData/Local'
+    for p in (roaming, local, *(home / n for n in ('Desktop', 'Documents', 'Downloads', 'Pictures', 'Videos', 'Music'))):
+        p.mkdir(parents=True, exist_ok=True)
+    env.update(HOME=str(home), USERPROFILE=str(home), HOMEDRIVE=home.drive, HOMEPATH=str(home)[len(home.drive):], USER='tester', USERNAME='tester',
+               APPDATA=str(roaming), LOCALAPPDATA=str(local), TEMP=str(own), TMP=str(own), TMPDIR=str(own), RUNNER_TEMP=str(own),
+               XDG_CONFIG_HOME=str(home / '.config'), XDG_DATA_HOME=str(home / '.local/share'), XDG_CACHE_HOME=str(home / '.cache'),
+               GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=str(home / '.gitconfig'), GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='never',
+               PYTHONNOUSERSITE='1', PYTHON_KEYRING_BACKEND='keyring.backends.fail.Keyring',
+               TERPPILOT_SETUP=str(own / 'none.toml'), TERPPILOT_DATA=str(own / 'data'), TERPPILOT_LAB=own.name)
+    env['PATH'] = os.pathsep.join(p for p in os.get_exec_path() if p and not inside(normal(p), previous))
+    late = own / 'late'
+    late.mkdir()
+    startup = (f'import sys, os\nsys.path.insert(0, {str(LAB)!r})\ntry:\n    import testfence\n    sys.path.pop(0)\n'
+               f'    testfence.install({str(own)!r}, {previous!r}, {test!r})\n'
+               f'except BaseException as error:\n    print("FAIL {test}: could not install the test fence:", error, file=sys.stderr, flush=True)\n    os._exit(86)\n')
+    if timeout:
+        startup += f'import faulthandler\nfaulthandler.dump_traceback_later({max(timeout - 5, 1)})\n'
+    (late / 'sitecustomize.py').write_text(startup, 'utf-8')
+    env['PYTHONPATH'] = str(late)
+    return env
+
+
+def standalone():
+    if ACTIVE:
+        return
+    run = tempfile.TemporaryDirectory(prefix='.check-', dir=TOP, ignore_cleanup_errors=True)
+    atexit.register(run.cleanup)
+    own, test, previous = Path(run.name), Path(sys.argv[0]).name, private()
+    env = environment(own, test)
+    os.environ.clear()
+    os.environ.update(env)
+    tempfile.tempdir = run.name
+    install(run.name, previous, test)
+
+
+# Offline cases exercise the application's actual connection failure paths.
+# These particular lookups must fail *without* even sending a DNS packet.
+OFFLINE = {
+    'api.anthropic.com': {'pc_low', 'pc_net', 'first', 'oddpcs', 'pc_admin'},
+    'chatgpt.com': {'pc_low', 'meter', 'oddpcs', 'pc_admin'},
+    'www.youtube.com': {'listen'}, 'example.com': {'settingsdeep'},
+    'tower': {'doctor'}, 'bad': {'key'}, 'no-such-pc.invalid': {'nearby'},
+    'nowhere.invalid': {'soak', 'planes'}, '192.0.2.1': {'soak', 'phones', 'pc_net'},
+}
+AGENTS = re.compile(r'(?i)(?:^|[\\/\s"\'])(codex(?:-app-server)?|claude(?:-code)?|agy|antigravity|hermes|omp|tern|t3|t3code|agent-connect|robloxstudio(?:beta)?|obs(?:32|64)?|thunderbird|outlook|ssh|gcloud|aws|az|cmdkey)(?:\.(?:exe|cmd|com|ps1|bat|js))?(?=$|[\s"\'])')
+FILES = {'open', 'os.listdir', 'os.scandir', 'os.remove', 'os.rmdir', 'os.mkdir', 'os.chdir', 'os.chmod', 'os.truncate', 'os.utime', 'sqlite3.connect'}
+PAIRS = {'os.rename', 'os.link', 'os.symlink', 'shutil.copyfile', 'shutil.move'}
+
+
+def install(folder, previous, test):
+    global ACTIVE, ORIGINAL
+    if ACTIVE:
+        return
+    ACTIVE = True
+    ORIGINAL = previous
+    quiet = os.environ.get('TERPPILOT_LAB', '').startswith('check-')
+    own, root, data = normal(folder), normal(TOP), normal(TOP / 'data')
+    name = Path(test.split()[0]).stem.removesuffix('_test')
+    permitted = tuple(map(normal, (sys.prefix, sys.base_prefix)))
+    protected = tuple(p + os.sep for p in previous)
+    violation = Path(folder) / 'violation.txt'
+
+    def stop(target):
+        message = f'FAIL {test}: the test tried to use {target} outside its disposable profile.'
+        try:
+            print(message, file=sys.stderr, flush=True)
+            violation.write_text(message, 'utf-8')
+        finally:
+            os._exit(86)         # also in a worker thread or beneath an except BaseException
+
+    def path(value):
+        if value is None or isinstance(value, int):
+            return
+        p = normal(value)
+        if p.startswith('\\\\.\\pipe\\') or p == data or p.startswith(data + os.sep):
+            stop(value)
+        if p.startswith(root + os.sep) or p.startswith(own + os.sep) or p == own:
+            return
+        if (p.startswith(protected) or p in previous) and not inside(p, permitted):
+            stop(value)
+
+    def network(event, args):
+        if event in ('socket.getaddrinfo', 'socket.gethostbyname', 'socket.gethostbyaddr'):
+            address = args[0]
+            port = None
+        else:
+            if not isinstance(args[1], tuple):
+                return path(args[1])
+            address, port = args[1][:2]
+        host = os.fsdecode(address or '').lower().rstrip('.')
+        if host in ('', 'localhost', '::1') or re.fullmatch(r'(?:::ffff:)?127(?:\.\d{1,3}){3}', host):
+            if port in (4455, 9222, 9223):
+                stop(f'{host}:{port}')
+            return
+        if event == 'socket.getaddrinfo' and re.fullmatch('[0-9a-f:.]+', host):
+            return                    # numeric only: no DNS, checked again before connect
+        if name in OFFLINE.get(host, ()):
+            raise OSError('offline test: ' + host)
+        stop(host)
+
+    def program(executable, args):
+        line = args if isinstance(args, str) else ' '.join(map(os.fsdecode, args))
+        exe = os.fsdecode(executable or (line.split('"', 2)[1] if line.startswith('"') else line.split()[0]))
+        path(exe)
+        basename = Path(exe).stem.lower()
+        wrapper = basename in {'cmd', 'powershell', 'pwsh', 'bash', 'sh', 'node', 'npx', 'npm', 'wsl', 'start'}
+        if AGENTS.search(exe) or wrapper and AGENTS.search(line) or ' app-server' in line:
+            if not inside(normal(os.path.realpath(exe)), (own,)):
+                stop(exe + (' app-server' if ' app-server' in line else ''))
+        if basename in {'chrome', 'msedge', 'brave', 'firefox'} and '--version' not in line:
+            profile = re.search(r'(?:--user-data-dir=|-profile\s+)"?([^" ]+)', line)
+            if not profile or not inside(normal(profile[1]), (own,)):
+                stop(exe)
+        if not desktop() and (basename in {'notepad', 'explorer', 'mspaint', 'calc', 'wt', 'electron', 'cua-driver', 'soffice'} or
+                              basename in {'chrome', 'msedge', 'brave', 'firefox'} and 'headless' not in line and '--version' not in line or
+                              wrapper and re.search(r'(?i)Windows\.Forms|PresentationFramework|Start-Process|SpeechSynthesizer', line)):
+            stop(exe)
+
+    def desktop():
+        # Never promote a check.py case just because the same file also has
+        # a mode listed by hidden.py. These are separate entry points.
+        if quiet:
+            return False
+        if 'hidden' not in sys.modules:
+            sys.path.insert(0, str(LAB))
+            try:
+                __import__('hidden')
+            finally:
+                sys.path.pop(0)
+        hidden = sys.modules['hidden']
+        return name in hidden.THERE or name in hidden.GUEST or name in {'sent', 'deaf', 'habits', 'system', 'privacy', 'obs', 'listen'}
+
+    def audit(event, args):
+        if event in FILES:
+            if args:
+                path(args[0])
+        elif event in PAIRS:
+            path(args[0]); path(args[1])
+        elif event == 'subprocess.Popen':
+            program(*args[:2])
+        elif event in ('os.system', 'os.startfile', 'webbrowser.open', 'os.exec', 'os.spawn'):
+            stop(args[0])
+        elif event in ('socket.connect', 'socket.sendto', 'socket.getaddrinfo', 'socket.gethostbyname', 'socket.gethostbyaddr'):
+            network(event, args)
+        elif event == 'ctypes.dlsym' and str(args[1]).startswith(('CredRead', 'CredWrite', 'CredEnumerate', 'CredDelete', 'VaultGetItem')):
+            stop(args[1])
+
+    sys.addaudithook(audit)
+    if os.name == 'nt':
+        windows(path, stop, desktop)
+
+
+def windows(path, stop, desktop):
+    """Windows has paths and handles which never pass through Python's open()."""
+    import ctypes
+    import winreg
+    from contextlib import nullcontext
+    opened, query = winreg.OpenKey, winreg.QueryValueEx
+    folders = object()
+
+    def key(hive, subkey, *a, **kw):
+        if hive == winreg.HKEY_CURRENT_USER and (subkey or '').lower().endswith('\\explorer\\user shell folders'):
+            return nullcontext(folders)
+        return opened(hive, subkey, *a, **kw)
+
+    def value(handle, *a, **kw):
+        if handle is folders:
+            raise FileNotFoundError('No redirected user folders in the test profile')
+        return query(handle, *a, **kw)
+
+    winreg.OpenKey, winreg.QueryValueEx = key, value
+    lookup = ctypes.WinDLL.__getitem__
+
+    class Checked:
+        # Keep ctypes signatures, pointer widths and error handling on the original function.
+        def __init__(self, fn, check):
+            self.__dict__.update(fn=fn, check=check)
+
+        def __getattr__(self, key):
+            return getattr(self.fn, key)
+
+        def __setattr__(self, key, value):
+            setattr(self.fn, key, value)
+
+        def __call__(self, *args):
+            self.check(args)
+            return self.fn(*args)
+
+    def file(args):
+        if isinstance(args[0], (bytes, str)):
+            path(args[0])
+
+    def function(dll, name):
+        fn = lookup(dll, name)
+        if name in ('CreateFileW', 'CreateFileA', 'WaitNamedPipeW', 'WaitNamedPipeA'):
+            return Checked(fn, file)
+        if name in ('SendInput', 'keybd_event', 'mouse_event', 'SetCursorPos', 'PlaySoundW', 'PlaySoundA', 'ShellExecuteW', 'ShellExecuteA'):
+            return Checked(fn, lambda args: desktop() or stop(name))
+        return fn
+
+    ctypes.WinDLL.__getitem__ = function

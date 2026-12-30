@@ -13,7 +13,7 @@ import ast, ctypes, heapq, importlib.util, json, os, re, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import testpc
+import testfence, testpc
 
 LAB = Path(__file__).resolve().parent
 TOP = LAB.parent
@@ -812,12 +812,9 @@ def compiled():
 def run(test, tmp, limit=170, cost=None):
     """One test in a temp folder of its own: (exit code, seconds, what it printed). cost: gets its seconds and the processors it kept busy."""
     testpc.only()
-    own = Path(tempfile.mkdtemp(prefix=name(test) + "-", dir=tmp)); env = {k: v for k, v in os.environ.items() if not k.startswith(("TERPPILOT_", "TERPPILOT_"))}
-    env.update(TEMP=str(own), TMP=str(own), TERPPILOT_SETUP=str(own / "none.toml"), TERPPILOT_DATA=str(own / "data"), PYTHONUTF8="1", PYTHONUNBUFFERED="1", PYTHONDONTWRITEBYTECODE="1",
-               TERPPILOT_LAB=f"check-{name(test)}-{own.name[-6:]}")        # what somebody plays on this PC meanwhile is not the test's business: with a voice in it, a spoken yes would not count
-    # One that hangs says where: Python loads this file by itself, and shortly before the time is up it prints the line every thread stands on
-    (own / "late").mkdir(); (own / "late/sitecustomize.py").write_text(f"import contextlib, faulthandler\nwith contextlib.suppress(Exception): faulthandler.dump_traceback_later({max(limit - 5, 1)})\n", "utf-8")
-    env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(own / "late"), env.get("PYTHONPATH"))))
+    own = Path(tempfile.mkdtemp(prefix=name(test) + "-", dir=tmp))
+    env = testfence.environment(own, test, limit)
+    env.update(PYTHONUTF8="1", PYTHONUNBUFFERED="1", PYTHONDONTWRITEBYTECODE="1", TERPPILOT_LAB=f"check-{name(test)}-{own.name[-6:]}")
     start = time.perf_counter()
     with open(own / "said.txt", "w+b") as said:
         p = subprocess.Popen([sys.executable, str(LAB / test.split()[0]), *test.split()[1:]], cwd=TOP, env=env, stdin=subprocess.DEVNULL, stdout=said, stderr=subprocess.STDOUT, creationflags=HIDE); GOING.add(p)
@@ -830,6 +827,8 @@ def run(test, tmp, limit=170, cost=None):
         if cost is not None:
             if code == 0: cost[test] = round(took, 1), round(used(job) / took, 2)
             ctypes.windll.kernel32.CloseHandle(job)
+        if (own / "violation.txt").is_file():
+            return 86, took, (own / "violation.txt").read_text("utf-8")
         said.seek(0); return code, took, said.read().decode("utf-8", "replace")
 
 
@@ -910,7 +909,7 @@ def tests(picked, tmp, once=False, beside=(), cost=None):
         if stopped.is_set(): return
         with lock:
             if code == 0: return say(True, test, seconds)
-            if code != 75 and (once or name(test) in STRICT): bad.append(test); say(False, test, seconds, f"   exit {code}"); print(failures(text), flush=True)
+            if code != 75 and (code == 86 or once or name(test) in STRICT): bad.append(test); say(False, test, seconds, f"   exit {code}"); print(failures(text), flush=True)
             else: again.append((test, code, text)); print(f"      {test} did not pass and gets a second try, alone", flush=True)
     with ThreadPoolExecutor(3 * AT_ONCE) as pool:
         def side_by_side(jobs, most):

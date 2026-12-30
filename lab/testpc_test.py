@@ -71,6 +71,7 @@ assert not {'testpc', 'testfence'} & sys.modules.keys()
 """
         with tempfile.TemporaryDirectory() as home:
             env = dict(os.environ, TERPPILOT_SETUP=str(Path(home) / "choice.toml"), TERPPILOT_LAB="example")
+            env.pop("PYTHONPATH", None)       # not a child of a test in this check
             p = subprocess.run([sys.executable, "-c", script, str(LAB / "commands_test.py")], cwd=LAB.parent / "src", env=env, capture_output=True, timeout=30, creationflags=0x08000000)
             self.assertEqual(0, p.returncode, p.stderr)
 

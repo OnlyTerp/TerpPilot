@@ -17,6 +17,10 @@ else:
     from soak_test import app, ask, check, failed, how, later, parts, until
 from aiohttp import WSMsgType, web
 import media, obs, pace, reflex
+# Reserve the unconfigured port too: no fallback probe ever reaches a running OBS.
+unused = socket.socket()
+unused.bind(("127.0.0.1", 0))
+obs.PORT = unused.getsockname()[1]
 PASSWORD, SALT, CHALLENGE = "supersecretpassword", "lM1GncleQOaCu9lT1yeUZhFYnqhsLLP1G5lAGo3ixaI=", "+IxH4CnCiqpX1rM9scsNynZzbOe4KhDeYcTNS3PDaeY="
 KNOWN = "1Ct943GAT+6YQUUX47Ia/ncufilbe6+oD6lY+5kaCu4="               # worked out with Node's crypto, not with the code under test
 MADE = Path(tempfile.mkdtemp(prefix="obs-clips-"))
