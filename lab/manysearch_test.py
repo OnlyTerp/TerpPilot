@@ -126,6 +126,12 @@ class Search(unittest.TestCase):
                 self.assertIn(goal, self.job(goal)[0])
                 self.assertFalse(self.a.did)
 
+    def test_request_order_uses_whole_window_names(self):
+        self.a.title = 'Arch'
+        self.goal = 'Search Beryl and Arch for oak.'
+        _, result = self.search()
+        self.assertLess(result.index('Beryl 71, 82'), result.index('Arch 71, 82'))
+
     def test_two_matches_and_none_rebuilt_and_slow(self):
         self.a.delay = .21
         def rebuild():
