@@ -716,6 +716,13 @@ blank = "boşluk"
 "{} steps done." = "{} adım tamam."
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "ChatGPT'ye ulaşılamıyor, bu yüzden bu görüşme bilgisayarın kendi sesini kullanıyor."
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Planının canlı sesi şimdilik bitti, bu yüzden bu görüşme bilgisayarın kendi sesini kullanıyor."
+"Think ahead while I speak" = "Ben konuşurken önceden düşün"
+"The AI can see unfinished requests, including words you take back." = "Yapay zekâ bitmemiş istekleri görebilir, geri aldığın sözler de dahil."
+"Automatic" = "Otomatik"
+"On" = "Açık"
+"Off" = "Kapalı"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "Otomatikte yapay zekâ uzun istekleri bir duraklamada okur, eskisi gibi. Bitirmeni beklemesi için Kapalı'yı seç."
+"Let the AI read even short requests while you speak, including words you take back?" = "Yapay zekâ sen konuşurken kısa istekleri de, geri aldığın sözlerle birlikte okusun mu?"
 
 [tr.cards]
 "Add \"{}\" to your calendar in {}" = "Takvimine eklemek: \"{}\", uygulama: {}"

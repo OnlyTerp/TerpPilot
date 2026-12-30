@@ -1156,6 +1156,13 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "The PC was asleep, so {} things were not done: {}. Should I do that now?" = "El PC estaba en reposo, así que quedaron {} cosas sin hacer: {}. ¿Lo hago?"
 "I was closed, so {} things were not done: {}. Should I do that now?" = "Yo estaba cerrado, así que quedaron {} cosas sin hacer: {}. ¿Lo hago?"
 "{} things are late: {}. Should I do that now?" = "{} cosas van con retraso: {}. ¿Lo hago?"
+"Think ahead while I speak" = "Pensar por adelantado mientras hablo"
+"The AI can see unfinished requests, including words you take back." = "La IA puede ver peticiones sin terminar, también las palabras que retiras."
+"Automatic" = "Automático"
+"On" = "Activado"
+"Off" = "Desactivado"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "En automático, la IA lee las peticiones largas en una pausa, como antes. Elige Desactivado para esperar a que termines."
+"Let the AI read even short requests while you speak, including words you take back?" = "¿Dejar que la IA lea también las peticiones cortas mientras hablas, incluidas las palabras que retiras?"
 
 [es.cards]          # what it asks a yes for, said with the question at the end and shown on the bar
 "Add \"{}\" to your calendar in {}" = "Añadir \"{}\" a tu calendario en {}"
@@ -2202,6 +2209,13 @@ every = ["jeden {d}", "{d}s"]
 "The PC was asleep, so {} things were not done: {}. Should I do that now?" = "Der PC hat geschlafen, darum sind {} Dinge liegen geblieben: {}. Soll ich das tun?"
 "I was closed, so {} things were not done: {}. Should I do that now?" = "Ich war geschlossen, darum sind {} Dinge liegen geblieben: {}. Soll ich das tun?"
 "{} things are late: {}. Should I do that now?" = "{} Dinge sind überfällig: {}. Soll ich das tun?"
+"Think ahead while I speak" = "Schon mitdenken, während ich spreche"
+"The AI can see unfinished requests, including words you take back." = "Die KI kann unfertige Bitten sehen, auch Worte, die du zurücknimmst."
+"Automatic" = "Automatisch"
+"On" = "An"
+"Off" = "Aus"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "Bei Automatisch liest die KI längere Bitten in einer Pause, wie bisher. Wähl Aus, damit sie wartet, bis du fertig bist."
+"Let the AI read even short requests while you speak, including words you take back?" = "Soll die KI auch kurze Bitten lesen, während du sprichst, mit den Worten, die du zurücknimmst?"
 
 [de.cards]
 "Add \"{}\" to your calendar in {}" = "\"{}\" in deinen Kalender in {} eintragen"
@@ -3248,6 +3262,13 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "The PC was asleep, so {} things were not done: {}. Should I do that now?" = "Le PC était en veille, donc {} choses n'ont pas été faites : {}. Je le fais ?"
 "I was closed, so {} things were not done: {}. Should I do that now?" = "J'étais fermé, donc {} choses n'ont pas été faites : {}. Je le fais ?"
 "{} things are late: {}. Should I do that now?" = "{} choses sont en retard : {}. Je le fais ?"
+"Think ahead while I speak" = "Réfléchir d'avance pendant que je parle"
+"The AI can see unfinished requests, including words you take back." = "L'IA peut voir les demandes inachevées, y compris les mots que tu retires."
+"Automatic" = "Automatique"
+"On" = "Activé"
+"Off" = "Désactivé"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "En automatique, l'IA lit les longues demandes pendant une pause, comme avant. Choisis Désactivé pour qu'elle attende que tu aies fini."
+"Let the AI read even short requests while you speak, including words you take back?" = "Laisser l'IA lire même les demandes courtes pendant que tu parles, y compris les mots que tu retires ?"
 
 [fr.cards]
 "Add \"{}\" to your calendar in {}" = "Ajouter \"{}\" à ton calendrier dans {}"
@@ -4295,6 +4316,13 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "The PC was asleep, so {} things were not done: {}. Should I do that now?" = "O PC estava suspenso, então {} coisas não foram feitas: {}. Posso fazer?"
 "I was closed, so {} things were not done: {}. Should I do that now?" = "Eu estava fechado, então {} coisas não foram feitas: {}. Posso fazer?"
 "{} things are late: {}. Should I do that now?" = "{} coisas estão atrasadas: {}. Posso fazer?"
+"Think ahead while I speak" = "Pensar à frente enquanto falo"
+"The AI can see unfinished requests, including words you take back." = "A IA pode ver pedidos por terminar, incluindo palavras que você retira."
+"Automatic" = "Automático"
+"On" = "Ligado"
+"Off" = "Desligado"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "Em automático, a IA lê os pedidos mais longos numa pausa, como antes. Escolha Desligado para esperar até você terminar."
+"Let the AI read even short requests while you speak, including words you take back?" = "Deixar a IA ler até os pedidos curtos enquanto você fala, incluindo as palavras que retira?"
 
 [pt.cards]
 "Add \"{}\" to your calendar in {}" = "Adicionar \"{}\" à sua agenda no {}"
@@ -5339,6 +5367,13 @@ every = ["ogni {d}", "tutti i {d}"]
 "The PC was asleep, so {} things were not done: {}. Should I do that now?" = "Il PC era in sospensione, quindi {} cose non sono state fatte: {}. Lo faccio?"
 "I was closed, so {} things were not done: {}. Should I do that now?" = "Ero chiuso, quindi {} cose non sono state fatte: {}. Lo faccio?"
 "{} things are late: {}. Should I do that now?" = "{} cose sono in ritardo: {}. Lo faccio?"
+"Think ahead while I speak" = "Pensare in anticipo mentre parlo"
+"The AI can see unfinished requests, including words you take back." = "L'IA può vedere le richieste non finite, anche le parole che ritiri."
+"Automatic" = "Automatico"
+"On" = "Attivo"
+"Off" = "Disattivato"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "In automatico l'IA legge le richieste più lunghe durante una pausa, come prima. Scegli Disattivato per aspettare che tu abbia finito."
+"Let the AI read even short requests while you speak, including words you take back?" = "Lasciare che l'IA legga anche le richieste brevi mentre parli, comprese le parole che ritiri?"
 
 [it.cards]
 "Add \"{}\" to your calendar in {}" = "Aggiungere \"{}\" al tuo calendario in {}"

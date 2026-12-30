@@ -693,6 +693,13 @@ blank = "ช่องว่าง"
 "{} steps done." = "เสร็จไป {} ขั้น"
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "ติดต่อ ChatGPT ไม่ได้ สายนี้จึงใช้เสียงของพีซีเครื่องนี้เอง"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "เสียงสดในแพ็กเกจของคุณหมดชั่วคราว สายนี้จึงใช้เสียงของพีซีเครื่องนี้เอง"
+"Think ahead while I speak" = "คิดล่วงหน้าขณะที่ฉันพูด"
+"The AI can see unfinished requests, including words you take back." = "AI เห็นคำขอที่ยังพูดไม่จบได้ รวมถึงคำที่คุณถอนคืน"
+"Automatic" = "อัตโนมัติ"
+"On" = "เปิด"
+"Off" = "ปิด"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "แบบอัตโนมัติ AI จะอ่านคำขอที่ยาวเมื่อคุณหยุดพัก เหมือนเดิม เลือกปิดเพื่อให้รอจนคุณพูดจบ"
+"Let the AI read even short requests while you speak, including words you take back?" = "ให้ AI อ่านแม้แต่คำขอสั้น ๆ ขณะที่คุณพูด รวมถึงคำที่คุณถอนคืนไหม"
 
 [th.wants]
 yes_send = ["ส่ง"]
