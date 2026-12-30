@@ -65,7 +65,7 @@ def until(what, wait=20):
     return bool(what())
 
 
-def over(p): p.hand.join(20); return not p.hand.is_alive()
+def over(p): until(lambda: p.hand.ident); p.hand.join(20); return not p.hand.is_alive()
 
 
 GAME = "import time, sys\nGRAVITY = 0.2\nprint('KEY is', 'sk-' + 'live1234567890abcdefgh')\nplayer = object()\nplayer.jump()\n"
