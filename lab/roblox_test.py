@@ -167,7 +167,7 @@ class Voice(unittest.TestCase):
         def planned(order, say):
             self.host.goal = self.host.order = self.owner.goal = order
             self.owner.past.begin()
-            return self.part.serve(dict(do="roblox", say=say), self.window)
+            return self.part.serve(dict(do="roblox", words=say), self.window)
 
         planned("nail this down so it doesn't fall", "anchor these")
         planned("let players walk through this", "turn off can collide")

@@ -207,8 +207,8 @@ PRIVATE = re.compile(r"(?i)password|passwd|secret|bearer |token|api.?key|cookie|
 class Roblox:
     DO = {"roblox"}
     WHOLE = True
-    PROMPT = '''{"do":"roblox","say":"play"}'''
-    SAYS = '''Roblox Studio is in front. For the place use {"do":"roblox","say":"..."}, one sentence each, and no click: play; stop the test; why is it erroring; have Codex fix this error; make this bigger (or smaller, twice as big, half as big); anchor these; unanchor these; turn off can collide; set transparency to 50 percent; put a spawn here; rename this to Lava; group these as Arena; insert a script called Shop (or local script, module script; "in this" at the end puts it into the selection); open the Shop script; find Lobby Door; move the camera to it; undo; publish. It reports by itself: end with done and no expect.'''
+    PROMPT = '''{"do":"roblox","words":"play"}'''
+    SAYS = '''Roblox Studio is in front. For the place use {"do":"roblox","words":"..."}, one of these sentences as it stands here, never your own, and no click: play; stop the test; why is it erroring; have Codex fix this error; make this bigger (or smaller, twice as big, half as big); anchor these; unanchor these; turn off can collide; set transparency to 50 percent; put a spawn here; rename this to Lava; group these as Arena; insert a script called Shop (or local script, module script; "in this" at the end puts it into the selection); open the Shop script; find Lobby Door; move the camera to it; undo; publish. It reports by itself: end with done and no expect.'''
 
     def __init__(self, host):
         self.host = host
@@ -222,7 +222,7 @@ class Roblox:
         return self.SAYS if studio(self.host.desktop.current()) else ""
 
     def told(self, step):
-        return "Roblox Studio: " + str(step.get("act") or step.get("say") or "")
+        return "Roblox Studio: " + str(step.get("act") or step.get("words") or "")
 
     def front(self, window, title=None):
         self.host.terppilot.check()
@@ -283,7 +283,7 @@ class Roblox:
             if not data or data["act"] != step["act"] or not (h.order == h.goal or h.order.startswith(h.goal + " user: ")):
                 raise pc.Trouble("Say one Studio request at a time.")
         else:
-            data = request(str(step.get("say") or ""))
+            data = request(str(step.get("words") or ""))
             if not data:
                 raise pc.Trouble("that is none of the sentences for Studio. " + self.SAYS)
             if data["act"] in OWN and not OWN[data["act"]].search(h.order):
