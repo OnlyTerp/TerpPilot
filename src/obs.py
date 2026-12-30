@@ -368,11 +368,13 @@ class Obs:
     DO, PAGE = {"obs"}, ("obs",)
     PROMPT = ""                                 # every request would carry it. around() gives the steps, when OBS is open and he talks about it
     STEPS = '''OBS is open. These steps work in the background, so never click in its window for them:
-{"do":"obs","act":"scene","to":"BRB"}  or "to":"previous"
+{"do":"obs","act":"scene","to":"Gameplay"}  or "to":"previous"
+{"do":"obs","act":"break","back":"Desk"}  Be Right Back: mute his mics and switch to BRB. Omit back to return to today's scene. End this turn. ONLY after he actually returns: {"do":"obs","act":"return"} restores that scene and only those mics.
+{"do":"obs","act":"text","name":"Subscriber Goal","text":"...","show":true}  change an OBS text source, show it if requested. Not a stream title or a chat message.
 {"do":"obs","act":"source","name":"Webcam","to":"hide"}  or show, in the scene that is on
 {"do":"obs","act":"mute","name":"Discord"}  OBS only, leaves his PC sound alone. To open his mic: {"do":"obs","act":"unmute"} (never put unmute in "to").
 {"do":"obs","act":"level","name":"Game","percent":30}  OBS mixer only, 0-100% linear volume, or "change":10 for ten percentage points louder, -10 for quieter. One step per input.
-{"do":"obs","act":"clip"}  saves what just happened; "seconds":30 cuts the last 30 seconds, "vertical":true, "subtitles":true make a short
+{"do":"obs","act":"clip","name":"...","seconds":30}  saves what just happened. Optional name (no path), seconds cuts the last N seconds, "vertical":true, "subtitles":true make a short.
 {"do":"obs","act":"chapter","name":"great fight"}  marks this moment in the recording that is running; the name only if they gave one
 {"do":"obs","act":"replay","to":"start"}  the replay buffer, or stop
 {"do":"obs","act":"stream","to":"start"}  or stop; it asks him itself
@@ -382,6 +384,7 @@ class Obs:
         self.host, self.on, self.lock, self.file, self.halt = host, None, threading.RLock(), Path(host.data) / "obs.key", False
         self.care, self.live, self.off = None, False, threading.Event()               # who looks after his stream while he is live
         self.locked = None                      # the port and password that OBS did not take: only his own request tries them again
+        self.away = None
         self.before, self.mine, self.shut, self.seen = "", set(), 0, (0, False)          # the scene before; the microphones it muted; when OBS did not let it in; when it looked whether OBS runs, and what it saw
 
     # ---- the way in -------------------------------------------------------------
@@ -471,7 +474,43 @@ class Obs:
         d = w.ask("GetSceneList")
         return [s["sceneName"] for s in sorted(d.get("scenes") or [], key=lambda s: -s.get("sceneIndex", 0))], d.get("currentProgramSceneName") or ""
 
-    def do_scene(self, step):
+    def do_break(self, step):
+        w = self.wire()
+        names, was = self.scenes(w)
+        brb = find("BRB", names, "scene")
+        if self.away or brb == was:
+            raise Trouble("Already on a break. Say I'm back when you're ready")
+        back = find(step["back"], names, "scene") if step.get("back") else was
+        safe_picture(w, brb)
+        if back == brb:
+            raise Trouble("Which scene should I switch back to?")
+        if back != was and f" {flat(back)} " not in f" {flat(self.host.terppilot.wish())} ":
+            if not self.host.approve(f"Return to {back} when you come back"):
+                raise No("you said no")
+        self.allowed("scene", f"Switch to {brb}, muting your microphone until you come back", brb)
+        closed = set()
+        if self.mics(w):
+            self.do_mute({}, closed=closed)
+        self.do_scene(dict(to=brb), approved=True)
+        self.away = brb, back, closed
+        return f"{brb} is on. Say I'm back to return to {back}."
+
+    def do_return(self, step):
+        if not self.away:
+            raise Trouble("I did not start a break")
+        brb, back, closed = self.away
+        if self.scenes(self.wire())[1] != brb:
+            self.away = None
+            raise Trouble("The scene has changed. I left your microphone alone")
+        if not re.fullmatch(r"(?:i[' ]?m|i am|we[' ]?re|we are) back|back from (?:my )?break", flat(self.host.terppilot.wish())):
+            raise Trouble("Say I'm back when you return")
+        self.do_scene(dict(to=back), approved=True)
+        self.away = None
+        if closed:
+            self.do_mute({}, False, closed=closed)
+        return f"Back on {back}."
+
+    def do_scene(self, step, approved=False):
         w = self.wire()
         names, was = self.scenes(w)
         want = str(step.get("to") or step.get("name") or "")
@@ -483,7 +522,8 @@ class Obs:
         if to == was:
             undo.note(self.host, "other", "", undo.gone("That scene was on before you asked."))
             return f"{to} is on already."
-        self.allowed("scene", f"Switch OBS to {to}", "" if back else to)
+        if not approved:
+            self.allowed("scene", f"Switch OBS to {to}", "" if back else to)
         read = lambda: self.scenes(self.wire())[1]
 
         def put(name):
@@ -540,6 +580,42 @@ class Obs:
             raise Trouble(f"OBS did not {to} {name}")
         undo.setting(self.host, "other", f"{name} in OBS", was, read, put)
 
+    def do_text(self, step):
+        text = step.get("text")
+        if not isinstance(text, str) or not text.strip() or len(text) > 500 or "\0" in text:
+            raise Trouble("Say the exact text to put on screen, up to 500 characters")
+        name, target, line = self.target(self.wire(), str(step.get("name") or ""))
+
+        def read():
+            result = line().ask("GetInputSettings", **target)
+            settings = result["inputSettings"]
+            if not result["inputKind"].startswith(("text_gdiplus", "text_ft2_source")) or settings.get("read_from_file") or settings.get("from_file"):
+                raise Trouble("Choose a plain OBS text source, not a file or browser")
+            return settings.get("text", "")
+
+        def public(value):
+            if PRIVATE.search(value) or privacy.secret(value) or privacy.names.hides(title=value):
+                raise Trouble(HIDDEN)
+
+        def put(value):
+            public(value)
+            read()
+            line().ask("SetInputSettings", **target, inputSettings=dict(text=value), overlay=True)
+            if not self.until(lambda: read() == value, 2):
+                raise Trouble("OBS did not take the text")
+        public(text)
+        was = read()
+        if was != text:
+            if not self.host.approve(f"Change {name} wherever it appears in OBS", text):
+                raise No("you said no")
+            if read() != was:
+                raise Trouble("The text changed while I asked. Ask me again")
+            put(text)
+            undo.setting(self.host, "other", f"the text of {name}", was, read, put, now=text)
+        if step.get("show") is True:
+            self.do_source(dict(name=name, to="show"))
+        step["came"] = f"Set {name} in OBS"
+
     # ---- sound --------------------------------------------------------------------
     @staticmethod
     def inputs(w, kind=""):
@@ -556,7 +632,7 @@ class Obs:
     def muted(self, name):
         return self.wire().ask("GetInputMute", inputName=name)["inputMuted"]
 
-    def do_mute(self, step, on=True):
+    def do_mute(self, step, on=True, closed=None):
         if step.get("to") is not None:
             raise Trouble("Say mute or unmute, not both")
         name = str(step.get("name") or "")
@@ -587,7 +663,11 @@ class Obs:
         change = [n for n in names if was[n] != on]
         restoring = bool(self.mine)
         self.mine.difference_update(keys[n] for n in names if not was[n])
-        if his and not on and change and (len(mics) > 1 or restoring):
+        if closed is not None and not on:
+            if not closed.issubset(keys[n] for n in mics):
+                raise Trouble("The microphones changed during your break. I left them alone")
+            change = [n for n in change if keys[n] in closed and keys[n] in self.mine]
+        elif his and not on and change and (len(mics) > 1 or restoring):
             change = [n for n in change if keys[n] in self.mine]
             if not change:
                 raise Trouble(f"Say which microphone to unmute: {system.listed(names[:4])}")
@@ -595,7 +675,8 @@ class Obs:
         if not change:
             undo.note(self.host, "other", "", undo.gone("That was like this before you asked."))
             return f"{undo.big(what)} is {'muted' if on else 'on'} in OBS already."
-        self.allowed("mute" if on else "mic on" if his else "unmute", f"{'Mute' if on else 'Unmute'} {what} in OBS", "" if his else what)
+        if closed is None:
+            self.allowed("mute" if on else "mic on" if his else "unmute", f"{'Mute' if on else 'Unmute'} {what} in OBS", "" if his else what)
 
         def checked():
             line = self.wire()
@@ -621,6 +702,8 @@ class Obs:
                 if n in mics:
                     (self.mine.add if s else self.mine.discard)(keys[n])
         put([on] * len(change), initial=True)
+        if closed is not None and on:
+            closed.update(keys[n] for n in change)
         line = checked()
         if any(muted(line, n) != on for n in (names if on else change)):
             raise Trouble(f"OBS did not {'mute' if on else 'unmute'} {what}")
@@ -701,13 +784,16 @@ class Obs:
 
     def do_clip(self, step):
         seconds = step.get("seconds")
+        label = str(step.get("name") or "").strip()
+        if label and (len(label) > 120 or label.endswith(".") or re.search(r'[<>:"/\\|?*\x00-\x1f]|^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)', label, re.I)):
+            raise Trouble("Give the clip a file name, not a path")
         if seconds is not None and (type(seconds) is not int or seconds <= 0):
             raise Trouble("say how many whole seconds to keep")
         w = self.wire()
         if not self.replays(w):
             raise Trouble("OBS was not keeping the last moments. Say start the replay buffer, and from then on clip that works")
         self.allowed("clip", "Save the last moments of your screen as a clip")
-        name = game()
+        name = "" if label else game()
         w.events.clear()
         w.ask("SaveReplayBuffer")
 
@@ -727,12 +813,19 @@ class Obs:
                 path = new
             except OSError:                     # somebody has it open. It has a name already
                 pass
-        undo.made(self.host, path, "the clip")
-        self.found(path)
         try:
             duration = media.probe(path)["seconds"]
         except (OSError, subprocess.SubprocessError, Trouble):      # no ffmpeg on this PC, and the clip is there all the same
             duration = None
+        if label and not (step.get("vertical") or step.get("subtitles") or seconds and duration and duration > seconds):
+            new = media.free(path.with_name(re.sub(re.escape(path.suffix) + "$", "", label, flags=re.I) + path.suffix))
+            try:
+                os.rename(path, new)
+            except OSError:
+                raise Trouble(f"OBS saved {path.name}, but I could not rename it")
+            path = new
+        undo.made(self.host, path, "the clip")
+        self.found(path)
         long = f"the last {media.spoken(duration)}" if duration is not None else "that"
         said, more = f"Clipped {long}: {path.name}.", {k: True for k in ("vertical", "subtitles") if step.get(k)}
         edits = []
@@ -749,6 +842,8 @@ class Obs:
         if "subtitles" in more:
             edits.append("with subtitles")
         if more:
+            if label:
+                more["name"] = label
             try:
                 if not (cutter := getattr(self.host, "media", None)):
                     raise Trouble("the part that edits videos is switched off")
@@ -953,6 +1048,16 @@ class Obs:
     # ---- his words --------------------------------------------------------------------
     def quick(self, text, window=None):
         t = " ".join(text.split())
+        if t in ("be right back", "brb") and self.reach():
+            return dict(do="obs", act="break")
+        if self.away and t in ("i'm back", "i am back", "im back", "we're back", "we are back"):
+            return dict(do="obs", act="return")
+        if t.startswith("clip ") and "name it" in t and len(t) < 160:
+            said = getattr(self.host, "asked", "") or ""
+            if reflex.plain(said) == t and (m := re.fullmatch(r"(?i)clip (?:that|this|it)(?: and)? name it (.+)", reflex.thanked(said))):
+                name = m[1].strip(" .!\"'\u201c\u201d")
+                if name and not MORE.search(name) and not THEN.search(name) and self.there():
+                    return dict(do="obs", act="clip", name=name)
         if BEGINS.match(t):
             return self.marks(t)
         if len(t) < 110 and t.startswith(("clip ", "save ")) and (last := LAST.fullmatch(" ".join(words.numbers(t)))):
@@ -1032,7 +1137,7 @@ class Obs:
 
     def told(self, s):
         act, to, name = s.get("act"), s.get("to"), s.get("name") or "your microphone"
-        if act == "level":
+        if act in ("level", "text"):
             return (s.get("came") or "Adjusted the OBS mixer").rstrip(".")
         return dict(scene=f"Switched OBS to {to}", source=f"{'Showed' if to == 'show' else 'Hid'} {name} in OBS", mute=f"Muted {name} in OBS", unmute=f"Unmuted {name} in OBS", clip=(s.get("came") or "Clipped it").rstrip("."), chapter=(s.get("came") or "Marked it").rstrip("."),
                     replay="Replay buffer stopped" if to == "stop" else "Replay buffer running", stream="Ended the stream" if to == "stop" else "You are live", status="Looked at OBS").get(act, "Worked in OBS")

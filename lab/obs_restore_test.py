@@ -12,7 +12,7 @@ def load_obs():
     spec = importlib.util.spec_from_file_location("obs", path)
     module = importlib.util.module_from_spec(spec)
     stubs = dict(media=Box(spoken=lambda n: f"{n} seconds"), pc=Box(Trouble=RuntimeError),
-                 plain=Box(), privacy=Box(names=Box(hides=lambda **k: False)), reflex=Box(), stage=Box(),
+                 plain=Box(), privacy=Box(names=Box(hides=lambda **k: False), secret=lambda text: False), reflex=Box(), stage=Box(),
                  system=Box(listed=", ".join), words=Box(clean=lambda text: text.lower().split(), strange=lambda *a: ([], 1)),
                  pilot=Box(MORE="", No=ValueError), undo=Box(note=lambda *a: None, gone=str, big=str.capitalize,
                  setting=lambda host, kind, said, was, read, put, **kwargs: setattr(host, "back", lambda: put(was))))
@@ -141,6 +141,71 @@ class Restore(unittest.TestCase):
         self.studio.stuck = True
         with self.assertRaisesRegex(obs.Trouble, "level"):
             self.controller.serve(dict(act="level", name="Guest", percent=25))
+
+    def test_text_is_literal_verified_and_only_for_plain_labels(self):
+        settings = dict(text="old")
+        original = self.controller.wire().ask
+
+        def ask(kind, **d):
+            if kind == "GetInputSettings":
+                return dict(inputKind="text_ft2_source_v2", inputSettings=settings.copy())
+            if kind == "SetInputSettings":
+                self.assertTrue(d["overlay"])
+                self.assertEqual("B", d["inputUuid"])
+                if not self.studio.stuck:
+                    settings.update(d["inputSettings"])
+                return {}
+            return original(kind, **d)
+        self.controller.on.ask = ask
+        set_text = lambda text: self.controller.serve(dict(act="text", name="Guest", text=text))
+        for text in ("Hey Terp", "API Key", "chat: secrets"):
+            with self.assertRaisesRegex(obs.Trouble, "private"):
+                set_text(text)
+        self.host.approve = lambda *a: False
+        with self.assertRaises(obs.No):
+            set_text("New")
+        self.assertEqual("old", settings["text"])
+        self.host.approve = lambda *a: True
+        set_text("Subs: 5 / 12")
+        self.assertEqual("Subs: 5 / 12", settings["text"])
+        self.host.back()
+        self.assertEqual("old", settings["text"])
+        self.studio.stuck = True
+        with self.assertRaisesRegex(obs.Trouble, "text"):
+            set_text("Updated")
+        settings["from_file"] = True
+        with self.assertRaisesRegex(obs.Trouble, "plain"):
+            set_text("New")
+
+    def test_break_returns_only_the_microphones_it_closed(self):
+        scene = ["Studio"]
+        original = self.controller.wire().ask
+
+        def ask(kind, **d):
+            if kind == "GetSceneList":
+                return dict(currentProgramSceneName=scene[0], scenes=[dict(sceneName=n) for n in ("Studio", "Be Right Back", "Desk")])
+            if kind == "GetSceneItemList":
+                return dict(sceneItems=[])
+            if kind == "SetCurrentProgramScene":
+                scene[0] = d["sceneName"]
+                return {}
+            return original(kind, **d)
+        self.controller.on.ask = ask
+        self.host.said = "be right back"
+        self.controller.serve(dict(act="break", back="Desk"))
+        self.assertEqual("Be Right Back", scene[0])
+        self.assertTrue(all(v[1] for v in self.inputs.values()))
+        self.host.said = "I'm back"
+        self.controller.serve(dict(act="return"))
+        self.assertEqual("Desk", scene[0])
+        self.assertEqual([False, True, False], [v[1] for v in self.inputs.values()])
+        with self.assertRaises(obs.Trouble):
+            self.controller.serve(dict(act="return"))
+
+    def test_clip_name_cannot_redirect_or_clobber(self):
+        for name in ("../demo", "D:\\secret", "CON", "foo:bar", "."):
+            with self.assertRaisesRegex(obs.Trouble, "name"):
+                self.controller.serve(dict(act="clip", name=name))
 
     def test_paused_running_and_stopped(self):
         self.host.said = "am i recording"
