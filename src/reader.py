@@ -48,6 +48,10 @@ ORDER = re.compile(r"\b(?:send|reply|delete|buy|order|paste|copy|save|remind|tra
 STOPS = set("the this that what when where which who why how and for you your are was were does did can could would should get have has had with from into about there here page say says tell mean means "
             "document pdf file text not its it's all any out one see show".split())
 NOTHING = "NOT THERE:"
+# What others wrote under a video or an article. Many pages fetch it only once somebody scrolls there, and until then nothing but the word stands there.
+OTHERS = re.compile(r"(?i)\b(?:comment(?:s|ers?|ators?)?|kommentar\w*|comentari\w+|commentaires?|commenti|reactions?|(?:people|viewers|everyone|everybody|folks|fans|others|they)(?:['’]re| are| all)* (?:say(?:ing)?|think(?:ing)?|feel(?:ing)?|writ(?:e|ing)|reply(?:ing)?)|(?:people|viewers|fans)(?:['’]s)? (?:opinions?|thoughts))\b")
+UNDER = re.compile(r"(?i)\W*(?:(?P<n>[\d.,\u202f\xa0]+) ?(?:k|m|tsd\.?|mio\.?|mil)? ?)?(?:comments?|kommentare?|comentarios?|coment[áa]rios?|commentaires?|commenti)\W*(?P<of>\(?[\d.,]+\)?)?\W*")
+FETCH = 4                                   # seconds they get to come in
 SHEET = re.compile(r"^\[\w+ \d+\]$", re.M)       # how a page of a PDF begins in the text the model gets
 
 THING = r"(?:page|pdf|document|doc|file|article|paper|report|contract|lease|email|mail|thread|conversation|chat|log|text|window|site|website|post|story|manual|invoice|screen|terminal|output|letter)"
@@ -242,6 +246,45 @@ class Reader:
         got.thin = window.blind or len(got.text) < (120 if web else 1)
         return got
 
+    def under(self, window, turn):
+        """Brings in what others wrote below, where the page has only the word for it so far, and goes back to where he was. Once it is there it stays."""
+        if not hasattr(window, "tap") or not window.steady().doc or not (roll := page.scrolling(window.doc)) or not roll.CurrentVerticallyScrollable:
+            return
+        a, off, was = page.client(), lambda: self.shut.is_set() or self.turn != turn, roll.CurrentVerticalScrollPercent
+        def heading():
+            """Their headline, and does a number say already that they are there."""
+            for name in ("omment", "omentario", "omentário"):
+                found = window.doc.FindAll(4, a.CreatePropertyConditionEx(page.NAME, name, 3))
+                for e in (found.GetElement(i) for i in range(min(found.Length, 40))):
+                    if e.CurrentControlType in (50020, 50026) and (m := UNDER.fullmatch(e.CurrentName or "")):
+                        return e, bool(m["n"] or m["of"])
+            return None, False
+        rest = lambda: max(1e-6, 100 / max(1, roll.CurrentVerticalViewSize) - 1)       # how much there is beyond what shows, in screens
+        size, at, went, far = len(whole(window.doc)), was, None, was * rest()
+        back = lambda: roll.SetScrollPercent(-1, min(100, far / rest()))           # the page is longer by then, so the same percent would be another place
+        for _ in range(4):                      # the headline itself can be further down, and come in late as well
+            e, there = heading()
+            if e or off() or at >= 99:
+                break
+            at = min(100, at + .8 * roll.CurrentVerticalViewSize)
+            roll.SetScrollPercent(-1, at)
+            went = roll.CurrentVerticalScrollPercent
+            time.sleep(.25)
+        if not e or there:
+            went is None or back()
+            return
+        item = e.GetCurrentPattern(10017)
+        item and item.QueryInterface(U.IUIAutomationScrollItemPattern).ScrollIntoView()
+        end, last, since = time.perf_counter() + FETCH, size, 0.0
+        while time.perf_counter() < end and not off():
+            time.sleep(.1)
+            now = len(whole(window.doc))
+            if now != last:
+                last, since = now, time.perf_counter()
+            elif last > size + 200 and time.perf_counter() - since > .3:
+                break
+        back()
+
     @staticmethod
     def boxes(hwnd):
         """The text boxes and terminals of an older window: (all of it, what shows)."""
@@ -422,6 +465,7 @@ class Reader:
         self.UNSEEN = bool(step.get("find"))    # then the planner goes on with what it is given, and nothing is said
         if self.UNSEEN:
             try:
+                OTHERS.search(str(step["find"])) and self.under(window, turn)
                 got = self.read(window)
             except comtypes.COMError:
                 raise Trouble("the window closed, or does not answer")
@@ -472,6 +516,9 @@ class Reader:
             raise Trouble("stopped")
 
     def look(self, ask, about, window, turn):
+        if OTHERS.search(f"{ask} {self.host.said or ''}"):
+            self.under(window, turn)
+            self.still(turn)
         got, text, marked = self.read(window), "", ""
         if about == "marked" or about in ("sum", "") and re.search(r"\b(?:this|that|it)\b", ask) and not re.search(rf"\b(?:{THING}|whole)\b", ask):
             marked = self.marked(window)
