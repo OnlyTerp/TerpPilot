@@ -18,12 +18,15 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **It builds, you hear whether it works.** Ask Codex or OMP for a small website or app. One yes covers this chat: when the agent is done, the page is started on your PC and the thing you asked for is tried once in a browser of its own. What is broken goes back to the agent, for up to three rounds. A project that needs a command to start asks before each run. Try this: "Build me a small tip calculator." Say "just build" if you want no check.
 - **Fix a small error.** With an error from your own project in the terminal, hear which line it is and why. For a mistyped name or a missing sign it can change that one place, and run the same thing before and after. Each step asks first. Try this: "What does this error mean?" Then "Fix it."
 - **Review a change by ear.** With the add-ons `review` or `hub` on, hear in three sentences what a change does, where to look and what is known about its tests. It gives no verdict and merges nothing. Try this: "What did it change?" Then "Show me the risky part."
+- **It sees what a program asks.** After saving, closing or exporting it reads a question that comes up, even in a window without a title. It keeps your file type, never replaces a file by itself and says so. Anything that could cost you something it asks you. "Saved" now means that the file on the disk is new and has your change in it. Try this: "Put 45 in B4 and save it."
+- **A new file under your name for it.** A table, document or slides with exactly what you say are written as a file, read back and opened. The document in front can become a PDF or another kind the same way. Try this: "Make a spreadsheet called Trip costs with Item and Price, and a row Train, 48." or "Save this as a PDF called Trip on the desktop."
 - **Hand speed.** Pick Careful, Normal or Fast for dragging, drawing and scrolling in the background, in Settings or by voice. What asks first still asks first. Try this: "Set hand speed to Fast."
 - **Unity and Unreal, a preview.** A small helper for the project in front, only after your yes. Nobody has tried it in the real editors yet, so use a copy of your project. Try this: "Install your editor helper." [Five-minute check](docs/EDITORS.md)
 
 ### Known gaps
 
 - Whole jobs were tried typed, in practice projects, with small models. A long one can still end before everything is done, and then it says what is open.
+- Questions of programs and saving as another file were tried in LibreOffice, Notepad++ and VS Code. In Microsoft Office they are not tried yet.
 - Pointing at a list and the many new ways to say an order are English only.
 - The short review follows fixed rules. That it finds nothing does not mean that a change is safe.
 - The list for several coding agents was tried with stand-ins, not yet with real accounts.

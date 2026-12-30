@@ -458,7 +458,7 @@ class Wish:
     def __init__(self, words_="", last=None):
         self.goal, self.points, self.folders, self.programs, self.rounds = "", [], {}, {}, 0
         self.earlier, self.jobs, self.told_, self.ended, self.last = "", set(), "", 0.0, last
-        self.since = None                       # where his later words begin
+        self.since, self.cut = None, False      # where his later words begin; was it cut off by his next words
         # last: the job that ended just before
         self.heard(words_)
 
@@ -470,7 +470,7 @@ class Wish:
         if goal and goal != self.goal:
             was, self.goal, last = self.goal, goal, self.last
             whole = last and goal.startswith(last.said())            # the same job goes on, and these are its old words with the new ones
-            if last and not self.jobs and (whole or words.corrects(goal) or CHANGED.search(goal)):         # he corrects that job: what was there before it still counts
+            if last and not self.jobs and (whole or words.corrects(goal) or CHANGED.search(goal) or last.cut and len((tokens(goal) - SMALL - DOING) & (tokens(last.said()) - SMALL)) > 1):         # he corrects that job: what was there before it still counts
                 self.earlier, self.folders, self.programs, self.jobs, self.last = last.said(), last.folders, last.programs, set(last.jobs), None
                 self.since = len(self.earlier)
             elif was and goal.startswith(was) and self.since is None:
@@ -883,5 +883,5 @@ def joined(first, last):
 def over(pilot, wish, done):
     """The request is over. "No, leave the March one" can still come."""
     if wish and done and (done.get("steps") or wish.jobs or wish.several):
-        wish.ended, wish.last = time.monotonic(), None
+        wish.ended, wish.last, wish.cut = time.monotonic(), None, done.get("status") == "stopped"
         pilot.last_wish = wish

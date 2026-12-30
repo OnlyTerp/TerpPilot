@@ -80,6 +80,8 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/small.py`, `src/line.py` | help for small local models, and noticing that the internet or a model server went away |
 | `src/effects.py`, `src/envelope.py`, `src/disguise.py`, `src/toolrisk.py` | what the approval rules ask: what a press does, what the user never named, hidden tricks, tools of MCP servers |
 | `src/proof.py`, `src/saves.py`, `src/truth.py`, `src/heed.py` | whether a press worked, whether something is really saved, whether all that was asked is done and no more, and whether what was filled in is what the user said |
+| `src/asking.py`, `src/files_kept.py` | what a program asks in the middle of a job: which questions are answered here, which go to the user. And whether the file he wanted is really on the disk |
+| `src/exactfile.py` | a new table, document or slides under a name, written as a file, and the document in front as another kind of file |
 | `src/plain.py`, `src/undo.py` | what the user is told when something did not work, and taking things back |
 | `src/handover.py`, `src/overlay.py` | waiting for what only the user can do, such as a password, and recognising cookie notices and popups |
 | `src/privacy.py`, `src/sent.py`, `src/meter.py`, `src/memory.py` | what is kept and forgotten, what the models were sent, what it cost, what it knows about the user |
