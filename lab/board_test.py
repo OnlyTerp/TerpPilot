@@ -135,7 +135,7 @@ def main():
             alarm = threading.Timer(2.6, lambda: (setattr(me, "halted", True), S.stop())); alarm.start(); one = me.run("put a picture of how a swap works on it", g, 8, front); half = me.midway(); alarm.cancel(); time.sleep(1); left = len(ids()) - len(was)
             say("the whole way, stopped: what he hears fits what is there", one["status"] == "stopped" and half == ((True, True) if left else (False, False)), f"{left} left, {half}, {one['status']}: {one['say']}")
             left and back(); S.halt = me.halted = False; tab.js(DEAF); two = me.run("put a picture of how a swap works on it", g, 8, front); tab.js(HEARS)
-            say("the whole way, on a board that takes nothing: not what the brain says, but where it is", two["status"] == "done" and "on your screen instead" in two["say"] and len(H.draw.made) > 9 and ids() == was, f"{two['status']}: {two['say']} {repairs}")
+            say("the whole way, on a board that takes nothing: not what the brain says, but where it is", two["status"] == "done" and "on your screen instead" in two["say"] and len(H.draw.made) > 9 and ids() == was, f"{two['status']}: {two['say']} | {len(H.draw.made)} drawn, {len(set(ids()) - set(was))} new and {len(set(was) - set(ids()))} gone on the board | {repairs}")
         print("INFO seconds with three slow moments:", times, "| rounds that did not count, because another test wrote on the shared clipboard:", skipped)
     finally: lc.stop()
 
