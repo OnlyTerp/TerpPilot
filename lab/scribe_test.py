@@ -25,7 +25,7 @@ async def server(request):
         if m["message_type"] == "update_keyterms":
             seen.append(("hints", m["keyterms"], size)); await ws.send_json(dict(message_type="keyterms_updated", keyterm_count=len(m["keyterms"]))); continue
         size += len(base64.b64decode(m["audio_base_64"]))
-        if mode.get("early"): await ws.send_json(dict(message_type="committed_transcript", text=mode.pop("early")))
+        if mode.get("early"): await ws.send_json(dict(message_type="committed_transcript", text=mode["early"])); mode.pop("early")
         if m["commit"]:
             seen.append(("sound", size)); size = 0
             if mode["way"] == "silent": continue
@@ -93,10 +93,19 @@ mode["text"] = "(laughs) Open YouTube."; check("noises are no words", once(s) ==
 mode["way"] = "late"; t = time.perf_counter(); check("too late: None", once(s) is None and time.perf_counter() - t < 1.1); mode["way"], mode["text"] = "good", "Next one."; check("late words are never taken for the next ones", once(s) == "Next one."); mode.pop("text")
 s.begin(frames, lambda: []); s.drop(); check("a dropped noise, then a request", once(s) == "Click Kubek.")
 mode["way"] = "cut"; check("hung up: None", once(s) is None); mode["way"] = "good"; check("and back again", once(s) == "Click Kubek.")
+def too_early():
+    """He still talks when the first half of his words is there. Said all at once, the end of it could be there before that half was."""
+    s.begin(frames[:8], lambda: ["Kubek"])
+    for f in frames[8:-4]: s.more(f)
+    end = time.time() + 5
+    while "early" in mode and time.time() < end: time.sleep(.005)
+    for _ in range(3): asyncio.run_coroutine_threadsafe(asyncio.sleep(.01), s.loop).result(5)          # it was sent, and now it is on this side as well
+    for f in frames[-4:]: s.more(f)
+    return s.end()
 # whose words: an answer belongs to one phrase, whatever else is on the line
 def wrote(text, way="good", **more):
     mode.update(way=way, text=text, **more)
-    try: return once(s)
+    try: return once(s) if "early" not in more else too_early()
     finally: mode.update(way="good"); mode.pop("text")
 got = [wrote("First.", "twice")]; time.sleep(.05); got += [wrote("Second."), wrote("Third.")]; check("whose words: an answer that came twice is not the answer to the next phrase, and nothing after it is one behind", got == ["First.", "Second.", "Third."], got)
 got = [wrote("send it.", early="Do not"), wrote("Next one.")]; check("whose words: half of them came too early: this PC's count, not \"send it\", and the next are his next", got == [None, "Next one."], got)
