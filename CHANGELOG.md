@@ -57,6 +57,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Plain white video subtitles.** A soft shadow helps on bright pictures. The same lettering travels with TerpPilot, including Polish, Cyrillic and Japanese.
 - **Behind your game.** Adjust individual OBS inputs without changing the sound you hear on the PC. Before a scene switch it stops and warns about captures that might show mail, chat or keys. Try this: "Lower Game to 30 percent and raise my mic to 80 percent in OBS."
 - **Your stream.** Get ready without going live, put a subscriber goal on screen, or say “Be right back” and then “I'm back.” Name replays as you save them. After recording, make clips from chapter marks with thumbnails and titles. Uploading needs your approval and a Studio form with a separate Save draft button.
+- **Leaving it on all day.** The history of what the brain saw lets go of old pictures even after an error. Call logs stop at 256 MiB and tell you when they're full instead of deleting older calls to make room.
 - **It says what really happened.** Done means it looked again. What was so already, what failed and what nobody could see is said as that, once and in plain words. If one step fails or cannot be seen, nothing is sent, published or deleted after it. Try this: "Run the tests and push it." (with a test that fails)
 
 ### Fixed

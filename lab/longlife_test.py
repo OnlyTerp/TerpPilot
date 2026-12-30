@@ -24,12 +24,93 @@ if sys.platform != "win32":
     sys.modules["_winapi"] = ModuleType("_winapi")  # styles imports it for Windows subprocesses
     module = comtypes.client.GetModule
     comtypes.client.GetModule = lambda dll: None if dll == "oleacc.dll" else module(dll)  # no actual COM in this fixture
-import app, agents, brain, desktop, dictate, fresh, gecko, page, pc, pilot, privacy, terminal
+import app, agentlog, agents, brain, desktop, dictate, fresh, gecko, hands, page, pc, pilot, privacy, sent, terminal, workers
 
 
 class LongLife(unittest.TestCase):
     def setUp(self):
         self.data = Path(self.enterContext(tempfile.TemporaryDirectory(dir=SCRATCH)))
+
+    def test_picture_and_text_limit_even_inside_one_request(self):
+        book = sent.Book()
+        book.begin("compare views")
+        with patch.object(sent, "MOST", 64):
+            call = book.ask(dict(role="plan"), "first", "x" * 100, None)
+            self.assertTrue(call.seen)
+            self.assertIsNone(call.picture)
+            for _ in range(4):
+                book.ask(dict(role="other"), "y" * 28, None, None)
+            request = book.list[-1]
+            self.assertLessEqual(sum(c.size for c in request.calls), 64)
+            self.assertEqual(request.attempts(request.calls), dict(planner=1, other=4))
+
+    def test_an_agent_with_too_many_windows_stays_private(self):
+        turn = agentlog.Turn(windows=({}, {}))
+        with patch.object(agentlog, "LINES", 2), patch.object(sent.BOOK, "windows", return_value=({}, {})):
+            for _ in range(20):
+                turn.more()
+            self.assertLessEqual(len(turn.more_windows), agentlog.LINES)
+            self.assertTrue(turn.shut)
+
+    def test_only_one_new_driver_even_if_the_replacement_exits(self):
+        driver = hands.Hands.__new__(hands.Hands)
+        driver.lock, driver.sending = threading.Lock(), threading.Lock()
+        driver.p = Fake(poll=lambda: 1)
+        for tool in ("list_windows", "click"):
+            with patch.object(driver, "again") as start, patch.object(driver, "trade", side_effect=EOFError) as trade:
+                if tool == "click":
+                    result = driver.rpc("tools/call", dict(name=tool))
+                    self.assertEqual(result["content"][0]["text"], hands.UNKNOWN)
+                else:
+                    with self.assertRaisesRegex(RuntimeError, "driver exited"):
+                        driver.rpc("tools/call", dict(name=tool))
+                self.assertEqual(start.call_count, 1)
+                self.assertEqual(trade.call_count, 1)
+
+    def test_typed_and_voice_logs_share_space_and_never_replace_history(self):
+        session = app.Session.__new__(app.Session)
+        session.logs, session.file = self.data / "calls", None
+        session.mode, session.hush, session.secrets = "", False, []
+        problems = []
+        session.full = problems.append
+        session.logs.mkdir()
+        old = session.logs / "old.jsonl"
+        old.write_bytes(b"old\n" * 100)
+        with patch.object(app.Session, "LOG_BYTES", 650, create=True), patch.object(sent, "BOOK", sent.Book()):
+            session.log("answer", yes=True)
+            typed = next(session.logs.glob("*_typed.jsonl"))
+            first = typed.read_bytes()
+            with open(session.logs / "today.jsonl", "a", encoding="utf-8") as session.file:
+                session.log("heard", text="hello")
+                session.log("said", text="界" * 70)
+            session.file = None
+            session.log("answer", text="界" * 70)
+            self.assertEqual(len(problems), 2)
+            self.assertEqual(typed.read_bytes(), first)
+            self.assertEqual(old.read_bytes(), b"old\n" * 100)
+            self.assertIn("hello", (session.logs / "today.jsonl").read_text())
+            self.assertLessEqual(sum(p.stat().st_size for p in session.logs.iterdir()), 650)
+            old.unlink()
+            with patch.object(time, "monotonic", return_value=time.monotonic() + 65):
+                session.log("answer", text="界" * 70)
+            self.assertIn("界" * 70, typed.read_text(encoding="utf-8"))
+
+    def test_idle_orders_wake_only_for_due_work(self):
+        session = app.Session.__new__(app.Session)
+        session.state, session.begun, session.pending = "idle", None, None
+        checks, updates, sleeps = [], [], []
+        session.line = Fake(show=lambda: updates.append(sum(sleeps)))
+        session.deaf = lambda: checks.append(sum(sleeps))
+        session.overdue = lambda: None
+        def advance(seconds):
+            if sum(sleeps) + seconds > 1.0001:
+                raise StopIteration
+            sleeps.append(seconds)
+        with patch.object(time, "sleep", advance), self.assertRaises(StopIteration):
+            session.watch_orders()
+        self.assertEqual([round(x, 3) for x in checks], [i / 10 for i in range(1, 11)])
+        self.assertEqual([round(x, 3) for x in updates], [.3, .6, .9])
+        self.assertLessEqual(len(sleeps), 10)
 
     def test_only_live_windows_keep_their_numbers(self):
         visible = {1, 2}
@@ -61,12 +142,50 @@ class LongLife(unittest.TestCase):
         self.assertEqual((desk.numbers[1], desk.numbers[2]), (old[1], old[2]))
         self.assertNotIn(desk.numbers[2001], old.values(), "a number in a plan must not target another window")
 
+    def test_old_picture_is_not_held_alive_by_a_failed_model_traceback(self):
+        import gc
+        import weakref
+        class Picture(str):
+            pass
+        def fail(text, on_text, picture):
+            raise RuntimeError("authentication failed")
+        book = sent.Book()
+        book.begin("compare views")
+        with patch.object(sent, "BOOK", book), patch.object(sent, "named", return_value=dict(role="plan")):
+            model = sent.watch(Fake(ask=fail, sees=True), {}, "")
+            picture = Picture("x" * 90)
+            ref = weakref.ref(picture)
+            try:
+                model.ask("inspect", picture=picture)
+            except RuntimeError as e:
+                self.assertIn("authentication", str(e))
+            else:
+                self.fail("the model failure was swallowed")
+            del picture
+            with patch.object(sent, "MOST", 100):
+                book.ask(dict(role="plan"), "second", "y" * 80, None)
+            gc.collect()
+            self.assertIsNone(ref())
+
+    def test_a_closed_private_window_stays_hidden_if_windows_reuses_its_handle(self):
+        book = sent.Book()
+        book.session = Fake(desktop=Fake(numbers={88: 1}))
+        book.veiled[88] = True
+        call = book.ask(dict(role="plan"), '{"window":1,"app":"browser","title":"Private tab"}', None, None)
+        with patch.object(threading.Thread, "start"), patch.object(sent, "BOOK", book), patch.object(native.u, "IsWindow", lambda h: False):
+            desk = desktop.Desktop(Fake())
+            desk.watch_once = lambda: setattr(desk, "watching", False)
+            desk.watch()
+        book.veiled[88] = False
+        cover = sent.Cover(book.list[0], [call], book.veiled)
+        self.assertNotIn("Private tab", cover("Private tab"))
+
     def test_browser_references_and_private_titles_expire_only_with_the_window(self):
         with patch.object(threading.Thread, "start"):
             desk = desktop.Desktop(Fake())
         caches = [(page, "fields"), (dictate.Box, "bars"), (native, "FED"), (pc, "SHIFTED"),
                   (pilot, "PATIENCE"), (terminal, "TOLD"), (privacy.names, "sites"),
-                  (gecko, "known"), (privacy.names, "programs")]
+                  (gecko, "known"), (privacy.names, "programs"), (sent.BOOK, "veiled"), (sent.BOOK, "looked")]
         held = []
         for owner, attr in caches:
             pair = attr in ("known", "programs")
@@ -76,7 +195,8 @@ class LongLife(unittest.TestCase):
             self.enterContext(patch.object(owner, attr, contents))
             held.append((attr, contents, live))
         desk.watch_once = lambda: setattr(desk, "watching", False)
-        with patch.object(fresh.u, "IsWindow", lambda h: getattr(h, "value", h) == 1):
+        alive = lambda h: getattr(h, "value", h) == 1
+        with patch.object(fresh.u, "IsWindow", alive), patch.object(native.u, "IsWindow", alive):
             desk.watch()
         print("stale entries per 1000:", {k: len(c) - 1 for k, c, _ in held})
         for name, contents, live in held:
@@ -104,6 +224,29 @@ class LongLife(unittest.TestCase):
         retained = [key for key in pc.KEEPS if key.startswith(os.path.normcase(self.data))]
         print("retained numerical file locks per 1000:", sum(Path(x).stem.isdigit() for x in retained))
         self.assertEqual(len(retained), 0)
+
+    def test_only_agents_kept_for_follow_up_keep_waiting_threads(self):
+        team = workers.Workers.__new__(workers.Workers)
+        team.host, team.all, team.closed = Fake(), [], True
+        timers, released = [], []
+        team.let_go, team.pump = released.append, lambda: None
+        # Capture real timers (and their cancellation flags) without starting hundreds of threads.
+        with patch.object(threading.Timer, "start", lambda t: timers.append(t)), patch.object(workers, "WORK", self.data):
+            for n in range(40):
+                job = workers.Worker(team, str(n), "compare prices")
+                job.card = job.save = lambda: None
+                job.state, job.ended, job.claude = "done", n + 1, Fake(worker=job)
+                team.all.append(job)
+                team.finished(job)
+            waiting = [timer for timer in timers if not timer.finished.is_set()]
+            self.assertEqual(len(released), 40 - workers.KEEP)
+            self.assertEqual(len(waiting), workers.KEEP)
+            job.state, job.ended = "working", None     # follow-up raced expiry
+            waiting[-1].function()
+            self.assertIsNotNone(job.claude)
+            for job in team.all:
+                job.drop()
+            self.assertFalse(any(not timer.finished.is_set() for timer in timers))
 
     def test_every_team_reply_arrives_but_only_latest_twenty_stay(self):
         a, delivered = object.__new__(agents.Agents), []

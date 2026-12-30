@@ -65,6 +65,30 @@ def hidden():
     check("shown again under the resting mouse: it takes clicks at once", out.get("before") is False and out.get("back") is False, out)
 
 
+def resting():
+    out, _ = play("resting", """
+        x.S.mouse = {x:5, y:5}
+        x.order({do:'look', resting:true})
+        let reads = 0
+        x.S.getCursorScreenPoint = () => { reads++; return x.S.mouse }
+        await x.later(400)
+        out.rest = [bar.through, reads]
+        x.S.mouse = {x:960, y:1000}
+        x.order({do:'look', resting:false})
+        out.over = bar.through
+        x.S.mouse = {x:5, y:5}
+        await x.later(150)
+        out.off = bar.through
+        x.order({do:'look', resting:true})
+        x.S.mouse = {x:960, y:1000}
+        x.tell(bar, 'rects', [{x:275, y:642, w:210, h:54}])
+        out.card = bar.through
+    """)
+    check("a distant idle mouse needs no renderer timer", out.get("rest") == [True, 0], out)
+    check("first movement wakes the hit test and it follows the mouse back out", out.get("over") is False and out.get("off") is True, out)
+    check("a card under the resting pointer takes clicks without waiting for movement", out.get("card") is False, out)
+
+
 def crashed():
     """The page of the bar dies while he has the mouse on it."""
     die = "bar.webContents.emit('render-process-gone', {}, { reason: 'crashed' }); await x.later(150);"
@@ -166,7 +190,7 @@ def stood_still():
     asyncio.run(go()); app.web.WebSocketResponse = real
 
 
-if NODE: held_file(); crashed(); hidden(); keyboard(); board()
+if NODE: held_file(); crashed(); hidden(); resting(); keyboard(); board()
 else: print("skip  there is no node here to run main.js in")
 works_in()
 stood_still()

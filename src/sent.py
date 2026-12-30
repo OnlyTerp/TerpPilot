@@ -129,13 +129,29 @@ def watch(brain, m, system, web=False):
             c.out = c.out or [r.get("text") or ""]
             return r
         except BaseException as e:
-            c.wrong = RuntimeError(HIDDEN) if private else e
+            c.wrong = Explanation(wrong(RuntimeError(HIDDEN) if private else e))  # an exception holds its stack and thus even a discarded picture
             raise
         finally:
             c.end, c.kept = time.perf_counter(), getattr(brain, "went", None) is False       # see brain.OpenBrain.cleared: it stayed here
             known[0] += 1
     brain.ask = asked
     return brain
+
+
+class Lifetime:
+    """A saved reading can outlive its window. Freeze the privacy decision before Windows reuses the handle."""
+    closed = None
+
+
+class Inventory(dict):
+    """Window number to handle, with the lifetimes of both listed and foreground windows."""
+
+
+def hidden(windows, h, veils):
+    life = getattr(windows[1], "lives", {}).get(h)
+    if life and life.closed is not None:
+        return life.closed
+    return veils.get(h) is not False
 
 
 class Book:
@@ -145,6 +161,7 @@ class Book:
         self.veiled, self.news = {}, queue.Queue()      # window -> is it a private window of a browser; the ones nobody has looked at yet
         self.looked = {}                                # window -> when it was looked at
         self.looking = None
+        self.lives = {}
 
     # ---- writing it down: this runs while he waits, so it only puts things on a list
     def begin(self, goal, who=""):
@@ -176,7 +193,10 @@ class Book:
                 r = Request("")
                 r.over = r.at
                 self.list = self.list[1 - KEEP:] + [r]
-            if len(r.calls) < CALLS:
+            # Never evict all earlier requests to try to fit a single impossible call.
+            if c.size > MOST:
+                c.picture = None
+            if len(r.calls) < CALLS and len(c.text) <= MOST:
                 r.calls.append(c)
             else:
                 r.left += 1
@@ -190,6 +210,13 @@ class Book:
                     rest, x.picture = rest - len(x.picture), None
             while rest > 0 and len(self.list) > 1:                                  # and then the oldest requests
                 rest -= sum(x.size for x in self.list.pop(0).calls)
+            if rest > 0 and c.picture:
+                rest, c.picture = rest - len(c.picture), None
+            if rest > 0:                       # even just the text of this request is too long; keep its prefix and counts
+                r.calls.pop()
+                r.left += 1
+                if not r.over and r.extra is not None:
+                    r.extra[what["role"] != "plan"] += 1
         return c
 
     def note(self, kind, f):
@@ -238,10 +265,20 @@ class Book:
                 about[at] = getattr(w, "app", ""), getattr(w, "title", ""), getattr(w, "url", "")
         if front := getattr(d, "front", None):
             about.setdefault(front, ("", "", ""))
-        numbers = {n: h for h, n in dict(getattr(d, "numbers", None) or {}).items()}
+        numbers = Inventory((n, h) for h, n in dict(getattr(d, "numbers", None) or {}).items())
+        numbers.lives = {}
         for h in {*about, *numbers.values()}:
+            numbers.lives[h] = self.lives.get(h) or self.lives.setdefault(h, Lifetime())
             self.meet(h)
         return about, numbers
+
+    def retire(self):
+        for h in set(self.veiled).union(self.looked, self.lives):
+            if h and not native.u.IsWindow(native.w.HWND(h)):
+                if life := self.lives.pop(h, None):
+                    life.closed = self.veiled.get(h) is not False
+                self.veiled.pop(h, None)
+                self.looked.pop(h, None)
 
     def meet(self, hwnd):
         """A window that may be asked about soon. It is looked at on a thread of its own, so nobody waits for it."""
@@ -454,19 +491,20 @@ class Cover:
         for q in before:                                # what was done in a private window comes back in the next request, as what was said and done before
             if any(self.shuts(c.windows) for c in q.calls) or self.shuts(q.windows):
                 self.titles |= {q.say, *(m[2].get("text") for m in q.marks if m[1] == "step")}
-        for h, (_, title, _) in (x for c in calls for x in c.windows[0].items()):
-            if self.veils.get(h, True) is not False:
-                self.titles.add(title)
+        for c in calls:
+            for h, (_, title, _) in c.windows[0].items():
+                if hidden(c.windows, h, self.veils):
+                    self.titles.add(title)
         for c in (*calls, *(c for q in before for c in q.calls)):          # of a large window the model may have got only the changes this time, and know a title from before
             for line in c.text.split("\n"):
                 if row := listed(line):
-                    if self.veils.get(c.windows[1].get(row["window"]), False) is not False:
+                    if (h := c.windows[1].get(row["window"])) is not None and hidden(c.windows, h, self.veils):
                         self.titles |= {row.get("title"), *(row.get("tabs") or {}).values()}
         self.titles = {x for t in self.titles if t and str(t).strip(" .") and t != HIDDEN for x in (str(t), json.dumps(str(t), ensure_ascii=False)[1:-1])}
 
     def shuts(self, windows):
         """Was one of these windows a private one?"""
-        return any(self.veils.get(h, True) is not False or privacy.names.hides(*x) for h, x in (windows or ({}, {}))[0].items())
+        return any(hidden(windows, h, self.veils) or privacy.names.hides(*x) for h, x in (windows or ({}, {}))[0].items())
 
     def __call__(self, line):
         line = str(line or "")
@@ -569,8 +607,14 @@ def sentences(answer, names):
     return [one(s) for s in understood(answer)] or [x for x in answer.strip().split("\n") if x]
 
 
+class Explanation(str):
+    """One of the stock answers below, never exception text."""
+
+
 def wrong(e):
     """What came instead of an answer, in one of a few sentences."""
+    if isinstance(e, Explanation):
+        return e
     if e is None:
         return ""
     kind = type(e).__name__

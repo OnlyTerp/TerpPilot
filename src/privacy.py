@@ -778,20 +778,24 @@ class Privacy:
         except Trouble:
             held.append(sentproof.BOOK)
         if s.file:                              # Windows does not let go of a file that is open
-            path = self.writing()
-            s.file.close()
-            try:
-                cut(path, lambda x: when(x) < since)
-            except OSError:
-                held.append(path.name)
-            finally:
-                s.file = open(path, "a", encoding="utf-8")
+            with s.PEN:
+                if path := self.writing():
+                    s.file.close()
+                    try:
+                        cut(path, lambda x: when(x) < since)
+                    except OSError:
+                        held.append(path.name)
+                    finally:
+                        s.file = open(path, "a", encoding="utf-8")
         for path in [*data.glob("calls/*.jsonl"), data / "agents.jsonl", data / "agents.old.jsonl", data / "feedback.md"]:
             try:
                 if path != self.writing() and path.exists() and path.stat().st_mtime >= since:
                     cut(path, lambda x: when(x) < since)
             except OSError:
                 held.append(path.name)
+        if getattr(s, "logged", None) is not None:
+            with s.PEN:
+                s.logged = None                 # the next entry counts the space just freed
         try:
             for note, at in list(s.notes.new.items()):
                 if at >= since and note in s.notes.all(True):
