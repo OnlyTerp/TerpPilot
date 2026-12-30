@@ -26,6 +26,7 @@ import comtypes                                                         # noqa: 
 import comtypes.client                                                  # noqa: E402
 
 import chords                                                           # noqa: E402
+import codeapps                                                         # noqa: E402
 import effects                                                          # noqa: E402
 import gecko                                                            # noqa: E402
 import handover                                                         # noqa: E402
@@ -4134,7 +4135,7 @@ class Page(Window):
             with contextlib.suppress(Stop):
                 return self.anew(r, value)
             self.aimed()
-        if self.monaco(r) and self.app.casefold() in ("code.exe", "code - insiders.exe", "cursor.exe", "windsurf.exe") and self.url.startswith("vscode-file://vscode-app/"):
+        if self.monaco(r) and codeapps.workbench(self.app, self.url):
             return self.set_code(r, value)
         mine = self.aim(r)
         if self.lost(r):

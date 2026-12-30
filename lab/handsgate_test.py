@@ -28,8 +28,8 @@ OWN = "its own tab and the browser's bar"
 REVIEWED = {
     "storedraft.save": "host.approve covers every staged file and the description. Re-read the same draft before each change. Never clicks Publish.",
     "deskwork.office": "only a normal close of the saved document; Ctrl+S goes through risk. Only the same program's keep-current-format button, never an overwrite or discard",
-    "codewindow.Editor.key": "pilot.risk, then only the same focused VS Code buffer and a verified selection. No terminal or Enter.",
-    "codewindow.Editor.replace": "navigation with arrows only, before checking the selected number and position; Editor.key guards the paste",
+    "codewindow.Editor.key": "pilot.risk, then only the same focused Monaco file in a local editor workbench and a verified selection. No terminal or Enter.",
+    "codewindow.Editor.navigate": "navigation with arrows only, before checking the selected text and position; Editor.key guards the paste",
     "across.Across.glimpse": "harmless: brings up a tab to read it, and then the one he had",
     "across.Across.write": "asks in Across.fill, by risk() and approve(), for formulas and addresses. Cells only, left with tab, never with enter",
     "app.Session.pc": "harmless: volume, back, forward, reload, close one tab or request a normal window close. The browser asks by itself where something typed would be lost",

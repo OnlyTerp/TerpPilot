@@ -32,6 +32,7 @@ import psutil
 
 import accounts
 import agentlog
+import codeapps
 import deeds
 import gamecheck
 import pc
@@ -50,7 +51,7 @@ SMALL, ROOM, FILES = 8_000_000, 300_000_000, 20_000         # bytes of one file 
 SKIP = deeds.SKIP | {"env", ".godot", ".import", ".next", ".nuxt", ".vite", ".cache", ".idea", ".vs", ".gradle", "dist", "build", "target", "obj", "Library", "Temp", "Logs", "Binaries", "Intermediate", "DerivedDataCache", "Saved", "out", "coverage"}
 SECRET = re.compile(r"(?i)(?:^|[/\\])(?:\.env(?!\.(?:example|sample|template))[^/\\]*|[^/\\]*(?:secret|credential|password)[^/\\]*|id_(?:rsa|ed25519|ecdsa|dsa)[^/\\]*|[^/\\]+\.(?:pem|key|pfx|p12|kdbx|keystore|jks))$")
 RUNNERS = re.compile(r"(?i)^(?:pythonw?[\d.]*|py|node|deno|bun|electron|godot.*|java|javaw|dotnet|ruby|love|lovec|nw|uv|php)(?:\.exe)?$")
-EDITORS = re.compile(r"(?i)^(?:code(?: - insiders)?|cursor|windsurf|vscodium|codium|antigravity|kiro|trae|zed|sublime_text|notepad\+\+|devenv|rider64|idea64|pycharm64|webstorm64|clion64|goland64|rustrover64)(?:\.exe)?$")
+EDITORS = codeapps.PROJECT
 TERMINALS = re.compile(r"(?i)^(?:windowsterminal|powershell|pwsh|cmd|conhost|openconsole|wezterm-gui|alacritty|mintty|warp|tabby|hyper)(?:\.exe)?$")
 LOCAL = re.compile(r"(?i)^(?:https?://)?(?:localhost|127\.0\.0\.1|\[::1\])(?::(\d{1,5}))?(?=[/?#]|$)")
 AT = re.compile(r"(?i)\bhttps?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]):(\d{2,5})(?:/[^\s\"')]*)?")
@@ -837,7 +838,7 @@ class Playtest:
                 self.ports[port] = got[0]
                 return Place(got[0], "web", hwnd, pid, got[1], url)
             return Place(self.ports[port], "web", hwnd, 0, (), url) if port in self.ports and not pid else None
-        if url and not (app.casefold() == "code.exe" and url.startswith("vscode-file://vscode-app/")):
+        if url and not codeapps.workbench(app, url):
             folder = pointfix.preview(url)
             return Place(folder, "web", hwnd, url=url) if folder else None
         if EDITORS.match(app) or TERMINALS.match(app):
