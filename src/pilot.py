@@ -7048,7 +7048,7 @@ class TerpPilot:
             if (kind == "answer" and not trouble and calls == 1 and self.window and not (self.guest or game or mode or self.steps or acted or self.told)
                     and (shows := (getattr(self.host, "addons", None) or {}).get("guide")) and shows.in_words(goal, ending.get("say"))):
                 # It read the window and described where to press. The guide points at that instead
-                trouble, kind, fault = "do not tell him in words where to press, point at it: guide with goal for how to do something, with where for where something is. Answer again only if this is about no program on his screen", None, False
+                trouble, kind, fault = "do not tell him in words where to press, point at it: guide with goal for how to do something, with where for where something is. Do not do it yourself: he asked how. Answer again only if this is about no program on his screen", None, False
             if kind in ("declined", "ask", "fail", "answer") and not trouble:
                 if kind == "answer" and self.report != known_report:           # written before the brain knew what came of its step
                     return finish("done", "")
