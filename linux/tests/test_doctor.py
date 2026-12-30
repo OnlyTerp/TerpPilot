@@ -560,9 +560,9 @@ def test_what_helps_on_ubuntu(knows, there, says, monkeypatch):
     text = d._copies("This")
     assert says in text and "sysctl" not in text and "/etc/" not in text
     monkeypatch.setattr(d, "there", lambda probe: probe != "cmd:bwrap")
-    assert any("bubblewrap" in r["detail"] for r in d.packages()) is knows
+    assert any("on a copy of your files first" in r["name"] for r in d.packages()) is knows
     monkeypatch.setattr(d, "held_back", lambda: False)
-    assert not any("bubblewrap" in r["detail"] for r in d.packages())          # other systems need none
+    assert not any("on a copy of your files first" in r["name"] for r in d.packages())          # other systems need none
 
 
 @pytest.mark.parametrize("why,ubuntu", [("", False), ("this system does not allow a copy (mount bind on /: EACCES)", True), ("this system does not allow a copy (unshare: EPERM)", False)])
