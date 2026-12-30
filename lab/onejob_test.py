@@ -208,6 +208,16 @@ class Slow(ledger_test.Lab):
         p.run("open the shop page folder in the editor", None, pilot.LOCAL_TURNS, self.desk, ())
         self.assertIn('Window: "shop page - Code"', p.brain.prompts[1])
 
+    def test_a_file_that_opened_beside_another_window(self):
+        """Explorer was in front, the sheet came up over it, and the brain was still told of Explorer."""
+        old, new = Form(title="Documents", url="https://a.invalid/", fields=FIELDS, button="Save"), Form(title="deposits.ods - Calc", url="https://b.invalid/", fields=FIELDS, button="Save")
+        new.at = dict(new.at, window_id=77)
+        p = self.start(old, lambda text, p: [dict(do="sys", act="file", n=1, how="open"), dict(do="look")] if not p.steps else [dict(do="fail", say="Enough.")])
+        p.host.owner, p.serve = lambda do: self if do == "sys" else None, lambda step, window: (p.steps.append(dict(step)), setattr(p, "brought_up", 77))
+        self.desk.known = lambda n: new if n == 77 else old
+        self.say(p, "open the deposits sheet", old)
+        self.assertIn('Window: "deposits.ods - Calc"', p.brain.prompts[1])
+
     def test_one_that_never_comes(self):
         w = Form(fields=FIELDS, button="Build")
         p = self.start(w, lambda text, p: [])

@@ -159,6 +159,9 @@ def nice(exe):
     return NICE.get(name.casefold()) or name[:1].upper() + name[1:]
 
 
+COMING = re.compile(r"(?i)\b(?:updater?|starting(?: up)?|loading|please wait|splash)\b\W*$")          # what an office or an editor shows before its real window
+
+
 def starts(path):
     """Does opening this run something? A name is enough, and one without an ending counts as well. A folder only opens, unless its own name makes something else of it."""
     ext = os.path.splitext(path)[1].casefold()
@@ -3205,15 +3208,23 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if not other or not isinstance(e, page.comtypes.COMError):
                 raise Trouble(f"Windows could not open {os.path.basename(path)}" + (f" in {app}" if app else "")) from e
             other()                             # its "Open with" is broken, the program itself is there
-        new = lambda: next((x[0] for x in self.windows() if x[0] not in before or before[x[0]] != x[3] and stem in x[3].casefold()), None)
+        new = lambda: next((x[0] for x in self.windows() if (stem in x[3].casefold() if x[0] in before else not COMING.search(x[3])) and before.get(x[0]) != x[3]), None)
         open_ = None if app else next((x[0] for x in was if shows(path, x[2], x[3])), None)
         if not until(new, 2.5 if open_ else 15 if app else 6, .04):          # an editor with a whole folder takes its time
             if open_ and u.IsWindow(open_):     # it was open already, and a folder or a document does not open twice
+                self.brought(open_)
                 return self.front(open_)
             if pilot := getattr(self.host, "terppilot", None):       # the next look waits for it
                 pilot.awaited = dict(before=before, stem=stem, name=os.path.basename(path), at=time.monotonic())
             return f"Windows took {os.path.basename(path)}, but no window has come up for it yet. Do not open it again: that would open it twice."
-        self.front(new())
+        up = new()
+        self.brought(up)
+        self.front(up)
+
+    def brought(self, hwnd):
+        """The planner goes on in the window that has just come up."""
+        if pilot := getattr(self.host, "terppilot", None):
+            pilot.brought_up = hwnd
 
     def enter(self, window, label):
         """A double click for File Explorer: goes into the folder that is shown there under this name. True when it is in there, the path when it is a file, and nothing when that is not certain."""

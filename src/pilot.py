@@ -4977,6 +4977,7 @@ class TerpPilot:
             self.nearby = goal, horizon.target(window)
         reply = None if self.guest or returning or went or begun else getattr(talk, "reply", None)
         goal = led["goal"] if led else goal
+        self.brought_up = None              # the window that a step of system.py opened just now
         self.awaited = None                 # a program that was started and shows no window yet, see arrives()
         self.fell, self.came = list(joined["problems"]) if joined else [], []      # the steps that did not work, and why
         if joined:                              # his own words of a minute ago, and it is the same job
@@ -7552,6 +7553,9 @@ class TerpPilot:
                         trouble = None if trouble and STARTING.search(trouble) else trouble
                 except Halt:
                     return finish("stopped", "")
+            up, self.brought_up = self.brought_up, None
+            if up and local and desktop and not (reminder or mode or scope.omitted) and (self.window is None or self.window.at["window_id"] != up) and (page := desktop.known(up)):
+                self.window = page
             if self.window is None and self.steps and local and desktop and not (reminder or mode or origin or scope.omitted):
                 self.window = desktop.current()     # there was none when he spoke, and a step has opened one
             quiet, listing = kind == "look" and not (trouble or opened or more or self.told or game or mode) and len(self.steps) == had, places
