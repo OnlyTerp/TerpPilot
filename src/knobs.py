@@ -75,7 +75,8 @@ def one(want, names, what="here", loose=False):
     where he is asked about the words that were given and not about the entry they happen to fit."""
     want, have = flat(want), [flat(n) for n in names]
     letter = lambda n: re.sub(r"(?<=[^\x00-\u052f])\s?\([a-z\d]\)$", "", n)       # in Japan, China and Korea the underlined letter stands behind the name: "\u524a\u9664(D)"
-    for fits in (lambda n: n == want, lambda n: letter(bare(n)) == want, lambda n: n.startswith(want), lambda n: want in n, lambda n: words.stem(n) == words.stem(want) != [])[:5 if loose else 2]:
+    caption = want if loose else letter(bare(want))
+    for fits in (lambda n: n == want, lambda n: caption and letter(bare(n)) == caption, lambda n: n.startswith(want), lambda n: want in n, lambda n: words.stem(n) == words.stem(want) != [])[:5 if loose else 2]:
         hits = [i for i, n in enumerate(have) if want and n and fits(n)]
         if len(hits) == 1:
             return hits[0]
