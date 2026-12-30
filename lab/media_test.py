@@ -107,6 +107,9 @@ def made(m, step, seconds=240):
     i = media.probe(j.files[0]) if j.files[0].suffix not in (".zip", ".png") else {}
     print(f"     {j.files[0].name}  answered in {ms:.0f} ms ({back}), done in {j.ended - j.begun:.1f} s, {i.get('seconds', 0):.2f} s, {i.get('w')}x{i.get('h')}, {i.get('size', 0) / 1e6:.1f} MB"); return i
 def near(a, b, by=.12): return abs(a - b) <= by
+def durations(path):
+    streams = subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,duration", "-of", "json", str(path)])
+    return {s["codec_type"]: float(s["duration"]) for s in json.loads(streams)["streams"]}
 def see(path, at, name): ff("-ss", at, "-i", path, "-frames:v", "1", "-update", "1", ROOT / "see" / f"{name}.png")
 def loud(path, a, b):
     import numpy as np
@@ -210,7 +213,7 @@ if group("cut"):
 if group("silence"):
     i = made(m, dict(do="media", act="edit", silence=True, file="only screen")); f = m.jobs[-1].files[0]
     check("silent parts are gone", lambda: 19 < i["seconds"] < 23.5)
-    check("sound and picture have the same length after it", lambda: (lambda d: abs(d[0] - d[1]) < .06 or d)([float(x) for x in subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=duration", "-of", "csv=p=0", str(f)], capture_output=True, text=True).stdout.split()]))
+    check("sound and picture have the same length after it", lambda: abs((d := durations(f))["audio"] - d["video"]) < .06 or d)
 if group("vertical"):
     i = made(m, dict(do="media", act="edit", vertical=True, file="webcam box", subtitles=True, first=8)); f = m.jobs[-1].files[0]
     check("a webcam box: face on top, screen below, subtitles, in one run", lambda: (i["w"], i["h"]) == (1080, 1920) and near(i["seconds"], whole - 8, .15) and "face on top" in host.told[-1] and "subtitles" in host.told[-1]); see(f, 2, "stack")
@@ -283,8 +286,11 @@ if group("others"):
     i = made(m, dict(do="media", act="edit", mb=5, file="face cam")); check("under five megabytes, and not far under", lambda: 3.2e6 < i["size"] <= 5e6)
     i = made(m, {"do": "media", "act": "edit", "as": "gif", "from": 6, "to": 10, "file": "webcam box"}); check("a gif", lambda: near(i["seconds"], 4, .2) and i["w"] == 720 and i["size"] < 15e6)
     check("a gif of everything asks which part", lambda: refuses(lambda: m.serve({"act": "edit", "as": "gif", "file": "face cam", "speed": .5}), "which part"))
-    i = made(m, {"do": "media", "act": "edit", "as": "audio", "file": "face cam"}); check("just the sound", lambda: i["sound"] == "mp3" and not i["video"] and near(i["seconds"], 33.7, .2))
-    i = made(m, dict(do="media", act="edit", speed=2, file="face cam")); check("twice as fast, sound too", lambda: near(i["seconds"], 16.85) and i["sound"])
+    original = durations(cam)       # speech length varies, and a recording can have a few more frames than sound
+    i = made(m, {"do": "media", "act": "edit", "as": "audio", "file": "face cam"}); check("just the sound", lambda: i["sound"] == "mp3" and not i["video"] and near(i["seconds"], original["audio"], .2))
+    i = made(m, dict(do="media", act="edit", speed=2, file="face cam"))
+    faster = durations(m.jobs[-1].files[0])
+    check("twice as fast, sound too", lambda: i["sound"] and near(i["seconds"], media.probe(cam)["seconds"] / 2) and all(near(faster[k], original[k] / 2) for k in ("video", "audio")))
     i = made(m, dict(do="media", act="edit", file=["face cam", "only screen"])); check("two together, untouched because they are alike", lambda: near(i["seconds"], sum(media.probe(CLIPS / f"{x}.mp4")["seconds"] for x in ("face cam", "only screen")), .2) and m.jobs[-1].ended - m.jobs[-1].begun < 6)
     ff("-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=4", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", RUN / "obs" / "other kind.mp4")
     i = made(m, dict(do="media", act="edit", file=["only screen", "other kind"])); check("two that differ, one without sound", lambda: near(i["seconds"], 37.78, .2) and i["w"] == 1920 and i["sound"])
