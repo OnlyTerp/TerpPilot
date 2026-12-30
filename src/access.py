@@ -20,8 +20,9 @@ import words
 READERS = {"nvda.exe": "NVDA", "narrator.exe": "Narrator", "jfw.exe": "JAWS"}
 CHOICES = dict(reader=("auto", "text", "voice", "off"), answer=("usual", "buttons", "key", "rest"), pace=(1, 2, 3, 4, 6),       # pace: seconds an answer is lit, or the mouse has to rest on it
                size=(100, 125, 150, 200), contrast=("usual", "strong"),        # how big TerpPilot itself is, in percent, and how clearly it stands out; see barsize.py
+               hand_speed=("careful", "normal", "fast"),
                patience=tuple(words.LONGER))           # how long he is waited for when he pauses, see words.extra
-wants = dict(reader="auto", answer="usual", pace=2, press="F9", size=100, contrast="usual", patience="usual")
+wants = dict(reader="auto", answer="usual", pace=2, press="F9", size=100, contrast="usual", patience="usual", hand_speed="normal")
 LAB = bool(os.environ.get("TERPPILOT_LAB") or os.environ.get("TERPPILOT_LAB"))       # a test takes no key away from whoever uses this PC
 HOTKEY, QUIET, PATIENCE = 8, .4, 600        # the number of the one key; the pauses in speech; seconds a question stays open for somebody who needs longer
 
@@ -41,6 +42,12 @@ def fits(name, value):
 def use(settings):
     wants.update({k: settings[k] for k in wants if k in settings and fits(k, settings[k])})
     words.unhurried(wants["patience"])
+
+
+def wheel_gap(normal):
+    """Time between individual wheel notches, never a change to how far they go."""
+    speed = wants["hand_speed"]
+    return 0 if speed == "fast" else normal * 2 if speed == "careful" else normal
 
 
 def mode():
