@@ -204,6 +204,9 @@ def next_points(page, box, words, ends):
     return mend(page, box, shown(lines))
 
 
+RESTED = [0]                                    # when the last change of ours was made
+
+
 def mend(page, box, value):
     """The new text, line by line. False: this box has no points and no headings."""
     if not value.strip() or not drawn(page, box):
@@ -243,21 +246,27 @@ def mend(page, box, value):
 
     def back(to, most=60):
         """Ctrl+Z until it is as it was, and never further: what he wrote before that is his."""
-        lines = now()
+        lines, idle = now(), 0
         for _ in range(most):
             if alike(lines, to):
+                RESTED[0] = 0                   # after an undo an editor begins a new step by itself
                 return True
             here()
             page.chord("ctrl+z")
             time.sleep(.06)
             before, lines = lines, now(lines)
-            if alike(lines, before):
-                return False
-            if far(lines, to) > far(before, to) + .02:
-                page.chord("ctrl+y")
+            worse = far(lines, to) > far(before, to) + .02
+            idle = idle + 1 if alike(lines, before) else 0
+            if worse or idle > 2:               # a step can be one that nobody sees, but not three
+                for _ in range(idle or 1):
+                    page.chord("ctrl+y")
                 now(lines)
                 return False
         return False
+
+    def rest():
+        """Quill takes all that happens within a second as one step, and Ctrl+Z would take back more than the last."""
+        time.sleep(max(0, 1.1 - (time.perf_counter() - RESTED[0])))
 
     def select(part, line=None):
         """Only when the browser says itself that this is marked, or that the cursor is there, is anything typed. line: the cursor goes behind this one.
@@ -295,6 +304,7 @@ def mend(page, box, value):
 
     if not (mine := page.aim(box, page.point(box)) if page.fox else page.aim(box)):
         raise stop(CHANGE + "the text did not take the cursor")
+    rest()
     lines = old
     goal = list(old)                            # what it has to be after each step
     def undone(why):
@@ -307,6 +317,8 @@ def mend(page, box, value):
     with borrow.Clip(page) as clip:
         for step, at, to in sorted(steps, key=lambda s: -s[1]):          # from the end, so the places before it stay right
             stood = lines
+            if step != "new":
+                RESTED[0] = time.perf_counter()
             if step == "change":
                 goal[at] = want[to]
                 select(lines[at].at)
@@ -332,16 +344,19 @@ def mend(page, box, value):
             else:
                 new = [want[m] for m in to]
                 goal[at:at] = new
-                for text, rich, before in ways(new, stood[at - 1] if at else None, stood[at] if at < len(stood) else None):
-                    if page.fox and not rich:
-                        continue                # there plain lines are one line with breaks in it
+                tries = list(ways(new, stood[at - 1] if at else None, stood[at] if at < len(stood) else None))
+                if page.fox:                    # there plain lines are mostly one line with breaks in it
+                    tries.sort(key=lambda w: not w[1])
+                for text, rich, before in tries:
                     part = lines[at if before else at - 1].at.Clone()
                     part.MoveEndpointByRange(1 if before else 0, part, 0 if before else 1)
                     clip.put(text, rich)
                     select(part, lines[at - 1].at if not before and lines[at - 1].words else None)
                     if not clip.ours():
                         raise undone("the clipboard changed at that moment")
+                    rest()
                     page.chord("ctrl+v")
+                    RESTED[0] = time.perf_counter()
                     lines = now(stood)
                     if alike(lines, goal):
                         break
