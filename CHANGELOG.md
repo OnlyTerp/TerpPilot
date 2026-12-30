@@ -32,6 +32,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Paint and VLC can bring up the file picker without searching through menus. Try this in Paint: "Open a photo."
 - **Shorter answers.** Figures come first. TerpPilot can read a matching quote from the Google search it just opened, tells you which step failed, and leaves out repeated waiting messages. Try this: "What's 17 times 23?"
 - Android core, still separate from the preview: in tests with a pretend phone, "set another pasta timer for three quarters of an hour and five minutes" now gives a 50-minute timer called "pasta". The core also asks which volume you mean when several are shown and keeps a missed-call question read-only when you add "don't call back". "Play any mix on Spotify" asks for your first Daily Mix instead of a song with that name, a clearly named menu button can be opened with your yes, and a spoken yes counts only after the phone has read you the whole question.
+- **Cutting the start off a recording** can take seconds instead of a minute for a long one. In an evenly timed H.264 MP4, as OBS can make them, only the first pictures are made again. Other files are cut as before. Try this: "Cut the first ten seconds off my last recording."
 
 ### Known gaps
 
@@ -42,6 +43,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### Thanks
 
 - [giBiLatoR](https://github.com/giBiLatoR) for the sample listening bar and the Android fixes for timers, directions, drafts, volume, dates and spoken questions.
+- [joeynyc](https://github.com/joeynyc) for the quick cut at the start of a recording.
+- [fylim](https://github.com/fylim) for the speech adapter for the Radeon 780M, linked in the guide to local models.
 
 ## 0.5.3
 

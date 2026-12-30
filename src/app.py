@@ -6884,6 +6884,7 @@ class Session:
 
 class Server:
     """The page and its one private connection. Local only, and only for a page that knows this run's key."""
+    sharing = broadcast = False         # is his screen shown to others, and does he want the status bar on this stream
     HISTORY_LOCK = threading.Lock()            # registration and dispatch only, never the file reads
     phones = desk = None            # his phone as a remote control, see phones.py and phonedesk.py. Nothing of it is there while the switch is off
     unphoned = ""                   # why it could not be opened, for the panel
@@ -6897,7 +6898,6 @@ class Server:
         self.window, self.wanted = None, None                  # the call window, and the size its page asks for
         self.program, self.left = None, False                  # the program behind the windows, and whether it said that it goes
         self.others, self.latest = {}, {}                      # the other pages and what each is for; the newest state, for a page that opens late
-        self.sharing = self.broadcast = False
         self.windows, self.came = {}, None      # their handles in Windows, as the Electron program names them; and the window he was in when the text box opened
         self.keys, self.rekey, self.nextkeys = {}, {}, {}
         self.keys_lock = threading.Lock()
