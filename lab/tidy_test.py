@@ -260,7 +260,10 @@ step = dict(do="sys", act="display", to="duplicate"); check("duplicate, and back
 R = system.Display(); main = next(x for x in pc.screens() if x[3])[0]
 def card():                         # a machine without a graphics card has Windows' own driver, and that one offers a single size
     import win32api
-    every = [win32api.EnumDisplayDevices(None, n) for n in range(8)]; return next((x.DeviceString for x in every if x.DeviceName == R.name(main)), "")
+    for n in range(20):
+        try: x = win32api.EnumDisplayDevices(None, n)
+        except win32api.error: return ""
+        if x.DeviceName == R.name(main): return x.DeviceString
 check("the real screen, only read", lambda: (lambda n, every: n in every and (len(every) > 3 or card() == "Microsoft Basic Display Adapter"))(*R.modes(main)) and R.joined() in R.HOW, 500)
 S.sound = types.SimpleNamespace(now="a", all=lambda flow=0: [(i, n, i == S.sound.now) for i, n in ((("a", "Microphone (Blue Yeti)"), ("b", "Headset (Arctis)")) if flow else (("x", "Speakers"),))], use=lambda i: setattr(S.sound, "now", i)); check("which microphone", lambda: do("mic", to="Arctis mic") is None and S.sound.now == "b" and refuses(lambda: do("mic", to="toaster"), "Blue Yeti"))
 
