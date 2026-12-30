@@ -123,14 +123,6 @@ LOOKS, SPACES = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
 TABLE, OFFICE = re.compile(r"(?i)\.(?:csv|tsv)$"), re.compile(r"(?i)[\\/](?:soffice|scalc)\.(?:exe|bin|com)$")
 
 
-def registered(path):
-    """The program that Windows itself has for this kind of file, or nothing."""
-    out, n = c.create_unicode_buffer(600), w.DWORD(600)
-    if c.WinDLL("shlwapi").AssocQueryStringW(0, 2, os.path.splitext(path)[1], None, out, c.byref(n)) or os.path.basename(out.value).casefold() == "openwith.exe":
-        return ""
-    return out.value if Path(out.value).is_file() else ""
-
-
 def as_table(path):
     """What LibreOffice is started with, so that a table opens with its own columns and letters and is saved the same way."""
     try:
@@ -1414,7 +1406,7 @@ class Files:
         def sure(hit):
             _, said, above, whole, _ = hit
             strong = sum(words[x] >= 1 for x in said | set(above))
-            return whole == 1 and strong > 0 or strong > 1
+            return strong > 0 and (whole == 1 or strong > 1 or any(words[x] >= 1 and count[x] < 3 for x in said))          # "my resume" is resume_lena when nothing else is called that
         # each word by itself: a rare one says more than one that half his files have, and all he named shall be in the list
         rank = lambda hit: (sure(hit), sum(words[x] / count[x] ** .5 for x in hit[1]) + sum(hit[2].values()) / 4 + hit[3], hit[4])
         hits.sort(key=rank, reverse=True)
@@ -3716,7 +3708,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 for p in born("openwith.exe", since):
                     with contextlib.suppress(psutil.Error):
                         p.kill()
-                subprocess.Popen([exe, path])
+                subprocess.Popen([exe, *(as_table(path) if OFFICE.search(exe) else ()), path])
             elif not exe and born("openwith.exe", since):
                 return Outcome("unsure", f"Windows asks which program should open {os.path.basename(path)}. He chooses it there.")
             until(take, 12.5 if app else 5, .08)

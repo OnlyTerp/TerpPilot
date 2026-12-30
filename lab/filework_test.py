@@ -286,7 +286,7 @@ class Files(unittest.TestCase):
             self.assertFalse(self.f.shows(steps, text), (steps, text))
 
     def test_find_is_the_search_for_files(self):
-        self.system.serve = lambda step, window: step
+        self.system.serve = lambda step, window: Fake(brain=step)
         self.assertEqual(self.do("find", "", words="cart", kind="code"), dict(do="sys", act="find", words="cart", kind="code"))
 
     def test_libreoffice_is_told_how_a_table_is_written(self):
@@ -309,9 +309,10 @@ class Files(unittest.TestCase):
         at, started = self.shop / "list.csv", []
         at.write_bytes(b"Name;Code\r\nAnna;007\r\n")
         part = system.System.__new__(system.System)
-        part.host, part.windows = Fake(terppilot=None, desktop=None), lambda: []
+        part.host, part.windows = Fake(terppilot=None, desktop=Fake(starting=lambda since: False)), lambda: []
         for exe, name, want in ((r"C:\LibreOffice\program\scalc.exe", "list.csv", "--infilter="), (r"C:\Office\EXCEL.EXE", "list.csv", ""), (r"C:\LibreOffice\program\scalc.exe", "NOTES.txt", "")):
-            with patch.object(system, "registered", lambda path: exe), patch.object(system.os, "startfile", lambda *a: started.append(a)), patch.object(system, "until", lambda *a: False):
+            with patch.object(system, "registered", lambda path: exe), patch.object(system.os, "startfile", lambda *a: started.append(a)), patch.object(system, "until", lambda *a: False), \
+                    patch.object(system, "born", lambda *a: [1]), patch.object(system.os.path, "isfile", lambda x: True):
                 part.open(str(self.shop / name))
             got = started.pop()
             self.assertEqual((got[0], want in got[-1]) if want else got, (exe, True) if want else (str(self.shop / name),))
