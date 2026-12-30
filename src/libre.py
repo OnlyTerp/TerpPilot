@@ -218,6 +218,8 @@ def put(window, row, text):
         now = next((r for i, r in window.read().rows.items() if (r["role"], r.get("label"), i) == (row["role"], row.get("label"), row["element_index"])), None)
         if now and str(now.get("value") or "").strip() == str(text).strip():
             return True
+        if time.perf_counter() > end and now and now.get("value") and now["value"] != row.get("value"):
+            return f"the box shows {now['value']!r} now"         # 5 cm as 1.97\u2033, where he measures in inches
         if time.perf_counter() > end:
             raise ValueError(f"the box shows {(now or {}).get('value')!r} now. Look at it before you go on")
         time.sleep(.1)
@@ -348,5 +350,5 @@ def named(rows):
             menus.add(e["element_index"])
             if not e.get("label"):
                 continue
-        out.append(e)
+        out.append(dict(e, role="Edit") if e.get("role") == "Role_0x34" else e)        # a number with two small arrows: the driver has no name for it
     return out

@@ -79,7 +79,7 @@ class There:
 L = pilot.TerpPilot(None, None, lambda *a: True); desk = types.SimpleNamespace(known=lambda h: There(h, 5) if h in open_ else None); open_ = {5, 6}
 with patch.object(native, "u", types.SimpleNamespace(IsWindow=lambda h: h in open_, IsWindowVisible=lambda h: h in open_)):
     L.window = There(5); L.follow_dialog(desk); check("nothing opened: it stays where it is", L.window.at["window_id"] == 5)
-    L.brought = 6; L.follow_dialog(desk); check("it goes on in the dialog that came up", L.window.at["window_id"] == 6 and L.brought is None)
+    L.sprang = 6; L.follow_dialog(desk); check("it goes on in the dialog that came up", L.window.at["window_id"] == 6 and L.sprang is None)
     open_.discard(6); L.follow_dialog(desk); check("  and when that is closed in the window behind it", L.window.at["window_id"] == 5)
 
 

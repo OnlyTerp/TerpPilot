@@ -226,9 +226,31 @@ def rich(window, row):
 
 
 # ---- reading ------------------------------------------------------------------
+def written(window):
+    """What stands in the boxes of LibreOffice and its dialogs. Their other names for Windows tell it, and the driver does not ask those."""
+    boxes = [e for e in window.rows.values() if e["role"] in ("Edit", "ComboBox", "Spinner") and not e.get("value") and not e.get("is_password") and e.get("frame")]
+    if not boxes:
+        return
+    try:
+        a, U = uia()
+        want = a.CreateCacheRequest()
+        for p in (30001, 30005, 30045):
+            want.AddProperty(p)
+        kinds = a.CreateOrConditionFromArray([a.CreatePropertyCondition(30003, k) for k in (50004, 50003, 50016)])
+        found = a.ElementFromHandle(window.at["window_id"]).FindAllBuildCache(4, kinds, want)
+        there = {((x := found.GetElement(i)).CachedName, x.CachedBoundingRectangle.left, x.CachedBoundingRectangle.top): x for i in range(found.Length)}
+        for e in boxes:
+            if x := there.get((e.get("label") or "", e["frame"]["x"], e["frame"]["y"])):
+                e["value"] = str(x.GetCachedPropertyValue(30045) or "")
+    except (ValueError, COMError):                  # only an extra
+        pass
+
+
 def fix(window):
     """What the driver does not tell about a window: what a slider really stands at, and which parts of a tree are open."""
     sliders, trees = [], []
+    if native.kind(window.at["window_id"]).startswith("SAL"):
+        written(window)
     for i, e in window.rows.items():
         (sliders if e["role"] == "Slider" else trees if e["role"] == "TreeItem" else []).append(e)
     drops = [e for e in window.rows.values() if e["role"] == "ComboBox" and not e.get("value")]

@@ -572,7 +572,7 @@ class Window(Fresh):
             raise (Private if r.get("private") else Stop)("cannot read the window: " + r["text"][:200])
         d, self.old = r["data"], False
         self.snapshot, self.tree, all_ = d["snapshot_id"], d.get("tree_markdown", ""), d.get("elements", [])
-        if native.kind(self.at["window_id"]) == "SALFRAME":
+        if native.kind(self.at["window_id"]).startswith("SAL"):
             import libre
             all_ = libre.named(all_)
         self.rows, *cut = knobs.kept_rows([e if e.get("role") else dict(e, role="Custom") for e in all_], self.most)          # one that does not say what it is must not cost the whole window
@@ -3076,7 +3076,7 @@ class TerpPilot:
             return self.hands.call(tool, **args)       # never fall back to typing into the editor
         return deaf.deliver(self, window, tool, args)
 
-    brought = None                      # the window that the last press brought up, in a program that was not brought to the front for it
+    sprang = None                       # the window that the last press brought up, in a program that was not brought to the front for it
 
     def follow_dialog(self, desktop):
         """Go on in the dialog that a press opened behind the window he works in, and back in the window it belonged to when it is closed. Nothing comes to the front for that."""
@@ -3084,7 +3084,7 @@ class TerpPilot:
         hwnd = w.at["window_id"]
         if hasattr(w, "tap"):
             return
-        new, self.brought = self.brought, None
+        new, self.sprang = self.sprang, None
         if not native.u.IsWindow(hwnd):
             new = getattr(w, "home", None)
         if new and new != hwnd and native.u.IsWindowVisible(new) and (there := desktop.known(new)):
@@ -3769,7 +3769,7 @@ class TerpPilot:
                 r = self.put(step, window, text)
                 if not r["ok"] and "set_value_unavailable" in r["text"] and native.kind(window.at["window_id"]).startswith("SAL") and not row.get("is_password"):
                     import libre
-                    r = dict(self.knob(libre.put, window, row, text), back=None)
+                    r = self.knob(libre.put, window, row, text)
         elif do == "menu" and (window.blind or window.canvas) and deaf.way(window.at["window_id"], "mouse") == "front":
             import popup
             r = self.knob(popup.choose, self, window, step["path"], step.get("id"), step.get("drops"))
@@ -3829,7 +3829,7 @@ class TerpPilot:
             if re.fullmatch(r"(?i)\s*(?:enter|return)\s*", step["keys"]) and runs(window):
                 window.ran = window.term.before if getattr(window, "term", None) else terminal.standing(window) or window.ran
         if r.get("opened"):
-            self.brought = r["opened"][1]
+            self.sprang = r["opened"][1]
             self.told.append(f"That opened {json.dumps(r['opened'][0], ensure_ascii=False)}")
         if r.get("menu"):                       # it opened a menu that closes when his mouse goes back: the rest of the way is told, and chosen in one go
             opener = (row or {}).get("label") or step.get("keys") or step.get("target") or "?"
