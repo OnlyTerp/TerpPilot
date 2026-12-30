@@ -73,6 +73,12 @@ enum FrontCommand {
         groups: [("resume", "continue|resume|play|unpause|un pause|start|get playing")])
     static let examples = [newTab, newTerminal, playProject, resume]
     private static let competingPlayer = Rule(#"\b(?:song|music|track|other|another)\b"#)
+    private static let scopedPlayer = Rule(#"\b(?:video|player|browser|tab|page|site|safari|youtube|clip)\b"#)
+    static func wouldToggleOtherAudio(_ step: Step, _ goal: String, _ screen: Screen?) -> Bool {
+        guard step.act == "pc", let action = step.string("act"), ["pause", "play", "previous", "next"].contains(action),
+              screen?.isBrowser == true else { return false }
+        return scopedPlayer.has(Words.joined(goal))
+    }
     private static let playerLocation = Rule(#"(?<!\w)(?:\#(reference)|here|online|web|playing|watching|active|open|foreground|frontmost|front|browser|tab|page|currently|visible|player|embedded|that's|that is|which is)(?!\w)"#)
     static func heard(_ text: String, _ front: Screen?) -> FrontCommand? {
         let spoken = local(Words.joined(text))

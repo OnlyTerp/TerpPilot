@@ -14,14 +14,15 @@ enum Project {
         var arguments: [String] { rawValue.split(separator: " ").map(String.init) }
     }
     enum Job { case read(Command), tests(Command?, push: Bool) }
-    private static let scope = "the a my this that here for me please now right in on of from inside within current active open front foreground focused working directory folder project project's repo repo's repository repository's terminal window shell tab session workspace our codebase"
-    private static let report = #"(?:and )?(?:tell|show|give|read|report|let) (?:me )?(?:know )?(?:what (?:it says|comes back|you see|you find|happens)|(?:the )?(?:results?|output|outcome)|how (?:it|they) (?:went|go|did)|(?:if|whether) (?:it|they) (?:passes|pass|passed|succeeded))$|(?:i'm|i am|we're) (?:working )?in|in front of me|(?:i have|i've got) open|that(?:'s| is) open"#
+    private static let scope = "the a my this that here for me please now right in on of from inside within current currently local active open front foreground focused working directory folder project project's repo repo's repository repository's terminal terminal's window shell tab session workspace our codebase"
+    private static let location = #"(?:that |which )?(?:i'm|i am|we're|we are|terminal(?: window| tab| session)? is|terminal's|shell is) (?:currently |now )?(?:working |sitting |running |open )?in|(?:that |which )?(?:is )?(?:currently )?open in|in front of me"#
+    private static let report = #"(?:and )?(?:tell|show|give|read|report|let) (?:me )?(?:know )?(?:what (?:it says|comes back|you see|you find|happens)|(?:the )?(?:results?|output|outcome)|how (?:it|they) (?:went|go|did)|(?:if|whether) (?:it|they) (?:passes|pass|passed|succeeded))$|(?:i have|i've got) open|that(?:'s| is) open"#
     private static let verbs = #"run|execute|check|check on|show|tell|give|read|display|print|get|fetch the status of|pull up|what's|what is|let me see|find out|do|perform|kick off|start|launch|try|fire up"#
     private static let status = WordSense("status", ["run git status", "git status", "show me the status of this repo"],
-        ignore: scope + " git quick summary report", omit: report + #"|(?:and )?(?:let me know|tell me|show me) (?:what(?:'s| has) changed|whether (?:it's|it is) clean)$"#,
+        ignore: scope + " git quick summary report", omit: location + "|" + report + #"|(?:and )?(?:let me know|tell me|show me) (?:what(?:'s| has) changed|whether (?:it's|it is) clean)$"#,
         groups: [("ask", verbs), ("status", "git status|status")])
     private static let tests = WordSense("tests", ["run the tests", "execute the test suite", "test this project", "kick off all the tests"],
-        ignore: scope + " full all whole entire automated unit suite set", omit: report,
+        ignore: scope + " full all whole entire automated unit suite set", omit: location + "|" + report,
         groups: [("run", "run|execute|do|start|launch|kick off|fire up|perform|try|trigger|go through|put through"), ("test", "tests|test suite|test|testing")])
     private static let push = Rule(#" (?:and |and then |then )(?:git )?push(?: (?:it|the branch|my changes|this branch))?(?: (?:only )?if (?:they|the tests|everything|it|all tests) (?:all )?(?:pass|passes|succeed|succeeds|are green))?$"#)
     private static let gitScope = Rule(#"\b(?:git|repo|repository)\b"#)
@@ -47,6 +48,13 @@ enum Project {
         case "show my changes", "show me my changes", "git diff stat", "show git diff stat": return .read(.changes)
         default: return nil
         }
+    }
+    /// A planner's generic shell runs in the home folder, never the folder
+    /// shown by Finder or Terminal. Do not silently substitute that target.
+    private static let relative = Rule(#"\b(?:here|terminal|finder|this|current|local|repo|repository|folder|directory|project|workspace)\b"#)
+    static func requiresFolder(_ goal: String) -> Bool {
+        let text = Words.joined(goal)
+        return relative.has(text) && (hasTests.has(text) || namedTest.has(text) || gitScope.has(text) && text.contains("status"))
     }
     static func runner(in dir: URL, named: Command?) -> Command? {
         let markers: [(String, Command)] = [("package.json", .node), ("Package.swift", .swift), ("Cargo.toml", .rust), ("go.mod", .go), ("Makefile", .make)]

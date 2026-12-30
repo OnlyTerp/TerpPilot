@@ -34,9 +34,22 @@ import Testing
         var prompts: [String] = []
         p.approve = { prompts.append($0); return true }
         let o = await p.run("Run git status in this window and tell me what it says", direct: true)
+        guard case .read(.status)? = Project.job("What's the git status for the local directory my Terminal is currently in?"),
+              case .tests(nil, false)? = Project.job("Please run the tests in the folder Terminal is currently in") else {
+            Issue.record("Did not resolve the local Terminal folder"); return
+        }
         #expect(prompts.count == 1 && prompts.first?.contains(dir.lastPathComponent) == true)
         #expect(o?.say.contains("package.json") == true && o?.status == .answer && brain.asked.isEmpty)
         #expect(s.did.isEmpty)
+    }
+    @Test func ambiguousProjectCannotFallBackToHome() async throws {
+        let dir = try project(); defer { try? FileManager.default.removeItem(at: dir) }
+        let s = terminal(dir), (p, brain) = pilot(Desk(s), [#"{"do":"run","command":"git status"}"#])
+        var prompts = [String]()
+        p.approve = { prompts.append($0); return true }
+        let o = await p.run("Show git status for the other project directory", direct: true)
+        #expect(!brain.asked.isEmpty && prompts.isEmpty && s.did.isEmpty)
+        #expect(o?.status == .ask && o?.say.contains("home folder") == true)
     }
     @Test(arguments: ["no", "stop", "moved", "missing", "preview", "failed", "passed"])
     func testResultGatesIndependentPushApproval(_ mode: String) async throws {

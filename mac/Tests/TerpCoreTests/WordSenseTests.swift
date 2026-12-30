@@ -52,6 +52,7 @@ import Testing
         let parts = try JSONDecoder().decode([Part].self, from: Data(contentsOf: URL(fileURLWithPath: path)))
         try #require(!parts.isEmpty)
         for part in parts {
+            try #require(part.groups.allSatisfy { $0.count == 2 }, "\(part.key): expected group name and pattern")
             let choice = WordSense(part.key, part.checks.map(\.sample), ignore: part.ignore, omit: part.omit, reject: part.reject,
                                    groups: part.groups.map { ($0[0], $0[1]) })
             for check in part.checks {

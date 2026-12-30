@@ -3519,6 +3519,14 @@ public final class Pilot: @unchecked Sendable {
             for await piece in stream {
                 if case .failed(let e) = piece { if halted { throw Halt() }; brain.stop(); throw e }
                 guard case .step(let step) = piece, trouble == nil, asked == nil, ending == nil else { continue }     // nothing runs after a problem or an ending
+                if FrontCommand.wouldToggleOtherAudio(step, goal, screen) {
+                    brain.stop()
+                    return finish(.fail, "The media key might change a different player. I left it alone.")
+                }
+                if step.act == "run", Project.requiresFolder(goal) {
+                    brain.stop()
+                    return finish(.ask, "A shell command would run in your home folder. Open the project folder in Finder and ask for git status or to run the tests.")
+                }
                 if Gate.forbiddenCommand(step, on: screen) {
                     brain.stop()
                     return finish(.fail, "Name an app to quit, or ask separately to run tests and push from a project folder.")

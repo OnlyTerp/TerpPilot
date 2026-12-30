@@ -56,6 +56,9 @@ import Testing
     }
 
     @Test func helperAndAgentAreNotArbitraryChats() {
+        #expect(Helpers.asked("In a fresh chat ask Claude as a research helper to explain red giants", []) == .start("explain red giants", who: ["claude"], compares: false))
+        #expect(Helpers.asked("Start a fresh chat with a Claude helper to explain this screen", []) == .cannot)
+        #expect(Helpers.asked("In a new chat ask the Claude and Codex helper to explain stars", []) == .cannot)
         #expect(Helpers.asked("Get a new Codex coding agent to explain monads", []) == .start("explain monads", who: ["chatgpt"], compares: false))
         #expect(Helpers.asked("Use Claude as a background research helper to explain enums", []) == .start("explain enums", who: ["claude"], compares: false))
         var job = Helper(task: "explain monads", who: ["chatgpt"])
@@ -148,6 +151,14 @@ import Testing
         #expect(s.did.isEmpty && result?.status != .done)
     }
 
+    @Test func aPageIsNotTheSystemMediaKey() async {
+        let s = Fake([]), service = Broken()
+        s.isBrowser = true; s.bundle = "com.apple.Safari"; s.url = "https://example.org"
+        let (p, brain) = pilot(Desk(s), [#"{"do":"pc","act":"pause"}"#], service)
+        let o = await p.run("Could you interrupt the documentary in this tab for a moment?", direct: true)
+        #expect(!brain.asked.isEmpty && service.commands.isEmpty && o?.status == .fail)
+        #expect(o?.say.contains("different player") == true)
+    }
     @Test(arguments: ["pkill Notes", "killall Safari", "swift test; git push", "npm test || git push"])
     func noPlannerSubstitution(_ command: String) async {
         let service = Broken(), (p, _) = pilot(Desk(Fake(form)), [#"{"do":"run","command":"\#(command)"}"#], service)
