@@ -29,7 +29,8 @@ jobs:
       - name: PhoneMate preview and isolated PC
         if: github.ref == 'refs/heads/omp/next-phonemate'
         run: |
-          pip install aiohttp cryptography
+          grep -E '^(aiohttp|cryptography)[<>=]' ../requirements.txt > "$RUNNER_TEMP/phone.txt"
+          python3 -m pip install -r "$RUNNER_TEMP/phone.txt"
           python3 ../lab/phonecrew_test.py -v
           ./gradlew :app:assembleDebug :app:assembleRelease
           python3 -c "from lab.check import check_private,check_app; assert not (bad:=check_private()+check_app()), bad"
