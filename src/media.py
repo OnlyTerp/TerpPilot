@@ -517,6 +517,20 @@ def tell(part):
     print(json.dumps(dict(part=round(min(1, part), 3))), flush=True)
 
 
+def archive(out, todo, pour):
+    """Write an already agreed list of (file, member name) pairs. The caller owns progress and cancellation."""
+    gone = 0
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=5) as z:
+        for p, name in todo:
+            info = zipfile.ZipInfo.from_file(p, name, strict_timestamps=False)
+            info.compress_type = zipfile.ZIP_STORED if p.suffix.casefold() in PACKED else zipfile.ZIP_DEFLATED
+            with open(p, "rb") as x, z.open(info, "w", force_zip64=info.file_size > 1 << 31) as y:
+                gone = pour(x, y, gone)
+    with zipfile.ZipFile(out) as z:
+        if sum(x.file_size for x in z.infolist()) != gone or len(z.infolist()) != len(todo) or gone < 3e8 and z.testzip():
+            raise RuntimeError("the zip does not hold what it should")
+
+
 # ---- the add-on -----------------------------------------------------------------------------------
 class Job:
     def __init__(self, media, name, work, after=None, edits=False):
@@ -1552,17 +1566,9 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
             raise trouble(f"drive {path[1].drive} is too full for that")
 
         def work(job):
-            gone, since = 0, time.time()
+            since = time.time()
             try:
-                with zipfile.ZipFile(path[0], "w", zipfile.ZIP_DEFLATED, compresslevel=5) as z:
-                    for p, name in todo:
-                        info = zipfile.ZipInfo.from_file(p, name, strict_timestamps=False)
-                        info.compress_type = zipfile.ZIP_STORED if p.suffix.casefold() in PACKED else zipfile.ZIP_DEFLATED
-                        with open(p, "rb") as x, z.open(info, "w", force_zip64=info.file_size > 1 << 31) as y:
-                            gone = self.pour(job, x, y, gone, size, since, "Zipping")
-                with zipfile.ZipFile(path[0]) as z:
-                    if sum(x.file_size for x in z.infolist()) != gone or len(z.infolist()) != len(todo) or size < 3e8 and z.testzip():
-                        raise RuntimeError("the zip does not hold what it should")
+                archive(path[0], todo, lambda x, y, gone: self.pour(job, x, y, gone, size, since, "Zipping"))
                 small = path[0].stat().st_size
                 return self.done(path, f"The zip is ready: {len(todo)} file{'s' * (len(todo) != 1)}, {heavy(small)}.")
             finally:

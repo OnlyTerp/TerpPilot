@@ -6,6 +6,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
+- **Game files in Explorer.** Try this: select animation frames and say "Turn these into a sprite sheet." Also resize textures, check Roblox sizes, cut out a plain background, title a screenshot, match numbered names, zip a folder or find a sound by name in project files. With FFmpeg you can make OGG copies and trim sounds into loops. You see the list before a batch. Originals stay put; say "Undo that" to remove copies.
+
 - **It knows you after a week.** Your charts, your browser, who is in which app, the page from yesterday, your usual and your editing setup stay known after a restart. It asks once at most, and you see and delete all of it under Memory. Try this: "Remember that my charts are on DexScreener", and then "Open my charts."
 - **Set switches in separate windows at once.** Try this: "Check Trails in Ridge Map, uncheck Weekends in Cloud Calendar and turn on Margins in Oak Reader." Use the exact switch and window names on different sites in Chrome or Edge. Each pointer works without taking your mouse or keyboard. If one needs your answer, the others carry on. Say "Stop" to stop them all, or "Undo that" to put the switches back.
 - **Fill several forms together.** Try this: "Fill Ridge Map, City is Oslo, Topic is Rail, check Trails and fill Oak Reader, City is Lyon, Topic is Food, check Margins." Name two to five empty text boxes, then the choices, in each window. If your AI sees pictures, it gets the named controls together in one picture. TerpPilot asks you about the last change in each window separately and never presses Send. It checks the results itself and asks your AI again only about unexpected changes.
