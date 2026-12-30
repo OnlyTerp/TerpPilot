@@ -287,12 +287,12 @@ ASKS = """Show me my appointments for the rest of the week|Pull up my calendar f
     open the output window and filter for errors|show me the subject and sender of the newest email|pull up my notes for Monday|show me the diff for the scheduler changes|open the newest messages
     what is the amount next to Rent|which one is due next to Rent|what is the date on the first one|show me the stream health for the current broadcast|play something mellow for studying
     open the cheapest flight from the first three pages|open the newest one across all pages|show me my tasks for the week|show me my scheduled tasks for this week|open the repository bookmark I saved for the parser project|bookmark this repository|share this page|save this page
-    open the first three results in new tabs|open the second one in a new window|play the second video in a new tab|open the best rated one on every page|bookmark the second one|compare the first two results""".replace("\n    ", "|").split("|")
+    open the first three results in new tabs|open the second one in a new window|play the second video in a new tab|open the best rated one on every page|bookmark the second one|compare the first two results|open the branch protection settings for the demo repo|open the build notes for the Tuesday playtest|go to the milestone for version two point one|open the pull request for the login fix""".replace("\n    ", "|").split("|")
 # One thing that is there, by its number, its place or its name
 ORDERS = """open the second one|show me the second one|pull up the third result|show me the newest issue|open the latest from the calendar team|open the latest one from the calendar team|open the first message under Today
-    open the first one under yesterday|open the pull request for the login fix|go to the milestone for version two point one|open the build notes for the Tuesday playtest|open the one with the most points
-    open the comments on the first post|click star next to that repo|click edit for Leo Marsh|open the first one under top series|open the third one in the left list|pull up the cheapest one|open the question with the most answers
-    click the button left of Like|open the branch protection settings for the demo repo|click the green button|close that
+    open the first one under yesterday|open the one with the most points
+    open the comments on the first post|click star next to that repo|click edit for Leo Marsh|press the more button for Jonas Weber|open the first one under top series|open the third one in the left list|pull up the cheapest one|open the question with the most answers
+    click the button left of Like|click the green button|close that
     open the third result in a new tab|open the second one in a new tab in the background|open the newest one in a separate tab|open the first one in the background""".replace("\n    ", "|").split("|")
 
 

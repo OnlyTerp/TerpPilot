@@ -972,6 +972,7 @@ COLOUR = re.compile(rf"(?:{VERB}) (?:the |that )?(?:big |small |little |large )?
 SHUT = re.compile(r"(?:close|dismiss|get rid of|shut|x out|clear|hide)(?: out(?: of)?)? (?:that|this|it|that thing|this thing|that box|this box|that window there)(?: (?:thing|box|message|notice|ad|bar|banner|strip))?|(?:make|get) (?:that|this|it)(?: thing)? (?:go away|out of (?:the|my) way)|x (?:that|this|it) out")
 # "Show me" and "pull up" are an order only for one thing. With a span of time, several things or something that is written on it, he asks what is there
 LOOKS = re.compile(r"(?:show me|pull up|bring up)\b")
+PRESSES = re.compile(r"(?:click|press|tap|hit|select|pick|choose)\b")
 TIME = (r"(?:(?:the )?rest of )?(?:(?:the|this|next|last|past|coming|every|all) )*(?:day|week|weekend|month|quarter|year|morning|afternoon|evening|night|today|tonight|tomorrow|yesterday|(?:mon|tues|wednes|thurs|fri|satur|sun)day|"
         r"january|february|march|april|june|july|august|september|october|november|december)s?")
 SPAN_OF = re.compile(rf"{TIME}(?: (?:of|after|from|starting|to|until) .+)?")
@@ -1026,8 +1027,8 @@ def meant(said):
             return None
         if len(m["part"].split()) > 5 or TALK.search(f'{m["part"]} | {m["of"]}'):
             return None                         # "hit it over one more time", "hit subscribe for me, my hands are full", "hit like on this video, it saved my day": no name of anything on the page
-        if m["way"] == "for" and (SPAN_OF.fullmatch(m["of"]) or re.search(r"\band\b", said) or UNNAMED.match(m["part"])):
-            return None                         # "my calendar for next week", "the output window and filter for errors", "something mellow for studying"
+        if m["way"] == "for" and (not PRESSES.match(said) or SPAN_OF.fullmatch(m["of"]) or re.search(r"\band\b", said) or UNNAMED.match(m["part"])):
+            return None                         # "click Edit for Leo" is a button beside him. "Open the pull request for the login fix" is a thing called so, and "my calendar for next week" no button at all
         part, kind = m["part"], ""
         if k := re.search(r"(?:^| )(button|link|icon)$", part):
             part, kind = part[:k.start()], k[1]
