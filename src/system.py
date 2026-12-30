@@ -874,10 +874,20 @@ class ExplorerFiles(dict):
         if m := re.fullmatch(prefix + r"(?:delete|recycle) " + source + r"\.?", raw.strip()):
             return cls(h, m[1])
         order = fileproof.request(raw)
-        if not order or order.how not in ("copy", "move") or not order.to or re.search(r'[?!*<>|\x00-\x1f]', order.to):
+        if not order or order.how not in ("copy", "move", "unzip") or not order.to or re.search(r'[?!*<>|\x00-\x1f]', order.to):
+            return None
+        if order.how == "unzip" and not order.filename().casefold().endswith(".zip"):
             return None
         what, place = order.what, None
-        if m := re.fullmatch(rf'(?i)(.+?) from (?:my |the )?({fileproof.USUAL})(?: folder)?', what):
+        if order.within:
+            if not files or not files.places.get(order.within.casefold()):
+                return None
+            hits, _, behind = files.find(order.filename(), where=order.within, names_only=True)
+            matches = [Path(p) for p, *_ in hits if Path(p).name.casefold() == order.filename().casefold()]
+            if behind or len(matches) != 1:
+                return None
+            place = matches[0].parent
+        elif m := re.fullmatch(rf'(?i)(.+?) from (?:my |the )?({fileproof.USUAL})(?: folder)?', what):
             if not files or not files.places.get(m[2].casefold()):
                 return None
             what, place = m[1], files.places[m[2].casefold()][0]
@@ -894,11 +904,27 @@ class ExplorerFiles(dict):
 
     KIND = {"picture": KINDS["picture"], "photo": KINDS["picture"], "image": KINDS["picture"], "video": KINDS["video"], "pdf": KINDS["pdf"], "spreadsheet": KINDS["spreadsheet"], "text file": {"txt"}, "zip file": {"zip"}}
     SEVERAL = re.compile(rf"(?i)(?:all |every one )?(?:of )?(?:the |my |these |those )?({'|'.join(KIND)})s(?: (?:in here|here|in this folder))?")
+    LATEST = re.compile(rf"(?i)(?:the |my )?(?:newest|latest|most recent) ({'|'.join(KIND)})(?: (?:in here|here|in this folder|from here))?")
     ONE = re.compile(r"(?i)(?:the|my|that|this) (?:(old|new) )?([^,;]+?)(?: file| document)?")
     OTHER = dict(old={"new", "newer", "newest", "latest", "current"}, new={"old", "older", "oldest", "previous", "backup", "bak"})         # a name that says the opposite
 
     def described(self, folder):
         """All of a kind, "all the pictures", or the one file whose name has his words in it: "the old setup file" is setup-old.exe, if there is no other setup. Nothing where that is not certain."""
+        if latest := self.LATEST.fullmatch(self.what):
+            types = self.KIND[latest[1].casefold()]
+            newest, stamp, tied = None, None, False
+            with os.scandir(folder) as entries:
+                for e in entries:
+                    if e.name.rpartition('.')[2].casefold() not in types or not e.is_file() or e.stat().st_file_attributes & 6:
+                        continue
+                    when = e.stat().st_mtime_ns
+                    if stamp is None or when > stamp:
+                        newest, stamp, tied = e.path, when, False
+                    elif when == stamp:
+                        tied = True
+            if tied:
+                raise Trouble("Two files are equally recent. Select the one you mean.")
+            return [newest] if newest else []
         kind, one = self.SEVERAL.fullmatch(self.what), self.ONE.fullmatch(self.what)
         want = set(said_like(one[2]).split()) if one else set()
         if not kind and (not want or want & {"and", "or", "but", "not", "no", "all", "other", "others", "except", "than", "files", "file", "folder", "one", "last", "first", "latest"} or max(map(len, want)) < 3):
@@ -913,6 +939,8 @@ class ExplorerFiles(dict):
 
     def resolve(self):
         selected = re.fullmatch(r"(?i)(?:this|these|those|the selected|my selected|the highlighted|the selection)(?: (?:files?|items?|ones?))?", self.what)
+        two = re.fullmatch(r"(?i)(?:the two selected|both selected|these two|those two)(?: (?:files|items|ones))?", self.what)
+        selected = selected or two
         if self.to and self.what.casefold() in ("it", "that", "that file"):
             selected = True
         if self.source is not None:
@@ -924,6 +952,8 @@ class ExplorerFiles(dict):
         if (not folder or folder.startswith("\\\\") or not os.path.isdir(folder) or "$recycle.bin" in folder.casefold()
                 or self.source is None and (not u.IsWindowEnabled(H(self.h)) or carry.renaming(self.h))):
             raise Trouble("Open the folder with the files first, and finish any rename.")
+        if two and len(paths) != 2:
+            raise Trouble("Select just the two files you mean first.")
         if not selected:
             # A hidden extension is fine only if there is a single match.
             literal = self.what.strip('"').casefold()
@@ -3238,6 +3268,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 raise Trouble("Please say which files and where in one request.")
             paths = step.resolve()
             source = Path(paths[0]).parent
+            if step.how == "unzip" or fileproof.ordered(self.host).within:
+                fileproof.check_source(self.host, self.files, step.how, paths)
             if words.shown(step.to) != step.to:
                 raise pc.Unmatched("Please name the destination folder directly.")
             folder = fileproof.destination(self.files, step.to, source)
@@ -3245,6 +3277,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 raise Trouble("Please choose a local folder of your own.")
             if set(step.resolve()) != set(paths):
                 raise Trouble("The files changed, so I left them alone.")
+            if step.how == "unzip":
+                return self.unpack(paths[0], folder)
             self.transfer(step, paths, step.how, step.to, folder)
             return f"{'Copied' if step.how == 'copy' else 'Moved'} {listed(os.path.basename(p) for p in paths)} to {folder.name}."
         paths = step.resolve()
@@ -3311,13 +3345,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                     raise Trouble("Please choose a local folder of your own for unpacking.")
                 if not (order and order.how == "unzip" and order.to) and not self.host.approve(f"Unpack {names} in {folder}"):
                     raise Declined("the user said no, so I left it packed")
-            self.halt = False
-            members = {}
-            to, count = tidy.unzip(paths[0], lambda: self.halt, folder=folder or Path(paths[0]).parent, members=members)
-            fileproof.record(self.host, "unzip", [to], members=members)
-            self.files.dirty |= {os.path.dirname(to), to}
-            self.found, self.fresh = [to], time.time()          # "open it" is what came out of it, and not the zip
-            return f"Unpacked {count} file{'s' * (count != 1)} into {os.path.basename(to)}."
+            return self.unpack(paths[0], folder or Path(paths[0]).parent)
         if how == "show":
             return self.show(paths[0])
         if how == "copy" and not to:
@@ -3342,6 +3370,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             to = stem + end
             if not stem.strip(". ") or re.search(r'[<>:"/\\|?*\x00-\x1f]', to) or tidy.reserved(stem):
                 raise Trouble(f"{(raw or to)!r} cannot be a file name")
+            if not fileproof.rename_matches(self.host, old, to):
+                raise Trouble("That is not the name you asked for.")
             self.allowed("rename", f"Rename {os.path.basename(old)} to {to}", stem, extension=end)
             self.halt = False
             target = os.path.join(os.path.dirname(old), to)
@@ -3354,6 +3384,15 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         folder = Path(os.path.normpath(self.files.where(to)[0]))
         fileproof.check_folder(self.host, self.files, how, folder, Path(paths[0]).parent)
         self.transfer(step, paths, how, to, folder)
+
+    def unpack(self, path, folder):
+        self.halt = False
+        members = {}
+        to, count = tidy.unzip(path, lambda: self.halt, folder=folder, members=members)
+        fileproof.record(self.host, "unzip", [to], members=members)
+        self.files.dirty |= {os.path.dirname(to), to}
+        self.found, self.fresh = [to], time.time()          # "open it" is what came out of it, and not the zip
+        return f"Unpacked {count} file{'s' * (count != 1)} into {os.path.basename(to)}."
 
     def transfer(self, step, paths, how, to, folder, *, paste=False):
         """One path for found files and the files in a folder window, including replacement and Undo."""
@@ -4372,6 +4411,11 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
 
     def quick(self, text, window):
         t = " ".join(text.split())
+        if t.startswith(("find ", "look for ")):
+            raw = getattr(self.host, "hummed", "") or text
+            order = fileproof.request(raw)
+            if order and order.within and (step := ExplorerFiles.request(None, raw, getattr(self, "files", None))):
+                return step
         if t.startswith(("search ", "look ")) or NOTE_LOOKUP.match(t) or reflex.VAULT_TAIL.fullmatch(t):
             raw = getattr(self.host, "hummed", "")
             clause = raw if raw and reflex.plain(raw) == t else t
@@ -4382,7 +4426,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 if note_elsewhere(clause) or vault and not re.search(r" for \S", t[vault.end():]):
                     return None
                 return dict(do="sys", act="find", kind="markdown note")
-        if t.startswith(("delete ", "recycle ", "move ", "copy ", "make ", "create ")):
+        if t.startswith(("delete ", "recycle ", "move ", "copy ", "make ", "create ", "shift ", "put a copy ", "grab ", "take ", "extract ", "unzip ", "unpack ")):
             raw = getattr(self.host, "hummed", "") or text
             h = window.at["window_id"] if getattr(window, "app", "").casefold() == "explorer.exe" else None
             if not h and t.startswith(("copy ", "move ")) and len(self.found) == 1 and time.time() - self.fresh < 45 and not self.newer():

@@ -706,6 +706,12 @@ More: a folder, several or found files, move a download.'''
         t = " ".join(said.split())
         if not t or len(t) > 140:
             return None
+        if getattr(window, "app", "").casefold() == "notepad.exe" and "save" in t:
+            order = fileproof.request(getattr(self.host, "hummed", "") or said)
+            if (order and order.how == "save" and order.to and (name := order.filename())
+                    and re.fullmatch(rf"(?i)(?:{fileproof.USUAL})(?:[/\\][\w .-]+)*|[a-z]:[/\\][\w .\\/-]+", order.to)
+                    and self.ready(window, "save")):
+                return {"do": "pick", "act": "save", "name": name, "in": order.to}
         if m := NEWEST.fullmatch(t):
             if self.ready(window, "file"):
                 return dict(dict(do="pick", act="file", kind=m[2]), **(dict(count=reflex.number(m[1])) if m[1] else {}))

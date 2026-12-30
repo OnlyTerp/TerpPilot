@@ -9,9 +9,11 @@ from pc import Trouble
 
 
 USUAL = r'desktop|downloads|documents|pictures|videos|music|screenshots|recordings'
-START = r'(?:(?:can|could|would|will) you )?(?:please )?'
+START = r'(?:hey,? )?(?:(?:can|could|would|will) you )?(?:please )?'
 PLACE = r'(?:over )?(?:to|into|onto|on|in) (?:the |my )?'
-TRANSFER = re.compile(rf'(?i){START}(copy|move) (?:(?:the )?files? )?(.{{1,500}}) {PLACE}("[^"]+"|[^"]{{1,300}})')
+TRANSFER = re.compile(rf'(?i){START}(copy|move|shift|put a copy of) (?:(?:the )?files? )?(.{{1,500}}) {PLACE}("[^"]+"|[^"]{{1,300}})')
+FIND = re.compile(rf'(?i){START}(?:find|look for) ("?[^"\\/]+?\.\w{{1,12}}"?) (?:in|inside|under) (?:my |the )?({USUAL})(?: first)?,? (?:and |then )+(copy it|put a copy|move it) {PLACE}(.+)')
+SELECTED = re.compile(rf"(?i){START}(?:grab|take) (?:the |these )?(two )?(?:files|items) (?:i (?:have|had)|i['’]ve got) selected and (?:drop|put|make) copies {PLACE}(.+)")
 OTHER = re.compile(rf'(?i){START}(paste|unzip|unpack|extract|download|save|rename) (.+)')
 DEST = re.compile(rf'(?i)(?:(.+) )?{PLACE}("[^"]+"|[^"]+)')
 NAME = re.compile(r'(?i)[^"\\/]+\.\w{1,12}')
@@ -22,11 +24,12 @@ class Order(NamedTuple):
     how: str
     what: str
     to: str
+    within: str = ''
 
     def filename(self):
         """An explicit file name, not just the last word of 'April report.txt'."""
         what = re.split(r'(?i) from ', self.what, maxsplit=1)[0]
-        if self.how == 'save':
+        if self.how in ('save', 'download'):
             what = re.split(r'(?i)(?:^| )as ', what, maxsplit=1)[-1]
         what = re.sub(r'(?i)^(?:the |my )?(?:file )?', '', what).strip('"')
         return what if NAME.fullmatch(what) else ''
@@ -35,8 +38,33 @@ class Order(NamedTuple):
 def request(raw):
     """Only his words. Never turn the target of 'copy the link to the clipboard' into a folder."""
     raw = (raw or '').strip().rstrip('.!?').strip()
+    if not raw or len(raw) > 1000:
+        return None
+    raw = re.sub(r"(?i)(?:,? please| for me|, whatever it['’]s called)$", '', raw)
+    raw = re.sub(r"(?i)^in (?:my |the )?(?:open )?notepad(?: doc(?:ument)?| file)?(?: that['’]s open)?, (?=save )", '', raw)
+    # Keep the original verb and source. Only a clear replacement, never
+    # another command or a negation, can supersede a literal destination.
+    change = re.fullmatch(r'(?i)([^"]+?)(?:\.{2,}|…|,)\s*(?:(?:hmm+|actually|no|wait|never mind|on second thought),? )+(.+)', raw)
+    if change:
+        tail = re.sub(r"(?i)^(?:(?:put|send) (?:it|them) (?:in|into|on|to) |make (?:it|that) |let['’]s name it |i mean )?(?:my |the )?", '', change[2])
+        tail = re.sub(r'(?i) (?:instead|is better|is the right spot)$', '', tail)
+        if re.fullmatch(rf'(?i)(?:{USUAL})(?:[/\\][\w.-]+)*', tail) or NAME.fullmatch(tail):
+            original = literal(change[1])
+            if original and original.how == 'download' and NAME.fullmatch(tail):
+                return Order('download', tail, original.to)
+            if original and original.to and (original.how == 'rename') == bool(NAME.fullmatch(tail)):
+                return original._replace(to=tail)
+    return literal(raw)
+
+
+def literal(raw):
+    if m := FIND.fullmatch(raw):
+        return Order('move' if m[3].casefold() == 'move it' else 'copy', m[1], m[4].strip(' "'), m[2])
+    if m := SELECTED.fullmatch(raw):
+        return Order('copy', 'the two selected files' if m[1] else 'the selected files', m[2].strip(' "'))
     if m := TRANSFER.fullmatch(raw):
         how, what, to = m.groups()
+        how = {'put a copy of': 'copy', 'shift': 'move'}.get(how.casefold(), how)
         what = re.sub(r'(?i) over$', '', what)
         # Metadata is text, even if the source is a file in Explorer.
         if (re.fullmatch(r'(?i)(?:windows )?clipboard', to)
@@ -58,6 +86,7 @@ def request(raw):
     how = how.casefold()
     if how in ('unzip', 'extract', 'unpack'):
         how = 'unzip'
+        what = re.sub(r'(?i)^(?:everything|all(?: the)? files) (?:in|from) ', '', what)
     if how == 'paste' and to.casefold() in ('here', 'there', 'this folder', 'current folder', 'open folder'):
         to = ''
     if how != 'rename' and not Path(to).is_absolute() and not to.startswith('"'):
@@ -104,6 +133,10 @@ def check_source(host, files, how, paths):
     path = Path(what.strip('"'))
     if path.is_absolute() and [Path(p) for p in paths] != [path]:
         raise Trouble('That is not the file you named.')
+    if order.within:
+        root = destination(files, order.within).resolve()
+        if any(root not in Path(p).resolve().parents for p in paths):
+            raise Trouble('That is not in the folder you asked me to search.')
     if source:
         folder = destination(files, re.sub(r'(?i)^(?:the |my )', '', source[0]))
         if any(Path(p).parent != folder for p in paths):
@@ -130,15 +163,18 @@ def record(host, how, paths, gone=(), *, members=None):
             raise Trouble('I could not verify the file in the requested location.')
 
 
-def renamed(host, old, new):
+def rename_matches(host, old, new):
     order = ordered(host)
-    if order and order.how == 'rename' and order.to:
-        name = order.to.casefold()
-        if order.filename() and order.filename().casefold() != Path(old).name.casefold():
-            return
-        if Path(new).name.casefold() not in (name, name + Path(old).suffix.casefold()):
-            return
-    record(host, 'rename', [new], [old] if Path(old) != Path(new) else [])
+    if not order or order.how != 'rename' or not order.to:
+        return True
+    name = order.to.casefold()
+    return ((not order.filename() or order.filename().casefold() == Path(old).name.casefold())
+            and Path(new).name.casefold() in (name, name + Path(old).suffix.casefold()))
+
+
+def renamed(host, old, new):
+    if rename_matches(host, old, new):
+        record(host, 'rename', [new], [old] if Path(old) != Path(new) else [])
 
 
 def numbered_download(folder, name):

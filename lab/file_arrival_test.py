@@ -71,6 +71,119 @@ class Arrival(unittest.TestCase):
         self.assertEqual(list(self.source.rglob('*.txt')), [self.file])
         self.assertTrue(any(d.kind == 'files' and d.back for d in self.r.L.past.done))
 
+    def test_a_polite_request_still_names_the_destination(self):
+        goal = 'Hey, could you copy pines.txt over to my desktop for me?'
+        self.r.L.order = self.r.L.goal = goal
+        with self.assertRaises(pilot.Stop):
+            self.r.L.act(I.key('ctrl+v'), self.w)
+        self.assertEqual(self.quick(goal)['status'], 'done')
+        self.assertEqual(self.dest.read_bytes(), b'forest')
+
+    def test_putting_a_copy_somewhere_is_not_just_a_clipboard_action(self):
+        for goal in ('Put a copy of pines.txt on my Desktop',
+                     'Grab the two files I have selected and drop copies into Documents/Plans',
+                     'Find pines.txt in Downloads and copy it to the desktop',
+                     'Look for pines.txt in Downloads, then put a copy on the desktop'):
+            with self.subTest(goal=goal):
+                self.r.L.order = self.r.L.goal = goal
+                with self.assertRaisesRegex(pilot.Stop, 'sys find'):
+                    self.r.L.act(I.key('ctrl+c'), self.w)
+        self.assertFalse(self.w.did)
+
+    def test_the_search_folder_is_a_boundary_not_the_whole_disk(self):
+        self.r.L.order = self.r.L.spoken = 'Find pines.txt in Documents and copy it to the desktop'
+        self.s.files.places['documents'] = [self.source / 'Docs']
+        self.s.files.places['documents'][0].mkdir()
+        with self.assertRaises(system.Trouble):
+            self.s.do_file(dict(how='copy', to='desktop'), self.w)
+        self.assertFalse(self.dest.exists())
+        inside = self.source / 'Docs' / 'Field' / 'pines.txt'
+        inside.parent.mkdir()
+        inside.write_bytes(b'nested')
+        self.s.found = [str(inside)]
+        self.s.do_file(dict(how='copy', to='desktop'), self.w)
+        self.assertEqual(self.dest.read_bytes(), b'nested')
+
+    def test_source_description_does_not_become_part_of_the_destination(self):
+        newest = self.source / 'latest.png'
+        newest.write_bytes(b'new')
+        goal = "Copy the most recent picture in this folder over to the desktop, whatever it's called."
+        self.assertEqual(self.quick(goal)['status'], 'done')
+        self.assertEqual((self.desktop / newest.name).read_bytes(), b'new')
+
+    def test_changed_destination_is_checked_before_any_transfer(self):
+        self.r.L.order = self.r.L.spoken = 'Copy pines.txt to Downloads... actually, put it on the desktop instead.'
+        with self.assertRaises(system.Trouble):
+            self.s.do_file(dict(how='copy', to='Downloads'), self.w)
+        self.s.do_file(dict(how='copy', to='desktop'), self.w)
+        self.assertEqual(self.dest.read_bytes(), b'forest')
+        self.assertEqual(list(self.source.rglob('*.txt')), [self.file])
+
+    def test_changed_name_is_checked_before_rename(self):
+        self.r.L.order = self.r.L.spoken = 'Rename pines.txt to green.txt... no, make that cedars.txt.'
+        with self.assertRaisesRegex(system.Trouble, 'not the name'):
+            self.s.do_file(dict(how='rename', to='green.txt'), self.w)
+        self.assertFalse(self.r.asked)
+        with self.assertRaises(system.Declined):
+            self.s.do_file(dict(how='rename', to='cedars.txt'), self.w)
+        self.assertTrue(self.file.exists())
+        self.assertEqual(len(self.r.asked), 1)
+
+    def test_selected_count_must_match_before_the_first_copy(self):
+        self.quick('Copy the two selected files into the desktop')
+        self.assertFalse(self.dest.exists())
+        other = self.source / 'flowers.txt'
+        other.write_bytes(b'garden')
+        with patch.object(carry, 'shows', lambda *a, **k: (str(self.front), [str(self.file), str(other)])):
+            reply = self.quick('Copy the two selected files into the desktop')
+        self.assertEqual(reply['status'], 'done', reply)
+        self.assertEqual(self.dest.read_bytes(), b'forest')
+        self.assertEqual((self.desktop / other.name).read_bytes(), b'garden')
+
+    def test_newest_picture_is_by_write_time_in_the_open_folder(self):
+        old, newest = self.source / 'z.png', self.source / 'a.png'
+        old.write_bytes(b'old')
+        newest.write_bytes(b'new')
+        os.utime(old, (1_600_000_000, 1_600_000_000))
+        reply = self.quick('Copy the latest photo in this folder to my desktop')
+        self.assertEqual(reply['status'], 'done', reply)
+        self.assertEqual(list(self.desktop.iterdir()), [self.desktop / newest.name])
+        self.assertEqual((self.desktop / newest.name).read_bytes(), b'new')
+        self.assertTrue(newest.exists())
+        os.utime(old, ns=(newest.stat().st_atime_ns, newest.stat().st_mtime_ns))
+        with self.assertRaises(system.Trouble):
+            system.ExplorerFiles(7, 'the latest photo in this folder', 'Desktop', how='copy').resolve()
+
+    def test_unzip_distinguishes_the_archive_from_the_action(self):
+        archive = self.source / 'plants.zip'
+        with zipfile.ZipFile(archive, 'w') as z:
+            z.writestr('a.txt', b'garden')
+        self.s.found = [str(archive)]
+        self.r.L.order = self.r.L.spoken = 'Can you extract everything in plants.zip into the desktop?'
+        self.s.do_file(dict(how='unzip', to='desktop'), self.w)
+        self.assertEqual((self.desktop / 'plants' / 'a.txt').read_bytes(), b'garden')
+
+    def test_explorer_extracts_a_named_archive_without_clicking_extract_all(self):
+        with zipfile.ZipFile(self.source / 'orchard.zip', 'w') as archive:
+            archive.writestr('pear.txt', b'fruit')
+        result = self.quick('Extract everything in orchard.zip into my desktop')
+        self.assertEqual((result['status'], result['calls'], self.w.did), ('done', 0, []), result)
+        self.assertEqual((self.desktop / 'orchard' / 'pear.txt').read_bytes(), b'fruit')
+        self.assertFalse((self.source / 'orchard').exists())
+
+    def test_a_named_save_as_uses_the_file_window_not_a_typed_path(self):
+        self.w.app = 'notepad.exe'
+        p = pickers.Pickers(self.r.host)
+        p.ready = lambda window, act: act == 'save'
+        for raw in ("In the Notepad document that's open, save it as garden.txt on the desktop.",
+                    'Save this document as garden.txt in Downloads... no, put it on the desktop instead.'):
+            with self.subTest(raw=raw):
+                self.r.host.hummed = self.r.L.order = self.r.L.spoken = raw
+                step = p.quick(reflex.plain(raw), self.w)
+                self.assertEqual(step and (step['act'], step['name'], step['in']), ('save', 'garden.txt', 'desktop'))
+        self.r.host.hummed = self.r.L.order = 'Save this in Excel'
+        self.assertIsNone(p.quick('save this in excel', self.w))
+
     def test_move_has_one_destination_and_an_undo(self):
         reply = self.quick('Move pines.txt to the desktop')
         self.assertEqual(reply['status'], 'done', reply)
