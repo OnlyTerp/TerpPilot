@@ -16,6 +16,7 @@ import page                                 # first: it decides how COM runs in 
 import gaming
 import native
 import pointing
+import quickchoices
 import reflex
 import tongue
 import words
@@ -446,6 +447,8 @@ class Outline:
         for rule, act in ((GO, "go"), (READ, "section")):
             if m := rule.fullmatch(t):
                 name = m["name"] or m["named"]
+                if quickchoices.pull(self.host, window) and re.search(r"\b(?:risk\w*|danger\w*|sketchy|scary|unsafe|suspicious|worr\w+)\b", name):
+                    return None                 # a place in the changes, and no heading
                 sure = act == "go" and "heading" in (m["a"], m["b"])
                 if name.split()[0] not in VAGUE - {"the", "a"} and name not in VAGUE and (sure or name not in ("comment", "comments")):       # those are found another way
                     return go(act, name=name, sure=sure, more=bool(m["name"]))

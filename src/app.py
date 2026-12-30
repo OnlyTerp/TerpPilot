@@ -2707,6 +2707,17 @@ class Session:
         quiet = max(1.1, words.rest(text, self.habit.rest(), ready))
         return max(0.0, ended + quiet + words.extra() - time.perf_counter())
 
+    @staticmethod
+    def wait_to_plan(text):
+        """Don't spend a turn on a greeting or a timer this PC can set.
+        Neither is a reason to end a sentence early: its rest may still need the planner."""
+        if words.GREETS.fullmatch(" ".join(words.clean(text))):
+            return True
+        if when.NAMED.search(text):
+            said = when.worded(reflex.plain(tongue.en(text)))
+            return bool(when.asked(said) or reflex.clock(said))
+        return False
+
     def ahead(self, text, ended, *, preview=False):
         """The voice service needs a second to pass his words on, or to answer them itself. The brain reads them meanwhile. Nothing at all is done until it is clear whose they are."""
         policy = self.think_ahead()
@@ -2718,7 +2729,7 @@ class Session:
             self.head.until = until
             return
         order = words.has_order(text) or words.has_change(text)
-        if not order and ((spare.setup("brain") or parts.now())["brain"]["use"] == "api" or len(words.clean(text)) < 3 or words.is_remark(text) or words.only_complaint(text) or words.only_answer(text) or words.is_goodbye(text)):
+        if self.wait_to_plan(text) or not order and ((spare.setup("brain") or parts.now())["brain"]["use"] == "api" or len(words.clean(text)) < 3 or words.is_remark(text) or words.only_complaint(text) or words.only_answer(text) or words.is_goodbye(text)):
             return                              # most of these the voice answers by itself, and with a key every thought costs something
         self.head = head = Head(text)
         if preview:
@@ -3342,7 +3353,7 @@ class Session:
             self.no_head()
         elif self.head and (quick and not self.head.text or self.head.more(text)):
             pass                                # what needs no model waits for the end, it does not send one thinking
-        elif not self.active and self.jobs.empty() and not quick:
+        elif not self.active and self.jobs.empty() and not quick and not self.wait_to_plan(text):
             self.head = Head(text)              # it can think while it waits to see whether that was all of it
             self.asked = (ended, time.perf_counter())
             self.jobs.put((epoch, text, self.voice_history(self.recent[-7:] + self.onto(text, ended) + [("user", text)]), self.head))

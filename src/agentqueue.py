@@ -11,7 +11,8 @@ import pc
 import privacy
 import projectstart
 import queuegit as git
-from wordsense import Meaning, match, phrase
+import small
+from wordsense import Brief, Meaning, match, phrase, terms
 from agent_connect.core import ConnectError, Needs, NEEDS_YOU, WORKING, when
 
 
@@ -21,6 +22,11 @@ class Request:
     number: int = 0
     tasks: tuple = ()
     preview: bool = False
+
+    @property
+    def looks(self):
+        """It only tells how things stand."""
+        return self.preview or self.action in ('status', 'waiting', 'overlap')
 
 
 NUMBERS = 'zero one two three four five six seven eight nine ten eleven twelve'.split()
@@ -175,6 +181,90 @@ def plan(raw, contextual):
         return Request('status')
 
 
+EDITORS = ('code', 'code-insiders', 'cursor', 'windsurf', 'vscodium')
+
+
+def here(host, window):
+    """Is there a list for the project in front? Or at least an editor, in which one can begin?"""
+    if window and host.agents.queue.context(window):
+        return 'now'
+    return str(getattr(window, 'app', '')).lower().removesuffix('.exe') in EDITORS
+
+
+BRIEF = Brief(
+    'The list of coding agents for the project in front: several agents side by side, each with one job. "The second agent", "agent two", "the agents", "the list" mean this one, whatever chats are open.',
+    (dict(do='agent', act='queue', job='batch', agents=3, tasks=['fix the login', 'dark mode', 'tests for the shop']), 'Three agents: fix the login, dark mode, tests for the shop'),
+    (dict(do='agent', act='queue', job='status'), 'How far are the agents, what is left to do'),
+    (dict(do='agent', act='queue', job='waiting'), 'Does an agent need an answer from me, is one stuck'),
+    (dict(do='agent', act='queue', job='overlap'), 'Do two agents work on the same files'),
+    (dict(do='agent', act='queue', job='next'), 'Start the next job in the list. "look":true only if he asks which one it is and wants nothing started'),
+    (dict(do='agent', act='queue', job='stop', n=2), 'Stop agent two'),
+    (dict(do='agent', act='queue', job='add', tasks=['the invoices']), 'One more agent, for the invoices'),
+    (dict(do='agent', act='queue', job='join'), 'Put the finished branches together here and test them'),
+    fields='agents and n: a number he said; agents is one for each job if he says none. tasks: his words for each job, nothing added. It asks him itself before anything starts, stops or is joined.',
+    isnt='one certain app or chat that he names, such as Claude or Codex: ask or send. status, waiting, cancel and work without queue do not know this list. Not for pushing or publishing.',
+    front=here, least=1, words='worker job task parallel queue running finished progress branch merge combine kill halt cancel conflict clash collide overlap blocked input reply decision pending')
+PLAIN = frozenset('the and for with into from that this one job task agent agents work'.split())
+NO = re.compile(r"\b(?:do not|don[\'’]?t|never|not to|stop short|wait before|without) (?:\w+ ){0,2}?(?:start|stop|kill|cancel|halt|launch|run|add|join|merge|combine|begin|spin|kick)\b|\b(?:never ?mind|scratch that|cancel that|wait no|no wait)\b", re.I)
+CORRECTS = re.compile(r"(?i)\b(?:scratch that|never ?mind|on second thoughts?|actually|wait|i mean(?:t)?|make that|nope|instead)\b|[,.;]\s*no\b")
+STOPPING = re.compile(rf'(?i)\b(?:{STOP_VERB}|pull the plug|pull|end|quit|shut|knock|call off|take|bring down|axe|ditch|pause|freeze|hold)\b')
+JOINING = re.compile(r'(?i)\b(?:join|merg\w*|combin\w*|integrat\w*|together|bring|fold|unite|consolidat\w*|roll|pull|collect|into one)\b')
+
+
+def order(step, raw, contextual):
+    """The same request from the brain, for words that no rule here knows. It says which job of the list is meant. Numbers and jobs have to be his."""
+    job = str(step.get('job') or '').casefold()
+    if job not in ('batch', 'status', 'waiting', 'overlap', 'next', 'stop', 'add', 'join'):
+        raise pc.Trouble('"job" is batch, status, waiting, overlap, next, stop, add or join')
+    if not contextual and job != 'batch':
+        raise pc.Trouble('there is no agent list for the project in front')
+    if job in ('status', 'waiting', 'overlap'):
+        return Request(job)
+    if job == 'next' and step.get('look') is True:
+        return Request('next', preview=True)
+    if NO.search(raw):
+        raise pc.Trouble('he said not to do that')
+    numbers = [number(m[1]) for m in INDEX.finditer(re.sub(r"(?i)\b(?:that|this|the|which|just|only|each|every|last|next|new|(?:\w+(?:st|nd|rd|th))) one\b(?! (?:job|agent))", lambda m: m[0][:-4], raw.lower()))]
+    if job == 'stop':
+        if not STOPPING.search(raw):
+            raise pc.Trouble('he did not ask to stop an agent')
+        n = step.get('n')
+        if len(set(numbers)) != 1:
+            raise small.Which('Which one agent should I stop? Say its number.')
+        if n is not None and n != numbers[0]:
+            raise pc.Trouble(f'he said number {numbers[0]}, not {n}')
+        return Request('stop', numbers[0])
+    if job == 'join':
+        if not JOINING.search(raw):
+            raise pc.Trouble('he did not ask to put the branches together')
+        return Request('join')
+    if job == 'next':
+        return Request('next')
+    tasks = step.get('tasks') or []
+    tasks = [tasks] if isinstance(tasks, str) else tasks
+    if not isinstance(tasks, list) or not all(isinstance(t, str) and 0 < len(t.strip()) <= 1200 and t.isprintable() for t in tasks):
+        raise pc.Trouble('"tasks" is a list with his words for each job')
+    if not tasks:
+        raise small.Which('What should the agent do?' if job == 'add' else 'Which jobs should they do, one for each?')
+    said = terms(raw)
+    for task in tasks:
+        if strange := terms(task) - said - PLAIN:
+            raise pc.Trouble(f'he never said {", ".join(sorted(strange))}. Give each job in his own words')
+        if RISK.search(task):
+            raise pc.Trouble('give only local coding jobs, without publishing, deleting or passwords')
+    tasks = tuple(t.strip() for t in tasks)
+    if job == 'add':
+        if len(tasks) != 1:
+            raise pc.Trouble('add takes one job. For several use batch')
+        return Request('add', tasks=tasks)
+    if len(tasks) < 2:
+        raise pc.Trouble('batch takes two jobs or more. For one more agent use add')
+    limit = step.get('agents') or (None if numbers else len(tasks))
+    if limit is None or limit not in numbers and not (not numbers and limit == len(tasks)) and not (limit == len(tasks) and sum(n == 1 for n in numbers) >= limit - 1):
+        raise small.Which('How many agents at once?')
+    return Request('batch', limit, tasks)
+
+
 def valid(pack):
     def stamp(value):
         return isinstance(value, list) and len(value) == 2 and all(type(x) is int for x in value)
@@ -210,7 +300,7 @@ class Queue:
         title = str(getattr(window, 'title', '') or '')
         if window is None:
             return self.lists
-        if str(getattr(window, 'app', '')).lower().removesuffix('.exe') not in ('code', 'code-insiders', 'cursor', 'windsurf', 'vscodium'):
+        if str(getattr(window, 'app', '')).lower().removesuffix('.exe') not in EDITORS:
             return []
         fields = re.split(r'\s+[-–—|]\s+', title)
         if len(fields) < 2 or re.search(r'(?i)\b(?:wsl|ssh|container|remote|workspace)\b', title):
