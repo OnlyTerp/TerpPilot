@@ -257,7 +257,9 @@ class Project:
             video = f'scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2'
         else:
             inputs = ['-ss', f'{part.start / FPS:.7f}', '-protocol_whitelist', 'file', '-i', str(self.src)]
-            video = f'fps={FPS},scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}'
+            # A seek between pictures may leave the first PTS almost one frame late.
+            # Fill slot zero with the first retained picture, never the preceding one.
+            video = f'fps={FPS}:start_time=0,scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}'
         audio = 'aresample=48000:async=1:first_pts=0,aformat=channel_layouts=stereo'
         if self.options.get('clean') and not logo:
             gain = max(-20, min(24, -20 - part.level))
@@ -265,8 +267,7 @@ class Project:
                       'alimiter=limit=0.93:level=false:latency=true')
         rows = captions(part, 30 if h > w else 44) if self.options.get('subtitles') else []
         if rows:
-            (folder / 's.ass').write_text(media.Media.ass(rows, w, h), 'utf-8')
-            video += ',ass=s.ass'
+            video += ',' + media.Media.burn(folder, rows, w, h)
         video += f',setsar=1,format=yuv420p,trim=end_frame={part.frames}'
         samples = part.frames * (48000 // FPS)
         audio += f',apad=whole_len={samples},atrim=end_sample={samples}'

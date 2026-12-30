@@ -3,6 +3,8 @@ from here import ROOT
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+import shutil
+import subprocess
 import sys
 
 sys.path.insert(0, ROOT)
@@ -82,3 +84,38 @@ with TemporaryDirectory() as home:
             follow.room.cleanup()
     assert received == [((640, 360), [120, 480, 240])]
     print('ok: missing or stale sources, export-only boundary, redaction, retakes, distinct highlights, revised chapters')
+
+    if shutil.which('ffmpeg') and shutil.which('ffprobe'):
+        def ffmpeg(args, seconds, step, folder):
+            subprocess.run(['ffmpeg', '-v', 'error', '-nostdin', *args], cwd=folder, timeout=20, check=True)
+
+        # Audio begins one frame before the first picture. A duration check alone
+        # misses the hole at the start of a shot if its audio spans the full cut.
+        late = Path(home, 'late.mkv')
+        ffmpeg(['-f', 'lavfi', '-i', 'color=blue:s=320x180:r=30:d=2', '-f', 'lavfi', '-i', 'sine=d=2',
+                '-vf', 'setpts=PTS+1', '-c:v', 'libx264', '-c:a', 'pcm_s16le', str(late)], 2, '', home)
+        project = cutroom.Project(late, {})
+        project.size = (320, 180)
+        shot, _, _ = project.render(SimpleNamespace(ffmpeg=ffmpeg), cutroom.Take(0, 30, [], -20), Path(home), 'shot.mkv')
+        stamps = subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries',
+                                           'packet=pts_time', '-of', 'csv=p=0', str(shot)], timeout=10)
+        frames = sorted(round(float(s) * 30) for s in stamps.splitlines())
+        assert frames == list(range(30)), frames
+        print('ok: all 30 picture slots filled even when the first picture starts late')
+
+        import numpy as np
+        rows = [(0, 1, '東'), (1, 2, '京'), (2, 3, 'ä é ñ ß   Zażółć gęślą jaźń   Привет мир\n東京で映画を見る。')]
+        graph = media.Media.burn(Path(home), rows, 1280, 720)
+        rendered = subprocess.run(['ffmpeg', '-nostdin', '-f', 'lavfi', '-i', 'color=0xf5f4ed:s=1280x720:r=1:d=3',
+                                   '-vf', graph, '-pix_fmt', 'gray', '-f', 'rawvideo', '-'],
+                                  cwd=home, capture_output=True, timeout=20, check=True)
+        assert b'failed to find any fallback' not in rendered.stderr, rendered.stderr
+        east, capital, two = np.frombuffer(rendered.stdout, np.uint8).reshape(3, 720, 1280)
+        # Missing glyphs would show the same box twice. No stacked shadow
+        # copies above the line, even on white, where they show most clearly.
+        assert np.count_nonzero(east != capital) > 80
+        for frame in (east, capital, two):
+            assert frame.max() > 248 and frame.min() < 190
+        assert east[:640].min() > 235 and two[:610].min() > 235
+        assert two[632:654].max() > 248 and two[660:684].max() > 248
+        print('ok: distinct Japanese glyphs, accented Latin, Polish and Cyrillic, two rows without shadow copies')

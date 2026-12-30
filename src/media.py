@@ -85,7 +85,7 @@ def free(path):
     return path
 
 
-WORKED = ("joined.mp4", "joined.mp3", "start.mp4", "end.mp4", "graph.txt", "s.ass", "list.txt")     # all that a job ever writes into its working folder, the big one first
+WORKED = ("joined.mp4", "joined.mp3", "start.mp4", "end.mp4", "graph.txt", "s.ass", "shade.ass", "list.txt")     # all that a job ever writes into its working folder, the big one first
 RUNNING = set()                         # names of the working folders in use now
 
 
@@ -1189,8 +1189,8 @@ More: local Shotcut project, repeats, password cuts, level voice, logo, shorts, 
             g += f"setpts=PTS/{speed},fps={fps}," if speed != 1 else ""
             g += f"scale={W}:{H}:flags=lanczos," if not tall and (W, H) != (i["w"], i["h"]) else ""
             if subs:
-                (tmp / "s.ass").write_text(self.ass(heard["lines"], W, H, H - TOP + round(H * .012) if face.get("kind") == "stack" and not e.get("whole") else 0), "utf-8")
-                g += "ass=s.ass,"
+                up = H - TOP + round(H * .012) if face.get("kind") == "stack" and not e.get("whole") else 0
+                g += self.burn(tmp, heard["lines"], W, H, up) + ","
             if kind == "gif":
                 g += f"fps=15,scale='min({480 if H > W else 720},iw)':-2:flags=lanczos,split[x][y];[x]palettegen=stats_mode=diff[p];[y][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle[v]"
                 (tmp / "graph.txt").write_text(g, "utf-8")
@@ -1331,16 +1331,45 @@ More: local Shotcut project, repeats, password cuts, level voice, logo, shorts, 
         return f"scale={WIDE}:{TALL}:force_original_aspect_ratio=increase:flags=lanczos,crop={WIDE}:{TALL},setsar=1"        # it is tall already
 
     @staticmethod
-    def ass(rows, W, H, up=0):
-        """Very small, plain white, one line, at the bottom, with a soft dark glow behind it for bright pictures. In a tall video it stays clear of what the apps draw over its lower end.
-        `up`: how high instead. With his face on top of a screen it belongs to the face; on the screen it would be words on words."""
-        t = lambda s: f"{int(s // 3600)}:{int(s % 3600 // 60):02}:{s % 60:05.2f}"
-        size, low = (round(W * .04), round(H * .17)) if H > W else (round(H * .034), round(H * .05))
-        low = up or low
-        head = ("[Script Info]", "ScriptType: v4.00+", f"PlayResX: {W}", f"PlayResY: {H}", "WrapStyle: 2", "ScaledBorderAndShadow: yes", "", "[V4+ Styles]",
-                "Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-                f"Style: S,Segoe UI,{size},&H00FFFFFF,&H50000000,&H50000000,0,0,0,0,100,100,0,0,1,{size / 12:.1f},0,2,20,20,{low},1", "", "[Events]", "Format: Layer, Start, End, Style, Text")
-        return "\n".join(head) + "\n" + "".join("Dialogue: 0,{},{},S,{{\\blur{}}}{}\n".format(t(a), t(b), round(size / 9), re.sub(r"[{}\\\n]", "", text)) for a, b, text in rows)
+    def burn(folder, rows, W, H, up=0):
+        """Keep the white letters sharp. Only the diffuse shadow responds to the picture under each pixel."""
+        size, low = (round(W * .045), round(H * .17)) if H > W else (round(H * .038), round(H * .05))
+        low = up or low         # in a stack the caption belongs to the face, not the screen
+        fonts = Path(__file__).resolve().with_name("subtitle_fonts")
+        japanese = re.compile(r"[\u3000-\u30ff\u31f0-\u31ff\u3400-\u9fff\uf900-\ufaff\uff01-\uffef\U00020000-\U0002ffff]+")
+        header = "\n".join(("[Script Info]", "ScriptType: v4.00+", f"PlayResX: {W}", f"PlayResY: {H}",
+                           "WrapStyle: 0", "ScaledBorderAndShadow: yes", "", "[V4+ Styles]",
+                           "Format: Name, Fontname, Fontsize, PrimaryColour, Bold, Italic, ScaleX, ScaleY, Spacing, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+                           f"Style: S,Terp Inter,{size},&H00FFFFFF,0,0,100,100,{size * .014:.2f},1,0,0,2,{W // 16},{W // 16},{low},1",
+                           "", "[Events]", "Format: Layer, Start, End, Style, Text", ""))
+
+        def stamp(t):
+            seconds, cs = divmod(round(t * 100), 100)
+            return f"{seconds // 3600}:{seconds // 60 % 60:02}:{seconds % 60:02}.{cs:02}"
+
+        needs_japanese = False
+        with (folder / "s.ass").open("w", encoding="utf-8") as ink, (folder / "shade.ass").open("w", encoding="utf-8") as shade:
+            ink.write(header)
+            shade.write(header)
+            for a, b, text in rows:
+                # Never interpret a spoken backslash or brace as ASS formatting.
+                text = re.sub(r"[{}\\\r]", "", text).replace("\n", r"\N")
+                if japanese.search(text):
+                    needs_japanese = True
+                    text = japanese.sub(r"{\\fnTerp Noto JP}\g<0>{\\fnTerp Inter}", text)
+                when = f",{stamp(a)},{stamp(b)},S,"
+                ink.write("Dialogue: 0" + when + text + "\n")
+                # Separate layers prevent libass from moving overlapping cues apart.
+                for layer, (blur, alpha) in enumerate(((.34, "18"), (.16, "28"), (.10, "62"))):
+                    shade.write(f"Dialogue: {layer}" + when + rf"{{\1c&H000000&\1a&H{alpha}&\blur{blur * size:.2f}}}" + text + "\n")
+        if not (fonts / "Inter.ttf").is_file() or needs_japanese and not (fonts / "NotoSansJP.ttf").is_file():
+            raise trouble("The subtitle fonts are missing; repair the installation before exporting")
+        # Escape a drive colon and apostrophes for the filter options, then the entire path for the graph.
+        path = re.sub(r"([:'])", r"\\\1", fonts.as_posix())
+        face = ":fontsdir=" + re.sub(r"([\\',;\[\]])", r"\\\1", path)
+        return ("format=yuv420p,split=3[base][shade][light];"
+                "[light]lutyuv=y='clip((val-48)*1.68+38,38,255)':u=128:v=128[weight];"
+                f"[shade]ass=shade.ass{face}[soft];[base][soft][weight]maskedmerge,ass=s.ass{face}")
 
     # ---- the best parts, as clips -------------------------------------------------
     def do_clips(self, e, window):
