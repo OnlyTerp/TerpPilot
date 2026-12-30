@@ -294,7 +294,7 @@ def test_page():
     threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", PORT), functools.partial(quiet, directory=LAB)).serve_forever, daemon=True).start()
     at = f"http://127.0.0.1:{PORT}/teach.html"
     hands = Hands("teachlab"); hands.call("set_agent_cursor_enabled", enabled=False)
-    pid, hwnd = lc.reuse(hands, at); d = Desktop(hands, only={pid}); d.front = hwnd; d.opener = lc.tab
+    pid, hwnd = lc.reuse(hands, at); d = Desktop(hands, only={pid}); d.front = hwnd; d.opener = lc.tab; d.here = lambda url, current: lc.tab(url)
     d.front_of = lambda x: (setattr(d, "front", x["window_id"]), d.at(x))[1]
     def js(code):
         tab = lc.Tab(next(p for p in lc.pages() if "teach.html" in p["url"])["webSocketDebuggerUrl"])

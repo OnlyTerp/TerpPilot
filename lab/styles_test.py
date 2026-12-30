@@ -445,7 +445,7 @@ def desk():
     try:
         quiet = type("Quiet", (http.server.SimpleHTTPRequestHandler,), dict(log_message=lambda *a: None)); web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(quiet, directory=str(Path(__file__).parent))); threading.Thread(target=web.serve_forever, daemon=True).start()
         lc.stop(); chrome, hwnd = lc.start(h, "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", f"http://127.0.0.1:{web.server_port}/styles.html"); time.sleep(1.5); tab = lc.Tab(next(p for p in lc.pages() if "styles.html" in p["url"])["webSocketDebuggerUrl"])
-        k = pad.Desk("styles", "pad.ps1"); d = Desktop(h, only={chrome.pid, k.pid}); d.opener = lc.tab; d.front_of = lambda x: (setattr(d, "front", x["window_id"]), d.at(x))[1]
+        k = pad.Desk("styles", "pad.ps1"); d = Desktop(h, only={chrome.pid, k.pid}); d.opener = lc.tab; d.here = lambda url, current: lc.tab(url); d.front_of = lambda x: (setattr(d, "front", x["window_id"]), d.at(x))[1]
         S = Session(h, d); room = lambda way: kept.write(programs={"practice room": way}); of = lambda x: next(w["window_id"] for w in d.windows() if w["pid"] == x); d.front = hwnd
         value = lambda id: tab.js(f'(e=>e.value??e.innerText)(document.getElementById("{id}"))').rstrip("\n"); into = lambda id: (tab.js(f"document.getElementById('{id}').focus()"), time.sleep(.3)); empty = lambda id: tab.js(f"(e=>{{if('value' in e)e.value='';else e.textContent=''}})(document.getElementById('{id}'))")
         # no internet for this Chrome: what is typed into the address bar would go to a search engine
