@@ -386,7 +386,10 @@ def ask(s, name, info, hwnd, pid, epoch, direct=False, blender=None):
     details = ''
     if blender:
         import blender_setup
-        blender_setup.single(hwnd, pid)
+        try:
+            blender_setup.single(hwnd, pid)
+        except pc.Trouble:
+            return current()                    # two Blender windows: no offer now, and his request goes the old way
         code = blender_setup.source()
         details = 'Install the bundled TerpPilot mesh extension for this user.' + (' ' + line if stamp else '')
         line = Question('Blender needs my small helper for that. Shall I put it in?')

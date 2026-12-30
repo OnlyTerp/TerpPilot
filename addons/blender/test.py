@@ -19,6 +19,8 @@ def exchange(at, command):
 
 
 addon.real.exchange = exchange
+assert not addon.quick("Add a cone.", window)        # no helper in this Blender: the planner does it with what is on the screen
+addon.real.connected = lambda at: True
 
 
 def ask(text):

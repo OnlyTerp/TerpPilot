@@ -27,8 +27,12 @@ class Addon:
         self.halt = threading.Event()
         self.back = {}
 
+    def connected(self, at):
+        """Without the helper in this Blender the edit is for the planner and the visible controls, as before there was one."""
+        return (Path(os.environ['LOCALAPPDATA']) / 'TerpPilot' / 'Blender' / str(int(at['pid']))).is_dir()
+
     def quick(self, text, window):
-        if not self.by_hand and window and (getattr(window, 'app', '') or '').casefold() == 'blender.exe' and parse(text):
+        if not self.by_hand and window and (getattr(window, 'app', '') or '').casefold() == 'blender.exe' and parse(text) and self.connected(window.at):
             return dict(do='blender', more=True)
 
     def around(self):
