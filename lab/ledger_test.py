@@ -223,6 +223,38 @@ class GoalLoss(Lab):
         self.desk.view = lambda n, *a: {7: w, 8: shop}[n]
         return p, w, self.say(p, goal, w)
 
+    def test_a_copy_to_another_tab_keeps_the_source_but_not_its_controls(self):
+        source = rig.Page(dict(role="Edit", label="Unrelated draft", value="private body"),
+                          text="Adapter pair: $47.20", title="Offers")
+        target = Form(title="Comparison sheet", fields={"Price": ""})
+        for w in (source, target):
+            w.tabs = [dict(id=i, selected=x is w, label=x.title) for i, x in ((11, source), (12, target))]
+        def plan(text, p):
+            if p.window is source:
+                return [dict(do="tab", id=12)]
+            if "$47.20" in text and not target.sets:
+                return [dict(do="set", id=1, value="$47.20"), dict(do="look")]
+            return [dict(do="fail", say="Stop here.")]
+        p = self.start(source, plan)
+        self.desk.tab = lambda number, id, *a, **kw: target if id == 12 else source
+        r = self.say(p, "Copy the adapter price into the comparison sheet tab", source)
+        self.assertEqual(target.sets, [("Price", "$47.20")], r)
+        self.assertNotIn("private body", p.brain.prompts[1])
+        self.assertFalse(target.sent)
+
+    def test_repeating_the_window_switch_does_not_finish_the_transfer(self):
+        w = Form(title="Orders", fields={"Quantity": ""})
+        def plan(text, p):
+            if len(p.steps) < 2:
+                return [dict(do="window", window=7, say="Opening the orders window.")]
+            if not w.sets:
+                return [dict(do="set", id=1, value="15"), dict(do="look")]
+            return [dict(do="fail", say="Enough.")]
+        p = self.start(w, plan)
+        self.desk.view = lambda n, show: w
+        r = self.say(p, "Put 15 in Quantity on the orders page", w)
+        self.assertEqual(w.sets, [("Quantity", "15")], r)
+
     def test_a_done_over_two_windows_is_compared_once(self):
         """The check that comes with a done is written by the one who made the mistake. "12.50" without its dollar stood there, was seen there, and counted."""
         def plan(text, p, w):

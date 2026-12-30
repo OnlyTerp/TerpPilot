@@ -398,6 +398,20 @@ def tables(window, where, cells=SOME, most=6):
     return out
 
 
+def tab_text(view):
+    """Only the visible text blocks already shown to the planner, never fields, controls or other tabs."""
+    lines, room = [], 2400
+    for line in view.split("\n"):
+        if len(line) <= 2 or not line.startswith('"') or not line.endswith('"'):
+            continue
+        if len(line) > room:
+            lines.append("(More text was left out.)")
+            break
+        lines.append(line)
+        room -= len(line)
+    return "\n".join(lines)
+
+
 def everything(window):
     """All text of a web page, also what is further down than he can see."""
     try:
