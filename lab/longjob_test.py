@@ -45,28 +45,28 @@ def said():
     # Time the quiet from the request, without counting the settings write or add-on startup.
     begun = time.perf_counter()
     s.asked, s.wrote = (begun, begun), begun
-    step(s); wait(.2); check("not at once", not s.said, s.said); got = heard(s, .5); check("after a while of quiet: the last finished step", got == ["[read] Still on it. Last finished: clicked Add."] and s.at[0] - begun >= .29, got)
+    step(s); wait(.2); check("not at once", not s.said, s.said); got = heard(s, .5); check("after a while of quiet: the last finished step", got == ["[read] I clicked Add."] and s.at[0] - begun >= .29, got)
     got = heard(s, 1.2); check("nothing new is finished: not the same again", len(got) == 1, got)
-    step(s, name="Next"); got = heard(s, .4); check("something new: said", got[1:] == ["[read] Still on it. Last finished: clicked Next."], got)
+    step(s, name="Next"); got = heard(s, .4); check("something new: said", got[1:] == ["[read] I clicked Next."], got)
     step(s, name="Three"); wait(.4); check("  the wait after that one is longer", len(s.said) == 2, s.said); wait(.8)
     for n in range(6): step(s, name=f"Step {chr(65 + n)}"); wait(.25)
     wait(1); check("three times in all, however long it goes on", len(s.said) == 3, s.said); over(s)
-    check("the talk that the brain gets is without it, and so is \"say that again\"", app.answers(s, "Still on it. Last finished: clicked Next. The lamp is there.") == "The lamp is there." and not s.lastly, s.lastly)
+    check("the talk that the brain gets is without it, and so is \"say that again\"", app.answers(s, "I clicked Next. The lamp is there.") == "The lamp is there." and not s.lastly, s.lastly)
     s = session(); step(s); over(s); got = heard(s); check("a job that is over says nothing", not got, got)
     s = session(); step(s); s.job = (1, "the next one", [], None); got = heard(s); check("nor one that another came after", not got, got); over(s)
-    s = session(False); step(s); got = heard(s); check("the live voice gets it to read out word for word", got == ["[read] Still on it. Last finished: clicked Add."], got); over(s)
-    s = session(); step(s); s.on_step("doing", step=dict(do="open", app="Discord"), name="Discord"); got = heard(s); check("and what it is on now, if that has begun", got == ["[read] Still on it. Last finished: clicked Add. Now opening Discord."], got); over(s)
-    s = session(); step(s); s.on_step("doing", step=dict(do="open", app="Discord"), name="Discord"); s.terppilot.clock.append({}); got = heard(s); check("  it did not open and the brain was asked again: then not", got == ["[read] Still on it. Last finished: clicked Add."], got); over(s)
+    s = session(False); step(s); got = heard(s); check("the live voice gets it to read out word for word", got == ["[read] I clicked Add."], got); over(s)
+    s = session(); step(s); s.on_step("doing", step=dict(do="open", app="Discord"), name="Discord"); got = heard(s); check("and what it is on now, if that has begun", got == ["[read] I clicked Add. Now opening Discord."], got); over(s)
+    s = session(); step(s); s.on_step("doing", step=dict(do="open", app="Discord"), name="Discord"); s.terppilot.clock.append({}); got = heard(s); check("  it did not open and the brain was asked again: then not", got == ["[read] I clicked Add."], got); over(s)
 
 
 def true():
-    s = session(); step(s, ok=False); got = heard(s); check("a step that failed is not finished", not got, got); step(s, name="Next"); step(s, name="Broken", ok=False); got = heard(s); check("  the one before it still is", got == ["[read] Still on it. Last finished: clicked Next."], got); over(s)
+    s = session(); step(s, ok=False); got = heard(s); check("a step that failed is not finished", not got, got); step(s, name="Next"); step(s, name="Broken", ok=False); got = heard(s); check("  the one before it still is", got == ["[read] I clicked Next."], got); over(s)
     s = session(); step(s, name="Save", saving=True); got = heard(s); check("\"Save\" is pressed and nobody knows yet whether it is saved", not got, got); over(s)
     s = session(); s.terppilot.unseen = True; step(s, name="Send"); got = heard(s); check("an answer came back that nobody has read yet", not got, got); over(s)
     s = session(); s.on_step("doing", step=dict(do="open", app="Discord"), name="Discord"); got = heard(s); check("nothing is finished yet: quiet", not got, got); over(s)
-    s = session(); step(s, "set", "Letter", value="Dear Priya"); got = heard(s); check("what it wrote is not said, only where", got == ["[read] Still on it. Last finished: filled in Letter."], got); over(s)
-    s = session(); step(s, "set", "results for blue shoes", value="blue shoes"); got = heard(s); check("a search", got == ["[read] Still on it. Last finished: searched."], got); over(s)
-    s = session(); s.on_step("saving"); step(s, name="Save"); got = heard(s, .5); check("a short command pressed \"Save\", and that says nothing about it", not got, got); step(s, name="Next"); got = heard(s, .5); check("  the step after it counts again", got == ["[read] Still on it. Last finished: clicked Next."], got); over(s)
+    s = session(); step(s, "set", "Letter", value="Dear Priya"); got = heard(s); check("what it wrote is not said, only where", got == ["[read] I filled in Letter."], got); over(s)
+    s = session(); step(s, "set", "results for blue shoes", value="blue shoes"); got = heard(s); check("a search", got == ["[read] I searched."], got); over(s)
+    s = session(); s.on_step("saving"); step(s, name="Save"); got = heard(s, .5); check("a short command pressed \"Save\", and that says nothing about it", not got, got); step(s, name="Next"); got = heard(s, .5); check("  the step after it counts again", got == ["[read] I clicked Next."], got); over(s)
 
 
 def names():
@@ -76,13 +76,13 @@ def names():
             ("a folder tab", dict(id=5, name="Medical records"), "clicked a tab"),
             ("the address of a page", dict(do="go", name="", url="https://x.example/reset?token=abc123"), "opened a page"), ("the title of a page", dict(do="go", name=evil), "opened a page"), ("a tab", dict(do="tab", name="Divorce lawyer - Search"), "switched to another tab"),
             ("a window", dict(do="window", name="Divorce letter.docx - Word"), "switched to another window"), ("a file", dict(do="open", name="letters/x.txt"), "opened it"), ("a place in the text", dict(do="scroll", name="", to="my rash"), "scrolled")]
-    for name, k, want in ways: s = session(); step(s, **k); got = heard(s, .5); check(f"not read out: {name}", got == [f"[read] Still on it. Last finished: {want}."], got); over(s)
-    s = session(); s.terppilot.window.tap = 1; step(s, name="Call Priya"); got = heard(s, .5); check("a button of a page", got == ["[read] Still on it. Last finished: clicked a button."], got); over(s)
-    s = session(); s.terppilot.window.tap = 1; s.active = "open the mail from Priya Shah and answer it"; step(s, name="Priya Shah", id=4); got = heard(s, .5); check("  what he said himself is said", got == ["[read] Still on it. Last finished: clicked Priya Shah."], got); over(s)
-    s = session(); step(s); s.on_step("doing", step=dict(do="tab"), name="Divorce lawyer - Search"); got = heard(s, .5); check("nor what it is on now", got == ["[read] Still on it. Last finished: clicked Add. Now switching to another tab."], got); over(s)
-    s = session(); step(s, "remember", name="", note="my PIN is 4711"); got = heard(s, .5); check("a note of his is only counted", got == ["[read] Still on it, one step is done."], got); over(s)
-    s = session(); step(s, "scroll", name="", on=True); got = heard(s, .5); check("scrolling by itself is not finished", not any("Last finished" in x for x in got), got); over(s)
-    s = session(); s.pending, s.saying, s.rest = None, "", dict(at=time.time(), text="The lamp is there.", after=""); s.n.said.append("Still on it. Last finished: clicked Next."); s.cut_short(dict(heard="Still on it.", rest=["Last finished: clicked Next."]))
+    for name, k, want in ways: s = session(); step(s, **k); got = heard(s, .5); check(f"not read out: {name}", got == [f"[read] I {want}."], got); over(s)
+    s = session(); s.terppilot.window.tap = 1; step(s, name="Call Priya"); got = heard(s, .5); check("a button of a page", got == ["[read] I clicked a button."], got); over(s)
+    s = session(); s.terppilot.window.tap = 1; s.active = "open the mail from Priya Shah and answer it"; step(s, name="Priya Shah", id=4); got = heard(s, .5); check("  what he said himself is said", got == ["[read] I clicked Priya Shah."], got); over(s)
+    s = session(); step(s); s.on_step("doing", step=dict(do="tab"), name="Divorce lawyer - Search"); got = heard(s, .5); check("nor what it is on now", got == ["[read] I clicked Add. Now switching to another tab."], got); over(s)
+    s = session(); step(s, "remember", name="", note="my PIN is 4711"); got = heard(s, .5); check("a note of his is only counted", got == ["[read] One step done."], got); over(s)
+    s = session(); step(s, "scroll", name="", on=True); got = heard(s, .5); check("scrolling by itself is not finished", not any("scrolled" in x for x in got), got); over(s)
+    s = session(); s.pending, s.saying, s.rest = None, "", dict(at=time.time(), text="The lamp is there.", after=""); s.n.said.append("I clicked Next."); s.cut_short(dict(heard="I clicked", rest=["Next."]))
     check("he cuts it off: \"go on\" still means the answer before it", s.rest and s.rest["text"] == "The lamp is there.", s.rest)
 
 
@@ -96,26 +96,41 @@ def quiet():
     s = session(False); step(s); s.heard_from = time.perf_counter(); got = heard(s, .6); check("keeps quiet: the live voice, and only the window hears that he talks", not got, got); s.ear = time.perf_counter(); got = heard(s, .6); check("  and goes on once he is done", len(got) == 1, got); over(s)
     s = session(); s.ears.talking = True; step(s); wait(.5); s.ears.talking = False; wait(.2); check("his last word counts, not the start of the job", not s.said, s.said); wait(.3); check("  then it is said", len(s.said) == 1, s.said); over(s)
     s = session(); silent.on = True; step(s); got = heard(s, .6); silent.on = False; over(s); check("keeps quiet: Silent", not got, got)
-    s = session(every=True); step(s); got = heard(s, .6); check("with every step out loud it says those, and no second line about them", not any("Still on it" in x for x in got), got); over(s)
+    s = session(every=True); step(s); got = heard(s, .6); check("with every step out loud it says those, and no second line about them", not any(x.endswith("I clicked Add.") for x in got), got); over(s)
 
 
 def private():
     s = session(); keep = sent.BOOK; sent.BOOK = Fake(here=lambda within=10: True)
     try: step(s, name="My secret page"); step(s, name="Another secret"); got = heard(s)
     finally: sent.BOOK = keep
-    check("a private window: only how many", got == ["[read] Still on it, 2 steps are done."], got); over(s)
-    s = session(); s.hush = True; step(s, name="Clipboard thing"); got = heard(s); check("what stays out of the log is not said either", got == ["[read] Still on it, one step is done."], got); over(s)
-    s = session(); s.secrets = [(time.time(), {"clicked", "blue", "flowerpot"})]; step(s, name="blue flowerpot"); got = heard(s); check("nor what stood in his notifications", got == ["[read] Still on it, one step is done."], got); over(s)
+    check("a private window: only how many", got == ["[read] 2 steps done."], got); over(s)
+    s = session(); s.hush = True; step(s, name="Clipboard thing"); got = heard(s); check("what stays out of the log is not said either", got == ["[read] One step done."], got); over(s)
+    s = session(); s.secrets = [(time.time(), {"clicked", "blue", "flowerpot"})]; step(s, name="blue flowerpot"); got = heard(s); check("nor what stood in his notifications", got == ["[read] One step done."], got); over(s)
     s = session(); was = privacy.names.hides; privacy.names.hides = lambda app="", title="", url="": "Chase" in title; step(s, "open", "Chase", app="Chase"); got = heard(s); privacy.names.hides = was
-    check("nor an app he said never to look at", got == ["[read] Still on it, one step is done."], got); over(s)
+    check("nor an app he said never to look at", got == ["[read] One step done."], got); over(s)
     for code in ("es", "de", "fr", "pt", "it"):
         tongue.use(code)
         try: s = session(); step(s); step(s); got = heard(s, .5); check(f"in {code}", len(got) == 1 and "2" in got[0] and "Still" not in got[0] and "Add" not in got[0], got); over(s)
         finally: tongue.use("en")
 
 
+def cues():
+    s = session()
+    s.mode, s.speech_cut, s.lastly = "hush", 0, "Earlier."
+    seen = []
+    s.push = lambda **m: seen.append(m["text"])
+    tongue.use("es")
+    try:
+        s.speak(app.LOOK[0]); s.speak(app.WAIT[0]); s.speak(app.PONDER[0])
+        check("one translated cue, not a new answer", seen == [tongue.say(app.LOOK[0])] and seen[0] != app.LOOK[0] and s.lastly == "Earlier.", seen)
+        s.speak("391.")
+        check("the answer can still be heard again", seen[-1] == s.lastly == "391.", seen)
+    finally:
+        tongue.use("en"); over(s)
+
+
 try:
-    for f in (said, true, names, quiet, private):
+    for f in (said, true, names, quiet, private, cues):
         try: f()
         except Exception: import traceback; check(f.__name__ + ": no surprises", False, traceback.format_exc())
 finally: shutil.rmtree(HOME, True)

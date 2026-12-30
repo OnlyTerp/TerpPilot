@@ -31,6 +31,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - In Windows Settings you can go straight to a page without saying “settings” again. Try this: "Take me to installed apps."
 - **Less work while waiting.** The bar uses less processor time between requests and lets go of old calls and closed programs. Try this: "Turn on my start phrase." Say "Hey Terp, what time is it?" after a quiet minute.
 - Paint and VLC can bring up the file picker without searching through menus. Try this in Paint: "Open a photo."
+- **Shorter answers.** Figures come first. TerpPilot can read a matching quote from the Google search it just opened, tells you which step failed, and leaves out repeated waiting messages. Try this: "What's 17 times 23?"
 
 ### Known gaps
 

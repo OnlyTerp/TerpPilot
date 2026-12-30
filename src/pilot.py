@@ -5118,7 +5118,7 @@ class TerpPilot:
                 self.pressed = press
             if recovery.reason and not recovery.asked:
                 return finish(recovery.kind, self.form_failure(recovery.reason) if recovery.kind == "fail" else recovery.reason)
-            return last_look() if self.steps else finish("ask", self.unsure(""))
+            return last_look() if self.steps else finish("unverified" if self.stuck else "ask", self.unsure(""))
 
         def batch_gap():
             if not progress or game or mode:
@@ -6746,7 +6746,7 @@ class TerpPilot:
                 if self.steps and not missing and unproven and not no:      # asked once already; do not pretend
                     if (self.arrived() and (self.only_goes(goal) or self.reads(goal, ending.get("say", ""))) or self.there(goal)) and not self.honest():
                         return finish("done", ending.get("say", ""), proof=["read back"])
-                    return finish("unproven", self.honest() or plain.unshown(ending.get("say", "")))
+                    return finish("unproven", self.honest() or self.unsure(""))
                 if missing and tried == len(self.steps) and not no:         # nothing was done since, so a third way to say it proves no more
                     return last_look(expect)
                 unproven, tried = not missing and not no, len(self.steps)
@@ -7047,14 +7047,14 @@ class TerpPilot:
         if press and press.no:
             return f"I {press.did} {press.name}, {'but' if proof.bad(press.no) else 'and'} the window says: {press.no}"
         if press and (not self.window or press.window == self.window.at["window_id"]) and not native.u.IsWindow(press.window):
-            return f"I {press.did} {press.name}, and the window closed after that, so I cannot look there any more."
+            return f"I {press.did} {press.name}, then the window closed."
         if self.stuck and not str(self.stuck[-1]).startswith("this is already the "):       # to be at the top or the bottom already is no failure
             if self.filled and self.stuck[0]["do"] in ("set", "click"):
                 return self.form_failure("")
             return plain.stuck(*self.stuck, len({repr({k: v for k, v in s.items() if k != "ms"}) for s in self.steps}))      # what was done twice counts once
         if press and (tick := press.tick()):
             return f"I chose {press.name}, and in the menu {'it has a tick now' if tick[0] else 'its tick is gone now'}."
-        return f"I {press.did} {press.name}, but nothing in the window changed, so I cannot tell whether it worked." if press and press.idle and press.alone else ""
+        return plain.unseen(f"{press.did} {press.name}", "") if press and press.idle and press.alone else ""
 
     def settled(self, checks):
         """It says that it is done, and something was saved for it: is that known? Gives what shows it, if that is all there is to check, and what the brain has to hear first. None: it has heard that."""
@@ -7083,24 +7083,30 @@ class TerpPilot:
 
     def form_failure(self, say):
         """Give a stopping point without saying the form was submitted."""
-        if self.stuck and self.stuck[0].get("do") in ("set", "click") and (self.filled or self.stuck[0]["do"] == "set"):
-            say = plain.stuck(*self.stuck, 0)
-        if not self.window:
-            return say
-        if not say or say.startswith("I found no way"):
+        if say.startswith("I found no way"):
+            say = ""                            # not evidence that nothing changed
+        if self.stuck and (not say or self.stuck[0].get("do") in ("set", "click") and (self.filled or self.stuck[0]["do"] == "set")):
+            say = plain.stuck(*self.stuck, 0 if self.filled else len(self.steps))
+        if not say and self.window:
             window = self.window
             before = self.looked.get(window.at["window_id"], window)
             if horizon.current_rows(window):
-                say = truth.form_blocker(self.goal, window, before, self.touched) or say
+                say = truth.form_blocker(self.goal, window, before, self.touched)
             elif self.filled:
                 say = "I couldn't read the rest of the form."
-        return truth.form_progress(self.trail, say) if self.filled and say else say
+        if self.filled:
+            return truth.form_progress(self.trail, say or "What should I do next?")
+        if say:
+            return say
+        if self.steps:
+            return self.honest() or self.unsure("")
+        return "What should I do next?" if self.before else "Which app or control do you mean?"
 
     def unsure(self, lack):
         """The same when there is nothing special about the last press: what he should see by now and does not, and what is new there."""
         press, window = self.pressed, self.window
         if not self.steps:
-            return self.form_failure(f"I found no way to do {'the rest' if self.before else 'that, so I changed nothing'}. Say it in other words, or tell me what to press.")
+            return self.form_failure("")
         new = list(press.new(window).values()) if press and window and press.window == window.at["window_id"] else []
         return plain.unseen(press and f"{press.did} {press.name}", lack, [t for t in new if re.search(r"[^\W\d]{2}", t)][:2] if len(new) < 15 else ())
 
