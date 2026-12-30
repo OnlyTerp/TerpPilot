@@ -2207,6 +2207,7 @@ def replacing(host, a, b, did, stopped):
         raise Trouble("stopped; the original is untouched")
     notes = {}
     try:
+        door.before_effect(getattr(host, "terppilot", None))
         recycle(b, notes=notes)
         if stopped():
             raise Trouble("stopped; the original is untouched")
@@ -2744,7 +2745,21 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         self.files.close()
         self.pulse.close()
 
+    searched = None, [], []                     # the planner's answer that searched last, what it found, and what all its searches found together
+
+    def answer(self):
+        """The planner's answer whose steps run now. Between two answers it has read what came out."""
+        return getattr(getattr(self.host, "terppilot", None), "posed", None)
+
+    def together(self):
+        """Two searches in one answer count on, "1. banner" and "2. tagline". From its next answer on a number means that list."""
+        _, last, every = self.searched
+        if every and self.found is last:
+            self.found, self.every = list(every), every
+        self.searched = None, [], []
+
     def around(self):
+        self.together()
         kind, n = self.clip.now
         lines = [dict(text=f"Clipboard: {n} characters of text", files="Clipboard: files", picture="Clipboard: a picture", private="Clipboard: something private, not read").get(kind, "")]
         if self.found and pointing.active(self.host, "files") and time.time() - self.fresh < 600 and not (len(self.found) == 1 and PLACE.search(said := tongue.en(self.host.said or "")) and not THE_FILE.search(said)):
@@ -3382,6 +3397,10 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     def do_find(self, step, window):
         if isinstance(step, NamedOpen):
             return self.open_named(step, window)
+        now, before = self.answer(), []
+        if now is not None and self.searched[0] is now:
+            before = self.searched[2] or (list(self.found) if self.found is self.searched[1] else [])
+        self.searched = None, [], []
         kind, where = str(step.get("kind") or ""), step.get("in")
         goal = getattr(getattr(self.host, "terppilot", None), "goal", "")
         note = named_note(goal)
@@ -3462,8 +3481,11 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             raise Trouble(f"I found no {step.get('kind') or 'file'} like that in {step.get('in') or 'the usual folders'}" + (";" + late if late else "") + (f"; {how}" if how else ""))
         if opening:          # a guess is told, not opened
             return self.open(self.found[0]) or f"Opened {os.path.basename(self.found[0])}, from {ago(hits[0][2])}."
-        rows = [f"{i}. {os.path.basename(p)}{label(p)}, {'' if os.path.isdir(p) else size(b) + ', '}{ago(t)}, in {os.path.basename(os.path.dirname(p))}" for i, (p, b, t) in enumerate(hits[:5], 1)]
-        return (f"Found it: {rows[0][3:]}." if n == 1 else f"Found {n}" + (f", the {'first' if want else 'newest'} {len(rows)}: " if n > len(rows) else ". ") + ". ".join(rows) + ".") + (f" ({how[0].upper() + how[1:]}.)" if how else "") + late
+        if set(before) & set(self.found):
+            before = []
+        self.searched = now, self.found, before + self.found if before else []
+        rows = [f"{i}. {os.path.basename(p)}{label(p)}, {'' if os.path.isdir(p) else size(b) + ', '}{ago(t)}, in {os.path.basename(os.path.dirname(p))}" for i, (p, b, t) in enumerate(hits[:5], len(before) + 1)]
+        return (f"Found it{f', file {len(before) + 1}' if before else ''}: {rows[0].partition('. ')[2]}." if n == 1 else f"Found {n}" + (f", the {'first' if want else 'newest'} {len(rows)}: " if n > len(rows) else ". ") + ". ".join(rows) + ".") + (f" ({how[0].upper() + how[1:]}.)" if how else "") + late
 
     def do_filenames(self, step, window):
         """Only the user's current request supplies the terms. The list is informational, never a file selection."""
@@ -3677,7 +3699,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         while not opening.target and coming():
             until(take, 1, .08)
         if pilot:                               # the next look goes on in its window, and waits for it if need be
-            pilot.awaited = dict(before=before, stem=stem, name=opening.name, at=time.monotonic(), opening=opening)
+            pilot.awaited = dict(before=before, stem=os.path.splitext(opening.name)[0].casefold()[:30], name=opening.name, at=time.monotonic(), opening=opening)
         if not opening.target:
             return Outcome("unsure", f"Windows took {opening.name}, but no window has come up for it yet. Do not open it again: that would open it twice.")
 
@@ -3870,12 +3892,15 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             for drive in {os.path.splitdrive(p)[0] for p in paths}:
                 part, notes = [p for p in paths if os.path.splitdrive(p)[0] == drive], {}
                 try:
+                    door.before_effect(getattr(self.host, "terppilot", None))
                     recycle(*part, notes=notes)
                 finally:
                     did += [["bin", p, notes.get(p)] for p in part if not os.path.exists(p)]
 
     def do_file(self, step, window):
         pointing.check(self.host, step, window)
+        if self.searched[2] and (self.answer() is not self.searched[0] or max([int(i) for i in (step.get("n") if isinstance(step.get("n"), list) else [step.get("n")]) if str(i).isdigit()] or [0]) > len(self.found)):
+            self.together()
         n, how, to = step.get("n") or 1, str(step.get("how") or "open"), str(step.get("to") or "").strip()
         n, made = (1, self.newer()) if n == "it" else (n, None)
         try:
@@ -4052,6 +4077,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         before = {a: fileproof.stamp(a) for a, b in pairs}
         with self.noting(step, "renamed", tidy_ids=ids) as did:
             try:
+                door.before_effect(getattr(self.host, "terppilot", None))
                 tidy.rename(pairs)
             except Trouble as e:                # one that could not even get its old name back has to be found again
                 did += [["move", a, b] for a, b in getattr(e, "left", ())]
@@ -4406,6 +4432,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 # If recycling succeeds but the move and immediate restoration fail,
                 # the only remaining row will be the original's bin receipt.
                 did.identities[b] = dict(parents=parents[::-1])
+            if not home and not replace:
+                door.before_effect(getattr(self.host, "terppilot", None))
             original = stack.enter_context(replacing(self.host, a, b, did if move else None, stopped)) if replace else None
             try:
                 if move and not far:

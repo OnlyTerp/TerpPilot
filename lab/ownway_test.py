@@ -24,7 +24,7 @@ class NoAgent(unittest.TestCase):
         self.part = playtest.Playtest(self.host)
         self.kind = 'term'
         self.part.front = lambda window: playtest.Place(str(self.root), self.kind, 7)
-        self.host.terppilot = Box(window=Box(), guest=None)
+        self.host.terppilot = Box(window=Box(), guest=None, check=lambda: None, said_more=lambda: False)
 
     def fix(self, order):
         self.host.order = order
