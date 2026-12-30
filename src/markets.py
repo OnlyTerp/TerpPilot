@@ -22,7 +22,7 @@ def destination(text):
         return None
     name = site[0].lower().replace(" ", "")
     request = re.sub(r"(?i)^(?:please |(?:can|could) you )", "", " ".join(text.split()).rstrip(".?!"))
-    if m := re.fullmatch(rf"{OPEN}(?:the )?(?:solana )?(pair|pool|token) ([1-9A-HJ-NP-Za-km-z]{{32,44}}) on {site[0]}", request, re.I):
+    if m := re.fullmatch(rf"{OPEN}(?:the )?(?:solana )?(pair|pool|token) ((?-i:[1-9A-HJ-NP-Za-km-z]{{32,44}})) on {site[0]}", request, re.I):
         base = {"dexscreener": DEX + "/solana/", "geckoterminal": GECKO + "/solana/pools/", "birdeye": BIRD + "/solana/token/"}.get(name)
         if base and (name == "birdeye") == (m[1].lower() == "token"):
             return base + m[2]
