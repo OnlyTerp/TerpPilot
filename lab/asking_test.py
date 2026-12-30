@@ -83,6 +83,9 @@ class Answers(unittest.TestCase):
 
 class There(unittest.TestCase):
     def setUp(self):
+        real = files_kept.usual, files_kept.lately          # never through the folders of whoever runs this
+        files_kept.usual, files_kept.lately = lambda: [], lambda name: []
+        self.addCleanup(lambda: (setattr(files_kept, "usual", real[0]), setattr(files_kept, "lately", real[1])))
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
         self.at = Path(self.dir.name)
