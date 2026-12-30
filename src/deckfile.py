@@ -448,8 +448,12 @@ def picture(look, p, a, by):
 def following(look, p, a, by):
     """Who does what by when, and beside it, once, what the notes left open."""
     steps, still = [list(s) + [""] * (3 - len(s)) for s in p.get("steps") or []], p.get("open") or []
-    if look.own and not steps and not still:
-        return points(look, p, a, by)
+    if look.own and not still and len(steps) < 2:              # one thing to do is a statement, not a table with one row
+        what, who, when = steps[0] if steps else ("", "", "")
+        seen = p["title"].casefold()
+        rest = " · ".join(x for x in (who, when) if x and x.casefold() not in seen)
+        new = {w for w in re.findall(r"\w{4,}", what.casefold()) if w[:5] not in seen}
+        return points(look, dict(p, points=[x for x in [": ".join(filter(None, (what if len(new) > 1 else "", rest)))] if x]), a, by)
     if look.own and not steps and len(still) <= 4:
         return beside(look, p["title"], still, f"Open points, {len(still)}")
     out = [title(look, a.title, p["title"])]

@@ -19,7 +19,7 @@ Answer with one JSON object and nothing else, "fault" and "change" up to 20 word
 
 
 def drawn(pdf):
-    """The pages of a PDF as pictures, by Windows itself."""
+    """The pages of a PDF, given as bytes, as pictures, by Windows itself."""
     import asyncio
     from PIL import Image
     from winrt.windows.data.pdf import PdfDocument, PdfPageRenderOptions
@@ -28,7 +28,7 @@ def drawn(pdf):
     async def pages():
         raw, out = InMemoryRandomAccessStream(), []
         writer = DataWriter(raw)
-        writer.write_bytes(pdf.read_bytes())
+        writer.write_bytes(pdf)
         await writer.store_async()
         writer.detach_stream()
         raw.seek(0)

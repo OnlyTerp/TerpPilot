@@ -105,6 +105,12 @@ def writing():
     old = story.settle(deck(), "slides")
     b = Brain(worse)
     check("a change that brings in a new date is not taken", story.mended(lambda q: b.ask(q)["final"], old, n, "punchier") == old)
+    held = story.Notes("Delivery: Friday\nTerms: no weekend work")
+    told = dict(name="Frame", pages=[dict(page="title", title="The work is done on Friday"), dict(page="points", title="Friday is the last day", points=[["Weekend", "nobody works"], ["Friday", "delivery"]])])
+    new = json.loads(json.dumps(told)); new["pages"][1]["title"] = "It is done by Friday"
+    b = Brain(new)
+    with patch.object(story, "turned", lambda s, n: ["no weekend"]):
+        check("an old doubt does not block a new wording", story.mended(lambda q: b.ask(q)["final"], story.settle(told, "slides"), held, "punchier")["pages"][1]["title"] == "It is done by Friday")
     for kind in ("slides", "offer", "checklist"):
         s = story.plain(n, kind)
         check(f"{kind} without a model: only his own words, and what is missing", not story.false(s, n) and s["open"] == ["Support"], (s, story.false(s, n)))

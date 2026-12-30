@@ -318,56 +318,108 @@ def reports(d):
     check("combine never substitutes sheets of one file for three open files", lambda: refuses(lambda: d.cells(table="combine", yes=False), says="three spreadsheets") is True and not d.host.asked and d.grid("E2") == [[99999]])
 
 
+class Writer:
+    """The model of a draft: a story written here, a reader without doubts and an eye that is content. Only the pages and the program are real."""
+    sees = True
+    def __init__(self, story): self.story, self.heard = story, []
+    def ask(self, text, on_text=None, picture=None, prepare=None, **_):
+        self.heard.append((text, bool(picture)))
+        if picture: return dict(final='{"pages":[{"page":1,"grade":4,"fault":"","change":""}]}')
+        return dict(final='{"unfounded":[]}' if "unfounded" in text else json.dumps(self.story))
+
+
+STORY = {
+    "slides": dict(name="Bay Mills frame", mood="calm", open=["The price"], pages=[
+        dict(page="title", title="Bay Mills saves $80 with the old frame", sub="For Bay Mills"),
+        dict(page="points", title="The work is done on Friday", points=[["Frame", "The old one is used again"], ["Weekend", "No work on Saturday or Sunday"]]),
+        dict(page="next", title="The next step is the price", steps=[["Send the price", "", "Friday"]])]),
+    "offer": dict(name="Offer for Bay Mills", mood="calm", title="Bay Mills saves $80 with the old frame", sub="Offer for Bay Mills", intro="We use your old frame again.", open=["The price"],
+                  blocks=[dict(b="facts", facts=[["Saving", "$80"], ["Delivery", "Friday"]]), dict(b="points", head="Terms", points=["No weekend work"])])}
+
+
 def drafts(d):
-    """No Microsoft files needed: check the actual OOXML parts and the application's undo stack."""
-    from xml.etree import ElementTree
+    """No Microsoft files needed: real files, rendered and opened by LibreOffice, and the application's undo stack."""
+    import copy, critic, pageproof
     from zipfile import ZipFile
-    import pageproof
-    pageproof.DRAFTS = ROOT / f"drafts-{time.time_ns()}"
-    lines = ["Client: Bay Mills", "Scope: In order to save $80, reuse the frame.", "Price: TBD", "Delivery: Friday", "Terms: no weekend work"]
+    pageproof.DRAFTS = (ROOT / f"drafts-{time.time_ns()}").resolve()
+    lines = ["Client: Bay Mills", "Scope: In order to save $80, reuse the frame.", "Price: TBD", "Delivery: Friday", "Terms: no work on Saturday or Sunday, no weekend work"]
     def seed(a):
         a.doc.getText().setString("")
-        a.doc.getStyleFamilies().getByName("ParagraphStyles").getByName("Heading 2").CharColor = 0x315279
         for line in lines:
             a.add(line, "text", "end")
     d.app(seed)
+    d.host.private, d.host.terppilot.brain = lambda: None, object()
     def issue(words, yes=True):
         d.host.terppilot.goal = words
         step = d.o.quick(reflex.plain(words), d.window)
         assert step, words
         return d.do(yes=yes, **step) or d.o.last
-    def opened(a):
-        items = a.made.createInstance("com.sun.star.frame.Desktop").getComponents().createEnumeration()
+    def files():
+        return sorted(p.name for p in pageproof.DRAFTS.glob("*") if not p.name.startswith(".")) if pageproof.DRAFTS.exists() else []
+    def urls(a):
+        items, out = a.made.createInstance("com.sun.star.frame.Desktop").getComponents().createEnumeration(), {}
         while items.hasMoreElements():
             doc = items.nextElement()
-            if doc.RuntimeUID != a.doc.RuntimeUID and doc.getURL().endswith((".docx", ".pptx")):
-                return doc
-        raise AssertionError("missing draft")
-    def new(slides):
-        got = issue("turn this into five slides" if slides else "make a one-page offer from these notes")
-        suffix = ".pptx" if slides else ".docx"
-        path, = pageproof.DRAFTS.glob("*" + suffix)
-        assert "price" in got.lower() and path.name in got, got
-        with ZipFile(path) as z:
-            names = [f"ppt/slides/slide{i}.xml" for i in range(1, 6)] if slides else ["word/document.xml"]
-            pages = [ElementTree.fromstring(z.read(name)) for name in names]
-            bodies = ["".join(node.text or "" for node in page.iterfind(".//{*}t")) for page in pages]
-            assert slides or pages[0].find(".//{*}tbl") is not None
-            for n, line in enumerate(lines):
-                assert line.split(": ", 1)[1] in bodies[n if slides else 0]
-            assert "[not provided]" in "".join(bodies)
-        if not slides:
-            assert d.app(lambda a: opened(a).getStyleFamilies().getByName("ParagraphStyles").getByName("Heading 2").CharColor) == 0x315279
-        d.undo()
-        def after(a):
-            doc = opened(a)
-            ok = doc.getDrawPages().getCount() == 1 if slides else not doc.getText().getString().strip()
-            doc.setModified(False)
-            doc.close(True)
-            return ok and a.text() == lines
-        return d.app(after)
-    check("offer: saved editable table, source style, missing price, native undo", lambda: new(False))
-    check("five slides: exact figures, missing price, source untouched, undo", lambda: new(True))
+            if doc.getURL().endswith((".docx", ".pptx")):
+                out[doc.getURL().rpartition("/")[2].replace("%20", " ")] = doc
+        return out
+    pictures, drawn = [], critic.drawn
+    def seen(raw):
+        pictures.append(drawn(raw))
+        return pictures[-1]
+    critic.drawn = seen
+    def model(kind):
+        mind = Writer(copy.deepcopy(STORY[kind]))
+        d.host.brain = lambda part="fast": mind
+        return mind
+    def made(kind, words):
+        mind, before = model(kind), files()
+        got = issue(words)
+        name, = set(files()) - set(before)
+        assert name in got and "The price" in got and name in d.app(urls), (got, name)
+        assert pictures and pictures[-1][0].width >= 780 and any(p for _, p in mind.heard), "Windows did not draw the pages"
+        with ZipFile(pageproof.DRAFTS / name) as z:
+            assert ("ppt/slideMasters/slideMaster1.xml" if kind == "slides" else "word/styles.xml") in z.namelist()
+        assert d.app(lambda a: a.text()) == lines
+        return name
+    def back(kind, words):
+        name = made(kind, words)
+        return d.undo() and name not in files() and name not in d.app(urls)
+    check("offer: written, drawn by Windows, opened, and away again with undo", lambda: back("offer", "make a one-page offer from these notes"))
+    check("slides: the same, and the notes stay as they were", lambda: back("slides", "turn this into five slides"))
+    def changed_slide():
+        first = made("slides", "turn this into five slides")
+        w = Desk(int(d.app(lambda a: urls(a)[first].getCurrentController().getFrame().getContainerWindow().getWindowHandle([], 1))))
+        w.o, w.host.private, w.host.terppilot.brain = d.o, lambda: None, object()
+        w.o.host = w.host
+        mind = Writer(copy.deepcopy(STORY["slides"]))
+        mind.story["pages"][1]["title"] = "Friday is the day it is done"
+        w.host.brain = lambda part="fast": mind
+        try:
+            w.host.terppilot.goal = "make slide 2 punchier"
+            step = w.o.quick(reflex.plain(w.host.terppilot.goal), w.window)
+            got = w.do(**step) or w.o.last
+            second, = set(d.app(urls)) - {first}
+        finally:
+            w.o.host = d.host
+        assert "Changed slide 2" in got and first not in d.app(urls) and first in files() and second in files(), got
+        w.o.host = w.host
+        try: assert w.undo()
+        finally: w.o.host = d.host
+        ok = first in d.app(urls) and second not in files()
+        d.app(lambda a: urls(a)[first].close(True))
+        return ok
+    check("make slide 2 punchier: a new file, and undo opens the one before", changed_slide)
+    def written():
+        name = made("offer", "make a one-page offer from these notes")
+        d.app(lambda a: urls(a)[name].getText().setString("MINE"))
+        ok = refuses(d.undo, says="cannot take that back") is True and name in files() and name in d.app(urls)
+        def close(a):
+            doc = urls(a)[name]; doc.setModified(False); doc.close(True)
+        d.app(close)
+        return ok
+    check("undo leaves a draft alone that he has written into", written)
+    critic.drawn = drawn
     check("declined shortening changes nothing", lambda: refuses(lambda: issue("shorter", False), says="said no") is True and d.app(lambda a: a.text()) == lines)
     def changed():
         d.host.wait = lambda: d.app(lambda a: a.add("Cost: 95", "text", "end"))
@@ -478,7 +530,7 @@ def libre():
         if "drafts" in WHAT:
             if "calc" in WHAT and "writer" not in WHAT:
                 subprocess.Popen([SOFFICE, f"-env:UserInstallation=file:///{ROOT.as_posix()}/profile", "--nologo", "--writer"])
-            d = Desk(window("SALFRAME", "Writer"))
+            d = Desk(window("SALFRAME", "Writer")); time.sleep(2)       # asked sooner, COM starts a LibreOffice of its own without this window
             drafts(d)
     finally:
         me = psutil.Process(p.pid) if psutil.pid_exists(p.pid) else None
