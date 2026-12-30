@@ -55,6 +55,7 @@ public enum Prompts {
 
     Rules:
     - Do the whole goal in one answer when you can. Use look only when you must read something you cannot predict.
+    - The Windows add-ons, existing agent sessions, engine bridges, call capture, demonstrations and activity records are not available on this Mac. If the request needs one, end with fail and explain the missing Windows feature. Never invent a result or silently substitute a different destination. A shell command starts in the home folder, not the user's terminal tab.
     - Controls keep their ids while you work in the same window. After a step that adds, removes or reorders rows, look before you use a row again.
     - Selecting a row usually loads it. Change only what the goal asks for, and use the control that saves.
     - Never click a popup open; use set with one of its options.

@@ -626,6 +626,10 @@ public enum Reflexes {
         credential.has(value) || ListsWords.isSecret(value) || SnippetsKnack.secret(value) != nil
     }
 
+    // An unparsed Apple Notes destination must not silently become a fact
+    // in the assistant's own memory.
+    private static let noteDestination = Rule(#"\b(?:in|into|on|using) (?:the |my )?(?:apple )?notes\b"#)
+
     /// "Remember that ..." and "when I say ..., do ...": both have a fixed shape, so they need no model. Only for finished sentences.
     public static func kept(_ text: String) -> Step? {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -639,7 +643,8 @@ public enum Reflexes {
             let goals = between.split(rest).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             return goals.isEmpty ? nil : Step(["do": "routine", "name": name, "goals": goals])
         }
-        if !t.contains("?"), Knacks.asked(t) == nil, parts(t).count == 1, let n = note.full(t)?[1] { return Step(["do": "remember", "note": n.capital]) }
+        if !t.contains("?"), let n = note.full(t)?[1], !noteDestination.has(Words.joined(n)),
+           Knacks.asked(t) == nil, parts(t).count == 1 { return Step(["do": "remember", "note": n.capital]) }
         return nil
     }
 

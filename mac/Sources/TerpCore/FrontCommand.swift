@@ -17,14 +17,18 @@ enum FrontCommand {
         }
     }
 
-    private static let terminal = Rule(#"(?:(?:open(?: up)?|make|start|create|give me|launch|bring up|add) )?(?:me )?(?:(?:a|another|one more|a fresh|a brand new) )?(?:new )?(?:(?:apple |mac )?terminal )?(tab|window)(?: (?:here|in (?:apple )?terminal|for me))?"#)
-    private static let integrated = Rule(#"(?:(?:open(?: up)?|start|create|make|add|give me|launch|spawn|bring up|fire up|show) )?(?:me )?(?:(?:a|another|one more|the|a fresh|a brand new) )?(?:new )?(?:integrated |built in |embedded )?terminal(?: (?:tab|session|panel|instance))?(?: (?:here|for this project|in this window))?"#)
+    private static let opening = #"(?:(?:open(?: up)?|make|start|create|give|launch|bring up|fire up|pull up|add|spawn|pop open|spin up|get|show) (?:me )?)?(?:(?:a|an|the|another|one more|brand|fresh|new) )*"#
+    private static let front = #"(?:(?:this|the|my|current|active|existing|open|same|right) )*"#
+    private static let terminalName = #"(?:(?:apple|mac|macos) )?terminal(?: app)?"#
+    private static let terminal = Rule(#"(?:(?:in |using |inside )?\#(front)\#(terminalName)(?: window)? )?\#(opening)(?:\#(terminalName) )?(tab|window)(?: (?:right )?here)?(?: (?:in|inside|within|to|on|for) \#(front)\#(terminalName)(?: window)?| in (?:this|the current) window)?"#)
+    private static let integrated = Rule(#"\#(opening)(?:(?:integrated|built in|embedded|vs code|new|fresh) )*terminal(?: (?:tab|session|panel|instance|window|pane))?(?: (?:right )?here)?(?: (?:in|inside|for|within) \#(front)(?:project|workspace|window|editor|code editor))?"#)
     private static let palette = Rule(#"(?:(?:open|bring up|show|launch) )?(?:the )?command palette"#)
     private static let definition = Rule(#"(?:go|jump|take me) to (?:the |its )?definition|(?:jump|go) to where (?:this|the) (?:function|symbol) is defined"#)
-    private static let run = Rule(#"(?:start|run|launch|play|test)(?: up)?(?: (?:the|my|this|our))?(?: (?:whole|entire|current|active|open|full|main|godot))* (project|game|scene|it)(?: (?:here|from the start|from the beginning))?"#)
-    private static let video = Rule(#"(pause|play|resume|mute|unmute) (?:(?:the|my|this|that|current|currently playing|active|open|playing|browser|web|page|youtube|embedded|foreground|html5) )*video(?: (?:playback|that's playing|that is playing|playing|here|on (?:the|this|my) page|in (?:the|my|this) (?:current |active |browser )?(?:browser|tab|window)))?"#)
-    private static let codeName = Rule(#"^(?:in )?(?:vs ?code|visual studio code) | (?:in|inside|on|within) (?:vs ?code|visual studio code)$"#)
-    private static let godotName = Rule(#"^(?:in )?godot | (?:in|with|using|on) godot$"#)
+    private static let run = Rule(#"(?:start(?: up| running| playing)?|run|launch|play|test|execute|fire up|kick off|playtest)(?: (?:the|my|this|our|whole|entire|current|active|open|full|main|godot))* (game project|project|game|scene|it)(?: (?:here|again|in full|from (?:the |its )?(?:main scene|start|beginning)))?"#)
+    private static let location = #"(?:on|in) \#(front)(?:web |browser )?(?:page|tab|window|website|site|browser|webpage)"#
+    private static let video = Rule(#"(?:\#(location) )?(pause|play|resume|mute|unmute) (?:(?:the|my|this|that|current|currently playing|active|open|playing|browser|web|page|youtube|embedded|foreground|html5) )*video(?: (?:playback|player))?(?: (?:that's |that is |which is |i'm |i am )?(?:currently )?(?:playing|watching|running))?(?: (?:right )?here| \#(location))?"#)
+    private static let codeName = Rule(#"^(?:(?:in|inside|using|within|on) )?\#(front)(?:vs ?code|visual studio code)(?: editor| window)? | (?:in|inside|on|within|for) \#(front)(?:vs ?code|visual studio code)(?: editor| window)?$"#)
+    private static let godotName = Rule(#"^(?:(?:in|inside|using|with|from) )?godot(?: editor)? | (?:in|with|using|on|from) (?:the )?godot(?: editor)?$"#)
     private static let negative = Rule(#"\b(?:no|not|never|don't|dont|cancel|instead|unless)\b"#)
 
     static func heard(_ text: String, _ front: Screen?) -> FrontCommand? {
@@ -40,11 +44,12 @@ enum FrontCommand {
         }
         if codeName.has(said) || App.code.matches(bundle) {
             let command = codeName.replace(said, "")
-            if command != "terminal", integrated.full(command) != nil { return .menu(.code, "Terminal", "New Terminal") }
+            if !["terminal", "open terminal", "launch terminal", "start terminal"].contains(said),
+               integrated.full(command) != nil { return .menu(.code, "Terminal", "New Terminal") }
             if palette.full(command) != nil { return .menu(.code, "View", "Command Palette") }
             if definition.full(command) != nil { return .menu(.code, "Go", "Go to Definition") }
         }
-        if App.terminal.matches(bundle) || said.contains("terminal ") || said.hasSuffix("in terminal") {
+        if App.terminal.matches(bundle) || said.contains("terminal ") || said.hasSuffix(" terminal") {
             if let noun = terminal.full(said)?[1], said != noun {
                 return .menu(.terminal, "Shell", noun == "tab" ? "New Tab" : "New Window")
             }
@@ -96,8 +101,40 @@ enum FrontCommand {
         }
     }
 
-    func changed(_ s: Screen, id: Int?) -> Bool {
-        guard let control = try? player(s) else { return false }
-        return control.row.id == id && !control.requested
+    /// Evidence must describe the requested change, not merely a different
+    /// title, a repaint, or the absence of an error from AXPress.
+    func proof(_ s: Screen, id: Int?) -> (() -> String?)? {
+        switch self {
+        case .playback(let action, let other):
+            return {
+                guard let control = try? self.player(s), control.row.id == id, !control.requested else { return nil }
+                return "The player changed from \(action) to \(other)."
+            }
+        case .menu(.terminal, _, "New Tab"):
+            let original = Set(s.tabs.map(\.id))
+            guard !s.partial, !original.isEmpty else { return nil }
+            return {
+                let now = s.tabs
+                guard !s.partial, now.count == original.count + 1, original.isSubset(of: now.map(\.id)),
+                      now.filter({ $0.selected == true }).count == 1,
+                      now.contains(where: { $0.selected == true && !original.contains($0.id) }) else { return nil }
+                return "A new Terminal tab is selected."
+            }
+        case .menu(.godot, _, _):
+            func running() -> Bool {
+                s.rows.contains { $0.kind == .button && !$0.web && $0.enabled && ["Stop Running Project", "Stop Running Project (F8)"].contains($0.label) }
+            }
+            guard !s.partial, !running() else { return nil }
+            return { !s.partial && running() ? "Godot now shows Stop Running Project." : nil }
+        case .menu(.code, _, "New Terminal"):
+            let before = Set(s.rows.map(\.id))
+            guard !s.partial else { return nil }
+            return {
+                guard !s.partial, let box = s.focused(), box.kind.holdsText, !before.contains(box.id),
+                      ["terminal", "terminal input"].contains(Words.joined(box.label)) else { return nil }
+                return "A new terminal input has focus in VS Code."
+            }
+        default: return nil
+        }
     }
 }

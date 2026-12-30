@@ -113,7 +113,7 @@ struct LayoutsKnack: Knack {
     }
 
     // “Active” and “current” name the foreground window, never an app.
-    private static let frontHalf = Rule(#"(?:put|move|place|snap|dock|stick|tile|shift|resize|position) (?:(?:my|the|this) )?(?:current|active|front|frontmost|focused) window (?:over )?(?:(?:to|in|into|on|onto) )?(?:the )?(left|right)(?: hand)?(?: half| side)?(?: of (?:the |my |this )?(?:screen|display|monitor))?"#)
+    private static let frontHalf = Rule(#"(?:put|move|place|snap|dock|stick|tile|shift|resize|position|fit|pin|make) (?:(?:my|the|this) )?(?:(?:current|active|front|frontmost|focused) window|window(?= .*half)) (?:over )?(?:(?:to|in|into|on|onto|so it|so that it) )?(?:(?:fill|fills|take up|takes up|occupy|occupies|cover|covers|fit) )?(?:the )?(left|right)(?: hand)?(?: half| side)?(?: of (?:the |my |this )?(?:screen|display|monitor|desktop))?"#)
     static func placing(_ said: String) -> [String: String]? {
         if let side = frontHalf.full(said)?[1] { return ["do": "place", "at": side + " half"] }
         var step = ["do": "place"], rest = said, screen = false, mentioned = false

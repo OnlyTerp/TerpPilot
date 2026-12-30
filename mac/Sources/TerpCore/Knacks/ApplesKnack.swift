@@ -101,9 +101,12 @@ struct ApplesKnack: Knack {
     }
 
     private static let inNotes = "(?: (?:in|on|into) " + own + "notes(?: app)?+)", says = "(?:that says|which says|saying|that reads|with the (?:text|words)|and write)"
-    private static let creating = #"(?:make|create|write|start|add|take|save)(?: me)? (?:an? )?(?:new )?"#
+    private static let creating = #"(?:make|create|write|start|add|take|save)(?: me)? (?:an? )?(?:new )?(?:empty |blank )?"#
+    private static let noBody = Rule(#" (?:and )?(?:(?:with )?no (?:other |additional |extra |body )?(?:body|text|content|contents|description)|with (?:an empty|a blank) (?:body|text|content)|without (?:a |any )?(?:body|text|content)|(?:leave|keep) (?:the |its )?(?:body|content|rest|note|it) (?:empty|blank)|(?:no|without) (?:text|content) in (?:it|the body)|nothing (?:else|in it)|just the title|title only)$"#)
+    private static let also = Rule(#"\b(?:and|then|but) (?:also )?(?:post|publish|share|delete|send|email|open|close|run|execute|launch)\b"#)
+    private static let extraInstruction = Rule(#"\b(?:leave (?:it|the|its)|with no|no (?:body|content)|without (?:any|a)|and (?:don't|do not|keep)|in apple notes)\b"#)
     private static let newNote = Rule(creating + "note(?:" + inNotes + "()(?: (?:called|named|titled) (.+?))?| (?:called|named|titled) (.+?)" + inNotes + ")(?: " + says + " (.+))?")
-    private static let appleNote = Rule("(?:" + creating + "apple notes?|(?:in |using |on )?apple notes(?: app)? " + creating + "note) (?:called|named|titled|with the title) (.+?)(?: " + says + " (.+))?")
+    private static let appleNote = Rule("(?:" + creating + "apple notes?|(?:in |using |on )?apple notes(?: app)? " + creating + "note|" + creating + "note in apple notes) (?:called|named|titled|with (?:the |a )?(?:exact )?title(?: of)?|and (?:name|title|call) it) (.+?)(?: " + says + " (.+))?")
     private static let quickNote = Rule("(?:make|create|write|start|add|take|save)(?: me)? (?:an? )?(?:new )?note" + inNotes + " (?!(?:called|named|titled|that|which|saying|with|about|and)\\b)(.+)")
     private static let called = "(?:(?:my|the|our) ([\\w']+(?: [\\w']+){0,4}?) notes?+|(?:my|the|a) note (?:called|named|titled) ([\\w']+(?: [\\w']+){0,4}?))"
     private static let addNote = Rule("(?:add|append|put|write|save) (.+) (?:to|in|into|on|onto|at the end of|to the end of) " + called + "(" + inNotes + ")?+")
@@ -113,10 +116,14 @@ struct ApplesKnack: Knack {
     private static let noWords = Rule(#"^(?:an?|the|this|that|my|these|those|some) (?:new )?(?:\w+ )?(?:picture|photo|image|screenshot|link|table|file|attachment|heading|title|button|page|tab|checkbox|checklist|comment|line|tag|video|recording|drawing|sketch|email|mail|message|article|reminder|address|url|list)\b"#)
 
     private static func notes(_ said: String, _ text: String) -> [String: String]? {
-        let apple = appleNote.full(said)
-        if let m = apple ?? newNote.full(said) {
+        let titleOnly = noBody.replace(said, "")
+        let request = titleOnly != said && !said.contains(" says ") && !said.contains(" saying ") ? titleOnly : said
+        let apple = appleNote.full(request)
+        if let m = apple ?? newNote.full(request) {
+            guard !also.has(said) else { return nil }
             let name = apple == nil ? (m[2] ?? m[3] ?? "") : (m[1] ?? "")
             let body = m[apple == nil ? 4 : 2] ?? ""
+            if body.isEmpty, extraInstruction.has(name) { return nil }
             guard !(name + body).isEmpty, !goesOn.has(name + " " + body), name.split(separator: " ").count <= 8, !Rule(#"\b(?:that|which|saying)\b"#).has(name), !pointing.has(name) else { return nil }
             var out = ["do": "notes", "how": "new"]
             if !name.isEmpty { out["name"] = raw(name, text).capital }

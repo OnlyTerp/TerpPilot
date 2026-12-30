@@ -25,6 +25,72 @@ import Testing
         #expect(brain.asked.isEmpty && s.did.isEmpty && d.did.isEmpty)
     }
 
+    @Test(arguments: [
+        "What's waiting?", "Do the last one first", "Give me more time to speak", "When Sam writes read it to me",
+        "Do this for everybody in that sheet", "What did you learn from me?", "What did I miss in my notifications?",
+        "Take a screenshot of this window", "Give this error to Claude and have it fix it", "Have Codex look at it",
+        "Run git status in this window and tell me what it says", "Do I have anything not pushed?",
+        "Which scenes use the coin?", "Add a dash button put it on shift", "Read the latest Unreal editor log",
+        "Walk me through my changes", "Why is the build red?", "Start a new project in Roblox Studio",
+        "Share this window", "Clip that", "Search my Work vault for Roadmap 42", "Turn off the office lights",
+        "Close all the YouTube tabs", "Load the TerpPilot Windows shortcut book",
+        "I spent 12.50 on lunch", "I lent Sam my drill until Friday", "Make a checklist called packing",
+        "Eight rounds of forty seconds work and twenty rest", "Keep score for Sam and Alex",
+        "Track running for me as a habit", "Keep track of when I water the plants", "Give Anna and Ben two minutes each",
+        "How is the air quality in Lisbon?", "What have I copied today?", "Start a pomodoro",
+        "Start the practice world with my Minecraft teammate", "Blender move this up two meters",
+        "Where did I see that article about heat pumps?", "Go on with the lighthouse book where we stopped yesterday"
+    ]) func missingServiceStopsBeforeItsFirstStep(_ words: String) async {
+        let s = Fake(form), d = Desk(s), (p, brain) = pilot(d, [#"{"do":"answer","say":"Done"}"#])
+        let o = await p.run(words, direct: true)
+        #expect(o?.status == .fail && o?.say.contains("Windows") == true && o?.aloud == true)
+        #expect(brain.asked.isEmpty && s.did.isEmpty && d.did.isEmpty)
+    }
+
+    @Test func aNoteTitleIsNotAnInstructionOrMemory() {
+        let request = "Make a note in Apple Notes titled Launch with no body"
+        #expect(Knacks.asked(request) == ["do": "notes", "how": "new", "name": "Launch"])
+        #expect(Reflexes.kept("Make a note in Apple Notes about the current sprint") == nil)
+        #expect(Reflexes.kept("Make a note called Launch in Apple Notes and post it") == nil)
+        #expect(Knacks.asked("Make a note called Launch in Apple Notes and post it") == nil)
+        #expect(Knacks.asked("Create an empty note titled Launch in Apple Notes") == ["do": "notes", "how": "new", "name": "Launch"])
+    }
+
+    @Test func terminalAndGameReportOnlyWhatAppeared() async {
+        let s = Fake([Row(id: 10, kind: .tab, label: "Shell", selected: true)])
+        s.bundle = "com.apple.Terminal"; s.menus = [["Shell", "New Tab"]]
+        s.onReadAll = { window in
+            if !window.did.isEmpty && window.rows.count == 1 {
+                window.rows[0].selected = false
+                window.rows.append(Row(id: 11, kind: .tab, label: "Shell", selected: true))
+            }
+        }
+        let (p, brain) = pilot(Desk(s), [])
+        let tab = await p.run("Open another tab in Terminal", direct: true)
+        #expect(tab?.status == .done && s.did == ["menu Shell/New Tab"] && brain.asked.isEmpty)
+
+        let game = Fake([]); game.bundle = "org.godotengine.godot"; game.menus = [["Run", "Run Project"]]
+        game.onReadAll = { window in
+            if !window.did.isEmpty { window.rows = [Row(id: 5, kind: .button, label: "Stop Running Project (F8)")] }
+        }
+        let (runner, planner) = pilot(Desk(game), [])
+        runner.approve = { _ in true }
+        let play = await runner.run("Run it again", direct: true)
+        #expect(play?.status == .done && play?.askedApproval == true && game.did == ["menu Run/Run Project"] && planner.asked.isEmpty)
+    }
+
+    @Test func rejectAPageChangeAndAnAmbiguousProject() async {
+        let s = Fake([Row(id: 8, kind: .button, label: "Pause", web: true)])
+        s.isBrowser = true; s.url = "https://example.org/a"; s.livePage = "https://example.org/b"
+        let (p, brain) = pilot(Desk(s), [])
+        let o = await p.run("Pause the video on this page", direct: true)
+        #expect(o?.status == .fail && s.did.isEmpty && brain.asked.isEmpty)
+        s.isBrowser = false; s.bundle = "org.godotengine.godot"
+        s.rows = [Row(id: 7, kind: .button, label: "Run Project"), Row(id: 9, kind: .button, label: "Run Project (F5)")]
+        let run = await p.run("Run the game", direct: true)
+        #expect(run?.status == .fail && s.did.isEmpty && brain.asked.isEmpty)
+    }
+
     @Test func dataIsNotACommand() async {
         let (p, brain) = pilot(Desk(Fake(form)), [#"{"do":"answer","say":"A quotation."}"#])
         let o = await p.run("Explain the sentence ‘close the duplicate tabs’", direct: true)

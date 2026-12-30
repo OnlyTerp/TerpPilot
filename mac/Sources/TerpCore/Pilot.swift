@@ -578,6 +578,9 @@ public final class Pilot: @unchecked Sendable {
             if quick { return nil }
             return finish(.ask, "Pouvez-vous préciser la commande ?")
         }
+        if marked == nil, let why = WindowsOnly.notice(goal) {
+            return quick ? nil : finish(.fail, why)
+        }
         if marked == nil, Reflexes.conflictingSearch(goal) {
             if quick { return nil }
             return finish(.ask, "Which local app should I search? For a web search, quote the exact public topic.")
@@ -818,9 +821,6 @@ public final class Pilot: @unchecked Sendable {
         }
         if !quick { endGuide(); if guest { dropNumbers() } }
         if Reflexes.onward.full(Reflexes.plain(tongue.command(goal))) == nil { sought = nil }
-        if marked == nil, let why = WindowsOnly.notice(goal) {
-            return quick ? nil : finish(.fail, why)
-        }
         if interactive, Self.followTarget == nil, let command = FrontCommand.heard(goal, screen) {
             if quick { return nil }
             return await foreground(command)
@@ -1145,6 +1145,7 @@ public final class Pilot: @unchecked Sendable {
             guard let step = try command.target(s) else {
                 return finish(.answer, "The player already shows the opposite of \(command.item). I left it alone.")
             }
+            let proof = command.proof(s, id: step.id)
             // Use the regular approval, target and Stop checks, including for
             // Run Project. Never ask the planner to try an uncertain press again.
             try await act(step, beforeDispatch: {
@@ -1155,15 +1156,13 @@ public final class Pilot: @unchecked Sendable {
                     throw Trouble("the control or window changed, so I stopped")
                 }
             })
-            if case .playback(_, let other) = command {
+            if let proof {
                 let until = ContinuousClock.now + .milliseconds(600)
                 repeat {
                     try check()
                     guard desktop.current()?.key == s.key, !s.isClosed, s.currentPage == page,
                           (try? s.readAll()) != nil, s.currentPage == page else { break }
-                    if command.changed(s, id: step.id) {
-                        return finish(.done, "The player changed from \(command.item) to \(other).")
-                    }
+                    if let message = proof() { return finish(.done, message) }
                     try await Task.sleep(for: .milliseconds(50))
                 } while ContinuousClock.now < until
             }
