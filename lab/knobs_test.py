@@ -81,14 +81,14 @@ for name, mark, was, value in (("two and a half", ".", 2, "2.5"), ("the same in 
 r = spin(Box(".", "1", most=500), "900"); check("number box: more than it takes is still said", "500" in r[0], r); r = spin(Box(".", "1"), "many"); check("number box: a word it does not know: what it shows now is said", "now says" in r[0], r)
 
 
-def late_options(names, *, replace=False, aria="autocomplete=list"):
+def late_options(names, *, replace=False, aria="autocomplete=list", delay=1.1):
     """An autocomplete that accepts typing at once, but confirms only a click on a late option."""
     clock, picked = Fake(now=0), []
     box = dict(id=1, role="ComboBox", label="City", el=Fake(CurrentName="City", CurrentAriaProperties=aria, GetCurrentPattern=lambda _: True))
     view = Fake(body=[box], rows={1: box}, value_of=lambda r: "Oslo", set=lambda r, text: None, fox=False,
                 point=lambda r: (r["id"], 1), tap=lambda x, y: picked.append(x), quit=lambda: False, had_stop=lambda: False)
     def steady():
-        options = [dict(id=i, label=name, role="ListItem", enabled=True, el=object()) for i, name in enumerate(names, 2)] if clock.now >= 1.1 else []
+        options = [dict(id=i, label=name, role="ListItem", enabled=True, el=object()) for i, name in enumerate(names, 2)] if clock.now >= delay else []
         view.body = [box, *options]
         view.rows = {r["id"]: r for r in view.body}
         if replace and options:
@@ -103,6 +103,8 @@ def late_options(names, *, replace=False, aria="autocomplete=list"):
     return picked, problem, clock.now
 
 
+picked, problem, elapsed = late_options(["Oslo"], aria="", delay=.68)
+check("a list arriving at the first deadline gets a confirming read", picked == [2] and not problem and elapsed < .85, (picked, problem, elapsed))
 for aria in ("", "autocomplete=inline;haspopup=false"):
     picked, problem, elapsed = late_options([], aria=aria)
     check("typing without a list takes no extra wait", not problem and not picked and elapsed <= .75, elapsed)

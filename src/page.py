@@ -1775,8 +1775,8 @@ class Page(Window):
         if state := webstate.note(self):        # "This page says it does not exist (404)." To a model an error page looks like any other
             lines.append(state)
         lines.append("Visible part, top to bottom:")
-        body, words = [], []
-        for r in self.body + [dict(role="end")]:
+        body, words, field, searches = [], [], None, 0
+        for i, r in enumerate(self.body + [dict(role="end")]):
             if r["role"] == "Text":
                 words.append(r)
                 continue
@@ -1784,8 +1784,24 @@ class Page(Window):
                 body.append(q(in_blocks(words), 600))
                 words = []
             if r["role"] == "end" or r.get("is_password"):
+                field = None
                 continue
+            if r["role"] == "ComboBox" and not (r["label"] or r["value"] or r["id"] in self.options) and i + 1 < len(self.body):
+                child = self.body[i + 1]
+                # Some sites wrap each search input in an empty combobox.
+                # Only the inner edit takes text; the wrapper has no options.
+                if child["role"] == "Edit" and child["label"] and inside(child["at"], r["at"]):
+                    continue
             line = f"[{r['id']}] {r['role'].lower()} {q(r['label'] or '')}"
+            if r["role"] in ("Edit", "ComboBox"):
+                field = r
+            elif field and r["role"] == "Button" and (r["label"] or "").casefold() in ("search", "go", "find"):
+                _, y, right, bottom = field["at"]
+                left, top, _, end = r["at"]
+                if 0 <= left - right <= 3 * (bottom - y) and top <= (y + bottom) / 2 <= end:
+                    line += f" (beside [{field['id']}])"
+                    searches += 1
+                field = None
             if not r["label"] and r["hint"]:
                 line += f" (called {q(r['hint'], 40)})"
             if r["value"] and r["role"] not in ("Hyperlink", "Image", "ListItem"):
@@ -1805,6 +1821,8 @@ class Page(Window):
             if r["id"] in self.options:
                 line += " options " + json.dumps(self.options[r["id"]], ensure_ascii=False)[:900]
             body.append(line)
+        if searches > 1:
+            body.append("For a single search with several fields, set them all first. Search once beside the last field, then look for the result.")
         if any(r.get("win") for r in self.body):
             body.append("The last lines are a question of the browser itself.")
         notice = (overlay.notice(self.body, self.url) or {}) if self.url.startswith("http") else {}
@@ -1993,6 +2011,11 @@ class Page(Window):
                     return joined[0]
                 return ""
             says = (r["el"].CurrentName or "").strip() if "el" in r else r["label"]
+            if "caption" in r:
+                text = next((x for x in self.body if x["id"] == r["caption"] and x["role"] == "Text"), None)
+                if says or not text:
+                    raise Stop("The checkbox label changed.")
+                return (text["el"].CurrentName or "").strip()
             return says if r.get("web") or r["role"] != "TabItem" else tab_name(says)
         except comtypes.COMError:
             raise Stop(f"{r['label']!r} is no longer there")
@@ -4185,7 +4208,10 @@ class Page(Window):
         a = client()
         kids = r["el"].FindAllBuildCache(4, a.option, a.wanted)
         names = [kids.GetElement(i).CachedName for i in range(kids.Length)]
-        hit = next((i for i, n in enumerate(names) if n.casefold() == value.casefold()), None)
+        exact = [i for i, n in enumerate(names) if n.casefold() == value.casefold()]
+        if len(exact) > 1:
+            raise Stop(f"{len(exact)} choices have the same name in {r['label']!r}")
+        hit = exact[0] if exact else None
         if hit is None:                         # a page moves an option in with blanks that no brain writes
             flat = lambda t: " ".join(t.split()).casefold()
             alike = [i for i, n in enumerate(names) if flat(n) == flat(value) != ""]
@@ -5103,6 +5129,30 @@ def layer(got, holds):
     return over
 
 
+def caption(rows, n):
+    """A bare HTML checkbox followed by one line of text, not a link,
+    heading, shared caption or a sentence split over several controls."""
+    box = rows[n]
+    if (not box.get("web") or box.get("win") or box.get("seen") or box.get("is_password")
+            or box.get("hint") or n + 1 == len(rows)):
+        return
+    text = rows[n + 1]
+    if (text["role"] != "Text" or not text.get("web") or text.get("head") or text.get("win")
+            or text.get("seen") or text.get("is_password") or "el" not in text or not 0 < len(text["label"]) <= 100):
+        return
+    left, top, right, bottom = box["at"]
+    x, y, end, foot = text["at"]
+    height = bottom - top
+    if not (0 <= x - right <= height and end > x and 0 < foot - y <= 2 * height and y <= (top + bottom) / 2 <= foot):
+        return
+    for i in (n - 1, n + 2):
+        if 0 <= i < len(rows):
+            a, b, c, d = rows[i]["at"]
+            if b < bottom and d > top and c >= left - height and a <= end + height:
+                return
+    return text
+
+
 def lettering(group, rows, start):
     """Highlighting can split a single result into one Text per character. Only a single line in one invokable control."""
     letters, ids, last = [], [], None
@@ -5155,6 +5205,8 @@ def tidy(rows):
                 continue                                    # its contents follow anyway
         if r["role"] == "Image" and not r["label"]:
             continue
+        if r["role"] == "CheckBox" and not r["label"] and (text := caption(rows, n)):
+            r = dict(r, label=text["label"], caption=text["id"])
         open_ = [o for o in open_[-6:] if inside(r["at"], o["at"])]
         if r["role"] in ("Text", "Image") and any(r["label"].casefold() in o["label"].casefold() for o in open_):
             continue
