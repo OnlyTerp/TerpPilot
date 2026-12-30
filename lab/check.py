@@ -217,6 +217,7 @@ TESTS.append("gamefeed_test.py")
 TESTS.append("form_bench.py check")          # no model: are the small jobs fair, and is each kind of mistake noticed
 TESTS.append("handsgate_test.py"); STRICT.add("handsgate")          # which built-in parts press past pilot.act, and who asks before they do
 TESTS.append("disguise_test.py"); STRICT.add("disguise")
+TESTS += ["tricks_test.py", "signals_test.py"]; STRICT |= {"tricks", "signals"}; ELSEWHERE["tricks_real"] = "Chrome and a hidden desktop"          # pages that try to make more of his request than he asked for
 TESTS.insert(6, "everyday_test.py")
 TESTS.insert(9, "veil_test.py"); STRICT.add("veil")          # with "window" it opens a real Chrome and a real Edge
 TESTS.append("busy_test.py")          # a model server that is busy, restarts or loads its model

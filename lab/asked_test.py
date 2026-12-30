@@ -112,6 +112,16 @@ def job(goal, *said, careful=True, yes=False):
 click, done = lambda i: json.dumps(dict(do="click", id=i)) + "\n", lambda say="Done.", **x: json.dumps(dict(do="done", expect=[x] if x else [], say=say))
 put = lambda i, v: json.dumps(dict(do="set", id=i, value=v)) + "\n"
 
+for goal, act, field, want in [
+        ("Set Note to lavender", put(5, "lavender"), "note", "lavender"),
+        ("Tick Take out the bins", click(3), "bins", True)]:
+    f, r, m = job(goal, act + done(), done())
+    check("what the control shows without a check from the model: " + goal, f.v[field] == want and r["status"] == "done", r)
+f, r, m = job("Set Note to lavender", put(5, "rose") + done(), done())
+check("it changed, but not to his words", r["status"] != "done", r)
+f, r, m = job("Set Note to lavender and send it", put(5, "lavender") + done(), done())
+check("a value is not a send", r["status"] != "done", r)
+
 # ---- a box with three states. The driver leaves "selected" out while it is half ticked. half -> all -> none -> half
 class Three(Form):
     turns = dict(half="all", all="none", none="half")

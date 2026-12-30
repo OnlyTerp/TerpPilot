@@ -6,7 +6,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
-- **Play that.** What you ask it to play now plays at once, without waiting for your AI, which could refuse. "It" is the one TerpPilot has just named, or else the first real result: no advert, no Short. A name or a place in the list works too, on YouTube, YouTube Music, SoundCloud, Twitch, Dailymotion and pages with videos. If a site does not let it play, it says so. "Loop this" and "put on something else" work as well. Open a page of YouTube results. Try this: "Yeah, play that."
+- **Play that.** What you ask it to play now plays at once, without waiting for your AI, which could refuse. "It" is the one TerpPilot has just named, or else the first real result: no advert, no Short. A name or a place in the list works too, on YouTube, YouTube Music, SoundCloud, Twitch, Dailymotion and pages with videos. If a site does not let it play, it says so. "Loop this" and "put on something else" work as well. A Play button that signs you in, downloads something, costs money or stands in an advert is not pressed without your yes. Open a page of YouTube results. Try this: "Yeah, play that."
 - **Look at several windows at once.** Try this: "Compare the prices in these three shops." Name the shops you want it to look at. The bar shows their names and a pointer appears briefly in each window. Say "Stop" to stop them all.
 - **Search several windows at once.** Try this: "Search North Books and City Library for Atlas and tell me what each found." If a page asks you to sign in, the search stops there and the others carry on.
 - **Practise first.** Try this: "Let me practise." A window opens with a chat in it, and you talk as you always will: "write hello there", "no, make that hello Sam", "send it", "yes", "stop". You see each thing happen, on the real bar and the real card. While it is open, nothing you say or type reaches another app. If the microphone is silent, it says so and one press lets you type instead. At the end it shows three things to try for real. It needs no AI model.
@@ -17,6 +17,10 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- If your AI has no web search, a public market quote can open in your browser instead. Try this: "What's the price of gold today?"
+- When you ask for one field or tick, TerpPilot looks at it again even if your AI forgot to check. Try this: "Set Quantity to 3."
+- After reading or scrolling a page, "show more" keeps scrolling on that page. Try this: "Scroll down", then "More."
+- A site's search dialog no longer needs a yes just to look up your words. A message or a form with other details still does. Try this: "Search this site for spare parts."
 - Timers, alarms, reminders, sums, the weather, the clock, quiet mode and your agents understand many more ways of asking, slang and swearing included, at once and without your AI. Try this: "Gimme a ten minute timer for the pasta", "Don't let me forget to call Sam in half an hour", "What the hell is 15 percent of 80?" or "Get the timer going again."
 - Many more ways to ask for the next tab, the volume, a jump in a video, the brightness and Windows settings are done at once, without waiting for your AI. Try this: "Turn that shit up", "kill this tab", or "jump to two minutes and thirty seconds".
 - “Go back to” a site returns to its open tab. “Lower it” changes the volume straight away only while something is playing.
@@ -27,6 +31,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - "Which tab is showing the invoice?" and "which tab is noisy?" find that tab. "Scroll to the top later" no longer looks for the word "later" on the page. Try this with a few tabs open.
 - Try this: "Copy the contract address." On a token page, TerpPilot copies the full address with its original capitals or leaves your clipboard alone if it cannot tell which one. "Scroll to trades" looks for the transactions, not the traders. Connecting a wallet or signing a transaction needs your hand on the approval card, even when the button is a link. "Connect" on a printer is not a wallet request.
 - Try this: "Connect my wallet." When the same button appears twice, the approval card is for the top one. Nothing is pressed until you approve it by hand.
+- Ask "Is this a rug?" for a cautious read of the figures on the page, "Compare these two coins" for the first two in a ranking, or "How far down from the all-time high?"
 - Try this: "Sort my pictures by month." Only photos are sorted, not everything in Pictures. A request to move a file to Downloads no longer waits for a download. Clicking a button called Delete no longer presses the Delete key when the button is missing.
 - Close a window while TerpPilot is thinking about your request and it leaves the window behind it alone. It used to try the same request there instead.
 - Ask it to change grey to orange in this document and it writes only orange. It used to put the words “in this document” into your text as well.
@@ -53,6 +58,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - "Open the first one" means the first result on the page in front of you, also right after a download. It used to go for the file.
 - The warning that your microphone sends only silence no longer comes up when the microphone works. A microphone with noise removal sends real silence between your words, and that was taken for a fault. Try this: say "Hey Terp" after a quiet minute, and look at the bar.
 - With ChatGPT and hooks of your own in Codex, the answer no longer takes up to eight seconds when you correct yourself or go on speaking. Try this: "Open my mail, no, open the calendar, no, the notes."
+- When you ask for one like, upvote, follow, star, repost or subscription yourself, it is done without a second question, as long as it is clear which one you mean. Try this: "Like that picture" or "Upvote the first post." If a price stands on the button or your card is mentioned beside it, or its link leads to a till, it still asks.
 - With ChatGPT and hooks of your own in Codex, your first request right after the start no longer waits until two more conversations are ready. Try this right after a restart: "Open my mail."
 - When you ask for one like, upvote, follow, star, repost or subscription yourself, it is done without a second question, as long as it is clear which one you mean. Try this: "Like that picture" or "Upvote the first post."
 - After you type a request into the bar, your keyboard is back in the window you were in the moment you press Enter. It could end up in a window that nobody sees, and what you typed next was lost until you clicked somewhere. Try this in Notepad: press Ctrl+Alt+K, type "What time is it?", press Enter and go on writing. While you type, a window that is only needed on the way stays behind yours.
