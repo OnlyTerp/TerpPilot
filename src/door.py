@@ -314,7 +314,7 @@ def still_wanted(pilot, since):
     bar = (bars := getattr(pilot, "bars", None)) and bars.barred({"send"})
     session = getattr(getattr(pilot, "live_task", None), "session", None)
     if said := bar[1] if bar else session and session.meanwhile(since):
-        raise pc.Trouble(f"not sent: he has just said {json.dumps(said[:120], ensure_ascii=False)}. The draft is still open. Do what he says now, and send nothing without it")
+        raise pc.Trouble(f"not sent: he has just said {json.dumps(said[:120], ensure_ascii=False)}. The draft is still open")
 
 
 def answered(yes):
