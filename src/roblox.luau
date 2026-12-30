@@ -24,13 +24,14 @@ if act == "watch" then
     local found, problem = namedScript()
     if not found then return problem end
     if not serverScript(found) or found.Source ~= q.source then return "TP:moved" end
-    task.wait(2.5)
+    task.wait(if q.waited then 6 else 2.5)
     if not run:IsRunning() or not serverScript(found) or found.Source ~= q.source then return "TP:moved" end
     local records = game:GetService("LogService"):GetLogHistory()
     if #records >= 512 then return "TP:full" end
     print(q.mark)
     for _, record in records do
         if record.messageType == Enum.MessageType.MessageError then return "TP:red" end
+        if record.messageType == Enum.MessageType.MessageWarning and record.message:find("Infinite yield") then return "TP:waiting" end
     end
     return "TP:clear"
 end
@@ -47,12 +48,25 @@ if act == "source" or act == "repair" then
     if #source > 32000 then return "TP:long" end
     local id = found:GetDebugId(32)
     if act == "source" then
-        return "TP:" .. game:GetService("HttpService"):JSONEncode({id = id, source = source})
+        local result = {id = id, source = source}
+        if q.children then
+            local names = {}
+            for _, object in workspace:GetChildren() do
+                if #names >= 512 or #object.Name > 128 then
+                    names = nil
+                    break
+                end
+                table.insert(names, object.Name)
+            end
+            result.children = names
+        end
+        return "TP:" .. game:GetService("HttpService"):JSONEncode(result)
     end
     if id ~= q.id or source ~= q.source or game:GetService("RunService"):IsRunning() then return "TP:moved" end
     if q.child then
         local matches = 0
         for _, object in workspace:GetChildren() do
+            if object.Name == q.absent then return "TP:moved" end
             if object.Name == q.child then matches += 1 end
         end
         if matches ~= 1 then return "TP:invalid" end

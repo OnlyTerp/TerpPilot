@@ -8,6 +8,7 @@ import pc
 import privacy
 import roblox
 import studiobuild
+import studiolint
 import undo
 
 
@@ -69,10 +70,13 @@ def small_change(old, new, context):
     lost, added = a[i:len(a)-end], b[i:len(b)-end]
     if len(lost) == len(added) == 1:
         x, y = lost[0], added[0]
-        if child_change(old, new) and not (end and a[-end] == '='):
-            return True  # Also checked against live children in Edit before the recording.
+        if child_change(old, new):
+            # The Edit operation also checks that the old child is absent and the new one unique.
+            return not (end and a[-end] == '=') and studiolint.slip(x.strip("'\""), y.strip("'\""))
         if x.isidentifier() and y.isidentifier():
-            if y in {'Parent', 'Enabled', 'Disabled', 'Source', 'RunContext', 'clear', 'remove'}:
+            if x in {'warn', 'print', 'assert', 'error'} or y in {'Parent', 'Enabled', 'Disabled', 'Source', 'RunContext', 'clear', 'remove', 'warn', 'print', 'assert', 'error'}:
+                return False
+            if not studiolint.slip(x, y) or y == 'WaitForChild':
                 return False
             if i + 1 < len(b) and b[i+1] == '(' and y not in KNOWN:
                 return bool(re.search(rf'\blocal function {re.escape(y)}\s*\(', context))
@@ -80,7 +84,7 @@ def small_change(old, new, context):
         if x.isdigit() and y.isdigit():
             return i > 0 and a[i-1] == '[' and 0 < int(y) < 1000
         if x[0] in "'\"" and y[0] in "'\"":
-            return y[1:-1].isidentifier() and re.search(rf'\b{re.escape(y[1:-1])}\b', context) is not None
+            return y[1:-1].isidentifier() and studiolint.slip(x[1:-1], y[1:-1]) and re.search(rf'\b{re.escape(y[1:-1])}\b', context) is not None
         return (x, y) in (('.', ':'), (':', '.'), ('+', '..'), ('..', '+')) or (
             re.fullmatch(r'\d+(?:\.\d+)?', x.strip("'\"")) and x.strip("'\"") == y.strip("'\""))
     if lost[:1] == ['.'] and len(lost) == 2 and added in (['[', '"' + lost[1] + '"', ']'], ['[', "'" + lost[1] + "'", ']']):
@@ -125,38 +129,38 @@ def proposal(answer, context, lines):
     return number, line.strip(), after
 
 
-def read(owner, conn, name):
-    result = conn.execute(act='source', name=name)
+def read(owner, conn, name, children=False):
+    result = conn.execute(act='source', name=name, children=children)
     if not result.startswith('{'):
         owner.done(result if result != 'OK' else 'failed')
     data = roblox.decoded(result)
     if not isinstance(data.get('source'), str) or not data.get('id'):
         raise pc.Trouble('Studio did not identify one script.')
-    return data['id'], data['source']
+    return data['id'], data['source'], data.get('children')
 
 
-def replay(owner, window, conn, name, identity, source):
+def replay(owner, window, conn, name, identity, source, waited):
     owner.confirm_target(window, conn, f'Play {conn.title} once and stop the test',
                          f'This runs the whole place, including {name}. Try the broken action during Play.')
-    if not conn.editing() or read(owner, conn, name) != (identity, source):
+    if not conn.editing() or read(owner, conn, name)[:2] != (identity, source):
         raise pc.Trouble('The script or test changed. Check Studio before playing.')
     before = conn.call('get_console_output')
     owner.front(window, conn.title)
     conn.call('start_stop_play', is_start=True)
     deadline = time.monotonic() + 15
-    while not conn.ready_to_play():
-        owner.front(window, conn.title)
-        if time.monotonic() >= deadline:
-            raise pc.Trouble('Play never became ready. Check the mode in Studio.')
-        time.sleep(.15)
     try:
+        while not conn.ready_to_play():
+            owner.front(window, conn.title)
+            if time.monotonic() >= deadline:
+                raise pc.Trouble('Play never became ready. Check the mode in Studio.')
+            time.sleep(.15)
         owner.confirm_target(window, conn)
         mark = 'TerpPilot checked ' + uuid.uuid4().hex[:12]
-        state = conn.execute(act='watch', name=name, source=source, mark=mark)
+        state = conn.execute(act='watch', name=name, source=source, mark=mark, waited=waited)
         output = conn.call('get_console_output')
         if state not in ('clear', 'red') or mark not in output or not conn.ready_to_play():
             raise pc.Trouble('I could not verify fresh server Output.')
-        issue = roblox.failure(output if state == 'red' else output.removeprefix(before))
+        issue = roblox.failure(output.removeprefix(before))
         if not issue and state != 'clear':
             raise pc.Trouble('The server still logged an error. Check Output for the line.')
         return issue
@@ -179,15 +183,22 @@ def cause(issue, lines):
 def run(owner, window, conn, issue, target):
     host = owner.host
     name = issue[0]
-    if conn.playing():
+    stopped = conn.playing()
+    if stopped:
         owner.confirm_target(window, conn, f'Stop the running test in {conn.title} to review a repair')
         if not conn.playing() or roblox.failure(conn.call('get_console_output')) != issue:
             raise pc.Trouble('The test or error changed. Check Output again.')
         studiobuild.stop_test(owner, window, conn)
     previous = None
-    for attempt in range(1, 4):
+    asked = waited = False
+    edits = 0
+    while edits < 3:
         _, line, message, _ = issue
-        identity, source = read(owner, conn, name)
+        if name.startswith(('Players.', 'StarterGui.', 'StarterPlayer.', 'ReplicatedFirst.')):
+            why = studiolint.direction(message, client=True)
+            if why:
+                return f'{name.split(".")[-1]} line {line}: {why} I changed nothing.'
+        identity, source, children = read(owner, conn, name, children=True)
         if previous and previous != (identity, source):
             raise pc.Trouble('The script changed. Check Output again.')
         if target:
@@ -198,47 +209,74 @@ def run(owner, window, conn, issue, target):
         lines = source.splitlines(keepends=True)
         if line > len(lines) + 1 or not lines:
             raise pc.Trouble('The error line no longer matches the script.')
-        context = {n: lines[n-1].strip() for n in range(max(1, line-6), min(len(lines), line+6)+1)}
-        facts = json.dumps(dict(name=name, line=line, error=message, script=context), ensure_ascii=False)
-        if (len(facts) > 1800 or SENSITIVE.search(source) or roblox.PRIVATE.search(source) or privacy.secret(source)
-                or roblox.PRIVATE.search(name + ' ' + message) or privacy.secret(message) or not message.isprintable()):
-            raise pc.Trouble('Review this script in Studio. It may be sensitive or need a larger repair.')
-        host.say(cause(issue, context))
-        seen = roblox.failure(conn.call('get_console_output'))
-        if seen and seen != issue:
+        if (roblox.PRIVATE.search(source) or privacy.secret(source) or roblox.PRIVATE.search(name + ' ' + message)
+                or privacy.secret(message) or not message.isprintable()):
+            raise pc.Trouble('Review this script in Studio. It may contain private information.')
+        log = conn.call('get_console_output')
+        seen = roblox.failure(log)
+        if seen != issue and (seen or not stopped):
             raise pc.Trouble('The error changed. Check Output again.')
-        owner.confirm_target(window, conn, f'Send this error and nearby lines from {name} to your fast brain for one suggestion', facts)
+        stopped = False
+        finding = studiolint.inspect(lines, line, message, children)
+        if finding and not finding.after:
+            suffix = 'I changed nothing.' if not previous else 'Say “Undo that” to put the earlier edits back.'
+            return f'{name.split(".")[-1]} line {finding.line}: {finding.reason} {suffix}'
+        if SENSITIVE.search(source):
+            raise pc.Trouble('Review this script in Studio. It may be sensitive or need a larger repair.')
+        if finding:
+            number, new = finding.line, finding.after
+            old = lines[number-1].strip()
+            if not tokens(old) or not tokens(new) or SENSITIVE.search(new) or roblox.PRIVATE.search(new) or privacy.secret(new):
+                raise pc.Trouble(UNSAFE)
+            host.say(f'{name.split(".")[-1]} line {number}: {finding.reason}')
+            lines[number-1] = lines[number-1].replace(old, new, 1)
+        else:
+            if asked:
+                break
+            callers = [int(n) for p, n in roblox.FRAME.findall(log.split('Stack Begin')[-1]) if p.removeprefix('game.') == name]
+            context = studiolint.excerpt(lines, line, callers)
+            facts = json.dumps(dict(name=name, line=line, error=message, script=context), ensure_ascii=False)
+            if len(facts) > 1800:
+                raise pc.Trouble('This excerpt is too large to review here.')
+            host.say(cause(issue, context))
+            owner.confirm_target(window, conn, f'Send this error and nearby lines from {name} to your fast brain for one suggestion', facts)
 
-        def current():
-            owner.confirm_target(window, conn)
-            if not conn.editing() or read(owner, conn, name) != (identity, source):
-                raise pc.Trouble('The script or test changed. Check Output again.')
+            def current():
+                owner.confirm_target(window, conn)
+                if (not conn.editing() or read(owner, conn, name)[:2] != (identity, source)
+                        or roblox.failure(conn.call('get_console_output')) != seen):
+                    raise pc.Trouble('The script, test or error changed. Check Output again.')
 
-        session = object()
-        try:
-            answer = host.brain('fast', whose=session).ask(PROMPT + facts, before=current)
-        finally:
-            host.forget(session, finished=True)
-        number, old, new = proposal(answer['final'], context, lines)
+            session = object()
+            asked = True
+            try:
+                answer = host.brain('fast', whose=session).ask(PROMPT + facts, before=current)
+            finally:
+                host.forget(session, finished=True)
+            number, old, new = proposal(answer['final'], context, lines)
         replacement = ''.join(lines)
         mark = 'TerpPilot repair ' + uuid.uuid4().hex[:12]
         owner.confirm_target(window, conn, f'Change {name} line {number} in {conn.title}', f'Before: {old}\nAfter: {new}\nOne Studio undo. No save or publish.')
         if not conn.editing() or roblox.failure(conn.call('get_console_output')) != seen:
             raise pc.Trouble('The test or error changed. I left the script alone.')
         owner.front(window, conn.title)
+        child = finding.child if finding else child_change(old, new)
+        absent = child_change(new, old)
         owner.done(conn.execute(act='repair', id=identity, name=name, source=source, replacement=replacement,
-                                child=child_change(old, new), mark=mark))
+                                child=child or None, absent=absent, mark=mark))
         undo.note(host, 'other', f'the repair in {name}', lambda mark=mark: owner.reverse(conn, window, mark), do='roblox')
         previous = identity, replacement
+        edits += 1
         try:
-            issue = replay(owner, window, conn, name, *previous)
+            waited = waited or 'WaitForChild' in new
+            issue = replay(owner, window, conn, name, *previous, waited)
         except pc.Declined:
             raise pc.Declined('I changed the line but did not play it. Say “Undo that” to put it back.') from None
         except pc.Trouble as e:
             return f'I changed the line. Play unverified: {e} Say “Undo that” to put it back.'
         if not issue:
             return 'The error didn\'t recur during the short Play check. Try the feature yourself to confirm. Say “Undo that” to put it back.'
-        if issue[0] != name or attempt == 3:
+        if issue[0] != name:
             break
-    count = 'one edit' if attempt == 1 else f'{attempt} edits'
+    count = 'one edit' if edits == 1 else f'{edits} edits'
     return f'After {count} Output still reports {issue[0]}, line {issue[1]}. {issue[3]} Say “Undo that” to put it back.'

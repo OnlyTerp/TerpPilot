@@ -155,10 +155,12 @@ Leave only one place with that name open. TerpPilot asks to look in Studio for a
 
 ### Repair an Output error
 
-In a place you trust, reproduce the error, leave Output visible and say **"Why is this broken?"**, **"Fix that error"** or **"The door doesn't open."** A repair needs a numbered error and an enabled server Script in Workspace or ServerScriptService. If Play is running it asks before stopping it. It reads the named script locally and explains the likely cause. It won't try to change a client script or repair purchases, saved data or remote calls this way.
+In a place you trust, reproduce the error, leave Output visible and say **"Why is this broken?"**, **"Fix that error"** or **"The door doesn't open."** If TerpPilot just started Play or read Output, **"It stopped working"** can also bring Studio back from immediately behind your current window when a new numbered error appears. If Play is running it asks before stopping it.
 
-1. Check the error and nearby lines on the card. Only your yes sends that excerpt to your fast brain for a suggestion. Decline if it contains private information.
-2. Read the proposed change and check the script and line. Your next yes applies one small edit. It has its own Studio undo. Nothing saves or publishes the place.
+A repair needs a numbered error and an enabled server Script in Workspace or ServerScriptService. TerpPilot reads the named script and checks Workspace child names locally. It can trace a missing value back to a misspelling, suggest a short wait for a child, or correct an old API spelling. It can point out a repeated event connection or a call on the wrong side without guessing which handler to remove or which player to use. It won't change client scripts, purchases, saved data or remote calls this way.
+
+1. If the local check finds the change, nothing goes to a model. Otherwise, check the error and selected lines on the card. Only your yes sends that excerpt to your fast brain for one suggestion. Decline if it contains private information.
+2. Read the proposed change and check the script and line. Only your yes applies that edit. It has its own Studio undo. Nothing saves or publishes the place.
 3. Decide separately whether to run the **whole place** in Play. Try the action again. TerpPilot checks fresh server Output, stops the test and reports whether the error came back. A short clean run doesn't prove the feature works. If another error in the same script appears, review the next proposal separately. It stops after three edits.
 
 Say "Undo that" to reverse the request while the edits are still the latest ones, or use Studio Undo once per edit. If interrupted, check Studio's mode and stop the test if needed.

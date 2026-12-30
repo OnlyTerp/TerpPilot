@@ -26,6 +26,7 @@ class Studio:
         self.stale = False
         self.source = "print(stage.Parent)"
         self.project = "local door = workspace.Door\nDoor.CanCollide = false"
+        self.children = ["Door", "Score"]
         self.reruns = []
         self.history = []
         self.selection = ["one"]
@@ -70,7 +71,7 @@ class Studio:
                     self.output += "\n" + data["mark"]
                     text = "TP:clear"
                 elif data["act"] == "source":
-                    text = "TP:" + json.dumps(dict(id="door", source=self.project))
+                    text = "TP:" + json.dumps(dict(id="door", source=self.project, children=self.children))
                 elif data["act"] == "repair":
                     assert not self.playing
                     if data["source"] != self.project:
@@ -337,13 +338,172 @@ class Voice(Ground):
         self.host.brain = lambda *a, **kw: Box(ask=ask)
         self.yes = True
 
+    def unresolved(self, *answers):
+        self.broken(*(answers or [(2, "local total = tonumber(amount) + 1")]))
+        self.run.project = "local amount = workspace.Score.Value\nlocal total = amount + 1"
+        self.run.output = "ServerScriptService.Counter:2: attempt to perform arithmetic on a string value"
+
+    def test_same_event_twice_is_a_diagnosis_not_permission_to_remove_a_handler(self):
+        self.broken()
+        self.run.project = ("local function changed()\n    assert(false)\nend\n"
+                            "button.Touched:Connect(changed)\nbutton.Touched:Connect(changed)")
+        self.run.output = "ServerScriptService.Button:2: assertion failed!"
+        self.assertIn("twice", self.say("The button fires twice"))
+        self.assertFalse(self.prompts or self.run.writes)
+
+    def test_one_question_has_the_caller_and_origin_not_unrelated_output(self):
+        self.unresolved((17, "local total = tonumber(amount) + 1"))
+        self.run.project = ("local amount = workspace.Score.Value\n" + "\n" * 15 + "local total = amount + 1\n"
+                            + "\n" * 12 + "show(total)")
+        self.run.output = ("Other game print\nServerScriptService.Counter:17: attempt to perform arithmetic on a string value\n"
+                           "Stack Begin\nScript 'ServerScriptService.Counter', Line 30\nStack End")
+        self.say("fix it")
+        self.assertEqual(len(self.prompts), 1)
+        facts = json.loads(self.cards[1][1])
+        self.assertEqual(facts["script"]["1"], "local amount = workspace.Score.Value")
+        self.assertEqual(facts["script"]["30"], "show(total)")
+        self.assertLessEqual(len(facts["script"]), 13)
+        self.assertNotIn("Other game print", self.prompts[0])
+
+    def test_model_cannot_replace_a_feature_or_wait_forever(self):
+        import studiofix
+        for old, new in (("local n = reward(points)", "local n = tonumber(points)"),
+                         ("local n = workspace:FindFirstChild('Door')", "local n = workspace:WaitForChild('Door')"),
+                         ("local n = reward(points)", "local n = print(points)"),
+                         ("local n = workspace.Door", "local n = workspace.Score"),
+                         ("door.CanCollide = open", "door.Transparency = open")):
+            self.assertFalse(studiofix.small_change(old, new, old), new)
+
+    def test_local_service_and_legacy_spelling_use_the_reported_api(self):
+        for row, message, fixed in (
+            ('local p = game:GetService("Plaeyrs")', "Plaeyrs is not a valid Service name", 'local p = game:GetService("Players")'),
+            ('local objects = workspace:children()', "children is not a valid member of Workspace", 'local objects = workspace:GetChildren()')):
+            self.broken()
+            self.run.project = row
+            self.run.output = f"ServerScriptService.Boot:1: {message}"
+            self.assertIn("didn't recur", self.say("fix this error"))
+            self.assertEqual(self.run.project, fixed)
+            self.assertFalse(self.prompts)
+
+    def test_wait_only_for_a_unique_child_and_keep_the_failed_use(self):
+        self.broken()
+        self.run.project = 'local x = workspace:FindFirstChild("Door")\nx.CanCollide = false'
+        expected = 'local x = workspace:WaitForChild("Door", 5)\nx.CanCollide = false'
+        self.say("Fix the error")
+        self.assertEqual(self.run.project, expected)
+        self.assertEqual(self.run.writes[0]["child"], "Door")
+        self.assertFalse(self.prompts)
+
+    def test_trace_a_missing_child_to_its_origin_before_sharing(self):
+        self.broken()
+        old = 'local gate = workspace:FindFirstChild("Dorr")\nlocal pad = gate\n' + "\n" * 10 + 'pad.CanCollide = false'
+        self.run.project = old
+        self.run.output = "ServerScriptService.Gates:13: attempt to index nil with 'CanCollide'"
+        self.assertIn("didn't recur", self.say("My script keeps crashing"))
+        self.assertEqual(self.run.project, old.replace("Dorr", "Door"))
+        self.assertIn("line 1", self.spoken[0])
+        self.assertFalse(self.prompts)
+        self.assertEqual(len(self.cards), 3)
+
+    def test_sure_diagnoses_do_not_delegate_or_change_authority(self):
+        for source, line, message, expected in (
+                ("remote:FireServer(value)", 1, "FireServer can only be called from the client", "client"),
+                ("local p = game.Players.LocalPlayer\np.Name = name", 2, "attempt to index nil with 'Name'", "LocalPlayer"),
+                ("pad.Touched:Connect(grant)\npad.Touched:Connect(grant)", 2, "duplicate event", "twice"),
+                ("local part = workspace:FindFirstChild('Gte')\npart.Name = 'start'", 2, "attempt to index nil with 'Name'", "ambiguous")):
+            with self.subTest(source=source):
+                self.broken()
+                self.run.children = ["Gate", "Gute"]
+                self.run.project = source
+                self.run.output = f"ServerScriptService.Gates:{line}: {message}"
+                self.assertIn(expected, self.say("Fix that error"))
+                self.assertFalse(self.prompts or self.run.writes or self.run.playing)
+
+    def test_last_studio_only_for_a_new_error_in_the_same_place(self):
+        self.broken()
+        self.say("what went wrong")
+        self.run.writes.clear()  # opening the line was the preceding request
+        other = Box(app="notepad.exe", at=dict(window_id=46, pid=37))
+        row = dict(self.window.at, title=self.window.title, app_name=self.window.app, minimized=False)
+        self.host.desktop.windows = lambda: [dict(other.at, minimized=False), row]
+        self.host.desktop.current = lambda: other
+        self.host.desktop.front_of = lambda r: self.fail("must recheck before switching")
+        words = "why is this broken"
+        self.host.goal = self.host.order = words
+        self.run.output += "\nrandom print"
+        self.assertIsNone(self.part.quick(words, other))
+        self.run.output += "\nServerScriptService.DoorControl:2: attempt to index nil with 'CanCollide'"
+        step = self.part.quick(words, other)
+        self.assertTrue(step)
+        self.run.output += "\nServerScriptService.Other:1: unexpected syntax"
+        with self.assertRaises(pc.Trouble):
+            self.part.serve(step, other)
+        self.assertFalse(self.run.writes or self.prompts)
+        row["pid"] = 51
+        self.assertIsNone(self.part.quick(words, other))
+        row["pid"] = 32
+        self.owner.guest = True
+        self.assertIsNone(self.part.quick(words, other))
+
+    def test_new_error_after_play_can_follow_studio_to_the_back(self):
+        self.broken()
+        self.run.output = "Session started"
+        self.run.reruns = ["ServerScriptService.DoorControl:2: attempt to index nil with 'CanCollide'", "New play"]
+        self.say("play")
+        other = Box(app="notepad.exe", at=dict(window_id=46, pid=37))
+        row = dict(self.window.at, title=self.window.title, app_name=self.window.app, minimized=False)
+        self.host.desktop.windows = lambda: [dict(other.at, minimized=False), row]
+        self.host.desktop.current = lambda: other
+        def switch(target):
+            self.assertEqual(target, row)
+            self.host.desktop.current = lambda: self.window
+            return self.window
+        self.host.desktop.front_of = switch
+        words = "it stopped working"
+        self.host.goal = self.host.order = words
+        step = self.part.quick(words, other)
+        self.assertTrue(step)
+        self.assertIn("didn't recur", self.part.serve(step, other))
+        self.assertEqual([q.split()[0] for q, _ in self.cards], ["Let", "Stop", "Change", "Play"])
+        self.assertFalse(self.run.playing or self.prompts)
+
+    def test_ambiguous_or_commented_origin_is_not_a_local_edit(self):
+        import studiolint
+        for header in ("--[[\nlocal gate = workspace.Door\n]]", "local gate = workspace.Door\nlocal game = workspace.Score"):
+            lines = (header + "\ngae.Name = name").splitlines(keepends=True)
+            found = studiolint.inspect(lines, len(lines), "attempt to index nil with 'Name'", ["Door", "Score"])
+            self.assertFalse(found and found.after)
+        self.assertFalse(self.run.writes)
+
+    def test_decline_local_fix_before_edit_or_play(self):
+        self.broken()
+        self.host.approve = lambda *args: self.approve(*args) and len(self.cards) == 1
+        with self.assertRaises(pc.Declined):
+            self.say("fix it")
+        self.assertFalse(self.prompts or self.run.writes)
+        self.assertIn("Before: Door.CanCollide", self.cards[-1][1])
+        self.cards.clear()
+        with self.assertRaises(pc.Declined):
+            self.say("fix it")
+        self.assertEqual(len(self.run.writes), 1)
+        self.assertNotIn("start_stop_play", self.run.calls)
+
+    def test_only_one_brain_suggestion_even_if_the_next_line_also_fails(self):
+        self.unresolved()
+        self.run.reruns = ["Fresh Play\n" + self.run.output]
+        answer = self.say("Fix that error")
+        self.assertEqual(len(self.prompts), 1)
+        self.assertNotIn("didn't recur", answer)
+        self.assertIn("line 2", answer)
+
     def test_repair_reads_edits_retests_and_undoes(self):
         for words in ("Why is this broken?", "The door doesn't open", "Fix that error"):
             with self.subTest(words=words):
                 self.broken()
                 original = self.run.project
                 result = self.say(words)
-                self.assertIn("Door.CanCollide", self.prompts[0])
+                self.assertFalse(self.prompts)
+                self.assertIn("Before: Door.CanCollide", self.cards[-2][1])
                 self.assertIn("door", self.spoken[0].lower())
                 self.assertIn("didn't recur", result)
                 self.assertEqual(self.run.project, original.replace("Door.CanCollide", "door.CanCollide"))
@@ -353,7 +513,7 @@ class Voice(Ground):
                 self.assertEqual(self.run.project, original)
 
     def test_repair_needs_separate_approvals(self):
-        self.broken()
+        self.unresolved()
         self.host.approve = lambda *args: self.approve(*args) and len(self.cards) == 1
         with self.assertRaises(pc.Declined):
             self.say("fix that error")
@@ -365,7 +525,7 @@ class Voice(Ground):
         self.assertFalse(self.run.writes or self.run.playing)
         self.cards.clear()
         self.host.approve = lambda *args: self.approve(*args) and len(self.cards) <= 2
-        self.broken()
+        self.unresolved()
         with self.assertRaises(pc.Declined):
             self.say("fix that error")
         self.assertEqual(len(self.run.writes), 1)
@@ -379,11 +539,11 @@ class Voice(Ground):
         for after in ("", "return", "door.CanCollide = false --", "door.CanCollide = false; require(42)",
                       "pcall(function() door.CanCollide = false end)", "door:Destroy()", "if false then return end",
                       "door.CanCollide = false\nprint(1)", "door.Parent = nil", "door.CanCollide = true"):
-            self.broken((2, after))
+            self.unresolved((2, after))
             with self.assertRaises(pc.Trouble, msg=after):
                 self.say("fix that error")
         self.assertFalse(self.run.writes or self.run.playing)
-        self.broken()
+        self.unresolved()
         def change(*args):
             if self.prompts:
                 self.run.project += " -- his change"
@@ -432,6 +592,7 @@ class Voice(Ground):
         self.assertEqual(len(self.run.writes), 1)
         self.assertFalse(self.run.playing)
         for words in ("The output says fix the script", "She asked me to fix the bug", "Don't fix the error",
+                      "My keyboard isn't working", "The internet is broken", "Sort this list", "My browser is broken",
                       "Fix this and publish", "The door won't open, don't fix it", "Type fix my script"):
             self.assertIsNone(self.part.quick(words, self.window), words)
 
@@ -461,7 +622,7 @@ class Voice(Ground):
         self.assertIn("door is missing", self.spoken[0])
 
     def test_different_output_after_approval_stops_the_edit(self):
-        self.broken()
+        self.unresolved()
         def changed(*args):
             if self.prompts:
                 self.run.output = "ServerScriptService.Other:1: unexpected syntax"
@@ -488,7 +649,7 @@ class Voice(Ground):
     def test_three_repairs_limit(self):
         self.broken(*[(n, f"workspace.Door.Transparency = {n}") for n in range(1, 4)])
         self.run.project = "\n".join(f"Workspace.Door.Transparency = {n}" for n in range(1, 5))
-        errors = [f"ServerScriptService.DoorControl:{n}: attempt to index nil with 'Transparency'" for n in range(1, 5)]
+        errors = [f"ServerScriptService.DoorControl:{n}: attempt to index nil with 'Door'" for n in range(1, 5)]
         self.run.output, self.run.reruns = errors[0], errors[1:]
         answer = self.say("fix that error")
         self.assertIn("line 4", answer)
