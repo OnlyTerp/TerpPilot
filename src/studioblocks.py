@@ -495,6 +495,13 @@ def mended(plan):
             put(i, color=dict(tree="green", plot="yellow", rock="cyan", furnace="orange", oven="orange", bench="brown", counter="blue", well="blue").get(u["style"], u["color"]))
         if u["needs"] and u["needs"] == u["gives"] and u.kind != "machine":     # he would pay with it and get it back
             put(i, gives="")
+    needs_house = next((i for i, u in enumerate(uses) if u.kind == "weather" or u.kind == "prop" and u["what"] == "ladder"), None)
+    if needs_house is not None and re.search(r"(?i)\b(?:roofs?|buildings?|houses?|indoors|walls?|inside)\b", plan.text) and not any(u.kind == "prop" and u["what"] in ("house", "cave", "tower", "wall") for u in uses):
+        uses.append(fresh("prop", "House", here(), what="house"))       # a roof to climb onto, or to be dry under
+        if uses[needs_house].kind == "prop":
+            uses[needs_house] = replace(uses[needs_house], at="next to " + uses[-1].name)
+        else:
+            plan = replace(plan, cannot=tuple(x for x in plan.cannot if not re.search(r"(?i)building|house|roof|indoors|inside", x[0])))
     given = lambda: {x for u in uses for x in (u["gives"], u["drops"], *[g.get("item") for g in (u["items"] or ()) if u.kind == "shop"]) if x}
     for i, u in enumerate(uses):
         if u.kind == "quest" and u["counts"] and (u["again"] or u["counts"] not in given()):
@@ -1940,6 +1947,8 @@ def places(u, plan):
     if not at:
         return []
     way, name, _ = at
+    if way == "after":
+        return []                               # an order, no distance: the row may go on in the next column
     other = next((x for x in plan.uses if x.name.casefold() == name.casefold()), None)
     if not other or "look" not in u.block.has or "look" not in other.block.has:
         return []
@@ -1955,8 +1964,6 @@ def places(u, plan):
     reach = math.hypot(w1 + w2, d1 + d2) / 2 + (30 if way in ("behind", "before") else 8) + (h1 + h2) / 2       # behind something else that is there already
     if other.kind == "platforms" and other["count"] > 1 and other["space"]:
         return [[f"{a}.y > {other.name}1.y"]] if way in ("on", "above") else []
-    if u.kind == "platforms" and way == "after":
-        return []                               # the jump to it is what counts
     unseen_ = lambda x: x.kind == "zone" and x["style"] == "hidden" or x.kind == "boost" and x["style"] in ("none", "hidden") or x.kind in ("effect", "spawner") or x["begins"] == "signal" and x.kind in ("enemy", "pickup", "prop")
     if unseen_(u) and unseen_(other):
         return []
