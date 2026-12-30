@@ -401,6 +401,8 @@ class Voice(unittest.TestCase):
         self.assertIn("smooth plastic", said)
         reply(("Anchored", [("true", 2), ("false", 1)]), count=3)
         self.assertEqual(self.say("Are these anchored?"), "Of the 3 selected, 2 are anchored, 1 is not anchored.")
+        self.assertIn("2 are anchored", self.say("Are these all anchored?"))
+        self.assertIn("1 is not anchored", self.say("Is anything in this model not anchored?"))
         reply(("CanCollide", [("false", 1)]), name="Lobby Door")
         self.assertIn("Lobby Door has collisions off", self.say("Can players walk through the part Lobby Door?"))
         self.assertEqual(self.run.writes[-1]["name"], "Lobby Door")
