@@ -73,10 +73,14 @@ def read(page, box):
         if part.CompareEndpoints(1, doc, 1) > 0:
             part.MoveEndpointByRange(1, doc, 1)
         said = part.GetText(-1) or ""
-        what, point = kind(a, part, box)
+        if said.endswith("\n"):
+            part.MoveEndpointByUnit(1, 0, -1)
+        spot = part.Clone()                     # its last letter: the whole line can reach over what it lies in
+        if flat(said):
+            spot.MoveEndpointByRange(0, spot, 1)
+            spot.MoveEndpointByUnit(0, 0, -1)
+        what, point = kind(a, spot, box)
         if flat(said) or point:
-            if said.endswith("\n"):
-                part.MoveEndpointByUnit(1, 0, -1)
             mark = MARK.match(flat(said) + " ") if point else None
             if point and last and a.CompareElements(point, last) and not mark:
                 what = ("more",)
@@ -141,7 +145,7 @@ def written(lines):
 
 
 def ways(lines, before, first):
-    """What can be pasted for them, the likeliest first. Editors differ in what they make of the first line of it: some put it into the line with the cursor."""
+    """What can be pasted for them, the likeliest first. Editors differ in what they make of it: a browser's own goes on with what the cursor is in, line by line, and others want it as a piece of a page."""
     plain, page = "\r\n".join(x.words for x in lines), written(lines)
     if first:
         yield plain + "\r\n", page
