@@ -101,13 +101,14 @@ CATALOG = dict(tree=dict(kinds=dict(oak=[4.4, 4.4, 5], pine=[2.9, 2.9, 5.2], bar
                well=dict(kinds=dict(stone=[1.9, 1.8, 2.6]), colors=["stone", "roof"], options=[], opens=False, held=False),
                house=dict(kinds=dict(cottage=[4.6, 4, 4.4]), colors=["walls", "roof"], options=[], opens=True, held=False),
                gem=dict(kinds=dict(shard=[.2, .2, .5]), colors=["stone"], options=[], opens=False, held=False),
+               coin=dict(kinds=dict(star=[.3, .05, .3]), colors=["metal"], options=[], opens=False, held=False),
                staff=dict(kinds=dict(crystal=[.2, .2, 1.7]), colors=["stone"], options=[], opens=False, held=True))
 for phrase in ("a low-poly tree set for my game", "a treasure chest that opens", "a small village square", "make this sword look worn",
                "I'm building a cozy fishing game in Godot; please model a cluster of four birch trees, each about 6 meters tall, and export them as a glTF file.",
-               "For my Unity tavern scene, could you make a squat treasure chest?", "I'm making a Unity demo, so please create a treasure chest with a hinged lid", "My Godot dungeon needs an ornate iron-banded chest, about 0.8 meters long",
+               "For my Unity tavern scene, could you make a squat treasure chest?", "I'm making a Unity demo, so please create a treasure chest with a hinged lid", "I'm making a Godot farm game and need a grove of six birch trees, please.", "Please export a group of four oak trees in a Godot scene", "My Godot dungeon needs an ornate iron-banded chest, about 0.8 meters long",
                "Make a longsword that swings when I press a key, built for Godot", "Please design a magic orb in Unity, then export it as a GLB file."):
     assert addon.quick(phrase, window) and not addon.quick(phrase, other), phrase
-for phrase in ("build a Unity asset then publish it", "create a game asset from the email", "make a note about the trees", "build a tree and send it to Pat",
+for phrase in ("I need to rename the tree", "I want the sword red", "build a Unity asset then publish it", "create a game asset from the email", "make a note about the trees", "build a tree and send it to Pat",
                "create a script for Blender", "make this game brighter", "build a website for Roblox"):
     assert not addon.quick(phrase, window), phrase
 seen.clear()
@@ -200,7 +201,7 @@ assert design["items"] == [dict(model="house", count=2)] and "mood" not in desig
 said, design = wish("A village square with a well at night", dict(items=[dict(model="well")], arrange="square", mood="night"))
 assert design["mood"] == "night"
 said, design = wish("A treasure chest painted warm oak brown", dict(items=[dict(model="chest"), dict(model="tree", kind="oak")]))
-assert design["items"] == [dict(model="chest")], "oak brown is a color"
+assert [i["model"] for i in design["items"]] == ["chest"], "oak brown is a color"
 said, design = wish("A slender sword that flicks side to side when swung", one(model="sword"))
 assert design["items"][0]["action"] == ["swing"]
 said, design = wish("A curved dagger for Roblox", one(model="sword", kind="curved"))
@@ -211,6 +212,14 @@ said, _ = wish("A lantern that explodes loudly when I click it", one(model="lant
 assert 'I left out "explodes"' in said
 said, _ = wish("A lantern that does something when I click it", one(model="lantern"))
 assert 'I left out "when i click"' in said
+said, design = wish("A two-handed sword that moves side to side like a pendulum", one(model="sword"))
+assert design["items"] == [dict(model="sword", action=["swing"])], "two-handed is not two"
+said, design = wish("A chest in mossy green whose lid lifts upward to reveal gold coins", dict(items=[dict(model="chest"), dict(model="coin", count=9, on="chest")]))
+assert design["items"][0]["action"] == ["open"] and len(design["items"]) == 1
+green = bytes.fromhex(design["items"][0]["colors"]["wood"])
+assert green[1] > green[0] and green[1] > green[2]
+said, design = wish("Eight pines with snowy tips", one(model="tree", kind="pine", count=8, colors=dict(leaves="f4f8ff")))
+assert design["items"][0] == dict(model="tree", kind="pine", count=8, options=dict(snow=True))
 square = dict(items=[dict(model="well")], arrange="square")
 said, design = wish("A village square with a well and a pond", square, square)
 assert "build it from solids" in asked[1] and "Not in it: pond." in said, "what is missing is said"

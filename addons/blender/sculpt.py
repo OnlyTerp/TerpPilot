@@ -2,7 +2,7 @@
 import json
 import re
 
-from .order import BEYOND, THINGS, UNMODELED, WHEN, check, excused, measure, moving, named, paint, plain, shaped, subject, trimmed
+from .order import BEYOND, THINGS, UNMODELED, WHEN, check, excused, measure, moving, named, paint, plain, shaped, subject, trimmed, whole
 from .spoken import LEAD, numbers
 
 FORMATS = r'fbx|glb|gltf|obj'
@@ -37,9 +37,9 @@ The request: '''
 
 
 VERB = (r"(?:make|create|build|model|sculpt|design|craft|generate|draw|give me|get me|put together|assemble|lay out|set up|produce|forge|whip (?:me )?up|mock up|let(?:'s| us) (?:make|build|create|do|have)|throw together|cook up|spawn|show me|how about|add|construct|place|"
-        r"i(?:'d| would)? (?:really |just )?(?:need|want|like|love)|(?:can|could|may) (?:i|we) (?:get|have)|we need)")
+        r"i(?:'d| would)? (?:really |just )?(?:need|want|like|love)|need|want|(?:can|could|may) (?:i|we) (?:get|have)|we need)")
 # "For my Unity tavern scene, could you make ..." and "I'm building a game in Godot; please model ..."
-BEFORE = re.compile(rf"(?i)^.{{3,160}}?[,;:.!] *(?=(?:(?:so|and|now|please|kindly|can you|could you|would you|will you)[, ]+)*{VERB}\b)")
+BEFORE = re.compile(rf"(?i)^.{{3,160}}?(?:[,;:.!]| and(?= (?:i )?(?:need|want)\b)) *(?=(?:(?:so|and|now|please|kindly|can you|could you|would you|will you)[, ]+)*{VERB}\b)")
 
 
 OPENING = re.compile(r"(?i)^(?:(?:hey|hi|ok(?:ay)?|so|well|um+|terp\w*)[, ]+|(?:would|will|can|could) you (?:please |kindly )?(?:like to )?|please )+")
@@ -60,6 +60,7 @@ def wish(text):
     if wear:
         return dict(wear=wear[1], engine='', export=False)
     export = False
+    t = re.sub(r'^export (?=an?\b|some\b|\w+ )(?!this|that|it\b|the\b|them)', 'make ', t)        # "export a group of trees" makes one first
     if m := re.search(rf'[ ,;]*(?:and |then |please )*\b(?:export|save|deliver)\w*\b[^.;]*?\b({FORMATS}|{OTHERS})\b(?: (?:file|format|model|mesh|asset))?s?', t):
         export = {'gltf': 'glb'}.get(m[1], m[1])
         t = t[:m.start()] + t[m.end():]
@@ -77,7 +78,7 @@ def wish(text):
         return None
     if not target and not re.search(rf'\b(?:blender|game|mesh|3d|low[ -]poly|asset|props?|scene|village|plaza|square|{THING})\b', t):
         return None
-    if re.match(r"\w+ (?:this|that|it|my|selected|the|these|those)\b", t) and not re.match(r'\w+ (?:this|the) scene\b', t):
+    if re.match(r"(?:i(?:'d| would)? (?:really |just )?)?\w+ (?:this|that|it|my|selected|the|these|those|to (?!have|get|see))\b", t) and not re.match(r'\w+ (?:this|the) scene\b', t):
         return None
     return dict(engine=target[0] if target else '', wear='', export=export)
 
@@ -196,6 +197,7 @@ def understood(text, order, catalog, again=False):
     if design.get('arrange') == 'square' and re.search(r'\b(?:village|town|hamlet|settlement)\b', order, re.I):
         design['homes'] = True
     paint(order, design, catalog)
+    whole(order, design, catalog)
     shaped(order, design)
     moving(order, design, catalog)
     return design
