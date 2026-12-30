@@ -29,6 +29,7 @@ import chords                                                           # noqa: 
 import effects                                                          # noqa: E402
 import gecko                                                            # noqa: E402
 import handover                                                         # noqa: E402
+import kinds                                                            # noqa: E402
 import knobs                                                            # noqa: E402
 import letgo                                                            # noqa: E402
 from letgo import clock as time                                          # noqa: E402
@@ -4216,6 +4217,8 @@ class Page(Window):
             raise Stop(str(e))
         if r["role"] not in ("Edit", "ComboBox", "Spinner", "Slider"):
             raise Stop(f"{r['label']!r} is not something you can type into")
+        if r["role"] == "Edit" and not self.monaco(r) and not self.apart() and kinds.mend(self, r, value):       # else its points and headings would become plain lines
+            return
         flat, many = value, self.lines(r)
         if r["role"] == "Slider":
             return self.put(r, value)
