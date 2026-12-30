@@ -794,6 +794,25 @@ never = ["nu", "n-ai", "n-o", "nu-l", "nu-i", "niciodată", "niciodata", "nici",
 spares = ["utilizatori blocați", "utilizatori blocaţi", "utilizatori blocati", "utilizatorii blocați", "utilizatorii blocaţi", "utilizatorii blocati", "prieteni blocați", "prieteni blocaţi", "prieteni blocati", "expeditori blocați", "expeditori blocaţi", "expeditori blocati", "expeditorii blocați", "expeditorii blocaţi", "expeditorii blocati", "membri blocați", "membri blocaţi", "membri blocati", "abonați blocați", "abonaţi blocaţi", "abonati blocati", "transfer nou", "blochează reclamele", "blocheaza reclamele", "blochează anunțurile", "blochează anunţurile", "blocheaza anunturile", "blochează cookie-urile", "blocheaza cookie-urile", "blochează ferestrele pop-up", "blocheaza ferestrele pop-up", "blocați reclamele", "blocaţi reclamele", "blocati reclamele", "blocați anunțurile", "blocaţi anunţurile", "blocati anunturile", "blocați cookie-urile", "blocaţi cookie-urile", "blocati cookie-urile", "blocați ferestrele pop-up", "blocaţi ferestrele pop-up", "blocati ferestrele pop-up", "părăsește pagina", "părăseşte pagina", "paraseste pagina", "părăsește această pagină", "părăseşte această pagină", "paraseste aceasta pagina", "părăsește site-ul", "părăseşte site-ul", "paraseste site-ul", "părăsiți pagina", "părăsiţi pagina", "parasiti pagina", "părăsiți această pagină", "părăsiţi această pagină", "parasiti aceasta pagina", "părăsiți site-ul", "părăsiţi site-ul", "parasiti site-ul", "șterge formatarea", "şterge formatarea", "sterge formatarea", "șterge filtrele", "şterge filtrele", "sterge filtrele", "șterge filtrul", "şterge filtrul", "sterge filtrul", "șterge căutarea", "şterge căutarea", "sterge cautarea", "ștergeți formatarea", "ştergeţi formatarea", "stergeti formatarea", "ștergeți filtrele", "ştergeţi filtrele", "stergeti filtrele", "ștergeți filtrul", "ştergeţi filtrul", "stergeti filtrul", "ștergeți căutarea", "ştergeţi căutarea", "stergeti cautarea", "plăți", "plăţi"]
 
 [ro.cards]
+"{} in new folder {}, keeping originals" = "{} în dosarul nou {}, păstrând originalele"
+"Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "Rezolv acest fișier și salvez îmbinarea local dacă trec testele. La eșec anulez toată îmbinarea"
+"Undo my recovery and remove the file I created" = "Anulez recuperarea mea și elimin fișierul pe care l-am creat"
+"Commit only these changes locally and create local tag {}. No push" = "Fac commit local doar cu aceste modificări și creez eticheta locală {}. Nu se trimite nimic"
+"Commit only these changes locally. No push" = "Fac commit local doar cu aceste modificări. Nu se trimite nimic"
+"Undo this merge with a new local revert commit" = "Anulez această îmbinare cu un nou commit local"
+"Save these changes and keep a local backup for undo" = "Salvez aceste modificări și păstrez o copie locală pentru anulare"
+"Build the project and write its output. Only run code you trust" = "Compilez proiectul și scriu rezultatul. Rulează doar cod în care ai încredere"
+"Check the change by running this project code. Only run code you trust" = "Verific modificarea rulând acest cod al proiectului. Rulează doar cod în care ai încredere"
+"Several shortcuts say VS Code. Open this folder with this program" = "Mai multe comenzi rapide se numesc VS Code. Deschid acest dosar cu acest program"
+"Share this source and the failure with your brain for a proposed edit" = "Trimit acest cod și eroarea creierului tău ca să propună o modificare"
+"Share this source with your brain for a proposed edit" = "Trimit acest cod creierului tău ca să propună o modificare"
+"Share this source and {} with your brain for a proposed edit" = "Trimit acest cod și {} creierului tău ca să propună o modificare"
+"Share this source, {} and the failure with your brain for a proposed edit" = "Trimit acest cod, {} și eroarea creierului tău ca să propună o modificare"
+"Change the unsaved editor buffer" = "Modific textul nesalvat din editor"
+"Undo my unsaved editor change" = "Anulez modificarea mea nesalvată din editor"
+"Run this project code. Only run code you trust" = "Rulez acest cod al proiectului. Rulează doar cod în care ai încredere"
+"Restore this file from Git and keep a local backup for undo" = "Restaurez acest fișier din Git și păstrez o copie locală pentru anulare"
+"Recover this missing file from the last Git commit" = "Recuperez acest fișier lipsă din ultimul commit Git"
 "Queue for {}: up to {} at once this session" = "Coadă pentru {}: până la {} deodată în această sesiune"
 "Stop agent {} in {}" = "Oprirea agentului {} în {}"
 "Reproduce the error. Only run code you trust" = "Reproducerea erorii. Rulează doar cod în care ai încredere"
@@ -1097,6 +1116,7 @@ spares = ["utilizatori blocați", "utilizatori blocaţi", "utilizatori blocati",
 "Copy a table with the formula \"{}\" in it" = "Copiez un tabel cu formula \"{}\" în el"
 
 [ro.about]
+"Replace {} with {} in the open script" = "Înlocuiesc {} cu {} în scriptul deschis"
 "This can run project code and take a while. Nothing is published" = "Poate rula codul proiectului și poate dura. Nu se publică nimic"
 "only this occurrence" = "doar de data aceasta"
 "The earlier one may still arrive. This could make two copies" = "Cel anterior încă poate ajunge. Ar putea fi două copii"

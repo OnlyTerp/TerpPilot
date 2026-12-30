@@ -52,7 +52,7 @@ def open_project(me, desktop, path, same):
             # A Store alias and a Start shortcut can share the same name.
             # Don't guess they're the same executable or use an answer as a path.
             before = os.stat(exe)
-            if not me.approve('Several shortcuts say VS Code; open this folder with this specific program?', exe + '\n' + path):
+            if not me.approve('Several shortcuts say VS Code. Open this folder with this program', exe + '\n' + path):
                 return 'declined', 'I did not open that project.'
             me.check()
             if os.stat(exe) != before:

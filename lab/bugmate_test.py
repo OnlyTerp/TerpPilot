@@ -36,7 +36,7 @@ class Repair(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.enterContext(patch.dict(os.environ, LOCALAPPDATA=str(self.root / 'Local'), APPDATA=str(self.root / 'Roaming')))
+        self.enterContext(patch.dict(os.environ, LOCALAPPDATA=str(self.root / 'Local'), APPDATA=str(self.root / 'Roaming'), USERPROFILE=str(self.root.parent), HOME=str(self.root.parent)))       # the project ends there, wherever the temp folder lies
         self.path = self.root / 'order.py'
         self.old = b'\xef\xbb\xbftotal = 7\r\nprint(ttoal)\r\n'
         self.path.write_bytes(self.old)

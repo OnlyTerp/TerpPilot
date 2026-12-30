@@ -182,7 +182,7 @@ def his_own_order():
         check(f"asked, and held by a no: {what}", got is True and len(h.cards) == cards + 1 and len(p.jobs) == jobs, (got, h.cards[cards:]))
     for order in ("the jump feels floaty", "why does it crash", "read me what it says about fix the build", "don't fix it yet", "fix it and push it", "fix it and delete the old levels"): h.order = order; held(order)
     h.order = "go on"; held("what a planner made of it", dict(do="loop", act="fix", text="fix it and delete the old levels"))
-    h.order = "fix it"; h.terppilot = Fake(guest="another program", window=None); held("another program asks"); h.terppilot = Fake(guest=None, window=None)
+    h.order = "fix it"; h.terppilot = Fake(guest="another program", window=None); held("another program asks"); h.terppilot = Fake(guest=None, window=None, check=lambda: None)
     playtest.accounts = Fake(find=lambda n: str(AGENT) + ".cmd" if n in ("codex", "claude") else None); h.order = "have claude fix it"; held("another agent")
     h.order = "fix it"; p.notes = {}; p.asked.clear(); held("a command that he has not seen")
     p.touch(playtest.Place(project("elsewhere", {"main.py": GAME}))); held("another project")

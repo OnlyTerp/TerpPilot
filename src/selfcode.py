@@ -235,8 +235,7 @@ def suggest(actor, goal, seen, source, test, failure, check, action):
         raise Uncertain('I need a connected brain to propose that edit. I left the file alone.')
     if len(source) > 24000 or test and len(test.text) > 12000 or termflow.private(failure):
         raise Uncertain('I cannot safely send this source and test to the brain.')
-    test_name = f' and {test.caller[0].name}' if test else ''
-    if not actor.approve('Share this source' + test_name + (' and the failure' if failure else '') + ' with your brain for a proposed edit?', str(seen.folder / seen.file)):
+    if not actor.approve('Share this source' + (f', {test.caller[0].name} and the failure' if test and failure else f' and {test.caller[0].name}' if test else ' and the failure' if failure else '') + ' with your brain for a proposed edit', str(seen.folder / seen.file)):
         return None
     check()
     data = dict(request=goal, language=Path(seen.file).suffix, source=source, test=test.text if test else '', failure=failure[-2400:])
@@ -391,7 +390,7 @@ def handle(actor, window, goal, start):
                 test = runnable(seen, source)
             if not test:
                 raise Uncertain('I cannot identify one safe runnable file or test.')
-            if not actor.approve('Run this project code? Only run code you trust.', test.card):
+            if not actor.approve('Run this project code. Only run code you trust', test.card):
                 return result('declined', 'I did not run it.')
             current()
             code, output = test.execute(source, front)
@@ -409,7 +408,7 @@ def handle(actor, window, goal, start):
         if action == 'fix':
             if not test:
                 raise Uncertain('Name the source and focus a failing test or its error; I cannot identify one matching test.')
-            if not actor.approve('Reproduce the failing test? Only run code you trust.', test.card):
+            if not actor.approve('Reproduce the error. Only run code you trust', test.card):
                 return result('declined', 'I did not run or change anything.')
             unchanged()
             code, failure = test.execute(source, front)
@@ -444,14 +443,14 @@ def handle(actor, window, goal, start):
         elif source.path.suffix == '.json':
             json.loads(new)
         patch, summary = review(name, body, new)
-        if not actor.approve('Change the unsaved editor buffer?' if dirty else 'Save this change and keep a local backup for undo?', str(source.path) + '\n' + patch):
+        if not actor.approve('Change the unsaved editor buffer' if dirty else 'Save these changes and keep a local backup for undo', str(source.path) + '\n' + patch):
             return result('declined', 'I left the source alone.')
         unchanged()
         if dirty:
             if not editor.write_buffer(body, new):
                 return result('unproven', 'I could not verify the editor change. Inspect it before saving.')
             def back():
-                if not actor.approve('Undo my unsaved editor change?', str(source.path)):
+                if not actor.approve('Undo my unsaved editor change', str(source.path)):
                     raise PermissionError('source change')
                 current()
                 if not editor.write_buffer(new, body):
@@ -467,7 +466,7 @@ def handle(actor, window, goal, start):
         if not test:
             test = runnable(seen, after)
         checked = ''
-        if test and actor.approve('Check the change by running this project code? Only run code you trust.', test.card):
+        if test and actor.approve('Check the change by running this project code. Only run code you trust', test.card):
             current()
             code, output = test.execute(after, front)
             if isinstance(test, bugrun.Tests):

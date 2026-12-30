@@ -672,6 +672,25 @@ writes = ["skriv", "skrive", "si", "fortell", "svar", "svare", "søk", "søke", 
 never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", "hvis", "om", "ingen", "verken", "skal", "bør", "(la være|la vær|lat vere|unngå|forbudt|slipp å|i stedet for)", "vent med"]
 
 [no.cards]
+"{} in new folder {}, keeping originals" = "{} i den nye mappen {}, originalene beholdes"
+"Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "Løs denne filen og lagre flettingen lokalt hvis testene går gjennom. Ved feil avbryter jeg hele flettingen"
+"Undo my recovery and remove the file I created" = "Angre gjenopprettingen min og fjern filen jeg laget"
+"Commit only these changes locally and create local tag {}. No push" = "Commit bare disse endringene lokalt og lag den lokale taggen {}. Ingenting sendes"
+"Commit only these changes locally. No push" = "Commit bare disse endringene lokalt. Ingenting sendes"
+"Undo this merge with a new local revert commit" = "Angre denne flettingen med en ny lokal commit"
+"Save these changes and keep a local backup for undo" = "Lagre disse endringene og behold en lokal kopi for å angre"
+"Build the project and write its output. Only run code you trust" = "Bygg prosjektet og skriv resultatet. Kjør bare kode du stoler på"
+"Check the change by running this project code. Only run code you trust" = "Kontroller endringen ved å kjøre denne prosjektkoden. Kjør bare kode du stoler på"
+"Several shortcuts say VS Code. Open this folder with this program" = "Flere snarveier heter VS Code. Åpne denne mappen med dette programmet"
+"Share this source and the failure with your brain for a proposed edit" = "Del denne koden og feilen med hjernen din, så den foreslår en endring"
+"Share this source with your brain for a proposed edit" = "Del denne koden med hjernen din, så den foreslår en endring"
+"Share this source and {} with your brain for a proposed edit" = "Del denne koden og {} med hjernen din, så den foreslår en endring"
+"Share this source, {} and the failure with your brain for a proposed edit" = "Del denne koden, {} og feilen med hjernen din, så den foreslår en endring"
+"Change the unsaved editor buffer" = "Endre teksten i editoren som ikke er lagret"
+"Undo my unsaved editor change" = "Angre endringen min i editoren som ikke er lagret"
+"Run this project code. Only run code you trust" = "Kjør denne prosjektkoden. Kjør bare kode du stoler på"
+"Restore this file from Git and keep a local backup for undo" = "Gjenopprett denne filen fra Git og behold en lokal kopi for å angre"
+"Recover this missing file from the last Git commit" = "Hent denne manglende filen fra den siste Git-commiten"
 "Queue for {}: up to {} at once this session" = "Kø for {}: opptil {} samtidig i denne økten"
 "Stop agent {} in {}" = "Stopp agent {} i {}"
 "Reproduce the error. Only run code you trust" = "Framkall feilen igjen. Kjør bare kode du stoler på"
@@ -975,6 +994,7 @@ never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", 
 "Copy a table with the formula \"{}\" in it" = "Kopiere en tabell med formelen \"{}\" i"
 
 [no.about]
+"Replace {} with {} in the open script" = "Bytt ut {} med {} i det åpne skriptet"
 "This can run project code and take a while. Nothing is published" = "Dette kan kjøre prosjektets kode og ta litt tid. Ingenting blir publisert"
 "only this occurrence" = "bare denne gangen"
 "The earlier one may still arrive. This could make two copies" = "Den forrige kan fortsatt komme fram. Da blir det to"
