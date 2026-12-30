@@ -456,6 +456,27 @@ def missing_picture(answer):
 DRAW_FROM = "\nWhat it has to show: "
 
 
+class PlannerTalk(list):
+    """A reply can resolve 'that'. Keep it out of the lines used to decide what he ordered or agreed to."""
+    reply = None
+
+
+def last_reply(session, result, rules):
+    if (result["status"] not in ("done", "answer") or result.get("addressed") or agent_readback(result)
+            or rules is privacy.Names.UNREAD or rules is not privacy.names.all()):
+        return None
+    steps = result.get("steps")
+    last = steps and steps[-1].get("do")
+    # The reader (also in quiet mode) and the player may have answered for themselves.
+    addon = session.host.addons.get("reader" if last == "page" else "playit") if last in ("page", "playit") else None
+    answer = getattr(addon, "outcome", "")
+    if session.hush and not (last == "page" and answer):
+        return None                            # not a private lookup, or passages for the planner alone
+    text = answer or result.get("say")
+    if text and not privacy.secret(text) and not (getattr(session, "secrets", ()) and session.secret(text)):
+        return time.monotonic(), rules, text[:360], reflex.document(getattr(session.terppilot, "window", None))
+
+
 class Session:
     """Everything behind one call window."""
     waking, gone = None, False              # the thread that fetches the thinker; is all of this over
@@ -1227,6 +1248,7 @@ class Session:
         self.taken, self.since, self.handed = 0, [], []         # words not yet part of a request, and the last request
         self.raw, self.kept, self.recent = "", "", []           # the open turn as written, a request left over from the last one, who said what lately
         self.service_rules = None
+        self.last_reply = None
         self.wrote = self.spoke = self.closed = 0.0             # when the last word came in, the voice began a reply, the turn closed
         self.breaths = collections.deque(maxlen=6)      # how long he paused after words that sounded finished, before he went on; 0 for a request said in one go
         self.loud, self.heard_from, self.moved_by = 0.0, 0.0, None      # seconds of speech at the microphone; the first sign of life
@@ -5392,7 +5414,19 @@ class Session:
         # source token. Once the privacy list changes, keep only his words.
         rules = getattr(self, "service_rules", None)
         restricted = rules is not None and (rules is privacy.Names.UNREAD or rules is not privacy.names.all())
-        return [f"{who}: {t}" for who, t in talk if t and (not restricted or who == "user")]
+        lines = PlannerTalk()
+        previous = getattr(self, "last_reply", None)
+        source = self.job[-1] if getattr(self, "job", None) else None
+        if (previous and not restricted and time.monotonic() - previous[0] < 180 and previous[1] is privacy.names.all()
+                and not isinstance(source, horizon.Watch) and (not isinstance(source, queue.Queue) or getattr(source, "here", False))):
+            lines.reply = previous[2:]
+        for who, text in talk:
+            if not text or restricted and who != "user":
+                continue
+            if who == "assistant" and previous and text[:360] == previous[2]:
+                continue                        # also transcribed by the voice, or written back into the bar
+            lines.append(f"{who}: {text}")
+        return lines
 
     # ---- work -------------------------------------------------------------
     def his_part(self):
@@ -5788,6 +5822,7 @@ class Session:
             self.job = epoch, goal, talk, upto = watch.next_job(self) if watch else self.jobs.get()
             self.resumed_scope = None
             read_scope = False
+            reply_rules = None
             spare.hand(self).acquire()
             returning = upto if isinstance(upto, horizon.Watch) else None
             if isinstance(upto, begun.Part):    # he is still saying the rest
@@ -5854,6 +5889,7 @@ class Session:
                 local_command = turns is LOCAL_TURNS and not (returning or ours or went or about) and (not errand or getattr(errand, "here", False))
                 steerable = local_command and not (getattr(self.terppilot, "guest", None) or self.from_phone())
                 if steerable or early:
+                    reply_rules = privacy.names.all()
                     live.origin = getattr(errand or talk, "origin", None)
                     if head and not live.origin:
                         live.origin = head.origin or self.spoken_at
@@ -6185,6 +6221,8 @@ class Session:
             if r["status"] != "turn":
                 self.host.noted(goal, dict(r, steps=went.steps + (r.get("steps") or [])) if went else r)
             check_status()
+            # Publish before waking a typed caller. Neither a transcript nor a second speaking of the answer is required.
+            self.last_reply = None if (reply_rules is None or stopped or shut or routine or deferred or scope is not None) else last_reply(self, r, reply_rules)
             if errand:
                 errand.put(dict(r, status="stopped" if stopped else r["status"]))
             if stopped:

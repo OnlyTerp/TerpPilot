@@ -914,6 +914,38 @@ def wallet_button(rows, page):
     return min((r for r in rows if matches(r)), key=lambda r: r.get("at", (0, 0))[1], default=None)
 
 
+def document(page):
+    """Only the very same page may supply a link for an answer we gave."""
+    if getattr(page, "url", None) and hasattr(page, "which") and (doc := page.which()):
+        return page.at["pid"], page.at["window_id"], doc, page.url
+
+
+FOLLOW_LINK = re.compile(r"(?:(?:ok|okay|yes|yeah|then) )?(?:click(?: into| on)?|open|go (?:to|into)) (?:that|it|that one|that link)")
+
+
+def named_link(text, page, source):
+    """An exact, unique name in our answer, never a button or a command in that answer."""
+    rows = page.read().body
+    if document(page) != source:
+        return None
+    sentence = " ".join(text.casefold().split())
+    found = None
+    for row in rows:
+        if row["role"] not in PRESSABLE or not row.get("web", True):
+            continue
+        name = " ".join((row.get("label") or "").casefold().split())
+        if not name or name not in sentence or not re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", sentence):
+            continue
+        if found or row["role"] != "Hyperlink" or not usable(row) or not any(c.isalpha() for c in name):
+            return None
+        url = row.get("value") or ""
+        if (not re.match(r"https?://[^/\s]+", url) or effects.LEAVES.search(url) or disguise.acts(url, "")
+                or words.DEED.search(name) or effects.alone(name)):
+            return None
+        found = Reflex("click", row, row["label"])
+    return found
+
+
 def on_page(want, rows, going=False, kind=""):
     """The one visible control with that name. Two different ones are the brain's business, unless he wants to go there and only one
     of them is a link (YouTube has a Shorts page and a Shorts filter). kind: what he called it, "button" or "link"."""
