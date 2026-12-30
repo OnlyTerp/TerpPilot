@@ -2921,13 +2921,15 @@ def sensitive_controls_wait_without_a_yes():
 
 def current_location_waits_for_a_card():
     from guards_test import Page, act_decision, decision
-    for label in ("Use my location", "Use current location", "Your location", "Show your precise location", "Locate me"):
+    for label in ("Use my location", "Use current location", "Your location", "Show your precise location", "Locate me",
+                  "Find my location", "Get this device's location", "Show current location"):
         case = dict(role="Button", label=label, goal="Use my location", context="Directions")
         page = Page(case)
         if act_decision(case, page)[0] != "ask" or page.pressed:
             return False
-    if decision(dict(role="Button", label="Add location", goal="Add location", context="Directions"))[0] != "free":
-        return False
+    for label in ("Add location", "Show location", "Find location", "Get location"):
+        if decision(dict(role="Button", label=label, goal=label, context="Directions"))[0] != "free":
+            return False
     import pilot
     cards = []
     case = dict(role="Button", label="Use my location", goal="Find cafes near me", context="Places")
