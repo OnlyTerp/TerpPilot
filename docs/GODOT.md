@@ -17,6 +17,7 @@ The helper is one readable script. It opens no port, runs nothing that is sent t
 | **Nodes** | "Add a camera to this." "Give it a timer and call it attack timer." "Put a collision shape on that, a circle." "Add three more coins." "Rename this to boss." "Dupe this one." "Get rid of that one." |
 | **Scripts** | "Stick the coin script on this." "Make a new script for this, call it door." |
 | **Values** | "Set the speed to 300." "Make it twice as big." "Move it up a bit." "Hide this for now." "Make this guy green." "Set the spawn timer to two and a half seconds and make it autostart." |
+| **In your scripts** | "What's the player's jump speed?" "Set the player's speed to 250." "Add a comment at the top of coin.gd saying it handles pickups." |
 | **Find** | "Open the pause menu." "Go to line 20 in the enemy script." "Where's that jump sound?" "Which scenes use the coin?" |
 | **Keys** | "Add a dash button, put it on shift." "Let me jump with W too." "What key is jump on?" |
 | **Collisions** | "What does this collide with?" "Why does he walk right through the enemies?" "Make it hit the enemies too." |
@@ -29,7 +30,8 @@ The helper is one readable script. It opens no port, runs nothing that is sent t
 
 ## Good to know
 
-- **It asks** before it removes a node, before it hands work to an agent, and before the helper goes in or out. Everything else is a change you can undo, and nothing is saved until you save.
+- **It asks** before it removes a node, before it hands work to an agent, and before the helper goes in or out. Everything else is a change you can undo, and nothing is saved until you save, except a value or comment in a script.
+- **In a script** it changes only a plain number, text or on/off that has a name of its own, or adds a comment. The file is saved, unless you have other unsaved changes in it. Reading one needs no helper. What a script does is work for your coding agent.
 - **Importing** copies. Programs in a folder or zip are left out, and nothing in the project is replaced.
 - **Exporting** needs Godot's export templates, about 1.3 GB. If they are missing, it opens Godot's own window for them. The build goes to the folder in your export preset, or else to `build`. It makes a preset when there is none.
 - **A new key** in the input map does nothing by itself. A script has to ask for it, and you are told the line.

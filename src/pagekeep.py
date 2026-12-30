@@ -23,6 +23,9 @@ BOOKMARK = re.compile(rf"(?:bookmark|favou?rite) (?:this|the(?: current)?) {PAGE
 PDF = re.compile(rf"(?:save|print|export|download|turn|convert|keep) (?:this|the)(?: whole)?(?: {PAGE})? (?:as|to|into|in) (?:an? )?(?:pdf|p d f)(?: file)?(?: (?:called|named|as) (?P<name>.+))?|(?:make|create) (?:me )?a pdf (?:of|from|out of) (?:this|the)(?: whole)?(?: {PAGE})?(?: (?:called|named) (?P<other>.+))?")
 FETCH = re.compile(r"(?:download|save) (?:this|the|that)(?: (?P<what>(?!pages?\b|sites?\b|website\b|tabs?\b)[\w-]+(?: [\w-]+)?))??(?: file)?(?: (?:as|in)(?: an?)? (?P<kind>[\w ]+?))?(?: (?:file|format|version))?(?: (?:to|in|into) (?:my |the )?downloads(?: folder)?)?")
 STAR = re.compile(r"(?i)bookmark|favou?rit|lesezeichen|marcador|signet|marque-page|preferit|segnalibr|bladwijzer|zak\u0142ad|ulubion|bokm\u00e4rk|bogm\u00e6rk|bokmerk")
+# What each browser calls its own things, by class or by id: Chrome 1xx, Edge 159 and Firefox 162, as seen in the real ones
+STARS = re.compile(r"StarView|PageActionView|^star-button-box$")
+PRESS, CANCEL, MENUS = {"action-button", "print", "print-button"}, {"cancel-button", "cancel"}, {"p": "appMenu-print", "s": "appMenu-save-file"}
 KEPT = re.compile(r"(?i)^(?:edit|remove|change)\b|bearbeiten|entfernen|modifier|supprimer|editar|quitar|modifica|rimuovi|bewerken")
 KINDS = {"plain text": "txt", "text": "txt", "txt": "txt", "pdf": "pdf", "epub": "epub", "ebook": "epub", "e book": "epub", "kindle": "mobi azw3", "csv": "csv", "zip": "zip", "word": "docx doc", "excel": "xlsx xls", "spreadsheet": "xlsx xls ods csv", "json": "json",
          "xml": "xml", "mp3": "mp3", "audio": "mp3 m4a wav ogg", "png": "png", "jpg": "jpg jpeg", "jpeg": "jpg jpeg", "image": "png jpg jpeg webp gif", "picture": "png jpg jpeg webp gif", "photo": "jpg jpeg png webp", "powerpoint": "pptx ppt", "markdown": "md", "svg": "svg", "tar": "tar gz tgz"}
@@ -55,7 +58,7 @@ class Keeper:
     """One such request, in one browser window."""
     def __init__(self, host, page, check):
         self.host, self.page, self.check, self.hwnd = host, page, check, page.at["window_id"]
-        self.a = pages.client()
+        self.a, self.fox = pages.client(), bool(getattr(page, "fox", False))
         if not getattr(page, "doc", None):
             page.steady()
 
@@ -77,8 +80,12 @@ class Keeper:
         return self.a.ElementFromHandle(hwnd or self.hwnd)
 
     def every(self, root, kind=None, **props):
-        found = root.FindAll(4, self.a.CreatePropertyCondition(pages.KIND, kind) if kind else self.a.CreateTrueCondition())
+        found = root.FindAll(4, self.a.CreatePropertyCondition(pages.KIND, kind) if kind else self.a.CreatePropertyCondition(30011, props["AutomationId"]) if "AutomationId" in props else self.a.CreateTrueCondition())
         return [e for e in map(found.GetElement, range(found.Length)) if all(getattr(e, "Current" + k) == v for k, v in props.items())]
+
+    @staticmethod
+    def key(e):
+        return tuple(e.GetRuntimeId() or ())
 
     @staticmethod
     def invoke(e):
@@ -100,7 +107,8 @@ class Keeper:
     def star(self):
         """The star of the browser itself. What a page calls so lies inside its document, and is not asked."""
         bars = [e for e in self.every(self.root(), 50021) if not pages.drawn(e, self.root(), vivaldi=False)]
-        return next((b for bar in bars for b in self.every(bar, 50000) if STAR.search(b.CurrentName or "") and (b.CurrentClassName or "").endswith(("ActionView", "StarView", "Button", ""))), None)
+        some = [b for bar in bars for b in self.every(bar, 50000) if STAR.search(b.CurrentName or "")]
+        return next((b for b in some if STARS.search(b.CurrentClassName or "") or STARS.search(b.CurrentAutomationId or "")), None) or (some[0] if len(some) == 1 else None)       # beside it stands the button for the list of all of them, and one of his bookmarks can have that word in its name
 
     def bookmark(self):
         star = self.star()
@@ -109,9 +117,14 @@ class Keeper:
         was, title = star.CurrentName, self.title()
         if KEPT.search(was):
             return "It is in your bookmarks already."
-        before = set(self.small())
+        before, says = set(self.small()), lambda: (s := self.star()) and s.CurrentName != was and s.CurrentName
         self.invoke(star)
-        now = self.until(lambda: (s := self.star()) and s.CurrentName != was and s.CurrentName, 4)
+        if self.fox:                            # its star changes when the little window behind it closes. Never with Escape: that takes the new mark away again
+            if done := self.until(lambda: next((b for box in self.every(self.root(), AutomationId="editBookmarkPanelDoneButton") for b in self.every(box, 50000)), None), 1.5):
+                self.invoke(done)
+            now = self.until(says, 8)           # after a few seconds it closes by itself
+        else:
+            now = self.until(says, 3) or self.star() and self.star().CurrentName == was and not self.invoke(self.star()) and self.until(says, 3)          # Edge does not hear it in its first seconds
         for h in set(self.small()) - before:         # the little window with its name: closing it keeps the mark, its other button takes it away again
             try:
                 if close := next(iter(self.every(self.root(h), 50000, ClassName="ImageButton")), None):
@@ -124,6 +137,15 @@ class Keeper:
 
     def menu(self, key, *through):
         """The entry of the browser's menu with this shortcut behind it, in whatever language. through: is it one level further down."""
+        if self.fox:
+            button = next(iter(self.every(self.root(), AutomationId="PanelUI-menu-button")), None)
+            if not button:
+                raise Unsure("this browser's menu cannot be read from here")
+            self.invoke(button)
+            if not (found := self.until(lambda: next((e for h in (0, *self.small()) for e in self.every(self.root(h), 50000) if (e.CurrentAutomationId or "").startswith(MENUS[key])), None), 2)):
+                self.invoke(button)             # it closes again
+                raise Unsure("the browser's menu has no such entry")
+            return found
         button = next(iter(self.every(self.root(), 50000, ClassName="BrowserAppMenuButton")), None)
         if not button:
             raise Unsure("this browser's menu cannot be read from here")
@@ -188,16 +210,17 @@ class Keeper:
         return path
 
     def pdf(self, name=""):
-        self.invoke(self.menu("p"))
+        entry, had = self.menu("p"), {self.key(e) for kind in (50000, 50003) for e in self.every(self.root(), kind)}
+        self.invoke(entry)
+        new = lambda kind: [e for e in self.every(self.root(), kind) if self.key(e) not in had]          # a page can have a "Save" and a list of printers of its own
+        called = lambda e, names: bool(names & {*(e.CurrentClassName or "").split(), e.CurrentAutomationId})
         def form():
-            for e in self.every(self.root(), 50000):
-                if e.CurrentClassName == "action-button" and e.CurrentIsEnabled:
-                    return e
+            return next((e for e in new(50000) if called(e, PRESS) and e.CurrentIsEnabled), None)
         save = self.until(form, READ, .2)
         if not save:
             raise Trouble("the browser did not get this page ready to print")
-        cancel = next((e for e in self.every(self.root(), 50000) if e.CurrentClassName == "cancel-button"), None)
-        to = next((e for e in self.every(self.root(), 50003) if "select" in (e.CurrentClassName or "")), None)
+        cancel, boxes = next((e for e in new(50000) if called(e, CANCEL)), None), new(50003)
+        to = next((e for e in boxes if e.CurrentAutomationId == "printer-picker"), None) or next((e for e in boxes if "pdf" in self.value(e).casefold()), None) or next(iter(boxes), None)
         try:
             if not to or "pdf" not in self.value(to).casefold():
                 self.choose(to)
