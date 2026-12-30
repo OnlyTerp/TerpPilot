@@ -288,6 +288,7 @@ TESTS.append("formcheck_test.py"); TESTS.append("webstate_test.py")
 TESTS.append("onepiece_test.py"); ELSEWHERE["onepiece"] = "Chrome and a hidden desktop"
 TESTS.append("webparts_test.py"); STRICT.add("webparts")          # who of them gets which sentence
 TESTS.append("saves_test.py")
+TESTS.append("heavypc_test.py")
 TESTS.append("refused_test.py")          # the file is busy, read-only or taken, the disk is full, he may not write there
 TESTS.append("save_retry_freshness_test.py")
 TESTS.append("handsfree_clash_test.py")

@@ -537,6 +537,7 @@ class Session:
     typed_job = None                        # a typed job that the brain works on: what he types to change it belongs to it, see onejob.py
     told_late = "", -99.0                   # when he was told last that it was too late for what he said, see just_done
     speech_cut = 0                          # Stop or a call ending, also when the work itself goes on
+    slow_speech = slow_brain = 0            # consecutive slow replies; at two he has heard the suggestion
     last_heard = "", 0.0                    # the same from this PC's ears, until something has come of it
     piece = "", 0.0                         # what he said last and when, as long as it is not passed on: nothing before the first call
     wake_result = None                      # a direct wake receipt waiting for this call to connect
@@ -814,6 +815,11 @@ class Session:
             # A replaced listener can finish after the new microphone takes over.
             callback = self.turn_here if local else self.here
             callback(text, began, ended, capture=self.voice_capture(ears))
+            if (local and self.slow_speech < 2 and getattr(self, "ears", None) is ears and not ears.approving()
+                    and s["ears"].get("use") in ("auto", "large", "small", "tiny")):
+                self.slow_speech = self.slow_speech + 1 if ears.took > max(2, ended - began) else 0
+                if self.slow_speech == 2:
+                    self.push(t="note", text="This PC can't keep up with your speech. Try typing your requests instead.")
         if not local:
             ears = Ears(heard, want=s["ears"], tell=self.served, waited=lambda: self.mode == "hold" and words.returns)
         else:
@@ -6264,6 +6270,10 @@ class Session:
                 door.ask(self.host, "narrate", "stepped", text, f["ok"], (s, name) if f["ok"] and not f.get("saving") and not self.saves and not getattr(self.terppilot, "unseen", False) else None)
             self.saves = False
             self.log("step", text=text, ok=f["ok"], ms=f["ms"], code=f.get("code") or ("delivered" if f["ok"] else "could_not"))
+        elif kind == "local_brain" and self.slow_brain < 2:
+            self.slow_brain = self.slow_brain + 1 if f["first"] > 6000 else 0
+            if self.slow_brain == 2:
+                self.push(t="note", text="The local model is slow on this PC. Try a smaller model in Settings.")
         elif kind == "saving":
             self.saves = True                   # the step that comes now is pressed, and maybe not saved
             self.push(t="step", text=tongue.say("Saving..."), ok=True, doing="save")        # it can take a while until that is known
