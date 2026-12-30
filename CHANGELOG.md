@@ -17,6 +17,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Android core, still separate from the preview: in tests with a pretend phone, "set another pasta timer for three quarters of an hour and five minutes" now gives a 50-minute timer called "pasta". The core also asks which volume you mean when several are shown and keeps a missed-call question read-only when you add "don't call back".
 - You can stop to think behind the start phrase as you can in a call: what you add is part of the same request, even when the first half sounded finished. Try this: "Hey Terp, look up the price ... of a new microphone."
 - "Hey Terp" is heard more often from across the room and over a game or music. It was often written down as another word, such as "Hater", and then nothing happened.
+- After "Hey Hermes, look at the login page and ..." it no longer talks into the rest of your sentence and then asks "Say that again?". It tells you that the request has left once you have finished.
 
 ### Known gaps
 

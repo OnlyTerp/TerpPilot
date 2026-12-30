@@ -3178,6 +3178,12 @@ class Session:
         """May these words go to the app that he named just before? Never while a question is open, from over there, or out of what was read to him."""
         return not (self.mode or self.pending or talked or self.far() or self.quoting(began)) and addressed.belongs(text)
 
+    def lets_him_finish(self):
+        """What he gave to an app has left, and the end of it may still come: "Hey Hermes, look at the login page and ... find out why it is slow". Nothing is said into that, or the echo canceller takes its beginning away."""
+        last = self.address_sent
+        while self.alone and last and last is self.address_sent and self.jobs.empty() and (time.perf_counter() < last.ended + addressed.RIGHT_BEHIND or self.hears_now()[0] and time.perf_counter() < last.ended + 15):
+            time.sleep(.02)
+
     def hears_now(self):
         """Is he talking, or are his words being read? And how far has the sound been heard: on a slow PC this can be seconds behind the clock."""
         if self.wake and (self.wake.mode or self.wake.reading):
@@ -6441,6 +6447,8 @@ class Session:
                                     visible = getattr(errand, "still_visible", None)
                                     self.wake_result = (spoken, valid, self.soon, epoch, speech, visible, names)
                                     spoken = ""
+                        if spoken and r.get("addressed") and r["status"] == "done":
+                            self.lets_him_finish()
                         if spoken and (not valid or valid() and epoch == self.epoch and speech == self.speech_cut):
                             if r.get("addressed") or scope is not None:
                                 # The speech queue and retry can outlive this iteration.
