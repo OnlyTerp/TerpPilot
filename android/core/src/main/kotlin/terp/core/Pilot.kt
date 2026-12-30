@@ -1159,14 +1159,24 @@ class Pilot(
             var previous = ""
             var see = false
             var gone: Pair<Map<String, JsonElement>, Int>? = null
+            var lastLook: Seen? = null
+            var repeatedLook = false
             repeat(12) { turn ->
                 if (turns++ >= later.turns) return unproven()
                 if (turn > 0) emit(Event.Thinking)
                 val text = view(planner, see)
+                // Honour the second look too. A result may have arrived while the model replied.
+                if (repeatedLook && lastLook != null && shown == lastLook &&
+                    later.all.size == 1 && !later.paused && !later.fresh) return unproven()
+                repeatedLook = false
                 val update = if (planner.near && turn > 0 && problem.isEmpty()) Describe.changes(previous, text) ?: text else text
                 previous = text
                 later.read()
                 val question = runInterruptible { prompt() } + allowed?.let(Asks::rule).orEmpty() + problem + "\n" + update
+                val previousLook = lastLook
+                lastLook = null
+                val page = shown?.takeIf { !it.partial && !see && problem.isEmpty() }
+                val actions = performed.size
                 problem = ""
                 see = false
                 try {
@@ -1174,6 +1184,12 @@ class Pilot(
                     val end = follow(planner, question)
                     when (end.act) {
                         "look" -> {
+                            // Two explicit looks at the same full page, with no intervening step or correction.
+                            if (end !== unended && page != null && actions == performed.size &&
+                                later.all.size == 1 && !later.paused && !later.fresh) {
+                                repeatedLook = page == previousLook
+                                lastLook = page
+                            }
                             if (end === unended) problem = "\nThe last reply had no ending. Finish this one with exactly one ending."
                             delay(120)
                         }
