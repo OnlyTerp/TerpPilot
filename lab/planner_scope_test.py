@@ -157,6 +157,35 @@ class SearchScope(unittest.TestCase):
         self.assertEqual(self.request("Search Meadow", [GO]), "ask")
         self.assertFalse(self.out + self.page.did)
 
+    def test_app_name_is_not_a_search_job(self):
+        self.editor()
+        def missing(*args, **kwargs):
+            raise pilot.AppChanged("no installed app is called 'Meadow'")
+        self.desk.open = missing
+        self.assertEqual(self.request("Show the app I was using earlier", [dict(do="open", app="Meadow", say="Opened.")]), "ask")
+        self.assertEqual(self.request("Google Chat", [GO]), "ask")
+        self.assertEqual(self.request("Meadow Editor", [GO]), "ask")
+        self.assertFalse(self.out)
+        self.assertEqual(self.request("Change the Build box to Release and leave it there.",
+                                      [dict(do="set", id=2, value="Release"),
+                                       dict(do="answer", say="Build reads Release.")]), "answer")
+        self.assertEqual(self.page.rows[2]["value"], "Release")
+
+    def test_app_choice_can_continue_the_original_job(self):
+        self.editor()
+        self.assertEqual(self.request("Note which application we use in the Build box",
+                                      [dict(do="ask", say="Which app should I use?")]), "ask")
+        self.assertEqual(self.request("Teams", [dict(do="set", id=2, value="Teams"),
+                                                 dict(do="answer", say="Build reads Teams.")]), "answer")
+        self.assertEqual(self.page.rows[2]["value"], "Teams")
+
+    def test_local_search_after_app_question_is_about_files(self):
+        self.assertEqual(self.request("Open my chat app", [dict(do="ask", say="Which app should I open?")]), "ask")
+        self.assertEqual(self.request(PRIVATE, [GO]), "ask")
+        self.assertIn("local folder", self.talk[-1])
+        self.assertEqual(self.request("the blue one", [GO]), "ask")
+        self.assertFalse(self.out)
+
     def test_document_reply(self):
         self.assertEqual(self.request("Open a local document", [dict(do="ask", say="Which document?")]), "ask")
         for name in ("Google Weekly Notes.pdf", "Google for Education", "Search Summer Plans.pdf"):

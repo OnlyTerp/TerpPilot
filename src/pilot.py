@@ -4873,14 +4873,21 @@ class TerpPilot:
         reminder_reply = answering and self.reminder_question
 
         def local_lookup(text):
+            # "Google Chat" can be the app's name, not permission to search
+            # the web. It doesn't start a file search on subsequent turns.
             if choosing and reflex.search_name(text, bool(name_reply or local_reply)):
-                return True
+                return name_reply or "file"
             if any(reflex.local_search(part) and not reflex.searches_here(part, self.window) for part in tongue.parts(text)):
-                return True
-            # A request to look something up stays read-only. Asking for a
-            # filename in the middle of another job does not change that job.
-            return bool(local_reply) and (not words.has_order(text) or
-                                    re.search(r"\b(?:again|it|that|those|them|same|there|instead)\b", reflex.plain(text)) is not None)
+                return "file"
+            if local_reply:
+                # Only protect a replacement name after a guarded lookup.
+                # "Which app?" mid-job can simply choose where to continue.
+                if name_reply == "app":
+                    if len(words.clean(text)) <= 4 and not words.has_order(text):
+                        return "app"
+                elif not words.has_order(text) or re.search(r"\b(?:again|it|that|those|them|same|there|instead)\b", reflex.plain(text)):
+                    return "file"
+            return ""
 
         self.steps, self.waited, self.first, self.focus_ms, self.began, self.clock, self.lapped = [], 0.0, None, 0.0, start, [{}], start
         self.refused, self.doubt, self.in_steps = None, None, 0
@@ -5750,7 +5757,8 @@ class TerpPilot:
             # A cancelled answer can be corrected. Keep only the guard against
             # clicking a bare name, never a move, pending action or approval.
             self.open = status == "ask" or (status == "stopped" and answering and not game and not self.steps and not receipts)
-            self.search_question = self.open and local_lookup(goal)
+            lookup = local_lookup(goal) if self.open else ""
+            self.search_question = bool(lookup)
             if (status == "ask" and say == small.NEW_VALUE) or (status == "stopped" and self.field_question):
                 self.field_question = "cancelled"
             elif status == "ask" and ((say or "").startswith(small.FIELD_QUESTION) or small.numeric_target(goal)):
@@ -5761,8 +5769,8 @@ class TerpPilot:
             if self.open and not self.guest:
                 if app_changed:
                     self.name_question = "app"
-                elif self.search_question:
-                    self.name_question = name_reply or "file"
+                elif lookup:
+                    self.name_question = lookup
                 # A general clarification can be answered with a new instruction,
                 # not just the name of an app to launch.
                 elif re.search(r"\b(?:which|what) (?:\w+ ){0,3}(?:app|application|program|edition)\b(?! or control\b)", say or "", re.I):
@@ -6220,12 +6228,12 @@ class TerpPilot:
                         step["_local_lookup"] = True  # require fresh consent even for a previously approved read
                     elif (local_only and step.get("do") not in ("look", "ask", "answer", "done", "fail", "scroll", "window")      # those only read
                             and not (step.get("do") == "fill" and reflex.writes_after(goal))      # from one table he can see into another
-                            and not (name_reply == "app" and step.get("do") == "open"
+                            and not (local_only == "app" and step.get("do") == "open"
                                      and str(step.get("app") or "").casefold() == goal.strip().strip('"“”').casefold())
                             and not _explorer_search(self.window, step)
                             and not (step.get("do") == "sys" and step.get("act") == "find")):
                         self.drop()
-                        if name_reply == "app":
+                        if local_only == "app":
                             return finish("ask", "Which app should I open? Please give its full name.")
                         return finish("ask", "Which local folder or file should I search? For a web search, please give me a separate public query.")
                     if progress and not game and step.get("do") in ("type", "set"):
@@ -7197,7 +7205,7 @@ class TerpPilot:
                         if launch_question(goal, name):
                             return finish("ask", "I left the app alone. Do you want me to open it?")
                         approval = not self.guest and envelope.launches(name, self.order or self.spoken)
-                        bind_reply = local_only and name_reply == "app"
+                        bind_reply = local_only == "app"
                         launch = self.prepare_open(desktop, str(name), approval=approval or bind_reply)
                         if approval and not agrees(f"Open {whole(name, 80)}", whole(name, 80)):
                             return finish("declined", "Okay, I left it closed.")
