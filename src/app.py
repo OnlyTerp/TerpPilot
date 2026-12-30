@@ -2886,7 +2886,11 @@ class Session:
         if not wrote:
             return
         self.log("unclear", text=wrote)
-        now = time.perf_counter()
+        now, p = time.perf_counter(), self.pending
+        if p and p.get("put") and began > p["put"] and not (p.get("unclear") or self.mode or self.speaking or self.far()) and words.verdict(wrote) is not None and not self.speakers.surely(began, now):
+            p["unclear"] = True                 # it may have been his answer, and he waits. It counts only once it is heard, and this is said once
+            self.speak("Say that again?")
+            return True
         if not (self.mode or self.pending) and self.like_stop(wrote, True) and words.not_own(wrote, self.saying if self.speaking else "") and not self.speakers.surely(began, now) and self.pause_doubt(wrote, began, now, unsure=True):
             return True
         if self.mode or self.pending or self.speaking or self.far() or not self.unsent() or not wake.clear_source(self.speakers, began, time.perf_counter()):

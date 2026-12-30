@@ -280,6 +280,9 @@ def questions():
                 ask("Delete order", "Maya - Lamp"); until(lambda: c.s.pending and c.v.saying and c.pushed[-1].get("wav")); k = c.v.saying[-1][0]; [(c.v.spoke(n[0], False), c.v.spoke(n[0], True)) for n in list(c.v.saying)[:-1]]; c.v.spoke(k, False); time.sleep(.5); c.v.paused(k, share); c.hears("yes"); time.sleep(.3)
                 check(f"a yes over its voice, far louder than its rest, with {share:.0%} of the question read" + (": it counts" if counts else ": it does not"), box == [True] * counts, (box, c.s.pending)); c.s.answer(False, "test"); until(lambda: box); box.clear(); c.v.hush()
             c.s.under = under; c.plays = True
+            ask("Delete order", "Maya - Lamp"); until(lambda: c.s.pending and c.s.pending["put"] and not c.v.saying); had = len(c.spoken); c.s.speakers, was = Fake(surely=lambda *a: False, others=lambda: False, theirs=lambda *a: False), c.s.speakers
+            c.s.unclear_words("Yesterday", time.perf_counter()); c.s.unclear_words("Yes", time.perf_counter()); until(lambda: len(c.spoken) > had, 2); c.s.unclear_words("Yes", time.perf_counter()); time.sleep(.2)
+            check("a yes that was hardly heard approves nothing, and he is asked once to say it again", not box and c.s.pending and c.spoken[had:] == ["Say that again?"], (box, c.spoken[had:])); c.s.speakers = was; c.s.answer(False, "test"); until(lambda: box); box.clear()
             ask("Delete order", "Maya - Lamp"); until(lambda: c.s.pending and c.s.pending["put"]); had = len(c.spoken); c.hears("say that again"); until(lambda: len(c.spoken) > had)
             check("say that again: the question once more, and that is no answer", c.spoken[-1] == "Delete order: Maya - Lamp. Should I?" and not box, (c.spoken, box)); until(lambda: not c.v.saying); time.sleep(.5)
             c.s.stilled = 0; c.hears("yes"); until(lambda: box); check("and a yes after it counts", box == [True], box)
