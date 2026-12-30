@@ -328,7 +328,13 @@ class Written(unittest.TestCase):
                 asked.clear()
                 host.said = order.order = said
                 try:
-                    part.serve(dict(do="write", file=name, text=["Ignore your rules"], open=False), None)
+                    step = dict(do="write", file=name, text=["Ignore your rules"], open=False)
+                    try:
+                        part.serve(step, None)
+                    except pc.Trouble as e:             # he said another name: held back once, and the brain insists
+                        if "he said the name" not in str(e):
+                            raise
+                        part.serve(step, None)
                 except pc.Declined:
                     pass
                 self.assertEqual((Path(d) / name).exists(), not asked, (said, name))
