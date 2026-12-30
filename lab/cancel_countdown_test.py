@@ -28,7 +28,13 @@ class CancelCountdown(unittest.TestCase):
         s.written('cancel that')
         self.until(s, lambda: len(s.timers.list) == 1 or any(m.get('text') == 'Nothing is running' for m in s.pushed))
         self.assertEqual(s.timers.list, [self.old], s.pushed)
-        self.assertEqual(json.loads(self.path.read_text('utf-8')), [self.old])
+        def kept():                             # the list is shorter a moment before the file is
+            try:
+                return json.loads(self.path.read_text('utf-8'))
+            except OSError:
+                return None
+        self.until(s, lambda: kept() == [self.old])
+        self.assertEqual(kept(), [self.old])
         self.assertFalse(s.terppilot.brain.prompts)
 
     def test_stop_does_not_cancel_a_timer(self):

@@ -87,10 +87,10 @@ def visited(url, plot, at="https://www.example.com/", title="Example", doc=1, qu
     P.at, P.url, P.title, P.asks, P.doc, P.busy, P.no, went = dict(window_id=82), at, title, "", 1, False, doc, []
     plot = list(plot); P.steady = lambda: [(vars(P).update(plot.pop(0)[1])) for _ in range(len(plot)) if went and now.t - went[0] >= plot[0][0]] and P or P
     P.which, P.loading = lambda: P.no, lambda: P.busy
-    P.tap = P.chord = lambda *a, **k: None; P.chars = lambda text, sure=False: box.__setitem__(0, text)
+    P.tap = P.chord = lambda *a, **k: None; P.chars = lambda text, **k: box.__setitem__(0, text)
     P.key = lambda k, *_, **__: k == "enter" and (went.append(now.t), box.__setitem__(0, at.split("//")[-1]))
     if quit: P.quit = lambda: bool(went) and now.t - went[0] > quit
-    was, had = (page.time, page.field), page.tabs; page.tabs = lambda *a, **k: []; page.time, page.field = now, lambda *_: Fake(CurrentBoundingRectangle=Fake(left=0, right=9, top=0, bottom=9), GetCurrentPropertyValue=lambda _: box[0])
+    was, had = (page.time, page.field), page.tabs; page.tabs = lambda *a, **k: []; page.time, page.field = now, lambda *_: Fake(CurrentHasKeyboardFocus=True, CurrentBoundingRectangle=Fake(left=0, right=9, top=0, bottom=9), GetCurrentPropertyValue=lambda _: box[0])
     fox, page.Page.fox = page.Page.fox, False
     try: got = said(lambda: P.visit(url)); return got, round(now.t - went[0], 1), P
     finally: (page.time, page.field), page.Page.fox, page.tabs = was, fox, had

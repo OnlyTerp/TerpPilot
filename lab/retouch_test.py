@@ -73,6 +73,9 @@ ORDERS = ["Delete the last word.", "Delete the last sentence.", "Replace Tuesday
 
 
 def rules():
+    for said, before, want in (("Change out to in.", "out", "in|"), ("Replace log out with log in.", "log out", "log in|"),
+                               ("Change there to here.", "there", "here|"), ("Replace there with here in this document.", "there", "here|")):
+        check(said, after(said, before), want)
     for said in ("Change the word grey to orange in this document.", "Replace grey with orange here.",
                  "Change grey to orange in the text.", "Replace grey with orange in my document."):
         check(said, after(said, "painted grey"), "painted orange|")

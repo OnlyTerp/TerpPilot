@@ -65,4 +65,20 @@ for a, b, want in (("make it 42", "make it forty", False), ("make it 42", "make 
                    ("order 2 desks and 5 lamps", "order two decks and five lamps", True), ("order 3 lamps", "stop order three", False), ("order 3 lamps", "stop order three lamps", True), ("send it to Dan", "send it to Anna", True), ("remind me at 7", "remind me at seven pm", True)):
     check(f"{'all' if want else 'not all'} of {a!r}: {b!r}", words.caught_up(words.clean(a), words.clean(b))[1] == want)
 
+# ---- it begins to talk while he gives an order --------------------------------------------------------------------------------------------------------
+import threading, time                   # noqa: E402  the real session, only for this
+from turns_test import Fake, session, SAYS      # noqa: E402
+
+
+def softened(text, peak=.08, pending=False):
+    """The echo canceller took most of his voice away, because TerpPilot began to talk just then. The first sound was still as loud as he is (.08)."""
+    s, now = session(), time.perf_counter(); s.push, s.log, s.near, s.speaking, s.saying = lambda **k: None, lambda *a, **k: None, .08, True, SAYS
+    s.voice = Fake(hush=lambda: False, say=lambda t: None, know=lambda t: None, go_on=lambda: None); s.pending = dict(at=now - 9, put=now - 9, shown=0, yes=None, done=threading.Event()) if pending else None
+    s.ears = Fake(level=.02, peak=peak, talking=False); return bool(s.takes_turn(text, now - .4, now)), s.pending and s.pending["yes"]
+
+
+for t in ("Open Chrome.", "Go to Twitter.", "Play that.", "Scroll down."): check(f"his order as it begins to talk: {t}", softened(t)[0])
+for t, peak in (("Open Chrome.", .02), ("The biggest order is from free and there.", .08), ("The mayor said the work would begin in spring.", .08), ("Should I do it?", .08), ("Do it.", .08), ("Mm-hmm.", .08)): check(f"none of his, peak {peak}: {t}", not softened(t, peak)[0])
+for t in ("Yes, do it.", "Open Chrome."): check(f"never a yes: {t}", softened(t, pending=True)[1] is None)
+
 print("all good" if not bad else f"{bad} failed"); sys.exit(bool(bad))

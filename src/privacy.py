@@ -764,6 +764,7 @@ class Privacy:
         with past.lock:
             past.done = [d for d in past.done if d.at < since]
         s.recent, s.handed, s.outcome, s.last, s.raw, s.kept, s.piece, s.lastly, s.rest = [], [], None, None, "", "", ("", 0.0), "", None
+        s.last_reply = None
         s.truth = ("", -99.0)
         if habit := getattr(s, "habit", None):
             habit.forget(since)                 # how long he pauses

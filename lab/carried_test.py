@@ -1,0 +1,106 @@
+"""A long text arrives whole and once: line breaks where they belong, and the rest of it when he goes to another window meanwhile.
+    python lab/carried_test.py           Windows' own box is played, and a browser that gives letters to no box once he has left it"""
+import contextlib, sys, types
+from pathlib import Path
+from unittest.mock import patch
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]; sys.stdout.reconfigure(encoding="utf-8")
+import deaf, page, pilot
+good = []
+
+
+def check(name, saw, want):
+    good.append(saw == want); print("PASS" if good[-1] else "FAIL", name, "" if good[-1] else f"| saw {str(saw)[:400]!r}, wanted {str(want)[:400]!r}", flush=True)
+
+
+class Box:
+    """Windows' own text box, as far as typing goes. The driver hands it letters as letters, and the line break as a key: what Windows makes of that comes in behind the letters that still wait."""
+    def __init__(self, takes=True): self.text, self.takes, self.cursor, self.calls, self.at = "", takes, 7, 0, None
+    def SendMessageTimeoutW(self, h, message, x, *_): self.text += chr(x) if self.takes else ""; return 1
+    IsWindowEnabled = staticmethod(lambda h: True)
+    def driver(self, window, tool, text, **_):
+        late, out = "", ""
+        for i, ch in enumerate(text):
+            if ch in "\r\n\t": late += ch
+            else:
+                out += ch
+                if late and (len(out) % 6 == 0): out, late = out + late, ""
+        self.calls += 1; self.text += out + late; return dict(ok=True, ms=1, text="", back=None)
+
+
+TEXT = "[1] night ship Köln, “it's” 🙂.\n\t[2] wood and a lamp.\n\n[3] " + "sea harbor letters " * 30 + "\n- the end"
+
+
+def typed(box, text, halt=None, known=True):
+    """What pilot.type_out() makes of it."""
+    p = types.SimpleNamespace(send=box.driver, check=halt or (lambda: None), knob=pilot.TerpPilot.knob); real = getattr(deaf, "gaming")
+    more = dict(box=lambda h: 7 if known else None) if hasattr(deaf, "box") else {}
+    with patch.multiple(deaf, u=box, knobs=types.SimpleNamespace(send=lambda h, m, **k: len(box.text), children=lambda h: [], COMError=OSError), way=lambda h, w: None, **more), \
+            patch.multiple(deaf.chords, focus=lambda h: box.cursor, awake=lambda h: True), patch.object(pilot.native, "kind", lambda h: "Notepad"), patch.object(real, "closed", lambda h: ""):
+        return pilot.TerpPilot.type_out(p, types.SimpleNamespace(at=dict(window_id=5)), text)
+
+
+def notepad():
+    b = Box(); r = typed(b, TEXT); units = b.text.encode("utf-16-le", "surrogatepass").decode("utf-16-le").replace("\r", "\n")
+    check("every line break is where it belongs, and nothing comes twice", (r["ok"], units), (True, TEXT))
+    b = Box(takes=False); r = typed(b, "Hello there."); check("a box that takes nothing that way gets it from the driver, once", (r["ok"], b.calls, b.text), (True, 1, "Hello there."))
+    b = Box(); r = typed(b, "Hello there.", known=False); check("so does a window without such a box", (r["ok"], b.calls), (True, 1))
+    b = Box(); asked = []
+    def halt():
+        asked.append(1)
+        if len(b.text) > 100: raise ZeroDivisionError
+    with contextlib.suppress(ZeroDivisionError): typed(b, TEXT, halt)
+    check("a stop holds within sixteen letters", 100 < len(b.text) <= 118, True)
+    b = Box()
+    def leaves():
+        if len(b.text) > 40: b.cursor = 8
+    r = typed(b, TEXT, leaves); check("he clicks into another box of that window: it stops there and says so", (r["ok"], "another box" in r["text"], len(b.text) < 80), (False, True, True))
+
+
+class Chrome:
+    """He leaves this window right before letter number `leaves`. From then on it gives letters to no box, until it is told that it is in front."""
+    def __init__(self, leaves, back=None, same=False): self.same, self.leaves, self.back, self.text, self.front, self.told, self.n, self.said = same, leaves, back, "", True, False, 0, []
+    def SendMessageTimeoutW(self, h, message, x, *_):
+        if message == 6: self.told = bool(x); self.said.append(x)
+        if message == 0x102:
+            if self.n == self.leaves: self.front = self.told = False
+            if self.n == self.back: self.front = True
+            self.n += 1
+            if self.front or self.told: self.text += chr(x)
+        return 1
+    def SendNotifyMessageW(self, h, message, x, *_): self.said.append(x)
+    GetAsyncKeyState = staticmethod(lambda k: 0)
+    GetForegroundWindow = lambda s: 5 if s.front else 9 if s.same else 8
+    GetWindowThreadProcessId = staticmethod(lambda h, p: 1 if getattr(h, "value", h) in (5, 9) else 2)
+
+
+def browser(leaves, text="the lamp keeper wrote letters to the harbor", box=True, back=None, touched=None, gone=False, same=False):
+    c = Chrome(leaves, back, same)
+    whole = types.SimpleNamespace(DocumentRange=types.SimpleNamespace(GetText=lambda n: c.text)); el = types.SimpleNamespace(GetCurrentPropertyValue=lambda p: c.text, GetCurrentPattern=lambda p: types.SimpleNamespace(QueryInterface=lambda i: whole))
+    class Tab(page.Page):
+        fox = False
+        def __init__(self): self.at = dict(window_id=5)
+        stir = lambda s: None; aimed = lambda s: None; hears = lambda s, *a: True; in_front = lambda s: c.front; gone_from = lambda s, b: gone; had_stop = lambda s: False
+        held = lambda s, *a, **k: contextlib.nullcontext(True)
+    t = Tab(); why = ""
+    with patch.object(page, "u", c), patch.object(page.time, "sleep", lambda s: None), patch.object(page.letgo, "pause", lambda s: None):
+        try:
+            t.touched = touched
+            with t.goes_on(dict(el=el) if box else None) if hasattr(t, "goes_on") else contextlib.nullcontext(): t.chars(text)
+        except page.Stop as e: why = str(e)
+    return c, text, why
+
+
+def chrome():
+    for n in (0, 1, 15, 22, 42):
+        c, text, _ = browser(n); check(f"he goes to another window at letter {n}: all of it arrives, each letter once", c.text, text)
+    c, text, _ = browser(12); check("the window is told that it is in front once, and that it is not when the text is there", c.said, [1, 0])
+    c, text, _ = browser(-1); check("he stays: nothing is told", (c.text, c.said), (text, []))
+    c, text, _ = browser(9, back=20); check("he comes back: the window is left alone after that", (c.text, c.said), (text, [1]))
+    c, text, why = browser(9, same=True); check("he goes to another window of the same browser, which has the same keyboard: it stops there and says so, and his letters stay his", ("another window of this browser" in why, c.text, c.said), (True, text[:9], []))
+    marks = iter([1, 1, 1, 2] + [2] * 99); c, text, why = browser(-1, touched=lambda: next(marks), gone=True)
+    check("he goes to another box or tab of that window: it stops there and says so", ("another box or tab" in why, len(c.text) < 5), (True, True))
+    marks = iter([1, 1, 1, 2] + [2] * 99); c, text, why = browser(-1, touched=lambda: next(marks)); check("he only scrolls in it: it goes on", (c.text, why), (text, ""))
+
+
+notepad(); chrome()
+print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))

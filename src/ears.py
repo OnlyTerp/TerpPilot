@@ -31,6 +31,8 @@ import words
 RATE, FRAME = 16000, 512                # 32 ms at a time
 READ, OVER = 4, 8                       # quiet frames until the model starts, and until the phrase is over
 CONFIRM = 22                           # 704 ms, the usual short sentence pause
+FEW = 28                                # loud frames of the longest "Cancel that."
+STOPS = (-5.7, "Stop.", "stop"), (-10.0, "Cancel that."), (-7.5, "No, wait.")      # what a stop has to fit the sound by, see fits_stop()
 A_WORD = 5                              # and a short "Stop."
 SURE = 9                                # loud frames until it is somebody talking and not a click
 SO_FAR = 14, 26, 44, 66                 # after so many loud frames the first words are looked at, if somebody wants them
@@ -309,6 +311,20 @@ def vague(model):
     return getattr(getattr(model, "kept", None), "wrote", None) or ""
 
 
+def fits_stop(model, wrote):
+    """Does the sound that was read last fit a stop as well as what was written down? "Stop" of a quiet voice is often "So" or "Go." to the model. Measured with base.en and small.en: 15 voices, 410 short phrases,
+    also soft and in noise. Each stop that was misread is above these limits, and all other phrases are below."""
+    try:
+        own = model.judge.weigh(wrote.split())[0] if wrote.split() else -9.0
+        for limit, *said in STOPS:
+            best = max(model.judge.weigh(x.split())[0] for x in said)
+            if best > limit and best > own - 4.6:
+                return True
+    except Exception:                           # another kind of model, which cannot say
+        pass
+    return False
+
+
 def clean(said):
     """The same care for words that ElevenLabs wrote down."""
     return real(words.names(said))
@@ -397,6 +413,8 @@ class Ears:
         self.heard, self.model, self.sound, self.failed = heard, model, queue.Queue(), None
         self.begins, self.nothing, self.watch, self.partly = begins, nothing, watch, partly
         self.unsure = lambda said: False        # do these words count although the model is not sure of them
+        self.acting = lambda: False             # is something being done that a stop would end
+        self.stoplike = ""                      # what was written for the latest phrase, if a stop fits its sound as well
         self.vague = ""                         # what it wrote for the latest phrase, if it was too unsure of that
         self.unheard = None                    # optionally told of speech with no trusted words: when it began, and whether it was more than a word
         self.approving = lambda: False
@@ -712,6 +730,10 @@ class Ears:
                         if self.tell:
                             tell(self.tell, f"{missing}. This PC listens by itself meanwhile" if missing else "ElevenLabs listens again", missing and "ElevenLabs")
                     text = clean(said) if self.best else mine if mine is not None else words_in(np.concatenate(phrase), self.names) if fits else ""
+                    self.stoplike = ""
+                    if fits and loud <= FEW and self.acting() and not words.is_stop(text) and (not self.best or not getattr(getattr(model, "judge", None), "slow", True)):
+                        wrote = words_in(np.concatenate(phrase), self.names) if self.best else text       # only this PC's own model can be asked about the sound
+                        self.stoplike = (text or vague(model) or "(like a stop)") if fits_stop(model, wrote or vague(model)) else ""
                     if (text or loud >= SURE and fits) and self.address and not self.best and not self.approving():
                         try:
                             was, (text, perhaps) = text, self.address(model, np.concatenate(phrase), text)
@@ -723,6 +745,11 @@ class Ears:
                     self.vague = "" if text or self.best or not fits else vague(model)
                     if self.vague and not self.approving() and self.unsure(self.vague):
                         text, self.vague = self.vague, ""
+                    if self.best and not text and fits and loud >= A_WORD and self.acting():       # ElevenLabs made nothing of it, and it may have been a stop: then this PC listens as well
+                        alone = words_in(np.concatenate(phrase), self.names)
+                        text, self.vague = (alone, "") if words.is_stop(alone) else ("", alone or vague(model))
+                    if self.stoplike and not text:
+                        self.vague = self.stoplike
                     if text and self.when and (POINTS.search(text) or tongue.has("points", text)):
                         length = len(phrase) * FRAME / RATE
                         start = till - length
@@ -756,9 +783,10 @@ class Ears:
                 if full or quiet >= over:
                     before.clear()
                     before.extend(phrase[-(OVER - READ):] if quiet >= OVER else ())     # not in what was read: if he goes on softly, his next word began here
+                    self.level = usual(levels) if levels else top       # before anybody asks how far away that was
                     if not text and (loud >= SURE or self.vague and loud >= A_WORD) and self.unheard:
                         tell(self.unheard, began, loud >= SURE)
-                    said, sound_of, phrase, loud, self.level = text, phrase, [], 0, usual(levels) if levels else top
+                    said, sound_of, phrase, loud = text, phrase, [], 0
                     whose, ended = self.whose if said else None, at - quiet * FRAME / RATE
                     if said and self.whole:
                         prior = np.concatenate(sound_of), said, ended

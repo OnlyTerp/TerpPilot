@@ -232,7 +232,7 @@ const tip=()=>learned<LESSONS?'Try \u201c'+trying+'\u201d':'';
 let yours='';       // what only he can do; it stays until it is done
 /* What stands there while nothing goes on. With the microphone open for his start phrase it says so, all the time. */
 const byHand=()=>quiet||deaf||how==='none',calm=()=>quiet?'Silent':waiting&&!pc?muted?'Muted':'Say \u201c'+phrase+'\u201d':lacks?'Short commands only':'Terp',resting=()=>text[0]==='Terp'||!!calmed&&text[0]===calmed;let calmed='',lacks=false;      // lacks: it started without its model, see offline.py
-function rest(){if(!busy)trail=blank();if(team?.over)team=null;calmed=calm();if(fix&&ready&&full)fix='';if(fix)return;if(yours)return say(yours,'','it');if(done){done=false;return say('That\u2019s it. Ask \u201cwhat can you do?\u201d anywhere.','','it')}const t=lacks?'':tip();if(!t)say(live()?'':calmed,'','quiet');else say(t,live()?'':waiting&&!muted?'Say \u201c'+phrase+'\u201d, then that':byHand()?writeKey?'Press '+writeKey+' and write it':'Click Type and write it':keyName?'Press '+keyName+', then say it':'Click Talk, then say it','tip')}
+function rest(){if(!busy)trail=blank();if(team?.over)clearTeam();calmed=calm();if(fix&&ready&&full)fix='';if(fix)return;if(yours)return say(yours,'','it');if(done){done=false;return say('That\u2019s it. Ask \u201cwhat can you do?\u201d anywhere.','','it')}const t=lacks?'':tip();if(!t)say(live()?'':calmed,'','quiet');else say(t,live()?'':waiting&&!muted?'Say \u201c'+phrase+'\u201d, then that':byHand()?writeKey?'Press '+writeKey+' and write it':'Click Type and write it':keyName?'Press '+keyName+', then say it':'Click Talk, then say it','tip')}
 let text=['Waking up',''],kind='quiet',time='',width=0,next=null,poked=null,unpoke=0;     // kind: you = his words, it = its own, quiet = in passing
 function say(line,sub='',as='',took='',partly){if(!sub&&!live()&&ails(line)){sub='Or '+(writeKey?'press '+writeKey:'click the keyboard here')+' and type';as='it'}
  if(holding){next=[line,sub,as,took];return paint()}         // the question stays word for word until it is answered; what happened meanwhile comes after it
@@ -302,8 +302,8 @@ function paint(){
  const spoken=!many&&(kind==='you'||kind==='it'),tools=over&&!holding,rings=!!ringer&&!holding,inline=tools&&!rings&&!typing&&!spoken&&!busy&&!(yours&&live())&&!text[1]&&!trailed(tools).length&&wide(line,15)<130&&!stacked;stacked=!!over&&(stacked||tools&&!inline);
  /* at rest and without a call it has no business over a film or a game: gone until the key, or until there is something to tell */
  const away=full&&!awaits&&!yours&&!ringer&&!live()&&!own&&!busy&&!holding&&!typing&&!cur&&!inked&&!hears.text&&mood!=='calling'&&!poked&&(kind==='quiet'||kind==='tip'||mood==='broken');$('wrap').hidden=$('chips').hidden=away;
- if(inked&&!holding){wipe.classList.toggle('left',screenX+innerWidth/2+310*zoom>screen.availLeft+screen.availWidth);wipe.isConnected||(window.shell?$('wrap').append(wipe):$('chips').prepend(wipe))}else wipe.remove();
- undoes();
+ if(inked&&!holding){wipe.isConnected||(window.shell?$('wrap').append(wipe):$('chips').prepend(wipe))}else wipe.remove();
+ undoes();sideButton();
  if(!queue.children.length)queue.remove();else if(!queue.isConnected)$('chips').append(queue);
  if(!greets)tongue.remove();else if(!tongue.isConnected)$('chips').append(tongue);
  if(!hears.text)ears.remove();else if(!ears.isConnected)$('chips').prepend(ears);
@@ -325,7 +325,7 @@ function paint(){
  if(tiny||typing&&!holding)return $('line').replaceChildren(),grow(),fit();
  /* two lines at most: of what is being said the newest two, of anything else the first two, also of a tip in another language, which takes more letters, and of why it did not start; all of it when he comes to read it, when no call is open and nobody says it, and always of a question */
  /* Keep every numbered destination readable while he decides, even after the small chip expires. */
- const all=wrap(line,w-beside,px),most=text[1]&&mood!=='broken'&&!((kind==='tip'||poked)&&lines.length)?1:2,box=$('line'),whole=(holding||yours&&text[0]===yours||(over||(mine||!live()||answer?.choice&&text[0]===answer.text)&&kind==='it')&&!busy&&kind!=='you')&&all.length>most;box.className=whole?'all':'';B.classList.toggle('long',whole);
+ const all=wrap(line,w-beside,px),most=text[1]&&mood!=='broken'&&!((kind==='tip'||poked)&&lines.length)?1:2,box=$('line'),whole=all.length>most&&!!(holding||yours&&text[0]===yours||(over||(mine||!live()||(answer?.choice||answer?.unspoken)&&text[0]===answer.text)&&kind==='it')&&!busy&&kind!=='you');box.className=whole?'all':'';B.classList.toggle('long',whole);
  if(whole){if(box.textContent!==line||box.querySelector('div'))box.textContent=line}
  else{const newest=spoken&&live()&&!busy,some=!newest?all.slice(0,most):most>1?all.slice(-most):[tail(line,w-beside)];if(!newest&&all.length>most){const e=some[most-1];some[most-1]=(wide(e+'\u2026',15)>w-beside?e.replace(/\s*\S+$/,''):e).replace(/[\s.,;:]+$/,'')+'\u2026'};
   if(box.firstChild&&!box.querySelector('div'))box.replaceChildren();while(box.childNodes.length>some.length)box.lastChild.remove();
@@ -354,7 +354,11 @@ function offered(){const t=now(),near=undo.isConnected&&(over||undo.matches(':ho
 /* What he says next, and what is said about the result, does not make it older. Anything else that comes up on the bar does. */
 function about(line,as){if(as==='you')return true;if(as!=='it'||now()-offer.at>(live()?4000:1500)&&!line.startsWith(offer.said||'\n'))return false;offer.said=offer.said||line.slice(0,12);return true}
 function undoes(){if(undo.classList.contains('taken'))return;const on=!!offer&&ready&&!holding&&!ringer&&!inked&&!$('wrap').hidden&&(!!over||!offer.theirs&&!full);if(on===undo.isConnected)return;if(!on)return undone();
- undo.classList.toggle('left',screenX+innerWidth/2+270>screen.availLeft+screen.availWidth);undoAt=now();window.shell?$('wrap').append(undo):$('chips').prepend(undo)}
+ undoAt=now();window.shell?$('wrap').append(undo):$('chips').prepend(undo)}
+/* The bar can move between screens without a resize. Allow for a full line, not an intermediate width as it opens. */
+function sideButton(){const b=inked?wipe:undo;if(!window.shell||!b.isConnected)return;
+ const right=screen.availLeft+screen.availWidth-screenX-innerWidth/2;
+ b.classList.toggle('left',right<screen.availWidth/2&&right<(WORDS/2+8+b.offsetWidth+8)*zoom)}
 function undone(){const had=document.activeElement===undo&&has();undo.classList.remove('taken');undo.remove();if(had)typing?$('box').focus():back()}
 /* The second click of a double one lands on it as well, and not in the app under it. */
 undo.onclick=()=>{if(!offer||now()-undoAt<700)return;const n=offer.n;offers();undo.classList.add('taken');wrote='undo that';send({t:'undo',n});setTimeout(()=>{if(undo.classList.contains('taken'))undone()},500)};
@@ -376,7 +380,8 @@ const span_=ms=>{const s=Math.max(0,Math.floor(ms/1000));return s<3600?Math.floo
 const working_=()=>team?team.rows.filter(r=>!OVER_.includes(r.state)):[],crewed=()=>!!team&&!holding&&!typing&&!ringer&&(!full||!!over),teamLine=()=>crewed()&&!team.over&&kind!=='you'&&!(kind==='it'&&now()-last<4000);
 function teamWords(){const n=working_().length,all=team.parts?.of||team.rows.length,ok=team.parts?.done??team.rows.filter(r=>r.state==='done').length,bad=team.rows.filter(r=>r.state==='failed').length;
  return[T(n?n+' at work':team.rows.some(r=>r.state==='stopped')?'Stopping':'Checking'),ok||bad?[ok&&T(ok+' of '+all+' done'),bad&&T('Not done: '+bad)].filter(Boolean).join(', '):folded?team.rows.map(r=>r.name).join(', '):'']}
-function teamed(m){const was=team;if(!m.rows.length&&!m.over){team=null;return paint()}
+function clearTeam(){team=null;if(aid.to==='crew')aid={why:'',to:''}}
+function teamed(m){const was=team;if(!m.rows.length&&!m.over){clearTeam();return paint()}if(was?.over)clearTeam();
  team={rows:m.rows,parts:m.parts,table:!!m.result,over:!!m.over,text:m.text||'',at:now(),began:Date.now()-(m.took||0),took:m.took||0};
  if(!was||was.over)tellReader(teamWords()[0]+'. '+m.rows.map(r=>r.name+': '+r.title).join('. '));
  else for(const r of m.rows){const old=was.rows.find(x=>x.id===r.id);if(old&&old.state!==r.state&&['done','failed','stopped'].includes(r.state))tellReader(r.name+': '+T(WORD[r.state])+'. '+teamWords()[0])}
@@ -399,7 +404,7 @@ $('fold').onclick=()=>{folded=!folded;localStorage.folded=folded?'1':'0';paint()
 /* What was asked and what was done for it, for whoever comes with the mouse. Only what stood on the bar itself, only of this one request, and gone once the bar rests again.
    Several beginnings and ends come for one step (doing: begun), and they are one row. */
 const KEEP=3,blank=()=>({ask:'',rows:[],n:0,over:false});let trail=blank();
-function begun(t){if(trail.over||trail.ask&&(!busy||!t.startsWith(trail.ask)))trail=blank();trail.ask=t}      // the first steps of a short command can be there before its words are; and he may still add some
+function begun(t){if(team?.over)clearTeam();if(trail.over||trail.ask&&(!busy||!t.startsWith(trail.ask)))trail=blank();trail.ask=t}      // the first steps of a short command can be there before its words are; and he may still add some
 function stepped(m){if(trail.over||!busy&&trail.ask)trail=blank();const all=trail.rows,was=all[all.length-1],bad=m.ok===false;
  if(was&&was.doing&&(was.doing==='save'||was.doing===(m.do||m.doing)))all.pop(),trail.n--;
  const same=all[all.length-1];if(same&&same.text===m.text&&same.bad===bad&&!same.doing&&!m.doing)return same.times++;
@@ -413,7 +418,7 @@ function steps(near){const box=$('trail'),rows=trailed(near);if(rows.length&&!bo
  box.replaceChildren(...rows.map(([as,t,tag,bad])=>{const li=document.createElement('li'),a=document.createElement('span');li.className=as;a.textContent=t;li.append(a);if(tag){const e=document.createElement('em');e.textContent=tag;if(bad)e.className='bad';li.append(e)}return li}))}
 /* While he types: the work that is going on, or else the last answer, until it is old */
 function above(){const fresh=answer&&now()-answer.at<120000,note=quiet&&late&&now()-late.at<120000&&!(answer&&answer.at>late.at),       // nobody says a note or some news aloud, so with Silent on it shows over the box as well
-  [a,b]=!typing||holding?[]:earlyType?[T(text[0]),typeHint()]:!ready?text[1]?text.map(T):['',T(text[0])]:busy?[wanted===text[0]?'':wanted,text[0]]:note?['',late.text]:fresh?[answer.ask,answer.text]:deaf&&!knew&&!quiet&&how!=='none'?[afar?'No microphone here':'',T(unheard())]:[],box=$('told');
+  [a,b]=!typing||holding?[]:earlyType?[T(text[0]),typeHint()]:!ready?text[1]?text.map(T):['',T(text[0])]:busy?[wanted===text[0]?'':wanted,text[0]]:way==='practice'?['',T('Practice')]:note?['',late.text]:fresh?[answer.ask,answer.text]:deaf&&!knew&&!quiet&&how!=='none'?[afar?'No microphone here':'',T(unheard())]:[],box=$('told');
  box.hidden=!b;[a,b].forEach((t,i)=>{if(box.children[i].textContent!==(t||''))box.children[i].textContent=t||''})}
 /* A long path goes on in the next line after a slash. What he copies stays the same */
 function folders(){const s=$('sub'),all=s.textContent.split(/(?<=[\\/])(?=[^\\/\s])/);if(all.length>1)s.replaceChildren(...all.flatMap((t,i)=>i?[document.createElement('wbr'),t]:[t]))}
@@ -465,7 +470,7 @@ function heard(m){const t=m.text||'';if(t.length<turn-12)from=0;else if(now()-sp
 /* ---- messages from the program ------------------------------------------------------------------------------------- */
 /* When the PC goes to sleep the browser cuts every connection, so that alone says nothing: it connects again, and only when that fails for four seconds the program is gone. */
 function connect(n=0){ws=new WebSocket(`ws://127.0.0.1:${location.port}/live?k=${encodeURIComponent(key)}`);ws.onopen=()=>{n=0;told='';fit();send({t:'draw bar'})};ws.onmessage=e=>on(JSON.parse(e.data));
- ws.onclose=()=>{if(!n){withdrawType();phrase='';unwait(true);ringer=null;replay({stop:1});hears.text='';queue.replaceChildren();hang();ready=inked=retry=false;fix=cure=yours='';mood='warming';paint()}else if(n===4){withdrawType();mood='broken';say('TerpPilot stopped','Open it again from its shortcut')}setTimeout(connect,Math.min(4000,250*2**n),n+1)}}
+ ws.onclose=()=>{if(!n){withdrawType();clearTeam();phrase='';unwait(true);ringer=null;replay({stop:1});hears.text='';queue.replaceChildren();hang();ready=inked=retry=false;fix=cure=yours='';mood='warming';paint()}else if(n===4){withdrawType();mood='broken';say('TerpPilot stopped','Open it again from its shortcut')}setTimeout(connect,Math.min(4000,250*2**n),n+1)}}
 let latestReply=0,coveredReply=0;
 function on(m){counted(m);
  if(m.t==='job')coveredReply=latestReply;
@@ -549,8 +554,10 @@ function on(m){counted(m);
  case'dwell':if(holding&&m.of===of_){dwell=m.dwell;rested()}break;
  case'press':if(holding){hand=m.how||true;aim(keys)}break;
  case'held':if(!holding)break;holding=false;mark();if(ringer)asking=now(),comes();{const k=keys;keys=false;if(way==='hold')on({t:'mode',to:way,here:apart});else if(next)say(...next);else if(m.yes)say(text[0].replace(/\?$/,''),'',busy?'':'quiet',busy&&time),A.mode&&clearTimeout(reading);else say(m.gone?'Answered over there':'Left it','','quiet');if(k)typing?$('box').focus():back()}break;
- case'result':if(m.status==='stopped')clearGlance();trail.over=true;busy='';from=turn;answer={ask:wanted,choice:m.status==='ask'&&direct?.ask,text:m.text.replace(/^Done: /,''),at:now()};{const s=(m.ms/1000).toFixed(1)+' s';flash=m.status==='stopped'?'stopped':'';if(flash)setTimeout(()=>{flash='';paint()},1800);
-  if(m.status==='done'&&/^Done: /.test(m.text))say(cap(m.text.slice(6)),'','quiet',s);else if(m.status==='turn')rest();else if(!live()||answer.choice||m.status==='stopped')say(m.text,m.status==='ask'&&!live()&&writeKey?writeKey+' to answer':m.by||'','it');else if(m.status==='done'&&m.unsaid)say(m.text,m.by||'','quiet',s);else if(doubts(m))say(m.ms&&wanted||m.text,doubts(m),'quiet',s),clearTimeout(reading);else{time=s;last=now();paint()}}if(team?.over&&now()-team.at<4000)closing(m.text.replace(/^Done: /,''));else if(team&&m.status==='stopped')team=null;outcome(m);endCue(m);offers(m);if(eyes)watch();break;
+ case'result':if(m.status==='stopped'){clearGlance();clearTeam()}trail.over=true;busy='';from=turn;{const choice=m.status==='ask'&&direct?.ask,unspoken=m.unsaid&&(m.status==='ask'||m.status==='answer');
+  if(!m.practice)answer={ask:wanted,choice,unspoken,text:m.text.replace(/^Done: /,''),at:now()};
+  const s=(m.ms/1000).toFixed(1)+' s';flash=m.status==='stopped'?'stopped':'';if(flash)setTimeout(()=>{flash='';paint()},1800);
+  if(m.status==='done'&&/^Done: /.test(m.text))say(cap(m.text.slice(6)),'','quiet',s);else if(m.status==='turn')rest();else if(!live()||choice||unspoken||m.status==='stopped')say(m.text,m.status==='ask'&&!live()&&writeKey?writeKey+' to answer':m.by||'','it');else if(m.status==='done'&&m.unsaid)say(m.text,m.by||'','quiet',s);else if(doubts(m))say(m.ms&&wanted||m.text,doubts(m),'quiet',s),clearTimeout(reading);else{time=s;last=now();paint()}}if(team?.over&&now()-team.at<4000)closing(m.text.replace(/^Done: /,''));outcome(m);endCue(m);offers(m);if(eyes)watch();break;
  case'ended':if(m.why)hang(m.why,m.kept);break;
  case'work':if(m.do==='card')worker(m);break;
  case'agent':agent(m);break;
@@ -631,7 +638,7 @@ function worker(m){const id='work/'+m.id,was=crew.get(id),over_=['done','stopped
   else{const good=m.state==='done';news(a,good?'replied':'failed',good?'done':'failed');note(a,good?'them':'bad',m.result||(good?'Done.':'It failed.'))}}
  crews(fresh)}
 const dot=s=>{const i=document.createElement('i');i.className='state '+s;return i};
-function crews(fresh){const t=now();expireGlance();sized();
+function crews(fresh){const t=now();expireGlance();sized();sideButton();
  for(const[k,a]of crew)if(cur!==k&&a.state!=='waiting'&&t>a.until&&t-a.at>(a.unread?30*MINUTE:a.log.length?10*MINUTE:0))crew.delete(k);
  const all=[...crew.values()].reverse(),shown=cur||direct?[]:all.filter(a=>a.until>t||over).slice(0,3);
  for(const[k,b]of boxes)if(!shown.some(a=>a.key===k)){b.remove();boxes.delete(k)}
@@ -727,7 +734,8 @@ function finishType(locked){
  if(!locked&&typing&&!holding&&now()<pending.end&&$('box').value.trim()===pending.text)submitType(pending.text)}
 function submitType(v){
  if(ws?.readyState!==1)return;
- send({t:'type',text:v});keepIt(v);wrote=v;$('box').value=draft='';write(false)}
+ // Practice can open before the next draft tick. The command that opens it is not a draft of the first lesson.
+ $('box').value=draft='';drafts();send({t:'type',text:v});keepIt(v);wrote=v;write(false)}
 $('type').onsubmit=e=>{
  e.preventDefault();const v=$('box').value.trim();if(!v||holding)return;
  if(ready)return submitType(v);

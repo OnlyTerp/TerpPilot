@@ -42,7 +42,11 @@ def recycle(*paths, notes=None):
         moved(p, BIN / ("$R" + name)); (BIN / ("$I" + name)).write_bytes(struct.pack("<QQQI", 2, 0, 0, len(at) + 1) + (at + "\0").encode("utf-16-le"))
         if notes is not None: notes[p] = "$I" + name
 system.recycle, system.bin_folder, system.past_bin = recycle, lambda drive: str(BIN), lambda paths: ""
-system.shell, system.pulse = types.SimpleNamespace(SHUpdateRecycleBinIcon=lambda: None), types.SimpleNamespace(Pulse=lambda s: None, Download=system.pulse.Download)
+def restored(event, flags, path, other):
+    assert flags == 5 and other is None and Path(path).exists()
+    assert event == (8 if Path(path).is_dir() else 2)
+system.shell = types.SimpleNamespace(SHUpdateRecycleBinIcon=lambda: None, SHChangeNotify=restored)
+system.pulse = types.SimpleNamespace(Pulse=lambda s: None, Download=system.pulse.Download)
 
 
 def walk(top):
@@ -63,7 +67,7 @@ class World:
         s.sys = s.host.addons["system"] = system.System(s.host, object(), object(), object(), dict(nowhere=[D]), wait=0, display=object())        # nobody watches the folder
         for f in ("one", "two", "two/deep", "Ordner ü"): (D / f).mkdir()
         for name in s.r.sample(NAMES, 9): s.write(s.r.choice(s.folders()) / name)
-    def approve(s, what, item=""): s.asked.append(what); return s.yes
+    def approve(s, what, item="", many=()): s.asked.append(what); return s.yes
     def folders(s): return [D] + sorted(p for p, folder, _ in walk(D) if folder and not s.copied(p))
     def files(s): return sorted(p for p, folder, _ in walk(D) if not folder and not s.copied(p.parent))
     def copied(s, p): return any(q in s.copies for q in (p, *p.parents))

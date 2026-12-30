@@ -855,6 +855,7 @@ spares = ["utilizatori blocați", "utilizatori blocaţi", "utilizatori blocati",
 "Rename 1 file" = "Redenumirea unui fișier"
 "Rename {} to {}" = "Redenumire: din {} în {}"
 "Move {} to {}" = "Mutare: {}, în {}"
+"Copy the token address" = "Copierea adresei tokenului"
 "Copy {} to {}" = "Copiere: {}, în {}"
 "Transfer to {} ({} to move, {} to copy)" = "Transfer în {} (de mutat: {}, de copiat: {})"
 "Move" = "Mutare"
@@ -1156,6 +1157,7 @@ over = ["(termină|încheie) (testul|quizul)", "gata cu întrebările"]
 
 # what the bar says in the first minutes
 [ro.bar]
+"Practice" = "Exercițiu"
 "Searching {}" = "Caut {}"
 "Writing" = "Scriu"
 "Saving" = "Salvez"

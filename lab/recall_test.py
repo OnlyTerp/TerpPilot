@@ -143,6 +143,23 @@ def meaning():
     for text in ("Hey Hermes, check the bill. No wait, Asco.", "Hey Hermes, check the bill. No way, Asco.", "Hey Hermes, check the bill. No way. Asco.", "Hey Hermes, check the build. No wait, ask.", "Hey Hermes, check the build. No wait. Ask.",
                  "Hey Hermes, check the bill. No wait, ask O-"):         # all from the logs of the real programs
         check((recall.within(text) or "   ")[2] == "who" and recall.within(text)[0] in ("Hey Hermes, check the bill.", "Hey Hermes, check the build."), f"{text!r}: he is asked who", recall.within(text))
+    # He gives it to somebody else, and the name was not understood. The words are what small.en and base.en wrote for real clips of "ask OMP / T3 Code / Codex / Claude instead", so nobody can list them all:
+    # whatever is not certain to change the task is held, and he is asked
+    for rest in """No wait, just go and pee instead.|No wait, let's go MP instead.|No, wait. Just go and pee instead.|No wait, ask on P instead.|No wait, ask OMT instead.|No wait. Ask WMP instead.|No wait, ask and P-|No wait, ask a-
+            No wait, ask a lumpy instead.|No wait, Vasco and P instead.|No wait, I'll go and pee instead.|No wait, ask Olenthe instead.|No wait, Oscar will empty instead.|No, wait, Telomep instead.|No, wait, hello and heat instead.|No, wait, tell her I'm here instead.
+            No, wait, tell on the instead.|No wait, ST3 code instead.|No wait as T3 code instead.|No wait, ask T3's throat instead.|No wait, ask these three stars instead.|No wait, as to pre-code instead.|Actually no, as T-free code instead.|Actually no, ask key three code instead.
+            No wait, ask Kovacs instead.|No wait, ask Huddison instead.|No wait, ask Kodak instead.|No wait, ask correct instead.|Wait no, give it to coax instead.|Wait no, give it to codecs instead.|Wait no, get it to Corace instead.
+            No wait, ask Lord instead.|No wait, asked God instead.|No wait, ask Todd instead.|No wait, ask court instead.|Scratch that, muscle and pee instead.|Scratch that, asco and pea instead.|Scratch that, Oscar 1P instead.""".replace("\n", "|").split("|"):
+        got = recall.within(text := f"Hey Hermes, check the bill. {rest.strip()}") or "   "
+        check(got[2] in ("who", "t3") and got[0] == "Hey Hermes, check the bill.", f"{text!r}: held, and he is asked who", got)
+    for text in ("Hey Hermes, check the bill no wait as go and pee instead", "Hey Hermes, check the bill, no way, ST3 co-instead.", "Hey Hermes, check the build actually know as T3 code instead"):
+        check((recall.within(text) or "   ")[2] in ("who", "t3"), f"{text!r}, without a full stop: held", recall.within(text))
+    for no in ("No wait, ", "No, wait. ", "Actually no, ", "Scratch that, ", "Wait no, "):
+        for rest in """Spanish.|blue.|90.|Oscar.|green and red.|dark mode.|next Tuesday.|on Friday.|in Spanish.|the settings page.|the second one.|not the first.|not the first one.|only the last two.|two of them.|without the footer.|run the tests first.|fix the header first.
+                make it shorter.|make it blue.|keep it.|call it beta.|leave the tests alone.|ask her.|ask her to check the header first.|use blue instead.|use the blue one instead.|use Rust instead.|use port 90 instead.|run pytest instead.|check the login page instead.|check the tests instead.
+                make it green instead.|write tests instead.|let's use Postgres instead.|go with Python instead.|deploy to staging instead.|open Chrome instead.|try npm instead.|sort by date instead.|ask me instead.""".replace("\n", "|").split("|"):
+            text = f"Hey Hermes, check the bill. {no}{rest.strip()}"
+            check(recall.within(text) is None, f"{text!r} corrects the task, and goes along", recall.within(text))
     for text in ("Hey Hermes, translate it to French. No wait, Spanish.", "Hey Hermes, make it red. No wait, blue.", "Hey Hermes, call it alpha. No wait, beta.", "Hey Hermes, use port 80. No wait, 90.", "Hey Hermes, write the plan. No wait, run the tests first.",
                  "Hey Hermes, send it on Friday. No, Monday.", "Hey Hermes, rename it to map. No wait, ramp.", "Hey Hermes, add Anna. No wait, Oscar.", "Hey Hermes, ask him. No wait, ask her.", "Hey Hermes, tell me when it is done. No, tell me at once."):
         check(recall.within(text) is None, f"{text!r} corrects the task, and goes along", recall.within(text))

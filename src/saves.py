@@ -65,6 +65,14 @@ def names(label):
     return label if len(label) < 60 and NAME.search(label) and not OTHER.search(label) and not proof.bad(label) else ""
 
 
+def requested(order):
+    """An instruction to save the document, not a word to write in it."""
+    said = NAMED.sub(" ", tongue.en(order))
+    return bool(re.search(r"(?i)(?:^|[,;.!]\s*|\b(?:and|then|now|please|you)\s+)\s*"
+                          r"(?:(?:click|press|hit|choose|use)\s+)?(?:save\b|(?:ctrl|control)\s*(?:\+|plus)?\s*s\b)", said)
+                and not re.search(r"(?i)\b(?:don['’]?t|do not|never|without|not)\s+(?:\w+\s+){0,2}(?:sav(?:e|ing)|ctrl|control)\b", said))
+
+
 def leaves(name):
     """Does this answer to "do you want to save it?" leave everything unsaved?"""
     return bool(LEAVE.match(name) or NAME.search(name) and OTHER.search(name) and not names(name))

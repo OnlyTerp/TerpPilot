@@ -79,8 +79,37 @@ function bar(voice = 'chatgpt', firstOffer) {
     events.keydown({target: $('box'), code, key: code, preventDefault: noop})
     events.keyup({code})
   }
-  return { $, run, mics, peers, push, key, enter: () => key('Enter'), later: ms => clock += ms, sent: type => sent.filter(m => m.t === type) }
+  return { $, run, mics, peers, push, key, enter: () => key('Enter'), later: ms => clock += ms, sent: type => sent.filter(m => !type || m.t === type) }
 }
+test('opening Practice never mistakes the submitted command for a draft of the first lesson', () => {
+  const { $, run, push, enter, sent } = bar()
+  push({t:'write'})
+  $('box').value = 'let me practise'
+  run('drafts()') // a tick while he types; the lesson can open before the next one
+  enter()
+  let drafting = false
+  const requests = []
+  for (const m of sent()) {
+    if (m.t === 'drafting') drafting = m.on
+    if (m.t === 'type') requests.push([m.text, drafting])
+  }
+  assert.deepEqual(requests, [['let me practise', false]])
+})
+test('Practice does not pair a made-up outcome with the last real request', () => {
+  const { $, run, push } = bar()
+  $('told').children = [element(), element()]
+  run('above=captureAbove')
+  const notice = () => $('told').children.map(c => c.textContent)
+  push({t:'job', text:'What is nineteen times nine?'})
+  push({t:'result', status:'answer', text:'171', ms:10})
+  push({t:'mode', to:'practice'})
+  push({t:'write', on:true})
+  assert.deepEqual(notice(), ['', 'Practice'])
+  push({t:'result', practice:true, status:'done', text:'Done: Wrote “Hello there”', ms:1})
+  assert.deepEqual(notice(), ['', 'Practice'])
+  push({t:'mode', to:''})
+  assert.deepEqual(notice(), ['What is nineteen times nine?', '171'])
+})
 function warming() {
   const b = bar(null)
   b.$('told').children = [element(), element()]
@@ -559,6 +588,23 @@ test('handed off and promised work can expire without a completed answer', () =>
   push({...chat,do:'dropped'})
   assert.ok(run("!direct && !crew.size && !boxes.size && $('dot').hidden"))
   assert.deepEqual(sent('agent'), [])
+})
+test('without narration the answer or follow-up question replaces the last wait in a live call', async () => {
+  const { push, run, mics, sent, $ } = bar('local')
+  const call = run('call()')
+  mics[0].resolve(stream())
+  await call
+  push({t:'answer',of:sent('offer')[0].of,sdp:'local'})
+  for (const [status,text] of [
+    ['answer','About twenty minutes.'], ['ask','Which station?'],
+    ['answer','The local service takes twenty minutes to the old station, but the new station across town is closed until nine tomorrow morning.']
+  ]) {
+    push({t:'job',text:'How far is the station?'})
+    push({t:'thinking',web:true})
+    push({t:'result',status,text,ms:550,unsaid:true})
+    assert.equal($('line').textContent || $('line').childNodes.map(n=>n.textContent).join(' '), text)
+    assert.equal($('main').hidden, true)
+  }
 })
 for (const quiet of [false, true]) {
   test('a spoken choice keeps all numbered destinations without opening a card, quiet=' + quiet, async () => {

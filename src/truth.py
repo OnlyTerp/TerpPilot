@@ -343,6 +343,33 @@ def agrees(goal, name, on):
     return tongue.code == "en" and bool(core(name)) and set(core(name)) <= set(roots(goal)) and wants(goal, name) == on
 
 
+def direct(goal, steps, before):
+    """A check for an exact, single change he named, when the brain supplied none. The caller still has to see the change on a new read."""
+    if not before or tongue.code != "en" or len(steps) != 1:
+        return []
+    step = steps[0]
+    i = step.get("id")
+    if isinstance(i, list):                     # one step for several
+        return []
+    row = before.rows.get(i)
+    if not row or row.get("is_password") or not (name := row.get("label")) or privacy.BOX.search(name):
+        return []
+    if sum(r.get("label") == name and r["role"] == row["role"] for r in before.rows.values()) != 1:
+        return []
+    said = re.sub(r"(?i)^please ", "", goal.strip()).rstrip(".!")
+    label = re.escape(name.strip())
+    if step["do"] == "set" and row["role"] in ("Edit", "ComboBox") and not step.get("add"):
+        field = re.fullmatch(rf"(?i)set (?:the )?{label} to (.+)", said) or re.fullmatch(rf"(?i)(?:put|type|enter) (.+) in(?:to)? (?:the )?{label}", said)
+        if field and field[1] == str(step["value"]) and not privacy.secret(field[1]):
+            return [dict(id=i, value=field[1])]
+    if step["do"] == "click" and row["role"] in TICKS | {"Button"} and type(row.get("selected")) is bool:
+        if re.fullmatch(rf"(?i)(?:un)?(?:tick|check|select) (?:the )?{label}|turn (?:on|off) (?:the )?{label}", said):
+            return [dict(id=i, selected=wants(said, name))]
+        if re.fullmatch(rf"(?i)(?:press|click) (?:the )?{label}", said):
+            return [dict(id=i, selected=not row["selected"])]
+    return []
+
+
 def shown(goal, job):
     """The window itself says that all he asked for is so: every menu command was a switch and has the tick he wants, or the one row stands first or last."""
     parts = [part for p in NEXT.split(AS_IS.sub(" ", goal)) for part in CLAUSES.split(p) if part and core(part)]

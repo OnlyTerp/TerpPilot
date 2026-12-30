@@ -3,15 +3,23 @@
     python lab/aside.py lab/seeks_test.py
 """
 from here import LAB, ROOT
-import html, http.server, os, sys, threading, time, urllib.parse
+import html, http.server, json, os, sys, threading, time, urllib.parse
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import lab_chrome as lc
 import page, pilot
 from hands import Hands
+from desktop import Desktop
 BOX = "<input id=x autofocus {}>"
 CASES = [       # what it is, the page, does Enter only look something up
     ("a search field", BOX.format("type=search aria-label='Part number'"), True),
     ("a box with the role of one", BOX.format("role=searchbox aria-label='Part number'"), True),
+    ("a site's own search dialog", "<div role=dialog aria-label='Search documentation'><input id=x autofocus aria-label='Keywords'></div>", True),
+    ("a named search form", "<form aria-label='Site search'><input id=x autofocus aria-label='Keywords'><button>Go</button></form>", True),
+    ("a palette to find commands", "<div role=dialog aria-label='Command palette'><input id=x autofocus placeholder='Keywords'></div>", True),
+    ("a palette with a selected action", "<div role=dialog aria-label='Command palette'><input id=x autofocus role=combobox aria-controls=list aria-activedescendant=opt><div role=listbox id=list><div role=option id=opt>Delete</div></div></div>", False),
+    ("a dialog that posts", "<div role=dialog aria-label='Search'><input id=x autofocus aria-label='Keywords'><button>Post</button></div>", False),
+    ("a named search with a second value", "<form aria-label='Site search'><input id=x autofocus aria-label='Search'><input aria-label=Email value=a@b.example></form>", False),
+    ("a message in a search dialog", "<div role=dialog aria-label='Search'><input id=x autofocus aria-label='Send a message'></div>", False),
     ("a box in the search of the page", "<form role=search><label>Part number <input id=x autofocus></label><button>Go</button></form>", True),
     ("the search element", "<search><form><label>Part number <input id=x autofocus></label></form></search>", True),
     ("a search beside a sign-in that is another form", "<form><input type=email aria-label=Email value=a@b.example><input type=password aria-label=Password></form><form role=search><input id=x autofocus aria-label='Part number'></form>", True),
@@ -50,6 +58,25 @@ web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site); threading.Thread(
 at, h = f"http://127.0.0.1:{web.server_port}/", Hands("seeks")
 try:
     p, hwnd = lc.start(h, at + "0"); time.sleep(2); tab = lc.Tab(next(x for x in lc.pages() if at in x["url"])["webSocketDebuggerUrl"])
+    class Planner:
+        long, name, short, slow, dropped, careful = 10 ** 9, "scripted", False, True, False, True
+        def ask(self, text, on_text=None, picture=None):
+            on_text(json.dumps(next(self.answers, dict(do="fail", say="No result."))) + "\n")
+            return {}
+        def drop(self): return True
+        def gone(self): return False
+
+    class Local(Desktop):
+        def go(self, *a): raise AssertionError("left the site")
+
+    tab.js(f"location.href = '{at}1'; 1"); time.sleep(.6)
+    g = page.Page(h, p.pid, hwnd); g.app = "chrome.exe"; g.read()
+    box = next(r["id"] for r in g.body if r["label"] == "Part number")
+    asked, model = [], Planner()
+    model.answers = iter([dict(do="go", url="https://www.google.com/search?q=vendor+shipping+estimates+portland"),
+                          dict(do="set", id=box, value="shipping"), dict(do="done", expect=[dict(id=box, value="shipping")])])
+    r = pilot.TerpPilot(h, model, lambda *a: asked.append(a) or False).run("Find out how long shipping takes on this site", g, 4, Local(h, only={p.pid}))
+    check("use the site's search, not a made-up public query", not asked and tab.js("document.getElementById('x').value") == "shipping", (asked, r))
     for n, (name, _, free) in enumerate(CASES):
         tab.js(f"location.href = '{at}{n}'; 1"); time.sleep(.6)
         g = page.Page(h, p.pid, hwnd); g.app = "chrome.exe"; g.read()

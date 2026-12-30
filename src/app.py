@@ -85,6 +85,7 @@ import addressed
 import atlogin
 import horizon
 import late
+import likely
 import line
 import meter
 import native
@@ -370,6 +371,9 @@ FREE = {"look", "scroll", "roll", "pace", "window", "peek", "tab", "next tab", "
 
 SOUNDS = re.compile(r"\b(?:play(?:s|ing|list)?|resume|unpause|music|songs?|tracks?|sounds?|volume|(?:un)?mute|loud(?:er)?|quiet(?:er)?|turn (?:it|this|that) (?:up|down)|videos?|listen|streams?|spotify|youtube)\b")
 
+STOP_SOUND = likely.Sounds(["stop"])
+ANSWERS = .4            # seconds after "Stop it?" was asked until a "No" can be the answer to it. An earlier one is about the job
+NO_MORE = 1.2           # seconds of quiet behind that "No"
 SAYS_AGAIN = 4          # seconds for "Say that again?" and until he has begun to
 
 class Errand(queue.Queue):
@@ -420,6 +424,27 @@ class NoSearch(brains.Down):
     """A requested lookup must not turn into a guess or a request to another provider."""
 
 
+class NoWebTool(NoSearch):
+    """No search tool configured at the start, not a refusal or a failed lookup."""
+
+
+def market_query(goal):
+    """Only a whole public quote request, never a window, a follow-up or a second instruction."""
+    asset = r"(?:(?-i:[A-Z]{1,5})|gold|silver|platinum|crude oil|bitcoin|ethereum|[a-z]{1,20} (?:stock|share))"
+    if privacy.secret(goal) or re.search(r"(?i)\b(?:my|our|his|her|their|your|it|this|that|these|those|here|private|pin|code|name|and|then)\b", goal):
+        return
+    # A conversion is a quote too. Only send the amount and the two
+    # currencies he actually named, not a model's reformulation.
+    currency = r"(?:dollars?|euros?|pounds?|yen|francs?|rupees?|usd|eur|gbp|jpy|chf|inr)"
+    conversion = re.fullmatch(rf"(?i)(?:(?:how|what)(?: is| are|['’]?s)|how much (?:is|are)|convert)?\s*"
+                              rf"([0-9]{{1,7}}(?:\.[0-9]{{1,2}})? {currency} (?:to|in) {currency})(?: (?:today|right now|now|rn))?[.?!]?", goal.strip())
+    if conversion:
+        return "search the web for " + conversion[1]
+    m = re.fullmatch(rf"(?i)(?:what(?: is|'s) |how much is |show me |look up )?(?:the )?((?:(?:current|live|latest) )?"
+                     rf"(?:(?:price|value) of {asset}|{asset} price|[a-z]{{3}} (?:to|in) [a-z]{{3}}(?: exchange rate)?)(?: (?:today|right now|now))?)[.?!]?", goal.strip())
+    return m and "search the web for " + m[1]
+
+
 def missing_picture(answer):
     """A direct report that the picture itself is unavailable, not a detail the model couldn't read."""
     start = words.shown(answer[:300]).casefold().replace("’", "'").replace("i'm ", "i am ").lstrip("*`")
@@ -431,6 +456,32 @@ def missing_picture(answer):
 
 
 DRAW_FROM = "\nWhat it has to show: "
+
+
+PreviousReply = collections.namedtuple("PreviousReply", "at rules text document pointer")
+
+
+class PlannerTalk(list):
+    """A reply can resolve 'that'. Keep it out of the lines used to decide what he ordered or agreed to."""
+    reply = None
+
+
+def last_reply(session, result, rules):
+    if (result["status"] not in ("done", "answer") or result.get("addressed") or agent_readback(result)
+            or rules is privacy.Names.UNREAD or rules is not privacy.names.all()):
+        return None
+    steps = result.get("steps")
+    last = steps and steps[-1].get("do")
+    # The reader (also in quiet mode) and the player may have answered for themselves.
+    addon = session.host.addons.get("reader" if last == "page" else "playit") if last in ("page", "playit") else None
+    answer = getattr(addon, "outcome", "")
+    if session.hush and not (last == "page" and answer):
+        return None                            # not a private lookup, or passages for the planner alone
+    text = answer or result.get("say")
+    if text and not privacy.secret(text) and not (getattr(session, "secrets", ()) and session.secret(text)):
+        page = getattr(session.terppilot, "window", None)
+        doc = reflex.document(page)
+        return PreviousReply(time.perf_counter(), rules, text[:360], doc, native.under_mouse(page.at["window_id"]) if doc else None)
 
 
 class Session:
@@ -691,7 +742,7 @@ class Session:
         if local:                               # behind a voice service what he said is not written down by these ears
             called = wake.Called(self)
             ears.address = lambda model, sound, said: (said, "") if self.mode in ("hold", "dictate", "count") or self.pending or self.state != "live" else called(model, sound, said)
-        ears.unsure = self.unsure
+        ears.unsure, ears.acting = self.unsure, lambda: bool(self.doing())
 
         def unheard(began, sure):
             """sure: he said more than a word."""
@@ -1212,6 +1263,7 @@ class Session:
         self.taken, self.since, self.handed = 0, [], []         # words not yet part of a request, and the last request
         self.raw, self.kept, self.recent = "", "", []           # the open turn as written, a request left over from the last one, who said what lately
         self.service_rules = None
+        self.last_reply = None
         self.wrote = self.spoke = self.closed = 0.0             # when the last word came in, the voice began a reply, the turn closed
         self.breaths = collections.deque(maxlen=6)      # how long he paused after words that sounded finished, before he went on; 0 for a request said in one go
         self.loud, self.heard_from, self.moved_by = 0.0, 0.0, None      # seconds of speech at the microphone; the first sign of life
@@ -2762,6 +2814,9 @@ class Session:
         if not wrote:
             return
         self.log("unclear", text=wrote)
+        now = time.perf_counter()
+        if not (self.mode or self.pending) and self.like_stop(wrote, True) and words.not_own(wrote, self.saying if self.speaking else "") and not self.speakers.surely(began, now) and self.pause_doubt(wrote, began, now, unsure=True):
+            return True
         if self.mode or self.pending or self.speaking or self.far() or not self.unsent() or not wake.clear_source(self.speakers, began, time.perf_counter()):
             return
         if last := self.address_sent:
@@ -2851,7 +2906,9 @@ class Session:
             if close and self.far() and words.quiets(words.last(left)):
                 left = words.last(left)                 # its own words came back too garbled to know them, but the end was loud, and that was he
             over = close and (words.is_enough(left) or words.says_no(left) or words.mode(left) in ("hush", "hold"))      # a word or two of his in the middle of its own
-            if not left or self.far() and not (over or words.is_stop(left) or self.pending and words.verdict(left) is False):
+            # As it begins to talk, the echo canceller takes most of his voice away, so all but the first sound seems to come from afar. An order with none of its own words in it is his all the same
+            his = close and not self.pending and words.clean(left) == words.clean(text) and (words.has_order(left) or reflex.shaped(reflex.gist(left)))
+            if not left or self.far() and not (over or his or words.is_stop(left) or self.pending and words.verdict(left) is False):
                 return
             if self.its_own(left, began):
                 self.log("beside", own=True)
@@ -3601,12 +3658,27 @@ class Session:
             text = "Stop " + game[1] + " " + game[2] if game[1] else "Stop"
         return words.called_off(text, doing, asked)
 
-    def pause_doubt(self, text, began, ended=None, *, preview=False):
-        """An owner's uncertain withdrawal holds work; its yes cannot approve a card."""
+    def doing(self):
+        """What a stop would end right now."""
+        background = "scroll" if self.terppilot.roll.on else "move mouse" if glide.on() else "hold key" if held.on() else ""
+        return self.active or self.his_part() or background
+
+    def like_stop(self, text, unsure=False):
+        """May this have been "stop"? "Top." and "Step." sound like it. unsure: the speech model was not sure of the words, so what sounds less like it counts as well: he is only asked."""
+        said = words.clean(text)
+        if not 0 < len(said) < 6 or self.choosing():
+            return False
+        if unsure and (words.is_stop(text) or "stop" in said) or text == getattr(self.ears, "stoplike", ""):
+            return True
+        return tongue.code == "en" and len(set(said)) == 1 and float(STOP_SOUND.near(likely.sound(said[0]))[0]) <= (.46 if unsure else .3)
+
+    def pause_doubt(self, text, began, ended=None, unsure=False, *, preview=False):
+        """An owner's uncertain withdrawal holds work; its yes cannot approve a card. ended: only for what was heard. unsure: see like_stop()."""
         self.forbid(text, began, preview=preview)
         doubtful, action = words.stop_doubt(text) and not (words.instead(text) or words.leaves_out(text)), ""       # "no, the other one" and "don't save it" say what he wants: that is a correction, and no question
         if doubtful and self.for_mate(text)[0]:
             doubtful = False                    # "not there!" while a teammate builds: that is about its wall, and the job goes on
+        doubtful = doubtful or unsure or ended is not None and not (self.pending or words.is_stop(text)) and self.like_stop(text)
         if doubtful and self.active:
             task = getattr(self.terppilot, "live_task", None)
             if task and task.epoch == self.epoch and not task.switched:
@@ -3628,6 +3700,11 @@ class Session:
                 # Two recognizers and a streaming final can describe one utterance.
                 if began <= state["until"] and words.clean(text) == state["words"]:
                     return True
+                if words.plain_no(text) and state["asked"] and began > state["asked"] + ANSWERS:       # "Stop it?" "No."
+                    if not preview and not state.get("no"):
+                        state["no"] = True
+                        threading.Thread(target=self.said_no, args=(state,), daemon=True).start()
+                    return True
                 resume = words.doubt_continue(text)
                 if resume or words.forbids(text)[0]:
                     if preview:                 # a pause can hold work but cannot restart it
@@ -3640,17 +3717,16 @@ class Session:
                 else:
                     return True                  # never route a reply to a different approval
             else:
-                background = ("scroll" if self.terppilot.roll.on else "move mouse" if glide.on() else "hold key" if held.on() else "")
-                doing = self.active or self.his_part() or background
-                if not doubtful or not doing or self.terppilot.halted and not background:
+                doing = self.doing()
+                if not doubtful or not doing or self.terppilot.halted and not (self.terppilot.roll.on or glide.on() or held.on()):
                     return False
                 # Established scoped stops keep their owner; this is the uncertain path only.
-                if words.is_stop(text) or words.named_stop(text) or self.cancellation(text, doing, bool(self.pending)) is not None:
+                if not unsure and (words.is_stop(text) or words.named_stop(text) or self.cancellation(text, doing, bool(self.pending)) is not None):
                     return False
                 now = time.monotonic()
                 state = dict(owner=object(), epoch=self.epoch, cut=self.speech_cut, created=now,
                              deadline=now + 6, until=ended if ended is not None else began,
-                             words=words.clean(text))
+                             words=words.clean(text), asked=0.0)
                 self._stop_doubt = state
                 if not self.terppilot.hold(state["owner"], "uncertain stop", timeout=6,
                                           on_expiry=lambda: self.expire_doubt(state)):
@@ -3659,13 +3735,32 @@ class Session:
         # Session.stop and expiry callbacks acquire showing themselves.
         if action in ("resume", "stale", "goes on"):
             self.terppilot.release(state["owner"])
-            return self.pause_doubt(text, began, ended, preview=preview) if action == "stale" else action == "resume"
+            return self.pause_doubt(text, began, ended, unsure, preview=preview) if action == "stale" else action == "resume"
         if action == "stop":
             self.stop(revision=revision)
             return True
         self.voice.hush()
         self.speak("Stop it?")
+        state["asked"] = time.perf_counter()
         return True
+
+    def said_no(self, state):
+        """"No." to "Stop it?" lets the job go on, but not before it is certain that this was all of it: "No. Stop!" is one as well."""
+        end, calm = time.perf_counter() + 5, time.perf_counter() + NO_MORE
+        self.terppilot.hold(state["owner"], "uncertain stop", timeout=8, on_expiry=lambda: self.expire_doubt(state))
+        while time.perf_counter() < min(calm, end):
+            if getattr(self, "_stop_doubt", None) is not state:
+                return                          # what he said next has decided it
+            if self.ears and self.ears.talking:
+                calm = time.perf_counter() + NO_MORE
+            time.sleep(.02)
+        if time.perf_counter() < calm:
+            return                              # he talks and talks: his words decide it, or the time that a hold lasts
+        with self.showing:
+            if getattr(self, "_stop_doubt", None) is not state:
+                return
+            self._stop_doubt = None
+        self.terppilot.release(state["owner"])
 
     def forbid(self, text, began, *, preview=False):
         """"Don't save it!" while it works: from this moment no step saves, sends or deletes, and the job goes on with that. The words themselves go their way as any others he adds.
@@ -5452,7 +5547,19 @@ class Session:
         # source token. Once the privacy list changes, keep only his words.
         rules = getattr(self, "service_rules", None)
         restricted = rules is not None and (rules is privacy.Names.UNREAD or rules is not privacy.names.all())
-        return [f"{who}: {t}" for who, t in talk if t and (not restricted or who == "user")]
+        lines = PlannerTalk()
+        previous = getattr(self, "last_reply", None)
+        source = self.job[-1] if getattr(self, "job", None) else None
+        if (previous and not restricted and time.perf_counter() - previous.at < 180 and previous.rules is privacy.names.all()
+                and not isinstance(source, horizon.Watch) and (not isinstance(source, queue.Queue) or getattr(source, "here", False))):
+            lines.reply = previous
+        for who, text in talk:
+            if not text or restricted and who != "user":
+                continue
+            if who == "assistant" and previous and text[:360] == previous.text:
+                continue                        # also transcribed by the voice, or written back into the bar
+            lines.append(f"{who}: {text}")
+        return lines
 
     # ---- work -------------------------------------------------------------
     def his_part(self):
@@ -5848,6 +5955,7 @@ class Session:
             self.job = epoch, goal, talk, upto = watch.next_job(self) if watch else self.jobs.get()
             self.resumed_scope = None
             read_scope = False
+            reply_rules = None
             spare.hand(self).acquire()
             returning = upto if isinstance(upto, horizon.Watch) else None
             if isinstance(upto, begun.Part):    # he is still saying the rest
@@ -5914,6 +6022,7 @@ class Session:
                 local_command = turns is LOCAL_TURNS and not (returning or ours or went or about) and (not errand or getattr(errand, "here", False))
                 steerable = local_command and not (getattr(self.terppilot, "guest", None) or self.from_phone())
                 if steerable or early:
+                    reply_rules = privacy.names.all()
                     live.origin = getattr(errand or talk, "origin", None)
                     if head and not live.origin:
                         live.origin = head.origin or self.spoken_at
@@ -6118,6 +6227,11 @@ class Session:
                         r = self.drawn(goal, dict(r, say=self.think(goal, context, r.get("needs")), status="answer"))
                     except (NoPicture, NoSearch) as e:
                         r = dict(r, status="fail", say=str(e))
+                        if (isinstance(e, NoWebTool) and getattr(e, "first", False) and not r.get("steps") and not live.switched and not self.terppilot.guest
+                                and not getattr(self.terppilot.project_context, "omitted", False) and (query := market_query(goal))):
+                            r = self.terppilot.reflex(query, time.perf_counter(), self.desktop) or r
+                            if r["status"] == "done":
+                                r = dict(r, say="I opened a web search. I couldn't verify a live figure.", quick=False)
                     finally:
                         with self.lane:
                             self.terppilot.live_task = None
@@ -6240,6 +6354,8 @@ class Session:
             if r["status"] != "turn":
                 self.host.noted(goal, dict(r, steps=went.steps + (r.get("steps") or [])) if went else r)
             check_status()
+            # Publish before waking a typed caller. Neither a transcript nor a second speaking of the answer is required.
+            self.last_reply = None if (reply_rules is None or stopped or shut or routine or deferred or scope is not None) else last_reply(self, r, reply_rules)
             if errand:
                 errand.put(dict(r, status="stopped" if stopped else r["status"]))
             if stopped:
@@ -6465,7 +6581,7 @@ class Session:
     def search_setup(self):
         setup = spare.setup("brain") or parts.now()
         if setup["brain"]["use"] not in ("chatgpt", "claude", "api") or not brains.searches(setup=setup):
-            raise NoSearch("This model can't search the web. Ask for general guidance without a search, or choose a model with web search in Settings.")
+            raise NoWebTool("This model can't search the web. Ask for general guidance without a search, or choose a model with web search in Settings.")
         if self.limited:
             raise NoSearch("I can't reach the model for web search. Try again later or ask for general guidance without a search.")
         return setup
@@ -6480,7 +6596,11 @@ class Session:
 
     def mind_for(self, needs):
         if needs == "web":                 # this one can search the web, so it never sees what is in a window
-            setup = self.search_setup()
+            try:
+                setup = self.search_setup()
+            except NoWebTool as e:
+                e.first = True
+                raise
             if warming := getattr(self, "warming", None):
                 end = time.monotonic() + 15
                 while warming.is_alive():

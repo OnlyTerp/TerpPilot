@@ -762,6 +762,7 @@ blank = "空格"
 "Rename 1 file" = "重命名 1 个文件"
 "Rename {} to {}" = "把 {} 重命名为 {}"
 "Move {} to {}" = "把 {} 移动到 {}"
+"Copy the token address" = "复制代币地址"
 "Copy {} to {}" = "把 {} 复制到 {}"
 "Transfer to {} ({} to move, {} to copy)" = "传输到 {}（移动 {} 项，复制 {} 项）"
 "Move" = "移动"
@@ -1095,6 +1096,7 @@ over = ["(结束|停止)(测试|测验)", "不要再问了", "问题够多了"]
 
 # what the bar says in the first minutes
 [zh.bar]
+"Practice" = "练习"
 "Searching {}" = "正在搜索{}"
 "Writing" = "正在填写"
 "Saving" = "正在保存"

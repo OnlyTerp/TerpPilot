@@ -22,7 +22,7 @@ class RequestWindow(unittest.TestCase):
         self.enterContext(patch.object(app, 'window_owner', pid, create=True))
         self.s = self.begin(self.first, self.plan)
         self.s.outcome = None
-        self.s.habit = rig.Fake(whole=lambda: None)
+        self.s.habit = app.turns.Habit()
         desk = self.s.desktop
         desk.front, desk.allowed = 7, lambda who: who == 1
         desk.known = self.windows.get
@@ -98,7 +98,6 @@ class RequestWindow(unittest.TestCase):
 
     def test_spoken_question_on_the_bare_desktop_has_no_closed_window(self):
         s = self.s
-        s.habit = app.turns.Habit()
         s.desktop.front = 42
         s.desktop.current = lambda: None
         self.enterContext(patch.object(app.went, "bare", lambda hwnd: hwnd == 42))
@@ -108,6 +107,42 @@ class RequestWindow(unittest.TestCase):
         result = self.submit("Explain refraction in one sentence.", spoken=True)
         self.assertIn("bends light", result["say"], s.records)
         self.assertEqual(self.first.did + self.other.did, [])
+
+    def test_explicit_system_volume_needs_no_window(self):
+        changes = []
+        self.enterContext(patch.object(app.pc, "volume", return_value=(40, False)))
+        self.s.terppilot.services["pc"] = lambda step, page: changes.append((step["act"], step.get("to"), step.get("of")))
+        self.leave()
+        result = self.submit("Set the system volume to 25 percent")
+        self.assertEqual(changes, [("volume", 25, "pc")], result)
+        self.assertEqual(self.first.did + self.other.did, [])
+        self.assertFalse(self.s.terppilot.brain.prompts)
+
+    def test_lost_video_mute_does_not_mute_the_pc(self):
+        self.enterContext(patch.object(app.pc, "volume", return_value=(40, False)))
+        changes = []
+        self.s.terppilot.services["pc"] = lambda step, page: changes.append(step)
+        self.leave()
+        self.closed(text="Mute the video")
+        self.assertEqual(changes, [])
+
+    def test_lost_window_never_reappears_after_an_independent_step(self):
+        self.leave()
+        self.s.terppilot.brain.plan = lambda prompt: [dict(do="timer", seconds=60), dict(do="window", window=2)]
+        timers, switches = [], []
+        self.s.terppilot.services["timer"] = lambda step, page: timers.append(step)
+        self.s.desktop.view = lambda *args: switches.append(args) or self.other
+        self.closed(text="Set a timer for one minute while you adjust the layout.")
+        self.assertEqual(len(timers), 1)
+        self.assertFalse(switches)
+
+    def test_knowledge_question_survives_a_close_before_dispatch(self):
+        self.leave()
+        self.s.desktop.describe = lambda *args: "Confidential draft"
+        self.s.terppilot.brain.plan = lambda prompt: [dict(do="answer", say="Mary Shelley.")]
+        result = self.submit("Who wrote Frankenstein?")
+        self.assertEqual(result["say"], "Mary Shelley.", result)
+        self.assertNotIn("Confidential draft", str(self.s.terppilot.brain.prompts))
 
     def test_time_needs_no_window(self):
         import narrate

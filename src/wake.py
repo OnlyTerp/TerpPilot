@@ -97,6 +97,9 @@ def clear_source(monitor, began, ended):
     return monitor_ready(monitor, began) and monitor.theirs(began, ended) is False and monitor_ready(monitor, began)
 
 
+ALONE = re.compile(r"(?i)\W*(?:please )?(?:open|launch|open up|show me)\W*")
+
+
 def behind(text, phrase):
     """What he said after the phrase, however the model wrote the phrase down."""
     one, said = likely.Sounds([phrase]), text.split()
@@ -512,7 +515,10 @@ class Wake:
         calm = not (on or self.voiced or level > max(.002, .25 * self.top))        # "Hermes" behind a pause: loud enough, and the voice detector does not know yet what it is
         self.still.append(calm)
         self.loud, self.quiet = self.loud + on, 0 if on or self.opened == self.loud and not calm else self.quiet + 1
-        self.close_by = self.close_by + 1 if on and len(self.levels) > 8 and level > 3.5 * ears.usual(self.levels) else 0
+        # The detector can stay on through a quiet syllable and bring the median far down. Before throwing away the start, the new voice must
+        # stand out from the earlier sustained loudness too. Only at the start of the rise: on the fourth frame top already includes the new voice.
+        nearer = on and len(self.levels) > 8 and (self.close_by or level > 3.5 * self.top) and level > 3.5 * ears.usual(self.levels)
+        self.close_by = self.close_by + 1 if nearer else 0
         if self.close_by == 4:                  # somebody much closer talks over what was going on behind: the breath is his, from here. In one voice, too, a word is louder than the last, but not so much
             self.kept, self.still, self.levels, self.loud, self.close_by, self.opened, self.lead = self.kept[-9:], self.still[-9:], [], 4, 0, 0, 0
         if on:
@@ -668,8 +674,11 @@ class Wake:
         """Is there more to come: only the address yet, or a sentence that breaks off? Then he gets the time that he gets everywhere else."""
         head, body = addressed.parts(text)
         calm = self.quiet * FRAME / RATE - words.extra()
+        if not self.address:                    # his own phrase: only what he wants counts, and "Open." is no more than a beginning
+            body = behind(text, self.called)
+            return calm < (words.HALF if ALONE.fullmatch(body) else words.promises(body)) and bool(words.clean(body))
         one = len(words.clean(body)) == 1 and not self.loud and not words.is_stop(body)        # "Check." may be all that has come of it so far
-        return calm < addressed.OPENING_WAIT if not body or one else calm < words.patience(body) and (words.trails(body) or words.unfinished(body))
+        return calm < (addressed.OPENING_WAIT if not body or one else words.promises(body))
 
     def goes_on(self, frame):
         """After the phrase: what he wants, in the same breath or the next one, until the call is up and he is quiet."""
@@ -697,10 +706,10 @@ class Wake:
             kind = self.answer(self.former)
             if halt := kind == "stop" or kind is not None and not self.more():
                 self.guess = self.former
-        if self.first and self.address and not self.parts and len(self.kept) < LONG and self.quiet >= DONE + self.more():
+        if self.first and not halt and not self.parts and len(self.kept) < LONG and self.quiet >= DONE + self.more():
             if self.guess is None:
                 self.guess = self.heard()
-            if self.half(self.guess):
+            if self.half(self.surest(self.guess)):      # what would go out, and that can be the earlier reading
                 return
         if self.first and self.address and (len(self.kept) >= LONG or self.ahead and self.quiet == EARLY and len(self.kept) > .7 * LONG):       # a long one is read in pieces and goes on its way as one
             self.onset = self.since_first() if self.onset is None else self.onset

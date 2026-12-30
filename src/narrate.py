@@ -34,7 +34,7 @@ ON = re.compile(rf"{BARE}|keep talking|go on with (?:that|it|what you were sayin
                 r"what were you (?:saying|going to say|about to say)|(?:so )?you were saying|where were we|what was the last part")
 DID = re.compile(r"what (?:did you|have you) (?:just )?(?:do|done|change|changed)(?: just now| there| last)?|what was the last thing (?:that )?you did|what just happened")
 BEFORE = re.compile(r"(?:and )?(?:what (?:did you do|was) )?before that")
-CLOCK = re.compile(r"what time is it|(?:what's|what is) the time|(?P<day>what day is (?:it|today)|(?:what's|what is) (?:the date|today's date|the date today|today)|what date is it)(?: today)?")
+CLOCK = re.compile(r"(?:(?:tell me|(?:do )?you know) )?what time (?:is it|it is)|(?:tell me|(?:do )?(?:you|ya) (?:have|got)|got) the time|time check|(?:what's|what is) the time|(?P<day>what day is (?:it|today)|(?:what's|what is) (?:the date|today's date|the date today|today)|what date is it)(?: today)?")
 SCREEN = re.compile(r"(?:tell me |read me )?what(?:'s| is) (?:open )?on (?:the|my|this) screen|describe (?:the|my|this) (?:screen|window)|(?:what|which) window (?:is this|am i in)")
 FOCUS = re.compile(r"where(?:'s| is) (?:the|my) (?:focus|cursor|caret|keyboard)|what(?:'s| is) (?:focused|in focus)|what has (?:the )?(?:focus|keyboard)|(?:what|which) (?:box|field|control) am i in|where am i typing")
 LOUD, STEP = r"(?: (?:out loud|aloud))*", r"(?: (?:step|thing|move)s?(?: (?:that )?you (?:do|take|make))?)"
@@ -92,7 +92,7 @@ class Narrate:
         return "" if s.saying != r["after"] and re.fullmatch(BARE, said) else r["text"]       # something else was said since, "Want me to open it?" or "Stopped.": then a bare "go on" is about that
 
     def quick(self, text, window):
-        s, said, act = self.host.s, self.plain(text), lambda act, **more: dict(do="narrate", act=act, aloud=True, **more)
+        s, said, act = self.host.s, self.plain(words.calm(text or "")), lambda act, **more: dict(do="narrate", act=act, aloud=True, **more)
         if getattr(s.terppilot, "guest", None):    # another program asks. What was said and done here is between the two of us
             return None
         if START.fullmatch(said) or END.fullmatch(said):

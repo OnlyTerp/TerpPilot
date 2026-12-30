@@ -805,6 +805,7 @@ never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "
 "Rename 1 file" = "1 fájl átnevezése"
 "Rename {} to {}" = "Átnevezés: {}, erre: {}"
 "Move {} to {}" = "Áthelyezés: {}, ide: {}"
+"Copy the token address" = "A token címének másolása"
 "Copy {} to {}" = "Másolás: {}, ide: {}"
 "Transfer to {} ({} to move, {} to copy)" = "Átvitel ide: {} (áthelyezés: {}, másolás: {})"
 "Move" = "Áthelyezés"
@@ -1097,6 +1098,7 @@ over = ["fejezd be (a tesztet|a kvízt)", "nincs több kérdés", "elég a kérd
 
 # what the bar says in the first minutes
 [hu.bar]
+"Practice" = "Gyakorlás"
 "Searching {}" = "Keresés: {}"
 "Writing" = "Írás"
 "Saving" = "Mentés"

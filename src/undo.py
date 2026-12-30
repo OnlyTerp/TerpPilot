@@ -20,14 +20,16 @@ import win32gui
 import door
 import extras
 import knobs
+import letgo
 import native
 import pc
+import saves
 import small
 import words
 
 FRONT, END = r"^(?:(?:okay|ok|no|wait|stop|actually|ugh|shit|oh|and|now|please|yo|terp) )*", r"(?: (?:please|bro|man|again|now))*$"
 WAS = r"(?: (?:how|the way|where|to what|to how|to the way|like) (?:it|they|that|things|everything) (?:all )?(?:was|were|looked))"
-SAID = re.compile(rf"{FRONT}(?:undo(?: (?:that|it|this|what you (?:just )?did|all of (?:it|that)|that all of it|(?:the|your) last (?:thing|step|one|change)))?|(?:put|change|turn|set) (?:it|that|them) back{WAS}?(?: before)?|"
+SAID = re.compile(rf"{FRONT}(?:undo(?: (?:(?:that|it|this)(?: shit| crap)?|what you (?:just )?did|all of (?:it|that)|that all of it|(?:the|your) last (?:thing|step|one|change|action)))?|roll (?:that|it) back|(?:put|change|turn|set) (?:it|that|them) back{WAS}?(?: before)?|"
                   rf"go back to (?:what|how) (?:you had|it was|we had)(?: it)?(?: before)?(?: that)?|take (?:that|it) back|revert(?: (?:that|it))?|bring back (?:that|the) tab(?: i just closed| you just closed)?){END}")
 SOME = re.compile(rf"{FRONT}(?:undo|take back|revert|reverse) (?:(?:the|your|my) )?(?:last |past )?(?:(two|three|four|five|six|seven|eight|nine|ten|[2-9]|10)|(?:a )?(couple|few))(?: of)?(?: (?:the|your|those|them|these))?(?: (?:last )?(?:things|steps|changes))?(?: (?:that )?you (?:just )?(?:did|made))?{END}")
 ALL = re.compile(rf"{FRONT}(?:undo everything(?: (?:that )?(?:you|you've|you have) (?:just )?(?:did|done|changed|made))?|(?:undo|revert) all (?:your|the) (?:changes|steps)(?: you made)?|"
@@ -210,6 +212,26 @@ class Past:
         with self.lock:
             self.done = [d for d in self.done if d is not deed]
 
+    def saved(self, window, stood, state):
+        """A plain document Save commits the edit but doesn't undo it.
+        Keep the edit's guarded inverse; never issue a second Save."""
+        with self.lock:
+            if len(self.done) < 2:
+                return
+            edit, press = self.done[-2:]
+            if (press.n != stood + 1 or press.kind != "click" or edit.kind != "text" or not edit.back
+                    or getattr(edit, "document", None) != document(window)):
+                return
+            if edit.job != press.job:
+                # "Save it" immediately after an edit. Never cross another
+                # program's work, or pull one step out of a longer job.
+                if (edit.job + 1 != press.job or edit.job in self.names or press.job in self.names
+                        or len(self.done) > 2 and self.done[-3].job == edit.job):
+                    return
+                edit.job = press.job
+            edit.saved = state
+            self.done.pop()
+
     def forget(self, do, every=False):
         """An add-on took back its own last one, or wiped them all away."""
         for d in [d for d in reversed(self.done) if d.do == do][:None if every else 1]:
@@ -349,6 +371,8 @@ def take(me, step):
             try:
                 bad += d.back() or []
                 good.append(d.said)
+                if getattr(d, "saved", None):
+                    good.append("The file on disk still has the saved version." if d.saved == "yes" else "I left the file on disk alone.")
                 away = away or d.kind in ("page", "tab")
             except Halt:
                 raise
@@ -785,6 +809,10 @@ def about(me, step, window, row, held=False):
         deed = wrote(me, window, row, row and row["id"], full(window, row) if row else boxes(window), step["text"], "type")
 
     def done(step, *, attempted=True):
+        with letgo.finish():
+            told(step, attempted)
+
+    def told(step, attempted):
         if deed and not attempted:      # still at the highlight or final check: any new text belongs to him
             me.past.drop(deed)
         elif deed and not step:         # it failed, but a box may have made something else of the text, or got a part of it
@@ -818,6 +846,10 @@ def joined(left, right):
     if left[-1].isdecimal() and (right[0] in "%‰٪" or right[0] in separators and right[1:2].isdecimal()):
         return True
     return right[0].isdecimal() and (left[-1] in "+-−$£€" or left[-1] in separators and left[-2:-1].isdecimal())
+
+
+def document(window):
+    return window.at["window_id"], window.at.get("pid"), saves.STAR.sub("", getattr(window, "title", "")).strip()
 
 
 def wrote(me, window, row, id, was, ours, way="set"):
@@ -904,6 +936,8 @@ def wrote(me, window, row, id, was, ours, way="set"):
             at, now = hits[0] if len(hits) == 1 else (None, None)
             if (c := cell(window, now)) and not any(small.bare(c.get("label")) == (moved(window, p, small.bare(o["label"]), ours) if p else small.bare(o.get("label"))) for o, p in open_in):
                 raise Left("That went into another row of the table, so I left it.")
+        if getattr(deed, "saved", None) and document(window) != deed.document:
+            raise Left("That document is no longer open here, so I left it.")
         if now is None:
             raise Left(f"I cannot find {name} any more, so I left it.")
         if now["role"] not in ("Edit", "Document") or hasattr(window, "tap") and knobs.says(window, now) is not None:
@@ -955,7 +989,7 @@ def wrote(me, window, row, id, was, ours, way="set"):
         me.act(dict(do="set", id=at, value=before), window)
 
     deed = me.past.add("text", name if row and row["role"] not in ("Edit", "Document") else f"the text in {name}", back, ours=ours if hasattr(ours, "text") else str(ours), was=was, whole=False,
-                       settle=interrupted if hasattr(ours, "text") else None)
+                       document=document(window), settle=interrupted if hasattr(ours, "text") else None)
     return deed
 
 
@@ -1067,9 +1101,10 @@ def switch(a, b):
 
 def finished(me):
     """A request is over, and the window was just read: what its presses did can be seen in it."""
-    for d in me.past.done:
-        if d.settle and d.job == me.past.job:
-            d.settle()
+    with letgo.finish():                # a look after his stop: what landed has to be known, or it cannot be taken back
+        for d in me.past.done:
+            if d.settle and d.job == me.past.job:
+                d.settle()
 
 
 # ---- files --------------------------------------------------------------------
@@ -1153,9 +1188,14 @@ def files(host, pairs, said, ask=None, **more):
     deed = note(host, "files", said, back, **more)
 
 
-def folder(host, path):
-    """A folder made for a move. It goes again, if nothing else is in it."""
+def folder(host, path, *, stamp=None):
+    """A new folder. It goes again only if still ours and empty."""
     def back():
+        if stamp:
+            import system
+            if not system.undo_partial({path: stamp}) or os.path.lexists(path):
+                raise Gone("I couldn't remove the folder. It may have changed or have something in it.")
+            return
         try:
             os.rmdir(path)
         except OSError:
@@ -1164,7 +1204,7 @@ def folder(host, path):
             e = Gone()
             e.alone = "The folder I made is gone or has something in it, so I left it."
             raise e
-    deed = note(host, "files", "", back)
+    deed = note(host, "files", f"Removed the empty folder {os.path.basename(path)}." if stamp else "", back)
 
 
 def recycled(host, paths, *, receipts=None, **more):
