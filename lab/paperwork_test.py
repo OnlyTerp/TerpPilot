@@ -1,0 +1,203 @@
+"""Invented files, an Explorer selection and a yes/no from the test. No windows or models."""
+import csv
+import os
+from pathlib import Path
+import sys
+import tempfile
+import threading
+import time
+from types import SimpleNamespace as Box
+from xml.etree import ElementTree
+from zipfile import ZipFile
+
+os.environ.setdefault('TERPPILOT_LAB', 'paperwork')
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+import chores, habits, host, pc, pdfform, pdf_pages, pypdf, reflex, rest, system, undo
+
+
+class Desk(host.Host):
+    said = order = property(lambda self: self.said_)
+    terppilot = property(lambda self: self.me)
+    by_phone = False
+
+    def __init__(self, root):
+        self.data = root / 'data'
+        self.data.mkdir()
+        self.folder = root / 'Downloads'
+        self.folder.mkdir()
+        self.selected, self.cards, self.failed, self.yes, self.during = [], [], {}, True, None
+        self.me = Box(report='', past=undo.Past(), check=lambda: None)
+        self.desktop = Box(only=set())
+        self.win = Box(app='explorer.exe', title='Downloads', at=dict(window_id=1))
+        self.addons = dict(rest=rest.Rest(self), chores=chores.Chores(self), pdfform=pdfform.Pdfform(self))
+        self.addons['media'] = Box(marked=lambda window: (self.selected, self.folder), quick=lambda *a: None)
+        files = self.addons['system'] = object.__new__(system.System)
+        files.host, files.home, files.kept = self, None, dict(done=[], layouts={})
+        files.laid, files.found, files.every, files.fresh, files.layouts = 0, [], [], 0, []
+        files.files = Box(places={'downloads': [self.folder]}, roots=[str(self.folder)], dirty=set(), where=lambda name: [self.folder])
+        files.save = lambda: None
+        h = self.addons['habits'] = object.__new__(habits.Habits)
+        h.host, h.names, h.recent, h.timers, h.running = self, {}, [], None, set()
+        h.state = dict(routines={}, watchers=[], schedules=[], missed=[], late=[], next=1)
+        h.lock, h.wake, h.bell = threading.RLock(), None, None
+        h.late = Box(rows=[])
+        h.save = h.show = lambda: None
+
+    def log(self, *args, **more):
+        pass
+
+    def approve(self, what, item='', who='', many=()):
+        self.cards.append((what, '\n'.join(many) or item))
+        if self.during:
+            self.during()
+        return self.yes
+
+    def back(self):
+        self.said_ = 'undo that'
+        deed = self.me.past.done[-1]
+        deed.back()
+        self.me.past.drop(deed)
+
+    def refuse(self, said, reason):
+        try:
+            self.run(said)
+        except pc.Trouble as e:
+            assert reason in str(e), e
+        else:
+            raise AssertionError(said)
+
+    def route(self, said):
+        self.said_ = said
+        return undo.asked(reflex.plain(said)) or self.quick(said, self.win)
+
+    def run(self, said):
+        self.cards.clear()
+        step = self.route(said)
+        assert step, f'No direct route: {said}'
+        return {'chore': self.chores, 'sys': self.system, 'habit': self.habits}[step['do']].serve(step, self.win)
+
+
+def document(p, *lines):
+    p.write_bytes(pdf_pages.pdf([(pdf_pages.text(*[(40, 770 - i * 28, line) for i, line in enumerate(lines)]), [])]))
+
+
+def invoice(p, n):
+    document(p, f'Invoice number: 00{n}', f'Customer: Acme {n}', 'Invoice date: 2026-11-21', f'Total: {n}.50')
+
+
+def snapshot(d):
+    return {p.name: p.read_bytes() for p in d.folder.iterdir()}
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    d = Desk(Path(tmp))
+    sheet = d.folder / 'Register.csv'
+    sheet.write_text('Invoice,Customer,Date,Total\n', encoding='utf-8')
+    d.selected = [d.folder / f'bill{i}.pdf' for i in range(1, 11)]
+    for i, p in enumerate(d.selected, 1):
+        invoice(p, i)
+    d.selected.append(sheet)
+    said = 'put the data of these 10 invoices into this sheet'
+    before = snapshot(d)
+    d.yes = False
+    d.refuse(said, 'said no')
+    assert snapshot(d) == before and len(d.cards) == 1
+    assert all(f'bill{i}.pdf to row {i+1}: 00{i} | Acme {i} | 2026-11-21 | {i}.50' in d.cards[0][1] for i in range(1, 11))
+    d.yes = True
+    d.refuse('put this invoice into that one', 'asked for 1')
+    d.refuse('import these invoice PDFs into this workbook', 'Excel')
+    d.run('put the data of these ten invoices into this sheet')
+    with sheet.open(newline='', encoding='utf-8-sig') as f:
+        assert list(csv.reader(f))[1:] == [[f'00{i}', f'Acme {i}', '2026-11-21', f'{i}.50'] for i in range(1, 11)]
+    d.refuse(said, 'duplicate')
+    d.back()
+    assert snapshot(d) == before
+    d.during = lambda: sheet.write_bytes(b'mine')
+    d.refuse(said, 'changed')
+    assert sheet.read_bytes() == b'mine'
+    d.during = None
+    sheet.write_bytes(before[sheet.name])
+    for i, wrong in enumerate(('Customer: =NOW()', 'Total: 13.50', 'Invoice date: 01/03/2025', 'Invoice number: 0999')):
+        p = d.selected[i]
+        document(p, f'Invoice number: 00{i+1}', 'Invoice date: 2026-11-21', 'Customer: Example', 'Total: 25.00', wrong)
+    result = d.run(said)
+    assert all(p.name in result for p in d.selected[:4]) and len(d.cards) == 1
+    assert sheet.read_text().splitlines()[1:] == [f'00{i},Acme {i},2026-11-21,{i}.50' for i in range(5, 11)]
+    sheet.write_bytes(b'my later work')
+    try:
+        d.back()
+        raise AssertionError('restored over an edit')
+    except undo.Left:
+        assert sheet.read_bytes() == b'my later work'
+    print('PASS ten invoices, exact preview, no, duplicates, changes, uncertainty, undo')
+
+    book = d.folder / 'Invoices.xlsx'
+    with ZipFile(book, 'w') as z:
+        z.writestr('xl/workbook.xml', '<workbook><workbookProtection/><sheets><sheet id="s1" name="Invoices"/></sheets></workbook>')
+        z.writestr('xl/_rels/workbook.xml.rels', '<Relationships><Relationship Id="s1" Target="worksheets/sheet1.xml"/></Relationships>')
+        z.writestr('xl/sharedStrings.xml', '<sst><si><t>Customer</t></si><si><t>Invoice number</t></si></sst>')
+        z.writestr('xl/worksheets/sheet1.xml', '<worksheet><dimension ref="A1:B1"/><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row></sheetData></worksheet>')
+    d.selected = d.selected[4:7] + [book]
+    before = snapshot(d)
+    d.run('import these invoice PDFs into this workbook')
+    with ZipFile(book) as z:
+        page = ElementTree.fromstring(z.read('xl/worksheets/sheet1.xml'))
+        assert page.find('dimension').get('ref') == 'A1:B4'
+        assert [(c.get('r'), c.findtext('is/t')) for c in page.findall('./sheetData/row/c') if c.get('t') == 'inlineStr'] == [
+            ('A2', 'Acme 5'), ('B2', '005'), ('A3', 'Acme 6'), ('B3', '006'), ('A4', 'Acme 7'), ('B4', '007')]
+    d.back()
+    assert snapshot(d) == before
+    print('PASS Excel column order, shared strings, IDs and undo')
+
+    d.selected = d.selected[:-1]
+    d.refuse('rename this one by date and customer', 'one PDF')
+    before = snapshot(d)
+    d.run('rename these by date and customer')
+    assert snapshot(d) == {**{k: v for k, v in before.items() if k not in {x.name for x in d.selected}},
+                           **{f'2026-11-21 - Acme {i}.pdf': before[f'bill{i}.pdf'] for i in range(5, 8)}}
+    d.back()
+    assert snapshot(d) == before
+    d.during = lambda: invoice(d.selected[-1], 42)
+    d.refuse('rename these by date and customer', 'changed')
+    d.during = None
+    assert all(p.exists() for p in d.selected)
+    print('PASS file names from facts, undo and changed source')
+
+    d.run('merge these PDFs skip page two no page three')
+    merged = d.folder / 'Combined.pdf'
+    assert [p.extract_text().splitlines()[0] for p in pypdf.PdfReader(merged).pages] == ['Invoice number: 005', 'Invoice number: 006']
+    d.refuse('merge these PDFs except page 8', 'outside')
+    assert not (d.folder / 'Combined (2).pdf').exists()
+    d.during = d.chores.stop
+    d.refuse('merge these PDFs', 'stopped')
+    assert not (d.folder / 'Combined (2).pdf').exists()
+    d.during = None
+    print('PASS merged page contents, invalid omission and Stop')
+
+    form = d.folder / 'Form.pdf'
+    form.write_bytes(pdf_pages.pdf([('', [pdf_pages.box(150, 750-i*30, 410, 770-i*30, name)
+                                          for i, name in enumerate(['Customer', 'Invoice', 'Total', 'Signature', 'City'])])]))
+    d.selected = [form, d.selected[0]]
+    before = snapshot(d)
+    result = d.run('fill this form from that PDF')
+    got = pypdf.PdfReader(d.folder / 'Form (filled).pdf').get_fields()
+    assert {n: x.get('/V') for n, x in got.items()} == dict(Customer='Acme 5', Invoice='005', Total='5.50', Signature=None, City=None)
+    assert 'City' in result and 'Signature' in result and len(d.cards) == 1
+    assert all((d.folder / k).read_bytes() == v for k, v in before.items())
+    print('PASS verified form copy; unsupported and signature fields stay blank')
+
+    d.addons['teach'] = Box(watch=Box(rows=True), draft=None, quick=lambda *a: None)
+    for text in ('do the same for the rest', 'repeat that for the rest', 'same thing for the other ones'):
+        assert d.route(text)['do'] == 'rest'
+    d.teach.watch = None
+    assert not d.route('do the same for the rest')
+    d.habits.recent = [(time.time(), 'rename these by date and customer', False)]
+    assert not d.route('every Friday do this')
+    d.habits.recent = [(time.time(), 'sort my downloads', False)]
+    d.run('every Friday do this')
+    job, = d.habits.state['schedules']
+    assert job['days'] == [4] and job['at'] == '09:00' and job['request'] == 'sort my downloads'
+    assert len(d.cards) == 1 and 'sort my downloads' in d.cards[0][1]
+    d.back()
+    assert not d.habits.state['schedules']
+    print('PASS scoped repeat, weekly schedule and undo')

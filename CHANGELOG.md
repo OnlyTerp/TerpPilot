@@ -7,6 +7,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### New
 
 - **Android preview.** The listening bar has a sample request. Cancel and Done end the example. The preview uses no microphone and cannot act on your phone. Try this: "Tap the sample to see all the words, then tap again to fold it back to one line."
+- **Paperwork in File Explorer.** Select labelled invoice PDFs and a plain CSV or Excel register together. Try this: "Put these invoices in this sheet." Check the rows before saying yes. You can also fill a PDF form from another PDF, rename invoices by date and customer or merge plain PDFs leaving a page out. Say "Undo that" to take the job back.
 - **Set switches in separate windows at once.** Try this: "Check Trails in Ridge Map, uncheck Weekends in Cloud Calendar and turn on Margins in Oak Reader." Use the exact switch and window names on different sites in Chrome or Edge. Each pointer works without taking your mouse or keyboard. If one needs your answer, the others carry on. Say "Stop" to stop them all, or "Undo that" to put the switches back.
 - **Coin pages.** Open TradingView charts, Birdeye, GeckoTerminal pools and DexScreener pairs by name. Search results split into single letters come back together as one button. Try this: "Show me new Solana pairs under an hour old with at least 20k liquidity on DexScreener."
 - **Check several fields at once.** TerpPilot can read back the changes together on a form without asking its AI again. Try this: "Set City to Oslo and set Topic to Rail."

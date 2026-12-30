@@ -701,6 +701,13 @@ After these, end with done and no expect.'''
 
     def quick(self, text, window=None):
         there = THERE.search(said := key(text)) and re.search(r"\b(?:timer|alarm|reminder)s?\b", said)
+        if (m := re.fullmatch(r"(?:every (\w+day) do (?:that|this|it)|do (?:that|this|it) every (\w+day))", said)) and self.recent:
+            # Only replay a named folder, never what happens to be selected next week.
+            from system import TIDY
+            at, job, numbered = self.recent[-1]
+            day = m[1] or m[2]
+            if time.time() - at <= 300 and not numbered and when.week([day]) and TIDY.fullmatch(reflex.plain(job)):
+                return dict(do="habit", act="schedule", request=reflex.plain(job), days=[day], at="09:00")
         return self.rehearsal(text) or self.taking(text) or self.price_watch(text, window) or (None if there else self.short(reflex.plain(text))) or self.about(text) or self.long(text)
 
     def short(self, text):

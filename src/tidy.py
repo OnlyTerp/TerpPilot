@@ -448,11 +448,6 @@ def free(path, taken=(), folder=False):
     return path
 
 
-def counted(names):
-    """"Pictures 40, Documents 12", the most first."""
-    return ", ".join(f"{name} {n}" for name, n in collections.Counter(names).most_common())
-
-
 def reserved(name):
     """Windows device names, also before a dot or trailing spaces: con, nul, con.2025, com1."""
     return bool(re.fullmatch(r"(?i)con|prn|aux|nul|(?:com|lpt)[0-9]", name.partition(".")[0].rstrip()))
