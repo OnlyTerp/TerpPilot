@@ -65,6 +65,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - When your AI cannot search the web, a question about the world is looked up in your browser and read out from there.
 - It says what it did after a file went to the Recycle Bin or a window came up, where it said "I couldn't confirm the result".
 - A quiet call no longer ends while you begin a sentence.
+- **"Undo that" was often written down as "and do that"**, and "unmute" as "on mute". The sound and what has just happened decide now, and you hear "Undone." Try this: "Undo that."
 - "Forget that", right after you told it something to remember, forgets it. Try this: "Remember that my page goes live on March 3." Then: "Forget that."
 - With several windows of a browser open, "Bring Chrome back" brings the one you used last. Try this: "Bring Chrome back."
 - After it compared several windows, "Go to that one" goes to the one it just named.

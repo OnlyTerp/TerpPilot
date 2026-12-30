@@ -1,0 +1,108 @@
+"""Short commands that sound like something else: "undo that" is written down as "and do that", "unmute" as "on mute", "restart it" as "we start it".
+
+The model writes what people say most, and nobody says "undo that" as often as "and do that". So the sound is asked once more: how well do the words of the command fit it, beside
+those that were written? "And check it" and "uncheck it" are far apart then, although the model writes both the same. Where no model on this PC can be asked, what has just happened
+decides, and without that the words stay as they were heard.
+
+What sends, deletes, pays, agrees or stops is never put in his mouth here: none of it is in these lists, and lab/twins_test.py sees to that.
+"""
+import functools
+import re
+
+import likely
+import tongue
+import words
+
+# What has an "un" of its own. "Uninstall" and "unfriend" are not here: those are gone for somebody
+TURNS = ("do mute pin check tick lock star like follow pause select subscribe zip archive group block hide freeze plug link wrap bold bookmark silence stick fold mark highlight "
+         "minimize maximize dock snap crop indent comment").split()
+FRONT = r"(?P<front>(?:(?:hey|okay|ok|no|nope|oh|ah|uh|um|ugh|oops|whoops|well|so|sorry|please|terp ?pilot|terp|wait|now|actually|just|can you|could you)[\s,.!]+)*)"
+UN = r"(?P<un>and|an|a|on|in|un|on a|i|i'm|i am|um|uhm|am|one|end|en|hon|own|and i|and a)"
+LOST = re.compile(rf"(?i){FRONT}(?:{UN}[\s,.-]+(?P<verb>{'|'.join(TURNS)})|(?P<ado>ado|undue))(?P<rest>\b(?!['\u2019-]).*)", re.S)
+MORE = re.compile(r"(?i)\b(?:too|also|as well|instead|then|and|but|for (?:me|him|her|us|them)|like|when|if|every|a lot|to|afterwards?|after|next|once|while|until)\b(?! (?:the )?(?:last|first)\b)")         # "and do that for me", "I like it when ...": it goes on, so it was no "undo that"
+WHERE = re.compile(r"(?i)\b(?P<what>(?:un)?mute (?:(?:my|the) )?(?:mic|mike|microphone|sound|audio|music|headset)|(?:start|stop|pause|resume) (?:the )?(?:recording|stream(?:ing)?)) and (?P<app>obs|discord|zoom|teams|slack|spotify|chrome|roblox|steam)\b(?=\W*$)")
+# Whole commands that change nothing for good, for words that are none of anybody's: "ticket", "cancel the time", "market as unread"
+KNOWN = """undo that|undo it|redo that|redo it|unmute|unmute me|unmute it|mute it|mute me|mute my mic|unmute my mic|mute the music|unmute the music|mute the tab|unmute the tab|mute the video|unmute the video|
+mute discord|unmute discord|mute spotify|unmute spotify|tick it|untick it|check it|uncheck it|pin it|unpin it|pin this tab|unpin this tab|pin this window|unpin this window|star it|unstar it|archive it|unarchive it|zip it|unzip it|restore it|deselect all|deselect it|
+restart it|restart the timer|cancel the timer|pause the timer|resume the timer|start the timer|mark it as read|mark it as unread|mark as read|mark as unread|replay it|replay that|
+minimize it|maximize it|minimize this|maximize this|camera on|camera off|captions on|captions off|zoom in|zoom out|scroll up|scroll down|volume up|volume down|bigger|smaller|louder|quieter|slower|faster|
+next song|next tab|last tab|skip the ad|skip it|resume|resume it|unpause|unpause it|bring it back|bring chrome back|bring back chrome|select all|unselect all|reopen the tab|reopen it|full screen|exit full screen""".replace("\n", "").split("|")
+# And what it never gives, only so that it is not taken for one of those: "keep it" is no "skip it", and "delete it" nothing but that
+RIVALS = """keep it|take it|start it|stop it|stop that|store it|save it|save that|spend it|send it|send that|post it|post that|paste it|paste that|delete it|delete that|remove it|remove that|buy it|try it|pay it|say it|play it|play that|
+close it|close that|close the tab|close all tabs|open it|open that|leave it|move it|make it|cut it|cut that|copy it|copy that|cancel it|cancel that|confirm|accept it|decline|submit it|publish it|install it|uninstall it|share it|sort it|
+log in|log out|sign in|sign out|shut down|restart|next one|next time|last one|start|stop|pause|play|reply|repeat|meet me|meet the team|let me|show me|help me|tell me|call me|this window|this tab""".replace("\n", "").split("|")
+OURS = {" ".join(words.clean(k)) for k in KNOWN + RIVALS}
+SPOKEN = {w for k in OURS for w in k.split()} | {"un" + v for v in TURNS} | set(TURNS)
+FITS = 5.5              # so much less likely than what was written may the "un" be: the word "and" that was really said is mostly 10 to 20 away. Measured with 6 voices and 16 of these words, see out/DayVoice.md
+ODD = 12.0              # and so much where nobody would say what was written: "on mute the music", "I mute my mic"
+SURE = 16.0             # so much if something was just done, or he had it muted: some voices say "undo that" just as others say "and do that"
+ALONE = 13.0            # so much if he had said nothing for a while: an "and" goes on with something
+AMID = 5.0              # and only so much in the middle of a sentence, or if what has just happened speaks against it
+SNAP, SNAPS = .34, (7.0, 3.5)        # how far a whole command may sound from what was written, and how much less likely it may be: "ticket" is nothing to say, "start it" may be meant
+
+
+@functools.lru_cache(1)
+def sounds():
+    return likely.Sounds(KNOWN + RIVALS)
+
+
+def like(new, old):
+    """With the big letter and the mark at the end that the other had."""
+    new = new[:1].upper() + new[1:] if old[:1].isupper() else new
+    return new + re.search(r"[.!?]?\s*$", old)[0].strip() if new[-1:] not in ".!?" else new
+
+
+def undone(text):
+    """(the words with the "un" that was lost, its verb unless only the sound may decide, what it is about, how much less likely it may be), or None. "And check it" may be "uncheck it"."""
+    before, last = "", text
+    if (cut := re.match(r"(?s)(.*[.!?]\s+)(\S.*)", text)) and not words.has_order(cut[1]) and "?" not in cut[1]:
+        before, last = cut[1], cut[2]           # "That's not right. And do it." But "Open the settings. And check it." is what it says
+    m = LOST.fullmatch(last)
+    if not m or len(words.clean(m["rest"])) > 6 or m["rest"].startswith(","):
+        return None
+    un, verb = (m["un"] or "ado").lower(), (m["verb"] or "do").lower()
+    odd = un not in ("and", "i", "i'm", "i am", "in", "one", "um", "uhm") or verb == "mute" and un != "and"
+    if MORE.search(m["rest"]) and not odd or verb == "do" and not re.match(r"\s+\w", m["rest"]):
+        return None
+    said, his = "un" + verb, un in ("i", "i'm", "i am") and verb not in ("mute", "do")        # "I like it" is something to say at any time
+    return f"{before}{m['front']}{said if m['front'] else said.capitalize()}{m['rest']}", "" if his else verb, " ".join(words.clean(m["rest"])), ODD if odd else FITS
+
+
+def known(text):
+    """The commands that sound like these words, when they are no command themselves, the nearest first."""
+    import reflex
+    said = " ".join(words.clean(text))
+    if not 0 < len(said.split()) < 6 or said in OURS or re.match(r"(?:i|i'm|we|we're|you|you're|he|she|they)\b", said) or words.QUESTION.match(said) or words.only_answer(text) or words.is_stop(text) or words.says_no(text) or words.mode(text) or reflex.shaped(text):
+        return []
+    far, every = sounds().near(likely.sound(said)), KNOWN + RIVALS
+    near = [every[i] for i in far.argsort()[:5] if far[i] < SNAP]
+    return near if any(k in KNOWN and not turned(k, said) for k in near) else []
+
+
+def turned(command, said):
+    """Is it the opposite of what was plainly written? "Select all" is no better hearing of "deselect all"."""
+    return set(said.split()) <= SPOKEN and words.opposite(words.clean(command), said.split())
+
+
+def mend(text, judge=None, state=lambda verb, what: None):
+    """The command he said, or the words as they are. judge: the speech model that has just heard them, see likely.Judge.
+    state("mute", "my mic"): SURE, ALONE or AMID, by what has just happened, or None."""
+    if not text or tongue.code != "en" or len(text) > 90:
+        return text
+    weigh = (lambda said: judge.weigh(said.split())[0]) if judge else None
+    if place := WHERE.search(text):
+        inside = f"{text[:place.start('app')].rstrip()[:-3]}in {text[place.start('app'):]}"
+        text = inside if not weigh or weigh(inside) > weigh(text) - FITS else text
+    if found := undone(text):
+        new, verb, what, most = found
+        there = state(verb, what) if verb else None
+        if not weigh:
+            return new if there == SURE else text
+        return new if weigh(new) > weigh(text) - (max(there, most) if there and there > AMID else there or most) else text
+    if weigh and not LOST.fullmatch(text) and (near := known(text)):
+        own, tries = weigh(text), sorted(((weigh(like(k, text)), k) for k in near), reverse=True)
+        best, new = tries[0]
+        close = [k for w, k in tries[1:] if best - w < (3 if words.opposite(words.clean(k), words.clean(new)) else 1 if k in RIVALS else 0)]
+        if new in KNOWN and best > own - SNAPS[words.has_order(text)] and not close and not turned(new, " ".join(words.clean(text))):
+            return like(new, text)
+    return text
