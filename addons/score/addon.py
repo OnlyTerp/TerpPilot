@@ -245,7 +245,7 @@ class Addon:
         with self.lock:
             asked, self.open, self.did, self.old = self.open, None, None, self.g              # whatever comes now, an old question is over
             if act == "undo" and not step.get("mark") and asked and time.monotonic() - asked["since"] < ASKED:           # it is meant for what was just said, and not for the point before it
-                return f"That was not counted, so there is nothing to take back. {self.after()}"
+                return self.host.result("nothing", f"That was not counted, so there is nothing to take back. {self.after()}")
             if act == "answer":
                 if not asked:
                     raise RuntimeError("I had asked nothing")
@@ -258,7 +258,7 @@ class Addon:
             told = do(dict(step, act=act))
             if self.on():
                 self.heard, self.at = time.monotonic(), time.time()
-            return told
+            return self.host.result("done", told, str(self.did)) if self.did else told
 
     def change(self, what, add=None, **new):
         """The one place where a game becomes another one. what: how it is told when it is taken back. add: (who, n) when these were points."""
@@ -372,13 +372,13 @@ class Addon:
         if not self.fresh():
             raise RuntimeError(self.none())
         if not self.before:
-            raise RuntimeError("there is nothing in this game to take back")
+            raise self.host.result("nothing", "there is nothing in this game to take back").error()
         if step.get("mark") and self.before[-1]["mark"] != step["mark"]:
             raise RuntimeError("something else was changed in the game since, so I left it")
         *self.before, last = self.before
         self.g = last["was"]
         fail = self.keep()
-        return f"Took back {last['what']}. {self.after()}{fail}"
+        return self.host.result("done", f"Took back {last['what']}. {self.after()}{fail}", str(last["mark"]))
 
     def do_instead(self, step):
         """"No, that was Alex": the last points go to somebody else."""

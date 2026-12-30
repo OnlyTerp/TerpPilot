@@ -24,6 +24,7 @@ from pathlib import Path
 
 import psutil
 
+import door
 import enginewords as say
 import native
 import pc
@@ -367,7 +368,7 @@ class Engine:
 
     def __init__(self, host):
         self.host, self.halt, self.kinds, self.last = host, False, {}, 0.0
-        self.building, self.it, self.first = None, [], None          # what "it" and "this" are, in the middle of a request with several parts
+        self.building, self.it, self.first = threading.Lock(), [], None          # what "it" and "this" are, in the middle of a request with several parts
 
     # ---- where ------------------------------------------------------------------
     def at(self, window):
@@ -517,6 +518,8 @@ class Engine:
                 raise Trouble("I can read the errors and find files there, and press its shortcuts")
             try:
                 out.append(do(e, s))
+                if isinstance(out[-1], door.Outcome) and not out[-1].done:
+                    return door.Outcome(out[-1].status, " ".join(out))
             except Trouble as why:
                 if self.now and not out:        # Godot was started again just now, and what he had selected is not selected any more
                     raise Trouble(f"my helper is in the project now, but {why}")
@@ -527,6 +530,8 @@ class Engine:
                 break
             e = self.now or e
         step["came"] = " ".join(x for x in out if x)
+        if len(out) == 1 and isinstance(out[0], door.Outcome):
+            return out[0]
         return step["came"]
 
     window = None                               # the one in front when he asked
@@ -1107,7 +1112,7 @@ class Engine:
     def do_save(self, e, s):
         self.ask(e, "save")
         undo.note(self.host, "other", "I saved the scenes in Godot")
-        return "Saved."
+        return door.Outcome("done", "Saved.", "Godot confirmed save")
 
     # ---- running, and what went wrong ---------------------------------------------
     def keyed(self, e, keys):
@@ -1469,8 +1474,15 @@ class Engine:
         to = str(s.get("to") or "windows").casefold()
         if to not in PRESETS:
             raise Trouble("I can export for Windows, Linux, macOS and the web. The rest needs its own tools and keys, in Godot's Export window")
-        if self.building and self.building.is_alive():
-            return "I am still exporting the last one."
+        if not self.building.acquire(blocking=False):
+            return door.Outcome("unsure", "I am still exporting the last one.")
+        try:
+            return self.export(e, to)
+        finally:
+            self.building.release()
+
+    def export(self, e, to):
+        # serve already runs on a stop-aware hand. A launch is not a completed export.
         platform, end, template = PRESETS[to]
         name = re.search(r'(?m)^config/name="([^"]*)"', read(e.folder / "project.godot"))
         stem = re.sub(r"[^\w -]+", "", name[1] if name else "").strip() or e.folder.name
@@ -1494,33 +1506,22 @@ class Engine:
         out.parent.mkdir(parents=True, exist_ok=True)
         if out.parent.is_relative_to(e.folder) and out.parent != e.folder and not (e.folder / "build/.gdignore").exists() and (e.folder / "build") in (out.parent, *out.parents):
             (e.folder / "build/.gdignore").touch()              # so that Godot does not take the build for a part of the game
-        result, began = {}, time.time()
-
-        def build():
-            try:
-                exe = e.exe
-                r = subprocess.run([exe, "--headless", "--path", str(e.folder), "--export-release", called, str(out)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800, creationflags=NOWINDOW, stdin=subprocess.DEVNULL)
-                wrong = [x for x in (r.stdout + r.stderr).splitlines() if re.search(r"(?i)\berror\b", x)]
-                if out.is_file() and out.stat().st_mtime >= began - 2:
-                    size = sum(x.stat().st_size for x in out.parent.iterdir() if x.is_file() and x.stat().st_mtime >= began - 2) / 1e6
-                    result["say"] = f"The {dict(windows='Windows', linux='Linux', web='web', mac='macOS')[to]} build is ready: {out.name}, {size:.0f} megabytes, in {out.parent.relative_to(e.folder).as_posix() if out.parent.is_relative_to(e.folder) else out.parent}." + (" A browser only starts it from a web server or from itch.io, not with a double click." if to == "web" else "")
-                else:
-                    result["wrong"] = "the export did not work: " + (re.sub(r"^\s*(?:ERROR|SCRIPT ERROR): ?", "", wrong[0])[:240] if wrong else f"Godot ended with {r.returncode} and wrote no file")
-            except (OSError, subprocess.TimeoutExpired) as x:
-                result["wrong"] = f"the export did not work: {'it took over half an hour' if isinstance(x, subprocess.TimeoutExpired) else x.strerror}"
-            if result.get("late"):
-                pc.news(self.host, result.get("say") or result["wrong"][:1].upper() + result["wrong"][1:] + ".")
-        self.building = threading.Thread(target=build, daemon=True)
-        self.building.start()
-        self.building.join(8)
-        if self.building.is_alive():
-            result["late"] = True
-            undo.note(self.host, "other", "I exported the game; the old build was replaced")
-            return "Exporting. I tell you when it is ready."
-        if "wrong" in result:
-            raise Trouble(result["wrong"])
+        before = out.stat() if out.is_file() else None
+        began = time.time()
+        try:
+            r = subprocess.run([e.exe, "--headless", "--path", str(e.folder), "--export-release", called, str(out)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800, creationflags=NOWINDOW, stdin=subprocess.DEVNULL)
+            after = out.stat() if out.is_file() else None
+        except (OSError, subprocess.TimeoutExpired) as x:
+            raise Trouble(f"the export did not work: {'it took over half an hour' if isinstance(x, subprocess.TimeoutExpired) else x.strerror}") from x
+        unchanged = before and after and (before.st_ino, before.st_size, before.st_mtime_ns) == (after.st_ino, after.st_size, after.st_mtime_ns)
+        if r.returncode or not after or not after.st_size or unchanged:
+            wrong = next((x for x in (r.stdout + r.stderr).splitlines() if re.search(r"(?i)\berror\b", x)), "")
+            detail = re.sub(r"^\s*(?:ERROR|SCRIPT ERROR): ?", "", wrong)[:240] or (f"Godot ended with {r.returncode}" if r.returncode else "Godot wrote no new file")
+            raise Trouble(f"the export did not work: {detail}")
         undo.note(self.host, "other", f"I exported the game to {out.name}")
-        return result["say"]
+        size = sum(x.stat().st_size for x in out.parent.iterdir() if x.is_file() and x.stat().st_mtime >= began - 2) / 1e6
+        text = f"The {dict(windows='Windows', linux='Linux', web='web', mac='macOS')[to]} build is ready: {out.name}, {size:.0f} megabytes, in {out.parent.relative_to(e.folder).as_posix() if out.parent.is_relative_to(e.folder) else out.parent}." + (" A browser only starts it from a web server or from itch.io, not with a double click." if to == "web" else "")
+        return door.Outcome("done", text, out.name)
 
     def stop(self):
         self.halt = True

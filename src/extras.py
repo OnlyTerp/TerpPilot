@@ -47,7 +47,7 @@ MAY = dict(
     network=("use the internet", set()),
     sites=("use the internet, only the sites it names", {"fetch"}),         # which ones: may() below
     private=("keep what it finds out of TerpPilot's own logs", set()))
-ALWAYS = {"approve", "log", "data", "keep", "here", "name", "options"}
+ALWAYS = {"approve", "log", "data", "keep", "here", "name", "options", "result", "planned"}
 PLAIN = set("""__future__ abc array base64 bisect calendar collections colorsys contextlib copy dataclasses datetime decimal difflib enum fractions functools hashlib heapq html
     itertools json locale logging math numbers operator queue random re secrets statistics string struct textwrap threading time tomllib traceback typing unicodedata uuid zoneinfo numpy""".split())
 WANTS = {**dict.fromkeys("csv fnmatch glob gzip io os pathlib shutil sqlite3 tarfile tempfile zipfile PIL".split(), "files"),
@@ -491,12 +491,23 @@ class Lent(fence.Closed):
             raise Bad(f"{self.name}: host.shell has no {do} for add-ons. There is {', '.join(sorted(SHELL))}")
         self._host.shell(do, **fence.flat(data))
 
+    @property
+    def planned(self):
+        """A planner is waiting for this step, not just asking for it to start."""
+        return getattr(ASKING, "serving", False)
+
+
+    def result(self, status, text, proof=""):
+        """A receipt from the part that checked the result, never a field in a planner step."""
+        return door.Outcome(fence.flat(status), fence.flat(text), fence.flat(proof))
+
     def approve(self, what, item=""):
         """Its own words, so they stay one line, and its name stands in front of them."""
         self._asks("approve", "approve")
         what = " ".join(str(what).split())
         what = what if len(what) <= 200 else f"{what[:200]} ... and {len(what) - 200} more characters"
-        return self._host.approve(what, fence.flat(item), f"The add-on {self.name}") is True and not self._off       # switched off while the question stood there: that is no yes
+        yes = self._host.approve(what, fence.flat(item), f"The add-on {self.name}") is True
+        return door.approval(yes, getattr(self._host, "s", None)) and not self._off       # switched off while the question stood there: that is no yes
 
     def push(self, **what):
         self._asks("push", "show")
@@ -695,7 +706,11 @@ class Extra:
         if "private" in self.about["may"]:
             self.host.private()
         try:
-            return self.real.serve(dict(step), self.pane(window))
+            back = self.real.serve(dict(step), self.pane(window))
+            if type(back) is door.Outcome or self.recipe:
+                return back
+            # Old add-ons still tell him what they saw. A sentence, even "Done", proves nothing.
+            return door.Outcome("unsure", fence.flat(back)) if isinstance(back, str) else back
         except door.SLIPS as e:                      # "'n'" out loud helps nobody
             raise RuntimeError(f"The add-on {self.name} has a mistake in it. {place(e, self.folder)}") from e
 
