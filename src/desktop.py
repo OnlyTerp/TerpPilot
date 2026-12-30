@@ -664,7 +664,7 @@ class Desktop:
                 elif self.app_id(prev) != self.app_id(a):
                     # Ordinary launches keep their preferred shortcut. A saved name or approval must not guess.
                     first = a if self.removed(prev) and not self.removed(a) else prev
-                    found[k] = dict(first, ambiguous=True)
+                    found[k] = dict(first, ambiguous=True, commands={*prev.get("commands", [prev["launch_path"]]), a["launch_path"]})
             self.apps = found
             return found                        # another thread may want them anew by now
         return known

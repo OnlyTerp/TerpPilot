@@ -89,6 +89,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - The board with your agents was tried with stand-ins for Codex, Claude and the others, not yet with real ones at work. Its words are English only.
 - A new calendar confirmation with a time like “9:00 am” no longer looks like an old save.
 - When you only ask something, nothing of yours is changed, moved or sent on the side. An earlier order is not carried out with it either: say it again if you still want it. English only. Try this in an open document: "What time is the meeting?"
+- "Be right back" while you are live switches OBS to your break scene and mutes your microphone there. Without a stream it still only puts TerpPilot on hold.
 - A Godot scene in a folder of the project opens in Godot, and "open project.godot" no longer stops at Windows asking which program to use.
 - On a busy PC it waits for a button to light up, a panel to finish loading or a save to come back, without pressing twice. If local speech or your local model keeps falling behind, it suggests one change.
 

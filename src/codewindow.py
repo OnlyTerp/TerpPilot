@@ -82,7 +82,8 @@ def open_project(me, desktop, path, same, target=None):
             paths = {os.path.normcase(psutil.Process(x['pid']).exe()) for x in desktop.windows() if matches(x['app_name'])}
         except psutil.Error:
             paths = set()
-        if paths != {os.path.normcase(exe)}:
+        listed = {os.path.normcase(os.path.normpath(x.strip('"'))) for x in apps[0].get('commands', ())}
+        if paths != {os.path.normcase(exe)} and listed != {os.path.normcase(os.path.normpath(exe))}:         # one program that is listed twice is no question
             # A Store alias and a Start shortcut can share the same name.
             # Don't guess they're the same executable or use an answer as a path.
             before = os.stat(exe)
@@ -117,6 +118,11 @@ def open_project(me, desktop, path, same, target=None):
         found = [x for x in desktop.windows() if workspace(x)]
         if len(found) == 1:
             me.window = desktop.front_of(found[0])
+            try:
+                me.window.read()
+            except (pc.Trouble, OSError, RuntimeError):
+                time.sleep(.15)                 # it is there before its page can be read
+                continue
             return 'done', f'Opened {os.path.basename(path)} in {target.name}.'
         time.sleep(.15)
     return 'unproven', f'I started {target.name} but could not verify the folder.'

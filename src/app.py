@@ -1854,6 +1854,8 @@ class Session:
             return False                    # "hold on" while it works means stop
         if "hold" in (ask, words.mode(text)) and (thinks := door.ask(self.host, "quiz", "waits", text)) is not None:
             return thinks                   # a test waits for his answer: "give me a second" is for the question then
+        if ask == "hold" and door.ask(self.host, "obs", "breaks", text):
+            return False                    # his stream goes to its break, with the microphone off there
         for_ = reflex.quiet_for(text) if ask == "hush" else None
         changed = ask == self.mode == "hush" and self.quiet_till and re.fullmatch(rf" {silent.LASTS}(?: please| thanks| thank you)?", words.HUSH.sub("", " ".join(words.clean(tongue.en(text)))))
         if ask in ("hush", "hold", "dictate") and (ask != self.mode or for_ or changed):
