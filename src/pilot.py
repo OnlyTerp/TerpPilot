@@ -5754,7 +5754,7 @@ class TerpPilot:
             for at, piece in enumerate(pieces):         # "open Hacker News and tell me the top story": the first half needs no thought
                 if at < len(pieces) - 1 and reflex.rolls(reflex.plain(piece)):
                     break                       # "keep scrolling and tell me when you see a cat" is not two things
-                was = self.idle
+                was, stepped = self.idle, len(self.steps)
                 done = self.reflex(piece, start, desktop)
                 if done and at < len(pieces) - 1 and (self.idle is not was or done["status"] == "unproven" and self.doubt):
                     already.append(piece)       # it was so already, or nobody could see it: the next thing he wants does not wait for that
@@ -5769,8 +5769,8 @@ class TerpPilot:
                         self.emit("repair", why=f"searched for {piece!r}, it was {better!r}"[:300])
                         self.check()
                         done, piece = self.reflex(better, start, desktop) or done, better
-                if done and not quick and at < len(pieces) - 1 and (last := (self.steps or [{}])[-1]).get("do") == "habit" and last.get("act") == "timers" and done["status"] == "done":
-                    heard.append(done["say"])   # "cancel the timer and unmute the PC": the second half is a request as well
+                if done and not (quick or done["quick"]) and at < len(pieces) - 1 and done["status"] == "done" and len(self.steps) > stepped:
+                    heard.append(done["say"])   # "cancel the timer and unmute the PC", "copy a.pdf to my pictures and then put Rome into City": the second half is a request as well
                     already.append(piece)
                     self.sound = len(self.steps), self.served, at + 1
                     continue
@@ -7867,6 +7867,8 @@ class TerpPilot:
                         if onward and {k: v for k, v in (self.steps or [{}])[-1].items() if k != "ms"} == {k: v for k, v in ending.items() if k != "say"}:
                             onward = False
                     if kind == "go":
+                        if re.match(r"(?i)\s*(?:file:|[a-z]:[\\/])", str(ending.get("url"))):
+                            raise Stop('that is a file on this PC, not a web page. Open it with sys: find it by its name, then file with "how":"open", and "with":"Chrome" for his browser')
                         url = web_address(str(ending.get("url")))
                         if disguise.split(url) is disguise.UNREAD:
                             raise Stop("that is not a web address I can open")

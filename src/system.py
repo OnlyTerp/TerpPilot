@@ -3537,7 +3537,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if os.path.isdir(path) and EXPLORER.fullmatch(name):
             return lambda: os.startfile(path)   # its entry in the Start menu takes no folder
         apps = desktop.installed()
-        from desktop import plain as called
+        from desktop import command, plain as called
         near = desktop.meant_app(called(name), apps)
         if os.path.isdir(path) and re.fullmatch(r"(?i)(?:the |a )?(?:windows )?(?:terminal|console|command (?:prompt|line)|power ?shell)", name.strip()):       # "a terminal in that folder"
             near = near or next((k for k in ("terminal", "windows powershell", "command prompt") if k in apps), None)
@@ -3545,11 +3545,13 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 return None
             if not self.host.approve(f"Open a terminal in {os.path.basename(path)}", path):
                 raise Declined("the user said no, so it was not opened")
-            shell = apps[near]["launch_path"].strip('"')
+            shell, _ = command(apps[near])
             return lambda: os.startfile(shell, "open", subprocess.list2cmdline(["-d", path]) if near == "terminal" else "", path)
         if not near or envelope.SHELL.search(near) or envelope.REMOTE.search(near) or starts(path):
             return None
-        launch, folder = apps[near]["launch_path"].strip('"'), os.path.isdir(path)
+        (launch, own), folder = command(apps[near]), os.path.isdir(path)
+        if not launch:                          # it only starts another program, which would not get the file
+            return None
         given = [path]
         if near.startswith("godot"):
             root, scene = path if folder else os.path.dirname(path), path.casefold().endswith((".tscn", ".scn"))
@@ -3560,7 +3562,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             given = ["--path", root, "-e", *([path] if scene else [])]
         elif folder and not re.search(r"(?i)\b(?:code|cursor|windsurf|sublime|studio|idea|pycharm|webstorm|rider|clion|goland|phpstorm|zed)\b", near):
             return None                         # any other would take the folder for a file
-        return lambda: os.startfile(launch, "open", subprocess.list2cmdline(given))
+        return lambda: os.startfile(launch, "open", f"{own} {subprocess.list2cmdline(given)}".strip())
 
     def view_picture(self, path):
         """'Show me the picture in Downloads' is not 'show me where it is'."""

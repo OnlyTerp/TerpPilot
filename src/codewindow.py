@@ -64,7 +64,7 @@ def folder(me, window, desktop):
 
 
 def open_project(me, desktop, path, same, target=None):
-    from desktop import program_of
+    from desktop import command, program_of
     target = target or codeapps.APPS['code.exe']
 
     def matches(app):
@@ -72,7 +72,7 @@ def open_project(me, desktop, path, same, target=None):
     apps = [a for a in desktop.installed().values() if matches(program_of(a))]
     if len(apps) != 1:
         return 'ask', f'Which installation of {target.name} should I use?'
-    exe = apps[0]['launch_path'].strip('"')
+    exe, _ = command(apps[0])
     if not os.path.isabs(exe) or not matches(os.path.basename(exe)) or not os.path.isfile(exe):
         return 'fail', f'I could not find the {target.name} program.'
     if apps[0].get('ambiguous'):
@@ -82,7 +82,7 @@ def open_project(me, desktop, path, same, target=None):
             paths = {os.path.normcase(psutil.Process(x['pid']).exe()) for x in desktop.windows() if matches(x['app_name'])}
         except psutil.Error:
             paths = set()
-        listed = {os.path.normcase(os.path.normpath(x.strip('"'))) for x in apps[0].get('commands', ())}
+        listed = {os.path.normcase(os.path.normpath(command(dict(launch_path=x))[0])) for x in apps[0].get('commands', ())}
         if paths != {os.path.normcase(exe)} and listed != {os.path.normcase(os.path.normpath(exe))}:         # one program that is listed twice is no question
             # A Store alias and a Start shortcut can share the same name.
             # Don't guess they're the same executable or use an answer as a path.

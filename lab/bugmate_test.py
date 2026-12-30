@@ -868,13 +868,13 @@ class Repair(unittest.TestCase):
         self.assertEqual('declined', result[0])
         self.assertIn(str(exe), self.cards[-1][1])
         # The same program from the Start menu and from the list of apps is one program.
-        desk.installed = lambda: {'code': dict(launch_path=str(exe), ambiguous=True, commands={str(exe), f'"{exe}"'})}
+        desk.installed = lambda: {'code': dict(launch_path=str(exe), ambiguous=True, commands={str(exe), f'"{exe}" --source-shortcut-location=start-menu'})}
         desk.start = lambda cmd: (_ for _ in ()).throw(InterruptedError(cmd))
         cards = len(self.cards)
         with self.assertRaises(InterruptedError):
             codewindow.open_project(self.actor, desk, str(self.root), lambda: True)
         self.assertEqual(cards, len(self.cards))
-        desk.installed = lambda: {'code': dict(launch_path=str(exe), ambiguous=True, commands={str(exe), str(exe) + ' --user-data-dir other'})}
+        desk.installed = lambda: {'code': dict(launch_path=str(exe), ambiguous=True, commands={str(exe), str(self.root / 'other' / 'Code.exe')})}
         def swap(*args):
             exe.write_bytes(b'changed')
             return True

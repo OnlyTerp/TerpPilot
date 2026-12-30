@@ -229,7 +229,7 @@ class Program:
         if delivery:
             mailattach.native(self, step, delivery)
         else:
-            self.web.ask(f"Send your email to {mailstore.addressed(who)}", f'"{about or "no subject"}": {whole or "nothing of your own"}' + f" ... with {', '.join(files)}" * bool(files))
+            self.web.ask(f"Send your email to {mailstore.addressed(who)}", f'"{about or "no subject"}": {whole or text or "nothing of your own"}' + f" ... with {', '.join(files)}" * bool(files))
             if self.draft() != draft or self.whole != whole:
                 raise Trouble("the mail changed while I asked, so it was not sent")
             self.dispatch()
