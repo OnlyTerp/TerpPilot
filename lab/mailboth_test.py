@@ -42,5 +42,7 @@ def replies():
 
 
 if __name__ == "__main__":
+    import parts
+    parts.NOW = parts.read(said=dict(mail=dict(copies=False)) if "mail" in parts.FIELDS else {})          # without the copies of mailmore.py, which would put the missing one in instead of asking
     mailapp.undo.note = mailweb.undo.note = lambda *a, **k: None
     replies(); print(f"mailboth: {good} good" + f", {bad} bad" * bool(bad)); sys.exit(bool(bad))
