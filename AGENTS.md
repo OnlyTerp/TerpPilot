@@ -132,6 +132,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/pointat.py`, `src/went.py` | what the mouse was on when the user said "this", and whether they went to a window themselves or it just came up |
 | `src/borrow.py` | using the clipboard for a moment and giving it back as it was |
 | `src/sight.py`, `src/eyes.py` | windows that paint themselves: text recognition, and boxes and icons in the picture |
+| `src/farmark.py` | marking text wherever it stands in a page, a PDF or a file: which letters are meant, and reading back what is marked |
 | `src/knobs.py`, `src/chords.py`, `src/strokes.py`, `src/carry.py`, `src/held.py` | menus, dates and sliders, shortcuts, dragging and drawing, real drag and drop, keys held down |
 | `src/terminal.py`, `src/java.py`, `src/jab.py`, `src/tk.py`, `src/gecko.py`, `src/deaf.py` | what needs a way of its own: terminals, Java programs, Tk programs, Firefox and its relatives, and programs that ignore keys or clicks in the background |
 | `src/letgo.py` | a stop does not wait for a call that nobody can end, such as Windows describing a page of thousands of lines: that call is left behind, and nothing it does later counts |

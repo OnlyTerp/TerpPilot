@@ -31,7 +31,7 @@ SECONDS = {
 THERE.add("session_stop")          # the windowed session in sent_test.py, in addition to its ordinary checks
 REAL = {"retouch": "boxes", "scrolls": "window", "windowing": "window", "digits": "window"}          # these try the words alone unless they are told to open windows
 MACHINES, LIMIT = 12, 600
-LOOKS = {"session_stop": ["sent_test.py", "session"],
+LOOKS = {"session_stop": ["sent_test.py", "session"], "farmark": ["farmark_test.py", "browser"],
          "session_chess": ["sent_test.py", "chess"],   # optional, a full game and a second one interrupted by Stop
          "looks": ["bar_looks.py", "1.5"],             # only when asked for
          "dictate": ["dictate_test.py", "edits"]}      # the boxes, without the speech model

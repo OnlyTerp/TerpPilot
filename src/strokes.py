@@ -26,8 +26,10 @@ import comtypes
 import access
 import borrow
 import carry
+import codewindow
 import diagram
 import effects
+import farmark
 import gaming
 import gecko
 import held
@@ -1212,7 +1214,7 @@ More: drop files, hold a button or key down, middle click, pick several rows, li
     PROMPT = '''{"do":"drag","from":12,"to":15}  drag one thing onto another in this window. from, to and at: a control id, words on the page, or [x,y] in thousandths of the window. "edge":"before" or "after" drops it beside the target, to put a list in order. "by":[dx,dy] instead of "to" moves it that far. Only when needed: "hold":["shift"], "button":"middle"
 {"do":"drag","file":1,"to":"Drop files here"}  drop a file on this window, or "to" an open folder. file: a found number, a list, "all", "selected", or a name in an open folder window
 {"do":"drag","points":[[x,y],...]}  press, follow this line, release
-{"do":"drag","select":"exact words"}  mark this text on the page
+{"do":"drag","select":"exact words"}  mark this text, also far above or below what shows. "to":"last words" marks from there through these. {"do":"drag","select":{"about":"refunds"}}  the paragraph about that, when you do not see it yourself
 {"do":"drag","act":"double","at":5}  opens what File Explorer shows, folders too. Also right, middle, hover (shows what appears). {"do":"drag","act":"hold","at":5,"seconds":2} keeps it pressed, without seconds until he says stop. "key":"space" instead of at: a key
 {"do":"drag","act":"pick","rows":[3,5,9]}  picks just these. "hold":"shift": a range, "ctrl": adds or drops
 {"do":"drag","act":"pan","way":"right"}  look further right, left, up or down on a canvas or map; "blank" goes to an empty part of the board. {"do":"drag","act":"zoom","way":"in"} in, out or fit. {"do":"drag","act":"undo"} or redo on a canvas
@@ -1355,7 +1357,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             if "slide" in step:
                 return self.slide(window, step.get("id", step.get("from")), float(step["slide"]))
             if step.get("select"):
-                return self.select(window, str(step["select"]))
+                return self.select(window, step["select"], step.get("to"))
             self.dragging = getattr(getattr(self.host, "s", None), "going", None)
             try:
                 return self.drag(step, window)
@@ -2384,43 +2386,45 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             a, b = at, (at[0] + (goal - now) * per, at[1]) if flat else (at[0], at[1] - (goal - now) * per)
         raise Trouble(f"the slider stands at {round(100 * (q.CurrentValue - low) / span)} percent, not {round(want)}")
 
-    def select(self, window, words):
-        """Marks text by dragging over it, and reads back what is marked."""
-        self.background(window)
-        window.steady()
-        text = window.doc.GetCurrentPattern(10014).QueryInterface(pages.U.IUIAutomationTextPattern)
-        found = text.DocumentRange.FindText(words, False, True)
-        if not found:
-            raise Trouble(f"I do not see {words[:60]!r} on this page")
-        flat = list(found.GetBoundingRectangles() or ())
-        if not flat:                            # further down, or the page has only just changed. The browser answers before it has moved, so its place counts once it is the same twice
-            found.ScrollIntoView(True)
-            end, was = time.perf_counter() + 1.5, None
-            while not flat or flat != was:
-                self.going()
-                if time.perf_counter() > end:
-                    raise Trouble("that text is not on the screen")
-                time.sleep(.03)
-                was, found = flat, text.DocumentRange.FindText(words, False, True) or found
-                flat = list(found.GetBoundingRectangles() or ())
-        first, last, marked = flat[:4], flat[-4:], text.GetSelection()
-        if marked.Length and marked.GetElement(0).GetText(9):       # a press on marked text would start to carry it away
-            found.Select()
-        else:
-            self.pen(window).stroke([(first[0] + 1, first[1] + first[3] / 2), (last[0] + last[2] - 1, last[1] + last[3] / 2)], 260, rest=.03)
-        end, got = time.perf_counter() + .6, ""
-        while time.perf_counter() < end:
-            time.sleep(.03)
-            marked = text.GetSelection()
-            got = marked.GetElement(0).GetText(4000) if marked.Length else ""
-            if same(got, words):
-                return None
-        found.Select()
-        time.sleep(.1)
-        marked = text.GetSelection()
-        if marked.Length and same(marked.GetElement(0).GetText(4000), words):
+    def select(self, window, what, to=None):
+        """Marks text, wherever in the page or the file it stands, and reads back what is marked. See farmark.py."""
+        import office
+        if office.Office.fits(window) and (its := self.host.owner("doc")):
+            its.serve(dict(do="doc", mark=what, to=to), window)
             return None
-        raise Trouble(f"what is marked is {got[:60]!r}")
+        self.background(window)
+        if (window.app or "").casefold() in codewindow.APPS:
+            return codewindow.Editor(self.host.terppilot, window).mark(what, to)
+        window.steady()
+        if not window.doc:
+            raise Trouble("there is no text to mark here")
+        end = time.perf_counter() + .5
+        while True:                             # a browser tells of what is new on its page a moment later
+            try:
+                paper, a, b = farmark.find(window.doc, what, to, self.going)
+                break
+            except farmark.Missing:
+                if time.perf_counter() > end:
+                    raise
+                time.sleep(.05)
+                window.steady()
+        part, pen = paper.part(a, b), self.pen(window)
+        first, last, had = paper.edge(part), paper.edge(part, True), paper.marked()
+        window.stir()
+        if first and last and b - a < 2000 and not (had and had.GetText(1)):       # all of it shows: as a hand does it. A press on marked text would start to carry it away
+            pen.stroke([(first[0] + 1, (first[1] + first[3]) / 2), (last[2] - 1, (last[1] + last[3]) / 2)], 260, rest=.03)
+            if paper.until(a, b):
+                return None
+
+        def hand(start, end):
+            for n, (place, own) in enumerate(((start, False), (end, True))):
+                at = place()
+                if not at or paper.pressable(part, own):          # a press there would do something else
+                    return
+                x, y = at[2] - 1 if own else at[0] + 1, (at[1] + at[3]) / 2
+                self.asked(window, (x, y), (x, y))
+                pen.press(x, y, hold=("shift",) * n)
+        paper.mark(a, b, hand)
 
     def aim(self, window, at, had=None):
         """Where a press on this arrives, the control, and who gets it: the browser, or in a normal window the part that lies there."""

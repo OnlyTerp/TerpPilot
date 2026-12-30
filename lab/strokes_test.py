@@ -927,23 +927,6 @@ def rules():
         finally: strokes.knobs.under, strokes.knobs.rect, strokes.u.IsWindow = was
         return seen
     check("only a control whose place can be read is dragged quickly: something painted half way could be let go there", (comes_along(True), comes_along(False)) == ([True], [False]), (comes_along(True), comes_along(False)))
-    def marks(*places):
-        """Text to mark whose place the browser tells like this, one answer after the other. Where the drag began, or what he hears."""
-        places, words, pulled = list(places), "brown fox", []
-        class Range:
-            def GetBoundingRectangles(self): return places.pop(0) if len(places) > 1 else places[0]
-            def ScrollIntoView(self, top): pass
-            def GetText(self, most): return words if pulled else ""
-            def FindText(self, *a): return self
-            def Select(self): pass
-        one = Range(); text = N(DocumentRange=one, GetSelection=lambda: N(Length=1, GetElement=lambda n: one)); text.QueryInterface = lambda kind: text
-        s = object.__new__(strokes.Strokes); s.halt, s.background, s.pen = False, lambda w: None, lambda w: N(stroke=lambda points, *a, **k: pulled.append(points[0]))
-        try: return s.select(N(steady=lambda: None, doc=N(GetCurrentPattern=lambda n: text)), words) or pulled
-        except Trouble as e: return str(e)
-    here, moving = (100., 200., 80., 20.), (100., 900., 80., 20.)
-    check("text whose place the browser tells a moment later is marked", marks((), (), (), here) == [(101., 210.)], marks((), (), (), here))
-    check("  and only once the page has stopped moving", marks((), (), moving, here) == [(101., 210.)], marks((), (), moving, here))
-    check("  text that never shows is told, not dragged at", marks(()) == "that text is not on the screen", marks(()))
     got, calls = twice(False)
     check("a window that did nothing at all still gets the driver fallback", "nothing in the window changed" in str(got) and calls["drive"] == 1 and calls["drag"] == 1, (got, calls))
     def looks(new, words="a"):

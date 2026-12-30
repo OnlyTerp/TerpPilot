@@ -11,6 +11,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **A sheet from your invoices.** Select PDFs or receipt pictures in File Explorer. Each row links to its file, and what is missing, there twice or does not add up is marked. Windows reads the pictures on your PC. Try this: "Put these invoices into a sheet." [What it checks](docs/APPS.md)
 - **Review a change by ear.** With the add-ons `review` or `hub` on, hear in three sentences what a change does, where to look and what is known about its tests. It gives no verdict and merges nothing. Try this: "What did it change?" Then "Show me the risky part."
 - **Hand speed.** Pick Careful, Normal or Fast for dragging, drawing and scrolling in the background, in Settings or by voice. What asks first still asks first. Try this: "Set hand speed to Fast."
+- **Mark text you cannot see yet.** On a web page, in a PDF in the browser, in Word, Writer or VS Code it finds the paragraph, goes there and marks it, also when it is longer than the screen. If several could be meant, you hear how they begin. Try this: "Mark the paragraph about refunds."
 - **Unity and Unreal, a preview.** A small helper for the project in front, only after your yes. Nobody has tried it in the real editors yet, so use a copy of your project. Try this: "Install your editor helper." [Five-minute check](docs/EDITORS.md)
 
 ### Known gaps
@@ -18,6 +19,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Pointing at a list and the many new ways to say an order are English only.
 - The short review follows fixed rules. That it finds nothing does not mean that a change is safe.
 - Reading invoices was tried with invented ones and simple layouts. Check scans before you use the numbers.
+- Marking far text was tried in Chrome, its PDF viewer, VS Code and Writer's own text engine, not yet in Word, Firefox or a PDF program.
 - The helpers for Unity and Unreal were tried with stand-ins for these programs, never in one of them.
 
 ## 0.5.4

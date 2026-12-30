@@ -291,7 +291,7 @@ TESTS.append("brisk_test.py")
 TESTS.append("keptdeep_test.py")
 TESTS.append("onelook_test.py")
 TESTS.append("tabkeeper_test.py"); STRICT.add("tabkeeper")
-ELSEWHERE |= dict.fromkeys(("results", "gather", "trail", "sitesearch", "sift", "tabkeeper", "formcheck", "webstate"), "Chrome and a hidden desktop")          # the part with a browser
+ELSEWHERE |= dict.fromkeys(("results", "gather", "trail", "sitesearch", "sift", "tabkeeper", "formcheck", "webstate", "farmark"), "Chrome and a hidden desktop")          # the part with a browser
 TESTS.append("users_yes_test.py"); STRICT.add("users_yes")
 TESTS.append("users_route_test.py")       # half a list lost, a second thought typed into a search box
 TESTS.append("users_sound_test.py")
@@ -684,7 +684,7 @@ TESTS.append("signs_test.py")
 TESTS.append("figures_test.py")
 TESTS.insert(14, "extrasdeep_test.py"); STRICT.add("extrasdeep")
 TESTS.insert(14, "undodeep_test.py"); STRICT.add("undodeep")
-TESTS += ["mend_test.py", "launch_test.py", "sight_test.py rules", "strokes_test.py rules"]
+TESTS += ["mend_test.py", "launch_test.py", "sight_test.py rules", "strokes_test.py rules", "farmark_test.py"]
 TESTS += ["idle_test.py", "field_test.py"]
 TESTS += ["been_test.py", "scribe_test.py", "truth_test.py"]
 TESTS.append("plaintalk_test.py")

@@ -11,6 +11,8 @@ import codevalue
 from letgo import clock as time
 import pc
 
+APPS = {'code.exe', 'code - insiders.exe', 'vscodium.exe', 'cursor.exe', 'windsurf.exe'}
+
 
 def perform(me, window, desktop, action):
     if action == 'folder':
@@ -219,3 +221,76 @@ class Editor:
                 break
             time.sleep(.08)
         return 'unproven', 'I asked VS Code to save but could not verify the file on disk.'
+
+    def back(self):
+        """The cursor is in the file again, a moment after a small box of the editor has closed."""
+        from page import comtypes
+        until = time.monotonic() + 2
+        while True:
+            try:
+                return self.guard()
+            except (pc.Trouble, comtypes.COMError):       # the second: what had the cursor is gone while it is asked
+                if time.monotonic() > until:
+                    raise
+                time.sleep(.04)
+
+    def half(self):
+        """Between the two keys of one command the editor keeps the cursor in a box of its own, so that no letter is written."""
+        until = time.monotonic() + 1
+        while True:
+            self.me.check()
+            if 'ime-text-area' in self.holder() and self.path == self.file():
+                return
+            if time.monotonic() > until:
+                raise pc.Trouble('VS Code did not take the first key of a command.')
+            time.sleep(.03)
+
+    def go(self, text, at):
+        import page
+        line, prefix = text.count('\n', 0, at) + 1, text[text.rfind('\n', 0, at) + 1:at]
+        self.key('ctrl+g', self.back)
+        end = time.monotonic() + 2
+        while not self.asks():
+            if time.monotonic() > end:
+                raise pc.Trouble('VS Code did not open its Go to Line box.')
+            time.sleep(.04)
+        done = False
+        try:
+            for sign in f'{line}:{page.units(prefix) + 1}':
+                self.window.chord(sign, stay=self.me.check)
+            self.window.chord('enter', stay=self.me.check)
+            self.back()
+            done = True
+        finally:
+            if not done and self.asks():
+                self.window.chord('escape')
+
+    def asks(self):
+        """Is the cursor in the box at the top? Windows is told of the line below it instead, which says what to type."""
+        return bool({'input', 'monaco-list-row'} & self.holder())
+
+    def holder(self):
+        """What kind of thing has the cursor. Nothing while it is on its way from one to another."""
+        from page import comtypes
+        try:
+            el = self.root.FindFirst(4, self.focus)
+            return set((el.CurrentClassName or '').split()) if el else set()
+        except comtypes.COMError:
+            return set()
+
+    def mark(self, what, to=None):
+        """By the editor's own commands: the cursor goes to the end, that is kept as an anchor, and from the beginning it marks back to there."""
+        import farmark
+        self.back()
+        with borrow.Clip(self.window) as self.clip:
+            text = self.buffer()
+            a, b = farmark.span(text, what, to, code=True)
+            for at, keys in ((b, ('ctrl+k', 'ctrl+b')), (a, ('ctrl+k', 'ctrl+k'))):
+                self.go(text, at)
+                self.key(keys[0], self.back)            # Windows hears of the cursor a moment later than the editor has it
+                self.key(keys[1], self.half)
+            time.sleep(.08)
+            self.back()
+            if self.selection() != text[a:b]:
+                self.key('left')
+                raise pc.Trouble('I could not mark that text here, so nothing is marked')
