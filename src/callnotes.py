@@ -41,9 +41,11 @@ QUIET, MOST = 20 * 60, 4 * 3600             # it ends by itself after so much si
 GONE = 12                                   # and this long after the call is over
 KEEPS = 60                                  # seconds between two saves while it runs
 LATELY = 15 * 60                            # so long "that" and "my tasks" mean the call that was talked about
+JUST_NOW = 2 * 60                           # and so long "that" is what he was told of it
 AHEAD = 10 * 60                             # a reminder comes so long before the next call
 
 CALL = r"(?:(?:zoom|teams|meet|google meet|discord|slack|video|sales|client|customer|team|whole|entire|last|latest) )*(?:call|meeting|huddle|one on one|stand ?up|sync|conversation|thing|chat)"
+SURE_CALL = re.compile(r"\b(?:call|meeting|huddle|one on one|stand ?up)\b")          # a "thing" and a "chat" are a call only while one is talked about
 THE = rf"(?:the|this|that|my|our|today's) {CALL}"
 INCALL = rf"(?: (?:so far|today|now|again|then|in the end|(?:in|on|during|from|of|for|after) (?:{THE}|there|this|it|here)))*"
 ON = re.compile(rf"(?:(?:i want you to |i need you to |let's |let us )?(?:(?:take|start taking|begin taking|keep|make|write|start|begin|do|get) (?:(?:some|the|me|meeting|call|good|quick) )*(?:notes|minutes|note taking)|(?:write|note|get) (?:down )?(?:what (?:they're|they are|everyone's|everybody's|we're|people are|is being|he's|she's) (?:saying|said)|everything (?:they|we|people|everyone|everybody) (?:say|says)|all (?:of )?this|what (?:they|we) say)(?: down)?|(?:transcribe|take down|record))"
@@ -56,7 +58,7 @@ RESUME = re.compile(r"(?:resume|continue|go on with|carry on with|unpause|restar
 WHOM = r"(?P<who>he|she|they|you|we|i|the (?:other )?(?:guy|woman|man|lady|girl|person|boss|client|customer|group|team|others)|that (?:guy|woman|man|person)|someone|somebody|[a-z][\w'-]+)"
 LATE = r"(?:just now|right now|there|again|just|(?:in )?the last (?:few |couple of |thirty |ten |twenty )?(?:seconds?|bit|minute))"
 JUST = re.compile(rf"(?:what(?:'d| did) {WHOM}(?: just)? say(?: {LATE})*|what (?:was|is) (?:that|it)(?: last (?:bit|part|thing))?(?: (?:again|they said|he said|she said|just now))*|what (?:they|he|she) (?:just )?said|what(?:'s| was| is) the last (?:thing|bit|part|sentence)(?: (?:they|he|she|somebody) said)?|what (?:got|was|has been) (?:just )?said(?: {LATE}| in {LATE})*|(?:repeat|replay|say) (?:that|(?:the |that )?last (?:bit|part|sentence|thing)|what (?:they|he|she) (?:just )?said)(?: again)?|(?:tell|give|read) me (?:that|the last (?:bit|part|sentence|thing))(?: again)?|come again)")
-LOST = re.compile(r"(?:(?:sorry|wait|oh|i) )*(?:missed (?:it|that|the last (?:bit|part))|didn't (?:catch|get|hear) (?:it|that|any of that|the last (?:bit|part)|him|her|them)|wasn't listening|zoned out|spaced out|lost it|got distracted)(?: (?:sorry|there|for a (?:second|moment|sec)))*")
+LOST = re.compile(r"(?:(?:sorry|wait|oh|i) )*(?:missed (?:it|that|the last (?:bit|part))|didn't (?:catch|get|hear) (?:it|that|any of that|the last (?:bit|part)|him|her|them)|wasn't listening|zoned out|spaced out|got distracted)(?: (?:sorry|there|for a (?:second|moment|sec)))*")
 ABOUT = re.compile(rf"what(?:'d| did| was| has| have| did we| came)?(?: {WHOM})?(?: just)? (?:say|said|saying|tell|mention(?:ed)?|think|thought|want|agree|agreed|decide|decided|land|landed|settle|settled|end up|come up|came up|up)(?: us)?(?: with| on| been)? (?:about|on|for|regarding|with)(?: with)? (?P<what>.{{3,60}}?){INCALL}|(?:did|has) (?:anyone|anybody|someone|he|she|they|we) (?:say|said|mention|mentioned|talk|talked|bring up)(?: (?:anything|something))?(?: about)? (?P<what2>.{{3,60}}?){INCALL}|(?:is there |was there )?(?:anything|something) (?:on|about|said about) (?P<what4>.{{3,40}}?){INCALL}|what (?:was|is|were) (?:the|that|our) (?P<what3>(?:\w+ ){{0,3}}?(?:number|price|date|deadline|amount|budget|name|figure|day|time))(?: again)?(?: (?:they|he|she|we) (?:said|mentioned|agreed on))?")
 DECIDED = re.compile(rf"(?:what(?:'s| is| has| was| were| did| have)?(?: we| they| been| the| the (?:group|team|others))?(?: just| all| actually| finally)* (?:decide|decided|agree|agreed|agree on|agreed on|agree to|settle on|settled on|land on|landed on|decisions?|outcome|(?:final|big) (?:call|decision|word)|bottom line|conclusion)|(?:read|tell|give|show)(?: me)? (?:the|our) decisions|did (?:we|they) (?:actually |even )?(?:decide|agree)(?: on)?(?: (?:anything|something))?(?: or .*)?)(?: on (?:this|that))?{INCALL}")
 ACTIONS = r"(?:action items?|action points?|next steps|to-?dos?|to dos?|follow[- ]?ups?|promises|commitments)"
@@ -70,7 +72,7 @@ BY_WHEN = re.compile(r"(?:(?:and )?(?:by )?when(?:'s| is| was| do i need) (?:tha
 WHO = re.compile(r"who(?:'s| is| was)(?: that)? (?:talking|speaking|that|this)(?: (?:right now|now|just now|again))?|who(?: just)? said that|who was that(?: talking| speaking)?")
 VOICED = r"(?:one|person|guy|woman|man|voice|speaker)"
 NAMED = r"(?P<name>(?-i:[A-Z\u00c0-\u00de])[\w'-]+)"
-CALLED = re.compile(rf"(?i)(?:(?:that|this)(?:'s| is| was)|(?:the|that) (?:last )?{VOICED}(?: (?:that|who)(?:'s| is| was)?)?(?: just)?(?: (?:talking|talked|speaking|spoke|now|just now|right now|said that))*(?:'s| is| was)|(?:voice|speaker) (?P<n>\d+) is)(?: just| actually)? {NAMED}(?:,? not (?P<other>(?-i:[A-Z\u00c0-\u00de])[\w'-]+))?(?:,? (?:talking|speaking|by the way|just now|now|actually|who (?:spoke|was talking|said that)))*|(?:tag|name|call|save|remember) (?:that|this|the last) {VOICED} (?:as |is )?(?P<name2>(?-i:[A-Z\u00c0-\u00de])[\w'-]+)")
+CALLED = re.compile(rf"(?i)(?:(?:that|this)(?:'s| is| was)|(?:the|that) (?:last )?{VOICED}(?: (?:that|who)(?:'s| is| was)?)?(?: just)?(?: (?:talking|talked|speaking|spoke|now|just now|right now|said that))*(?:'s| is| was)|(?:voice|speaker) (?P<n>\d+) is)(?: just| actually)? {NAMED}(?:,? not (?P<other>(?-i:[A-Z\u00c0-\u00de])[\w'-]+))?(?:,? (?:talking|speaking|by the way|just now|now|actually|who (?:spoke|was talking|said that)))*|(?:tag|name|call|save|remember) (?:that|this|the last) (?:person|guy|woman|man|voice|speaker) (?:as |is )?(?P<name2>(?-i:[A-Z\u00c0-\u00de])[\w'-]+)")
 WHOLE = r"(?:recap|summary|rundown|overview|short version|gist|highlights|key points|main points|tl ?dr)"
 RECAP = re.compile(rf"(?:(?:can i (?:get|have)|give me|i need|let me have|read me|tell me|show me|do|make|just)(?: me)? )?(?:a |the |an )?(?:quick |short |brief )?{WHOLE}(?: (?:of|on|from|for) (?:{THE}|the notes|what we said|this|it))|(?:recap|sum up|summari[sz]e|sum|run (?:me|us) through|walk me through|go over) (?:{THE}|the notes|what (?:we|they) (?:said|talked about))(?: up)?(?: (?:for me|so far|quickly|real quick|again))*|(?:give me |quick )?(?:a )?(?:quick )?recap(?: so far| please)?|what (?:did we (?:talk|speak) about|was {THE} about|happened (?:in|on) {THE}|came out of {THE})(?: so far| today)?|how far (?:are|have) (?:we|they)(?: got(?:ten)?)?")
 AWAY = r"(?:while i was (?:away|gone|out|in the bathroom|on the phone|making coffee|muted)|(?:while|when|since) i (?:stepped (?:out|away)|was (?:away|gone|out)|left|went (?:out|away)))"
@@ -95,6 +97,17 @@ BACK = re.compile(rf" (?:last time|in (?:the|our) (?:last|previous) {CALL}|in th
 # What people say around it: "stop the notes, we're basically done", "ok put me on mute, quick"
 AROUND = re.compile(r"(?i)(?:(?:ok(?:ay)?|so|hey|hi|uh+|um+|er|well|and|oh|yo|alright|right|quick(?:ly)?|wait|please|sorry|thanks|thank you|yeah|yep|yes|no|now|cool|great|just|then|go(?: ahead)?|actually|real quick|for now|got it|anyway|also|dude|man|bro)\b[\s,.!?]*)+|"
                     r"(?:(?:and|because|cause|since|so) )?(?:i(?:'m|'ve|'ll|'d)?|we(?:'re|'ve|'ll)?|my|it(?:'s)?|there(?:'s)?|nobody|too much|the call(?:'s)?|this call(?:'s)?|someone(?:'s)?|somebody(?:'s)?|he(?:'s)?|she(?:'s)?|they(?:'re)?|just|only|like|but|be honest|real(?:ly)?|quick|for (?:a|now|me)|not (?:sending|send|sent|yet)|(?:please )?(?:don't|do not) (?:send|forget|let me forget)|remember that|heads up|just so you know|the important|bottom line|you know|in there|or something|that(?:'s)? (?:enough|it|all)\b|did (?:they|we)\b|what is it|what was it|i think)\b[^,.!?]*")
+
+# Behind an order these take it back or put it off: "leave the call, no wait", "unmute me, but only when she asks", "end it, he said"
+BACKS = re.compile(r"(?i)\b(?:no|nope|nah|not|never|\w+n't|do not|cannot|wait|only|later|until|till|when|if|unless|before|after|once|kidding|joking|wish|said|says?|told|asked|asks|maybe|might|instead|actually|first|in|at|could|would|should|wants?|think|hope|tomorrow|tonight|forget|cancel|stop|undo|hold)\b")
+UNSENT = re.compile(r"(?i)(?:(?:and|but|please) )*(?:(?:don't|do not) (?:send|forget|let me forget)|not (?:sending|send))\b(?: (?:it|that|this|anything|them))?(?: (?:yet|please|now))*")
+
+# What is said of a call and of a hundred other things as well. Then the planner decides, which knows that there are notes, see around()
+LOOSE = dict(
+    decided=re.compile(r"\b(?:word|bottom line|conclusion|outcome|big|final)\b"), own=re.compile(r"\b(?:doing|plate|job|mine|part|on me|supposed|stuff|things)\b"), open=re.compile(r"\b(?:open|left)\b(?! questions?)"), recap=re.compile(r"\b(?:of|on|from|for) (?:this|it)\b"),
+    missed=re.compile(r"(?:what happened|(?:did )?(?:anything|something) .*|fill me in)"))
+UP = re.compile(rf"\b(?:write[- ]?up|(?:write|sum) (?:it|this|that) up|sum up|summari[sz]e|recap|summary|notes)\b")
+POST = re.compile(r"\b(?:follow[- ]?up|minutes|notes|recap (?:mail|email|message)|summary (?:mail|email|message)|agreed|decided|promised|talked about|we said|tasks|decisions|action items|next steps|who does what)\b")
 
 
 NAMELY = re.compile(r"\b(?:notes?|minutes|transcri\w+|writ(?:e|ing) (?:\w+ )?down|record\w*)\b", re.I)
@@ -306,7 +319,7 @@ class Take:
 
 class Callnotes:
     DO, PAGE, WHOLE = {"callnotes"}, {"callnotes", "draw bar"}, True           # WHOLE: with the commas, to tell what he wants from what he says around it
-    PROMPT = '{"do":"callnotes","act":"on"}  notes of his call, only if he asks for notes; or off, just, decided, tasks, recap'
+    PROMPT = '{"do":"callnotes","act":"on"}  notes of his call, only if he asks for notes; or pause, resume, off (ends them), just, decided, tasks, recap'
 
     def __init__(self, host):
         self.host, self.home, self.lock = host, host.data / "addons-data" / "callnotes", threading.RLock()
@@ -339,52 +352,54 @@ class Callnotes:
             return go("is")
         if ON.fullmatch(t) and (SURELY.search(t) or self.on or self.in_call()):
             return go("on")
-        if (m := BEFORE.fullmatch(t)) and (self.near() or not re.fullmatch(r"(?:of |about )?(?:that|this|it)", m["what"] or m["what2"] or m["what3"] or "that")):
+        if (m := BEFORE.fullmatch(t)) and (self.near() or re.search(NEXT, t) and not re.fullmatch(r"(?:of |about )?(?:that|this|it)", m["what"] or m["what2"] or m["what3"] or "that")):
             return go("before", about=m["what"] or m["what2"] or m["what3"] or "that")
         back = bool(BACK.search(t))
         t = BACK.sub("", t)
         if self.on and LOST.fullmatch(t):
             return go("just")
         if not back and not self.there():
-            return go("none") if not self.saved() and re.search(rf"\b(?:{CALL})\b", t) and any(r.fullmatch(t) for r in (DECIDED, TASKS, OWN, RECAP, MAIL, OPEN, MODEL)) else None
-        about_call, near = bool(re.search(rf"\b{CALL}\b", t)) or back, self.near()
+            return go("none") if not self.saved() and re.search(rf"\b(?:{CALL})\b", t) and any(r.fullmatch(t) for r in (DECIDED, TASKS, OWN, RECAP, OPEN, MODEL)) else None
+        about_call, near = bool(SURE_CALL.search(t)) or back, self.near()
+        lately = near and bool(self.told_of) and time.monotonic() - self.used < JUST_NOW          # "that" is what he was told a moment ago
+        sure = lambda which: (near or about_call) and (about_call or lately or not LOOSE[which].search(t))
         since = dict(back=True) if back else {}
-        if (m := MODEL.fullmatch(t)) and (about_call or near):
+        if (m := MODEL.fullmatch(t)) and (about_call or (lately or self.on) and UP.search(t)):          # what was said goes to that model, so nothing else may pass for it
             return go("model", **since)
-        if (m := MAIL.fullmatch(t)) and (about_call or near):
+        if (m := MAIL.fullmatch(t)) and (about_call or near) and POST.search(t):
             return go("mail", **since)
-        if (m := LIST.fullmatch(t)) and (about_call or near and (self.told_of or re.search(MY, m["what"] or m["what2"]) and self.mine())):
+        if (m := LIST.fullmatch(t)) and (about_call or lately or near and re.search(MY, m["what"] or m["what2"]) and not LOOSE["own"].search(m["what"] or m["what2"]) and self.mine()):
             whole = re.search(MY, m["what"] or m["what2"])
             return go("list", which="mine" if whole else "told")
         if near and self.told_of and (m := ONLY.fullmatch(t)) and re.match(r"(?:no|nope|not|wait|just|only)", t) and self.fits(m["what"]):
             return go("list", which="only", about=m["what"])
-        if DECIDED.fullmatch(t) and (near or about_call):
+        if DECIDED.fullmatch(t) and sure("decided"):
             return go("decided", **since)
-        if OWN.fullmatch(t) and (near or about_call):
+        if OWN.fullmatch(t) and sure("own"):
             return go("tasks", who="me", **since)
         if TASKS.fullmatch(t) and (near or about_call):
             return go("tasks", **since)
         if (m := HIS.fullmatch(t)) and (who := self.name(m["who"] or m["who2"] or m["who3"])):
             return go("tasks", who=who, **since)
-        if near and (m := WHO_DOES.fullmatch(t)) and (self.on or self.fits(m["what"], True)):
+        if near and (m := WHO_DOES.fullmatch(t)) and self.fits(m["what"], True):
             return go("tasks", about=m["what"], **since)
-        if near and (m := BY_WHEN.fullmatch(t)) and (self.told_of or m["what"] and self.fits(m["what"], True)):
+        if near and (m := BY_WHEN.fullmatch(t)) and (lately or m["what"] and self.fits(m["what"], True)):
             return go("due", about=m["what"])
-        if STILL.fullmatch(t) and (near or about_call):
+        if STILL.fullmatch(t) and sure("open"):
             return go("open", **since)
-        if self.on and (m := MISSED.fullmatch(t)):
+        if self.on and (m := MISSED.fullmatch(t)) and (about_call or m["span"] or re.search(AWAY, t) or not LOOSE["missed"].fullmatch(t)):
             return go("recap", span=m["span"] or m["span2"] or "")
-        if RECAP.fullmatch(t) and (near or about_call):
+        if RECAP.fullmatch(t) and sure("recap"):
             return go("recap", **since)
-        if OPEN.fullmatch(t):
+        if OPEN.fullmatch(t) and (near or about_call):
             return go("file", **since)
-        if DELETE.fullmatch(t):
+        if DELETE.fullmatch(t) and (near or about_call):
             return go("delete", **since)
         if (m := CALLED.fullmatch(self.asked(t))) and near and (self.on or m["n"]) and (who := m["name"] or m["name2"]).casefold() not in minutes.NOT_NAMES | NOBODY:
             return go("name", who=who, n=m["n"], other=m["other"])
         if near and (m := ABOUT.fullmatch(t)):
             who, what = m["who"], m["what"] or m["what2"] or m["what3"] or m["what4"]
-            if (not who or who in THEM or who == "i" or self.name(who) or who.startswith(("the ", "that "))) and not re.fullmatch(r"(?:it|that|this|the page|this page|here|there).*", what):
+            if (not who or who in THEM or who == "i" or self.name(who) or who.startswith(("the ", "that "))) and not re.fullmatch(r"(?:it|that|this|the page|this page|here|there).*", what) and (re.search(r"\b(?:say|said|mention\w*|agreed?|decided?|settled?|landed)\b", t) or self.came_up(what)):
                 return go("about", about=what, who="me" if who == "i" else self.name(who) if who else "")
         if self.on:
             if WHO.fullmatch(t):
@@ -436,6 +451,11 @@ class Callnotes:
     def tasks(t):
         """His model's list, if he had it written up since the last line, else the one from here."""
         return t.written["tasks"] if t.written and t.written.get("many") == len(t.raw) else t.look()[2]["tasks"]
+
+    def came_up(self, what):
+        """Did anybody in the call speak of it?"""
+        t, want = self.take or self.last, minutes.stems(what)
+        return bool(t and want and any(want & minutes.stems(x["text"]) for x in list(t.raw)))
 
     def fits(self, said, any_=False):
         t = self.take or self.last
@@ -1237,8 +1257,9 @@ def said_plainly(text):
     out, rows = [whole], [x.strip() for x in re.split(r"[,.;!?\u2026]+\s+|\s+-+\s+|\s*\u2014\s*|[.!?]+$", text) if x and x.strip()]
     if len(rows) > 1:
         some, lost = [LEAD.sub("", bare(x)) for x in rows], lambda x: LOST.fullmatch(x)
-        around = [bool(AROUND.fullmatch(x) or lost(y)) for x, y in zip(rows, some)]
-        out += [x for n, x in enumerate(some) if all(around[:n] + around[n + 1:])]
+        around = [bool(AROUND.fullmatch(x) or UNSENT.fullmatch(x) or lost(y)) for x, y in zip(rows, some)]
+        keeps = [bool(UNSENT.fullmatch(x) or lost(y) or not BACKS.search(x)) for x, y in zip(rows, some)]
+        out += [x for n, x in enumerate(some) if all(around[:n] + around[n + 1:]) and all(keeps[n + 1:])]
         if any(map(lost, some)) and all(a or JUST.fullmatch(x) for a, x in zip(around, some)):
             out.append("missed that")
         if m := re.fullmatch(r"(?i)(.+?),\s*((?:not|don't|do not|but|because|from)\b.*)", text):
