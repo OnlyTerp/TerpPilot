@@ -508,11 +508,18 @@ def godot_log(folder):
         return ""
 
 
+def browser():
+    return next((p for a in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")
+                 if os.path.isabs(home := os.environ.get(a, ""))
+                 for n in (r"Microsoft\Edge\Application\msedge.exe", r"Google\Chrome\Application\chrome.exe")
+                 if os.path.isfile(p := os.path.join(home, n))), "")
+
+
 def looks(url, folder):
     """The page as a browser of its own sees it, without a window and without his sign-ins: (picture, what its console says). Only for a page on this PC."""
     if not LOCAL.match(url):
         return None, []
-    exe = next((p for a in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA") for n in (r"Microsoft\Edge\Application\msedge.exe", r"Google\Chrome\Application\chrome.exe") if os.path.isfile(p := os.path.join(os.environ.get(a, ""), n))), "")
+    exe = browser()
     if not exe:
         return None, []
     pic, own = Path(folder) / "page.png", Path(folder) / f"browser-{uuid.uuid4().hex[:6]}"

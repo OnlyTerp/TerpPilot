@@ -72,6 +72,10 @@ lead = ["alsjeblieft", "alstublieft", "kun je", "kan je", "kunt u", "kan u", "zo
 mine = ["ik moet", "hij moet", "ze moet", "zij moet", "men moet", "ik moest", "hij moest", "ze moest", "zij moest", "men moest", "ik wil", "hij wil", "ze wil", "zij wil", "men wil", "ik kan", "hij kan", "ze kan", "zij kan", "men kan", "ik zal", "hij zal", "ze zal", "zij zal", "men zal", "ik zou", "hij zou", "ze zou", "zij zou", "men zou", "ik mag", "hij mag", "ze mag", "zij mag", "men mag", "moet ik", "wil ik", "kan ik", "zal ik", "zou ik", "we moeten", "we willen", "we kunnen", "wij moeten", "wij willen", "wij kunnen", "ze moeten", "ze willen", "ze kunnen", "zij moeten", "zij willen", "zij kunnen"]
 
 [nl.presses]
+refunds = ["klant geld terugstorten", "terugbetalen", "nu terugbetalen", "geld terugbetalen", "geld teruggeven", "geld terugstorten", "terugstorten", "restitueren", "(klant|bestelling|betaling|koper|bedrag|order) (terugbetalen|restitueren)", "(terugbetaling|uitbetaling|restitutie|creditnota) (uitvoeren|verwerken|goedkeuren|bevestigen|versturen|verzenden|starten|aanmaken|doen|uitgeven|verrichten)", "betaal terug", "uitbetalen", "uitkeren"]
+pays = ["ontstaken", "abonnement hernieuwen", "naar (hoger|lager) plan", "geld schenken", "terugboeken", "terugboeking (aanvragen|starten|indienen|bevestigen)", "chargeback (indienen|aanvragen|starten)", "storneren", "betaling betwisten", "afschrijving betwisten", "transactie betwisten", "opnemen", "geld opnemen", "nu opnemen", "alles opnemen", "saldo opnemen", "opname (bevestigen|aanvragen)", "tegoed opnemen", "overmaken", "geld overmaken", "overboeken", "geld overboeken", "geld sturen", "geld verzenden", "overschrijven", "geld overschrijven", "overboeking (bevestigen|versturen|starten|uitvoeren)", "overschrijving (bevestigen|versturen|uitvoeren)", "bankoverschrijving (versturen|uitvoeren)", "transfereren", "verzilveren", "nu verzilveren", "cash out", "contant opnemen", "laten uitbetalen", "staken", "nu staken", "inzetten", "unstaken", "stake (opheffen|intrekken|bevestigen)", "staking (starten|stoppen|beëindigen)", "niet meer staken", "wisselen", "nu wisselen", "omwisselen", "ruilen", "swappen", "swap bevestigen", "wissel bevestigen", "ruil bevestigen", "omwisseling bevestigen", "bieden", "nu bieden", "bied", "bied nu", "bod (plaatsen|uitbrengen|bevestigen|doen)", "plaats bod", "verlengen", "nu verlengen", "nu vernieuwen", "abonnement (verlengen|vernieuwen)", "verleng abonnement", "verleng nu", "(abonnement|plan|pakket) (upgraden|downgraden|verhogen|verlagen|uitbreiden)", "upgraden", "downgraden", "nu upgraden", "upgrade nu", "upgrade plan", "downgrade plan", "(geld|fondsen|tegoed|borg|betaling|escrow|middelen|bedrag|depot|derdengelden) (vrijgeven|vrijmaken|deblokkeren)", "fooi geven", "geef fooi", "fooi sturen", "geef een fooi", "fooi achterlaten", "fooi toevoegen", "een fooi geven", "doneren", "nu doneren", "doneer", "doneer nu", "donatie doen", "cadeau (geven|sturen|versturen|verzenden|doen)", "stuur cadeau", "geef cadeau", "als cadeau (geven|versturen)", "weggeven", "geschenk (sturen|geven|verzenden)", "inwisselen", "nu inwisselen", "code (inwisselen|verzilveren)", "punten inwisselen", "cadeaubon inwisselen", "wissel in", "bestelling plaatsen", "plaats bestelling", "bestellen", "order plaatsen", "bestel nu"]
+cancels = ["toegang ontzeggen", "(abonnement|lidmaatschap|contract) (opzeggen|annuleren|stopzetten|beëindigen)", "factuur (annuleren|ongeldig maken|intrekken|crediteren|laten vervallen|nietig verklaren)", "(account|rekening) (sluiten|opheffen|verwijderen)", "intrekken", "herroepen", "toegang (intrekken|ontnemen|herroepen|verwijderen)", "machtiging intrekken", "rechten intrekken", "(gegevens|alle gegevens|data|alles) (resetten|wissen|herstellen|opnieuw instellen)", "reset gegevens"]
+signs = ["(aanbod|bod|offerte|voorstel|aanbieding|contract) (accepteren|aannemen|aanvaarden)", "accepteer (aanbod|bod|offerte|aanbieding)", "(contract|overeenkomst|transactie) (ondertekenen|tekenen|signeren)", "(onderteken|teken) contract", "(transactie|betaling|overboeking|opname) (goedkeuren|autoriseren|bevestigen|fiatteren)"]
 backs = ["annuleren", "annuleer", "terug", "behouden", "bewaren"]
 pushes = ["drukken", "druk", "klikken", "klik"]
 on = ["oké", "(doorgaan|ga door|verder|volgende)", "(voltooien|voltooid|klaar|gereed)", "(toepassen|start|starten|opslaan|begrepen|ik begrijp het|ik weet het zeker)"]         # buttons that only go on, or say yes without saying to what
@@ -662,6 +666,26 @@ blank = "leeg vak"
 "Let the AI read even short requests while you speak, including words you take back?" = "Mag de AI ook korte verzoeken lezen terwijl je praat, met de woorden die je terugneemt?"
 
 [nl.cards]
+"Queue for {}: up to {} at once this session" = "Wachtrij voor {}: tot {} tegelijk in deze sessie"
+"Stop agent {} in {}" = "Agent {} in {} stoppen"
+"Reproduce the error. Only run code you trust" = "De fout opnieuw oproepen. Voer alleen code uit die je vertrouwt"
+"Check the change by running the same thing again" = "De wijziging controleren door hetzelfde nog eens uit te voeren"
+"Undo my source change" = "Mijn wijziging in de code terugdraaien"
+"Insert {} on line {}" = "{} invoegen op regel {}"
+"Change {} to {} on line {}" = "{} veranderen in {} op regel {}"
+"Install my editor helper in {}" = "Mijn editorhulp installeren in {}"
+"Remove my editor helper from {}" = "Mijn editorhulp verwijderen uit {}"
+"Build the saved scene for Windows in a fresh Builds folder in {}" = "De opgeslagen scène voor Windows bouwen in een nieuwe map Builds in {}"
+"Build the light maps for this level in {}" = "De lichtkaarten van dit level berekenen in {}"
+"Send these scan images to {} for reading" = "Deze gescande afbeeldingen naar {} sturen om te lezen"
+"Make {} with {} invoice rows" = "{} maken met {} factuurregels"
+"Forget this job" = "Deze taak vergeten"
+"Save \"{}\" in your {} calendar" = "\"{}\" opslaan in je {}-agenda"
+"Check this project with {}" = "Dit project controleren met {}"
+"Join locally and run project code after each branch" = "Lokaal samenvoegen en na elke tak projectcode uitvoeren"
+"Invite {} to \"{}\"" = "{} uitnodigen voor \"{}\""
+"Cancel \"{}\"" = "\"{}\" afzeggen"
+"Cancel \"{}\" and notify {}" = "\"{}\" afzeggen en {} op de hoogte brengen"
 "Add \"{}\" to your calendar in {}" = "\"{}\" in je agenda in {} zetten"
 "Move the event \"{}\"" = "De afspraak \"{}\" verplaatsen"
 "Move the event \"{}\" and tell {}" = "De afspraak \"{}\" verplaatsen en dat laten weten aan {}"
@@ -945,6 +969,10 @@ blank = "leeg vak"
 "Copy a table with the formula \"{}\" in it" = "Een tabel met de formule \"{}\" kopiëren"
 
 [nl.about]
+"This can run project code and take a while. Nothing is published" = "Dit kan projectcode uitvoeren en even duren. Er wordt niets gepubliceerd"
+"only this occurrence" = "alleen deze keer"
+"The earlier one may still arrive. This could make two copies" = "De eerdere kan nog aankomen. Dan zouden het er twee zijn"
+"I verified this once already. This makes another copy" = "Ik heb al gezien dat dit één keer is gebeurd. Dit maakt er nog een"
 "It is now {}. The new time is {}" = "Nu is het {}. De nieuwe tijd is {}"
 "It is now {}. The new time is {}. At that time there is also \"{}\"" = "Nu is het {}. De nieuwe tijd is {}. Op die tijd is er ook \"{}\""
 "It is now {}. The new time is {}. {} will not be told" = "Nu is het {}. De nieuwe tijd is {}. {} krijgt geen bericht"

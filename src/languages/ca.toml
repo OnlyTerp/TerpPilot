@@ -22,6 +22,10 @@ mine = ["he de", "has de", "ha de", "hem de", "heu de", "han de", "haig de", "ha
 beside = ["m'ho", "ho", "t'ho", "te'n", "me'n", "això", "bé", "si us plau", "sisplau", "en compte", "present"]
 
 [ca.presses]
+refunds = ["reemborsa", "reemborsar", "reemborsa (el client|client|la comanda|el pagament|al client)", "reemborsar (client|el client|al client)", "retorna els diners", "retornar els diners", "emet el reemborsament", "emet reemborsament", "emetre reemborsament", "processa el reemborsament", "aprova el reemborsament", "envia el reemborsament", "fes el reemborsament", "confirma el reemborsament", "torna els diners", "emet un reemborsament", "fer reemborsament", "retorna l'import", "envia el pagament", "envia pagament", "enviar pagament", "fes el pagament", "aprova el pagament", "efectua el pagament"]
+pays = ["(sol·licita|inicia|presenta|obre|sol·licitar|presentar|iniciar|tramita) [la |el |una |un ](retrocessió|devolució de càrrec|contracàrrec|disputa|reclamació de càrrec|devolució del càrrec|chargeback|retrocés)", "disputa el càrrec", "disputa el pagament", "impugna el càrrec", "impugna el pagament", "disputar càrrec", "impugnar càrrec", "contracàrrec", "retira", "retira diners", "retira fons", "retira ara", "retirar", "retirar diners", "retirar fons", "treu diners", "treure diners", "confirma la retirada", "retira els diners", "retira-ho tot", "confirmar retirada", "transfereix", "transfereix diners", "transfereix ara", "transfereix fons", "transferir", "transferir diners", "envia diners", "enviar diners", "envia la transferència", "fes la transferència", "confirma la transferència", "fer transferència", "envia transferència", "enviar transferència", "enviar transferència bancària", "envia una transferència", "fer transferència bancària", "cobra", "cobra ara", "cobrar", "fes efectiu", "converteix en efectiu", "fer efectiu", "retirar efectiu", "aposta", "apostar", "fes staking", "fer staking", "posa en staking", "retira de l'staking", "desfés l'staking", "atura l'staking", "stake", "unstake", "bloqueja tokens", "desbloqueja tokens", "retirar staking", "desfer staking", "retira l'staking", "retirar stake", "desapostar", "desbloquejar", "posar en staking", "retirar de staking", "intercanvia", "intercanvia ara", "intercanviar", "bescanvia ara", "confirma l'intercanvi", "confirma el bescanvi", "confirmar intercanvi", "confirma el swap", "confirmar swap", "swap", "permuta", "confirma la permuta", "licita", "licitar", "puja ara", "fes una oferta", "fer una oferta", "fes una licitació", "envia l'oferta", "confirma l'oferta", "fes una puja", "fer puja", "fer oferta", "presentar oferta", "fer licitació", "col·loca una oferta", "fes una licitació ara", "fes la comanda", "fer comanda", "fer la comanda", "envia la comanda", "confirma la comanda", "demana ara", "comanda ara", "realitza la comanda", "finalitza la comanda", "realitzar comanda", "fes comanda", "encarrega", "fer una comanda", "realitza comanda", "renova", "renova ara", "renovar", "renova la subscripció", "renovar subscripció", "renovar la subscripció", "renova subscripció", "(millora|actualitza|redueix|canvia|baixa|puja|millorar|actualitzar|reduir|canviar|rebaixa|rebaixar|baixar) [el |de |del ](pla|plan)", "passa a un pla superior", "passa a un pla inferior", "baixa de pla", "puja de pla", "(allibera|alliberar|desbloqueja) [els |el |la ](fons|dipòsit|pagament|garantia|diners|escrow|dipòsit en garantia)", "deixa propina", "deixa una propina", "dona propina", "dona una propina", "deixar propina", "envia una propina", "afegeix propina", "donar propina", "dona", "dona ara", "donar", "fes un donatiu", "fes una donació", "fer un donatiu", "fer una donació", "fer donació", "donar ara", "fer donatiu", "regala", "regalar", "envia un regal", "envia el regal", "envia regal", "enviar regal", "enviar un regal", "envia com a regal", "regala ara", "fer un regal", "bescanvia", "bescanviar", "bescanvia el codi", "bescanvia punts", "bescanvia els punts", "bescanviar codi", "bescanviar punts", "canjear", "desfés [el |l']staking"]
+cancels = ["(cancel·la|cancel·lar|anul·la|dona de baixa|anul·lar) [la |el ](subscripció|pla|contracte)", "(anul·la|anul·lar|cancel·la|invalida|cancel·lar) [la ]factura", "(tanca|tancar|elimina|eliminar|suprimeix) [el |el meu ]compte", "revoca", "revocar", "revoca l'accés", "revocar accés", "revocar l'accés", "retira l'accés", "treu l'accés", "revoca els permisos", "revoca accés", "retirar accés", "suprimeix l'accés", "(restableix|restablir|reinicia|reiniciar|esborra|esborrar) [les |totes les ]dades", "restableix-ho tot"]
+signs = ["(accepta|acceptar) [la |l'|el ](oferta|proposta|pressupost|contracte)", "(signa|signar|firma|firmar) [el |la |l'](contracte|acord|transacció)", "signa", "signar", "(aprova|aprovar|autoritza|autoritzar|confirma|confirmar) [la |el ](transacció|pagament|transferència|operació)"]
 backs = ["cancel·la", "cancel·lar", "cancel·lo", "anul·la", "anul·lar", "enrere", "torna", "conserva", "mantén"]
 pushes = ["premeré", "premo", "prémer", "pitjo", "clico"]
 on = ["(continua|continuar|següent|endavant|d'acord)", "(fet|finalitza|acaba|aplica|comença|inicia|desa|guarda|ho entenc|entesos|n'estic segur|n'estic segura)"]         # buttons that only go on, or say yes without saying to what
@@ -668,6 +672,26 @@ blank = "buit"
 "Let the AI read even short requests while you speak, including words you take back?" = "Vols que la IA llegeixi també les peticions curtes mentre parles, incloses les paraules que retires?"
 
 [ca.cards]
+"Queue for {}: up to {} at once this session" = "Cua per a {}: fins a {} alhora en aquesta sessió"
+"Stop agent {} in {}" = "Aturar l'agent {} a {}"
+"Reproduce the error. Only run code you trust" = "Reproduir l'error. Executa només codi de confiança"
+"Check the change by running the same thing again" = "Comprovar el canvi executant el mateix un altre cop"
+"Undo my source change" = "Desfer el meu canvi al codi"
+"Insert {} on line {}" = "Inserir {} a la línia {}"
+"Change {} to {} on line {}" = "Canviar {} per {} a la línia {}"
+"Install my editor helper in {}" = "Instal·lar el meu ajudant de l'editor a {}"
+"Remove my editor helper from {}" = "Treure el meu ajudant de l'editor de {}"
+"Build the saved scene for Windows in a fresh Builds folder in {}" = "Compilar l'escena desada per a Windows en una carpeta Builds nova a {}"
+"Build the light maps for this level in {}" = "Calcular els mapes de llum d'aquest nivell a {}"
+"Send these scan images to {} for reading" = "Enviar aquestes imatges escanejades a {} per llegir-les"
+"Make {} with {} invoice rows" = "Crear {} amb {} files de factures"
+"Forget this job" = "Oblidar aquesta tasca"
+"Save \"{}\" in your {} calendar" = "Desar \"{}\" al teu calendari de {}"
+"Check this project with {}" = "Comprovar aquest projecte amb {}"
+"Join locally and run project code after each branch" = "Unir en local i executar codi del projecte després de cada branca"
+"Invite {} to \"{}\"" = "Convidar {} a \"{}\""
+"Cancel \"{}\"" = "Cancel·lar \"{}\""
+"Cancel \"{}\" and notify {}" = "Cancel·lar \"{}\" i avisar {}"
 "Add \"{}\" to your calendar in {}" = "Afegir \"{}\" al teu calendari a {}"
 "Move the event \"{}\"" = "Canviar d'hora l'esdeveniment \"{}\""
 "Move the event \"{}\" and tell {}" = "Canviar d'hora l'esdeveniment \"{}\" i avisar {}"
@@ -951,6 +975,10 @@ blank = "buit"
 "Copy a table with the formula \"{}\" in it" = "Copiar una taula amb la fórmula \"{}\""
 
 [ca.about]
+"This can run project code and take a while. Nothing is published" = "Això pot executar codi del projecte i trigar una estona. No es publica res"
+"only this occurrence" = "només aquesta vegada"
+"The earlier one may still arrive. This could make two copies" = "L'anterior encara pot arribar. Podrien quedar dues còpies"
+"I verified this once already. This makes another copy" = "Ja he comprovat que això es va fer una vegada. Això en fa una altra còpia"
 "It is now {}. The new time is {}" = "Ara és {}. La nova hora és {}"
 "It is now {}. The new time is {}. At that time there is also \"{}\"" = "Ara és {}. La nova hora és {}. A aquella hora també hi ha \"{}\""
 "It is now {}. The new time is {}. {} will not be told" = "Ara és {}. La nova hora és {}. {} no rebrà cap avís"

@@ -714,6 +714,10 @@ beside = ["nekem", "kérlek", "légy szíves", "légyszi", "ezt", "azt", "ezt is
 never = ["(ne|nehogy) (felejtsd|felejtse) el", "nehogy elfelejtsd", "(ne|nem szabad) (töröld|törölje|elfelejteni|vedd le)"]
 
 [hu.presses]
+refunds = ["összeg visszautalása", "visszatérítés kiutalása", "visszatérítés (indítása|kiadása|küldése|végrehajtása|jóváhagyása|feldolgozása|megerősítése|kiállítása|teljesítése)", "visszatérít", "visszatérítem", "pénz visszatérítése", "pénz visszaadása", "összeg visszatérítése", "vásárló visszatérítése", "vevő visszatérítése", "ügyfél visszatérítése", "visszafizetés", "visszafizet", "visszafizetés az ügyfélnek", "jóváírás kiállítása", "visszatérítés", "visszatérítés az ügyfélnek", "visszatérítés a vásárlónak", "visszatérítés ügyfélnek", "visszatérítés vevőnek", "kifizetés", "kifizetés (küldése|indítása|jóváhagyása)", "kifizet"]
+pays = ["visszaterhelés kezdeményezése", "készpénz felvétele", "tét (visszavonása|behelyezése)", "előfizetés hosszabbítása", "letéti összeg kiutalása", "visszaterhelés", "visszaterhelés (indítása|kérése|kérelmezése|benyújtása)", "chargeback (indítása|kérése|benyújtása)", "terhelés vitatása", "fizetés vitatása", "tranzakció vitatása", "kivétel", "pénzkivétel", "pénz kivétele", "pénzfelvétel", "pénz felvétele", "kivét", "felvétel megerősítése", "kivétel megerősítése", "kifizetés kérése", "összeg kivétele", "készpénzfelvétel", "utalás", "átutalás", "pénz átutalása", "pénz utalása", "pénz küldése", "pénzküldés", "átutal", "utalás (indítása|küldése|megerősítése)", "átutalás (indítása|küldése|megerősítése)", "banki átutalás", "átutalom", "utalás most", "átvezetés", "banki átutalás küldése", "pénzátutalás", "beváltás készpénzre", "készpénzre váltás", "nyeremény kifizetése", "készpénz kivétele", "stake", "unstake", "staking (indítása|leállítása|megszüntetése|befejezése|visszavonása|megkezdése)", "stake-elés", "letétbe helyezés", "lekötés", "lekötés feloldása", "stakelés", "tokenek lekötése", "tokenek feloldása", "stakelés megszüntetése", "stake feloldása", "stake visszavonása", "stake megszüntetése", "stake-elés megszüntetése", "stake-elés visszavonása", "csere", "átváltás", "cserélés", "csere (megerősítése|jóváhagyása|végrehajtása)", "átváltás megerősítése", "swap megerősítése", "swap", "beváltom", "licitálás", "licitálok", "licit", "licit (leadása|megerősítése|elküldése)", "ajánlat leadása", "licitál", "ajánlattétel", "ajánlatot teszek", "licitálj", "megrendelés", "megrendelem", "rendelés (leadása|elküldése|megerősítése|véglegesítése)", "megrendelés (leadása|elküldése|véglegesítése)", "megrendel", "rendelés most", "megújítás", "megújítom", "megújítás most", "előfizetés (megújítása|meghosszabbítása)", "meghosszabbítás", "megújít", "(csomag|előfizetés|terv) (frissítése|bővítése|csökkentése|visszaminősítése|visszalépése|váltása|magasabbra váltása|alacsonyabbra váltása)", "váltás magasabb csomagra", "váltás alacsonyabb csomagra", "váltás kisebb csomagra", "váltás nagyobb csomagra", "magasabb csomagra váltás", "alacsonyabb csomagra váltás", "magasabb csomag", "alacsonyabb csomag", "visszalépés alacsonyabb csomagra", "(pénz|összeg|letét|kaució|fizetés|escrow|pénzeszközök|letéti összeg|fedezet) (felszabadítása|feloldása|kiadása|elengedése)", "borravaló (adása|küldése|hozzáadása|hagyása)", "borravalót adok", "borravaló", "borravalót hagyok", "adományozás", "adományozok", "adomány küldése", "támogatom", "adakozás", "adományoz", "adományozás most", "adományozz", "támogatás", "ajándék küldése", "ajándékozás", "ajándékozom", "ajándékba küldés", "ajándékoz", "küldés ajándékként", "ajándékküldés", "ajándék vásárlása", "beváltás", "kód beváltása", "kupon beváltása", "pontok beváltása", "utalvány beváltása", "bevált", "ajándékkártya beváltása", "letét visszavonása", "csomag váltása (magasabbra|alacsonyabbra)"]
+cancels = ["(előfizetés|tagság|szerződés) (lemondása|megszüntetése|felmondása|törlése|visszavonása)", "számla (sztornózása|érvénytelenítése|törlése|sztornója|stornózása)", "(fiók|számla|fiókom|bankszámla) (lezárása|megszüntetése|bezárása|törlése)", "hozzáférés (visszavonása|megvonása|megszüntetése|törlése)", "engedély visszavonása", "jogosultság visszavonása", "jogosultság megvonása", "engedélyek visszavonása", "[összes ]adatok (visszaállítása|törlése|alaphelyzetbe állítása|nullázása|resetelése)", "összes adat (törlése|visszaállítása)", "minden (visszaállítása|törlése)"]
+signs = ["művelet aláírása", "szerződés aláírása elektronikusan", "(ajánlat|szerződés|árajánlat|javaslat) (elfogadása|megerősítése)", "ajánlatot elfogadom", "(szerződés|megállapodás|tranzakció) aláírása", "aláírás", "aláírom", "aláírás most", "szerződést aláírom", "(tranzakció|fizetés|utalás|átutalás|művelet) (jóváhagyása|engedélyezése|megerősítése)"]
 backs = ["mégse", "mégsem", "elvetés", "vissza", "megtartás", "megtart"]
 pushes = ["nyomnám", "nyomom", "megnyomjam", "kattintok"]
 on = ["rendben", "(folytatás|tovább|következő)", "(kész|befejezés|alkalmaz|alkalmazás|indítás|kezdés|mentés|értem|megértettem|biztos vagyok benne)"]         # buttons that only go on, or say yes without saying to what
@@ -739,6 +743,26 @@ writes = ["írd", "írj", "írja", "írjál", "írd meg", "mondd", "mondja", "mo
 never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "hogy", "miért", "miképp", "mi történik", "mi lesz", "vajon", "letiltott", "blokkolt", "(tilos|kerüld|kerülje|tiltott|felesleges|ahelyett)", "óvakodj"]
 
 [hu.cards]
+"Queue for {}: up to {} at once this session" = "Sor ehhez: {}, ebben a munkamenetben egyszerre legfeljebb {}"
+"Stop agent {} in {}" = "A(z) {} ügynök leállítása itt: {}"
+"Reproduce the error. Only run code you trust" = "A hiba előidézése újra. Csak megbízható kódot futtass"
+"Check the change by running the same thing again" = "A módosítás ellenőrzése ugyanannak az újbóli futtatásával"
+"Undo my source change" = "A kódban tett módosításom visszavonása"
+"Insert {} on line {}" = "{} beszúrása a(z) {}. sorba"
+"Change {} to {} on line {}" = "{} módosítása erre: {}, a(z) {}. sorban"
+"Install my editor helper in {}" = "A szerkesztősegédem telepítése ide: {}"
+"Remove my editor helper from {}" = "A szerkesztősegédem eltávolítása innen: {}"
+"Build the saved scene for Windows in a fresh Builds folder in {}" = "A mentett jelenet elkészítése Windowsra egy új Builds mappába itt: {}"
+"Build the light maps for this level in {}" = "A pálya fénytérképeinek kiszámítása itt: {}"
+"Send these scan images to {} for reading" = "A beolvasott képek elküldése ide olvasásra: {}"
+"Make {} with {} invoice rows" = "{} létrehozása {} számlasorral"
+"Forget this job" = "A feladat elfelejtése"
+"Save \"{}\" in your {} calendar" = "\"{}\" mentése a(z) {} naptáradba"
+"Check this project with {}" = "A projekt ellenőrzése ezzel: {}"
+"Join locally and run project code after each branch" = "Helyi egyesítés és a projekt kódjának futtatása minden ág után"
+"Invite {} to \"{}\"" = "{} meghívása erre: \"{}\""
+"Cancel \"{}\"" = "\"{}\" lemondása"
+"Cancel \"{}\" and notify {}" = "\"{}\" lemondása és {} értesítése"
 "Add \"{}\" to your calendar in {}" = "\"{}\" felvétele a naptáradba itt: {}"
 "Move the event \"{}\"" = "A(z) \"{}\" esemény áthelyezése"
 "Move the event \"{}\" and tell {}" = "A(z) \"{}\" esemény áthelyezése és értesítés neki: {}"
@@ -1022,6 +1046,10 @@ never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "
 "Copy a table with the formula \"{}\" in it" = "Kimásoljak egy táblázatot ezzel a képlettel: \"{}\""
 
 [hu.about]
+"This can run project code and take a while. Nothing is published" = "Ez futtathatja a projekt kódját, és eltarthat egy ideig. Semmi nem kerül nyilvánosságra"
+"only this occurrence" = "csak ez az egy alkalom"
+"The earlier one may still arrive. This could make two copies" = "A korábbi még megérkezhet. Akkor kettő lenne"
+"I verified this once already. This makes another copy" = "Már ellenőriztem, hogy ez egyszer megtörtént. Ez még egy példányt készít"
 "It is now {}. The new time is {}" = "Most: {}. Az új időpont: {}"
 "It is now {}. The new time is {}. At that time there is also \"{}\"" = "Most: {}. Az új időpont: {}. Abban az időben van még: \"{}\""
 "It is now {}. The new time is {}. {} will not be told" = "Most: {}. Az új időpont: {}. {} nem kap értesítést"

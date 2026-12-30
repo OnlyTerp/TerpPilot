@@ -2,10 +2,13 @@
 import collections
 import re
 
-from deskwork import vocab
 import office
 import workbook
 from pc import Trouble
+
+
+def vocab(words):
+    return frozenset(words.split())
 
 
 # The topic of the notes can be anything. Constrain the requested action, number,

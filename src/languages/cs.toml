@@ -96,6 +96,10 @@ more = { "jednu" = 1, "jeden" = 1, "jedno" = 1, "dvě" = 2, "dvacet pět" = 25, 
 "mapu" = "Mapa"
 
 [cs.presses]
+refunds = ["provést vrácení platby", "vrátit peníze", "vrátit platbu", "vrátit zákazníkovi", "vrátit peníze zákazníkovi", "vrátit částku", "refundovat", "refundovat zákazníkovi", "refundovat zákazníka", "provést refundaci", "vystavit refundaci", "provést vrácení", "provést vrácení peněz", "odeslat refundaci", "schválit refundaci", "vystavit vrácení peněz", "vydat refundaci", "zahájit vrácení peněz", "vrátit prostředky", "vyplatit", "odeslat výplatu", "provést výplatu", "poslat výplatu", "schválit výplatu", "vyplatit peníze", "vystavit dobropis"]
+pays = ["vložit (do stakingu|příhoz)", "(podat|zahájit|požádat o|vyžádat) (chargeback|zpětné zúčtování|reklamaci platby)", "rozporovat platbu", "reklamovat platbu", "rozporovat transakci", "zpětné zúčtování", "vybrat peníze", "vybrat prostředky", "vybrat hotovost", "potvrdit výběr", "provést výběr", "převést", "převést peníze", "převést prostředky", "převést nyní", "poslat peníze", "odeslat peníze", "odeslat převod", "potvrdit převod", "provést převod", "poslat převod", "odeslat platbu", "odeslat bankovní převod", "provést bankovní převod", "vyplatit hotově", "proplatit", "vyplatit výhru", "stakovat", "vsadit", "zahájit staking", "unstakovat", "odstakovat", "ukončit staking", "zrušit staking", "zrušit stake", "uzamknout tokeny", "odemknout tokeny", "vybrat ze stakingu", "vyměnit", "směnit", "prohodit", "potvrdit výměnu", "potvrdit směnu", "potvrdit swap", "vyměnit nyní", "swapovat", "přihodit", "podat nabídku", "dražit", "potvrdit nabídku", "přihazovat", "učinit nabídku", "zadat nabídku", "potvrdit příhoz", "objednat", "odeslat objednávku", "zadat objednávku", "potvrdit objednávku", "dokončit objednávku", "vytvořit objednávku", "objednat nyní", "obnovit předplatné", "prodloužit", "prodloužit předplatné", "prodloužit nyní", "obnovit členství", "obnovit nyní", "(upgradovat|downgradovat|povýšit|snížit|vylepšit|navýšit|zvýšit) [plán|tarif|předplatné]", "přejít na vyšší tarif", "přejít na nižší tarif", "přejít na vyšší plán", "přejít na nižší plán", "(uvolnit) (prostředky|peníze|úschovu|zálohu|platbu|kauci|depozit|escrow|finance|prostředky z úschovy)", "dát spropitné", "nechat spropitné", "přidat spropitné", "poslat spropitné", "zanechat spropitné", "darovat", "přispět", "darovat nyní", "přispět nyní", "poslat dar", "věnovat", "poslat dárek", "odeslat dárek", "darovat dárek", "koupit jako dárek", "poslat jako dárek", "dát dárek", "uplatnit", "uplatnit kód", "uplatnit kupón", "uplatnit body", "uplatnit poukaz", "vyměnit body", "uplatnit kupon", "proplatit body", "podat reklamaci", "výběr peněz", "proměnit v hotovost", "uplatnit slevový kód"]
+cancels = ["(zrušit|ukončit|vypovědět) (předplatné|členství|smlouvu|tarif)", "(stornovat|zrušit|anulovat|zneplatnit) fakturu", "(zavřít|zrušit|uzavřít|smazat|odstranit) účet", "odvolat", "zrušit přístup", "odebrat přístup", "odvolat přístup", "zneplatnit", "odebrat oprávnění", "odejmout přístup", "odvolat oprávnění", "odebrat", "(resetovat|obnovit|vymazat|smazat|vynulovat) [všechna ]data", "resetovat vše"]
+signs = ["(přijmout|akceptovat) (nabídku|návrh|smlouvu)", "podepsat (smlouvu|dohodu|transakci|kontrakt)", "podepsat", "(schválit|autorizovat|potvrdit) (transakci|platbu|převod)"]
 backs = ["zrušit", "storno", "zpět", "ponechat", "nechat", "zachovat"]
 pushes = ["stisknout", "stisknu", "kliknout", "zmáčknout"]
 on = ["(pokračovat|další|dále)", "(hotovo|dokončit|použít|spustit|začít|uložit|rozumím|jsem si jistý|jsem si jistá)"]         # buttons that only go on, or say yes without saying to what
@@ -685,6 +689,26 @@ blank = "mezera"
 "Let the AI read even short requests while you speak, including words you take back?" = "Má AI číst i krátké požadavky, zatímco mluvíš, včetně slov, která vezmeš zpět?"
 
 [cs.cards]
+"Queue for {}: up to {} at once this session" = "Fronta pro {}: v této relaci až {} najednou"
+"Stop agent {} in {}" = "Zastavit agenta {} v {}"
+"Reproduce the error. Only run code you trust" = "Vyvolat chybu znovu. Spouštěj jen kód, kterému věříš"
+"Check the change by running the same thing again" = "Ověřit změnu opětovným spuštěním téhož"
+"Undo my source change" = "Vrátit mou změnu v kódu"
+"Insert {} on line {}" = "Vložit {} na řádek {}"
+"Change {} to {} on line {}" = "Změnit {} na {} na řádku {}"
+"Install my editor helper in {}" = "Nainstalovat mého pomocníka editoru do {}"
+"Remove my editor helper from {}" = "Odebrat mého pomocníka editoru z {}"
+"Build the saved scene for Windows in a fresh Builds folder in {}" = "Sestavit uloženou scénu pro Windows do nové složky Builds v {}"
+"Build the light maps for this level in {}" = "Spočítat světelné mapy této úrovně v {}"
+"Send these scan images to {} for reading" = "Poslat tyto naskenované obrázky do {} k přečtení"
+"Make {} with {} invoice rows" = "Vytvořit {} s počtem řádků faktur {}"
+"Forget this job" = "Zapomenout tuto úlohu"
+"Save \"{}\" in your {} calendar" = "Uložit \"{}\" do tvého kalendáře {}"
+"Check this project with {}" = "Zkontrolovat tento projekt s {}"
+"Join locally and run project code after each branch" = "Sloučit místně a po každé větvi spustit kód projektu"
+"Invite {} to \"{}\"" = "Pozvat {} na \"{}\""
+"Cancel \"{}\"" = "Zrušit \"{}\""
+"Cancel \"{}\" and notify {}" = "Zrušit \"{}\" a dát vědět {}"
 "Add \"{}\" to your calendar in {}" = "Přidat \"{}\" do tvého kalendáře v {}"
 "Move the event \"{}\"" = "Přesunout událost \"{}\""
 "Move the event \"{}\" and tell {}" = "Přesunout událost \"{}\" a dát vědět, komu: {}"
@@ -968,6 +992,10 @@ blank = "mezera"
 "Copy a table with the formula \"{}\" in it" = "Zkopírovat tabulku se vzorcem \"{}\""
 
 [cs.about]
+"This can run project code and take a while. Nothing is published" = "Může to spustit kód projektu a chvíli trvat. Nic se nezveřejní"
+"only this occurrence" = "jen tentokrát"
+"The earlier one may still arrive. This could make two copies" = "Předchozí ještě může dorazit. Pak by byly dvě kopie"
+"I verified this once already. This makes another copy" = "Už jsem ověřil, že se to jednou stalo. Tohle vytvoří další kopii"
 "It is now {}. The new time is {}" = "Teď je to {}. Nový čas je {}"
 "It is now {}. The new time is {}. At that time there is also \"{}\"" = "Teď je to {}. Nový čas je {}. V tu dobu je také \"{}\""
 "It is now {}. The new time is {}. {} will not be told" = "Teď je to {}. Nový čas je {}. {} se to nedozví"

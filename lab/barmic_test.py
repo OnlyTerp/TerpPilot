@@ -23,7 +23,8 @@ class Bar:
         # The bar is served from loopback. A file: page has an opaque origin and cannot load a blob worklet.
         self.p.route("http://127.0.0.1/?k=x", lambda r: r.fulfill(path=PAGE, content_type="text/html",
                      headers={"Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; font-src data:"}))
-        self.p.add_init_script(FAKE); self.p.goto("http://127.0.0.1/?k=x"); self.p.wait_for_timeout(100); self.learned = learned
+        self.p.add_init_script(FAKE); self.p.goto("http://127.0.0.1/?k=x"); self.learned = learned
+        assert self.wait("OUT.some(m=>m.t==='draw bar')"), ("bar socket did not open", self.wrong)
     def say(self, **m): self.p.evaluate("m=>S.onmessage({data:JSON.stringify(m)})", m); return self
     def ready(self, voice="local"): self.say(t="ready", learned=self.learned, voice=voice).say(t="key", name="Ctrl + Alt + J", write="Ctrl + Alt + K"); return self
     def js(self, code): return self.p.evaluate(code)
@@ -43,11 +44,12 @@ class Bar:
         """Can all of it be read? The bar grows to its new width first, and a busy PC takes its time for that."""
         before = self.seen()
         fits = "$('line').offsetWidth>0&&[$('line'),$('sub'),...$('line').children].every(e=>e.scrollWidth<=e.clientWidth+1&&e.scrollHeight<=e.clientHeight+1)&&!$('line').innerText.includes('\\u2026')&&!$('line').classList.contains('more')"
-        return bool(before[0]) and self.wait(fits) and self.seen() == before
+        return bool(before[0]) and self.wait(fits + "&&!$('cap').getAnimations().length") and self.seen() == before
     def later(self, s): self.js(f"last-={1000 * s};1"); self.p.wait_for_timeout(700)      # as if he had looked away that long
     def picture(self, name):
-        self.p.wait_for_timeout(350)
-        if SHOTS: self.p.evaluate("document.body.style.background='#8b98a8'"); self.p.screenshot(path=str(Path(SHOTS) / f"{name}.png")); self.p.evaluate("document.body.style.background=''")
+        if SHOTS:
+            assert self.wait("!$('cap').getAnimations().length"), name
+            self.p.evaluate("document.body.style.background='#8b98a8'"); self.p.screenshot(path=str(Path(SHOTS) / f"{name}.png")); self.p.evaluate("document.body.style.background=''")
 
 
 def speakers(chrome):
@@ -273,19 +275,19 @@ def spoken(chrome):
         for head, why, fix, want in (("Your key is missing", "Click New there, name it OPENROUTER_API_KEY", "key", [bar["Your key is missing"], fill("Click New there, name it {}", "OPENROUTER_API_KEY"), bar["Set key"]]),
                                      ("Sign in to Claude", "First of two, in its own window. ChatGPT is next, for the voice", "claude", [fill("Sign in to {}", "Claude"), fill("First of two, in its own window. {} is next, for the voice", "ChatGPT"), bar["Sign in"]]),
                                      ("Waiting for your model", "Start Ollama", "", [fill("Waiting for {}", bar["your model"]), fill("Start {}", "Ollama"), bar["Settings"]])):
-            b.say(t="broken", head=head, why=why, waiting=True, fix=fix); b.p.wait_for_timeout(350); check(f"  {head}", b.seen() == want and b.whole(), (b.seen(), want))
+            b.say(t="broken", head=head, why=why, waiting=True, fix=fix); check(f"  {head}", b.seen() == want and b.whole(), (b.seen(), want))
         for head, why in (("The setup file has a mistake", "setup.toml, line 12: Expected '=' after a key in a key/value pair"), ("Sign in to Claude", "Finish it in its window or your browser. Nothing there? Click again"), ("Sign in with ChatGPT", "Codex has an API key now, which costs per use"), ("Claude Code is missing", "Quit me, run install.cmd again, then start me")):
-            b.say(t="broken", head=head, why=why, waiting=True, fix="" if "me" in why.split() or "line" in why else "claude"); b.p.wait_for_timeout(350); check(f"  {head}: all of it, without a mouse", b.whole(), b.seen())
+            b.say(t="broken", head=head, why=why, waiting=True, fix="" if "me" in why.split() or "line" in why else "claude"); check(f"  {head}: all of it, without a mouse", b.whole(), b.seen())
         b.say(t="key", name="Ctrl + Alt + J", write="Ctrl + Alt + K")
         for fix, line, under in (("key", bar["Set your key first"], "Press {}, then Tab and Enter"), ("claude", bar["Sign in first"], "Press {}, then Tab and Enter"), ("", fill("Waiting for {}", "Ollama"), "For Settings, press {}, then Tab and Enter")):
-            b.say(t="broken", head="Waiting for Ollama", why="Start Ollama, or pick another model", waiting=True, fix=fix).say(t="toggle"); b.p.wait_for_timeout(350); check(f"  the key then: {line}", b.seen()[:2] == [line, fill(under, "Ctrl + Alt + K")] and b.whole(), b.seen())
+            b.say(t="broken", head="Waiting for Ollama", why="Start Ollama, or pick another model", waiting=True, fix=fix).say(t="toggle"); check(f"  the key then: {line}", b.seen()[:2] == [line, fill(under, "Ctrl + Alt + K")] and b.whole(), b.seen())
         b.say(t="warming").say(t="toggle"); check("  the key while it wakes up", b.seen()[:2] == [bar["Waking up"], bar["I start as soon as I am ready"]], b.seen()); b.say(t="toggle").ready(); b.say(t="tip", text=d["hello"]["try"]["open YouTube"]); b.picture(f"{c}-tip")
         check("  the first thing to try", b.seen() == [fill("Try \u201c{}\u201d", d["hello"]["try"]["open YouTube"]), fill("Press {}, then say it", "Ctrl + Alt + J"), bar["Talk"]] and b.whole(), b.seen())
-        b.js("WRONG='NotFoundError';1"); b.say(t="toggle"); b.wait("kind==='it'"); b.p.wait_for_timeout(350); check("  no microphone: how to go on without one stands at the end, and is there", "Ctrl + Alt + K" in b.seen()[0] and b.whole(), b.seen())
+        b.js("WRONG='NotFoundError';1"); b.say(t="toggle"); check("  no microphone: how to go on without one stands at the end, and is there", b.wait("kind==='it'") and "Ctrl + Alt + K" in b.seen()[0] and b.whole(), b.seen())
         b.js("WRONG='NotReadableError';1"); b.say(t="toggle"); b.wait("ill()"); check("  the microphone is held", b.seen() == [bar["Another program holds the microphone. Close it, then try again."], fill("Or press {} and type", "Ctrl + Alt + K"), bar["Talk"]] and b.whole(), b.seen())
         b.js("STATUS='denied';WRONG='NotAllowedError';1"); check("  blocked: the button is there in his language as well", b.wait("ails(text[0])==='microphone'") and b.seen() == [bar["Windows blocked the microphone. Allow it in Settings, then try again."], fill("Or press {} and type", "Ctrl + Alt + K"), bar["Settings"]] and b.whole(), b.seen()); b.picture(f"{c}-blocked")
         b.js("$('main').click()"); check("  and it opens the settings of Windows", b.js("OUT.filter(m=>m.t==='microphone').length+ASKED.length") == 1, b.js("ASKED"))
-        b.say(t="hold", what="Post", head="Sign in to GitHub", item=""); b.p.wait_for_timeout(200); check("  a question that waits for a yes is never one of these lines", b.seen()[0] == "Sign in to GitHub", b.seen()); check("  nothing went wrong in the page", not b.wrong, b.wrong); b.p.close()
+        b.say(t="hold", what="Post", head="Sign in to GitHub", item=""); check("  a question that waits for a yes is never one of these lines", b.wait("!$('cap').getAnimations().length") and b.seen()[0] == "Sign in to GitHub", b.seen()); check("  nothing went wrong in the page", not b.wrong, b.wrong); b.p.close()
 
 
 def first_call(chrome):
