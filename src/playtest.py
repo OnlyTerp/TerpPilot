@@ -759,6 +759,8 @@ class Playtest:
     def run(self, step, window):
         place = self.where(step, window)
         line = str(step.get("run") or "").strip()
+        if self.job and self.job.state == "working" and os.path.normcase(self.job.root) == os.path.normcase(place.folder):
+            return f"{self.job.called} is still changing {place.name}. I run it as soon as it is done."
         way = self.way(place, line)
         self.may_run(place, way)
         if line:

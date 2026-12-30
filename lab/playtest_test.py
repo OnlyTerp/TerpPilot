@@ -154,6 +154,8 @@ def once_more():
     heard = first.ask.read_text("utf-8")
     check("still crashes: the agent hears what was tried, and the error of now", all(x in heard for x in ("Before this he asked: it crashes when I jump, fix it", "Moved the call to the end.", "Files changed then: main.py", "main.py line 5")), heard)
     h.order = "tell it to also add a pause key"; h.said.clear(); p.serve(dict(do="loop", act="fix"), None)
+    p.serve(dict(do="loop", act="run"), None)
+    check("run it, while the agent has half of the files open: when it is done", "as soon as it is done" in h.said[-1] and len(h.cards) == 3, h.said)
     check("one more meanwhile is asked and waits", p.job is first and p.waits and "gets that next" in h.said_ and "When the first one is done" in h.cards[-1], (h.said, h.cards[-1]))
     until(lambda: p.job is not first); over(p)
     check("then it is done as well, and the game is run once, at the end", p.job.words == h.order and p.job.state == "done" and len(h.cards) == 3 and "The next one is under way." in h.said_ and len(list((h.data / "playtest").glob("run-*.log"))) == 2, (h.said, h.cards))
