@@ -863,7 +863,8 @@ class Window(Fresh):
             row = self.rows.get(check["id"]) or {}
             return proof.stands_in(check["shows"], f"{row.get('label') or ''} {row.get('value') or ''}") and ("selected" not in check or small.lit(row) is bool(check["selected"]))
         if "shows" in check:
-            return proof.stands_in(check["shows"], seen) or new is None and in_a_row(self, str(check["shows"]))
+            return (proof.stands_in(check["shows"], seen) or new is None and (in_a_row(self, str(check["shows"]))
+                    or isinstance(self, Window) and not hasattr(self, "tap") and proof.stands_in(check["shows"], getattr(self, "title", "") or "")))        # a folder that was opened says so on its bar, and maybe nowhere else
         if "address" in check:
             return proof.leads_to(check["address"], getattr(self, "url", ""))
         if "gone" in check:

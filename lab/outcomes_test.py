@@ -442,7 +442,17 @@ def half(folder):
     check("a yes and then a no: what was done stays on the list", made == ["commit"] and rig.reply["status"] == "declined" and "not pushed" in rig.reply["say"] and [s["do"] for s in rig.reply["steps"]] == ["halves"] and rig.L.past.done, (made, rig.reply, rig.L.past.done))
 
 
+def titles():
+    """23 of 100: "The brawl folder is open, but I could not confirm it from the window". Its name stood on the bar."""
+    import pilot
+    window = pilot.Window.__new__(pilot.Window)
+    window.rows, window.title, window.text, window.heard = {}, "brawl - File Explorer", "index.html\nmain.js", lambda: None
+    check("a folder's name on its bar is seen", window.holds(dict(shows="brawl")) and window.holds(dict(shows="brawl - File Explorer")) and not window.holds(dict(shows="old builds")))
+    window.heard = lambda: []; check("in a terminal the bar proves nothing", not window.holds(dict(shows="brawl")))
+
+
 no_ends_it()
+titles()
 failed_holds_it()
 unproven_holds_it()
 ordinary()

@@ -255,7 +255,7 @@ def odd(T):
         if m.get("text") == "3 of 15" and not once: once.append(1); raise bulk.Trouble("a hiccup")
     T.host.push = hiccup; T.run("like all of them", *[dict(do="each", id=first)] * 2); T.host.push = push
     check("it breaks off and is tried again: it goes on, takes nothing back and counts right", len(T.log) == 15 and not any(x.startswith("unlike") for x in T.log) and "all 15" in T.r["say"], (T.log, T.r["say"], [x[:260] for x in T.brain.asked[1:]]))
-    T.open("endless"); T.run("like five posts about cats", dict(do="each", id=T.id("Like"), only="about cats", most=5)); check("a page without an end and nothing that fits: it gives up by itself", T.log == [] and 1 < T.mind.n < 9 and T.r["status"] == "done", (T.mind.n, T.r))
+    T.open("endless"); T.run("like five posts about cats", dict(do="each", id=T.id("Like"), only="about cats", most=5)); check("a page without an end and nothing that fits: it gives up by itself", T.log == [] and 1 < T.mind.n < 9 and T.r["status"] == "answer", (T.mind.n, T.r))
     T.open("big"); i = T.id("Star"); threading.Timer(1, lambda: setattr(T.L, "halted", True)).start(); T.run("star all", dict(do="each", id=i)); check("1500 of them: stop is heard while it still looks for them", T.ms < 3500 and T.r["status"] == "stopped" and len(T.log) < 5, (T.ms, T.log))
     T.open("form"); T.yes = False; name = os.path.join(tempfile.mkdtemp(), "new people.csv"); open(name, "w", encoding="utf-8").write("Name,Email\nAda,a@b.c\n"); T.run("put the file in", dict(do="each", rows=name, then="Add customer"))
     check("rows from a file: the card says which file", T.asked and T.asked[0][1][0] == "From new people.csv:" and "a@b.c" in T.asked[0][1][-1], T.asked); os.remove(name); os.rmdir(os.path.dirname(name))
