@@ -18,6 +18,7 @@ import reflex
 import servers
 import studiobuild
 import undo
+from outcome import Outcome
 
 
 class Spoken(dict):
@@ -222,6 +223,7 @@ PRIVATE = re.compile(r"(?i)password|passwd|secret|bearer |token|api.?key|cookie|
 
 class Roblox:
     DO = {"roblox"}
+    PROOF = "Studio answered how it is now"
     WHOLE = True
     PROMPT = '''{"do":"roblox","words":"play"}'''
     SAYS = '''Roblox Studio is in front. For the place use {"do":"roblox","words":"..."}, one of these sentences as it stands here, never your own, and no click: play; stop the test; why is it erroring; have Codex fix this error; make this bigger (or smaller, twice as big, half as big); anchor these; unanchor these; turn off can collide (or on); set transparency to 50 percent; put a spawn here; rename this to Lava; group these as Arena; insert a script called Shop (or local script, module script; "in this" at the end puts it into the selection); open the Shop script; find Lobby Door; move the camera to it; undo; publish. If none of them means it, ask him: the nearest one is wrong. It reports by itself: end with done and no expect.'''
@@ -293,8 +295,8 @@ class Roblox:
         window.read()
         self.host.terppilot.act(step, window, check_direction=lambda: self.front(window, title))
         if act == "publish":
-            return "I pressed Publish in Studio. Check its confirmation or finish the dialog there."
-        return f"I pressed {key} in Studio. Check that it took."
+            return Outcome("unsure", "I pressed Publish in Studio. Check its confirmation or finish the dialog there.")
+        return Outcome("unsure", f"I pressed {key} in Studio. Check that it took.")
 
     def serve(self, step, window):
         h = self.host
@@ -328,13 +330,13 @@ class Roblox:
         if act in ("play", "stop"):
             start = act == "play"
             if conn.playing() == start:
-                return "The test is already running." if start else "The test is already stopped."
+                return Outcome("nothing", "The test is already running." if start else "The test is already stopped.")
             self.front(window, title)
             self.last = None
             self.testing = None
             conn.call("start_stop_play", is_start=start)
             if conn.playing() != start:
-                return "I asked Studio to switch modes. Check the test in Studio."
+                return Outcome("unsure", "I asked Studio to switch modes. Check the test in Studio.")
             return "The test started." if start else "The test stopped."
         if act in ("error", "fix"):
             return self.diagnose(conn, window, data)
