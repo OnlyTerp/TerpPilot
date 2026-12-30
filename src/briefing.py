@@ -1,6 +1,7 @@
 """What he wants made of the table or the notes in front, and the facts that a table gives. drafting.py makes it. Source files are read only."""
 import collections
 import re
+import unicodedata
 
 import office
 import workbook
@@ -119,6 +120,14 @@ def number(word):
 
 
 NOUNS = dict(PAPERS, slides=DECK, offer=OFFER, summary=vocab("summary summarize summarise recap"), change=vocab(""))
+# The planner knows every language, and here only the thing, a way to make it and no other order are looked for: German, Spanish, French, Italian, Portuguese, Dutch
+ABROAD = dict(slides=vocab("folien prasentation praesentation diapositivas presentacion diapositives diaporama presentation presentazione diapositive apresentacao slides presentatie dias"),
+              offer=vocab("angebot kostenvoranschlag oferta presupuesto cotizacion devis offre offerta preventivo orcamento proposta offerte"), letter=vocab("brief anschreiben carta lettre courrier lettera"),
+              report=vocab("bericht informe rapport relazione relatorio verslag"), minutes=vocab("protokoll acta verbale ata notulen"), checklist=vocab("checkliste checklist"), summary=vocab("zusammenfassung resumen resume riassunto resumo samenvatting"))
+MAKES = vocab("mach mache machen erstell erstelle erstellen schreib schreibe schreiben bau baue verwandle bereite haz hazme crea crear creame escribe escribeme prepara convierte fais faire cree creer ecris redige transforme "
+              "fai fammi scrivi trasforma faz faca crie cria escreva escreve prepare maak schrijf")
+OTHERWISE = vocab("nicht nie kein keine keinen schick schicke schicken send sende senden mail maile druck drucke losch losche loesche speicher speichere uberschreibe no nunca envia enviar enviale manda borra elimina imprime guarda sobrescribe "
+                  "ne pas jamais envoie envoyer supprime enregistre non mai invia stampa cancella salva nao envie apague imprima niet stuur verwijder bewaar")
 ASKING = re.compile(r"(?:what|who|when|where|why|how|which|is|are|was|were|does|did|do i|read|tell me|show me|find|count)\b")
 
 
@@ -127,7 +136,10 @@ def asked(goal, act):
     text = office.reflex.plain(goal)
     if (request(text) or {}).get("draft") == act or workbook.request(text) == act:
         return True
-    words = set(text.split())
+    folded = set(re.findall(r"\w+", "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))))
+    if folded & ABROAD.get(act, set()) and folded & MAKES and not folded & OTHERWISE:
+        return True
+    words = set(re.sub(r"\b(to|that|which) (?:compare|explain|tell|review|check|read)\b", r"\1 show", text).split())        # what the slides are for, and no other order
     if act not in NOUNS or words & BLOCK:
         return False
     return not ASKING.match(text) if act == "change" else bool(words & NOUNS[act] and words & (CREATE | NOUNS["summary"]))

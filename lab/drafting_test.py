@@ -12,7 +12,7 @@ from unittest.mock import patch
 from xml.etree import ElementTree
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import native, office, office_stand as stand, pc, undo
-import brand, critic, deckfile, drafting, pack, pageproof, paperfile, story
+import brand, briefing, critic, deckfile, drafting, pack, pageproof, paperfile, story
 
 good, DEVICE = [], types.SimpleNamespace(at=dict(window_id=77, pid=0))
 
@@ -86,7 +86,7 @@ def facts():
     trial = story.Notes(NOTES + "\ntrial 6 months from july 1")
     check("a date that is nowhere counts as left out", any("july 1" in x for x in story.unsaid(story.settle(deck(), "slides"), trial)))
     s = story.settle(deck(), "slides")
-    for row, gone in [("deposit 9300, 12 of 41 calls", ["12"]), ("41 calls, go live 3/14", []), ("go live 4/14", ["4/14"]), ("missed 1.48k", []), ("don't mention the 77 complaints", []), ("start in 1998", ["1998"])]:
+    for row, gone in [("deposit 9300, 12 of 41 calls", ["12"]), ("41 calls, go live 3/14", []), ("go live 4/14", ["4/14"]), ("missed 1.48k", []), ("don't mention the 77 complaints", []), ("start in 1998", ["1998"]), ("live fri march 14", [])]:
         got = story.unsaid(s, story.Notes(NOTES + "\n" + row))
         check(f"every number and date is in it or named: {row!r}", (row in got) == bool(gone), got)
     sale = story.settle(dict(name="Cake sale", title="Cake sale on May 23 is done", open=[], blocks=[dict(b="checks", head="Before", checks=[["Empty the fridge", "by Thursday"], ["Label 60 boxes from storage", "Lena"]]), dict(b="checks", head="At the end", checks=["Fridge empty", "60 boxes labelled", "Keys back to Ron", "Order placed, takes 5 weeks"])]), "checklist")
@@ -111,6 +111,10 @@ def facts():
     check("a big number has room for the open point too", len(s["pages"]) == 2 and s["pages"][1]["open"] == ["What support costs"])
     check("an explanation that repeats its heading goes", story.two([["An assistant since 2024", "Since 2024"], ["Price", "$80"]], 4) == ["An assistant since 2024", ["Price", "$80"]])
     check("a fact of its own stays under the statement", story.settle(deck(pages=[deck()["pages"][0], dict(page="points", title="The work is ready by May 22", points=[["Price", "$31,500"]])]), "slides")["pages"][1]["points"] == [["Price", "$31,500"]])
+    check("nor a telephone number", story.three([["Ask", "Ingrid", "555 0177"], ["Ship", "Ana", "2027-01-05"]]) == [["Ask", "Ingrid, 555 0177", ""], ["Ship", "Ana", "2027-01-05"]])
+    for words, act, yes in [("make 4 slides from these notes to compare the two", "slides", True), ("mach folien aus den notizen", "slides", True), ("Hazme una presentación con estas notas", "slides", True), ("fais un devis avec ces notes", "offer", True),
+                            ("mach keine folien", "slides", False), ("schick den brief an Mara", "letter", False), ("mach folien und schick sie an Mara", "slides", False), ("compare these slides", "slides", False), ("make slides and send them to Mara", "slides", False), ("wie viele folien sind das", "slides", False)]:
+        check(f"a draft may be made for {words!r}: {yes}", briefing.asked(words, act) == yes)
     check("a name is not put under When", story.three([["Fog machine", "", "Mrs Yilmaz"], ["Songs", "", "May 1"]]) == [["Fog machine", "Mrs Yilmaz", ""], ["Songs", "", "May 1"]])
     s = deck(); s["pages"][0]["sub"] = "Why " + s["pages"][0]["title"]
     check("the line under the title does not say the title again", story.settle(s, "slides")["pages"][0]["sub"] == "", s["pages"][0])

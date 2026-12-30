@@ -221,6 +221,7 @@ def two(points, most):
 
 def three(steps, most=7):
     rows = [([line(x) for x in s] + ["", ""])[:3] if isinstance(s, list) else [line(s), "", ""] for s in steps if s][:most] if isinstance(steps, list) else []
+    rows = [[what, f"{who}, {when}" if who else when, ""] if re.fullmatch(r"\+?[\d ()/-]{7,}", when) and not re.search(r"\d{4}-\d\d-\d\d", when) else [what, who, when] for what, who, when in rows]        # nor is a telephone number
     return [[what, when, ""] if not who and re.match(r"(?:Mrs?|Ms|Dr|Prof)\b", when) else [what, who, when] for what, who, when in rows]         # "Mrs Yilmaz" is no date
 
 
@@ -520,6 +521,12 @@ def lost(story, notes):
 KEPT = re.compile(r"(?i)\b(?:don'?t|do not|not to|never) (?:\w+ )?(?:mention|write|tell|say|show)\b|\bleave (?:\w+ )?out\b|\bbetween us\b|\bkeep (?:\w+ )?quiet\b|\boff the record\b")
 
 
+def named(row):
+    """The days of a line. A weekday beside a date says nothing more: "mon oct 6" is October 6."""
+    out = set(dates(row, True))
+    return {d for d in out if d < 100} or out
+
+
 def unused(story, notes):
     """The lines of the notes that have left no trace, or whose date is nowhere."""
     shown = " ".join(texts([p for _, p in parts(story)]) + story["open"] + [story.get(k) or "" for k in ("title", "sub", "by", "date")])
@@ -530,7 +537,7 @@ def unused(story, notes):
         words = {facts.stem(w) for w in re.findall(r"[^\W\d_]{4,}", row.casefold())}
         figures = {n for _, many in amounts(row) for n in many}
         most = max((many for _, many in amounts(row) if not any(1990 < n < 2100 for n in many)), key=max, default=numbers)       # the 6 of "ward 6" does not stand for its 52,000
-        if len(words) + len(figures) > 1 and not KEPT.search(row) and (set(dates(row, True)) - days or not (most & numbers and figures and (len(words & stems) >= max(1, (max(most) < 10) * .5 * len(words)) or all(many & numbers for _, many in amounts(row)) and (max(most) >= 10 or len(amounts(row)) > 1)) or len(words & stems) >= max(1, .34 * len(words)) and not figures)):
+        if len(words) + len(figures) > 1 and not KEPT.search(row) and (named(row) - days or not (most & numbers and figures and (len(words & stems) >= max(1, (max(most) < 10) * .5 * len(words)) or all(many & numbers for _, many in amounts(row)) and (max(most) >= 10 or len(amounts(row)) > 1)) or len(words & stems) >= max(1, .34 * len(words)) and not figures)):
             out.append(line(row, 120))
     return out
 
@@ -547,7 +554,7 @@ def unsaid(story, notes):
             a, b = int(a), int(b)
             there &= a in days and b in numbers or b in days and a in numbers or {a, b} <= numbers
         plain_ = re.sub(r"(?<![\d/])\d{1,2}/\d{1,2}(?![\d/])", " ", plain_)
-        there &= all(many & numbers for _, many in amounts(plain_)) and set(dates(row, True)) <= days
+        there &= all(many & numbers for _, many in amounts(plain_)) and named(row) <= days
         if not KEPT.search(row) and re.search(r"\w", row) and (not there or line(row, 120) in gone and not notes.table and (amounts(row) or dates(row, True))):
             out.append(line(row, 120))
     return out
