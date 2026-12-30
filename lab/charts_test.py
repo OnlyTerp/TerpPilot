@@ -63,6 +63,16 @@ class Results(unittest.TestCase):
 
 
 class Alerts(unittest.TestCase):
+    def test_ordinary_price_requests_still_go_to_the_brain(self):
+        h = habits.Habits.__new__(habits.Habits)
+        h.sign, h.names, h.state = "", {}, {"routines": {}, "watchers": []}
+        for ask in (h.whole, h.quick):
+            for said in ("Tell me when the price drops below 50", "Let me know when it is over 5"):
+                with self.subTest(ask=ask.__name__, said=said):
+                    self.assertIsNone(ask(said))
+                    self.assertIsNone(ask(said, SimpleNamespace(url="https://shop.example/product")))
+                    self.assertEqual(ask(said, SimpleNamespace(url=markets.CHART + "SOLUSD"))["act"], "watch")
+
     def test_one_spoken_condition_no_orders(self):
         h = habits.Habits.__new__(habits.Habits)
         h.sign, h.names, h.state = "", {}, {"routines": {}, "watchers": []}
@@ -70,12 +80,13 @@ class Alerts(unittest.TestCase):
                             ("tell me when BTCUSD drops below 60,000", "60000"),
                             ("watch this and tell me when it goes under 0.01", "0.01")):
             with self.subTest(said=said):
-                step = h.quick(said)
+                window = SimpleNamespace(url=markets.CHART + "SOLUSDT")
+                step = h.quick(said, window)
                 self.assertTrue(step and step.get("act") == "watch")
                 self.assertEqual(step["price"]["level"], level)
-                self.assertEqual(h.whole(said), step)
+                self.assertEqual(h.whole(said, window), step)
                 self.assertNotIn("then", step)
-                self.assertIsNone(h.quick(said + " then buy"))
+                self.assertIsNone(h.quick(said + " then buy", window))
 
 
     def test_only_the_chart_price(self):
@@ -123,12 +134,12 @@ class Alerts(unittest.TestCase):
         h.names, h.sign = {}, ""
         h.state, h.live, h.returned, h.lock, h.wake = dict(next=1, watchers=[], routines={}), {}, {}, threading.RLock(), None
         h.save = h.show = h.note = h.arm = lambda *a: None
-        window = SimpleNamespace(at=dict(window_id=88))
+        window = SimpleNamespace(at=dict(window_id=88), url=url)
         with (patch.object(habits, "Eye", return_value=eye), patch.object(habits, "owner", return_value=1),
               patch.object(habits, "born", return_value=1), patch.object(habits.sent.BOOK, "shut", return_value=False),
               patch.object(habits.k, "SetEvent"), patch.object(habits.u, "IsWindow", return_value=True)):
             displayed(before)
-            step = h.quick(said)
+            step = h.quick(said, window)
             with self.assertRaises(habits.Trouble):
                 h.serve(dict(step, then="buy"), window)
             h.serve(step, window)

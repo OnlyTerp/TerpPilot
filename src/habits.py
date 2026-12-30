@@ -685,12 +685,21 @@ After these, end with done and no expect.'''
                 self.write({d["name"]: None})
         self.show()
 
-    def whole(self, raw):
-        return super().whole(raw) or markets.watch(raw)
+    @staticmethod
+    def price_watch(raw, window):
+        if window is None or not (step := markets.watch(raw)):
+            return None
+        if hasattr(window, "tap"):
+            window.recent()
+        if markets.site(getattr(window, "url", "")):
+            return step
+
+    def whole(self, raw, window=None):
+        return super().whole(raw) or self.price_watch(raw, window)
 
     def quick(self, text, window=None):
         there = THERE.search(said := key(text)) and re.search(r"\b(?:timer|alarm|reminder)s?\b", said)
-        return self.rehearsal(text) or self.taking(text) or markets.watch(text) or (None if there else self.short(reflex.plain(text))) or self.about(text) or self.long(text)
+        return self.rehearsal(text) or self.taking(text) or self.price_watch(text, window) or (None if there else self.short(reflex.plain(text))) or self.about(text) or self.long(text)
 
     def short(self, text):
         said = re.sub(r"^(?:switch|shut) off (?=.*\b(?:alarm|timer|reminder)s?\b)", "turn off ", re.sub(r"^(?:turn|switch|shut) (.*\b(?:alarm|timer|reminder)s?) off$", r"turn off \1", key(words.calm(text))))
@@ -1642,7 +1651,7 @@ After these, end with done and no expect.'''
             x["still"] = max(3.0, min(3600.0, 20.0 if step["still"] is True else float(step["still"])))
         elif kind == "price":
             price, rule = eye.price(), dict(step["price"])
-            if not price or (rule["symbol"] and rule["symbol"] not in (price[0], price[0].split(":")[-1])):
+            if not price or eye.url != getattr(window, "url", "") or (rule["symbol"] and rule["symbol"] not in (price[0], price[0].split(":")[-1])):
                 raise Trouble("I couldn't match a price on this chart. Show the pair and its price first.")
             markets.bind(rule, price)
             if markets.passed(price[1], rule):
