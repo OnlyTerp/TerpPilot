@@ -22,6 +22,7 @@ h1{font-size:17px;line-height:23px;font-weight:600}#rest{color:var(--dim);font-s
 /* there is more below */
 #list.under{mask-image:linear-gradient(#000 calc(100% - 44px),transparent)}
 #list{flex:1;min-height:0;list-style:none;padding:0 8px 10px;overflow:auto;scrollbar-gutter:auto}
+#list.scrolls{padding-right:2px}      /* the bar at the side takes the other six: nothing moves over for it */
 ::-webkit-scrollbar{width:6px}::-webkit-scrollbar-track{margin:8px 0}::-webkit-scrollbar-thumb{border-radius:3px;background:var(--press)}
 li{border-radius:20px}li.gap{margin-top:8px}
 /* one line for each: how it is, what he called it, since when */
@@ -45,11 +46,11 @@ li.open{background:var(--softer);margin-block:4px}li.open .row{min-height:44px;p
 .b{height:34px;padding:0 13px;border-radius:17px;background:var(--soft);font-weight:550;white-space:nowrap}.b:hover{background:var(--press)}.b:active{transform:scale(.97)}.b:disabled{opacity:.7}.b.last{margin-left:auto}
 .told{margin-top:12px;padding-top:11px;border-top:1px solid var(--soft);line-height:21px;overflow-wrap:anywhere;user-select:text}.told:empty{display:none}
 /* it waits for him: the only thing here that is loud */
-li.waits.open{background:var(--amber);color:var(--on-amber);--soft:rgba(28,18,0,.13);--press:rgba(28,18,0,.22);--dim:#4a3000;--ink:var(--on-amber);--live:var(--on-amber);margin-block:0 8px}
+li.waits.open{background:var(--amber);color:var(--on-amber);--soft:rgba(28,18,0,.13);--press:rgba(28,18,0,.22);--dim:#4a3000;--ink:var(--on-amber);--live:var(--on-amber);margin-block:0 8px}li.waits.open:not(:first-child){margin-top:6px}
 li.waits.open .row svg{color:var(--on-amber)}li.waits.open .name{padding-bottom:3px}
 .waits .in{padding:0 14px 14px 18px}li.waits.open .row{padding-left:18px;grid-template-columns:0 minmax(0,1fr) auto;column-gap:0}li.waits.open .row svg{visibility:hidden}
 form{display:flex;gap:6px;margin-top:12px;padding:4px 4px 4px 14px;border-radius:21px;background:#fff8ec;color:#1c1200}form:focus-within{outline:2px solid var(--on-amber);outline-offset:1px}
-form input{flex:1;min-width:0;height:34px;outline:0;user-select:text}form input::placeholder{color:#6b5327}
+form input{flex:1;min-width:0;height:34px;user-select:text}form input:focus-visible{outline:0}form input::placeholder{color:#6b5327}
 .go{flex:none;width:34px;height:34px;border-radius:17px;display:grid;place-items:center;background:var(--on-amber);color:var(--amber)}.go:disabled{background:rgba(28,18,0,.12);color:#6b5327}
 #none{padding:4px 22px 22px;color:var(--dim)}
 .unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -105,11 +106,12 @@ const waiting=()=>shown.filter(r=>r.state==='waits'),front=()=>pick&&shown.some(
 function make(key){const li=el('li'),row=el('button','row'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),fold=el('div','fold'),clip=el('div'),inner=el('div','in');
  svg.setAttribute('viewBox','0 0 14 14');svg.setAttribute('aria-hidden','true');svg.append(document.createElementNS('http://www.w3.org/2000/svg','path'));
  const state=el('span','unseen'),name=el('span','name'),time=el('span','time'),more=el('span','more');row.append(svg,name,state,time,more);clip.append(inner);fold.append(clip);li.append(row,fold);
+ row.onpointerenter=()=>{name.title=name.scrollWidth>name.clientWidth||name.scrollHeight>name.clientHeight+1?name.textContent:''};
  row.onclick=()=>choose(front()===key?'':key);inner.id='in-'+key;row.setAttribute('aria-controls',inner.id);
  const it={li,row,svg,state,name,time,more,inner,fold};items.set(key,it);return it}
 function write(r,it,open,roomy){const cls=[r.state,open&&'open',silent(r)&&'silent'].filter(Boolean).join(' ');it.gap=it.li.classList.contains('gap');if(it.cls!==cls){it.cls=cls;it.li.className=cls+(it.gap?' gap':'')}
  if(it.shape!==r.state){it.shape=r.state;it.svg.firstChild.setAttribute('d',SHAPE[r.state])}
- put(it.name,r.name);it.name.title=r.name;put(it.state,SAYS[r.state]+', ');put(it.time,right(r));put(it.more,!open&&(roomy||r.state==='waits'||r.state==='failed')?line(r):'');it.row.setAttribute('aria-expanded',open);
+ put(it.name,r.name);put(it.state,SAYS[r.state]+', ');put(it.time,right(r));put(it.more,!open&&(roomy||r.state==='waits'||r.state==='failed')?line(r):'');it.row.setAttribute('aria-expanded',open);
  if(open)fill(r,it);else if(it.sig&&!it.li.matches(':focus-within')&&!drafts.get(r.key)){const old=it.sig;setTimeout(()=>{if(it.sig===old&&front()!==r.key){it.inner.replaceChildren();it.sig=''}},260)}}
 /* What is in the open one is only made anew when it is another thing: he may be typing in it. */
 function fill(r,it){const can=r.can||[],sig=JSON.stringify([r.state,r.ask,r.note,can,waiting().length>1]),b=(word,act,cls)=>{const e=el('button','b'+(cls?' '+cls:''),word);e.dataset.act=act;e.onclick=()=>does(r.key,act,e);e.setAttribute('aria-label',word+': '+r.name);return e};
@@ -146,7 +148,7 @@ let eye='',foldRow=null;function folded(n){if(!foldRow){foldRow=el('li','done ga
 /* The window is as high as what is in it. It grows before the page does and shrinks after it, so nothing is cut off on the way. */
 function fit(){const z=+(document.documentElement.style.getPropertyValue('--zoom')||1),room=Math.max(240,screen.availHeight-32);document.documentElement.style.setProperty('--room',room+'px');
  clearTimeout(shrink);const b=$('board'),h=Math.ceil(measure(z)),w=Math.ceil(400*z),to=Math.min(h,room),tell=()=>{tall=to;host.size(w,to)};if(to>=tall||still.matches)tell();else shrink=setTimeout(tell,240)}
-const under=()=>{const l=$('list');l.classList.toggle('under',l.scrollHeight-l.clientHeight-l.scrollTop>4)};$('list').addEventListener('scroll',under,{passive:true});$('list').addEventListener('transitionend',under);
+const under=()=>{const l=$('list');l.classList.toggle('scrolls',l.scrollHeight>l.clientHeight+1);l.classList.toggle('under',l.scrollHeight-l.clientHeight-l.scrollTop>4)};$('list').addEventListener('scroll',under,{passive:true});$('list').addEventListener('transitionend',under);
 function measure(z){let h=$('board').firstElementChild.offsetHeight+10;for(const li of $('list').children){const s=li.classList,it=[...items.values()].find(i=>i.li===li),body=it&&s.contains('open')?it.inner.offsetHeight:0,m=getComputedStyle(li);h+=li.firstElementChild.offsetHeight+body+parseFloat(m.marginTop)+parseFloat(m.marginBottom)}if(!$('none').hidden)h+=$('none').offsetHeight;return h*z+1}
 /* The words change once a minute at most. Nothing runs in between. */
 function tick(){clearTimeout(clock);if(!rows.length||document.hidden)return;const t=now(),next=Math.min(...rows.flatMap(r=>[since(r),r.sign]).filter(Boolean).map(at=>60-((t-at)%60+60)%60),60);clock=setTimeout(()=>{const roomy=shown.length<=MANY,open=front();for(const r of shown){const it=items.get(r.key);if(it?.li.isConnected)write(r,it,r.key===open,roomy)}tick()},next*1000+80)}
