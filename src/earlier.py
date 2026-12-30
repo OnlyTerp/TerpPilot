@@ -121,7 +121,8 @@ class Orders:
         self.now += [(place(s, window), payload(s, window)) for s in steps if isinstance(s, dict) and s.get("do") not in ("set", "type") and heavy(s, window)]
         goal = "" if private else " ".join(str(goal or "").split())
         self.rows = [r for r in self.rows if not same(r["goal"], goal)][1 - KEEP:]
-        self.rows.append(dict(goal=goal, status=status, tried=[] if private else self.now, at=time.monotonic(),
+        his = marks(goal) | (self.rows[-1]["his"] if self.rows and goal and back(goal) else set())         # "the same for April" is about what the last one was about
+        self.rows.append(dict(goal=goal, his=his, status=status, tried=[] if private else self.now, at=time.monotonic(),
                               where=(str(getattr(window, "app", "") or ""), str(getattr(window, "title", "") or ""), str(getattr(window, "url", "") or ""))))
         self.begin()
 
@@ -152,7 +153,7 @@ class Orders:
             if leans and p & own and p - own <= near:
                 rows = []                       # what the last one was about, with what he has just named: "the same for April"
             for n, r in enumerate(rows):
-                his, last = marks(r["goal"]), n == len(rows) - 1
+                his, last = r["his"], n == len(rows) - 1
                 again = much and p and not p <= own and any(at == where and len(p & q) >= .8 * len(p) for where, q in r["tried"])
                 if leans and (last or far and (his & own or not own)) and (repeats or p & own or not again or r["status"] not in OVER):
                     continue                    # his words lean on that one
