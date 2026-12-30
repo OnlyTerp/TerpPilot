@@ -47,7 +47,7 @@ A few seconds after you go live your sticky notes go too, and TerpPilot's window
 - "Switch to the BRB scene." "Go back to the previous scene." "What scenes do I have in OBS?"
 - "Hide my webcam on stream." "Show the chat overlay in OBS." "Mute my mic in OBS." "Mute the music on stream."
 - "Start the replay buffer." From then on "clip that" saves what just happened, and "clip that and make it vertical with subtitles" makes a short of it too, which needs [ffmpeg](https://ffmpeg.org).
-- "Lower Game to 30 percent and raise my mic to 80 percent in OBS." What you hear on the PC stays as it is.
+- "Lower Game to 30 percent in OBS." What you hear on the PC stays as it is.
 - "Be right back." It mutes your microphones in OBS and shows your BRB scene. "I'm back" puts back the scene, and only the microphones that were on before.
 - "Go live." "End the stream." Both always ask first. "Am I live, and how many dropped frames?"
 - "Start recording." "Pause the recording." "Stop recording."

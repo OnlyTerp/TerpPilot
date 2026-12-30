@@ -62,7 +62,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 - **Make a video you can keep editing.** Try this: "Make a Shotcut project from my newest recording, cut the pauses and repeated takes, level the voice, take out the hum and add small white subtitles." Then "Swap clips two and three and export again." Each version is a new copy. You can stop the export and take the edit up again in the same session. Subtitles are plain white with a soft shadow, also in Polish, Cyrillic and Japanese. For an opening logo put `logo.png` beside the recording. Check automatic cuts and captions before sharing.
 - **Your stream.** Get ready without going live, put a subscriber goal on screen, or step away for a moment. Try this: "Be right back." Then: "I'm back." Name replays as you save them. After recording, make clips from chapter marks with thumbnails and titles. Uploading needs your approval and a Studio form with a separate Save draft button.
-- **Behind your game.** Adjust individual OBS inputs without changing the sound you hear on the PC. Before a scene switch it stops and warns about captures that might show mail, chat or keys. Try this: "Lower Game to 30 percent and raise my mic to 80 percent in OBS."
+- **Behind your game.** Adjust individual OBS inputs without changing the sound you hear on the PC. Before a scene switch it stops and warns about captures that might show mail, chat or keys. Try this: "Lower Game to 30 percent in OBS."
 
 #### More every day
 

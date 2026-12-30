@@ -391,12 +391,12 @@ SCENES = [      # the page, what else is there, and the sentences
     ("workbook", None, "Total these by month.|Make a chart of that.|Which customer owes the most?|Highlight everything overdue|Clean up these names|Fix this formula|Put these three files together.|Summarize this in Word|Five slides from this"),
     ("files", None, "Put these invoices in this sheet.|Turn these into a sprite sheet.|Make all of these 1024 and power of two.|Cut the background out.|Cut the silence off these sounds.|Make this sound loop.|Convert these to OGG.|Which textures are too big for Roblox?|Where is this sound used?|Rename them like the others.|Put the data of these ten invoices into this sheet.|Fill this form from that PDF.|Rename these by date and customer.|Merge these PDFs and leave page three out."),
     ("form", None, "Set City to Oslo and set Topic to Rail."),
-    ("blender", None, "Give all the selected crates the same worn wood.|Number the selected meshes with prefix Rock, delete nothing.|Get the selection under 10k triangles but keep the Face.|Why is this black in the game?|Light this like evening and render a picture|"
+    ("blender", None, "Get the selected model under 10,000 triangles, no, 8,000.|Give all the selected crates the same worn wood.|Number the selected meshes with prefix Rock, delete nothing.|Get the selection under 10k triangles but keep the Face.|Why is this black in the game?|Light this like evening and render a picture|"
                       "Export three GLB versions: red, gold and blue|Animate the lid opening 90 degrees on local X from frame 1 to frame 36 and export animated GLB."),
     ("shop_code", None, "Set speed to 17 and limit to 40|Add a comment above this function that says it leaves out the tax."),
     ("panel", None, "Set Width to 320 px."),
     
-    ("social", filming, "Lower Game to 30 percent and raise my mic to 80 percent in OBS."),
+    ("social", filming, "Lower Game to 30 percent in OBS."),
     ("notes", None, "Write Rig the dragon in Art.txt and write Fix spawn timer in Code.txt|Copy text from Sprint.txt into Art.txt, Code.txt and Test.txt.|Sort the lines in Bugs.txt and Gear.txt."),
     ("books", None, "Search North Books and City Library for Atlas and tell me what each found."),
     ("shops", None, "Compare the prices in these three shops."),
