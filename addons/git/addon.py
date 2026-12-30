@@ -946,5 +946,6 @@ SAID = [(re.compile(rule), need, act) for rule, need, act in (          # need: 
     (r"stash (?:my|the|these|all my|all) changes", False, "stash"), (r"stash (?:this|it|everything)", True, "stash"),
     (r"pop (?:the|my) stash|(?:bring|get|put) back (?:the|my) stash(?:ed changes)?|(?:bring|get|put) (?:the|my) stash(?:ed changes)? back", False, "pop"),
     (r"undo (?:my|the) last commit", False, "undo"),
-    (r"(?:switch (?:the )?branch(?:es)? to|change (?:the )?branch to|(?:(?:switch|change|go)(?: over| back)? to|check ?out) (?:the )?(?:git )?branch) (?P<branch>[^ ].*)", True, "switch"), (r"(?:(?:switch|change)(?: over| back)? to|check ?out) (?:the )?(?P<branch>[^ ].*?) branch", True, "switch"),
+    (r"(?:switch (?:the )?branch(?:es)? to|change (?:the )?branch to|(?:(?:switch|change|go)(?: over| back)? to|check ?out) (?:the )?(?:git )?branch) (?P<branch>[^ ].*)", True, "switch"),
+    (r"(?:(?:switch(?: me)?|change)(?: over| back)? to|go back to|check ?out) (?:the )?(?P<branch>[^ ].*?) branch(?: in (?:git|this repo(?:sitory)?))?", True, "switch"),
     (r"(?:switch|go|check ?out)(?: over| back)?(?: to)? (?P<branch>main|master|develop)", True, "switch"))]

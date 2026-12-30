@@ -1,5 +1,7 @@
 """A tentative request about code must not swallow an unrelated order. No window or network."""
 import sys
+import tempfile
+from contextlib import nullcontext
 import unittest
 from pathlib import Path
 from types import SimpleNamespace as Box
@@ -11,6 +13,49 @@ import deskwork
 import pc
 import codewindow
 import pilot
+
+
+class SplitEditor(unittest.TestCase):
+    def editor(self, first, second, name):
+        def elements(*items):
+            return Box(Length=len(items), GetElement=items.__getitem__)
+        def tab(path):
+            label = Box(CurrentName=str(path))
+            return Box(CurrentClassName='tab active selected', FindFirst=lambda *_: label)
+        focused = Box(CurrentName=name + ', editor', CurrentClassName='native-edit-context', CurrentIsPassword=False)
+        editor = object.__new__(codewindow.Editor)
+        editor.root = Box(FindAll=lambda *_: elements(tab(first), tab(second)), FindFirst=lambda *_: focused)
+        editor.tab, editor.focus = 'tab', 'focus'
+        editor.window = Box(title='● ' + name + ' - Project - Visual Studio Code')
+        editor.uia = Box(CreatePropertyCondition=lambda *args: args)
+        editor.me = Box(check=lambda: None)
+        editor.path = editor.file()
+        return editor
+
+    def test_only_the_focused_side_is_saved(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(codewindow.borrow, 'Clip', return_value=nullcontext()):
+            for goal, name in (('Save this file', 'build.py'), ('Save the current document', 'rules.lua'),
+                               ('Save my edits', 'Game.cs'), ('Save the active file', 'prefs.ini'),
+                               ('Please save it in place', 'start.json')):
+                with self.subTest(goal=goal):
+                    self.assertEqual(deskwork.intent('code.exe', goal), 'save')
+                    path = Path(folder, name)
+                    ed = self.editor(Path(folder, 'other.txt'), path, name)
+                    ed.buffer = lambda: 'fresh'
+                    def write(keys):
+                        self.assertEqual(keys, 'ctrl+s')
+                        Path(ed.path).write_text('fresh')
+                    ed.key = write
+                    self.assertEqual(ed.save()[0], 'done')
+                    self.assertEqual(path.read_text(), 'fresh')
+
+    def test_duplicate_basenames_or_disagreeing_focus_are_not_enough(self):
+        one = Path.cwd() / 'a' / 'price.py'
+        for other in ('price.py', 'total.py'):
+            ed = self.editor(one, Path.cwd() / 'b' / other, 'price.py')
+            if other != 'price.py':
+                ed.window.title = 'total.py - Project - Visual Studio Code'
+            self.assertFalse(ed.file())
 
 
 class Fallback(unittest.TestCase):
