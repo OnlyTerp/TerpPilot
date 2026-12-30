@@ -243,3 +243,20 @@ It lays both versions side by side, says every request to both, and prints each 
 The requests are not written one by one. A list of plain commands is put into frames whose effect is known: after "don't", "she said" or "never mind" nothing may be done, after "um" the same as before. So what is right follows from how a sentence was made, and nobody has to judge it. What this leaves out: what the model makes of the requests it is given, whether a deed works on a real PC, and whether people really speak like that. One cause can stand behind forty rows, so read the rows and not only the count.
 
 `lab\realspeech\breed.py` looks for new ones. It takes what fooled TerpPilot, makes it harder, and prints what is left as causes. Rows that a fix was made with say little about how much better the fix is. For that, keep a file outside the repo that nobody who writes rules has read, and give it to `versus.py my/branch held FILE`: it prints counts, never the words.
+
+## How does a whole request end in a world nobody has seen?
+
+The rows above stop where a model would be asked. This one goes on to the end:
+
+```bash
+python lab/yard/score.py my/branch                 # 130 small worlds, against next, about three minutes
+python lab/yard/score.py board a/branch b/branch   # many branches in one table
+python lab/yard/hunt.py my/branch                  # which things have to come together for it to go wrong
+python lab/against_next.py my/branch               # this and the one above, in one go
+```
+
+A world is a program that somebody made up: a harbour rota, a kiln queue, a drawer of seeds, with rows, fields and two names that are nearly the same. TerpPilot runs in it whole, with its session, its loop around the model, its hands and its checks, on the small Windows of `lab/devday`. **Only what is kept in that program at the end counts,** and whether he was told that it is done.
+
+**The model is played.** It costs nothing and gives the same answer each time. In its first answer it makes one slip that real models make: the row beside the right one, "done" without a step, half of what he wanted, no press on Save. When it is told that something is wrong it does better. So this measures the program around the model: does it notice, and does it ever say "done" when it is not? Other worlds have a program that loses the first press, answers late or refuses to save in small letters, or a person who changes his mind while the model thinks.
+
+It does not say how often a real model makes these slips, so a number here is no share of requests that go wrong. A version that asks a real model for a second look gets nothing out of the played one: the score says how many such questions there were. It runs only on Linux, with gcc.

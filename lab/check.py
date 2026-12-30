@@ -858,6 +858,7 @@ TESTS.append("his_day_test.py")
 TESTS.append("codevalue_test.py")
 TESTS.append("deskwork_test.py")
 TESTS += [f"realspeech_test.py part {n}/4" for n in range(1, 5)]          # 5,900 spoken requests whose right outcome is known: nothing may go wrong that is not in known.json
+TESTS.append("yard_test.py")          # the made-up worlds: is their judge right?
 for suite in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):          # not "name": that is a function here
     TESTS.append(suite + "_test.py")
     STRICT.add(suite)
