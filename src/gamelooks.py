@@ -207,7 +207,31 @@ LOOKS = {
     'table': ('brown', 'r -.7 -.1 .16 1.1 2; r .54 -.1 .16 1.1 2; r -1 -.35 2 .3 1', 'desk counter bench shelf chair'),
     'hoop': ('gold', 'e 0 0 .7 .95 1; e 0 0 .5 .74 ink; e 0 0 .46 .7 sky', 'hoops ring rings'),
     'net': ('white', 'l -.9 .9 .1 -.1 .13 brown; e .4 -.4 .55 .5 1; l .1 -.7 .7 -.1 .05 grey; l .7 -.7 .1 -.1 .05 grey', 'mitt glove hand paddle racket'),
-    'rainbow': ('pink', 'p -1,.8 -.9,-.1 -.5,-.7 0,-.9 .5,-.7 .9,-.1 1,.8 red; p -.8,.8 -.7,0 -.4,-.5 0,-.68 .4,-.5 .7,0 .8,.8 gold; p -.6,.8 -.5,.1 -.3,-.28 0,-.44 .3,-.28 .5,.1 .6,.8 green; p -.4,.8 -.3,.2 0,-.18 .3,.2 .4,.8 blue; p -.2,.8 -.12,.35 0,.2 .12,.35 .2,.8 sky', 'bridge'),
+    'rainbow': ('pink', 'p -1,.8 -.9,-.1 -.5,-.7 0,-.9 .5,-.7 .9,-.1 1,.8 red; p -.8,.8 -.7,0 -.4,-.5 0,-.68 .4,-.5 .7,0 .8,.8 gold; p -.6,.8 -.5,.1 -.3,-.28 0,-.44 .3,-.28 .5,.1 .6,.8 green; p -.4,.8 -.3,.2 0,-.18 .3,.2 .4,.8 blue; p -.2,.8 -.12,.35 0,.2 .12,.35 .2,.8 sky', ''),
+    # asked for by name, and nothing else looks like them
+    'submarine': ('yellow', 'p -.8,0 -1.15,-.4 -1.15,.6 -.8,.3 2; r -.2 -.75 .5 .5 1; l .15 -.7 .15 -1.05 .1 ink; l .15 -1.05 .42 -1.05 .1 ink; e 0 .15 .95 .5 1; c -.4 .1 .17 sky; c .08 .1 .17 sky; c .55 .1 .17 sky', 'uboat'),
+    'jellyfish': ('pink', 'l -.5 0 -.6 .9 .12 2 @a; l -.18 .05 -.12 1 .12 2 @b; l .18 .05 .12 1 .12 2 @a; l .5 0 .6 .9 .12 2 @b; p -.85,.15 -.75,-.45 -.35,-.85 .35,-.85 .75,-.45 .85,.15 1; e -.25 -.5 .2 .14 3; c -.2 -.12 .08 ink; c .25 -.12 .08 ink', 'medusa'),
+    'shell': ('skin', 'p -.25,.75 -.95,-.1 -.7,-.6 -.25,-.85 .25,-.85 .7,-.6 .95,-.1 .25,.75 1; l 0 .6 0 -.65 .07 2; l -.12 .6 -.5 -.45 .07 2; l .12 .6 .5 -.45 .07 2; r -.35 .65 .7 .25 2', 'seashell shells seashells clam conch oyster scallop'),
+    'pearl': ('white', 'c 0 0 .8 1; e .1 .3 .5 .34 sky; c -.28 -.28 .2 white', 'pearls'),
+    'bubble': ('sky', 'c 0 0 .92 1; c .08 .08 .72 3; e -.4 -.42 .2 .13 white; c .4 .4 .09 white', 'bubbles soapbubble'),
+    'mailbox': ('blue', 'r -.12 .15 .24 .85 brown; p -.8,.25 -.8,-.35 -.5,-.7 .5,-.7 .8,-.35 .8,.25 1; r -.5 -.28 .75 .14 ink; l .8 -.1 .8 -.75 .1 red; r .8 -.8 .3 .22 red', 'postbox letterbox mailboxes'),
+    'windmill': ('white', 'p -.42,1 -.25,-.3 .25,-.3 .42,1 1; r -.12 .55 .24 .45 brown; p -.32,-.28 0,-.65 .32,-.28 red; l -.75 -1 .75 .35 .17 skin; l .75 -1 -.75 .35 .17 skin; c 0 -.32 .12 brown', 'mill turbine'),
+    'scarecrow': ('orange', 'l 0 1 0 0 .16 brown; l -.95 -.02 .95 -.02 .2 skin; p -.5,-.15 .5,-.15 .42,.6 -.42,.6 1; r -.18 .15 .3 .22 blue; c 0 -.45 .36 skin; c -.13 -.48 .06 ink; c .13 -.48 .06 ink; l -.15 -.28 .15 -.28 .06 ink; p -.62,-.68 .62,-.68 .25,-.8 .1,-1.15 -.2,-1.1 -.28,-.8 gold', 'strawman'),
+    'lighthouse': ('red', 'p -.5,1 -.3,-.4 .3,-.4 .5,1 white; p -.45,.7 -.4,.35 .4,.35 .45,.7 1; p -.36,.05 -.32,-.25 .32,-.25 .36,.05 1; r -.42 -.5 .84 .13 ink; r -.24 -.82 .48 .34 gold; p -.36,-.8 0,-1.1 .36,-.8 1', 'beacon'),
+    'cheese': ('gold', 'p -.95,.1 .6,-.6 .95,.1 3; r -.95 .1 1.9 .65 1; c -.5 .4 .15 2; c .15 .5 .12 2; c .6 .32 .15 2; c .4 -.15 .1 2', 'cheddar'),
+    'croissant': ('orange', 'p -1,.55 -.85,-.15 -.4,-.6 .4,-.6 .85,-.15 1,.55 .6,.3 .3,.05 -.3,.05 -.6,.3 1; l -.45 -.5 -.35 .02 .08 2; l 0 -.55 0 .02 .08 2; l .45 -.5 .35 .02 .08 2; l -.8 -.1 -.55 .2 .08 2; l .8 -.1 .55 .2 .08 2', 'pastry'),
+    'barrel': ('brown', 'p -.62,-.9 .62,-.9 .85,0 .62,.9 -.62,.9 -.85,0 1; r -.75 -.6 1.5 .16 grey; r -.75 .44 1.5 .16 grey; l -.25 -.38 -.25 .38 .06 2; l .25 -.38 .25 .38 .06 2', 'keg cask barrels'),
+    'pan': ('grey', 'l .5 0 1.15 0 .2 brown; e -.25 .05 .78 .5 1; e -.25 0 .6 .35 ink; e -.35 -.02 .16 .08 orange; e -.05 .06 .12 .06 orange', 'skillet wok fryingpan pans'),
+    'puddle': ('blue', 'e 0 .1 1 .5 1; e .1 .02 .7 .3 3; e -.35 -.05 .2 .08 white', 'puddles pond'),
+    'paperplane': ('white', 'p -.95,-.45 1.05,-.15 -.25,.2 1; p -.25,.2 1.05,-.15 -.05,.7 2; p -.95,-.45 -.25,.2 -.5,.45 3', 'paperairplane'),
+    'planet': ('purple', 'c 0 0 .68 1; e -.2 -.25 .2 .14 3; c .28 .25 .13 2; l -1.05 .3 1.05 -.3 .13 gold', 'saturn jupiter mars planets'),
+    'spaceship': ('white', 'p -.5,.35 -.95,.8 -.3,.7 blue; p .5,.35 .95,.8 .3,.7 blue; p -.15,.75 0,1.15 .15,.75 orange @w; p -.38,.75 -.4,-.2 0,-1.05 .4,-.2 .38,.75 1; e 0 -.25 .2 .3 sky; r -.38 .45 .76 .13 blue', ''),
+    'bucket': ('grey', 'p -.7,-.45 .7,-.45 .5,.9 -.5,.9 1; e 0 -.45 .7 .18 sky; l -.65 -.5 -.3 -1 .08 ink; l -.3 -1 .3 -1 .08 ink; l .3 -1 .65 -.5 .08 ink', 'pail'),
+    'orange': ('orange', 'c 0 .08 .82 1; e -.3 -.2 .2 .14 3; e .25 -.82 .26 .13 green; l 0 -.65 0 -.9 .1 brown', 'lemon lime peach mandarin'),
+    'grape': ('purple', 'l 0 -.6 .1 -1 .12 brown; c -.45 -.4 .3 1; c .05 -.45 .3 1; c .5 -.4 .3 1; c -.22 .05 .3 1; c .28 .05 .3 1; c .03 .5 .3 1; c -.5 -.5 .08 3; c 0 -.55 .08 3', 'grapes berries'),
+    'wheat': ('gold', 'l 0 1 0 -.7 .1 2; e -.25 -.05 .13 .26 1; e .25 -.05 .13 .26 1; e -.25 -.42 .13 .26 1; e .25 -.42 .13 .26 1; e 0 -.8 .14 .28 1; e -.22 .32 .13 .24 1; e .22 .32 .13 .24 1', 'barley rice grain oats'),
+    'drum': ('red', 'r -.8 -.35 1.6 1 1; e 0 .65 .8 .25 1; e 0 -.35 .8 .28 white; l -.7 -.1 -.3 .7 .07 gold; l -.3 .7 .1 -.05 .07 gold; l .1 -.05 .5 .7 .07 gold; l .5 .7 .78 -.1 .07 gold; l -.2 -.5 -.8 -1 .1 brown; l .2 -.5 .8 -1 .1 brown', 'drums'),
+    'teapot': ('sky', 'l .6 .1 1.05 -.35 .22 1; l -.65 -.15 -1 0 .13 2; l -1 0 -.65 .4 .13 2; e 0 .2 .75 .62 1; e 0 -.38 .42 .14 2; c 0 -.6 .14 gold; e -.25 0 .18 .13 3', 'kettle'),
 }
 ALIAS = {word: name for name, (_, _, more) in LOOKS.items() for word in [*more.split(), name]}
 ALIAS.update({name: name for name in LOOKS})
@@ -222,7 +246,7 @@ def singular(word):
     return word
 
 
-PHRASES = {'boost pad': 'arrow', 'speed pad': 'arrow', 'lily pad': 'leaf', 'lilypad': 'leaf', 'oil slick': 'hole', 'slick': 'hole', 'ice block': 'icecube', 'ice cube': 'icecube', 'fuel can': 'battery', 'gas can': 'battery', 'oil can': 'battery', 'jerry can': 'battery', 'soda can': 'cup', 'flower pot': 'plant', 'honey pot': 'honey', 'treasure map': 'book', 'ice cream': 'candy', 'fire fly': 'fly', 'black hole': 'hole', 'space ship': 'rocket'}
+PHRASES = {'boost pad': 'arrow', 'speed pad': 'arrow', 'lily pad': 'leaf', 'lilypad': 'leaf', 'oil slick': 'hole', 'slick': 'hole', 'ice block': 'icecube', 'ice cube': 'icecube', 'fuel can': 'battery', 'gas can': 'battery', 'oil can': 'battery', 'jerry can': 'battery', 'soda can': 'cup', 'flower pot': 'plant', 'honey pot': 'honey', 'treasure map': 'book', 'ice cream': 'candy', 'paper airplane': 'paperplane', 'paper plane': 'paperplane', 'paper aeroplane': 'paperplane', 'hot pan': 'pan', 'space mine': 'bomb', 'fire fly': 'fly', 'black hole': 'hole', 'space ship': 'rocket'}
 
 
 def known(words):

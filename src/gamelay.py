@@ -104,8 +104,8 @@ def trail(plan, level, dice, ease):
     order = mixed(calm) + foes if not foes else [x for pair in zip(foes, calm) for x in pair] + foes[len(calm):] + calm[len(foes):]
     for i, thing in zip(sorted(set(range(middle)), key=lambda i: (i not in spots, i))[:len(order)], order):
         row[i] = thing
-    thin = ground['look'] in ('cloud', 'leaf', 'plank', 'moon') or plan['shape'] == 'islands' or up
-    tall = 30 if ground['look'] in ('leaf', 'plank') else 46 if thin else 260
+    thin = ground['look'] in ('cloud', 'leaf', 'plank', 'pancake', 'moon') or plan['shape'] == 'islands' or up
+    tall = 30 if ground['look'] in ('leaf', 'plank', 'pancake') else 46 if thin else 260
     if up:
         x, y, side = 480, 0, 1
         floors.append((480, 0, 620, tall, 'still'))
@@ -153,7 +153,7 @@ def trail(plan, level, dice, ease):
         place(scene, thing, floors[0][0] - 60, floors[0][1] - 40)
     for i, (x, y, wide, high, does) in enumerate(floors):
         scene.node('Floor', script='floor.gd', position=(x, y), size=(wide, high if does == 'still' else 30), does=does, look=ground['look'] if does != 'ice' else 'ice', **(dict(raft=plan['raft']['look']) if does == 'slide' and plan.get('raft') else {}),
-                   tint=ground['tint'], phase=round(dice.random() * 3, 2), sway=(26.0 if up else 44.0) if does == 'lift' else 60.0)
+                   tint=ground['tint'], **(dict(figure=ground['figure'], figure_tint=gamelooks.LOOKS[ground['figure']][0]) if ground.get('figure') and does == 'still' else {}), phase=round(dice.random() * 3, 2), sway=(26.0 if up else 44.0) if does == 'lift' else 60.0)
     # Things in the way stand on ground that nobody else needs
     rooms = [f for f, stop in zip(floors[1:-1], stops[1:-1]) if f[4] == 'still' and stop is None] or [f for f in floors[1:-1] if f[4] == 'still']
     blocks = spread(plan, {'block'})
@@ -505,6 +505,7 @@ def files(plan, ease=1.0):
     looks = {plan['hero']['look'], plan['goal']['look'], 'heart', 'clock', 'star', 'ball', 'bolt', 'flag', 'key', plan['options'].get('cover', {}).get('look', 'star')}
     looks |= {plan['options'][k]['look'] for k in ('reward',) if plan['options'].get(k)}
     looks |= {plan['raft']['look']} if plan.get('raft') else set()
+    looks |= {plan['ground']['figure']} if plan['ground'].get('figure') else set()
     looks |= {plan['hero']['with']['look']} if plan['hero'].get('with') else set()
     looks |= {t['look'] for t in plan['things']} | {plan['hero']['shot']['look'], plan['walls']['look']} | set(plan['looks']) | ({plan['options']['ending']['look']} if plan['options'].get('ending') else set()) | ({plan['waves']['look']} if plan['waves'] else set())
     if plan['view'] != '2d':

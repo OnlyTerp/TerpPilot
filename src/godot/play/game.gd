@@ -208,7 +208,7 @@ func mist() -> float:
 
 func afloat() -> bool:
 	# Is the ground here water to swim, sail or fly over? Who walks gets a beach
-	return theme in ["sea", "lake"] and not options.get("rise") and (hero.get("look") in ["boat", "fish", "shark", "duck", "octopus", "turtle", "penguin", "seagull", "heron", "crab", "plane", "ufo", "rocket", "balloon", "bird"] or hero.get("with", {}).get("how") == "rides")
+	return theme in ["sea", "lake"] and not options.get("rise") and (hero.get("look") in ["boat", "submarine", "spaceship", "paperplane", "jellyfish", "fish", "shark", "duck", "octopus", "turtle", "penguin", "seagull", "heron", "crab", "plane", "ufo", "rocket", "balloon", "bird"] or hero.get("with", {}).get("how") == "rides")
 
 func spot() -> Vector2:
 	return world.where() if world.has_method("where") else Vector2(480, 270)

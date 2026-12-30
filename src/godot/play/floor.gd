@@ -9,6 +9,9 @@ const Art := preload("art.gd")
 @export var raft := ""
 @export var look := "ground"
 @export var tint := ""
+## A figure from looks.gd that is on every platform: a cookie, a book. Empty is none
+@export var figure := ""
+@export var figure_tint := "red"
 ## Only seen from above or in 3D: how high its top is
 @export var top := 0.0
 @export var sway := 56.0
@@ -95,6 +98,14 @@ func _draw():
 			Art.plate(self, Rect2(r.position, Vector2(w, minf(size.y, 60))), Color("cfd3ea"), 26, 3)
 			for i in int(w / 60):
 				draw_circle(Vector2(r.position.x + 34 + 60 * i, 22 + 9 * (i % 2)), 9, Color("a9aed0"))
+		"pancake":
+			for row in 3:
+				var y := 15.0 - 8 * row
+				Art.plate(self, Rect2(r.position.x + 5 * row - 4, y, w + 8 - 10 * row, 14), [Color("c77f3c"), Color("dd9a50"), Color("f3c47c")][row], 7, 3)
+			for i in int(w / 44):
+				var x := r.position.x + 26 + 44 * i
+				draw_line(Vector2(x, 2), Vector2(x, 12 + 7 * (i % 2)), Color("a5561f"), 7)
+			Art.plate(self, Rect2(-13, -7, 26, 10), Art.TINT.yellow, 3, 2)
 		"plank", "wood":
 			var tall := minf(size.y, 34) if size.y < 71 else size.y
 			Art.plate(self, Rect2(r.position, Vector2(w, tall)), soil if tall > 40 else Art.TINT.brown, 8, 3)
@@ -125,6 +136,10 @@ func _draw():
 			Art.plate(self, Rect2(r.position, Vector2(w, 21)), grass, 10, 3)
 			for i in int(w / 26):
 				draw_circle(Vector2(r.position.x + 14 + 26 * i, 19), 7, grass)
+	if figure and does == "still":
+		for i in maxi(1, int(w / 96)):
+			var at := Vector2((i + .5) * w / maxi(1, int(w / 96)) - w / 2, 27 if size.y < 71 else 44)
+			Art.figure(self, figure, figure_tint, at, 19)
 	if does in ["lift", "slide"]:
 		for side in [-1, 1]:
 			var way_to := Vector2(0, 7) if does == "lift" else Vector2(7, 0)

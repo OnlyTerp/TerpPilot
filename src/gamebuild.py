@@ -555,7 +555,8 @@ def build(owner, editor, step, window):
             plan['folder'] = f'{plain}{index}'
     name = plan['folder']
     show = editor.ready()
-    text = ('You named: ' + '; '.join(w.words for w in wanted) + '. ' if wanted else '') + '. '.join([f[:1].upper() + f[1:] for f in plan.facts]) + '. '
+    # Short enough to be read: what he named, what kind of game it becomes, and what happens on his PC
+    text = ('You named: ' + '; '.join(w.words for w in wanted) + '. ' if wanted else '') + re.sub(r' \([^()]*\)', '', plan.facts[0]) + '. '
     if plan.misses:
         text += 'Not possible: ' + '; '.join(plan.misses) + '. '
     if wishes:

@@ -79,7 +79,7 @@ DOES = dict(stand='still', patrol='patrol', hop='hop', fly='fly', swoop='swoop',
 POWERS = {'heart': 'heal', 'shield': 'shield', 'speed': 'fast', 'high jump': 'high', 'double jump': 'jump', 'giant': 'big', 'tiny': 'small', 'time': 'time', 'star': 'star', 'key': 'key', 'triple shot': 'triple', 'wide paddle': 'wide'}
 CAN = {'double jump': 'double', 'glide': 'glide', 'dash': 'dash', 'shoot': 'shoot', 'drive': 'drive', 'jump': 'jump', 'grow': 'eat', 'fly': 'fly'}
 FLOORS = {'lift': 'lift', 'moving': 'slide', 'crumbling': 'crumble', 'bouncy': 'bounce', 'icy': 'ice', 'sliding doors': 'shutter'}
-GROUNDS = 'ground plank cloud stone wood ice leaf moon hedge'.split()
+GROUNDS = 'ground plank cloud stone wood ice leaf moon hedge pancake'.split()
 WHEN = {'start': 'start', 'pickup taken': 'take', 'enemy beaten': 'beat', 'hero hurt': 'hurt', 'jump': 'jump', 'shot fired': 'fire', 'level done': 'level', 'game lost': 'lose', 'every': 'every', 'power taken': 'power', 'talked': 'talked', 'boss angry': 'angry', 'solved': 'solved', 'bought': 'buy', 'mistake': 'wrong'}
 NOISES = 'purr meow bark roar splash bell chime engine quack buzz chirp laser whistle crackle cheer crunch moo wind tock'.split()
 THEN = {'sound': 'sound', 'shake': 'shake', 'sparks': 'burst', 'flash': 'flash', 'text': 'say', 'points': 'points', 'lose points': 'cost', 'heart': 'heal', 'faster game': 'hurry', 'darker': 'dark', 'lighter': 'light', 'shield': 'shield', 'speed': 'fast', 'slow hero': 'slow', 'giant': 'big', 'tiny': 'small', 'high jump': 'high'}
@@ -115,7 +115,7 @@ things "is": pickup (gives: {", ".join(POWERS)}; something that unlocks or lends
 enemy and hazard "does": {", ".join(DOES)}; "wander" goes about at random and bounces off the walls, "roll" rolls to and fro, "sleep" sleeps and wakes by turns, "chase" follows the hero when near; "shoots": seconds between shots; "speed": 0.5 to 2; beaten_by: jump, shot, both, nothing
 waves of enemies (top-down): "waves":{{"name":"snail","look":"snail","count":5,"waves":3,"beaten_by":"shot"}}
 goal: name and look are what the person reaches or gets at the end. "is": {", ".join(GOALS)} (survive uses the timer; count for score and laps)
-floor look: {" ".join(GROUNDS)}; special: {", ".join(FLOORS)} (icy: the hero slides on; sliding doors: in mazes, they open and shut by themselves)
+floor name: the person's own word for what the hero jumps on (pancakes, rooftops, books); look: {" ".join(GROUNDS)}; special: {", ".join(FLOORS)} (icy: the hero slides on; sliding doors: in mazes, they open and shut by themselves)
 dungeon: "set" may have "rooms": 4 to 15 of them
 clicker (these fields stand at the top of the form): "town":{{"name":"village","look":"house"}} only if the person wants a town, village, garden or the like that grows: more and more of them stand there and pay; the first pickup is what is clicked (the lemonade, not the money), "upgrades":[{{"name":"oven","look":"oven","price":15,"gives":"auto","amount":1}}] (gives: click or auto), name the upgrades with the person's own words, goal count = total to earn, "prestige":true for a prestige button, "visitor":{{"name":"customer","look":"person"}} for people who come by and pay, "meter":"happiness" names the bar, "money":"cookies"
 quiz: "questions":[{{"ask":"...","right":"...","wrong":["...","...","..."]}}]
@@ -265,7 +265,7 @@ def compile(form, order='', seed=0):
         if 'fly' in moves:
             moves = [m for m in moves if m != 'double']
     elif part == 'field':
-        if figure in ('car', 'truck', 'tractor', 'boat', 'rocket', 'ufo', 'plane') and frame['shape'] != 'islands' and 'drive' not in moves:
+        if figure in ('car', 'truck', 'tractor', 'boat', 'submarine', 'rocket', 'spaceship', 'ufo', 'plane', 'paperplane') and frame['shape'] != 'islands' and 'drive' not in moves:
             moves.append('drive')
         if frame['shape'] == 'slope':
             moves = ['run'] + [m for m in moves if m in ('fly', 'jump')] + (['jump'] if 'jump' not in moves and re.search(r'\b(?:jump|hop|leap)', order.casefold()) else [])
@@ -284,6 +284,8 @@ def compile(form, order='', seed=0):
     if hero['gravity'] != 1 and part == 'field' and frame['shape'] in ('open', 'wide') and 'jump' not in moves:
         moves.append('jump')
     more = table(h.get('with'))
+    if not name(more.get('name')) and (rides := re.search(r'\b(?:on|in|rows|rides|riding|rowing) (?:an?|his|her|their|its) (?:\w+ ){0,2}?(bicycle|bike|skateboard|scooter|surfboard|snowboard|broomstick|rowboat|boat|canoe|raft|sled)\b', order.casefold())) and figure not in ('boat', 'bike', 'skateboard') and gamelooks.known(rides[1]):
+        more = dict(name=rides[1], look=rides[1], how='rides')
     if name(more.get('name')) and part in (*WALKS, *SHOWS):
         thing, hue = look(more, 'ball')
         hero['with'] = dict(name=name(more['name']), look=thing, tint=hue, how=HOW.get(near(more.get('how'), HOW), 'holds'))
@@ -352,6 +354,8 @@ def compile(form, order='', seed=0):
             thing['price'] = number(x.get('price'), 1, 12, 3)
             thing['power'] = power or 'heal'
         things.append(thing)
+    if walks:
+        jobs(things, order.casefold())
     w = table(form.get('waves'))
     if w and part == 'field':
         # They come in waves, so they are not there from the start as well
@@ -472,6 +476,19 @@ def compile(form, order='', seed=0):
     return plan
 
 
+def jobs(things, low):
+    """What his sentence says of a thing that the form only laid there: fish are reeled in, parcels are brought somewhere."""
+    if re.search(r'\b(?:reel|cast|angl|fish(?:es|ing)? for|goes fishing|fisherman|fisher\b)', low) and not any(t.get('verb') == 'fish' for t in things):
+        for t in [t for t in things if t['role'] == 'pickup' and not t['power'] and t['look'] in ('fish', 'shark')][:1]:
+            t.update(role='chore', verb='fish', needs='', hits=4, points=3, counts=True)
+    goods = next((t for t in things if t['role'] == 'pickup' and not t['power']), None)
+    places = [t for t in things if t['role'] == 'chore' and t['verb'] != 'fish']
+    if goods and len(places) == 1 and not places[0]['needs'] and re.search(r'\b(?:deliver|bring|carr(?:y|ies)|put|drop|bounc|toss|throw|fill|feed|load)\w*\b', low):
+        if places[0]['verb'] == 'use':
+            places[0]['verb'] = 'deliver'
+        places[0]['needs'] = goods['name']
+
+
 def rising(said, low, kind):
     """What comes nearer all the time: the form's word for it, or his own when the form forgot it. Without "way" this kind of game has no place for it."""
     stuff = r'tide|water|lava|sea|flood|sand|slime|fog|fire|magma|acid|ice'
@@ -565,7 +582,7 @@ def walk(plan, frame, form, floor, misses):
             if t['does'] == 'lap' and shape != 'track':
                 t['does'] = 'roam'
             if shape == 'track' and t['does'] != 'lap':
-                t['does'] = 'lap' if t['look'] in ('car', 'truck', 'tractor', 'boat', 'plane', 'rocket') else 'still'
+                t['does'] = 'lap' if t['look'] in ('car', 'truck', 'tractor', 'boat', 'submarine', 'plane', 'rocket', 'spaceship') else 'still'
             if t['does'] == 'lap':
                 t['speed'], t['beaten'], t['count'] = 118 * t['pace'], 'none', min(3, t['count'])
             if shape in ('maze', 'rooms') and t['does'] in ('circle', 'fly'):
@@ -680,6 +697,13 @@ def walk(plan, frame, form, floor, misses):
         plan['ground']['look'] = 'hedge' if theme in ('garden', 'forest', 'meadow', 'farm') else 'stone' if theme in ('castle', 'cave', 'haunted') else 'wall'
     if shape == 'up' and plan['ground']['look'] == 'ground':
         plan['ground']['look'] = {'castle': 'stone', 'haunted': 'stone', 'forest': 'leaf', 'garden': 'leaf', 'snow': 'ice', 'sky': 'cloud', 'space': 'moon'}.get(theme, 'plank')
+    called = plan.floor_name.casefold()
+    if side and called and not re.search(r'platform|ground|grass|floor|plank|wood|stone|brick|cloud|leaf|leaves|lily|moon|ice', called):
+        # "floating books", "candy canes": he should see them under the feet
+        if re.search(r'pancake|waffle|crepe', called):
+            plan['ground']['look'] = 'pancake'
+        elif figure := gamelooks.known(called):
+            plan['ground'].update(figure=figure, look='plank' if plan['ground']['look'] == 'ground' and shape != 'up' else plan['ground']['look'])
     if theme == 'space' and side and plan['ground']['look'] == 'ground':
         plan['ground']['look'] = 'moon'
     if theme == 'sky' and (side or shape == 'islands') and plan['ground']['look'] == 'ground':
@@ -715,7 +739,7 @@ def board(plan, frame, form, given, dice, misses, order):
         if goal['kind'] == 'survive':
             plan['timer'] = plan['timer'] or 30
         need = min(40 if levels == 1 else max(8, 90 // levels), count or (sum(t['count'] for t in picks) if picks and sum(t['count'] for t in picks) > 6 else 12))
-        out = dict(way=frame['way'], rows=frame.get('rows', 0), kinds=kinds, shooting=bool(shooting), free=frame['way'] == 'down' and hero['look'] in ('rocket', 'ufo', 'plane', 'fish', 'shark', 'bird', 'dragon', 'octopus'), need=need, speed=190.0, grows='eat' in hero['moves'])
+        out = dict(way=frame['way'], rows=frame.get('rows', 0), kinds=kinds, shooting=bool(shooting), free=frame['way'] == 'down' and hero['look'] in ('rocket', 'spaceship', 'ufo', 'plane', 'paperplane', 'submarine', 'fish', 'shark', 'bird', 'dragon', 'octopus'), need=need, speed=190.0, grows='eat' in hero['moves'])
         if goal['kind'] == 'collect':
             goal.update(look=picks[0]['look'], tint=picks[0]['tint'])
         elif goal['kind'] == 'beat':
@@ -1192,7 +1216,7 @@ def tell(plan):
         if plan['floors']:
             out.append('special ground: ' + ', '.join(dict(shutter='sliding doors that open and shut by themselves', lift='elevators (moving platforms that go up and down)', slide=(many(plan['raft']['name']) + ' to ride on: ' if plan.get('raft') else '') + 'moving platforms that sway from side to side', crumble='platforms that crumble under the feet', bounce='big bouncy mushrooms that throw the hero high up', ice='slippery ice')[f] for f in plan['floors']))
         if plan['ground']['look'] != 'ground' and part == 'trail' or plan['shape'] == 'islands':
-            out.append(f'the platforms: {plan.floor_name + ", drawn as " if plan.floor_name else ""}{plan["ground"]["look"]}')
+            out.append(f'the platforms: {plan.floor_name + ", drawn as " if plan.floor_name else ""}{plan["ground"]["look"]}' + (f' with a picture of a {plan["ground"]["figure"]} on each' if plan['ground'].get('figure') else ''))
         if plan['shape'] == 'rooms':
             out.append(f'{plan["rooms"]} rooms joined by doorways in each level')
         if r := plan['options'].get('rise'):
@@ -1227,7 +1251,7 @@ def tell(plan):
     if plan['timer'] and goal['kind'] != 'survive':
         out.append(f'a clock: {plan["timer"]} seconds for each level')
     o = plan['options']
-    out += [text for on, text in ((o.get('watch'), 'a stopwatch that starts with the first move' + ('; the best time is saved' if o.get('best') else '')), (o.get('speedo'), 'a speedometer'), (o.get('hint'), 'a hint button at the top right (also the key H) that shows ' + ('the way with dots on the floor' if part == 'field' else 'the next step')), (o.get('map'), 'a minimap in the corner of the screen'), (o.get('weather'), {'rain': 'it rains', 'snow': 'snow falls', 'storm': 'a storm with rain and lightning', 'leaves': 'leaves fall', 'wind': 'wind blows past'}.get(o.get('weather'))), (o.get('day'), f'day and night take turns, {o.get("day")} seconds a day'), (o.get('gauge'), f'a gauge at the top for {table(o.get("gauge")).get("name")} that drains and runs empty and is filled by {table(o.get("gauge")).get("refill") or "each pickup"}; empty costs a heart'), (outside, 'clouds move across the sky'), (part in WALKS, 'the camera follows the hero'), (o.get('story'), f'it begins with typed-out text: "{o.get("story")}"'), (o.get('best'), 'a high score list: the five best scores are saved and shown on the title screen'), (o.get('keep') and plan['levels'] > 1, 'levels unlock one after another and stay unlocked after closing'), (o.get('hurry'), f'everything gets faster every {o.get("hurry")} seconds'),
+    out += [text for on, text in ((o.get('watch'), 'a stopwatch that starts with the first move' + ('; the best time is saved' if o.get('best') else '')), (o.get('speedo'), 'a speedometer'), (o.get('hint'), 'a hint button at the top right (also the key H) that shows ' + ('the way with dots on the floor' if part == 'field' else 'the next step')), (o.get('map'), 'a minimap in the corner of the screen'), (o.get('weather'), {'rain': 'it rains from grey rain clouds', 'snow': 'snow falls', 'storm': 'a storm: dark storm clouds, rain and lightning', 'leaves': 'leaves fall', 'wind': 'wind blows past'}.get(o.get('weather'))), (o.get('day'), f'day and night take turns, {o.get("day")} seconds a day'), (o.get('gauge'), f'a gauge at the top for {table(o.get("gauge")).get("name")} that drains and runs empty and is filled by {table(o.get("gauge")).get("refill") or "each pickup"}; empty costs a heart'), (outside, 'clouds move across the sky'), (part in WALKS, 'the camera follows the hero'), (o.get('story'), f'it begins with typed-out text: "{o.get("story")}"'), (o.get('best'), 'a high score list: the five best scores are saved and shown on the title screen'), (o.get('keep') and plan['levels'] > 1, 'levels unlock one after another and stay unlocked after closing'), (o.get('hurry'), f'everything gets faster every {o.get("hurry")} seconds'),
                                     (o.get('dim'), f'it gets dark over {o.get("dim")} seconds'), (o.get('combo'), 'quick hits in a row multiply the points (a combo, shown as x2, x3)'), (o.get('stars'), 'one to three stars for how quickly each level is done, counted at the top'), (o.get('reward'), f'each solved level gives a {table(o.get("reward")).get("name")} as a reward, counted at the top'), (o.get('ending'), f'the ending: a giant picture of a {table(o.get("ending")).get("look")} and the words "{table(o.get("ending")).get("text")}"'), (o.get('fog'), 'thick fog around the hero' + (' that gets thinner the further he goes' if o.get('fog') == 'thins' else '')), (o.get('dark'), 'it is dark, and the hero has a circle of light around him that shows the way'), (o.get('bar'), 'the health is shown as a bar at the top'), (o.get('credits'), 'a credits page')) if on]
     back_when, back_then = {v: k for k, v in WHEN.items()}, {v: k for k, v in THEN.items()}
     out += [f'when {back_when[r["when"]] if r["when"] != "every" else "every %d seconds" % r["seconds"]}: {back_then[r["then"]]}' + (f' "{r.get("text")}"' if r['then'] == 'say' else f' of {r.get("name")} (made like a {r.get("sound")})' if r['then'] == 'sound' else '') for r in plan['rules']]
