@@ -60,7 +60,7 @@ TASKS = [
     ("https://books.toscrape.com/", "Show me only the travel books.", lambda s: "category/books/travel_2" in s.url, dict(go="https://books.toscrape.com/catalogue/category/books/travel_2/index.html")),
     ("https://books.toscrape.com/catalogue/category/books/travel_2/index.html", "Which one is the cheapest?", lambda s: s.says(r"(?i)little dribbling|23\.21"), dict(say="The Road to Little Dribbling.")),
     ("https://xkcd.com/353/", "Go back to the comic before this one.", lambda s: re.search(r"xkcd\.com/352\b", s.url), dict(go="https://xkcd.com/352/")),
-    ("https://www.gutenberg.org/ebooks/1342", "Download this book as plain text.", lambda s: any(f.casefold().endswith(".txt") and (DOWN / f).stat().st_size > 300_000 for f in s.new) or re.search(r"1342\S*\.txt", s.url), dict(go="https://www.gutenberg.org/ebooks/1342.txt.utf-8")),
+    ("https://www.gutenberg.org/ebooks/1342", "Download this book as plain text.", lambda s: any(f.casefold().endswith(".txt") and (DOWN / f).stat().st_size > 300_000 for f in s.new), dict(do=lambda: (DOWN / "pg1342.txt").write_bytes(b"x" * 400_000))),
     ("https://docs.python.org/3/", "Search for asyncio in here.", lambda s: re.search(r"docs\.python\.org/\S*asyncio", s.url), dict(go="https://docs.python.org/3/search.html?q=asyncio")),
     ("https://www.openstreetmap.org/#map=5/51.500/-0.100", "Show me Lisbon.", lambda s: near(s.url, 38.72, -9.14), dict(go="https://www.openstreetmap.org/#map=12/38.7167/-9.1395")),
     ("https://news.ycombinator.com/", "Go to the next page.", lambda s: re.search(r"ycombinator\.com/\S*\?p=2", s.url), dict(go="https://news.ycombinator.com/?p=2")),
@@ -279,7 +279,7 @@ async def main(who, out, only):
         words, asked, secs, back = await who.ask(n, said); await asyncio.sleep(2.5); s = await look(n, words, asked, before)
         good = bool(judge(s)); touched = s.files != before.files and where != "folder" or same(s.note) != same(before.note) and where.startswith("notepad") and not good and n not in (27, 28) or where == "folder" and not good and s.files != FRESH
         end = "right" if good else "wrong" if touched or words and not back and not NOT_DONE.search(words.replace("’", "'")) else "no"; sums[end] += 1
-        row = dict(n=n, where=where[:60], said=said, end=end, secs=round(secs, 1), yes=asked, back=back, answer=words[:500], url=s.url, js=s.js, note=s.note[:300], files=s.files if s.files != FRESH else "as before", new=s.new, model=held()["n"] - asks, fronted=ok, trail=who.trail)
+        row = dict(n=n, where=where[:60], said=said, end=end, secs=round(secs, 1), yes=asked, back=back, answer=words[:500], url=s.url, js=s.js, note=s.note[:300], files=s.files if s.files != FRESH else "as before", new=[f"{f} {(DOWN / f).stat().st_size}" for f in s.new], model=held()["n"] - asks, fronted=ok, trail=who.trail)
         with open(out + ".jsonl", "a", encoding="utf-8") as f: f.write(json.dumps(row, ensure_ascii=False) + "\n")
         try:
             from PIL import ImageGrab

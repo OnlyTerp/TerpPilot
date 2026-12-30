@@ -51,7 +51,7 @@ class Door(http.server.BaseHTTPRequestHandler):
                 c.request("POST", UP.path + "/chat/completions", raw, {"Content-Type": "application/json", "User-Agent": "curl/8", "Authorization": "Bearer " + KEY})
                 r = c.getresponse(); code, kind, data = r.status, r.getheader("Content-Type") or "application/json", r.read()
             except OSError as e: code, kind, data = 502, "application/json", json.dumps(dict(error=dict(message=repr(e)[:200]))).encode()
-            if code != 502 and not (len(data) < 900 and FULL.search(data)): break
+            if code not in (429, 502, 503) and not (len(data) < 900 and FULL.search(data)): break
             with Door.waits: time.sleep(12)          # the plan is full: once more, and it is not counted as a question
             with Door.waits.lock: Door.waits.sum += min(12, time.time() - began - 12)          # and neither is the answer that said so
         Door.busy -= 1
