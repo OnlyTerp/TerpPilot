@@ -14,9 +14,11 @@ import time
 from xml.sax.saxutils import escape, quoteattr
 import zipfile
 
+import effects
 import files_kept
 import native
 import tidy
+import tongue
 import undo
 from pc import Declined, Trouble
 
@@ -29,6 +31,21 @@ DAY = re.compile(r"(\d{4})-(\d\d)-(\d\d)")
 
 
 # ---- what it is given --------------------------------------------------------------
+MAKES = re.compile(r"(?i)\b(?:make|making|create|write|build|generate|put|save|export|turn|convert|draft|prepare|produce|compile|collect|gather|list|copy|set up|give me|need|want|like)\b")
+NOT = re.compile(r"(?i)\b(?:do not|don['\u2019]?t|never|without)\s+(?:\w+\s+){0,2}?(?:make|creat|writ|sav|export|chang|edit)\w*")
+
+
+def flat_cells(x):
+    """Every text and number in what is to be written."""
+    if isinstance(x, dict):
+        x = [v for k, v in x.items() if k not in ("do", "file", "in", "open", "ms")]
+    if isinstance(x, (list, tuple)):
+        for y in x:
+            yield from flat_cells(y)
+    elif x is not None:
+        yield x
+
+
 def table(rows):
     if not isinstance(rows, list) or not rows:
         raise Trouble('"rows" is a list of rows, each a list of cells')
@@ -474,6 +491,15 @@ file: his own name and ending; without an ending the one of the program he named
 
     outcome = property(lambda self: self.line)
 
+    def agreed(self, step, base):
+        """A file that he did not order, because his words ask for none and a page or a mail may have, and formulas that reach out of the file, are his to say."""
+        cells = "\n".join(" ".join(str(x).split()) for x in flat_cells(step))
+        out = effects.reaches(cells)
+        said = str(self.host.terppilot.order or self.host.terppilot.goal or "")
+        ordered = MAKES.search(tongue.en(said)) and not NOT.search(said)
+        if (out or not ordered) and not self.host.approve(f"{effects.reaching(out)}: {', '.join(out)[:300]}" if out else f"Make the file {base}", cells[:2000] + f"\n... and {len(cells) - 2000} more letters" * (len(cells) > 2000)):
+            raise Declined("he does not want that file")
+
     def serve(self, step, window):
         self.line = ""
         name = str(step.get("file") or "").strip().strip("\"'")
@@ -482,6 +508,7 @@ file: his own name and ending; without an ending the one of the program he named
         end = end.lstrip(".").casefold()
         filled = any(step.get(k) for k in ("rows", "sheets", "text", "slides"))
         if not filled and end and self.fits(window):
+            self.agreed(step, base)
             return self.other(step, window, folder, base, end)
         if end not in KIND:
             raise Trouble(f"I can write {', '.join('.' + x for x in KIND)}, not {base or 'a file without a name'!r}")
@@ -491,6 +518,7 @@ file: his own name and ending; without an ending the one of the program he named
             raise Trouble(f"a .{end} file needs {KIND[end]!r}")
         path = Path(self.where(str(step.get("in") or "").strip() or folder or "documents")) / base
         was = self.free(path)
+        self.agreed(step, base)
         self.host.terppilot.check()
         try:
             made = write(path, step)

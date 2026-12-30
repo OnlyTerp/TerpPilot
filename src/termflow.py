@@ -134,8 +134,14 @@ def read_plan(line, folder):
 # request and an ordinary local definition. Compound scripts, lifecycle surprises and wrappers
 # we cannot interpret go back to the card, not to an unguarded package manager.
 TASK = {'test':'test', 'tests':'test', 'dev':'dev', 'serve':'dev', 'start':'dev', 'build':'build', 'lint':'lint'}
-TOOLS = {'node', 'vitest', 'jest', 'mocha', 'tsx', 'vite', 'tsc', 'eslint', 'next', 'nuxt', 'webpack', 'react-scripts',
-         'parcel', 'rollup', 'prettier', 'pytest', 'ruff', 'flake8', 'mypy', 'cargo', 'go', 'dotnet', 'python', 'python3', 'uvicorn'}
+# One call of a known tool is what "run my tests" says by itself. A script of his own can do anything, so node test.js, a chain or a suffix such as start:prod asks.
+KNOWN = dict(test=('vitest', 'vitest run', 'jest', 'mocha', 'ava', 'node --test', 'playwright test', 'pytest', 'python -m pytest', 'python3 -m pytest', 'cargo test', 'go test', 'dotnet test'),
+             lint=('eslint', 'ruff check', 'flake8', 'mypy', 'tsc', 'cargo clippy', 'go vet'),
+             build=('tsc', 'vite build', 'next build', 'nuxt build', 'webpack', 'rollup', 'parcel build', 'cargo build', 'go build', 'dotnet build'),
+             dev=('vite', 'vite dev', 'next', 'next dev', 'next start', 'nuxt dev', 'webpack serve', 'parcel'))
+KNOWN = {kind: sorted(some, key=len, reverse=True) for kind, some in KNOWN.items()}
+# What may stand behind it: files and folders in the project, and switches that only say how much, how fast or what is shown. -u, -w, --fix and --outDir write, so they ask
+BEHIND = re.compile(r'(?:\./\.\.\.|(?!\.\.)[\w.][\w./-]*|--(?:run|coverage|ci|silent|verbose|quiet|bail|passWithNoTests|noEmit|strict|watch|open|turbo|release|workspace|all|cache|headed|port[= ]\d{2,5}|max-warnings[= ]\d+|reporter[= ]\w+|ext[= ][\w.,]+|project[= ][\w./-]+|mode[= ](?:test|development))|-(?:q|v|x|b|c|p [\w./-]+|p \d{2,5}))')
 
 
 # Separators, underscores and camel case in a name must not hide a consequential task.
@@ -148,37 +154,30 @@ def definition(path, text):
     return path, info.st_ino, info.st_mtime_ns, hashlib.sha256(text.encode()).digest()
 
 
-def ordinary(body, folder, files):
-    if (not isinstance(body, str) or not re.fullmatch(r'[a-zA-Z0-9_./:= -]{1,320}', body)
-            or DANGER.search(body) or TASK_RISK.search(body) or PRIVATE.search(body)
-            or re.search(r' (?:-c|-e|--eval|--exec|--require|--import|--fix|--write|--force|--shell)\b|\.\.', body)):
+def ordinary(kind, body):
+    """Is this exactly one call of a known tool for that job, and nothing else?"""
+    if (not isinstance(body, str) or not re.fullmatch(r'[a-zA-Z0-9_./:=, -]{1,200}', body)
+            or DANGER.search(body) or TASK_RISK.search(body) or PRIVATE.search(body) or '..' in body.replace(' ./...', '')):
         return False
-    tool, *args = body.split(' ')
-    if tool not in TOOLS:
-        return False
-    if tool in ('node', 'tsx', 'python', 'python3'):
-        if (tool == 'node' and args == ['--test']) or (tool.startswith('python') and args == ['-m', 'pytest']):
-            return True
-        if not args or not (path := child(folder, args[0])) or path.suffix.lower() not in ('.js', '.cjs', '.mjs', '.ts', '.py'):
+    tool = next((x for x in KNOWN[kind] if body == x or body.startswith(x + ' ')), None)
+    rest = tool and body[len(tool):]
+    while rest:
+        if not (m := re.match(rf' {BEHIND.pattern}(?= |$)', rest)):
             return False
-        # A benign script name is not consent to run a deployment one file down.
-        source = contents(path)
-        if not source or private(source) or TASK_RISK.search(source) or DANGER.search(source):
-            return False
-        files.append(definition(path, source))
-    return True
+        rest = rest[m.end():]
+    return bool(tool)
 
 
 def project(line, folder):
     m = re.fullmatch(r'(?:(npm|pnpm|yarn)(?: run)? |(make) )?(test|tests|build|dev|serve|start|lint)(?::([a-z0-9_-]+))?', line)
-    python = line in ('pytest', 'python -m pytest', 'ruff check', 'python -m build')
-    if (not m and not python) or private(line) or DANGER.search(line) or TASK_RISK.search(line):
+    python = line in ('pytest', 'python -m pytest', 'ruff check')
+    if (not m and not python) or m and m[4] or private(line) or DANGER.search(line) or TASK_RISK.search(line):
         return None
     if line.startswith(('npm ', 'pnpm ')) and not line.startswith(('npm run ', 'pnpm run ')) and line not in ('npm test', 'npm start', 'pnpm test', 'pnpm start', 'pnpm dev', 'pnpm build', 'pnpm lint'):
         return None
-    manager, make, name, suffix = m.groups() if m else (None, None, 'test' if 'pytest' in line else 'lint' if 'ruff' in line else 'build', None)
+    manager, make, name, _ = m.groups() if m else (None, None, 'test' if 'pytest' in line else 'lint', None)
     kind = TASK[name]
-    names = [name + ':' + suffix] if suffix else [name] if manager or make else [name] + [n for n, k in TASK.items() if k == kind and n != name]
+    names = [name] if manager or make else [name] + [n for n, k in TASK.items() if k == kind and n != name]
     if not (python or make) and (folder / 'package.json').exists():
         path = folder / 'package.json'
         text = contents(path, 500000)
@@ -186,12 +185,12 @@ def project(line, folder):
         scripts = package.get('scripts') if isinstance(package, dict) else None
         if isinstance(scripts, dict) and (key := next((k for k in names if k in scripts), None)):
             files = [definition(path, text)]
-            if (not ordinary(scripts[key], folder, files) or any(pre + key in scripts for pre in ('pre', 'post'))
+            if (not ordinary(kind, scripts[key]) or any(pre + key in scripts for pre in ('pre', 'post'))
                     or any((folder / x).exists() for x in ('.npmrc', '.yarnrc', '.yarnrc.yml', '.pnpmfile.cjs'))):
                 return None
             manager = manager or ('pnpm' if (folder / 'pnpm-lock.yaml').is_file() else 'yarn' if (folder / 'yarn.lock').is_file() else 'npm')
             return Plan('project', (kind, manager, 'run', key), tuple(files))
-    if not (manager or make or suffix) and (folder / 'pyproject.toml').exists():
+    if not (manager or make) and (folder / 'pyproject.toml').exists():
         import tomllib
         path = folder / 'pyproject.toml'
         text = contents(path)
@@ -205,9 +204,7 @@ def project(line, folder):
                     return Plan('project', (kind, 'python', '-m', 'pytest'), files)
             if kind == 'lint' and isinstance(tools.get('ruff'), dict) and not TASK_RISK.search(str(tools['ruff'])):
                 return Plan('project', (kind, 'python', '-m', 'ruff', 'check'), files)
-            if kind == 'build' and isinstance(config.get('build-system'), dict) and not TASK_RISK.search(str(config['build-system'])):
-                return Plan('project', (kind, 'python', '-m', 'build', '--no-isolation'), files)
-    if not (python or manager or suffix) and (folder / 'Makefile').exists() and not any((folder / x).exists() for x in ('GNUmakefile', 'makefile.inc')):
+    if not (python or manager) and (folder / 'Makefile').exists() and not any((folder / x).exists() for x in ('GNUmakefile', 'makefile.inc')):
         recipes, key = {}, ''
         path = folder / 'Makefile'
         text = contents(path)
@@ -222,7 +219,7 @@ def project(line, folder):
                 return None
         for key in names:
             files = [definition(path, text)]
-            if recipes.get(key) and all(ordinary(x, folder, files) for x in recipes[key]):
+            if len(recipes.get(key) or ()) == 1 and ordinary(kind, recipes[key][0]):
                 return Plan('project', (kind, 'make', '-rR', '-f', 'Makefile', key), tuple(files))
 
 

@@ -39,7 +39,7 @@ def refuses(f, says=""):
     print("   it did not refuse")
 class Host:                         # says what he said, and answers for him only here
     def __init__(s, data, hands=None):
-        s.said, s.yes, s.asked, s.hands, s.data, s.terppilot = "", True, [], hands, Path(data), types.SimpleNamespace(past=undo.Past()); s.desktop = types.SimpleNamespace(only=set(), numbers={}, front=None, open=s.none); s.desktop.allowed = lambda p: p in s.desktop.only
+        s.said, s.yes, s.asked, s.hands, s.data, s.terppilot = "", True, [], hands, Path(data), types.SimpleNamespace(past=undo.Past()); s.desktop = types.SimpleNamespace(only=set(), numbers={}, front=None, open=s.none, starting=lambda since: False); s.desktop.allowed = lambda p: p in s.desktop.only
     def none(s, name): raise RuntimeError("not installed")
     def approve(s, what, item="", many=()): s.asked.append((what, "\n".join(many) or item)); return s.yes
 class Quiet:                        # no clipboard, no sound, no power

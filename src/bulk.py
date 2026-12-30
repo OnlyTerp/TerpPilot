@@ -212,12 +212,14 @@ More: specific ids, per-item buttons, columns, skip.'''
         text = L.report + "".join(f"\nNot done: {name}: {why}" for name, why in self.left[:40])
         if not self.total:
             return Outcome("nothing", text)
+        if self.unproven:                       # one button for all of them: it asks which, or nobody could see what became of the press
+            return Outcome("nothing" if L.report.endswith("?") else "unsure", L.report, brain=text)
         if resume and getattr(L, "in_steps", 0):
             trouble = Trouble(L.report)
             trouble.further = True
             raise trouble
         if len(self.done) == had or self.left:
-            return Outcome("failed", text)
+            return Outcome("failed", L.report, brain=text)
         return Outcome("done", text, f"{len(self.done) - had} actions checked")
 
     def settle(self):
