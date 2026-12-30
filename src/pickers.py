@@ -16,6 +16,7 @@ import effects
 import knobs
 import native
 import page
+import pointing
 import privacy
 import reflex
 import system
@@ -444,12 +445,14 @@ More: a folder, several or found files, move a download.'''
         return count == int(step.get("count") or 1) and path in self.newest(latest[2].casefold(), "")[:count]
 
     def file(self, step, window):
+        pointing.check(self.host, step, window)
         paths = self.which(step)                # before anything is opened
         b = self.open(step, window, "file")
         names = listed(os.path.basename(p) for p in paths)
         if not all(self.his(step, p) for p in paths) and not self.host.approve(f"Choose {names[:200]} for {self.place(b)}", "; ".join(paths)[:500]):
             press(b.at, CANCEL)
             raise Declined("the user said no, so no file was chosen")
+        pointing.check(self.host, step, window)
         self.confirm(b, paths[0] if len(paths) == 1 else " ".join(f'"{p}"' for p in paths))
         self.did = f"Chose {names[:200]}"
 
@@ -660,19 +663,21 @@ More: a folder, several or found files, move a download.'''
         return self.did + "."
 
     # ---- certain words ----------------------------------------------------------
+    def ready(self, window, act):
+        return b.kind == act if (b := self.find(window)) else self.way(window, act)
+
     def quick(self, said, window):
         t = " ".join(said.split())
         if not t or len(t) > 140:
             return None
-        ready = lambda act: b.kind == act if (b := self.find(window)) else self.way(window, act)
         if m := NEWEST.fullmatch(t):
-            if ready("file"):
+            if self.ready(window, "file"):
                 return dict(dict(do="pick", act="file", kind=m[2]), **(dict(count=reflex.number(m[1])) if m[1] else {}))
-        elif m := FOUND.fullmatch(t):
+        elif pointing.active(self.host, "files") and (m := FOUND.fullmatch(t)):
             s, n = getattr(self.host, "system", None), reflex.FIRSTS.get(m[1], 0)
-            if s and n < len(s.found) and time.time() - s.fresh < 120 and (m[1] or not s.newer()) and ready("file"):
+            if s and n < len(s.found) and time.time() - s.fresh < 120 and (m[1] or not s.newer()) and self.ready(window, "file"):
                 return dict(do="pick", act="file", n=n + 1)
-        elif (m := KEEP.fullmatch(t)) and any(m.groups()) and not re.search(r" (?:in|on|to|into) (?:my|the) ", m[1] or "") and ready("save"):
+        elif (m := KEEP.fullmatch(t)) and any(m.groups()) and not re.search(r" (?:in|on|to|into) (?:my|the) ", m[1] or "") and self.ready(window, "save"):
             try:
                 to = m[2] or m[3] and str(self.where(m[3]))
             except Trouble:

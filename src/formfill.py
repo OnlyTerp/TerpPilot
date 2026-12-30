@@ -22,6 +22,7 @@ import handover
 import horizon
 import page
 import plain
+import pointing
 import privacy
 import reflex
 import small
@@ -552,7 +553,7 @@ class Fields:
         if m := GO.fullmatch(text):
             return act("go", name=m[1] or m[2])
         when, hwnd, _, names = self.offered
-        if names and time.time() - when < FRESH and window is not None and window.at["window_id"] == hwnd:
+        if names and pointing.active(self.host, "choices") and time.time() - when < FRESH and window is not None and window.at["window_id"] == hwnd:
             if (one := nth(text, names)) is not None:
                 if one:
                     return act("choose", name=one)
@@ -573,7 +574,7 @@ class Fields:
         if window is None:
             raise Trouble("no window is open in front")
         self.mine = True
-        self.host.private()                     # what stands in a form is his address and his number: it is said and shown, and stays out of the logs
+        pointing.private(self.host, step)       # his address and number stay out of the logs
         try:
             form = Form(window)
             if not form.all:
@@ -632,6 +633,7 @@ class Fields:
         """Remembers which choices he heard: "the third one" is about those."""
         names = form.choices(f) if f.kind == "choice" or said and f.kind == "list" else []
         self.offered = (time.time(), form.window.at["window_id"], f.key, names) if names and not f.his else (0.0, 0, None, [])
+        pointing.show(self.host, "choices", ((f.key, name) for name in self.offered[3]), window=form.window, seconds=FRESH)
 
     def do_next(self, form, step, by=1):
         now = self.current(form)
@@ -679,6 +681,8 @@ class Fields:
         f = form.find(self.offered[2])
         if not f:
             raise Trouble("that field is not there any more")
+        if isinstance(step, pointing.Pick) and (pointing.check(self.host, step, form.window) != f.key or f.his or form.choices(f).count(step["name"]) != 1):
+            raise Trouble("That choice changed. Ask me for the options again.")
         f = put(self.host, form, f, step["name"])
         return f"{f.name + ': ' if f.name else ''}{stop(short(form.value(f)))}"
 
@@ -727,7 +731,7 @@ class Fields:
 
     def noted(self, goal, r):
         """Something else was asked in between, and "the third one" can be of that. Hearing it again is nothing else."""
-        if not self.mine and not any(s.get("do") == "narrate" for s in r.get("steps") or []):
+        if not self.mine and not pointing.answering(self.host, "choices") and not any(s.get("do") == "narrate" for s in r.get("steps") or []):
             self.offered = (0.0, 0, None, [])
         self.mine = False
 

@@ -112,11 +112,15 @@ def watch(brain, m, system, web=False):
             text, picture = text + NO_PICTURE, None
         if text.startswith("Warm up"):                  # the same words every time, before he has asked for anything
             return ask(text, on_text, picture)
-        c = BOOK.ask(what, text, picture, known[0])
+        private = picture and getattr(brain, 'private_picture', False)
+        c = BOOK.ask(what, text, None if private else picture, known[0])
+        if private:                         # retain the fact of a scan, never its pixels or transcription
+            c.seen, c.out = True, [HIDDEN]
 
         def heard(piece):
             c.first = c.first or time.perf_counter()
-            c.out.append(piece)
+            if not private:
+                c.out.append(piece)
             if on_text:
                 on_text(piece)
         try:
@@ -125,7 +129,7 @@ def watch(brain, m, system, web=False):
             c.out = c.out or [r.get("text") or ""]
             return r
         except BaseException as e:
-            c.wrong = e
+            c.wrong = RuntimeError(HIDDEN) if private else e
             raise
         finally:
             c.end, c.kept = time.perf_counter(), getattr(brain, "went", None) is False       # see brain.OpenBrain.cleared: it stayed here

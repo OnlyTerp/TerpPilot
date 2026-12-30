@@ -15,6 +15,7 @@ import disguise
 import effects
 import page as pages
 import pagelist
+import pointing
 import reflex
 import surf
 import undo
@@ -739,7 +740,9 @@ class Trail:
         # opened anew, a page that keeps its filters and its order to itself begins from the start
         now, had = set(), {same_place(to) for _, to in known.items}
         with contextlib.suppress(Unsure):       # still being built: nothing to say about it
-            now = {same_place(r["value"]) for r in results(self.whole(page), page.url)}
+            rows = results(self.whole(page), page.url)
+            now = {same_place(r["value"]) for r in rows}
+            pointing.page(self.host, page, ((r, r["label"]) for r in rows))
         self.outcome = "Back at the results" + (", but the page shows others now. A filter or an order may be gone." if now and had and len(now & had) < .5 * len(had) else ".")
         return None
 
@@ -757,13 +760,14 @@ class Trail:
         good, left = fine[:n], len(items) - len(fine)
         if not good:
             raise Unsure("these links do more than show a page")
-        done, lost = [], 0
+        done, lost, opened = [], 0, []
         try:
             for name, url in good:
                 self.check()
                 try:
                     desk.go(url, False, None)   # without a window: always a new tab, also on the same site
                     done.append(name)
+                    opened.append((next(r for r in items if r["value"] == url), name))
                 except Stop:
                     lost += 1
         finally:                                # also when he says stop: back to where he was
@@ -772,6 +776,7 @@ class Trail:
                     self.host.terppilot.window = desk.tab(None, key[1], page, stay=False)
         if not done:
             raise Trouble("none of them opened")
+        pointing.page(self.host, page, opened)
         self.outcome = f"Opened {len(done)} in new tabs: " + "; ".join(x[:50] for x in done) + "." + f" {lost} did not load." * bool(lost) + (f" I left out {left} that can do more than show a page." if left else f" There are only {len(good)} here." * (len(good) < n))
         return None
 

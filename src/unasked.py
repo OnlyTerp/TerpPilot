@@ -200,7 +200,8 @@ def taken(kind, name, order, talk, of):
     its, over, gone = (rule(of, k) for k in ("agent" if kind == "session" else kind, "over", "gone"))
     called = {w[:5] for w in tongue.plain(name).split() if len(w) > 1 or w.isdigit()} - {w[:5] for w in words.SMALL}
     calls = lambda said: called and bool(called & {w[:5] for w in said.split()})
-    is_kind = lambda said: bool(its.search(said) or LOANS[kind].search(said))
+    more = [rule(of, k) for k in ("timer", "routine") if kind == "schedule"]           # an alarm for tomorrow is planned as well
+    is_kind = lambda said: bool(any(r.search(said) for r in (its, *more, LOANS[kind])) or kind == "schedule" and LOANS["timer"].search(said))
     talk = [t for t in talk if isinstance(t, str)]
     while talk and talk[-1].startswith("user: "):
         talk.pop()
@@ -217,7 +218,7 @@ def taken(kind, name, order, talk, of):
         no_more = over.sub(" ", part)
         no = re.search(rf"\b(?:{'|'.join(re.escape(tongue.plain(x)) for x in tongue.NOTS.get(of, '').split()) or '(?!)'}|not|don't|keep)\b", no_more) if no_more == part else None
         if ends and not no and not (no_more == part and w.asks.search(tongue.plain(now)) and tongue.QUESTION.search(now)) and not (no_more == part and of in UNDONE and UNDONE[of].search(part)):
-            names = [m.span() for r in (its, LOANS[kind]) for m in r.finditer(part)] + [m.span() for m in re.finditer(r"\S+", part) if m[0][:5] in called]
+            names = [m.span() for r in (its, *more, LOANS[kind]) for m in r.finditer(part)] + [m.span() for m in re.finditer(r"\S+", part) if m[0][:5] in called]
             # What stands between the two words, and says neither: "stop the music, how long is the timer" is one part where nobody wrote the comma.
             between = lambda a, b: len(around(of).sub(" ", LOANED.sub(" ", gone.sub(" ", part[min(a[1], b[1]):max(a[0], b[0])]))).split())
             beside = around(of).sub(" ", LOANED.sub(" ", gone.sub(" ", no_more))).split()
