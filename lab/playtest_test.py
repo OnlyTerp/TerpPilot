@@ -140,6 +140,8 @@ def goes_wrong():
     p.close()
     h, p, root = fix_game("slow", "pathlib.Path('main.py').write_text('half'); time.sleep(60)")
     p.serve(dict(do="loop", act="fix"), None); until(lambda: p.job.run and (Path(root) / "main.py").read_text() == "half")
+    playtest.QUIET, was = .3, playtest.QUIET
+    check("an agent that says nothing for long is mentioned once", until(lambda: "Nothing has come from Codex" in h.said_, 5), h.said); playtest.QUIET = was
     pid = p.job.run.pid; h.said.clear(); p.serve(dict(do="loop", act="cancel"), None)
     import psutil
     check("stop the agent ends it, and says what it had changed", until(lambda: not psutil.pid_exists(pid), 5) and "main.py" in h.said_ and "go back" in h.said_, h.said)
