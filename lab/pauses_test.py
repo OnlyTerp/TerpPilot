@@ -231,6 +231,8 @@ def his_own_pauses():
 
 def stops():
     c = Call(("Add an order for Ada Lovelace.", "Stop."), think=1.6).play(1.0); check("stop is a stop", ids(c) == [], (c.did, c.log))
+    c = Call(("Add an order for Ada Lovelace.", "Stop."), think=1.6); c.s.whole = lambda *a: None; c.play(1.0)          # on a busy PC the order can still wait when the stop is there. The voice service passes both on afterwards
+    check("a stop before the order was passed on: it is not done when the voice service passes it on", ids(c) == [] and not c.s.head, (c.did, c.log))
     c = Call(("Add an order for Ada Lovelace.", "Yes, do it."), think=1.6).play(1.0); check("a yes is no part of it", 2 not in ids(c), (c.did, c.log))
 
 
