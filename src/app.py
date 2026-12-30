@@ -926,7 +926,7 @@ class Session:
 
     def speaks_for(self, verb, what):
         """Has just happened what "unmute" or "undo that" would be about? See twins.py. None: nobody knows."""
-        if self.piece[0]:
+        if self.piece[0] and words.has_order(self.piece[0]):        # a name that was heard wrong is no beginning: "Hate her. I mute my mic"
             return twins.AMID                   # "open the settings ... and check it": he is in the middle of a sentence
         if verb == "do":
             done, told = getattr(undo.past(self), "done", ()), next((said for who, said in reversed(self.recent) if who == "assistant"), "")
@@ -5895,8 +5895,10 @@ class Session:
         wrote, other, at = self.doubted
         said, his = " ".join(words.clean(wrote)), " ".join(words.clean(goal))
         if said and his and time.perf_counter() - at < 20 and (said.endswith(his) or his.endswith(said)):        # with or without "Hey Terp"
-            lines.append(f"note: The ears are not sure of his last words. {json.dumps(other)} sounds the same as {json.dumps(wrote)}, and there is something just now that it would be about. Take the one that makes sense after what was said before. "
-                         f"If {json.dumps(wrote)} does not say by itself what to do, it was {json.dumps(other)}.")
+            wrote, other = json.dumps(wrote), json.dumps(other)
+            lines.append(f"note: The ears are not sure of his last words. {other} sounds the same as {wrote}, and there is something just now that it would be about. " + (
+                f"That is muted already: it was {other}, unless he clearly means something else that is not muted yet." if "unmute" in other.lower() else
+                f"If you have just offered, asked or announced something more, he answers that: it was {wrote}. Otherwise, if {wrote} does not say by itself what to do, it was {other}."))
         return lines
 
     # ---- work -------------------------------------------------------------

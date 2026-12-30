@@ -77,6 +77,9 @@ check("not for the next request, nor later", not lines(s, "Open the door.") and 
 s = call(done=900); s.twin(doubt, far); check("nothing was done: no note", not lines(s, doubt))
 with patch.object(app.pc, "volume", lambda: (40, False)):
     s = call(recent=[("user", "Mute my mic."), ("assistant", "Done.")]); s.twin(*judge(9)("And mute my mic.")); check("he had it muted before", len(lines(s, "And mute my mic.")) == 1)
+    check("and the brain hears that it is muted already", "muted already" in lines(s, "And mute my mic.")[0], lines(s, "And mute my mic."))
+    for begun, there in (("Hate her.", twins.SURE), ("Open the mixer", twins.AMID)):
+        s = call(recent=[("user", "Mute my mic in OBS.")]); s.piece = (begun, 1.0); got = s.speaks_for("mute", "my mic in obs"); check(f"{begun!r} before it", got == there, got)
     s = call(recent=[("user", "Unmute my mic.")]); check("he had it unmuted before", s.twin(*judge(0)("And mute my mic.")) == "And mute my mic." and not lines(s, "And mute my mic."))
 print("FAILED: " + ", ".join(failed) if failed else "twins: all good"); sys.stdout.flush()
 import os; os._exit(bool(failed))
