@@ -600,7 +600,7 @@ def repository_change(label, said, window):
     if not hasattr(window, "tap"):
         return False
     name = " ".join(words.shown(label).casefold().split())
-    if not CHANGE.match(name) or not (SHARED.search(name) or REPOSITORY.match(getattr(window, "url", "") or "")):
+    if name == "cancel" or not CHANGE.match(name) or not (SHARED.search(name) or REPOSITORY.match(getattr(window, "url", "") or "")):
         return False
     order = re.sub(r"^(?:please )?(?:press |click )?", "", " ".join(said.casefold().split()).rstrip(".!"))
     order = re.sub(r"^(close|reopen|merge|resolve) (?:this|the) ", r"\1 ", order)
