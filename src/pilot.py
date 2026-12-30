@@ -286,6 +286,7 @@ REFUSES = re.compile(r"\W*(?:no|not now|cancel|close|abort|keep|back|nein|abbrec
 BOXES = {"Pane", "Window", "Group", "Custom", "Image", "Document", "ScrollBar", "Thumb", "Separator"}       # say nothing about what is in them
 TAKES = re.compile(effects.KEEPS.pattern + r"|^\W*(?:ok|okay|done|apply|update|submit|confirm|übernehmen|fertig|appliquer|valider|aplicar|aceptar|applica|conferma)\b", re.I)      # a button that takes over what was filled in
 LATER = {"item", "erase", "full", "unfull", "app on", "move", "close", "close tab", "site", "search", "roll", "pace", "down to", "field"}      # reflexes with more than one press, or about whole windows
+CLOSED_ORIGIN = "That window was closed. I left the other windows alone."
 PLAYER = re.compile(r"(?i)\b(?:youtube|youtu|twitch|netflix|vimeo|spotify|disneyplus|primevideo)\.")       # letters are play, mute and full screen there
 NUMBER = re.compile(r"(?i)\b(?:numbers?|codes?|id|orders?|reference|tracking|phone|e-?mails?|address(?:es)?|invoices?)\b")
 PRESSES = re.compile(r"(?i)\b(?:keys?|keyboard|(?:hot|short)cuts?|hotkeys?|type|letter|hold)\b")      # "hit play" and "tap the first mail" are about a button, and "press e" names the letter
@@ -4321,10 +4322,14 @@ class TerpPilot:
         local = turns is LOCAL_TURNS and not self.guest
         live = getattr(self, "live_task", None) if local else None
         origin = getattr(getattr(self, "live_task", None), "origin", None)
-        lost_message = "That window was closed. I left the other windows alone."
+        lost_message = CLOSED_ORIGIN
+
+        def detached():
+            # A timer, answer or file lookup doesn't give the *next* step a window.
+            return origin and window is None and self.window is None
 
         def lost_origin():
-            return origin and not reminder and not self.steps and (not window or owner(origin[0]) != origin[1])
+            return origin and window is not None and not reminder and not self.steps and owner(origin[0]) != origin[1]
         self.first_sessions = self.session_reads = self.session_report = self.session_live = None
         self.session_action = False
         self.session_incomplete = getattr(returning, "incomplete", frozenset())
@@ -4457,9 +4462,9 @@ class TerpPilot:
         def quickly(goal):
             """What needs no model. Gives how it ended, or nothing if there is something left for the brain."""
             if lost_origin():
-                # With no target, only a self-contained shortcut may still run.
+                # Don't continue a request already grounded in a now-stale view.
                 self.window = None
-                done = self.reflex(goal, start, desktop, independent=True)
+                done = self.reflex(goal, start, desktop)
                 return done or (None if quick else dict(status="fail", say=lost_message, steps=[], calls=0))
             # Pressing a square can complete a move without ever reaching
             # the planner. Honor a queued "ask me first" at that boundary too.
@@ -4472,6 +4477,8 @@ class TerpPilot:
             if words.SHUT_IT.fullmatch(goal):
                 if quick:
                     return None
+                if detached():
+                    return dict(status="fail", say=lost_message, steps=[], calls=0)
                 if pending_words():
                     return clarify("I left the app open. Which app should I close?", 0)
                 return self.close_opened(None if "?" in goal else voice_app, desktop, start)
@@ -4680,7 +4687,7 @@ class TerpPilot:
         def points():
             if self.guest or not desktop or reminder:
                 return ""
-            if mode == "sessions":
+            if detached() or mode == "sessions":
                 return ahead()
             if horizon.observing(mode, goal):
                 return ""
@@ -4689,11 +4696,11 @@ class TerpPilot:
 
         peek, skills = False, getattr(self.host, "skills", None)        # does the brain want to see it
         def places():
-            if reminder or mode == "sessions" or horizon.observing(mode, goal) or not desktop or getattr(self.brain, "given", False):
+            if reminder or detached() or mode == "sessions" or horizon.observing(mode, goal) or not desktop or getattr(self.brain, "given", False):
                 return ""
             return "\n" + (scope.describe() if scope.omitted else desktop.describe(self.window))
         said = "\nRecent talk: " + json.dumps(list(talk), ensure_ascii=False) if talk and not (self.session_scope or scope.omitted) else ""
-        titles = lambda: {n: title for n, _, title in native.titles()} if desktop and not (self.guest or mode) else {}
+        titles = lambda: {n: title for n, _, title in native.titles()} if desktop and not (self.guest or mode or detached()) else {}
         reading, together = None, ""
         if (not single and local and desktop and self.window and not (head or source or scope.omitted or mode or reminder or returning
                 or went or led or begun or after or self.steps or already or self.ahead)
@@ -5323,6 +5330,9 @@ class TerpPilot:
                     continue
                 try:
                     step = self.in_order(proper(item), goal)
+                    if detached() and not self.windowless(step, goal):
+                        self.drop()
+                        return finish("fail", lost_message)
                     if step.get("do") in ("set", "type", "key") and self.window is not None and str(getattr(self.window, "app", "")).casefold() == "explorer.exe":
                         step = self.new_name(step, self.window.at["window_id"])
                     self.sent_off, agreed = False, self.approval_count
@@ -6802,10 +6812,45 @@ class TerpPilot:
         self.emit("repair", why=f"it gave up on {goal!r} without trying: {say[:120]!r}"[:300])
         return self.reflex(goal, start, desktop, sure=step or reflex.Reflex("click", row, row["label"]))
 
-    def reflex(self, goal, start, desktop=None, sure=None, *, independent=False):
+    def windowless(self, step, goal):
+        """No implicit target, including attempts to switch to a replacement window."""
+        do, act = step["do"], step.get("act")
+        if do == "pc":
+            return act in pc.SOUND | pc.MEDIA and not re.search(r"\b(?:video|stream|movie|clip|tab|player)\b", goal, re.I)
+        if do == "sys":
+            if act == "shot":
+                return step.get("of") in ("screen", "area") and not step.get("app") and "id" not in step
+            return act in ("desktop", "power", "app", "pc", "clipboard", "find", "filenames", "file", "tidy", "put back", "layout",
+                           "settings", "output", "mic", "theme", "brightness", "display") and step.get("in") != "this"
+        if do == "habit":
+            return act in ("list", "course", "timers", "lesson", "schedule", "unschedule", "routine", "add", "drop", "delete")
+        if do == "chore":
+            return act in ("bluetooth", "wifi", "empty bin")
+        if do == "call":
+            return act in ("mute mic", "unmute mic", "muted mic", "talk", "write", "missed")
+        if do == "narrate":
+            return act in ("again", "on", "did", "asked", "clock")
+        if do == "draw":
+            return bool(step.get("diagram") and not step.get("about"))
+        if do == "think":
+            return step.get("needs") not in ("picture", "window")
+        if do == "windowing":
+            return act == "list"
+        if do == "appbook":
+            return bool(step.get("go"))
+        if do in ("answer", "ask", "done", "fail", "look", "help", "open", "go",
+                  "timer", "sums", "weather", "work", "agent", "agenda", "papers", "list", "inbox", "pin",
+                  "remember", "recall", "forget", "notice", "privacy", "play", "obs", "captions", "backup",
+                  "ease", "patience", "meter", "renew", "hello", "fix", "space", "program", "media"):
+            return True
+        addon = self.host and self.host.owner(do)
+        return isinstance(addon, extras.Extra) and "windows" not in addon.about["may"]
+
+    def reflex(self, goal, start, desktop=None, sure=None):
         """Short commands about what is on the screen need no model. Gives nothing when it is not sure, and then the brain does it. sure: what it comes to is known already."""
         if self.open and not self.guest and not self.chess_question and reflex.search_name(goal, bool(self.name_question or self.search_question)):
             return None                     # a clarification, not a new public query
+        independent = self.window is None and getattr(getattr(self, "live_task", None), "origin", None)
         points = self.host and getattr(self.host, "addons", {}).get("pointat")
         if points and not independent:
             self.window = points.home(goal, self.window)        # "close this", said with the mouse on a window behind
@@ -6843,8 +6888,8 @@ class TerpPilot:
                 return None
             hit = extra if isinstance(extra, reflex.Reflex) else None       # what his mouse was on, to be pressed like any other name
             if extra and not hit:               # an add-on knows exactly what this is
-                if independent and extra["do"] not in ("weather", "sums", "timer") and (extra["do"], extra.get("act")) != ("narrate", "clock"):
-                    return None
+                if independent and not self.windowless(extra, goal):
+                    return end("fail", CLOSED_ORIGIN)
                 pressed = True
                 self.told, had = [], len(self.steps)
                 self.serve(extra, page)
@@ -6866,10 +6911,6 @@ class TerpPilot:
             hit = hit or reflex.find(goal, page, look if page is not None and not game else lambda: [], desktop)
             if game and (hit.kind in gaming.INSIDE if hit else gaming.PRESS.fullmatch(reflex.plain(goal))):
                 return end("declined", gaming.NO)
-            if independent and hit and hit.kind not in ("app", "app on", "go", "search", "timer"):
-                # Only an explicit system sound command survives the loss of a possible player.
-                if not (hit.kind == "pc" and isinstance(hit.value, dict) and hit.value.get("of") == "pc" and hit.value["act"] in pc.SOUND):
-                    return None
             if hit and hit.kind == "list":      # further up or down in one of the app's lists
                 row = page.find(hit.value, self.check, 2.5, True)
                 hit = row and reflex.Reflex("click", row, row["label"])
@@ -6892,6 +6933,13 @@ class TerpPilot:
                     preference = goal, tastes.swapped(goal, his)
             if hit is None or hit is not extra and self.open and (hit.kind == "item" or hit.kind in ("click", "app") and not reflex.aims(goal)):     # "Kim Osei" after "Which Kim?" is not a row to press, and "the second one" no post on the page
                 return None
+            if independent:
+                if hit.kind == "pc":
+                    action = hit.value["act"] if isinstance(hit.value, dict) else hit.value
+                    if not self.windowless(dict(do="pc", act=action), goal):
+                        return end("fail", CLOSED_ORIGIN)
+                elif hit.kind not in ("app", "app on", "go", "site", "timer", "close") and not (hit.kind == "move" and hit.value[0]):
+                    return end("fail", CLOSED_ORIGIN)
             if self.shy and not self.lets(hit, page):
                 return None
             if hit is not extra and self.more_to_come(dict(do=hit.kind)):
