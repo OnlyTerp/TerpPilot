@@ -13,7 +13,9 @@ import time
 from urllib.parse import urlsplit
 
 import accounts
+import ownpage
 import parts
+import projectrun
 import rehearsal
 import reflex
 import silent
@@ -53,6 +55,8 @@ ANYWHERE = [("draw", "draw me how a rocket flies"), ("workers", "have an agent c
 SURE = [("", "set a timer for ten minutes"), ("system", "take a screenshot"), ("", "turn it down a bit")]
 BROWSER = "open YouTube"
 FIRST = "open Notepad"      # what somebody new tries first: every Windows has it, he sees at once that it worked, and it needs no model, no account and no internet
+GAME = "make me a small game"         # the first whole job: ready-made, see ownpage.py, so it works at once on every PC, with a model and without
+GODOT = "make me a small Godot game"  # the same in his own engine, where that is on this PC
 LATER = {"what are my agents doing"}           # nothing to see for somebody who has just begun
 SAFE_APPS = [("spotify", "Spotify"), ("notepad", "Notepad"), ("calculator", "Calculator"), ("paint", "Paint")]          # to open one of these is no harm, and everybody sees at once that it worked
 
@@ -166,6 +170,7 @@ class Hello:
         self.host, self.file, self.closed = host, host.data / "hints.json", threading.Event()
         self.level, self.skip = lambda: LESSONS, lambda: None       # until begin(): nobody is taught anything
         self.shown, self.counts, self.given = "", False, []
+        self.engine = None                          # is Godot on this PC? Looked up once
         self.missed = 0                             # how many failed before anything worked
         self.did = False                            # has something worked in this call
         self.room = None                            # the practice window, see rehearsal.py
@@ -273,12 +278,19 @@ class Hello:
 
     def tip(self, window):
         """The one that is his now, in his language if it has words for it."""
-        if tongue.code == "en" and self.level() == 0:
-            return FIRST if self.place(window) != "notepad" else SURE[0][1]
-        if tongue.code == "en" and self.level() == 1 and "practice" not in (self.told_ or []):
+        if self.level() == 0 and his([FIRST]):
+            return his([FIRST if self.place(window) != "notepad" else SURE[0][1]])[0]
+        if self.level() == 1 and "game" not in (self.told_ or []) and "agents" in self.host.addons and his([self.game()]):
+            return his([self.game()])[0]
+        if tongue.code == "en" and self.level() and "practice" not in (self.told_ or []):
             return "let me practise"
         three, n = self.three(window), min(self.level(), LESSONS - 1)
         return (his(three[n:n + 1]) or his([x for x in [BROWSER] * online() + self.sure() if x not in three[:n]]) or three[n:n + 1])[0]
+
+    def game(self):
+        if self.engine is None:
+            self.engine = bool(projectrun.godot())
+        return GODOT if self.engine else GAME
 
     def look(self, read=True):
         """The window in front, or nothing. Before the first call it is not read: which one it is has to do. Nor is an ordinary program ever:
@@ -478,6 +490,8 @@ class Hello:
         # talk alone is no lesson, but the answer to something it offered itself is
         self.counts = not about and (r["status"] == "done" or r["status"] == "answer" and bool(self.shown) and words.same_start(words.clean(self.shown), words.clean(goal)))
         self.talked = time.time() if r["status"] == "answer" and not about else 0.0
+        if r["status"] == "done" and ownpage.small(tongue.en(goal)) and "game" not in (self.told_ or []):
+            self.keep("game")
         self.did = self.did or self.host.live and r["status"] in ("done", "answer")
         if self.told_ is None or self.teaching or about or r["status"] not in ("done", "answer"):
             return

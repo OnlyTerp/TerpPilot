@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Star catcher</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-content: center; gap: 12px; background: #10141c; color: #e8ecf3; font: 16px system-ui, sans-serif; }
+  canvas { width: min(94vw, 118vh, 860px); border-radius: 10px; background: #1a2130; touch-action: none; }
+  p { margin: 0; text-align: center; color: #aab4c6; }
+</style>
+</head>
+<body>
+<canvas id="game" width="860" height="560" aria-label="Star catcher: move left and right, catch the stars, dodge the rocks"></canvas>
+<p>Arrow keys or the mouse move the basket. Catch the stars, dodge the rocks.</p>
+<script>
+// Change these and load the page again.
+const BASKET_SPEED = 620;     // points a second
+const FALL_SPEED = 170;       // how fast things fall at the start
+const LIVES = 3;
+const STAR = '#ffd54a', ROCK = '#7d8799', BASKET = '#5cc8ff';
+
+const canvas = document.getElementById('game'), pen = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height, keys = new Set();
+let basket, things, score, lives, wait, playing = false, best = 0, last = 0;
+
+function start() {
+  basket = W / 2; things = []; score = 0; lives = LIVES; wait = 0; playing = true;
+}
+
+function press(e) {
+  if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault();
+  keys.add(e.key);
+  if (!playing && (e.key === ' ' || e.key === 'Enter')) start();
+}
+addEventListener('keydown', press);
+addEventListener('keyup', e => keys.delete(e.key));
+addEventListener('blur', () => keys.clear());
+canvas.addEventListener('pointermove', e => { if (playing) basket = (e.clientX - canvas.getBoundingClientRect().left) * W / canvas.clientWidth; });
+canvas.addEventListener('pointerdown', () => { if (!playing) start(); });
+
+function move(seconds) {
+  const way = (keys.has('ArrowRight') || keys.has('d')) - (keys.has('ArrowLeft') || keys.has('a'));
+  basket = Math.max(50, Math.min(W - 50, basket + way * BASKET_SPEED * seconds));
+  const faster = 1 + score / 25;
+  if ((wait -= seconds) <= 0) {
+    things.push({ x: 30 + Math.random() * (W - 60), y: -20, rock: Math.random() < .32 });
+    wait = .75 / faster;
+  }
+  for (const t of things) t.y += FALL_SPEED * faster * seconds;
+  things = things.filter(t => {
+    if (t.y > H - 58 && t.y < H - 22 && Math.abs(t.x - basket) < 58) {
+      if (t.rock) lives--; else score++;
+      return false;
+    }
+    return t.y < H + 20;
+  });
+  if (lives <= 0) { playing = false; best = Math.max(best, score); }
+}
+
+function star(x, y) {
+  pen.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const far = i % 2 ? 7 : 16, a = Math.PI * i / 5 - Math.PI / 2;
+    pen.lineTo(x + far * Math.cos(a), y + far * Math.sin(a));
+  }
+  pen.fillStyle = STAR; pen.fill();
+}
+
+function draw() {
+  pen.clearRect(0, 0, W, H);
+  for (const t of things) {
+    if (!t.rock) { star(t.x, t.y); continue; }
+    pen.beginPath(); pen.arc(t.x, t.y, 15, 0, 7); pen.fillStyle = ROCK; pen.fill();
+  }
+  pen.fillStyle = BASKET;
+  pen.beginPath(); pen.roundRect(basket - 46, H - 44, 92, 26, 8); pen.fill();
+  pen.fillStyle = '#e8ecf3'; pen.font = '22px system-ui, sans-serif'; pen.textAlign = 'left';
+  pen.fillText('Stars ' + score, 20, 36);
+  pen.textAlign = 'right'; pen.fillText('Lives ' + Math.max(0, lives), W - 20, 36);
+  if (!playing) {
+    pen.textAlign = 'center'; pen.font = '34px system-ui, sans-serif';
+    pen.fillText('Star catcher', W / 2, H / 2 - 26);
+    pen.font = '22px system-ui, sans-serif';
+    pen.fillText(best || score ? 'You caught ' + score + '. Press Space or click to play again' : 'Press Space or click to play', W / 2, H / 2 + 16);
+  }
+}
+
+function frame(now) {
+  if (playing) move(Math.min(.05, (now - last) / 1000));
+  last = now; draw(); requestAnimationFrame(frame);
+}
+start(); playing = false; requestAnimationFrame(frame);
+</script>
+</body>
+</html>

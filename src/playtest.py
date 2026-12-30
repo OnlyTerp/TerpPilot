@@ -1007,7 +1007,7 @@ class Playtest:
         if not job.who:
             called = HEADLESS[want][0] if want in HEADLESS else "Antigravity" if want == "agy" else ""
             raise Trouble(f"{called} has no chat open in {job.root}, and I found no {HEADLESS[want][1] if want in HEADLESS else 'way to start it'} on this PC" if want else
-                          f"I found no coding agent. Open Claude Code, Codex or another one in {job.root}, or install one that runs in a terminal")
+                          "that needs a coding agent, and I found none on this PC. Say \u201cinstall Codex\u201d, and I show you its installer first")
 
     def words(self, step):
         """His own words. What the planner made of them only when he said it in pieces."""
@@ -1029,6 +1029,9 @@ class Playtest:
         if not words:
             raise Trouble("what should be different in it?")
         self.touch(place)
+        made = getattr(getattr(self.host, "addons", {}).get("agents"), "projects", None)
+        if made and made.mine(window) and not self.named(step):          # a page that TerpPilot wrote itself: it changes it itself as well
+            return made.change(words, made.owner.local_cancellation())
         self.tidy()
         own = self.home / f"job-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:4]}"
         own.mkdir(parents=True)

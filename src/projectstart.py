@@ -10,10 +10,13 @@ from pathlib import Path
 from agent_connect.core import ConnectError, DONE, IDLE
 
 import native
+import ownpage
+import parts
 import pc
 import privacy
 import projectcheck
 import projectrun
+import undo
 
 
 PRODUCT = r"(?:landing page|web ?site|web ?page|web ?app|portfolio site|app|game|platformer|web dashboard|tool (?:that|to)|(?:godot|python|flask|react|node|vite|fastapi|javascript) (?:project|server|api|tool|script))"
@@ -34,6 +37,8 @@ RECENT_WHY = re.compile(WHY.format(r"(?:it|(?:the |my |our |this )?(?:project|ap
                         r"|whats (?:stopping (?:the|my) (?:app|project|server) from (?:starting|running)|missing from (?:my|the) project)")
 OTHER = re.compile(r'\b(?:spreadsheet|excel|powerpoint|sheets|presentation|lyrics|video|intro|podcast|movie|speech|story|logo|copy|outline|ideas?|mockup|mock up|instructions|tutorial|explain|describe|draft|rather|instead|change|update|edit|fix)\b')
 NAMES = {'codex': 'Codex', 'omp': 'OMP'}
+SELF = 'terppilot'              # it wrote that project itself, see ownpage.py
+WRITERS = NAMES | {SELF: 'TerpPilot'}
 RESERVED = re.compile('con|prn|aux|nul|com[0-9]|lpt[0-9]')
 LOOP = ('It builds, I run it, look at it and send faults back, up to 3 rounds, in this project.\n'
         'Only this chat, this session and a local browser preview. Say “stop” to end it.\n'
@@ -41,8 +46,11 @@ LOOP = ('It builds, I run it, look at it and send faults back, up to 3 rounds, i
 BUILD_ONLY = re.compile(r'^(?:please )?just (?:make|build|create|code|write) |\b(?:without (?:checking|testing|running)|build only|no (?:checks?|testing|preview))\b', re.I)
 
 
-def intent(text, remembered, window):
+def intent(text, remembered, window, mine=False):
+    """mine: the page in front is the preview of one that TerpPilot wrote itself."""
     text = text.replace("'", '').replace('’', '')
+    if mine and ownpage.CHANGE.fullmatch(text) and not ownpage.SCREEN.search(text) and not BUILD.fullmatch(text):
+        return 'change'
     if remembered:
         if re.fullmatch(r'(?:and )?(?:check|test|try) it yourself(?: please)?', text):
             return 'check'
@@ -99,7 +107,7 @@ def prompt(raw):
 
 def valid(record):
     return (isinstance(record, dict) and set(record) == {'app', 'name', 'at', 'device', 'inode'}
-            and isinstance(record['app'], str) and record['app'] in NAMES and isinstance(record['name'], str)
+            and isinstance(record['app'], str) and record['app'] in WRITERS and isinstance(record['name'], str)
             and re.fullmatch(r'[a-z0-9][a-z0-9-]{0,63}', record['name']) and not RESERVED.fullmatch(record['name'])
             and type(record['at']) in (int, float) and 0 < record['at'] < float('inf')
             and all(type(record[key]) is int for key in ('device', 'inode')))
@@ -166,10 +174,13 @@ class Projects:
         self.owner, self.host = owner, owner.host
         self.last = saved[0] if saved else None
         self.pending = self.preview = self.failure = None
+        self.agreed = None             # the page and the model that he said yes to for changes
         self.starting = threading.Lock()
 
     def begin(self, raw, stopped):
         named = [a for a in NAMES if re.search(rf'\b{a}\b', raw, re.I)]
+        if ownpage.small(raw):
+            return self.ready_made(raw, stopped)
         if len(named) > 1:
             raise pc.Trouble('Which agent should start this project, Codex or OMP?')
         recent = sorted(self.owner.contacts, key=lambda a: -self.owner.contacts[a]['at'])
@@ -177,8 +188,18 @@ class Projects:
         app = next((a for a in choices if a in self.owner.hub.apps and not self.owner.private(a)
                     and self.owner.hub[a].available() and (a != 'omp' or self.owner.hub[a].connection())), '')
         if not app:
-            raise pc.Trouble('Connect ' + (NAMES[named[0]] if named else 'OMP or Codex') + ' first. No project was created.')
-        slug = name(raw)
+            if named:
+                raise pc.Trouble(f'{NAMES[named[0]]} is not connected here. Say it without {NAMES[named[0]]}, and I write it myself.')
+            return self.write(raw, stopped)
+        folder = self.free(name(raw), app, stopped)
+        automatic = not BUILD_ONLY.search(raw)
+        text = prompt(raw)
+        if automatic:
+            text += '\nIf I report a local preview fault, fix only that fault under these same limits.'
+        step = dict(app=app, text=text, title=folder.name, folder=str(folder), wish=raw, automatic=automatic)
+        return self.owner.new(step, cancelled=stopped, fresh=self)
+
+    def free(self, slug, app, stopped):
         folder = folder_for(slug)
         for suffix in range(2, 1001):
             if not os.path.lexists(folder):
@@ -188,12 +209,130 @@ class Projects:
             raise pc.Trouble('Please give the project a different name.')
         if stopped() or self.owner.private_folder(app, folder):
             raise pc.Trouble('I can’t use that project folder.')
-        automatic = not BUILD_ONLY.search(raw)
-        text = prompt(raw)
-        if automatic:
-            text += '\nIf I report a local preview fault, fix only that fault under these same limits.'
-        step = dict(app=app, text=text, title=folder.name, folder=str(folder), wish=raw, automatic=automatic)
-        return self.owner.new(step, cancelled=stopped, fresh=self)
+        return folder
+
+    # ---- without a coding agent -------------------------------------------
+    def mind(self):
+        """Where a page of his goes when his own model writes it, or trouble that says what is missing."""
+        if short := getattr(getattr(self.host, 's', None), 'limited', None):
+            raise pc.Trouble(short.text() + ' Or say “make me a small game”: that one is ready-made.')
+        return parts.goes(parts.now()['brain'])
+
+    def ready_made(self, raw, stopped):
+        """The small game that the bar offers first. Nothing is asked of a model, so it works for everybody and at once."""
+        godot = projectrun.godot() if re.search(r'\bgodot\b', raw, re.I) else ''
+        if re.search(r'\bgodot\b', raw, re.I) and not godot:
+            raise projectrun.missing('Godot')
+        folder = self.free('small-game', SELF, stopped)
+        what = f'Put a small game into a new folder and start it in {"Godot" if godot else "your browser"}'
+        if not self.host.approve(what, folder.name, many=[str(folder), *[godot] * bool(godot), 'It is ready-made. Nothing leaves this PC.'], literal_lines=True):
+            return 'Then I left it.'
+        record = self.put(folder, ownpage.start(raw, bool(godot)), raw, stopped)
+        self.show(record, stopped)
+        return ('Here is your game. ' + ('Press Space, then the arrow keys.' if godot else 'Press Space or click to play.') +
+                (f' It is yours, in Projects, {folder.name}.' if godot else ' To change it, say for example “make the stars faster”.'))
+
+    def write(self, raw, stopped):
+        """No coding agent is here. One page is what his own model can write in one go."""
+        if ownpage.OTHER.search(raw):
+            raise pc.Trouble('That needs a coding agent, and none is connected here. Say “install Codex”, and I show you its installer first. Or ask for a web page: I write that myself.')
+        to = self.mind()
+        folder = self.free(name(raw), SELF, stopped)
+        if not self.host.approve('Write this page and open it in your browser', folder.name, many=[f'“{raw}”', f'Goes into {folder}', f'Your words go to {to}, nothing else' if to else 'Nothing leaves this PC'], literal_lines=True):
+            return 'Then I left it.'
+        text = self.asks(ownpage.new(raw), stopped, 'Writing your page')
+        record = self.put(folder, [('index.html', text.encode())], raw, stopped)
+        if fault := self.show(record, stopped, raw):
+            text = self.asks(ownpage.mend(fault, text), stopped, 'Mending a fault I saw')
+            (folder / 'index.html').write_bytes(text.encode())
+            if fault := self.show(record, stopped, raw):
+                return f'It is open, but not right yet: {fault}. Say what should be different.'
+        return f'It is open in your browser. The file is in Projects, {folder.name}. Say what should be different.'
+
+    def asks(self, question, stopped, says):
+        def check():
+            if stopped():
+                raise pc.Declined('Stopped.')
+        self.host.push(t='step', text=says)
+        answer = self.host.brain('fast', whose='projects').ask(question, before=check)
+        check()
+        return ownpage.page(answer)
+
+    def put(self, folder, files, wish, stopped):
+        if stopped():
+            raise pc.Declined('Stopped.')
+        record = dict(self.create(folder), app=SELF)
+        for file, data in files:
+            (folder / file).write_bytes(data)
+        with self.owner.lock:
+            self.last, self.pending, self.failure = record, None, None
+        self.owner.save()
+        return record
+
+    def show(self, record, stopped, wish=''):
+        """Runs what was just written, under the yes that named it. With a wish it is loaded in a throwaway browser first. Gives what is wrong with it."""
+        folder = self.folder(record)
+        plan = projectrun.plan(folder)
+        self.close()
+        preview = projectrun.Preview(plan, alone=True)
+        try:
+            preview.start(stopped)
+            fault = projectcheck.inspect(preview, wish, stopped).fault if wish else ''
+            if not fault or 'line' not in fault and 'blank' not in fault:           # that a button did not answer is a guess, an error on loading is none
+                fault = ''
+            if stopped():
+                raise pc.Declined('Stopped.')
+            self.preview = preview
+        finally:
+            if preview is not self.preview:
+                preview.close()
+        self.open(preview)
+        return fault
+
+    def open(self, preview):
+        from pilot import Stop
+        window, url = preview.window, ''
+        if not window:
+            url = f'http://127.0.0.1:{preview.port}/'
+            try:
+                window = self.host.desktop.go(url).at['window_id']
+            except (RuntimeError, Stop):
+                raise pc.Trouble(f'It is ready in {preview.plan.file.parent}, but I couldn’t open the browser.') from None
+        if loop := self.host.addons.get('playtest'):
+            preview.handoff(loop, window, url)
+
+    def mine(self, window):
+        """Is the page in front the one that TerpPilot wrote and is showing?"""
+        return bool(self.last and self.last['app'] == SELF and self.preview and self.preview.server
+                    and str(getattr(window, 'url', '') or '').startswith(f'http://127.0.0.1:{self.preview.port}/'))
+
+    def change(self, raw, stopped):
+        record, to = self.last, self.mind()
+        folder = self.folder(record)
+        file = projectrun.plan(folder).file
+        was = file.read_bytes()
+        text = was.decode('utf-8', 'replace')
+        if len(was) > ownpage.MOST or privacy.secret(text):
+            raise pc.Trouble('I can’t hand this page to my model. Nothing was changed.')
+        if self.agreed != (record, to):         # once for this page and this model. Taking it back is there for what comes of it
+            if not self.host.approve(f'Change {folder.name}', folder.name, many=[f'“{raw}”', f'The page and your words go to {to}' if to else 'Nothing leaves this PC', 'Further changes to this page need no new yes'], literal_lines=True):
+                return 'Then I left it as it is.'
+            self.agreed = record, to
+        new = self.asks(ownpage.change(raw, text), stopped, 'Changing your page').encode()
+        if self.folder(record) != folder or file.read_bytes() != was:
+            raise pc.Trouble('The page was changed meanwhile. I left it alone.')
+
+        def back():
+            if self.folder(record) != folder or file.read_bytes() != new:
+                raise undo.Gone('The page was changed since. I left it alone.')
+            file.write_bytes(was)
+            self.show(record, lambda: False)
+        file.write_bytes(new)
+        if fault := self.show(record, stopped, raw):
+            back()
+            return f'I tried, but then the page did not load: {fault}. It is as it was before.'
+        undo.note(self.host, 'text', f'the change to {folder.name}', back)
+        return 'Changed. Not right? Say “undo that”.'
 
     def create(self, folder):
         if folder_for(folder.name) != folder:
@@ -332,7 +471,7 @@ class Projects:
             if check and isinstance(e, projectrun.BadStart):
                 return projectcheck.Result(fault=e.observation)
             if action == 'where':
-                return f'{folder.name} with {NAMES[record["app"]]}.\nNo verified preview.\n{issue}'
+                return f'{folder.name} with {WRITERS[record["app"]]}.\nNo verified preview.\n{issue}'
             return issue
         if action != 'run':
             running = self.preview and self.preview.plan == plan and self.preview.ready()
@@ -341,7 +480,7 @@ class Projects:
             next_step = 'Say “show me the preview”.' if running else error or 'Say “run my last project” to check it.'
             if action == 'why':
                 return 'The preview is answering now.' if running else error or f'I found {plan.file.name}. {next_step}'
-            return f'{folder.name} with {NAMES[record["app"]]}.\n{state}: {plan.kind} in {plan.file.relative_to(folder)}.\n{next_step}'
+            return f'{folder.name} with {WRITERS[record["app"]]}.\n{state}: {plan.kind} in {plan.file.relative_to(folder)}.\n{next_step}'
         if not self.starting.acquire(blocking=False):
             return 'I’m already starting a preview.'
         try:
@@ -378,7 +517,7 @@ class Projects:
                 raise pc.Trouble('The start file changed. Please ask again.')
             if check and preview and preview.plan.file.parent == plan.file.parent:
                 self.close()  # A supporting file can change without touching the start file.
-            preview = projectrun.Preview(plan)
+            preview = projectrun.Preview(plan, alone=record['app'] == SELF)
             try:
                 preview.start(stopped)
                 with self.owner.lock:
@@ -415,7 +554,9 @@ class Projects:
             if stopped():
                 return 'Stopped.'
             preview.handoff(loop, window, url)
-        together = beside(self.host, window, stopped)
+        together = record['app'] != SELF and beside(self.host, window, stopped)
+        if record['app'] == SELF:
+            return f'{record["name"].replace("-", " ").capitalize()} is running.'
         project = record['name'].replace('-', ' ').capitalize()
         return f'“{project}” is running as a {plan.kind}' + (' beside Agents.' if together else ', but I couldn’t arrange both windows.')
 

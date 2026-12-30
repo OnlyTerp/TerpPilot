@@ -123,8 +123,10 @@ def connect():
 def tips():
     import hello
     host = lambda limited: Fake(s=Fake(limited=limited), live=False, data=Path(tempfile.mkdtemp()), addons=dict.fromkeys(("draw", "workers", "system", "guide", "agents", "habits")), push=lambda **m: None, log=lambda *a, **k: None, desktop=Fake(current=lambda: None, front=None))
-    for level, limited, want in ((0, None, "open Notepad"), (0, 1, "open Notepad"), (1, 1, "let me practise")):
-        h = host(limited); H = hello.Hello(h); H.begin(lambda: level, None); H.closed.set(); check(f"to try first, step {level + 1}: {want}", H.tip(None) == want, H.tip(None))
+    for level, limited, want in ((0, None, "open Notepad"), (0, 1, "open Notepad"), (1, None, "make me a small game"), (1, 1, "make me a small game")):
+        h = host(limited); H = hello.Hello(h); H.begin(lambda: level, None); H.closed.set(); H.engine = False; check(f"to try first, step {level + 1}: {want}", H.tip(None) == want, H.tip(None))
+    H.engine = True; check("with Godot on this PC it is a game for that", H.tip(None) == "make me a small Godot game", H.tip(None)); H.noted("Make me a small Godot game.", dict(status="fail")); check("  one that did not work is offered again", H.tip(None) == "make me a small Godot game")
+    H.noted("Make me a small Godot game.", dict(status="done")); H.level = lambda: 2; check("  done once, practice is next, and the game is not offered again", H.tip(None) == "let me practise" and "game" in H.told_, H.tip(None))
     H = hello.Hello(host(1)); some = H.three(None) + H.anywhere() + H.ideas(None); check("without a model nothing is suggested that needs one", all(hello.short(x) or x == hello.BROWSER for x in some), some)
 
 

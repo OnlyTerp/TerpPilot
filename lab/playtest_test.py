@@ -150,7 +150,7 @@ def goes_wrong():
     check("and that goes back as well", (Path(root) / "main.py").read_text() == GAME)
     p.close()
     h, p, root = fix_game("none"); playtest.accounts = Fake(find=lambda n: None)
-    check("no agent on this PC: a sentence, no question", refuses(lambda: p.serve(dict(do="loop", act="fix"), None), "no coding agent") is True and not h.cards)
+    check("no agent on this PC: a sentence, no question", refuses(lambda: p.serve(dict(do="loop", act="fix"), None), "needs a coding agent") is True and not h.cards)
 
 
 def once_more():

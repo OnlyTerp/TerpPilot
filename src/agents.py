@@ -2427,7 +2427,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         # words.order appends earlier user turns when he answers "which one?".
         # Only this utterance can contain an address or message.
         if (stopped() or not raw or order != raw and not order.startswith(raw + " user: ")
-                or reflex.gist(raw).strip() != step.raw.strip()):
+                or reflex.gist(raw).strip() != step.raw.strip() and tongue.en(raw) != step.raw.strip()):
             raise ChangedThread()
         kind, name, body = step.kind, step.name, step.body
         if kind == "decline":
@@ -2438,7 +2438,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             _, _, kind, body, previous = pending
         if kind == "project" and name == "check":
             return self.projects.opt_in(stopped)
-        if kind == "project" and name != "build":
+        if kind == "project" and name not in ("build", "change"):
             return self.projects.handle(name, stopped)
         if kind in ("tell", "nudge", "stop", "start", "project", "queue"):
             if (not raw or raw.strip() != step.raw.strip() or held_back(raw) or redirected(body)
@@ -2450,7 +2450,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                 raise ChangedThread()
             return self.queue.handle(step.choice, window, stopped)
         if kind == "project":
-            return self.projects.begin(raw, stopped)
+            return self.projects.change(raw, stopped) if name == "change" else self.projects.begin(raw, stopped)
         if kind == "start":
             return self.team_start(window, body, stopped)
         if kind in ("permission", "changes", "stop"):
@@ -7234,7 +7234,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         if (step := agentdesk.match(self, text, raw)) and self.team_fits(step, text):
             return step
         if len(raw) <= 400 and "\n" not in raw and "\r" not in raw:
-            action = projectstart.intent(text, getattr(getattr(self, "projects", None), "last", None), window)
+            made = getattr(self, "projects", None)
+            action = projectstart.intent(text, getattr(made, "last", None), window, bool(made and made.mine(window)))
             if action and not (action == "build" and projectstart.UNSAFE.search(raw)):
                 return agentdesk.Request(self, "project", raw, name=action, body=raw)
         if HERMES_STOP.fullmatch(text):
