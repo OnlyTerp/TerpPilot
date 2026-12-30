@@ -162,7 +162,7 @@ def window():
             phones = None
             settings, port, key, url, window, shelled, session, closed = dict(record=False, hold=""), 1, "k", "u", None, False, None, threading.Event()
             socket = property(lambda s: object() if clock.at - begun > needs else None)
-            run = ahead = push = lambda s, *a, **k: None
+            run = ahead = push = captured = lambda s, *a, **k: None
         app.access = types.SimpleNamespace(Watch=lambda *a: pill()); program = types.SimpleNamespace(pid=0, poll=lambda: 0 if ends is not None and clock.at - begun > ends else None)
         app.shell = lambda *a, **k: program
         app.subprocess.run, run = lambda *a, **k: None, app.subprocess.run

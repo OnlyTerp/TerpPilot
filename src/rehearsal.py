@@ -12,7 +12,6 @@ import secrets
 import threading
 import time
 
-import access
 import effects
 import reflex
 import silent
@@ -405,6 +404,7 @@ class Room:
         return dict(step=step, lead=text["typed"] if typed else text["lead"] if self.trouble != "mute" else TEXT["alone"], say=text.get("press", text["say"]) if typed else text["say"], note=note)
 
     def show(self, heard="", good=False):
+        import access          # only the window needs the display settings
         if heard:
             self.n, self.heard, self.good = self.n + 1, heard, good
         one, now = self.lesson, self.words()

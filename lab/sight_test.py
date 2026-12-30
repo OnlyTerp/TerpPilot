@@ -253,9 +253,39 @@ def painted_controls():
     check("two presses when he asked for two", len(taps) == 2 and taps[0] == taps[1] and result["status"] == "done", (taps, result))
 
 
+def close_button():
+    from unittest.mock import patch
+    view = sight.Sight()
+    view.k, view.corner, view.window_corner = 2, (-310, -60), (-350, -90)
+    row, calls = dict(box=(10, 5, 20, 15)), []
+    def send(window, tool, **args):
+        calls.append((tool, args.get("x"), args.get("y")))
+        return dict(ok=True, text="")
+    window = Fake(at=dict(window_id=72))
+    with patch.object(native, "send", return_value=20) as hit:
+        r = view.press(window, row, "sample", send)
+        check("never press the window close button or type after it", not r["ok"] and "close" in r["text"] and not calls, r)
+        check("ask the target window with signed screen coordinates", hit.called and hit.call_args.args == (72, 0x84, 0, ((-40 & 65535) << 16) | (-280 & 65535)), hit.call_args)
+        hit.return_value = 1
+        check("the driver still gets window coordinates", view.press(window, row, send=send)["ok"] and calls == [("click", 70, 50)], calls)
+        calls.clear()
+        window.tap = lambda x, y: calls.append((x, y))
+        for result in (20, -1, 0):
+            hit.return_value = result
+            check(f"no page tap without a safe hit ({result})", not view.press(window, row)["ok"] and not calls, calls)
+        hit.return_value = 1
+        check("an ordinary page tap still uses screen coordinates", view.press(window, row)["ok"] and calls == [(-280, -40)], calls)
+        view.corner = 33000, 0
+        hit.reset_mock()
+        check("a coordinate outside the signed range cannot wrap to another target", not view.press(window, row)["ok"] and not hit.called)
+
+
 def rules():
+    from unittest.mock import patch
+    close_button()
     recognition_cache()
-    painted_controls()
+    with patch.object(native, "send", return_value=1):  # mock canvas, all client area
+        painted_controls()
     for text, step in {'point "the star" 12': dict(do="point", target="the star", id=12), 'point "a 5" at 412,300': dict(do="point", target="a 5", at=[412, 300]),
                        'point "the star" [412, 300]': dict(do="point", target="the star", at=[412, 300]), 'point "the printer icon"': dict(do="point", target="the printer icon")}.items():
         check(f"reads {text}", short(text) == step and short(brief(step)) == step, short(text))
@@ -391,9 +421,15 @@ def rules():
     t = time.perf_counter(); n = len(big.things()); ms = 1000 * (time.perf_counter() - t)
     check("300 buttons in a picture of 2560 x 1440 are found, and not one after the other", n == 300 and ms < 1500, (n, round(ms)))
     numbers_and_places()
-    out = []; w.at = dict(window_id=ctypes.windll.user32.GetDesktopWindow())
-    t = threading.Thread(target=lambda: out.append(Gone().after(w, (np.zeros((90, 90, 3), np.uint8), np.zeros((90, 90), bool)), wait=.3)), daemon=True); t.start(); t.join(5)
-    check("a window that gives no picture any more is not waited for without end", out == ["elsewhere"], out)
+    with patch.object(sight, "u", Fake(IsWindow=lambda h: True, IsWindowVisible=lambda h: True, IsIconic=lambda h: False)):
+        for moving in (False, True):
+            mask, out = np.zeros((90, 90), bool), []
+            mask[:55] = moving
+            t = threading.Thread(target=lambda: out.append(Gone().after(w, (np.zeros((90, 90, 3), np.uint8), mask), wait=.3)), daemon=True)
+            t.start()
+            t.join(5)
+            check(f"a window that gives no picture after a change: only a still image counts (moving={moving})",
+                  out == [None if moving else "elsewhere"], out)
     shown(); places(w)
 
 
@@ -511,7 +547,7 @@ class Screens:
         def monitor(h, n, x, y): x._obj.value = y._obj.value = screen; return 0
         def one(h, p): p._obj.x, p._obj.y = self.client[2] - p._obj.x if rtl else self.client[0] + p._obj.x, self.client[1] + p._obj.y; return 1
         def both(h, to, p, n): r = p._obj; w, x = r.right, self.client[0]; return fill(p, x, self.client[1], x + w, self.client[1] + r.bottom)
-        self.u = Fake(GetWindowRect=lambda h, p: fill(p, *box), GetClientRect=lambda h, p: fill(p, 0, 0, self.client[2] - self.client[0], self.client[3] - self.client[1]), ClientToScreen=one, MapWindowPoints=both, MonitorFromWindow=lambda h, n: 1,
+        self.u = Fake(SendMessageTimeoutW=lambda h, m, a, b, f, t, out: setattr(out._obj, "value", 1) or 1, GetWindowRect=lambda h, p: fill(p, *box), GetClientRect=lambda h, p: fill(p, 0, 0, self.client[2] - self.client[0], self.client[3] - self.client[1]), ClientToScreen=one, MapWindowPoints=both, MonitorFromWindow=lambda h, n: 1,
                       GetDpiForWindow=lambda h: self.dpi, GetWindowDpiAwarenessContext=lambda h: 1, GetAwarenessFromDpiAwarenessContext=lambda x: aware, GetWindowDC=lambda h: 1, PrintWindow=draw, ReleaseDC=lambda *a: 1)
         self.g = Fake(CreateCompatibleDC=lambda d: 1, CreateDIBSection=paper, SelectObject=lambda *a: 1, DeleteObject=lambda *a: 1, DeleteDC=lambda *a: 1)
         self.dll = Fake(shcore=Fake(GetDpiForMonitor=monitor), dwmapi=Fake(DwmGetWindowAttribute=lambda h, n, p, s: fill(p, *self.dwm) and 0))
@@ -673,6 +709,28 @@ def numbers_and_places():
         check(f"numbers in a full toolbar, {name}: none over another, none over an icon, all in the picture", not clash and not hidden and len(at) >= least and all(a[0] >= 0 and a[1] >= 0 and a[2] <= wide and a[3] <= high for a in at), (len(at), clash, hidden))
     at, _, _ = numbers(np.full((200, 200, 3), 250, np.uint8), {1: (50, 50, 70, 70), 2: (45, 30, 90, 47)}, labels={2: "Send"})
     check("a number does not hide the words above its icon", len(at) == 1 and not common(at[0], (45, 30, 90, 47)), at)
+    # OCR sometimes reads one of the icons in a strip as a short word. A badge
+    # immediately under that icon looks like its number, even without overlap.
+    strip = {1201: (12, 32, 36, 52), 1202: (12, 68, 36, 88), 1203: (12, 104, 36, 124)}
+    at, _, _ = numbers(np.full((155, 240, 3), 250, np.uint8), strip, labels={1201: "LY", 1203: "0/7"})
+    check("a tool's number is not wedged against the tool above or below", len(at) == 1 and at[0][0] >= 36, at)
+    at, _, _ = numbers(np.full((155, 46, 3), 250, np.uint8), strip, labels={1201: "LY", 1203: "0/7"})
+    check("no number instead of a misleading one when there is no room beside the strip", not at, at)
+
+    # A thin gap can disappear when neighbouring outlines are joined to find icons.
+    tools = np.full((96, 180, 3), 240, np.uint8)
+    for x in (36, 62, 88):
+        cv2.rectangle(tools, (x - 12, 32), (x + 11, 55), (253,) * 3, -1)
+        cv2.rectangle(tools, (x - 12, 32), (x + 11, 55), (208,) * 3)
+        cv2.line(tools, (x - 6, 40), (x + 6, 48), (80,) * 3, 2)
+    for vertical, page in enumerate((tools, cv2.transpose(tools))):
+        found = sight.things(page, [], 1)
+        s, rows = seen(page, {i: b for i, (role, _, _, b) in enumerate(found, 1) if role == "Icon"})
+        s.drawn(rows)
+        points = [(44, x) if vertical else (x, 44) for x in (36, 62, 88)]
+        hits = [s.spot(dict(target="tool", at=p), rows) for p in points]
+        check("each framed tool has its own number and a point stays on it " + ("down" if vertical else "across"),
+              len({r["id"] for r in hits}) == 3 and all(r["id"] and max(abs(a - b) for a, b in zip(sight.middle(r["box"]), p)) < 3 for r, p in zip(hits, points)), found)
 
     page = np.full((200, 300, 3), 250, np.uint8); cv2.line(page, (52, 52), (72, 72), (0, 0, 0), 2)
     s, rows = seen(page, {1: (50, 50, 80, 80), 2: (82, 54, 102, 74), 3: (150, 40, 290, 90), 4: (260, 55, 280, 75)}, labels={3: "Search"}); s.drawn(rows)
@@ -773,6 +831,26 @@ def lines():
         size, k, corner, at = 1.0, 1.0, (0, 0), 0
         def shot(self, window):
             page = np.full((300, 400, 3), 255, np.uint8); self.draw(page, time.perf_counter() - self.at); return page
+    def last_frame(x, y, repeated=False):
+        s = Film()
+        row = dict(id=1, role="Button", label="Edit", box=(100, 80, 160, 110), read=s.reads)
+        s.rows = {1: row}
+        if repeated:
+            s.rows[2] = dict(row, id=2, box=(100, 140, 160, 170))
+        s.read = np.full((300, 400, 3), 255, np.uint8)
+        final = s.read.copy()
+        final[y:y + 9, x:x + 9] = 0
+        frames = iter((s.read, final))
+        s.shot = lambda window: next(frames)
+        try:
+            return s.ready(w, row)[0] is row
+        except ValueError as error:
+            if "look again" not in str(error):
+                raise
+            return False
+    check("a button changed in the last frame before a press", not last_frame(120, 90))
+    check("the name beside one of two Edit buttons changed in the last frame", not last_frame(78, 90, True))
+    check("a clock across the window keeps ticking", last_frame(310, 210, True))
     def press(s, box=None):
         _, before = s.ready(w); s.at = time.perf_counter(); return s.after(w, before, box, .6)
     square = lambda page, x, y, on=True, e=20: on and cv2.rectangle(page, (x, y), (x + e, y + e), (0, 0, 0), -1)
@@ -858,7 +936,7 @@ def main():
         check("and presses them like any other brain", r["status"] == "done" and r["S"]["tab"] == "Priya Nair", r)
         t = time.perf_counter(); r = run("click save draft"); quick = round(1000 * (time.perf_counter() - t))
         check("a short command needs no model here either", r["status"] == "done" and r["calls"] == 0 and r["S"]["drafts"] == 1, r)
-        r = run("click send", 'fail "Asked."')
+        r = run("click send", 'ask "What should I send?"')
         check("but Send still goes the long way", r["S"]["sent"] == 0 and r["calls"] == 1, r)
         r = run("Write in the box and press enter", 'click <edit 1>\ntype "abc"\nkey enter\ndone shows "Messages sent: 1" "Sent."', 'fail "Another conversation is open now."', meanwhile=lambda: js("S.tab = 'Ada Lovelace'; draw()"))
         check("a yes for enter does not count for another conversation either", r["S"]["sent"] == 0 and r["asked"] == ["Press enter"] and "dropped" in r["heard"][-1][0], r)

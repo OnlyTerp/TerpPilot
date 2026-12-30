@@ -72,39 +72,42 @@ def rules(code):
     return tuple(phrase(k) for k in ENGLISH)
 
 
+SITE = r'[a-z][a-z0-9-]{2,39}'
+SHOPS = re.compile(rf'\b({SITE}(?:,\s*{SITE}){{0,4}},? and {SITE}) windows\b', re.I)
+
+
 def shop_windows(words, listed, desktop):
     """Product titles can be identical. Only an explicit list of windows can name sites instead."""
-    if tongue.code != 'en' or not re.match(r'(?i)^(?:please )?(?:compare|check|read)\b', words):
-        return {}
+    if (tongue.code != 'en' or not re.match(r'(?i)^(?:please )?(?:compare|check|read)\b', words)
+            or not (match := SHOPS.search(words))):
+        return None
     _, excluding, negative, _ = rules('en')
     plain = tongue.plain(words)
     if negative.search(plain) or excluding.search(plain):
-        return {}
+        return None
     import page
     import reflex
-    site = r'[a-z][a-z0-9-]{2,39}'
-    match = re.search(rf'\b({site}(?:,\s*{site}){{0,4}},? and {site}) windows\b', words, re.I)
-    if not match:
-        return {}
     sites = re.split(r',\s*(?:and )?| and ', match[1], flags=re.I)
     if len({s.casefold() for s in sites}) != len(sites):
-        return {}
-    choices = {}
+        return None
+    choices, missing = {}, []
     for name in sites:
         hits = [x for x in listed if x['app_name'].casefold() in reflex.BROWSERS
                 and position(tongue.plain(x['title']), name.casefold()) >= 0]
-        if len(hits) != 1 or not visible(hits[0], desktop):
-            return {}
+        if len(hits) != 1:
+            return None
         x, = hits
         number = desktop.numbers[x['window_id']]
-        if number in choices:
-            return {}
-        address = page.address(x['window_id'])
+        if number in choices or number in missing:
+            return None
+        if not visible(x, desktop) or not (address := page.address(x['window_id'])):
+            missing.append(number)
+            continue
         host = page.host_of(address)
         if not address.startswith('https://') or not re.fullmatch(re.escape(name.casefold()) + r'\.[a-z]{2,}', host):
-            return {}
+            return None
         choices[number] = dict(x, read_site=host, read_name=name)
-    return choices
+    return (choices, missing) if len(choices) >= 2 else None
 
 
 def select(goal, desktop, front=None, previous=None):
@@ -147,8 +150,8 @@ def select(goal, desktop, front=None, previous=None):
                         if skip:
                             omit.add(hwnd)
     if not all_open and len(found) < 2:
-        if 'windows' in words.lower() and (shops := shop_windows(words, listed, desktop)):
-            return shops, [], opened
+        if ('windows' in words or 'Windows' in words) and (shops := shop_windows(words, listed, desktop)):
+            return *shops, opened
         return None
     choices, missing = {}, []
     for x in listed:

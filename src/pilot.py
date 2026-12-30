@@ -4461,6 +4461,7 @@ class TerpPilot:
         """led: he said go on, and this is the long job that he means. Only what he says now is an order of his: the words of that job are what the brain is told."""
         start = time.perf_counter()
         single = was_open is not None       # restarting an invalid first look, not starting a new job
+        told_late, asked_for = bool(head), goal
         initial_windows = getattr(desktop, "listed", None) if not single and turns is LOCAL_TURNS else None
         choosing = self.open and not self.chess_question and not self.guest
         answering = choosing and bool(talk)
@@ -4991,6 +4992,10 @@ class TerpPilot:
             if not desktop:
                 raise
             view = None if reading else f"The window in front cannot be read ({e})."
+        except (OSError, knobs.COMError):
+            if not reading:
+                raise
+            view = None                     # the other windows still have their own results
         if reading:
             view, together = reading.finish(view, met)
         first_reading = reading
@@ -5480,6 +5485,18 @@ class TerpPilot:
             lines.telling, lines.reading, self.lines = self.telling, not goal, lines
             import manyforms
             if manyforms.requested(goal):
+                if (told_late or goal != asked_for) and local and not (reading and reading.goal == goal or acted or self.steps or went or begun or returning):
+                    # Said while the look was already under way, or longer by now. Hear him out, then look at all of its windows together.
+                    while head:
+                        goal, sure = head(goal)
+                        if not goal or self.halted or self.gone():
+                            return finish("stopped", "") if self.halted else None
+                        head = None if sure else head
+                    self.shown = self.telling = self.pictured = self.sheet = None
+                    result = self._work(goal, self.window, LOCAL_TURNS, desktop, talk, second=second, late=late, voice_app=voice_app)
+                    if result:
+                        result["calls"] += calls - 1
+                    return result
                 # A missing or ambiguous second title must never turn this into
                 # ordinary unbound edits in whichever window is in front.
                 if not reading or not reading.forms or self.steps or scope.omitted or reading.goal != goal:

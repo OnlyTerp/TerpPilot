@@ -51,6 +51,13 @@ class Results(unittest.TestCase):
         self.assertEqual(markets.destination(f"open pool {pool} on GeckoTerminal"), "https://www.geckoterminal.com/solana/pools/" + pool)
         self.assertIsNone(markets.destination(f"open token {pool} on GeckoTerminal"))
 
+    def test_words_about_a_chart_are_no_symbol(self):
+        for text in ("show me this chart on TradingView", "open the live chart on TradingView", "open that chart on TradingView", "open a new chart on TradingView",
+                     "open my chart on TradingView", "open the full chart on TradingView", "open the daily chart on TradingView"):
+            self.assertIsNone(markets.destination(text), text)
+        for text in ("open the BTC chart on TradingView", "open aapl chart on TradingView"):
+            self.assertIsNotNone(markets.destination(text), text)
+
     def test_charts_and_pairs(self):
         for said, url in (
             ("new pairs on dex screener under 3 hours old with over $25,000 liquidity", "https://dexscreener.com/new-pairs?maxAge=3&minLiq=25000"),
