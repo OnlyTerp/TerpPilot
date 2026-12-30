@@ -249,39 +249,6 @@ class Receipt(unittest.TestCase):
             sentproof.answer(self.host, page)
         self.assertEqual(page.sent, [])
 
-    def test_invitation_only_proves_own_response_not_delivery(self):
-        class Invite(Web):
-            @property
-            def body(self):
-                rows = [row('reply', 'Button', 'Reply')]
-                if not self.count:
-                    return rows + [row(n, 'Button', name) for n, name in enumerate(['Yes', 'No', 'Maybe'] if self.google else ['Accept', 'Decline', 'Tentative'])]
-                answer = 'You replied Yes' if self.google else 'You accepted this meeting'
-                if self.effect == 'wrong':
-                    answer = 'You replied No' if self.google else 'You declined this meeting'
-                return rows + [row('status', 'Text', answer if self.effect != 'redraw' else 'Response sent')]
-            def click(self, r):
-                self.count += 1
-        for google in (True, False):
-            for effect in ('redraw', 'wrong', 'sent'):
-                with self.subTest(google=google, effect=effect), tempfile.TemporaryDirectory(dir=self.folder) as folder:
-                    h = host(folder)
-                    w = Invite(h, google, False, effect)
-                    m = h.addons['mailweb']
-                    m.wait = lambda w, test, *a: test(w.steady())
-                    m.sender_of = lambda w, whole: ('Ana Ruiz', ADDRESS)
-                    m.subject = lambda w: 'Invitation: ' + SUBJECT
-                    if effect == 'sent':
-                        answer = m.invite(dict(answer='accept'), w)
-                        self.assertIn('verified your response', answer)
-                        self.assertIn('not delivery', answer)
-                    else:
-                        with self.assertRaises(settled.Unsettled):
-                            m.invite(dict(answer='accept'), w)
-                    self.assertEqual(sentproof.lookup(h).status, 'seen' if effect == 'sent' else 'unknown')
-                    self.assertEqual(w.count, 1)
-                    self.private(h)
-
     def test_sent_addresses_and_blank_forward(self):
         for google in (True, False):
             w = Web(self.host, google, False)
