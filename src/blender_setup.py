@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 KIT = ROOT / 'kit'
 BUNDLE = ROOT / 'addons' / 'blender' / 'bundle.toml'
 # Pin the whole list (including the manifest) before reading any path from it.
-DIGEST = '13305379cf54de56b7481c235880f7804cb63275aac64c6da13e6c6dbf8d93b6'
+DIGEST = '82243b470d18ef03170d68480ff948dc560fae4c06162cd10aae33ece537f80c'
 FAILED = "I couldn't verify the helper in Blender. Check Preferences, Add-ons. I didn't send the edit."
 
 
@@ -32,7 +32,7 @@ def ready(pid):
     folder = Path(os.environ['LOCALAPPDATA']) / 'TerpPilot' / 'Blender' / str(pid)
     try:
         marker = folder / 'version'
-        return marker.stat().st_mtime >= psutil.Process(pid).create_time() and marker.read_text('ascii') == '0.5.0'
+        return marker.stat().st_mtime >= psutil.Process(pid).create_time() and marker.read_text('ascii') == '0.5.1'
     except (OSError, psutil.Error):
         return False
 
