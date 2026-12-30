@@ -162,6 +162,14 @@ def starts(path):
     return not (os.path.isdir(path) and not ext.startswith(".{")) and (ext in RUNS or bool(c.WinDLL("shlwapi").AssocIsDangerous(w.LPCWSTR(ext))))
 
 
+def own_words(text, said):
+    """Is all of this, word for word and in one piece, what he said himself in this request? Only plain writing: an address, a command or signs that nobody sees are more than the words in them."""
+    cut = lambda x: re.findall(r"[^\W_]+(?:'[^\W_]+)*", x.casefold().replace("\u2019", "'"))
+    some, his = cut(text), cut(said)
+    plain = re.fullmatch(r"(?:[^\W_]|['\u2019\"\u201c\u201d()?!;-]|[.,:](?=\s|$|[\"\u201d)])| (?! ))+", text.strip())
+    return bool(some and plain) and any(his[n:n + len(some)] == some for n in range(len(his) - len(some) + 1))
+
+
 def simple(name):
     """Letters of every script stay, with the marks that belong to them: "Наушники" or "扬声器" is all the name that a device has on some PCs."""
     name = re.sub(r"\.exe$", "", unicodedata.normalize("NFC", str(name)).casefold().replace("i\u0307", "i"))         # the last is a Turkish capital i
@@ -2662,7 +2670,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if proposed != text:
                 raise Trouble("the token addresses do not match exactly. I left the clipboard alone")
         else:
-            if step.get("text") and self.host.said:
+            if step.get("text") and self.host.said and not own_words(str(step["text"]), getattr(self.host, "order", "") or ""):          # what he has just dictated himself is no secret and no trap
                 self.allowed("text", f'Copy "{whole(step["text"])}"')
             text = str(step["text"]) if step.get("text") else self.words(step["id"], window) if step.get("id") is not None else self.selected(window)
         if not text.strip():
