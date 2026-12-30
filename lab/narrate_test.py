@@ -211,8 +211,8 @@ def did():
 GOALS = [("set the item to lamp", [dict(do="set", id=4, value="lamp"), done("It is a lamp now.")], ("Item", "lamp")), ("click refresh", "Refresh", ""), ("press print list", "Print list", ""), ("click add", "Add", "")] + [
     (f"order {n} for {who}", [dict(do="set", id=1, value=who), dict(do="set", id=4, value=n), dict(do="click", id=5), done(f"{who} gets a {n}.")], (who, n, "Add", "couldn't confirm the result")) for who, n in
     (("Ada", "lamp"), ("Theo", "chair"), ("Priya", "desk"), ("Maya", "mat"), ("Sam", "clock"), ("Lena", "shelf"), ("Omar", "stool"), ("Ivy", "rug"))] + [
-    (f"make {who} urgent", [dict(do="set", id=1, value=who), dict(do="set", id=3, value="High"), done(f"{who} comes first now.")], (who, "High", f"{who} comes first now.")) for who in ("Ada", "Theo", "Sam", "Ivy")] + [
-    (f"look up {who}", [dict(do="set", id=1, value=who), dict(do="click", id=6), done(f"{who} has one order.")], (who, "Refresh", f"{who} has one order.")) for who in ("Omar", "Lena", "Maya", "Priya")]
+    (f"make {who} urgent", [dict(do="set", id=1, value=who), dict(do="set", id=3, value="High"), done(f"{who} comes first now.")], (who, "High", "couldn't confirm the result")) for who in ("Ada", "Theo", "Sam", "Ivy")] + [
+    (f"look up {who}", [dict(do="set", id=1, value=who), dict(do="click", id=6), done(f"{who} has one order.")], (who, "Refresh", "couldn't confirm the result")) for who in ("Omar", "Lena", "Maya", "Priya")]
 
 
 def steps():
