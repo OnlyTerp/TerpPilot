@@ -136,7 +136,7 @@ def still() -> bool:
 def _style(high: bool = False) -> None:
     global ZOOM, _sheet
     dpi = Gdk.Screen.get_default().get_resolution()
-    ZOOM = max(.75, min(3.0, round(dpi / 96, 2))) if dpi > 0 else 1.0        # some X servers say 96.2, and nobody has set that
+    ZOOM = max(.75, min(3.0, dpi / 96)) if dpi > 0 else 1.0
     css = CSS.replace("@dim@", "#d6dacf" if high else "#a6ac9f").replace("@hair@", "rgba(255,255,255,.45)" if high else "rgba(255,255,255,.1)")
     css = re.sub(r"(\d+(?:\.\d+)?)px", lambda m: "%gpx" % (float(m[1]) * ZOOM if float(m[1]) > 1.5 else float(m[1])), css)
     fresh = Gtk.CssProvider()

@@ -441,16 +441,17 @@ def test_find_models_keeps_the_choice_until_a_menu_item_is_picked(tmp_path):
 
 def test_no_place_grows_the_window_off_the_screen(tmp_path):
     run("""
+        from terp.ui.look import u                  # the newest Xvfb says 100 dots to the inch, and lengths grow with that
         for t in ("a", "a b c " * 60, "x" * 400):
             for s in ("listening", "done", "trouble"):
                 ui.show(s, text=t, fix="Fix it"); later()
                 x, y, w, h = ui._bar.to
-                assert w <= 420 and h <= 130, (s, len(t), w, h)
+                assert w <= u(420) and h <= u(130), (s, len(t), w, h)
         ui.ask("word " * 2000, asked.append); later(.4)
         x, y, w, h = ui._bar.to
-        assert w == 420 and h < 420 and ui._bar.long.get_visible() and ui._bar.asked.get_text() == "word " * 2000
+        assert w == u(420) and h < u(420) and ui._bar.long.get_visible() and ui._bar.asked.get_text() == "word " * 2000
         ui.ask("Send: ok", asked.append); later(.4)
-        assert ui._bar.to[3] < 200 and not ui._bar.long.get_visible()
+        assert ui._bar.to[3] < u(200) and not ui._bar.long.get_visible()
     """, tmp_path)
 
 
