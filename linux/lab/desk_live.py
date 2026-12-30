@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import pty
 import shlex
 import shutil
@@ -110,16 +111,24 @@ class Seen:
             time.sleep(.02)
 
 
-def there() -> list[int]:
-    """The programs on the second desk: all of them have its folder in their environment."""
+def nested() -> list[int]:
+    """The user's programs that have process numbers of their own, as all in a copy do. What a program is called and what it was started with cannot be seen from out here on every system."""
     out = []
     for p in Path("/proc").glob("[0-9]*"):
         try:
-            if b"TERPPILOT_HOME=/tmp/desk/own" in (p / "environ").read_bytes().split(b"\0"):
+            if p.stat().st_uid == os.getuid() and len(re.search(r"^NSpid:(.*)$", (p / "status").read_text(), re.M)[1].split()) > 1:
                 out.append(int(p.name))
-        except OSError:
+        except (OSError, TypeError):
             pass
     return out
+
+
+BEFORE = set(nested())                                  # a browser of the user's may have some, too
+
+
+def there() -> list[int]:
+    """The programs on the second desk."""
+    return [p for p in nested() if p not in BEFORE]
 
 
 def copies() -> list[str]:
