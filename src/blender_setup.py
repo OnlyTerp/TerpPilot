@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import tempfile
 import time
+import tomllib
 import zipfile
 
 import psutil
@@ -18,19 +19,11 @@ import pc
 import physical
 import privacy
 
-HELPER = Path(__file__).resolve().parents[1] / 'kit' / 'blender_pilot.py'
-# The script is outside the add-on folder whose contents the approval card seals.
-DIGEST = '37fd088f4c830cb68ca7c4ae89847d9abfc483962253dc95e488fb0f5da8fe8c'
-MANIFEST = '''schema_version = "1.0.0"
-id = "terppilot"
-version = "0.2.0"
-name = "TerpPilot"
-tagline = "Apply spoken edits to a mesh"
-maintainer = "TerpPilot"
-type = "add-on"
-blender_version_min = "4.2.0"
-license = ["SPDX:Apache-2.0"]
-'''
+ROOT = Path(__file__).resolve().parents[1]
+KIT = ROOT / 'kit'
+BUNDLE = ROOT / 'addons' / 'blender' / 'bundle.toml'
+# Pin the whole list (including the manifest) before reading any path from it.
+DIGEST = '7b0fc080e28f73f77db60d414310f00588ac0ea8caefafe1c2cd17ae80866184'
 FAILED = "I couldn't verify the helper in Blender. Check Preferences, Add-ons. I didn't send the edit."
 
 
@@ -38,19 +31,33 @@ def ready(pid):
     # Blender leaves its mailbox behind on exit. Windows reuses PIDs.
     folder = Path(os.environ['LOCALAPPDATA']) / 'TerpPilot' / 'Blender' / str(pid)
     try:
-        return folder.stat().st_mtime >= psutil.Process(pid).create_time()
+        marker = folder / 'version'
+        return marker.stat().st_mtime >= psutil.Process(pid).create_time() and marker.read_text('ascii') == '0.4.0'
     except (OSError, psutil.Error):
         return False
 
 
-def source():
+def checked(path, digest):
     try:
-        code = HELPER.read_bytes().replace(b'\r\n', b'\n')
+        code = path.read_bytes().replace(b'\r\n', b'\n')
     except OSError:
-        raise pc.Trouble('This installation is missing the Blender helper.') from None
-    if hashlib.sha256(code).hexdigest() != DIGEST:
+        raise pc.Trouble('This installation is missing part of the Blender helper.') from None
+    if hashlib.sha256(code).hexdigest() != digest:
         raise pc.Trouble('The Blender helper has changed. I did not install it.')
     return code
+
+
+def source():
+    bundle = tomllib.loads(checked(BUNDLE, DIGEST).decode('utf-8'))
+    files = {'blender_manifest.toml': bundle['manifest'].encode('utf-8')}
+    for name, digest in bundle['files'].items():
+        files['__init__.py' if name == 'blender_pilot.py' else name] = checked(KIT / name, digest)
+    return files
+
+
+def pack(archive, files):
+    for name, data in files.items():
+        archive.writestr(name, data)
 
 
 def single(hwnd, pid):
@@ -85,10 +92,9 @@ def install(window, code, current):
         raise pc.Trouble('Finish in Blender and pause the mouse and keyboard first. Nothing was installed.')
     try:
         with tempfile.TemporaryDirectory() as folder:
-            package = Path(folder) / 'terppilot.zip'
+            package = Path(folder) / 'TerpPilot for Blender.zip'
             with zipfile.ZipFile(package, 'x') as archive:
-                archive.writestr('blender_manifest.toml', MANIFEST)
-                archive.writestr('__init__.py', code)
+                pack(archive, code)
             with physical.Session(hwnd, check) as hand:
                 if native.untouched() < .5:
                     raise pc.Trouble('Pause the mouse and keyboard first. Nothing was installed.')

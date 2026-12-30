@@ -334,13 +334,48 @@ class Request(unittest.TestCase):
     def test_blender_wrong_package(self):
         import blender_setup
         install = self.blender()
-        changed = self.s.data / 'changed.py'
-        changed.write_bytes(b'print(42)')
-        with patch.object(blender_setup, 'HELPER', changed):
+        changed = self.s.data / 'kit'
+        changed.mkdir()
+        shutil.copy(blender_setup.KIT / 'blender_pilot.py', changed)
+        with patch.object(blender_setup, 'KIT', changed):
+            self.send('Add a cone')
+            (changed / 'blender_props.py').write_bytes(b'print(42)')
             self.send('Add a cone')
         self.s.wanted.assert_not_called()
         install.assert_not_called()
         self.assertFalse(self.seen)
+
+    def test_blender_complete_package(self):
+        import ast
+        import blender_setup
+        import tomllib
+        import zipfile
+        install = self.blender()
+        self.send('Add a cone')
+        self.s.wanted.assert_called_once()
+        install.assert_called_once()
+        path = self.s.data / 'extension.zip'
+        with zipfile.ZipFile(path, 'x') as archive:
+            blender_setup.pack(archive, install.call_args.args[1])
+        with zipfile.ZipFile(path) as archive:
+            manifest = tomllib.loads(archive.read('blender_manifest.toml').decode())
+            self.assertEqual(manifest['id'], 'terppilot')
+            # Discover dependencies from the actual package, not from its file list.
+            pending, seen = ['__init__.py'], set()
+            while pending:
+                name = pending.pop()
+                if name in seen:
+                    continue
+                seen.add(name)
+                tree = ast.parse(archive.read(name))
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.ImportFrom) and node.level:
+                        names = [node.module] if node.module else [a.name for a in node.names]
+                        pending.extend(n + '.py' for n in names)
+                    if isinstance(node, ast.Assign) and getattr(node.targets[0], 'id', '') == 'bl_info':
+                        version = '.'.join(map(str, ast.literal_eval(node.value)['version']))
+                        self.assertEqual(version, manifest['version'])
+            self.assertEqual(set(archive.namelist()), seen | {'blender_manifest.toml'})
 
     def test_first_sighting(self):
         s = self.s
