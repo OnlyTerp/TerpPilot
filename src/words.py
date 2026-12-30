@@ -545,6 +545,18 @@ def quiets(text):
     return bool(is_stop(text) or says_no(text) or mode(text) in ("hush", "hold") or HUSH.match(" ".join(clean(tongue.en(text)))))
 
 
+def same_words(heard, own):
+    """Is that what the voice itself said at that moment? own: its words then. A yes may have come back garbled ("hold it" of "on it"). Anything else has to be the very words, so that a stop of his is not taken for one of its own."""
+    few, own = clean(heard), clean(own)
+    return bool(few and own) and (any(own[i:i + len(few)] == few for i in range(len(own))) or verdict(heard) is True and (sounds_own(few, own) or any(verdict(w) is True for w in own)))      # "yeah" of "say yes to send it"
+
+
+def within(heard, saying):
+    """Are these words, just so, a part of what the voice said?"""
+    few, own = clean(heard), clean(saying)
+    return bool(few) and any(own[i:i + len(few)] == few for i in range(len(own)))
+
+
 def sounds_own(few, own):
     """Can these few words be a wrong hearing of what the voice said at that place? "stop" of "the top"."""
     n = len(few)
@@ -1180,6 +1192,11 @@ def only_complaint(text):
 
 
 COMMON = SMALL | FILLER | set("he she they his her their him them user user's called named name you your are was were has have had get go open close show play put make take look find want wants need needs know tell said say please again".split())
+
+
+def one(text, n=400):
+    """All of it on one line."""
+    return " ".join(str(text or "").split())[:n]
 
 
 def about(text):

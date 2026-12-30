@@ -105,6 +105,34 @@ def listed():
     got = choose("Hats"); check("one that is greyed out is not said to be chosen", "greyed out" in got and not took, (got, took))
     got = choose("A  B"); check("the exact name goes first", not got and took == ["A  B"], (got, took))
     got = choose("A B"); check("and two that read the same are not guessed at", "not one of" in got and not took, (got, took))
+    kids.append(option("All"))
+    got = choose("All"); check("an exact duplicate is ambiguous too", got and not took, (got, took))
+
+
+def paired_fields():
+    body = []
+    for i, label, y in ((1, "From", 10), (4, "To", 60)):
+        body.extend((row(i, "ComboBox", "", at=(10, y, 220, y + 40)), row(i+1, "Edit", label, at=(10, y+5, 220, y+35)),
+                     row(i+2, "Button", "Search", at=(250, y, 290, y + 40))))
+    P = bare(body=body, title="Journey", text="Journey", tabs=[], url="", blind=False, painted={}, shown=False)
+    shown = P.describe()
+    buttons = [line for line in shown.splitlines() if 'button "Search"' in line]
+    check("each Search identifies the field it belongs to", len(buttons) == 2 and "[2]" in buttons[0] and "[5]" in buttons[1], shown)
+    check("only the writable children are offered as inputs", "combobox" not in shown and '[5] edit "To"' in shown, shown)
+    P.options[4] = ["Paris", "London"]
+    check("a parent with its own options remains selectable", "London" in P.describe())
+
+
+def captions():
+    box = row(1, "CheckBox", "", selected=False, at=(10, 10, 24, 24), el=Fake(CurrentName=""))
+    words = row(2, "Text", "Free delivery", at=(27, 9, 120, 25), el=Fake(CurrentName="Free delivery"))
+    P = bare(body=page.tidy([box, words]))
+    check("an unlabelled box with a single adjacent caption has a name", P.body[0]["label"] == P.named(P.body[0]) == "Free delivery", P.body)
+    words["el"].CurrentName = "Buy now"
+    check("the caption is read again before pressing", P.named(P.body[0]) != P.body[0]["label"])
+    for extra in (row(3, "CheckBox", "", at=(124, 10, 138, 24)), row(4, "Hyperlink", "today", at=(121, 10, 160, 24))):
+        check("no guess at a split or shared caption", not page.tidy([dict(box, label=""), words, extra])[0]["label"])
+    check("not a heading under a box", not page.tidy([dict(box, label=""), dict(words, at=(27, 26, 120, 42))])[0]["label"])
 
 
 def picked():
@@ -128,6 +156,26 @@ def picked():
     was, knobs.inside, knobs.elements = (knobs.inside, knobs.elements), lambda *_: False, lambda *_: []
     try:
         whole = lambda P, name: P.state.update(value=name)
+        entries = ["Paris"]
+        P = shop(entries, whole)
+        offscreen = Fake(CachedName="Lima", CachedIsEnabled=True, CurrentIsOffscreen=True)
+        kids = [Fake(CachedName="Paris", CachedIsEnabled=True), offscreen]
+        menu = Fake(CurrentControlType=50008, CurrentIsOffscreen=False, FindAllBuildCache=lambda *args: Fake(Length=len(kids), GetElement=kids.__getitem__))
+        P.box["el"].CurrentControllerFor = Fake(Length=1, GetElement=lambda n: menu)
+        P.box["el"].CurrentAriaProperties = "expanded=true"
+        P.fetch = lambda el: entries.append(el.CachedName)
+        page.client = lambda: Fake(option=1, wanted=2, CompareElements=lambda a, b: a is offscreen and b is offscreen)
+        original = P.steady
+        def visible():
+            original()
+            for item in P.body:
+                if item["label"] == "Lima":
+                    item["el"] = offscreen
+            return P
+        P.steady = visible
+        got = said(lambda: knobs.choose(P, P.box, "Lima"))
+        check("a matching choice beyond the visible end of the associated list is brought into view and picked",
+              not got and P.state["chosen"] == ["Lima"], (got, P.state))
         P = shop(["Paris"], whole, .3, ("Rome", "Oslo")); got = said(lambda: knobs.choose(P, P.box, "Paris")); check("a list that still shows what it had before is waited for", not got and P.state["chosen"] == ["Paris"], (got, P.state))
         P = shop(["Rome", "Oslo"], whole); t = clock(); got = said(lambda: knobs.choose(P, P.box, "Lima")); check("  a name that is not in it stays as it was typed", not got and not P.state["chosen"] and P.state["value"] == "Lima" and clock() - t < 1.2, (got, P.state))
         P = shop(["Lima, Peru", "Lima, Ohio"], whole, .1, ("Rome", "Oslo")); t = clock(); got = said(lambda: knobs.choose(P, P.box, "Lima")); check("  and at once when every entry is about it already, only with more words", not got and not P.state["chosen"] and P.state["value"] == "Lima" and .1 < clock() - t < .5, (got, clock() - t))
@@ -190,5 +238,5 @@ def anew():
     did, why = fill_in(lambda n: form(1 + 10 * n), boxes + '1 = "Ida", 2 = "Oslo"'); check("  and another value is seen as well", "Ida" in why[0] and "Oslo" not in why[0], (did, why))
 
 
-gliding(); masks(); listed(); picked(); anew()
+gliding(); masks(); listed(); captions(); picked(); anew(); paired_fields()
 print(f"{len(bad)} wrong: {bad}" if bad else "grip: all good"); sys.stdout.flush(); os._exit(bool(bad))
