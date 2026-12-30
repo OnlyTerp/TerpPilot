@@ -45,12 +45,17 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - A name still finds the file when you guessed the wrong kind. It tells you what it found instead of opening it. Try this: "Find the parents list document" when the list is a CSV spreadsheet.
 - A name or folder you give as an answer to a question stays out of web searches, and the job goes on with it.
 
+**Mac**
+
+- With Mission Control you can go to a Space by its name, a split view too. An app's own name still opens the app. If no Space or more than one has that name, it leaves the choice to you. Thanks to [prmcc](https://github.com/prmcc). Try this: "Go to the Space called Notes."
+
 ### Known gaps
 
 - Blender, Godot and LibreOffice were tried on a test PC that nobody was using. How it feels while you work there at the same moment is not known yet.
 - Whole jobs were tried typed, in practice projects, with small models. A long one can still end before everything is done, and then it says what is open.
 - Pointing at a list and the many new ways to say an order are English only.
 - The short review follows fixed rules. That it finds nothing does not mean that a change is safe.
+- Going to a Space by its name was tried on a test Mac with one ordinary desktop only. For an ordinary desktop, such as "Desktop 2", it says that it could not confirm the change.
 - The list for several coding agents was tried with stand-ins, not yet with real accounts.
 - The check of a new project presses one button or key, on pages only. It was tried with a stand-in for the coding agent, not yet with a real one. If it cannot tell, it says so.
 - Fixing a small error was tried with small practice projects, not yet in a real terminal on Windows. It understands the plain words above, and few others yet.
