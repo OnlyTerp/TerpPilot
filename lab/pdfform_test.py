@@ -219,7 +219,7 @@ def locked(may, user=""):
 
 def bad_():
     r = Room("bad"); r.brain.say = {"Name": ("Ada", "Ada"), 1: ("Ada", "Ada")}; copies = lambda name: list(r.home.glob(f"*/{name} (filled)*.pdf"))
-    for name, raw, why in [("scan", made.scan(), "is a scan"), ("xfa", made.waits(), "Adobe's own"), ("signed", made.signed(), "digital signature"), ("password", locked(May.all(), "secret"), "only with a password"), ("shut", locked(May.PRINT), "locked this PDF"), ("text", b"hello", "cannot read"), ("empty", b"", "cannot read"),
+    for name, raw, why in [("scan", made.scan(), "is a scan"), ("xfa", made.waits(), "Adobe's own"), ("signed", made.signed(), "digital signature"), ("password", made.rental(), "file is private"), ("encrypted", locked(May.all(), "secret"), "only with a password"), ("shut", locked(May.PRINT), "locked this PDF"), ("text", b"hello", "cannot read"), ("empty", b"", "cannot read"),
                            ("half", made.rental()[:3000], ""), ("letter", made.pdf([(made.text((50, 700, "Dear Bob, all is well.")), [])]), "nothing to fill in")]:
         no = refused(r.says, "fill this in, Ada", r.front(r.put(f"{name}.pdf", raw))); check(f"{name}: he hears why, and nothing is saved", (no.startswith("Trouble") or "nothing to put" in no) and why in no and not copies(name), no)
     r.brain.say = {"City": ("Oslo", "Oslo")}; say = r.says("fill this in, city Oslo", r.front(r.put("allowed.pdf", locked(May.PRINT | May.FILL_FORM_FIELDS)))); got = pypdf.PdfReader(copies("allowed")[0]); got.decrypt("")
