@@ -21,6 +21,8 @@ PLACE = re.compile(r"\bLn\s*:?\s*(\d[\d,.]*)|\bLine (\d+), Column")
 PANEL = re.compile(r"\bDeveloper (?:PowerShell|Command Prompt)\b|\bTerminal\b")
 CLOCK = re.compile(r"(?<![\d:])(\d+):\d+(?![\d:])")        # how JetBrains says it. A time of day looks the same, so it only counts for the line he wanted
 FOUND = re.compile(r"\b[\d,.]+ results? in [\d,.]+ files?\b|\bNo results found\b", re.I)
+REFERENCES = re.compile(r"\b(?:[\d,]+|no) references?(?: in [\d,]+ files?)?\b|\bReferences \(\d+\)", re.I)
+CHANGE = re.compile(r"(\d+) of (\d+) changes?", re.I)
 RENAMED = re.compile(r"Successfully renamed '[^'\n]*' to '([^'\n]*)'")       # what VS Code tells a screen reader
 UNNAMED = re.compile(r"Rename failed to \w+ edits|\bNo result\.|error occurred while resolving rename")
 RUNNING = re.compile(r"\((?:Debugging|Running)\) - ")          # in the title of Visual Studio
@@ -32,12 +34,15 @@ spoken = lambda keys: " and then ".join(re.sub(r"\b[a-z]\b|\bf\d+\b", lambda m: 
 
 class Addon:
     DO = {"editor"}
+    WHOLE = True        # keep the spelling in userCount and lib/cart.js
     PROMPT = """
     The code editor in front (VS Code, Cursor, JetBrains, Visual Studio, Sublime Text, Notepad++). Not for browsers or other apps.
     {"do":"editor","act":"line","n":42}
     {"do":"editor","act":"file","what":"main.py"}      a file, only by its exact name. symbol: a function or class, the same. A name only heard: codefind, if there is one
     {"do":"editor","act":"search","what":"fetchUser"}  shows that text in all files
     {"do":"editor","act":"rename","to":"userCount"}    the symbol at the cursor, written as the code writes its names
+    {"do":"editor","act":"new_terminal"}              a new integrated terminal, not the panel toggle
+    {"do":"editor","act":"accept"}                    one visible agent edit; reject for the other way. Never all edits or a merge
     {"do":"editor","act":"command","what":"Join Lines"}  one from its command palette
     {"do":"editor","act":"definition"}                 also implementation, references, next_error, previous_error, breakpoint, debug, go_on, stop, over, into, out, comment, uncomment, format, fold, unfold, fold_all, unfold_all, duplicate, up, down, delete, next_match, all_matches, split, next_tab, previous_tab, terminal, palette, back, forward, save_all, close
     They work where the cursor is. End with done and no expect: the user is told what was seen. If it fails, tell him why and do not press again.
@@ -123,6 +128,8 @@ class Addon:
         ed = which(window) if window is not None else None
         if ed is None:
             raise RuntimeError("the window in front is not a code editor I know")
+        if act in ("accept", "reject") and ed.kind == "page":
+            return self.change(window, act)
         way = ed.ways.get(act)
         if way is None:
             raise RuntimeError("Rider can have the keys of three different programs, and I cannot see which ones yours has, so I pressed nothing" if ed.name.startswith("Rider") else
@@ -152,7 +159,39 @@ class Addon:
             return "The terminal is open already."
         if act == "close" and ed.kind == "page" and at != "code":
             way = dict(way, keys="")            # ctrl+w closes the whole window when no file has the keyboard
+        if act == "references":
+            old = REFERENCES.findall(str(window.text or ""))
+            done = self.press(ed, window, act, way)
+            def found():
+                window.read()
+                now = REFERENCES.findall(str(window.text or ""))
+                return next((x for x in now if now.count(x) > old.count(x)), None)
+            count = self.until(found, 1.5)
+            return f"{ed.name} shows {count}." if count else f"{done}, but I cannot see a new count."
         return self.after(ed, window, act, self.press(ed, window, act, way))
+
+    def change(self, window, act):
+        """A single hunk, never a file, merge conflict, chat approval or ordinary Undo."""
+        def counts():
+            window.read()
+            return [int(m[2]) for r in self.rows(window) if r["role"] in ("Button", "Text") and (m := CHANGE.fullmatch(str(r.get("label") or "")))]
+        before = counts()
+        buttons = collections.defaultdict(list)
+        for row in self.rows(window):
+            if row["role"] == "Button" and row.get("enabled") is not False:
+                label = re.sub(r" \((?:(?:Ctrl|Alt|Shift)\+)+\w+\)$", "", str(row.get("label") or ""), flags=re.I)
+                buttons[label.casefold()].append(row)
+        pairs = [("keep change", "undo change"), ("accept change", "reject change")]
+        if len(before) == 1:
+            pairs.append(("keep", "undo"))
+        choices = [buttons[keep if act == "accept" else undo][0] for keep, undo in pairs if len(buttons[keep]) == len(buttons[undo]) == 1]
+        if len(choices) != 1 or len(before) > 1:
+            raise RuntimeError("I cannot see one pair of buttons for this change. Show the edit in the file first")
+        hit = choices[0]
+        self.host.step(dict(do="click", id=hit["id"], careful=True), window)
+        if before and self.until(lambda: counts() == [before[0] - 1], .7):
+            return f"Clicked {hit['label']}. {before[0] - 1} changes left."
+        return f"Clicked {hit['label']}, but I cannot verify the change."
 
     def ask(self, window, what):
         """His yes, for this window as it is now."""
@@ -221,7 +260,7 @@ class Addon:
         if act == "close":
             gone = self.until(lambda: window.read() is not None and (self.file(ed, window) != self.was[0]), 1)       # only a mark for "not saved" is no other file
             return f"{self.was[0]} is closed." if gone and self.was[0] else f"{done} in {ed.name}. If something in it was not saved, {ed.name} asks you about that itself."
-        if act == "terminal" and ed.kind == "page":
+        if act in ("terminal", "new_terminal") and ed.kind == "page":
             return "The terminal is open." if self.until(lambda: window.read() is not None and self.where(ed, window)[0] == "terminal", 1.5) else f"{done}, but I do not see the cursor in it."
         return f"{done} in {ed.name}."
 
@@ -276,16 +315,23 @@ class Addon:
             return at and at["role"] in BOXES and self.where(ed, window)[0] == "box" and (QUICK.match(str(at.get("label") or "")) or at["id"] != was and str(at.get("value") or "")[:1] in (">", "@", ":"))
         if not self.until(up, 2):
             raise RuntimeError(f"the box for that did not come up in {ed.name}, so I typed nothing")
+        box = self.cursor(window)
         had = [str(r.get("label")) for r in self.offers(window)]
         self.host.step({"do": "type", "text": text}, window)
         last = [None]
 
         def settled():                          # it looks while he types, so what it offers has to stand still first
             window.read()
+            at = self.cursor(window)
+            if not at or at["id"] != box["id"] or self.where(ed, window)[0] != "box":
+                raise RuntimeError("the editor box lost focus, so I chose nothing")
             now = [str(r.get("label")) for r in self.offers(window)]
             same, last[0] = now == last[0], now
             return same and now != had and now
         self.until(settled, 2.5)
+        prefix = {"ctrl+g": ":", "ctrl+shift+o": "@", "ctrl+shift+p": ">"}.get(keys, "")
+        if str(self.cursor(window).get("value") or "").strip() != prefix + text:
+            raise RuntimeError("the editor box does not show what I typed, so I chose nothing")
         return self.offers(window)
 
     def offers(self, window):
@@ -356,7 +402,11 @@ class Addon:
         clock = ed.kind == "java" and self.line(ed, window, n)          # "10:30" stood there before, so it will not prove line 10
         if ed.kind == "page":
             hit = next((r for r in self.quickly(ed, window, way["keys"], str(n)) if re.search(r"\bgo to line \d", str(r["label"]), re.I)), None)
-            self.host.step({"do": "click", "id": hit["id"]} if hit else {"do": "key", "keys": "enter"}, window)       # the entry says "go to line 42", which is all it does
+            if hit and not re.search(rf"\bgo to line {n}\b", str(hit["label"]), re.I):
+                shown = re.search(r"\bgo to line (\d+)", str(hit["label"]), re.I)[1]
+                self.leave(window)
+                raise RuntimeError(f"{ed.name} shows line {shown}, not {n}. The file may be shorter")
+            self.host.step({"do": "click", "id": hit["id"]} if hit else {"do": "key", "keys": "enter"}, window)
         else:
             pressed, x = self.dialog(ed, window, "line", way["keys"], str(n), r"\bline\b|want to go", r"go|go to|ok")
             if not pressed:
@@ -383,7 +433,9 @@ class Addon:
         exact = [r for r in fits if flat(name(r)) in (last, flat(want))]
         folder = flat(want)[:-len(last)].strip("/\\") if act == "file" and last else ""
         if folder:
-            exact = [r for r in exact if folder in flat(r["label"])] or exact
+            exact = [r for r in exact if folder.replace("\\", "/") in [flat(x).replace("\\", "/") for x in str(r["label"]).split(",")[1:]]]
+        if act == "file" and (folder or "." in last):
+            fits = exact
         if not fits:
             self.leave(window)
             raise RuntimeError(f"{ed.name} finds no {'file' if act == 'file' else 'symbol'} called {want[:60]}")
@@ -433,6 +485,11 @@ class Addon:
         if not box:
             raise RuntimeError(f"{done}, but I cannot see a box for the new name, so I typed nothing. The cursor may not be on a name")
         self.host.step({"do": "set", "id": box["id"], "value": to}, window)
+        if ed.kind == "page":
+            window.read()
+            at = self.cursor(window)
+            if not at or at["id"] != box["id"] or at.get("value") != to:
+                raise RuntimeError("I cannot confirm the new name in the focused rename box, so I did not press Enter")
         said = lambda: (RENAMED.findall(str(window.text or "")).count(to), len(UNNAMED.findall(str(window.text or ""))))
         yes, no = said()
         try:

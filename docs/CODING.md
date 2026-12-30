@@ -25,7 +25,7 @@ Open a project of your own in VS Code, and switch on the add-on that stands behi
 |---|---|---|
 | `code` | "Camel case user name." "Code if x equals five colon." | types a name or one line where the cursor is |
 | `snippets` | "New function parse config with path, returning a dict." | pastes a function, class, loop, test and more, in the language of the open file. It knows 14. "What code snippets do I have?" lists your own |
-| `editor` | "Go to line forty two." | presses the keys of the editor in front: VS Code, Cursor, Windsurf, VSCodium, JetBrains IDEs, Visual Studio, Sublime Text and Notepad++ |
+| `editor` | "Go to line forty two." | presses the keys of the editor in front: VS Code, Cursor, Windsurf, VSCodium, Antigravity, JetBrains IDEs, Visual Studio, Sublime Text and Notepad++ |
 | `codefind` | "Where is parse config defined?" | finds code by how its name sounds. "Go to the definition of parse config" opens it in VS Code or one of its relatives |
 | `trace` | "What went wrong?" with the error in the terminal in front | says what the error means and in which line of your code. "Take me to the line that crashed" opens it in VS Code or one of its relatives |
 | `terminal` | "Git checkout dash b feature slash login." | writes that command into the terminal in front, after your yes. "Run npm run dev" also runs it. "What would git reset dash dash hard do?" only explains |
@@ -35,6 +35,10 @@ Open a project of your own in VS Code, and switch on the add-on that stands behi
 | `hub` | "Are there any pull requests waiting for me?" | GitHub: pull requests, what is assigned to you, checks and why they failed, reviews, comments, issues |
 | `pair` | "What is Claude Code doing in the terminal?" | reads Claude Code, Codex, Gemini, Copilot, opencode and aider in a terminal, types a message to them, and tells you when one is finished, also after you hang up. It never brings a window to the front |
 | `ports` | "What is on port three thousand?" | says which servers run on this PC and who can reach them, opens the local site, frees a port |
+
+In VS Code and editors based on it, try "Jump to the function load cart" in the current file, or "Go to file src/cart.js". Put the cursor on a name and say "Where is this used?" or "Rename it everywhere to item count". That spells the new name `itemCount` and uses the editor's symbol rename, not a text replacement. Check the name before you say yes. "New terminal here" creates another terminal in the editor.
+
+"Show me what the agent changed" starts a `review` of saved, uncommitted work. Git cannot tell which edits were yours. "Accept this change" and "Reject this change" need a visible pair of controls for a single edit, and ask first. "Stop the server" uses `ports` to match one web server to the project in the editor title or terminal prompt. If it cannot choose, say the port number.
 
 They go by the window in front: your editor or terminal says which project, file and language is meant. In a terminal only the prompt that waits now counts: if it names no folder, such as after `wsl`, you are asked which project. `git`, `build`, `codefind` and `review` also take a project by its name. With a web page in front, some of these sentences mean the page instead.
 
