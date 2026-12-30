@@ -314,7 +314,7 @@ More: [Windows, files and clips](PC.md).
 - "Make these small enough to send." "Make a PDF out of these pictures." For the pictures you marked. The originals stay.
 - "Switch the sound to my headphones."
 - "Play that." "Play the second one." "Play the one by Daft Punk." What is on the page in front plays at once. "It" is what TerpPilot has just named, or else the first real result. A name that is not on the page is searched for, on the site you are on or on YouTube. "Loop this" and "stop looping" work on YouTube too.
-- "Open the third issue." "Open the most downloaded one." "Open the first one in the left list." "Click Star next to that repo." "Click the green button." "Close that." On many pages with a list, at once. Adverts do not count. Whenever something speaks against its first guess, such as two lists that are equally likely, it thinks first or asks you.
+- "Open the third issue." "Open the most downloaded one." "Open the first one in the left list." "Click Star next to that repo." "Click the green button." "Close that." On many pages with a list, at once if it only opens, closes, shows or plays something. Any other button takes a moment longer, because the AI looks at it first. Adverts do not count. Whenever something speaks against its first guess, such as two lists that are equally likely, it thinks first or asks you.
 - "Play some jazz." "Play Taylor Swift on Spotify." It starts behind the window you work in. "Something else" goes to the next one.
 - "Put this on the left half of my second screen." "Move the diagram to my other screen."
 - "Cut the first ten seconds off my last recording and add subtitles." Needs [ffmpeg](https://ffmpeg.org).

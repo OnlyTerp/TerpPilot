@@ -693,6 +693,8 @@ class Playit:
             hit, g = pagelist.choose(every, page.url, step.get("n"), step.get("by"))
             if step.get("by") and not {t.row["id"] for t in g.things} & set(page.rows):
                 raise Unsure("nothing of that list shows yet")
+            if not pagelist.harmless(hit.row, not g.alike):
+                raise Unsure("that does more than play something")
             return next((x for x in found if x.key == key_of(hit.to)), None) or Thing(key_of(hit.to) or hit.to or hit.title, hit.title, "", hit.row)
         if "n" in step:
             n = int(step["n"])
