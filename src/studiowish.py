@@ -214,7 +214,7 @@ The names in the build: {names}
 
 Look only at the checks, not at the build. For each failed demand decide: is it a fair test of what he said, that every correct build passes?
 It is not fair if it asks for something he never said (an exact count, height, text or colour), mistakes a name for something else, looks at the wrong moment (too early, too late, after the thing is over, or before it can begin), sends the player to something that is only on the screen, or leaves out a step that is needed first.
-If the result says that it also passes without any script, the check is too weak: an ordinary jump, a thing that merely stands there or a walk must not be enough. Write one that only passes when the special thing he asked for happens (an ordinary jump lifts him 7 studs, so me.y rises by at least 10; he walks at 16; a change that only a script can make). It is fair only if what he wants really needs no script, like a bridge or stairs.
+If the result says that it also passes without any script, the check is too weak: an ordinary jump, a thing that merely stands there or a walk must not be enough. Write one that only passes when the special thing he asked for happens (an ordinary jump lifts him 7 studs, so me.y rises by at least 10; he walks at 16; a change that only a script can make). It is fair only if what he wants really needs no script, like a bridge, a sign or a lamp that always glows.
 {how}
 
 Answer for each one with either
@@ -267,15 +267,9 @@ class Wish:
     fair: tuple = ()                            # demands that hold without a script and are right all the same: a bridge, a staircase
 
     @property
-    def open(self):
-        """Is a real piece of his sentence without a check, and not just one stray word?"""
-        return len(self.left) > 1 or any(w in COLORS or w in SMALL or w.isdigit() for w in self.left)
-
-    @property
     def missing(self):
-        """What he asked for and can't have. A limit that he never touched is only worth a word."""
-        covered = set(words(" ".join(d.quote for d in self.demands)))
-        return tuple((q, why) for q, why in self.cannot if q and any(w not in SOFT and w not in covered for w in words(q)))
+        """What he asked for and can't have, also when something stands in for it."""
+        return tuple((q, why) for q, why in self.cannot if not PURPOSE.match(q))
 
 
 @dataclass(frozen=True)
@@ -291,7 +285,7 @@ class Made:
 
     @property
     def done(self):
-        return bool(self.verdicts) and not any(self.verdicts) and not self.faults and not self.wish.missing and not self.wish.open
+        return bool(self.verdicts) and not any(self.verdicts) and not self.faults and not self.wish.missing and not self.wish.left
 
 
 # ---- his sentence -------------------------------------------------------------------
@@ -441,7 +435,7 @@ def demand(quote, want, rows):
 
 
 HEAD = re.compile(r'\s*(?:[-*#]+\s*)?DEMAND\s*(\d+|new)?[:.]?\s*(?:["“](.*?)["”])?\s*(?:\||:|-)?\s*(.*)', re.I)
-SOFT = set("""love loves hate wish hey yeah ok wanted think feels felt whole kinda exactly totally definitely probably honestly super-cool a an and are as at be been but by can could did do does doesn't don't feel feels for from get gets give go goes going gonna gotta had has have having he her here him his how i i'd i'll i'm if in instead into is isn't it it's its
+SOFT = set("""thinking frustrating frustrated annoying boring hoping guess idea going kids kid folks guys anyone everyone's somehow love loves hate wish hey yeah ok wanted think feels felt whole kinda exactly totally definitely probably honestly super-cool a an and are as at be been but by can could did do does doesn't don't feel feels for from get gets give go goes going gonna gotta had has have having he her here him his how i i'd i'll i'm if in instead into is isn't it it's its
 just kind kinda let let's lets like little look looks lot make makes making maybe me more my need needs next nice no not now of off ok okay on one only or our out please pretty put really right should simple small so some something somewhere sort still
 such super sure than that that's the their them then there there's these they they're thing things think this those to too tiny up us very want wants was wanna way we we'd we'll well were what when where whenever which while who whole will with
 without won't would wouldn't yeah you you'd you're your actually add also always any anything around basically because bit cool people players player everyone everybody someone somebody game roblox place build built create satisfying proper properly
@@ -449,7 +443,7 @@ every each all other another own same time times them, back again even keep keep
 
 
 def words(text):
-    return re.findall(r"[a-z][a-z'’-]+|\d+", text.lower().replace("’", "'"))
+    return [re.sub(r"'s$", "", w) for w in re.findall(r"[a-z][a-z'’-]+|\d+", text.lower().replace("’", "'"))]
 
 
 def numbers(text):
@@ -464,12 +458,12 @@ def numbers(text):
 def uncovered(text, demands, cannot=(), given=()):
     """Words of his that name something and stand in no demand. Said aloud at the end, so that nothing drops out silently."""
     has = set(words(" ".join(d.quote + " " + d.want for d in demands) + " " + " ".join(q for q, _ in cannot)))
-    stems = {w[:5] for w in has}
+    near = lambda w: any(h[:5] == w[:5] or len(w) > 3 and h.startswith(w) or len(h) > 3 and w.startswith(h) for h in has)
     for m in re.finditer(r"(?i)\b(?:so|because|since)\b", text):          # why he wants it is no demand
         if m.start() and PURPOSE.match(text[m.start():]):
             text = text[:m.start()]
             break
-    return tuple(w for w in dict.fromkeys(words(text)) if w not in SOFT and w not in has and w[:5] not in stems and len(w) > 2 and w not in given)
+    return tuple(w for w in dict.fromkeys(words(text)) if w not in SOFT and len(w) > 2 and w not in has and not near(w) and w not in given)
 
 
 HINTS = [
@@ -537,15 +531,15 @@ def lint(wish):
                 key, yes = (x["who"], "there" if x["what"] == "gone" else x["what"]), x["want"] != (x["what"] == "gone")
                 if now.setdefault(key, yes) != yes:
                     wrong.append(f'"{d.want}" wants {x["who"]} to be there and gone, or open and shut, at the same moment. A step is missing between them')
-    if wish.open:
+    if wish.left:
         wrong.append("no demand covers these words of his: " + ", ".join(wish.left))
     return wrong
 
 
-IMPOSSIBLE = re.compile(r"(?i)\b(?:robux|real money|purchas\w*|game ?pass\w*|dev(?:eloper)? products?|sav(?:e|es|ed|ing)|next time|tomorrow|come back|comes back|rejoin\w*|global\w*|all[- ]time|musics?|songs?|tracks?|soundtracks?|pictures?|images?|photos?|mesh\w*|animations?|emotes?|avatars?|badges?|voice\w*|friends?|servers?)\b")
+IMPOSSIBLE = re.compile(r"(?i)\b(?:robux|real money|purchas\w*|game ?pass\w*|dev(?:eloper)? products?|sav(?:e|es|ed|ing)|next time|tomorrow|come back|comes back|rejoin\w*|global\w*|all[- ]time|musics?|songs?|tracks?|soundtracks?|pictures?|images?|photos?|mesh\w*|emotes?|avatars?|badges?|voice\w*|friends?|servers?)\b")
 
 
-PURPOSE = re.compile(r"(?i)(?:and )?(?:so|because|since)\b.*\b(?:feels?|knows?|sees?|looks?|satisfying|rewarding|have to|fair|fun|exciting|notice|understand|find|tell|boring|confus\w+|annoying|easier|harder)\b")
+PURPOSE = re.compile(r"(?i)(?:and )?(?:so|because|since)\b(?: that)?(?: (?:it|they|people|players?|(?:new|other|the|my|some|all) \w+|kids|everyone|everybody|nobody|anyone|you|i|we|there))?(?:(?:'s| is| isn't| are| aren't| was)(?! (?:only|gone|open|closed|solid))| (?:actually |really |always |don't |doesn't |can |can't |will |won't )*(?:feels?|looks?|knows?|sees?|have to|has to|finds?|notices?|understands?|tell|spot|get lost|have a (?:shot|chance|reason))\b).*")
 
 
 def understood(text, reply):
@@ -881,7 +875,7 @@ class Rehearsal:
     def proving(self, verdicts, common, ops):
         """The other half of a test: without its scripts the build has to fail it. A demand that passes all the same proves nothing."""
         here = [i for i, v in enumerate(verdicts) if not v]
-        if not here or not any(x.get("source") for x in ops) or not any(acts(self.wish.demands[i]) for i in here):
+        if not here or not any(tokens(x.get("source") or "") for x in ops):
             return verdicts
         bare = common | dict(trees=[*common["trees"][:-1], [x | dict(source="") if x.get("source") else x for x in ops]])
         with ThreadPoolExecutor(min(len(here), 4)) as pool:
@@ -891,8 +885,8 @@ class Rehearsal:
         out = list(verdicts)
         for i in idle:
             d = self.wish.demands[i]
-            # That nothing happens is worth something only beside a check that something does
-            if d not in self.wish.fair and acts(d) and (any(proves(x) for x in d.lines) or not shown_):
+            # That nothing happens is worth something only beside a check that something does. And if no demand at all needs the scripts, then what they do was never looked at
+            if d not in self.wish.fair and (acts(d) and any(proves(x) for x in d.lines) or not shown_):
                 out[i] = EMPTY
         return tuple(out)
 

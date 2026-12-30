@@ -445,6 +445,9 @@ class List(unittest.TestCase):
             if hole:
                 self.assertTrue(any(hole in f for f in faults), (old, faults))
         self.assertTrue(any("he said 10" in f for f in studiowish.lint(studiowish.understood(WISH, LIST.replace("Coins to 10", "Coins to 30").replace("Coins to 9", "Coins to 3"))[0])))
+        badge = studiowish.understood("Play a sound and give them 5 robux every Sunday", 'NOT "5 robux" | real money\nNOT "a sound" | not from the store\nDEMAND "Play a sound and give them 5 robux" | Pad gives a sound\n  touch Pad\n  sound.playing becomes yes')[0]
+        self.assertEqual([q for q, _ in badge.missing], ["5 robux"])        # what stands in for it does not make it done
+        self.assertEqual(badge.left, ("sunday",))
         half = studiowish.understood("Add a lava floor and a green flag at the end", 'DEMAND "a lava floor" | Lava\n  Lava.material is lava')[0]
         self.assertIn("flag", half.left)
         for line in ("Door.open is maybe", "Door.colour2 is red", "fly to Door", "Door.color is Door.color", "sky.rain is yes"):
@@ -657,7 +660,7 @@ class Whole(Ground):
 class Rehearsed(unittest.TestCase):
     """The stand-in for Roblox says no where Roblox would."""
 
-    def faults(self, code, steps="Door.there is yes"):
+    def faults(self, code, steps="set Coins to 10\n  touch Door\n  Door.open is yes"):
         wish = studiowish.understood("x", f'NAME Coin Door\nDEMAND "x" | x\n  {steps}')[0]
         made = studiowish.checked(wish, studiowish.merged((), studiowish.sections(code)))
         return " ".join([*made.verdicts, *made.faults])
@@ -678,6 +681,7 @@ class Rehearsed(unittest.TestCase):
         steps = 'jump\n  me.y rises by at least 5'
         self.assertIn("no scripts at all", self.faults(DOOR, steps))
         self.assertIn("no scripts at all", self.faults(DOOR, "touch Door\n  Door.open is no"))      # alone, that nothing happens shows nothing
+        self.assertIn("no scripts at all", self.faults(DOOR, "Door.there is yes"))      # scripts that nobody looked at
         wish = studiowish.understood(WISH, LIST)[0]
         self.assertEqual(studiowish.checked(wish, studiowish.merged((), studiowish.sections(DOOR))).verdicts, ("", ""))     # beside the door that does open, it does
         jumpy = DOOR + '\n=== server Jump\ngame:GetService("Players").PlayerAdded:Connect(function(p) p.CharacterAdded:Connect(function(c) c:WaitForChild("Humanoid").UseJumpPower = false c.Humanoid.JumpHeight = 15 end) end)'
@@ -695,7 +699,7 @@ class Rehearsed(unittest.TestCase):
 end
 npc("Guard", root, v3(20, 0, -10), {})
 === server""", 1)
-        self.assertEqual(self.faults(code, "Sign3.y > Post3.y\n  Guard.y > 2"), "")
+        self.assertEqual(self.faults(code, "Sign3.y > Post3.y\n  Guard.y > 2\n  set Coins to 10\n  touch Door\n  Door.open is yes"), "")
 
     def test_loose_parts_and_the_edge_of_the_screen(self):
         self.assertIn("falls down", self.faults(DOOR.replace("=== server", 'make("Part", root, {Name = "Roof", Size = v3(4, 1, 4), Position = v3(20, 30, -20), Anchored = false, Color = rgb(200, 50, 50)})\n=== server', 1)))

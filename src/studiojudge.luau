@@ -393,6 +393,7 @@ local function fits(v, line)                    -- one value against what is wan
     if line.what == 'material' then
         return have:find(text, 1, true) ~= nil or MATERIAL[text] ~= nil and have:find(string.lower(MATERIAL[text]), 1, true) ~= nil
     end
+    if text == '' then return have == '' end
     if op == 'contains' then return have:gsub('%s+', ' '):find(text:gsub('%s+', ' '), 1, true) ~= nil end
     return have == text or line.what ~= 'held' and have:find(text, 1, true) ~= nil
 end
