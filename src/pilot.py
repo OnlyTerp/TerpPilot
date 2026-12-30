@@ -2335,6 +2335,21 @@ class TerpPilot:
                     if not effects.talks(r["label"]) and not re.search(r"(?i)\benter\b", self.order or self.spoken) and (it := self.button_of(window, r)):
                         raise Hint(f"the button {it['id']} {json.dumps(it['label'], ensure_ascii=False)} beside that box does the same. Click it instead of pressing enter")
                 return f'Send "{text}"{more} in {box or "this box"}' if len(text) < 240 else f'Press enter in {box or "this box"}, after "{text[-120:]}"{more}'
+            if not page and not self.guest and keys == "enter" and self.typed and any(r.get("focused") for r in window.rows.values()):
+                # Typing at the cursor has no control ID. Trust only the live edit, not
+                # a nearby label, a painted box, or a search field we have since left.
+                focus = [r for r in window.read().rows.values() if r.get("focused")]
+                r = focus[0] if len(focus) == 1 else {}
+                label = words.plain(r.get("label") or "")
+                if effects.searchy(box) and (r.get("role") != "Edit" or not effects.searchy(label) or r.get("is_password")):
+                    return f"Press enter in {label or window.app}"
+                if (not box and text and text.casefold() in (self.order or self.spoken).casefold()
+                        and r.get("role") == "Edit" and r.get("enabled") and r.get("value") == text
+                        and not (r.get("seen") or r.get("is_password") or runs(window, r))
+                        and window.app.casefold() not in ("searchhost.exe", "searchapp.exe", "startmenuexperiencehost.exe")
+                        and re.fullmatch(r"(?:search|filter|find)(?: (?:by |in )?(?:name|nodes|help|files|scripts|classes|properties))?[:.… ]*", label, re.I)
+                        and effects.searchy(label) and not effects.talks(label)):
+                    box = label
             box, raw = words.plain(box), box
             if self.typed and keys == "enter" and effects.searchy(raw) and not self.lifted(text, self.spoken, window.text) and not self.hidden(text, window.text.replace(text, " ", 1)):       # it stands in the box by now
                 return self.by_key(keys, window) if not page and disguise.left(self.steps) else None        # running a search sends nothing to anybody, but after Tab it presses what is there now
