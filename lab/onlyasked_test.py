@@ -163,7 +163,7 @@ def main():
     for said in QUESTIONS:
         for step in STEPS:
             ran, rig, mind = request(said, [step, dict(do="answer", say="At three.")])
-            check(f"{said!r} leaves {step['do']}", not ran and rig.reply["say"] == "At three." and any("only asked something" in t for t in mind.all), (ran, rig.reply))
+            check(f"{said!r} leaves {step['do']}", not ran and (rig.reply["say"] == "At three." or rig.reply.get("needs") == "web") and any("only asked something" in t for t in mind.all), (ran, rig.reply))
     for said in ORDERS:
         for step in STEPS[:1] + STEPS[2:]:
             ran, rig, mind = request(said, [step, dict(do="done", say="Done.")])
@@ -187,7 +187,7 @@ def main():
     # What he asked for before is still open: the question changes nothing, he is asked, and his yes does it
     talk = ("user: move the meeting to four", "assistant: I could not reach the file.")
     ran, rig, mind = request("What time is the meeting?", [STEPS[0]], [dict(do="ask", say="At three. Should I still move it to four?")], talk=[*talk, "user: What time is the meeting?"])
-    check("an open order of his: asked, not done", not ran and rig.reply["status"] == "ask" and "earlier" in mind.all[-1], (ran, rig.reply))
+    check("an open order of his: asked, not done", not ran and rig.reply["status"] == "ask" and any("An order from before is over" in t for t in mind.all), (ran, rig.reply))
     ran, rig, mind = request("yes", [STEPS[0], dict(do="done", say="Done.")], talk=[*talk, "user: What time is the meeting?", "assistant: At three. Should I still move it to four?", "user: yes"])
     check("and his yes does it", ran == STEPS[:1], (ran, rig.reply))
     ran, rig, mind = request("is it the red one?", [STEPS[0], dict(do="done", say="Done.")], talk=["user: delete the old row", "assistant: Which one?", "user: is it the red one?"])

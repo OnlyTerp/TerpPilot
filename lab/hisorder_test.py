@@ -91,6 +91,7 @@ class Mail(unittest.TestCase):
         program.item, program.each = lambda m: item, list
         host.terppilot = Box(guest=None, goal=order)
         web.host, web.app = host, Box(of=lambda w: program)
+        web.more = Box(take=lambda step, w: None, program=lambda w: program)          # mailmore.py, which hands an ordinary step on
         with patch.object(mailapp.undo, "note", lambda *a, **k: None):
             try:
                 web.serve((door.Given if brain else dict)(do="mail", act=act), None)

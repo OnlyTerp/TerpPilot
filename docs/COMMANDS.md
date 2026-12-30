@@ -346,7 +346,7 @@ More: [Windows, files and clips](PC.md).
 | "What can you do?" | names a few things that fit the window in front. "Skip the tips" ends the first hints, "show me around again" brings them back |
 | "Goodbye." | hangs up |
 
-When you name several fields or buttons in order, the bar shows which part of your request it is on. "Part 2 of 3" means the second thing you asked for, not that two changes have been confirmed. If the names are ambiguous, it leaves the number off.
+When you name several fields or buttons in order, the bar shows which part of your request it is on. A part number says which thing you asked for, not how many changes have been confirmed. If the names are ambiguous, it leaves the number off.
 
 In a voice call with TerpPilot, when a job takes long and nobody has spoken for at least 20 seconds, it says which step is finished, and what it has begun if it knows: "I clicked Add." At most three times for one job, each time later, only after another step finished, and never into your words, a question, quiet mode, Silent, or while you are live or in a call. A name from a page, a mail or a window title is only said if you said it yourself: otherwise it is "clicked a link". Of a private window, and in a language other than English, it only says how many steps are done. Try it with something that takes a while, and say nothing.
 

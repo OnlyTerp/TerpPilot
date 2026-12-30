@@ -241,7 +241,7 @@ def slow_pages(m, H, line):
                 if s.google: s.url, s.title = s.url + "/a1", f"{read_.split(' , ')[1].split(',')[0]} - me@x.com - Gmail"
     words_in = lambda q: q.casefold().replace("from:", " ").replace("(", " ").replace(")", " ").split()
     marked, m.marked = m.marked, lambda w: sorted(w.on)
-    asked = []; H.approve = lambda what, item="", many=(): (asked.append((what, list(many))), True)[1]; H.terppilot.risk = lambda *a: None
+    asked = []; H.approve = lambda what, item="", many=(), **k: (asked.append((what, list(many))), True)[1]; H.terppilot.risk = lambda *a: None
     def do(w, **step):
         asked.clear(); m.outcome = ""; m.known = None
         try: return m.serve(dict(step, do="mail"), w)
