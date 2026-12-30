@@ -6,6 +6,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
+- **Start a project.** With OMP or Codex connected, try this: "Make me a landing page for my taco truck." Check the folder and message before your agent writes, then decide whether to run it. Tomorrow, ask "Where was I?" [How it works](docs/CODING.md#start-a-project).
 - **Working in code.** With the coding add-ons on, VS Code, Cursor, Windsurf and Antigravity do what you say. Try this: "Where is this used?", "Rename it everywhere to item count" or "New terminal here." Say "Show me what the agent changed" to hear the saved, uncommitted changes, including your own.
 - **Roblox Studio.** Try this: "Play." Then "Stop the test." [Connect Studio](docs/CODING.md#roblox-studio) to find the line that broke, ask your coding agent for a fix or edit selected parts. Publishing asks first.
 - **Spreadsheets by voice.** Select a table with its headings. Find who owes the most, flag overdue invoices, clean up names or make a chart. In Calc and Excel you can also combine three open files or turn a table into an unsaved summary or five slides. Try this: "Total these by month."

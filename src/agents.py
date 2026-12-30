@@ -37,6 +37,7 @@ import outside
 import parts
 import pc
 import privacy
+import projectstart
 import pulls
 import reflex
 from words import HERMES_STOP, T3_STOP, is_stop, native_address
@@ -997,6 +998,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         self.file = file or (None if hub else Path(host.data) / "agents_open.json")      # what is not finished outlives this program
         self.was = self.left()                  # what the last run left open. Read now: later the file also holds what he asked since the start, and that would be waited for twice
         self.contacts = {c["app"]: c for c in (self.was or {}).pop("contacts", [])}
+        self.projects = projectstart.Projects(self, (self.was or {}).pop("projects", []))
         self.can_resume = self.was is not None  # a later Forget can read the file, but must never activate its messages
         self.lock, self.number, self.keeper = threading.RLock(), 0, None
         self.destination_reads = collections.defaultdict(threading.Lock)
@@ -2370,11 +2372,15 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             if not pending or pending is not step.choice or time.monotonic() >= pending[0] or rules != pending[1]:
                 raise ChangedThread()
             _, _, kind, body, previous = pending
-        if kind in ("tell", "nudge", "stop", "start"):
+        if kind == "project" and name != "build":
+            return self.projects.handle(name, stopped)
+        if kind in ("tell", "nudge", "stop", "start", "project"):
             if (not raw or raw.strip() != step.raw.strip() or held_back(raw) or redirected(body)
                     or _private_value(body) or privacy.scrub(body) != body
                     or re.search(r"(?i)\b(?:never ?mind|scratch that|actually|cancel that|wait no|no wait)\b", raw)):
                 return "Nothing was sent. Please say the agent and task again."
+        if kind == "project":
+            return self.projects.begin(raw, stopped)
         if kind == "start":
             return self.team_start(window, body, stopped)
         if kind in ("permission", "changes", "stop"):
@@ -4329,6 +4335,9 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             lines = [part for part in (where, approval_path(thread.get("extra") or ""), *rows) if part]
             return self.host.approve("Send to Hermes in T3 Code" if app == "t3" else "Send to Hermes Agent",
                                      many=lines, literal_lines=True, **options)
+        if app in ("omp", "codex") and workspace:
+            return self.host.approve(f"Ask {APPS[app]} to write a new project", many=[
+                approval_path(workspace), *rows], literal_lines=True, **options)
         if app == "t3" and workspace:
             return self.host.approve("Start a Hermes thread in T3 Code", many=[title, approval_path(workspace), *rows], literal_lines=True, **options)
         if app == "hermes" and workspace:
@@ -4508,7 +4517,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             raise pc.Trouble("Which folder should the agent work in? Give its full path.")
         return f'a new chat "{title}" with {command} in {project}'
 
-    def new(self, step, window=None, *, cancelled=None, direct=None, project_choice=None, progress=None):
+    def new(self, step, window=None, *, cancelled=None, direct=None, project_choice=None, progress=None, fresh=None):
         # Only a background handoff may outlast its foreground request. A
         # planner-provided "pack" field is not authority to ignore local Stop.
         request_stopped = self.local_cancellation() if cancelled is None else cancelled
@@ -4545,7 +4554,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 rf"(?:(?:start|launch|create|begin|open|make|spin up) (?:a )?)?(?:new|fresh) "
                 rf"(?:{CALLED[model]})(?: agent| chat| session)? in (?:{CALLED['tern']})(?: to |[:,] +)(.+)", said, re.I | re.S)
             his = bool(launch and self.tern_message(launch[1], text) and not folder and not step.get("title"))
-        elif app in ("claude", "codex", "agy") and (re.search(rf"\b(?:{CALLED['t3']})\b", name.lower()) or self.t3s(window)) and "t3" in self.hub.apps:
+        elif not fresh and app in ("claude", "codex", "agy") and (re.search(rf"\b(?:{CALLED['t3']})\b", name.lower()) or self.t3s(window)) and "t3" in self.hub.apps:
             app, model = "t3", model or APPS[app]       # "start a new Claude thread" with T3 Code in front of him
         if app not in ("codex", "agy", "omp", "t3", "hermes", "tern") or app not in self.hub.apps:
             raise pc.Trouble(f"I can start a new chat in Codex, Antigravity, OMP, Hermes Agent, T3 Code or Tern, not in {APPS.get(app, name or 'that app')}")
@@ -4617,6 +4626,10 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             if uses_hermes and not model:
                 place += " with Hermes Agent"
             his = his and not uses_hermes
+        if fresh:
+            if fresh is not self.projects or app not in projectstart.NAMES or direct is not None or not folder:
+                raise ChangedThread()
+            private_names = (title, folder)
         if app in ("omp", "tern"):
             connection = hub[app].connection()
             if not connection:
@@ -4641,6 +4654,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                     raise ChangedThread()
                 if app == "omp":
                     options["require_ready"] = True
+            elif fresh:
+                self.allow(text, target, app, True, new=True, workspace=folder)
             elif app == "hermes":
                 self.allow(text, "a new Hermes chat", app, True, new=True, workspace=folder)
             elif uses_hermes:
@@ -4652,6 +4667,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             progress("Sending")
         if stopped():
             raise ChangedThread()
+        if fresh:
+            created = fresh.create(Path(folder))
         if app == "hermes" and not step.get("folder"):
             folder.mkdir(parents=True, exist_ok=True)
         if folder and not Path(folder).is_dir():
@@ -4710,6 +4727,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             turn.end(why="it is private now")
             return "The request was handed over. I stopped following that private chat."
         self.push("sent", conv, ok=True, why="", waiting=True, text="" if getattr(turn, "shut", True) else text)
+        if fresh:
+            fresh.remember(created, conv, stopped)
         self.follow(conv, conv["receipt"], True, got, turn=turn)
         if isinstance(direct, _Direct) and app == "omp" and got == "queued":
             return "OMP accepted the request."
@@ -5570,6 +5589,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 now["answers"] = sorted(answers, key=lambda a: a["at"])[-20:]
             if self.contacts:
                 now["contacts"] = list(self.contacts.values())
+            if getattr(self, "projects", None) and self.projects.last:
+                now["projects"] = [self.projects.last]
             if self.eyes:                       # without any, a version from before can still read the file
                 now["eyes"] = self.eyes
             if adding is not None:
@@ -5610,7 +5631,10 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         try:
             raw = pc.bytes_of(path) if path else None
             was = json.loads(raw.decode("utf-8-sig")) if raw is not None else {}
-            if not isinstance(was, dict) or set(was) - {"open", "kept", "eyes", "answers", "contacts"} or not isinstance(was.get("eyes", []), list):
+            if not isinstance(was, dict) or set(was) - {"open", "kept", "eyes", "answers", "contacts", "projects"} or not isinstance(was.get("eyes", []), list):
+                return None
+            projects = was.get("projects", [])
+            if not isinstance(projects, list) or len(projects) > 1 or not all(map(projectstart.valid, projects)):
                 return None
             for key, at in (("kept", "at"), ("open", "since")):
                 if not isinstance(was.get(key, []), list):
@@ -5649,7 +5673,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                     or type(c["at"]) not in (int, float) or not math.isfinite(c["at"])
                     or any(not re.fullmatch("[0-9a-f]{64}", c[k]) for k in ("project", "chat")) for c in contacts):
                 return None
-            return dict({k: was.get(k, []) for k in ("kept", "open")}, eyes=eyes, answers=answers, contacts=contacts)
+            return dict({k: was.get(k, []) for k in ("kept", "open")}, eyes=eyes, answers=answers, contacts=contacts, projects=projects)
         except (pc.Trouble, OSError, ValueError, TypeError, OverflowError, RecursionError):
             return None
 
@@ -6316,6 +6340,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         if not text:
             return pc.news(self.host, f"{self.name(conv)} is done, but wrote nothing back.",
                            still=lambda: self._reply_live(conv, gone))
+        if getattr(self, "projects", None) and self.projects.finish(mine):
+            return self.arrived(conv, text, "", defer=True, gone=gone)
         self.arrived(conv, text, reply_start(text), gone=gone)
         if self._reply_live(conv, gone):
             self.offer(conv, mine["since"])
@@ -6662,6 +6688,10 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         raw = getattr(self.host, "hummed", "") or text
         if step := agentdesk.match(self, text, raw):
             return step
+        if len(raw) <= 400 and "\n" not in raw and "\r" not in raw:
+            action = projectstart.intent(text, getattr(getattr(self, "projects", None), "last", None))
+            if action and not (action == "build" and projectstart.UNSAFE.search(raw)):
+                return agentdesk.Request(self, "project", raw, name=action, body=raw)
         if HERMES_STOP.fullmatch(text):
             return dict(do="agent", act="cancel", to="Hermes")
         if T3_STOP.fullmatch(text):
@@ -6887,6 +6917,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         self.letgo()
         with self.lock:
             self.draft = self.team_choice = None
+            if getattr(self, "projects", None):
+                self.projects.pending = None
             watched = bool(self.eyes or self.retry_eyes)
             self._direct_choice = None
             self.pull_turn += 1
@@ -6929,6 +6961,9 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                                 answers=[a for a in self.was.get("answers", []) if a["at"] < since])
             self.answers = {k: a for k, a in self.answers.items() if a["at"] < since}
             self.contacts = {k: c for k, c in self.contacts.items() if c["at"] < since}
+            if getattr(self, "projects", None) and self.projects.last and self.projects.last["at"] >= since:
+                self.projects.last = self.projects.pending = self.projects.failure = None
+                self.projects.close()
             self.last = {k: v for k, v in self.last.items() if v[1] < since}
             self._omp_prompt_chat = None
             self.eyes, self.pull = [x for x in self.eyes if x["at"] < since], None
@@ -6969,4 +7004,6 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             self.off.set()
         self.stop()
         self.pool.shutdown(wait=False, cancel_futures=True)
+        if getattr(self, "projects", None):
+            self.projects.close()
         self.hub.close()
