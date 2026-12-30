@@ -114,7 +114,7 @@ fail "..."  this window cannot do it. Say why in one sentence.⟧
 Rules:
 - Do the whole goal in one answer when you can.⟦¦ When a step opens a dialog, do not look: go on by the names of its controls, set "File name" "a.txt", click "Save". A wrong one shows you the dialog.⟧ Use look only when you must read something you cannot predict, such as new row ids.⟦ After look you get the new window and continue.¦⟧
 - Controls keep their ids while you work on the same form. After a step that adds, removes or reorders rows, row ids are out of date: look before you use a row again. Buttons and fields keep working.
-- Selecting a row usually loads it into the form. The fields then show only that row, so check a row you changed before it by its text in the list. Change only what the goal asks for, and use the control that saves.
+- Selecting a row usually loads it into the form. The fields then show only that row, so check a row you changed before it by its text in the list. Change only what the goal asks for. Save only when asked to save. For an edit, check the text in the open document.
 - Never click a drop-down open: use set with one of its options.
 - Known menu commands are listed as full paths; use the full path. If the one you need is not listed, ⟦open that menu by its title alone, then look.¦write the path you expect; a wrong one shows you the names.⟧
 - If two or more items fit the user's words equally well, do nothing and ask which one. Never guess.
@@ -2891,6 +2891,9 @@ class TerpPilot:
         if do == "scroll" and str(step.get("to")).casefold() in ("down", "up", "top", "bottom"):        # it means the way, and not to look for that word up and down the page
             step = dict({k: v for k, v in step.items() if k != "to"}, way=step["to"].casefold())
         keeps = self.keeps(step, window, meant)
+        paper_save = keeps and not hasattr(window, "tap") and takes_lines(window)
+        if paper_save and not saves.requested(self.order or self.goal):
+            raise Hint("The user did not ask to save. Leave the file on disk alone. Check the edit in the open document and report only what changed there.")
         if keeps and not hasattr(window, "tap") and self.steps and self.steps[-1]["do"] in ("set", "type"):
             window.old = True                   # by now it says "Modified", and what came with the typing did not come with the saving
         row = None
@@ -3462,6 +3465,9 @@ class TerpPilot:
             self.first = self.first or round(1000 * (time.perf_counter() - self.began - self.waited))
         if press:
             self.follow(save, press)
+            if (paper_save and save and save.state not in ("asks", "no")
+                    and (saves.NAME.fullmatch(keeps) or do == "key" and key_name(keeps, False) == "ctrl+s")):
+                self.past.saved(window, stood, save.state)
         if dialog:
             return MENU_DIALOG
 
