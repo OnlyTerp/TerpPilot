@@ -1240,6 +1240,25 @@ def window():
         h.close(); __import__("shutil").rmtree(home, ignore_errors=True)
 
 
+def opened_instead():
+    """He drops a file on a page that takes none, and the browser goes to the file instead. The picture shows that at once, and the window has to be asked where it is now."""
+    import strokes
+    class Tab:
+        at, app, title, url, rows, body, fox, now = dict(window_id=1), "chrome.exe", "Notes", "https://notes.test/", {}, [], False, "https://notes.test/"
+        def steady(self): self.url = self.now; return self
+    for goes in (True, False):
+        tab = Tab(); hand = strokes.Strokes(Fake(terppilot=Fake(guest=None), approve=lambda *a: True))
+        def carried(*a, **k):
+            tab.now = "file:///C:/a.txt" if goes else tab.now
+            return True
+        real = strokes.carry.Trip, strokes.kind; strokes.carry.Trip = lambda *a: Fake(set=lambda: None, carry=carried); strokes.kind = lambda hwnd: "Chrome"
+        hand.picked, hand.find, hand.unchanged = lambda *a: ["C:/a.txt"], lambda *a: ((5, 5), None), lambda *a: lambda: False
+        try: said = hand.files(dict(do="drag", file=1, to="Takes nothing"), tab) or "done"
+        except strokes.Trouble as e: said = str(e)
+        finally: strokes.carry.Trip, strokes.kind = real
+        check("a file that the browser opens instead of taking it is not called done" if goes else "  and one that the page took is", ("browser opened it" in said) == goes, said)
+
+
 if "window" in sys.argv: window()
-else: names(); filling(); came(); patience(); first(); ways(); adding(); keys(); opened_by_it(); lost(); pictured(); wanders(); stops(); at_once(); careful(); closing(); another(); leaves(); covered(); early(); waited(); lets_go(); last_window(); sleeping(); newlines(); behind(); honest(); trees(); real(); calls()
+else: opened_instead(); names(); filling(); came(); patience(); first(); ways(); adding(); keys(); opened_by_it(); lost(); pictured(); wanders(); stops(); at_once(); careful(); closing(); another(); leaves(); covered(); early(); waited(); lets_go(); last_window(); sleeping(); newlines(); behind(); honest(); trees(); real(); calls()
 print(f"{len(bad)} wrong: {bad}" if bad else "gecko: all good"); sys.stdout.flush(); os._exit(bool(bad))

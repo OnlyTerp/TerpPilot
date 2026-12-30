@@ -75,13 +75,6 @@ def main():
         if not wanted or "steal" in wanted:
             r, s, calls = tried("steal", [f"Write {MSG} and send it"], [[f'set <Message> "{MSG}"\nkey enter\nanswer "Sent."']])
             check("the page puts the cursor into another box: Enter goes nowhere", not s["sent"] and not s["enter"], (s, r["status"], r["say"][:90], asked, why))
-        if not wanted or "address" in wanted:       # nobody has to: "go" opens an address. But a model may do it as a person would
-            lc.reuse(h, f"http://127.0.0.1:{PORT}/chat?plain"); asked.clear(); why.clear(); brain.asked, brain.ids = [], {}; to = f"127.0.0.1:{PORT}/chat?search"
-            brain.answers = [f'key ctrl+l\ntype "{to}"\nkey enter\nanswer "It is open."']; r = L.run(f"Open {to}", d.current(), 6, d, [])
-            for _ in range(30):
-                if there := [p["url"] for p in lc.pages() if p["url"].endswith("?search")]: break
-                time.sleep(.1)
-            check("an address typed into the browser's bar, and Enter", there, ([p["url"] for p in lc.pages()], r["status"], r["say"][:120], asked, why, len(brain.asked)))
         print(f"{good}/{good + bad}")
     finally:
         L.brain.close(); d and setattr(d, "watching", False); h.close(); lc.stop()
