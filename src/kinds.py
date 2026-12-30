@@ -119,6 +119,9 @@ def plan(old, value):
     for tag, i, j, m, n in same.get_opcodes():
         both = min(j - i, n - m) if tag == "replace" else j - i if tag == "equal" else 0
         for k in range(both):
+            if tag == "replace" and marked and (old[i + k].kind[0] == "point") != want[m + k][1] and old[i + k].kind[0] in ("point", "text"):
+                steps += [("drop", i + k, None), ("new", i + k, [m + k])]       # a point does not become a paragraph by other words
+                continue
             out[m + k] = Line(old[i + k].kind, want[m + k][0])
             if old[i + k].words != want[m + k][0]:
                 steps.append(("change", i + k, m + k))
@@ -324,6 +327,13 @@ def mend(page, box, value):
                 select(lines[at].at)
                 page.write(want[to].words, False, **(dict(still=lambda: page.cursor_in(box, mine)) if page.fox else {}))
                 lines = now(stood)
+                if alike(lines, stood):         # an editor that does not let what is marked be typed over
+                    select(lines[at].at)
+                    page.key("backspace")
+                    now(stood)
+                    here()
+                    page.write(want[to].words, False, **(dict(still=lambda: page.cursor_in(box, mine)) if page.fox else {}))
+                    lines = now(stood)
             elif step == "drop":
                 part = lines[at].at.Clone()
                 if page.fox:
@@ -341,6 +351,10 @@ def mend(page, box, value):
                     select(part)
                 page.key("backspace")
                 lines = now(stood)
+                if not alike(lines, goal) and at < len(lines) and not lines[at].words and alike(lines[:at] + lines[at + 1:], goal):
+                    here()
+                    page.key("backspace")       # its mark went, and an empty line is left in the point before it
+                    lines = now(lines)
             else:
                 new = [want[m] for m in to]
                 goal[at:at] = new

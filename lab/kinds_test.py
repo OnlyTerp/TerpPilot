@@ -26,6 +26,8 @@ for name, new, want in (
         ("a line behind the list is none", "Trip\nTo do\n\u2022 Check the passports\n\u2022 Water the plants\nThank you\nThe train goes at 8.", [H, T, P, P, T, T]),
         ("changed words", "Trip to Rome\nTo do\n\u2022 Check both passports\n\u2022 Water the plants\nThe train goes at 9.", [H, T, P, P, T]),
         ("another order", "Trip\nTo do\n\u2022 Water the plants\n\u2022 Check the passports\nThe train goes at 8.", [H, T, P, P, T]),
+        ("a line without a mark where a point was", "Trip\nTo do\n\u2022 Water the plants\n\u2022 Check the passports\nThank you\nThe train goes at 8.", [H, T, P, P, T, T]),
+        ("a point goes and a line without a mark comes", "Trip\nTo do\n\u2022 Check the passports\nThank you\nThe train goes at 8.", [H, T, P, T, T]),
         ("a point less", "Trip\nTo do\n\u2022 Water the plants\nThe train goes at 8.", [H, T, P, T])):
     steps, out = kinds.plan(OLD, new); check(f"{name}: each line is what it has to be", [x.kind[:2] for x in out] == [k[:2] for k in want], (steps, out))
 check("the same text: nothing to do", kinds.plan(OLD, "Trip\nTo do\n\u2022 Check the passports\n\u2022 Water the plants\nThe train goes at 8.")[0] == [])
