@@ -91,6 +91,8 @@ def how():
     mine = [mail("Robin Vale", "Re: a", t, n, n, True)._replace(to=to) for n, (t, to) in enumerate([("Hi Sofia, first draft is 41.\n\nRobin", "sofia@x"), ("Friday is good. See you there!\n\nRobin", "maya@x"), ("Hi Tom,\n\nI will bring them.\n\nRobin", "tom@x"), ("Hi Priya, thanks!\n\nRobin", "priya@x"), ("Dear Ms Falk,\n\nI will be at home.\n\nKind regards\nRobin Vale", "falk@x")])]
     s = maildesk.style(mine, "", "Robin Vale"); check("how he greets and ends", s and s.greet == "Hi {name}," and s.close == "Robin" and s.of == 5, s)
     s2 = maildesk.style(mine, "falk@x", "Robin Vale"); check("to her he writes in another way", s2.greet == "Dear {name},", s2)
+    short = [mail("Robin Vale", "Re: x", "Thanks, got it.\n\nRobin", 50 + n, 50 + n, True) for n in range(12)]
+    check("a dozen short thanks do not take his greeting away", maildesk.style(mine + short, "", "Robin Vale").greet == "Hi {name},", maildesk.style(mine + short, "", "Robin Vale"))
     line = maildesk.described(s); check("what a model gets is the count, and nothing out of his mails", "Hi {name}," in line and not any(x in line for x in ("41", "Friday", "Sofia", "home")), line)
     check("his name is put under it once", maildesk.finished("Thursday works.", s) == "Thursday works.\n\nRobin" and maildesk.finished("Thursday works.\n\nRobin", s) == "Thursday works.\n\nRobin" and maildesk.finished("Works.\n\nBest,\nRobin", s) == "Works.\n\nBest,\nRobin", maildesk.finished("Works.\n\nBest,\nRobin", s))
     check("nor twice in one line", maildesk.finished("I am away that day. Robin", s) == "I am away that day.\n\nRobin", maildesk.finished("I am away that day. Robin", s))

@@ -383,6 +383,7 @@ def style(mine, to="", name=""):
     mail, _, _ = str(to or "").casefold().partition("@")
 
     def greets(some):
+        some = [x for x in some if len(x[1].split()) > 6] or some          # "Thanks, got it." has no greeting, and says nothing about how a mail of his begins
         got = Counter((f"{g['hi']} {{name}}" if g["name"].strip() and plain(g["name"]) not in ("both", "all", "team", "there", "everyone", "again") else (g["hi"] + g["name"]).strip()) + (g["end"].strip() or ",") for _, t in some if (g := GREETS.match(t)))
         best, n = got.most_common(1)[0] if got else ("", 0)
         return best if n * 2 >= len(some) else ""
