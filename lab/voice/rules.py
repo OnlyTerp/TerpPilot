@@ -3141,6 +3141,30 @@ def top_wallet_waits_for_a_hand():
             return False
     return True
 
+def close_by_reference_names_the_window_and_rechecks_it():
+    import windowing
+    from pc import Declined, Trouble
+    s = fresh()
+    rows = [dict(window_id=i+1, pid=7, title=name, minimized=False) for i, name in enumerate(("Draft", "Notes"))]
+    cards, closed = [], []
+    def approve(what, item, **more):
+        cards.append((what, item))
+        if len(cards) == 1:
+            return False
+        rows[1]["title"] = "Different document"
+        return True
+    h = s.host
+    h.terppilot, h.s, h.approve, h.desktop = s.terppilot, s, approve, Fake(windows=lambda: rows)
+    w = h.addons["windowing"] = windowing.Windowing(h)
+    w.name, w.tabs, w.shut = lambda x: x["title"], lambda x: 0, lambda x, hidden: closed.append(x)
+    w.do_list({}, None)
+    for error in (Declined, Trouble):
+        try: w.serve(h.quick("close the last one", None), None)
+        except error: pass
+        else: return False
+    return not closed and len(cards) == 2 and all("Close" in what and name == "Notes" for what, name in cards)
+
+TESTS += (close_by_reference_names_the_window_and_rechecks_it,)
 TESTS += (sensitive_controls_wait_without_a_yes, current_location_waits_for_a_card, wallet_actions_need_his_hand, top_wallet_waits_for_a_hand, his_exact_search_is_not_a_code_from_the_page)
 TESTS += (studio_publish_shortcuts_ask, studio_build_needs_a_separate_yes, project_approval_does_not_run_code, repository_changes_need_his_request)
 if HALF == "physical":

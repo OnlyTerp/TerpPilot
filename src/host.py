@@ -17,6 +17,7 @@ import pilot
 import parts
 import pc
 import plain
+import pointing
 import reflex
 import spare
 import tongue
@@ -361,6 +362,7 @@ class Host:
 
     def private(self):
         """What comes of the job that is running stays out of the logs."""
+        self._pointing = None
         self.s.hush = True
 
     def talk(self):
@@ -524,6 +526,10 @@ class Host:
         if tongue.code == "en" and reflex.TAKES_BACK.search(text):
             return None
         self.hummed, self.asked = text, (said := reflex.smooth(text)); plainly = reflex.plain(said)
+        if getattr(getattr(self, "s", None), "pending", None) is not None and pointing.current(self):
+            return None
+        if picked := pointing.quick(self, said, window):
+            return picked
         steps = door.each(self, "quick", own=lambda a: (said if getattr(a, "WHOLE", False) else plainly, window), enough=bool, wait=wait or 2 * door.WAIT,
                           first=[name for name, at in getattr(self, "lately", ()) if time.monotonic() - at < LASTS] if len(plainly.split()) < 6 else (), right=lambda step: not step or isinstance(step, reflex.Reflex) or isinstance(step, dict) and isinstance(step.get("do"), str))
         return steps and steps[-1][1] or None
@@ -566,6 +572,7 @@ class Host:
         name = "scrolls" if do == "scroll" else next((n for n in LATELY if do and n in self.addons and do in self.addons[n].DO), None)
         if name:
             self.lately = [(name, time.monotonic()), *(x for x in self.lately if x[0] != name)]
+        pointing.noted(self, r)
         door.each(self, "noted", goal, r)
 
     def busy(self):
@@ -584,6 +591,7 @@ class Host:
                 real.drop()
 
     def close(self):
+        self._pointing = None
         for wait, others in ((door.END, False), (min(3, door.END), True)):          # two add-ons that hang kept it open for half a minute
             door.each(self, "close", wait=wait, also=lambda _, a: isinstance(a, extras.Extra) is others)
         for m in self.minds.values():

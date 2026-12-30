@@ -23,6 +23,7 @@ import course
 import cues
 import fields
 import once
+import pointing
 import privacy
 import sent
 import split
@@ -121,7 +122,7 @@ class Runs:
     def begun(self):
         """From Habits.__init__, before the file is read."""
         self.state["course"] = {}
-        self.waiting, self.shown_jobs, self.selected_job = [], [], ""
+        self.waiting, self.selected_job = [], ""
         self.run_windows = {}                  # window bindings stay in this session, never in the file
         self.target = threading.local()         # each run stays with the window it waited for, even while another runs
         self.lesson, self.which, self.lately, self.sign = tutor.Lesson(), None, ("", 0), secrets.token_hex(8)
@@ -192,7 +193,10 @@ class Runs:
         self.paused_window, self.step_windows = self.run_windows.get(course.identity(run), (None, None))
 
     def numbered(self, number):
-        ids = self.shown_jobs or [course.identity(x) for x in self.unfinished()]
+        shown = pointing.current(self.host)
+        ids = [key[4:] if key.startswith("run/") else "" for key in shown.keys] if shown and shown.kind == "jobs" else []
+        if not hasattr(self.host, "_pointing"):
+            ids = [course.identity(x) for x in self.unfinished()]
         if not 1 <= number <= len(ids):
             raise Trouble("there is no unfinished job with that number; ask what is unfinished")
         if not ids[number - 1]:
@@ -205,7 +209,11 @@ class Runs:
     def elsewheres(self, choice):
         """Is this number a row of the whole list that another part has? See jobs.py."""
         n = choice.get("number", 0)
-        return 0 < n <= len(self.shown_jobs) and not self.shown_jobs[n - 1]
+        if not n or not hasattr(self.host, "_pointing"):
+            return False
+        shown = pointing.current(self.host)
+        return not (shown and shown.kind == "jobs" and not shown.asking and pointing.local(self.host)
+                    and 0 < n <= len(shown.keys) and shown.keys[n-1].startswith("run/"))
 
     def chosen_job(self, choice):
         if "number" in choice:
@@ -216,17 +224,23 @@ class Runs:
         return run
 
     def list_unfinished(self):
+        import jobs
         self.expired()
         runs = self.unfinished()
-        self.shown_jobs = [course.identity(x) for x in runs]
-        if not runs:
-            return "Nothing is unfinished. Tell me what you want to do next."
-        out = []
+        out, shown = [], []
         for i, run in enumerate(runs, 1):
-            goal = run.get("goal") or run.get("name") or "; ".join(run["steps"])
+            private = jobs.hidden(run)
+            goal = jobs.run_name(run, private)
+            shown.append(("run/" + course.identity(run), goal))
+            if private:
+                out.append(f"{i}. {goal}.")
+                continue
             done = [x for x, state in zip(run["steps"], run["state"]) if state == "done"]
             why = run.get("why") or {"paused": "Paused", "stopped": "You stopped it", "late": "Ran out of time"}.get(run.get("how"), "TerpPilot closed before it finished")
             out.append(f"{i}. {course.short(goal, 180)}. Checked: {'; '.join(done) or 'none'}. {why}. {int(course.age(run) // 60)} minutes ago.")
+        pointing.show(self.host, "jobs", shown, seconds=course.SOON)
+        if not out:
+            return "Nothing is unfinished. Tell me what you want to do next."
         return "Unfinished work: " + " ".join(out)
 
     def lead(self, run, going=False):
@@ -271,7 +285,7 @@ class Runs:
             return False
         said = " ".join(words.clean(self.heard(raw)))
         choice = course.unfinished(said)
-        if choice and self.elsewheres(choice):
+        if choice and (other and choice.get("number") or self.elsewheres(choice)):
             return False
         if choice and choice["act"] == "resume":
             run = self.chosen_job(choice)
@@ -314,7 +328,7 @@ class Runs:
             if choice["act"] == "resume" and run.get("led"):
                 return None
             return self.sure("course", how=choice["act"], job=course.identity(run))
-        if said == "forget that one" and self.selected_job and not course.tentative(original):
+        if said == "forget that one" and self.selected_job and not hasattr(self.host, "_pointing") and not course.tentative(original):
             return self.sure("course", how="forget", job=self.selected_job)
         self.bring(said)
         run = self.state["course"]
