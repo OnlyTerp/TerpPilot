@@ -155,5 +155,21 @@ def chrome():
     check("the request ends with that, and the brain is not asked what to say", got, "You went to another tab, so I stopped typing. About 3,100 letters are in the box.")
 
 
-notepad(); editor(); chrome()
+def fetched():
+    """Wikipedia fetches the box that it puts in the place of its search only when that is pressed."""
+    import time
+    def typing(typed, comes):
+        old, new = dict(id=1), dict(id=2); w = object.__new__(page.Page); w.__dict__.update(in_bar=False, doc=True, into=old, fed_in=typed, seat=None); t0 = time.perf_counter()
+        at = types.SimpleNamespace(GetFocusedElement=lambda: "cursor", CompareElements=lambda a, b: False)
+        with patch.multiple(page.Page, foremost=lambda s: True, behind_tab=lambda s: False, up_there=lambda s: False, lost=staticmethod(lambda r: r is old), kin=lambda s, a, b: True, has_in_it=staticmethod(lambda r: ""),
+                            renewed=lambda s, r: new if comes is not None and time.perf_counter() - t0 > comes else r), patch.object(page, "client", lambda: at):
+            new["el"] = old["el"] = "box"
+            try: return w.prove(True) and w.into is new
+            except page.Left as e: return str(e)
+    check("nothing is typed yet, and the new box takes a second to come: it goes on in that one", typing("", 1), True)
+    check("it never comes: he hears so", typing("", None), "The page took that box away, so I stopped typing. I had not typed anything yet.")
+    check("with letters in the old one it does not wait", typing("squid", 1), "The page took that box away, so I stopped typing. 5 letters had been typed, and the box is gone.")
+
+
+notepad(); editor(); chrome(); fetched()
 print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))
