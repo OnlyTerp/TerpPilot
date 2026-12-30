@@ -2422,13 +2422,13 @@ class TerpPilot:
 
     def sensitive(self, row, window, id=None, *, click=False):
         """A sensitive commitment or an unsolicited public signal, before any input."""
-        if row["role"] not in ("Edit", "ComboBox") and effects.LOCATE.match(called(row)):
+        label = called(row)
+        if row["role"] not in ("Edit", "ComboBox") and effects.LOCATE.match(label):
             site = self.near_site(row, window) if click else ""
             if not site or site not in self.location_sites:
-                return f"{whole(called(row), 100)}: this can share your location" + (f" with {site}" if site else "")
-        if row["role"] not in ("Button", "SplitButton", "Hyperlink", "MenuItem", "CheckBox", "RadioButton", "Slider", "Text", "Image"):
+                return f"{whole(label, 100)}: this can share your location" + (f" with {site}" if site else "")
+        if row["role"] not in ("Button", "SplitButton", "Hyperlink", "MenuItem", "CheckBox", "RadioButton", "Slider", "Text", "Image", "ListItem"):
             return None
-        label = called(row)
         nearby, dialog = ("", False)
         if (effects.SENSITIVE_YES.fullmatch(label) or effects.WALLET_VERB.fullmatch(label)) and row.get("id") and hasattr(window, "around"):
             nearby, dialog = window.around(row["id"])
@@ -2441,6 +2441,8 @@ class TerpPilot:
             raise Stop(effects.SENSITIVE_WHY[kind])
         if kind:
             return f"{label}: {effects.SENSITIVE_WHY[kind]}"
+        if effects.repository_change(label, self.wish(), window):
+            return f"{label}: Others will see this, and this one action was not clearly requested"
         if kind := effects.signal(dict(row, label=label), window):
             had = [effects.public(x.get("name")) for x in self.trail if effects.public(x.get("name"))]
             if kind == "repost" and row["role"] == "MenuItem" and had == ["repost"] and effects.public(self.trail[-1].get("name")):
