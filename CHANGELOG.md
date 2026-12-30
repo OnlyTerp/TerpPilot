@@ -7,14 +7,20 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### New
 
 - **Android preview.** The listening bar has a sample request. Cancel and Done end the example. The preview uses no microphone and cannot act on your phone. Try this: "Tap the sample to see all the words, then tap again to fold it back to one line."
+- **Set switches in separate windows at once.** Try this: "Check Trails in Ridge Map, uncheck Weekends in Cloud Calendar and turn on Margins in Oak Reader." Use the exact switch and window names on different sites in Chrome or Edge. Each pointer works without taking your mouse or keyboard. If one needs your answer, the others carry on. Say "Stop" to stop them all, or "Undo that" to put the switches back.
+- **Fill several forms together.** Try this: "Fill Ridge Map, City is Oslo, Topic is Rail, check Trails and fill Oak Reader, City is Lyon, Topic is Food, check Margins." Name two to five empty text boxes, then the choices, in each window. TerpPilot asks about the last change in each window separately and never presses Send.
 - **Coin pages.** Open TradingView charts, Birdeye, GeckoTerminal pools and DexScreener pairs by name. Search results split into single letters come back together as one button. Try this: "Show me new Solana pairs under an hour old with at least 20k liquidity on DexScreener."
 - **Price alerts.** Keep the chart and its price showing. TerpPilot watches the displayed price without a model and tells you once when it crosses the level. Try this on a SOLUSDT chart: "Ping me when SOLUSDT breaks 150." Say "Stop watching" to cancel.
+- **Check several fields at once.** TerpPilot can read back the changes together on a form without asking its AI again. Try this: "Set City to Oslo and set Topic to Rail."
 
 ### Fixed
 
 - What you say while its voice is talking is heard more often, with speakers and with headphones: a quick "stop" as well, or an order given into its sentence. Its voice waits as soon as it hears you, and goes on if there were no words. A yes that comes while the loudspeaker talks is asked for once more, so that its own voice can never answer for you. This does not run while another program is playing sound. Try this while it reads something out: "Stop."
 - When you write in one browser window, a press in another window of the same browser no longer takes your keyboard along. Try this with two browser windows: ask for something in one, and go on writing in the other.
 - Android core, still separate from the preview: in tests with a pretend phone, "set another pasta timer for three quarters of an hour and five minutes" now gives a 50-minute timer called "pasta". The core also asks which volume you mean when several are shown and keeps a missed-call question read-only when you add "don't call back".
+- TerpPilot asks before pressing “Use my location”. When you ask for places “near me”, it asks once per site until you close TerpPilot. Your browser may still ask separately.
+- **Typing in Notepad++.** A suggested word no longer swallows the line break or tab that comes after it. Try this: "Write four lines ending with the same word."
+- On forms, TerpPilot waits for suggestions that load late, leaves duplicate choices alone and tells you which step it couldn't finish. Try this: "Set the city to Boston and check Free delivery."
 
 ### Known gaps
 
@@ -42,6 +48,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 - "Play that shit" plays it even when TerpPilot hears "play that should" or "play that ship", and also when your AI says that it can't play songs. TerpPilot then looks for the title itself. Try this: "Yeah, play that shit."
 - An order you give just as TerpPilot begins to talk is no longer lost. Its echo canceller made you sound far away, so it took you for somebody else in the room. Try this: ask "What version of Windows am I running?" and say "Open Chrome" over the answer.
+- "See, this is what I mean" no longer ends the conversation when TerpPilot hears "See you" at its start. "See you" by itself still does, a second later.
 - Ask for a song and you get it on YouTube, not only a tip in words. TerpPilot says what it found and asks whether to play it. Try this: "Find me a good song by Miles Davis on YouTube", and then "Yeah."
 - Go to another program while TerpPilot types into a box in Chrome: the whole text still arrives in its own box, and what you type stays in yours. It used to break off without a word. If you go to another tab, or to another window of the same browser, it stops and says so. Try this: "Write a long thank-you note here", then click into Notepad.
 - A long text typed into Notepad arrives whole and once. Line breaks used to land a few letters late, and a text of more than 4,000 letters got a piece of itself twice. Try this in an empty Notepad: "Write me a long story about a lighthouse."

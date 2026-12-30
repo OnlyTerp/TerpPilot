@@ -44,6 +44,7 @@ from pilot import FIRST, SEARCHY, STRONG, Private, Stop, Window, reshaped, risky
 from native import u, w                                                 # noqa: E402
 
 comtypes.client.GetModule("UIAutomationCore.dll")
+comtypes.client.GetModule("oleacc.dll")         # before simultaneous hit tests can generate the same Accessibility wrapper
 from comtypes.gen import UIAutomationClient as U                        # noqa: E402
 
 letgo.windows(U)
@@ -985,7 +986,9 @@ def field(window_id):
             e = found.GetElement(0)
             if not drawn(e, view, vivaldi=False):
                 return e
-        return None
+        if found.Length:
+            return None
+        # Chrome can draw just the buttons as HTML and keep the native Omnibox beside them.
     found = root.FindAll(4, a.edit)
     return next((e for e in map(found.GetElement, range(found.Length)) if BARS.search(e.CurrentClassName or "") and not drawn(e, root)), None)
 
@@ -1565,9 +1568,12 @@ class Page(Window):
 
     def filled(self, wait=1.6):
         """Wait until a page that is still coming up stops growing, then give what is on it."""
-        if self.still(4) and changes.quiet(self.at["window_id"]) > 1.2 or self.up():
+        calm = changes.quiet(self.at["window_id"]) if self.still(4) else 0
+        if calm > 1.2 or self.up():
             return self.body                    # it is up, and has been for a while
         end, last, since = time.perf_counter() + wait, None, time.perf_counter()
+        if calm and len(self.body) >= THIN and not self.loading() and not overlay.waiting(self.body):
+            last, since = (self.url, len(self.body)), since - calm         # it has stood still for that long already, and said so
         while time.perf_counter() < end:
             now = (self.url, len(self.body))
             if now != last:
@@ -2368,15 +2374,45 @@ class Page(Window):
             press()
         return True
 
-    def default(self, r, x, y):
+    def soft_field(self, row, value, check, dispatch):
+        Page.soft_switch(self, row, check, dispatch, value=value)
+
+    def soft_switch(self, row, check, dispatch, *, value=None):
+        """A background change must never scroll, hover, clear a popup or fall back to the mouse."""
+        self.stir()
+        left, top, right, bottom = row["at"]
+        x, y = (left + right) // 2, (top + bottom) // 2
+        if value is None:
+            press = self.default(row, x, y, switch=True)
+        else:
+            pattern = row["el"].GetCurrentPattern(10002).QueryInterface(U.IUIAutomationValuePattern)
+            press = lambda: pattern.SetValue(value)
+        check()                                 # includes the slower checks for a dialog or a private window
+        # A UIA toggle can take the caret within a page without changing the foreground HWND.
+        focused = self.has_it()
+        if focused and (focused.CurrentControlType in (50003, 50004) or focused.CurrentControlType != 50030 and editor(focused)):
+            raise Stop("You are writing here")
+        el = row["el"]
+        if (not press or not self.still_there() or address_of(self.doc) != self.url
+                or el.CurrentIsOffscreen or el.CurrentIsPassword or box_of(el) != row["at"]
+                or not self.as_read(row) or not self.takes_it(row, x, y) or not el.CurrentIsEnabled
+                or (el.GetCurrentPropertyValue(TOGGLE) != int(row["selected"]) if value is None else
+                    pattern.CurrentIsReadOnly or pattern.CurrentValue != row["value"])):
+            raise Stop("Control changed")
+        dispatch()
+        press()
+
+    def default(self, r, x, y, *, switch=False):
         """What presses this control without the mouse, or nothing if it has no such thing. If it is not at this spot any more, something else can be, so then the mouse may not go there either."""
-        if self.takes_it(r, x, y) or self.reach(r, False) == (x, y):       # the second: of a tick box often only the drawn part shows
+        if self.takes_it(r, x, y) or not switch and self.reach(r, False) == (x, y):       # the second: of a tick box often only the drawn part shows
             with contextlib.suppress(comtypes.COMError, ValueError, AttributeError):
                 el, way = r["el"], lambda n, kind: (p := r["el"].GetCurrentPattern(n)) and p.QueryInterface(kind)
                 lists = el.GetCurrentPropertyValue(30028)
                 # "Press" does nothing at all on a button that stays down, and "Check" nothing on many a round one, and neither says so. Each has a way of its own that works
                 if flips := way(10015, U.IUIAutomationTogglePattern):
                     press = flips.Toggle
+                elif switch:
+                    return None
                 elif picks := r["role"] == "RadioButton" and way(10000, U.IUIAutomationInvokePattern):
                     press = picks.Invoke
                 else:

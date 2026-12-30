@@ -2,7 +2,7 @@
 
     python lab/asked_test.py        the real planner and window on a pretend program, with a scripted model. No window
 """
-import json, sys
+import json, sys, threading
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
@@ -112,6 +112,45 @@ def job(goal, *said, careful=True, yes=False):
 click, done = lambda i: json.dumps(dict(do="click", id=i)) + "\n", lambda say="Done.", **x: json.dumps(dict(do="done", expect=[x] if x else [], say=say))
 put = lambda i, v: json.dumps(dict(do="set", id=i, value=v)) + "\n"
 
+class LoadingForm(Form):
+    reads = 0
+
+    def call(self, what, **k):
+        answer = super().call(what, **k)
+        if what == "get_window_state":
+            self.reads += 1
+            answer["data"]["elements_complete"] = self.reads > 1 and self.mode != "partial"
+            if self.reads > 1 and self.mode == "changed":
+                answer["data"]["elements"][-1]["label"] = "Another account"
+        return answer
+
+
+for mode in ("ready", "changed", "partial"):
+    f = LoadingForm()
+    f.mode = mode
+    m = Model(True, click(3) + done(id=3, selected=True), done(id=3, selected=True))
+    r = pilot.TerpPilot(f, m, lambda *a: False).run("Tick Take out the bins", pilot.Window(f, 1, 1), 9)
+    check("a second look at an incomplete form: " + mode,
+          f.v["bins"] and r["status"] == "done" if mode == "ready" else
+          not f.v["bins"] and r["status"] != "done" and "Take out the bins" in r["say"], r)
+
+f = LoadingForm()
+f.mode = "partial"
+m = Model(True, put(2, "3") + click(3) + done())
+r = pilot.TerpPilot(f, m, lambda *a: False).run("Set Seats to 3 and tick Take out the bins", pilot.Window(f, 1, 1), 9)
+check("a partial form: tell him where it stopped", f.v["seats"] == "3" and not f.v["bins"]
+      and "Seats" in r["say"] and "Take out the bins" in r["say"] and r["status"] != "done", r)
+
+f, r, m = job("Set Note to lavender and open the next page", put(5, "lavender"), '{"do":"fail","say":"Next is missing."}')
+check("a later failure reports the field, not its contents", f.v["note"] == "lavender" and "Note" in r["say"]
+      and "Next" in r["say"] and "lavender" not in r["say"] and r["status"] != "done", r)
+f, r, m = job("Tick Take out the bins", '{"do":"fail","say":"I found no way to do that."}')
+check("no step taken: name the missing change, not a retry of the whole job",
+      not f.v["bins"] and "Take out the bins" in r["say"] and "off" in r["say"] and "found no way" not in r["say"], r)
+f, r, m = job("Set Note to lavender and tick Take out the bins", put(5, "lavender"), '{"do":"fail","say":"I found no way to do the rest."}')
+check("a field is filled, a named tick is still missing", f.v["note"] == "lavender" and "Note" in r["say"]
+      and "Take out the bins" in r["say"] and "off" in r["say"] and "lavender" not in r["say"], r)
+
 for goal, act, field, want in [
         ("Set Note to lavender", put(5, "lavender"), "note", "lavender"),
         ("Tick Take out the bins", click(3), "bins", True)]:
@@ -119,6 +158,59 @@ for goal, act, field, want in [
     check("what the control shows without a check from the model: " + goal, f.v[field] == want and r["status"] == "done", r)
 three = Fake(rows={i: dict(role="CheckBox", label=f"Task {i}", selected=False) for i in (1, 2, 3)})
 check("one step for several boxes has no single check, and does not break the request off", truth.direct("Tick the first two", [dict(do="each", id=[1, 2])], three) == [])
+# A request to look after the last edit need not send the form out again.
+both_fields = "Set Seats to 4 and set Note to lavender."
+for last in (done(), '{"do":"look"}'):
+    f, r, m = job(both_fields, put(2, "4") + put(5, "lavender") + last, careful=False)
+    check("two named fields checked on the form in one turn: " + last,
+          r["status"] == "done" and len(m.asked) == 1 and f.v["seats"] == "4" and f.v["note"] == "lavender", r)
+for goal, acts in ((both_fields, put(2, "4")), (both_fields, put(2, "4") + put(5, "rose")),
+                   ("Set Seats to 4 and set Note to lavender and press Save", put(2, "4") + put(5, "lavender"))):
+    f, r, m = job(goal, acts + '{"do":"look"}', careful=False)
+    check("a partial or different result is no proof: " + goal, r["status"] != "done" and len(m.asked) > 1, r)
+class Changing(Form):
+    def call(s, what, **k):
+        result = super().call(what, **k)
+        if what == "set_value" and s.v["note"] == "lavender":
+            s.v["seats"] = "1"
+        return result
+
+f, m = Changing(), Model(False, put(2, "4") + put(5, "lavender") + '{"do":"look"}')
+r = pilot.TerpPilot(f, m, lambda *a: False).run(both_fields, pilot.Window(f, 1, 1), 9)
+check("the second edit undid the first: read both back together", r["status"] != "done" and len(m.asked) > 1, r)
+
+class Renamed(Form):
+    def rows(s):
+        rows = super().rows()
+        if s.v["note"] == "lavender":
+            rows[2]["label"] = "Tables"
+        return rows
+
+f, m = Renamed(), Model(False, put(2, "4") + put(5, "lavender") + '{"do":"look"}')
+r = pilot.TerpPilot(f, m, lambda *a: False).run(both_fields, pilot.Window(f, 1, 1), 9)
+check("another field with the right number at the old id is not proof", r["status"] != "done" and len(m.asked) > 1, r)
+class Live(Form):
+    def call(s, what, **k):
+        result = super().call(what, **k)
+        if what == "set_value" and s.v["seats"] == "4":
+            changed.set()
+        return result
+
+class Streaming(Model):
+    def ask(s, text, on_text=None, picture=None):
+        if s.asked:
+            return super().ask(text, on_text, picture)
+        s.asked.append(text)
+        on_text(put(2, "4"))
+        s.first = changed.wait(2)
+        on_text(put(5, "lavender") + '{"do":"look"}\n')
+        return {}
+
+changed, f, m = threading.Event(), Live(), Streaming(False)
+r = pilot.TerpPilot(f, m, lambda *a: False).run(both_fields, pilot.Window(f, 1, 1), 9)
+check("the first complete edit lands before the rest of the answer", m.first and len(m.asked) == 1 and r["status"] == "done", r)
+check("a second action swallowed into a value proves nothing",
+      not truth.direct("Set Note to lavender and save", [dict(do="set", id=5, value="lavender and save")], Fake(rows=dict(enumerate(Form().rows())))))
 f, r, m = job("Set Note to lavender", put(5, "rose") + done(), done())
 check("it changed, but not to his words", r["status"] != "done", r)
 f, r, m = job("Set Note to lavender and send it", put(5, "lavender") + done(), done())
