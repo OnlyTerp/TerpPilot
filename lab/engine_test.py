@@ -46,7 +46,7 @@ class Godot:
             time.sleep(.003)
             try: d = json.loads(ask.read_text("utf-8")); ask.unlink()
             except (OSError, ValueError): continue
-            self.asked.append(d); out = getattr(self, "on_" + d["act"], lambda d: dict(wrong="this helper is too old for that"))(d); new = self.box / "tmp"; new.write_text(json.dumps(dict(out, id=d["id"]))); os.replace(new, self.box / f"{self.PID}.say")
+            self.asked.append(d); out = getattr(self, "on_" + d["act"], lambda d: dict(wrong="this helper is too old for that"))(d); new = self.box / "tmp"; new.write_text(json.dumps(out)); os.replace(new, self.box / f"{d['id']}.say")
 
     def did(self, back, **more): self.steps.append(back); return dict(history=1, step=len(self.steps), **more)
     def on_look(self, d):
@@ -85,6 +85,7 @@ class Godot:
     def on_script(self, d):
         if d.get("text"): w(d["path"].removeprefix("res://"), d["text"])
         self.nodes[d["node"]]["script"] = d["path"]; return self.did(lambda: None, now=d["path"])
+    def on_back(self, d): return dict(what=self.steps and (self.steps.pop()(), "Rename Node")[1] or "")
     def on_scan(self, d): return dict(over=True)
 
 
@@ -139,6 +140,7 @@ check("removing asks, and a no is a no", told == "declined" and cards and "Coin2
 yes[0] = True; ask("Get rid of that one.", chosen=["Coin2"]); check("after a yes it is gone, once", "Coin2" not in god.nodes and "Coin" in god.nodes and len(cards) == 2, cards)
 god.steps.append(lambda: None); r = back(); check("he did something himself since: undo leaves it", "Coin2" not in god.nodes, r)
 god.chosen = []; step, told = E.quick("Rename this to boss.", front), ""; check("nothing is selected: he hears it", step and "TROUBLE nothing is selected" in ask("Rename this to boss.")[1], step)
+n = len(god.steps); check("undo that, when the last step there was his own", ask("Undo that.")[1] == "Took back: Rename Node." and len(god.steps) == n - 1)
 # ---- files
 check("the scene, not its script", ask("Open the pause menu.")[1] == "Opened pause_menu.tscn.")
 check("a script at a line", ask("Go to line 20 in the enemy script.")[1] and god.open_["path"] == "res://scripts/enemy.gd" and god.open_["line"] == 20, god.open_)

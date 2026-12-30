@@ -18,6 +18,9 @@ func _enter_tree() -> void:
 		return
 	here = PLACE + str(OS.get_process_id())
 	DirAccess.make_dir_recursive_absolute(PLACE)
+	for f in DirAccess.get_files_at(PLACE):
+		if f.ends_with(".say") or f.ends_with(".tmp"):
+			DirAccess.remove_absolute(PLACE + f)
 	DirAccess.remove_absolute(here + ".ask")
 	_write(here + ".here", {version = 1, pid = OS.get_process_id()})
 	for d in EditorInterface.get_base_control().find_children("*", "ScriptEditorDebugger", true, false):
@@ -29,7 +32,7 @@ func _enter_tree() -> void:
 
 func _exit_tree() -> void:
 	if not hidden:
-		for end in [".here", ".ask", ".say"]:
+		for end in [".here", ".ask"]:
 			DirAccess.remove_absolute(here + end)
 
 
@@ -46,8 +49,7 @@ func _process(_delta: float) -> void:
 		out = await call(what, asked)
 	else:
 		out = {wrong = "this helper is too old for that"}
-	out["id"] = asked.get("id", "")
-	_write(here + ".say", out)
+	_write(PLACE + str(asked.get("id", "")).validate_filename() + ".say", out)
 
 
 func _write(path: String, d: Dictionary) -> void:
@@ -243,6 +245,21 @@ func do_undo(a: Dictionary) -> Dictionary:
 	return {left = false}
 
 
+func do_back(a: Dictionary) -> Dictionary:
+	var root := EditorInterface.get_edited_scene_root()
+	for h in [get_undo_redo().get_object_history_id(root) if root else 0, 0]:
+		var u := get_undo_redo().get_history_undo_redo(h)
+		if u and (u.has_redo() if a.get("redo", false) else u.has_undo()):
+			var what := u.get_current_action_name()
+			if a.get("redo", false):
+				u.redo()
+				what = u.get_current_action_name()
+			else:
+				u.undo()
+			return {what = what}
+	return {what = ""}
+
+
 func _shape_for(n: Node, wanted: String, flat: bool) -> Resource:
 	var size := Vector3.ZERO
 	for s in n.find_children("*", "", true, false):
@@ -300,7 +317,7 @@ func do_add(a: Dictionary) -> Dictionary:
 	var pack: PackedScene = load(a.scene) if a.get("scene", "") else null
 	if a.get("scene", "") and pack == null:
 		return {wrong = "that scene could not be loaded"}
-	if pack and (a.scene == root.scene_file_path or a.scene in Array(ResourceLoader.get_dependencies(root.scene_file_path)) and false):
+	if pack and a.scene == root.scene_file_path:
 		return {wrong = "a scene cannot go into itself"}
 	var u := get_undo_redo()
 	u.create_action("Add %s (TerpPilot)" % a.name, UndoRedo.MERGE_DISABLE, root)

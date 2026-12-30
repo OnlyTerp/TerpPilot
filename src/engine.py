@@ -144,32 +144,48 @@ class Editor:
         self.engine, self.folder, self.exe, self.pid = engine, Path(folder), exe, pid
         self.box = self.folder / ".godot" / "terppilot"
 
+    @staticmethod
+    def waited(test, seconds):
+        end = time.perf_counter() + seconds
+        while not (ok := test()) and time.perf_counter() < end:
+            time.sleep(.01)
+        return ok
+
     def ready(self):
         return self.engine == "godot" and (self.box / f"{self.pid}.here").is_file()
 
     def ask(self, act, wait=8, still=lambda: False, **data):
         """One question to the helper, and its answer. Godot looks for it with every picture it draws."""
         mine = f"{os.getpid()}-{next(number)}"
-        ask, back = self.box / f"{self.pid}.ask", self.box / f"{self.pid}.say"
+        ask, back = self.box / f"{self.pid}.ask", self.box / f"{mine}.say"           # an answer of its own each time: nobody can write over a file that is being read
         new = self.box / f"{self.pid}.new"
         try:
             new.write_text(json.dumps(dict(data, act=act, id=mine)), "utf-8")
-            os.replace(new, ask)
+            if not self.waited(lambda: moved(new, ask), 1):          # Godot is reading the one before
+                raise Trouble("I could not reach my helper in Godot")
         except OSError:
             raise Trouble("I could not reach my helper in Godot")
         end = time.perf_counter() + wait
         while time.perf_counter() < end and not still():
             try:
                 d = json.loads(back.read_text("utf-8"))
-                if d.get("id") == mine:
-                    if d.get("wrong"):
-                        raise Trouble(d["wrong"])
-                    return d
+                back.unlink(missing_ok=True)
+                if d.get("wrong"):
+                    raise Trouble(d["wrong"])
+                return d
             except (OSError, ValueError):
                 pass
             time.sleep(.008)
         ask.unlink(missing_ok=True)             # so that it is not done later, when nobody waits for it any more
         raise Trouble("Godot does not answer. It may be busy, or one of its windows waits for you")
+
+
+def moved(a, b):
+    try:
+        os.replace(a, b)
+        return True
+    except PermissionError:
+        return False
 
 
 def editors(engine="godot"):
@@ -284,7 +300,7 @@ def plainly(text, line="", folder=None, script=""):
                     source = read(Path(folder) / script.removeprefix("res://")) if folder and script else ""
                     if d := re.search(rf"(?m)^\s*@onready var {re.escape(n[1])}\b[^\n]*?[$%](?:\"([^\"]+)\"|([\w/]+))", source):
                         hint = meant(d[1] or d[2], folder, script)
-            return told.format_map({"it": it, **{k: v or "it" for k, v in m.groupdict().items()}}) + ("." + hint if hint else "")
+            return told.format_map({"it": it, **{k: v or "it" for k, v in m.groupdict().items()}}) + ("." + hint.rstrip(".") if hint else "")
     return re.sub(r"^Parse Error: ", "", text)[:260].rstrip(".")
 
 
@@ -385,7 +401,7 @@ class Engine:
         front = str(getattr(window, "app", "") or "").casefold().startswith(("godot", "unity.exe", "unrealeditor"))
         if not front and not re.search(r"(?i)\b(?:godot|the game|my game|import|the (?:error|crash))\b", text):
             return None
-        some = [dict(act="leave")] if re.fullmatch(r"(?:take|remove|delete|get)(?: out)? your helper(?: out)?(?: (?:of|from) (?:this|the|my) (?:project|game)| of (?:here|godot))?", say.clear(text)) else say.steps(re.sub(r"(?i) in godot\b", "", text))
+        some = [dict(act="leave")] if re.fullmatch(r"(?:take|remove|delete|get)(?: out)? your helper(?: out)?(?: (?:of|from) (?:this|the|my) (?:project|game)| of (?:here|godot))?", say.clear(text)) else [dict(act="back")] if undo.asked(say.clear(text)) == dict(do="undo") else [dict(act="back", redo=True)] if re.fullmatch(r"redo(?: (?:it|that|the last (?:one|change|step)))?", say.clear(text)) else say.steps(re.sub(r"(?i) in godot\b", "", text))
         if not some or not front and any(s["act"] not in ("run", "stop", "error", "import", "agent") for s in some):
             return None
         e = self.at(window) if front else self.near(window)
@@ -572,8 +588,16 @@ class Engine:
             if not e.ready():
                 raise undo.Left("Godot was closed since, so I left it.")
             if e.ask("undo", history=d["history"], step=d["step"]).get("left"):
+                if undo.asked(say.clear(str(self.host.goal or ""))) == dict(do="undo") and (last := e.ask("back")["what"]):       # the last thing there was his own, and that is what he sees and means
+                    raise undo.Gone(f"Took back the last step in Godot, which was yours: {last}. Say redo that to have it again.")
                 raise undo.Left(f"You changed something in Godot since, so I left {what}. Ctrl+Z there goes back step by step.")
         undo.note(self.host, "other", what, back)
+
+    def do_back(self, e, s):
+        """His own last step in the editor. What was done from here goes back before anybody asks this."""
+        what = self.ask(e, "back", redo=bool(s.get("redo")))["what"].replace(" (TerpPilot)", "")
+        undo.note(self.host, "other", "", undo.gone("That was a step of yours in Godot. Say redo that."))
+        return f"{'Did it again' if s.get('redo') else 'Took back'}: {what}." if what else f"There is nothing to {'redo' if s.get('redo') else 'undo'} in this scene."
 
     # ---- which node, which value -------------------------------------------------
     def named(self, text, look, loose=True):
