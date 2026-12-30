@@ -557,7 +557,7 @@ func _editable(n: Node, key: String) -> int:
 	return -1
 
 
-func do_patch(a: Dictionary) -> Dictionary:
+func do_change(a: Dictionary) -> Dictionary:
 	var root := EditorInterface.get_edited_scene_root()
 	var pending := []
 	if not root or a.changes.is_empty() or a.changes.size() > 128:
@@ -594,7 +594,7 @@ func do_patch(a: Dictionary) -> Dictionary:
 
 
 func do_set(a: Dictionary) -> Dictionary:
-	var result := do_patch({changes = [a]})
+	var result := do_change({changes = [a]})
 	if result.has("wrong"):
 		return result
 	var values: Dictionary = result.changes[0]

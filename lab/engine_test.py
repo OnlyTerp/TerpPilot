@@ -61,7 +61,7 @@ class Godot:
     def on_set(self, d):
         p = self.nodes[d["node"]]["v"][d["property"]]; was, p["now"] = p["now"], d["to"]
         return self.did(lambda: p.update(now=was), was=was, now=d["to"])
-    def on_patch(self, d):
+    def on_change(self, d):
         values = [(self.nodes[c["node"]]["v"][c["property"]], c) for c in d["changes"]]
         if any(p["now"] != c["expect"] for p, c in values):
             return dict(wrong="changed during edit")
@@ -378,6 +378,7 @@ yes[0] = True
 with patch.object(engine, "editors", return_value=[started]), patch.object(E, "near", return_value=prior), patch.object(engine.psutil, "pid_exists", return_value=False), patch.object(engine.subprocess, "Popen", restart):
     E.serve(dict(do="engine", act="add", kind="camera", name="new view", to="root"), front)
 check("an offer is per project, and yes continues the original request", len(cards) == 2 and "NewView" in god.nodes and "take your helper out" in cards[-1], cards)
+funcs = re.findall(r"(?m)^(?:static )?func (\w+)", engine.HELPER.read_text("utf-8")); check("Godot refuses a script with the same function twice", len(funcs) == len(set(funcs)) > 20, sorted(f for f in set(funcs) if funcs.count(f) > 1))
 check("the helper runs nothing that comes in", not re.search(r"\b(?:Expression|str_to_var|source_code|OS\.execute|create_process|shell_open|TCPServer|HTTPRequest)\b", engine.HELPER.read_text("utf-8")))
 # ---- Unity and Unreal, from the logs their makers document
 log = ROOT.parent / "local/Unity/Editor"; log.mkdir(parents=True); os.environ["LOCALAPPDATA"] = str(ROOT.parent / "local")

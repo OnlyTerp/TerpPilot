@@ -1094,7 +1094,7 @@ class Engine:
             d = e.ask("set", **next(iter(changes.values())))
             results = [d]
         else:
-            d = e.ask("patch", changes=list(changes.values()))
+            d = e.ask("change", changes=list(changes.values()))
             results = d["changes"]
         self.keep(e, d, "the Inspector changes")
         told = []

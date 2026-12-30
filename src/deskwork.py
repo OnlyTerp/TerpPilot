@@ -148,6 +148,7 @@ def intent(app, goal):
         goal = re.sub(r'(?i)\b(?:ctrl|control) *\+ *s\b', 'ctrl s', goal)
     if app == 'code.exe':
         text = ' '.join(re.findall(r"[\w']+", goal.casefold().replace('’', "'")))      # with its quotes and its "could you", unlike below
+        text = re.sub(r'\b(?:vs ?code|visual studio code)\b', 'vscode', text)
         if re.fullmatch(r'(?:(?:please|could you|can you|would you) )*(?:throw away|discard|revert) '
                         r'(?:(?:my|the|all|unsaved) )*changes (?:in|to|from|on) '
                         r'(?:this (?:open |current )?|the (?:current|open|active) )file(?: please)?', text):
