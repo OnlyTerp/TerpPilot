@@ -171,13 +171,21 @@ def hit(rows, x, y):
 
 def went(row, was, now, x, y):
     """He pressed "Delete" next to Theo, and that line is gone before anybody could look: then the one below it, with the same button, stands under his mouse. row: what is there now. was, now: all that the window showed before and shows now.
-    Gives the one from before, if his press took it away: the one there now stood elsewhere, and what is above both has not moved. If that has, he only scrolled."""
+    Gives the one from before, unless he only scrolled: then what stands right above it and right below it has moved by the same way. It goes by the words, because many pages draw a list anew and nothing has its number any more."""
     old = hit(was, x, y)
-    if not old or old["id"] == row["id"] or (old["role"], whole(old["label"])) != (row["role"], whole(row["label"])) or any(r["id"] == old["id"] for r in now) or not any(r["id"] == row["id"] for r in was):
+    if not old or old["id"] == row["id"] or (old["role"], whole(old["label"])) != (row["role"], whole(row["label"])):
         return None
-    places = {r["id"]: r["at"] for r in now}
-    above = [r for r in was if r["at"][3] <= old["at"][1] and r["id"] in places]
-    return old if above and all(places[r["id"]] == r["at"] for r in above) else None
+    def alone(rows):
+        """Where each thing is that there is only one of."""
+        out = {}
+        for r in rows:
+            out.setdefault((r["role"], whole(r["label"])), []).append(r["at"])
+        return {k: at[0] for k, at in out.items() if len(at) == 1 and k[1]}
+    before, after = alone(was), alone(now)
+    moved = [(at, after[k][1] - at[1]) for k, at in before.items() if k in after]
+    above, below = [m for m in moved if m[0][3] <= old["at"][1]], [m for m in moved if m[0][1] >= old["at"][3]]
+    ways = {*(max(above, key=lambda m: m[0][3])[1:] if above else ()), *(min(below, key=lambda m: m[0][1])[1:] if below else ())}
+    return old if ways and (len(ways) > 1 or ways == {0}) else None
 
 
 def rows_in(sight):
@@ -326,6 +334,7 @@ class Watch:
         self.steps, self.left_out, self.ticks, self.box, self.last_box, self.snap, self.apps = [], [], [], None, None, {}, {}
         self.todo, self.on, self.start, self.last, self.calm_until = queue.Queue(), True, time.time(), time.time(), 0.0
         self.began = 0.0                        # when the mouse button went down last
+        self.came, self.looks_at = 0.0, {}      # when his last press or key was noticed; the last two looks at each window, with the time each was over
         self.texts, self.again = {}, 0.0        # documents he was in, and what they said, as a number only; when to look again
         self.threads = [threading.Thread(target=f, daemon=True, name="teach " + f.__name__) for f in (self.make, self.see, self.feel)]
         for t in self.threads:
@@ -334,6 +343,7 @@ class Watch:
     def feel(self):
         while self.on:
             for e in self.keys.look():
+                self.came = time.time()
                 self.todo.put(e)
             time.sleep(.008)
 
@@ -359,7 +369,16 @@ class Watch:
             if d["do"] == "go" and not d["url"] and d["hwnd"] == hwnd and address(sight.url) not in ("", d["from"]):
                 d["url"], d["title"] = address(sight.url), sight.title
         self.snap[hwnd] = sight
+        self.looks_at[hwnd] = [*self.looks_at.get(hwnd, ())[-1:], (time.time(), sight)]
         return sight
+
+    def before(self, hwnd):
+        """The window as it was before his last press: only a look that was over by then can tell. Nothing if there is none."""
+        return next((sight for at, sight in reversed(self.looks_at.get(hwnd, ())) if at < self.came), None)
+
+    def ticked(self, row, hwnd):
+        """Was this box ticked before he pressed it?"""
+        return next((r["selected"] for r in rows_in(before) if r["id"] == row["id"]), None) if (before := self.before(hwnd)) else None
 
     def app(self, hwnd):
         if hwnd not in self.apps:
@@ -433,7 +452,7 @@ class Watch:
                     break
                 row = self.row(el, hwnd)
                 if row["role"] in PRESSED:
-                    before = self.snap.get(hwnd)
+                    before = self.before(hwnd)
                     if before and (old := hit(rows_in(before), x, y)) and old["id"] != row["id"] and (now := self.read(hwnd)):
                         if gone := went(row, rows_in(before), rows_in(now), x, y):
                             self.snap[hwnd] = before        # what stood next to it is told by that one
@@ -503,7 +522,7 @@ class Watch:
         last = self.steps[-1] if self.steps else {}
         if role in LISTED and last.get("name") == one(label, 160) and time.time() - last["when"] < .6:
             return self.out("the second press of a double-click")
-        was = next((r["selected"] for r in rows_in(sight) if r["id"] == row["id"]), None) if sight else None
+        was = self.ticked(row, hwnd)
         self.add("click", self.about(row, hwnd), on=None)
         if role == "CheckBox":                  # as it was before he pressed, and the other way round until it says so itself
             self.ticks.append((time.time() + 1.5, self.steps[-1], row, row["selected"] if was is None else was))
