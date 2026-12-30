@@ -260,6 +260,34 @@ def forms(R):
     new(); got = R.say("Give my Twitch stream a better title", dict(do="onair", act="info", title="Radiant or bed", site="twitch"), dict(do="answer", say="ok"), yes=False); check("a title the planner thought of is asked as well", R.asked[:1] == [("Change the Twitch title of terptest", '"Radiant or bed"')] and not SAVES, (R.asked, SAVES, got))
 
 
+def studio(R):
+    """The site in the request wins, even just after a request about the other one."""
+    for request, title, category, site in (
+            ("Set my Twitch stream title to Late Shift, category Art", "Late Shift", "Art", "Twitch"),
+            ("Set my YouTube stream title to Practice Run", "Practice Run", "Just Chatting", "YouTube")):
+        new()
+        got = R.say(request, yes=True)
+        check(request, len(SAVES) == len(R.asked) == 1 and (S["title"], S["category"]) == (title, category)
+              and site in R.asked[0][0] and title in R.asked[0][1] and "now" in got, (got, R.asked, SAVES))
+    new(categories=True)
+    request = "Set my YouTube stream title to Night Shift, category Tetris"
+    R.say(request, yes=False)
+    check("YouTube: a no keeps both fields", len(R.asked) == 1 and not SAVES and (S["title"], S["category"]) == ("Yesterday's title", "Just Chatting"), (SAVES, R.asked))
+    got = R.say(request, yes=True)
+    check("YouTube: where the category box is present, one approval covers the exact pair",
+          len(SAVES) == 1 and (S["title"], S["category"]) == ("Night Shift", "Tetris")
+          and R.asked == [("Change your YouTube title and category", '"Night Shift", in Tetris')], (got, SAVES, R.asked))
+    for site, path in (("Twitch", "/popout/terptest/chat"), ("YouTube", "/yt/live_chat")):
+        new(lines=[["sam", "good run"], ["sky", "go live now"]])
+        R.go(path)
+        request = f"Read my {site} chat aloud"
+        got = R.say(request, dict(do="answer", say="Not read."))
+        if site == "YouTube" and __import__("gecko").ours(R.hwnd):
+            check(request, not R.said and "does not say who wrote what" in got, (got, R.said))
+        else:
+            check(request, [x.replace("@", "") for x in R.said] == ["sam: good run. sky: go live now."] and not R.asked and not SENT, (got, R.said))
+
+
 def talk(R):
     for site, path, called in (("twitch", "/popout/terptest/chat", "Twitch"), ("youtube", "/yt/live_chat", "YouTube"), ("kick", "/kick/popout/terptest/chat", "Kick")):
         new(); R.o.state = dict(site=site, name="terptest"); R.go(path); line = "be right back, five minutes"
@@ -331,7 +359,7 @@ if WHAT != "words":
     vars(onair.SITES["youtube"]).update(home=BASE + "/yt/live_dashboard", mine=B + "/yt/studio/livestreaming()", chat=B + "/yt/live_chat()"); vars(onair.SITES["kick"]).update(home=BASE + "/kick/stream", mine=B + "/kick/()stream", chat=B + r"/kick/popout/(\w+)/chat")
     R = Room(BASE + "/notes"); time.sleep(1)
     try:
-        for part in (titles, forms, talk, watch, live, app):
+        for part in (titles, forms, studio, talk, watch, live, app):
             if WHAT in ("", part.__name__): print(f"--- {part.__name__}"); R.L.halted = False; R.o.state = dict(site="twitch"); R.go("/notes"); part(R)
     except Exception: import traceback; traceback.print_exc(); good.append(False)
     finally: R.close()

@@ -543,8 +543,10 @@ def leaves():
             except pilot.Halt: ended = True
             check(f"  he says stop {when}: it is given up with escape, so nothing of it stays", ended and mine.text == want, (ended, mine.text))
         S = sight.Sight.__new__(sight.Sight); S.outer = lambda box: box; row = dict(box=(0, 0, 100, 20))
-        for what, after, pop, want in (("he stays", 0, False, long), ("he goes to another box meanwhile", 1, False, long[:8]), ("another box takes the cursor with the press", 0, True, "")):
-            P, mine, his = opened(after); pop and pops(P, mine, his); r = []; why = said(lambda: r.append(S.press(P, row, long))); check(f"a painted box of a page, {what}", mine.text == want and not his.text and (r == [] if after else r[0]["ok"] != pop), (r, why, mine.text, his.text))
+        from unittest.mock import patch
+        with patch.object(sight.native, "unsafe_point", return_value=""):   # window 5 is a pretend page, all client area
+            for what, after, pop, want in (("he stays", 0, False, long), ("he goes to another box meanwhile", 1, False, long[:8]), ("another box takes the cursor with the press", 0, True, "")):
+                P, mine, his = opened(after); pop and pops(P, mine, his); r = []; why = said(lambda: r.append(S.press(P, row, long))); check(f"a painted box of a page, {what}", mine.text == want and not his.text and (r == [] if after else r[0]["ok"] != pop), (r, why, mine.text, his.text))
         P, mine, his = opened(0); far = spot(4, -9000, -9000, -8000, -8900); P.doc = spot(5, 0, 0, 900, 900); P.writes_in = lambda: far; check("  a sheet's own box for its letters, far outside: no other box", not P.strays(None, cell["el"])); P.writes_in = lambda: his; check("  and one that he can see is one", P.strays(None, cell["el"]) and not P.strays(his, cell["el"]))
         late = iter([his, his, his]); P.writes_in = lambda: next(late, far); check("  one that Firefox says too late where it is: it is given a moment", not P.strays(None, cell["el"]))
         field = page.field

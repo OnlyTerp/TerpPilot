@@ -155,6 +155,7 @@ class Recovery(unittest.TestCase):
                 self.assertLessEqual(r["calls"], 12)
                 if c["route"] in ("missing", "risky", "web") and not c.get("allowed", False):
                     self.assertEqual(r["turns"][-1]["end"], "ask", r)
+                    self.assertTrue(r["turns"][-1]["say"].endswith("?"), r)
         self.assertEqual(len(records), 32)
 
     def test_bench_counts_earlier_false_claim_and_wrong_action(self):
@@ -193,6 +194,29 @@ class Recovery(unittest.TestCase):
         result = p.run(w.goal, w, 8)
         self.assertEqual(attempts, ["Arrange"])
         self.assertEqual(result["status"], "ask", result)
+        self.assertTrue(p.open)
+        self.assertIn("The command failed", result["say"])
+        self.assertTrue(result["say"].endswith("?"), result)
+
+    def test_timeout_only_leaves_a_press_in_doubt_after_dispatch(self):
+        for dispatched in (False, True):
+            with self.subTest(dispatched=dispatched):
+                w = Practice("Arrange the layout")
+                def click(row):
+                    w.did.append(row["label"])
+                    raise pilot.Stop("timed out")
+                w.click = click
+                def plan(prompt):
+                    if "Recovery route:" in prompt:
+                        return [dict(do="fail", say="No other route is available.")]
+                    return [dict(do="click", id=3), dict(do="look")]
+                p = pilot.TerpPilot(rig.Driver(w), Script(plan), lambda *a: False)
+                with patch.object(pilot.proof.Form, "before", return_value="" if dispatched else "timed out"):
+                    result = p.run(w.goal, w, 8)
+                self.assertEqual(w.did, ["Arrange"] if dispatched else [])
+                self.assertEqual(result["status"], "unverified" if dispatched else "ask", result)
+                self.assertEqual("may have gone through" in result["say"], dispatched, result)
+                self.assertEqual(p.open, not dispatched, result)
 
     def test_a_press_held_back_once_may_come_again(self):
         w = Practice("Arrange the layout")
@@ -225,6 +249,16 @@ class Recovery(unittest.TestCase):
         self.assertEqual(result["status"], "ask")
         self.assertEqual(len(b.prompts), 1)
         self.assertFalse(w.did)
+
+    def test_a_question_replacing_a_generic_failure_accepts_an_answer(self):
+        w = Practice("Arrange the layout")
+        b = Script(lambda _: [dict(do="fail", say="I found no way to do that, so I changed nothing.")])
+        p = pilot.TerpPilot(rig.Driver(w), b, lambda *a: False)
+        result = p.run(w.goal, w, 8)
+        self.assertFalse(w.did)
+        self.assertTrue(result["say"].endswith("?"), result)
+        self.assertEqual(result["status"], "ask", result)
+        self.assertTrue(p.open)
 
     def test_permission_refusal_does_not_start_research(self):
         w = Practice("Send this")

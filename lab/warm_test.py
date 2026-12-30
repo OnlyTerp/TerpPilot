@@ -267,7 +267,7 @@ def dictated():
     """The box he dictates into is the page of the last job, and that one was stopped."""
     import page
     for name, says, want in (("a stop from before does not hold up what he dictates now", lambda n: True, ["one", "shift+enter", "two", "shift+enter", "three"]), ("a stop in the middle does", lambda n: n > 2, ["one", "shift+enter", "two"])):
-        did, n = [], []; box = type("Box", (page.Page,), dict(fox=False, body=()))
+        did, n = [], []; box = type("Box", (page.Page,), dict(fox=False, body=(), at=dict(window_id=0), lit=lambda s, anew=False: False))
         box = box.__new__(box); box.quit, box.chars, box.chord = lambda: n.append(1) or says(len(n)), did.append, did.append
         try: box.write("one\ntwo\nthree", True)
         except page.Stop: pass

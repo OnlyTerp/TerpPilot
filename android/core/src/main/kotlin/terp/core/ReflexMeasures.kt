@@ -36,6 +36,7 @@ internal object ReflexMeasures {
     private const val UNIT = "(?:km/h|m/s|[a-z]+ (?:per|an?) (?:hour|second)|[a-z]+)"
     private val each = Regex(" an? ")
     private val conversion = Regex("""(.+?)(?: |(?<=\d)|(?=°))(?:degrees? |° ?)?($UNIT) (?:in|to|into) (?:degrees? |° ?)?($UNIT)""")
+    private val howMany = Regex("""how many ($UNIT)(?: are(?: there)?)? in (.+?)(?: |(?<=\d))($UNIT)""")
     private val bill = Regex("""split (.+?)(?: (?:by|between|among) (.+?)(?: people)?| (.+?) ways)(?: with (?:a )?(.+?)(?: ?%| per ?cent) tip)?""")
     private val fraction = Regex("""(\d{1,5})/(\d{1,5})""")
 
@@ -55,8 +56,16 @@ internal object ReflexMeasures {
             val extra = if (tip.isEmpty()) BigDecimal.ZERO else amount(tip)?.takeIf { it.signum() >= 0 } ?: return null
             return rounded(total * (BigDecimal.ONE + extra.movePointLeft(2)), people.toBigDecimal(), "each")
         }
-        val (raw, from, to) = conversion.matchEntire(s.replaceFirst(question, ""))?.destructured ?: return null
+        val count = howMany.matchEntire(s)
+        val (raw, from, to) = if (count != null) {
+            val (unit, quantity, source) = count.destructured
+            Triple(quantity, source, unit)
+        } else {
+            val (quantity, source, unit) = conversion.matchEntire(s.replaceFirst(question, ""))?.destructured ?: return null
+            Triple(quantity, source, unit)
+        }
         val target = units[to.replace(each, " per ")] ?: return null
+        if (count != null && target.kind !in setOf("length", "mass", "volume")) return null
         val value = raw.trim().removePrefix("half of ")
         val half = raw.trim().startsWith("half of ")
         val f = fraction.matchEntire(value)

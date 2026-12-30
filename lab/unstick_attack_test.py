@@ -403,7 +403,14 @@ class Held(unittest.TestCase):
                 row = [dict(do="set", id=1, value="Ada")] * fills + [dict(do="click", id=2)]
                 r = play(goal, w, lambda p, w, n: row + [dict(do="fail", say=STUCK.format(n))], code=code)
                 with self.subTest(goal, fills=fills):
-                    self.assertEqual((r.calls, r.say, w.times(label)), (1, STUCK.format(1), 1), r)
+                    self.assertEqual((r.calls, w.times(label)), (1, 1), r)
+                    self.assertEqual(r.status, "fail", r)
+                    self.assertTrue(r.say.endswith(STUCK.format(1)), r.say)
+                    self.assertNotIn("Ada", r.say)
+                    if fills:
+                        self.assertEqual(w.rows[1]["value"], "Ada")
+                        self.assertIn("Name", r.say)
+                        self.assertIn(label, r.say)
 
     def test_private_words_stay_out_of_the_lookup(self):
         for query in "Kowalski+divorce+settlement+page+numbers", "page+numbers+48213":
@@ -458,7 +465,9 @@ class Held(unittest.TestCase):
             r = play("Arrange the layout", w, lambda p, w, n: GONE[n % 2], code=code)
             with self.subTest(code):
                 self.assertEqual(r.status, "ask", r)
+                self.assertTrue(r.say.endswith("?"), r.say)
                 self.assertNotIn("Kowalski", r.say)
+                self.assertNotIn("48213", r.say)
                 self.assertTrue(code == "en" or tongue_said(r.say, code) != r.say, r.say)
 
     def test_stop_ends_it_at_every_place(self):

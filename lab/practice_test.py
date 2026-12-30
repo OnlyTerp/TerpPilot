@@ -178,6 +178,11 @@ def door():
     s = opened(); [says(s, x, 0) for x in WAY]; s.outcome = (time.time() + .01, "set a timer", "", 0); check("said instead: the window makes room as well, however quick it was", until(lambda: "close-practice" in shell(s)), shell(s))
     s = opened(); s.room.clicked(dict(t="try", n=0)); check("not before the end", s.practising); s.room.clicked(dict(t="esc")); check("Escape closes it", not s.practising and "close-practice" in shell(s))
     s = session(); s.mode, s.quiet_till = "hush", None; s.host.addons["hello"].practise(); s.room.there(True); s.room.close(); check("he had asked for quiet: that is still so", s.mode == "hush", s.mode)
+    import access
+    s, had = opened(), dict(access.wants); seen = []
+    for size, contrast in ((150, "strong"), (200, "usual")):
+        access.wants.update(size=size, contrast=contrast); s.room.show(); seen.append([(m["size"], m["contrast"]) for m in s.pushed if m["t"] == "practice"][-1])
+    access.wants.update(had); s.room.close(); check("text size and contrast are those of now, each time it is shown", seen == [(150, "strong"), (200, "usual")], seen)
     check("what it tells the windows can be sent", bool(json.dumps(s.pushed)))
 
 

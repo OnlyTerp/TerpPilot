@@ -43,6 +43,7 @@ class Pilot(
     private var edits = mutableListOf<Edit>()
     private var serviceUndo = false
     internal var silenceMs = 90_000L
+    internal var idleMs = 10_000L
     internal var pauseMs = 180_000L
     @Volatile private var later: Later? = null
     /** The untranslated English result of the last run, so conversation memory for models stays English. */
@@ -299,7 +300,9 @@ class Pilot(
             emit(Event.Unmark)
             if (offered != null) {
                 emit(Event.Numbers(emptyList()))
-                val n = Reflexes.pick(goal, offered.rows.size) ?: ordinal(goal)
+                val correction = correctedNumber.matchEntire(goal.flat)?.groupValues?.get(1)
+                val n = if (correction == null) Reflexes.pick(goal, offered.rows.size) ?: ordinal(goal)
+                    else Reflexes.pick(correction, Int.MAX_VALUE)
                 if (n != null) {
                     if (n > offered.rows.size) throw Trouble(Line(Line.Key.NUMBER_NOT_SHOWN))
                     if (now() >= offered.until || offered.screen != look().seen) throw Trouble(Line(Line.Key.NUMBERS_CHANGED))
@@ -318,6 +321,18 @@ class Pilot(
                     move.line?.let { addResult(it) }
                     return localResult()
                 }
+            }
+            if (MemoryRequests.refuses(goal)) throw Trouble(Line(Line.Key.RULED_OUT_SAVE))
+            MemoryRequests.read(goal)?.let {
+                act(it)
+                return localResult()
+            }
+            // A request for any station or mix has no literal title. Only use Spotify's
+            // own first Daily Mix when the player is named or already in front.
+            if (allowed == null && goal.length <= 320 && anyMix.matches(goal.flat) &&
+                (goal.contains("spotify", true) || look(metadataOnly = true).screen?.pack == "com.spotify.music")) {
+                act(Step("do" to "app", "kind" to "play", "query" to "Daily Mix 1", "player" to "spotify"))
+                return localResult()
             }
             Shade.answer(goal, phone, closed, says)?.let {
                 englishSay = ""
@@ -354,7 +369,11 @@ class Pilot(
             }
             val parts = Reflexes.split(goal).takeIf { it.size > 1 || !Reflexes.hasJoin(goal) }
                 ?: Reflexes.split(goal, runCatching { runInterruptible { phone.apps() } }.getOrDefault(emptyList()))
+            if (phone.singleAction && parts.size > 1) throw Trouble(Line(Line.Key.ONE_REQUEST))
             val reply = asking?.let { answered(it) }
+            // Resolve a bare volume choice before any other command can change the screen.
+            if (reply == null && parts.size > 1 && parts.any { Reflexes.bareVolume(it) != null } &&
+                Gate.volumeChoice(look().screen, "volume")) throw NeedField(Line(Line.Key.CLARIFY_VOLUME))
             val moves = reply?.let(::listOf) ?: parts.map { part ->
                 Reflexes.read(part, null, emptyList())?.let { move ->
                     if (move is Move.Do && move.steps.singleOrNull()?.act == "settings") {
@@ -378,6 +397,7 @@ class Pilot(
                 shown = w.seen
                 Reflexes.read(part, w.screen, emptyList()) ?: return null
             }
+            if (phone.singleAction && moves.any { it is Move.Do && it.steps.size > 1 }) throw Trouble(Line(Line.Key.ONE_REQUEST))
             for (move in moves) when (move) {
                 Move.Stop -> return finish(Status.STOPPED, "", "", "")
                 is Move.Refuse -> return move.line?.let { finish(Status.FAIL, it) } ?: finish(Status.FAIL, move.words)
@@ -642,7 +662,7 @@ class Pilot(
             val s = w.screen
             val context = known.joinToString("\n")
             if (s == null) {
-                if (usedModel) throw Trouble(Line(Line.Key.OPEN_READABLE_SCREEN))
+                if (usedModel || step.act == "remember") throw Trouble(Line(Line.Key.OPEN_READABLE_SCREEN))
                 if (step.act == "go") return@runInterruptible Gate.addressPrompt(step.need("url"), spoken(step), context)?.let { Question(it) }
                 return@runInterruptible (Gate.gravePrompt(step) ?: ReflexApps.questionPrompt(step))?.let { Question(it) }
             }
@@ -672,6 +692,7 @@ class Pilot(
 
         fun actionOf(prompt: Gate.Prompt, asked: Asked?): Event.Hold.Action {
             if (asked?.yes == false) return Event.Hold.Action.NONE
+            if (asked?.navigationMenu == true) return Event.Hold.Action.OPEN
             // A transfer can use a button labelled Send. Show what the user is approving.
             if (prompt.action == Event.Hold.Action.SEND && asked?.deed == Asked.Deed.PAY) return Event.Hold.Action.PAY
             if (prompt.action != Event.Hold.Action.PRESS || asked == null) return prompt.action
@@ -803,6 +824,7 @@ class Pilot(
             }
             val screenAction = step.act in actions
             val privateList = step.act == "private" && step.bool("list")
+            val privateResult = privateList || step.act == "app" && step.string("kind") == "notes"
             var privateText = Services.Reply("")
             val screenshot = step.act == "phone" && step.string("act") == "screenshot"
             val gesture = step.act in gestures
@@ -960,8 +982,10 @@ class Pilot(
                         val source = if (captured == null || s == null) s else object : Screen by s {
                             override suspend fun picture(keep: Boolean) = captured
                         }
-                        val result = services.reply(step, source)
-                        if (privateList) privateText = result
+                        val result = if (step.act == "app" && step.string("kind") == "play" && step.string("player") == "spotify")
+                            services.playSpotify(phone, step, source, closed)
+                        else services.reply(step, source)
+                        if (privateResult) privateText = result
                         else if (result.english.isNotBlank()) { addReply(result); known.add(result.english); replied = step.act in own }
                         // The volume may be as high as it goes, and nothing may be playing. So the phone's own words count.
                         if (step.act == "phone" && step.string("act") in checked && result.english.isNotBlank()) came = result
@@ -994,7 +1018,7 @@ class Pilot(
             shownLines.add(came.shown(says))
             held = ""
             emit(Event.Did(came.shown(says), true, now() - started, step.act))
-            if (privateList) throw LocalReply(Status.ANSWER, privateText.shown(says), privateText.english)
+            if (privateResult) throw LocalReply(Status.ANSWER, privateText.shown(says), privateText.english)
             val directPress = !usedModel && !approved && !restoring && step.act == "click" && !write
             approved = false
             if (step.act == "wait" || step.act == "mark") return
@@ -1156,6 +1180,12 @@ class Pilot(
             return listing.text + if (wantPhoto && picture == null) "\nA picture is unavailable." else ""
         }
 
+        /** Nothing on this page changes for a while, and the user says nothing new. */
+        suspend fun stays(page: Seen): Boolean = withTimeoutOrNull(idleMs) {
+            while (look().seen == page && !later.paused && !later.fresh) delay(250)
+            false
+        } ?: true
+
         suspend fun model(provider: suspend () -> Brain?): Brain {
             usedModel = true
             emit(Event.Thinking)
@@ -1171,15 +1201,30 @@ class Pilot(
             var problem = ""
             var previous = ""
             var see = false
+            var resolvingRecipient = false
             var gone: Pair<Map<String, JsonElement>, Int>? = null
+            var lastLook: Seen? = null
+            var repeatedLook = false
             repeat(12) { turn ->
                 if (turns++ >= later.turns) return unproven()
                 if (turn > 0) emit(Event.Thinking)
-                val text = view(planner, see)
+                var text = view(planner, see)
+                // Honour the second look too. A result may have arrived while the model replied.
+                if (repeatedLook && lastLook != null && shown == lastLook &&
+                    later.all.size == 1 && !later.paused && !later.fresh) {
+                    // A page can load for longer than two replies take. Waiting for it needs no model.
+                    if (stays(lastLook)) return unproven()
+                    text = view(planner, see)
+                }
+                repeatedLook = false
                 val update = if (planner.near && turn > 0 && problem.isEmpty()) Describe.changes(previous, text) ?: text else text
                 previous = text
                 later.read()
                 val question = runInterruptible { prompt() } + allowed?.let(Asks::rule).orEmpty() + problem + "\n" + update
+                val previousLook = lastLook
+                lastLook = null
+                val page = shown?.takeIf { !it.partial && !see && problem.isEmpty() }
+                val actions = performed.size
                 problem = ""
                 see = false
                 try {
@@ -1187,6 +1232,12 @@ class Pilot(
                     val end = follow(planner, question)
                     when (end.act) {
                         "look" -> {
+                            // Two explicit looks at the same full page, with no intervening step or correction.
+                            if (end !== unended && page != null && actions == performed.size &&
+                                later.all.size == 1 && !later.paused && !later.fresh) {
+                                repeatedLook = page == previousLook
+                                lastLook = page
+                            }
                             if (end === unended) problem = "\nThe last reply had no ending. Finish this one with exactly one ending."
                             delay(120)
                         }
@@ -1215,6 +1266,17 @@ class Pilot(
                                 else finish(Status.DONE, end.say)
                         }
                         in going -> {
+                            if (end.act == "message") {
+                                if (resolvingRecipient) throw NeedField(Line(Line.Key.CLARIFY_WHICH_ONE))
+                                if (!services.canDraftTo(end.need("to"))) {
+                                    resolvingRecipient = true
+                                    // A repair before any side effect. Keep the original goal, not a blank draft.
+                                    problem = "\nThis phone needs a number for a direct draft. Open Messages and look. " +
+                                        "Find the named conversation, ask if ambiguous, then verify the recipient before typing. " +
+                                        "Do not substitute a number or use the message action again."
+                                    return@repeat
+                                }
+                            }
                             val place = end.raw - "say"
                             // It is there already, and nothing was done since.
                             if (gone == place to englishLines.size) throw Trouble(Line(Line.Key.FINISH_ONE_ENDING))
@@ -1330,19 +1392,13 @@ class Pilot(
             if (needs !in setOf("nothing", "screen", "picture")) throw Trouble(Line(Line.Key.UNKNOWN_INFO))
             val model = model(thinker)
             val screen = if (needs == "nothing") "" else "\n" + view(model, needs == "picture")
-            val answer = StringBuilder()
-            var start = 0
+            val answer = SpokenAnswer()
             stream(model, runInterruptible { prompt() } + screen, picture.takeUnless { needs == "nothing" }, later.bell) { chunk ->
-                answer.append(chunk)
-                while (true) {
-                    val stop = sentence.find(answer, start)?.range?.last ?: break
-                    val part = answer.substring(start, stop + 1).trim()
-                    if (part.isNotEmpty()) emit(Event.Said(part))
-                    start = stop + 1
-                }
+                answer.add(chunk) { emit(Event.Said(it)) }
             }
-            if (answer.isBlank()) throw Down(silentLine)
-            return finish(Status.ANSWER, answer.toString().trim(), answer.substring(start).trim())
+            val full = answer.answer()
+            if (full.isEmpty()) throw Down(silentLine)
+            return finish(Status.ANSWER, full, answer.remaining())
         }
     }
 
@@ -1404,7 +1460,13 @@ class Pilot(
             }
             "message" -> { need("to"); need("text") }
             "event" -> { need("title"); need("start") }
-            "navigate" -> need("to")
+            "navigate" -> {
+                // The directions service takes one destination and one optional mode.
+                // Never drop a waypoint, origin or route restriction on the way there.
+                if (!routeFields.containsAll(raw.keys)) invalid()
+                need("to")
+                if ("how" in raw && need("how") !in travelModes) invalid()
+            }
             "dial" -> need("number")
             "settings" -> need("page", true)
             "private" -> if (!bool("list")) need("name") else if (bool("off")) invalid()
@@ -1415,7 +1477,18 @@ class Pilot(
                 if (goals.isEmpty() || goals.size != strings("goals").size || strings("goals").any { it.isBlank() }) invalid()
             }
             "alarm" -> { need("time"); days ?: invalid() }
-            "timer" -> if ("cancel" !in raw && int("seconds") == null && double("minutes") == null) invalid()
+            "timer" -> {
+                if ("cancel" in raw) {
+                    if (!cancelFields.containsAll(raw.keys)) invalid()
+                    need("cancel")
+                } else {
+                    if (!timerFields.containsAll(raw.keys) || ("seconds" in raw) == ("minutes" in raw)) invalid()
+                    if ("for" in raw) need("for", true)
+                    val seconds = if ("seconds" in raw) int("seconds") ?: invalid()
+                        else ((double("minutes") ?: invalid()) * 60).roundToInt()
+                    if (seconds !in 1..86400) invalid()
+                }
+            }
             "key" -> PhoneKey.of(need("keys")) ?: invalid()
             "set" -> need("value", true)
             "type" -> need("text")
@@ -1444,6 +1517,10 @@ class Pilot(
 
     private companion object {
         val files = setOf("com.android.documentsui", "com.google.android.documentsui")
+        val routeFields = setOf("do", "to", "how", "say")
+        val travelModes = setOf("drive", "walk", "bike", "transit")
+        val timerFields = setOf("do", "seconds", "minutes", "for", "say")
+        val cancelFields = setOf("do", "cancel", "say")
         val number = Regex("""\+?[0-9](?:[0-9 .()-]{0,28}[0-9])?""")
         val folders = mapOf(
             "Recent" to listOf("Recent", "Zuletzt verwendet", "Zuletzt", "Recientes", "Récents", "Recentes", "Recenti"),
@@ -1478,6 +1555,11 @@ class Pilot(
             RegexOption.IGNORE_CASE
         )
         val numberedRow = Regex("""([\p{L}][\p{L} -]{0,40}) ([1-9][0-9]{0,5})""")
+        // Only an explicit number correction can follow “No”. Never strip it from another command.
+        val correctedNumber = Regex(
+            """(?:no, (?:i meant )?|actually,? |i meant )((?:the )?(?:number )?(?:[0-9]{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)(?: one)?)[.!]?""",
+            RegexOption.IGNORE_CASE
+        )
         val positionRequest = Regex(
             """(?:(?:select|choose|pick|wähle|nimm|selecciona|elige|sélectionne|choisis|selecione|escolha|scegli|seleziona) )?""" +
                 """(?:(?:the|den|das|die|el|la|le|o|a|il) )?(\p{L}+)(?: one| item| option| element| eintrag| elemento| élément| voce)?""",
@@ -1492,6 +1574,7 @@ class Pilot(
             val word = positionRequest.matchEntire(goal.flat.removeSuffix("."))?.groupValues?.get(1) ?: return null
             return (positions.indexOfFirst { it.matches(word.lowercase()) } + 1).takeIf { it > 0 }
         }
+        private val anyMix = Regex("""(?i)(?:please[ ,]+|(?:can|could|would) you +)?(?:just +)?play +(?:just +)?(?:a |any |some )(?:radio(?: station)?|(?:music )?mix)(?: (?:on|using|in|via|through) spotify)?[.!]?""")
         val questions = setOf(Line.Key.CLARIFY_VOLUME, Line.Key.TORCH_WHICH, Line.Key.WHICH_CITY, Line.Key.SWITCH_OFF_WHAT)
         val shows = Regex("""\b(?:show|find)\b""", RegexOption.IGNORE_CASE)
         /** Answers to "Which one?" that name nothing, although a button can be called so. */
@@ -1500,7 +1583,6 @@ class Pilot(
         val uncertainLine = Line(Line.Key.UNCERTAIN)
         val silentLine = Line(Line.Key.BRAIN_SILENT)
         val orderWord = Regex("""\b(?:order|bestell\w*|pedido|commande|ordina|zam[oó]w\w*|best[aä]ll\w*|bestil\w*|sipari[sş]|заказ\w*|замовлен\w*|đặt hàng)\b|注文|주문|下单|下單|طلب|ऑर्डर|pesanan""")
-        val sentence = Regex("""[.!?…]["”’)]*\s+(?=\S)""")
         val presses = setOf("click", "hold")
         val gestures = setOf("point", "swipe")
         val byNumber = presses + setOf("set", "mark")

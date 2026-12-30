@@ -38,6 +38,7 @@ import door
 import native
 import page                                 # sets up COM and the accessibility client the same way everywhere
 import pc
+import plain
 import privacy
 import pulse
 import reflex
@@ -109,6 +110,13 @@ HELPS = {"magnifier": "magnifier", "narrator": "narrator", "high contrast": "hig
 PAGES |= {name: "easeofaccess-" + at for name, at in HELPS.items()}
 PLAIN |= HELPS.keys() | {"accessibility", "text size"}
 LOOKS, SPACES = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", r"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops"
+
+
+def settings_frame(h):
+    """A Store window's frame belongs to another program. Its children identify Settings in any language."""
+    kids, pid = [], w.DWORD()
+    u.EnumChildWindows(h, native.PROC(lambda x, _: kids.append(x) or True), 0)
+    return any(u.GetWindowThreadProcessId(x, c.byref(pid)) and program(pid.value).casefold() == "systemsettings.exe" for x in kids)
 
 
 def closed(page):
@@ -2088,7 +2096,7 @@ SEEK = re.compile(rf"(find|what(?:'s| is)|open|show me|pull up|bring up|where(?:
                   rf"(?: (?:from|in|on) (?:the |my )?(downloads|documents|desktop|pictures|videos|recordings)(?: folder)?)?(?: (?:from |on )?({WHEN}))?")
 AGAIN = re.compile(r"(open|play|show|copy|unzip|unpack|extract) (?:it|that|that one|(?:the )?(first|second|third|fourth)(?: one| file)?|(?:that|this|the) (?P<kind>file|folder|picture|photo|image|screenshot|recording|video|document|doc|pdf|zip|zip file|archive))|(show) (?:it|me|that|me where it is)(?: in (?:the|its) folder)|(show) (?:me where (?:(?:it|that) (?:is|lives)|(?:it's|its) at|you found it)|the file location|me the folder it's in)")
 HOLDS = r"(?:setup|layout|windows|window layout|window setup|arrangement)"
-KEEP_AS = re.compile(rf"(?:save|remember|keep|store) (?:(?:this|my|the|these|current|how my) )*{HOLDS}(?: are)? (?:as|under|called|and call it) (?:my |the )?(.+?)(?: {HOLDS})?|(?:save this as|call this|make this) my (.+?) {HOLDS}")
+KEEP_AS = re.compile(rf"(?:save|remember|keep|store) (?:(?:this|my|the|these|current|how my) )*{HOLDS}(?: are)? (?:as|under|called|and call it) (?:my |the )?(.+?)(?: {HOLDS})?|(?:(?:save|remember|keep|store) this as|call this|make this|this is) my (.+?) {HOLDS}")
 PUT_UP = re.compile(rf"(?:(?:open|load|use|put up|put|show me|show|start|set up|switch to|go to|bring up|restore|get) )?(?:up )?(?:the |my )?(.+?) {HOLDS}(?: (?:back|up))?")
 TIDY = re.compile(r"(?:clean(?: up| out)?|tidy(?: up)?|organi[sz]e|sort(?: out)?) (?:all )?(?:the |my )?(downloads?|desktop|documents|pictures|videos|screenshots)(?: folder)?(?: up| out)?(?: (?:by|into) (kind|type|month|date)s?)?")
 PHOTOS = re.compile(r"(?:put|sort|organi[sz]e|file|group|arrange|move|split|tidy(?: up)?)(?: out)? (?:all )?(?:of )?(?:(?:the|my|all) )*(?:(?P<of>these|those|this) )?(?:loose )?(?:(?P<before>downloads|desktop) )?(?:photos?|pictures?|pics|images?)(?: folder)?"
@@ -2737,7 +2745,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             L.check()                           # "yes", and "stop" right after it
             if sight() != was or self.clip.look() != on:
                 raise Trouble("the window or the clipboard changed while he was asked, so nothing was pasted")
-        unseen = "I typed it, but the terminal does not show it. It may have run, so look before you do it again"
+        unseen = "I typed it, but the terminal does not show it. It may have run, so look before you do it again" if shell else plain.PASTE
         if web:
             mine = None
             if step.get("id") is not None:
@@ -2762,7 +2770,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 # Given back before a slow page has read it, his own copy would go in there, a password maybe. That the same words stood there before proves nothing
                 there = until(lambda: sees() and (not clip or window.value_of(row) != had), 1.5 + 3 * bool(clip) + len(text) / 1000, .03) or bool(clip) and sees()
             if not there:
-                raise Trouble(unseen if shell else "I pasted, but the box does not show it" if kind == "text" else "I pasted it, but cannot see from here whether it arrived")
+                raise Trouble(unseen)
             return
         if kind == "text":
             undo.wrote(L, window, None, None, undo.boxes(window), text, "type")
@@ -2780,7 +2788,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if not r["ok"]:
                 raise Trouble(r["text"][:200])
             if mint and not until(lambda: terminal.seen(window, had, text), 2.5, .1) or kind == "text" and not mint and not getattr(window, "term", None) and not until(lambda: shown() > was, 1.5 + 3 * bool(clip), .05) and not (was and shown()):         # longer, for the same reason as above
-                raise Trouble(unseen if shell else "I pasted, but the window does not show it")
+                raise Trouble(unseen)
 
     # ---- files ----------------------------------------------------------------
     def do_find(self, step, window):
@@ -4098,11 +4106,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             raise Trouble("a rule on this PC keeps that page of the settings shut. Only whoever manages the PC can change that")
         native.launch("ms-settings:" + at)
 
-        def inside(h):                          # its title is in the language of Windows, and the frame belongs to another program: what is in it tells
-            kids, pid = [], w.DWORD()
-            u.EnumChildWindows(h, native.PROC(lambda x, _: kids.append(x) or True), 0)
-            return any(u.GetWindowThreadProcessId(x, c.byref(pid)) and program(pid.value).casefold() == "systemsettings.exe" for x in kids)
-        there = lambda: next((x[0] for x in self.windows() if not u.IsIconic(x[0]) and (x[2].casefold() == "applicationframehost.exe" and ("setting" in x[3].casefold() or inside(x[0])) or x[2].casefold() == "systemsettings.exe")), None)
+        there = lambda: next((x[0] for x in self.windows() if not u.IsIconic(x[0]) and (x[2].casefold() == "applicationframehost.exe" and ("setting" in x[3].casefold() or settings_frame(x[0])) or x[2].casefold() == "systemsettings.exe")), None)
         if not until(there, 6, .04):
             raise Trouble("the settings window did not come up")
         self.front(there())
@@ -4204,6 +4208,10 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             return dict(do="sys", **level)
         if "settings" in t:
             t = re.sub(r"^(open|show|go to) (?:the )?settings for (.+)$", r"\1 \2 settings", t.replace("blue tooth", "bluetooth"))
+        elif (m := re.fullmatch(r"(?:go to|go into|take me to) (?:the |my )?(.+)", t)) and (m[1] in PAGES or m[1].removesuffix("s") in PAGES):
+            app = getattr(window, "app", "").casefold()
+            if app == "systemsettings.exe" or app == "applicationframehost.exe" and settings_frame(window.at["window_id"]):
+                return dict(do="sys", act="settings", to=m[1])
         if (m := SETTING.fullmatch(t)) and (name := next((x for x in (m[2], m[2].removesuffix("s")) if x in PAGES), None)) and (m[1] or name in PLAIN):
             return dict(do="sys", act="settings", to=m[2])
         if t in ("open windows settings", "windows settings"):

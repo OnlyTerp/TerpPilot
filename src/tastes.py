@@ -1,4 +1,5 @@
-"""His own names for things, and the apps he prefers: "when I say the studio I mean OBS", "my browser is Brave", and "no, I meant OBS" after "open the studio".
+"""His own names for things, the apps he prefers, and where he writes to whom: "when I say the studio I mean OBS", "my charts are on dexscreener.com/solana",
+"my browser is Brave", "I always open YouTube in Brave", "Sam is on Telegram", and "no, I meant OBS" after "open the studio".
 
 Nothing is kept here. Both are read out of his notes (memory.md) and his corrections (memory/learned.json) each time, so what shows, changes or erases a note does the same to what it says here.
 A note that is not certain says nothing: two apps in it, a condition, somebody else's habit, a joke, a question. Then the brain has the note itself, as before.
@@ -10,6 +11,8 @@ import json
 import re
 from functools import lru_cache
 
+import disguise
+import effects
 import envelope
 import reflex
 import words
@@ -94,7 +97,17 @@ NOTES = [(re.compile("(?i)" + rule), how) for rule, how in (
     (r"i(?:'ve| have)? (?:switched|moved|changed|went) (?:from .+? )?(?:over )?to (?P<app>.+?)(?:, (?:and )?it's my .+)?", "bare"),
     (rf"i {ADV}(?:use|prefer) (?P<app>.+)", "bare"),
     (r"always use (?P<app>.+)", "bare"), (r"i(?:'d)? (?:like|rather use) (?P<app>.+?) (?:(?:better|more) )?than .+", "bare"),
-    (r"(?P<own>(?:the )?[\w' ]+?)(?: is|'s|,? that's) (?P<app>.+)", "known"))]
+    (r"(?P<own>(?:the )?[\w' ]+?)(?: is|'s|,? that's) (?P<app>.+)", "known"),
+    (r"(?P<own>(?:my|our) .+?) (?:is|are) (?:on|in|at) (?P<app>.+)", "known"))]
+# Where a thing of his is on the web, in which browser a thing opens ("" for every page), and in which app he writes to somebody.
+PLACE = [re.compile("(?i)" + x) for x in (r"(?P<own>(?:my|our|the) .+?) (?:is|are)(?: now)?(?: at| on| in| under)? (?P<url>\S+)", r"(?:when(?:ever)? i say|by) (?P<own>.+?),? i(?: always)? mean (?P<url>\S+)", r"(?P<url>\S+) is (?P<own>my .+)")]
+BROWSER = "|".join(sorted((x for x in KIND if KIND[x] == "browser"), key=len, reverse=True))
+PAGES = r"(?:(?:web ?)?(?:pages?|sites?)|websites?|links?|everything|things)"
+OPENS_IN = re.compile(rf"(?i)(?:i )?always (?:open|want|use) (?P<own>.+?) (?:in|with) (?P<app>{BROWSER})")
+CHATS = "|".join(sorted((*(x for x in KIND if KIND[x] == "chat"), "sms", "imessage", "instagram"), key=len, reverse=True))
+KIN = "mom|mum|mother|dad|father|wife|husband|girlfriend|boyfriend|partner|sister|brother|son|daughter|boss|manager|editor"
+WHO = rf"(?:(?i:(?:my|our) (?:{KIN}))|[A-Z][\w'-]*(?: [A-Z][\w'-]*)?)"
+PERSON = [re.compile(x) for x in (rf"(?P<who>{WHO}) (?:is|uses)(?: now)?(?: on)? (?P<app>(?i:{CHATS}))", rf"I (?:always |usually |now )?(?:message|text|DM|dm|write(?: to)?|reach) (?P<who>{WHO}) (?:on|in|via|over) (?P<app>(?i:{CHATS}))")]
 ASKS = re.compile(r"(?i)\?|^(?:what(?! i mean by)|which|who|how|why|where|do|does|did|is|are|should|shall|can i|could i|maybe|perhaps|what if|never ?mind|forget)\b")
 AGAINST = re.compile(r"(?i)\b(?:\w+n't|do not|never|not|no longer|hate|stopped|stop|quit|done with|got rid of|can't stand|uninstalled|deleted|terrible)\b")
 SOMETIMES = re.compile(r"(?i)^(?:at|on|in|when|if|while|sometimes|for)\b.*\bi(?:'m)? (?:\w+ )?(?:use|using|on|prefer)\b|\bi (?:sometimes|also) use\b|\bi (?:use|prefer) .+? (?:at (?:work|home)|for (?:my )?work)\b")
@@ -122,6 +135,20 @@ def app_in(text, known=False):
     return text if re.search(r"[^\W\d_]", text) and text != text.casefold() else None
 
 
+def address(text):
+    """The web address that this is, or nothing: as he says it, or whole, as a page of his was kept. Not one that signs him out or deletes something."""
+    text = text.strip(" \t\"'“”‘’,;!").rstrip(".")
+    if not re.match(r"(?i)https?://", text):
+        return reflex.spelled("open " + text)
+    parts = disguise.split(text)
+    return None if parts is disguise.UNREAD or not parts.hostname or parts.username or effects.LEAVES.search(text) or disguise.acts(text, "") else text
+
+
+def who(text):
+    """The same person, however he puts it: "my Mom" is "mom"."""
+    return re.sub(r"^(?:my|our) ", "", " ".join(words.clean(text)))
+
+
 def named(text):
     """A name he may give an app: "the studio" is "studio", "open the vault" is "vault". Nothing for "this", "the settings" or "my sister"."""
     said = phrase(re.sub(rf"(?i)^(?:{VERBS}) (?=\w)", "", text.strip(" \"'“”‘’,.;:!")))
@@ -136,12 +163,20 @@ def told(note):
     """What this note says: ("name", "studio", "OBS") or ("kind", "browser", "Brave"), or nothing. Any text at all may come in: he edits the file himself."""
     text = " ".join(re.sub(r"[\"“”]", " ", str(note)[:240]).replace("’", "'").split())
     text = re.sub(r"(?i),? (?:okay|ok|right|got it)\?$", "", text)
-    if len(str(note)) > 240 or ASKS.search(text):
+    if len(str(note)) > 240 or ASKS.search(re.sub(r"(?i)https?://\S+", "it", text)):          # an address can have a question mark in it
         return None
     text = re.sub(r"(?i)^(?:the )?user's ", "my ", re.sub(r"(?i)^(?:the )?user (\w+?)s\b", r"I \1", text))         # as a planner writes it
     text = re.sub(r"(?i),? \b(?:u+h+|u+m+|er+m*)\b,?", "", text)
     text = DROPPED.sub("", TAIL.sub("", LEAD.sub("", text)))
     text = TAIL.sub("", UNLIKE.sub("", LEAD.sub("", text)))
+    for rule in PLACE:
+        if (m := rule.fullmatch(text)) and (own := named(m["own"])) and (url := address(m["url"])):
+            return "name", own, url
+    if m := OPENS_IN.fullmatch(text):
+        own = "" if re.fullmatch(PAGES, phrase(m["own"])) else named(m["own"])
+        return None if own is None else ("in", own, m["app"])
+    if m := next((m for x in PERSON if (m := x.fullmatch(text))), None):
+        return ("person", who(m["who"]), m["app"]) if flat(m["who"]) not in KNOWN else None
     for rule, how in NOTES:
         if not (m := rule.fullmatch(text)):
             continue
@@ -168,6 +203,8 @@ def clear(note):
 def topic(note):
     """What there can only be one of: a new "my browser is ..." takes the place of the old one, and so does a new meaning of "the studio". "I use Spotify for music" does not say that there is no other."""
     got = told(note)
+    if got and got[0] in ("in", "person"):
+        return got[:2]
     if got and got[0] == "name":
         return ("kind", KINDS[got[1]]) if got[1] in KINDS else got[:2]          # "when I say my browser I mean Brave"
     return got[:2] if got and re.search(r"(?i)\b(?:my|user's)\b.+\bis\b|\bis\b.+\bmy\b", note) and any(f" {x} " in f" {phrase(note)} " for x in (*APP, "messenger")) else None
@@ -215,7 +252,9 @@ def whole(notes, meant):
         got = told(note)
         if got:
             at, app = got[:2], got[2]
-            if kind := KINDS.get(at[1]) if at[0] == "name" else at[0] == "kind" and at[1]:       # "when I say mail I mean Outlook" is a name and his mail app, and the next word about either is about both
+            if at[0] in ("in", "person"):       # there is only one, and the last word counts
+                unsure.discard(at)
+            elif kind := KINDS.get(at[1]) if at[0] == "name" else at[0] == "kind" and at[1]:       # "when I say mail I mean Outlook" is a name and his mail app, and the next word about either is about both
                 out = {x: y for x, y in out.items() if KINDS.get(x[1]) != kind or x[0] == "kind"} | {("kind", kind): app}
             elif at in out and flat(out[at]) != flat(app) and not NOW.search(note):
                 unsure.add(at)
@@ -280,15 +319,68 @@ def exact(desktop, name):
     return not isinstance(apps, dict) or want in apps or any(flat(re.sub(r"(?i)\.exe$", "", x["app_name"])) == want for x in desktop.windows()) or bool(desktop.titled(name))
 
 
+class Url(str):
+    """An address, and the browser he wants it in. "" is whichever it would be anyway."""
+    browser = ""
+
+    def __new__(cls, url, browser=""):
+        self = super().__new__(cls, url)
+        self.browser = browser
+        return self
+
+
+def exe(browser):
+    """The program of this browser."""
+    name = flat(browser)
+    return {"edge": "msedge.exe", "microsoft edge": "msedge.exe", "google chrome": "chrome.exe", "mozilla firefox": "firefox.exe", "opera gx": "opera.exe"}.get(name, name.replace(" ", "") + ".exe")
+
+
+def browser(url, his, inside=False):
+    """The browser that he always wants this address in, or "". inside: he is in one already, and then "my browser is Brave" alone takes him to no other."""
+    site = lambda x: (disguise.split(x).hostname or "").removeprefix("www.")
+    for (what, own), app in his.items():
+        if what == "in" and own and (at := his.get(("name", own)) or reflex.HOMES.get(own)) and "://" in at and site(at) == site(url):
+            return app
+    return his.get(("in", "")) or not inside and his.get(("kind", "browser")) or ""
+
+
+IN_BROWSER = re.compile(rf" (?:in|with|using) (?P<app>{BROWSER})(?: (?:please|now|for me|this time))*$")
+
+
+def web(goal, found, page, look, his):
+    """ "Open my charts" and "open YouTube in Brave": the address and its browser. Nothing if it is no page he named, or if what is found is right as it is."""
+    m = OPEN.fullmatch(reflex.plain(goal))
+    if not m:
+        return None
+    asked, x = IN_BROWSER.search(" ".join(words.clean(goal))), IN_BROWSER.sub("", m["x"])         # plain() leaves out "in Chrome", which mostly says nothing
+    d = re.match(r"(the|my|our) (?=\w)", x)
+    x, before = (x[d.end():], d[1]) if d else (x, "")
+    url = meaning(x, before, his) or ""
+    if "://" in url:
+        if before not in ("my", "our") and (found and found.kind != "app" or reflex.called(x, look())):         # "the charts" can be on the page in front. "My charts" are his
+            return None
+        return reflex.Reflex("go", Url(url, asked["app"] if asked else ""), x)          # which browser he likes for it, desktop.py asks itself
+    home = reflex.HOMES.get(x)
+    if not home or url or found and found.kind not in ("tab", "far tab", "site", "go") and not (asked and found.kind == "app"):
+        return None
+    want = asked["app"] if asked else browser(home, his, True)
+    if not want or found and found.kind == "tab" and str(getattr(page, "app", "")).casefold() == exe(want):
+        return None
+    return reflex.Reflex("go", Url(home, asked["app"] if asked else ""), x)
+
+
 GOES = {"app", "app on", "move", "close", "tab", "far tab", "go"}           # never a press in the window in front
 
 
 def hit(goal, found, page, look, desktop, memory):
     """What to do for "open the studio", for pilot.reflex. found: what the plain words gave. That stays, unless it is nothing, or an app or a window that only ends like it."""
+    his = memory if isinstance(memory, dict) else of(memory)
+    if desktop and (page_ := web(goal, found, page, look, his)):
+        return page_
     if not desktop or found and found.kind not in ("app", "app on", "close", "move"):
         return found
-    got = swapped(goal, memory if isinstance(memory, dict) else of(memory))
-    if not got:
+    got = swapped(goal, his)
+    if not got or "://" in got[2]:
         return found
     text, own, app = got
     if found and (exact(desktop, own) or found.kind in ("close", "move") and any(flat(x["title"]) == flat(own) for x in desktop.windows())):
@@ -320,6 +412,8 @@ def line(goal, memory):
     """For the brain: what his words stand for, if this request uses one of them. Data, and never his order."""
     said, out = f" {re.sub(r'(?<![a-z])e mail', 'email', ' '.join(words.clean(goal)))} ", []
     for (what, own), app in of(memory).items():
+        if what in ("in", "person") or "://" in app:         # the note itself says it plainly, and that comes along, see Memory.recall
+            continue
         uses = [own] if what == "name" else [x for x, kind in KINDS.items() if kind == own]
         if any(f" {x} " in said for x in uses) and f" {' '.join(words.clean(app))} " not in said:
             out.append(f"{json.dumps(own, ensure_ascii=False)} is his name for {json.dumps(app, ensure_ascii=False)}" if what == "name" else f"for {own} he uses {json.dumps(app, ensure_ascii=False)}")

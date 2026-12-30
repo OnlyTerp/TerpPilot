@@ -115,13 +115,13 @@ try:
                 back(); tab.js("N = 0; 1"); said = meanwhile(does, do); got = js("[LOG, a.value, N]"); check(f"he goes to {what} while {name} waits for him to let go: it is not pressed there", said.startswith("Moved") and got == [[], "", 0] and "Hello" not in (page.field(hwnd).GetCurrentPropertyValue(page.VALUE) or ""), (said, got))
         back(); said = meanwhile(lambda: None, lambda: g.key("enter")); got = js("[LOG, a.value]"); check("he only copied something and stays: it goes on", not said and got == [["Enter"], "\n"], (said, got))
         asked = []; back(); said = meanwhile(lambda: asked.append("he is gone"), lambda: g.chars("Hello", True, lambda: asked and (_ for _ in ()).throw(page.Stop("not there any more")))); got = js("a.value"); check("letters: whoever types them is asked again after the wait", "not there any more" in said and got == "", (said, got))
-        many_ = "".join(chr(97 + n % 26) for n in range(60)); back(); count, real = [0], page.Page.made_it
-        def later(self, *a, **k): count[0] += 1; count[0] == 20 and (holds([17, 0xA2], []), threading.Timer(.25, lambda: tab.js("c.focus(); 1")).start(), threading.Timer(.6, lambda: holds([], [])).start()); return real(self, *a, **k)
-        page.Page.made_it = later
+        many_ = "".join(chr(97 + n % 26) for n in range(60)); back(); count, real = [0], u.SendMessageTimeoutW
+        def later(h_, m, *more): count[0] += m == 0x102; m == 0x102 and count[0] == 20 and (holds([17, 0xA2], []), threading.Timer(.25, lambda: tab.js("c.focus(); 1")).start(), threading.Timer(.6, lambda: holds([], [])).start()); return real(h_, m, *more)
+        u.SendMessageTimeoutW = later
         try: got = "" ; g.chars(many_)
         except page.Stop as e: got = str(e)
-        finally: page.Page.made_it = real; holds([], [])
-        now = js("a.value"); check("he goes away in the middle of a text: he hears that the beginning of it is there", "Only the beginning" in got and now and now != many_ and many_.startswith(now) and js("c.value || ''") == "", (got, now))
+        finally: u.SendMessageTimeoutW = real; holds([], [])
+        now = js("a.value"); check("he goes away in the middle of a text: he hears that the beginning of it is there", "Only the beginning" in got and 20 <= len(now) < 28 and many_.startswith(now), (got, now))
         # An address: it is right that the cursor is in the address field then
         back(); said = meanwhile(lambda: None, lambda: g.visit(at + "?two")); check("he holds ctrl while an address is opened, and stays: it opens", not said and js("location.search") == "?two", (said, js("location.href")))
         time.sleep(.3); g.read(); new = lambda: urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{lc.PORT}/json/new?{at}other", method="PUT"), timeout=5).read()

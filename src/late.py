@@ -374,7 +374,7 @@ class Line:
         if open_:
             return "I need your answer first.", False
         did = getattr(self.s, "did", "")
-        return f"I'm still on it: {cut(goal, 60)}. " + (f"Last step: {cut(did, 60)}." if did else "Still working out how."), False
+        return (f"{cut(did, 60)}." if did else "I'm working out how to do that."), False
 
     def act(self, rows, skip):
         self.told, self.offered = (-99.0, []), []                 # the numbers have changed
