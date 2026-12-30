@@ -22,13 +22,13 @@ Before a run of three or more steps, you hear one short sentence about the plan.
 
 If a step does not work, a routine does the others and tells you at the end. "Try again" then does only what failed. It stops at that step if it was one that [waits, asks or decides](#steps-that-wait-ask-or-decide), if it took too long, or if you showed it by hand. It also stops when you say "stop" or close TerpPilot.
 
-It remembers how far each unfinished job got. For the first ten minutes short words are enough for the selected job. After that, or once you asked for something else, say its name or number, for up to twelve hours. Ask "What is unfinished?" for the list, then say "go on with the second one" or "forget the second one". The numbers refer to that list, even when you finish another job first.
+It remembers how far each unfinished job got. For the first ten minutes short words are enough for the selected job. After that, or once you asked for something else, say its name or number, for up to twelve hours. Ask "What is unfinished?" for these alone, or "What was I doing?" for everything at once: also background agents, messages that have not gone out, answers you wait for, watches and what stands in line. Each says why it stopped. Then say "go on with the second one" or "forget the second one". The numbers refer to that list, even when you finish another job first.
 
 - "Where did you stop?" "Try again." "Skip it." "Start over."
 - "Go on from step three." "Go on with stream mode."
 - "Pause the routine." The step it is at ends first, and one more may still run. "Stop" ends it at once.
 
-The panel shows **Unfinished work** under **Routines**: each goal, why it stopped, how long ago, and its checked steps. **Go on** and **Forget** apply only to that job. If a step may have been done halfway, have a look before you say "try again".
+The panel shows the same list under **Routines**, **What you were doing**: each goal, why it stopped, how long ago, and its checked steps. **Go on** and **Forget** apply only to that job. After a crash nothing goes on by itself: the bar says so once, with a button to the list. If a step may have been done halfway, have a look before you say "try again".
 
 When you type or click in the window it is working in, it briefly says it will wait. After you stop, it reads the window again before planning another step. Text you changed is left alone; if the job still needs that field, it asks what to change. Say "stop" while it waits to end the job. This pause never counts as approval.
 

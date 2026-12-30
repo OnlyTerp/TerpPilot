@@ -1007,6 +1007,8 @@ def wrote(me, window, row, id, was, ours, way="set"):
                 deed.back = None
                 return
             deed.ours, deed.whole, deed.interrupted = shown, True, True
+            if getattr(deed, "draft", None) and not old and ours.text.replace("\r\n", "\n").startswith(shown.replace("\r\n", "\n")):
+                deed.draft = shown
         except Exception:                          # the window may have gone away with the stop
             deed.back = None
 
@@ -1078,6 +1080,11 @@ def wrote(me, window, row, id, was, ours, way="set"):
 
     deed = me.past.add("text", name if row and row["role"] not in ("Edit", "Document") else f"the text in {name}", back, ours=ours if hasattr(ours, "text") else str(ours), was=was, whole=False,
                        document=document(window), settle=interrupted if hasattr(ours, "text") else None)
+    if deed and window.app.casefold() == "notepad.exe" and (was == "" or isinstance(was, dict) and list(was.values()) == [[""]]):
+        # Keep the intended text separate. A failed press can leave arbitrary
+        # contents in deed.ours for undo, not evidence of who wrote them.
+        deed.draft = ours if hasattr(ours, "text") else str(ours)
+        deed.topic = getattr(me, "goal", "")
     return deed
 
 

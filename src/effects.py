@@ -356,9 +356,10 @@ SENSITIVE = {
 SENSITIVE = {k: re.compile(rf"(?<!\w)(?:{v})", re.I) for k, v in SENSITIVE.items()}
 SENSITIVE_WHY = dict(credentials="This saves a password or payment method", age="This confirms your age", medical="This makes a medical request or decision",
                      wallet="This can grant access or authorize a transaction", swap="This can exchange your funds",
-                     unsafe="Your turn: only you can go past a browser safety warning.", password_change="Your turn: only you can finish changing a password.")
+                     unsafe="Your turn: only you can go past a browser safety warning.", password_change="Your turn: only you can finish changing a password.",
+                     shield="Your turn: only you can switch off protection in Windows Security, or make an exception there.")
 SENSITIVE_YES = re.compile(r"\W*(?:save|store|remember|yes|ok|okay|continue|proceed|confirm|apply|finish|submit|speichern|ja|weiter|fortfahren|bestätigen|übernehmen|fertig|guardar|sí|continuar|confirmar|aceptar|finalizar)\W*", re.I)
-UNSAFE_PAGE = re.compile(r"connection is not private|(?:site|website) is (?:unsafe|not safe)|security risk ahead|deceptive site ahead|verbindung ist nicht (?:privat|sicher)|website ist unsicher|conexión no es (?:privada|segura)|sitio no es seguro", re.I)
+UNSAFE_PAGE = re.compile(r"connection (?:is not|isn['’]t) (?:private|secure)|the connection to \S+ is not secure|(?:site|website) is (?:unsafe|not safe)|security risk ahead|(?:deceptive|dangerous) site\b|site ahead contains|reported as unsafe|verbindung ist nicht (?:privat|sicher)|website ist unsicher|conexión no es (?:privada|segura)|sitio no es seguro", re.I)
 PUBLIC = {
     "like": r"like|gefällt mir|me gusta|\U0001f44d",
     "love": r"love|heart|liebe|me encanta|\u2665|\u2764[\ufe0f]?",
@@ -424,6 +425,8 @@ def sensitive(label, around="", dialog=False, window=None):
     direct = next((k for k, pattern in SENSITIVE.items() if pattern.match(label)), None)
     if direct:
         return direct
+    if not dialog and SENSITIVE_YES.fullmatch(label) and KEEP_IT.search(around):
+        return "credentials"
     if dialog and SENSITIVE_YES.fullmatch(label):
         if UNSAFE_PAGE.search(around):
             return "unsafe"
@@ -438,6 +441,30 @@ def sensitive(label, around="", dialog=False, window=None):
     if WALLET_CONTEXT.search(label) or WALLET_CONTEXT.search(around) or any(WALLET_CONTEXT.search(getattr(window, key, "") or "") for key in ("title", "text", "asks")):
         return "wallet"
     return None
+
+
+# The first line of a small box in the page that asks whether to keep a password or a card. Its button only says "Save"
+KEEP_IT = re.compile(r"(?im)^\W*(?:(?:save|store|remember|update) (?:your |this |the )?(?:password|card|payment (?:method|details))|(?:passwort|kennwort|karte) speichern|guardar (?:la |esta )?(?:contraseña|tarjeta))\b[^\n?]{0,40}\?")
+NEW_PASSWORD = re.compile(r"(?i)\b(?:new|current|old|existing) (?:password|passphrase|pin)\b|(?:neues|aktuelles|altes) (?:passwort|kennwort)|(?:nueva|actual|antigua) contraseña|contraseña (?:nueva|actual|antigua)")
+CHOOSES = re.compile(r"(?i)\b(?:change|reset|choose|set|create|update) (?:a |your |my |the )?(?:new )?password\b|(?:passwort|kennwort) (?:ändern|zurücksetzen)|(?:cambiar|restablecer) (?:la |tu |mi )?contraseña")
+JOINS = re.compile(r"(?i)\b(?:sign ?up|create (?:an |your |my )?account|register|registrieren|konto erstellen|crear (?:una )?cuenta|registrarse)\b")
+FINISHES = re.compile(r"(?i)\W*(?:(?:save|update|change|apply|submit|confirm|set|reset|finish|done|ok|okay|continue|next)(?: (?:the |my |all )?(?:changes?|password|new password))?|speichern|änder\w*|bestätigen|übernehmen|fertig|weiter|guardar(?: cambios)?|actualizar|confirmar|aplicar|continuar)\W*")
+# In Windows Security: what takes protection away besides a switch that goes off
+LOOSENS = re.compile(r"(?i)\W*(?:turn off\b.*|off|(?:add (?:an |or remove )?)?exclusions?|add an exclusion|allow (?:on|an app|this|threat)\b.*|restore|remove (?:from )?block.*|ausschalten|deaktivieren\b.*|aus|ausschluss hinzufügen|desactivar\b.*|desactivado|agregar (?:una )?exclusión)\W*")
+SHIELD_OFF = re.compile(r"(?i)\W*(?:turn off|disable) (?:windows |microsoft )?defender\b")
+
+
+def changes_password(window):
+    """Is this the form for a new password? A form to join somewhere has two such boxes as well, and says so."""
+    boxes = [str(r.get("label") or "") for r in window.rows.values() if r.get("is_password")]
+    said = f"{getattr(window, 'title', '') or ''}\n{getattr(window, 'text', '') or ''}"
+    return bool(boxes) and (any(map(NEW_PASSWORD.search, boxes)) or bool(CHOOSES.search(said))) and not (JOINS.search(said) and not any(re.search(r"(?i)\b(?:current|old)\b|aktuell|altes|actual|antigua", x) for x in boxes))
+
+
+def loosens(row):
+    """Does pressing this in Windows Security take protection away? A switch that is off by now only goes on."""
+    label = " ".join(str(row.get("label") or "").split())
+    return row.get("selected") is True and row["role"] in ("Button", "CheckBox") or row.get("selected") is not True and bool(LOOSENS.fullmatch(label))
 
 
 def public(label):
@@ -464,7 +491,7 @@ def signal(row, window=None):
     return None
 
 
-UNSAFE_FORWARD = re.compile(r"\W*(?:proceed|continue|visit|go|accept (?:the )?risk|weiter|fortfahren|risiko akzeptieren|continuar|visitar|aceptar (?:el )?riesgo)\b", re.I)
+UNSAFE_FORWARD = re.compile(r"\W*(?!continue (?:reading|shopping|watching|listening)\b)(?:proceed|continue|visit|go(?! back)|(?:ignore|disregard)\b.*|i understand|accept (?:the )?risk|weiter|fortfahren|risiko akzeptieren|continuar|visitar|aceptar (?:el )?riesgo)\b", re.I)
 
 
 def public_named(kind, said, window, label="", id=None):

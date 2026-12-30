@@ -139,6 +139,17 @@ class Late:
         self.over(hit)
         return bool(hit)
 
+    def now(self, row):
+        """He wants this one after all, before he has answered the question about all of them. That is put again without it. False if it is dealt with already."""
+        rows = self.done([row])
+        if not rows:
+            return False
+        self.over(rows)
+        if self.gone:
+            self.gone.set()
+        threading.Thread(target=self.go, args=(rows,), daemon=True).start()
+        return True
+
     def close(self):
         """What he was not asked yet is in the file, and comes up again."""
         self.closed = True
