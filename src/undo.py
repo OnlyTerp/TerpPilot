@@ -83,7 +83,7 @@ CONTRACT = {kind: how for how, kinds in dict(
     unknown=("dwell", "backup", "follow", "gamefeed", "guide", "hello", "lesson", "listen", "narrate", "skill", "teach", "weather")).items() for kind in kinds}
 
 
-CONTRACT["roblox"] = "final"
+CONTRACT |= dict(roblox="final", callnotes="final")
 
 
 class Left(Exception):
@@ -153,6 +153,7 @@ QUIET["notice"] = None              # what he takes is a habit, and habits.py no
 QUIET["appbook"] = None         # a page it opened goes back like any other, and a key is noted by the step it is
 QUIET["numbers"] = None         # what was pressed by its number counts by itself
 QUIET["scrolls"] = None         # a scroll changes nothing
+QUIET["callnotes"] = {"", "on", "off", "pause", "resume", "is", "none", "just", "decided", "tasks", "due", "about", "recap", "open", "who", "model", "mail", "file", "list"}         # he hears or sees something, and the to-do list notes what goes onto it. Left: deleting notes, a name, a reminder
 QUIET["loop"] = None            # playtest.py notes what the agent changed, when it is through, and going back from that
 QUIET |= dict(menuing=None, field=None)         # a look into a menu or a form is nothing to take back, and what they press or fill in counts by itself
 QUIET |= dict(barsize={"tell"}, patience={"how"})

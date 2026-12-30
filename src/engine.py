@@ -417,6 +417,8 @@ class Engine:
             if some[0]["act"] == "error":       # what stopped it stands on the screen, and a new helper would not know it
                 return None
         look, new = e.ask("look") if e.ready() else None, set()
+        if re.fullmatch(r"(?:copy|turn(?: \w+)?) (?:it|this|that)(?: thing)?(?: off| on)?", say.clear(text)) or look and not look.get("playing") and re.fullmatch(r"stop (?:it|this|that)", say.clear(text)):
+            return None                         # said of the music, the light and the cat just as well
         self.it, self.first = [], look["chosen"] if look else None
         try:
             for s in some:
@@ -441,6 +443,8 @@ class Engine:
                 return bool(hits) and (hits == [1] or hits[0][0] > 2.5) or act == "find" and bool(look and self.named(s["name"], look, loose=False))
             if look is None:
                 return act not in ("set", "size", "move", "get", "remove", "copy", "select", "rename", "add") or not re.search(r"\b(?:window|file|page|lights?|sound|volume|text)\b", str(s))
+            if act == "rename" and re.fullmatch(r"(?:the |this |that )?(?:folder|file|chat|tab|photo|picture)s?", str(s["of"])) or act == "set" and re.search(r"\b(?:minutes?|hours?|o'?clock|am|pm)\b", str(s.get("to", ""))):
+                return False                    # a node can be called so, and his folder and his kitchen timer are more likely
             if act in ("size", "move", "remove", "copy", "select", "rename"):
                 self.which(s["of"], look, many=True)
             elif act in ("set", "get"):
@@ -461,6 +465,8 @@ class Engine:
                 return bool(find(s["name"] + " script", files(e.folder)))
             elif act == "key" and not s.get("keys") and s.get("name") and not s.get("new"):
                 return bool(self.action(s["name"], look["actions"]))
+            elif act == "key" and s.get("keys") and s.get("name") and not s.get("new"):          # "set the alarm to seven"
+                return bool(self.action(s["name"], look["actions"]) or re.search(r"\b(?:bind|map|assign|keys?|button)\b", str(getattr(self.host, "asked", "") or "").casefold()))
             elif act == "run" and s.get("scene"):
                 return bool(find(s["scene"] + " scene", files(e.folder)))
             return True

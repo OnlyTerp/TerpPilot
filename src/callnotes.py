@@ -399,7 +399,7 @@ class Callnotes:
             return go("name", who=who, n=m["n"], other=m["other"])
         if near and (m := ABOUT.fullmatch(t)):
             who, what = m["who"], m["what"] or m["what2"] or m["what3"] or m["what4"]
-            if (not who or who in THEM or who == "i" or self.name(who) or who.startswith(("the ", "that "))) and not re.fullmatch(r"(?:it|that|this|the page|this page|here|there).*", what) and (re.search(r"\b(?:say|said|mention\w*|agreed?|decided?|settled?|landed)\b", t) or self.came_up(what)):
+            if (not who or who in THEM or who == "i" or self.name(who) or who.startswith(("the ", "that "))) and not re.fullmatch(r"(?:it|that|this|the page|this page|here|there).*", what) and (re.search(r"\b(?:say|said|mention\w*|agreed?|decided?|settled?|landed)\b", t) or m["what3"] and lately or self.came_up(what)):
                 return go("about", about=what, who="me" if who == "i" else self.name(who) if who else "")
         if self.on:
             if WHO.fullmatch(t):

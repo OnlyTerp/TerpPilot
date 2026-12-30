@@ -32,7 +32,8 @@ class Addon(Ship):
     {"do":"hub","act":"why"}       why the build is red: reads the log. "only":"deploy". Also checks (green?), rerun (failed ones), deploy (did it go through), site (is it up; "url" if named), releases (the latest), shipped (what went in)
     {"do":"hub","act":"hand","to":"Claude"}      gives that failure or issue to the named agent
     {"do":"hub","act":"review","n":42}           tells what a pull request does, risks, does it do harm. "reviews" reads the comments, "show" the issue
-    {"do":"hub","act":"approve","n":42}          Also merge ("how"), close ("of":12 if a duplicate, "text":"..."), reopen, open (in the browser)
+    {"do":"hub","act":"merge","n":42}            takes a pull request in; "how":"squash". approve only says yes to one and takes nothing in
+    {"do":"hub","act":"close","n":42}            an issue that is done or not wanted, or a pull request without taking it in; "of":12 if a duplicate, "text":"...". Also reopen, open (in the browser)
     {"do":"hub","act":"comment","n":42,"text":"..."}     an answer there. "Nicely": friendly and short, only what the user wants said, no other promises
     {"do":"hub","act":"issue","title":"...","text":"..."}
     {"do":"hub","act":"create","title":"..."}    a pull request from the branch in front; "base", "text", "draft"
