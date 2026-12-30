@@ -336,6 +336,12 @@ class Step:
         if not now:
             return True
         here = self.group(window, now)
+        if not here and not self.words:
+            # No small group to identify the target. Compare its line instead:
+            # the same Submit button may now stand beside another recipient.
+            def nearby(row, body):
+                return Counter(word for r in beside(row, body) for word in lines(r["label"]))
+            return nearby(self.row, self.then.body) == nearby(now, window.body)
         known, still = ({r["id"]: lines(r["label"]) for r in body if r["role"] == "Text"} for body in (self.then.body, window.body))
         near = beside(self.row, self.then.body)
         lost = any(still.get(r["id"], ()) != lines(r["label"]) for r in near)

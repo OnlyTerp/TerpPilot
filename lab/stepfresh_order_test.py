@@ -26,6 +26,7 @@ class Order(rig.Lab):
     def setUp(self):
         super().setUp()
         self.enterContext(patch.object(stepfresh.native, "button_scope", lambda hwnd: (7, 1)))
+        self.enterContext(patch.object(stepfresh.native, "titles", lambda: []))
         self.enterContext(patch.object(stepfresh.Step, "live", lambda *a: None))            # these two ask a real page
         self.enterContext(patch.object(stepfresh.Step, "group", staticmethod(lambda *a: [])))
         self.enterContext(patch.object(pilot.activity, "QUIET", .001))
@@ -66,6 +67,20 @@ class Order(rig.Lab):
         self.say(p, "Submit this form", w)
         self.assertEqual(w.rows[2]["label"], "Delete")
         self.assertEqual(w.sent, [])
+    def test_recipient_changes_after_approval_on_an_ungrouped_page(self):
+        w = Form()
+        w.rows[3].update(label="To: Alex", at=(210, 80, 340, 110))
+        first = [True]
+        p = self.start(w, lambda text, p: [dict(do="click", id=2), dict(do="look")] if first and first.pop() else [dict(do="answer", say="Left it alone.")])
+        self.watch(p)
+        def change(*args, **kwargs):
+            if not kwargs.get("hold"):
+                w.rows = {**w.rows, 3: dict(w.rows[3], label="To: Sam")}
+        self.enterContext(patch.object(p, "touch", change))
+        self.say(p, "Submit this form", w)
+        self.assertEqual(len(self.asked), 1)
+        self.assertEqual(w.sent, [])
+        self.assertEqual(w.rows[3]["label"], "To: Sam")
     def test_final_user_edit_is_kept_with_both_gates_enabled(self):
         w = Form()
         p = self.start(w, lambda text, p: [dict(do="set", id=1, value="robot text"), dict(do="look")])
