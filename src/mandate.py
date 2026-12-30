@@ -55,12 +55,12 @@ CAN = {
     "cells": {"*": "edit"}, "doc": {"*": "edit"}, "gsheet": {"*": "edit"}, "gdoc": {"*": "edit"},
     "file": {LOOK: "list read show open folder", "*": OWN},
     "write": {"*": OWN},
-    "fill": {"*": "edit"}, "peek": {"*": LOOK}, "field": {LOOK: "walk what empty choices next previous first last wrong", "*": "edit"},
+    "fill": {"*": "edit"}, "peek": {"*": LOOK}, "field": {LOOK: "walk what empty choices next previous first last wrong go source review rows", "press": "press", "*": "edit"},
     "pdf": {"edit": "fill", "*": OWN},
-    "pick": {OWN: "file folder", "edit": "save download", "*": "attach"},
-    "media": {LOOK: "info", "view": "stop", "undo": "undo", "*": "edit"},
+    "pick": {OWN: "file folder draft", "edit": "save download", "*": "attach"},
+    "media": {LOOK: "info", "view": "stop", "undo": "undo", OWN: "upload", "*": "edit"},
     "chore": {"edit": "small smaller pdf png jpg jpeg", OWN: "paperwork set assets", "*": "set"},
-    "sys": {LOOK: "find read clipboard pc filenames explorer settings", "view": "snap arrange side desktop layout top space", "edit": "copy paste shot screenshot", "undo": "undo put_back", OWN: "mic microphone", "record": "record",
+    "sys": {LOOK: "find read clipboard pc filenames explorer settings", "view": "snap arrange side desktop layout top space mark_files", "edit": "copy paste shot screenshot", "undo": "undo put_back", OWN: "mic microphone", "record": "record",
             "tidy": "tidy", "power": "power", "close": "force_close kill", "*": "set"},
     "check": {"*": LOOK}, "page": {"*": LOOK}, "papers": {"*": LOOK}, "formcheck": {"*": LOOK}, "count": {"*": LOOK}, "quiz": {"*": LOOK},
     # ---- people
@@ -69,14 +69,14 @@ CAN = {
     "chat": {LOOK: "missed find read waiting", "note": "unread", "*": OWN},
     "agent": {LOOK: "status waiting read more catchup go show which changed yet unsure pulls day doing glance project watch drop compare both", OWN: "cancel ask send new brief check", "*": "send"},
     "work": {LOOK: "status list open used", "stop": "stop", "delete": "delete", OWN: "start tell", "*": "send"},
-    "onair": {LOOK: "look chat listen check", OWN: "say info", "*": "stream"},
-    "obs": {LOOK: "status", "*": OWN},
+    "onair": {LOOK: "look chat listen check", "view": "panel", OWN: "say info quiet", "*": "stream"},
+    "obs": {LOOK: "status", "edit": "highlights", "*": OWN},
     "call": {LOOK: "muted muted_mic seen missed", "*": "call"},
     "callnotes": {LOOK: "about decided tasks due recap just open is none who file", "notes": "on resume _", "view": "off pause", OWN: "delete mail model", "plan": "before", "*": "note"},
     "inbox": {LOOK: "read missed ask from", "note": "leave", "*": LOOK},
     # ---- code, games, other programs
     "engine": {LOOK: "error open find get selected read uses why editor", "view": "back leave stop select", "game": "run", "save": "save", "export": "export", "key": "key", OWN: "import agent remove repair duplicate_scene", "*": "edit"},
-    "roblox": {LOOK: "find script focus error prove", "send": "publish fix", "game": "play", "undo": "undo", "view": "stop", "*": "edit"},
+    "roblox": {LOOK: "find script focus error prove where inspect values watch panel", "send": "publish fix", "game": "play multiplayer", "undo": "undo", "view": "stop", "*": "edit"},
     "loop": {LOOK: "why show status changed inspect", "note": "keep use", "loop": "back stop cancel", OWN: "fix", "*": "run"},
     "fault": {LOOK: "cause", "*": OWN}, "tool": {"*": OWN}, "tools": {"*": LOOK},
     "each": {"*": "press"}, "react": {"play": "play", "*": "press"}, "rest": {LOOK: "show", "view": "pick", "*": "press"},
@@ -87,7 +87,7 @@ CAN = {
     "hub": {LOOK: "assigned checks deploy issue list mine news notes open releases review reviews shipped show site waiting why told _", OWN: "issue notes", "*": OWN},
     "build": {LOOK: "error failed status wait", "*": OWN}, "terminal": {LOOK: "explain meaning which", "*": OWN}, "code": {"*": OWN}, "snippets": {LOOK: "list", "*": OWN}, "ports": {LOOK: "list who up", "*": OWN},
     "home": {LOOK: "look", "*": OWN}, "house": {LOOK: "read", "*": "set"}, "pair": {LOOK: "read state", "view": "watch unwatch stop", "*": "send"}, "phonenote": {"*": OWN},
-    "editor": {LOOK: "definition references search symbol line file", "accept": "accept", "view": "new_terminal terminal close into out over stop", "*": "edit"}, "mate": {LOOK: "how look find", "*": "edit"}, "obsidian": {LOOK: "read ask vaults which _", "*": "note"},
+    "editor": {LOOK: "definition references search symbol line file", "accept": "accept", "delete": "reject", OWN: "debug command", "view": "new_terminal terminal close into out over stop", "*": "edit"}, "mate": {LOOK: "how look find", "*": "edit"}, "obsidian": {LOOK: "read ask vaults which _", "*": "note"},
     # ---- web pages
     "web": {LOOK: "find tab zoom", "close": "close_tabs", "*": "view"}, "sitesearch": {"*": LOOK}, "results": {"*": LOOK}, "gather": {"*": LOOK}, "sift": {"*": LOOK}, "trail": {"*": LOOK},
     "checkout": {"*": LOOK}, "tabs": {LOOK: "list count new open_again", "*": "close"},
@@ -159,7 +159,7 @@ VERBS = dict(
          r"env[i\u00ed]\w*|m\u00e1nda\w*|mand[ae]\w*|respond\w*|contest\w*|reenv\w*|compart\w*|public\w*|escr[i\u00ed]b\w* a|dile|avisa\w*|preg\u00fant\w*|invita\w*|sube|subir|"
          r"envo[iy]\w*|r\u00e9pon\w*|transf\u00e8r\w*|partag\w*|publi\w*|dis[- ](?:lui|leur)|demande\w*|pr\u00e9vien\w*|\u00e9cris (?:\u00e0|lui)|"
          r"invi[ao]\w*|manda\w*|rispond\w*|inoltr\w*|condivid\w*|pubblic\w*|scrivi (?:a|gli|le)|digli|dille|chiedi\w*|avvisa\w*|encaminh\w*|compartilh\w*|partilh\w*|avis[ae]\w*|diz a|diga a|pergunt\w*|escrev\w* (?:a|para)",
-    delete=r"delet\w+|trash|bin (?:it|this|that|them)|toss|junk|eras\w+|scrap|ditch|remov\w+|throw (?:\w+ ){0,3}(?:out|away)|get rid of|clear\w*|clean\w*|wip(?:e|ing)|empt(?:y|ies)|forget\w*|drop|discard|purge|"
+    delete=r"delet\w+|reject\w*|verw[ei]rf\w*|rechaz\w*|rifiut\w*|rejet\w*|rejeit\w*|trash|bin (?:it|this|that|them)|toss|junk|eras\w+|scrap|ditch|remov\w+|throw (?:\w+ ){0,3}(?:out|away)|get rid of|clear\w*|clean\w*|wip(?:e|ing)|empt(?:y|ies)|forget\w*|drop|discard|purge|"
            r"l\u00f6sch\w*|entfern\w*|schmeiss\w*|wirf|werf\w*|weg damit|leer\w*|vergiss|r\u00e4um\w*|borr\w+|b\u00f3rr\w+|elimin\w+|elim\u00edn\w+|tira\w*|quita\w*|vac\u00eda\w*|olvid\w*|limpi\w*|"
            r"supprim\w*|efface\w*|jette\w*|enl\u00e8ve\w*|vide|vider|nettoi\w*|retire\w*|cancell\w*|elimin\w*|rimuov\w*|togli\w*|butta\w*|svuota\w*|dimentica\w*|pulisci|apag\w*|exclu\w*|remov\w*|jog\w* fora|esvazi\w*|limp\w*|esque\w*",
     archive=r"archiv\w*|arch\u00edv\w*|file (?:it|this|that|them) away|put \w+ away|arquiv\w*|move\w*|inbox zero|clean\w*|clear\w*|verschieb\w*|aufr\u00e4um\w*",

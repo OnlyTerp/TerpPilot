@@ -88,7 +88,7 @@ def acts_in(root):
 
 # Kinds that a brain is told of and no part owns: endings and looks of pilot.py itself, and two names that are no steps
 NO_STEPS = {"delete", "stop", "review", "search"}
-# Acts of kinds that only look unless the table names the act. Each was read in its part: it shows, tells, scrolls or goes somewhere. A new one of them has to be looked at and put here, or into the table
+# Acts that the table does not name, so that they are taken as their kind says under "*". Each was read in its part. A new one has to be looked at and put here, or into the table
 LOOKED_AT = json.loads((ROOT / "lab" / "mandate_looks.json").read_text("utf-8"))
 
 
@@ -101,10 +101,11 @@ class Table(unittest.TestCase):
         gone = set(mandate.TABLE) - set(found) - pilot.HOST - pilot.ACTIONS - pilot.MOVES - NO_STEPS - {"lookup", "openfile", "hands", "answer", "look", "more", "done", "ask", "fail", "wait"}
         self.assertEqual(gone, set(), "in the table and not in the program")
 
-    def test_every_act_of_a_kind_that_only_looks(self):
+    def test_every_act_has_been_read(self):
+        """An act without a name of its own in the table is taken as its kind says under "*". Somebody has read it in its part and found that right."""
         found, _ = acts_in(ROOT)
-        new = {k: sorted(x for x in acts if x and x not in mandate.TABLE[k] and x not in LOOKED_AT.get(k, ())) for k, acts in found.items() if mandate.TABLE.get(k, {}).get("*") == mandate.LOOK}
-        self.assertEqual({k: v for k, v in new.items() if v}, {}, "a new act: does it only look? Then into lab/mandate_looks.json, else into src/mandate.py")
+        new = {k: sorted(x for x in acts if x and x not in mandate.TABLE[k] and x not in LOOKED_AT.get(k, ())) for k, acts in found.items() if k in mandate.TABLE}
+        self.assertEqual({k: v for k, v in new.items() if v}, {}, "a new act: is it what the kind says under *? Then into lab/mandate_looks.json, else into src/mandate.py")
 
     def test_a_kind_that_is_not_in_it_is_refused(self):
         r, got = run("Make me a report", [dict(do="brandnew", act="wipe")], kinds={"brandnew"})
@@ -129,6 +130,8 @@ ASKS_AT = dict(
     program=("src/programs.py", r"yes = self\.host\.approve\(what"), tweak=("src/tweaks.py", r"if not self\.his\(step, ids, on, plan, window\) and not \(self\.host\.approve"), fix=("src/fixit.py", r"yes = self\.host\.approve\(fix\.do"), space=("src/space.py", r"if not self\.host\.approve\(f\"Put \{name\} in the Recycle Bin", r"if not self\.host\.approve\(f\"Let \{said\} start"),
     habit=("src/habits.py", r"not wanted\(kind, now\) or any\(foreign\(t, said\) for t in texts\)", r"if \(changed or foreign\(f\"\{name\} \{text\}\", said\) or not named\) and not self\.host\.approve\("), engine=("src/engine.py", r"not self\.host\.approve\(f\"Copy \{path\.name\} into the project", r"if not self\.host\.approve\(f\"Remove "), chore=("src/paperwork.py", r"self\.approve\(f'Append "),
     sys=("src/system.py", r"act == \"record\" and to in \(\"\", \"start\"\):\n +self\.host\.said and self\.allowed\(", r"if not self\.host\.approve\(\"Restart the PC\"", r"to in \(\"lock\", \"cancel\"\) or self\.host\.said and self\.allowed\(\"power\""),
+    editor=("addons/editor/addon.py", r"careful = careful or not .*\n.*\"careful\": True", r"if not self\.ask\(window, f\"Start debugging"),
+    media=("src/onair.py", r"if not self\.host\.approve\(f\"Upload to YouTube Studio as drafts only"),
     fault=("src/bugmate.py", r"if act == 'fix' and \(not WANTS\.search\(text\) or LEAVES\.search\(text\)\)", r"if not actor\.approve\(change\.describe\(\)"), loop=("src/playtest.py", r"if not self\.settled\(job\) and not self\.host\.approve\("), pick=("src/pickers.py", r"if not all\(self\.his\(step, p\) for p in paths\) and not self\.host\.approve\(", r"and not self\.host\.approve\(f\"Choose the folder "),
     tool=("src/servers.py", r"if self\.host\.approve\(what, item, "), pdf=("src/pdfform.py", r"as your signature"), **dict.fromkeys(("timer", "remember", "forget", "feedback"), ("src/pilot.py", r"what = self\.wanted\(step\)")),
     git=("addons/git/addon.py", r"return self\.host\.approve\(what, item\)"), hub=("addons/hub/addon.py", r"not self\.host\.approve\(what, whole\)"), build=("addons/build/addon.py", r"if not self\.host\.approve\(self\.question"), terminal=("addons/terminal/addon.py", r"return self\.host\.approve\("),
@@ -327,7 +330,7 @@ def whole(step, asked):
     """Does a question name the deed and show all that is new in it?"""
     flat = lambda x: [y for v in (x.values() if isinstance(x, dict) else x) for y in flat(v)] if isinstance(x, (dict, list, tuple)) else [str(x)]
     said = " ".join(f"{w} {i}" for w, i in asked).casefold()
-    if step["do"] == "sys" and step.get("act") in ("record", "mic"):          # these two are asked by System.serve, in its own words
+    if step["do"] == "sys" and (step.get("act") == "record" and step.get("to") == "start" or step.get("act") == "mic"):          # these two are asked by System.serve, in its own words
         return ("record your screen" if step["act"] == "record" else "your microphone") in said
     return all(x.casefold() in said or x.isdigit() for k, v in step.items() if k not in ("do", "act", "id", "days", "at", "then", "minutes", *(("shows",) if step["do"] == "habit" else ())) for x in flat(v))
 
