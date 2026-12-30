@@ -114,6 +114,7 @@ class Miss(Trouble):
 
 class Tunes:
     DO = {"play"}
+    PROOF = "the player says it plays"
     PROMPT = """
     {"do":"play","what":"calm piano","on":"spotify"}     finds and plays music in the background. on: only if he names it"""
 

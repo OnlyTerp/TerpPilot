@@ -97,6 +97,7 @@ import offline
 import fallback
 import offer
 import once
+import onejob
 import fault
 import outside
 import parts
@@ -122,6 +123,7 @@ from whose import Whose
 import terppilot
 import system
 import tongue
+import tradinghours
 import turns
 import twins
 import undo
@@ -533,6 +535,7 @@ class Session:
     onset = 0.0                             # when his latest words began
     spoken_at = None                        # the window he was in when they began
     asides = "", -99.0                      # the question that was answered beside a job last, and when
+    typed_job = None                        # a typed job that the brain works on: what he types to change it belongs to it, see onejob.py
     told_late = "", -99.0                   # when he was told last that it was too late for what he said, see just_done
     speech_cut = 0                          # Stop or a call ending, also when the work itself goes on
     last_heard = "", 0.0                    # the same from this PC's ears, until something has come of it
@@ -3520,8 +3523,11 @@ class Session:
     def unfinished(self, head):
         """May he be in the middle of that request again?"""
         now = time.perf_counter()
-        if head.drag_change and not head.added and (now < head.drag_change or self.delivering):
-            return True
+        if head.drag_change:
+            # Let go immediately, but don't dispatch the revised move between
+            # fragments of one correction. Each accepted fragment resets ended.
+            if self.delivering or now < (head.ended + .55 if head.added else head.drag_change):
+                return True
         if head.added and now < head.hold and self.think_ahead() is False:
             return True
         if self.alone and not head.begun:
@@ -6018,8 +6024,8 @@ class Session:
         with self.lane:
             if not self.active or self.terppilot.halted:
                 return False
-            if self.going:
-                self.append_words(self.going, text)
+            if on := self.going or self.typed_job:
+                self.append_words(on, text)
             self.recent = (self.recent + [("user", text)])[-8:]
             return True
 
@@ -6113,6 +6119,8 @@ class Session:
         self.after_the_last(turn)
         if self.takes_back(text, self.overtaken(self.pending, text)):
             return
+        if not spoken and self.changes_it(text):
+            return
         request = Errand()
         request.here = True
         request.entered = entered
@@ -6121,6 +6129,28 @@ class Session:
         request.submitted = submitted
         request.asks = text, still
         return request
+
+    def changes_it(self, text):
+        """"Actually, make it 380", typed while the job runs: it belongs to that job, and is no request that waits until the wrong thing is done."""
+        with self.lane:
+            on = self.typed_job
+            if not on or not self.active or self.mode or self.terppilot.halted or not onejob.belongs(text, on.text, "", 0):
+                return False
+            self.append_words(on, text)
+            self.recent = (self.recent + [("user", text)])[-8:]
+        self.log("heard", text=text)
+        self.push(t="saying", text="I'll take that into account.", quiet=True)
+        return True
+
+    def typed_on(self, on):
+        """For the planner, before each step: all of his words if he has typed more of them, else ""."""
+        with self.lane:
+            more, on.added, on.whole = on.added, "", ""
+        if not more:
+            return ""
+        on.text = self.active = f"{on.text} {more}"
+        self.push(t="working", text=on.text)
+        return on.text
 
     def offers(self, before, theirs=False):
         """What the message with a result says about taking it back: the number of its request if there is something, else nothing. Whatever was offered before is over with it.
@@ -6468,7 +6498,7 @@ class Session:
             before = ours.earlier if ours else getattr(undo.past(self.host), "last", 0)      # and its number, see offers()
             if not head and not returning:      # a watch doesn't need to announce each check
                 slow.start()
-            pickup, revision = "", self.chess_revision
+            pickup, revision, typed = "", self.chess_revision, None
             try:
                 about, went = getattr(errand, "window", None), getattr(errand, "turn", None)
                 # Only the owner at this PC can ask for open-ended work.
@@ -6476,6 +6506,7 @@ class Session:
 
                 local_command = turns is LOCAL_TURNS and not (returning or ours or went or about) and (not errand or getattr(errand, "here", False))
                 steerable = local_command and not (getattr(self.terppilot, "guest", None) or self.from_phone())
+                typed = self.typed_job = Head(goal) if steerable and errand and not more and onejob.several(goal) else None
                 if steerable or early:
                     reply_rules = privacy.names.all()
                     live.origin = getattr(errand or talk, "origin", None)
@@ -6644,7 +6675,7 @@ class Session:
                     done = self.terppilot.run(goal, page, turns, self.desktop, context, early, **(dict(went=went) if went else {}), **(dict(begun=ours) if ours else {}),
                                            **(dict(voice_app=previous) if previous and not (errand or returning or ours or early) else {}),
                                            **(dict(returning=returning) if returning else {}),
-                                           **(dict(head=all_said) if ahead else {}), **(dict(late=lambda: self.went_on(more)) if more else {}),
+                                           **(dict(head=all_said) if ahead else {}), **(dict(late=lambda: self.went_on(more)) if more else dict(late=lambda: self.typed_on(typed)) if typed else {}),
                                            **(dict(second=lambda: self.right_words(more)) if check_words else {}))
                     return go(address) if address and not (self.terppilot.halted or self.terppilot.gone()) else done
                 if not ours:
@@ -6662,14 +6693,15 @@ class Session:
                     deck.alone(lambda: self.terppilot.halted)
                     with self.lane:             # what he added is a request of its own if the brain did not take it along
                         self.terppilot.live_task = None
-                        rest = more and more.added
+                        self.typed_job = None
+                        rest = (more or typed) and (more or typed).added
                         if rest and words.forbids(rest)[2]:
                             rest = ""           # what was not to be done was not done, or he has heard that it was too late
                         if self.going is more:
                             self.going = None
                         if rest and not live.switched and not self.terppilot.halted:
-                            self.latest = more.text, more.ended
-                            self.jobs.put((epoch, rest, self.recent[-8:] + self.onto(rest, more.ended), None))
+                            self.latest = (more or typed).text, (more or typed).ended
+                            self.jobs.put((epoch, rest, self.recent[-8:] + ([] if typed else self.onto(rest, more.ended)), None))
                 if live.switched:
                     # A new request silences the old one. It cannot retract a handoff.
                     r = dict(status="stopped", say="", steps=(r or {}).get("steps", []), calls=(r or {}).get("calls", 0),
@@ -6685,8 +6717,8 @@ class Session:
                     # Only refund a plan that survived to the confirmed job.
                     with self.lane:
                         self.preview_credit = 10
-                if more:
-                    self.active = goal = more.text or goal
+                if more or typed:
+                    self.active = goal = (more or typed).text or goal
                 if r and errand and errand.waits and r.get("untouched") and (short := self.limited) and short.keeps(self.job, LATE):
                     slow.cancel()
                     self.active = None
@@ -7253,7 +7285,7 @@ class Session:
             if over():
                 return ""
             self.check_search(brain)
-        reply = brain.ask(text + tongue.note(), heard, picture=shot)
+        reply = brain.ask(text + tongue.note() + tradinghours.facts(question), heard, picture=shot)
         if over():
             return ""
         answer = reply["final"].strip()
@@ -7508,16 +7540,25 @@ class Server:
             at = native.w.HWND(hwnd)
             return bool(hwnd) and hwnd != bar and native.u.IsWindowVisible(at) and not native.u.IsIconic(at) and not native.u.GetWindowLongW(at, -20) & 0x08000000 and not native.shape(hwnd)[5]
 
+        def pile():
+            native.u.EnumWindows(native.PROC(lambda hwnd, _: every.append(hwnd) or True), 0)
+            return every
+
+        def seen():
+            """What he sees in front when something without a keyboard, such as the driver's pointer, lies over it: the top one of his windows. Not the last one he was known to work in,
+            which can be a browser behind it. What stays on top of all, as a small video does, says nothing."""
+            mine = getattr(desk, "allowed", lambda pid: True)
+            return next((h for h in pile() if fits(h) and not went.bare(h) and not native.u.GetWindowLongW(native.w.HWND(h), -20) & 0x88 and native.title(h) and mine(window_owner(h))), None) or getattr(desk, "front", None)
+
         front = native.u.GetForegroundWindow()
         if front != bar:
             self.came = front
-            here = front if not front or went.bare(front) or fits(front) else getattr(desk, "front", None)        # the driver's pointer is no window he works in, and none that "was closed"
+            here = front if not front or went.bare(front) or fits(front) else seen()
             self.origin = (here, window_owner(here)) if here and not went.bare(here) and fits(here) else None
         for hwnd in (self.came, getattr(desk, "front", None), getattr(desk, "prior", None)):
             if fits(hwnd):
                 return hwnd
-        native.u.EnumWindows(native.PROC(lambda hwnd, _: every.append(hwnd) or True), 0)
-        return next((hwnd for hwnd in every if fits(hwnd) and not went.bare(hwnd)), None)
+        return next((hwnd for hwnd in every or pile() if fits(hwnd) and not went.bare(hwnd)), None)
 
     def goes_back(self):
         """That window, for the bar to lie down right above it. Windows lets no program put its own window directly behind one that runs as administrator, and those have

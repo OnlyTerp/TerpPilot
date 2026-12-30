@@ -1,6 +1,7 @@
 """A stand-in for a game, and a plain window beside it. Every key, press and question that reaches the window goes into a file, one line each.
     pythonw lab/game_stand.py game LOG       fills the screen and plays silence, so that Windows' volume mixer knows it
     python lab/game_stand.py notes LOG       a small window with a box and a button"""
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 import ctypes, io, sys, wave
 from ctypes import wintypes as w
 KIND, LOG = sys.argv[1:3]; u = ctypes.windll.user32; u.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)); u.CreateWindowExW.restype = ctypes.c_void_p

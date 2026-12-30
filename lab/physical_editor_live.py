@@ -1,4 +1,5 @@
 """Disposable guest: actual VS Code, saved-file oracle, no simulated editor."""
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 import argparse
 import ctypes as c
 from ctypes import wintypes as w

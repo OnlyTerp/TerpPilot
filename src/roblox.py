@@ -11,6 +11,7 @@ import time
 import uuid
 from pathlib import Path
 
+import codepatch
 import native
 import pc
 import privacy
@@ -18,6 +19,7 @@ import reflex
 import servers
 import studiobuild
 import undo
+from outcome import Outcome
 import workwords
 from wordsense import match, phrase
 
@@ -51,9 +53,12 @@ OWN = {"scale": re.compile(r"(?i)\b(?:big\w*|small\w*|large\w*|siz\w+|scal\w+|gr
 
 
 def request(text):
+    goal = text
     text = " ".join(text.replace("’", "'").strip(" .!?").split())
     if build := studiobuild.request(text):
         return build
+    if codepatch.script(goal):
+        return dict(act="edit")
     if len(text) > 160:
         return
     if key := match(phrase(text), workwords.STUDIO):
@@ -84,6 +89,8 @@ def request(text):
         text = re.sub(rf"(?i)^((?:call|rename|name) {THIS} (?:to )?){NAME}, (?:no|sorry|actually), (?:make that )?", r"\1", text)
     if re.search(r"(?i)\b(?:and|then|or|no|wait|instead|actually|before|after|but|don't|not|cancel|except)\b", text):
         return
+    if re.match(r"(?i)(?:call|rename|name) (?:this|that|the) (?:function|variable|method|parameter|argument)\b", text):
+        return  # A larger script edit isn't an Explorer object rename.
     if m := re.fullmatch(rf"(?i)(?:call|rename|name) {THIS} (?:to )?({NAME})", text):
         return dict(act="rename", name=m[1])
     if m := re.fullmatch(rf"(?i)group {THIS}(?: together)?(?: (?:as|into|called) ({NAME}))?", text):
@@ -225,6 +232,7 @@ PRIVATE = re.compile(r"(?i)password|passwd|secret|bearer |token|api.?key|cookie|
 
 class Roblox:
     DO = {"roblox"}
+    PROOF = "Studio answered how it is now"
     WHOLE = True
     PROMPT = '''{"do":"roblox","words":"play"}'''
     SAYS = '''Roblox Studio is in front. For the place use {"do":"roblox","words":"..."}, one of these sentences as it stands here, never your own, and no click: play; stop the test; why is it erroring; have Codex fix this error; make this bigger (or smaller, twice as big, half as big); anchor these; unanchor these; turn off can collide (or on); set transparency to 50 percent; put a spawn here; rename this to Lava; group these as Arena; insert a script called Shop (or local script, module script; "in this" at the end puts it into the selection); open the Shop script; find Lobby Door; move the camera to it; undo; publish. If none of them means it, ask him: the nearest one is wrong. It reports by itself: end with done and no expect.'''
@@ -296,8 +304,8 @@ class Roblox:
         window.read()
         self.host.terppilot.act(step, window, check_direction=lambda: self.front(window, title))
         if act == "publish":
-            return "I pressed Publish in Studio. Check its confirmation or finish the dialog there."
-        return f"I pressed {key} in Studio. Check that it took."
+            return Outcome("unsure", "I pressed Publish in Studio. Check its confirmation or finish the dialog there.")
+        return Outcome("unsure", f"I pressed {key} in Studio. Check that it took.")
 
     def serve(self, step, window):
         h = self.host
@@ -309,7 +317,7 @@ class Roblox:
                 raise pc.Trouble("Say one Studio request at a time.")
         else:
             data = request(re.sub(r"\s*\([^()]*\)", "", str(step.get("words") or "")))         # the brackets are ours, see SAYS
-            if not data or data["act"] in ("build", "adjust", "prove"):
+            if not data or data["act"] in ("build", "adjust", "prove", "edit"):
                 raise pc.Trouble("that is none of the sentences for Studio. " + self.SAYS)
             if data["act"] in OWN and not OWN[data["act"]].search(h.order):
                 raise pc.Trouble("he did not ask for that")
@@ -325,24 +333,32 @@ class Roblox:
                 return self.shortcut(window, title, act)
             if act == "error" and (issue := failure(window.read().text)):
                 return self.describe(issue, False)
+            if act == "edit":
+                raise pc.Unmatched("I cannot edit the script without Studio's local connection.")
             raise pc.Trouble("Connect Studio as the roblox server in setup.toml. See Coding by voice.")
         if act in ("build", "adjust", "prove"):
             return studiobuild.run(self, window, conn, data)
         if act in ("play", "stop"):
             start = act == "play"
             if conn.playing() == start:
-                return "The test is already running." if start else "The test is already stopped."
+                return Outcome("nothing", "The test is already running." if start else "The test is already stopped.")
             self.front(window, title)
             self.last = None
             self.testing = None
             conn.call("start_stop_play", is_start=start)
             if conn.playing() != start:
-                return "I asked Studio to switch modes. Check the test in Studio."
+                return Outcome("unsure", "I asked Studio to switch modes. Check the test in Studio.")
             return "The test started." if start else "The test stopped."
         if act in ("error", "fix"):
             return self.diagnose(conn, window, data)
         if conn.playing():
             raise pc.Trouble("Stop the test first so the edit stays in the place.")
+        if act == "edit":
+            if h.order != h.goal:
+                raise pc.Trouble("Ask for just the edit with the script open in Studio.")
+            self.confirm_target(window, conn, f"Read the open script in {title} for this edit",
+                                "Send this script to your configured brain to propose one change.")
+            return self.edit(conn, window)
         if act in ("script", "find", "focus"):
             self.front(window, title)
             self.done(conn.execute(**data))
@@ -375,6 +391,25 @@ class Roblox:
                     "spawn": "Added an anchored spawn on the selected part.", "rename": f"Renamed it to {data.get('name')}.",
                     "group": f"Grouped the selection as {data.get('name')}."}[act]
         return said + ' Say "Undo that" to put it back.'
+
+    def edit(self, conn, window):
+        def guard():
+            self.confirm_target(window, conn)
+            if not conn.editing():
+                raise pc.Trouble("I need Studio in Edit mode.")
+
+        def editor(act, **data):
+            reply = conn.execute(act=act, **data)
+            if act == "buffer" and reply in ("editor", "invalid"):
+                return None
+            if act == "patch" or reply in FAILURES:
+                return self.done(reply)
+            doc = decoded(reply)
+            if PRIVATE.search(doc["text"]) or privacy.secret(doc["text"]):
+                raise pc.Trouble("I cannot safely send this script for editing.")
+            return doc
+
+        return codepatch.edit_script(self.host, guard, editor)
 
     @staticmethod
     def done(result):
@@ -417,11 +452,11 @@ class Roblox:
             raise pc.Trouble("The place or error changed. Ask why it's erroring again first.")
         agents = self.host.addons.get("agents")
         if not agents:
-            raise pc.Trouble("Switch on Agents to hand off this error.")
+            raise pc.Trouble("I cannot hand off this error because Agents is switched off.")
         to = data["to"]
         if not to:
             if not agents.lately():
-                return "Which coding agent? Say, for example, have Codex fix it."
+                raise pc.Trouble("I cannot hand off this error because no coding agent is available.")
             to = "that one"
         # pack forces the ordinary Agents approval, including for a named recipient.
         # Send one error and at most the matching line, never the file or log.

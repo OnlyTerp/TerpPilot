@@ -11,6 +11,7 @@ sources = [
   "https://manual.audacityteam.org/man/keyboard_shortcut_reference.html",
 ]
 note = "Most edits and effects need selected audio, and in version 3 they are grey while it plays or is paused: stop first. Saving writes a project; for mp3 or wav use the export. ctrl+r repeats the last effect at once, ctrl+t trims away all but the selection. In version 4 ctrl+shift+x cuts audio."
+job = "File > Open. Pick a part by numbers: the boxes in the Selection toolbar at the bottom take start and end; Select > All takes everything. Then Edit > Delete, or Edit > Remove Special > Trim Audio to keep only that. Effect > Volume and Compression > Normalize has the box for the peak in dB. Tracks > Mix > Mix Stereo Down to Mono. File > Export Audio: File Name, Folder, Format WAV, Channels, Sample Rate, Encoding Signed 16-bit PCM, Export; a window with tags may follow, OK. Closing asks to save a project: No, if he only wants the sound. A plain wav can also be measured and cut by a Python script of your own (file steps, modules wave, array, math): where it is loud, cut, scale to a peak."
 
 [[do]]
 say = ["zoom to the selection", "zoom in on the selection", "zoom to selection"]

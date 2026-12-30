@@ -137,15 +137,16 @@ def check(host, step, window=None):
     return key
 
 
-def used(host, step, hwnd=None):
-    if isinstance(step, Pick) and (s := current(host)) and s.token is step.token:
+def used(host, step, hwnd=None, came=None):
+    """came: what came of it. Where nobody saw a window yet, that is not the one he has open."""
+    if getattr(came, "status", "") != "unsure" and isinstance(step, Pick) and (s := current(host)) and s.token is step.token:
         s.focus, s.verb, s.asking = step.index, step.verb, ()
         if hwnd is not None:
             s.hwnd = hwnd
 
 
 OWNERS = dict(jobs=("jobs", "habit"), files=("sys", "pick", "chore", "mail", "media", "obs", "papers", "pdf", "space", "pointed"), windows=("windowing",), rows=("menuing",), menu=("menuing",),
-              headings=("headings",), choices=("field",), page=("listed", "results", "click", "trail"), play=("playit",))
+              headings=("headings",), choices=("field",), page=("listed", "results", "click", "trail"), play=("playit",), tabs=("tab",))
 
 
 def noted(host, result):
@@ -179,9 +180,9 @@ VERBS = {
 }
 VERB = re.compile("|".join(f"(?P<{k}>{v}) " for k, v in VERBS.items()))
 ACTIONS = dict(jobs="go forget", files="open to play attach copy delete", windows="to open select close", rows="select open to press",
-               menu="press select open to", headings="open to press read select", choices="select press", page="open to press select", play="play open select")
+               menu="press select open to", headings="open to press read select", choices="select press", page="open to press select", play="play open select", tabs="open to select")
 NOUN = dict(jobs="job task request project", files="file document doc pdf folder picture photo image", windows="window app application program", rows="row line file folder",
-            menu="menu entry", headings="link hyperlink heading button section part table", choices="choice value selection", page="link result page listing", play="song video track")
+            menu="menu entry", headings="link hyperlink heading button section part table", choices="choice value selection", page="link result page listing", play="song video track", tabs="tab")
 LEAD = re.compile(r"^(?:(?:sure|let us|(?:can|could|would|will) we|i'd like you to|kindly|right) )+")
 TAIL = re.compile(r"(?: (?:instead|again|next|this time|to (?:the )?(?:front|foreground)|up front|into focus|back up|(?:from|on|in) (?:that|this|the|your) list|(?:that |which )?you (?:just )?(?:mentioned|listed|read(?: out)?|showed(?: me)?)))+$")
 UNSAFE = re.compile(r"\b(?:don't|dont|not|no|never|nevermind|wait|stop|unless|if|maybe|instead of|rather than|but|or|and then|then (?:go|open|start|delete|send|forget|close))\b")
@@ -266,6 +267,39 @@ def resolve(s, text, indices, *, single=False):
     return None
 
 
+DOCUMENTS = {".txt", ".md", ".pdf", ".docx", ".xlsx", ".pptx", ".png", ".jpg", ".jpeg", ".csv", ".json"}
+PROTECTED = re.compile(r"\b(?:send|publish|push|merge|delete|pay|share|forward|invite|attach|upload|person|people|contacts?|recipients?)\b")
+BACK = re.compile(r" (?:again|once more|back (?:up|on screen)|(?:that |the )?(?:same |last )?(?:one |file )?(?:(?:as |from )?before|"
+                  r"(?:we|i|you) (?:was |were |just |last |had )*(?:using|used|working on|looking at|reading|in|on|up|open|opened|closed|had)(?: last| before| a minute ago)?))$")
+
+
+def reopened(host, s, said, indices):
+    """Only a document actually opened from this very list can win a tie. Never the first search hit."""
+    if s.asking or s.verb not in ("open", "to") or s.focus not in indices:
+        return
+    order = re.fullmatch(r"(reopen|bring back|get|pull up|pull|open|show me) (.+)", said)
+    if not order or PROTECTED.search(said) or re.search(r"\b(?:and|then|when|tomorrow|later)\b", said):
+        return
+    goal = getattr(getattr(host, "terppilot", None), "goal", "")
+    if goal and PROTECTED.search(clean(goal)):
+        return
+    topic = BACK.sub("", BACK.sub("", order[2]))
+    if topic == order[2] and order[1] not in ("reopen", "bring back"):
+        return
+    topic = re.sub(r"^(?:the |that |my )| (?:file|doc|document)(?: up)?$", "", topic)
+    if not topic or topic in IT or PLACE.search(topic) or program(host, topic, indices, s):
+        return
+    if os.path.splitext(s.names[s.focus])[1].casefold() not in DOCUMENTS or newer(host, s) or host.addons["system"].newer():
+        return
+    stems = [clean(os.path.splitext(name)[0]) for name in s.names]
+    if topic.endswith(" notes") and not any(f" {topic} " in f" {name} " for name in stems):
+        topic = topic[:-6]
+    if topic in stems and topic != stems[s.focus]:
+        return
+    if f" {topic} " in f" {stems[s.focus]} ":
+        return make(s, "open", s.focus)
+
+
 def quick(host, text, window, *, jobs_only=False):
     s = current(host)
     if not s or jobs_only and s.kind != "jobs" or not text or len(text) > 300 or not local(host):
@@ -307,7 +341,13 @@ def quick(host, text, window, *, jobs_only=False):
     request = re.search(r"\b(?:can|could|would|will) (?:you|we)\b", said)
     if not legacy and (UNSAFE.search(said) or "?" in text and not (request or repeating)):
         return
-    said = TAIL.sub("", phrasing.END.sub("", LEAD.sub("", phrasing.START.sub("", said))))
+    said = phrasing.END.sub("", LEAD.sub("", phrasing.START.sub("", said)))
+    if s.kind == "files":
+        if step := reopened(host, s, said, indices):
+            return step
+        if "," in text and re.match(r"(?:open|pull up|bring up) ", said) and PLACE.search(said):
+            said = re.sub(r" (?:for me|please|on that list)(?= )", "", said)
+    said = TAIL.sub("", said)
     m = VERB.match(said)
     if m:
         verb, target = m.lastgroup, said[m.end():]
@@ -391,6 +431,9 @@ def make(s, verb, i):
         step = jobs.Own(do="jobs", act=verb, id=s.keys[i], aloud=True)
     elif s.kind == "files":
         step = Pick(do="pick", act="file", n=n) if verb == "attach" else Pick(do="sys", act="file", n=n, how=verb if verb in ("copy", "delete") else "open")
+    elif s.kind == "tabs":
+        import tabkeeper
+        return tabkeeper.chosen_tab(s, i)
     elif s.kind == "windows":
         step = Pick(do="windowing", act="close" if verb == "close" else "to", n=n, aloud=True)
     elif s.kind == "rows":

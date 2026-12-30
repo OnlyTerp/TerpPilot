@@ -225,7 +225,7 @@ def test_clocks():
     for text, want in {"How long is left on the timer?": "Pasta rings in 10 minutes", "how much longer on the pasta timer": "Pasta rings in 10 minutes", "what timers are running": "The reminder to call Sam rings in 20 minutes"}.items():
         step = h.quick(text); host.said = text; said = step and h.serve(step); ok(text, said and want in said and not host.told, said)
     ok("the panel lists them", [x["text"] for x in h.listed()["timers"]] == ["Pasta", "To call Sam"], h.listed()["timers"])
-    ok("two of them: which one is for the brain", h.quick("cancel the timer") is None)
+    ok("two of them: he is asked which one", (h.quick("cancel the timer") or {}).get("act") == "which")
     ok("other things stay other things", not any(h.quick(t) for t in ("stop the timer on the page", "set a timer for ten minutes", "when is the timer update for iphone coming", "delete the reminder email from sam")))
     ok("half a word is not its name", h.quick("cancel a timer") is None and h.quick("cancel the past timer") is None)
     host.said = "cancel the pasta timer"; r = h.serve(h.quick(host.said)); ok("cancel the pasta timer: gone, and the app says it", [t["what"] for t in host.timers.list] == ["to call Sam"] and r == "Okay, I cancelled the pasta timer." and not host.told, (r, host.told))

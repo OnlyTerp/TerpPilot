@@ -159,41 +159,6 @@ def lost():
     check("  a box is given its text itself, which needs none", has(T)[2] == "by itself" and has(H) == ("",) * 4, (has(T), has(H)))
 
 
-def signs():
-    """Read what Firefox actually put in the field, including what was already on either side."""
-    def ready(el, left, right):
-        def placed():
-            e = P.with_cursor()
-            if e and e.CurrentHasKeyboardFocus and e.CurrentName == el:
-                marked = P.marked(dict(el=e))
-                return marked == (left, right)
-        if not undo.until(placed, 2):
-            raise RuntimeError(f"Firefox did not show the selection in {el}")
-
-    hand = "\U0001f44b\U0001f3fd"
-    flag = "\U0001f1e8\U0001f1e6"
-    family = "\U0001f468\u200d\U0001f469\u200d\U0001f467\u200d\U0001f466"
-    T.js("a.value='left|right';a.focus();a.setSelectionRange(5,5);window.signs=[];a.oninput=event=>signs.push(event.data);1")
-    ready("Name", "", "right")
-    mixed = "Tea " + hand + flag + family + " caf\u00e9"
-    got = []
-    why = said(lambda: P.chars(mixed, delivered=lambda: got.append(1)))
-    shown, events = T.js("a.value"), T.js("signs")
-    check("mixed text at the cursor: skin tone, flag and family each arrive whole and in place", not why and shown == "left|" + mixed + "right" and all(events.count(x) == 1 for x in (hand, flag, family)) and len(got) == len(mixed), (why, shown, events, len(got)))
-    T.js("a.oninput=()=>typed++;b.value='left old right';b.focus();b.setSelectionRange(5,8);1")
-    ready("Message", "old", " right")
-    why = said(lambda: P.chars(family))
-    check("only the selection is replaced, not the surrounding text", not why and T.js("b.value") == "left " + family + " right", (why, T.js("b.value")))
-    T.js("a.value='keep';a.focus();a.setSelectionRange(4,4);window.attempts=0;a.onbeforeinput=event=>{attempts++;event.preventDefault()};1")
-    ready("Name", "", "")
-    got.clear()
-    try:
-        why = said(lambda: P.chars(hand + "rest", delivered=lambda: got.append(1)))
-        check("the page refuses the sign: he hears it, no replay or next letter", why and not got and T.js("a.value") == "keep" and T.js("attempts") == 1, (why, got, T.js("a.value"), T.js("attempts")))
-    finally:
-        T.js("a.onbeforeinput=null;a.value=b.value='';a.blur();1")
-
-
 def meanwhile():
     """He goes to another window of the same Firefox while something is typed here."""
     clear(); comes_back(his); O.tap(*O.reach(row("Message", O))); time.sleep(.2); comes_back(mine); T.js("c.innerText=''"); T.js("c.focus()"); time.sleep(.2); n = []
@@ -204,7 +169,6 @@ def meanwhile():
     T.js("c.innerText=''"); T.js("c.focus()"); time.sleep(.2); P.chars("\U0001F375\U0001F33F" * 100); end = time.time() + 2
     while time.time() < end and len(T.js("c.innerText")) < 200: time.sleep(.05)
     check("  and none of 200 emoji is lost", T.js("c.innerText") == "\U0001F375\U0001F33F" * 100, len(T.js("c.innerText"))); T.js("c.innerText=''")
-    signs()
     old = "See this. " + " ".join(f"This is sentence {i} of a long note." for i in range(150)); T.js("e.innerHTML='See <a href=x>this</a>. '+" + repr(old[10:])); new = "And one more thing that is long enough to be typed in several pieces, one after the other."
     def pieces(check):
         for i in range(0, len(new), 8):

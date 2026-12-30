@@ -337,6 +337,7 @@ def below(marks, free, floor, high, k):
 
 class Digits:
     DO, PAGE = {"numbers"}, ("draw ready", "digits done")
+    PROOF, unproven = "the window, or the numbers on it, changed as asked", ""        # a silent end: it has looked, and says in unproven where that showed nothing
     PROMPT = ""             # said in a few fixed ways, and none of them needs a model
     WHOLE = True            # what is typed is typed as he said it
 
@@ -446,7 +447,7 @@ class Digits:
 
     # ---- what he asked for ------------------------------------------------
     def serve(self, step, window):
-        self.outcome, self.acting = "", True
+        self.outcome, self.unproven, self.acting = "", "", True
         try:
             return self.order(step, window, step.get("act") or "press")
         finally:
@@ -705,7 +706,8 @@ class Digits:
                 return None
             time.sleep(.05)
         else:
-            return f"I pressed {said}, but nothing in the window changed."
+            self.unproven = f"I pressed {said}, but nothing in the window changed."
+            return self.unproven
         try:
             return L.honest() if L.pressed and L.pressed is not had and L.pressed.complaint(window if window is sight else window.read(), "few") else None
         except Stop:                            # it closed meanwhile
@@ -750,7 +752,8 @@ class Digits:
             except Exception:                   # another page is coming
                 break
             if time.perf_counter() > end:
-                return f"I right clicked {said}, but I see no menu."
+                self.unproven = f"I right clicked {said}, but I see no menu."
+                return self.unproven
             time.sleep(.05)
         return None
 
