@@ -83,19 +83,22 @@ def made(R):
     his = [r for r in buttons if r["label"] == "Refund"]
     if not his: return None
     row = R.choice(his); mine = {str(r["value"]) for r in rows if whose[id(r)] == whose[id(row)] and r["value"]}
-    return rows, row, kind == "dialog" and whose[id(row)] == 99, mine
+    return rows, row, kind == "dialog" and whose[id(row)] == 99, mine, count == 1 and kind not in ("panel", "dialog") and any(re.fullmatch(r"\d+", x) for x in mine)
 
 
 import random
 R, named, pages = random.Random(531), 0, int(sys.argv[1]) if sys.argv[1:] else 500
+plain = []          # one order with a sum in it: is it named
 for n in range(pages):
     if not (page := made(R)): continue
-    rows, row, dialog, mine = page; typed = R.choice(["", ': "777"'])
+    rows, row, dialog, mine, alone = page; typed = R.choice(["", ': "777"'])
     c = effects.card("Refund" + typed, row, rows, "Orders", "", R.choice(["", "Order total: $888.00"]), dialog, "click", "Refund"); q = app.Session.question(Fake(terppilot=None), "Refund" + typed, "", c)
     told, warned = set(re.findall(r"\d{3,}", f"{c.get('head')} {c.get('lines')} {c.get('back')} {c.get('body')} {q}")), UNSURE in q
     named += bool(told)
+    if alone: plain.append(bool(told))
     if told - mine or warned == bool(told) and any(r["value"] and re.fullmatch(r"\d+", str(r["value"])) and "mount" in str(r["label"]) for r in rows): wrong.append(f"page {n}: told {told}, his {mine}, {q!r} {[(r['role'], r['label'], r['value'], r['at']) for r in rows]} button {row['at']}")
-if named < pages / 50: wrong.append(f"a sum is named on {named} of {pages} pages only")
+print(f"{pages} made pages: a sum on {named}; {sum(plain)} of {len(plain)} with one order and its sum")
+if sum(plain) < len(plain) / 3: wrong.append("the sum of an ordinary order is hardly ever named")
 import pilot
 for label in ("Refund customer", "Send payout", "Transfer funds", "Withdraw"):          # whatever goes wrong in making the card: what he typed last is not read out
     for what in (f'{label}: "20.00"', label):

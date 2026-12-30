@@ -332,7 +332,7 @@ def its_boxes(rows, row, dialog=False):
             return [], False
         others = [r for r in money if r is not row and across(r, row)]
         like = [x for r in others for x in in_line(r, some, money) if is_sum(x) and any(is_sum(y) and across(x, y) for y in its)]
-        spare = [r for r in rows if is_sum(r) and across(r, row)]          # a form of its own above the button
+        spare = [r for r in rows if is_sum(r) and (across(r, row) or not any(r is x for x in its) and level(r, row))]          # a form of its own above the button, or a second box for a sum, empty or not
         return (its, True) if sum(map(is_sum, its)) == 1 and like and not spare else ([], False)
     at, its, names, between = next(n for n, r in enumerate(rows) if r is row), [], set(), []
     for r in reversed(rows[:at]):
@@ -342,33 +342,31 @@ def its_boxes(rows, row, dialog=False):
             between.append(r)
         else:
             names.add(words_of(r))
-            if any(words_of(x) not in names for x in between):          # the name of another order, or anything else that begins something new
+            if any(not words_of(x) or words_of(x) not in names for x in between):          # the name of another order, or anything else that begins something new
                 break
             its += [r] * full(r)
             between = []
-    sums = [r for r in some if is_sum(r)]
-    mine = [r for r in its if is_sum(r)]
-    if len(mine) > 1 or len(sums) > len(mine) and not mine or not all(beside(r, row, rows) for r in its):
+    sums = [r for r in rows if is_sum(r)]          # an empty one as well: it may be this button's, and the other one's sum the one that is filled in
+    if len(sums) > 1 or any(full(r) and not any(r is x for x in its) for r in sums) or not all(beside(r, row, rows) for r in its):
         return [], False
     return its[::-1], True
 
 
 across = lambda a, b: min(a["at"][2], b["at"][2]) > max(a["at"][0], b["at"][0])          # do they stand in one column
+level = lambda a, b: min(a["at"][3], b["at"][3]) - max(a["at"][1], b["at"][1]) > 3          # and in one line
 
 
 def in_line(button, some, money):
     """The filled boxes left of this button in its own line, if it is the only money button there."""
-    level = lambda r: min(r["at"][3], button["at"][3]) - max(r["at"][1], button["at"][1]) > 3
-    its = [r for r in some if level(r)]
-    return its if its and not any(r is not button and level(r) for r in money) and all(r["at"][2] <= button["at"][0] for r in its) else []
+    its = [r for r in some if level(r, button)]
+    return its if its and not any(r is not button and level(r, button) for r in money) and all(r["at"][2] <= button["at"][0] for r in its) else []
 
 
 def beside(box, button, rows):
     """Do these two stand under each other, or close together in one line, with nothing over the button alone, as the name of the next order is? Where nobody knows the places, the order of the rows has to do."""
     if not box.get("at") or across(box, button):
         return True
-    apart, level = button["at"][0] - box["at"][2], min(box["at"][3], button["at"][3]) - max(box["at"][1], button["at"][1])
-    return 0 <= apart < 400 and level > 3 and not any(across(r, button) and not across(r, box) and r["at"][3] <= button["at"][1] + 3 for r in rows)
+    return 0 <= button["at"][0] - box["at"][2] < 400 and level(box, button) and not any(across(r, button) and not across(r, box) and r["at"][3] <= button["at"][1] + 3 for r in rows)
 
 
 def binds(label):
