@@ -13,11 +13,24 @@ import Testing
         let s = Fake([]); s.bundle = "com.apple.Terminal"; s.app = "Terminal"; s.projectDirectory = dir
         return s
     }
+    @Test func testsDoNotGuessAcrossToolsOrMixedInstructions() throws {
+        let dir = try project(); defer { try? FileManager.default.removeItem(at: dir) }
+        try "".write(to: dir.appendingPathComponent("Makefile"), atomically: true, encoding: .utf8)
+        #expect(Project.runner(in: dir, named: nil) == nil)
+        #expect(Project.runner(in: dir, named: .node) == .node)
+        #expect(Project.runner(in: dir, named: .swift) == nil)
+        guard case .tests(.node, false)? = Project.job("Please run npm test here") else { Issue.record("lost the named test command"); return }
+        for text in ["Do not run the tests", "Run the tests unless it's Friday", "Run npm test and make test", "Run git status and email the output", "Run tests and push even if they fail", "Run the tests in the other window"] {
+            #expect(Project.job(text) == nil)
+        }
+    }
     @Test func gitReadsTheApprovedFolderNotHome() async throws {
         let dir = try project(); defer { try? FileManager.default.removeItem(at: dir) }
         let git = try HealthHere.start("/usr/bin/git", ["init", "-q", dir.path], seconds: 10, stopped: { false })
         try #require(git.code == 0)
-        let s = terminal(dir), (p, brain) = pilot(Desk(s), [], MacServices(store: temporary()))
+        let services = MacServices(store: temporary())
+        defer { withExtendedLifetime(services) {} }
+        let s = terminal(dir), (p, brain) = pilot(Desk(s), [], services)
         var prompts: [String] = []
         p.approve = { prompts.append($0); return true }
         let o = await p.run("Run git status in this window and tell me what it says", direct: true)
@@ -31,7 +44,9 @@ import Testing
         let script = mode == "passed" ? "process.exit(0)" : "process.exit(7)"
         let config = #"{"scripts":{"test":"node -e '\#(script)'"}}"#
         try config.write(to: dir.appendingPathComponent("package.json"), atomically: true, encoding: .utf8)
-        let s = terminal(dir), (p, brain) = pilot(Desk(s), [], MacServices(store: temporary()))
+        let services = MacServices(store: temporary())
+        defer { withExtendedLifetime(services) {} }
+        let s = terminal(dir), (p, brain) = pilot(Desk(s), [], services)
         if mode == "missing" { s.projectDirectory = nil }
         var prompts = [String]()
         p.approve = { q in

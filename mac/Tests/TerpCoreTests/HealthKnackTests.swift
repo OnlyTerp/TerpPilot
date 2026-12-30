@@ -291,14 +291,14 @@ private func healthAsked(_ t: String) -> [String: String]? { HealthKnack().asked
         let f = healthMac(), k = HealthKnack(tools: f), s = Step(["do": "health", "what": "quit"]), m = Moment(store: temporary())
         #expect(throws: Trouble.self) { try k.serve(s, m) }
         #expect(f.quitted.isEmpty)
-        #expect(k.question(s, spoken: "") == "Quit Google Chrome. It takes 75 percent of the processor")
+        #expect(k.question(s, spoken: "Quit Google Chrome") == "Quit Google Chrome. It takes 75 percent of the processor")
         // Something else is busy by the time of the yes.
         f.says["ps"] = "  702 700.0 1000 /System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app/Contents/MacOS/Safari"
         #expect(try k.serve(s, m) == "Google Chrome is closed.")
         #expect(f.quitted == ["Google Chrome"])
         #expect(throws: Trouble.self) { try k.serve(s, m) }
         #expect(f.quitted.count == 1)
-        #expect(k.question(s, spoken: "") == "Quit Safari. It takes 88 percent of the processor")
+        #expect(k.question(s, spoken: "Quit Safari") == "Quit Safari. It takes 88 percent of the processor")
         f.stays = true
         #expect(throws: Trouble.self) { try k.serve(s, m) }
     }
@@ -334,7 +334,7 @@ private func healthAsked(_ t: String) -> [String: String]? { HealthKnack().asked
     }
     @Test func declined() async {
         let f = healthMac(), k = HealthKnack(tools: f)
-        #expect(k.question(Step(["do": "health", "what": "quit"]), spoken: "") != nil)
+        #expect(k.question(Step(["do": "health", "what": "quit"]), spoken: "Quit Google Chrome") != nil)
         // The no ended it. The next question of any kind lets go of what was named.
         #expect(k.question(Step(["do": "health", "what": "cpu"]), spoken: "") == nil)
         #expect(throws: Trouble.self) { try k.serve(Step(["do": "health", "what": "quit"]), Moment(store: temporary())) }

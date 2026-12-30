@@ -4,7 +4,7 @@ import AudioToolbox
 import os
 
 /// Sound, windows, timers, memory, routines and files. Everything is read back before it counts as done.
-public final class MacServices: Services, @unchecked Sendable {
+public final class MacServices: Services, ProjectRunning, @unchecked Sendable {
     private var _alarms: [Alarm], _notes: [String], _routines: [Routine], _tongue: Tongue = .en
     // The window looks at these while a job changes them.
     public private(set) var alarms: [Alarm] { get { lock.withLock { _alarms } } set { lock.withLock { _alarms = newValue } } }
@@ -266,6 +266,14 @@ public final class MacServices: Services, @unchecked Sendable {
         // The question shows it whole. What cannot be shown is not run.
         guard c.count <= 3000 else { throw Trouble("that command is too long to show. Make it shorter") }
         guard !c.unicodeScalars.contains(where: { $0 != "\n" && $0 != "\t" && [.control, .format, .lineSeparator, .paragraphSeparator].contains($0.properties.generalCategory) }) else { throw Trouble("that command has characters in it that nobody can see") }
+        return try launch(["/bin/zsh", "-c", c], in: FileManager.default.homeDirectoryForCurrentUser, most: most)
+    }
+    func runProject(_ command: Project.Command, in directory: URL) throws -> String {
+        guard !practice else { throw Trouble("project commands are not available here") }
+        return try launch(["/usr/bin/env"] + command.arguments, in: directory, most: 180)
+    }
+    private func launch(_ arguments: [String], in directory: URL, most: Double) throws -> String {
+        if stopped() { throw Halt() }
         let out = Pipe(), got = Got()
         out.fileHandleForReading.readabilityHandler = { h in let d = h.availableData; if d.isEmpty { h.readabilityHandler = nil } else { got.add(d) } }
         // In a group of its own, so that all it starts can be ended with it.
@@ -274,13 +282,21 @@ public final class MacServices: Services, @unchecked Sendable {
         defer { posix_spawn_file_actions_destroy(&files); posix_spawnattr_destroy(&how) }
         let to = out.fileHandleForWriting.fileDescriptor
         posix_spawn_file_actions_addopen(&files, 0, "/dev/null", O_RDONLY, 0); posix_spawn_file_actions_adddup2(&files, to, 1); posix_spawn_file_actions_adddup2(&files, to, 2)
-        posix_spawn_file_actions_addchdir_np(&files, FileManager.default.homeDirectoryForCurrentUser.path)
+        guard posix_spawn_file_actions_addchdir_np(&files, directory.path) == 0 else { throw Trouble("I couldn't use that directory") }
         posix_spawnattr_setflags(&how, Int16(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT)); posix_spawnattr_setpgroup(&how, 0)
-        let env = ProcessInfo.processInfo.environment.merging(["PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"]) { $1 }.map { "\($0)=\($1)" }
+        var environment = ProcessInfo.processInfo.environment
+        if arguments[0] == "/usr/bin/env" {
+            environment = environment.filter { !$0.key.hasPrefix("GIT_") }
+            environment["PWD"] = directory.path
+            environment["GIT_TERMINAL_PROMPT"] = "0"
+            environment["GIT_CEILING_DIRECTORIES"] = directory.deletingLastPathComponent().path
+        }
+        environment["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        let env = environment.map { "\($0)=\($1)" }
         func copied(_ all: [String]) -> [UnsafeMutablePointer<CChar>?] { all.map { strdup($0) } + [nil] }
-        var argv = copied(["/bin/zsh", "-c", c]), envp = copied(env)
+        var argv = copied(arguments), envp = copied(env)
         defer { (argv + envp).forEach { free($0) } }
-        let failed = posix_spawn(&pid, "/bin/zsh", &files, &how, &argv, &envp)
+        let failed = posix_spawn(&pid, arguments[0], &files, &how, &argv, &envp)
         try? out.fileHandleForWriting.close()
         guard failed == 0 else { throw Trouble("the command could not be started") }
         let group = pid

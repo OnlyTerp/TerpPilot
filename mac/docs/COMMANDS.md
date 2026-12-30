@@ -26,7 +26,9 @@ The examples below are in [MacParityTests](../Tests/TerpCoreTests/MacParityTests
 | “Pause”, “Play” without naming a player | Mac (limited) | An unknown audio state could flip the media key the wrong way → leaves it alone. | Runner: unknown and known state decisions. Read: a global media, skip or brightness key without feedback is reported as unverified. For a specific player, name Music or Spotify. |
 | “What's waiting?”, “Do the last one first”, “Give me more time to speak” | Windows | No Windows queue inspection, reordering by voice or command for a longer listening pause. | Runner |
 | “Take a screenshot of this window”, “Share this window” | Windows | Doesn't substitute a desktop screenshot or start screen sharing. For a window capture press Shift–Command–4, then Space and choose the window. | Runner |
-| “Run git status in this window and tell me what it says”, “Do I have anything not pushed?”, “Why is the build red?” | Windows | No attached shell, project status or build-service connection. An approved command runs in a separate shell. | Runner |
+| “Run git status in this window and tell me what it says”, “Which branch am I on?”, “Do I have anything not pushed?” | Mac (limited) | Ask from the project folder in Finder or a Terminal window that reports its folder. Check both command and folder before saying yes. The command runs separately. No project guessed from a title. | [Project checks](../Tests/TerpCoreTests/MacNextProjectTests.swift) |
+| “Run the tests and push if they pass” | Mac (limited) | One approval for tests. Only after success, another approval for `git push`. Stop, No, a failure or a change of window or folder blocks the next step. | [Project checks](../Tests/TerpCoreTests/MacNextProjectTests.swift) |
+| “Why is the build red?” | Windows | No build-service connection. | Runner |
 | “Give this error to Claude and have it fix it”, “Which scenes use the coin?”, “Read the latest Unreal editor log” | Windows | No agent handoff or project inspection. | Runner |
 | “When Sam writes read it to me”, “What did I miss in my notifications?”, “What did you learn from me?” | Windows | No notification watching, backlog or task learning from past activity. | Runner |
 | “Start a pomodoro”, “Make a checklist called packing”, “Keep score for Sam and Alex”, “Give Anna and Ben two minutes each” | Windows | No corresponding Windows add-on or shared state. Timers and lists are separate. | Runner |
@@ -56,6 +58,8 @@ A command that can't find a unique control should stop, not guess a shortcut. �
 | What you ask for | On Mac | Evidence and limits |
 |---|---|---|
 | Open Terminal, VS Code, Godot or another installed app | Mac | Read: MacDesktop, Reflex. VS Code is an alias for Visual Studio Code. |
+| Start, check and hear a coding answer | Mac | “Start a new Codex coding agent to explain depth first search.” “How is my Codex agent doing?” “Read me the Codex agent's answer.” This starts a new background text helper using the named provider. It doesn't attach to an existing chat or edit your files. A name alone must identify one recent job. |
+| Check a project folder | Mac | Ask directly in Finder or Apple Terminal. The app must be able to read a local folder. Open the project root in Finder if Terminal doesn't show it. “Run the tests” looks for one of `package.json`, `Package.swift`, `Cargo.toml`, `go.mod` or `Makefile`. It doesn't choose between multiple test setups. Approve only projects you trust. Project commands run separately, without the interactive shell's setup. |
 | Run a shell command and read its output | Mac · model | Read: Gate, MacServices. Shows the command for approval. Starts a separate zsh in your home folder, **not** the tab's shell, environment or project. Output can go to your planner. |
 | Read the error you can see; watch for “Build Succeeded” | Mac · model | Read: Prompts, Watch. Leave the window open. Not a project diagnosis or access to hidden logs. |
 | Research, compare answers, revise, queue, stop, read, copy or save a helper's reply | Mac | Read: Helpers. Up to three assistants. A helper can write an answer, not use your tools or edit a repo. Attaching window text turns off web search. |
@@ -141,6 +145,18 @@ A command that can't find a unique control should stop, not guess a shortcut. �
 | `air`, `money`, `home`, `house`, `phone`, `phonenote`, `obsidian`, `seen`, `hours`, `clips` | Windows | Read: no matching air/UV, exchange-rate, connected home, phone, vault, browsing-history, app-time or clipboard-history integration. Weather and clipboard text still work. |
 | `care`, `loans`, `rounds`, `score`, `spending`, `streaks`, `turns` | Windows | Read: no matching maintenance, lending, exercise interval, score, expense, habit or speaking-turn trackers. Try a named list or a timer instead. |
 | `blender`, `mate` | Windows | Read: no Blender bridge or Minecraft teammate. Opening a game or moving the pointer isn't connecting to its engine. |
+
+## Five minutes on your own Mac
+
+Use a copy you built with these changes. Check Accessibility and the model connection first. Use a throwaway project you trust, not a live release. **Don't approve a push or spend money to test this.**
+
+1. Open Terminal. Ask for “another tab in this same Terminal window.” Check the tab count, then close the new tab yourself.
+2. Open a browser page with one playing video. Ask “pause the video in this tab,” then “resume this video.” Check the picture and the player's button both times. If the controls aren't readable, it should say so rather than toggle your other audio.
+3. Open the project folder in Finder. Say “run git status.” Check the exact path and command and say **No**. Ask again and approve only if they're correct. Compare the filenames with the ones you changed.
+4. Say “run the tests and push if they pass.” Say **No** at the first question. It must stop without asking about a push. If you have a quick failing test, run it: you should get its error and no push question.
+5. With Codex signed in, use the three coding requests above. You should hear the answer to your question, not an old chat. If the provider isn't connected, expect a setup or failure message, not a claim that it worked.
+
+Refund and payment controls need your approval even if a page tells the assistant to press them. If it reports a busy app, name that app explicitly before asking to quit it.
 
 ## What still needs a person
 

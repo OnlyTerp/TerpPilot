@@ -903,6 +903,15 @@ public enum Reflexes {
         if let k = Knacks.asked(text) { return .step(k) }
         if aloud.full(said) != nil { return screen?.selection == nil ? nil : .aloud }
         if screen != nil, let e = toEdge(text) { return .scroll(e) }
+        if tail.isEmpty, screen != nil {
+            switch WordSense.match(text, [.undo, .back, .up, .down]) {
+            case "undo": return .step(["do": "undo"])
+            case "back" where screen?.isBrowser == true: return .page("back")
+            case "up": return .scroll("up")
+            case "down": return .scroll("down")
+            default: break
+            }
+        }
         if screen != nil, let (what, up) = seek(text) { return .seek(what, up) }
         if screen != nil, let w = waits(said) { return .watch(w) }
         if let a = arrange(said), a.allSatisfy({ itself.contains($0.name) ? screen != nil : desktop?.has($0.name) == true || desktop?.isRunning($0.name) == true }) { return .arrange(a) }

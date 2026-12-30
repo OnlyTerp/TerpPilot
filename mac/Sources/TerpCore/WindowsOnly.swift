@@ -5,6 +5,8 @@ import Foundation
 enum WindowsOnly {
     private static let agent = #"(?:claude(?: code)?|codex|chat ?gpt|gemini|antigravity|hermes|omp|o m p|t3(?: code)?|t 3(?: code)?|tern)"#
     private static let groups: [(Rule, String)] = [
+        (Rule(#"(?:(?:ask|have|tell|start) )?(?:terp ?pilot (?:to )?)?(?:keep checking in on|check in on|(?:start |keep )?(?:monitoring|monitor|watching|watch|tracking|track|overseeing)) (?:[\w']+ ){0,8}\#(agent) (?:agent )?(?:chats?|sessions?|threads?|conversations?)(?: .*)?"#),
+         "Watching existing coding sessions is Windows only. I can watch for text in a visible window instead."),
         (Rule(#"what(?:'s| is|s) (?:waiting|in (?:the|my) queue)|do the (?:last|second|third|fourth) one first|(?:skip|move|remove) (?:the )?(?:next|second|last) (?:job|request|one) (?:in|from) (?:the|my) queue"#),
          "Spoken queue management is Windows only. On Mac requests wait in order; Stop clears the queue."),
         (Rule(#"(?:when .+ writes? (?:read|tell|show|notify) .+|(?:tell me|notify me) when .+ writes?|what did i miss in (?:the|my) notifications|(?:turn on|enable) read my notifications)"#),

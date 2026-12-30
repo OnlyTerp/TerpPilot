@@ -542,6 +542,43 @@ public final class Pilot: @unchecked Sendable {
         }
         return these.finish(result)
     }
+    private func project(_ job: Project.Job, _ s: Screen) async -> Outcome {
+        emit(.began); stopRolling()
+        guard let runner = services as? ProjectRunning, let folder = Project.directory(s) else {
+            return finish(.ask, "I can't verify the project directory. Open the project folder in Finder and ask again.")
+        }
+        let dir = folder.url
+        func run(_ command: Project.Command) async throws -> String {
+            func verify() throws {
+                try ensureShowing(s, requireFocus: true)
+                guard Project.directory(s) == folder else { throw Trouble("the project folder changed, so I stopped") }
+            }
+            try verify()
+            let line = "Run \(command.rawValue) in \(dir.path)"
+            try await ask(line + "? This can run code from the project.", at: nil, source: .generated)
+            try verify(); try check()
+            seal(command.rawValue)
+            let result = try runner.runProject(command, in: dir)
+            try check()
+            steps.append(command.rawValue); emit(.step(command.rawValue, ok: true, ms: Int(1000 * Date().timeIntervalSince(started))))
+            return result
+        }
+        do {
+            switch job {
+            case .read(let command): return finish(.answer, try await run(command))
+            case .tests(let named, let push):
+                guard let command = Project.runner(in: dir, named: named) else { return finish(.ask, "I couldn't identify one matching test setup in this folder. Open the project root, or name the test command.") }
+                let result = try await run(command)
+                guard push else { return finish(.answer, result) }
+                let published = try await run(.push)
+                return finish(.answer, "Tests passed. " + published)
+            }
+        } catch is Declined { return finish(.declined, "Okay, I stopped there.") }
+        catch is Halt { return finish(.stopped, "", aloud: false) }
+        catch let failure as Failed { return finish(.fail, failure.description + ". " + failure.printed) }
+        catch { return finish(.fail, plainly(error)) }
+    }
+
     private func execute(_ goal: String, talk: [String], quick: Bool, more: Bool, guest: Bool, fix: Slips.Fix?, marked: String?, markedTarget: Dictation.Target?, direct: Bool) async -> Outcome? {
         lock.withLock { if more { job = real } else { top += 1; job = top } }
         self.fix = fix; granted = fix?.granted ?? []
@@ -577,6 +614,11 @@ public final class Pilot: @unchecked Sendable {
         if marked == nil, tongue.needsClarification(goal) {
             if quick { return nil }
             return finish(.ask, "Pouvez-vous préciser la commande ?")
+        }
+        if direct, !guest, !more, fix == nil, marked == nil, Self.followTarget == nil, let s = screen,
+           s.bundle == "com.apple.Terminal" || s.bundle == "com.apple.finder", let command = Project.job(goal) {
+            if quick { return nil }
+            return await project(command, s)
         }
         if marked == nil, let why = WindowsOnly.notice(goal) {
             return quick ? nil : finish(.fail, why)
@@ -3380,6 +3422,7 @@ public final class Pilot: @unchecked Sendable {
             prompt = (had.map { $0.0 == window ? "" : "The window now: \($0.1)\n" } ?? "") + "\(places(offered))\n\nGoal: \(goal.json)\(note)\(recent)"
         }
         var repairs = 0, hadRepair = false, failed = false, unproven = false
+        var failedCommand = false, failedAction = false
         // "Type it and save it" is not over once it is typed. It is asked once, because one step can be all of it.
         var halves = tongue.goesOn(goal) && !tongue.isLater(goal)
         var one: Bool { already.count + ran.count == 1 }
@@ -3476,6 +3519,17 @@ public final class Pilot: @unchecked Sendable {
             for await piece in stream {
                 if case .failed(let e) = piece { if halted { throw Halt() }; brain.stop(); throw e }
                 guard case .step(let step) = piece, trouble == nil, asked == nil, ending == nil else { continue }     // nothing runs after a problem or an ending
+                if Gate.forbiddenCommand(step, on: screen) {
+                    brain.stop()
+                    return finish(.fail, "Name an app to quit, or ask separately to run tests and push from a project folder.")
+                }
+                // Failure output remains data for the next explanation. A new
+                // model turn is not a fresh instruction to publish or submit.
+                if failedCommand && !["fail", "ask"].contains(step.act) || (failedAction || failed) && !["ask", "fail", "answer", "look", "see", "think", "done"].contains(step.act) &&
+                    (Self.hosted.contains(step.act) || ["point", "drag", "hold", "key", "menu"].contains(step.act) || screen.map { Gate.risk(step, $0, typed: written($0), spoken: spoken) != nil } == true) {
+                    brain.stop()
+                    return finish(.fail, "A previous step failed. I stopped before continuing. Please check it and ask again.")
+                }
                 if personalSearch, Reflexes.wouldPublishSearch(step.act, inBrowser: screen?.isBrowser == true) {
                     brain.stop()
                     return finish(.ask, "Which local app should I search? I didn't submit anything to the web.")
@@ -3803,10 +3857,11 @@ public final class Pilot: @unchecked Sendable {
                     return finish(.unproven, u.description.capital + ". Please check it.")
                 } catch let n as News { asked = n.description
                 } catch let f as Failed {
+                    failedCommand = true
                     trouble = f.description
                     if !f.printed.isEmpty { told.append("The command printed: " + f.printed); heard += " " + f.printed }
                 } catch is Pass { trouble = "\(step.act.json) can't do that. Do it another way"
-                } catch { trouble = "\(error)" }
+                } catch { failedAction = true; trouble = "\(error)" }
             }
             lock.withLock { asking = nil }
             try check()

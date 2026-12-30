@@ -26,7 +26,7 @@ public enum Prompts {
     {"do":"hold","keys":"shift+w","seconds":2} keep keys down for so long
     {"do":"wheel","x":500,"y":500,"way":"up"}  turn the mouse wheel over a place
     {"do":"wait","seconds":2}                  up to 15, for something that needs time
-    {"do":"run","command":"mv ~/Desktop/*.png ~/Pictures/"}   a terminal command, for files, settings and what no window does. You are told what it printed. The user has to agree to each one, so write one that does all of it, never with sudo
+    {"do":"run","command":"mv ~/Desktop/*.png ~/Pictures/"}   a command in a separate shell in the home directory, not the user's terminal. It asks first. Never combine dependent steps, use sudo, terminate processes or push code. If a command fails, report the failure and stop. Never send or publish after a failed step.
     {"do":"pc","act":"volume","to":30}         also louder, quieter, mute, unmute, play, pause, next, previous (whatever is playing), minimize, maximize, full screen, leave full screen, close (the current window), close tab, new tab, back, forward, reload, left half, right half, other screen, dark mode, light mode, screenshot, lock, brighter, darker, screen off, sleep, restart, shut down, log out, empty trash, wifi on, wifi off, mission control
     {"do":"timer","minutes":10,"for":"pasta"}  a timer or reminder, for so long from now. For a clock time use alarm. {"do":"timer","cancel":"pasta"} drops one
     {"do":"remember","note":"..."}             keep a lasting fact about the user. {"do":"forget","note":"the exact old note"} drops one

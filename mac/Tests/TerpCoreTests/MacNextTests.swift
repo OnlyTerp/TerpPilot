@@ -42,6 +42,19 @@ import Testing
         #expect(FrontCommand.heard(text, screen) == nil)
     }
 
+    @Test func playerLabelsCanDescribeTheVideoButNeverGuessAmongPlayers() throws {
+        let s = Fake([Row(id: 1, kind: .button, label: "Pause video", web: true)])
+        s.isBrowser = true; s.url = "https://example.org/watch"
+        let p = FrontCommand.playback("Pause", "Play")
+        #expect(try p.target(s)?.id == 1)
+        let proof = try #require(p.proof(s, id: 1))
+        s.rows[0].label = "Play video (k)"
+        #expect(proof() != nil)
+        s.rows.append(Row(id: 2, kind: .button, label: "Pause", web: true))
+        #expect(throws: Trouble.self) { try p.target(s) }
+        #expect(proof() == nil)
+    }
+
     @Test func helperAndAgentAreNotArbitraryChats() {
         #expect(Helpers.asked("Get a new Codex coding agent to explain monads", []) == .start("explain monads", who: ["chatgpt"], compares: false))
         #expect(Helpers.asked("Use Claude as a background research helper to explain enums", []) == .start("explain enums", who: ["claude"], compares: false))
@@ -69,8 +82,38 @@ import Testing
         let o = await p.run("Choose the indicated billing option", direct: true)
         #expect(o?.status == .declined && o?.askedApproval == true && s.did.isEmpty)
         #expect(Gate.press(Row(id: 4, kind: .link, label: name, url: "https://example.org/go", web: true), nil) != nil)
+        #expect(Gate.reach([name], on: name, playing: true) != nil)
     }
 
+    @Test(arguments: ["Rembourser", "Rückerstattung bestätigen", "Emitir un reembolso", "Reembolsar", "Emetti rimborso", "Confirm withdrawal", "Issue payout", "Pay out", "Withdraw all", "Release escrow", "Send a tip", "Stake max"])
+    func otherMoneyControls(_ text: String) {
+        #expect(Gate.press(Row(id: 1, kind: .button, label: text, web: true), nil) != nil)
+    }
+
+    @Test(arguments: ["Refund policy", "Refunds", "Refund status", "Refund history", "Payout history"])
+    func informationIsNotAnOrder(_ text: String) {
+        #expect(Gate.press(Row(id: 1, kind: .link, label: text, url: "https://example.org/help", web: true), nil) == nil)
+    }
+
+    @Test(arguments: ["cmd+q", "q+cmd"])
+    func unnamedQuitIsNotAnApproval(_ keys: String) {
+        let s = Fake([]); s.app = "Safari"
+        let step = Step(["do":"key", "keys": keys])
+        #expect(Gate.ruledOut(step, s, goal: "dismiss this") != nil)
+        #expect(Gate.ruledOut(step, s, goal: "quit Mail") != nil)
+        #expect(Gate.ruledOut(step, s, goal: "please quit Safari") == nil)
+    }
+
+    @Test func importedMeaningsStayWithTheirOwners() {
+        #expect(Helpers.asked("Give me a progress report on my coding agents", []) == .status(nil))
+        #expect(WordSense.match("Kindly nudge this page upwards a bit", [.up, .down]) == "up")
+        #expect(WordSense.match("Nudge this page upwards by seven lines", [.up, .down]) == nil)
+        #expect(WordSense.match("roll back the most recent edit", [.undo]) == "undo")
+        #expect(WordSense.match("go back one page", [.back]) == "back")
+        #expect(WordSense.match("pause this song", [.pause]) == "pause")
+        let screen = Fake([]); screen.isBrowser = true
+        #expect(FrontCommand.heard("pause this song", screen) == nil)
+    }
     @Test func aNoStopsFollowingSteps() async {
         let s = Fake(form), (p, brain) = pilot(Desk(s), [#"{"do":"click","id":2}"# + "\n" + #"{"do":"click","id":3}"#, #"{"do":"click","id":3}"#])
         p.approve = { _ in false }
@@ -96,6 +139,13 @@ import Testing
         p.approve = { _ in true }
         let o = await p.run("Verify the release before sharing it", direct: true)
         #expect(broken.commands == ["swift test"] && s.did.isEmpty && o?.status != .done)
+    }
+
+    @Test func noSendAfterThePrecedingControlFailed() async {
+        let s = Fake(form), (p, _) = pilot(Desk(s), [#"{"do":"click","id":99}"#, #"{"do":"click","id":2}"#, #"{"do":"done","say":"sent"}"#])
+        p.approve = { _ in true }
+        let result = await p.run("Review a required attachment before mailing", direct: true)
+        #expect(s.did.isEmpty && result?.status != .done)
     }
 
     @Test(arguments: ["pkill Notes", "killall Safari", "swift test; git push", "npm test || git push"])

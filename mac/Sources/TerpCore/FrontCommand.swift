@@ -54,6 +54,25 @@ enum FrontCommand {
     private static func local(_ text: String) -> String {
         Reflexes.withoutTrailingCourtesy(suffix.replace(Reflexes.withoutTrailingCourtesy(text), ""))
     }
+    // A modifier must describe this foreground, not another window or app.
+    private static let reference = #"in front of me|in (?:the )?foreground|on (?:the |my )?screen|(?:that |which )?(?:i'm|i am|we're) (?:currently )?(?:working in|looking at|using|in|watching|editing|on)|(?:that |which )?(?:i've got|i have) (?:currently )?(?:open|selected)|(?:that's|that is|which is|it's|is) (?:already |currently )?(?:in front|active|showing|open(?: and visible)?|playing)"#
+    private static let contextWords = "i'd like i want need me for to please a an my the this that in inside on from into within with of here right now same very already open active current currently existing front frontmost focused foreground selected one app window"
+    private static let newTab = WordSense("tab", ["open a new shell tab", "give me another Terminal tab", "add a tab", "new tab", "pop a tab open"],
+        ignore: contextWords + " terminal apple mac macos shell up",
+        omit: reference + #"|(?:a )?(?:new |separate )?window (?:isn't|is not) (?:needed|necessary)$|skip (?:the )?new window$"#,
+        groups: [("make", "make|create|start|pop|add|give|get|bring|spawn|launch|spin"), ("new", "new|fresh|brand new|another|one more|extra|additional")])
+    private static let newTerminal = WordSense("terminal", ["open a new integrated terminal", "give me another terminal", "launch an integrated terminal"],
+        ignore: contextWords + " workspace project editor pane panel tab instance session up integrated built embedded",
+        omit: reference + "|visual studio code|vs ?code",
+        groups: [("make", "make|create|start|pop|add|give|get|bring|spawn|launch|spin|fire"), ("new", "new|fresh|brand new|another|one more|extra|additional")])
+    private static let playProject = WordSense("project", ["playtest the whole project", "run the game", "I want the project running", "hit play for the complete project"],
+        ignore: contextWords + " full entire whole complete game main loaded godot editor our up",
+        omit: reference, groups: [("run", "run|running|launch|playtest|play test|test|play|start|boot|execute|fire|kick off"), ("project", "project|game")])
+    private static let resume = WordSense("resume", ["resume the video", "get the video playing again", "start the video back up", "continue video playback"],
+        ignore: "the my this that me for now right please a of to on in current playing again back up playback",
+        groups: [("resume", "continue|resume|play|unpause|un pause|start|get playing")])
+    private static let competingPlayer = Rule(#"\b(?:song|music|track|other|another)\b"#)
+    private static let playerLocation = Rule(#"(?<!\w)(?:\#(reference)|here|online|web|playing|watching|active|open|foreground|frontmost|front|browser|tab|page|currently|visible|player|embedded|that's|that is|which is)(?!\w)"#)
     static func heard(_ text: String, _ front: Screen?) -> FrontCommand? {
         let spoken = local(Words.joined(text))
         guard !text.contains(where: { "\"“”‘`".contains($0) }),
@@ -73,6 +92,14 @@ enum FrontCommand {
             let request = (temporaryStop.full(said)?[1]).map { "pause " + $0 } ?? said
             let local = videoHere.replace(Self.local(request), "").replacingOccurrences(of: "whatever video", with: "the video")
                 .replacingOccurrences(of: "video is playing", with: "video playing")
+            if !competingPlayer.has(request) {
+                let words = playerLocation.replace(WordSense.phrase(request), " ")
+                switch WordSense.match(words, [.pause, resume]) {
+                case "pause": return .playback("Pause", "Play")
+                case "resume": return .playback("Play", "Pause")
+                default: break
+                }
+            }
             if let action = (video.full(local) ?? videoPlayback.full(local))?[1] {
                 switch action {
                 case "mute": return .playback("Mute", "Unmute")
@@ -87,12 +114,15 @@ enum FrontCommand {
             let command = here.replace(Reflexes.withoutTrailingCourtesy(codeName.replace(local, "")), "")
             if app != nil || !["terminal", "open terminal", "launch terminal", "start terminal"].contains(said),
                integrated.full(command) != nil { return .menu(.code, "Terminal", "New Terminal") }
+            if App.code.matches(bundle), (local.contains("integrated") || local.contains("code") || local.contains("new") || local.contains("fresh")),
+               WordSense.match(local, [newTerminal]) != nil { return .menu(.code, "Terminal", "New Terminal") }
             if palette.full(command) != nil { return .menu(.code, "View", "Command Palette") }
             if definition.full(command) != nil { return .menu(.code, "Go", "Go to Definition") }
         }
         if app == .terminal || app == nil && (App.terminal.matches(bundle) || said.contains("terminal ") || said.hasSuffix(" terminal")) {
             let positive = tabOnly.replace(said, "")
             let command = here.replace(localSuffix.replace(local(positive), ""), "")
+            if App.terminal.matches(bundle), WordSense.match(positive, [newTab]) != nil { return .menu(.terminal, "Shell", "New Tab") }
             if let noun = terminal.full(command)?[1], command != noun, positive == said || noun == "tab" {
                 return .menu(.terminal, "Shell", noun == "tab" ? "New Tab" : "New Window")
             }
@@ -101,6 +131,7 @@ enum FrontCommand {
             let positive = projectOnly.replace(said, "")
             let local = localSuffix.replace(godotName.replace(Self.local(positive), ""), "")
             let command = hitPlay.replace(playing.replace(local, ""), "play ")
+            if App.godot.matches(bundle), WordSense.match(positive, [playProject]) != nil { return .menu(.godot, "Run", "Run Project") }
             if let noun = run.full(command)?[1], positive == said || noun == "project" || noun == "game" || noun == "game project" {
                 return .menu(.godot, "Run", noun == "scene" ? "Run Current Scene" : "Run Project")
             }
@@ -120,8 +151,11 @@ enum FrontCommand {
         guard case .playback(let action, let other) = self, s.isBrowser, !s.partial,
               !s.url.isEmpty, s.currentPage == s.url else { throw Trouble("I couldn't verify a complete page and its video controls") }
         let key = action == "Mute" || action == "Unmute" ? "m" : "k"
-        let wanted = [action.lowercased(), "\(action.lowercased()) (\(key))"]
-        let opposite = [other.lowercased(), "\(other.lowercased()) (\(key))"]
+        func labels(_ title: String) -> Set<String> {
+            let word = title.lowercased()
+            return [word, word + " (\(key))", word + " video", word + " video (\(key))"]
+        }
+        let wanted = labels(action), opposite = labels(other)
         let buttons = s.rows.filter { $0.web && $0.kind == .button && (wanted.contains($0.label.flat.lowercased()) || opposite.contains($0.label.flat.lowercased())) }
         guard buttons.count == 1, let button = buttons.first, button.enabled else {
             throw Trouble("I couldn't identify just one available \(action) or \(other) button. I left the media key alone")

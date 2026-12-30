@@ -363,7 +363,8 @@ public final class MacDesktop: Desktop, @unchecked Sendable {
     public func isRunning(_ app: String) -> Bool { only == nil && found(app, hidden: true) != nil }
 
     public func quit(_ app: String) throws {
-        guard only == nil, let a = found(app, hidden: true) else { throw Trouble("\(app) is not open") }
+        guard only == nil, let a = found(app, hidden: true), let name = a.localizedName,
+              Self.plain(name) == Self.plain(app) else { throw Trouble("I couldn't identify one open app named \(app)") }
         try quit(a)
     }
 
