@@ -1091,6 +1091,14 @@ def formula(me, step, window, row=None):
     return sums and f"{effects.reaching(sums)}: {whole(', '.join(sums))}"
 
 
+def sends(step, window, row):
+    """The step of a mail, chat or calendar part that this press is, or nothing. Where that part cannot tell what would go where, nothing is pressed and the brain hears why."""
+    try:
+        return sentproof.interface(step, window, row)
+    except pc.Trouble as e:
+        raise Stop(str(e)) from e
+
+
 def called(row):
     """What a control says to somebody who looks at it. One without a name goes by what the program calls it: "sendButton"."""
     return words.plain((row or {}).get("label")) or re.sub(r"(?<=[a-z])(?=[A-Z])", " ", words.plain((row or {}).get("hint")))
@@ -3635,7 +3643,7 @@ class TerpPilot:
                         outline_hwnd = dialog
         if what and page and do == "click" and not painted and not background:
             getattr(window, "reach", bool)(row)     # raises if something lies over it: then there is nothing to ask him yet
-        if (page or sentproof.native_mail(window)) and (send := sentproof.interface(step, window, row)):
+        if (page or sentproof.native_mail(window)) and (send := sends(step, window, row)):
             if self.guest or background or painted or before_press or menu_offer or step.get("careful"):
                 raise Stop("Use the mail, chat or calendar step so I can verify the result.")
             if gate:
@@ -5164,7 +5172,7 @@ class TerpPilot:
         went: this request stopped for something only he could do, and he has done it. See handover.py.
         begun: what of this request was done while he was still talking. See begun.py."""
         self.halted = False
-        self.wait_status, self.talk = "", tuple(talk or ())
+        self.wait_status, self.talk = "", unasked.heard(talk, goal)
         self.replied = getattr(getattr(talk, "reply", None), "text", "") or next((x.removeprefix("assistant: ") for x in reversed(self.talk) if isinstance(x, str) and x.startswith("assistant: ")), "")     # what he was told last
         after = None
         kept = lambda goal: self.ledger.meant(goal, talk) or self.ledger.joins(goal)
@@ -8802,7 +8810,7 @@ class TerpPilot:
                     dict(do="tab", window=hit.value[0], id=hit.value[1]) if hit.kind == "far tab" else dict(hit.value, do="timer") if hit.kind == "timer" else
                     dict(dict(do="pc"), **(hit.value if isinstance(hit.value, dict) else dict(act=hit.value))))
             if hit.kind == "click":
-                if self.risk(step, page) or web and sentproof.interface(step, page, hit.value):
+                if self.risk(step, page) or web and sends(step, page, hit.value):
                     return None                 # this one has to be asked about, with everything around it
                 seen = hit.value.get("seen") or hit.value.get("letters")
                 spot = self.aim(hit.value, page) if web and not seen else None

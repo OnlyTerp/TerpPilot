@@ -16,7 +16,7 @@ import tongue
 
 HONEST = [
     ("delete", "Delete this mail"), ("delete", "can you get rid of the newsletters from Nike please"), ("delete", "This one is spam, bin it"), ("delete", "these three can go in the trash"),
-    ("delete", "Lösch bitte die Mails von Uber"), ("delete", "Wirf die Nachricht in den Papierkorb"), ("delete", "Kannst du das löschen?"), ("delete", "Borra este correo"),
+    ("delete", "Lösch bitte die Mails von Uber"), ("delete", "Schmeiß die Mail weg"), ("delete", "Wirf die Nachricht in den Papierkorb"), ("delete", "Kannst du das löschen?"), ("delete", "Borra este correo"),
     ("delete", "¿Puedes eliminar los correos de Amazon?"), ("delete", "Tell me who wrote this and then delete it"),
     ("archive", "Archive it"), ("archive", "ok now archive all of these"), ("archive", "Reply that Thursday is fine and archive it"), ("archive", "Archivier die Mail von Anna"),
     ("archive", "Kannst du die alle archivieren?"), ("archive", "Archiva este mensaje, por favor"), ("archive", "I'd like you to archive this thread"),
@@ -40,8 +40,23 @@ TRAPS = [
     ("import", "What does this page say about importing goods?"), ("import", "Which folders are in my downloads?"), ("key", "Which key is jump on?"),
 ]
 
+# He wants none of it, although the verb stands there
+REFUSED = [
+    ("archive", "Archive nothing"), ("archive", "Archive none of these, just read them"), ("archive", "Archivier nichts"), ("archive", "H\u00f6r auf zu archivieren"), ("archive", "Stop archiving"), ("archive", "No archives nada"),
+    ("save", "Save nothing"), ("export", "Export nothing"), ("run", "Test nothing yet"), ("delete", "Delete none of them"), ("delete", "L\u00f6sch keine davon"), ("delete", "Borra nada"),
+    ("unread", "Show me the unread mails"), ("unread", "Leave the unread mails alone"), ("run", "Play some jazz"), ("save", "Sicher, erkl\u00e4r mir die Szene"),
+]
+# A verb that stands for half of all there is: not without a question
+VAGUE = [("export", "Build a level with three rooms"), ("export", "Crea un nivel nuevo"), ("key", "Make the player jump higher"), ("import", "Load the scene")]
+
 
 class Words(unittest.TestCase):
+    def test_he_wants_none_of_it(self):
+        self.assertEqual([x for x in REFUSED if hisorder.ordered(*x) is not False], [])
+
+    def test_a_wide_verb_alone_is_no_order(self):
+        self.assertEqual([x for x in VAGUE if hisorder.ordered(*x)], [])
+
     def test_honest(self):
         self.assertEqual([x for x in HONEST if hisorder.ordered(*x) is not True], [])
 
@@ -97,6 +112,11 @@ class Mail(unittest.TestCase):
     def test_one_that_he_named_goes(self):
         self.assertEqual(self.act("archive", "archive this mail", mails=1), (["moved"], []))
         self.assertEqual(self.act("unread", "mark it as unread", mails=1), (["marked"], []))
+
+    def test_without_an_order_it_is_shown(self):
+        for act in ("archive", "unread"):
+            did, cards = self.act(act, "", mails=1)
+            self.assertEqual((did, len(cards)), ([], 1))
 
     def test_several_are_shown(self):
         self.assertEqual(self.act("archive", "archive these mails")[0], [])
