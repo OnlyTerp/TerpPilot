@@ -9,6 +9,7 @@ import io
 import os
 from pathlib import Path
 import re
+import shutil
 import tempfile
 import time
 from xml.sax.saxutils import escape, quoteattr
@@ -389,6 +390,59 @@ def write(path, step):
     return made
 
 
+# ---- a copy with its gaps filled in ---------------------------------------------------------------
+FORMS = {"docx": r"word/(?:document|header\d*|footer\d*|footnotes)\.xml", "odt": r"(?:content|styles)\.xml", "pptx": r"ppt/slides/slide\d+\.xml", "odp": r"content\.xml"}
+GAPS = re.compile(r"\[[^\[\]\n]{2,40}\]|\{[^{}\n]{2,40}\}|<<[^<>\n]{2,40}>>|\u00ab[^\u00ab\u00bb\n]{2,40}\u00bb|_{4,}")
+
+
+def lines_in(tree):
+    """The text nodes of each paragraph. One in a text box belongs to its own paragraph, not to the one around it."""
+    out = {}
+
+    def walk(node, own):
+        for x in node.childNodes:
+            if x.nodeType == x.TEXT_NODE:
+                if own is not None and (node.localName == "t" or node.namespaceURI and "opendocument" in node.namespaceURI):
+                    out.setdefault(id(own), []).append(x)
+            elif x.nodeType == x.ELEMENT_NODE:
+                walk(x, x if x.localName in ("p", "h") else own)
+    walk(tree, None)
+    return list(out.values())
+
+
+def fill(source, target, put):
+    """Copies a document and puts new words for old ones into the copy. All else, the look above all, is as in the first one: a word keeps its letters' look also where the
+    program has cut it into pieces. Gives what is still open in it."""
+    from xml.dom import minidom
+    end = files_kept.ending(source)
+    find, seen, left = re.compile("|".join(re.escape(k) for k in sorted(put, key=len, reverse=True))), set(), []
+    with zipfile.ZipFile(source) as old, zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as new:
+        for item in old.infolist():
+            data = old.read(item)
+            if re.fullmatch(FORMS[end], item.filename):
+                tree = minidom.parseString(data)
+                for nodes in lines_in(tree):
+                    text = "".join(n.data for n in nodes)
+                    for m in reversed(list(find.finditer(text))):
+                        seen.add(m[0])
+                        at, first = 0, True
+                        for n in nodes:
+                            a, b, size = max(m.start() - at, 0), min(m.end() - at, len(n.data)), len(n.data)
+                            if a < b:
+                                n.data = n.data[:a] + (put[m[0]] if first else "") + n.data[b:]
+                                if first and n.parentNode.localName == "t" and end == "docx":
+                                    n.parentNode.setAttribute("xml:space", "preserve")
+                                first = False
+                            at += size
+                    left += GAPS.findall("".join(n.data for n in nodes))
+                if seen:
+                    data = tree.toxml("UTF-8")
+            new.writestr(item, data)
+    if missing := [k for k in put if k not in seen]:
+        raise Trouble(f"{missing[0][:60]!r} does not stand in {os.path.basename(source)}. " + (f"Its gaps are {', '.join(dict.fromkeys(left))[:400]}" if left else "Give the old words exactly as they stand there"))
+    return list(dict.fromkeys(left))
+
+
 # ---- the document in front, under another name or as another kind -----------------------------
 FILTERS = {
     "text.TextDocument": dict(pdf="writer_pdf_Export", docx="MS Word 2007 XML", odt="writer8", txt="Text (encoded)", html="HTML (StarWriter)", rtf="Rich Text Format"),
@@ -490,6 +544,7 @@ class Exactfile:
 {"do":"write","file":"Budget.xlsx","in":"documents","rows":[["Item","Cost"],["Rent",900],["Total","=SUM(B2:B2)"]]}   also .ods, .csv. Numbers without quotes, dates as "2026-03-31", formulas in English. "sheet" names it; "sheets":[["Name",[rows]]] for several.
 {"do":"write","file":"Plan.docx","in":"desktop","text":[["title","Plan"],["heading 1","Goals"],["text","..."],["bullet","..."],["number","..."],["table",[["A","B"]]]]}   also .odt, .txt, .md
 {"do":"write","file":"Talk.pptx","slides":[{"title":"Why","points":["..."],"notes":"..."}]}   also .odp
+{"do":"write","from":"Documents/Club/letter.docx","in":"Documents/Club","files":[{"file":"Ann Lee.docx","put":{"{name}":"Ann Lee","{address}":"4 Mill Lane"}},{"file":"..."}]}   letters, forms and certificates out of a .docx, .odt, .pptx or .odp that is there: a copy for each with the old words exchanged for the new ones, the look and all else kept, the first one untouched. put: each gap exactly as it stands in the document. All of them in one step, also for one file. You need to have read the document and the list first.
 file: his own name and ending; without an ending the one of the program he named. in: documents if he said nothing. Use exactly his words and numbers. For a file that is open already, change it there."""
 
     KEEP = """The document in this window as a file of another name or kind, with no dialog: {"do":"write","file":"Report.pdf","in":"documents"} without rows, text or slides. pdf, docx, odt, xlsx, ods, csv, pptx, odp, html. Without "in" it goes beside the document. Of a workbook only some sheets as a PDF: "only":["Bread","Cakes"]; the workbook stays as it is, nothing has to be hidden. "copy":true if the window should stay with the old file. A plain save of the same file is ctrl+s. After it done and no checks."""
@@ -507,7 +562,7 @@ file: his own name and ending; without an ending the one of the program he named
         window, job = getattr(me, "window", None), getattr(me, "goal", "") or ""
         # an answer to a question of ours carries on the job he gave before it, so that one still says what he wants
         said = " ".join([self.host.said or "", job, *(x for x in tuple(getattr(me, "talk", ()) or ())[-6:] if isinstance(x, str) and x.startswith("user:"))])
-        out = [self.HOW] if WANTS.search(said) else []
+        out = [self.HOW] if WANTS.search(said) or re.search(r"(?i)\b(?:templates?|fill (?:\w+ ){0,4}?(?:in|out)|forms?|letters?)\b", said) else []
         if (AS.search(said) or re.search(r"(?i)\bpdfs?\b", said)) and self.fits(window):
             out.append(self.KEEP)
         return "\n".join(out)
@@ -524,6 +579,8 @@ file: his own name and ending; without an ending the one of the program he named
 
     def serve(self, step, window):
         self.line = ""
+        if step.get("from"):
+            return self.copies(step)
         name = str(step.get("file") or "").strip().strip("\"'")
         folder, base = os.path.split(name.replace("/", "\\"))
         stem, end = os.path.splitext(base)
@@ -564,6 +621,64 @@ file: his own name and ending; without an ending the one of the program he named
                 self.host.system.open(str(path))
             except (Trouble, OSError) as e:     # it is there all the same, and that is what he asked for
                 self.line += f" It did not open by itself ({str(e)[:80]})."
+        return None
+
+    def copies(self, step):
+        """One document or many out of one that is there."""
+        source = Path(self.host.addons["filework"].where(step["from"])[0])
+        end, jobs = files_kept.ending(source), step.get("files") or [step]
+        if end not in FORMS or not source.is_file():
+            raise Trouble(f"the first one has to be a .docx, .odt, .pptx or .odp that is there, not {source.name}. Copy others with the file step, open the copy and change it")
+        if not isinstance(jobs, list) or not all(isinstance(x, dict) and isinstance(x.get("put"), dict) and x["put"] for x in jobs) or len(jobs) > 200:
+            raise Trouble('each file needs "file" and "put":{"the old words":"the new words"}')
+        plan = []
+        for x in jobs:
+            base = os.path.basename(str(x.get("file") or "").strip().strip("\"'").replace("/", "\\"))
+            stem = os.path.splitext(base)[0] if files_kept.ending(base) in KIND else base
+            base = f"{stem}.{end}"
+            put = {str(k): str(v) for k, v in x["put"].items()}
+            if not stem.strip(". ") or re.search(r'[<>:"/\\|?*\x00-\x1f]', base) or tidy.reserved(stem):
+                raise Trouble(f"{base!r} cannot be a file name")
+            if any(not k.strip() or re.search(r"[\x00-\x1f]", k + v) for k, v in put.items()):
+                raise Trouble("a gap takes one line of text")
+            plan.append((base, put))
+        folder = Path(self.where(str(step.get("in") or "").strip() or str(source.parent)))
+        if len({b.casefold() for b, _ in plan}) < len(plan):
+            raise Trouble("two of these files have the same name")
+        if any(os.path.normcase(folder / b) == os.path.normcase(source) for b, _ in plan):
+            raise Trouble(f"{source.name} is the one they are made from, so it stays. Give the copy a name of its own")
+        rough = Path(tempfile.mkdtemp(prefix="~terppilot"))
+        done, open_ = [], []
+        try:
+            for base, put in plan:              # all of them are right before the first one gets its place
+                open_ += [g for g in fill(source, rough / base, put) if g not in open_]
+                if (why := files_kept.broken(rough / base)) or files_kept.lacks(rough / base, [files_kept.flat(v) for v in put.values() if v.strip()]):
+                    raise Trouble(f"I made {base}, but {why or 'not all of it stands in it'}. Nothing was written")
+            before = {base: self.free(folder / base) for base, _ in plan}
+            for base, _ in plan:
+                self.host.terppilot.check()
+                (folder / base).write_bytes((rough / base).read_bytes())
+                done.append((folder / base, before[base], fileproof.stamp(folder / base)))
+        except OSError as e:
+            raise Trouble(f"Windows did not let me write {base} ({e.strerror})" + (f". {len(done)} are there: {', '.join(p.name for p, *_ in done)}" if done else "")) from e
+        finally:
+            shutil.rmtree(rough, ignore_errors=True)
+            if done:
+                def back():
+                    for path, was, mark in done:
+                        if not path.exists() or fileproof.stamp(path) != mark:
+                            raise undo.Left(f"{path.name} was changed since, so I left them.")
+                    for path, was, _ in done:
+                        path.write_bytes(was) if was is not None else path.unlink()
+                undo.note(self.host, "text", done[0][0].name if len(done) == 1 else f"the {len(done)} files", back)
+        fileproof.record(self.host, "save", [p for p, *_ in done])
+        names = ", ".join(p.name for p, *_ in done[:12]) + (f" and {len(done) - 12} more" if len(done) > 12 else "")
+        self.line = f"Wrote {names} in {folder.name} from {source.name}." + (f" Still open in {'it' if len(done) == 1 else 'them'}: {', '.join(open_)[:300]}." if open_ else "")
+        if len(done) == 1 and step.get("open") is not False:
+            try:
+                self.host.system.open(str(done[0][0]))
+            except (Trouble, OSError):
+                self.line += " It did not open by itself."
         return None
 
     def free(self, path):

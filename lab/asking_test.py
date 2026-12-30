@@ -191,6 +191,49 @@ class Board(unittest.TestCase):
         self.assertFalse(strokes.on_it(None, "draw a circle on the board"))
 
 
+class Copies(unittest.TestCase):
+    """Letters out of one document: only the gaps change."""
+    def maker(self, folder):
+        host = types.SimpleNamespace(said="", addons={}, terppilot=types.SimpleNamespace(check=lambda: None, past=None, file_results={}), approve=lambda *a, **k: self.fail("asked"), system=None)
+        host.addons["filework"] = types.SimpleNamespace(where=lambda p: (Path(folder, p), folder))
+        return exactfile.Exactfile(host)
+
+    def test_each_gets_his_own_and_the_first_stays(self):
+        import zipfile
+        with tempfile.TemporaryDirectory() as d:
+            form = Path(d, "form.docx")
+            exactfile.docx(form, [("title", "Hello"), ("text", "Dear {name}, you owe [SUM]."), ("bullet", "{name}")])
+            with zipfile.ZipFile(form) as z: parts = {n: z.read(n) for n in z.namelist()}
+            # a program cuts a word into pieces, and each piece has a look of its own
+            parts["word/document.xml"] = parts["word/document.xml"].replace(b"Dear {name}, you", b'Dear {na</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>me}, you')
+            with zipfile.ZipFile(form, "w") as z: [z.writestr(n, x) for n, x in parts.items()]
+            before, me = form.read_bytes(), self.maker(d)
+            me.serve({"do": "write", "from": "form.docx", "in": d, "files": [{"file": "Ann.docx", "put": {"{name}": "Ann & Co <1>", "[SUM]": "5"}}, {"file": "Bo", "put": {"{name}": "Bo {name}"}}]}, None)
+            self.assertEqual(form.read_bytes(), before)
+            self.assertEqual(files_kept.words(Path(d, "Ann.docx")).split("\n\n"), files_kept.words(form).replace("{name}", "Ann & Co <1>").replace("[SUM]", "5").split("\n\n"))
+            self.assertIn("Bo {name}, you owe [SUM].", files_kept.words(Path(d, "Bo.docx")))            # what was put in is not looked through again
+            self.assertIn("Still open in them: {name}, [SUM]", me.line)
+            with zipfile.ZipFile(Path(d, "Ann.docx")) as z:
+                got = {n: z.read(n) for n in z.namelist()}
+            self.assertEqual({n: x for n, x in got.items() if n != "word/document.xml"}, {n: x for n, x in parts.items() if n != "word/document.xml"})
+            self.assertIn(b"<w:rPr><w:b/></w:rPr><w:t", got["word/document.xml"])
+
+    def test_nothing_is_written_when_one_is_wrong(self):
+        with tempfile.TemporaryDirectory() as d:
+            exactfile.odt(Path(d, "form.odt"), [("text", "Dear {name}, welcome to {club}.")])
+            Path(d, "Bo.odt").write_text("his")
+            me = self.maker(d)
+            for files, why in [([{"file": "Ann.odt", "put": {"{name}": "Ann"}}, {"file": "Cy.odt", "put": {"{nme}": "Cy"}}], "'{nme}' does not stand in form.odt. Its gaps are {name}, {club}"),
+                               ([{"file": "Ann.odt", "put": {"{name}": "Ann"}}, {"file": "Bo.odt", "put": {"{name}": "Bo"}}], "already a Bo.odt"),
+                               ([{"file": "form.odt", "put": {"{name}": "Ann"}}], "so it stays"),
+                               ([{"file": "Ann.odt", "put": {"{name}": "Ann"}}, {"file": "ann", "put": {"{name}": "Bo"}}], "same name")]:
+                with self.assertRaisesRegex(pc.Trouble, why.replace("{", "\\{")):
+                    me.serve({"do": "write", "from": "form.odt", "in": d, "files": files}, None)
+                self.assertEqual(sorted(os.listdir(d)), ["Bo.odt", "form.odt"])
+            me.serve({"do": "write", "from": "form.odt", "in": d, "file": "Ann.odt", "put": {"{name}": "Ann", "{club}": "us"}, "open": False}, None)
+            self.assertIn("Dear Ann, welcome to us.", files_kept.words(Path(d, "Ann.odt")))
+
+
 class SomeSheets(unittest.TestCase):
     def test_only_the_sheets_he_named(self):
         names = ("Bread", "Pastries", "Cakes")
