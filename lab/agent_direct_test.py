@@ -65,7 +65,7 @@ class Direct(unittest.TestCase):
     def setUp(self):
         SCRATCH.mkdir(exist_ok=True, parents=True)
         self.h, self.sink = Host(), []
-        self.h.data = Path(self.enterContext(tempfile.TemporaryDirectory(dir=SCRATCH)))
+        self.h.data = Path(self.enterContext(tempfile.TemporaryDirectory(dir=SCRATCH, ignore_cleanup_errors=True)))
         self.enterContext(patch.object(agents.parts, "stays", return_value=True))
         self.apps = {app: Local(app, self.sink, self.h.data) for app in ("hermes", "t3", "omp")}
         self.a = agents.Agents(self.h, Hub(self.apps))
