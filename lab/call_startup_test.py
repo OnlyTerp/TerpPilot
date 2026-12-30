@@ -9,7 +9,7 @@ from pathlib import Path
 import sys, json, tempfile, threading
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / 'src'))
-import addressed, mends, once, recall, words, tongue
+import addressed, beside, mends, once, recall, words, tongue
 
 def noop(*a, **kw):
     pass
@@ -107,7 +107,7 @@ class Delayed:
 threading = NS(Thread=Delayed, Lock=real_threads.Lock, RLock=real_threads.RLock, Event=real_threads.Event)
 
 # Keep the extracted classes together so their method lookups see the same fakes.
-app = dict(addressed=addressed, asyncio=asyncio, collections=collections, functools=functools, json=json,
+app = dict(addressed=addressed, beside=beside, asyncio=asyncio, collections=collections, functools=functools, json=json,
            queue=queue, re=re, threading=threading, time=time, tongue=tongue, words=words,
            Voice=Voice, Head=Head, WSMsgType=WSMsgType, VOICES=VOICES, native=native,
            parts=parts, access=access, silent=silent, plainly=plainly, accounts=accounts,
@@ -116,6 +116,7 @@ app = dict(addressed=addressed, asyncio=asyncio, collections=collections, functo
            begun=begun, horizon=horizon, privacy=privacy, once=once, mends=mends, recall=recall, agent_readback=lambda r: False)
 exec(compile(tree, 'src/app.py', 'exec'), app)
 Errand, Session, Server = app['Errand'], app['Session'], app['Server']
+Session.under, Session.usual = beside.Beside(), collections.deque()
 
 class Channel:
 

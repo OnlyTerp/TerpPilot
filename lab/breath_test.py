@@ -497,7 +497,7 @@ with patch.object(turns_test.Session, "turn_over", lambda s, *a: None):         
 def parting(text, voiced, level, mode="", near=.08):
     s, now, seen = listener(), time.perf_counter(), []
     s.near, s.mode, s.ears.level, s.ears.peak, s.ears.spoke, s.ears.talking = near, mode, level, level, voiced, False
-    s.goodbye = lambda text: seen.append("ends")
+    s.goodbye = lambda text, *a: seen.append("ends")
     s.log = lambda kind, **k: seen.append("dropped") if kind == "far" else None
     s.dictation = Fake(on=mode == "dictate", model=None, add=lambda text: seen.append("written"))
     s.turn_here(text, now - .5, now)

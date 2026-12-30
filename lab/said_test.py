@@ -423,7 +423,7 @@ def world(follow=False):
         DID.append("web search"); STEP.append(dict(do="think", needs="web"))
         return WEB_REPLY
     s.think = thinking
-    s.stop = lambda *a, **k: DID.append("stop"); s.goodbye = lambda t: DID.append("goodbye"); s.enough = lambda t: DID.append("stop scrolling")
+    s.stop = lambda *a, **k: DID.append("stop"); s.goodbye = lambda t, *a: DID.append("goodbye"); s.enough = lambda t: DID.append("stop scrolling")
     lined = s.in_line; s.in_line = lambda *a, **k: lined(*a, **k) and not DID.append("the line")       # what waits is told, or changed, without a request
     mode = s.set_mode; s.set_mode = lambda to, *a, **k: (DID.append("mode " + (to or "off")), mode(to, *a, **k))
     hush = s.silent_now; s.silent_now = lambda text: hush(text) and not DID.append("silent")

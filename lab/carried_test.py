@@ -56,6 +56,43 @@ def notepad():
     r = typed(b, TEXT, leaves); check("he clicks into another box of that window: it stops there and says so", (r["ok"], "another box" in r["text"], len(b.text) < 80), (False, True, True))
 
 
+class Editor(Box):
+    """The completion list of a Scintilla editor takes Enter and Tab instead of beginning a line or putting in the tab."""
+    doc, readonly, suggesting = 1, False, False
+
+    def send(self, h, message, **_):
+        if message == 2101:
+            self.suggesting = False
+        elif message in (2327, 2329) and not self.suggesting:
+            self.text += "\t" if message == 2327 else "\n"
+        return {2140: self.readonly, 2357: self.doc}.get(message, len(self.text))
+
+    def SendMessageTimeoutW(self, h, message, x, *_):
+        self.suggesting = True
+        return super().SendMessageTimeoutW(h, message, x)
+
+    def type(self, text, check=lambda: None):
+        p = types.SimpleNamespace(send=self.driver, check=check, knob=pilot.TerpPilot.knob)
+        with patch.multiple(deaf, u=self, way=lambda h, w: None), patch.object(deaf.knobs, "send", self.send), \
+                patch.multiple(deaf.chords, focus=lambda h: self.cursor, awake=lambda h: True), patch.object(pilot.native, "kind", lambda h: "Scintilla" if h == 7 else "Editor"), patch.object(deaf.gaming, "closed", lambda h: ""):
+            return pilot.TerpPilot.type_out(p, types.SimpleNamespace(at=dict(window_id=5)), text)
+
+
+def editor():
+    b = Editor()
+    want = "harbor\twords\r\nharbor\n" * 235 + "end"
+    r = b.type(want)
+    check("a completion offered at a line break or tab does not eat it, even after 4096 letters", (r["ok"], b.text), (True, want.replace("\r\n", "\n")))
+    b = Editor(); b.readonly = True
+    check("a read-only editor is left alone", (b.type("no")["ok"], b.text), (False, ""))
+    b = Editor()
+
+    def changed():
+        if len(b.text) >= 30: b.doc = 2
+    r = b.type(want, changed)
+    check("another file in the same editor gets none of it", (r["ok"], 30 <= len(b.text) < 46), (False, True))
+
+
 class Chrome:
     """He leaves this window right before letter number `leaves`. From then on it gives letters to no box, until it is told that it is in front."""
     def __init__(self, leaves, back=None, same=False): self.same, self.leaves, self.back, self.text, self.front, self.told, self.n, self.said = same, leaves, back, "", True, False, 0, []
@@ -102,5 +139,5 @@ def chrome():
     marks = iter([1, 1, 1, 2] + [2] * 99); c, text, why = browser(-1, touched=lambda: next(marks)); check("he only scrolls in it: it goes on", (c.text, why), (text, ""))
 
 
-notepad(); chrome()
+notepad(); editor(); chrome()
 print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))

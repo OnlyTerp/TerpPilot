@@ -8,6 +8,7 @@ A more natural voice is used as soon as it is there: Kokoro or Piper, a package 
 Or one on a speech server of his own.
 """
 import base64
+import collections
 import ctypes
 import queue
 import re
@@ -21,6 +22,7 @@ import aloud
 import nearby
 import parts
 import tongue
+import words
 
 ONECORE = r"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Speech_OneCore"
 BEST = ("natural", "eva", "mark")               # the ones that sound least like a machine, best first
@@ -55,19 +57,55 @@ class Silent:
         return False
 
 
+class Times:
+    """Which of its own words sounded when. How long each word takes goes by its letters and by where there is a voice in the sound: that is right to a quarter of a second."""
+
+    def __init__(self):
+        self.made, self.played = {}, collections.deque(maxlen=12)      # number: its words and when each begins and ends in the sound; what was played: [number, when, from where in the sound, until when]
+
+    def sound(self, n, line, wav):
+        if len(wav) < 100:                      # nothing to hear in it
+            return
+        rate, x = struct.unpack("<I", wav[24:28])[0], np.frombuffer(wav[44:44 + (len(wav) - 44) // 2 * 2], "<i2").astype(np.float32)
+        step = max(1, rate // 50)
+        level = np.sqrt((x[:len(x) // step * step].reshape(-1, step) ** 2).mean(1)) if len(x) >= step else np.zeros(1)
+        voiced = np.cumsum(level > .05 * level.max())
+        many = [(w, len(w) * 3 if w.isdigit() else len(w) + 1) for w in words.clean(line)]
+        ends = np.cumsum([k for _, k in many]) / max(1, sum(k for _, k in many)) * voiced[-1]
+        at = np.searchsorted(voiced, ends) / 50
+        self.made = {k: v for k, v in self.made.items() if k > n - 12} | {n: [(w, float(a), float(b)) for (w, _), a, b in zip(many, [0.0, *at[:-1]], at)] + [("", len(x) / rate, len(x) / rate)]}
+
+    def begins(self, n, start=0.0):
+        if n in self.made:
+            self.played.append([n, time.perf_counter(), start, None])
+
+    def ends(self, n):
+        if self.played and self.played[-1][0] == n and self.played[-1][3] is None:
+            self.played[-1][3] = time.perf_counter()
+
+    def between(self, began, ended, late=.65):
+        """What it said then. An echo comes up to 0.4 s late. late: a smaller margin behind a sentence that was heard to its end; one that broke off keeps the whole."""
+        out = []
+        for n, at, start, until in list(self.played):
+            broke = until is not None and n in self.made and until < at + self.made[n][-1][1] - start - .1
+            out += [w for w, a, b in self.made.get(n, ()) if w and b > start and at + a - start < (until or 9e18) and at + a - start - .25 < ended and min(at + b - start, until or 9e18) + (.65 if broke else late) > began]
+        return " ".join(out)
+
+
 class LocalVoice(Silent):
     """Talks sentence by sentence, so it starts at once however long the answer is."""
     kind, want, engine, halt = "local", None, None, None
     pace = 0.0                                  # the seconds this voice needs to make a letter, as last measured. 0: not known yet
     quick = 0.0                                 # and how many of them it says in a second
     english = True                              # was that a voice that is given everything in English words? See Reader.wav
+    times = Times()
     finished = 0                                # last sentence the player acknowledged to its end
 
     def __init__(self, on_event, push, want=None):
         """want: another [voice] table than the one in force."""
         self.on_event, self.push, self.live, self.n = on_event, push, False, 0
         self.lines, self.lock, self.saying = queue.Queue(), threading.RLock(), []      # saying: [number, text, begun, share heard, question group, agent reply]
-        self.want = want
+        self.want, self.times = want, Times()
         self.least, self.ahead = 0, dict(text="", at=0, cut=False)
         threading.Thread(target=self.talk, daemon=True).start()
 
@@ -210,6 +248,7 @@ class LocalVoice(Silent):
                 gap = 0 if not before else .3 if before[-1] in ".!?\"'”" else .12        # for a breath, and the rest was cut off the sound
                 with self.lock:                 # nothing of it may arrive after the word to stop
                     if self._current(n) is not None:
+                        self.times.sound(n, line, wav)
                         self.push(t="speak", n=n, gap=gap, wav=base64.b64encode(wav).decode())
             except Exception as e:
                 engine = None                   # a new one for the next sentence
@@ -261,6 +300,7 @@ class LocalVoice(Silent):
                 return
             at = self.saying.index(line)
             self.saying[at][2] = True
+            self.times.ends(n) if over else self.times.begins(n)
             if over:
                 self.finished = n
             for s in self.saying[:at + bool(over)]:
@@ -287,6 +327,7 @@ class LocalVoice(Silent):
             for s in self.saying:
                 if s[0] == n and isinstance(share, (int, float)):
                     s[3] = share
+            self.times.ends(n)
 
     def hush(self):
         """He talks, so it does not. What he has not heard is told along with that: a sentence that broke off early is part of it."""
@@ -296,6 +337,8 @@ class LocalVoice(Silent):
                 if self.halt:
                     self.halt.set()             # just this sentence, never the health check or the next one
                 self.push(t="speak", stop=True)
+                if self.times.played:
+                    self.times.ends(self.times.played[-1][0])
         if was:                                 # what it had begun to say counts as said
             text, at = " ".join(s[1] for s in was if s[2]), next((i for i, s in enumerate(was) if not heard(s[1], s[3])), len(was))
             cut = dict(heard=" ".join(s[1] for s in was[:at]), rest=[s[1] for s in was[at:]])
@@ -317,6 +360,8 @@ class LocalVoice(Silent):
         """The window went quiet because somebody seemed to talk. It was a cough."""
         with self.lock:
             if self.saying:
+                if (line := next((s for s in self.saying if 0 < s[3] < 1), None)) and line[0] in self.times.made:
+                    self.times.begins(line[0], max(0.0, line[3] * self.times.made[line[0]][-1][1] - .35))        # the window goes back that far
                 self.push(t="speak", go=True)
 
     def hang_up(self):
