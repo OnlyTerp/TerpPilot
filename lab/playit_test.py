@@ -23,6 +23,24 @@ NAMES = {"Play the Harbour one.": "harbour", "play the one by Mira Vale": "mira 
 TITLES = ("Play Not Like Us", "Never Gonna Give You Up", "Don't Stop Me Now", "Blinding Lights by The Weeknd", "Blinding Lights", "Back in Black", "Around the World by Daft Punk", "When I Come Around", "My Way by Frank Sinatra", "Hold On", "The Sound of Silence", "Stop by the Spice Girls", "Before I Forget by Slipknot")         # real songs, whose names have words in them that mean something else elsewhere
 NONE = """play the next song please|play the previous song|don't play that|play|stop playing|no wait, don't play it|play it when I say go|what's playing|I like to play the piano|the kids play outside|how do I play this?|play it and email it to Sam tomorrow|never play that again|open the door|close it|start the timer""".split("|")
 
+# Later, somewhere else, or not to play at all: nothing starts now
+LATER = """play the video later|play the second video later|play that song later|play that later on|play the second one tomorrow|play that tonight|play it after dinner|play the first one in five minutes|play that when I say so|play the one by Mira Vale later|play some jazz after dinner|play some jazz tomorrow|play something else later|put it on after this|play the second video on my phone|play that on the TV|play this on my iPad|play that is what he said""".split("|")
+OTHERWISE = """watch my Codex sessions for project Atlas|watch my Codex sessions for project Atlas until I say stop, actually never mind|watch my sessions until five o'clock|watch my agents|watch the build|watch the render|watch my portfolio|watch out|watch my back|watch the download|bump the volume up ten|bump the pasta timer by five minutes|bump the brightness up ten|bump the font size""".split("|")
+WHICH = {"play the second one, not the first": 1, "play the second YouTube video": 1, "play number 2 video": 1, "play the second one from the top": 1, "play the second video down the list": 1, "play the third one down": 2}
+
+
+def not_now():
+    for t in LATER: check(f"not now: {t!r}", not playit.meant(t), playit.meant(t))
+    P = playit.Playit(None); note = Fake(tap=1, url="https://news.example/", title="News", app="chrome.exe", at=dict(window_id=1)); tube = Fake(**{**vars(note), "url": TUBE, "title": "paper lanterns - YouTube"})
+    for t in OTHERWISE: check(f"nothing to play: {t!r}", not P.quick(t, note), P.quick(t, note)); check(f"nor on YouTube, unless it is there: {t!r}", not (got := P.quick(t, tube)) or got.get("seen"), P.quick(t, tube))
+    for t, n in WHICH.items(): check(f"{t!r}", (playit.meant(t) or {}).get("n") == n, playit.meant(t))
+    for t in ("play the video that's second", "play the second one from the bottom", "play the last video on the list"): check(f"where it is, is no title: {t!r}", not playit.meant(t), playit.meant(t))
+    for t in ("play something else", "put on something different", "play the following video", "play another song"): check(f"the next: {t!r}", playit.meant(t) == dict(next=True), playit.meant(t))
+    for t in ("play something else", "play another song"): check(f"music behind his work goes on by itself: {t!r}", not P.quick(t, note), P.quick(t, note))
+    check("hit play on that, in a list", P.quick("hit play on that", tube) == dict(do="playit", it=True), P.quick("hit play on that", tube)); check("and on the video that is open it goes on", not P.quick("hit play on that", Fake(**{**vars(tube), "url": "https://www.youtube.com/watch?v=aaaaaaaaaaa"})))
+    for t, name in {"play See You Later": "see you later", "play Tomorrow by Mira Vale": "tomorrow by mira vale", "play Watch Out": "watch out", "play This Is What You Came For": "this is what you came for", "play The Second Harbour": "the second harbour", "watch The Office": "the office"}.items(): check(f"a title all the same: {t!r}", (playit.meant(t) or {}).get("name") == name, playit.meant(t))
+    r = rig(Page(*RESULTS, url=AT), "play Paper Lanterns by Mira Vale later"); check("most of the words are not enough when one of them says later", not [x for x in r.window.did if "watch" in x], r.window.did)
+
 
 def words_alone():
     for t in IT: check(f"it: {t!r}", (playit.meant(t) or {}).get("it"), playit.meant(t))
@@ -214,5 +232,5 @@ def names():
 
 
 if __name__ == "__main__":
-    words_alone(); abroad(); names(); lists(); deeds(); takes_back(); pages()
+    words_alone(); not_now(); abroad(); names(); lists(); deeds(); takes_back(); pages()
     print(f"{sum(good)} of {len(good)}"); sys.exit(not all(good))

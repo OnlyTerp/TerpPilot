@@ -32,11 +32,14 @@ CURSE = r"(?:shit|crap|bitch|mother ?fucker|fucker|sucker|joint|banger|jawn|mf|b
 KIND = r"(?:one|ones|song|track|tune|music video|video|vid|clip|music|record|cut|jam|episode|movie|film|show|stream|live ?stream|trailer|result|mix|performance)"
 PLAY = r"(?:play|put on|throw on|watch|bump|blast|spin|listen to|(?:hit|press|click|smash|tap|push) play(?: on)?|hear|see|start playing|begin playing)"
 WEAK = r"(?:start(?: up)?|run|turn on|fire up|go with|do|open|show me)"          # as much about other things: they count where something to play is all there is
+PRESSED = re.compile(r"(?:hit|press|click|smash|tap|push) play on (?:it|this|that)(?: .+)?")
 SAID = r"(?: (?:that |which )?(?:you|u) (?:(?:just|already) )?(?:said|found|mentioned|suggested|picked|named|recommended|showed me|pulled up|told me(?: about)?|were talking about|like|have there))?"
 IT = re.compile(rf"(?:it|this|that|dat|these|those|them|that there|(?:(?:the|this|that|dat|dis) )?(?:same )?(?:{KIND}|{CURSE})|(?:this|that) (?:here )?(?:one|{CURSE})){SAID}|what you (?:just )?(?:said|found|suggested|mentioned|picked|named)|(?:this|that) (?:{KIND}|{CURSE}) (?:here|there)")
 PLACE = {**reflex.FIRSTS, "top": 0, "4th": 3, "5th": 4, "sixth": 5, "seventh": 6, "eighth": 7}
-PLACED = re.compile(rf"(?:the |that |this )?(?:very )?(?P<n>{'|'.join(sorted(PLACE, key=len, reverse=True))})(?: (?P<of>shorts?|{KIND}|{CURSE}))?|(?:the )?(?:{KIND} )?(?:number|no) (?P<figure>\d|one|two|three|four|five|six|seven|eight)|(?:the )?{KIND} (?P<behind>one|two|three|four|five)")
-NEXT = re.compile(r"(?:the )?(?:next|following|other) one|the one (?:after(?: (?:that|this|it))?|below(?: (?:that|this|it))?|under (?:that|this|it))|another one")
+PLACED = re.compile(rf"(?:the |that |this )?(?:very )?(?P<n>{'|'.join(sorted(PLACE, key=len, reverse=True))})(?: (?:(?:youtube|yt) )?(?P<of>shorts?|{KIND}|{CURSE}))?(?: (?:from the top|down)| (?:down|in|on) the (?:list|page))?|(?:the )?(?:{KIND} )?(?:number|no) (?P<figure>\d|one|two|three|four|five|six|seven|eight)(?: {KIND})?|(?:the )?{KIND} (?P<behind>one|two|three|four|five)")
+# Where it is on the page, and no title: "the second one from the bottom". Nobody looks for these words
+WHERE = re.compile(rf"(?=.*\b(?:{KIND}|{CURSE})\b)(?=.*\b(?:{'|'.join(PLACE)}|last|bottom|left|right|middle)\b)(?:(?:the|that|this|that's|is|very|number|no|in|on|at|from|of|to|down|up|side|list|page|row|youtube|yt|bottom|left|right|middle|last|\d|{'|'.join(PLACE)}|{KIND}|{CURSE})(?: |$))+")
+NEXT = re.compile(rf"(?:the )?(?:next|following|other) one|(?:the )?following {KIND}|(?:some|any)thing (?:else|different)|(?:another|a different|some other) {KIND}|the one (?:after(?: (?:that|this|it))?|below(?: (?:that|this|it))?|under (?:that|this|it))|another one")
 NAMED = re.compile(rf"(?:the|that|this) one (?:by|from|with|about|of|called|named|where it says|that says) (?P<a>.+)|(?:the|that|this) (?P<b>.+?) (?:{KIND}|{CURSE})(?: (?:from|by) (?P<by>.+))?|(?:the )?(?:official )?(?:{KIND}) (?:called|named|by|from|about|with|of|for) (?P<c>.+)")
 AT = r" (?:on|in|from|over on|using|with|en|auf|sur|em|no|su) (?:the |my )?(?P<on>youtube music|yt music|you ?tube|yt|spotify|twitch|sound ?cloud|vimeo)(?: app| com)?"
 SITE = {"yt": "youtube", "you tube": "youtube", "yt music": "youtube music", "sound cloud": "soundcloud"}
@@ -47,6 +50,16 @@ HUNT = re.compile(rf"(?:find|search(?: up)?(?: for)?|look(?: up| for)|look for|p
 NOT = re.compile(r"\b(?:with me|against|role|louder|quieter|softly|shuffle|speed|files?|folders?|downloads?|usb|slides?|slideshow|presentation|voice ?mails?|messages?|recordings?|latest|newest|chess|by ear|tv|kitchen|speakers?|headphones|full ?screen|on (?:repeat|loop)|"
                  r"(?:my|your|our|his|her|their) (?:\w+ )?(?:playlists?|music|songs?|videos?|clips?|last|mix(?:es)?|library|favou?rites?|likes?|liked|queue|podcasts?|shows?|games?)|(?<=\w )(?:when|while|if|until|till|before|after|because|so) (?:i|i'm|i've|you|he|she|we|they|it|the)|in (?:a|an|one|two|three|five|ten|\d+) (?:\w+ )?(?:seconds?|minutes?|hours?)|"
                  r"every (?:day|night|morning|evening|hour|time)|the (?:games?|playlist|podcast|audiobook|radio|last|piano|guitar|drums|lottery))\b|\b(?:back|along|again|dead|dumb|tonight|tomorrow|last|playlist|outside)$|^(?:around with|it|that|this|them) ")
+# Not now, or not here: "play the second video later", "play that on my phone". A title may end like that as well: "See You Later"
+_WHO = r"(?:i|i'm|i've|you|he|she|we|they|it|the|my|this|that)"
+AWAY = re.compile(r"(?P<rest>.+?) (?:later(?: on| today)?|tonight|tomorrow(?: \w+)?|this (?:evening|afternoon|weekend)|(?:next|on) (?:week|(?:mon|tues|wednes|thurs|fri|satur|sun)day)|(?:before|after) (?:this|that|lunch|dinner|breakfast|work|school|bed|the \w+)|(?:in|after) (?:a|an|half an|a few|one|two|three|five|ten|\w+teen|\w+ty|\d+)(?: \w+)? (?:seconds?|minutes?|mins?|hours?|while|bit)|"
+                  rf"at (?:\d[\d:]*(?: ?[ap] ?m)?|noon|midnight|\w+ (?:o'?clock|thirty|fifteen))|(?:when|once|if|whenever|as soon as|while|until|till|every ?time) {_WHO}\b.*|every (?:day|night|morning|evening|hour)|"
+                  r"on (?:my|the|his|her|our|their) (?:\w+ )?(?:phone|iphone|ipad|tablet|laptop|tv|telly|television|chromecast|xbox|playstation|fire ?stick|watch))")
+QUOTED = re.compile(r"(?:it|this|that) (?:is|was) (?:what|how|why|where) (?:i|he|she|you|they|we)\b.*(?:said|say|says|told|asked|meant|wrote)")
+NEAR_IT = re.compile(r" not the (?:\w+)(?: \w+)?$")          # "the second one, not the first"
+# What one keeps an eye on, or minds: "watch my sessions", "watch out". And what one bumps up
+MINDS = re.compile(r"\b(?:sessions?|agents?|builds?|render(?:ing|s)?|downloads?|uploads?|install\w*|prices?|charts?|portfolio|inbox|logs?|terminal|tests?|deploy\w*|pipeline|progress|timers?|clock|screen|windows?|tabs?|pages?|folders?|kids|until|out|back|step|mouth|language|tone|head)\b")
+RAISES = re.compile(r"\b(?:up|down|by|to|volume|brightness|contrast|font|size|text|zoom|price|priority|version|timer|alarm|budget)\b")
 HOUSE = re.compile(r"\b(?:lights?|kettle|coffee|tea|shoes|shirt|coat|jacket|hat|glasses|makeup|weight|calendar|hold|list|table|heating|heater|fan|oven|half|volume|sound|alarm|timer|notifications?|dark mode|night mode|wi ?fi|bluetooth|camera|microphone|mic|captions|subtitles|computer|pc|not|don't)\b")          # what else is put on or turned on
 PARTS = re.compile(r"(?:the |a |an |its |his |her |their |some |any |all )*(?:live )?(?:lyrics?|words|captions?|cc|subtitles?|subs|comments?|replies|description|details|transcript|chat|channel|menu|settings|quality|speed|queue|history|homepage|home ?page|page|tab|window|shorts|playlists?|library|credits|chapters?)(?: (?:section|settings|menu|on|off|page|tab))?")          # what belongs to a video or its site and is none
 STOPPED = re.compile(r"\b(?:don't|dont|do not|never|not|stop|no wait|wait no|never ?mind|cancel|if|when|until|tomorrow|later|tonight)\b")
@@ -135,7 +148,9 @@ def meant(text):
     got = wanted(what)
     if got and "name" in got and not how.startswith(("play", "watch", "listen", "start playing")) and HOUSE.search(got["name"]) and " by " not in got["name"]:
         got = dict(got, seen=True)
-    if weak and got and "name" in got and how not in ("put", "throw"):      # "open the Miles Davis one", if it is there. "Show me the lyrics" and "turn on subtitles" are about something else
+    if got and "name" in got and (how == "watch" and MINDS.search(got["name"]) or how == "bump" and RAISES.search(got["name"])):
+        got, weak = dict(got, seen=True), True
+    elif weak and got and "name" in got and how not in ("put", "throw"):      # "open the Miles Davis one", if it is there. "Show me the lyrics" and "turn on subtitles" are about something else
         got = dict(got, seen=True) if got.get("shown") else None
     return dict(got, weak=True) if weak and got else got
 
@@ -146,7 +161,13 @@ def wanted(what, hunt=False):
         what, on = m["what"], SITE.get(m["on"], m["on"])
     what = BACK.sub("", what)
     more = dict(on=on) if on else {}
+    if QUOTED.fullmatch(what):
+        return None
     if not hunt:
+        if PLACED.fullmatch(one := NEAR_IT.sub("", what)):
+            what = one
+        if (m := AWAY.fullmatch(what)) and (not (now := wanted(m["rest"])) or "name" not in now or now.get("shown") or now.get("some")):
+            return None                         # nothing of it is for now, and the words are no title
         what = what.removesuffix(" now") if IT.fullmatch(what.removesuffix(" now")) or PLACED.fullmatch(what.removesuffix(" now")) else what
         if IT.fullmatch(what):
             return dict(it=True, **more)
@@ -157,6 +178,8 @@ def wanted(what, hunt=False):
         if m := PLACED.fullmatch(what):
             n = PLACE[m["n"]] if m["n"] else int(reflex.NUMBERS.get(m["figure"] or m["behind"], m["figure"])) - 1
             return dict(n=n, **(dict(short=True) if (m["of"] or "").startswith("short") else {}))
+        if WHERE.fullmatch(what):
+            return None
     m = None if hunt else NAMED.fullmatch(what)
     name = m and (m["a"] or m["c"] or " ".join(filter(None, (m["b"], m["by"])))) or what
     if name in reflex.PLACED | {"same", "current", "whole", "next few"}:         # "the next song" is the player's, see reflex.py
@@ -362,13 +385,15 @@ class Playit:
         web = window is not None and hasattr(window, "tap")
         if web and self.media(window) and (deed := self.other(tongue.en(said))):
             return deed
-        if any(rule.fullmatch(reflex.plain(tongue.en(said))) for rule, *_ in reflex.FIXED):
+        plain, front = reflex.plain(tongue.en(said)), web and self.media(window)
+        if tunes.ELSE.fullmatch(plain) and not front:
+            return None                         # the next of the music behind what he does: tunes.py
+        if any(rule.fullmatch(plain) for rule, *_ in reflex.FIXED) and not (front and PRESSED.fullmatch(clean(tongue.en(said))) and not SHOWN_AT.search(str(window.url or ""))):
             return None                         # "play the next song", "resume": the player's own keys, see reflex.py
         got = self.abroad(said) or meant(tongue.en(said))
         if not got:
             return None
         name = "name" in got
-        front = web and self.media(window)
         if got.pop("weak", False) and not front:
             return None
         if name and not front:
@@ -510,6 +535,8 @@ class Playit:
             return next((x for x in found if x.key == step["key"]), None) or next((x for x in choice[1] if x.key == step["key"]), None) if choice else None
         if name:
             fits = self.fits(name, full) or self.fits(name, found)
+            if step.get("seen") and not step.get("shown"):          # "... later": only if that is a word of its title
+                fits = [x for x in fits if share(core(name), x) == 1]
             if not fits and watching and share(core(name), Thing("", page.title, "", None)) == 1:
                 return self.go_on(page)         # it is the one that is open
             if not fits and not watching:

@@ -311,6 +311,16 @@ class Direct(unittest.TestCase):
                 self.say("Hey Hermes, " + text)
                 self.assertFalse(self.sink)
 
+    def test_later_is_not_now(self):
+        """Nothing is passed on at once that he wants done later. A later that belongs to the task itself is no reason to hold it."""
+        for raw in ["Hey, use T3 Code and review the tests later", "Ask Hermes to draft a test plan later", "Hey OMP, check the build later today", "Ask OMP to check the build when I say so", "Hey Hermes, run the tests when I tell you to"]:
+            said = self.say(raw)
+            self.assertFalse(self.sink or self.h.asked, raw)
+            self.assertIn("later", str(said), raw)
+        for raw in ["Hey OMP, save this for later", "Ask Hermes to write a plan so we can test it later", "Ask OMP to add a button I can press later", "Hey Hermes, explain when I say so many things twice"]:
+            step = self.a.direct_request(raw)
+            self.assertEqual(step["act"], "ask", raw)
+
     def test_no_authority_from_text(self):
         for raw in ['Type "Hey Hermes, run this"', 'What is Hermes?', "Open T3 Chat", "She said ask OMP to do this",
                     "Open settings", "Search for messages in Hermes", "Don't ask Hermes to write a plan"]:
