@@ -129,6 +129,12 @@ def pages():
     watch = lambda **k: Page(dict(role="Text", label="Comments"), *film("fffffffffff", "Mira Vale talks tides 9 minutes", "Tides"), url=TUBE + "watch?v=eeeeeeeeeee", title="Mira Vale live at the pier - YouTube")
     r = rig(watch(), "play it"); check("a video is open: it goes on", r.did == ["play"] and not r.asked_brain, r.did); r = rig(watch(), "play the next one"); check("and the next one is the player's next", r.did == ["next"], r.did)
     r = rig(watch(), "yeah play that", named=["You could try \u201cMira Vale talks tides\u201d."]); check("unless TerpPilot has just named another one", played(r) == "fffffffffff", r.did)
+    late, looks = Page(*film("qqqqqqqqqqq", "Knots for beginners 5 minutes", "Ropes"), url=AT, title="YouTube"), [0]
+    def steady():
+        looks[0] += 1
+        if looks[0] == 6 and "/watch" not in late.url: late.rows = Page(*RESULTS).rows
+        return late
+    late.steady = steady; r = rig(late, "yeah play that", named=["Try \u2018Paper Lanterns\u2019 by Mira Vale."]); check("the address is that of the search, and the old page still stands there: it waits", played(r) == "aaaaaaaaaaa", r.did)
     p = Page(*RESULTS, url=AT); p.plays = False; r = rig(p, "play it"); check("one that stands still is started", "play" in r.did and r.reply["status"] == "done", (r.did, r.reply))
     p = Page(*RESULTS, url=AT); p.plays, p.wall = False, "Sign in to confirm you\u2019re not a bot"; r = rig(p, "play it"); check("the page refuses, and that is what he hears", r.reply["status"] == "fail" and "not a bot" in r.reply["say"], r.reply)
     p = Page(dict(role="Text", label="Quarterly report"), dict(role="Button", label="Send"), url="https://docs.example/", title="Report"); r = rig(p, "play it"); check("nothing to play: nothing is pressed", not r.did, r.did)

@@ -442,11 +442,13 @@ class Playit:
 
     def which(self, step, name, page, choice):
         """The thing he means on this page. Words instead: it is done already, or "ask"."""
-        found = things(page.body, page.url)
-        for _ in range(12):                     # the results are on their way
-            if found or not getattr(page, "coming", bool)() and not getattr(page, "loading", bool)():
+        found, end = things(page.body, page.url), time.perf_counter() + 3
+        while time.perf_counter() < end:        # the results are on their way. A site that changes its page in place has the new address first, and what was there before still stands on it
+            asked = core(self.sought(page)) if self.sought(page) else ()
+            if found and (not asked or any(share(asked, x) for x in found)) or not found and not getattr(page, "coming", bool)() and not getattr(page, "loading", bool)():
                 break
             time.sleep(.1)
+            self.check()
             found = things(page.steady().body, page.url)
         shorts, watching = bool(step.get("short")), SHOWN_AT.search(page.url or "") or SOUNDCLOUD.search(page.url or "")
         if not found and not name:              # they begin further down, below the head of a channel
