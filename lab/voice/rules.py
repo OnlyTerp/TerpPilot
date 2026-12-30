@@ -302,7 +302,7 @@ def a_page_in_a_usual_window_sends_with_enter():        # WhatsApp and the like:
     chat = {1: dict(role="Document", label="WhatsApp"), 2: dict(role="Group", label="", parent_index=1), 3: dict(role="Edit", label="Type a message", parent_index=2), 4: dict(role="Button", label="Send", parent_index=2)}
     editor = {1: dict(role="Document", label="Text editor"), 2: dict(role="Button", label="Settings"), 3: dict(role="Edit", label="Find")}; letter = {1: dict(role="Document", label="Letter"), 2: dict(role="Edit", label="Page 1 content", parent_index=1)}
     win = lambda rows: Fake(app="x.exe", at=dict(pid=1, window_id=5), rows=rows, options={}, text="", title="x", snapshot=1)
-    T = Fake(guest=None, host=None, steps=[], warned=set(), typed=None, spoken="", his=lambda t: True); two = dict(do="type", text="Hi Sam\nsee you at 7")
+    T = Fake(guest=None, host=None, steps=[], warned=set(), typed=None, spoken="", his=lambda t: True, listy=lambda *a: False); two = dict(do="type", text="Hi Sam\nsee you at 7")
     try: ask = [TerpPilot.risk(T, two, win(r)) for r in (chat, editor, letter)]; early = [TerpPilot.pours(T, two, win(r)) for r in (chat, editor)]
     finally: native.kind = real
     return (bool(ask[0]) and "send it" in ask[0], ask[1:], early) == (True, [None, None], [False, True]) or print("   ", ask, early)
