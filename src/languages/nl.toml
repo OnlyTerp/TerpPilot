@@ -728,6 +728,7 @@ blank = "leeg vak"
 "Rename 1 file" = "De naam van 1 bestand wijzigen"
 "Rename {} to {}" = "De naam van {} wijzigen in {}"
 "Move {} to {}" = "{} verplaatsen naar {}"
+"Copy the token address" = "Het adres van de token kopiëren"
 "Copy {} to {}" = "{} kopiëren naar {}"
 "Transfer to {} ({} to move, {} to copy)" = "Overbrengen naar {} ({} verplaatsen, {} kopiëren)"
 "Move" = "Verplaatsen"
@@ -1024,6 +1025,7 @@ over = ["stop (de toets|de quiz)", "geen vragen meer", "genoeg vragen"]
 
 # what the bar says in the first minutes
 [nl.bar]
+"Practice" = "Oefenen"
 "Searching {}" = "Zoeken: {}"
 "Writing" = "Schrijven"
 "Saving" = "Opslaan"

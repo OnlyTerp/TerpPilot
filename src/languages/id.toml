@@ -745,6 +745,7 @@ blank = "titik-titik"
 "Rename 1 file" = "Ganti nama 1 file"
 "Rename {} to {}" = "Ganti nama {} menjadi {}"
 "Move {} to {}" = "Pindahkan {} ke {}"
+"Copy the token address" = "Salin alamat token"
 "Copy {} to {}" = "Salin {} ke {}"
 "Transfer to {} ({} to move, {} to copy)" = "Transfer ke {} (pindahkan {}, salin {})"
 "Move" = "Pindahkan"
@@ -1042,6 +1043,7 @@ over = ["(akhiri|hentikan) (tes|kuis)", "tidak ada pertanyaan lagi", "cukup pert
 
 # what the bar says in the first minutes
 [id.bar]
+"Practice" = "Latihan"
 "Searching {}" = "Mencari {}"
 "Writing" = "Menulis"
 "Saving" = "Menyimpan"
