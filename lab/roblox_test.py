@@ -1249,9 +1249,37 @@ class World(Ground):
                 self.assertEqual(before, self.run.state())
                 self.assertEqual(reply.end()[0], "ask")
 
+    def test_style_alone_cannot_fulfill_a_second_objective(self):
+        before = self.open(sel="button", neighbor=True)
+        for objective in ("look and behaviour", "look and behavior", "click actions",
+                          "hover animations", "font and captions", "layout and colors"):
+            with self.subTest(objective=objective):
+                text = f"Make all buttons here match the selected one. Copy its {objective}."
+                self.assertEqual(self.say(text).end()[0], "ask")
+                self.assertFalse(self.run.history)
+                self.assertEqual(before, self.run.state())
+        self.say("Make every button here look like the selected one. Keep the captions and behavior unchanged.")
+        self.reverse(before)
+
+    def test_night_values_do_not_prove_visibility(self):
+        before = self.open(map="sky")
+        text = "Make the map night. Set ClockTime to 22 and Brightness to 0.2 but keep the pads easy to see."
+        self.assertEqual(self.say(text).end()[0], "ask")
+        self.assertFalse(self.run.history)
+        self.assertEqual(before, self.run.state())
+
+    def test_lost_players_are_not_a_how_to_request(self):
+        before = self.open(map="city")
+        self.assertEqual(self.say("Show me how to add ground arrows from spawn to Arena").end()[0], "ask")
+        self.assertEqual(before, self.run.state())
+        self.say("Players don't know how to reach Arena from spawn. Put down ground arrows to guide them.")
+        self.assertEqual(sum(p["path"].endswith(".Arrow") for p in self.run.state().values()), 26)
+        self.reverse(before)
+
     def test_contextual_buttons_are_not_every_menu(self):
         for words in ("Match every button in this set to the selected one",
                       "Match the buttons in this set to the selected one. Don't change the captions.",
+                      "Make all the buttons here match the selected one. Keep each caption and each position the same.",
                       "Make these buttons look like the selected one",
                       "Make all the buttons here look like this one",
                       "Give all buttons the same style as this button"):

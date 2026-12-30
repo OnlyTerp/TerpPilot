@@ -14,6 +14,7 @@ from outcome import Outcome
 
 CORRECTION = re.compile(r"\b(?:actually|scratch that|wait|no|sorry|i meant|instead go with|change (?:it|that) to|make (?:it|that)|on second thought|rather than that)\b")
 LAMP = r'(?:street[ -]?)?(?:lamp(?:[ -]?post)?|light)s?'
+STYLE_EXCLUSIONS = r'behaviou?rs?|actions?|callbacks?|events?|logic|interactions?|animations?|hover|clicks?|captions?|labels?|wording|text|positions?|layout|sizes?'
 ASK = 'I left the map alone. Which single target and final change should I use?'
 
 
@@ -81,6 +82,8 @@ def request(text, numbers):
     matches = [key for key, value in ops.items() if value]
     if not matches:
         return
+    if matches == ['guide'] and has('put|add|lay|place|create|drop'):
+        text = re.sub(r"\b(?:don't know|do not know|can.t figure out|cannot figure out) how to (?=get to|reach|find)", 'lost near ', text)
     if len(matches) != 1 or has(r'what if|how (?:to|do|can|would|should)|could i|should i|would it|is it possible|explain|preview|dry run|read.only|without changing anything|just (?:look|tell)|before you|unless|maybe|either|except|exclude|only if|scripts?|code|prices?|coins?|rewards? for|publish|rojo|shared package'):
         return studiolive.question(ASK)
     op = matches[0]
@@ -90,12 +93,21 @@ def request(text, numbers):
     # Constraints about future undo or avoiding overlap aren't negative
     # instructions about which objects to change.
     if op == 'night':
+        if has(r'visib\w*|see|readable|legible|contrast|stand out|recogniz\w*'):
+            return studiolive.question("I can't verify visibility in Play. Should I change Lighting only?")
         text = re.sub(r'\b(undo|undoable|revert)\b[^.;!?]{0,40}\bif (?:it looks bad|i hate it|i don.t like it|the team hates it)(?=[.!?]|$)', r'\1', text)
         text = re.sub(r"\b(?:leave|do not touch|don't touch) (?:the )?(?:(?:roads?|bridges?|buildings?|terrain|map|world|and|all|the) )*(?:geometry|roads?|buildings?|bridge|terrain)(?: alone| unchanged)?(?=[,.!?]|$)", '', text)
     if op == 'trees':
         text = re.sub(r"\b(?:don't|do not) (?:move|rotate) (?:them|any of them)\b", '', text)
     if op == 'clean':
         text = re.sub(r"\b(?:the )?(?:underground )?basement (?:is|was) (?:supposed|meant) to be there,? (?:so )?(?:leave|keep) (?:that|it) alone\b", 'keep the basement', text)
+    if op == 'style':
+        # Strip only explicit preservation clauses, not requests to copy
+        # additional properties or wire up another button's behavior.
+        fields = rf'(?:(?:their|the|its|all|every|each|original|and|or|{STYLE_EXCLUSIONS})\b[, ]*)+'
+        rest = re.sub(rf"\b(?:keep|leave|don't (?:change|touch)|do not (?:change|touch)|without changing) {fields}", '', text)
+        if re.search(rf'\b(?:{STYLE_EXCLUSIONS}|function\w*|do the same|work like)\b', rest):
+            return studiolive.question('Should I match only the visual style, leaving behavior, captions and layout unchanged?')
     if op == 'fit':
         text = re.sub(r"\b(?:don't|do not) let (?:them|anything|the buttons) overlap\b", '', text)
         text = re.sub(r'\bno other value(?=[.!?]|$)', '', text)
@@ -115,7 +127,7 @@ def request(text, numbers):
         return studiolive.question(ASK)
     if re.search(r"\b(?:don't|do not|never|not|avoid|without|leave|keep)\b[^.;!?]*\b(?:anchor|swap|replace|make|change|touch|edit|move|delete|remove|add|put|place|style|resize|create|use|fix|any(?:thing)?|alone)\b", text):
         # Only accept explicit preservation of fields outside the operation.
-        safe = {'style':r'captions?|labels?|positions?|text|wording|layout|size|move', 'sign':r'text|wording|words|message',
+        safe = {'style':rf'{STYLE_EXCLUSIONS}|move', 'sign':r'text|wording|words|message',
                 'trees':r'locations?|positions?|rotation|orientation|facing|pivot|cframe', 'clean':r'basement|underground'}
         for clause in re.findall(r"\b(?:don't|do not|never|not|avoid|without|leave|keep)\b[^.;!?]*",text):
             if op == 'clean' and has('basement') and re.fullmatch(r"(?:don't|do not) touch (?:that|it)", clause):
