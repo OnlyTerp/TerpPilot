@@ -98,7 +98,7 @@ class Rig:
     """One planner with everything around it, on made-up windows and files."""
     routines = {}               # his saved ones, while they are what is tested
 
-    def __init__(self, window, steps, said, talk=(), guest=False, files=(), brain=None, clip=None, found=None, before=()):
+    def __init__(self, window, steps, said, talk=(), guest=False, files=(), brain=None, clip=None, found=None, before=(), parts=None):
         self.window, self.asked, self.did, self.said_aloud, self.known = window, [], window.did, [], []
         self.notes, self.home = ["The user's dog is called Rex"], ""
         L = self.L = TerpPilot(Driver(window), brain or Brain(steps), self.approve)
@@ -125,7 +125,7 @@ class Rig:
         hab.save = hab.show = lambda *a: None; hab.put = lambda kind, x: rig.did.append(kind); hab.begin = lambda *a: rig.did.append("routine ran")
         hab.store = lambda name, steps: rig.did.append("routine saved")
         st = strokes.Strokes.__new__(strokes.Strokes); st.host = own; st.pen = lambda w: Fake(press=lambda *a: w.did.append("pressed"), move=lambda *a: None, stroke=lambda *a, **k: w.did.append("stroke"))
-        own.addons = dict(system=sys_, agents=ag, workers=work, habits=hab, strokes=st)
+        own.addons = {**(parts or {}), **dict(system=sys_, agents=ag, workers=work, habits=hab, strokes=st)}
         L.lately = list(before)
         if found: own.addons["lookup"] = Fake(DO={"lookup"}, real=None, serve=lambda step, w: found(step) if callable(found) else found)          # an add-on that knows something, such as the browser history
         L.services = dict(remember=lambda s, _: rig.did.append("noted " + str(s.get("note"))), forget=lambda s, _: rig.did.append("forgot " + str(s.get("note"))),
