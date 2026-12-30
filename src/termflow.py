@@ -34,8 +34,6 @@ PRIVATE = re.compile(r'(?i)secret|passw(?:or)?d|passphrase|credential|token|api[
 DANGER = re.compile(r'(?ai)\b(?:approv\w*|permission\w*|authorize|allow|overwrite|delete|remove|install|uninstall|push|publish|'
                     r'reset|clean|drop|wipe|kill|sudo|admin\w*|deploy|release|migrat\w*|rollback|download|upload|move|erase|format|rmdir|del|rm|curl|wget|shutdown)\b')
 COMMITMENT = re.compile(r'(?ai)\b(?:spend|buy|purchase|pay|charge|reboot|setx|upgrade)\b')
-CODE = {'.md', '.rst', '.py', '.js', '.ts', '.css', '.html', '.rs', '.go', '.c', '.cpp', '.h', '.cs', '.gd', '.lua', '.luau'}
-TEXT = CODE | {'.txt', '.json', '.toml', '.log'}
 PROGRAMS = 'git node npm python python3 py pip pip3 yarn pnpm cargo rustc go dotnet java javac tsc code'.split()
 FLAGS = {
     'status': {'-s', '-b', '-sb', '--short', '--branch', '--porcelain', '--porcelain=v1', '--porcelain=v2', '--untracked-files=no'},
@@ -131,7 +129,8 @@ def read_plan(line, folder):
     if command in ('cd', 'cat', 'type', 'get-content') and len(args) == 1 and (path := child(folder, args[0])):
         if command == 'cd' and path.is_dir():
             return Plan('cd', (args[0], path))
-        if command != 'cd' and (path.name.lower() in ('readme', 'license', 'makefile') or path.suffix.lower() in TEXT):
+        if command != 'cd' and (path.name.lower() in ('readme', 'license', 'makefile') or path.suffix.lower() in {
+                '.md', '.txt', '.py', '.js', '.ts', '.css', '.html', '.json', '.toml', '.rs', '.go', '.c', '.cpp', '.h', '.lua', '.luau', '.log'}):
             text = contents(path)
             if text and not private(text):
                 return Plan('read', ('file', path))
