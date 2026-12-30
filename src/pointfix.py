@@ -13,9 +13,18 @@ from webspot import capture
 
 
 WIDGET = r'(?:button|link|caption|text|copy|headline|heading|title|label|picture|image|photo|card|list|results|nav(?:bar)?|menu|section|banner|logo|icon|panel|footer|header|sidebar|paragraph|font|border|corners?|padding|margin|spacing|layout|background|colou?r)'
-READ = re.compile(rf"^(?:why (?:is|are|does)(?:n[' ]?t)?|where (?:does|is|do)|which (?:component|file)|show me where)\b.*\b{WIDGET}\b")
-EDIT = re.compile(r'^(?:make|change|replace|move|put|align|cent(?:er|re)|round|shrink|increase|decrease|reduce|enlarge|resize|give|rename|bold|add|fix|style|adjust|turn)\b')
-STYLE = re.compile(r'\b(?:bigger|larger|smaller|wider|narrower|taller|shorter|bold|red|green|blue|darker|lighter|below|underneath|above|width|height|left|right|size|rounded|mobile|phone|responsive)\b')
+ONE = rf"(?:(?:this|that|these|those|the) )?(?:[a-z]+ )?{WIDGET}s?"
+READ = re.compile(rf"(?:why (?:is|are)(?:n[' ]?t)? {ONE} (?:so )?(?:empty|blank|missing|gone|hidden|cut off|small|big|tiny|huge|wide|narrow|tall|dark|light|red|green|blue|gray|grey|broken|crooked|off|there|here|not .+|too .+|on top.*|under.*|over.*|misaligned|centered|invisible|showing.*|shown.*|disabled|loading|moving|flickering)|"
+                  rf"why (?:does|do)(?:n[' ]?t)? {ONE} (?:look|wrap|overflow|jump|flicker|move|overlap|not|show|say|disappear|break|scroll|load|work|open|fit)\b.*|(?:show me )?where (?:does|do) {ONE} (?:come|live|get)\b.*|(?:show me )?where (?:is|are) {ONE} (?:defined|made|written|set|coming|rendered|styled|in the (?:code|project|source))\b.*|"
+                  rf"(?:which|what) (?:component|file)\b.*\b{WIDGET}s?\b.*)")
+PART = rf'(?:(?:this|that|these|those|the|selected|highlighted) )+(?:[a-z]+ )?{WIDGET}s?'
+LOOKS = r'(?:(?:a (?:bit|little|lot)|much|slightly|twice as|way) )?(?:bigger|larger|smaller|wider|narrower|taller|shorter|bold|red|green|blue|darker|lighter|rounded|responsive)'
+WHERE = rf'(?:(?:to the )?(?:left|right)(?: side)?|(?:below|underneath|above|next to|beside|under|over|inside)\b(?:.*\b{WIDGET}s?| (?:it|that|this|each other))|up|down)'
+ON = r'(?: (?:and .+|on (?:a |the )?(?:mobile|phone|small screens?)|too|please|now))*'
+# While his own page is in front: a part of a page and what becomes of it, or "this" and nothing but a look. All else can be about his windows, his music or his sofa
+CHANGES = re.compile(rf'(?:make|turn|style) (?:{PART}|this|that) {LOOKS}{ON}|(?:move|put|align) (?:{PART}|this|that) {WHERE}{ON}|(?:change|replace) {PART} (?:to|with|into) .+|rename (?:this|that|the) (?:[a-z]+ )?(?:button|link|caption|headline|heading|title|label|menu|section|panel|banner) (?:to|into) .+|(?:make|change|have) {PART} (?:say|read) .+|'
+                     rf'(?:fix|round|shrink|increase|decrease|reduce|enlarge|center|centre|bold|align|resize|adjust|style|change) (?:the \w+ of )?{PART}{ON}')
+ELSE = re.compile(r'\b(?:text messages?|title to my|(?:left|right|other|second|big) (?:screen|monitor)|windows?|monitors?|my (?:list|profile|phone))\b')
 LABEL = re.compile(r'^(?:make|change|move|put|rename|resize|center|style|turn) (?:the )?(.+?)(?: (?:button|link|heading|label|title))? (?:bigger|larger|smaller|wider|narrower|taller|shorter|bold|red|green|blue|darker|lighter|below|underneath|above|to|say)\b')
 
 
@@ -36,15 +45,14 @@ def preview(url):
 def intent(text):
     from playtest import LEAD, plain
     text = re.sub('^' + LEAD, '', plain(text))
-    if READ.search(text):
+    if READ.fullmatch(text):
         return 'inspect'
     aimed = re.search(r'\b(?:this|that|selected|highlighted)\b', text)
-    if aimed and re.search(r'\b(?:should (?:say|read)|looks? (?:bad|ugly|broken)|cut off|overflows?|wraps? wrong)\b', text):
+    if aimed and re.search(r'\b(?:should (?:say|read)|cut off|overflows?|wraps? wrong)\b', text):
         return 'fix'
-    if aimed and re.match(r"^(?:i (?:want|need)|i[' ]?d like)\b", text) and STYLE.search(text):
+    if re.fullmatch(rf"(?:{PART}|this|that) looks? (?:bad|ugly|broken|wrong|weird|off){ON}", text):
         return 'fix'
-    if EDIT.match(text) and (re.search(rf'\b{WIDGET}\b', text) and (aimed or STYLE.search(text) or re.search(r'\b(?:to|say|with)\b', text))
-                             or STYLE.search(text) and (aimed or LABEL.match(text))):
+    if re.fullmatch(rf"i(?: want| need|[' ]?d like) (?:{PART}|this|that)(?: to be| in)? {LOOKS}{ON}", text) or CHANGES.fullmatch(text) and not ELSE.search(text):
         return 'fix'
     return None
 

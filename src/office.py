@@ -1211,7 +1211,7 @@ class Office:
     CELLS = """The cells are not among the controls. Work in them with these steps only; never click, type or press keys for them:
 {"do":"cells","put":[["Rent",900],["Food","=B2*2"]],"at":"A5"}   values from this cell on, row by row, all in one step. Also a single value. null leaves a cell as it is, "" empties it. Numbers without quotes, dates as "2026-03-31", formulas in English with commas.
 {"do":"cells","total":"C"}      the right formula under the last row of that column. Also "as":"average", "count", "max" or "min".
-{"do":"cells","table":"month"}   selected table with headers. month: live monthly totals, owes: largest customer balance, due: overdue count and amount, late: highlight all that is overdue (for another limit, such as over 30 days late, read and then look on those rows), names: clean names alongside, chart: plot marked columns, combine: stack three open tables, explain or repair: selected formula. Use these instead of calculating from the preview.
+{"do":"cells","table":"month"}   selected table with headers. month: live monthly totals, owes: largest customer balance, due: overdue count and amount, late: highlight every overdue row, names: clean names alongside, chart: plot marked columns, combine: stack three open tables, explain or repair: selected formula. Use these instead of calculating from the preview. late knows no other limit: for "over 30 days late" read, then look on just those rows.
 {"do":"cells","sort":"B","down":true}    the whole table by a column; header and total row stay where they are. "all":true when the first row is no header.
 {"do":"cells","look":{"bold":true,"fill":"#ffe08a"},"at":"A1:F1"}   also rows "3:3", columns "C:C", or no "at" for what is marked. Looks: bold, italic, underline, wrap, color, fill, size, align, width "fit", as: number, currency, €, percent, date, text, general.
 {"do":"cells","insert":"3:5"}   empty rows or columns there. {"do":"cells","delete":"C:C"} takes them out.
@@ -1495,6 +1495,9 @@ They are checked here, so end with done and no checks. Answer questions about th
     def cells_table(self, app, act, step):
         if step.get("on") or step.get("at"):
             raise Trouble("select the table in the sheet that is showing")
+        said = str(getattr(self.host.terppilot, "goal", "") or "")
+        if act == "late" and re.search(r"(?i)\b(?:\w+ (?:days?|weeks?|months?)|a (?:day|week|month|year)|years?)\b.*\b(?:late|overdue|past due|due|old|behind)\b|\b(?:over|more than|at least) (?:a |\w+ )?(?:days?|weeks?|months?|years?)\b", said):
+            raise Trouble("late marks every overdue row, and he named another limit. Read the rows, and mark just the ones he means with look")
         return workbook.work(self, app, act)
 
     def cells_total(self, app, text, step):
