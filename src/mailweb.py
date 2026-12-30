@@ -470,6 +470,18 @@ def sent_mail(sent, label):
         return (base(sent), sorted(addresses)), (m[2] or '').strip(), m[1].strip()
 
 
+_NAME = r"(?!(?:I|[A-Z][a-z]+day|Today|Tomorrow)\b)[^\W\d_a-z][\w’'-]+(?: (?!I\b)[^\W\d_a-z][\w’'-]+)?"
+BOTH = re.compile(rf"\b(?i:reply|respond|answer|write back|get back)(?i: back)?(?i: to)? (?P<who>(?i:him|her|them)|{_NAME})(?P<more>(?:(?:,? and |,? & |, ){_NAME})+)")
+
+
+def both(said):
+    """Those he names when an answer is for several: "reply to him and Priya both" is (True, ["Priya"]), the first says whether the one who wrote is only called him or her. Or None."""
+    if not (m := BOTH.search(" ".join(str(said or "").split()))):
+        return None
+    one = m["who"].casefold() in ("him", "her", "them")
+    return one, [re.sub(r"['’]s$", "", x) for x in [m["who"]] * (not one) + re.split(r",? and |,? & |, ", m["more"]) if x]
+
+
 many = lambda n, thing="email": f"{n} {thing}{'s' * (n != 1)}"
 
 
@@ -616,6 +628,8 @@ class Mailweb:
                 if step.get("act") == "send":
                     raise Trouble("he said not to send it, so it is still a draft")
                 step = dict(step, send=False)
+            if step.get("act") == "reply" and (names := both(getattr(self.terppilot, "goal", ""))):
+                return self.reply_both(step, window, *names)
             if program := self.app.of(window) or not (window is not None and hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")) and self.app.running():
                 return program.serve(step, window)
             if window is None or not hasattr(window, "tap") or not base(window.read().url):
@@ -805,6 +819,25 @@ class Mailweb:
             return self.send(step, window)
         undo.note(self.host, "text", f"the reply{to and ' to ' + to} is still there and not sent. Discard deletes it.")
         return self.says(f"Your reply{to and ' to ' + to} is written and not sent.")
+
+    def reply_both(self, step, window, one, names):
+        """An answer for several that he named: to all in the mail, if these are they. One of them missing, or somebody more in it, and nothing goes out without his word."""
+        program = self.app.of(window) or not (window is not None and hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")) and self.app.running()
+        if not program and (window is None or not hasattr(window, "tap") or not base(window.read().url)):
+            raise Trouble("there is no Gmail or Outlook mail page in front")
+        answer = sentproof.carry(step, dict(step, all=True, send=False))
+        try:
+            program.reply(answer) if program else self.reply(answer, window)
+        except Trouble as e:
+            raise Trouble(f"{str(e).rstrip('.')}. He wants it to go to {undo.listed(names)}: if one of them is not in this mail, ask him whether to write a new one to all of them") from e
+        who = (program.draft() if program else self.draft(window.steady()))[0]
+        fits = lambda n: [p for p in who if mailstore.fits(n, mailstore.Person(*p))]
+        missing, more = [n for n in names if not fits(n)], [p for p in who if not any(p in fits(n) for n in names)]
+        if missing or len(more) > one:
+            raise Trouble("the draft is open and not sent: " + (f"{undo.listed(missing)} {'is' if len(missing) == 1 else 'are'} not in this mail" if missing else f"it goes to {mailstore.addressed(who)}, and he named only some of them") + ". Ask him who is to get it")
+        if step.get("send"):
+            return program.send(step) if program else self.send(step, window)
+        return self.says(f"Your reply to {mailstore.everybody(who)} is written and not sent.")
 
     # ---- a draft: written anew, sent, begun
     @staticmethod
