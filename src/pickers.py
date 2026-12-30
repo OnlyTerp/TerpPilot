@@ -681,6 +681,6 @@ More: a folder, several or found files, move a download.'''
             if name and not ENDING.search(name) and (m[1].split()[-1] in ENDS or FORMAT.issuperset(m[1].split())):
                 return None
             return dict(dict(do="pick", act="save"), **(dict(name=name) if name else {}), **({"in": to} if to else dict(more=True)))
-        elif "download" in t and (m := THEN.fullmatch(t)) and bool(m[4]) == (m[2] in ("move", "put", "copy")):
+        elif "download" in t and (m := THEN.fullmatch(t)) and (m[3].endswith("download") or m[1] or m[5]) and bool(m[4]) == (m[2] in ("move", "put", "copy")):
             return dict(dict(do="pick", act="download", then=dict(put="move").get(m[2], m[2])), **(dict(to=m[4]) if m[4] else {}), **({} if m[1] or m[5] else dict(now=True)))
         return None
