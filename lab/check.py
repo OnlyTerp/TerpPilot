@@ -41,6 +41,7 @@ TESTS.append("voice/rules.py physical")          # all languages can take most o
 TESTS.append("sidequestion_test.py"); STRICT.add("sidequestion")
 TESTS.append("listening_test.py")
 TESTS.append("roblox_test.py")
+TESTS.append("realproof_test.py"); STRICT.add("realproof")
 TESTS.append("shaped_test.py")
 TESTS.insert(17, "foreignpc_test.py")
 TESTS.append("wakeahead_test.py")
@@ -71,7 +72,7 @@ TESTS += ["runs_test.py", "once_test.py", "course_test.py", "course_ui_test.py",
 STRICT |= {"runs", "runsafe"}
 TESTS += ["rehearsal_test.py", "plan_preview_test.py", "human_takeover_test.py"]
 TESTS.insert(9, "account_test.py"); STRICT.add("account")
-TESTS[9:9] = ["mailweb_test.py words", "mailapp_test.py", "dayplan_test.py", "teamchat_test.py words", "sentproof_test.py"]
+TESTS[9:9] = ["mailweb_test.py words", "mailapp_test.py", "mailfiles_test.py", "dayplan_test.py", "teamchat_test.py words", "sentproof_test.py"]
 TESTS.append("kept_messages_test.py"); STRICT.add("kept_messages")
 TESTS.append("timers_test.py")
 TESTS.insert(9, "calendar_proof_test.py"); STRICT.add("calendar_proof")          # an order for his calendar or his mail is done when it stands there

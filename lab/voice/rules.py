@@ -3479,6 +3479,29 @@ def godot_node_path_needs_its_own_yes():
 TESTS += (godot_node_path_needs_its_own_yes,)
 TESTS += (editor_helper_needs_a_yes,)
 
+def mail_files_wait_before_upload():
+    import mailweb, pilot, tempfile
+    from unittest.mock import patch
+    from mailfiles_test import Page
+    from sentproof_test import host, ADDRESS, SUBJECT
+    with tempfile.TemporaryDirectory() as home:
+        path = Path(home, 'signed.pdf')
+        path.write_bytes(b'signed')
+        h = host(home)
+        w, cards = Page(h), []
+        h.order = h.terppilot.goal = h.terppilot.order = f'Attach {path} and send it'
+        h.approve = lambda what, item='', many=(), **kw: cards.append(' '.join([what, *many])) or False
+        with patch.object(mailweb.page, 'address', lambda hwnd: w.url):
+            try:
+                h.addons['mailweb'].serve(dict(do='mail', act='send', attach=[str(path)]), w)
+            except pilot.No:
+                return not w.opened and not w.events and len(cards) == 1 and all(x in cards[0] for x in (ADDRESS, SUBJECT, path.name, '6 bytes'))
+    return False
+
+
+TESTS += (mail_files_wait_before_upload,)
+
+
 def form_action_waits_for_its_own_yes():
     import formfill, pilot, settled
     from unittest.mock import patch

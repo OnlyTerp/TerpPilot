@@ -193,10 +193,10 @@ More: a folder, several or found files, move a download.'''
         do = dict(file=self.file, save=self.save, folder=self.folder, download=self.download, draft=self.draft).get(str(step.get("act") or "file"))
         if do is None:
             raise Trouble(f"there is no {step.get('act')!r} for pick")
-        self.halt, self.did, self.undoable = False, "", False      # undoable: the part that did it has its own way back
+        self.halt, self.did, self.outputs, self.undoable = False, "", (), False      # undoable: the part that did it has its own way back
         back = do(step, window)
         if step.get("act") != "download" and self.did and not self.undoable:
-            undo.note(self.host, "other", f"I {self.did[0].lower()}{self.did[1:]}")
+            undo.note(self.host, "other", f"I {self.did[0].lower()}{self.did[1:]}", outputs=self.outputs)
         return back if back is not None or not self.did else Outcome("done", "", self.did)
 
     def told(self, step):
@@ -455,12 +455,21 @@ More: a folder, several or found files, move a download.'''
         return storedraft.save(self, step, window)
 
     def file(self, step, window):
+        import mailweb
         import storedraft
         if storedraft.store(getattr(window, "url", "")):
             raise Trouble("Use a reviewed draft for uploads to a game page")
         pointing.check(self.host, step, window)
+        clients = {"thunderbird.exe", "outlook.exe", "olk.exe"}
+        if str(getattr(window, "app", "")).casefold() in clients or mailweb.base(getattr(window, "url", "") or ""):
+            raise Trouble("Attach through the mail step so I can show the whole email before uploading.")
         paths = self.which(step)                # before anything is opened
         b = self.open(step, window, "file")
+        owner, pid = owners(b.at)[-1], w.DWORD()
+        u.GetWindowThreadProcessId(owner, c.byref(pid))
+        app = privacy.program(pid.value).casefold()
+        if app in clients or app in reflex.BROWSERS and mailweb.base(page.address(owner) or ""):
+            raise Trouble("This file window belongs to mail. Close it and use the mail step to attach files.")
         names = listed(os.path.basename(p) for p in paths)
         if not all(self.his(step, p) for p in paths) and not self.host.approve(f"Choose {names[:200]} for {self.place(b)}", "; ".join(paths)[:500]):
             press(b.at, CANCEL)
@@ -606,6 +615,7 @@ More: a folder, several or found files, move a download.'''
             return Outcome("unsure", f"The window took the name {name}, but I could not verify a save in {at.name}.")
         fileproof.record(self.host, "save", [at / saved])
         self.did = f"Saved {saved} in {at.name}"
+        self.outputs = (str(at / saved),)
 
     # ---- downloads --------------------------------------------------------------
     def download(self, step, window):

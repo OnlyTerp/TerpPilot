@@ -1805,5 +1805,5 @@ def made(host, path, what, *, was=None, batch=False, restore=False):
         return [f"You changed {base(p)} since, so I left it." for p in here if p not in mine]
     if restore:
         return back()
-    note(host, "files", f"Put {what} in the Recycle Bin.", back, batch=batch, place=paths[0], group=group(paths[0]),
+    note(host, "files", f"Put {what} in the Recycle Bin.", back, batch=batch, place=paths[0], group=group(paths[0]), outputs=tuple(p for p in paths if was.get(p)),
          receipt=dict(op="made", paths=paths, was=was, what=what))
