@@ -401,9 +401,22 @@ class Whole:
         if privacy.secret(more):
             raise Uncertain('That may hold a password or a key, so I stopped and passed nothing on.')
         self.added.append(more)
-        self.next, self.looked = {}, False
-        self.fresh.append(f'He just added, and it overrides what he said before where the two differ: "{more}"\nWhat you proposed and he has not seen yet is dropped. What is saved already is saved.')
+        old = self.difference()[:30_000] if self.next else ''
+        self.next, self.moved, self.looked = {}, {}, False
+        self.fresh.append(f'He just added, and it overrides what he said before where the two differ: "{more}"\n' + (
+            f'What you had proposed is dropped: not a line of it is in the files. It was this:\n{old}\n=== End ===\nGive all of it that still fits his words once more as new edits, together with what he added.' if old else
+            'Nothing you proposed before is in the files, except what was saved.'))
         return True
+
+    def invented(self, text):
+        """Files that an answer names and that are not there. Words about work that nobody did look just like that."""
+        there = {n.casefold() for n in self.project.files} | {n.casefold() for n in self.next} | {n.casefold() for n in self.saved}
+        out = []
+        for m in re.finditer(r'(?<![\w./:@-])(?:[\w.-]+/)+[\w-][\w.-]*\.[a-z]\w{0,5}\b', text):
+            name = m[0].casefold()
+            if not any(n == name or n.endswith('/' + name) for n in there) and not name.startswith(('node_modules/', 'www.')) and not (self.project.folder / m[0]).exists():
+                out.append(m[0])
+        return out
 
     @property
     def wish(self):
@@ -1005,6 +1018,12 @@ class Whole:
                 return end, text
             if end != 'done':
                 continue
+            if (lost := self.invented(text)) and self.lied < 2:
+                self.lied += 1
+                text = f"{', '.join(lost[:4])} {'is' if len(lost) == 1 else 'are'} not in the project" + ('' if self.saved else ', and nothing is changed so far') + '. If his order needs it, make it now with edits. Otherwise say <done> again and name only what is there.'
+                continue
+            if lost and not self.saved and not self.next:
+                return 'fail', 'I did not get this done, and nothing was changed.'
             if not self.owned and (self.next or self.saved) and (m := MISSING.search(f'{text} {self.unchecked}')):
                 self.owned, self.unchecked = True, ''
                 text = (f'You say yourself that a part is missing: "…{m[0]}…". What his order needs to work is part of the order, also when it lies in another file: whoever plays, visits or calls it has to get it. '
@@ -1053,7 +1072,7 @@ class Whole:
             return self.report(text, self.good_now() if self.saved else None)
         return ('unproven' if self.saved else 'fail'), ('I did not get to the end of it. ' + self.proof() if self.saved else 'I read a lot of it and did not get to a change or an answer I can stand by. Nothing was changed.')
 
-    reminded = owned = False
+    reminded, owned, lied = False, False, 0
 
     def good_now(self):
         return bool(self.after) and all(self.no_worse(k) for k in self.after)
@@ -1105,6 +1124,8 @@ class Whole:
         rest = ' '.join(x for x in re.split(r'(?<=[.!?])\s+', self.unchecked) if not (self.after and re.search(r'(?i)\b(?:tests?|lint\w*|suite)\b', x)))
         if rest and (self.saved or self.committed):
             extra.append('Not checked: ' + rest.rstrip('.') + '.')
+        if not self.saved and not self.committed and self.wants_change():
+            said = 'I changed nothing. ' + said
         text = ' '.join([said, *filter(None, extra)])
         if self.saved:
             return ('done' if fine else 'unproven'), text

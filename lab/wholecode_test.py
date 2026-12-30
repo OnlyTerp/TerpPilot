@@ -190,6 +190,20 @@ class Shop(unittest.TestCase):
         self.assertIn('{cents} ct', self.text('price.py'))
         self.assertTrue(any('only the label' in x for x in self.asked))
 
+    def test_work_that_was_dropped_is_not_told_as_done(self):
+        """A new file was proposed, he changed his mind, and the brain took its own proposal for the state of things."""
+        self.later = [None, None, 'add a till only for coins']
+        lie = '<done>That is there already, in src/till.py with its test.</done>'
+        status, say = self.order('add a till', lambda: '<write file="src/till.py">x = 1</write>', lie, lie, lie, lie, lie)
+        self.assertEqual('fail', status, say)
+        self.assertNotIn('there already', say)
+        self.assertTrue(any('not a line of it is in the files' in x and 'x = 1' in x for x in self.asked), self.asked)
+        self.assertFalse((self.root / 'src/till.py').exists())
+
+    def test_nothing_changed_is_said_by_the_program(self):
+        status, say = self.order('make the total quicker', '<done>It is quick already.</done>', '<done>It is quick already.</done>')
+        self.assertEqual(('answer', 'I changed nothing. It is quick already.'), (status, say))
+
     def test_a_no_to_running_is_said_and_is_no_done(self):
         self.no = ('Run the project',)
         status, say = self.order('tidy total', self.SAME + '<done>All tests pass.</done>', '<done>It is tidier.</done>')
