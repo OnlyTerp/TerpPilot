@@ -71,6 +71,25 @@ Otherwise `code`, `snippets` and most keys of `editor` change your file without 
 - `ports` sees that a server listens, not that it answers. It cannot start one, and leaves alone what belongs to Windows, to Docker or to another user.
 - Projects in WSL, over SSH or in a container are out of reach for `git`, `build`, `review` and `codefind`.
 
+## Roblox Studio
+
+With a place in front, try "Play", "Stop the test", "Group these" or "Why is it erroring?" Without a connection TerpPilot can use Studio's shortcuts and look for a script error in visible Output text. It cannot tell from a shortcut alone that Studio acted. **"Publish this place" asks before pressing Alt+P once.** Check the result or finish any dialog in Studio yourself.
+
+For edits and script navigation, turn on **Assistant → … → Manage MCP Servers → Enable Studio as MCP server** in [Studio](https://create.roblox.com/docs/studio/mcp). Add this to `data/setup.toml` and restart TerpPilot:
+
+```toml
+[servers.roblox]
+command = "cmd.exe"
+args = ["/d", "/c", '%LOCALAPPDATA%\Roblox\mcp.bat']
+```
+
+Leave only one place with that name open. TerpPilot asks to look in Studio for an hour. Your direct requests to play, stop and make reversible edits run without another question. Editing with over 50 objects selected asks first. Stop the test before editing.
+
+- Select parts in Explorer. "Make this part bigger" scales each by 25%. "Anchor these." "Turn off CanCollide." "Set transparency to fifty percent." "Put a spawn here" puts it on top of one selected part.
+- "Rename this to Lobby Door." "Find Lobby Door." "Move the camera to it." "Group these as Arena." "Undo that." A recorded change only goes back if it's still the last Studio edit.
+- "Open the Round Manager script." "Insert a script" puts it in ServerScriptService. "Put a local script in this" uses the selection. "Add a module script called Inventory."
+- "Why is it erroring?" looks for the latest script error in Output, tries to open the line and explains a likely cause. "Fix it" asks your recent coding agent, or name one: "Have Codex fix this error." **Review the message and destination.** Only after your yes does that agent get the place name, script path, line number, error and at most that one source line. Its own settings decide what it can do.
+
 ## What leaves your PC
 
 None of the twelve asks a model by itself. Finding, explaining and reviewing go by fixed rules on this PC. But:

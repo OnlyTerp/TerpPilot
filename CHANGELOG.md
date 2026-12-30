@@ -25,6 +25,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Price alerts.** Keep the chart and its price showing. TerpPilot watches the displayed price without a model and tells you once when it crosses the level. Try this: "Ping me when SOLUSDT breaks 150." (on a SOLUSDT chart) Say "Stop watching" to cancel.
 - **Spreadsheets by voice.** Select a table with its headings. Find who owes the most, flag overdue invoices, clean up names or make a chart. In Calc and Excel you can also combine three open files or turn a table into an unsaved summary or five slides. Try this: "Total these by month."
 - **Diagrams start at once.** The board and its headline appear right after you ask, and each piece is drawn as soon as your AI has written it. The finished diagram comes a second or two sooner. Say "Stop" or "Get rid of that" in the middle and all of it goes. Try this: "Draw me a diagram of how a game loop works."
+- **Roblox Studio.** Try this: "Play." Then "Stop the test." [Connect Studio](docs/CODING.md#roblox-studio) to find the line that broke, ask your coding agent for a fix or edit selected parts. Publishing asks first.
 
 ### Fixed
 
