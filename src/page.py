@@ -4224,17 +4224,19 @@ class Page(Window):
         end, self.fed_in = self.fed_in[-24:], self.fed_in + x
         if "\ud800" <= x <= "\udfff" or not was or self.in_front() or not self.into:
             return True
-        flat, till = lambda t: re.sub(r"\s+", " ", t.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")), time.perf_counter() + 1
-        before, after, had = flat(end).rstrip(), flat(end + x), flat(str(self.into.get("value") or "")).strip()
+        # A line break is no letter, so what was typed has none, and the box has. And the same words can stand there more than once: it counts how often
+        flat, till = lambda t: re.sub(r"\s+", " ", re.sub(r"[\r\n]+", "", t.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace"))), time.perf_counter() + 1
+        before, after, had, typed = flat(end).rstrip(), flat(end + x), flat(str(self.into.get("value") or "")), flat(self.fed_in)
+        owed = lambda part: had.count(part) + typed.count(part)
         settled = time.perf_counter() + .5      # the browser tells it a moment later
         while time.perf_counter() < till:
             time.sleep(.03)
             if (now := self.has_in_it(self.into)) is None:
                 break
             now = flat(str(now))
-            if after in now if before else now.strip() != had:
+            if now.count(after) >= owed(after) if before else now.strip() != had.strip():
                 return True
-            if before in now and time.perf_counter() > settled:
+            if (not before or now.count(before) >= owed(before)) and time.perf_counter() > settled:
                 self.fed_in = self.fed_in[:-len(x)]
                 return False
         return True

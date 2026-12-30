@@ -130,7 +130,9 @@ def browser(leaves=-1, text="the lamp keeper wrote letters to the harbor", box=T
     with patch.object(page, "u", c), patch.object(page.time, "sleep", lambda s: None), patch.object(page.letgo, "pause", lambda s: None), patch.object(page.native, "since", lambda k, who: c.GetAsyncKeyState(k)), patch.object(page.native, "title", lambda h: "New Tab" if c.tells == "title" and c.away() else "Pad"), \
             patch.multiple(page, create=True, panes=lambda h: [70]):
         try:
-            with t.goes_on(dict(el=el) if box else None) if hasattr(t, "goes_on") else contextlib.nullcontext(): t.chars(text)
+            with t.goes_on(dict(el=el) if box else None) if hasattr(t, "goes_on") else contextlib.nullcontext():
+                for i, line in enumerate(text.split("\n")):         # a line break is a key of its own
+                    c.text += "\n" * (i > 0); t.chars(line)
         except page.Stop as e: why = str(e)
     return c, text, why, proven
 
@@ -138,6 +140,9 @@ def browser(leaves=-1, text="the lamp keeper wrote letters to the harbor", box=T
 def chrome():
     for n in (0, 1, 15, 22, 42):
         c, text, _, _ = browser(n); check(f"he goes to another window at letter {n}: all of it arrives, each letter once", c.text, text)
+    song = "".join(f"\nLine {n} of the story about the lamp keeper and the sea" for n in range(1, 5))[1:]
+    for n in (80, 113, 124, 165):
+        c, text, _, _ = browser(n, song); check(f"  also when the lines are nearly the same, at letter {n}", c.text, text)
     c, text, _, _ = browser(12); check("the window is told that it is in front once, and that it is not when the text is there", c.said, [1, 0])
     c, text, _, _ = browser(); check("he stays: nothing is told", (c.text, c.said), (text, []))
     c, text, _, _ = browser(9, back=20); check("he comes back: the window is left alone after that", (c.text, c.said), (text, [1]))
