@@ -204,6 +204,13 @@ for yes in ("Yes.", "Yeah.", "Yes, send it.", "Do it!", "Sure."):
     check(f"{yes} over its voice approves nothing: it is quiet and asks once", got is True and done == ["quiet", ASK], (got, done))
     check("  the second time it only listens", s.over_its_voice(yes, 1.0, 1.4) is True and done == ["quiet", ASK, "quiet"], done)
     check("  on the usual track the usual rules hold", gate(yes, raw=False, pending=card)[:2] == (None, []))
+check("a yes that stands far out of all that could be left of its voice counts", gate("Yes.", sure=True, pending=card)[:2] == (None, []) and gate("Stop.", sure=True, pending=card)[:2] == (None, []))
+check("  not if it said that itself then, nor while the question is still being read", gate("Yes.", "say yes", sure=True, pending=card)[:2] == (False, []) and gate("Yes.", sure=True, pending={"put": None})[:2] == (False, []))
+check("  into its very last word it counts, if it is so clearly his", gate("Yes.", sure=True, out=True, pending={"put": None})[:2] == (None, []) and gate("Yes.", out=True, pending={"put": None})[:2] == (False, []))
+s = session(speaking=True, mode="", far=lambda: False, doing=lambda: "", unsent=lambda: False)
+check("a Wait that was hardly read makes it quiet while it only talks", s.unsure("Wait") and not s.unsure("Weight"))
+s.doing = lambda: "tidy the desk"
+check("  while a job runs that is asked, as before", not s.unsure("Wait"))
 check("the usual track says the same: then a stop and a no count at once", gate("Stop.", usual="Stop!")[:2] == (None, []) and gate("No.", usual="No.", pending=card)[:2] == (None, []))
 check("  not if it says something else", gate("Stop.", usual="Yes.", pending=card)[0] is True)
 check("  and never a yes", gate("Yes.", usual="Yes.", pending=card)[0] is True)

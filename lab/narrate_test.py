@@ -115,7 +115,10 @@ def phrases():
     for text in ("where is the cursor", "What is focused?", "which box am I in"): check(f"the keyboard: {text}", q(text) == "focus", q(text))
     check("nothing was said yet, so there is nothing to say again or go on with", q("say that again") is q("go on") is None, (q("say that again"), q("go on")))
     c.s.lastly, c.s.rest = "It is raining.", dict(at=time.time(), text="Take a coat.", after="")
-    for text in ("Say that again.", "say that again please", "What did you say?", "What did you say just now?", "What did you say now, please?", "Repeat that", "Sorry, I didn't catch that", "Come again?"): check(f"again: {text}", q(text) == "again", q(text))
+    for text in ("Say that again.", "say that again please", "What did you say?", "What did you say just now?", "What did you say now, please?", "Repeat that", "Sorry, I didn't catch that", "Come again?", "Sorry, I didn't get that.", "I missed that, say it again"): check(f"again: {text}", q(text) == "again", q(text))
+    c.s.stilled = time.perf_counter()
+    for text in ("Sorry, what?", "What?", "Huh?"): check(f"right behind its words: {text}", q(text) == "again", q(text))
+    c.s.stilled = c.s.cut = time.perf_counter() - 60; check("  a minute later that is about something else", q("What?") is None, q("What?"))
     for text in ("Go on.", "continue", "Keep going, please", "what were you saying?", "Tell me the rest", "Finish your sentence"): check(f"the rest: {text}", q(text) == "on", q(text))
     for text in ("say the word again", "go on YouTube", "continue the video", "what did you do with the file", "what is on the menu", "what did he say", "repeat the song", "go ahead", "say every word", "what is on the screen of my phone", "what does the screen say about parking", "describe the picture", "stop saying that"):
         check(f"not for here: {text}", q(text) is None, q(text))
@@ -156,6 +159,21 @@ def cut():
     c.plays = False; c.s.speak("Old one. Old two."); until(lambda: len(c.v.saying) == 2 and c.pushed[-1].get("wav")); c.hears("stop"); c.plays = True; old = c.s.rest["text"]
     add = c.v.flow(); add("New one. "); until(lambda: c.v.saying, 1); until(lambda: not c.v.saying); c.v.hush(); c.s.speak("New one. New two."); check("cut off while the next one was being written: only the end of that one is left", old == "Old one. Old two." and c.s.rest["text"] == "New two.", (old, c.s.rest))
     c.plays = False; tale = " ".join(f"word{n}" for n in range(150)) + "."; c.s.speak(tale); until(lambda: c.pushed[-1].get("wav")); k = c.v.saying[-1][0]; c.v.spoke(k, False); c.v.paused(k, .9); c.hears("stop"); check("the last tenth of a sentence of 150 words is not its last word", c.s.rest["text"] == tale, c.s.rest); c.plays = True
+    def middle(text, *turns):
+        c.plays = False; c.s.speak(FOUR); until(lambda: len(c.v.saying) == 4 and c.pushed[-1].get("wav")); k = c.v.saying[0][0]; c.v.spoke(k, False); c.v.spoke(k, True); c.v.spoke(k + 1, False); c.v.paused(k + 1, .4); had = len(c.spoken)
+        c.brain.lines, c.plays = [list(t) for t in turns], True; asked = c.brain.asked; c.hears(text); until(lambda: "Parking is free." in " ".join(c.spoken[had + 1:]), 4); time.sleep(.1); return " ".join(c.spoken[had + 1:]), c.brain.asked - asked
+    turned, near = [], c.s.whose; c.s.terppilot.services = dict(c.s.terppilot.services or {}, pc=lambda step, page: turned.append(step["act"]))
+    for text in ("Louder.", "quieter"):
+        said, asked = middle(text); check(f"{text} in the middle of an answer: it is, and the answer goes on", said == "It closes at six. On Sunday it is closed. Parking is free." and asked == 0 and turned, (said, asked, turned)); turned.clear()
+    said, asked = middle("mute"); check("  mute is no wish to hear the rest", said == "", said)
+    c.s.ears.said, c.s.whose = [(None, 0, 0)], Fake(another=lambda sound: True, doubt=lambda *a: "")
+    said, asked = middle("I think we should order pizza tonight.", [dict(do="answer", say="(not for me)")]); told = c.brain.told[-1]
+    check("two others talk: the brain hears that it was another voice, says nothing, and the answer goes on", said == "It closes at six. On Sunday it is closed. Parking is free." and "did not quite sound like the user's own voice" in told, (said, told[-500:]))
+    said, asked = c.ask("When does the baker close?", [dict(do="answer", say="At noon.")]); check("  what was meant for it is answered as ever", said == ["At noon."], said)
+    c.s.whose = Fake(another=lambda sound: False, doubt=lambda *a: ""); said, asked = c.ask("When does the butcher close?", [dict(do="answer", say="At one.")]); check("  and in his own voice the brain is told nothing of it", said == ["At one."] and "own voice" not in c.brain.told[-1], (said, c.brain.told[-1][-400:]))
+    c.s.whose, c.s.ears.said = near, []
+    c.s.active, asked, seen = "Click in that post", c.brain.asked, len(c.logs); c.hears("The mic's on."); until(lambda: any(k == "remark" for k, _ in c.logs[seen:]), 3); c.s.active = None
+    check("said to somebody in the room while a click runs: no part of it, and no request", any(k == "remark" for k, _ in c.logs[seen:]) and c.brain.asked == asked, c.logs[seen:])
     c.s.rest = dict(at=time.time(), text="a", after=""); c.s.lastly = "b"; c.n.done.append(dict(at=time.time(), goal="g", steps=[("x", True)], status="done", say=""))
     c.n.forget(time.time() - 60); check("forget the last minute: what it did is gone as well", not c.n.done)
     c.close()

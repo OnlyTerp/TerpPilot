@@ -27,8 +27,9 @@ AFTER, STEADY, LOOKS = (15, 30, 60), 2, .25        # seconds of quiet before a l
 KEEPS = 180                 # seconds in which "go on" means what he cut off
 NOW = r"(?: (?:right now|(?<! just )now|please|thanks|thank you|terp ?pilot|terp|again|for me|exactly|bro|man))*"
 AGAIN = re.compile(r"(?:say|repeat) (?:that|it) (?:again|once more|one more time)|repeat (?:that|yourself|what you (?:just )?said|(?:the|your) (?:last )?(?:answer|sentence|question))|say again|come again|pardon(?: me)?|"
-                   r"what (?:did you|was it you) (?:just )?(?:say|said)(?: again| just now)?|what was that(?: again)?|i (?:didn't|did not|couldn't) (?:quite )?(?:catch|hear) (?:that|you|it|what you said)|"
+                   r"what (?:did you|was it you) (?:just )?(?:say|said)(?: again| just now)?|what was that(?: again)?|i (?:didn't|did not|couldn't) (?:quite )?(?:catch|hear|get) (?:that|you|it|what you said)|i missed that(?: say (?:it|that)(?: again)?)?|"
                    r"read (?:me )?(?:the|your) last (?:answer|message)(?: again)?")
+WHAT = re.compile(r"(?:wait )?(?:what|huh)")       # "Sorry, what?" right behind its words
 BARE = r"go on|continue|carry on|keep going"
 ON = re.compile(rf"{BARE}|keep talking|go on with (?:that|it|what you were saying)|finish (?:that|what you were saying|your (?:sentence|answer))|(?:what was|tell me|say|give me|and) the rest(?: of (?:it|that|your answer))?|"
                 r"what were you (?:saying|going to say|about to say)|(?:so )?you were saying|where were we|what was the last part")
@@ -110,7 +111,7 @@ class Narrate:
                 return act("did", before=True)
         if s.state == "live" and s.voice.kind == "chatgpt" or self.host.busy():     # that voice says these itself, and a guide or a reading has an "again" of its own
             return None
-        if self.again(text) and s.lastly:
+        if s.lastly and (self.again(text) or WHAT.fullmatch(said) and (s.speaking or time.perf_counter() - max(s.stilled, s.cut) < 12)):
             return act("again")
         if self.rest(text) and not (re.fullmatch(BARE, said) and any(self.plain(r.get("label") or "") == said for r in (getattr(window, "rows", None) or {}).values())):        # a button with that name
             return act("on")

@@ -509,8 +509,9 @@ A_THING = re.compile(r"^(?:is|isn't|was|does|doesn't|has|keeps?|means|works?|set
 
 
 # What people say while somebody else talks, or once they have heard it. It asks for nothing.
-NOD = re.compile(r"^(?:(?:m+(?:h+m+)*h*|(?:h+m+)+|uh+ ?huh+|ah|a(?:ha)+|oh|okay|ok|k|yeah|yep|yup|right|cool|nice|great|wow|gotcha|got it|i see|all ?right|alright|interesting|perfect|thanks|thank you|makes sense|fair enough)(?: |$))+$")
-UM = re.compile(r"^(?:(?:u+h*m+|u+h+|e+h+m*|er+m*|(?:h+m+)+|m+(?:h+m+)*|ah|oh|well|so|like)(?: |$))+$")
+LAUGH = r"ha+h*|a?(?:h[aeio]+h*){2,}|lol|lmao"          # "Hahaha", "ah ha ha", "hehe"
+NOD = re.compile(rf"^(?:(?:{LAUGH}|m h m|m+(?:h+m+)*h*|(?:h+m+)+|uh+ ?huh+|ah|a(?:ha)+|oh|okay|ok|k|yeah|yep|yup|right|cool|nice|great|wow|gotcha|got it|i see|all ?right|alright|interesting|perfect|thanks|thank you|makes sense|fair enough)(?: |$))+$")
+UM = re.compile(rf"^(?:(?:{LAUGH}|u+h*m+|u+h+|e+h+m*|er+m*|(?:h+m+)+|m+(?:h+m+)*|ah|oh|well|so|like)(?: |$))+$")
 OFFERS = re.compile(r"\?|\b(?:want me to|should i|shall i|i (?:can|could)(?!'t|not)|would you|let me know|if you (?:want|like|say)|tell me)\b", re.I)
 
 

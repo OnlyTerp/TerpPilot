@@ -484,6 +484,12 @@ def last_reply(session, result, rules):
         return PreviousReply(time.perf_counter(), rules, text[:360], doc, native.under_mouse(page.at["window_id"]) if doc else None)
 
 
+def beside_the_answer(r):
+    """"Louder" in the middle of an answer is about how he hears it, and the talk of two others about nothing at all: the answer goes on."""
+    steps = r.get("steps") or []
+    return bool(r.get("aside") or r["status"] == "done" and steps and all(s.get("do") == "listen" and s.get("act") == "voice" or s.get("act") in ("louder", "quieter", "volume") and s.get("to") != 0 for s in steps))
+
+
 class Session:
     """Everything behind one call window."""
     waking, gone = None, False              # the thread that fetches the thinker; is all of this over
@@ -2116,6 +2122,13 @@ class Session:
         agents = self.host.addons.get("agents")
         return agents is not None and (id(agents), agents.session_rules()) == scope
 
+    def on_with_it(self):
+        """The rest of the answer that he, or somebody else in the room, has just talked into."""
+        rest = self.rest
+        if rest and rest.get("scope") is None and rest["at"] > self.his - 5 and self.state == "live" and not (self.mode or self.pending):
+            self.rest = None
+            self.tell(rest["text"])
+
     def cut_short(self, cut):
         """He cut in. What was not said aloud he does not know, and neither the brain nor the next call may think he does. "Go on" says it."""
         if not answers(self, " ".join([cut["heard"], *cut["rest"]]).strip()):        # only how far the job is: by the time he says "go on" that is old, and what he missed before stays
@@ -2808,8 +2821,9 @@ class Session:
         return bool(f and not (f.left or f.over or f.withdrawn))
 
     def unsure(self, said):
-        """The speech model is not sure of these words. A stop or a "No, wait" counts all the same while the request before it is still here: that is mended by asking again, and a message that went out is not."""
-        return bool((words.is_stop(said) or recall.takes_back(said)) and not self.far() and self.unsent())
+        """The speech model is not sure of these words. A stop or a "No, wait" counts all the same while the request before it is still here: that is mended by asking again, and a message that went out is not.
+        And while its own voice talks with nothing at work, "Wait" costs a "go on" at most, and to talk on over him is worse."""
+        return bool(not self.far() and ((words.is_stop(said) or recall.takes_back(said)) and self.unsent() or self.speaking and words.quiets(said) and not (self.mode or self.doing())))
 
     def unclear_words(self, wrote, began):
         """He said something behind a request to an app, and nobody can read it. It may have been a stop, so he is told, and the request waits until he has said it again. Anywhere else it may be a cough or a television."""
@@ -6428,6 +6442,8 @@ class Session:
                                 self.tell(spoken, current=current)
                             else:
                                 self.tell(spoken)
+                if not errand and beside_the_answer(r):
+                    self.on_with_it()
                 if (r["status"] == "done" or getattr(getattr(self.terppilot, "kept", None), "state", "no") != "no") and not errand and getattr(self.terppilot, "pressed", None):
                     threading.Thread(target=self.look_on, args=(epoch,), daemon=True).start()
             if self.goals >= FRESH or self.goals >= 0 and full(self.terppilot):
