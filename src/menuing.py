@@ -15,6 +15,7 @@ import gaming
 import knobs
 import native
 import pointing
+import small
 import words
 from native import u
 from page import comtypes
@@ -237,6 +238,14 @@ class Menuing:
                 return do("fold", way=way) if self.meant(window, now, {"TreeItem"}) else None
             return do("fold", name=what, way=way, more=True) if self.find(window, what, self.folds(window)) else None
         rows = lambda: [r for r in self.rows(window).values() if self.picks(window, r)]
+        below = t in ("the one below", "open the one below", "open the one below it")
+        m = NTH_ONE.fullmatch(t)
+        if (below or m and m["verb"] in ("open", None) and " " in t) and not (self.now and self.now.kind != "rows") and not self.host.terppilot.open:
+            app = str(window.app).casefold()
+            mail = on_page(window) and re.search(r"(?i)://(?:mail\.google|outlook\.(?:office|live|office365)|mail\.yahoo)\.", window.url)
+            direct = not on_page(window) and (t.startswith("open ") or app in ("explorer.exe", "robloxstudiobeta.exe", "devenv.exe", "outlook.exe", "olk.exe", "thunderbird.exe"))
+            if (mail or direct) and rows():
+                return do("open", below=True) if below else do("open", n=ORD[m["nth"]] if m["nth"] else number(m["n"]))
         if SHOWN.fullmatch(t):
             return do("list") if rows() else None
         if (m := STEP.fullmatch(t)) and (m["said"] or m["one"] or m["end"]) and m["said"] not in ("one", "song", "message", "mail", "email", "picture", "photo", "choice", "command", "option"):      # the next song is the player's
@@ -361,12 +370,21 @@ class Menuing:
                         return hit
         return walk(u.GetMenu(hwnd), [], 3)
 
-    def group(self, window, now=None):
+    def group(self, window, now=None, ordinal=None):
         """The list he means, in its order: [(number, row)]. The one he was in, else the one with the cursor or a selection in it."""
+        import pagelist
         rows, some = window.rows, {}
         for i, r in rows.items():
-            if self.picks(window, r):
+            if self.picks(window, r) and not (r.get("hidden") or r.get("offscreen") or r.get("pinned") or r.get("head") or pagelist.EXCLUDED.match(r["label"])):
                 some.setdefault(self.nest(window, r), []).append((i, r))
+        for group in some.values():
+            if all(r.get("at") or r.get("frame") for _, r in group):
+                reverse = pagelist.rtl(r for _, r in group)
+                def position(pair):
+                    r = pair[1]
+                    x, y = r["at"][:2] if r.get("at") else (r["frame"]["x"], r["frame"]["y"])
+                    return y, -x if reverse else x
+                group.sort(key=position)
         if now and now.kind == "rows":
             for x in some.values():
                 if len({r["label"] for _, r in x} & set(now.names)) > min(len(x), len(now.names)) / 2:          # what is under one folder is a part of its tree
@@ -376,6 +394,9 @@ class Menuing:
         rank = lambda x: (any(r.get("focused") for _, r in x), x[0][1]["role"] != "TreeItem", any(r.get("selected") for _, r in x))
         best = sorted(some.values(), key=rank, reverse=True)
         if len(best) > 1 and rank(best[0]) == rank(best[1]):
+            if ordinal and all(abs(ordinal) <= len(g) for g in best[:2]) and pointing.local(self.host):
+                a, b = (words.shown(g[ordinal - 1 if ordinal > 0 else ordinal][1]["label"])[:64] for g in best[:2])
+                raise small.Which(f"Which one: {a} or {b}? Say the name.")
             raise Trouble("There is more than one list here. Select something in the right one by its name first")
         return best[0]
 
@@ -729,9 +750,9 @@ class Menuing:
         return tree[k + 1:k + 1 + len(tree) - len(before)] if before and len(tree) > len(before) else []
 
     # ---- lists
-    def rows_now(self, window, keep=None):
+    def rows_now(self, window, ordinal=None):
         """The list he is in as an Offer, with its place in it."""
-        some, old = self.group(window, self.now), self.now if self.now and self.now.kind == "rows" else None
+        some, old = self.group(window, self.now, ordinal), self.now if self.now and self.now.kind == "rows" else None
         now = Offer(window, "rows", [r["label"] for _, r in some], "The list" if some[0][1]["role"] != "TreeItem" else "The tree", ids=[i for i, _ in some])
         on = [k for k, (_, r) in enumerate(some) if r.get("selected")]
         now.at = on[0] if on else now.names.index(old.names[old.at]) if old and old.at is not None and now.names.count(old.names[old.at]) == 1 else None
@@ -840,8 +861,25 @@ class Menuing:
 
     def enter(self, step, window):
         """Opens the line he is on, or the third one."""
-        now, some, _ = self.rows_now(window)
-        k = self.which(step, now)
+        now, some, selected = self.rows_now(window, step.get("n"))
+        if step.get("below"):
+            if now.at is None:
+                focused = [k for k, (_, r) in enumerate(some) if r.get("focused")]
+                if len(focused) == 1:
+                    now.at = focused[0]
+            if now.at is None or len(selected) > 1:
+                raise small.Which("Below which item? Say its name.")
+            def place(r):
+                if r.get("at"):
+                    return r["at"]
+                if f := r.get("frame"):
+                    return f["x"], f["y"], f["x"] + f["w"], f["y"] + f["h"]
+            anchor = place(some[now.at][1])
+            k = next((i for i in range(now.at + 1, len(some)) if not anchor or (box := place(some[i][1])) and box[1] >= anchor[3] and anchor[0] < box[2] and anchor[2] > box[0]), None)
+            if k is None:
+                raise Trouble("There is nothing below that item.")
+        else:
+            k = self.which(step, now)
         id, row = some[k]
         name, was, had = row["label"][:60], self.state(window), self.tops(window)
         if row["role"] == "TreeItem" and self.is_open(window, row) is not None:
