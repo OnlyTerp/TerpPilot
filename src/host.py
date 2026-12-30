@@ -527,7 +527,7 @@ class Host:
         steps = door.each(self, "quick", own=lambda a: (said if getattr(a, "WHOLE", False) else plainly, window), enough=bool, wait=wait or 2 * door.WAIT,
                           first=[name for name, at in getattr(self, "lately", ()) if time.monotonic() - at < LASTS] if len(plainly.split()) < 6 else (), right=lambda step: not step or isinstance(step, reflex.Reflex) or isinstance(step, dict) and isinstance(step.get("do"), str))
         step = steps and steps[-1][1] or None
-        if isinstance(step, dict) and not part:
+        if isinstance(step, dict) and step.get("do") != "agent" and not part:          # a message to an agent is looked at by agents.serve(), which says "Nothing was sent"
             if reflex.swallowed(said, [] if step.get("act") == "long" else reflex.texts(step), lambda front: reflex.shaped(front) or self.quick(front, window, wait, True)):
                 return None
             self.hummed, self.asked = text, said
