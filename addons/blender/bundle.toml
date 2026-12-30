@@ -1,6 +1,6 @@
 manifest = '''schema_version = "1.0.0"
 id = "terppilot"
-version = "0.5.1"
+version = "0.5.2"
 name = "TerpPilot"
 tagline = "Apply spoken edits to a mesh"
 maintainer = "TerpPilot"
@@ -10,5 +10,6 @@ license = ["SPDX:Apache-2.0"]
 '''
 
 [files]
-"blender_pilot.py" = "34be375d5125b48d5a653cc45a2fdf28cea2658bfa8abcecb15487386af939f5"
+"blender_pilot.py" = "7c23bc82f5eead93b8d87f158efd69ff3b808557f042010a97d0e364c173e308"
+"blender_models.py" = "d332721f794e28fb9b330a20ad086b33a578eb724ef19245a2d5ab88d30bf36b"
 "blender_props.py" = "8b94b304a63c739f5b621f4e0853d2b5373f7660681003173d9f86bf96d35e44"

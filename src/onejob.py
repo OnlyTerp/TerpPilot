@@ -10,6 +10,7 @@ import re
 import time
 
 import effects
+import made
 import privacy
 import reflex
 import tongue
@@ -115,7 +116,7 @@ def parts(goal):
 
 
 def several(goal):
-    return len(str(goal or "").split()) >= 12 and len(parts(goal)) >= 2
+    return len(str(goal or "").split()) >= 12 and (len(parts(goal)) >= 2 or made.crosses(goal))
 
 
 # The shortcut grammar intentionally doesn't split "then change". For display only,
@@ -219,7 +220,7 @@ WORK = re.compile(r"(?i)\b(?:run|execute|terminal|shell|command(?: line)?s?|git|
 def cannot_here(ending, pilot):
     """For any order: it says that it cannot do some work with files, code or a program, and has not taken one step. It goes back once, with what this PC has for it."""
     say = str(ending.get("say") or "")
-    if ending["do"] not in ("fail", "ask", "answer") or pilot.steps or pilot.fell or not CANNOT.search(say) or ONLY_HIS.search(say) or PERSON.search(say) or not WORK.search(say) or ASKS.match(pilot.goal):
+    if ending["do"] not in ("fail", "ask", "answer") or pilot.steps or pilot.fell or getattr(pilot.inner, "status", "") == "declined" or not CANNOT.search(say) or ONLY_HIS.search(say) or PERSON.search(say) or not WORK.search(say) or ASKS.match(pilot.goal):
         return ""
     part = (getattr(pilot.host, "addons", None) or {}).get("filework")
     if not part:

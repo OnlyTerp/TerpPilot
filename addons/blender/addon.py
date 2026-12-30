@@ -10,7 +10,7 @@ import time
 import tomllib
 import zipfile
 
-from .spoken import check_copy, copy_request, parse
+from .spoken import check_copy, copy_request, hued, parse, selection_copy
 from .jobs import job, reserved
 from .sculpt import build, wish
 
@@ -28,10 +28,11 @@ class Addon:
     DO = {"blender"}
     PROOF = "Blender answered"
     PROMPT = '''
-    {"do":"blender","words":"move this up 2 meters"}  One edit in the Blender window in front, word for word: select Barrel; select this (under the mouse); move this up 2 meters (down, left, right, forward, back; mm, cm, units; or: move this 2 meters on x); rotate this 90 degrees around z; scale this by 1.5 (or: on z); extrude the top face 0.5 meters; extrude this face 0.5 meters; bevel this by 5 mm with 3 segments (or these edges); mirror this on x; make this matte red (glossy, metallic; one plain color); make this low poly (half the triangles); unwrap this; apply scale; put the origin at the bottom (or center); fix the origin and scale for unity; rename this to Crate; check this mesh (counts triangles); point the camera at this; render a preview; export this as fbx for roblox (glb; unity, godot); undo everything.
+    {"do":"blender","words":"move this up 2 meters"} In front, one edit: select Barrel; select this (under mouse); move this 2 meters on x; rotate this 90 degrees around z; scale this by 1.5; extrude the top face 0.5 meters; bevel this by 5 mm with 3 segments; mirror this on x; make this matte red (glossy, metallic); make this low poly; unwrap this; apply scale; put the origin at the bottom; fix the origin and scale for unity; rename this to Crate; check this mesh; point the camera at this; render a preview; export this as fbx for unity; undo everything.
     Also: add a cube (plane, cone, cylinder, UV sphere, ico sphere, torus; at the 3D cursor); switch to front view (back, top, bottom, left, right; not the camera).
-    Sized, colored GLB copy of the selected mesh: ONE step {"do":"blender","words":"export a green copy 1.5 meters tall as glb in Props"} (his final values; omit "in Props" unless a new folder was named).
-    Smaller or bigger without a number is 1.25 or 0.8. One step for each edit, only what he asked for. End with done, no expect. Without the helper or for other jobs, use visible controls, checking each effect. Never run scripts.
+    Named object: list the objects; export a dark slate copy of SeaRock 1.5 meters tall as glb (wide, deep, across; 0.5 times its size). Only his colour, size and new folder ("in Props"). Smaller/bigger: 0.8/1.25. No scripts, keys or expect.
+    Selected model, character or kit: ONLY {"do":"blender","words":"export selection for Godot"} or {"do":"blender","words":"export selection for Roblox"}. This takes his final size, sheet, rig and named clip. No select, scale or other Blender step. Roblox ends at the checked glTF file. For Godot use engine add with the returned file then engine save.
+    One step for each edit, only what he asked for. Without the helper or for other jobs, use visible controls, checking each effect.
     '''
 
     def __init__(self, host):
@@ -63,8 +64,13 @@ class Addon:
         if 'mark' in step:
             command = dict(action='undo', mark=step['mark'])
         else:
-            order = self.host.order.partition(' user: ')[0]
-            command = parse(order) or job(order)
+            first, *earlier = self.host.order.split(' user: ')
+            order, all_ = first, ' '.join([*earlier, first])           # what he said before counts where he points back to it or answers a question, and then his last word stands last
+            words = str(step.get('words') or '')
+            command = selection_copy(order, order) or selection_copy(order, words)
+            if not command and re.search(r'(?i)\b(?:godot|roblox)\b', order) and re.search(r'(?i)\b(?:select|selected|selection|pick)\b', order) and re.search(r'(?i)\b(?:export|into|level|project)\b', order) and not copy_request(order):
+                raise RuntimeError('Use export selection for Godot or Roblox. Do not edit the source.')
+            command = command or parse(order) or job(order)
             if not command and reserved(order) and not copy_request(order):
                 raise RuntimeError('I cannot verify that whole Blender request. I left the scene alone.')
             if not command and not copy_request(order) and (spec := wish(order)):
@@ -75,10 +81,12 @@ class Addon:
                 command = parse(re.sub(r'\s*\([^()]*\)', '', str(step.get('words') or '')))
                 if command and copy_request(order) and command['action'] != 'gamecopy':
                     raise RuntimeError('Export the sized copy in one step without editing the original.')
+                if command and command['action'] == 'material' and not (re.search(rf"\b{command['color']}\b", order, re.I) if 'rgb' not in command else hued(command['color'], all_)):
+                    raise RuntimeError('Say the material color directly. I will not substitute a different color.')
         if not command:
             raise RuntimeError('Say one Blender edit at a time, including its amount and axis.')
-        if command['action'] == 'gamecopy':
-            check_copy(order, command)
+        if command['action'] == 'gamecopy' and not command.get('target'):
+            check_copy(all_, command)
         reply = self.exchange(window.at, command)
         if reply.get('error'):
             raise RuntimeError(reply['error'])

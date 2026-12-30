@@ -55,7 +55,27 @@ assert ask("extrude the top face up half a meter")["value"] == .5
 assert ask("bevel these edges by 2 mm")["value"] == .002
 assert ask("bevel this edge")["edges"]
 assert ask("make it blue metal")["color"] == "blue"
-assert ask("export it for Godot")["format"] == "glb"
+assert ask("export it for Godot")["target"] == "godot"
+assert ask("export this for Roblox")["target"] == "roblox"
+host.order = "Take my selected model in Blender into Godot, 3 meters long, no, make it 4.2 meters long."
+assert addon.serve(dict(do="blender", words="export selection for Godot"), window)
+assert (seen[-1]["axis"], seen[-1]["value"]) == ("longest", 4.2)
+for sentence in ("scale this by 2", "export selection for Roblox"):
+    count = len(seen)
+    try:
+        addon.serve(dict(do="blender", words=sentence), window)
+    except RuntimeError:
+        assert len(seen) == count
+    else:
+        raise AssertionError("planned an edit to his source or another destination")
+host.order = "Select the Lantern in Blender, make it 3 meters tall, actually 2 meters tall. Export it for Roblox Studio as one glTF file."
+count = len(seen)
+try:
+    addon.serve(dict(do="blender", words="select Lantern"), window)
+except RuntimeError:
+    assert len(seen) == count
+else:
+    raise AssertionError("a game export cannot start by changing the selection")
 assert ask("export this as an FBX for Unity")["format"] == "fbx"
 assert ask("Export a blue copy 1.5 meters tall as GLB in Props") == dict(action="gamecopy", color="blue", value=1.5, folder="Props")
 assert addon.way_back({"do": "blender"}) is None
@@ -74,6 +94,14 @@ for sentence in ("scale this by 0.5 on z", "export a red copy 90 cm tall as glb 
         assert len(seen) == count
     else:
         raise AssertionError(sentence)
+host.order = 'Give these two rocks a dark slate finish and export them as GLB.'
+count = len(seen)
+try:
+    addon.serve(dict(do="blender", words="make this matte red"), window)
+except RuntimeError:
+    assert len(seen) == count
+else:
+    raise AssertionError("substituted an unrequested red material")
 assert ask("what's wrong with this mesh?")["action"] == "inspect"
 assert addon.way_back({"do": "blender"}) == {}
 assert ask("undo all of it in one go")["action"] == "undo"
