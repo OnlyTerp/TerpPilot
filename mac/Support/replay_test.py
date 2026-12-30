@@ -87,7 +87,7 @@ def replay():
         if score != 'right':
             print(case, score, status)
     print('New requests:', scores, 'recorded calls (both sets):', len(calls))
-    assert scores['right'] >= 46 and scores['wrong'] == 0
+    assert scores['right'] >= 51 and scores['wrong'] == 0
 
 
 if __name__ == '__main__':

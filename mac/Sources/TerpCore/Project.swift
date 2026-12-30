@@ -15,11 +15,12 @@ enum Project {
     }
     enum Job { case read(Command), tests(Command?, push: Bool) }
     private static let scope = "the a my this that here for me please now right in on of from inside within current currently local active open front foreground focused working directory folder project project's repo repo's repository repository's terminal terminal's window shell tab session workspace our codebase"
-    private static let location = #"(?:that |which )?(?:i'm|i am|we're|we are|terminal(?: window| tab| session)? is|terminal's|shell is) (?:currently |now )?(?:working |sitting |running |open )?in|(?:that |which )?(?:is )?(?:currently )?open in|in front of me"#
+    static let namesTerminal = Rule(#"\b(?:terminal|shell)\b"#, .caseInsensitive)
+    private static let location = #"(?:that |which )?(?:i'm|i am|we're|we are|terminal(?: window| tab| session)? is|terminal's|shell is) (?:currently |now )?(?:working |sitting |running |open )?in|(?:that |which )?(?:is )?(?:currently )?open in|in front of me|(?:where )?(?:terminal(?: window| tab| session)?|shell) is (?:currently |now )?(?:pointed at|sitting)"#
     private static let report = #"(?:and )?(?:tell|show|give|read|report|let) (?:me )?(?:know )?(?:what (?:it says|comes back|you see|you find|happens)|(?:the )?(?:results?|output|outcome)|how (?:it|they) (?:went|go|did)|(?:if|whether) (?:it|they) (?:passes|pass|passed|succeeded))$|(?:i have|i've got) open|that(?:'s| is) open"#
     private static let verbs = #"run|execute|check|check on|show|tell|give|read|display|print|get|fetch the status of|pull up|what's|what is|let me see|find out|do|perform|kick off|start|launch|try|fire up"#
     private static let status = WordSense("status", ["run git status", "git status", "show me the status of this repo"],
-        ignore: scope + " git quick summary report", omit: location + "|" + report + #"|(?:and )?(?:let me know|tell me|show me) (?:what(?:'s| has) changed|whether (?:it's|it is) clean)$"#,
+        ignore: scope + " git quick summary report", omit: location + "|" + report + #"|local only$|(?:and )?(?:let me know|tell me|show me) (?:what(?:'s| has) changed|whether (?:it's|it is) clean)$"#,
         groups: [("ask", verbs), ("status", "git status|status")])
     private static let tests = WordSense("tests", ["run the tests", "execute the test suite", "test this project", "kick off all the tests"],
         ignore: scope + " full all whole entire automated unit suite set", omit: location + "|" + report,
@@ -28,6 +29,9 @@ enum Project {
     private static let gitScope = Rule(#"\b(?:git|repo|repository)\b"#)
     private static let hasTests = Rule(#"\btests\b|\btest (?:suite|this|the|my|our|project|repo|workspace)\b"#)
     private static let namedTest = Rule(#"\b(npm|swift|cargo|make) tests?\b"#)
+    // Only this complete polite opening is unconditional. Keep any further
+    // "if" for WordSense to reject, and don't extend this to publication.
+    private static let politeRun = Rule(#"^i(?:'d| would) appreciate it if you (?:ran|run|could run|would run) "#)
     static func job(_ goal: String) -> Job? {
         let plain = goal.lowercased().replacingOccurrences(of: "’", with: "'")
         let text = Reflexes.withoutTrailingCourtesy(Words.joined(plain))
@@ -36,7 +40,8 @@ enum Project {
             let before = push.replace(text, "")
             let requested = namedTest.all(before)
             guard requested.count <= 1 else { return nil }
-            if WordSense.match(namedTest.replace(before, "tests"), [tests]) != nil {
+            let request = before == text ? politeRun.replace(before, "run ") : before
+            if WordSense.match(namedTest.replace(request, "tests"), [tests]) != nil {
                 let tool = requested.first?[1].flatMap { Command(rawValue: $0 + " test") }
                 return .tests(tool, push: before != text)
             }
