@@ -667,7 +667,7 @@ class Privacy:
             queue = Agents.saved(path)
             if queue is None:
                 return False
-            left = {k: [x for x in queue[k] if x[at] < since] for k, at in (("kept", "at"), ("open", "since"), ("eyes", "at"), ("answers", "at"), ("contacts", "at"), ("projects", "at"))}
+            left = {k: [x for x in queue[k] if x[at] < since] for k, at in (("kept", "at"), ("open", "since"), ("eyes", "at"), ("answers", "at"), ("contacts", "at"), ("projects", "at"), ("queue", "at"))}
             if left != queue:
                 now = os.lstat(path)
                 if (before.st_ino, before.st_size, before.st_mtime_ns) != (now.st_ino, now.st_size, now.st_mtime_ns):

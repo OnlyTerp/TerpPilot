@@ -19,13 +19,16 @@ LITERAL = re.compile(r"[^\w ',.!?:;…–—\-]|(?<!\w)'|'(?!\w)|\b(?:can|could|
                      r"\b(?:how (?:do|can|to)|if(?! you would[.!?]*$)|unless|then|whether)\b")
 
 
+HESITATES = frozenset(("uh", "um", "uhm", "er", "erm", "hmm"))
+
+
 def phrase(goal):
     if not goal or len(goal) > 280:
         return ''
     text = goal.casefold().replace('’', "'")
     if LITERAL.search(text):
         return ''
-    return SUFFIX.sub('', PREFIX.sub('', ' '.join(re.findall(r"[\w']+", REASON.sub('', text)))))
+    return SUFFIX.sub('', PREFIX.sub('', ' '.join(w for w in re.findall(r"[\w']+", REASON.sub('', text)) if w not in HESITATES)))
 
 
 class Meaning:

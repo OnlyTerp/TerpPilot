@@ -145,7 +145,7 @@ BROWSING = (
             reject=r'^(?:back up|backup)\b(?!.*\bone page\b)|^(?:back|last|previous|prior|earlier|before)$|\b(?:previous|last|prior|earlier) (?:tab|window|site|article)\b'),
     *(Meaning(key, f'scroll {key} the page', f'{key} a little', move=r'scroll|nudge|move|page(?= (?:up|down))|slide|shift|go|take|roll|pan|bump|' + verb,
               direction=key + r'(?:wards?)?|' + comparative, ignore=SCROLL + ' way by only it hair modestly',
-              reject=r'^(?!(?:.*\b(?:scroll|page|webpage|view|browser|little|bit|slightly|touch|nudge|notch)\b))')
+              reject=r'^(?!(?:.*\b(?:scroll|page|webpage|view|browser|little|bit|slightly|touch|nudge|notch)\b))|^(?:lower|raise|drop) (?:it|this|that)\b')
       for key, comparative, verb in (('down', 'lower', 'drop'), ('up', 'higher', 'raise'))),
 )
 GLOBAL = APPS + OTHER + quickchoices.GENERAL
@@ -247,6 +247,8 @@ def quick(host, text, window):
             return step if step and step.get('do') == 'patience' and step.get('to') in ('longer', 'longest') else None
         return step if step == item.step else None
     if key in SHORTCUTS:
+        if 'editor' in host.addons and door.ask(host, 'editor', 'quick', phrase(text), window):
+            return None                         # that part answers aloud, with the file and the line
         example, keys = SHORTCUTS[key]
         step = door.ask(host, 'appbook', 'quick', example, window)
         return step if step and step.get('do') == 'appbook' and step.get('keys') == keys else None
@@ -264,6 +266,8 @@ def quick(host, text, window):
     if key == 'undo':
         return Pick(back=dict(do='undo'))
     if key in ('up', 'down', 'back'):
+        if 'guide' in host.addons and door.ask(host, 'guide', 'quick', reflex.plain(text), window):
+            return None                         # a step of the guide that is open, and not the page
         if not hasattr(window, 'tap') or not getattr(window, 'tabs', None):
             return None
         kind = 'page' if key == 'back' else 'scroll'
