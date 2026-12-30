@@ -57,6 +57,7 @@ import letgo
 from letgo import clock as time
 import line
 import native
+import asking
 import onhand
 import effects
 import envelope
@@ -3896,6 +3897,7 @@ class TerpPilot:
             self.kept = was
         if self.kept:
             self.kept.look(self.check)
+            asking.saved(self, self.kept)
 
     def once_more(self, goal, meant=None):
         """The program refused to save, see Save.refused. If its file was only busy, the same is pressed once more, never twice: by itself where that can do no harm, else after his yes.
@@ -4746,7 +4748,8 @@ class TerpPilot:
             self.input_hooks = hooks
             self.activity = hooks.enter_context(activity.Watch()) if existing is None and len(given) > 1 and isinstance(given[1], Fresh) else existing
             try:
-                done = self._work(*given, **more)
+                asking.begin(self, given[1] if len(given) > 1 else None)
+                done = asking.finish(self, self._work(*given, **more))
                 if done:
                     self.more_page = None
                     page, steps = self.window, done.get("steps") or ()
@@ -6576,6 +6579,10 @@ class TerpPilot:
                                 if answer := frontterm.handle(self, window, goal, start, desktop, suggestion=step["text"]):
                                     self.drop()
                                     return finish(answer["status"], answer["say"])
+                            if news := asking.before(self, step, self.window):
+                                self.told.append(news)
+                                ending = dict(do="look")
+                                continue
                             revealed = self.act(step, self.window, meant, **pin)
                             if revealed is MENU_DIALOG:
                                 ending = dict(do="look")    # don't run old steps in a newly opened dialog
@@ -6653,6 +6660,9 @@ class TerpPilot:
                             self.drop()
                             return finish("unproven", gap[1])
                         self.first = self.first or round(1000 * (time.perf_counter() - start - self.waited))
+                        if news := asking.after(self, step, self.pressed.name if self.pressed else "", self.coming()):
+                            self.told.append(news)
+                            ending = dict(do="look")
                     elif desktop and (step.get("do") in HOST or self.host and self.host.owner(step.get("do"))):
                         acted = True
                         step["do"] == "undo" and step.pop("who", None)       # whose work goes back is his to say, in his own words
@@ -6730,6 +6740,9 @@ class TerpPilot:
                                     remember_page(opened)
                             continue
                         self.first = self.first or round(1000 * (time.perf_counter() - start - self.waited))
+                        if news := asking.after(self, step, next_=self.coming()):
+                            self.told.append(news)
+                            ending = dict(do="look")
                     elif step.get("do") == "window" and not step.get("say") and step.get("window") in self.near:      # read already, so the brain goes straight on there
                         self.check()
                         destination = self.near[step["window"]]
@@ -6998,6 +7011,9 @@ class TerpPilot:
                 trouble = guard.ending(ending, self.window, self.steps)
             if kind in ("done", "answer") and self.unseen and not trouble:       # written before the answer was there, so it cannot be about it
                 kind = "look"
+            if kind in ("done", "answer") and self.steps and not trouble and (news := asking.last(self)):
+                self.told.append(news)
+                kind, ending = "look", dict(do="look")
             # A planner may end a quiet pass with a bare done. There is
             # nothing to claim or verify, and other sessions are still live.
             if (returning and mode == "sessions" and not game and kind == "done" and calls == 1
