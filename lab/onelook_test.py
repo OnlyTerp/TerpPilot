@@ -1,4 +1,4 @@
-"""Two waits before and behind an answer that nobody needs: a page that shows the same as before need not stand still first, and the window is read while he types.
+"""Three waits before and behind an answer that nobody needs: a page that shows the same as before need not stand still first, the list of windows is made while the window is read, and the window is read while he types.
 
     python lab/onelook_test.py                      stand-ins. No window, nothing is read from this PC's screen
     python lab/onelook_test.py times                how long each takes, with the same stand-ins
@@ -11,7 +11,7 @@ from statistics import median
 from types import SimpleNamespace as Fake
 OWN = Path(tempfile.mkdtemp(prefix="onelook-")); os.environ.update(TERPPILOT_SETUP=str(OWN / "none.toml"), TERPPILOT_DATA=str(OWN))
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import desktop, fresh, page, speedpath
+import cost, desktop, fresh, page, pilot, speedpath
 now, bad = time.perf_counter, []
 
 
@@ -55,6 +55,36 @@ def looks():
     old, took, n = Moving(other, at=2, loading=True).go(); check("and so does one that is loading", old is True and n > 1, (old, took, n))
     old, took, n = Moving(idle=True, since=.7).go(); check("when nothing had come of the step, the page still gets its second", old is False and took > .28, (old, took, n))
     old, took, n = Moving(other, at=2, idle=True, since=.2).go(); check("and what comes in it counts", old is True, (old, took, n))
+
+
+# ---- the list of windows beside the look
+def request(during=None, listing=None, look=None, tell=None):
+    """One request with stand-ins, up to the first question. Gives when it was put, and what it said."""
+    world = cost.Desk(12, "Guest list"); w = world.window(); b = speedpath.Brain([['{"do":"answer","say":"Fine."}']]); read = w.read
+    w.read = lambda *a, **k: (time.sleep(speedpath.LOOK if look is None else look), during and during(), read(*a, **k))[-1]
+    d = cost.screen("Guest list", "guests.exe"); plain = d.describe
+    d.describe = lambda w=None: (time.sleep(speedpath.LIST), listing(plain(w)) if listing else plain(w))[-1]; tell and tell(d)
+    l = pilot.TerpPilot(world, b, lambda *a: False); l.reflex, l.onward = lambda *a, **k: None, lambda *a: ""
+    t = now(); r = l.run("Move the guest from Rome to the next free table", w, 5, d, []); return b.at[0] - t if b.at else 0, b.asked[0] if b.asked else "", r
+
+
+def beside():
+    cost.pretend(); request()
+    took, text, _ = min((request() for _ in range(4)), key=lambda x: x[0]); check("the list is made while the window is read", took < speedpath.LOOK + .7 * speedpath.LIST, took); check("and is in the question", "Open windows:" in text, text[-300:])
+    took, text, _ = request(look=0); check("a list that takes longer than the look is waited for", "Open windows:" in text and took > .9 * speedpath.LIST, took)
+    n = []
+    def once(x):
+        n.append(1)
+        if len(n) == 1: raise pilot.Stop("the driver was just being started")
+        return x
+    text = request(listing=once)[1]; check("one that failed is made again", "Open windows:" in text and len(n) == 2, (n, text[-200:]))
+    hidden, was, titles = set(), pilot.privacy.names.shut, []
+    pilot.privacy.names.shut = lambda hwnd, url=None: "private" if hwnd in hidden else None
+    def listed(d): d.listed = [], [dict(window_id=71)], 0.0
+    def told(x): titles.append(1); return x + ("\n(private)" if 71 in hidden else "\nMy secret diary")
+    try: text = request(during=lambda: hidden.add(71), listing=told, tell=listed)[1]
+    finally: pilot.privacy.names.shut = was
+    check("the look showed that a window is private: a title from before that is not sent", "secret diary" not in text and "(private)" in text and len(titles) == 2, (titles, text[-200:]))
 
 
 # ---- read while he types
@@ -122,10 +152,19 @@ def in_chrome():
             d.next = 0; d.prepare(s.hwnd, True); time.sleep(.6); g = page.Page(h, s.pid, s.hwnd); t = now(); g.recent(); warm.append(1000 * (now() - t))
         print(f"the first look of a request: {median(cold):.0f} ms ({min(cold):.0f} to {max(cold):.0f}) without, {median(warm):.0f} ms ({min(warm):.0f} to {max(warm):.0f}) when it was read while he typed"); check("read ahead is quicker", median(warm) < .5 * median(cold), (cold, warm))
         d.next = 0; d.prepare(s.hwnd, True); time.sleep(.6); s.js("document.querySelector('button').textContent='Changed'"); time.sleep(.3); g = page.Page(h, s.pid, s.hwnd); g.recent(); check("what changed after that is seen", any(r["label"] == "Changed" for r in g.body), [r["label"] for r in g.body][:4])
+        s.js("clearInterval(window.t);document.body.innerHTML=Array.from({length:900},(_,i)=>`<span style='display:inline-block;font-size:9px'>Ship ${i} <a href=#${i}>Log ${i}</a> <button>Call ${i}</button></span>`).join('')"); time.sleep(1.5)
+        d = desktop.Desktop(h, only={s.pid}); d.watching = False; time.sleep(.5); after, beside, list_ = [], [], []
+        def listed(): d.listed = [], [], 0.0; t = now(); d.describe(g); list_.append(1000 * (now() - t))
+        for n in range(24):
+            page.Known.of(s.hwnd).last = None; g = page.Page(h, s.pid, s.hwnd); t = now()
+            if n % 2: g.read(); listed(); after.append(1000 * (now() - t))
+            else: x = threading.Thread(target=listed); x.start(); g.read(); x.join(); beside.append(1000 * (now() - t))
+        print(f"a full page and the list of windows: {median(after):.0f} ms ({min(after):.0f} to {max(after):.0f}) one after the other, {median(beside):.0f} ms ({min(beside):.0f} to {max(beside):.0f}) side by side; the list {median(list_):.0f} ms"); check("side by side is quicker", median(beside) < median(after), (after, beside))
     finally: page.SET_IN = slow; s.tab.close(); lab.lc.stop(); h.close()
 
 
 def times():
+    cost.pretend(); request(); t = sorted(1000 * request()[0] for _ in range(9)); print(f"AI asked after {t[4]:.0f} ms ({t[0]:.0f} to {t[-1]:.0f})")
     t = sorted(1000 * Moving().go()[1] for _ in range(9)); print(f"a page that always moves, before the first step: {t[4]:.0f} ms ({t[0]:.0f} to {t[-1]:.0f})")
 
 
@@ -133,5 +172,5 @@ if os.environ.get("TERPPILOT_LAB") == "hidden" and "page" not in sys.argv: sys.a
 if __name__ == "__main__":
     if "page" in sys.argv: in_chrome()
     elif "times" in sys.argv: times()
-    else: looks(); ahead()
+    else: looks(); beside(); ahead()
     print("all good" if not bad else f"{len(bad)} wrong: {bad}"); sys.stdout.flush(); os._exit(bool(bad))
