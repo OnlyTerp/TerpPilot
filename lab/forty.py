@@ -128,7 +128,7 @@ def tops():
 def front(kind):
     for h, t, c in tops():
         if c == kind and not (c.startswith("Chrome") and "Chrome" not in t):
-            h = ctypes.c_void_p(h); U.keybd_event(0x12, 0, 0, 0); U.ShowWindow(h, 3 if c.startswith("Chrome") else 9); U.SetForegroundWindow(h); U.keybd_event(0x12, 0, 2, 0); time.sleep(.6); return U.GetForegroundWindow() == h.value
+            h = ctypes.c_void_p(h); U.keybd_event(0xE8, 0, 0, 0); U.ShowWindow(h, 3 if c.startswith("Chrome") else 9); U.SetForegroundWindow(h); U.keybd_event(0xE8, 0, 2, 0); time.sleep(.6); return U.GetForegroundWindow() == h.value
     return False
 
 
