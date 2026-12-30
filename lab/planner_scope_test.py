@@ -167,6 +167,34 @@ class SearchScope(unittest.TestCase):
         self.assertEqual(self.request("Google tulips", [GO]), "done")
         self.assertEqual(self.out[-1], "https://www.google.com/search?q=tulips")
 
+    def editor(self):
+        self.page = rig.Native(dict(role="Edit", label="Project"), dict(role="Edit", label="Build"),
+                               app="Editor.exe", title="Project settings", url="")
+        self.job.hands = rig.Driver(self.page)
+        self.desk.current = lambda: self.page
+
+    def test_folder_answer_resumes_both_edits(self):
+        self.editor()
+        ask = dict(do="ask", say="Which folder is demo-cli in?")
+        self.assertEqual(self.request("Set Project to the demo-cli folder and Build to Debug.", [ask]), "ask")
+        self.request("It's on my desktop, demo-cli", [dict(do="set", id=1, value="Desktop/demo-cli"),
+                                                     dict(do="set", id=2, value="Debug"),
+                                                     dict(do="done", expect=[dict(id=2, value="Debug")])])
+        self.assertEqual([r["value"] for r in self.page.body], ["Desktop/demo-cli", "Debug"])
+
+    def test_folder_answer_does_not_turn_the_next_answer_into_a_search(self):
+        self.editor()
+        self.assertEqual(self.request("Set Project to the file and Build to the build name.", [ASK]), "ask")
+        self.assertEqual(self.request("the blue one", [dict(do="ask", say="What name for Build?")]), "ask")
+        self.request("Meadow", [dict(do="set", id=2, value="Meadow"), dict(do="answer", say="Ready.")])
+        self.assertEqual(self.page.rows[2]["value"], "Meadow")
+
+    def test_search_reply_still_cannot_edit_a_local_field(self):
+        self.editor()
+        self.assertEqual(self.request("Find my notes about Orchid", [ASK]), "ask")
+        self.assertEqual(self.request("the blue one", [dict(do="set", id=2, value="Meadow")]), "ask")
+        self.assertEqual(self.page.rows[2]["value"], "")
+
     def test_local_reply_correction(self):
         self.assertEqual(self.request(PRIVATE, [ASK]), "ask")
         self.assertEqual(self.request("the blue one", [GO], [GO], second=lambda: "Google Notes.pdf"), "ask")
