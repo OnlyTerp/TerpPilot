@@ -20,6 +20,7 @@ PUBLIC = ROOT / "release" / "public" if (ROOT / "release" / "public").is_dir() e
 sys.path[:0] = [str(ROOT / "src" if (ROOT / "src").is_dir() else ROOT)]; sys.stdout.reconfigure(encoding="utf-8")
 import parts
 import release
+import renew
 import signed
 
 HOME = Path(tempfile.mkdtemp(prefix="release-"))
@@ -57,6 +58,9 @@ for what, version, a, b, says in [("no known gaps", "1.2.0", "### Known gaps\n\n
                                   ("the older one on top", "1.2.0", "1.1.9", "1.10.0", "newest at the top"), ("a version that is no version", "1.2", "1.2.0", "1.2", "three numbers")]:
     seen = release.problems(version, SMALL.replace(a, b))
     check(f"refused: {what}", any(says in x for x in seen), seen)
+FOUR = SMALL.replace("1.2.0", "1.1.9.1")
+check("a small one in between has a fourth number", release.problems("1.1.9.1", FOUR) == [], release.problems("1.1.9.1", FOUR))
+check("every copy from 0.5.0 on, and get.ps1, take it as newer than the one before and older than the next", renew.number("1.1.9") < renew.number("1.1.9.1") < renew.number("1.1.10") and re.fullmatch(release.NUMBER, "1.1.9.1") is not None)
 check("a number with a link is fine", release.problems("1.2.0", SMALL.replace("It hears", "It hears [9 of 10 words](docs/MODELS.md)")) == [])
 
 # ---- what it runs on: an update leaves alone what still fits, so the oldest version that fits has to be a sound one ----

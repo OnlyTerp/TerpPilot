@@ -1,5 +1,6 @@
 """Which program a Start menu entry means, and what it is given. Nothing is started: a stand-in takes the place of Windows.
     python lab/launch_test.py"""
+import testpc          # also when run as a file
 import ctypes as c, os, sys, tempfile
 from pathlib import Path
 TOP = Path(__file__).resolve().parents[1]; sys.path[:0] = [str(TOP / "src"), str(TOP)]

@@ -99,7 +99,7 @@ for what, go in ("search", lambda r: r.search()), ("call", lambda r: r.call("fin
         r.search(at="a"); out, took = go(r); check(f"  beside one that runs already, a {what} has it too", "find_b" in str(out) and isinstance(out, str) and "no such folder" not in out and took < 8 and r.count("b") == 2, (out, took, r.count("b")))
     with Rig(grace=10, a="well", b="dies") as r:
         r.search(at="a"); out, took = go(r); check(f"  it fails twice: the {what} gives the reason and waits for nothing more", "no such folder" in str(out) and LATE not in str(out) and took < 8 and r.count("b") == 2, (out, took, r.count("b")))
-    with Rig(b="weak") as r:
+    with Rig(grace=10, b="weak") as r:
         out, took = r.search(at="b") if what == "search" else r.call("find_b", at="b"); check(f"  so does a {what} with its name", isinstance(out, str) and "find_b" in out and r.count("b") == 2, (out, took, r.count("b")))
 
 class Broken:
@@ -112,11 +112,11 @@ for _ in range(40):
     with Rig(a="well", b="well", c="well") as r: Broken.tried.clear(); r.search(); few += [sorted(Broken.tried)] * (sorted(Broken.tried) != [*"aabbcc"])
 servers.Run = real; check("three fail in the same moment: each has its second start, every time", not few, few)
 
-with Rig(a="well", b="worse") as r:
+with Rig(grace=3, a="well", b="worse") as r:          # on a busy PC even a start that fails at once takes a while, and longer than the grace counts as hung
     r.search(at="a"); out, took = r.search(); check("one fails quickly and hangs the second time: a search goes on without it and says so", "find_a" in str(out) and "starting: b." in str(out) and took < 8 and r.count("b") == 2, (out, took, r.count("b")))
 
-with Rig(begin=2, a="well", b="worse") as r:
-    r.search(at="a"); out, took = r.call("find_a"); check("  a call waits for that second start, and there is no third", str(out) == "a, find_a: ok" and 1.9 < took < 8 and r.count("b") == 2, (out, took, r.count("b")))
+with Rig(begin=4, grace=3, a="well", b="worse") as r:
+    r.search(at="a"); out, took = r.call("find_a"); check("  a call waits for that second start, and there is no third", str(out) == "a, find_a: ok" and 3.9 < took < 10 and r.count("b") == 2, (out, took, r.count("b")))
 
 for what, go in ("search", lambda r: r.search()), ("call", lambda r: r.call("find_a")):
     with Rig(grace=10, a="well", b="drags", c="drags", d="drags") as r:

@@ -62,6 +62,10 @@ class Nudge:
     def knows(self, key, shown=False):
         """He knows about this one."""
         x = self.since.setdefault(key, dict(does="", at=time.time(), shown=False))
+        if shown and x["does"]:
+            # The receipt watcher saw the question before the inventory poll.
+            # Forget its old working marker, or the poll calls it a new wait.
+            x.update(does="", at=time.time())
         x.update(told=True, shown=shown or x["shown"])
 
     def minutes(self, r, now):

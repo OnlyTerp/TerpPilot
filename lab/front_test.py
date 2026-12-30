@@ -1,5 +1,6 @@
 """Windows may refuse to bring a window to the front. Then it is lifted over the others, and when that does not help either, it is not called done.
     TERPPILOT_LAB=front python lab/aside.py lab/front_test.py"""
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 import subprocess, sys, time
 from pathlib import Path
 TOP = Path(__file__).resolve().parents[1]; sys.path[:0] = [str(TOP / "src"), str(TOP), str(TOP / "lab")]

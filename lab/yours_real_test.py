@@ -3,6 +3,7 @@ A script takes the place of the model and presses exactly what it must not. On a
 
     python lab/yours_real_test.py [web] [shield]
 """
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 from here import LAB, ROOT, SCRATCH
 import http.server, json, os, re, shutil, ssl, subprocess, sys, threading, time
 from pathlib import Path

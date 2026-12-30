@@ -499,6 +499,7 @@ tongue.use("en")
 # held on the button itself, in a program of another language than its user's
 class Window(Fake):
     def read(self): return self
+    def around(self, id): return "", False
 L = pilot.TerpPilot(None, None, None)
 def risk(label, role="Button"): return L.risk(dict(do="click", id=1), Window(rows={1: dict(role=role, label=label, value="https://practice.test/a" * (role == "Hyperlink"))}, app="x", text="", at=dict(window_id=0)))      # a link says where it leads; one that does not is a button
 tongue.use("en")

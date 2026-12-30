@@ -116,6 +116,7 @@ def sound(g):
 
 
 class Addon:
+    PROOF = dict.fromkeys(("start", "again", "resume", "sort"), "the game is kept")
     DO, WHOLE = {"score"}, True         # the words as they were said: without its marks "-5 for Sam" is five for Sam, and 2.5 is 2 5
     PROMPT = """
     You keep the score of a game that people play, at a table for one, when the user asks for it:
@@ -245,7 +246,7 @@ class Addon:
         with self.lock:
             asked, self.open, self.did, self.old = self.open, None, None, self.g              # whatever comes now, an old question is over
             if act == "undo" and not step.get("mark") and asked and time.monotonic() - asked["since"] < ASKED:           # it is meant for what was just said, and not for the point before it
-                return f"That was not counted, so there is nothing to take back. {self.after()}"
+                return self.host.result("nothing", f"That was not counted, so there is nothing to take back. {self.after()}")
             if act == "answer":
                 if not asked:
                     raise RuntimeError("I had asked nothing")
@@ -258,7 +259,7 @@ class Addon:
             told = do(dict(step, act=act))
             if self.on():
                 self.heard, self.at = time.monotonic(), time.time()
-            return told
+            return self.host.result("done", told, str(self.did)) if self.did else told
 
     def change(self, what, add=None, **new):
         """The one place where a game becomes another one. what: how it is told when it is taken back. add: (who, n) when these were points."""
@@ -378,7 +379,7 @@ class Addon:
         *self.before, last = self.before
         self.g = last["was"]
         fail = self.keep()
-        return f"Took back {last['what']}. {self.after()}{fail}"
+        return self.host.result("done", f"Took back {last['what']}. {self.after()}{fail}", str(last["mark"]))
 
     def do_instead(self, step):
         """"No, that was Alex": the last points go to somebody else."""

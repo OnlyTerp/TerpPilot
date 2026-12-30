@@ -283,12 +283,14 @@ def bare():
 # ---- the part of the app ---------------------------------------------------------
 class Gaming:
     DO, PROMPT = {"gaming"}, ""                 # the planner has no step for this: only his own words change what counts as a game
+    PROOF = "the choice is kept"
     LOW = .4                                    # of what the game had
 
     def __init__(self, host, sound=None, quiet=Quiet, obs=None):
         self.host, self.sound, self.quiet, self.obs = host, sound, quiet, obs or (Obs() if host.s.real else None)       # a test must never touch his own OBS or pop-ups
         self.file, self.loud, self.low, self.on_air, self.next = Path(host.data) / "gaming.json", False, "", False, 0.0
         self.off, self.wake = threading.Event(), threading.Event()
+        self.guard, self.prepared = threading.RLock(), 0
         try:
             self.old = dict(json.loads(self.file.read_text("utf-8")))       # what was changed when this program ended in the middle
         except (OSError, ValueError, TypeError):
@@ -298,8 +300,9 @@ class Gaming:
 
     def note(self, what, value):
         """How it was before, on disk before anything is changed: a crash must not leave his game quiet for good."""
-        self.old = {k: v for k, v in dict(self.old, **{what: value}).items() if v}
-        keep(self.file, json.dumps(self.old))
+        with self.guard:
+            self.old = {k: v for k, v in dict(self.old, **{what: value}).items() if v}
+            keep(self.file, json.dumps(self.old))
 
     def watch(self):
         import page
@@ -313,6 +316,8 @@ class Gaming:
             self.wake.wait(.25 if self.low else 3)
             self.wake.clear()
         self.turn_up()
+        if self.prepared and not self.on_air:
+            self.restore_notifications()
 
     def turn(self):
         self.loud = self.loud and self.host.live            # a call that broke off never says that the voice is done
@@ -370,6 +375,30 @@ class Gaming:
                 time.sleep(.025)
 
     # ---- his stream
+    def hush(self):
+        q = self.quiet()
+        if q.get() == q.OFF:                # if it is quiet already, that is his own doing and stays
+            self.note("quiet", q.OFF)
+            q.put(q.ON)
+
+    def prepare(self):
+        """From now through the stream, or half an hour if he never starts it."""
+        with self.guard:
+            if not wants["quiet"]:
+                raise Trouble("Turning off pop-ups for streams is disabled in settings")
+            self.hush()
+            self.prepared = 0 if self.on_air else time.monotonic() + 1800
+
+    def restore_notifications(self):
+        with self.guard:
+            if self.old.get("quiet"):
+                q = self.quiet()
+                if q.get() == q.ON:         # he may have switched it himself since
+                    q.put(self.old["quiet"])
+                    self.host.push(t="note", text="Windows' pop-ups are back on")
+                self.note("quiet", None)
+            self.prepared = 0
+
     def stream(self):
         live = self.obs.live()
         began, self.on_air = live and not self.on_air, live
@@ -383,10 +412,9 @@ class Gaming:
             more = bare()
             seen, hush = f" Open on your screen: {' and '.join(more)}." if more else "", ""
             try:
-                q = self.quiet()
-                if q.get() == q.OFF:            # if it is quiet already, that is his own doing and stays
-                    self.note("quiet", q.OFF)
-                    q.put(q.ON)
+                with self.guard:
+                    self.prepared = 0
+                    self.hush()
                 if self.old.get("quiet"):
                     hush = " Windows' pop-ups are off until you stop."
                 if hush or seen or hid:
@@ -394,12 +422,10 @@ class Gaming:
             except Exception as e:
                 self.host.log("note", text=f"do not disturb: {e!r}"[:200])
                 self.host.push(t="note", text=f"You are live, and I could not turn Windows' pop-ups off.{seen}{hid}")
-        elif self.old.get("quiet") and not (live and wants["quiet"]):
-            q = self.quiet()
-            if q.get() == q.ON:                 # he may have switched it himself since
-                q.put(self.old["quiet"])
-                self.host.push(t="note", text="Windows' pop-ups are back on")
-            self.note("quiet", None)
+        elif not (live and wants["quiet"]):
+            with self.guard:
+                if not wants["quiet"] or self.prepared <= time.monotonic():
+                    self.restore_notifications()
         if hid and not wants["quiet"]:
             self.host.push(t="note", text=f"You are live.{hid}")
 

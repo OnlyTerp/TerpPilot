@@ -303,6 +303,7 @@ def chosen(rows, box, text, had=()):
 
 class Sitesearch:
     DO, WHOLE = {"sitesearch"}, True            # WHOLE: quick() gets his words as they came, because "on this site" and "C++" matter here
+    PROOF = "the page of results came up"
     PROMPT = """
     {"do":"sitesearch","text":"red shoes"}     searches the site in front with its own search box, and says so when the site finds nothing"""
 

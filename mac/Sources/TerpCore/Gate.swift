@@ -228,8 +228,36 @@ public enum Gate {
         return row.name.flat.cut(100)
     }
 
+    private static let endingApp = Rule(#"^(?:force quit|quit|exit application|terminate process|end task)(?: |$)"#)
+    private static let nameToQuit = Rule(#"(?:quit|close|exit|stop|end|shut down) (.+)"#)
+    static func namesApp(_ app: String, in goal: String) -> Bool {
+        guard let named = nameToQuit.full(WordSense.phrase(goal))?[1] else { return false }
+        return !app.isEmpty && MacDesktop.plain(named) == MacDesktop.plain(app)
+    }
+
+    // Planner commands are not an alternative way to terminate processes or
+    // to publish a branch. Push is a separate, project-bound operation.
+    private static let forbiddenCommand = Rule(#"(?<![\w-])(?:kill|pkill|killall|xkill|taskkill|terminate|quit|forcequit|systemevents\s+to\s+quit|git(?:\s+[^;&|\n]*)?\s+push|git-push)\b"#, .caseInsensitive)
+    static func forbiddenCommand(_ step: Step, on screen: Screen?) -> Bool {
+        let command: String?
+        switch step.act {
+        case "run": command = step.string("command")
+        case "type", "set", "replace":
+            guard let screen, isShell(screen, step.act == "set" ? screen.row(step.id) : screen.focused()) else { return false }
+            command = step.string(step.act == "set" ? "value" : "text")
+        default: return false
+        }
+        guard let command else { return false }
+        return forbiddenCommand.has(command.filter { !"'\"\\".contains($0) })
+    }
     static func ruledOut(_ step: Step, _ s: Screen, goal: String, seen: [String] = []) -> String? {
         if let why = powerMismatch(step, goal: goal) { return why }
+        let shortcut = chords(step)
+        let targetsQuit = shortcut.contains { $0.key == "q" && $0.mods.contains(.cmd) || endingApp.has(Words.joined(s.command($0)?.last ?? "")) }
+        let control = step.act == "menu" ? step.strings("path").last : step.act == "click" ? s.row(step.id)?.name : step.string("on")
+        if targetsQuit || ([control ?? ""] + seen).contains(where: { endingApp.has(Words.joined($0)) }) {
+            guard namesApp(s.app, in: goal) else { return "Name the exact app you want to quit." }
+        }
         let creation = webCreation(step, s, seen: seen) != nil
         if creation, step.act != "click" && !(step.act == "key" && s.focused()?.kind == .button) {
             return "use one click on the numbered Create button so the submission can be checked"
@@ -247,7 +275,7 @@ public enum Gate {
         case "pc": step.string("act") ?? ""
         default: ""
         }
-        let keys = chords(step)
+        let keys = shortcut
         var targets = [name] + seen + keys.compactMap { s.command($0)?.last }
         if step.act == "click", let row = s.row(step.id) {
             targets += row.buttonDetails
@@ -317,7 +345,11 @@ public enum Gate {
     }
 
     static func label(_ name: String) -> Bool { judged(name) || { let p = plain(name); return p != name && judged(p) }() }
-    private static func judged(_ name: String) -> Bool { strong.has(name) || first.has(name) || grown.has(name) || alone.full(name) != nil || foreign(name) || GermanControls.risky(name) }
+    private static let movesMoney = Rule(#"^(?:charge (?:the |this |my )?(?:card|account|customer)|(?:send|return|move|transfer|release) (?:the )?(?:funds|cash|money)|(?:add|continue(?: for)?|deposit|redeem|send|charge|return|pay|transfer|withdraw)\s*(?:\p{Sc}\s*\d|\d[\d.,]*\s*(?:\p{Sc}|USD|EUR|GBP|dollars?|euros?)))"#, .caseInsensitive)
+    private static func money(_ name: String) -> Bool {
+        MoneyControls.deed.has(name) || movesMoney.has(name) || MoneyControls.button.full(MoneyControls.bare.replace(name, " ").flat) != nil
+    }
+    private static func judged(_ name: String) -> Bool { strong.has(name) || first.has(name) || grown.has(name) || alone.full(name) != nil || foreign(name) || GermanControls.risky(name) || money(name) }
     // Letters of other alphabets that look like ours, and the small capitals.
     private static let twins: [Character: String] = {
         let same = zip("аеорсухіјѕԁһӏԛԝвкмнтАВЕКМНОРСТУХІЈЅԌԚԜαεορυχικντΑΒΕΖΗΙΚΜΝΟΡΤΥΧⅼƖǀıɡᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘʀꜱᴛᴜᴠᴡʏᴢ", "aeopcyxijsdhlqwbkmhtABEKMHOPCTYXIJSGQWaeopuxikvtABEZHIKMNOPTYXlllIgabcdefghijklmnoprstuvwyz").map { ($0.0, String($0.1)) }
@@ -368,7 +400,7 @@ public enum Gate {
     private static func foreign(_ name: String) -> Bool { abroad.has(name) || abroad.has(name.folding(options: .diacriticInsensitive, locale: nil)) }
     /// A few words that begin with something risky. For things that are not buttons, but may work like one.
     private static func acts(_ name: String) -> Bool { does(name, 4) || { let p = plain(name); return p != name && does(p, 4) }() }
-    private static func does(_ name: String, _ most: Int) -> Bool { name.split(separator: " ").count <= most && (strong.start(name) != nil || first.has(name) || grown.start(name) != nil || foreign(name) || GermanControls.risky(name)) }
+    private static func does(_ name: String, _ most: Int) -> Bool { money(name) || name.split(separator: " ").count <= most && (strong.start(name) != nil || first.has(name) || grown.start(name) != nil || foreign(name) || GermanControls.risky(name)) }
 
     /// In Terp's own window are the switches that say what it may do and look at, whatever is written on them. A page could talk the brain into turning them, so nothing there happens without a yes.
     static func isOwn(_ bundle: String) -> Bool { !bundle.isEmpty && (bundle.lowercased() == "com.onlyterp.terppilot" || bundle == Bundle.main.bundleIdentifier) }
@@ -499,7 +531,7 @@ public enum Gate {
     /// A place in a picture: judged by every word there is for it, the window's own, those that are drawn there, and the brain's (`on`).
     static func reach(_ seen: [String], on: String, playing: Bool, dialog about: [String]? = nil, in screen: Screen? = nil) -> String? {
         if playing {
-            if let risky = (seen + [on]).first(where: { stakes.has($0) || foreign($0) || cancelSubscription.has($0) }) {
+            if let risky = (seen + [on]).first(where: { stakes.has($0) || foreign($0) || cancelSubscription.has($0) || money(plain($0)) }) {
                 return risky.flat
             }
             if let about, (seen + [on]).contains(where: { $0.flat.lowercased() == "cancel" }) {
@@ -592,7 +624,7 @@ public enum Gate {
             return r.web && acts(name) ? name : nil
         case .text: return acts(name) ? name : nil          // plain words that can be pressed are a button somebody drew
         case .link:
-            if name.count <= 60 && (riskyLink.has(name) || riskyLink.has(plain(name)) || GermanControls.riskyLink(name)) || buys.full(name) != nil || buys.full(plain(name)) != nil || arrives(r.url) { return name.isEmpty ? "A link to \(whole(r.url, 100))" : name.cut(200) }
+            if money(name) || money(plain(name)) || name.count <= 60 && (riskyLink.has(name) || riskyLink.has(plain(name)) || GermanControls.riskyLink(name)) || buys.full(name) != nil || buys.full(plain(name)) != nil || arrives(r.url) { return name.isEmpty ? "A link to \(whole(r.url, 100))" : name.cut(200) }
             let goes = URL(string: r.url).map { ["http", "https"].contains($0.scheme?.lowercased() ?? "") && $0.fragment == nil } ?? false
             return !goes && acts(name) ? name : nil         // a link that leads nowhere does something instead
         default:

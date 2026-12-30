@@ -130,7 +130,7 @@ try:
         return r["status"] != "done" and tweaks.look(tweaks.MORE, "HideFileExt") == (1, 4)
     check("changed while the question stood there: the yes was for something else", meanwhile)
     check("the menu says when it shows", lambda: (start(), S.asked.clear(), go("the old right-click menu"))[2]["status"] == "done" and not S.asked and "signed out" in S.said[-1])
-    check("already so: said, not asked, and undo that is not about it", lambda: (start("off"), S.asked.clear(), go("stop the ads in Start"))[2]["status"] == "done" and not S.asked and "Nothing to change" in S.said[-1] and "Put back" not in str(S.terppilot.past.done))
+    check("already so: said, not asked, and undo that is not about it", lambda: (start("off"), S.asked.clear(), go("stop the ads in Start"))[2]["status"] == "answer" and not S.asked and "Nothing to change" in S.said[-1] and "Put back" not in str(S.terppilot.past.done))
 
     # ---- what can go wrong ------------------------------------------------------
     def denied():

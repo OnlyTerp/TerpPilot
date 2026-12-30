@@ -1,4 +1,5 @@
 """Pure tests: no windows, hooks or synthetic input on the test host."""
+import testpc          # also when run as a file
 import ast
 from contextlib import contextmanager, nullcontext
 import ctypes as c
@@ -467,10 +468,13 @@ class InputTests(unittest.TestCase):
         # Compile the production function with dependency doubles, not a rewritten
         # copy. It needs no app imports, COM, driver or foreground window.
         source = ast.parse((ROOT / "src/deaf.py").read_text("utf-8"))
-        front = next(n for n in source.body if isinstance(n, ast.FunctionDef) and n.name == "front")
+        front = [n for n in source.body if isinstance(n, ast.FunctionDef) and n.name in ("front", "lend")]
         received = []
         class Hand:
-            def __init__(self, *args): pass
+            def __init__(self, *args, **kwargs):
+                self.backend = types.SimpleNamespace(text_state=lambda: None)
+                self.at = (0, 0)
+            def where(self): return self.at
             def __enter__(self): return self
             def __exit__(self, *args): pass
             def text(self, text):
@@ -479,11 +483,12 @@ class InputTests(unittest.TestCase):
                 return self.progress
         focus = types.SimpleNamespace(ms=0, back=True)
         scope = dict(c=c, w=w, re=re, physical=types.SimpleNamespace(Session=Hand),
+                     itself=lambda h: False,
                      u=types.SimpleNamespace(GetCursorPos=lambda p: 1, GetForegroundWindow=lambda: 7),
                      native=types.SimpleNamespace(untouched=lambda: 1, keep_focus=lambda *a: nullcontext(focus)),
                      gaming=types.SimpleNamespace(keys_free=lambda: None), outcome=lambda r: r,
                      watched=lambda h, what, how, go: go(), first=lambda h: False)
-        exec(compile(ast.Module(body=[front], type_ignores=[]), "deaf.py", "exec"), scope)
+        exec(compile(ast.Module(body=front, type_ignores=[]), "deaf.py", "exec"), scope)
         calls = []
         def call(tool, **args):
             calls.append(tool)

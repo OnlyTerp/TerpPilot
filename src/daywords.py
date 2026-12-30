@@ -5,7 +5,9 @@ with their own parsers. A match is a proposal, never a permission or a result.
 """
 import re
 
+import codeapps
 import deskwork
+import jobs
 import quickchoices
 import workwords
 from wordsense import Meaning, match, phrase
@@ -150,7 +152,7 @@ BROWSING = (
 )
 GLOBAL = APPS + OTHER + quickchoices.GENERAL
 CONTEXT = {'browser': GLOBAL + BROWSING + quickchoices.WEB + (workwords.PULL,) + workwords.TABLE,
-           'code.exe': GLOBAL + workwords.EDITOR + (workwords.LOCAL,),
+           **dict.fromkeys(codeapps.MONACO, GLOBAL + workwords.EDITOR + (workwords.LOCAL,)),
            'studio': GLOBAL + workwords.STUDIO, 'godot': GLOBAL + workwords.GODOT,
            **dict.fromkeys(deskwork.OFFICE, GLOBAL + workwords.TABLE)}
 APP_NAMES = frozenset(part.key for part in APPS)
@@ -168,10 +170,12 @@ def classify(app, goal):
         app = 'godot'
     elif app in ('robloxstudio.exe', 'robloxstudiobeta.exe'):
         app = 'studio'
+    primary = deskwork.intent(app, goal)
+    if primary in ('edit', 'discard'):
+        return primary                          # bound to the open file, and discarding asks him
     said = phrase(goal)
     if DANGER.search(said):
         return None
-    primary = deskwork.intent(app, goal)
     return match(said, CONTEXT.get(app, GLOBAL), initial=primary)
 
 
@@ -234,6 +238,8 @@ def quick(host, text, window):
         owner, example, expected = OWNERS[key]
         if owner not in host.addons:
             return None
+        if key == 'jobs' and jobs.theirs(text, window):
+            return None                         # "the open pull requests assigned to me": those of the page
         if key == 'agents' and 'workers' in host.addons and door.ask(host, 'workers', 'quick', phrase(text), window):
             return None                         # "how are the agents doing" is about those that work for him here
         step = door.ask(host, owner, 'quick', example, window)
@@ -259,7 +265,7 @@ def quick(host, text, window):
     if key in workwords.STUDIO_KEYS:
         step = door.ask(host, 'roblox', 'quick', text, window)
         return step if step and step.get('do') == 'roblox' and step.get('act') == workwords.STUDIO_KEYS[key] else None
-    if isinstance(key, (int, tuple)) or key in ('example', 'office save', 'office close', 'folder', 'save', 'terminal'):
+    if isinstance(key, (int, tuple)) or key in ('example', 'office save', 'office close', 'folder', 'save', 'terminal', 'edit', 'discard'):
         if action := deskwork.bind(me, window, key, text):
             return Pick(desk=action)
         return None

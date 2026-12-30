@@ -67,7 +67,8 @@ import TerpCore
         DispatchQueue.main.asyncAfter(deadline: .now() + 50) { print("BAD  too slow"); exit(3) }
         Task { @MainActor in
             await wait(0.8)
-            let s = NSScreen.main!.frame, usual = bar.bar
+            guard let s = NSScreen.main?.frame else { print("BAD  no main screen"); exit(1) }
+            let usual = bar.bar
             check("it starts under the middle", abs(usual.midX - s.midX) < 2 && usual.minY < s.midY)
             for (name, to) in [("top-left", CGPoint(x: s.minX + 20, y: s.maxY - 60)), ("top-right", CGPoint(x: s.maxX - 20, y: s.maxY - 60)), ("middle", CGPoint(x: s.midX + 40, y: s.midY + 90)), ("bottom-right", CGPoint(x: s.maxX - 20, y: s.minY + 20)), ("bottom-left", CGPoint(x: s.minX + 20, y: s.minY + 20)), ("free", CGPoint(x: s.minX + s.width * 0.25, y: s.minY + s.height * 0.3))] {
                 let b = bar.bar; await pull(from: CGPoint(x: b.minX + 24, y: b.midY), to: to)
@@ -104,7 +105,8 @@ import TerpCore
             t.prefs.speaks = true; t.sample(""); await wait(0.15); let spoke = t.speaking; await press()
             check("the speaker button ends the voice in the middle of a sentence", spoke && !t.prefs.speaks && !t.speaking)
             await press(); check("and turns it on again", t.prefs.speaks); t.prefs.speaks = false; third.orderOut(nil); bar.orderFrontRegardless()
-            t.prefs.spot = nil; t.pretend(.asleep, open: false, ""); await wait(0.5); check("put back in Settings", abs(bar.bar.midX - NSScreen.screens.first { $0.frame.intersects(bar.bar) }!.frame.midX) < 2)
+            t.prefs.spot = nil; t.pretend(.asleep, open: false, ""); await wait(0.5)
+            check("put back in Settings", NSScreen.screens.contains { $0.frame.intersects(bar.bar) && abs(bar.bar.midX - $0.frame.midX) < 2 })
             print(bad == 0 ? "all right" : "\(bad) wrong"); exit(bad == 0 ? 0 : 1)
         }
     }

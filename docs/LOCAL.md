@@ -2,13 +2,15 @@
 
 With a local brain and the local voice, what you say and what is on your screen stay on your PC. No account, no key.
 
-**Short version:** start your model server with a model that fits your card and a context of **32,768 tokens**, then run
+**Short version:** start your model server with a model that fits your card and a context of **32,768 tokens**, then run this in TerpPilot's folder
 
 ```powershell
 .\install.cmd -Brain local -Voice local
 ```
 
-**Nothing there yet?** Run that line all the same. It says what is missing: no program for models, Ollama that is not running, or Ollama without a model. It can start Ollama, and have it download one of the models that fit your card, after you chose it and saw the size. With `-Yes` it does neither, and only says what to do.
+**No TerpPilot yet?** Take the [usual setup](../README.md#set-it-up) and choose **My own model** there.
+
+**No model server yet?** Run that line all the same. It says what is missing: no program for models, Ollama that is not running, or Ollama without a model. It can start Ollama, and have it download one of the models that fit your card, after you chose it and saw the size. With `-Yes` it does neither, and only says what to do.
 
 ## 1. Pick a model
 
@@ -223,7 +225,7 @@ Everything is in `data/setup.toml`:
 [brain]                         # plans every step
 use = "local"
 address = "http://127.0.0.1:11434/v1"
-model = "terppilot-gemma4-12b"
+model = "terppilot-gemma4-12b-it-qat"
 context = 32768                 # the same number as in your server
 # key = "LLAMA_API_KEY"         # only if your server wants a key: the name of the Windows variable that holds it
 sees = false                    # true if the model can look at pictures
@@ -269,12 +271,13 @@ Your plan can reach its limit, and the internet can go. Name a model for that ti
 [spare]                         # anything that [brain] can be: a model at home, your other plan, a key
 use = "local"
 address = "http://127.0.0.1:11434/v1"
-model = "terppilot-gemma4-12b"
+model = "terppilot-gemma4-12b-it-qat"
 context = 32768
 ```
 
 When the model that plans or the one that thinks cannot be reached, or its limit is used up, the request goes on with the spare, and what was done already is not done again. The bar says once who took over. The usual one gets its place back by itself, and always between two requests: TerpPilot looks for it after half a minute, or two at a limit, and then less and less often, or when your plan starts again, if the service said when that is.
 
+- **A name that begins with `terppilot-`** is there once the setup or the settings page has used that model, see [Ollama](#ollama). For one that was never used here, click it once under **Planning** in Settings, and then your usual one again.
 - **Its server has to be running.** TerpPilot does not start it. It asks the model only when it is needed, so until then a server like Ollama keeps nothing in memory for it. The first answer takes longer, because the model is loaded then.
 - **It is not asked** when a model turned your request down, when you said stop, or when you are signed out.
 - **If the spare does not answer either,** it is as without one: TerpPilot waits up to ten minutes for the usual one, or tells you that the limit is reached.

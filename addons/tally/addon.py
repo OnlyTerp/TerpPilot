@@ -346,6 +346,7 @@ class Seen:
 
 class Addon:
     DO, WHOLE = {"tally"}, True
+    PROOF = "it only looked"
     PROMPT = """
     Exact sums over the numbers that show in this window, worked out without you. Never add, average or count them yourself:
     {"do":"tally","want":"sum","of":"prices"}      want: sum, average, min, max, count. of: prices, ratings, percent, numbers, a unit such as "kg", or the name of a column.

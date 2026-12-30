@@ -258,18 +258,25 @@ class Tab:
         return result
 
 
+async def debug_port(browser, profile, stopped):
+    port_file = profile / 'DevToolsActivePort'
+    while not stopped() and browser.alive:
+        # On Windows Edge creates this file before releasing its exclusive writer.
+        # Wait for both lines within the existing browser startup deadline.
+        try:
+            lines = port_file.read_text('ascii').splitlines()
+        except (FileNotFoundError, PermissionError):
+            lines = ()
+        if len(lines) >= 2:
+            return int(lines[0])
+        await asyncio.sleep(.08)
+
+
 async def visit(browser, profile, preview, wish, stopped):
     import aiohttp
     import playtest
-    port_file = profile / 'DevToolsActivePort'
-    while not stopped() and browser.alive:
-        if port_file.exists() and (lines := port_file.read_text('ascii').splitlines()):
-            break
-        await asyncio.sleep(.08)
-    else:
-        return Result()
-    port = int(lines[0])
-    if playtest.listens(port) not in browser.pids():
+    port = await debug_port(browser, profile, stopped)
+    if not port or stopped() or playtest.listens(port) not in browser.pids():
         return Result()
     async with aiohttp.ClientSession() as session:
         async with session.get(f'http://127.0.0.1:{port}/json/list', allow_redirects=False) as response:

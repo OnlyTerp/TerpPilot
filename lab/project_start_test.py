@@ -1,4 +1,7 @@
 """One local request, one new folder, one agent. Program and browser tests use a disposable guest."""
+import asyncio
+import json
+import os
 import tempfile
 import threading
 import time
@@ -226,6 +229,22 @@ class Projects(unittest.TestCase):
             receipt=receipt, conv=conv, gone=threading.Event()))
         return dict(receipt=self.writer.chat['receipt'], conv=self.writer.chat, gone=threading.Event())
 
+    def test_edge_port_is_not_ready_until_the_writer_finishes(self):
+        browser = SimpleNamespace(alive=True)
+        writes = [PermissionError(), '41', '41234\n/devtools/browser/test']
+        with patch.object(Path, 'read_text', side_effect=writes):
+            port = asyncio.run(projectcheck.debug_port(browser, self.home, lambda: False))
+        self.assertEqual(port, 41234)
+
+    def test_stop_during_browser_startup_does_not_connect(self):
+        stopped = threading.Event()
+        def writing(*args):
+            stopped.set()
+            raise PermissionError()
+        with patch.object(Path, 'read_text', side_effect=writing):
+            port = asyncio.run(projectcheck.debug_port(SimpleNamespace(alive=True), self.home, stopped.is_set))
+        self.assertIsNone(port)
+
     def test_unchecked_page_is_not_success(self):
         reply = self.build()
         # An answering HTTP server, working tab and agent's word are not a test.
@@ -235,6 +254,165 @@ class Projects(unittest.TestCase):
         self.assertIn('couldn’t verify', self.h.spoken[-1])
         self.assertEqual(len(self.writer.sent), 1)
 
+    def command_job(self, script='node server.js', child='', files=None):
+        reply = self.build()
+        folder = self.writer.sent[-1][0]
+        if child:
+            (folder / 'index.html').unlink()
+            folder /= child
+            folder.mkdir()
+        (folder / 'package.json').write_text(json.dumps({'scripts': {'dev': script}}))
+        (folder / 'server.js').write_text('serve(1)')
+        (folder / 'second.js').write_text('serve(2)')
+        for name, text in (files or {}).items():
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_text(text)
+        self.exe = self.home / 'tools/node.exe'
+        npm = self.exe.parent / 'node_modules/npm/bin/npm-cli.js'
+        npm.parent.mkdir(parents=True, exist_ok=True)
+        self.exe.write_bytes(b'first')
+        npm.write_text('run()')
+        self.enterContext(patch('projectrun.tool', return_value=str(self.exe)))
+        self.started = self.enterContext(patch.object(projectrun.Preview, 'start'))
+        self.enterContext(patch.object(projectrun.Preview, 'ready', return_value=True))
+        self.enterContext(patch.object(projectcheck, 'inspect', return_value=projectcheck.Result(fault='a script failed')))
+        self.cards = []
+        self.h.wanted = lambda what, item, **kw: self.cards.append(what + '\n' + item) or self.h.yes
+        self.a.projects.finish(reply)
+        return folder
+
+    def test_one_exact_start_card_over_three_checks(self):
+        folder = self.command_job()
+        for n in (2, 3):
+            (folder / 'ui.js').write_text(f'fix({n})')
+            self.a.projects.finish(self.replies.pop())
+        self.assertEqual(self.started.call_count, 3)
+        self.assertEqual(len(self.cards), 1)
+        self.assertIn('and starts it with: npm run dev', self.cards[0])
+        self.assertIn('node server.js', self.cards[0])
+        self.assertIn(str(self.exe), self.cards[0])
+        self.assertIn('this session', self.cards[0])
+
+    def test_pinned_vite_port_and_program(self):
+        files = {'node_modules/.bin/vite.cmd': 'vite', 'node_modules/vite/bin/vite.js': 'serve()'}
+        with patch('playtest.free_port', side_effect=[48102, 50000]):
+            folder = self.command_job('vite', files=files)
+            self.a.projects.finish(self.replies.pop())
+            self.assertEqual(self.started.call_count, 2)
+            self.assertEqual(len(self.cards), 1)
+            self.assertIn('npm run dev -- --host 127.0.0.1 --port 48102 --strictPort', self.cards[0])
+            (folder / 'node_modules/vite/bin/vite.js').write_text('different()')
+            self.h.yes = False
+            self.a.projects.finish(self.replies.pop())
+            self.assertEqual(self.started.call_count, 2)
+            self.assertEqual(len(self.cards), 2)
+            self.assertIn('vite.js', self.cards[-1].split('Now:')[1])
+
+    def test_indirect_project_task_change_shows_old_and_new(self):
+        for script, name, line in [('make dev', 'Makefile', 'dev:\n\tnode server.js'),
+                                   ('poetry run dev', 'pyproject.toml', '[project.scripts]\ndev = "server:main"')]:
+            with self.subTest(name=name):
+                self.h.yes = True
+                folder = self.command_job(script, files={name: line})
+                (folder / name).write_text(line.replace('server', 'second'))
+                self.h.yes = False
+                self.a.projects.finish(self.replies.pop())
+                self.assertEqual(self.started.call_count, 1)
+                self.assertEqual(len(self.cards), 2)
+                before, after = self.cards[-1].split('Now:')
+                self.assertIn('server', before)
+                self.assertIn('second', after)
+
+    def test_agent_changed_dev_or_lifecycle_shows_both_definitions(self):
+        for key in ('dev', 'predev', 'postdev', 'start'):
+            with self.subTest(key=key):
+                self.h.yes = True
+                folder = self.command_job()
+                scripts = {} if key == 'start' else {'dev': 'node server.js'}
+                scripts[key] = 'node second.js'
+                (folder / 'package.json').write_text(json.dumps({'scripts': scripts}))
+                self.h.yes = False
+                self.a.projects.finish(self.replies.pop())
+                self.assertEqual(self.started.call_count, 1)
+                self.assertEqual(len(self.cards), 2)
+                changed = self.cards[1]
+                self.assertIn('Before:', changed)
+                self.assertIn('Now:', changed)
+                self.assertIn('node server.js', changed.split('Now:')[0])
+                self.assertIn(key + ': node second.js', changed.split('Now:')[1])
+                self.assertFalse(self.replies)
+
+    def test_replaced_program_or_definition_cannot_use_first_yes(self):
+        for name in ('server.js', 'node.exe', 'npm-cli.js', 'Makefile', 'pyproject.toml'):
+            with self.subTest(name=name):
+                self.h.yes = True
+                folder = self.command_job()
+                file = {'node.exe': self.exe, 'npm-cli.js': self.exe.parent / 'node_modules/npm/bin/npm-cli.js'}.get(name, folder / name)
+                if file.exists():
+                    info = file.stat()
+                    file.write_bytes(b'X' * info.st_size)
+                    os.utime(file, ns=(info.st_atime_ns, info.st_mtime_ns))
+                else:
+                    file.write_text('changed')
+                self.h.yes = False
+                self.a.projects.finish(self.replies.pop())
+                self.assertEqual(self.started.call_count, 1)
+                self.assertEqual(len(self.cards), 2)
+                self.assertIn('Before:', self.cards[-1])
+                self.assertIn(name, self.cards[-1].split('Now:')[1])
+
+    def test_install_and_indirect_commands_are_always_single_use(self):
+        for script in ('npm install', 'npm run deploy', 'git push', 'make start'):
+            with self.subTest(script=script):
+                self.h.yes = True
+                self.command_job(script)
+                self.h.yes = False
+                self.a.projects.finish(self.replies.pop())
+                self.assertEqual(self.started.call_count, 1)
+                self.assertEqual(len(self.cards), 2)
+                self.assertTrue(all(script in card and 'this time only' in card for card in self.cards))
+
+    def test_command_grant_does_not_follow_moved_child(self):
+        folder = self.command_job(child='game')
+        folder.rename(folder.with_name('second'))
+        self.h.yes = False
+        self.a.projects.finish(self.replies.pop())
+        self.assertEqual(self.started.call_count, 1)
+        self.assertEqual(len(self.cards), 2)
+        self.assertIn('Before:', self.cards[-1])
+        self.assertIn(str(folder.with_name('second')), self.cards[-1].split('Now:')[1])
+
+    def test_stop_and_new_session_revoke_command_before_next_answer(self):
+        for change in ('stop', 'session'):
+            with self.subTest(change=change):
+                self.h.s = SimpleNamespace(epoch=1)
+                self.command_job()
+                if change == 'stop':
+                    self.a.stop()
+                else:
+                    self.h.s = SimpleNamespace(epoch=1)
+                self.a.projects.finish(self.replies.pop())
+                self.assertEqual(self.started.call_count, 1)
+                self.assertEqual(len(self.cards), 1)
+                self.a.projects.close()
+                self.h.yes = False
+                self.h.approve = lambda what, item: self.cards.append(item) or False
+                self.a.serve(self.request('run my last project'))
+                self.assertEqual(len(self.cards), 2)
+                self.assertEqual(self.started.call_count, 1)
+                self.h.approve = Host.approve.__get__(self.h)
+                self.h.yes = True
+
+    def test_program_changed_while_asking_does_not_launch(self):
+        folder = self.command_job()
+        (folder / 'package.json').write_text('{"scripts":{"dev":"node second.js"}}')
+        def switch(*args, **kwargs):
+            (folder / 'second.js').write_text('changed()')
+            return True
+        self.h.wanted = switch
+        self.a.projects.finish(self.replies.pop())
+        self.assertEqual(self.started.call_count, 1)
+        self.assertFalse(self.replies)
     def test_three_tries_same_chat_one_explicit_grant(self):
         reply = self.build()
         issue = projectcheck.Result(fault='a local script request returned HTTP 404')
@@ -246,7 +424,7 @@ class Projects(unittest.TestCase):
                     reply = self.replies.pop()
         self.assertEqual(look.call_count, 3)
         self.assertEqual(len(self.h.asked), 1)
-        self.assertEqual([s[:8] for s in self.h.spoken], ['Round 1:', 'Round 2:', 'Round 3:'])
+        self.assertEqual(len(self.h.spoken), 1, 'Only the final fault needs his attention')
         self.assertEqual(len(self.writer.sent), 3)
         for ident, body, *_ in self.writer.sent[1:]:
             self.assertEqual(ident, 'n1')
@@ -272,8 +450,7 @@ class Projects(unittest.TestCase):
             answered(reply, time.time())
             answered(self.replies.pop(), since[0])
         self.assertEqual(look.call_count, 2)
-        self.assertEqual(len(self.h.spoken), 2)
-        self.assertEqual(self.h.spoken[-1], 'Round 2: the requested action works.')
+        self.assertEqual(self.h.spoken, ['Round 2: the requested action works.'])
         self.assertEqual(self.a.unheard(), '')
 
     def test_repaired_result_needs_new_evidence(self):
@@ -281,12 +458,11 @@ class Projects(unittest.TestCase):
         with patch.object(projectcheck, 'inspect', side_effect=[
                 projectcheck.Result(True, 'an image failed to load'), projectcheck.Result(True)]) as look:
             self.a.projects.finish(reply)
-            self.assertIn('works except', self.h.spoken[-1])
+            self.assertFalse(self.h.spoken, 'A fault sent back for repair is not the result')
             self.h.order = self.h.said = 'deploy it'
             self.a.projects.finish(self.replies.pop())
         self.assertEqual(look.call_args.args[1], 'make a web game where pressing Jump shows "Airborne"')
-        self.assertEqual(len(self.h.spoken), 2)
-        self.assertEqual(self.h.spoken[-1], 'Round 2: the requested action works.')
+        self.assertEqual(self.h.spoken, ['Round 2: the requested action works.'])
         self.assertEqual(len(self.writer.sent), 2)
 
     def test_no_send_on_decline_stop_or_target_change(self):
@@ -340,7 +516,7 @@ class Projects(unittest.TestCase):
             self.a.projects.finish(reply)
         self.assertEqual(len(self.writer.sent), 2)
         self.assertIn('HTTP 404', self.writer.sent[-1][1])
-        self.assertNotIn('works', self.h.spoken[-1])
+        self.assertFalse(self.h.spoken)
 
     def test_no_background_delivery_after_a_failed_handoff(self):
         reply = self.build()

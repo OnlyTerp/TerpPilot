@@ -179,6 +179,8 @@ The 48 jobs are public, and TerpPilot was repaired because of what they showed. 
 python lab\bench.py claude claude-sonnet-5-6 set=second
 ```
 
+On Linux it is `python3 lab/bench.py claude claude-sonnet-5-6 set=second`, in the `linux/` folder.
+
 - They are in `lab/second.txt`, packed, so that nobody reads them by accident. It is text, not a program, and not a secret: `python lab\bench_sums.py open lab\second.txt` shows them.
 - A run says how many were right, and not which. The record is packed too, and can be checked like any other.
 - They always run all together. The version in the record (`787b6bab+caed533c`) belongs to exactly these jobs, so a changed set shows.
@@ -193,7 +195,7 @@ What it does not do: the windows are the same as in the first set, and 12 jobs g
 - The windows are small and clean. Real programs are fuller, and real pages change. Expect lower numbers there.
 - Nothing here is painted, dragged, or drawn. Windows without readable controls, drag and drop, and long jobs over many programs are not tested.
 - The people who made TerpPilot made this test. The tasks were finished before any model was run on them, and everything it got wrong is in the results. But they know what it can do, and that shapes what they think of. Tasks from others are welcome: `lab/practice/tasks.py` is one list, and each entry says in plain words what has to be true at the end.
-- The records that name a PC come from two, both with a large screen and Windows in English. How it does on a small laptop or in another language is not tested.
+- The Windows records that name a PC come from three, all with a large screen and Windows in English. How it does on a small laptop or in another language is not tested.
 - No other finished assistant has taken it yet. `command` has been used for [three small models](MODELS.md#small-models-under-7b-25-december-2026) that work from pictures. `hand` was only tried with a stand-in.
 
 ## The first ten minutes

@@ -230,7 +230,7 @@ def box():
     try: deed.back(); check("changed since: left", False)
     except undo.Left as e: check("changed since: left", (str(e), p.text), ("The text is different since, so I left it.", "something else"))
     p = Pretend("one one one"); host, a = bench(p); go = lambda said: (a.serve(a.quick(said, p), p), a.outcome, p.sel)[1:]
-    check("the second one", (go("select the word one"), go("the second one"), go("the previous one"), a.quick("the fifth one", p)["what"][2]), (('Selected "one", number 3 of 3.', [8, 11]), ('Selected "one", number 2 of 3.', [4, 7]), ('Selected "one", number 1 of 3.', [0, 3]), 5))
+    check("the second one", (go("select the word one"), go("the second one"), go("the previous one"), a.quick("the fifth one", p)), (('Selected "one", number 3 of 3.', [8, 11]), ('Selected "one", number 2 of 3.', [4, 7]), ('Selected "one", number 1 of 3.', [0, 3]), None))
     a.last = None; check("and nothing when nothing was selected", a.quick("the second one", p), None)
     p = Pretend("make it bold here"); host, a = bench(p); go = lambda said: (a.serve(a.quick(said, p), p), a.outcome)[1]
     check("bold", (go("bold the word bold"), p.bold, go("bold the word bold")), ('"bold" is bold now.', (8, 12), '"bold" is bold already.')); host.terppilot.past.done[-1].back(); check("bold taken back", p.bold, None)
@@ -258,6 +258,8 @@ def box():
     refuses("a text that can only be read", lambda p, h: setattr(p, "readonly", True), want="That text can only be read"); refuses("a box that does not let it select", lambda p, h: setattr(p, "deaf", True), want="That box did not let me select it"); refuses("no box: words that need one are nobody's here", lambda p, h: setattr(p, "row", None), "replace one with two", "")
     refuses("reading a page: that is for the model", lambda p, h: setattr(p, "row", None), "highlight the first paragraph", ""); check("  and it is a sentence that a box would take", bool(readings("highlight the first paragraph")[0].get("sure")))
     refuses("words that are not there", lambda p, h: None, "replace three with four", ""); refuses("Google Docs has its own way", lambda p, h: setattr(p, "url", "https://docs.google.com/document/d/1"), want="")
+    refuses("a paragraph that is not there: leave it to the brain", lambda p, h: None, "delete the third paragraph", "")
+    refuses("no such word to select", lambda p, h: None, "select the word pear", "")
     old = retouch.FAR, retouch.NEAR; retouch.FAR, retouch.NEAR = 300, 100
     try:
         p = Pretend("Start here. " + "The lamp is broken. " * 40 + "We meet on Tuesday."); host, a = bench(p); go = lambda said: (a.serve(a.quick(said, p), p), a.outcome)[1]; was = p.text

@@ -1,4 +1,5 @@
 """Offline OMP receipt checks using synthetic transcripts and a recording mailbox."""
+import testpc          # also when run as a file
 import json
 import sys
 import tempfile

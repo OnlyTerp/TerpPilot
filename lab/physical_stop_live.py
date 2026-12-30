@@ -1,4 +1,5 @@
 """Disposable guest: Stop during real Unicode batches, measured to return/release."""
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 import argparse
 import ctypes as c
 from ctypes import wintypes as w
