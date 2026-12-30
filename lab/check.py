@@ -125,6 +125,7 @@ TESTS.append("doubt_test.py"); STRICT.add("doubt")
 TESTS.append("dont_test.py"); STRICT.add("dont")            # "don't save it" holds the step at hand, and the job goes on
 ELSEWHERE["blocks"] = "Chrome and a hidden desktop"
 ELSEWHERE["sendkey"] = "Chrome and a hidden desktop"
+TESTS += ["onejob_test.py", "filework_test.py", "openwith_test.py"]; STRICT |= {"onejob", "filework"}       # an answer goes on with its job; which files it may touch, and that every command is asked for
 TESTS.append("inorder_test.py"); STRICT.add("inorder")      # rows go in in the order he asked for
 TESTS.append("drafts_test.py"); STRICT.add("drafts")
 TESTS.append("carried_test.py"); STRICT.add("carried")
@@ -879,6 +880,7 @@ TESTS.append("his_day_test.py")
 TESTS.append("codevalue_test.py")
 TESTS.append("codewindow_test.py")
 TESTS.append("deskwork_test.py")
+TESTS.append("asking_test.py")         # the questions of a program: which are answered without him, and is the file there
 TESTS.append("wordsense_test.py")
 TESTS.append("quick_order_test.py"); STRICT.add("quick_order")
 for suite in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):          # not "name": that is a function here

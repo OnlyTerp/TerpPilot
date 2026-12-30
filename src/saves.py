@@ -13,6 +13,7 @@ from collections import Counter
 
 import psutil
 
+import asking
 import chords
 import effects
 import knobs
@@ -214,7 +215,7 @@ def boxes(*tops):
     if not all(map(u.IsWindowEnabled, tops)):
         roots = set(map(root, tops))
         u.EnumWindows(native.PROC(lambda h, _: (h not in tops and u.IsWindowVisible(h) and u.IsWindowEnabled(h) and (of := native.home(h)) and not u.IsWindowEnabled(of) and root(h) in roots and found.append(h)) or True), 0)
-    return found
+    return found + asking.beside(tops, found)
 
 
 class Gone(Exception):
@@ -261,6 +262,10 @@ class Save:
         self.working = False
         for h in [b for b in boxes(self.hwnd, self.top) if b not in self.boxes]:
             said, buttons = native.message(h)
+            if not (said or buttons):           # drawn by the program itself
+                said, buttons = asking.words(h)
+                if not native.u.IsWindow(h):    # it went while it was read
+                    continue
             if BUSY.fullmatch(said or ""):
                 self.working = True
                 continue
@@ -275,6 +280,11 @@ class Save:
                 return self.set("no", why)
             return self.set("asks", said or native.title(h))
         return False
+
+    def answered(self, box):
+        """That question has its answer now, so what comes of the press is still to come."""
+        self.boxes.add(box)
+        self.state, self.why, self.box, self.began = "open", "", None, time.perf_counter()
 
     def titled(self):
         """Has the title lost its mark, or does it say "Letter - Saved to this PC" by now?"""

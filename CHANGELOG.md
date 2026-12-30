@@ -8,6 +8,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 - **Work across tabs.** When you ask for something from one tab in another, TerpPilot waits past loading notices and checks which tab it read. If you switch away while it reads, it leaves your choice alone.
 - **Point at the list you just heard.** Jobs, files, windows, rows, links and choices in a form: say which one by number, name or colour, and go on from there. If two fit, it asks by name. Try this: "What was I doing?" Then "Go on with the last one." Or "Open the other one."
+- **Whole jobs.** Say all of it at once: "mend the total in cart.js, run the tests and commit it". It finds the files itself, does one part after the other, tries another way when one does not work, and waits for a program that is slow to open. You can change your mind on the way, also by typing, and your answer to a question goes on with the job. It changes text files in the folder you name, with undo, and shows every command before it runs. Try this: "Open the shop page folder, make the total a number and run the tests." Then "Actually, keep it a string."
 - **Say it your way.** Many more ways to say an order work at once in Godot, Roblox Studio, VS Code, spreadsheets and everyday questions, and still only when all of the sentence fits. Try this: "Run just the open scene." or "Trim what you just wrote to two sentences."
 - **Several coding agents from one list.** With Codex or OMP connected to the project in your editor, each task gets a local branch and folder of its own, after your yes. "What's left?" and "Who is waiting for me?" tell you more, and finished work is tested before it is joined on a new local branch. Nothing is pushed. Try this: "Fix the login bug, add dark mode and write tests for the shop, three agents."
 - **A sheet from your invoices.** Select PDFs or receipt pictures in File Explorer. Each row links to its file, and what is missing, there twice or does not add up is marked. Windows reads the pictures on your PC. Try this: "Put these invoices into a sheet." [What it checks](docs/APPS.md)
@@ -20,6 +21,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **LibreOffice's menus and shortcuts.** Any entry of its menus, its toolbars and its dialogs, also while you work in another window. Try this: "Hide the rulers in LibreOffice Writer." or "Insert a table with 3 columns and 4 rows."
 - **Find it by name.** It also looks in the File Explorer windows you have open, in recent files, in the project of your editor, in your home folder and in OneDrive. In Thunderbird it finds a message that is on the screen. If two fit, it names both and asks. Try this: "Find the email from Anna yesterday" or "Find my note about the roof repair."
 - **A folder into another one.** In File Explorer, name both and it moves there. "Undo that" brings it back. Try this: "Move the folder Drafts into Archive."
+- **It sees what a program asks.** After saving, closing or exporting it reads a question that comes up, even in a window without a title. It keeps your file type, never replaces a file by itself and says so. Anything that could cost you something it asks you. "Saved" now means that the file on the disk is new and has your change in it. Try this: "Put 45 in B4 and save it."
+- **A new file under your name for it.** A table, document or slides with exactly what you say are written as a file, read back and opened. The document in front can become a PDF or another kind the same way. Try this: "Make a spreadsheet called Trip costs with Item and Price, and a row Train, 48." or "Save this as a PDF called Trip on the desktop."
 - **Hand speed.** Pick Careful, Normal or Fast for dragging, drawing and scrolling in the background, in Settings or by voice. What asks first still asks first. Try this: "Set hand speed to Fast."
 - **Unity and Unreal, a preview.** A small helper for the project in front, only after your yes. Nobody has tried it in the real editors yet, so use a copy of your project. Try this: "Install your editor helper." [Five-minute check](docs/EDITORS.md)
 - **It says what really happened.** Done means it looked again. What was so already, what failed and what nobody could see is said as that, once and in plain words. If one step fails or cannot be seen, nothing is sent, published or deleted after it. Try this: "Run the tests and push it." (with a test that fails)
@@ -33,6 +36,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### Known gaps
 
 - Blender, Godot and LibreOffice were tried on a test PC that nobody was using. How it feels while you work there at the same moment is not known yet.
+- Questions of programs and saving as another file were tried in LibreOffice, Notepad++ and VS Code. In Microsoft Office they are not tried yet.
+- Whole jobs were tried typed, in practice projects, with small models. A long one can still end before everything is done, and then it says what is open.
 - Pointing at a list and the many new ways to say an order are English only.
 - The short review follows fixed rules. That it finds nothing does not mean that a change is safe.
 - The list for several coding agents was tried with stand-ins, not yet with real accounts.
@@ -84,6 +89,9 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- In VS Code it can follow File → Open Folder or press a shortcut in two parts, like Ctrl+K Ctrl+O. It stops if you change windows in between.
+- A name still finds the file when you guessed the wrong kind. It tells you what it found instead of opening it. Try this: "Find the parents list document" when the list is a CSV spreadsheet.
+- After opening a file, it goes on in that file's window, not a start screen or the window behind it. Try this: "Open my deposits sheet and read me the first row."
 - It hears you better while its own voice talks, also a quick "stop". A yes said over the loudspeaker is asked for once more, so its own voice can never answer for you.
 - **Long texts in a browser** are typed faster, and no letter is lost or turned into a shortcut when you go on working meanwhile. Try this: "Write a long bug report about the jump in this box", and go on in your editor.
 - The bar goes on taking clicks after several quick ones.

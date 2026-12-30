@@ -189,9 +189,9 @@ More: a folder, several or found files, move a download.'''
         do = dict(file=self.file, save=self.save, folder=self.folder, download=self.download).get(str(step.get("act") or "file"))
         if do is None:
             raise Trouble(f"there is no {step.get('act')!r} for pick")
-        self.halt, self.did = False, ""
+        self.halt, self.did, self.noted = False, "", False      # noted: the part that did it has its own way back
         back = do(step, window)
-        if step.get("act") != "download" and self.did:
+        if step.get("act") != "download" and self.did and not self.noted:
             undo.note(self.host, "other", f"I {self.did[0].lower()}{self.did[1:]}")
         return back if back is not None or not self.did else Outcome("done", "", self.did)
 
@@ -505,6 +505,15 @@ More: a folder, several or found files, move a download.'''
 
     def save(self, step, window):
         to = self.where(step["in"]) if step.get("in") else None
+        writer = getattr(self.host, "exactfile", None)
+        if writer and step.get("name") and writer.fits(window) and not self.find(window):       # its menus are hard to reach from outside, and it asks for the file type behind the file window
+            name = str(step["name"]).strip()
+            if not ENDING.search(name):
+                import files_kept
+                name += ENDING.search(files_kept.of_title(native.title(window.at["window_id"])) or "x.odt")[0]
+            writer.serve(dict(do="write", file=name, **({"in": str(to)} if to else {})), window)
+            self.did, self.noted = writer.line.rstrip("."), True
+            return None
         b = self.open(step, window, "save")
         was, name = os.path.basename(text(b.box)), " ".join(str(step.get("name") or "").split()).strip(" .")
         if re.search(r"\\|^\w:", name):
@@ -560,13 +569,15 @@ More: a folder, several or found files, move a download.'''
         self.confirm(b, str(at / name) if at else name, old, unchanged if at else None)
         if not at:
             return Outcome("unsure", f"The window took the name {name}, but I could not verify where it was saved.")
+        import asking
         saved = None
+
         def new():
             nonlocal saved
             changed = [n for n, stamp in versions().items() if before.get(n) != stamp and (end or not n.casefold().endswith(PARTIAL + (".tmp",)))]
             saved = changed[0] if len(changed) == 1 else None
             return saved
-        if not until(new, 3, .02):
+        if not until(lambda: new() or asking.during(self.host.terppilot), 4, .03):       # LibreOffice asks for the file type only now
             return Outcome("unsure", f"The window took the name {name}, but I could not verify a save in {at.name}.")
         self.did = f"Saved {saved} in {at.name}"
 
