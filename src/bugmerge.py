@@ -126,10 +126,12 @@ def message(goal):
     if hit and not termflow.private(hit[1]) and hit[1].isprintable() and hit[1].strip() == hit[1]:
         return hit[1]
     # Said aloud there are no quotes: "finish the merge with a commit, message, merge reverse charge for B2B."
-    hit = re.search(r"(?i)\bcommit\b[^.!?\r\n]{0,40}\bmessage\b\s*[,:.]?\s*(?=\S)(?!(?:that|which|is|should|must|can|for|to|about|of|as|in|and|you|i)\b)([^.!?\"'“”‘’\r\n]{3,100})(?:[.!?]|$)", goal)
+    hit = re.search(r"(?i)\bcommit\b(?! the\b)[^.!?\r\n]{0,40}\bmessage\b\s*[,:.]?\s*(?=\S)(?!(?:that|which|is|should|must|can|for|to|about|of|as|in|and|you|i)\b)([^.!?\"'“”‘’\r\n]{3,100})(?:[.!?]|$)", goal)
     if not hit or termflow.private(hit[1]) or not hit[1].isprintable():
         return ''
     said = hit[1].strip(' ,;:')
+    if ' ' not in said:
+        return ''
     return said[:1].upper() + said[1:]
 
 
