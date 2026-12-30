@@ -7347,7 +7347,7 @@ class TerpPilot:
                     return finish("unproven", gap[1])
             if kind in ("fail", "ask", "answer") and not trouble and local and calls == 1 and not re.search(r"\balready\b", str(ending.get("say"))) and not (self.steps or acted or self.told or game or mode or went or begun or source or self.drafts) and (done := self.after_all(goal, str(ending.get("say") or ""), start, desktop)):
                 return dict(done, calls=calls)
-            if (kind in ("fail", "ask", "think") and not trouble and local and calls < turns and "look first" not in self.warned and self.host and not (game or mode or reminder or scope.omitted or source or detached() or self.drafts.get("at"))
+            if (kind in ("fail", "ask", "think", "answer") and not trouble and local and calls < turns and "look first" not in self.warned and self.host and not (game or mode or reminder or scope.omitted or source or detached() or self.drafts.get("at"))
                     and (why := onejob.look_first(ending, self))):
                 self.warned.add("look first")
                 sent_on.append(len(self.steps))         # two ways without a step are enough, see cannot_here for the other
@@ -7367,6 +7367,12 @@ class TerpPilot:
                     and (why := onejob.cannot_here(ending, self))):
                 self.warned.add("try first")
                 trouble, kind, fault = why, None, False
+            if kind == "done" and not trouble and local and not (self.guest or game or mode or batch or reminder) and onejob.only_looked(self, str(ending.get("say") or "")):
+                if calls < turns and "only looked" not in self.warned:
+                    self.warned.add("only looked")
+                    trouble, kind, fault = "so far files were only looked for or read, and he wants something done. Read what came back and do it now with the next step. If it cannot be done, end with fail and say what is missing", None, False
+                else:
+                    kind = "ask" if str(ending.get("say") or "").rstrip().endswith("?") else "fail"
             if (kind in ("fail", "ask", "done", "answer") and not trouble and not self.unseen and local and calls < turns and not (game or mode or reminder or scope.omitted or batch or self.drafts.get("at")) and onejob.several(goal)
                     and (why := onejob.not_yet(ending, self, sent_on))):
                 sent_on.append(len(self.steps))

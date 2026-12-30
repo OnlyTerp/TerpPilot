@@ -181,6 +181,9 @@ class Gives(ledger_test.Lab):
         ("move the frog in pond 4 to the left", "ask", "What's the app called?", "pond_04.tscn"),
         ("Two coaches clash on the ninth, sort that out in the calendar files, then write me a short list of both trainings for that day", "ask", "Which of the two trainings should move?", "coach_mia.ics"),
         ("in pond 4 move the frog to the left and then save the level", "fail", "This window is a mail inbox, and it has no level editor or frog to move.", "pond_04.tscn"),
+        ("which of the deposits in my sheet are late", "answer", "I can't see the deposits in this window. Open the sheet and I'll take a look.", "deposits.ods"),
+        ("Tag the last commit of the pond world as v1.0", "fail", "This window is an email inbox, so I can't tag a commit here.", "pond_world"),
+        ("What did I change in pond world since the last commit?", "think", "", "pond_world"),
         ("copy the lighthouse picture into the Flats folder", "fail", "This window is Audacity, so it cannot copy the picture. Open its folder first.", "lighthouse.png"),
     )
 
@@ -214,7 +217,8 @@ class Gives(ledger_test.Lab):
             self.assertIn(name, prompts[1], goal)
             self.assertNotIn("passwords", prompts[1])
             self.assertEqual(r["status"], do)
-            self.assertIn("I looked in your folders and saw ", r["say"], goal)
+            if do in ("fail", "ask"):
+                self.assertIn("I looked in your folders and saw ", r["say"], goal)
             self.assertIn(say, r["say"])
         r, prompts = self.looks("Fill in the Owed column in my deposits sheet, the deposit rules text says how, then save it", [dict(do="think", needs="window")], [dict(do="fail", say="Enough.")])
         self.assertIn("deposits.ods", prompts[1])                               # nothing to think about in the window in front
@@ -223,9 +227,23 @@ class Gives(ledger_test.Lab):
 
     def test_no_look_for_what_no_folder_can_tell(self):
         for goal, do, say in (("send the deposits sheet to Anna", "ask", "Which Anna do you mean?"), ("send the deposits sheet to Anna", "fail", "I can't see her e-mail address."), ("open my deposits", "fail", "Sign in first, then ask me again."),
-                              ("make the picture brighter", "fail", "This window can't do that."), ("turn on dark mode", "fail", "This app has no dark mode."), ("which of the deposits are late", "fail", "This window cannot tell that."),
+                              ("make the picture brighter", "fail", "This window can't do that."), ("turn on dark mode", "fail", "This app has no dark mode."), ("which of these rows is marked", "fail", "This window cannot tell that."),
                               ("set the Region to Frankfurt", "ask", "Frankfurt am Main or Frankfurt an der Oder?"), ("say hello to Tom in the chat", "fail", "This is Notepad, so it can't chat.")):
             self.assertEqual(len(self.looks(goal, [dict(do=do, say=say)])[1]), 1, say)
+
+    def test_looking_is_not_doing(self):
+        """"I searched for the folder. Once you tell me where it is, I'll add the line", and that was "done"."""
+        find = dict(do="sys", act="find", words="demo")
+        end = [dict(do="done", say="I searched your PC for it. Once you tell me where it is, I'll add the line.")]
+        r, prompts, _ = self.ends([find, *end], end, goal="add a line to the readme of demo", served=("sys",))
+        self.assertIn("only looked for or read", prompts[1])
+        self.assertEqual((r["status"], len(prompts)), ("fail", 2))
+        p = ledger_test.Fake(steps=[find], goal="find the demo folder")
+        for goal, say, it in (("find the demo folder", "Found it.", False), ("add up the hours in the demo list and tell me the sum", "It is 12.", False), ("set the count to 6 in demo.csv", "It is 6 already.", False), ("rename the demo", "Done.", True)):
+            p.goal = goal
+            self.assertEqual(onejob.only_looked(p, say), it, goal)
+        p.steps, p.goal = [find, dict(do="file", act="change")], "rename the demo"
+        self.assertFalse(onejob.only_looked(p, "Done."))
 
     def test_a_file_step_saves(self):
         """It had put the row into the file, was told that nothing speaks of "save it" and then that the row is nowhere, and ended without a word of the work."""

@@ -83,6 +83,7 @@ THING = re.compile(r"(?i)\b(?:files?|levels?|posters?|labels?|timesheets?|column
 PERSON = re.compile(r"(?i)\b(?:who|whom|whose|contacts?|address(?:es)?|e-?mails?|inbox|persons?|people|phone|chats?|tabs?|page|site|website)\b")
 
 
+GIT = re.compile(r"(?i)\b(?:git|repo(?:s|sitory|sitories)?|branch(?:es)?|rebas\w+|commit\w*|stash\w*)\b")
 APP = re.compile(r"(?i)\b(?:which|what)\b[^?.]{0,50}\b(?:apps?|programs?|editors?|tools?|windows?|software)\b|\bwhat(?:['\u2019]s| is) (?:it|the (?:app|program|editor)) called\b")
 HERE = re.compile(r"(?i)\b(?:this|the|your) (?:\S+ ){0,3}?(?:window|inbox|page|program|app|editor)\b|\bthis is\b|\bno (?:\w+ ){0,2}(?:window|program|app|document|file)\b|\b(?:here|on (?:the |your )?screen|in front)\b")
 WEAK = set("""app area data date day document draft edit email entry example file folder format game group help home image info item list line mail message name new note number office old open order page part photo picture place program project
@@ -98,18 +99,20 @@ def named(goal):
 def look_first(ending, pilot):
     """For any order: it wants to end because it does not see a file, a folder or the program for it, and has not looked. Never for persons, secrets or signing in.
     Then it is looked for here, once, and it goes back with what lies there. Whoever only says that this window is the wrong one, or asks for the program, goes back only when something lies there."""
-    say = str(ending.get("say") or "")
-    if ending["do"] not in ("fail", "ask", "think") or pilot.refused is not None or ONLY_HIS.search(say) or any(s.get("do") in ("sys", "file", "papers", "pick") and s.get("act") in ("find", "list", "read", "file", None) for s in pilot.steps):
+    say, git = str(ending.get("say") or ""), bool(GIT.search(pilot.goal))
+    if ending["do"] not in ("fail", "ask", "think", "answer") or pilot.refused is not None or ONLY_HIS.search(say) or any(s.get("do") in ("sys", "file", "papers", "pick") and s.get("act") in ("find", "list", "read", "file", None) for s in pilot.steps):
         return ""
-    about = bool(THING.search(f"{say} {pilot.goal}"))
+    about = git or bool(THING.search(f"{say} {pilot.goal}"))
     asks = about and not PERSON.search(say) and bool(OPEN_IT.search(say) or WHERE.search(say))
-    if ending["do"] == "fail":
+    if ending["do"] == "answer":                # "I can't see the weather app in this window, open it" is no answer
+        asks, may = False, about and bool(HERE.search(say)) and bool(CANNOT.search(say))
+    elif ending["do"] == "fail":
         may = about and bool(HERE.search(say))
     elif ending["do"] == "think":               # a job with his files is nothing to think about in the window that happens to be in front
-        may = about and bool(VERBS & set(re.findall(r"[a-z]+", pilot.goal.casefold()))) and ending.get("needs") not in ("web", "picture")
+        may = about and (git or bool(VERBS & set(re.findall(r"[a-z]+", pilot.goal.casefold()))) and not ASKS.match(pilot.goal)) and ending.get("needs") not in ("web", "picture")
     else:                                       # what several files can tell is not asked of him, but who is meant is
         may = bool(APP.search(say)) or several(pilot.goal) and not PERSON.search(say)
-    if not asks and (not may or pilot.steps or ASKS.match(pilot.goal)):
+    if not asks and (not may or pilot.steps):
         return ""
     system = (getattr(pilot.host, "addons", None) or {}).get("system")
     there, sure = system.look_for(named(pilot.goal)) if system and not pilot.guest and hasattr(system, "look_for") else ([], False)
@@ -153,16 +156,28 @@ CANNOT = re.compile(r"(?i)\b(?:can(?:['\u2019]t|not)|unable to|no way to|not abl
 WORK = re.compile(r"(?i)\b(?:run|execute|terminal|shell|command(?: line)?s?|git|repo\w*|branch\w*|rebase|merge|commit\w*|scripts?|build|tests?|code|from here|files?|folders?|project|export|convert|render)\b")
 
 
+IS_ONLY = re.compile(r"(?i)\b(?:this|the|your)\b[^.;]*?\b(?:is|shows|window)\b[^.;]*?(?=,? (?:so|and|which|but)\b|[.;]|$)")         # "This window is my email inbox, so I can't merge": that speaks of the window, not of somebody's mail
+
+
 def cannot_here(ending, pilot):
     """For any order: it says that it cannot do some work with files, code or a program, and has not taken one step. It goes back once, with what this PC has for it."""
-    say = str(ending.get("say") or "")
-    if ending["do"] not in ("fail", "ask", "answer") or pilot.steps or pilot.refused is not None or not CANNOT.search(say) or ONLY_HIS.search(say) or PERSON.search(say) or not WORK.search(say) or ASKS.match(pilot.goal):
+    say, git = str(ending.get("say") or ""), bool(GIT.search(pilot.goal))
+    if ending["do"] not in ("fail", "ask", "answer") or pilot.steps or pilot.refused is not None or not CANNOT.search(say) or ONLY_HIS.search(say) or PERSON.search(IS_ONLY.sub("", say)) or not (WORK.search(say) or git and HERE.search(say)) or ASKS.match(pilot.goal) and not git:
         return ""
     part = (getattr(pilot.host, "addons", None) or {}).get("filework")
     if not part:
         return ""
     known, pilot.read_up = "a whole job" in pilot.read_up[2], (*pilot.read_up[:2], pilot.read_up[2] | {"a whole job"})
     return "you have not tried one step yet, and there is a way. " + part.means() + ("" if known else "\n" + part.STEPS) + "\nTake one of these now. What sends, publishes or throws work away stays his to allow. If it really cannot be done, end the same way again"
+
+
+DEEDS = re.compile(r"(?i)(?:add(?! up)|adjust|append|arrange|attach|change|commit|compress|copy|create|crop|cut|delete|draw|drop|duplicate|edit|export|fill|fix|insert|make|merge|move|paste|print|push|rebase|remove|rename|replace|rotate|save|set|sort|stash|swap|switch|tag|trim|undo|write|zip)\b")
+
+
+def only_looked(pilot, say):
+    """It says "done", and all it did was look for files or read them, though he wants something changed."""
+    looks = lambda s: s.get("do") in ("look", "wait") or s.get("do") == "sys" and s.get("act") == "find" and not s.get("open") or s.get("do") == "file" and s.get("act") in ("list", "read", "find", "folder", "search")
+    return bool(pilot.steps) and all(map(looks, pilot.steps)) and any(DEEDS.match(LEAD.sub("", x)) for x in CUT.split(pilot.goal)) and not re.search(r"(?i)\balready\b|\bnothing to\b", say)
 
 
 def not_yet(ending, pilot, sent_on):
