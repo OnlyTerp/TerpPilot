@@ -293,7 +293,7 @@ class Gives(ledger_test.Lab):
             part = p.host.addons["filework"] = filework.Filework(p.host)
             part.shows = lambda steps, text: there.append(text) or text == "a;b"
             p.host.owner = lambda do: self if do == "file" else None
-            p.serve = lambda step, window: p.steps.append(dict(step))
+            p.serve = lambda step, window: p.steps.append(dict(step)) or DONE
             return self.say(p, goal, w), p.brain.prompts
         r, prompts = ends("Add a row for Tom at the end of the choir members list and save it")
         self.assertEqual((r["status"], len(prompts)), ("done", 2), prompts[-1][:300])
