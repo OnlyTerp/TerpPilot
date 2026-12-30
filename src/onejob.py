@@ -369,7 +369,7 @@ class Checklist:
         """Only the result of the requested kind, at the requested destination. Reading is never writing."""
         do, what = e["do"], e["what"].casefold()
         first = part.split()[0].casefold()
-        if do == "file":
+        if do in ("file", "write", "papers"):
             if first in ("run", "test", "commit", "build", "compile", "push"):
                 return what.startswith("ran ") and (first == "run" or first in what)
             if first in READ:
@@ -381,6 +381,8 @@ class Checklist:
             if names:
                 return what.replace("\\", "/").rsplit("/", 1)[-1] == names[-1].casefold() or what.endswith(" " + names[-1].casefold())
             return bool(roots(part) & roots(what))
+        if first in ("write", "read") and FILE.search(part):
+            return False
         if e.get("box"):
             box = e["box"].casefold()
             target, value = field(part)
@@ -403,7 +405,7 @@ class Checklist:
                     continue
             elif not e["ok"]:
                 continue
-            if e["do"] == "file" and any(e["what"].casefold().endswith(name) for name in changed):
+            if e["do"] in ("file", "write") and any(e["what"].casefold().endswith(name) for name in changed):
                 continue
             checked.append((i, e))
         return [f"put {name} back as it was" for name in sorted(self.blocked)] + [

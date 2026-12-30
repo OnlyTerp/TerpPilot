@@ -187,8 +187,7 @@ class Files(unittest.TestCase):
 
     def test_a_withdrawn_copy_and_a_later_edit_of_the_same_size(self):
         import os
-        self.pilot.past = self.past
-        self.pilot.ledger = Fake(job=Fake(salt="the job"))
+        self.pilot.past.connect("the job")
         for name in ("first.js", "second.js"):
             self.do("copy", "Documents/shop-page/cart.js", to="Documents/shop-page/" + name)
         path = self.shop / "second.js"

@@ -187,6 +187,9 @@ def words_of(step, row):
         return f"opened {step.get('app')}" if step.get("app") else "went to another " + do
     if do in ("click", "point", "menu", "key"):
         return privacy.scrub(f"pressed {name or 'a control'}")
+    if do in ("write", "papers"):
+        word = "wrote" if do == "write" else "looked into"
+        return privacy.scrub(f"{word} {step.get('file') or step.get('path') or ''}")[:160]
     if do == "file":
         act = step.get("act")
         target = step.get("command") if act in ("run", "command") else step.get("to") if act == "copy" else step.get("path")
@@ -533,8 +536,8 @@ class Ledger:
             return ""
         self.heard(job)
         job.absorb(p.steps)
-        if self.plan and self.plan.withdrawn and step["do"] == "file" and step.get("act") not in ("read", "list", "open", "show"):
-            name = str(step.get("to") if step.get("act") == "copy" else step.get("path")).replace("\\", "/").rsplit("/", 1)[-1].casefold()
+        if self.plan and self.plan.withdrawn and step["do"] in ("write", "file") and step.get("act") not in ("read", "list", "open", "show"):
+            name = str(step.get("to") if step.get("act") == "copy" else step.get("path") or step.get("file")).replace("\\", "/").rsplit("/", 1)[-1].casefold()
             if name in self.plan.withdrawn:
                 return f"He took back the change to {name}. Leave it alone."
         if row is not None and meant and (row.get("role"), row.get("label")) != tuple(meant):

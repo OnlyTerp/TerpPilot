@@ -127,6 +127,29 @@ class Goes(ledger_test.Lab):
         folder.mkdir(parents=True)
         return p, folder
 
+    def test_a_saved_word_file_has_its_own_proof_and_inverse(self):
+        import exactfile
+        import filework
+        w = Form(fields=FIELDS)
+        goal = "In Documents/Press, write notice.docx with the headline News and create count.txt with the number 35."
+        def plan(text, p):
+            if p.steps:
+                return [dict(do="done", say="Done.")]
+            return [dict(do="write", file="notice.docx", text=["News"], open=False, **{"in": "Documents/Press"}),
+                    dict(do="file", act="write", path="Documents/Press/count.txt", text="35"), dict(do="look")]
+        p, folder = self.project(w, plan)
+        writer = exactfile.Exactfile(p.host)
+        writer.where = lambda name: folder
+        p.host.owner = {"write": writer, "file": p.host.addons["filework"]}.get
+        r = self.say(p, goal, w)
+        self.assertTrue((folder / "notice.docx").exists(), r)
+        self.assertEqual(r["status"], "done", r)
+        with patch.object(filework.native, "titles", return_value=[]):
+            r = self.say(p, "Skip notice.docx", w)
+        self.assertFalse((folder / "notice.docx").exists(), r)
+        self.assertEqual((folder / "count.txt").read_bytes(), b"35")
+        self.assertEqual(r["status"], "done", r)
+
     def test_every_named_output_has_its_own_readback(self):
         w = Form(fields=FIELDS)
         goal = "In Documents/Press, combine price.csv with stock.csv. Output order.csv with the items and a count.txt with the total."

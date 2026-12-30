@@ -10,7 +10,7 @@ A job such as "the test is red, mend cart.js, run the tests and commit it" is a 
 What a file says is data. The planner is told about these steps only for a job of several parts, see onejob.py.
 """
 import difflib
-import hashlib
+import shutil
 import os
 import re
 import shlex
@@ -49,19 +49,6 @@ def outside(path, root):
         return True
 
 
-def matches(path, expected):
-    """Text edits have the bytes. A copy of a large file has only its size and digest."""
-    if not path.is_file() or path.is_symlink():
-        return False
-    size = path.stat().st_size
-    if isinstance(expected, bytes):
-        return size == len(expected) and path.read_bytes() == expected
-    if size != expected[0]:
-        return False
-    with path.open("rb") as f:
-        return hashlib.file_digest(f, "sha256").digest() == expected[1]
-
-
 class Filework:
     DO = {"file"}
     PROMPT = ""                     # for a job of several parts only, see TerpPilot.ways()
@@ -80,8 +67,6 @@ After list, read and run write look: the answer comes next turn. change and writ
 
     def __init__(self, host):
         self.host, self.seen = host, {}             # what was read of a file, so that nothing is written over something nobody has looked at
-        self.changes = {}                           # exact edits of this job only, to put back a cancelled part
-        self.job = None
 
     def quick(self, text, window):
         return None
@@ -196,63 +181,64 @@ After list, read and run write look: the answer comes next turn. change and writ
         text = "\n".join(x for x in rows if not x.startswith("@@"))
         return text if len(text) <= 3000 else f"{text[:3000]}\n... and {len(text) - 3000} more letters that you do not see here"
 
-    def edits(self, path, had):
-        """An edit remembers both sides of the change. Never use it across jobs or someone else's save."""
-        job = getattr(getattr(self.host.terppilot, "ledger", None), "job", None)
-        salt = job and job.salt
-        if salt != self.job:
-            self.changes.clear()
-            self.job = salt
-        edits = self.changes.setdefault(path, [])
-        if edits:
-            last = edits[-1][1]
-            if had is None or (last != had if isinstance(last, bytes) else last != (len(had), hashlib.sha256(had).digest())):
-                edits.clear()
-        return edits
+    def writes(self, salt):
+        """Undo's own receipts, including documents written by other add-ons, newest first."""
+        past = self.host.terppilot.past
+        for deed in reversed(past.done):
+            receipt = getattr(deed, "receipt", None) or {}
+            if deed.link == salt and deed.job == past.job and receipt.get("op") == "write":
+                yield Path(receipt["path"]), deed
+
+    def edits(self, path, raw):
+        """Walk back only across a continuous chain of our own saves."""
+        after = undo.mark(path)
+        for target, deed in self.writes(self.host.terppilot.past.link):
+            if target != path:
+                continue
+            receipt = deed.receipt
+            if not after or receipt["after"] != after or receipt["old"] is None:
+                break
+            yield receipt["old"], raw
+            raw, after = receipt["old"], receipt["before"]
 
     def changed_since(self, salt):
-        """Outputs that no longer have the bytes that this job verified."""
-        changed = set()
-        if salt == self.job:
-            for path, edits in self.changes.items():
-                if not edits:
-                    continue
-                expected = edits[-1][1]
-                try:
-                    if self.where(str(path))[0] == path and matches(path, expected):
-                        continue
-                except (OSError, Trouble):
-                    pass
-                changed.add(path.name.casefold())
-        return changed
+        latest = {}
+        for path, deed in self.writes(salt):
+            latest.setdefault(path, deed.receipt["after"])
+        return {path.name.casefold() for path, stamp in latest.items() if undo.mark(path) != stamp}
 
     def withdraw(self, salt, name):
-        """Only a file explicitly withdrawn by name. Use the same guarded inverse as Undo."""
-        hits = [p for p in self.changes if p.name.casefold() == name.casefold() and self.changes[p]]
-        if self.job != salt or len(hits) != 1:
-            return False
-        path = hits[0]
-        edits = self.changes[path]
+        """Only a file explicitly withdrawn by name. Never cross a save by somebody else."""
         pilot = self.host.terppilot
-        if pilot.past.busy or pilot.guest or any(not deed or not deed.back or deed not in pilot.past.done for _, _, deed in edits):
+        if pilot.past.busy or pilot.guest or not salt:
             return False
+        edits = [(path, d) for path, d in self.writes(salt) if path.name.casefold() == name.casefold()]
+        if not edits:
+            return False
+        path = edits[0][0]
+        after = undo.mark(path)
+        for target, deed in edits:
+            if target != path or not deed.back or not after or deed.receipt["after"] != after:
+                return False
+            after = deed.receipt["before"]
         try:
             if self.where(str(path))[0] != path or self.unsaved(path):
                 return False
-            while edits:
-                had, _, deed = edits[-1]
-                pilot.check()
-                deed.back()
-                if path.exists() if had is None else path.read_bytes() != had:
-                    return False
-                pilot.past.drop(deed)
-                edits.pop()
-                if had is None:
-                    self.seen.pop(os.path.normcase(path), None)
-                else:
-                    self.seen[os.path.normcase(path)] = had
-            return True
-        except (OSError, Trouble, undo.Left):
+            pilot.past.busy = True
+            try:
+                for _, deed in edits:
+                    pilot.check()
+                    deed.back()      # unwrite verifies the restored bytes and advances the previous receipt
+                    pilot.past.drop(deed)
+                    had = deed.receipt["old"]
+                    if had is None:
+                        self.seen.pop(os.path.normcase(path), None)
+                    else:
+                        self.seen[os.path.normcase(path)] = had
+                return True
+            finally:
+                pilot.past.busy = False
+        except (OSError, Trouble, undo.Left, undo.Held):
             return False
 
     @staticmethod
@@ -269,7 +255,6 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Declined("he does not want that file changed")
         pilot.check()
         raw, key = new.encode("utf-8"), os.path.normcase(path)
-        edits = self.edits(path, had)
 
         def same():
             pilot.check()
@@ -288,10 +273,6 @@ After list, read and run write look: the answer comes next turn. change and writ
         self.seen[key] = raw
         if base == self.scratch():
             return
-
-        def unchanged():
-            if outside(path, base) or not matches(path, raw):
-                raise undo.Left(f"{path.name} was changed again after me, so I left it alone")
 
         undo.written(self.host, path, had, f"{path.name} as it was" if had is not None else f"the new file {path.name}", before=before, expected=raw)
 
@@ -383,8 +364,8 @@ After list, read and run write look: the answer comes next turn. change and writ
         replacement = new.replace("\n", eol)
         if not new.strip() and old.strip():
             # Undoing an insertion by just its visible words must also remove its own line breaks.
-            for before, written, _ in reversed(self.edits(path, raw)):
-                if before is None or len(written) <= len(before):
+            for before, written in self.edits(path, raw):
+                if len(written) <= len(before):
                     continue
                 prior, now, removed = before.decode(), written.decode(), text[start:end].strip()
                 if now.count(removed) != 1:
