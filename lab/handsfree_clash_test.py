@@ -146,39 +146,39 @@ def winner(h, text):
 # ---- the table: "what is going on, the last thing last": {who answers: his words, one after the other}. "listen:read" also says what it does -------
 TABLE = {
     "nothing": {
-        "": "more; the third one; next one; next; stop; faster; slower; down; up; left; right; click; right click; double click; go on; open it; click 3; open 3; 3; drop it here; bigger; too far; a little more; next row; next item; other way; close the menu; hint; medium; another one",
+        "": "more; next one; next; stop; faster; slower; down; up; left; right; click; right click; double click; go on; open it; click 3; open 3; 3; drop it here; bigger; too far; a little more; next row; next item; other way; close the menu; hint; medium; another one", "pagelist": "the third one",
         "digits": "show numbers; grid; hide the numbers", "pointer": "where is the mouse; move the mouse left; mouse up a little; drag from here; click here", "headings": "next heading; next section; next link; where am i; read the headings; list the links; read this section",
         "scrolls": "scroll down three pages; scroll half a page; scroll the sidebar down; scroll left a bit", "windowing": "next window; switch window; what windows are open; close this window; make the window bigger", "formfill": "next field; tick it; clear this field; what's in this field",
         "listen": "read this page to me; read the next paragraph; read what is selected; speak slower; talk faster; speak louder", "keys": "press enter; press tab three times; copy that; undo; select all; press escape", "retouch": "select the last word; delete the last word; go to the end of the line",
         "spelling": "spell a b c; spell that", "ease": "turn on the magnifier; make everything bigger; bigger mouse pointer", "barsize": "make your text bigger", "system": "paste; show desktop; dark mode; lock the pc", "narrate": "say it again; what is on the screen; where is the cursor",
         "unhurried": "wait longer before you answer", "surf": "zoom in; scroll to the comments", "reflex": "scroll down; next song; pause; skip; go back; next tab; switch to discord", "strokes": "hold control", "hello": "what can I say here"},
-    "numbers": {"digits": "click 14; 14; open 3; three; right click 14; drag 5 to 12; bigger numbers; type hello into 7", "": "more; the third one; click; down; faster", "reflex": "scroll down; next tab", "listen": "speak slower"},
-    "grid": {"digits": "4; click; right click; click it; drop it here; back; bigger", "": "more; the third one; faster"},
+    "numbers": {"digits": "click 14; 14; open 3; three; right click 14; drag 5 to 12; bigger numbers; type hello into 7", "": "more; click; down; faster", "pagelist": "the third one", "reflex": "scroll down; next tab", "listen": "speak slower"},
+    "grid": {"digits": "4; click; right click; click it; drop it here; back; bigger", "": "more; faster", "pagelist": "the third one"},
     "menu": {"menuing:choose": "the third one; third; the last one; print; save as; number three; open the third one", "menuing:step": "next one; next; previous one; next item", "menuing:more": "more; what else; the rest; go on", "menuing:close": "close the menu", "reflex": "next song; scroll down", "": "down; click; faster; open it"},
     "rows": {"menuing:select": "the third one; the last one; select it; choose the second one", "menuing:open": "open it; open the third one", "menuing:step": "next one; next; previous one; next item; next row", "menuing:add": "add the third one", "menuing:more": "more", "reflex": "next song", "digits": "show numbers"},
     "links": {"headings:pick": "the third one; open the third one; click 3; open 3; number three; the last one; click the second link; read the third one", "headings:more": "more; what else; the rest; next one", "": "down; click; faster; 3"},
-    "heading": {"headings:move": "next one; the one before; next heading; previous one", "headings:it": "open it; click it", "": "more; the third one"},
+    "heading": {"headings:move": "next one; the one before; next heading; previous one", "headings:it": "open it; click it", "": "more", "pagelist": "the third one"},
     "table": {"headings:row": "next row; previous row; row two", "": "more"},
     "windows": {"windowing:to": "the second window; go to the second one; open the third one; window two", "windowing:more": "more; what else; the rest", "windowing:close": "close the second one; close number 2", "windowing:next": "next window"},
-    "gliding": {"pointer:pace": "faster; slower", "pointer:glide": "down; up; left; right", "pointer:stop": "stop; enough", "pointer:turn": "other way; back; turn around", "pointer:press": "click; right click; double click; click it", "pointer:drag": "pick it up", "": "the third one; next one"},
-    "mouse": {"pointer:press": "click; right click; double click", "pointer:more": "more; a little more", "pointer:move": "right a little; up a lot", "": "faster; next one; the third one"},
+    "gliding": {"pointer:pace": "faster; slower", "pointer:glide": "down; up; left; right", "pointer:stop": "stop; enough", "pointer:turn": "other way; back; turn around", "pointer:press": "click; right click; double click; click it", "pointer:drag": "pick it up", "": "next one", "pagelist": "the third one"},
+    "mouse": {"pointer:press": "click; right click; double click", "pointer:more": "more; a little more", "pointer:move": "right a little; up a lot", "": "faster; next one", "pagelist": "the third one"},
     "dragging": {"pointer:drop": "drop it here; drop it", "pointer:move": "right a little; down a bit"},
-    "reading": {"listen:voice": "faster; slower; slow down; speed up", "listen:read": "go on; next section; skip this; next paragraph; say it again; read it again", "listen:stop": "pause", "listen:left": "how much is left", "": "down; click; more; the third one", "headings": "next heading", "reflex": "scroll down"},
+    "reading": {"listen:voice": "faster; slower; slow down; speed up", "listen:read": "go on; next section; skip this; next paragraph; say it again; read it again", "listen:stop": "pause", "listen:left": "how much is left", "": "down; click; more", "pagelist": "the third one", "headings": "next heading", "reflex": "scroll down"},
     "paused": {"listen:read": "go on; continue; resume; read on; read it again", "reflex": "pause; skip", "": "faster; next one"},
     "choices": {"formfill:choose": "the third one; choose the second one; the last one; option two; choose medium", "formfill:next": "next field", "": "more; click"},
-    "scrolled": {"scrolls": "more; a little more; again; too far; back up a bit; a little higher; down a bit", "": "the third one; faster; click; next one"},
+    "scrolled": {"scrolls": "more; a little more; again; too far; back up a bit; a little higher; down a bit", "": "faster; click; next one", "pagelist": "the third one"},
     "captioned": {"captions": "bigger; smaller; a little higher; lower", "": "down; more"},
     "tested": {"quiz:show": "skip; next one", "quiz:hint": "hint", "quiz:again": "again", "quiz:say": "carbon; it's carbon", "headings": "next heading", "digits": "show numbers", "reflex": "scroll down"},
     "resting": {"dwell": "stop clicking; next one right click", "": "stop; click"},
     "song": {"tunes": "another one; not this one", "reflex": "next song; pause"},
     # two things, one after the other: what he did last wins. What it does not know still goes to the one before, but a scroll and a list of links are forgotten once something else is done
     "numbers menu": {"menuing": "number three; the third one; more", "digits": "click 14; 14"}, "numbers rows": {"menuing": "number three; the third one", "digits": "click 14"},
-    "numbers links": {"headings": "click 3; open 3; number three; the third one; more", "digits": "click 14; right click 2"}, "links numbers": {"digits": "click 3; open 3; number three", "": "more; the third one"},
+    "numbers links": {"headings": "click 3; open 3; number three; the third one; more", "digits": "click 14; right click 2"}, "links numbers": {"digits": "click 3; open 3; number three", "": "more", "pagelist": "the third one"},
     "grid links": {"headings": "click 3; number three"}, "grid mouse": {"pointer": "click; right click; click it", "digits": "4"}, "mouse grid": {"digits": "click; right click", "pointer": "more"}, "grid dragging": {"pointer": "drop it here; drop it"}, "grid gliding": {"pointer": "click; back; down"},
     "mouse menu": {"menuing": "more; the third one", "pointer": "click"}, "menu mouse": {"pointer": "more; click", "menuing": "the third one"}, "mouse links": {"headings": "more; the third one", "pointer": "click; a little more"}, "mouse heading": {"headings": "click it; next one", "pointer": "click"},
     "mouse rows": {"menuing": "more; click it"}, "mouse windows": {"windowing": "more; go to the second one"}, "mouse scrolled": {"scrolls": "more; a little more; down a bit", "pointer": "click"}, "scrolled mouse": {"pointer": "more; a little more; down a bit", "": "too far"},
     "menu windows": {"windowing": "more; go to the second one; open the third one"}, "windows menu": {"menuing": "more; open the third one", "windowing": "close the second one"}, "menu links": {"headings": "the third one; more; next one"}, "links menu": {"menuing": "the third one; more; next one"},
-    "links windows": {"windowing": "more; open the third one"}, "windows links": {"headings": "more; open the third one", "windowing": "the second window"}, "links scrolled": {"scrolls": "more", "": "the third one"}, "scrolled links": {"headings": "more", "": "too far"},
+    "links windows": {"windowing": "more; open the third one"}, "windows links": {"headings": "more; open the third one", "windowing": "the second window"}, "links scrolled": {"scrolls": "more", "pagelist": "the third one"}, "scrolled links": {"headings": "more", "": "too far"},
     "menu choices": {"formfill": "the third one; choose the second one; option two", "menuing": "more"}, "choices menu": {"menuing": "the third one; option two", "": "choose medium"}, "links choices": {"formfill": "the third one"}, "choices links": {"headings": "the third one"},
     "reading gliding": {"pointer": "faster; slower; down", "listen": "go on"}, "gliding reading": {"listen": "faster; slower; go on", "pointer": "down; stop"}, "reading links": {"headings": "more; the third one", "listen": "faster; go on"}, "paused menu": {"menuing": "go on; more; read on"}, "menu paused": {"listen": "go on; read on", "menuing": "more"},
     "captioned scrolled": {"scrolls": "a little higher; more", "captions": "bigger"}, "scrolled captioned": {"captions": "a little higher; bigger", "": "more"}, "grid captioned": {"captions": "bigger"}, "captioned grid": {"digits": "bigger"}, "table rows": {"menuing": "next row; more"},
@@ -189,6 +189,9 @@ ALIKE = "give me three more reasons; the third one was better; I want more; clic
 
 def main():
     h, lost = program(); check("every part loads", not lost, lost)
+    kinds = [do for a in h.addons.values() for do in a.DO]; twice = sorted({do for do in kinds if kinds.count(do) > 1}); check("each kind of step has one part that does it, or the wrong one gets it", not twice, twice)
+    clear(h, new); [(step := h.quick(text, h.desktop.now) or {}, check(f"a list on a page, {text}: the part that knows the list does it", h.owner(step.get("do")) is h.addons["pagelist"], step)) for text in ("open the third one", "the first one", "open the newest one")]
+    check("a file window, pick: still the part for file windows", h.owner("pick") is h.addons["pickers"], h.owner("pick"))
     new, n = fresh(h), 0
     for states, wants in TABLE.items():
         for who, said in wants.items():

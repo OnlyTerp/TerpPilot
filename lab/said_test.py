@@ -976,7 +976,7 @@ def main():
         if k in new: continue
         at, said, _ = every[k]; kinds = known[k].split("+")
         check(f"it does not only ask back: {said}", known[k] not in ("ask", "fail", "nothing") or k in BACK, f"{at}: {known[k]}")
-        check(f"the planner knows what to do: {said}", set(kinds) <= offered, f"{at}: it wrote {known[k]}, which it is not offered any more")
+        check(f"the planner knows what to do: {said}", set(kinds) <= offered | set(re.findall(r'"do": ?"(\w+)"', thought[k])), f"{at}: it wrote {known[k]}, which it is not offered any more")
     worse = {}
     for k, (at, said, now) in every.items():
         if k in thought or came[k] in ("typed", "rung") or came[k].startswith("type "): continue

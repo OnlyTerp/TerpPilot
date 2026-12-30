@@ -1204,7 +1204,7 @@ def reached(page, r):
 
 
 class Pagelist:
-    DO = {"pick"}
+    DO = {"listed"}                             # not "pick": that opens file windows, see pickers.py
     PROMPT = ""                                 # it is for his words, not for the planner
 
     def __init__(self, host):
@@ -1214,7 +1214,7 @@ class Pagelist:
         if window is None or not hasattr(window, "tap") or str(window.app).casefold() not in reflex.BROWSERS:
             return None
         step = meant(said)
-        return dict(step, do="pick", **({"play": True} if PLAYS.match(said) else {})) if step else None
+        return dict(step, do="listed", **({"play": True} if PLAYS.match(said) else {})) if step else None
 
     def serve(self, step, page):
         self.outcome = ""
