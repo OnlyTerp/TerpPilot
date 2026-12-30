@@ -2748,6 +2748,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if not hasattr(self.host, "private"):
                 return f"A text of {len(text.split())} words is copied." if kind == "text" else f"{len(text.splitlines())} files are copied."
             self.host.private()
+        if kind == "text" and (safe := privacy.sure(text)) != text:       # a key he has just copied for the setup goes neither to a model nor into the loudspeaker
+            return "A password or key is copied, so I did not read it." if len(text.split()) < 4 else f"The clipboard says: {safe[:4000]}"
         return dict(text=f"The clipboard says: {text[:4000]}", files=f"These files are copied: {listed(os.path.basename(x) for x in text.splitlines())}", picture="A picture is copied.",
                     private="Something private is copied, so I did not read it.").get(kind, "The clipboard is empty.")
 
