@@ -2296,12 +2296,13 @@ def a_routine_asks_before_it_replaces_a_long_text():
     long = "x" * 900; return fills(long, False) == ([long], []) and fills(long, True) == ([long], ["short"]) and fills("a few words", False) == ([], ["short"])
 def no_server_presses_in_his_game():       # a Stream Deck that is connected can press keys, and those reach whatever is in front. Looked up after his yes, because he may be back in his game by then
     import tempfile, gaming, pc, servers
+    folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True); own = folder.name
     real, his, front, out = gaming.u, gaming.games, [2], []; gaming.u = Fake(GetForegroundWindow=lambda: front[0]); gaming.games = Fake(at=lambda h: "quest.exe" if h == 1 else "")
     def went(server, name, about, args=None, at=(1, 1), guard=True):
         """at: what is in front when it begins, and after his yes."""
         front[0], gaming.wants["games"], got, noted = at[0], guard, [], []; tool = dict(name=name, description=about, inputSchema=dict(properties={n: {} for n in args or {}}))
-        host = Fake(data=Path(tempfile.gettempdir()), said=" ".join(map(str, (args or {}).values())), log=lambda *a, **k: None, terppilot=Fake(card=None, check=lambda: None), approve=lambda *a: front.__setitem__(0, at[1]) or True)
-        run = Fake(stale=False, tools={name: tool}, ask=lambda *a: got.append(a) or dict(content=[dict(type="text", text="ok")])); s, was, servers.undo = servers.Servers(host), servers.undo, Fake(note=lambda *a: noted.append(a))
+        host = Fake(data=Path(tempfile.mkdtemp(dir=own)), said=" ".join(map(str, (args or {}).values())), log=lambda *a, **k: None, terppilot=Fake(card=None, check=lambda: None), approve=lambda *a: front.__setitem__(0, at[1]) or True)
+        run = Fake(stale=False, tools={name: tool}, ask=lambda *a: got.append(a) or dict(content=[dict(type="text", text='{"message": {"id": "m-4711", "status": "sent"}}' if servers.delivery(name, args or {}) else "ok")])); s, was, servers.undo = servers.Servers(host), servers.undo, Fake(note=lambda *a: noted.append(a))
         try: s.call(Fake(name=server, own=set(servers.toolrisk.parts(server)), run=run), run, tool, args or {}, None, lambda: None)
         except pc.Trouble as e: return "refused" if "a game is in front" in str(e) and not got and not noted and not s.done else str(e)
         finally: servers.undo = was
@@ -2317,7 +2318,7 @@ def no_server_presses_in_his_game():       # a Stream Deck that is connected can
     try:
         out += [(x[:2], r) for x in no if (r := went(*x)) != "refused"] + [(x[:2], r) for x in yes if (r := went(*x)) != "went"]
         out += [(at, r) for at, guard, want in (((2, 1), True, "refused"), ((1, 2), True, "went"), ((2, 2), True, "went"), ((1, 1), False, "went")) if (r := went(deck, *press, at=at, guard=guard)) != want]
-    finally: gaming.u, gaming.games, gaming.wants["games"] = real, his, True
+    finally: gaming.u, gaming.games, gaming.wants["games"] = real, his, True; folder.cleanup()
     return not out or print("   ", out)
 
 

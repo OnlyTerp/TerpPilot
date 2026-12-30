@@ -50,7 +50,7 @@ class Addon:
     {"do":"review","act":"exact"}  reads the changed lines themselves; "more":true goes on
     {"do":"review","act":"file","name":"app.py"}  goes to that file
     {"do":"review","act":"risks"}  what is worth a look, with file and line; "more":true goes on
-    {"do":"review","act":"brief"}  what did it change, is that safe to merge: local diff, risks and test evidence, not an order to merge. "jump":true only for show me the risky part in my editor. For pull requests use hub.
+    {"do":"review","act":"brief"}  what changed, is it safe to merge: local diff, risks, tests, never a merge. "jump":true only to show the risky part. Pull requests: hub.
     It is told to the user as it is. End with done.
     """
 

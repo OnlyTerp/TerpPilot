@@ -2285,6 +2285,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     {"do":"sys","act":"settings","to":"bluetooth"}  a Windows settings page
     After clipboard, read, find and pc end with look: the answer comes next turn.'''
 
+    _found = ()
+
     @property
     def found(self):
         return self._found

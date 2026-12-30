@@ -32,7 +32,7 @@ class Addon(Ship):
     {"do":"hub","act":"news"}      what is new in the repository. "since":"yesterday", "kind":"issue" or "pr"
     {"do":"hub","act":"why"}       why the build is red: reads the log. "only":"deploy". Also checks (green?), rerun (failed ones), deploy (did it go through), site (is it up; "url" if named), releases (the latest), shipped (what went in)
     {"do":"hub","act":"hand","to":"Claude"}      gives that failure or issue to the named agent
-    {"do":"hub","act":"review","n":42}           what did it change, is that safe to merge: PR diff, risk and tests, never a merge. "jump":true only for show me the risky part. "reviews" reads comments, "show" the issue
+    {"do":"hub","act":"review","n":42}           what changed, is it safe to merge: diff, risk, tests, never a merge. "jump":true only to show the risky part. "reviews" reads comments, "show" the issue
     {"do":"hub","act":"merge","n":42}            takes a pull request in; "how":"squash". approve only says yes to one and takes nothing in
     {"do":"hub","act":"close","n":42}            an issue that is done or not wanted, or a pull request without taking it in; "of":12 if a duplicate, "text":"...". Also reopen, open (in the browser)
     {"do":"hub","act":"comment","n":42,"text":"..."}     an answer there. "Nicely": friendly and short, only what the user wants said, no other promises
