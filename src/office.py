@@ -1290,7 +1290,12 @@ They are checked here, so end with done and no checks. Answer questions about th
             if not hasattr(app, "sheet"):
                 return [f"{n}: {p}" for n, p in enumerate(app.text(), 1) if p.strip()][:400]
             end = app.used()
-            return [f"sheets: {', '.join(map(str, app.names()))}", *(f"sheet {app.title()}, row {row}" for row in self.rows(app, (0, 0, min(end[2], 299), min(end[3], 40)), 24000))]
+            bold = []
+            for r in {*range(min(end[2], 5) + 1), end[2]}:         # the headings and the totals
+                look = app.cells((r, 0, r, min(end[3], 40)))
+                if look.CharWeight == 150 if hasattr(app, "ctl") else look.Font.Bold is True:
+                    bold.append(r + 1)
+            return [f"sheets: {', '.join(map(str, app.names()))}", *(f"sheet {app.title()}, row {row}" for row in self.rows(app, (0, 0, min(end[2], 299), min(end[3], 40)), 24000)), f"rows all in bold, of the first six and the last: {', '.join(map(str, sorted(bold))) or 'none'}"]
         return self.ask(window, read, 1.5, True) or []
 
     def table(self, app):
