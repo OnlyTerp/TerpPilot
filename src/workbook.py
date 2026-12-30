@@ -10,19 +10,16 @@ import re
 from decimal import Decimal
 
 import office
+import workwords
 from pc import Trouble
+from wordsense import match, phrase
 
 
 THIS = r"(?:this|that(?: one)?|it|these|those|the|my)(?: (?:table|sheet|data|rows|invoices|sales|amounts?|balances?|monthly totals))?"
 RULES = [(act, re.compile(pattern)) for act, pattern in {
-    "month": rf"(?:(?:sum|total|add up|break down|group) {THIS}|break {THIS} down|add {THIS} up) (?:month )?by month|(?:show me |give me |make )?(?:the )?monthly totals(?: for {THIS})?",
-    "owes": r"(?:who|which (?:client|customer|account)) (?:owes (?:(?:us|me) )?the most|has the (?:highest|biggest|largest) (?:outstanding )?balance)(?: here)?|who(?:'s|s| has) got the (?:highest|biggest|largest) (?:outstanding )?balance",
     "names": r"(?:clean(?: up)?|tidy(?: up)?|trim(?: the extra spaces (?:in|from))?) (?:my|this|the|that|these|those) (?:customer |client )?(?:names|names? column)",
-    "late": r"(?:highlight|flag|mark) (?:(?:all|the|these|everything|anything|what's|that are) )*(?:past due|overdue|late)(?: (?:invoices|bills|payments|rows|items))?",
     "due": r"(?:show me )?what(?:'s|s| is) (?:overdue|past due)",
-    "explain": r"(?:explain|walk me through) (?:this|the|that) formula|what does (?:this|that|the) formula (?:do|mean)",
     "repair": r"(?:fix|repair|mend) (?:this|the|that) formula",
-    "chart": rf"(?:make|create|draw|give me) (?:a )?(?:chart|graph) (?:of|from|for) {THIS}|(?:chart|plot|graph) {THIS}",
     "combine": r"(?:put|combine|merge|stack|join) (?:the|these|those|my) (?:three|3) (?:open )?(?:files|sheets|spreadsheets|workbooks)(?: together)?",
     "summary": rf"(?:turn {THIS} into (?:a )?(?:one page |1 page )?summary|(?:make|write|give me) (?:a )?(?:one page |1 page )?summary of {THIS}|summarize {THIS}) in (?:word|writer)",
     "slides": rf"(?:(?:make|create|give me) )?(?:five|5) (?:power ?point )?slides (?:of|from|for) {THIS}|turn {THIS} into (?:a )?(?:five|5) slide (?:deck|presentation)",
@@ -30,7 +27,7 @@ RULES = [(act, re.compile(pattern)) for act, pattern in {
 
 
 def request(text):
-    return next((act for act, pattern in RULES if pattern.fullmatch(text)), None)
+    return next((act for act, pattern in RULES if pattern.fullmatch(text)), None) or match(phrase(text), workwords.TABLE)
 
 
 HEADS = {

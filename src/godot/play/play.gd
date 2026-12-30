@@ -1,0 +1,1090 @@
+extends SceneTree
+# Plays a finished game the way a person does: with keys and the mouse, in this window only.
+# It reads what is on the screen from the game, and never sets, moves or calls anything in it.
+# It looks a second ahead with the hero's own way of moving. The file is not part of the game.
+const LEFT := KEY_LEFT
+const RIGHT := KEY_RIGHT
+const UP := KEY_UP
+const DOWN := KEY_DOWN
+var game
+var world
+var held := {}
+var seen := {}
+var trail := []
+var photos := {}
+var ticks := 0
+var budget := 60 * 260
+var facts := {}
+var plan := {}
+var plan_left := 0
+var danger := false
+var path := []
+var path_at := -99
+var best_near := INF
+var near_since := 0
+var dice := RandomNumberGenerator.new()
+var memory := {}
+var room := false
+var losses := 0
+var falls_too := false
+
+func _initialize():
+	start.call_deferred()
+
+func key(code: int, down: bool):
+	if held.get(code, false) == down:
+		return
+	held[code] = down
+	var event := InputEventKey.new()
+	event.pressed = down
+	event.keycode = code
+	event.physical_keycode = code
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+func tap(code: int):
+	key(code, false)
+	key(code, true)
+	key(code, false)
+
+func only(codes: Array):
+	for code in held.keys():
+		if held[code] and not codes.has(code):
+			key(code, false)
+	for code in codes:
+		key(code, true)
+
+func point(at: Vector2, press := true):
+	# A click at a place of the 960 x 540 picture
+	var real: Vector2 = root.get_final_transform() * at
+	var move := InputEventMouseMotion.new()
+	move.position = real
+	move.global_position = real
+	root.push_input(move)
+	if not press:
+		return
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = down
+		event.position = real
+		event.global_position = real
+		root.push_input(event)
+
+func photo(label: String):
+	if photos.has(label) or photos.size() > 13:
+		return
+	photos[label] = ticks
+	if DisplayServer.get_name() == "headless":
+		return
+	RenderingServer.render_loop_enabled = true
+	await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("res://%s.png" % label)
+	RenderingServer.render_loop_enabled = false
+
+func step(many := 1):
+	for i in many:
+		await physics_frame
+		ticks += 1
+
+func note(what: String, who := ""):
+	if not seen.has(what):
+		seen[what] = {}
+	seen[what][who] = seen[what].get(who, 0) + 1
+
+func end(problem: String):
+	only([])
+	if problem:
+		await photo("problem")
+	var report := {"failed": problem, "seen": seen, "facts": facts, "ticks": ticks, "photos": photos.keys(), "level": game.level + 1, "levels": game.level_count,
+		"state": game.state, "score": game.score, "got": game.got, "need": game.need, "why": game.why, "losses": losses, "where": str(world.where()) if world.has_method("where") else ""}
+	var file := FileAccess.open("res://proof.json", FileAccess.WRITE)
+	file.store_string(JSON.stringify(report))
+	file.close()
+	quit()
+
+func start():
+	dice.seed = 5
+	var args := OS.get_cmdline_user_args()
+	if args.size() > 1:
+		budget = int(args[1]) * 60
+	var scene: PackedScene = load(args[0])
+	game = scene.instantiate()
+	root.add_child(game)
+	game.told.connect(note)
+	world = game.world
+	room = "area" in world
+	await step(3)
+	facts.hearts = game.lives
+	if game.options.get("menu", true):
+		if game.state != "title":
+			return await end("no title screen")
+		await photo("title")
+		if not await screens():
+			return
+		tap(KEY_ENTER)
+		await step(2)
+	if not await story():
+		return
+	if game.state != "play":
+		return await end("Play does not start the game")
+	await step(20)
+	await photo("start")
+	if not await pausing():
+		return
+	if world.get("hearts") != false and game.lives > 0 or game.timer:
+		if not await losing():
+			return
+	if not await winning():
+		return
+	await photo("won")
+	facts.win_score = game.score
+	tap(KEY_ENTER)
+	await step(2)
+	if not await story():
+		return
+	if game.state != "play" or game.level or game.score > 0:
+		return await end("Play again does not start over")
+	note("again")
+	if game.options.get("keep") or game.options.get("best"):
+		var second = scene.instantiate()
+		root.add_child(second)
+		await step(2)
+		if game.options.get("best") and second.best < facts.win_score or game.options.get("keep") and second.opened < game.level_count:
+			return await end("it forgot what it should keep")
+		note("kept")
+		second.free()
+	await end("")
+
+func story() -> bool:
+	if game.state != "talk":
+		return true
+	await step(12)
+	var part = game.hud.typed
+	await photo("story")
+	if part >= game.hud.speech.length() and game.hud.speech.length() > 20:
+		await end("the text is not typed out")
+		return false
+	tap(KEY_ENTER)
+	await step(1)
+	if game.state == "talk":
+		if game.hud.typed < game.hud.speech.length():
+			await end("a key does not show the whole text")
+			return false
+		note("skip text")
+		tap(KEY_ENTER)
+		await step(1)
+	if game.state != "play":
+		await end("the text does not go away")
+		return false
+	return true
+
+func screens() -> bool:
+	# Every button of the title is reached with the arrows
+	var names: Array = game.hud.items.map(func(b): return b.text)
+	for name in names:
+		if name in ["Play", "Quit", "New game", "Continue"]:
+			continue
+		for i in names.find(name):
+			tap(KEY_DOWN)
+			await step(1)
+		tap(KEY_ENTER)
+		await step(2)
+		if game.state != name.to_lower():
+			await end("the button %s does nothing" % name)
+			return false
+		if name == "Settings":
+			var before = game.sound.volume
+			tap(KEY_LEFT)
+			await step(1)
+			if game.sound.volume >= before:
+				await end("the volume does not change")
+				return false
+			tap(KEY_RIGHT)
+			await photo("settings")
+		elif name == "Levels":
+			await photo("levels")
+			if game.options.get("keep") and game.level_count > 1 and not game.hud.items[1].disabled:
+				await end("levels are not locked")
+				return false
+		note("screen", name)
+		tap(KEY_ESCAPE)
+		await step(2)
+		if game.state != "title":
+			await end("%s does not go back" % name)
+			return false
+	return true
+
+func pausing() -> bool:
+	tap(KEY_ESCAPE)
+	await step(2)
+	var before = game.clock
+	await step(5)
+	if game.state != "pause" or game.clock != before:
+		await end("pause does not stop the game")
+		return false
+	await photo("pause")
+	point(game.hud.items[0].get_global_rect().get_center())
+	await step(2)
+	if game.state != "play":
+		await end("Resume does not go on")
+		return false
+	note("pause")
+	return true
+
+func losing() -> bool:
+	danger = true
+	for i in 60 * maxi(75, game.timer + 5):
+		await move()
+		if game.state == "lost":
+			break
+		if game.state == "won":
+			break
+	danger = false
+	only([])
+	memory.clear()
+	if game.state == "won":
+		# So friendly that it was won on the way: nobody can lose this one quickly
+		await step(1)
+		tap(KEY_ENTER)
+		await step(2)
+		return await story()
+	if game.state != "lost":
+		await end("nothing in it can be lost")
+		return false
+	note("lost")
+	await photo("lost")
+	tap(KEY_ENTER)
+	await step(2)
+	if not await story():
+		return false
+	if game.state != "play" or game.hp != game.lives:
+		await end("Try again does not work")
+		return false
+	note("retry")
+	return true
+
+func winning() -> bool:
+	var last := -1
+	memory.clear()
+	plan.clear()
+	while ticks < budget:
+		if game.level != last:
+			last = game.level
+			fresh_level()
+		await move()
+		if ticks % 40 == 0 and game.state == "play" and photos.size() < 9 and ticks > photos.get("play%d" % (photos.size() - 1), 0) + 260:
+			await photo("play%d" % photos.size())
+		if game.state == "won":
+			return true
+		if game.state == "lost":
+			losses += 1
+			if losses > 5:
+				await end("could not win: %s" % game.why)
+				return false
+			only([])
+			await step(1)
+			tap(KEY_ENTER)
+			await step(2)
+			if not await story():
+				return false
+			fresh_level()
+	await end("could not win in time")
+	return false
+
+func fresh_level():
+	best_near = INF
+	near_since = ticks
+	path.clear()
+	plan_left = 0
+	memory.erase("floor")
+
+func move():
+	if game.state == "talk":
+		await story()
+		return
+	if game.state != "play":
+		await step(1)
+		return
+	if world.has_method("advance"):
+		walk()
+	else:
+		board()
+	await step(1)
+	for what in ["swoop", "chase", "shoot", "angry", "wind", "buy", "cover", "gate", "wave", "post", "combo", "build", "boss", "bite", "hook", "place"]:
+		if seen.has(what) and not photos.has(what) and photos.size() < 12:
+			await photo(what)
+
+# ---- a hero who walks ------------------------------------------------------------------------
+
+func alive(roles: Array) -> Array:
+	return world.things.filter(func(x): return not x.gone and x.role in roles)
+
+func aim_for():
+	# What a player would go for next. Returns the thing, or null for the way on.
+	var me: Vector2 = world.me.at
+	if danger:
+		# Each kind of danger has to hurt once
+		var bad := alive(["foe", "boss", "hazard"])
+		var fresh := bad.filter(func(x): return not seen.get("hurt", {}).has(x.label) and memory.get(x, 0) < 700)
+		bad = fresh if fresh else bad
+		bad.sort_custom(func(a, b): return a.now.distance_to(me) < b.now.distance_to(me))
+		falls_too = fresh.size() > 0
+		if bad:
+			memory[bad[0]] = memory.get(bad[0], 0) + 4
+			return bad[0]
+		return null
+	var next = world.next_gate()
+	if next and game.goal.kind == "laps":
+		return next
+	var todo := []
+	for x in alive(["pickup", "friend", "shop", "post", "foe", "boss", "patch", "hide", "goal"]):
+		match x.role:
+			"friend", "hide":
+				if not memory.has(x):
+					todo.append(x)
+			"shop":
+				if not x.used and world.purse - world.spent >= x.price:
+					todo.append(x)
+			"post":
+				if not x.used:
+					todo.append(x)
+			"foe", "boss":
+				if x.beaten != "none" and (x.role == "boss" or game.goal.kind in ["beat", "score"] or not seen.get("beat", {}).has(x.label)):
+					if not (x.beaten == "stomp" and world.flat and not world.has("jump")):
+						todo.append(x)
+			"goal":
+				if world.open_goal():
+					todo.append(x)
+			_:
+				if memory.get(x, 0) < 900:
+					todo.append(x)
+	if todo.is_empty():
+		for x in alive(["pickup", "patch"]):
+			memory.erase(x)             # those it gave up on get another chance
+		return null
+	if world.flat and not world.hollow:
+		todo.sort_custom(func(a, b): return cost(a, me) < cost(b, me))
+	else:
+		# Along the way: what is on the nearest floor of the route comes first
+		todo.sort_custom(func(a, b): return route(a) < route(b))
+	return todo[0]
+
+func cost(x, me: Vector2) -> float:
+	return x.now.distance_to(me) + (3000 if x.role == "goal" else 700 if x.role == "boss" else 0)
+
+func route(x) -> float:
+	var i := floor_of(x.base, x.height)
+	return i * 1000 + (x.base.x if world.way != "up" else 0.0) * .1 + (900 if x.role == "goal" else 0)
+
+func floor_of(at: Vector2, up := 0.0) -> int:
+	var best := 0
+	var near := INF
+	for i in world.floors.size():
+		var f = world.floors[i]
+		if f.solid() and world.flat:
+			continue
+		var r: Rect2 = f.rect()
+		var gap := Vector2(maxf(0, maxf(r.position.x - at.x, at.x - r.end.x)), maxf(0, r.position.y - at.y - 90) + maxf(0, at.y - r.position.y) * 2)
+		if world.flat:
+			gap = Vector2(maxf(0, maxf(r.position.x - at.x, at.x - r.end.x)), maxf(0, maxf(r.position.y - at.y, at.y - r.end.y)))
+		if gap.length() < near:
+			near = gap.length()
+			best = i
+	return best
+
+func walk():
+	if plan_left > 0:
+		plan_left -= 1
+		carry_on()
+		return
+	var target = aim_for()
+	var me: Dictionary = world.me
+	var to: Vector2 = target.now if target else me.at + Vector2(600, 0)
+	var want_up: float = target.height if target else 0.0
+	if target and target.role in ["friend", "shop"] and target.near:
+		tap(KEY_E)
+		memory[target] = 1
+		only([])
+		return
+	if target and target.role == "hide" and world.hidden():
+		memory[target] = 1
+		note("hidden", target.label)
+	if target:
+		memory[target] = memory.get(target, 0) + (3 if target.role in ["pickup", "patch"] and target.now.distance_to(me.at) < 130 else 0)
+	var shooting: bool = world.has("shoot") and not danger and alive(["foe", "boss"]).any(func(x): return x.beaten in ["shot", "both"] and x.now.distance_to(me.at) < 400 and (world.flat or absf(x.now.y - me.at.y) < x.size + 16 and signf(x.now.x - me.at.x) == world.face))
+	if shooting:
+		tap(KEY_F)
+	var stomping: bool = target != null and target.role in ["foe", "boss"] and target.beaten in ["stomp", "both"] and not danger
+	var keeping: bool = target != null and target.role in ["foe", "boss"] and target.beaten == "shot" and not danger
+	if world.flat and not world.hollow:
+		to = along(me.at, to) if not keeping or world.bump_line(me.at, to) else to
+	else:
+		to = over(me, target, to)
+	# Try what a second of each move would bring
+	var choices := []
+	var ways := [Vector2.ZERO, Vector2.LEFT, Vector2.RIGHT]
+	if world.flat:
+		ways = [Vector2.ZERO]
+		for i in 8:
+			ways.append(Vector2.from_angle(i * PI / 4))
+	var grounded: bool = me.on != null or world.flat and not world.hollow and me.up <= 0
+	var jumps: bool = not world.flat or world.has("jump")
+	for stick in ways:
+		choices.append([stick, false, 0])
+		if jumps and (grounded or world.has("fly")):
+			choices.append([stick, true, 0])
+			if world.can_double():
+				choices.append([stick, true, 1])
+			if stick and not world.flat:
+				choices.append([stick, true, 2])
+				choices.append([stick, false, 3])
+		elif jumps and world.can_double() and me.jumps == 1:
+			choices.append([stick, true, 0])
+	var top := -INF
+	var stuck: bool = ticks - near_since > 420
+	for choice in choices:
+		var worth := look_ahead(choice, to, want_up, stomping, keeping, target)
+		if stuck:
+			worth += dice.randf() * 260
+		if worth > top:
+			top = worth
+			plan = {"stick": choice[0], "jump": choice[1], "more": choice[2], "age": 0}
+	var close: float = (to - me.at).length()
+	if close < best_near - 8 or target != memory.get("target"):
+		best_near = close
+		near_since = ticks
+		memory.target = target
+	elif ticks - near_since > 700:
+		best_near = INF
+		near_since = ticks
+	if OS.get_cmdline_user_args().size() > 2 and ticks % 30 < 3:
+		print(ticks, " at ", me.at.round(), " on ", me.on != null, " jumps ", me.jumps, " for ", target.label if target else "-", " ", to.round(), " plan ", plan, " worth ", top)
+	plan_left = 3 if not (plan.jump and grounded) else 5
+	carry_on()
+
+func carry_on():
+	var keys := []
+	var stick: Vector2 = plan.stick
+	if game.view == "first" and stick:
+		var off := wrapf(stick.angle() - world.turn, -PI, PI)
+		if absf(off) > .16:
+			keys.append(RIGHT if off > 0 else LEFT)
+		if absf(off) < .5:
+			keys.append(UP)
+	else:
+		if stick.x < -.3: keys.append(LEFT)
+		if stick.x > .3: keys.append(RIGHT)
+		if stick.y < -.3: keys.append(UP if world.flat else KEY_W)
+		if stick.y > .3: keys.append(DOWN)
+	if plan.jump and (plan.age == 0 or plan.more == 2):
+		keys.append(KEY_SPACE)
+	if plan.more == 1 and plan.age == 4:
+		plan_left = 0
+	if world.has("glide") and world.me.v.y > 0 and not world.flat:
+		keys.append(KEY_SPACE)
+	if world.has("dash") and not seen.has("dash") and world.me.on and stick:
+		keys.append(KEY_SHIFT)
+	if held.get(KEY_SPACE, false) and plan.jump and plan.age == 0:
+		key(KEY_SPACE, false)
+	only(keys)
+	plan.age += 1
+
+func look_ahead(choice: Array, to: Vector2, up: float, stomping: bool, keeping: bool, target) -> float:
+	var s: Dictionary = world.me.duplicate()
+	var stick: Vector2 = choice[0]
+	var worth := 0.0
+	var dt := 1.0 / 30
+	var flying: bool = s.on == null and (not world.flat or world.hollow)
+	var steps := (48 if flying else 34) if not world.flat or world.hollow else 16
+	var near := 2000.0
+	var bad := []
+	var bonus := 0.0
+	for x in world.things:
+		if (world.dangerous(x) or x.does == "sleep" and not x.gone) and x.now.distance_to(s.at) < 520:
+			bad.append(x)
+	for k in steps:
+		var ahead := (k + 1) * dt
+		var press: bool = choice[1] and (k == 0 or choice[2] == 1 and k == 11)
+		var way := stick
+		if choice[2] == 2 and k > 8 or choice[2] == 3 and k > 4:
+			way = Vector2.ZERO
+		if not world.advance(s, way, press, world.has("glide"), dt, ahead):
+			return -4000.0 + k * 20 - near if not danger or falls_too else 2000.0
+		if s.on == null and k > 1:
+			flying = true
+		for x in bad:
+			if world.meets(s, x, ahead):
+				if danger:
+					return 3000.0 - k * 20
+				if x.beaten in ["stomp", "both"] and world.above(s, x, ahead):
+					return 2500.0 - k * 10 if stomping and x == target else 200.0 - k - near
+				if game.safe < ahead + .1 and not world.hidden():
+					return -2500.0 + k * 30 - near
+		if not danger:
+			for shot in world.shots:
+				if not shot.mine and (shot.at + shot.v * ahead).distance_to(s.at) < world.size() + 14 and game.safe < ahead:
+					worth -= 60
+		var d: Vector2 = to - s.at
+		var far := absf(d.x) + absf(d.y) * (1.0 if world.flat else .45) + (absf(up - s.up) * .5 if world.flat else 0.0)
+		near = minf(near, far)
+		if target and target.role in ["pickup", "goal", "post"] and world.meets(s, target, ahead):
+			if not bonus:
+				bonus = 1500.0 - k * 12
+		if flying and s.on != null and (not world.flat or world.hollow):
+			break                   # it landed; what comes then is thought of there
+	var last: Vector2 = to - s.at
+	var rest := absf(last.x) + absf(last.y) * (1.0 if world.flat else .45)
+	if keeping:
+		# Stay at a distance from what is shot at
+		var far_off: float = target.now.distance_to(s.at)
+		rest = absf(far_off - 210) + (absf(target.now.y - s.at.y) * 2 if not world.flat else 0.0)
+		if not world.flat and signf(target.now.x - s.at.x) != (signf(stick.x) if stick.x else world.face):
+			rest += 90
+		near = rest
+	if not world.flat and s.on == null and s.v.y > 60:
+		var under: bool = world.floors.any(func(f): return not f.gone(1) and f.rect(1).position.y > s.at.y and absf(f.rect(1).get_center().x - s.at.x) < f.size.x / 2 + 40)
+		if not under:
+			worth -= 900
+	if world.flat and world.hollow and s.on == null and world.under(s.at, s.up + 10, 1.0) == null:
+		worth -= 900
+	if choice[1]:
+		worth -= 6
+	return worth + bonus if bonus else worth - rest * .75 - near * .3
+
+func over(me: Dictionary, target, to: Vector2) -> Vector2:
+	# Floor by floor along the level
+	if me.on != null and world.floors.has(me.on):
+		memory.floor = world.floors.find(me.on)
+	var here: int = memory.get("floor", 0)
+	var there: int = floor_of(target.base, target.height) if target else world.floors.size() - 1
+	if here == there:
+		return to
+	var next: int = here + signi(there - here)
+	while next != there and world.floors[next].solid() and world.flat:
+		next += signi(there - here)
+	var r: Rect2 = world.floors[next].rect(.35)
+	if world.flat:
+		return Vector2(clampf(me.at.x, r.position.x + 30, r.end.x - 30), clampf(me.at.y, r.position.y + 30, r.end.y - 30))
+	return Vector2(clampf(me.at.x, r.position.x + minf(40, r.size.x / 2), r.end.x - minf(40, r.size.x / 2)), r.position.y - 20)
+
+func along(from: Vector2, to: Vector2) -> Vector2:
+	# The way around walls, on a grid of 24 pixels
+	if not world.bump_line(from, to):
+		return to
+	if ticks - path_at < 24 and path.size() and path[-1].distance_to(to) < 40:
+		return corner(from)
+	path_at = ticks
+	var area: Rect2 = world.area
+	var cell := 24.0
+	var size := Vector2i((area.size / cell).ceil())
+	var at := func(p: Vector2) -> Vector2i: return Vector2i(((p - area.position) / cell).floor()).clamp(Vector2i.ZERO, size - Vector2i.ONE)
+	var first: Vector2i = at.call(from)
+	var last: Vector2i = at.call(to)
+	var came := {last: last}
+	var line := [last]
+	var i := 0
+	while i < line.size() and not came.has(first):
+		var c: Vector2i = line[i]
+		i += 1
+		for way in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT, Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
+			var n: Vector2i = c + way
+			if came.has(n) or n.x < 0 or n.y < 0 or n.x >= size.x or n.y >= size.y:
+				continue
+			var middle: Vector2 = area.position + (Vector2(n) + Vector2(.5, .5)) * cell
+			if n != first and world.bump(middle, world.size() * .72):
+				continue
+			came[n] = c
+			line.append(n)
+	path = []
+	if not came.has(first):
+		return to
+	var c := first
+	while c != last:
+		c = came[c]
+		path.append(area.position + (Vector2(c) + Vector2(.5, .5)) * cell)
+	path.append(to)
+	return corner(from)
+
+func corner(from: Vector2) -> Vector2:
+	var out: Vector2 = path[0]
+	for p in path:
+		if world.bump_line(from, p):
+			break
+		out = p
+	if out == path[0]:
+		var near := INF
+		for i in path.size():
+			if path[i].distance_to(from) < near:
+				near = path[i].distance_to(from)
+				out = path[mini(i + 1, path.size() - 1)]
+	return out
+
+# ---- games on one screen ---------------------------------------------------------------------
+
+const WAYS := {"L": LEFT, "R": RIGHT, "U": UP, "D": DOWN}
+
+func every(many: int) -> bool:
+	# A person does not press sixty times a second
+	if ticks < memory.get("wait", 0):
+		return false
+	memory.wait = ticks + many
+	return true
+
+func steer(to: Vector2, near := 8.0):
+	var keys := []
+	var d: Vector2 = to - world.hero
+	if d.x < -near: keys.append(LEFT)
+	if d.x > near: keys.append(RIGHT)
+	if d.y < -near: keys.append(UP)
+	if d.y > near: keys.append(DOWN)
+	only(keys)
+
+func board():
+	match str(world.get_script().resource_path).get_file():
+		"shower.gd": bot_shower()
+		"paddle.gd": bot_paddle()
+		"snake.gd": bot_snake()
+		"cross.gd": bot_cross()
+		"flap.gd": bot_flap()
+		"crates.gd": bot_crates()
+		"cards.gd": bot_cards()
+		"gems.gd": bot_gems()
+		"tiles.gd": bot_tiles()
+		"clicker.gd": bot_clicker()
+		"moles.gd": bot_moles()
+		"stack.gd": bot_stack()
+		"quiz.gd": bot_quiz()
+		"echo.gd": bot_echo()
+		"drop.gd": bot_drop()
+		"tower.gd": bot_tower()
+		"four.gd": bot_four()
+		"fishing.gd": bot_fishing()
+		"beams.gd": bot_beams()
+		"farm.gd": bot_farm()
+		"beat.gd": bot_beat()
+
+func bot_shower():
+	if ticks % 3:
+		return
+	var best := -INF
+	var pick := Vector2.ZERO
+	var ways := [Vector2.ZERO, Vector2.LEFT, Vector2.RIGHT]
+	if world.free or world.way == "left":
+		ways += [Vector2.UP, Vector2.DOWN, Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]
+	var line: Vector2 = world.heading()
+	for way in ways:
+		var worth: float = -.02 * absf(world.hero.x - 480) if world.way != "left" else -.03 * (absf(world.hero.x - 160) + absf(world.hero.y - 284))
+		for k in range(1, 25):
+			var t := k / 24.0
+			var at: Vector2 = (world.hero + way * 330 * minf(t, .35)).clamp(Vector2(24, 88), Vector2(936, 480))
+			for item in world.items:
+				var p: Vector2 = item.at + line * world.speed * game.pace * item.kind.get("pace", 1.0) * t if not world.rows else item.at
+				var close: bool = p.distance_to(at) < item.size + world.size() * .66 + (10 if item.kind.role == "bad" else 0)
+				if close:
+					worth += (400.0 if item.kind.role != "bad" else -900.0) * (1 if not danger else -1) / k
+			for shot in world.shots:
+				if not shot.mine and (shot.at + shot.v * t).distance_to(at) < world.size() + 14:
+					worth += (-700.0 if not danger else 700.0) / k
+			if k == 8:
+				for item in world.items:
+					var off := absf(item.at.x - at.x) if world.way != "left" else absf(item.at.y - at.y)
+					if danger and item.kind.role == "bad" or not danger and item.kind.role == "good":
+						worth -= off * .1
+					elif not danger and world.shooting:
+						worth += maxf(0, 60 - off) * (.6 if world.rows == 0 else 1.0)
+				if world.chief and world.chief.here and not danger:
+					worth -= (absf(world.chief.at.x - at.x) if world.way != "left" else absf(world.chief.at.y - at.y)) * .3
+				if world.rows and not danger and world.items:
+					var close: Array = world.items.map(func(i): return absf(i.at.x + world.march * 30 - at.x))
+					worth -= close.min() * .5
+		if worth > best:
+			best = worth
+			pick = way
+	var keys := []
+	if pick.x < 0: keys.append(LEFT)
+	if pick.x > 0: keys.append(RIGHT)
+	if pick.y < 0: keys.append(UP)
+	if pick.y > 0: keys.append(DOWN)
+	if world.shooting and not danger:
+		keys.append(KEY_SPACE)
+	only(keys)
+
+func bot_paddle():
+	if world.stuck:
+		only([])
+		if every(20):
+			tap(KEY_SPACE)
+		return
+	if danger:
+		steer(Vector2(900 if world.ball.x < 480 else 60, world.hero.y))
+		return
+	var aim_: float = world.ball.x
+	if world.v.y > 0:
+		aim_ = world.ball.x + world.v.x * (460 - world.ball.y) / world.v.y
+		aim_ = 13 + pingpong(aim_ - 13, 934)
+	# Not always with the middle, or the ball goes up and down for ever
+	var side := sin(floorf(world.turns / 9) * 1.7) * 36
+	if world.style == "bricks" and world.bricks.size() < 12 and world.bricks and world.v.y > 0:
+		var to: Vector2 = world.bricks[0].box.get_center() - Vector2(aim_, 460)
+		side = -clampf(to.x / absf(to.y) / .95, -.8, .8) * world.half()
+	if world.style == "rival":
+		side = -40.0 if world.rival < 480 else 40.0
+	steer(Vector2(aim_ + side, world.hero.y), 6)
+
+func bot_snake():
+	if danger:
+		only([])
+		tap(UP)
+		return
+	var head: Vector2i = world.body[0]
+	if memory.get("head") == head:
+		return
+	memory.head = head
+	var best := -INF
+	var pick := Vector2i.ZERO
+	for way in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+		var next: Vector2i = head + way
+		if way == -world.way or not world.open(next):
+			continue
+		var seen_ := {next: 0}
+		var line := [next]
+		var i := 0
+		var far := 999
+		while i < line.size() and i < 190:
+			if line[i] == world.meal:
+				far = mini(far, seen_[line[i]])
+			for w in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+				if world.open(line[i] + w) and not seen_.has(line[i] + w):
+					seen_[line[i] + w] = seen_[line[i]] + 1
+					line.append(line[i] + w)
+			i += 1
+		var worth: float = minf(line.size(), world.body.size() * 2 + 6) * 40.0 - far
+		if worth > best:
+			best = worth
+			pick = way
+	if pick and pick != world.way:
+		tap({Vector2i.UP: UP, Vector2i.DOWN: DOWN, Vector2i.LEFT: LEFT, Vector2i.RIGHT: RIGHT}[pick])
+
+func bot_cross():
+	if world.hop > 0 or not every(3):
+		return
+	if danger:
+		tap(UP)
+		return
+	var now: int = world.lane
+	var safe := func(lane: int, x: float) -> bool: return range(2, 20).all(func(k): return not world.bad(lane, x + (world.pace_of(lane) * k / 30.0 if lane >= 1 and lane <= world.lanes.size() and world.lanes[lane - 1] == "river" else 0.0), k / 30.0))
+	var x: float = world.x
+	for p in world.prizes:
+		if absf(p.y - world.row(now)) < 8 and absf(p.x - x) > 28 and now % 2 == 1:
+			var way := signi(int(p.x - x))
+			if safe.call(now, x + way * 56):
+				tap(LEFT if way < 0 else RIGHT)
+				return
+	if safe.call(now + 1, x):
+		tap(UP)
+	elif not safe.call(now, x):
+		if safe.call(now, x - 56) and x > 90: tap(LEFT)
+		elif safe.call(now, x + 56) and x < 870: tap(RIGHT)
+		elif now > 0 and safe.call(now - 1, x): tap(DOWN)
+	elif now >= 1 and now <= world.lanes.size() and world.lanes[now - 1] == "river" and (x < 120 or x > 840):
+		tap(RIGHT if x < 120 else LEFT)
+
+func bot_flap():
+	if danger:
+		return
+	var next = null
+	for post in world.posts:
+		if post.x > world.hero.x - 50:
+			next = post
+			break
+	var line: float = next.y + 26 if next else 290.0
+	if world.hero.y > line and world.rise > -60:
+		if every(6):
+			tap(KEY_SPACE)
+
+func bot_crates():
+	if not memory.has("ways"):
+		var file := FileAccess.open("res://ways.json", FileAccess.READ)
+		memory.ways = JSON.parse_string(file.get_as_text())
+	if memory.get("at_level", -1) != game.level:
+		memory.at_level = game.level
+		memory.step = 0
+	if world.hero != world.at(world.me) or not every(4):
+		return
+	var way: String = memory.ways[game.level % world.maps.size()]
+	if not seen.has("undo") and world.past.size() == 1 and memory.step == 1:
+		tap(KEY_Z)
+		memory.step = 0
+		return
+	if memory.step < way.length():
+		tap(WAYS[way[memory.step]])
+		memory.step += 1
+
+func bot_cards():
+	if world.close_in > 0 or not every(12):
+		return
+	if memory.get("at_level", -1) != game.level:
+		memory.at_level = game.level
+		memory.known = {}
+	var known: Dictionary = memory.known
+	for i in world.cards.size():
+		if world.cards[i].up:
+			known[i] = world.cards[i].kind          # only what has been turned over
+	var shut := range(world.cards.size()).filter(func(i): return not world.cards[i].up and not world.cards[i].found)
+	var pick := -1
+	if world.open.size() == 1:
+		for i in shut:
+			if known.get(i, -1) == world.cards[world.open[0]].kind:
+				pick = i
+	else:
+		for i in shut:
+			for k in shut:
+				if i != k and known.has(i) and known.has(k) and known[i] == known[k]:
+					pick = i
+	if pick < 0:
+		for i in shut:
+			if not known.has(i):
+				pick = i
+				break
+	if pick < 0 and shut:
+		pick = shut[0]
+	if pick >= 0:
+		point(world.box(pick).get_center())
+
+func bot_gems():
+	if world.busy > 0 or not every(8):
+		return
+	if world.first.x >= 0 and memory.get("pair"):
+		point(world.at(memory.pair[1]))
+		memory.pair = null
+		return
+	var best = null
+	var most := 0
+	for y in 7:
+		for x in 9:
+			for way in [Vector2i(1, 0), Vector2i(0, 1)]:
+				var a := Vector2i(x, y)
+				if world.good(a, a + way):
+					world.swap(a, a + way)
+					var many: int = world.runs().size() + y
+					world.swap(a, a + way)
+					if many > most:
+						most = many
+						best = [a, a + way]
+	if best:
+		memory.pair = best
+		point(world.at(best[0]))
+
+func bot_tiles():
+	if not every(7):
+		return
+	if memory.get("at_level", -1) != game.level or memory.get("round", -1) != seen.get("start", {}).get("", 0):
+		memory.at_level = game.level
+		memory.round = seen.get("start", {}).get("", 0)
+		memory.step = 0
+	match world.style:
+		"slide", "lights":
+			if memory.step < world.back_way.size():
+				point(world.at(world.back_way[memory.step]))
+				memory.step += 1
+		"join":
+			var best := -INF
+			var pick := ""
+			for way in [["L", Vector2i.LEFT], ["D", Vector2i.DOWN], ["R", Vector2i.RIGHT], ["U", Vector2i.UP]]:
+				var next: Array = world.pushed(way[1])
+				if next[0] == world.cells:
+					continue
+				var worth: float = next[1] * 1.0 + next[0].count(0) * 14.0
+				for i in 16:
+					worth += next[0][i] * [0, 0, 1, 2, 1, 1, 2, 3, 2, 3, 5, 8, 14, 10, 7, 5][i] * .25
+				if way[0] == "U":
+					worth -= 200
+				if worth > best:
+					best = worth
+					pick = way[0]
+			if pick:
+				tap(WAYS[pick])
+
+func bot_clicker():
+	for i in range(world.shop.size() - 1, -1, -1):
+		if world.have >= world.price(i) and every(6):
+			if i % 2:
+				tap(KEY_1 + i)
+			else:
+				point(world.card(i).get_center())
+			return
+	if every(8):
+		point(world.hero)
+
+func bot_moles():
+	for i in 9:
+		var h: Dictionary = world.holes[i]
+		if h.up > 0 and h.up < world.stay / game.pace - .2 and h.hit == 0 and (h.kind == "good") != danger and every(6):
+			if i % 2:
+				tap(KEY_1 + i)
+			else:
+				point(h.at - Vector2(0, 18))
+			return
+
+func bot_stack():
+	var off := absf(world.place(1.0 / 60) - world.slabs[-1].x)
+	if (off > world.wide() * .8 if danger else off < 7) and every(12):
+		tap(KEY_SPACE)
+
+func bot_quiz():
+	if world.wait > 0 or not every(20):
+		return
+	for i in world.answers.size():
+		if (world.answers[i] == world.now.right) != danger:
+			if i % 2:
+				tap(KEY_1 + i)
+			else:
+				point(world.card(i).get_center())
+			return
+
+func bot_echo():
+	if world.showing or not every(14):
+		return
+	var i: int = world.row[world.step_]
+	if danger:
+		i = (i + 1) % 4
+	if i % 2:
+		tap(KEY_1 + i)
+	else:
+		point(world.pad(i).get_center())
+
+func bot_drop():
+	if not every(3):
+		return
+	if memory.get("piece") != world.grid.count(-1) or not memory.has("goal"):
+		memory.piece = world.grid.count(-1)
+		var best := INF
+		var form: Array = world.shape
+		for turn in 4:
+			for x in range(-2, 11):
+				var at := Vector2i(x, world.at.y)
+				if not world.fits(form, at):
+					continue
+				while world.fits(form, at + Vector2i.DOWN):
+					at.y += 1
+				var grid: Array = world.grid.duplicate()
+				for c in form:
+					if c.y + at.y >= 0:
+						grid[(c.y + at.y) * 10 + c.x + at.x] = 1
+				var full := range(16).filter(func(y): return range(10).all(func(i): return grid[y * 10 + i] >= 0)).size()
+				var holes := 0
+				var high := 0
+				var rough := 0
+				var last := -1
+				for i in 10:
+					var tall := 0
+					for y in 16:
+						if grid[y * 10 + i] >= 0:
+							tall = maxi(tall, 16 - y)
+						elif tall:
+							holes += 1
+					high += tall
+					rough += absi(tall - last) if last >= 0 else 0
+					last = tall
+				var cost := high * .51 + holes * 3.6 + rough * .18 - full * 7.6
+				if cost < best:
+					best = cost
+					memory.goal = [turn, x]
+			form = world.turned(form)
+		memory.turned = 0
+	if memory.turned < memory.goal[0]:
+		memory.turned += 1
+		tap(UP)
+	elif world.at.x != memory.goal[1] and memory.get("tries", 0) < 14:
+		memory.tries = memory.get("tries", 0) + 1
+		tap(LEFT if world.at.x > memory.goal[1] else RIGHT)
+	else:
+		memory.tries = 0
+		memory.erase("goal")
+		tap(KEY_SPACE)
+
+func bot_tower():
+	if danger or not every(30):
+		return
+	for i in [2, 4, 1, 3, 5, 6, 0]:
+		var level: int = world.towers.get(i, {}).get("level", 0)
+		if level == 0 and world.gold >= 5:
+			point(world.PLACES[i])
+			return
+	for i in [2, 4, 1]:
+		var level: int = world.towers.get(i, {}).get("level", 0)
+		if level < 3 and world.gold >= 5 * (1 + level):
+			point(world.PLACES[i])
+			return
+
+func bot_four():
+	if world.wait > 0 or world.turn != 1 or world.over or not every(16):
+		return
+	var pick := -1
+	if not danger:
+		pick = world.wins(1)
+		if pick < 0:
+			pick = world.wins(2)
+	if pick < 0:
+		var free: Array = world.places()
+		if danger:
+			var last: Array = free.filter(func(i): return i != world.wins(2) and i != world.wins(1))
+			free = last if last else free
+			pick = free[dice.randi_range(0, free.size() - 1)]
+		else:
+			var middle := 4 if world.row == 3 else 38
+			free.sort_custom(func(a, b): return world.at(a).distance_to(world.at(middle)) < world.at(b).distance_to(world.at(middle)))
+			pick = free[0] if dice.randf() < .75 else free[dice.randi_range(0, free.size() - 1)]
+	point(world.at(pick))
+
+func bot_fishing():
+	match world.mood:
+		"bite":
+			if not danger and every(12):
+				tap(KEY_SPACE)
+		"reel":
+			if world.green() != danger and absf(sin(world.mark + .06)) < .3 and every(18):
+				tap(KEY_SPACE)
+
+func bot_beams():
+	if world.won_in > 0 or not every(12):
+		return
+	if not memory.has("ways"):
+		var file := FileAccess.open("res://ways.json", FileAccess.READ)
+		memory.ways = JSON.parse_string(file.get_as_text())
+	var want: Dictionary = memory.ways[game.level % world.maps.size()]
+	for c in world.mirrors:
+		if world.mirrors[c] != int(want.get("%d,%d" % [c.x, c.y], world.mirrors[c])):
+			point(world.at(c))
+			return
+
+func bot_farm():
+	if world.gold >= world.price() and every(10):
+		tap(KEY_B)
+		return
+	var best = null
+	var near := INF
+	for bed in world.beds:
+		if world.ripe(bed) or bed.age < 0 or not bed.wet:
+			var far: float = bed.at.distance_to(world.hero) - (200 if world.ripe(bed) else 0)
+			if far < near:
+				near = far
+				best = bed
+	if best == null:
+		only([])
+	elif world.hero.distance_to(best.at) < 30:
+		only([])
+		if every(8):
+			tap(KEY_SPACE)
+	else:
+		steer(best.at)
+
+func bot_beat():
+	if danger:
+		return
+	for n in world.notes:
+		if absf(n.y - world.LINE) < 9 and every(3):
+			tap([LEFT, DOWN, UP, RIGHT][n.lane])
+			return

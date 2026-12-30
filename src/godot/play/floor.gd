@@ -1,0 +1,137 @@
+extends Node2D
+# Something to stand on, or a wall. Move it and change its size in the level scene.
+const Art := preload("art.gd")
+@export var size := Vector2(300, 220)
+## still, lift, slide, crumble, bounce, ice, wall, door
+@export var does := "still"
+## ground, plank, cloud, stone, wood, ice, leaf, moon, hedge
+@export var look := "ground"
+@export var tint := ""
+## Only seen from above or in 3D: how high its top is
+@export var top := 0.0
+@export var sway := 56.0
+@export var phase := 0.0
+var world
+var base := Vector2.ZERO
+var stood := -9.0
+
+func setup(owner_world):
+	world = owner_world
+	base = position
+
+func gone(ahead := 0.0) -> bool:
+	var now: float = world.game.clock + ahead - stood
+	return does == "crumble" and stood >= 0 and now > .75 and now < 3.2 or does == "door" and world.unlocked()
+
+func way(ahead := 0.0) -> Vector2:
+	var turn: float = (world.game.clock + ahead) * 1.5 + phase
+	return Vector2(0, sway * sin(turn)) if does == "lift" else Vector2(sway * sin(turn), 0) if does == "slide" else Vector2.ZERO
+
+func rect(ahead := 0.0) -> Rect2:
+	var at := base + way(ahead)
+	return Rect2(at - Vector2(size.x / 2, size.y / 2 if world.flat else 0.0), size)
+
+func solid() -> bool:
+	return does in ["wall", "door"] or not world.flat and size.y > 70
+
+func _process(_delta):
+	if not world:
+		return
+	position = base + way()
+	visible = not gone()
+	if does == "crumble" and stood >= 0 and visible and world.game.clock - stood < 1:
+		position.x += 2 * sin(world.game.clock * 60)
+	queue_redraw()
+
+func _draw():
+	if not world or world.game.view != "2d":
+		return
+	var place: String = world.game.theme
+	var grass := Art.shade(place, 4) if not tint else Art.paint(tint)
+	var soil := Art.shade(place, 5)
+	var deep := Art.shade(place, 6)
+	var w := size.x
+	var r := Rect2(Vector2(-w / 2, -size.y / 2 if world.flat else 0.0), size)
+	if world.flat:
+		_flat(r, grass, soil, deep)
+		return
+	match look:
+		"cloud":
+			for i in ceili(w / 34):
+				draw_circle(Vector2(r.position.x + 17 + i * (w - 34) / maxf(1, ceili(w / 34) - 1), 17), 23, Art.INK)
+			draw_rect(Rect2(r.position.x + 14, 8, w - 28, 26), Art.INK)
+			for i in ceili(w / 34):
+				draw_circle(Vector2(r.position.x + 17 + i * (w - 34) / maxf(1, ceili(w / 34) - 1), 17), 19.5, Color.WHITE if not tint else grass)
+			draw_rect(Rect2(r.position.x + 14, 2, w - 28, 28), Color.WHITE if not tint else grass)
+		"leaf":
+			draw_colored_polygon(PackedVector2Array([Vector2(r.position.x - 5, 0), Vector2(r.end.x + 5, 0), Vector2(r.end.x - 22, 27), Vector2(r.position.x + 22, 27)]), Art.INK)
+			draw_colored_polygon(PackedVector2Array([Vector2(r.position.x + 1, 3), Vector2(r.end.x - 1, 3), Vector2(r.end.x - 24, 23), Vector2(r.position.x + 24, 23)]), Art.TINT.green if not tint else grass)
+			draw_line(Vector2(r.position.x + 12, 9), Vector2(r.end.x - 12, 9), Art.TINT.green.lightened(.35), 4)
+		"moon":
+			Art.plate(self, Rect2(r.position, Vector2(w, minf(size.y, 60))), Color("cfd3ea"), 26, 3)
+			for i in int(w / 60):
+				draw_circle(Vector2(r.position.x + 34 + 60 * i, 22 + 9 * (i % 2)), 9, Color("a9aed0"))
+		"plank", "wood":
+			var tall := minf(size.y, 34) if size.y < 71 else size.y
+			Art.plate(self, Rect2(r.position, Vector2(w, tall)), soil if tall > 40 else Art.TINT.brown, 8, 3)
+			Art.plate(self, Rect2(r.position, Vector2(w, 17)), grass if tint or tall > 40 else Art.TINT.skin, 8, 3)
+			for i in int(w / 74):
+				draw_line(Vector2(r.position.x + 74 * (i + 1), 3), Vector2(r.position.x + 74 * (i + 1), 14), Art.INK, 2)
+		"stone":
+			Art.plate(self, r, Color("7d86a6"), 6, 3)
+			for row in mini(6, int(size.y / 36) + 1):
+				for i in int(w / 58) + 1:
+					var x := r.position.x + 5 + 58 * i - 29 * (row % 2)
+					var from := maxf(x, r.position.x + 4)
+					var to := minf(x + 52, r.end.x - 4)
+					if to - from > 8 and 4 + 36 * row + 26 < size.y:
+						draw_rect(Rect2(from, 5 + 36 * row, to - from, 27), Color("a7b0cb") if row == 0 else Color("8d96b5"))
+		"ice":
+			Art.plate(self, r, Color("8fd0ee"), 8, 3)
+			draw_rect(Rect2(r.position + Vector2(3, 3), Vector2(w - 6, 10)), Color.WHITE)
+			for i in int(w / 60):
+				draw_line(Vector2(r.position.x + 20 + 60 * i, 24), Vector2(r.position.x + 38 + 60 * i, minf(size.y, 60) - 8), Color(1, 1, 1, .6), 4)
+		_:
+			Art.plate(self, r, soil, 12, 3)
+			for i in int(w / 40):
+				var x := r.position.x + 14 + 40 * i
+				for row in int(size.y / 48):
+					if (i * 7 + row * 3) % 4 < 2:
+						Art.plate(self, Rect2(x, 34 + 48 * row, 22, 12), deep, 5, 0)
+			Art.plate(self, Rect2(r.position, Vector2(w, 21)), grass, 10, 3)
+			for i in int(w / 26):
+				draw_circle(Vector2(r.position.x + 14 + 26 * i, 19), 7, grass)
+	if does == "bounce":
+		draw_rect(Rect2(-26, -9, 52, 9), Art.INK)
+		draw_rect(Rect2(-22, -7, 44, 5), Art.TINT.red)
+	elif does in ["lift", "slide"]:
+		for side in [-1, 1]:
+			var way_to := Vector2(0, 7) if does == "lift" else Vector2(7, 0)
+			draw_line(Vector2(0, 11) + way_to * side * .5, Vector2(0, 11) + way_to * side * 1.4, Art.INK, 5)
+	elif does == "crumble":
+		for i in 3:
+			draw_polyline(PackedVector2Array([Vector2(-w / 3 + i * w / 3, 2), Vector2(-w / 3 + 8 + i * w / 3, 11), Vector2(-w / 3 - 3 + i * w / 3, 18)]), Art.INK, 2)
+
+func _flat(r: Rect2, grass: Color, soil: Color, deep: Color):
+	if does == "door":
+		Art.plate(self, r, Art.TINT.orange, 6, 4)
+		Art.figure(self, "key", "gold", Vector2.ZERO, 13)
+	elif does == "wall" and Art.FIGURES.has(look):
+		draw_circle(Vector2(0, r.size.y * .4), r.size.x * .55, Color(0, 0, 0, .18))
+		Art.figure(self, look, tint if tint else "grey", Vector2(0, -r.size.y * .1), maxf(r.size.x, r.size.y) * .66)
+	elif does == "wall":
+		match look:
+			"hedge":
+				Art.plate(self, r, Art.TINT.green.darkened(.25), 9, 3)
+				for i in maxi(1, int(r.size.x / 22)):
+					for k in maxi(1, int(r.size.y / 22)):
+						draw_circle(r.position + Vector2(11 + 22 * i, 9 + 22 * k), 9, Art.TINT.green.darkened(.1 + .06 * ((i + k) % 2)))
+			"wood":
+				Art.plate(self, r, Art.TINT.brown, 7, 3)
+				Art.plate(self, Rect2(r.position + Vector2(5, 4), r.size - Vector2(10, 14)), Art.TINT.skin.darkened(.1), 5, 0)
+			_:
+				Art.plate(self, r, soil, 7, 3)
+				Art.plate(self, Rect2(r.position + Vector2(4, 4), r.size - Vector2(8, 14)), soil.lightened(.2), 5, 0)
+	else:
+		Art.plate(self, r, grass, 10, 3)
+		draw_rect(Rect2(r.position + Vector2(8, 8), r.size - Vector2(16, 16)), grass.lightened(.1))

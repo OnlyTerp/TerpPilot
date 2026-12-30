@@ -1,0 +1,256 @@
+extends Node2D
+# One figure in a level: a treasure, an enemy, a danger, the exit, somebody to talk to.
+# Everything about it is in the Inspector. Copy it to have another one.
+const Art := preload("art.gd")
+## pickup, foe, hazard, boss, goal, friend, shop, post, hide, zone, gate, patch
+@export var role := "pickup"
+@export var label := "coin"
+@export var look := "coin"
+@export var tint := "gold"
+@export var size := 16.0
+## still, patrol, hop, fly, swoop, chase, wander, sleep, fall, roll, circle, lap
+@export var does := "still"
+@export var speed := 70.0
+@export var reach := 80.0
+@export var health := 1
+## Every so many seconds it shoots; 0 is never
+@export var shoots := 0.0
+## stomp, shot, both, none
+@export var beaten := "none"
+## heal, shield, fast, high, big, small, jump, time, key, star
+@export var power := ""
+@export var points := 1
+@export var counts := true
+@export var says := ""
+@export var price := 3
+@export var height := 0.0
+## Goes left and right, or else up and down
+@export var level_way := true
+var world
+var base := Vector2.ZERO
+var floor_node
+var age := 0.0
+var now := Vector2.ZERO
+var hp := 1
+var gone := false
+var used := false
+var face := -1.0
+var dive := -1.0
+var dive_to := Vector2.ZERO
+var sore := 0.0
+var wait := 0.0
+var awake := true
+var chasing := false
+var lap := 0
+var near := false
+var phase := 0.0
+
+func setup(owner_world, index: int):
+	world = owner_world
+	base = position
+	now = position
+	hp = health
+	phase = fposmod(index * 1.7, 3.0)
+	wait = shoots * (.5 + .13 * (index % 4)) if shoots else 0.0
+	if not world.flat and role in ["foe", "pickup", "hazard", "boss"]:
+		for f in world.floors:
+			if f.rect().grow(4).has_point(position + Vector2(0, size + 6)) or f.does != "still" and absf(f.base.x - base.x) < f.size.x / 2 and absf(f.base.y - base.y) < 140:
+				floor_node = f
+
+func rider() -> Vector2:
+	return floor_node.way() if floor_node else Vector2.ZERO
+
+func wave(a: float) -> float:
+	# There and back again between -reach and reach, at an even speed
+	var span := reach * 4 / maxf(1, speed)
+	var part := fposmod(a / span + .25, 1.0)
+	return reach * (4 * part - 1 if part < .5 else 3 - 4 * part)
+
+func place(ahead := 0.0) -> Vector2:
+	var a: float = age + ahead * world.game.pace
+	match does:
+		"patrol": return base + (Vector2(wave(a), 0) if level_way or not world.flat else Vector2(0, wave(a)))
+		"hop": return base + Vector2(wave(a), -absf(sin(a * 4)) * 34)
+		"fly": return base + Vector2(wave(a), 24 * sin(a * 2.6))
+		"wander": return base + Vector2(reach * sin(a * speed / 95), reach * .7 * sin(a * speed / 62 + phase)) if world.flat else base + Vector2(wave(a), 0)
+		"circle": return base + Vector2.from_angle(a * speed / maxf(20, reach)) * reach
+		"fall":
+			var cycle := (a + phase) * speed / 250
+			return Vector2(base.x + reach * sin(floorf(cycle) * 2.4), lerpf(base.y - 420, base.y, fposmod(cycle, 1)))
+		"roll": return Vector2(base.x + reach - fposmod((a + phase) * speed, 2 * reach), base.y)
+		"swoop":
+			if dive >= 0:
+				var u := clampf((dive + ahead) / 1.25, 0, 1)
+				return Vector2(lerpf(now.x, dive_to.x, minf(1, ahead * 2.2)), lerpf(base.y, dive_to.y, sin(u * PI)))
+			return base + Vector2(wave(a), 10 * sin(a * 3))
+		"boss":
+			if world.flat:
+				return now.lerp(base + Vector2(reach * sin(a * .8), reach * .5 * sin(a * 1.3)), minf(1, ahead))
+			return base + Vector2(wave(a), -90 * maxf(0, sin(a * 1.7)) if hp * 2 <= health or not shoots else 0.0)
+		"chase", "sleep":
+			if chasing and ahead:
+				return now + now.direction_to(world.me.at) * speed * world.game.pace * ahead
+	return now if does in ["chase", "sleep", "lap"] else base
+
+func step(delta: float):
+	if gone:
+		return
+	var old := now
+	sore = maxf(0, sore - delta)
+	age += delta * world.game.pace
+	var me: Vector2 = world.me.at
+	var far := now.distance_to(me)
+	match does:
+		"swoop":
+			if dive >= 0:
+				dive += delta
+				now.x = move_toward(now.x, dive_to.x, 230 * delta)
+				now.y = lerpf(base.y, dive_to.y, sin(clampf(dive / 1.25, 0, 1) * PI))
+				if dive >= 1.25:
+					dive = -1
+					age = 0
+					base.x = clampf(now.x, base.x - 1, base.x + 1)
+			else:
+				now = now.move_toward(place(), 200 * delta)
+				if absf(me.x - now.x) < 120 and age > 1.6 and not world.hidden():
+					dive = 0
+					dive_to = me
+					world.game.tell("swoop", label)
+		"chase", "sleep":
+			if does == "sleep":
+				var was := awake
+				awake = fposmod(age + phase, 5.6) > 3.1
+				if awake != was:
+					world.game.tell("wake" if awake else "asleep", label)
+			var sees: bool = awake and not world.hidden() and far < reach * (1.0 if does == "sleep" else 1.6) + 60
+			if sees != chasing:
+				chasing = sees
+				if sees:
+					world.game.tell("chase", label)
+			var to := now
+			if sees:
+				to = me
+			elif does == "chase":
+				to = base + Vector2(wave(age), 0)
+			elif not awake:
+				to = now
+			else:
+				to = base
+			if not world.flat:
+				to.y = base.y
+				if floor_node:
+					to.x = clampf(to.x, floor_node.rect().position.x + size, floor_node.rect().end.x - size)
+			var next := now.move_toward(to, speed * world.game.pace * delta)
+			now = world.free_way(now, next, size * .7)
+		"boss": boss_step(delta)
+		"lap": lap_step(delta)
+		_: now = place() + rider()
+	if role in ["pickup", "goal", "post"] and does == "still":
+		now = base + rider()
+	if absf(now.x - old.x) > .05:
+		face = signf(now.x - old.x)
+	elif shoots:
+		face = signf(me.x - now.x) if me.x != now.x else face
+	position = now
+	if shoots and not used:
+		wait -= delta * world.game.pace
+		if wait <= 0 and far < 620:
+			wait = shoots
+			fire()
+
+func fire():
+	var to: Vector2 = now.direction_to(world.me.at)
+	if not world.flat and role != "boss":
+		to = Vector2(signf(world.me.at.x - now.x), 0)
+	var fan := [0.0]
+	if role == "boss":
+		fan = [-.3, 0.0, .3] if hp * 2 > health else [-.5, -.25, 0.0, .25, .5]
+	for turn in fan:
+		world.shoot(now + to * size, to.rotated(turn) * 210, false, self)
+	world.game.tell("shoot", label)
+
+func boss_step(delta: float):
+	var angry := 1.0 if hp * 2 > health else 1.5
+	age += delta * (angry - 1)
+	if world.flat:
+		var to := base + Vector2(reach * sin(age * .8), reach * .5 * sin(age * 1.3))
+		now = now.move_toward(to, 170 * angry * delta)
+	else:
+		now = place()
+
+func lap_step(delta: float):
+	var gates: Array = world.gates
+	if gates.is_empty():
+		return
+	var to: Vector2 = gates[lap % gates.size()].base + Vector2(16 * sin(phase * 5), 16 * cos(phase * 5))
+	now = now.move_toward(to, speed * world.game.pace * delta)
+	if now.distance_to(to) < 6:
+		lap += 1
+		if lap >= gates.size() * int(world.game.goal.get("count", 3)) + 1:
+			world.game.lose(label)
+
+func struck(how: String) -> bool:
+	# Somebody jumped on it or a shot met it. True when that counted.
+	if gone or sore > 0 or not beaten in [how, "both"]:
+		return false
+	hp -= 1
+	sore = 1.0 if role == "boss" and how == "stomp" else .12
+	if hp > 0:
+		world.game.sound.play("bump")
+		world.game.burst(world.seen(now, height), tint, 6)
+		world.game.tell("struck", label)
+		if hp * 2 <= health and hp * 2 + 2 > health and role == "boss":
+			world.game.toast("It is angry now!")
+			world.game.tell("angry", label)
+		return true
+	gone = true
+	hide()
+	world.game.beat(label, maxi(points, 1), world.seen(now, height), tint)
+	return true
+
+func _process(_delta):
+	if world:
+		queue_redraw()
+
+func _draw():
+	if not world or world.game.view != "2d" or gone:
+		return
+	var t: float = world.game.clock + phase
+	var stride := t * speed / 9 if role in ["foe", "boss"] and does in ["patrol", "chase", "wander", "lap", "boss", "sleep"] and (does != "sleep" or awake) else 0.0
+	match role:
+		"pickup":
+			if power:
+				draw_circle(Vector2(0, 4 * sin(t * 4)), size * 1.55, Color(1, 1, .8, .28))
+			Art.figure(self, look, tint, Vector2(0, 4 * sin(t * 4)), size, t)
+		"goal":
+			if world.open_goal():
+				draw_circle(Vector2(0, 0), size * 1.35 + 4 * sin(t * 4), Color(1, .9, .5, .3))
+			Art.figure(self, look, tint if world.open_goal() else "grey", Vector2.ZERO, size, t)
+		"post": Art.figure(self, "flag", "teal" if used else "white", Vector2.ZERO, size, t)
+		"gate":
+			var next: bool = world.next_gate() == self
+			draw_arc(Vector2.ZERO, size, 0, TAU, 40, Color(Art.GOLD if next else Color.WHITE, .9 if next else .3), 6 if next else 3)
+		"patch": Art.figure(self, look, tint, Vector2.ZERO, size, t)
+		"hide":
+			Art.figure(self, look, tint, Vector2.ZERO, size, t)
+		"zone":
+			for i in 5:
+				var y := fposmod(-t * 90 + i * reach * 2 / 5, reach * 2)
+				draw_line(Vector2(-size * .6 + i * size * .3, reach - y), Vector2(-size * .6 + i * size * .3, reach - y - 26), Color(1, 1, 1, .5), 4)
+		"friend", "shop":
+			Art.figure(self, look, tint, Vector2.ZERO, size, t, 0, face)
+			var line := ("E  Talk" if role == "friend" else "E  Buy: %d" % price) if near else label
+			var width := 26 + 9.5 * line.length()
+			Art.plate(self, Rect2(-width / 2, -size - 40, width, 28), Color(Art.INK, .88), 9, 0)
+			Art.words(self, line, Vector2(-width / 2, -size - 20), 16, Art.GOLD, width)
+		_:
+			if does == "sleep":
+				if awake:
+					draw_circle(Vector2.ZERO, reach + 60, Color(1, .35, .3, .12))
+				else:
+					Art.words(self, "z  z", Vector2(-10, -size - 6 + 3 * sin(t * 3)), 18, Art.PAPER, -1, 5)
+			Art.figure(self, look, tint, Vector2.ZERO, size, t, stride, face, 0 if look != "saw" else t * 6, .8 if sore > .05 else 0.0)
+			if health > 1 and role != "hazard":
+				var wide := maxf(44, size * 1.7)
+				draw_rect(Rect2(-wide / 2 - 2, -size - 20, wide + 4, 11), Art.INK)
+				draw_rect(Rect2(-wide / 2, -size - 18, wide * hp / health, 7), Art.TINT.red)

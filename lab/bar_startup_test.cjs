@@ -21,6 +21,7 @@ function element() {
     dataset: {}, children: [], childNodes: [], firstChild: { setAttribute: noop },
     lastChild: { replaceChildren(...nodes) { this.childNodes = nodes } }, lastElementChild: {}, value: '', textContent: '', offsetWidth: 60,
     style: { setProperty: noop }, classList: { toggle: noop, add: noop, remove: noop, contains: () => false },
+    cloneNode() { const e = element(); e.children = this.children.map(() => element()); return e },
     getContext: () => ({ measureText: text => ({ width: 6 * text.length }) }),
     setAttribute(k,v) { if(k==='role') this.role=v }, append: noop, remove: noop, focus: noop, querySelector: x => x === 'kbd' ? {textContent:'Alt'} : null,
     appendChild(child) { this.childNodes.push(child); return child },

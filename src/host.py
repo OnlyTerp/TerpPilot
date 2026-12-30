@@ -10,6 +10,7 @@ import time
 from ctypes import wintypes as w
 from pathlib import Path
 
+import daywords
 import door
 import extras
 import gaming
@@ -17,6 +18,7 @@ import pilot
 import parts
 import pc
 import plain
+import pointing
 import reflex
 import spare
 import tongue
@@ -260,7 +262,7 @@ class Host:
     lately = ()                                 # the parts of LATELY he used, the last one first: [(name, when)]
 
     def __init__(self, session):
-        self.s, self.push, self.log, self.approve = session, session.push, session.log, session.approve
+        self.s, self.push, self.log = session, session.push, session.log
         self.hands, self.desktop, self.data = session.hands, session.desktop, session.data
         self.minds, self.addons, self.failed = dict(fast=Mind(), read=Mind(limit=160_000), deep=Mind("thinker"), art=Mind("thinker", swift=True), chart=Mind("thinker", 60_000, craft()), help=Mind("helper", swift=True)), {}, {}      # art: a picture must not wait for a lesson, and a local model can think about one until it has written nothing. read: holds a whole document and the questions about it
         self.turn = threading.Lock()            # see when_up
@@ -277,6 +279,9 @@ class Host:
     timers = property(lambda self: self.s.timers)
     wanted = property(lambda self: self.s.wanted)
     engaged = property(lambda self: bool(self.s.active or self.s.pending or self.s.dictation.on or self.live and (self.s.ears.talking or self.s.speaking or self.s.playing)))      # nothing that can wait comes in between
+
+    def approve(self, *what, **more):
+        return door.answered(self.s.approve(*what, **more))
 
     def when_up(self, warm, over):
         """Runs warm, which gets something ready that nobody has asked for yet: only once the planner is up, because he waits for that one, and one after the other.
@@ -358,6 +363,7 @@ class Host:
 
     def private(self):
         """What comes of the job that is running stays out of the logs."""
+        self._pointing = None
         self.s.hush = True
 
     def talk(self):
@@ -521,6 +527,13 @@ class Host:
         if tongue.code == "en" and reflex.TAKES_BACK.search(text):
             return None
         self.hummed, self.asked = text, (said := reflex.smooth(text)); plainly = reflex.plain(said)
+        # Who hears it first: the open card, the list he just heard, a whole order in other words, the add-ons, the brain.
+        if getattr(getattr(self, "s", None), "pending", None) is not None and pointing.current(self):
+            return None
+        if picked := pointing.quick(self, said, window):
+            return picked
+        if tongue.code == "en" and (picked := daywords.quick(self, text, window)):
+            return picked
         steps = door.each(self, "quick", own=lambda a: (said if getattr(a, "WHOLE", False) else plainly, window), enough=bool, wait=wait or 2 * door.WAIT,
                           first=[name for name, at in getattr(self, "lately", ()) if time.monotonic() - at < LASTS] if len(plainly.split()) < 6 else (), right=lambda step: not step or isinstance(step, reflex.Reflex) or isinstance(step, dict) and isinstance(step.get("do"), str))
         return steps and steps[-1][1] or None
@@ -563,6 +576,7 @@ class Host:
         name = "scrolls" if do == "scroll" else next((n for n in LATELY if do and n in self.addons and do in self.addons[n].DO), None)
         if name:
             self.lately = [(name, time.monotonic()), *(x for x in self.lately if x[0] != name)]
+        pointing.noted(self, r)
         door.each(self, "noted", goal, r)
 
     def busy(self):
@@ -581,6 +595,7 @@ class Host:
                 real.drop()
 
     def close(self):
+        self._pointing = None
         for wait, others in ((door.END, False), (min(3, door.END), True)):          # two add-ons that hang kept it open for half a minute
             door.each(self, "close", wait=wait, also=lambda _, a: isinstance(a, extras.Extra) is others)
         for m in self.minds.values():

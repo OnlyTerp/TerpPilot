@@ -1,0 +1,359 @@
+extends Node2D
+# What the side view and the view from above share: the figures of a level, shots, touching.
+const Art := preload("art.gd")
+const Hero := preload("hero.gd")
+const Thing := preload("thing.gd")
+@export var speed := 250.0
+@export var jump := 500.0
+@export var gravity := 1240.0
+## double, glide, dash, shoot, run (by itself), fly, drive, eat
+@export var moves: PackedStringArray
+## Enemies that keep coming: label, look, tint, count, waves, does, speed, health, beaten, points
+@export var waves := {}
+@export var way := "across"
+var game
+var flat := false
+var map
+var floors := []
+var things := []
+var gates := []
+var shots := []
+var me := {}
+var body
+var spawn := Vector2.ZERO
+var saved: Vector2
+var face := 1.0
+var aim := Vector2.RIGHT
+var stride := 0.0
+var moving := false
+var ready_in := 0.0
+var spent := 0
+var purse := 0
+var keys := 0
+var keys_all := 0
+var extra_jump := false
+var wave := 0
+var wave_left := 0
+var next_in := 0.0
+var beaten_all := 0
+var gate := 0
+var hearts := true
+
+func load_level(index: int):
+	for node in get_children():
+		node.free()
+	floors.clear()
+	things.clear()
+	gates.clear()
+	shots.clear()
+	map = game.level_scenes[index].instantiate()
+	add_child(map)
+	for node in map.get_children():
+		if node.name.begins_with("Start"):
+			spawn = node.position
+	for node in map.get_children():
+		if "sway" in node:
+			node.setup(self)
+			floors.append(node)
+	for node in map.get_children():
+		if "role" in node:
+			node.setup(self, things.size())
+			things.append(node)
+			if node.role == "gate":
+				gates.append(node)
+	saved = spawn
+	spent = 0
+	purse = 0
+	keys = 0
+	keys_all = things.filter(func(x): return x.role == "pickup" and x.power == "key").size()
+	extra_jump = false
+	wave = 0
+	wave_left = 0
+	next_in = 1.0
+	beaten_all = 0
+	gate = 0
+	match game.goal.get("kind", "reach"):
+		"beat": game.need = int(waves.get("count", 0)) * int(waves.get("waves", 0)) + things.filter(func(x): return x.role in ["foe", "boss"] and x.beaten != "none").size()
+		"laps": game.need = gates.size() * int(game.goal.get("count", 3))
+		"cover": game.need = things.filter(func(x): return x.role == "patch").size()
+		"score": game.need = int(game.goal.get("count", 10))
+		_: game.need = things.filter(func(x): return x.role == "pickup" and x.counts).size()
+	body = Hero.new()
+	body.world = self
+	add_child(body)
+	begin_view()
+	respawn()
+
+func begin_view():
+	pass
+
+func fresh() -> Dictionary:
+	return {"at": saved, "v": Vector2.ZERO, "up": 0.0, "rise": 0.0, "on": null, "jumps": 0, "late": 0.0, "early": 0.0, "dash": 0.0}
+
+func respawn():
+	me = fresh()
+	face = 1
+	aim = Vector2.RIGHT
+	shots.clear()
+
+func where() -> Vector2:
+	return seen(me.at, me.up)
+
+func seen(at: Vector2, up := 0.0) -> Vector2:
+	return at - Vector2(0, up)
+
+func has(move: String) -> bool:
+	return moves.has(move)
+
+func size() -> float:
+	return (20.0 if not game.boost("big") else 30.0) * (1 + minf(.8, .06 * game.got) if has("eat") else 1.0) * (.6 if game.boost("small") else 1.0)
+
+func fast() -> float:
+	return speed * (1.5 if game.boost("fast") else 1.0) * (.6 if game.boost("slow") else 1.0)
+
+func high() -> float:
+	return jump * (1.25 if game.boost("high") else 1.0)
+
+func can_double() -> bool:
+	return has("double") and (extra_jump or not things.any(func(x): return x.power == "jump"))
+
+func hidden() -> bool:
+	return things.any(func(x): return x.role == "hide" and x.now.distance_to(me.at) < x.size + 8)
+
+func unlocked() -> bool:
+	return keys >= keys_all
+
+func open_goal() -> bool:
+	return game.got >= game.need and unlocked() and not things.any(func(x): return x.role == "boss" and not x.gone)
+
+func next_gate():
+	return gates[gate % gates.size()] if gates.size() else null
+
+func counting() -> Dictionary:
+	# What the number at the top is about: the treasure, or what the goal names
+	if game.goal.get("kind") in ["reach", "collect"]:
+		for x in things:
+			if x.role == "pickup" and x.counts:
+				return {"look": x.look, "tint": x.tint}
+	return game.goal
+
+func counters() -> Array:
+	var out := []
+	if gates.size():
+		out.append("Lap %d / %d" % [mini(gate / gates.size() + 1, int(game.goal.get("count", 3))), int(game.goal.get("count", 3))])
+	if waves:
+		out.append("Wave %d / %d" % [wave, int(waves.waves)])
+	if keys_all and game.goal.get("look") != "key":
+		out.append("Keys %d / %d" % [keys, keys_all])
+	if things.any(func(x): return x.role == "shop"):
+		out.append("Purse %d" % (purse - spent))
+	return out
+
+func free_way(_from: Vector2, to: Vector2, _size: float) -> Vector2:
+	return to
+
+func shoot(at: Vector2, v: Vector2, mine: bool, from = null):
+	var shot: Dictionary = game.hero.get("shot", {})
+	shots.append({"at": at, "v": v, "mine": mine, "age": 0.0, "look": shot.get("look", "bolt") if mine else "ball", "tint": shot.get("tint", "gold") if mine else "red", "who": from.label if from else "", "up": me.up if mine else 0.0})
+
+func shot_step(delta: float):
+	ready_in = maxf(0, ready_in - delta)
+	var trigger := [KEY_F, KEY_X, KEY_CTRL] + ([KEY_SPACE, "click"] if flat and not has("jump") else [])
+	if has("shoot") and ready_in <= 0 and (game.down(trigger) or game.hit_key(trigger)):
+		ready_in = .28
+		shoot(me.at + aim * 20, aim * 480, true)
+		game.sound.play("shoot")
+		game.tell("fire", game.hero.get("name", ""))
+	for s in shots:
+		s.at += s.v * delta
+		s.age += delta
+		if blocked(s.at, 5):
+			s.age = 9
+		elif s.mine:
+			for x in things:
+				if not x.gone and x.role in ["foe", "boss"] and x.beaten in ["shot", "both"] and x.now.distance_to(s.at) < x.size + 12:
+					s.age = 9
+					x.struck("shot")
+					break
+		elif s.at.distance_to(me.at) < size() + 5 and absf(me.up) < 40 and not hidden():
+			s.age = 9
+			game.hurt(s.who)
+	shots = shots.filter(func(s): return s.age < 1.9)
+
+func blocked(_at: Vector2, _r: float) -> bool:
+	return false
+
+func meets(s: Dictionary, x, ahead: float) -> bool:
+	# Would the hero in this state touch it by then?
+	var d: Vector2 = (x.place(ahead) if ahead else x.now) - s.at
+	var reach: float = (x.size + size()) * .74
+	return absf(d.x) < reach and absf(d.y) < reach and absf(s.up - x.height) < 40
+
+func above(s: Dictionary, x, ahead: float) -> bool:
+	if flat:
+		return s.rise < 0 and s.up > x.height + 8
+	return s.v.y > 0 and s.at.y < (x.place(ahead) if ahead else x.now).y - x.size * .35
+
+func dangerous(x) -> bool:
+	return not x.gone and x.role in ["foe", "boss", "hazard"] and x.sore <= 0 and not (x.does == "sleep" and not x.awake) and not (has("eat") and x.size < size())
+
+func contacts():
+	for x in things:
+		if x.gone or x.role in ["zone", "hide"]:
+			continue
+		if x.role in ["friend", "shop"]:
+			x.near = x.now.distance_to(me.at) < 78
+			if x.near and game.hit_key([KEY_E, KEY_ENTER]):
+				use(x)
+			continue
+		if not meets(me, x, 0):
+			continue
+		match x.role:
+			"pickup": pick(x)
+			"patch":
+				x.gone = true
+				x.hide()
+				game.got += 1
+				game.add(x.points)
+				if game.got % 4 == 0:
+					game.sound.play("tick", .8 + .01 * (game.got % 40))
+				game.tell("cover", x.label)
+			"post":
+				if not x.used:
+					x.used = true
+					saved = x.now - Vector2(0, 4)
+					game.sound.play("open")
+					game.toast("Checkpoint")
+					game.tell("post", x.label)
+			"goal":
+				if open_goal():
+					game.done()
+					return
+				elif not x.used:
+					x.used = true
+					game.toast("Not yet: %s" % ("beat the boss first" if game.got >= game.need and unlocked() else "find what is missing"))
+			"gate":
+				if x == next_gate():
+					gate += 1
+					game.got += 1
+					game.sound.play("tick")
+					game.tell("gate", x.label)
+					if gate % gates.size() == 0 and game.got < game.need:
+						game.toast("Next lap!")
+						game.tell("lap")
+			"foe", "boss", "hazard":
+				if has("eat") and x.role == "foe" and x.size < size():
+					x.gone = true
+					x.hide()
+					game.beat(x.label, x.points, seen(x.now), x.tint)
+				elif above(me, x, 0) and x.beaten in ["stomp", "both"]:
+					if x.struck("stomp"):
+						bounce(1.0 if x.role == "boss" else .72)
+				elif dangerous(x) and not hidden():
+					if game.hurt(x.label):
+						knock(x.now)
+						if game.state != "play":
+							return
+
+func knock(from: Vector2):
+	me.v = Vector2(signf(me.at.x - from.x) * 200, -220) if not flat else (me.at - from).normalized() * 320
+
+func bounce(part: float):
+	if flat:
+		me.rise = jump * part
+	else:
+		me.v.y = -jump * part
+		me.jumps = 1
+
+func pick(x):
+	x.gone = true
+	x.hide()
+	purse += x.points if x.counts else 0
+	if x.power == "key":
+		keys += 1
+		if unlocked():
+			game.toast("Unlocked!")
+			game.sound.play("open")
+	game.take(x.label, x.points if x.power != "key" or x.counts else 0, seen(x.now, x.height), x.counts)
+	power(x.power)
+
+func power(name: String):
+	match name:
+		"heal": game.heal()
+		"shield":
+			game.shield += 1
+			game.toast("Shield!")
+		"fast", "high", "big", "small", "slow":
+			game.boosts[name] = game.clock + 6
+			game.toast({"fast": "Speed!", "high": "Super jump!", "big": "Giant!", "small": "Tiny!", "slow": "Slow..."}[name])
+		"jump":
+			extra_jump = true
+			game.toast("Now you can jump twice!")
+		"time":
+			if game.timer:
+				game.clock -= 8
+				game.toast("+8 seconds")
+		"star":
+			game.safe = 6
+			game.toast("Nothing can hurt you!")
+	if name and name != "key":
+		game.sound.play("power")
+		game.tell("power", name)
+
+func use(x):
+	if x.role == "friend":
+		x.used = true
+		game.talk(x.label, x.says if x.says else "Hello! Good luck out there.")
+	elif purse - spent >= x.price:
+		spent += x.price
+		x.used = true
+		power(x.power if x.power else "heal")
+		game.tell("buy", x.label)
+	else:
+		game.toast("You need %d" % x.price)
+
+func wave_step(delta: float):
+	if not waves:
+		return
+	var living := things.filter(func(x): return x.role == "foe" and not x.gone).size()
+	if wave_left <= 0 and living == 0 and wave < int(waves.waves):
+		wave += 1
+		wave_left = int(waves.count)
+		next_in = .9
+		game.toast("Wave %d" % wave)
+		game.tell("wave")
+	next_in -= delta
+	if wave_left > 0 and next_in <= 0:
+		wave_left -= 1
+		next_in = 1.1
+		var foe := Thing.new()
+		for key in ["label", "look", "tint", "does", "speed", "health", "beaten", "points", "size", "shoots", "reach"]:
+			if waves.has(key):
+				foe.set(key, waves[key])
+		foe.role = "foe"
+		foe.position = door_way(things.size())
+		map.add_child(foe)
+		foe.setup(self, things.size())
+		things.append(foe)
+
+func door_way(_i: int) -> Vector2:
+	return spawn
+
+func finish_check():
+	if game.state != "play":
+		return
+	match game.goal.get("kind", "reach"):
+		"collect", "laps", "cover":
+			if game.got >= game.need and open_goal() and not things.any(func(x): return x.role == "goal"):
+				game.done()
+		"beat":
+			game.got = things.filter(func(x): return x.role in ["foe", "boss"] and x.beaten != "none" and x.gone).size()
+			if game.got >= game.need and not things.any(func(x): return x.role == "goal"):
+				game.done()
+		"score":
+			game.got = mini(game.score, game.need)
+			if game.got >= game.need and not things.any(func(x): return x.role == "goal"):
+				game.done()
+
+func figure_turn() -> float:
+	return 0.0

@@ -5,7 +5,7 @@ and it goes into his project only after his yes. We leave a question in .godot/t
 service, and it runs nothing that comes in. Each change is one step of Godot's own undo, and "undo that" takes it back only while it is still the last one.
 What needs no helper goes without it: running, stopping, looking for files, exporting.
 
-Unity and Unreal: their errors, out of the logs that their makers document, and the files of the project. Their shortcuts are in book/.
+Unity and Unreal: editorlink handles direct commands; project files and error logs also work without an editor helper.
 The words he says are taken apart in enginewords.py.
 """
 import difflib
@@ -24,7 +24,9 @@ from pathlib import Path
 
 import psutil
 
+import editorlink
 import enginewords as say
+import editorwords
 import native
 import pc
 import privacy
@@ -50,7 +52,8 @@ KINDS = {"camera": "Camera", "sprite": "Sprite", "picture": "Sprite", "animated 
          "tween": None, "navigation agent": "NavigationAgent", "nav agent": "NavigationAgent", "canvas": "CanvasLayer", "ui layer": "CanvasLayer", "background": "ColorRect", "timer": "Timer", "button": "Button", "label": "Label", "animation player": "AnimationPlayer", "animator": "AnimationPlayer"}
 PRIME = {"Timer": "wait_time", "Label": "text", "Button": "text", "LineEdit": "text", "RichTextLabel": "text", "CheckBox": "text", "ProgressBar": "value", "HSlider": "value", "VSlider": "value", "SpinBox": "value", "Camera2D": "zoom", "Camera3D": "fov", "PointLight2D": "energy", "OmniLight3D": "light_energy", "SpotLight3D": "light_energy"}
 CALLED = {"size": "scale", "color": "modulate", "colour": "modulate", "tint": "modulate", "time": "wait_time", "delay": "wait_time", "interval": "wait_time", "duration": "wait_time", "zoom": "zoom", "volume": "volume_db", "picture": "texture", "image": "texture", "sprite": "texture", "sound": "stream", "place": "position",
-          "gravity": "gravity_scale", "mask": "collision_mask", "layer": "collision_layer", "words": "text", "caption": "text", "brightness": "energy", "auto start": "autostart", "loop": "loop", "depth": "z_index", "z": "z_index", "order": "z_index", "smoothing": "position_smoothing_enabled"}
+          "gravity": "gravity_scale", "mask": "collision_mask", "layer": "collision_layer", "words": "text", "caption": "text", "brightness": "energy", "auto start": "autostart", "loop": "loop", "depth": "z_index", "z": "z_index", "order": "z_index", "smoothing": "position_smoothing_enabled",
+          "energy": "light_energy", "material": "material_override", "speed": "speed_scale"}
 MORE = {"faster": ("speed", 1.25), "quicker": ("speed", 1.25), "slower": ("speed", .8), "stronger": ("damage", 1.25), "weaker": ("damage", .8), "brighter": ("energy", 1.25), "dimmer": ("energy", .8), "louder": ("volume_db", None), "quieter": ("volume_db", None)}
 PRESETS = dict(windows=("Windows Desktop", ".exe", "windows_release_x86_64.exe"), linux=("Linux", ".x86_64", "linux_release.x86_64"), web=("Web", ".html", "web_nothreads_release.zip"), mac=("macOS", ".zip", "macos.zip"))
 TITLE = re.compile(r"(?:^|- )Godot Engine(?: |$)")
@@ -402,11 +405,28 @@ class Engine:
         front = str(getattr(window, "app", "") or "").casefold().startswith(("godot", "unity.exe", "unrealeditor"))
         if not front and not re.search(r"(?i)\b(?:godot|the game|my game|import|the (?:error|crash))\b", text):
             return None
+        if front and not window.app.casefold().startswith("godot"):
+            e = self.at(window)
+            if not e or e.engine not in editorlink.HELPERS:
+                return None
+            if step := editorlink.step(e, text):
+                return step
+            some = say.steps(text)
+            return dict(do="engine", **some[0]) if some and len(some) == 1 and some[0]["act"] in ("error", "find") and self.fits(e, some[0]) else None
         if front and window.app.casefold().startswith("godot"):
             import gamebuild
             if wish := gamebuild.spoken(self, text, window):
                 return wish
-        some = [dict(act="leave")] if re.fullmatch(r"(?:take|remove|delete|get)(?: out)? your helper(?: out)?(?: (?:of|from) (?:this|the|my) (?:project|game)| of (?:here|godot))?", say.clear(text)) else [dict(act="back")] if undo.asked(say.clear(text)) == dict(do="undo") else [dict(act="back", redo=True)] if re.fullmatch(r"redo(?: (?:it|that|the last (?:one|change|step)))?", say.clear(text)) else say.steps(re.sub(r"(?i) in godot\b", "", text))
+        t = say.clear(text)
+        if re.fullmatch(r"(?:take|remove|delete|get)(?: out)? your helper(?: out)?(?: (?:of|from) (?:this|the|my) (?:project|game)| of (?:here|godot))?", t):
+            some = [dict(act="leave")]
+        elif undo.asked(t) == dict(do="undo"):
+            some = [dict(act="back")]
+        elif re.fullmatch(r"redo(?: (?:it|that|the last (?:one|change|step)))?", t):
+            some = [dict(act="back", redo=True)]
+        else:
+            request = re.sub(r"(?i) in godot\b", "", text)
+            some = editorwords.godot(request) or say.steps(request)
         if not some or not front and any(s["act"] not in ("run", "stop", "error", "import", "agent") for s in some):
             return None
         e = self.at(window) if front else self.near(window)
@@ -414,8 +434,6 @@ class Engine:
             return None
         if getattr(window, "hasty", False):
             return dict(do="engine", act="each", steps=some)
-        if e.engine != "godot":
-            return dict(do="engine", **some[0]) if len(some) == 1 and some[0]["act"] in ("error", "find") and self.fits(e, some[0]) else None
         if not e.ready():
             if all(s["act"] in ("run", "stop") and not s.keys() - {"act", "current"} for s in some) and len(some) == 1 or all(s["act"] in ("find", "uses", "export") and self.fits(e, s) for s in some):
                 return dict(do="engine", **some[0]) if len(some) == 1 else None
@@ -455,7 +473,7 @@ class Engine:
             if act == "rename" and re.fullmatch(r"(?:the |this |that )?(?:folder|file|chat|tab|photo|picture)s?", str(s["of"])) or act == "set" and re.search(r"\b(?:minutes?|hours?|o'?clock|am|pm)\b", str(s.get("to", ""))):
                 return False                    # a node can be called so, and his folder and his kitchen timer are more likely
             if act in ("size", "move", "remove", "copy", "select", "rename"):
-                self.which(s["of"], look, many=True)
+                self.it = [n["path"] for n in self.which(s["of"], look, many=True)]
             elif act in ("set", "get"):
                 if s.get("on") or s.get("hint") or not re.search(r"\b(?:it|this|that)\b", s["of"]):
                     self.it = [n["path"] for n, _, _ in self.place(e, s, look)]
@@ -507,6 +525,12 @@ class Engine:
 
     def serve(self, step, window=None):
         self.halt, self.window = False, window
+        if step.get("act") == "editor":
+            e = self.at(window)
+            if not e or e.engine not in editorlink.HELPERS:
+                raise Trouble("Put the editor you asked about in front first")
+            step["came"] = editorlink.serve(self, e, step)
+            return step["came"]
         e = self.near(window)
         if not e:
             raise Trouble("no game engine with a project is open here")
@@ -517,12 +541,26 @@ class Engine:
         some = step["steps"] if step.get("act") == "each" else [step]
         out = []
         self.it, self.first, self.now = [], e.ask("look")["chosen"] if len(some) > 1 and e.ready() else None, None
+        if e.engine == "godot" and len(some) > 1:
+            if all(s["act"] == "add" for s in some):
+                step["came"] = self.add_nodes(e, some)
+                return step["came"]
+            if all(s.get("act") in ("set", "size", "move") for s in some[1:]):
+                if some[0]["act"] == "add":
+                    step["came"] = self.add_nodes(e, some[:1], some[1:])
+                    return step["came"]
+                if some[0]["act"] in ("set", "size", "move"):
+                    step["came"] = self.change(e, some)
+                    return step["came"]
+            edits = {"set", "size", "move", "add", "copy", "rename", "remove", "script", "key"}
+            if sum(s["act"] in edits for s in some) > 1:
+                raise Trouble("I can't group those changes for one Undo. Ask for them separately")
         for s in some[:12]:
             do = getattr(self, "do_" + str(s.get("act") or "").casefold(), None)
             if not do:
                 raise Trouble(f"there is no {s.get('act')!r} for engine")
             if e.engine != "godot" and s["act"] not in ("error", "find"):
-                raise Trouble("I can read the errors and find files there, and press its shortcuts")
+                raise Trouble("For editor changes, ask me directly with that editor in front")
             try:
                 out.append(do(e, s))
             except Trouble as why:
@@ -632,13 +670,24 @@ class Engine:
         if not t:
             return []
         nodes = look["nodes"]
-        if hits := [n for n in nodes if n["path"] == text]:
-            return hits
+        if "/" in text or text == ".":
+            return [n for n in nodes if n["path"] == text]
         name = lambda n: look["root"] if n["path"] == "." else n["path"].rsplit("/", 1)[-1]
         spoken = [(n, flat(name(n))) for n in nodes]
         bare = lambda x: re.sub(r" (?:2d|3d)$|(?: \d+| 2 d| 3 d)$", "", x)
         up = lambda hits: sorted(hits, key=lambda n: n["path"].count("/"))
-        ways = [lambda n, x: x == t or x.replace(" ", "") == t.replace(" ", ""), lambda n, x: bare(x) == t, lambda n, x: bare(x) == single(t)]
+        wanted = t.replace(" ", "")
+
+        def called(node, spoken):
+            raw = spoken.replace(" ", "")
+            if raw == wanted:
+                return True
+            if not loose or not (wanted.startswith(raw) or wanted.endswith(raw)):
+                return False
+            cls = re.sub("[23]D$", "", node["kind"]).lower()
+            kinds = ("light", cls) if cls.endswith("light") else ("particles", "particlesystem", "particleeffect") if cls.endswith("particles") else (cls,)
+            return any(wanted in (raw + k, k + raw) for k in kinds)
+        ways = [called, lambda n, x: bare(x) == t, lambda n, x: bare(x) == single(t)]
         if loose:
             kinds = KINDS.get(single(t), "")
             kinds = kinds if isinstance(kinds, tuple) else (kinds,) if kinds else ()
@@ -649,15 +698,71 @@ class Engine:
                     return up(hits)
         return [nodes[0]] if t in ("root", "root node", "scene", "whole scene") and nodes else []
 
+    @staticmethod
+    def described(text, look, other=None):
+        if look.get("truncated"):
+            raise Trouble("There are too many nodes to identify that one reliably")
+        text, _, name = text.partition("|")
+        if text.startswith("#other:") and other:
+            kind = text.partition(":")[2]
+            side = tint = ""
+        elif m := re.fullmatch(r"#(left|right|top|bottom)?:(\w+):(red|green|blue)?", text):
+            side, kind, tint = m.groups()
+        else:
+            raise Trouble("Say which node you mean")
+        hits = []
+        for node in look["nodes"]:
+            if node is other:
+                continue
+            cls = re.sub(r"[23]D$", "", node["kind"]).lower()
+            if kind in ("one", "object", "node", ""):
+                if other and node["kind"] != other["kind"]:
+                    continue
+            elif cls != kind and not (kind == "light" and cls.endswith("light") or kind == "mesh" and cls == "meshinstance"):
+                continue
+            if tint:
+                rgb = node.get("tint", [])[:3]
+                i = ("red", "green", "blue").index(tint)
+                if not rgb or rgb[i] <= max(rgb[:i] + rgb[i+1:]) * 1.25:
+                    continue
+            hits.append(node)
+        if side and hits:
+            if any("where" not in n for n in hits) or len({len(n["where"]) for n in hits}) != 1:
+                raise Trouble("Those nodes have no common coordinate system")
+            horizontal = side in ("left", "right")
+            low = side == "left" if horizontal else (side == "top") == (len(hits[0]["where"]) == 2)
+            coordinate = lambda n: n["where"][0 if horizontal else 1]
+            edge = (min if low else max)(map(coordinate, hits))
+            hits = [n for n in hits if math.isclose(coordinate(n), edge, abs_tol=1e-5)]
+        if name:
+            hits = [node for node in hits if flat(Engine.title(node, look)).replace(" ", "") == name.casefold()]
+        if len(hits) != 1:
+            raise Trouble("I need a unique node name for that description")
+        return hits[0]
+
     def which(self, text, look, many=False):
         """The node he means, or with many the ones. "it" is what is selected."""
         if not look["nodes"]:
             raise Trouble("no scene is open")
         text = str(text or "it").strip()
+        if look.get("truncated") and "/" not in text and not re.fullmatch(say.THIS, text):
+            raise Trouble("There are too many nodes. Select the node first")
+        if text.startswith("#"):
+            hit = self.described(text, look)
+            return [hit] if many else hit
+        if many and " and " in text:
+            # Resolve every name separately. A missing second name cannot
+            # turn "hide Coin and Coin 2" into just "hide Coin 2".
+            targets = [self.which(word, look) for word in text.split(" and ")]
+            if len({n["path"] for n in targets}) != len(targets):
+                raise Trouble("Those names do not identify different nodes")
+            return targets
         if say.re.fullmatch(say.THIS + r"|he|she|they|its|his|(?:the )?selected.*", text):
             by = {n["path"]: n for n in look["nodes"]}
             chosen = self.first if self.first is not None and re.match(r"(?:this|that|these|those)\b", text) else self.it or look["chosen"]
             if hits := [by[p] for p in chosen if p in by]:
+                if len(hits) != len(chosen):
+                    raise Trouble("I cannot see the whole selection")
                 if re.match(r"(?:both|these two)\b", text) and len(hits) != 2:
                     raise Trouble(f"only {self.title(hits[0], look)} is selected" if len(hits) == 1 else f"{len(hits)} nodes are selected, not two")
                 if many or len(hits) == 1:
@@ -666,16 +771,18 @@ class Engine:
             raise Trouble("nothing is selected in the scene. Click the node first, or say its name")
         if m := re.fullmatch(r"(?P<up>.+?)(?:'s|s') (?P<n>.+)", text):
             if ups := self.named(m["up"], look):
-                if hits := [n for n in self.named(m["n"], look) if any(n["path"].startswith(u["path"] + "/") for u in ups[:1])]:
-                    return hits[:1] if many else hits[0]
+                if hits := [n for n in self.named(m["n"], look) if any(n["path"].startswith(u["path"] + "/") for u in ups)]:
+                    if len(hits) != 1:
+                        raise Trouble("More than one child matches. Select the one you mean")
+                    return hits if many else hits[0]
         hits = self.named(text, look)
         if not hits:
             raise Trouble(f"there is no {say.named(text) or text} in this scene")
-        depth = hits[0]["path"].count("/")
-        hits = [n for n in hits if n["path"].count("/") == depth]
-        if many:
-            return hits if re.match(r"(?:all|both|the \w+s$|every)", text) and single(text) != text else hits[:1]
-        return hits[0]
+        if many and re.match(r"(?:all|both|the \w+s$|every)", text) and single(text) != text:
+            return hits
+        if len(hits) > 1:
+            raise Trouble(f"More than one node matches {text}. Select the one you mean")
+        return hits if many else hits[0]
 
     @staticmethod
     def title(node, look):
@@ -735,7 +842,7 @@ class Engine:
             if s.get("on"):
                 raise
             on = []
-        known = {}
+        known = look.get("defaults", {})
 
         def of_node(n):
             if n["path"] not in known:
@@ -746,27 +853,35 @@ class Engine:
                 raise Trouble("nothing is selected in the scene. Click the node first, or say its name")
             prime = "color" if isinstance(s.get("to"), dict) else s.get("property") or s.get("hint") or next((PRIME[k] for k in [on[0]["kind"]] if k in PRIME), "")
             hits = [(n, *hit) for n in on if (hit := self.value(flat(prime), of_node(n)) if prime else None)]
-            if not hits:
-                raise Trouble(f"{self.title(on[0], look)} has nothing like that to set")
+            if len(hits) != len(on):
+                raise Trouble("Not every target has that setting")
             return hits
         if s.get("property"):
             on = self.which(of, look, many=True)
             hits = [(n, *hit) for n in on if (hit := self.value(flat(s["property"]), of_node(n)))]
-            if hits:
+            if hits and len(hits) == len(on):
                 return hits
-            raise Trouble(f"{self.title(on[0], look)} has no {s['property']}")
+            raise Trouble(f"Not every target has a {s['property']}")
         hits = [(n, *hit) for n in on if (hit := self.value(of, of_node(n)))]
-        if hits:
+        if hits and len(hits) == len(on):
             return hits
+        if hits or s.get("on"):
+            raise Trouble(f"Not every target has a {of}")
         m = re.fullmatch(r"(?P<p>.+?) (?:of|on|for) (?P<n>.+)|(?P<n2>.+?)(?:'s|s') (?P<p2>.+)", of)
         splits = [((m["n"] or m["n2"]), (m["p"] or m["p2"]))] if m else []
         w = of.split()
         splits += [(" ".join(w[:i]), " ".join(w[i:])) for i in range(len(w) - 1, 0, -1)]
         for who, what in splits:
-            for n in self.named(who, look, loose=bool(m))[:1]:
+            candidates = self.named(who, look, loose=bool(m))
+            if len(candidates) > 1:
+                raise Trouble(f"More than one node matches {who}")
+            for n in candidates:
                 if hit := self.value(what, of_node(n)):
                     return [(n, *hit)]
-        for n in self.named(of, look)[:1]:
+        candidates = self.named(of, look)
+        if len(candidates) > 1:
+            raise Trouble(f"More than one node matches {of}")
+        for n in candidates:
             prime = "color" if isinstance(s.get("to"), dict) else PRIME.get(n["kind"])
             if prime and (hit := self.value(flat(prime), of_node(n))):
                 return [(n, *hit)]
@@ -830,54 +945,104 @@ class Engine:
                 return to
             raise Trouble("say a colour for that")
         if kind == 24:                          # a file: a texture, a sound
+            if p["name"] in ("material", "material_override"):
+                paths = files(e.folder)
+                matches = [path for path in paths if path.endswith((".tres", ".res", ".material")) and flat(Path(path).stem).replace(" ", "") == flat(to).replace(" ", "")]
+                if len(matches) != 1 or len(paths) >= MOST:
+                    raise Trouble(f"I need one material named {to}")
+                return "res://" + matches[0]
             hits = find(str(to), files(e.folder))
             if not hits:
                 raise Trouble(f"there is no file {to} in this project")
             return "res://" + hits[0][1]
         raise Trouble(f"{flat(p['name'])} is nothing I can set by voice. It is in the Inspector")
 
-    def do_set(self, e, s):
+    def plan_changes(self, e, steps, look):
+        """Resolve the entire sentence against one tree before changing any property."""
+        changes, details = {}, {}
+        for step in steps:
+            s = dict(step)
+            move = s["act"] == "move"
+            if move or s["act"] == "size":
+                s.update(on=s["of"], of="position" if move else "scale")
+            hits = self.place(e, s, look)
+            self.it = [n["path"] for n, _, _ in hits]
+            for n, p, part in hits:
+                path, prop = n["path"], p["name"]
+                key = (path, prop)
+                if key not in changes:
+                    changes[key] = dict(node=path, uid=n.get("uid", ""), property=prop, expect=p["now"], to=p["now"])
+                change = changes[key]
+                now = change["to"]
+                name = self.title(n, look)
+                moved = ""
+                if move:
+                    way = s["way"].removesuffix("wards")
+                    if not isinstance(now, list) or way not in say.NUDGE or len(now) == 2 and way in ("forward", "back"):
+                        raise Trouble(f"I can't move {name} that way")
+                    by = s.get("by") or (16 if len(now) == 2 else .5)
+                    x, y = say.NUDGE[way]
+                    to = list(now)
+                    to[0] += x * by
+                    to[1] += y * by * (1 if len(now) == 2 else -1)
+                    if way in ("forward", "back"):
+                        to[2] += by if way == "back" else -by
+                    moved = f"Moved {name} {way} by {figure(by)}{' pixels' if len(now) == 2 else ''}."
+                elif source := s.get("source"):
+                    if source == "@":
+                        selected = self.first if self.first is not None else look["chosen"]
+                        if len(selected) != 1:
+                            raise Trouble("Select one source node first")
+                        source = selected[0]
+                        other = next((node for node in look["nodes"] if node["path"] == source), None)
+                        if not other:
+                            raise Trouble("I can't see the selected source")
+                    else:
+                        other = self.described(source, look, n) if source.startswith("#other:") else self.which(source, look)
+                    values = self.values(e, [other["path"]])
+                    hit = self.value(s["of"], values.get(other["path"], []))
+                    if not hit or hit[0]["type"] != p["type"] or part is not None or hit[1] is not None:
+                        raise Trouble("Those nodes need the same type of property")
+                    src = hit[0]
+                    to = changes.get((other["path"], src["name"]), {}).get("to", src["now"])
+                else:
+                    to = self.turned(e, dict(p, now=now), part, s)
+                change["to"] = to
+                details[key] = name, s, moved if key not in details else ""
+        if not changes or len(changes) > 128:
+            raise Trouble("Select between one and 128 properties to edit")
+        return changes, details
+
+    def change(self, e, steps):
         e = self.helped(e)
-        look = self.look(e)
-        s, told = dict(s), []
-        hits = self.place(e, s, look)
-        self.it = [n["path"] for n, _, _ in hits]
-        for n, p, part in hits:
-            d = e.ask("set", node=n["path"], property=p["name"], to=self.turned(e, p, part, s))
-            name, what = self.title(n, look), flat(p["name"])
-            self.keep(e, d, f"{what} of {name}")
-            if p["name"] == "visible":
-                told.append(f"{name} is {'visible' if d['now'] else 'hidden'} now.")
+        changes, details = self.plan_changes(e, steps, self.look(e))
+        if len(changes) == 1:
+            d = e.ask("set", **next(iter(changes.values())))
+            results = [d]
+        else:
+            d = e.ask("patch", changes=list(changes.values()))
+            results = d["changes"]
+        self.keep(e, d, "the Inspector changes")
+        told = []
+        for ((_, prop), (name, s, moved)), result in zip(details.items(), results, strict=True):
+            what = flat(prop)
+            if moved:
+                told.append(moved)
+            elif prop == "visible":
+                told.append(f"{name} is {'visible' if result['now'] else 'hidden'} now.")
             elif isinstance(s.get("to"), dict):
                 told.append(f"{name} is {s['to']['color'] if isinstance(s['to']['color'], str) else 'coloured'} now.")
-            elif isinstance(d["now"], bool):
-                told.append(f"{name}: {what} is {figure(d['now'])}.")
+            elif isinstance(result["now"], bool):
+                told.append(f"{name}: {what} is {figure(result['now'])}.")
             else:
-                shown = (lambda v: figure(round(math.degrees(v), 1)) + " degrees") if p["name"] == "rotation" and isinstance(d["now"], (int, float)) else figure
-                told.append(f"{name}: {what} is {shown(d['now'])}, it was {shown(d['was'])}.")
+                shown = (lambda v: figure(round(math.degrees(v), 1)) + " degrees") if prop == "rotation" and isinstance(result["now"], (int, float)) else figure
+                told.append(f"{name}: {what} is {shown(result['now'])}, it was {shown(result['was'])}.")
         return " ".join(told)
 
-    def do_size(self, e, s):
-        n = s.get("to")
-        return self.do_set(e, dict(act="set", of="scale", on=s["of"], **(dict(to=n) if n is not None else dict(times=s["times"]))))
+    def do_set(self, e, s):
+        return self.change(e, [s])
 
-    def do_move(self, e, s):
-        e = self.helped(e)
-        look, told = self.look(e), []
-        for n in self.which(s.get("of"), look, many=True):
-            hit = self.value("position", self.values(e, [n["path"]]).get(n["path"], []))
-            if not hit or not isinstance(hit[0]["now"], list):
-                raise Trouble(f"{self.title(n, look)} has no place of its own")
-            now = list(hit[0]["now"])
-            flat_ = len(now) == 2
-            by = s.get("by") or (16 if flat_ else .5)
-            x, y = say.NUDGE[s["way"]]
-            now[0] += x * by
-            now[1] += y * by * (1 if flat_ else -1)
-            d = e.ask("set", node=n["path"], property="position", to=now)
-            self.keep(e, d, f"the place of {self.title(n, look)}")
-            told.append(f"Moved {self.title(n, look)} {s['way']} by {figure(by)}{' pixels' if flat_ else ''}.")
-        return " ".join(told)
+    do_size = do_move = do_set
 
     def do_get(self, e, s):
         e = self.helped(e)
@@ -913,7 +1078,13 @@ class Engine:
             if isinstance(k, tuple):
                 return k[0 if flat_ else 1]
             return next((y for y in ((k + ("2D" if flat_ else "3D")), k) if y in have), None) if k else None
-        scenes = [f for f in files(e.folder) if f.endswith((".tscn", ".scn"))]
+        every = files(e.folder)
+        scenes = [f for f in every if f.endswith((".tscn", ".scn"))]
+        if s.get("scene"):
+            exact = [f for f in scenes if flat(Path(f).stem).replace(" ", "") == flat(raw).replace(" ", "")]
+            if len(exact) != 1 or len(every) >= MOST:
+                raise Trouble(f"I need one scene called {raw}")
+            return dict(scene="res://" + exact[0], name=pascal(flat(Path(exact[0]).stem)))
         hits = [x for x in find(one, scenes) if x[0] > 3.3]
         k = cls(one)
         if hits and (not k or s.get("more")) or hits and hits[0][0] > 3.9 and one not in ("timer", "button", "label", "camera", "sprite", "area"):
@@ -932,10 +1103,32 @@ class Engine:
         raise Trouble(f"I know no node and no scene called {t}")
 
     def do_add(self, e, s):
+        return self.add_nodes(e, [s])
+
+    def add_nodes(self, e, steps, initial=()):
         e = self.helped(e)
         look = self.look(e)
         if not look["nodes"]:
             raise Trouble("no scene is open to put it in")
+        plans = [self.plan_add(e, s, look, initial) for s in steps]
+        if len(plans) == 1:
+            d = e.ask("add", **plans[0][0])
+            groups = [d]
+        else:
+            d = e.ask("add_many", groups=[p for p, _, _ in plans])
+            groups = d["groups"]
+        self.it = [path for group in groups for path in group["made"]]
+        self.keep(e, d, "the new nodes")
+        told = []
+        for (request, place, note), group in zip(plans, groups, strict=True):
+            if len(group["made"]) != request["count"]:
+                raise Trouble("Godot did not add the requested nodes")
+            names = listed(p.rsplit("/", 1)[-1] for p in group["made"])
+            settings = ", ".join(f"{flat(k)}: {figure(v)}" for k, v in group.get("values", {}).items())
+            told.append(f"Added {names}{place}" + (f" ({settings})" if settings else "") + f".{note}")
+        return " ".join(told)
+
+    def plan_add(self, e, s, look, initial):
         what = self.kind(e, s, look)
         by = {n["path"]: n for n in look["nodes"]}
         more = {}
@@ -961,16 +1154,21 @@ class Engine:
         script = ""
         if what.get("own"):
             script, what["kind"] = what["own"], base_of(read(e.folder / what["own"].removeprefix("res://"))) or "Node"
-        d = e.ask("add", under=under["path"], kind=what.get("kind", ""), scene=what.get("scene", ""), script=script, name=name, count=int(s.get("count") or 1), shape=s.get("shape") or "", text=s.get("text") or what.get("text") or "", **more)
-        if not d["made"]:
-            raise Trouble("Godot did not add it")
-        names = [p.rsplit("/", 1)[-1] for p in d["made"]]
-        self.it = d["made"]
-        self.keep(e, d, f"{listed(names)} I added")
-        place = f" beside {self.title(by[more['beside']], look)}" if more else f" under {self.title(under, look)}"
+        if initial:
+            if script or any(step.get("source") for step in initial):
+                raise Trouble("Set up the instance separately after adding it")
+            defaults = e.ask("defaults", kind=what.get("kind", ""), scene=what.get("scene", ""))
+            kind = defaults.get("kind") or what["kind"]
+            self.it = self.first = ["."]
+            preview = dict(nodes=[dict(path=".", kind=kind)], root=name, chosen=["."], defaults={".": defaults["properties"]})
+            changes, _ = self.plan_changes(e, initial, preview)
+            more["initial"] = list(changes.values())
+        request = dict(under=under["path"], uid=under.get("uid", ""), kind=what.get("kind", ""), scene=what.get("scene", ""), script=script, name=name,
+                       count=int(s.get("count") or 1), shape=s.get("shape") or "", text=s.get("text") or what.get("text") or "", **more)
+        place = f" beside {self.title(by[more['beside']], look)}" if "beside" in more else f" under {self.title(under, look)}"
         if what.get("kind", "").startswith("CollisionShape") and not note:
             note = " It has a " + (s.get("shape") or "rectangle") + " as large as the picture. Drag its dots to fit." if any(n["path"].startswith(under["path"] + "/") and "Sprite" in n["kind"] or under["path"] == "." and "Sprite" in n["kind"] for n in look["nodes"]) else ""
-        return f"Added {listed(names)}{place}.{note}"
+        return request, place, note
 
     def do_rename(self, e, s):
         e = self.helped(e)
@@ -1004,11 +1202,12 @@ class Engine:
         e = self.helped(e)
         look = self.look(e)
         n = self.which(s["of"], look)
-        d = e.ask("copy", node=n["path"], count=int(s.get("count") or 1))
+        count = int(s.get("count") or 1)
+        name = pascal(words_as_said(self.host, s["name"])) if count == 1 and s.get("name") else ""
+        d = e.ask("copy", node=n["path"], count=count, name=name)
         made = d["made"]
-        if s.get("name") and len(made) == 1:
-            r = e.ask("rename", node=made[0], to=pascal(words_as_said(self.host, s["name"])))
-            made, d = [(made[0].rpartition("/")[0] + "/" if "/" in made[0] else "") + r["now"]], r
+        if len(made) != count or name and made[0].split("/")[-1] != name:
+            raise Trouble("I could not verify the named copy")
         self.it = made
         self.keep(e, d, f"the copy of {self.title(n, look)}")
         return f"Copied {self.title(n, look)}: {listed(p.rsplit('/', 1)[-1] for p in made)}. It lies exactly on top of the first one."
@@ -1197,7 +1396,7 @@ class Engine:
     def do_error(self, e, s):
         x, every = self.errors(e)
         if not x:
-            return "I see no errors: nothing stopped the game, and the Errors list is empty."
+            return "I found no recent errors in the editor log." if e.engine != "godot" else "I see no errors: nothing stopped the game, and the Errors list is empty."
         at = self.where(x)
         script, line = (at[0], int(at[1])) if at else ("", 0)
         full = e.folder / script.removeprefix("res://") if script else None
@@ -1273,7 +1472,13 @@ class Engine:
             if not a:
                 raise Trouble(f"there is no action called {name}. There is {listed([flat(x) for x in actions][:8])}")
             return f"{flat(a).capitalize()} is on {listed(held(actions[a]))}." if actions[a] else f"{flat(a).capitalize()} is on no key yet."
-        a = self.action(name, actions) or snake(name)
+        if s.get("existing"):
+            hits = [k for k in actions if flat(k).replace(" ", "") == flat(name).replace(" ", "")]
+            if len(hits) != 1:
+                raise Trouble("Name one existing action, or ask to add a new action first")
+            a = hits[0]
+        else:
+            a = self.action(name, actions) or snake(name)
         if not a:
             raise Trouble("I need a name for the action")
         events, off = ([k for k in s.get(x) or [] if isinstance(k, dict)] for x in ("keys", "off"))
@@ -1287,7 +1492,10 @@ class Engine:
             if held(e.ask("look")["actions"].get(a) or []) != held(d["now"]):
                 raise undo.Left("The keys were changed since, so I left them.")
             e.ask("action", name=a, events=d["before"], back=True, had=d["had"])
-        undo.note(self.host, "other", f"the keys of {flat(a)}", back)
+        if "history" in d:
+            self.keep(e, d, f"the keys of {flat(a)}")
+        else:
+            undo.note(self.host, "other", f"the keys of {flat(a)}", back)
         now = held(d["now"])
         taken = [flat(x) for x, y in actions.items() if x != a and set(held(y)) & set(now)]
         return (f"{flat(a).capitalize()} is on {listed(now)}" if now else f"Added the action {a}, without a key yet") + (" now" if d["had"] else "") + "." + ("" if d["had"] else f' It is new, so a script has to ask for it: Input.is_action_just_pressed("{a}").') + (f" {listed(taken).capitalize()} uses the same key." if taken else "")
@@ -1457,7 +1665,7 @@ class Engine:
                     shutil.copyfileobj(a, b)
                 sort = next((k for k in ("scene", "picture", "sound", "model", "font", "script") if out.suffix.casefold() in SORTS[k]), "other file")
                 count[sort] = count.get(sort, 0) + 1
-            os.replace(half, to)
+            pc.patient(lambda: os.replace(half, to))          # a virus scanner still reads what was just written there
         except (OSError, zipfile.BadZipFile) as x:
             raise Trouble(f"copying {path.name} did not work: {getattr(x, 'strerror', '') or 'the file is broken'}")
         finally:

@@ -254,6 +254,9 @@ def noise():
     """A television after his order holds nothing up for long, and is no part of it."""
     c = Call(("Add an order for a lamp.", "the committee met on Tuesday."), think=.6); c.s.on_voice = lambda *a: None; c.play(.9, long=5, level=.015)
     check("somebody far away is not waited for", ids(c)[:1] == [1] and c.did[0][0] < 2.1 and 2 not in ids(c), (c.did, c.log))
+    c = Call(("Add an order for a lamp.", "the committee met on Tuesday."), think=.6); c.s.on_voice = lambda *a: None; whole = c.s.whole
+    c.s.whole = lambda *a: (time.sleep(max(0, c.zero + 1.2 - time.perf_counter())), whole(*a)); c.play(.9, long=5, level=.015)
+    check("nor when the television is on before the order has begun", ids(c)[:1] == [1] and c.did[0][0] < 2.5 and 2 not in ids(c), (c.did, c.log))
     c = Call(("Add an order for a lamp.", ""), think=.6); c.s.here, here = (lambda text, *a: text and here(text, *a)), c.s.here; c.s.on_voice = lambda *a: None; c.play(.9, long=6)
     check("a noise without words does not hold it up", c.did and c.did[0][0] < 4, (c.did, c.log))
 
@@ -329,6 +332,8 @@ def his_own_pauses():
 
 def stops():
     c = Call(("Add an order for Ada Lovelace.", "Stop."), think=1.6).play(1.0); check("stop is a stop", ids(c) == [], (c.did, c.log))
+    c = Call(("Add an order for Ada Lovelace.", "Stop."), think=1.6); c.s.whole = lambda *a: None; c.play(1.0)          # on a busy PC the order can still wait when the stop is there. The voice service passes both on afterwards
+    check("a stop before the order was passed on: it is not done when the voice service passes it on", ids(c) == [] and not c.s.head, (c.did, c.log))
     c = Call(("Add an order for Ada Lovelace.", "Yes, do it."), think=1.6).play(1.0); check("a yes is no part of it", 2 not in ids(c), (c.did, c.log))
 
 
@@ -365,7 +370,7 @@ if __name__ == "__main__":
     parts = [rule, promises, fast_steps, nothing_on_half, free_at_once, read_as_one, softly, his_own_pauses, pauses, two_orders, after_the_first_step, breaks_off, open_question, after_the_end, odd_timing, other_spelling, noise, stops, no_later]
     if not sys.argv[1:] or "privacy_cases" in sys.argv[1:]:
         privacy_cases()
-    todo = [f for f in parts if not sys.argv[1:] or f.__name__ in sys.argv[1:]]
+    todo = [f for f in parts if not sys.argv[1:] or "turns" in sys.argv[1:] or f.__name__ in sys.argv[1:]]
     for f in (promises, pauses):            # the first one speaks other languages, and there is one for the whole program
         if f in todo: f(); todo.remove(f)
     crew = [threading.Thread(target=f) for f in todo]; [t.start() for t in crew]; [t.join() for t in crew]

@@ -266,20 +266,71 @@ DEEDS = dict(
                  rf"(?:collega|connetti|associa) (?:(?:il|un|la|una|il tuo) )?(?:portafoglio|wallet|conto(?: bancario| corrente)?|banca|carta)|(?:continua|accedi|iscriviti|registrati|entra|prosegui|collegati|login) (?:con|tramite) (?:(?:il tuo account|account) )?{LOGIN}|(?:continua|accedi|prosegui) come (?!ospite)\S+|(?:fai|lascia|fallo|falli|fateli) (?:entrare|passare)|ammetti(?!\w)|(?:attiva|condividi) (?:la |la mia )?posizione"))
 # "Continuar como" is Spanish and Portuguese, and a guest gives nothing away in either.
 DEEDS["sign"]["es"] += r"|continuar como (?!(?:um |un )?(?:invitad|convidad|visitant))\S+"
+# Money that goes back to somebody, or out to him: a shop's own buttons. A page about it ("Refund policy", "Refunds", "Refund status") is none, and asking for a refund is another matter.
+ABOUT_IT = r"(?! ?(?:s\b|\W*(?:polic|status|detail|histor|report|request|rule|term|info|guide|help|faq|form\b|option|reason|type|list|overview|setting|id\b|number|date|center|centre|protection|eligib|calculator|queue|tab\b)))"
+REFUNDS = dict(en=rf"(?:(?:full|partial|instant|manual) )?refund(?!\w){ABOUT_IT}|refund(?:{END}| (?:now|(?:the |this |a )?(?:customer|buyer|guest|client|order|payment|item|charge)))|(?:issue|give|grant|process|send|make|approve|confirm|submit|complete|create) (?:an? |the |this |my |full |partial )*(?:refund|payout|reimbursement|store credit)(?!s?\w){ABOUT_IT}|(?:reimburse|pay (?:back|out)|disburse|release (?:the )?(?:funds|payment|payout|deposit|escrow))(?!\w)|(?:request|start|trigger|send) (?:an? |the |my )?payout(?!\w)",
+    de=rf"(?:\S+ ){{0,3}}?(?:(?:ruck)?erstatten|zuruckzahlen|zuruckerstatten|auszahlen){END}|(?:(?:die |eine |volle |teil)?-?(?:ruck)?erstattung|auszahlung|ruckzahlung) (?:veranlassen|ausfuhren|durchfuhren|bestatigen|freigeben|genehmigen|senden|auslosen){END}",
+    es=r"(?:reembolsar|reembolse|devolver (?:el )?(?:dinero|importe|pago))(?!\w)|(?:emitir|procesar|aprobar|confirmar|realizar|hacer) (?:el |un )?reembolso(?!\w)",
+    fr=r"(?:rembourser|remboursez)(?!\w)|(?:emettre|effectuer|valider|approuver|confirmer|proceder au) (?:le |un )?(?:remboursement|versement)(?!\w)",
+    pt=r"(?:reembolsar|reembolse|estornar|devolver (?:o )?(?:dinheiro|valor|pagamento))(?!\w)|(?:emitir|processar|aprovar|confirmar|fazer) (?:o |um )?(?:reembolso|estorno)(?!\w)",
+    it=r"(?:rimborsa|rimborsare)(?!\w)|(?:emetti|effettua|approva|conferma|esegui) (?:il |un )?(?:rimborso|accredito)(?!\w)")
+for k, v in REFUNDS.items(): DEEDS["pay"][k] += "|" + v
 bare = lambda x: "".join(c for c in unicodedata.normalize("NFD", x) if not unicodedata.combining(c))
 LEAD = r"\W*+(?:(?:yes|ok|okay|ja|si|oui|sim|hier|here|now|jetzt|ahora|maintenant|agora|ora|(?:click|tap|swipe|slide|press)(?: here)? to|please|bitte)\W++)*?"
 DEEDS = {k: re.compile(rf"{LEAD}(?:{'|'.join(map(bare, v.values()))})(?!\w)", re.I) for k, v in DEEDS.items()}
+REFUNDS = re.compile(rf"{LEAD}(?:{'|'.join(map(bare, REFUNDS.values()))})(?!\w)", re.I)
 # The other way round: words of a deed at the beginning of what is only the name of a page. A second thing after it ("How it works. Buy now") takes that away again, see titled().
 TITLES = re.compile(r"(?:how (?:to|do i|can i|do you|does)|what (?:is|are|does)|why (?:do|does|is|are|did)|where (?:is|are|can i|do i)|when (?:is|are|does|will)|wie (?:kann|kaufe|losche|kundige|storniere|bestelle|bezahle|funktioniert|lasst|viel|lange)|was (?:ist|sind|kostet|bedeutet)|warum|wo (?:kann|finde)|como|comment (?:\w+er|\w+ir|\w+re|puis-je|ca|fonctionne)(?= \w+ \w)|pourquoi|"
                     r"(?:share|stock) prices?(?= (?:today|history|chart|index)|$)|send-offs?|check-?out faqs?|post-(?:war|cold war|punk|rock)|pay gaps?|sell-by dates?|vote results|rent (?:vs\.?|or) buy(?= (?:calculator|guide|comparison)$)|reviews? of|fragen (?:und|&) antworten|post office(?= (?:opening|hours|near|box|finder|locator|branch)|s?$)|(?:bid|purchase) history|transfer (?:news|rumou?rs|market|deadline)|trade (?:fairs?|shows?|unions?|wars?)|post in der nahe|guias? de compras?|buying guides?)(?!\w)", re.I)
+# The other buttons that move money, end something or bind him: "Withdraw", "Unstake", "Void invoice", "Accept offer". Only as all that stands there, but for a sum or a number, so that "Payout history"
+# and "Contract templates" stay free. The other languages bring theirs along in [xx.presses], as plain words, and those for money that goes back as well.
+SETTLES = dict(refunds="pay", pays="pay", cancels="sure", signs="sign")
+BINDS = dict(
+    refunds=["(issue|send|start|trigger|approve|release) [a |the ]payout", "refund (all|selected|buyer|customer|now)"],
+    pays=["(file|start|submit|issue|open|initiate|confirm|accept) [a |the ](chargeback|charge back)", "chargeback", "dispute [this |the |a ](charge|payment|transaction)",
+        "withdraw [now|all|funds|money|cash|to bank|to wallet]", "(confirm|submit|request) withdrawal", "transfer [now|money|funds|all]", "(confirm|make|send|submit|start) [a |the ]transfer",
+        "wire [now|money|funds|transfer]", "(send|confirm|submit) [a |the ]wire [transfer]", "cash out [now|all]", "(stake|unstake) [now|all|tokens|coins|more|max]",
+        "(confirm|start) (staking|unstaking|stake|unstake)", "restake", "claim [staking ]rewards", "(swap|exchange) [now|tokens]", "(confirm|review and confirm) (swap|exchange|conversion|trade)",
+        "(place|confirm|submit|raise) [your |my |a ]bid", "bid [now]", "place [your |my |the ]order", "submit order", "(renew|upgrade|downgrade) [now|plan|subscription|membership|my plan|your plan|account]",
+        "(confirm|switch) (upgrade|downgrade|renewal|plan)", "change plan now", "(release|send|unlock) [the ](funds|escrow|deposit|payment|money)", "(leave|add|send|give) [a ]tip", "tip [now]", "donate [now]",
+        "(make|confirm) [a ]donation", "gift [now|it|this|sub|subscription]", "(send|give|buy) [a |as a |as ]gift", "redeem [now|code|points|voucher|gift card|rewards]", "(buy|sell|short) (now|market|limit)",
+        "(open|close) position", "(execute|confirm|submit) (trade|order|payment)", "(bridge|mint|burn) [now|tokens]", "repay [now|loan]", "borrow [now]", "pay out"],
+    cancels=["(cancel|end|terminate) [my |the |your ](subscription|plan|membership|contract)", "(void|cancel|write off) [the |this ]invoice", "void [payment|transaction|check|order]",
+        "(close|delete|deactivate|terminate) [my |the |this |your ]account", "revoke [access|all|token|key|permission|permissions|license|invite|certificate]", "(reset|erase|wipe|clear) [all |my |the ]data",
+        "(reset|erase) everything", "reset (account|database|app|device)", "forfeit"],
+    signs=["(accept|confirm) [the |this ](offer|quote|proposal|contract|bid|estimate)", "(sign|execute) [the |this ](contract|agreement|transaction|message)",
+        "(approve|authorize|authorise|confirm) [the |this ](transaction|payment|spending|token|allowance|transfer|withdrawal|payout|invoice|expense)", "sign and send"])
+BARE = re.compile(rf"(?i)(?<!\w){PRICE}|[\W\d_]+")
+pared = lambda x: " ".join(BARE.sub(" ", bare(str(x or "").casefold())).split())
+BINDS = {pared(p): k for some in (*(its.get("presses", {}) for its in tongue.ALL.values()), BINDS) for k in SETTLES for x in some.get(k, ()) for p in tongue.spread(x)}
+
+
+AMOUNT = re.compile(r"(?i)[^:]*\b(?:amount|sum|total|value|refund|how much|betrag|summe|hohe|importe|cantidad|monto|montant|somme|valor|quantia|importo|somma)\b[^:]*: \D{0,4}\d")
+
+
+def binds(label):
+    """Does this button move money, end something of his or sign for him, and nothing else stands on it? What kind of button of BINDS."""
+    kind = BINDS.get(pared(label)) if label and len(str(label)) <= 80 else None
+    return None if kind == "cancels" and ends(label) else kind          # "Unsubscribe" asks by itself, unless he said so
+
+
+def refunds(label):
+    """Does this button give money back, or pay it out?"""
+    label = bare(" ".join(str(label or "").split()))
+    return "pay" if len(label) <= 80 and REFUNDS.match(label) or binds(label) == "refunds" else None
+
+
+def settles(label):
+    """Unlike the rest of DEEDS these also count in a normal window and in one that is only a picture: a till, a wallet or a shop's own program has them as well."""
+    return refunds(label) or SETTLES.get(binds(label))
 
 
 def deed(label):
     """Is this one of the last buttons of the web, and of which kind?"""
-    label = bare(" ".join(str(label or "").split()))
-    if len(label) > 80:
+    said, label = label, bare(" ".join(str(label or "").split()))
+    if len(label) > 80 or tongue.plain(label) in tongue.WHOLE:
         return None
-    return next((k for k in DEEDS if DEEDS[k].match(label)), None) or (None if not (m := ALSO.match(label)) else "personal" if m["who"] else "install" if m["get"] else "pay")
+    return next((k for k in DEEDS if DEEDS[k].match(label)), None) or SETTLES.get(binds(said)) or (None if not (m := ALSO.match(label)) else "personal" if m["who"] else "install" if m["get"] else "pay")
 
 
 # A harmless word in front, and behind it something else: "Play - sign in to continue", "Find and download", "Search for $5". "Play Mira Vale - Join Me" is a song
@@ -995,15 +1046,16 @@ def card(what, row, rows, title="", box="", around="", dialog=False, do="click",
         nameless = False
     leads = row.get("role") == "Hyperlink" and not kind and re.search(r"(?:log|sign)[-_]?(?:out|off)", str(row.get("value") or ""), re.I) and str(row["value"])
     kind = "delete" if (picked or count) and what == "Press ctrl+d" else "out" if leads else kind
-    lines, goes = [], kind in ("send", "post", "buy", "personal")
+    back = not (about or sends) and refunds(label)          # how much, and for what: all that stands in the boxes in front of it
+    lines, goes = [], back or kind in ("send", "post", "buy", "personal")
     near = form(rows, row)
     several = sum(bool(r.get("value")) and r["role"] in ("Edit", "ComboBox") and bool(TO.fullmatch(r.get("label") or "")) for r in rows) > 1        # two mails open: only the one this button belongs to
     to = receiver(near if several or kind != "send" else rows, label, box) if goes else ""
     copies = [str(r["value"]) for r in (near or rows if several else rows) if kind == "send" and r["role"] in ("Edit", "ComboBox") and r.get("value") and re.fullmatch(r"(?i)\W*b?cc\W*(?:recipients?)?\W*", r.get("label") or "")]
-    rows, left = near if kind == "buy" else near or rows, 0         # some have their Send above the boxes; what is bought has nothing to do with a mail further up
+    rows, left = near if back or kind == "buy" else near or rows, 0         # some have their Send above the boxes; what is bought has nothing to do with a mail further up
     for r in rows if goes else ():
         value = " ".join(str(r.get("value") or "").split())
-        if r["role"] == "Edit" and value and not r.get("is_password") and not searchy(r.get("label")) and value not in what and not (value == to and len(to) <= 40 and not re.search("[;,]", to)):
+        if r["role"] == "Edit" and value and not r.get("is_password") and not searchy(r.get("label")) and (back or value not in what) and not (value == to and len(to) <= 40 and not re.search("[;,]", to)):
             if len(lines) < 6:
                 lines.append(f"{(r.get('label') or 'Text')[:40]}: {value if len(value) <= 4000 else value[:4000] + f' ... and {len(value) - 4000} more characters'}")
             else:
@@ -1032,6 +1084,11 @@ def card(what, row, rows, title="", box="", around="", dialog=False, do="click",
         said, about = (f"Pass on your {short(about[20:])}?", "Pass it on", "Not now"), ""
     elif leads:
         said = "Sign out?", "Sign out", "Stay signed in"
+    elif back:
+        sums = [x for x in lines if AMOUNT.match(x)]
+        name = label if len(label) <= 40 else label[:39] + "\u2026"
+        said = (f"{name}: {sums[0].split(': ', 1)[1]}?" if len(sums) == 1 and len(sums[0]) <= 60 else f"{name}?", label if len(label) <= 26 else "", "")
+        body, about, out["back"] = "", "", ", ".join(x.replace(": ", " ", 1) for x in lines[:3])
     else:
         said = kind and label and headline(kind, label, about, "; ".join([to] * bool(to) + copies * bool(to)), cost, body or lines, picked, count)
     if not said:

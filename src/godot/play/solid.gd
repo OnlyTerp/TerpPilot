@@ -1,0 +1,298 @@
+extends Node3D
+# The same level in 3D. Every figure is built from the shapes it is drawn with.
+const Art := preload("art.gd")
+const UNIT := .025
+var world
+var camera := Camera3D.new()
+var models := {}
+var hero: Node3D
+var shots := []
+var paints := {}
+var here := Vector3.ZERO
+
+func paint(color: Color, edge := false) -> StandardMaterial3D:
+	var key := "%s%s" % [color.to_html(), edge]
+	if not paints.has(key):
+		var skin := StandardMaterial3D.new()
+		skin.albedo_color = color
+		skin.roughness = .9
+		if edge:
+			skin.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			skin.cull_mode = BaseMaterial3D.CULL_FRONT
+		paints[key] = skin
+	return paints[key]
+
+func ring(body: Node3D, mesh: Mesh, by := Vector3.ONE):
+	# The dark outline: the same body a little bigger, seen from inside
+	var edge := MeshInstance3D.new()
+	edge.mesh = mesh
+	edge.scale = by
+	edge.material_override = paint(Art.INK, true)
+	edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(edge)
+
+func spot(at: Vector2, up := 0.0) -> Vector3:
+	return Vector3(at.x, up, at.y) * UNIT
+
+func screen(at: Vector2, up: float) -> Vector2:
+	return camera.unproject_position(spot(at, up)) * Vector2(960, 540) / camera.get_viewport().get_visible_rect().size if camera.is_inside_tree() else Vector2(480, 270)
+
+func block(at: Vector3, size: Vector3, color: Color, plain := false) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	part.mesh = mesh
+	part.material_override = paint(color)
+	part.position = at
+	if not plain:
+		var wide := BoxMesh.new()
+		wide.size = size + Vector3.ONE * .07
+		ring(part, wide)
+	add_child(part)
+	return part
+
+func model(look: String, tint: String, size: float) -> Node3D:
+	var whole := Node3D.new()
+	var rows: Array = Art.parts(look, tint, .1)
+	var before := []
+	for row in rows:
+		var n: Array = row[5]
+		var part := MeshInstance3D.new()
+		var center := Vector2.ZERO
+		var deep := .2
+		var wide: Mesh
+		for p in row[0]:
+			center += p / row[0].size()
+		match row[4]:
+			"c", "e":
+				var ball := SphereMesh.new()
+				ball.radial_segments = 20
+				ball.rings = 10
+				ball.radius = 1
+				ball.height = 2
+				part.mesh = ball
+				wide = ball
+				var ry: float = n[3] if row[4] == "e" else n[2]
+				deep = minf(n[2], ry)
+				part.scale = Vector3(n[2], ry, deep)
+				center = Vector2(n[0], n[1])
+			"r":
+				var brick := BoxMesh.new()
+				deep = clampf(minf(n[2], n[3]) * .5, .08, .5)
+				brick.size = Vector3(n[2], n[3], deep * 2)
+				part.mesh = brick
+				var bigger := BoxMesh.new()
+				bigger.size = brick.size + Vector3.ONE * .12
+				wide = bigger
+			_:
+				deep = .09 if row[4] == "p" else clampf(float(n[4]) * .5, .05, .2)
+				part.mesh = plate(row[0], deep, center)
+				wide = plate(row[1], deep + .05, center)
+		# A shape inside an earlier one lies on its skin, on both sides
+		var out := 0.0
+		for old in before:
+			if Geometry2D.is_point_in_polygon(center, old[0]) and old[1] >= deep * .8:
+				out = maxf(out, old[1] * .93)
+		before.append([row[0], out + deep if out else deep])
+		part.material_override = paint(row[2])
+		var legs: bool = row[3] in ["@a", "@b"]
+		if out <= 0:
+			ring(part, wide, Vector3.ONE + Vector3.ONE * .065 / part.scale if row[4] in ["c", "e"] else Vector3.ONE)
+		for side in [1, -1] if out > 0 or legs else [1]:
+			var copy: MeshInstance3D = part if side == 1 else part.duplicate()
+			copy.position = Vector3(center.x, -center.y, side * (out if out > 0 else .22 if legs else 0.0))
+			if out > 0 and row[4] in ["c", "e"]:
+				copy.scale.z = maxf(.05, deep * .35)
+			copy.set_meta("move", ("@b" if row[3] == "@a" else "@a") if legs and side == -1 else row[3])
+			copy.set_meta("home", copy.position)
+			whole.add_child(copy)
+	whole.scale = Vector3.ONE * size * UNIT
+	add_child(whole)
+	return whole
+
+func plate(shape: PackedVector2Array, deep: float, center: Vector2) -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var order := Geometry2D.triangulate_polygon(shape)
+	for side in [1.0, -1.0]:
+		for i in range(0, order.size(), 3):
+			for k in 3:
+				var p: Vector2 = shape[order[i + k]] - center
+				tool.set_normal(Vector3(0, 0, side))
+				tool.add_vertex(Vector3(p.x, -p.y, deep * side))
+	for i in shape.size():
+		var a := shape[i] - center
+		var b := shape[(i + 1) % shape.size()] - center
+		var normal := Vector3((b - a).y, (b - a).x, 0).normalized()
+		for v in [Vector3(a.x, -a.y, deep), Vector3(b.x, -b.y, deep), Vector3(b.x, -b.y, -deep), Vector3(a.x, -a.y, deep), Vector3(b.x, -b.y, -deep), Vector3(a.x, -a.y, -deep)]:
+			tool.set_normal(normal)
+			tool.add_vertex(v)
+	return tool.commit()
+
+func setup(owner_world):
+	world = owner_world
+	var place: String = world.game.theme
+	var light := DirectionalLight3D.new()
+	light.rotation = Vector3(-1.0, -.6, 0)
+	light.light_energy = .8
+	light.shadow_enabled = true
+	add_child(light)
+	var air := WorldEnvironment.new()
+	var look := Environment.new()
+	var sky := Sky.new()
+	var colors := ProceduralSkyMaterial.new()
+	colors.sky_top_color = Art.shade(place, 0)
+	colors.sky_horizon_color = Art.shade(place, 1)
+	colors.ground_horizon_color = Art.shade(place, 1)
+	colors.ground_bottom_color = Art.shade(place, 3)
+	sky.sky_material = colors
+	look.background_mode = Environment.BG_SKY
+	look.sky = sky
+	look.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	look.ambient_light_color = Color.WHITE
+	look.ambient_light_energy = .42
+	if world.game.options.get("fog"):
+		look.fog_enabled = true
+		look.fog_light_color = Art.shade(place, 1)
+		look.fog_density = .03
+	air.environment = look
+	add_child(air)
+	camera.fov = 62 if world.game.view == "3d" else 74
+	camera.near = .03
+	add_child(camera)
+	camera.make_current()
+	_build(place)
+	for x in world.things:
+		add_thing(x)
+	hero = model(world.game.hero.get("look", "person"), world.game.hero.get("tint", "teal"), world.size() * 1.12)
+	hero.visible = world.game.view == "3d"
+	here = Vector3.ZERO
+
+func _build(place: String):
+	var grass := Art.shade(place, 4)
+	var soil := Art.shade(place, 5)
+	if not world.hollow:
+		var a: Rect2 = world.area
+		var wet: bool = place in ["sea", "lake"]
+		var ground := Color("3f9fd0") if wet else soil if place in ["kitchen", "castle", "cave", "haunted", "volcano", "city"] else grass
+		block(spot(a.get_center(), -20), Vector3(a.size.x * UNIT, 1, a.size.y * UNIT), ground.darkened(.08), true)
+		var cols := int(a.size.x / 80)
+		var rows := int(a.size.y / 80)
+		for i in cols:
+			for k in rows:
+				if (i + k) % 2:
+					block(spot(a.position + Vector2(80 * i + 40, 80 * k + 40), .2), Vector3(80 * UNIT, .012, 80 * UNIT), ground.lightened(.07), true)
+		if world.game.view == "3d":
+			for side in 4:
+				var wide: bool = side < 2
+				var at := Vector2(a.get_center().x if wide else (a.position.x - 14 if side == 2 else a.end.x + 14), (a.position.y - 14 if side == 0 else a.end.y + 14) if wide else a.get_center().y)
+				block(spot(at, 10), Vector3((a.size.x + 56 if wide else 28.0) * UNIT, 20 * UNIT, (28.0 if wide else a.size.y) * UNIT), soil)
+	for f in world.floors:
+		var r: Rect2 = f.rect()
+		if f.solid() and Art.FIGURES.has(f.look):
+			models[f] = model(f.look, f.tint if f.tint else "grey", maxf(r.size.x, r.size.y) * .8)
+			models[f].set_meta("rise", maxf(r.size.x, r.size.y) * .8)
+			continue
+		var color := Art.paint(f.tint) if f.tint else Color.WHITE if f.look in ["cloud", "ice"] else Color("cfd3ea") if f.look == "moon" else Art.TINT.green if f.look in ["leaf", "hedge"] else Art.TINT.brown if f.look in ["wood", "plank"] else Color("a7b0cb") if f.look == "stone" else grass
+		if f.solid():
+			var tall := 64.0 if world.game.view == "3d" else 110.0
+			color = Art.TINT.orange if f.does == "door" else color if f.look != "ground" else soil.lightened(.12)
+			var wall := block(spot(r.get_center(), tall / 2), Vector3(r.size.x * UNIT, tall * UNIT, r.size.y * UNIT), color)
+			models[f] = wall
+			wall.set_meta("rise", tall / 2)
+		else:
+			var slab := block(spot(r.get_center(), f.top - 16), Vector3(r.size.x, 32, r.size.y) * UNIT, soil if f.look == "ground" else color)
+			models[f] = slab
+			slab.set_meta("rise", f.top - 16)
+			var lid := MeshInstance3D.new()
+			var mesh := BoxMesh.new()
+			mesh.size = Vector3(r.size.x + 5, 9, r.size.y + 5) * UNIT
+			lid.mesh = mesh
+			lid.material_override = paint(color if f.does != "bounce" else Art.TINT.red)
+			var rim := BoxMesh.new()
+			rim.size = mesh.size + Vector3.ONE * .07
+			ring(lid, rim)
+			lid.position.y = 13 * UNIT
+			slab.add_child(lid)
+
+func add_thing(x):
+	if x.role == "gate":
+		var ring := MeshInstance3D.new()
+		var hoop := TorusMesh.new()
+		hoop.inner_radius = x.size * UNIT * .85
+		hoop.outer_radius = x.size * UNIT
+		ring.mesh = hoop
+		ring.material_override = paint(Art.GOLD)
+		add_child(ring)
+		models[x] = ring
+	elif x.role != "zone":
+		models[x] = model(x.look, "grey" if x.role == "goal" and not world.open_goal() else x.tint, x.size)
+		models[x].set_meta("open", world.open_goal())
+
+func _process(_delta):
+	if not world or not world.me or world.me.is_empty():
+		return
+	var time: float = world.game.clock
+	for f in world.floors:
+		models[f].visible = not f.gone()
+		models[f].position = spot(f.rect().get_center(), models[f].get_meta("rise"))
+	for x in world.things:
+		if not models.has(x):
+			add_thing(x)
+			if not models.has(x):
+				continue
+		if x.role == "goal" and models[x].get_meta("open") != world.open_goal():
+			models[x].queue_free()
+			add_thing(x)
+		var m: Node3D = models[x]
+		m.visible = not x.gone
+		if x.gone:
+			continue
+		var bob := 5 * sin(time * 4 + x.phase) if x.role == "pickup" else 0.0
+		m.position = spot(x.now, x.height + x.size + bob)
+		if x.role == "pickup":
+			m.rotation.y = time * 1.8
+		elif x.role == "gate":
+			m.scale = Vector3.ONE * (1.0 if world.next_gate() == x else .6)
+		elif x.role in ["foe", "boss"]:
+			var to: Vector2 = x.now - x.get_meta("was", x.now)
+			if to.length() > .1:
+				m.rotation.y = lerp_angle(m.rotation.y, -to.angle(), .2)
+			x.set_meta("was", x.now)
+			stir(m, time * 9, time)
+	hero.position = spot(world.me.at, world.me.up + world.size())
+	if world.moving:
+		hero.rotation.y = lerp_angle(hero.rotation.y, -world.me.v.angle(), .25)
+	hero.visible = world.game.view == "3d" and not (world.game.safe > 0 and fmod(time, .2) < .08)
+	stir(hero, world.stride, time)
+	for shot in shots:
+		shot.queue_free()
+	shots.clear()
+	for s in world.shots:
+		var ball := MeshInstance3D.new()
+		var mesh := SphereMesh.new()
+		mesh.radius = .16
+		mesh.height = .32
+		ball.mesh = mesh
+		ball.material_override = paint(Art.paint(s.tint))
+		ball.position = spot(s.at, 20 + s.up)
+		add_child(ball)
+		shots.append(ball)
+	var want: Vector3
+	if world.game.view == "first":
+		want = spot(world.me.at, world.me.up + 42)
+		camera.position = want
+		camera.rotation = Vector3(-.08, -world.turn - PI / 2, 0)
+		return
+	want = spot(world.me.at, maxf(world.me.up, -40) * .7 + 20)
+	here = want if here == Vector3.ZERO or here.distance_to(want) > 9 else here.lerp(want, .12)
+	camera.position = here + Vector3(0, 4.4, 5.2)
+	camera.look_at(here + Vector3(0, .1, -1.3))
+
+func stir(m: Node3D, stride: float, time: float):
+	for part in m.get_children():
+		var home: Vector3 = part.get_meta("home", Vector3.ZERO)
+		match part.get_meta("move", ""):
+			"@a": part.position = home + Vector3(sin(stride) * .2, maxf(0, cos(stride)) * .14 if stride else 0.0, 0)
+			"@b": part.position = home + Vector3(-sin(stride) * .2, maxf(0, -cos(stride)) * .14 if stride else 0.0, 0)
+			"@w": part.rotation.x = sin(time * 15) * .5

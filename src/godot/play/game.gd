@@ -1,0 +1,327 @@
+extends Node2D
+# The frame around every game: levels, hearts, score, clock, screens, sounds and effects.
+# The World node below holds the rules of this kind of game. Change the values in the Inspector.
+signal told(what: String, who: String)
+
+const Art := preload("art.gd")
+@export var title := "Game"
+@export var theme := "meadow"
+@export var view := "2d"
+@export var lives := 3
+@export var timer := 0
+@export var level_count := 1
+@export var level_scenes: Array[PackedScene]
+## kind (reach, collect, beat, survive, score, cover, laps), name, look, tint, count
+@export var goal := {}
+## name, look, tint, moves, speed, jump, shot
+@export var hero := {}
+## menu, story, music, best, keep, hurry, credits, retry
+@export var options := {}
+## When something happens, do something: {"when": "beat", "who": "", "then": "shake", "amount": 1}
+@export var rules: Array[Dictionary]
+@export var slot := ""
+
+@onready var world = $World
+@onready var hud = $HUD
+@onready var sound = $Sound
+@onready var fx = $Front/Fx
+@onready var camera: Camera2D = $Camera
+var state := ""
+var before := ""
+var level := 0
+var hp := 3
+var score := 0
+var best := 0
+var opened := 1
+var got := 0
+var need := 0
+var clock := 0.0
+var left := 0.0
+var safe := 0.0
+var shield := 0
+var pace := 1.0
+var why := ""
+var shaking := 0.0
+var strength := 0.0
+var dark := 0.0
+var combo := 0
+var combo_left := 0.0
+var held := {}
+var tapped := {}
+var mouse := Vector2.ZERO
+var clicked := false
+var lapse := {}
+var boosts := {}
+
+func _ready():
+	get_window().content_scale_size = Vector2i(960, 540)
+	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+	recall()
+	world.game = self
+	begin(0)
+	if options.get("menu", true):
+		show_state("title")
+
+func path() -> String:
+	return ("res://" if get_tree().current_scene == null else "user://") + slot + ".json"
+
+func recall():
+	if not slot or not FileAccess.file_exists(path()):
+		return
+	var file := FileAccess.open(path(), FileAccess.READ)
+	var data = JSON.parse_string(file.get_as_text()) if file and file.get_length() < 4096 else null
+	if data is Dictionary:
+		best = int(data.get("best", 0))
+		opened = clampi(int(data.get("opened", 1)), 1, level_count)
+
+func remember():
+	best = maxi(best, score)
+	if not slot or not (options.get("best") or options.get("keep")):
+		return
+	var file := FileAccess.open(path(), FileAccess.WRITE)
+	if file:
+		file.store_string(JSON.stringify({"best": best, "opened": opened if options.get("keep") else 1}))
+
+func begin(index := 0):
+	level = clampi(index, 0, level_count - 1)
+	score = 0
+	hp = lives
+	load_level()
+
+func load_level():
+	got = 0
+	need = 0
+	clock = 0
+	left = timer
+	safe = 0
+	shield = 0
+	pace = 1.0 + .06 * level
+	dark = 0
+	combo = 0
+	combo_left = 0
+	lapse.clear()
+	boosts.clear()
+	fx.clear()
+	world.load_level(level)
+	why = ""
+	show_state("play")
+	tell("start")
+	var story: String = options.get("story", "")
+	if story and level == 0 and score == 0 and before != "title_again":
+		talk(options.get("teller", ""), story)
+
+func show_state(next: String):
+	before = state
+	state = next
+	held.clear()
+	tapped.clear()
+	clicked = false
+	hud.show_state(next)
+
+# ---- what a game tells the frame -------------------------------------------------------------
+
+func tell(what: String, who := ""):
+	told.emit(what, who)
+	for rule in rules:
+		if rule.get("when") == what and rule.get("who", "") in ["", who]:
+			follow_rule(rule)
+
+func follow_rule(rule: Dictionary):
+	var amount: float = rule.get("amount", 1.0)
+	match rule.get("then"):
+		"say": toast(rule.get("text", ""))
+		"shake": shake(6 * amount)
+		"burst": burst(spot(), rule.get("tint", "gold"), int(18 * amount))
+		"flash": fx.flash(Art.paint(rule.get("tint", "white")))
+		"sound": sound.play(rule.get("sound", "power"))
+		"points": add(int(amount), spot())
+		"heal": heal(int(amount))
+		"hurry": pace *= amount
+		"dark": dark = clampf(dark + .2 * amount, 0, .85)
+		"light": dark = 0
+		"shield": shield += 1
+		"fast", "slow", "big", "small", "high": boosts[rule.then] = clock + rule.get("seconds", 5.0)
+	told.emit("rule", "%s %s" % [rule.get("when"), rule.get("then")])
+
+func boost(name: String) -> bool:
+	return boosts.get(name, -1.0) > clock
+
+func spot() -> Vector2:
+	return world.where() if world.has_method("where") else Vector2(480, 270)
+
+func add(points: int, at := Vector2.INF):
+	if options.get("combo") and points > 0:
+		combo = combo + 1 if combo_left > 0 else 1
+		combo_left = 2.0
+		points *= combo
+		if combo > 1:
+			tell("combo")
+	score += points
+	best = maxi(best, score)
+	if at != Vector2.INF and points:
+		fx.float_up("%+d" % points + ("  x%d" % combo if combo > 1 else ""), at)
+
+func take(who: String, points: int, at: Vector2, counts := true):
+	if counts:
+		got += 1
+	add(points, at)
+	sound.play("take", 1 + .04 * mini(got, 12))
+	burst(at, "gold", 8)
+	tell("take", who)
+
+func beat(who: String, points: int, at: Vector2, tint := "red"):
+	add(points, at)
+	sound.play("beat")
+	burst(at, tint, 16)
+	shake(3)
+	tell("beat", who)
+
+func hurt(who: String) -> bool:
+	if safe > 0 or state != "play":
+		return false
+	safe = 1.4
+	if shield:
+		shield -= 1
+		sound.play("bump")
+		burst(spot(), "blue", 14)
+		tell("shielded", who)
+		return false
+	hp -= 1
+	sound.play("hurt")
+	shake(7)
+	fx.flash(Color(Art.TINT.red, .5))
+	tell("hurt", who)
+	if hp <= 0:
+		lose(who)
+	return true
+
+func heal(many := 1):
+	hp = mini(hp + many, maxi(lives, hp) if hp > lives else lives + 2)
+	sound.play("power")
+	fx.float_up("+%d" % many, spot(), Art.TINT.red)
+	tell("heal")
+
+func lose(who: String):
+	if state != "play":
+		return
+	why = who
+	remember()
+	sound.play("lose")
+	tell("lose", who)
+	show_state("lost")
+
+func done():
+	if state != "play":
+		return
+	sound.play("win")
+	burst(spot(), "gold", 40)
+	opened = maxi(opened, mini(level + 2, level_count))
+	tell("level")
+	if level + 1 < level_count:
+		level += 1
+		remember()
+		var kept := score
+		load_level()
+		score = kept
+		toast("Level %d" % (level + 1))
+	else:
+		remember()
+		tell("win")
+		show_state("won")
+
+func again():
+	# After losing: the same level from its beginning, with new hearts. The score stays what it was worth.
+	hp = lives
+	score = 0
+	load_level()
+
+func talk(who: String, text: String):
+	show_state("talk")
+	hud.say(who, text)
+	tell("talk", who)
+
+func toast(text: String):
+	if text:
+		fx.toast(text)
+
+func burst(at: Vector2, tint: String, many := 12):
+	fx.burst(at, Art.paint(tint), many)
+
+func shake(much: float):
+	strength = maxf(strength, much * float(options.get("shake", 1.0)))
+	shaking = .28
+
+# ---- keys and the clock ----------------------------------------------------------------------
+
+func _input(event):
+	if event is InputEventMouse:
+		mouse = get_viewport().get_canvas_transform().affine_inverse() * event.position
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and state == "play":
+			held["click"] = event.pressed
+			clicked = clicked or event.pressed
+		return
+	if not event is InputEventKey or event.echo:
+		return
+	var code: int = event.keycode
+	if state == "play":
+		held[code] = event.pressed
+		if event.pressed:
+			tapped[code] = true
+			if code in [KEY_ESCAPE, KEY_P]:
+				show_state("pause")
+			elif code == KEY_R:
+				again()
+	elif event.pressed and hud.key(code):
+		get_viewport().set_input_as_handled()
+
+func down(codes: Array) -> bool:
+	return codes.any(func(c): return held.get(c, false))
+
+func hit_key(codes: Array) -> bool:
+	return codes.any(func(c): return tapped.get(c, false))
+
+func stick() -> Vector2:
+	return Vector2(int(down([KEY_RIGHT, KEY_D])) - int(down([KEY_LEFT, KEY_A])), int(down([KEY_DOWN, KEY_S])) - int(down([KEY_UP, KEY_W])))
+
+func _physics_process(delta):
+	if state != "play":
+		return
+	clock += delta
+	safe = maxf(0, safe - delta)
+	combo_left = maxf(0, combo_left - delta)
+	if options.get("hurry") and floori(clock / options.hurry) > lapse.get("hurry", 0):
+		lapse.hurry = floori(clock / options.hurry)
+		pace = minf(pace * 1.12, 2.2)
+		toast("Faster!")
+		tell("faster")
+	if options.get("dim"):
+		dark = minf(.82, .82 * clock / options.dim)
+	for i in rules.size():
+		if rules[i].get("when") == "every":
+			var turn := floori(clock / maxf(1, rules[i].get("seconds", 10)))
+			if turn > lapse.get(i, 0):
+				lapse[i] = turn
+				follow_rule(rules[i])
+	world.tick(delta)
+	tapped.clear()
+	clicked = false
+	if state == "play" and timer:
+		var was := ceili(left)
+		left = maxf(0, timer - clock)
+		if left <= 5 and ceili(left) < was:
+			sound.play("tick")
+		if left <= 0:
+			if goal.get("kind") == "survive":
+				done()
+			else:
+				lose("time")
+
+func _process(delta):
+	shaking = maxf(0, shaking - delta)
+	if shaking <= 0:
+		strength = 0
+	camera.position = world.eye() if world.has_method("eye") else Vector2(480, 270)
+	camera.offset = Vector2(sin(shaking * 90), cos(shaking * 70)) * strength * (shaking / .28)
+	$Sky/Back.shift = camera.position - Vector2(480, 270)
+	hud.refresh()
