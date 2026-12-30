@@ -3027,6 +3027,16 @@ def project_approval_does_not_run_code():
     finally:
         case.doCleanups()
 
+def reproducing_an_error_is_not_permission_to_edit():
+    from bugmate_test import Repair
+    case = Repair('test_one_approval_is_not_a_second_approval')
+    try:
+        case.setUp()
+        case.test_one_approval_is_not_a_second_approval()
+        return True
+    finally:
+        case.doCleanups()
+
 def repository_changes_need_his_request():
     from guards_test import Page, act_decision, decision
     def sample(label, goal="Read the review", **more):
@@ -3167,6 +3177,7 @@ def close_by_reference_names_the_window_and_rechecks_it():
 TESTS += (close_by_reference_names_the_window_and_rechecks_it,)
 TESTS += (sensitive_controls_wait_without_a_yes, current_location_waits_for_a_card, wallet_actions_need_his_hand, top_wallet_waits_for_a_hand, his_exact_search_is_not_a_code_from_the_page)
 TESTS += (studio_publish_shortcuts_ask, studio_build_needs_a_separate_yes, project_approval_does_not_run_code, repository_changes_need_his_request)
+TESTS += (reproducing_an_error_is_not_permission_to_edit,)
 
 def editor_helper_needs_a_yes():
     import engine, pc, tempfile
