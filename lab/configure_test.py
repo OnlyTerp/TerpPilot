@@ -2,6 +2,7 @@
 
     python lab/configure_test.py
 """
+import testpc          # also when run as a file
 import os, socket, subprocess, sys, tempfile, threading, tomllib
 from pathlib import Path
 SRC, TMP = Path(__file__).resolve().parents[1] / "src", tempfile.TemporaryDirectory(prefix="configure-", ignore_cleanup_errors=True); FILE = Path(TMP.name) / "setup.toml"

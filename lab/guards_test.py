@@ -4,6 +4,7 @@ python lab/guards_test.py                  pure gate regressions
 python lab/guards_test.py page REPORT      Chromium, no accounts or external sites
 Add 'before' to record the old policy without asserting the new decisions.
 """
+import testpc          # also when run as a file
 import html
 import json
 import sys
