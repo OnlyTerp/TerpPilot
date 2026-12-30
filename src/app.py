@@ -928,10 +928,13 @@ class Session:
         """Has just happened what "unmute" or "undo that" would be about? See twins.py. None: nobody knows."""
         if self.piece[0] and words.has_order(self.piece[0]):        # a name that was heard wrong is no beginning: "Hate her. I mute my mic"
             return twins.AMID                   # "open the settings ... and check it": he is in the middle of a sentence
+        told = next((said for who, said in reversed(self.recent) if who == "assistant"), "")
+        if "?" in told or words.offers(told):
+            return twins.AMID                   # "Should I rename it as well?" "And do that ..." is about what was offered
         if verb == "do":
-            done, told = getattr(undo.past(self), "done", ()), next((said for who, said in reversed(self.recent) if who == "assistant"), "")
-            if done and time.time() - done[-1].at < 180 and "?" not in told:
-                return twins.SURE               # "Should I rename it as well?" "And do that ..." is about what was offered
+            done = getattr(undo.past(self), "done", ())
+            if done and time.time() - done[-1].at < 180:
+                return twins.SURE
         if verb != "mute":
             return None                         # what he has just checked or starred he may well check once more: there only the sound decides
         it = {"", "it", "that", "this", "them", "these", "those"}
@@ -5898,7 +5901,7 @@ class Session:
             wrote, other = json.dumps(wrote), json.dumps(other)
             lines.append(f"note: The ears are not sure of his last words. {other} sounds the same as {wrote}, and there is something just now that it would be about. " + (
                 f"That is muted already: it was {other}, unless he clearly means something else that is not muted yet." if "unmute" in other.lower() else
-                f"If you have just offered, asked or announced something more, he answers that: it was {wrote}. Otherwise, if {wrote} does not say by itself what to do, it was {other}."))
+                f"If the last reply offers, asks for or promises something more that is not done yet, he answers that: it was {wrote}. If it only says what was done, {wrote} would mean nothing: it was {other}, and you do that without asking what he said."))
         return lines
 
     # ---- work -------------------------------------------------------------

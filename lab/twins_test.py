@@ -74,6 +74,9 @@ doubt, far = judge(9)("And do that.")
 def lines(s, goal): s.service_rules = s.last_reply = s.job = None; return [x for x in s.planner_talk([("user", "Rename it."), ("user", goal)], goal) if x.startswith("note: ")]
 s = call(done=5); kept = s.twin(doubt, far); check("in doubt: his words as they were heard, with a note", kept == doubt and len(lines(s, "Hey Terp and do that.")) == 1 and "Undo that." in lines(s, doubt)[0], lines(s, doubt))
 check("not for the next request, nor later", not lines(s, "Open the door.") and not (setattr(s, "doubted", (*s.doubted[:2], time.perf_counter() - 60)) or lines(s, doubt)))
+for told in ("The album is open. Next I can sort it by date.", "The speakers are muted. Do you want me to mute the notifications as well?"):
+    s = call(done=5, recent=[("user", "Mute it."), ("assistant", told)]); got = s.twin(text, model), s.twin(*judge(0)("And mute it.")), lines(s, text)
+    check("he may be answering an offer", got == (text, "And mute it.", []), got)
 s = call(done=900); s.twin(doubt, far); check("nothing was done: no note", not lines(s, doubt))
 with patch.object(app.pc, "volume", lambda: (40, False)):
     s = call(recent=[("user", "Mute my mic."), ("assistant", "Done.")]); s.twin(*judge(9)("And mute my mic.")); check("he had it muted before", len(lines(s, "And mute my mic.")) == 1)
