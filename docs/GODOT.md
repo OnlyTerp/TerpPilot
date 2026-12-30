@@ -37,4 +37,4 @@ The helper is one readable script. It opens no port, runs nothing that is sent t
 
 ## Unity and Unreal
 
-There it reads the last errors out of the editor's own log, says in which file and line they are, finds files of the project, and presses [the shortcuts it knows](KNOWN.md). For the rest it reads the picture of the window. This was built from the documentation and tried with made-up logs, not in the real programs.
+**Not tried in the real editors.** [Unity and Unreal preview: setup, limits and a five-minute check](EDITORS.md). Without the new helpers it can still read errors from the editor logs, find project files and press [known shortcuts](KNOWN.md).

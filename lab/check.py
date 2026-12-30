@@ -20,7 +20,7 @@ HIDE, CI = 0x08000000 if os.name == "nt" else 0, bool(os.environ.get("GITHUB_ACT
 CHROME = any(Path(os.environ.get(v) or "none", "Google/Chrome/Application/chrome.exe").is_file() for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"))
 
 # The slowest first. Several run at once, so each has to keep to files of its own under the temp folder it is given.
-TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handless barred disk files sleep", "soak_test.py call lock ears over", "voice/rules.py talk1", "voice/rules.py talk2", "voice/rules.py talk3", "voice/rules.py paint", "voice/rules.py corrections", "injection_test.py", "doors_test.py", "choices_test.py", "asks_test.py", "ends_test.py", "privacy_test.py", "tongue_test.py", "longtalk_test.py", "ownlanguage_test.py", "aloud_test.py", "bench_test.py", "listen_test.py plain", "rest_test.py words", "sheet_test.py startup", "habits_test.py words heard routines schedules files", "meetings_test.py", "agents_test.py sessions", "agents_test.py on_it", "t3_test.py", "omp_test.py", "tern_test.py", "tk_dialog_test.py", "catchup_test.py", "pulls_test.py", "deeds_test.py", "head_test.py", "pauses_test.py", "parts_test.py", "first_test.py",
+TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handless barred disk files sleep", "soak_test.py call lock ears over", "voice/rules.py talk1", "voice/rules.py talk2", "voice/rules.py talk3", "voice/rules.py calls", "voice/rules.py paint", "voice/rules.py corrections", "injection_test.py", "doors_test.py", "choices_test.py", "asks_test.py", "ends_test.py", "privacy_test.py", "tongue_test.py", "longtalk_test.py", "ownlanguage_test.py", "aloud_test.py", "bench_test.py", "listen_test.py plain", "rest_test.py words", "sheet_test.py startup", "habits_test.py words heard routines schedules files", "meetings_test.py", "agents_test.py sessions", "agents_test.py on_it", "t3_test.py", "omp_test.py", "tern_test.py", "tk_dialog_test.py", "catchup_test.py", "pulls_test.py", "deeds_test.py", "head_test.py", "pauses_test.py privacy_cases", "pauses_test.py turns", "parts_test.py", "first_test.py",
          "tunes_test.py plain", "playit_test.py", "ship_test.py", "song_test.py", "diffs_test.py", "download_choice_test.py", "clocklabels_test.py",
          "instant_test.py", "planner_scope_test.py", "narrate_test.py", "prompt_test.py",
          "pulse_test.py plain",
@@ -31,7 +31,7 @@ STRICT = {"envelope", "waits", "rules", "asks", "ends", "injection", "doors", "p
 TESTS.append("wake_test.py")
 TESTS.append("phrase_pause_test.py")
 TESTS.append("seenself_test.py")
-TESTS.append("dayvoice_test.py")
+TESTS += ["twins_test.py", "dayvoice_test.py"]
 TESTS.append("parakeet_test.py")
 TESTS.append("physical_test.py"); STRICT.add("physical")
 TESTS.append("voice/rules.py physical")          # all languages can take most of a test on a slow PC
@@ -51,11 +51,14 @@ TESTS.append("guards_test.py"); STRICT.add("guards")
 STRICT.add("browsers")          # which windows are private
 TESTS.insert(9, "terminal_test.py"); STRICT.add("terminal")
 TESTS.insert(10, "termflow_test.py"); STRICT.add("termflow")
-TESTS.insert(11, "bugmate_test.py"); STRICT.add("bugmate")
+TESTS.insert(11, "outcomes_test.py"); STRICT.add("outcomes")
+TESTS.insert(12, "unasked_test.py"); STRICT.add("unasked")
+TESTS.insert(13, "bugmate_test.py"); STRICT.add("bugmate")
 TESTS.insert(20, "sentences_test.py")
 TESTS.append("phonenote_test.py")          # the add-on phonenote against a pretend server, alone and in the app
 TESTS.append("knobs_test.py")
 TESTS.append("engine_test.py"); STRICT.add("engine")          # Godot by voice, against a stand-in for the helper inside it
+TESTS.append("engine_editors_test.py"); STRICT.add("engine_editors")
 TESTS.append("native_focus_test.py")
 TESTS.insert(23, "badpc_test.py")            # whole requests on a PC that is slow, moves its controls and loses a press
 TESTS += ["runs_test.py", "once_test.py", "course_test.py", "course_ui_test.py", "amend_test.py", "cues_test.py", "fields_test.py", "split_test.py", "tutor_test.py", "abroad_test.py", "runsafe_test.py", "runstress_test.py", "runsquiet_test.py", "runsfuzz_test.py"]          # routines by voice
@@ -99,7 +102,8 @@ TESTS.append("trail_test.py"); STRICT.add("trail")
 TESTS.append("filework_test.py")
 TESTS.append("answersdeep_test.py")
 TESTS.append("stepback_test.py")
-TESTS += ["devaddons_test.py " + x for x in ("code snippets editor", "git", "trace", "review codefind", "build terminal pair", "hub ports together")]; STRICT.add("devaddons")
+# Each kit cold load is still a fresh process. The routing comparison has no speed limit.
+TESTS += ["devaddons_test.py " + x for x in ("code snippets", "editor", "git", "trace", "review", "codefind", "build", "terminal pair", "hub ports", "together")]; STRICT.add("devaddons")
 ELSEWHERE["board"] = "excalidraw.com in a Chrome"
 TESTS.append("broken_test.py held_habits held_settings missing_plans half_emoji left_out held_layouts held_calendar full_disk")
 ELSEWHERE["dictate"] = "Chrome, Cua Driver and a hidden desktop for the editing tests"
@@ -150,14 +154,17 @@ TESTS.insert(20, "java_test.py plain"); ELSEWHERE["tk"] = "a hidden desktop"
 
 # One run for all 31 languages takes longer than a test may. The groups are about as long as each other
 LANGUAGES = "es de fr pt it", "nl pl sv", "da no fi", "cs sk hu", "ro tr", "ru uk", "el bg hr", "id vi", "ca he", "ar hi", "ja zh", "ko", "th"
-for t in ("tongue_test.py", "ends_test.py", "longtalk_test.py"): TESTS[TESTS.index(t):TESTS.index(t) + 1] = [f"{t} {x}" for x in LANGUAGES]
-TESTS.append("longtalk_test.py rules en")
+for t in ("tongue_test.py", "ends_test.py", "longtalk_test.py"):
+    groups = ("es de", "fr pt it", *LANGUAGES[1:], "rules", "en") if t == "longtalk_test.py" else LANGUAGES
+    TESTS[TESTS.index(t):TESTS.index(t) + 1] = [f"{t} {x}" for x in groups]
 TESTS.append("gathered_test.py")
 TESTS.append("start_test.py")
 TESTS[8:8] = ["renew_test.py words download look news stage signature leaving switch", "renew_test.py owners cut trouble git session"]; STRICT.add("renew")
 TESTS.append("signing_test.py"); STRICT.add("signing")          # which jobs of a release run, and who gets at the secrets
 TESTS.append("key_test.py"); STRICT.add("key")
 TESTS.append("toolrisk_test.py"); STRICT.add("toolrisk")
+TESTS.append("refund_test.py"); STRICT.add("refund")          # money to a customer needs his yes
+TESTS.append("moneywords_test.py"); STRICT.add("moneywords")          # and so does every other button that moves money, ends something or binds him, in all languages
 TESTS.append("servers_late_test.py"); STRICT.add("servers_late")          # what a server that is still starting may not hide
 TESTS.append("geometry_test.py")
 TESTS.append("results_test.py")
@@ -693,6 +700,7 @@ TESTS.append("agentlog_test.py"); STRICT.add("agentlog")
 TESTS.append("elsewhere_test.py")          # the stand-in for Windows: it is for Linux, and here it only says so
 TESTS.append("restart_test.py")
 TESTS.append("whole_test.py")
+TESTS.append("affected_test.py")
 TESTS.append("dictabroad_test.py")
 TESTS.append("onward_test.py"); STRICT.add("onward")
 TESTS.append("facts_test.py"); STRICT.add("facts")
@@ -712,8 +720,11 @@ for practice in "across asks_real attacker_real bulk call controls day drops fol
 
 # How long each takes, in seconds, and how many processors it keeps busy meanwhile: many only wait. `check.py times` measures both and writes them there.
 # They only decide what starts first, what runs beside it and which machine gets it: a test that is not there runs just the same.
+# Wall-only rows start with farm medians, or a split's share of its old group's time until its first measurement.
 TIMES = LAB / "times.json"
-SECONDS, BUSY = ({t: x[n] for t, x in json.loads(TIMES.read_text("utf-8")).items()} for n in (0, 1))
+MEASURED = json.loads(TIMES.read_text("utf-8"))
+SECONDS = {t: x[0] for t, x in MEASURED.items()}
+BUSY = {t: x[1] for t, x in MEASURED.items() if len(x) > 1}  # farm logs have wall time only; assume a whole processor until measured
 AT_ONCE = int(os.environ.get("CHECK_AT_ONCE") or min(4, os.cpu_count() or 2))          # processors to use. One test needs one at most, or it counts as that
 ROOM = AT_ONCE / 4          # so many of them have to be idle before one more test starts
 LOADING = 5          # seconds in which a test counts as busy whatever it does later: it loads the program first
@@ -724,12 +735,13 @@ def busy(test): return min(1, BUSY.get(test, 1))
 
 def timed(test):
     """The add-on kit times a real cold load against 400 ms, and Paint a stop with a whole second drawing against two seconds. The start with every add-on is timed too, and how soon the sheet shows. An order that takes back the one before has to begin within a second, and 0.7 of it are the ears and a pause on purpose. The best of seven pauses may be 25 ms longer than it has to. A new answer has to begin within a second, and the rest of the old one takes 1.1. Each of these runs alone, and the others wait for them."""
+    if test == "devaddons_test.py together": return False
     return name(test) in ("devaddons", "addon_together", "gaps", "everypc", "warm") or test in ("voice/rules.py paint", "voice/rules.py corrections", "sheet_test.py startup")
 
 
 def calm(test):
     """These play a conversation by a real clock: what comes too late counts as another sentence. While one of them runs, a processor more stays free."""
-    return name(test) in ("pauses", "interrupt", "unhurried") or test in ("voice/rules.py talk1", "voice/rules.py talk2", "voice/rules.py talk3", "voice/rules.py physical")
+    return name(test) in ("pauses", "interrupt", "unhurried") or test in ("voice/rules.py talk1", "voice/rules.py talk2", "voice/rules.py talk3", "voice/rules.py physical", "voice/rules.py calls")
 
 
 def longest(some): return sorted(some, key=lambda t: (-SECONDS.get(t, 9), t))          # one that starts last and takes two minutes keeps everybody waiting
@@ -782,7 +794,9 @@ def used(job):
 
 def compiled():
     """Python's own copies of the program, the tests and what comes with Python, as install.ps1 makes them. The tests write none, so without these each of them would compile all it loads."""
-    for folder in (SRC, LAB, sysconfig.get_path("stdlib")): subprocess.run([sys.executable, "-m", "compileall", "-q", "-j", "0", "-x", r"(?i)node_modules|site-packages|[\\/]lib[\\/](test|idlelib)[\\/]", str(folder)], capture_output=True, creationflags=HIDE)          # where nothing may be written it stays slow
+    subprocess.run([sys.executable, "-m", "compileall", "-q", "-j", "0", "-x", r"(?i)node_modules|site-packages|[\\/]lib[\\/](test|idlelib)[\\/]", str(SRC), str(LAB), str(TOP / "kit"), sysconfig.get_path("stdlib")], capture_output=True, creationflags=HIDE)
+    # Tests cannot write bytecode. Make tongue's content-checked TOML cache and the COM bindings once, before any race.
+    subprocess.run([sys.executable, "-c", "import tongue; import comtypes.client as c; c.GetModule('UIAutomationCore.dll')"], cwd=SRC, capture_output=True, creationflags=HIDE)
 
 
 def run(test, tmp, limit=170, cost=None):
@@ -820,7 +834,7 @@ TESTS.append("alike_test.py")
 STRICT.add("delivery")
 TESTS += ["project_start_test.py"]
 STRICT.add("project_start")
-TESTS += ["agent_voice_test.py", "omp_binding_test.py", "omp_cold_test.py", "omp_outbound_test.py",
+TESTS += ["agent_voice_test.py requests", "agent_voice_test.py origin", "omp_binding_test.py", "omp_cold_test.py", "omp_outbound_test.py",
           "omp_reply_test.py", "omp_status_test.py", "omp_upgrade_test.py"]
 STRICT |= {"agent_voice", "omp_binding", "omp_cold", "omp_outbound", "omp_reply", "omp_status", "omp_upgrade"}
 TESTS += ["agent_end_test.py", "agent_watch_failure_test.py", "speech_delivery_test.py"]
@@ -854,6 +868,8 @@ STRICT.add("agent_whole_request")
 TESTS.append("his_day_test.py")
 TESTS.append("codevalue_test.py")
 TESTS.append("deskwork_test.py")
+TESTS.append("wordsense_test.py")
+TESTS.append("quick_order_test.py"); STRICT.add("quick_order")
 for suite in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):          # not "name": that is a function here
     TESTS.append(suite + "_test.py")
     STRICT.add(suite)
@@ -936,7 +952,6 @@ def main(words):
         if quick: reading()
         else:
             compiled()
-            subprocess.run([sys.executable, "-c", "import comtypes.client as c; c.GetModule('UIAutomationCore.dll')"], capture_output=True, creationflags=HIDE)      # written once per PC; two tests that write it at once spoil it
             picked = share(TESTS, *part) if part else longest(t for t in TESTS if not words or name(t) in words)          # shared out before anything is left out: every machine has to come to the same
             if part: print(f"Share {part[0]} of {part[1]}: {len(picked)} of {len(TESTS)} tests", flush=True)
             if not CHROME and "sheet_test.py startup" in picked: picked.remove("sheet_test.py startup"); print("LOOK  no Chrome here, so lab/sheet_test.py was left out")
@@ -944,7 +959,7 @@ def main(words):
             if not shutil.which("node") and "mate_test.py" in picked: picked.remove("mate_test.py"); print("LOOK  no Node.js here, so lab/mate_test.py was left out")
             if CI and "bell_test.py" in picked: picked.remove("bell_test.py"); print("LOOK  nobody has tried yet whether Windows keeps timers for programs on GitHub's machines, so lab/bell_test.py was left out")
             failed = tests(picked, tmp, once, [reading] * reads, cost)
-            if cost: TIMES.write_text("{\n" + ",\n".join(f"{json.dumps(t)}: {json.dumps(x)}" for t, x in sorted(({t: [SECONDS[t], BUSY[t]] for t in TESTS if t in SECONDS} | cost).items())) + "\n}\n", "utf-8")
+            if cost: TIMES.write_text("{\n" + ",\n".join(f"{json.dumps(t)}: {json.dumps(x)}" for t, x in sorted(({t: MEASURED[t] for t in TESTS if t in MEASURED} | cost).items())) + "\n}\n", "utf-8")
     except KeyboardInterrupt: print("stopped"); return 130
     finally:
         gone(tmp)

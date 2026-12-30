@@ -20,8 +20,22 @@ from pc import Trouble
 NUMBERS = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split()
 NUMBER = rf"(?:[0-9]{{1,4}}|{'|'.join(NUMBERS)})"
 THE = r'(?:(?:this|that|these|those|the|my|selected|marked|all|of) )*'
-BILLS = rf'(?:{THE}(?:(?P<count>{NUMBER}) )?(?:invoices?|bills?|receipts?)(?: pdfs?| details| data)?)'
-IMPORT = re.compile(rf'(?:put|get|add|log|copy|import|enter|transfer|take) (?:the (?:data|details) (?:of|from) )?{BILLS}(?: and (?:put|enter) them)? (?:in|into|in to|to|onto) {THE}(?:sheet|spreadsheet|workbook|excel(?: sheet)?|csv|one)')
+BILL = r'(?:(?:saved|scanned|marked|selected|pdf|email|mail|attached) )*(?:invoices?|bills?|receipts?)(?: pdfs?| details| data| files?| pictures?| photos?| scans?| attachments?)?'
+BILLS = rf'(?:{THE}(?:(?P<count>{NUMBER}) )?{BILL}(?: and {THE}{BILL})?(?: (?:from|in) (?:this|the|my) (?:folder|selection))?)'
+SHEET = rf'{THE}(?:(?:a|an) )?(?:new )?(?:excel )?(?:sheet|spreadsheet|workbook|excel|csv|one)'
+IMPORT = re.compile(rf'(?:put|get|add|log|copy|import|enter|transfer|take|turn|convert|organize|compile|list|collect|combine|summarize|move|export|dump|save) (?:the (?:data|details) (?:of|from) )?{BILLS}(?: and (?:put|enter) them)? (?:in|into|in to|to|onto|as|on) {SHEET}')
+MAKE = re.compile(rf'(?:make|build|create|prepare|generate|give me|set up|put together|start|produce)(?: me)? {SHEET} (?:from|for|of|with|listing|using|out of|containing) {BILLS}')
+MONTHS = 'january february march april may june july august september october november december'.split()
+UNPAID = re.compile(r"\b(?:unpaid|outstanding|unsettled|(?:not|never|haven't|hasn't|isn't|aren't|weren't|didn't)(?: yet| been| already| still| got)* (?:paid|pay|settled)|needs? (?:payment|paying|to pay|to be paid)|(?:left|yet|have) to pay|still open|owe)\b")
+DOCUMENTS = {'invoice', 'invoices', 'bill', 'bills', 'receipt', 'receipts'}
+SHEETS = {'sheet', 'spreadsheet', 'workbook', 'excel'}
+MAKE_WORDS = set('put get add log copy import enter transfer take turn convert organize compile list collect combine summarize export dump save make build create prepare generate give set start produce pull gather extract populate'.split())
+SELECTION = set("all of the my our these those ones this that them selected highlighted marked files selection folder currently current here pdf pdfs attached documents pictures scans photos images in from on out among for me i you please can could would just go through take look at and".split())
+SHEET_WORDS = MAKE_WORDS | DOCUMENTS | SHEETS | SELECTION | set("a an new into with to up together one single as onto details data information info using want need containing each row per everything ve i've its it into listing list date dates vendor vendors amount amounts supplier suppliers total totals numbers number columns column tax net currency due receipt's invoice's".split())
+QUESTION_WORDS = SELECTION | DOCUMENTS | set("show list find tell give identify check which what are is have has we do did been yet still that remain remains need needs to be got were any there left pay paid owe owing money outstanding unpaid not settled unsettled open paying already balance payments payment with pick only off or never if see whether let know report get pull up waiting being need haven't hasn't isn't aren't weren't didn't".split())
+SPENDING_WORDS = SELECTION | DOCUMENTS | set("software what's whats how much what was did we have my our is me tell give show on total amount spent spend spending pay paid cost costs charges expenses expense expenditure outlay purchases during month calculate add up sum tally break down altogether exactly back about overall come to went toward towards figure out number across altogether money find check".split())
+REMOTE = ' using the brain for scans'
+LOCAL = ' on this pc only'
 FORM = rf'{THE}(?:pdf )?form'
 SOURCE = rf'{THE}(?:pdf|invoice|document)'
 FILL = re.compile(rf'(?:(?:fill(?: out| in)?|populate) {FORM} (?:from|using|with) {SOURCE}|use {SOURCE} to fill(?: out| in)? {FORM}|copy the details from {SOURCE} into {FORM})')
@@ -36,11 +50,24 @@ def number(value):
 
 def request(text):
     text = reflex.plain(reflex.smooth(text)).replace('p d f', 'pdf')
-    if m := IMPORT.fullmatch(text):
+    text = text.removesuffix(REMOTE).removesuffix(LOCAL)
+    if m := IMPORT.fullmatch(text) or MAKE.fullmatch(text):
         singular = re.search(r'\b(?:invoice|bill|receipt)\b(?! (?:pdfs|details|data)\b)', text)
         count = number(m['count']) if m['count'] else 1 if singular else None
-        kind = '.csv' if text.endswith(' csv') else '.xlsx' if re.search(r' (?:workbook|excel(?: sheet)?)$', text) else None
+        kind = '.csv' if ' csv' in text else '.xlsx' if re.search(r' (?:workbook|excel)\b', text) else None
         return 'rows', (count, kind)
+    tokens = set(text.split())
+    if tokens & SHEETS and tokens & DOCUMENTS and tokens <= SHEET_WORDS and tokens & MAKE_WORDS:
+        return 'rows', (None, '.xlsx' if 'excel' in tokens else None)
+    if 'software' in tokens and re.search(r"\b(?:how much|spent|spend|spending|pay|paid|cost|costs|expenses?|charges|total|sum|add up|outlay|purchases|bill|bills|expenditure)\b", text):
+        months = [i for i, name in enumerate(MONTHS, 1) if name in tokens or name + "'s" in tokens]
+        years = re.findall(r'\b(?:19|20)\d\d\b', text)
+        scope = tokens - set(years) - set(MONTHS) - {name + "'s" for name in MONTHS}
+        if len(months) == 1 and len(years) <= 1 and scope <= SPENDING_WORDS and not text.startswith('pay '):
+            return 'spend', (months[0], int(years[0]) if years else None)
+    if tokens & (DOCUMENTS | {'these', 'those', 'ones'}) and tokens <= QUESTION_WORDS and UNPAID.search(text):
+        if not re.search(r"^(?:pay|settle)\b|\b(?:and|please|you) pay\b|\b(?:not|aren't|isn't) (?:unpaid|outstanding|unsettled)\b", text):
+            return 'unpaid', None
     if FILL.fullmatch(text):
         return 'form', None
     if m := RENAME.fullmatch(text):
@@ -136,21 +163,36 @@ def facts(reader):
     return {k: next(iter(v)) for k, v in found.items() if len(v) == 1 and None not in v}
 
 
+def local_folder(folder):
+    return bool(folder and re.match(r'^[a-z]:[\\/]', str(folder), re.I) and ctypes.windll.kernel32.GetDriveTypeW(folder.anchor) in (2, 3) and folder.resolve() == folder)
+
+
 class Batch:
-    def __init__(self, chores, selected, folder):
+    def __init__(self, chores, selected, folder, *, invoices_only=False):
         from chores import in_order
         self.chores, self.host = chores, chores.host
         self.files, self.pdf = (self.host.addons.get(k) for k in ('system', 'pdfform'))
         if not self.files or not self.pdf:
             raise Trouble('I need Files and PDF forms switched on to work on the selected documents')
-        if not folder or not selected or not re.match(r'^[a-z]:[\\/]', str(folder), re.I) or ctypes.windll.kernel32.GetDriveTypeW(folder.anchor) not in (2, 3) or folder.resolve() != folder:
+        if not local_folder(folder) or not selected:
             raise Trouble('select the files together in one local folder in File Explorer')
-        if len(selected) > 101 or len(set(selected)) != len(selected) or any(p.parent != folder or words.shown(p.name) != p.name or not p.name.isprintable() for p in selected):
-            raise Trouble('select up to 100 documents with plain names in the same folder')
+        if invoices_only and len(selected) == 1 and selected[0].parent == folder and selected[0].is_dir():
+            import invoices
+            from itertools import islice
+            folder = selected[0]
+            if not local_folder(folder):
+                raise Trouble('select a local folder, not a shortcut')
+            self.pdf.may(str(folder))
+            selected = list(islice((p for p in folder.iterdir() if p.suffix.lower() in invoices.SOURCES), 121))
+            if not selected or len(selected) > 120:
+                raise Trouble('select a folder containing 1 to 120 invoices')
+        limit = 120 if invoices_only else 100
+        if len(selected) > limit + 1 or len(set(selected)) != len(selected) or any(p.parent != folder or words.shown(p.name) != p.name or not p.name.isprintable() for p in selected):
+            raise Trouble(f'select up to {limit} documents with plain names in the same folder')
         self.folder, self.marks, self.bad = folder, {}, []
         self.paths = in_order(selected)
         self.docs = [p for p in self.paths if p.suffix.casefold() == '.pdf']
-        if len(self.docs) > 100:
+        if not invoices_only and len(self.docs) > 100:
             raise Trouble('select up to 100 PDFs at a time')
 
     def check(self):
@@ -206,11 +248,11 @@ class Batch:
 
     def run(self, work, step):
         action, option = work
-        if not self.docs or action != 'rows' and self.paths != self.docs:
-            raise Trouble('select the PDFs' + (' and one register' if action == 'rows' else ' only') + ' in Explorer')
-        if action == 'rows':
-            result = self.rows(*option)
-        elif action == 'names':
+        if action in ('rows', 'spend', 'unpaid'):
+            return self.invoices(action, option)
+        if not self.docs or self.paths != self.docs:
+            raise Trouble('select the PDFs only in Explorer')
+        if action == 'names':
             result = self.names(step, *option)
         elif action == 'form':
             result = self.form()
@@ -218,13 +260,38 @@ class Batch:
             result = self.merge(option)
         return result + (' Left out: ' + '; '.join(self.bad) + '.' if self.bad else '') + ' Say undo to put it back.'
 
-    def rows(self, count, kind):
+    def invoices(self, action, option):
+        import invoices
+        inputs = [p for p in self.paths if p.suffix.lower() in invoices.SOURCES]
+        if not 1 <= len(inputs) <= 120:
+            raise Trouble('select 1 to 120 invoice PDFs or receipt pictures')
+        text = reflex.plain(reflex.smooth(self.host.said))
+        # Never infer permission from a planner step. An explicit local restriction wins.
+        remote = (text.endswith(REMOTE) and LOCAL not in text and bool(request(self.host.said))
+                  and re.search(r'\busing the brain for scans[.!? ]*$', self.host.order or '', re.I))
+        if action == 'rows':
+            count, kind = option
+            if count is not None and count != len(inputs):
+                raise Trouble(f'you asked for {count} but selected {len(inputs)} documents. Select the exact set')
+            if len(inputs) != len(self.paths):
+                return self.rows(inputs, kind, remote) + (' Left out: ' + '; '.join(self.bad) + '.' if self.bad else '') + ' Say undo to put it back.'
+            if kind == '.csv' or re.search(r'\b(?:this|that|my|the) (?:excel )?(?:sheet|spreadsheet|workbook|one)\b', text):
+                raise Trouble('select the saved register too, or ask for a new sheet')
+        elif len(inputs) != len(self.paths):
+            raise Trouble('select just invoice PDFs and receipt pictures')
+        bills = invoices.read(self, inputs, remote)
+        self.check()
+        if action == 'rows':
+            return invoices.create(self, bills) + invoices.warnings(bills) + ' Say undo to put it back.'
+        self.unchanged()
+        return invoices.answer(bills, action, option) + invoices.warnings(bills)
+
+    def rows(self, inputs, kind, remote):
+        import invoices
         import register
-        targets = [p for p in self.paths if p not in self.docs]
+        targets = [p for p in self.paths if p not in inputs]
         if len(targets) != 1 or targets[0].suffix.casefold() not in ('.csv', '.xlsx'):
-            raise Trouble('select one saved CSV or Excel register together with the invoice PDFs')
-        if count is not None and count != len(self.docs):
-            raise Trouble(f'you asked for {count} but selected {len(self.docs)} PDFs. Select the exact set')
+            raise Trouble('select one saved CSV or Excel register together with the invoices')
         target = targets[0]
         if kind and target.suffix.casefold() != kind:
             raise Trouble('select the ' + ('Excel workbook' if kind == '.xlsx' else 'CSV') + ' you asked for')
@@ -232,12 +299,24 @@ class Batch:
             raise Trouble('that register has other links. Select a plain file')
         sheet = register.Register(target, self.read(target))
         head = sheet.rows[0]
-        keys = list(map(field, head))
+        keys = [invoices.heading(h) for h in head]
         if not all(keys) or len(set(keys)) != len(keys) or any(words.shown(x) != x for x in head):
             raise Trouble('unclear or repeated heading. Use labels like Invoice number, Customer, Date and Total')
         rows, plan = [], []
-        records = list(self.records(keys))
-        ids = Counter(r['invoice'].casefold() for _, r in records if 'invoice' in r)
+        bills = invoices.read(self, inputs, remote)
+        if 'currency' not in keys and len({b.data['currency'] for b in bills if 'currency' in b.data}) > 1:
+            raise Trouble('the invoices use several currencies. Add a Currency column or ask for a new sheet')
+        records = []
+        for bill in bills:
+            row = {k: str(v) for k, v in bill.data.items()}
+            row['source'] = bill.path.as_uri()
+            row['check'] = '; '.join(bill.issues) or 'OK'
+            missing = [k for k in keys if k not in row]
+            if bill.mismatch() or bill.duplicate or missing:
+                self.bad.append(f'{bill.path.name}: ' + ('; '.join(bill.issues) or 'missing or unclear ' + ', '.join(missing)))
+            else:
+                records.append((bill.path, row))
+        ids = Counter(b.data['invoice'].casefold() for b in bills if 'invoice' in b.data)
         if 'invoice' in keys:
             at = keys.index('invoice')
             ids.update(r[at].strip().casefold() for r in sheet.rows[1:] if at < len(r))
@@ -253,10 +332,11 @@ class Batch:
         if not rows:
             raise Trouble('no clear new rows. ' + '; '.join(self.bad))
         raw = sheet.appended(rows)
-        self.approve(f'Append {len(rows)} rows to {target.name}', [' | '.join(head), *plan])
+        caution = invoices.warnings(bills)
+        self.approve(f'Append {len(rows)} rows to {target.name}', [' | '.join(head), *plan, *([caution] if caution else [])])
         register.save(self.host, sheet, raw, self.unchanged)
         self.files.files.dirty.add(str(self.folder))
-        return f'Added and checked {len(rows)} rows in {target.name}.'
+        return f'Added and checked {len(rows)} rows in {target.name}.' + caution
 
     def names(self, step, keys, singular):
         if singular and len(self.docs) != 1:

@@ -1552,6 +1552,7 @@ class Page(Window):
     cleared = ""                # what was closed on the way to a control
     touched = None                          # gives another number as soon as he clicks or types in this window himself
     into, fed_in, touched_was, left_mid, lent = None, None, None, False, False         # see goes_on()
+    brought = None                              # what was last brought into view from here, and where it stood then
     seat, proves, headed, last_key, mouse_was, watchful, pane, proven_at = None, False, "", 0, None, 0, None, 0        # what had the cursor when that was last proven; the title then; when Windows last heard of a key, and where the mouse was
     swapped = {}                # boxes that the page replaced while they were filled, and the new ones
 
@@ -1576,6 +1577,11 @@ class Page(Window):
                 if now != seen:
                     seen, since = now, time.perf_counter()
                 elif (rests := time.perf_counter() - since) > .11 and self.is_all(rests):
+                    # The frame can be filled between the reading and that look: then nothing is busy any more, and what was read is still the frame. Asked by its rows, because a ticker or a picture that moves never stops announcing.
+                    if not self.begun[1] or changes.mark(self.at["window_id"]) != self.begun[1]:
+                        self.steady()
+                        if [(r["role"], r["label"], r["value"]) for r in self.body] != seen:
+                            continue
                     known.thin = (self.title, self.url)
                     break
                 time.sleep(.06)
@@ -2079,6 +2085,10 @@ class Page(Window):
         if p:
             p.QueryInterface(U.IUIAutomationScrollItemPattern).ScrollIntoView()
             self.stands_still(el)
+            try:
+                self.brought = tuple(el.GetRuntimeId() or ()), box_of(el)       # this move was ours, see stepfresh.live
+            except (comtypes.COMError, AttributeError):                 # only a note: without it stepfresh refuses, and within() still looks where the control is now
+                self.brought = None
 
     def stands_still(self, el, least=.15, most=1.5):
         """Waits while this moves, and a moment longer: a page tells where its parts are only now and then."""
@@ -3803,6 +3813,11 @@ class Page(Window):
         if taken:
             native.FED[self.at["window_id"]] = time.perf_counter()
 
+    def on_to(self, field):
+        """What is typed from now on goes into this field of a date, which has just been pressed. The one before it was a box of its own, and Chrome goes on from that by itself when it is full."""
+        if self.fed_in is not None:
+            self.into, self.seat, self.fed_in, self.proven_at = field, None, "", 0
+
     def digits(self, text):
         """A number, into one field of a date. Firefox goes by the keys there, and those of the number block are the same on every keyboard."""
         if not self.fox:
@@ -5068,9 +5083,13 @@ class Page(Window):
             raise Stop("there is nothing to scroll here")
         (x, y), turn = mid or native.free(self.at["window_id"], (box.left, box.top, box.right, box.bottom), .5), self.turner(gone)
         turns = dict(down=-6, up=6, bottom=-60, top=60)[where]
-        for _ in range(abs(turns)):
+        import access
+        gap = access.wheel_gap(.01)
+        for i in range(abs(turns)):
+            if i and gap:
+                letgo.pause(gap)
+            letgo.check()
             turn(x, y, 120 if turns > 0 else -120)
-            letgo.pause(.01)
 
     def turner(self, gone=None):
         """A function that turns the wheel at a spot of this page. In Firefox no longer once he has gone to another tab, or another window lies there: it would move what he is reading."""

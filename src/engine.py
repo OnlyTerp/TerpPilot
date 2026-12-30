@@ -5,7 +5,7 @@ and it goes into his project only after his yes. We leave a question in .godot/t
 service, and it runs nothing that comes in. Each change is one step of Godot's own undo, and "undo that" takes it back only while it is still the last one.
 What needs no helper goes without it: running, stopping, looking for files, exporting.
 
-Unity and Unreal: their errors, out of the logs that their makers document, and the files of the project. Their shortcuts are in book/.
+Unity and Unreal: editorlink handles direct commands; project files and error logs also work without an editor helper.
 The words he says are taken apart in enginewords.py.
 """
 import difflib
@@ -24,6 +24,7 @@ from pathlib import Path
 
 import psutil
 
+import editorlink
 import enginewords as say
 import native
 import pc
@@ -402,6 +403,14 @@ class Engine:
         front = str(getattr(window, "app", "") or "").casefold().startswith(("godot", "unity.exe", "unrealeditor"))
         if not front and not re.search(r"(?i)\b(?:godot|the game|my game|import|the (?:error|crash))\b", text):
             return None
+        if front and not window.app.casefold().startswith("godot"):
+            e = self.at(window)
+            if not e or e.engine not in editorlink.HELPERS:
+                return None
+            if step := editorlink.step(e, text):
+                return step
+            some = say.steps(text)
+            return dict(do="engine", **some[0]) if some and len(some) == 1 and some[0]["act"] in ("error", "find") and self.fits(e, some[0]) else None
         some = [dict(act="leave")] if re.fullmatch(r"(?:take|remove|delete|get)(?: out)? your helper(?: out)?(?: (?:of|from) (?:this|the|my) (?:project|game)| of (?:here|godot))?", say.clear(text)) else [dict(act="back")] if undo.asked(say.clear(text)) == dict(do="undo") else [dict(act="back", redo=True)] if re.fullmatch(r"redo(?: (?:it|that|the last (?:one|change|step)))?", say.clear(text)) else say.steps(re.sub(r"(?i) in godot\b", "", text))
         if not some or not front and any(s["act"] not in ("run", "stop", "error", "import", "agent") for s in some):
             return None
@@ -410,8 +419,6 @@ class Engine:
             return None
         if getattr(window, "hasty", False):
             return dict(do="engine", act="each", steps=some)
-        if e.engine != "godot":
-            return dict(do="engine", **some[0]) if len(some) == 1 and some[0]["act"] in ("error", "find") and self.fits(e, some[0]) else None
         if not e.ready():
             if all(s["act"] in ("run", "stop") and not s.keys() - {"act", "current"} for s in some) and len(some) == 1 or all(s["act"] in ("find", "uses", "export") and self.fits(e, s) for s in some):
                 return dict(do="engine", **some[0]) if len(some) == 1 else None
@@ -503,6 +510,12 @@ class Engine:
 
     def serve(self, step, window=None):
         self.halt, self.window = False, window
+        if step.get("act") == "editor":
+            e = self.at(window)
+            if not e or e.engine not in editorlink.HELPERS:
+                raise Trouble("Put the editor you asked about in front first")
+            step["came"] = editorlink.serve(self, e, step)
+            return step["came"]
         e = self.near(window)
         if not e:
             raise Trouble("no game engine with a project is open here")
@@ -514,7 +527,7 @@ class Engine:
             if not do:
                 raise Trouble(f"there is no {s.get('act')!r} for engine")
             if e.engine != "godot" and s["act"] not in ("error", "find"):
-                raise Trouble("I can read the errors and find files there, and press its shortcuts")
+                raise Trouble("For editor changes, ask me directly with that editor in front")
             try:
                 out.append(do(e, s))
             except Trouble as why:
@@ -1189,7 +1202,7 @@ class Engine:
     def do_error(self, e, s):
         x, every = self.errors(e)
         if not x:
-            return "I see no errors: nothing stopped the game, and the Errors list is empty."
+            return "I found no recent errors in the editor log." if e.engine != "godot" else "I see no errors: nothing stopped the game, and the Errors list is empty."
         at = self.where(x)
         script, line = (at[0], int(at[1])) if at else ("", 0)
         full = e.folder / script.removeprefix("res://") if script else None
@@ -1449,7 +1462,7 @@ class Engine:
                     shutil.copyfileobj(a, b)
                 sort = next((k for k in ("scene", "picture", "sound", "model", "font", "script") if out.suffix.casefold() in SORTS[k]), "other file")
                 count[sort] = count.get(sort, 0) + 1
-            os.replace(half, to)
+            pc.patient(lambda: os.replace(half, to))          # a virus scanner still reads what was just written there
         except (OSError, zipfile.BadZipFile) as x:
             raise Trouble(f"copying {path.name} did not work: {getattr(x, 'strerror', '') or 'the file is broken'}")
         finally:

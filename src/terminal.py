@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 import unicodedata
 from pathlib import Path
@@ -402,6 +403,76 @@ def inside(hwnd):
 
 def plain(name):
     return re.sub(r"\.(?:exe|com)$", "", name.casefold())
+
+
+def verdict(line, code, goal):
+    """An exit status, not the prompt or a program's claim to have passed. One is an answer for a few simple queries."""
+    if code is None:
+        return "terminal", "unknown", 0
+    if code == 1 and not re.search(r"[;&|<>`$\r\n]", line):
+        query = flat(line)
+        if re.match(r"^(?:(?:grep|rg)(?:\.exe)?|git(?:\.exe)? grep) ", query):
+            return "terminal", "good", 0
+        if (re.match(r"^git(?:\.exe)? diff ", query) and "--exit-code" in query.split(" -- ", 1)[0].split()
+                and re.search(r"(?i)\?|\b(?:what changed|any differences|are there|show me|tell me|whether)\b", goal)):
+            return "terminal", "good", 0
+    return "terminal", "failed" if code else "good", 0
+
+
+class Command:
+    """Watch the new direct child of the one shell in this console. Never append a probe to the line he approved.
+    A builtin, a compound line, or a process that was already gone before we could identify it has no verified exit.
+    """
+
+    def __init__(self, shell, line, goal):
+        self.over, self.result = threading.Event(), ("terminal", "unknown", 0)
+        threading.Thread(target=self.watch, args=(shell, line, goal, time.time()), daemon=True).start()
+
+    def watch(self, shell, line, goal, begun):
+        import psutil
+        try:
+            cmd, *args = line.split()
+            end = time.monotonic() + 1
+            while time.monotonic() < end:
+                children = [p for p in shell.children() if p.create_time() >= begun]
+                if children:
+                    if len(children) != 1:
+                        return
+                    child = children[0]
+                    if plain(child.name()) != plain(cmd) or child.cmdline()[1:] != args:
+                        return
+                    self.result = verdict(line, child.wait(timeout=6), goal)
+                    return
+                time.sleep(.01)
+        except (psutil.Error, OSError):
+            pass
+        finally:
+            self.over.set()
+
+    def finish(self, seconds):
+        self.over.wait(seconds)
+        return self.result
+
+
+def observe(window, entered, goal):
+    """Called at Enter, also for code and the terminal add-on, after the usual approval."""
+    import psutil
+    shown = getattr(window, "term", None)
+    if not shown or not (prompt := PROMPT.match(shown.before)):
+        return entered.strip() or standing(window), None
+    line = (shown.before[prompt.end():] + entered).strip()
+    if not re.fullmatch(r"[\w.-]+(?:[ \t]+[\w./:\\=-]+)*", line) or shown.lines[shown.at][len(shown.before):].strip():
+        return line, None
+    console = inside(window.at["window_id"])
+    if not console or console["mute"] or console["why"]:
+        return line, None
+    shells = [p for p, who in zip(console.get("pids", ()), console["who"]) if plain(who) in SHELLS | {"cmd", "pwsh", "powershell"}]
+    if len(shells) == 1:
+        try:
+            return line, Command(psutil.Process(shells[0]), line, goal)
+        except psutil.Error:
+            pass
+    return line, None
 
 
 def full(window, now):

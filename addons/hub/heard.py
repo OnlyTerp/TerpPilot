@@ -49,6 +49,8 @@ THAT = rf"(?:the|this|that|my) {PR}"
 ON = rf"(?: (?:on|in|of|for|from) (?:{ONE}|{THAT}))?"
 CHECKS = r"(?:checks|c ?i|pipeline|ci checks|github checks|github actions)"
 RULES = [(re.compile(p), s) for p, s in (
+    (rf"(?:is|does) {ONE} (?:look )?(?:safe|risky|ready|ok|okay)(?: to merge)?|what (?:did|does) {ONE} (?:do|change)|(?:review|explain) {ONE}", dict(act="review")),
+    (rf"(?:show me|jump to|open) the (?:risky|riskiest) (?:part|bit|line|section) (?:in|of) {ONE}", dict(act="review", jump=True)),
     (rf"(?:(?:are|is) there |do i have |have i got |what |which )?(?:any |the |my )?(?:open |new )?{PR}(?: are| is)? (?:waiting(?: (?:for|on) (?:me|my review))?|(?:for me )?to review|that need my review|i (?:need|have) to review)", dict(act="waiting")),
     (rf"(?:show me |list |what are |how are |read me )?my (?:own )?open {PR}", dict(act="mine")),
     (rf"(?:what(?:'s| is)|show me what is|is anything|is there anything) assigned to me (?:on|in) (?:github|git hub)", dict(act="assigned")),
@@ -88,7 +90,12 @@ def rule_of(text):
     return re.compile(re.sub(r"\(\?P<(\w+)>", number_it, text))
 
 
+PATCH = rf"(?:{THAT}|it|this|that|this one|that one|these changes|the changes|the diff|this diff|this patch)"
+RISK = r"(?:risk(?:s|y|ier|iest)?|dangerous|sketchy|concerning|suspicious|unsafe|critical|problematic|scary)"
 SAID = [(rule_of(p), needs, s) for p, needs, s in (
+    (rf"(?:show(?: me)?|open|jump(?: me)? to|take me to|go to|point me (?:to|at)|highlight|find) (?:the |any |a |that |those |most |potentially )*{RISK}(?: (?:part|bit|spot|section|area|line|change|edit|code|hunk|stuff|place|block|file|thing)s?)?(?: (?:of|in|from) {PATCH})?(?: in (?:my |the )?(?:editor|code|vs code))?", "pr", dict(act="review", jump=True)),
+    (rf"(?:(?:show|tell) me )?what (?:did|does|has|have|would|will) (?:{PATCH}|they|the agent) (?:just |actually |really )?(?:do|change[ds]?|modify|touch|affect|update|edit|break)|what(?:'s| is|s| has)? (?:been )?(?:changed|different|new|modified|edited|in the diff)(?: here| (?:in|on|with) {PATCH})?|(?:summari[sz]e|explain|review|walk me through|tell me about|give me (?:a|the) (?:summary|overview|rundown) of) {PATCH}", "pr", dict(act="review")),
+    (rf"(?:is|are|does|would) {PATCH} (?:look |seem |be )?(?:safe|ready|ok|okay|good|{RISK})(?: (?:to|for) (?:merge|merging|ship|a merge))?|is it (?:safe|okay|ok|risky) to merge(?: {PATCH})?|(?:can|should|could|would) (?:i|we|you) (?:safely )?merge {PATCH}(?: safely)?|(?:is there |do you see |are there )?(?:any(?:thing)?|what(?:'s| is| are|s)(?: the)?) (?:potential )?{RISK}(?: (?:here|(?:in|with|about|to|of|before) (?:merging )?{PATCH}))?|how risky (?:is|are) {PATCH}", "pr", dict(act="review")),
     (rf"why(?:'s| is| are| did| does|s) {BUILD} (?:so |still )?(?:red|broken|broke|failing|not green|not passing|dying|breaking){AGAIN}|(?:what|who) (?:just )?(?:broke|breaks) (?:{BUILD}|in c ?i|on github)|what(?:'s| is|s) (?:wrong|broken|up) (?:with|in) (?:{BUILD}|my checks|the checks)|why(?:'s| is|s) c ?i (?:mad|angry|red|failing|unhappy){AGAIN}", "code", dict(act="why", mine=True)),
     (r"why(?:'s| is|s) (?:it|this|this one|that|that one) (?:red|failing|not green)", "pr", dict(act="why")),
     (rf"why(?:'s| is| did| does|s) {DEPLOY} (?:fail|failed|failing|broken|red|not work|not go through|break|die){AGAIN}|what(?:'s| is|s) wrong with {DEPLOY}|what broke {DEPLOY}", "", dict(act="why", only="deploy")),
