@@ -91,9 +91,9 @@ class Typed(unittest.TestCase):
 
     def test_indent_of_the_place(self):
         has = 'class A:\n    def b(self):\n        x = 1\n        y = 2'
-        self.assertTrue(codetyped.same(has, 'x = 1\ny = 2', 'pycharm64.exe'))
+        self.assertTrue(codetyped.same(has, 'x = 1\ny = 2', 'idea64.exe'))
         self.assertFalse(codetyped.same(has, 'x = 1\ny = 2', 'Godot_v4.5.exe'))
-        self.assertFalse(codetyped.same(has, 'x = 1\ny = 3', 'pycharm64.exe'))
+        self.assertFalse(codetyped.same(has, 'x = 1\ny = 3', 'idea64.exe'))
 
 
 if __name__ == '__main__':

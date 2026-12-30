@@ -9,8 +9,8 @@ import borrow
 import deaf
 import pc
 
-PROGRAMS = re.compile(r"(?i)(?:godot.*|robloxstudio.*|zed|sublime_text|devenv|(?:rider|idea|pycharm|webstorm|clion|goland|rustrover|studio)(?:64)?)\.exe")
-SETS_INDENT = re.compile(r"(?i)(?:devenv|(?:rider|idea|pycharm|webstorm|clion|goland|rustrover|studio)(?:64)?)\.exe")        # these move what is pasted to the depth of its new place
+PROGRAMS = re.compile(r"(?i)(?:godot.*|robloxstudio.*|zed|sublime_text|devenv|(?:rider|idea|webstorm|clion|goland|rustrover|studio)(?:64)?)\.exe")           # not PyCharm: it moves the indent, and in Python that is the code
+SETS_INDENT = re.compile(r"(?i)(?:devenv|(?:rider|idea|webstorm|clion|goland|rustrover|studio)(?:64)?)\.exe")        # these move what is pasted to the depth of its new place
 UNDONE = "the editor did not take the text exactly, so I took it out again. The file is as it was"
 LEFT = "the editor did not take the text exactly, and I could not make sure that it is out again. Look at the script before anything else"
 

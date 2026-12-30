@@ -912,7 +912,8 @@ class Papers(Reader):
             raise Trouble(f"another program is just using {os.path.basename(path)}")
 
     def before_him(self, path, window):
-        """Is it a small text file of the folder that is open in front, and nothing private? He sees it there, so reading it needs no question."""
+        """Is it a small text file of the folder that is open in front, with nothing private in it, and did he say its whole name? "Read notes.txt" names it, although "notes" could be anything elsewhere.
+        In his editor or terminal a file of code of that project needs no name. What stands in salaries.csv or diary.txt nobody sees from the list of files, so those ask."""
         import carry, termflow
         app = (getattr(window, "app", "") or "").casefold()
         if not app or getattr(self.host, "by_phone", False) or getattr(getattr(self.host, "terppilot", None), "guest", None):
@@ -925,7 +926,9 @@ class Papers(Reader):
                 folder = place.folder if place and place.kind in ("code", "term") else ""
             else:
                 folder = ""
-            if not folder or self.secret(path) or termflow.PRIVATE.search(path) or os.path.splitext(path)[1].casefold() not in termflow.TEXT:
+            end, whole = os.path.splitext(path)[1].casefold(), set(tokens(stem(path)))
+            called = bool(whole) and whole <= set(tokens(self.host.said or ""))
+            if not folder or self.secret(path) or termflow.PRIVATE.search(path) or end not in (termflow.TEXT if called else termflow.CODE) or not called and app == "explorer.exe":
                 return False
             file, root = Path(path), Path(folder)
             if not (file.parent == root or app != "explorer.exe" and root in file.parents) or not all(termflow.local(x) for x in (file, *file.parents) if x == root or root in x.parents):

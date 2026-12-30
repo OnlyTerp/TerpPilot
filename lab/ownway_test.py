@@ -89,7 +89,8 @@ class SmallFile(unittest.TestCase):
         part.host = self.host = Box(said='What is in this folder and which port does it use?', addons=dict(playtest=Box(front=lambda w: self.place)), approve=lambda what: self.asked.append(what) or False,
                                     terppilot=Box(guest=None), system=Box(fresh=0))
 
-    def read(self, name, body, app='WindowsTerminal.exe', where=None):
+    def read(self, name, body, app='WindowsTerminal.exe', where=None, said='What is in this folder and which port does it use?'):
+        self.host.said = said
         path = (where or self.root) / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(body, 'utf-8')
@@ -100,26 +101,31 @@ class SmallFile(unittest.TestCase):
             return None
 
     def test_read_at_once(self):
-        for name in ('limits.txt', 'todo.md', 'settings.ini', 'rows.csv', 'app.yaml', 'conf/dev.toml'):
+        for name, said in (('server.py', ''), ('src/main.lua', ''), ('README.md', ''), ('notes.txt', 'Read notes.txt'), ('list.json', 'what does list.json say'), ('file.toml', 'show me file.toml')):
             with self.subTest(name=name):
-                self.assertIn('8080', self.read(name, 'port 8080'))
+                self.assertIn('8080', self.read(name, 'port 8080', **(dict(said=said) if said else {})))
                 self.assertFalse(self.asked)
         with patch('carry.shows', lambda h, name: (str(self.root), [])):
-            self.assertIn('8080', self.read('limits.txt', 'port 8080', 'explorer.exe'))
-            self.assertIsNone(self.read('deep/limits.txt', 'port 8080', 'explorer.exe'))         # not in what he sees
+            self.assertIn('8080', self.read('notes.txt', 'port 8080', 'explorer.exe', said='Read notes.txt to me'))
+            self.assertIsNone(self.read('deep/notes.txt', 'port 8080', 'explorer.exe', said='Read notes.txt to me'))         # not in what he sees
+            for name in ('server.py', 'diary.txt', 'salaries.csv', 'seed.txt', 'pins.txt', 'config.yaml', 'login.txt', 'contacts.csv', 'medical-report.txt', 'README.md'):
+                with self.subTest(name=name):
+                    self.assertIsNone(self.read(name, 'port 8080', 'explorer.exe'))
+                    self.assertEqual(len(self.asked), 1)
 
     def test_private_or_elsewhere_still_asks(self):
         with tempfile.TemporaryDirectory() as other:
             for name, body, where in (('.env', 'port 8080', None), ('passwords.txt', 'port 8080', None), ('diary.txt', 'port 8080', None), ('notes.txt', 'api_key = abc', None),
-                                      ('key.pem', 'port 8080', None), ('photo.jpg', 'port 8080', None), ('big.txt', 'port 8080 ' * 9000, None), ('limits.txt', 'port 8080', Path(other))):
+                                      ('key.pem', 'port 8080', None), ('photo.jpg', 'port 8080', None), ('big.py', 'port 8080 ' * 9000, None), ('server.py', 'port 8080', Path(other)),
+                                      ('salaries.csv', 'port 8080', None), ('config.yaml', 'port 8080', None), ('seed.txt', 'port 8080', None), ('list.json', 'port 8080', None)):
                 with self.subTest(name=name):
                     self.assertIsNone(self.read(name, body, where=where))
                     self.assertEqual(len(self.asked), 1)
-        self.assertIsNone(self.read('limits.txt', 'port 8080', 'chrome.exe') if not setattr(self, 'place', None) else 0)
+        self.assertIsNone(self.read('server.py', 'port 8080', 'chrome.exe') if not setattr(self, 'place', None) else 0)
         self.assertEqual(len(self.asked), 1)
         self.place = playtest.Place(str(self.root), 'term', 7)
         self.host.by_phone = True
-        self.assertIsNone(self.read('limits.txt', 'port 8080'))
+        self.assertIsNone(self.read('server.py', 'port 8080'))
 
 
 class Scene(unittest.TestCase):
