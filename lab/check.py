@@ -51,6 +51,7 @@ TESTS.append("guards_test.py"); STRICT.add("guards")
 STRICT.add("browsers")          # which windows are private
 TESTS.insert(9, "terminal_test.py"); STRICT.add("terminal")
 TESTS.insert(10, "termflow_test.py"); STRICT.add("termflow")
+TESTS.insert(11, "outcomes_test.py"); STRICT.add("outcomes")
 TESTS.insert(20, "sentences_test.py")
 TESTS.append("phonenote_test.py")          # the add-on phonenote against a pretend server, alone and in the app
 TESTS.append("knobs_test.py")
