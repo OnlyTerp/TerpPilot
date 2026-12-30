@@ -289,8 +289,19 @@ class Wish:
             limits.append("real players and other servers")
         if re.search(r"(?i)\b(?:music|songs?|soundtracks?)\b", self.text):
             limits.append("music; only built-in sound effects can be rehearsed")
-        if re.search(r"(?i)\b(?:rejoin\w*|saved? (?:across|between)|next (?:visit|session)|after (?:leaving|reconnecting))\b", self.text):
+        if re.search(r"(?i)\b(?:rejoin\w*|saved? (?:across|between)|next (?:visit|session)|after (?:leaving|reconnecting)|first time .{0,24}joins?|every (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday))\b", self.text):
             limits.append("saving across sessions")
+        if any(x.get("what") == "playing" for d in self.demands for x in d.lines):
+            limits.append("what the sound actually sounds like in Studio")
+        if re.search(r"(?i)\b(?:fall|rise|fly|move) (?:faster|slower)\b", self.text) and any(
+                x.get('what') == 'speed' and x['who'] != 'me' for d in self.demands for x in d.lines):
+            limits.append("actual direction and motion, not just the speed setting")
+        if m := re.search(rf"(?i)\btop (\d+|{'|'.join(SMALL)}) (?:stats|scores|statistics)\b", self.text):
+            requested = int(m[1]) if m[1].isdigit() else SMALL[m[1].lower()]
+            tested = {x["stat"].lower() for d in self.demands for x in d.lines if x.get("act") == "set"
+                      and any(y.get("what") == "text" and x["stat"].lower() in str(y.get("want")).lower() for y in d.lines)}
+            if len(tested) < requested:
+                limits.append(f"ranking {requested} distinct real values")
         return tuple(dict.fromkeys(limits))
 
     @property
@@ -354,6 +365,8 @@ def read(line):
         if m[1].casefold() == m[2].casefold():
             raise ValueError("measure between different things")
         result = read(f"{m[1]}.distance {m[3]}")
+        if m[2].casefold() in ("me", "player"):
+            return result
         if isinstance(result, list):
             return [row | dict(other=m[2]) for row in result]
         return result | dict(other=m[2])

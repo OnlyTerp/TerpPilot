@@ -1,6 +1,6 @@
 -- Fixed server ModuleScript. Never part of a model prompt. Studio and the rehearsal use memory only.
 local Progress = {}
-local defaults = {Coins = 0, Stock = 0, Level = 0, Stage = 0, Wins = 0, Best = 0, Collected = 0}
+local defaults = {Coins = 0, Stock = 0, Goods = 0, Access = 0, Level = 0, Stage = 0, Wins = 0, Best = 0, Collected = 0, Elapsed = 0}
 local function fields(old)
     local row = table.clone(defaults)
     for name in defaults do

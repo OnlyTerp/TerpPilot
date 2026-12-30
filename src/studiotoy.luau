@@ -10,7 +10,8 @@ local function route(i)
 end
 local function label(p, words, h)
     local sign = make('BillboardGui',p,{Name='Sign',Size=UDim2.fromOffset(166,32),StudsOffset=v3(0,h,0),MaxDistance=55})
-    make('TextLabel',sign,{Name='Caption', Size=UDim2.fromScale(1,1),BackgroundTransparency=.12, BackgroundColor3=ink,TextColor3=rgb(255,248,220),TextSize=16,Font='GothamBold',Text=words})
+    local caption = make('TextLabel',sign,{Name='Caption', Size=UDim2.fromScale(1,1),BackgroundTransparency=.12, BackgroundColor3=ink,TextColor3=rgb(255,248,220),TextScaled=true,Font='GothamBold',Text=words})
+    make('UITextSizeConstraint',caption,{MaxTextSize=16})
 end
 local function stand(name, pos, color, action, caption)
     local pad = block(name,pos,v3(5,2,4),color,'Metal')
@@ -60,8 +61,63 @@ block('Machine',v3(0,3,-21),v3(7,6,5),ink,'Metal')
 block('Hopper',v3(0,6,-19),v3(5,1.5,4),blue,'DiamondPlate')
 block('Slide',v3(0,1,-17),v3(4,1,5),mint,'Metal')
 block('Crate',v3(0,4,-16),v3(1.6,1.6,1.6),gold,'Neon',false)
+-- piece Harvest
+local farm = spec.source=='plot'
+stand('Source',v3(0,1,-11),if farm then mint else blue,if farm then 'Harvest' else 'Drill',spec.item..' '..spec.source)
+for i=-1,1 do
+    local at = v3(i*4,.5,-16)
+    block('Bed'..(i+2),at,v3(3.8,1,4),if farm then rgb(105,77,52) else ink,'Slate')
+    for n=-1,1 do
+        block('Crop'..(i+2)..(n+2),at+v3(n,1.5,n),if farm then v3(.4,2.6,.4) else v3(1.4,2,1.4),if farm then gold else rgb(52,64,72),if farm then 'Grass' else 'Rock')
+    end
+end
+if not farm then
+    block('Shaft',v3(0,6,-16),v3(1,4,1),blue,'Metal')
+    block('Bit',v3(0,3.8,-16),v3(1.8,1.2,1.8),gold,'DiamondPlate')
+end
+-- piece Workshop
+stand('Processor',v3(-14,1,-18),gold,'Make '..spec.product,spec.machine)
+block('Kiln',v3(-14,3,-23),v3(6,6,5),ink,'Brick')
+block('Chimney',v3(-15,7,-23),v3(2,3,2),ink,'Brick')
+block('Heat',v3(-14,3,-20.45),v3(4,2,.2),rgb(253,118,56),'Neon')
 -- piece Market
-stand('Market',v3(-18,1,-10),mint,'Sell all','Sell '..spec.item..'s')
+local goods = if spec.kind=='craft' then spec.product else spec.item
+stand('Market',v3(-18,1,-5),mint,'Sell all','Sell '..goods)
+if spec.visitors then
+    npc('Customer',root,v3(-31,0,-5),{shirt=blue,legs=ink,title='Customer',speed=8})
+end
+-- piece Locks
+local chest = spec.unlock=='portal'
+for i=1,if chest then 1 else 2 do
+    local x = if i==1 then -12 else 12
+    local pos = v3(x,1,-32)
+    stand('Lock'..i,pos,gold,if chest then 'Deposit' else 'Unlock',spec.item..(if chest then ' chest' else ' door'))
+    if chest then
+        block('Cover1',pos+v3(0,1.6,0),v3(5.2,1,4.2),ink,'Wood',false)
+    else
+        block('Cover'..i,pos+v3(0,4,-3),v3(8,10,1),blue,'Wood')
+        for _,d in {-4,4} do
+            block('Side'..i..(d+5),pos+v3(d,4,-6),v3(1,10,7),ink,'Brick')
+        end
+        block('Back'..i,pos+v3(0,4,-9),v3(8,10,1),ink,'Brick')
+        block('Roof'..i,pos+v3(0,9,-6),v3(9,.5,7),ink,'Brick')
+    end
+end
+-- piece Prizes
+if spec.unlock=='portal' then
+    local portal = block('Portal',v3(5,3,-33),v3(5,6,1),blue,'Neon',false)
+    label(portal,'Bonus portal',4)
+    local bonus = block('Bonus',v3(28,10,15),v3(16,2,16),mint,'Grass')
+    label(bonus,'Bonus island',5)
+    for i=1,5 do
+        block('Star'..i,v3(22+i*2,13,21),v3(.65,i%2+1,.65),gold,'Neon',false)
+    end
+else
+    for i=1,2 do
+        local coin = block('Prize'..i,v3(if i==1 then -12 else 12,2,-38),v3(.6,2.5,2.5),gold,'Neon',false)
+        coin.Shape = Enum.PartType.Cylinder
+    end
+end
 -- piece Shop
 stand('Shop',v3(18,1,-4),blue,'Upgrade '..spec.boost,'Pretend shop - play coins')
 -- piece Board

@@ -664,6 +664,12 @@ class List(unittest.TestCase):
         self.assertEqual(studiowish.read("Beam.width is under 3 studs")["op"], "<")
         self.assertEqual(studiowish.read("unequip")["act"], "unequip")
 
+    def test_rank_numbers_are_not_player_scores(self):
+        wish, _ = studiowish.understood("show the top three stats", 'DEMAND "top three stats" | rank three values\n  set Coins to 20\n  screen.text contains "Coins: 20"\n  screen.text contains "2"\n  screen.text contains "3"')
+        self.assertIn("ranking 3 distinct real values", wish.untried)
+        self.assertFalse(studiowish.Made(wish, verdicts=("",)).done)
+        self.assertEqual(studiowish.read("Flag.distance from me < 8"), studiowish.read("Flag.distance < 8"))
+
     def test_game_contract_rejects_unpriced_or_external_work(self):
         for body in (dict(kind="gather", pickups=True, item="Gem';print(1)"), dict(kind="tycoon", levels=500),
                      dict(kind="tycoon", productId=42), dict(kind="obby", levels=1), dict(kind="obby", missing=["a moving lift"])):
@@ -834,6 +840,26 @@ class Whole(Ground):
             deed.back()
             self.assertEqual((len(self.run.edits), len(self.part.placed)), (remaining, remaining))
 
+    def test_new_game_requires_approval_and_a_clear_place_after_approval(self):
+        request = "make a tycoon with three upgrades and a shop"
+        self.answers = ['{"kind":"tycoon","levels":3}']
+        self.host.approve = lambda what, item="": "Build a game" not in what
+        with self.assertRaises(pc.Declined):
+            self.say(request)
+        self.assertEqual(self.run.edits, [])
+        self.setUp()
+        self.answers = ['{"kind":"tycoon","levels":3}']
+
+        def approve(what, item=""):
+            if "Build a game" in what:
+                self.run.before = 'local m=Instance.new("ModuleScript") m.Name="MySave" m.Parent=game:GetService("ReplicatedStorage")'
+            return True
+
+        self.host.approve = approve
+        with self.assertRaisesRegex(pc.Trouble, "Which module"):
+            self.say(request)
+        self.assertEqual(self.run.edits, [])
+
     def test_never_installs_a_second_save_system(self):
         self.run.before = 'local m=Instance.new("ModuleScript") m.Name="ProfileStore" m.Parent=game:GetService("ServerStorage")'
         with self.assertRaisesRegex(pc.Trouble, "Which module"):
@@ -992,6 +1018,41 @@ class Rehearsed(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("invalid data: OK", result.stdout)
 
+    def test_gather_sell_and_upgrade_without_grants(self):
+        p = studiomulti.Plan("gather", item="Apple", count=4, goal=5, pickups=True, sell=True, board=True, levels=2, boost="speed")
+        built = studiomulti.assemble(p)
+        # Intact market and shop, but the pickup pays the wrong balance. The player must not get credit for selling.
+        game = studiowish.Wish("Market", "Market", demands=(studiomulti.combined(p),))
+        wrong = [x | dict(source=x["source"].replace("data.Stock +=", "data.Coins +=")) if x.get("source") else x for x in built[1].tree]
+        with self.assertRaisesRegex(pc.Trouble, "me.Stock"):
+            studiomulti.prove(game, wrong, [part.tree for part in built if part is not built[1]])
+
+    def test_raw_goods_cannot_be_sold_until_processed(self):
+        plan = studiomulti.Plan("craft", item="Clay", machine="Kiln", product="Tile", source="drill", sell=True, levels=1, boost="haste")
+        built = studiomulti.assemble(plan)
+        proof = studiomulti.demand("no shortcuts", ["use Source", "me.Stock is 1", "use Market", "me.Coins stays 0",
+                                                   "use Processor", "me.Goods is 1", "use Market", "me.Coins is 1"])
+        game = studiowish.Wish("Pottery", "Pottery", demands=(proof,))
+        market = built[3].tree
+        others = [part.tree for part in built[:3]]
+        studiomulti.prove(game, market, others)
+        wrong = [x | dict(source=x["source"].replace("then 'Goods'", "then 'Stock'")) if x.get("source") else x for x in market]
+        with self.assertRaisesRegex(pc.Trouble, "me.Coins stays"):
+            studiomulti.prove(game, wrong, others)
+
+    def test_an_unlock_only_works_at_the_door_bought(self):
+        plan = studiomulti.Plan("gather", pickups=True, item="Rune", unlock="vault")
+        built = studiomulti.assemble(plan)
+        proof = studiomulti.demand("one rune", ["touch Pickup1", "me.Stock is 1", "use Lock1", "me.Access is 1",
+                                                "touch Prize2", "me.Coins stays 0", "touch Prize1", "me.Coins is 1"])
+        game = studiowish.Wish("Runes", "Runes", demands=(proof,))
+        prizes = built[-1].tree
+        others = [part.tree for part in built[:-1]]
+        studiomulti.prove(game, prizes, others)
+        wrong = [x | dict(source=x["source"].replace("if data.Access~=i", "if data.Access==0")) if x.get("source") else x for x in prizes]
+        with self.assertRaisesRegex(pc.Trouble, "me.Coins stays"):
+            studiomulti.prove(game, wrong, others)
+
     def test_obby_jump_and_pickup_order_matter(self):
         p = studiomulti.Plan("obby", count=5, checkpoints=2, pickups=True, board=True, lava=True, timed=True)
         built = studiomulti.assemble(p)
@@ -1000,7 +1061,7 @@ class Rehearsed(unittest.TestCase):
         course = built[1].tree
         broken = [x | dict(props=x["props"] | dict(CFrame=["CF", 0, 80, -20])) if x["name"] == "Pad2" else x for x in course]
         others = [part.tree for part in built if part is not built[1]]
-        with self.assertRaisesRegex(pc.Trouble, "jump to Pad2"):
+        with self.assertRaisesRegex(pc.Trouble, '"cross Pad2" failed: the player died'):
             studiomulti.prove(game, broken, others)
 
     def test_empty_and_damaged_controls(self):

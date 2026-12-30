@@ -367,10 +367,20 @@ local function read(who, what, picked, otherName)
     local list = all(who)
     if otherName then
         local targets = all(otherName)
-        if #targets ~= 1 or #list ~= 1 then return {'expected one of each name'} end
-        local a, b = box(list[1]), box(targets[1])
-        if a and b then return {(a - b).Magnitude} end
-        return {'nothing'}
+        -- A flock's distance to a group means each member's distance to its nearest target.
+        if #targets == 0 or #list == 0 then return {'nothing'} end
+        local distances = {}
+        for _, x in list do
+            local a, closest = box(x), math.huge
+            if not a then return {'nothing'} end
+            for _, y in targets do
+                local b = box(y)
+                if b and x ~= y then closest = math.min(closest, (a - b).Magnitude) end
+            end
+            if closest == math.huge then return {'nothing'} end
+            table.insert(distances, closest)
+        end
+        return distances
     end
     if what == 'count' then
         local n = 0
