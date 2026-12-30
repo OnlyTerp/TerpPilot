@@ -860,7 +860,14 @@ class Sight:
         more = self.shot(window)
         if more.shape != now.shape:
             raise ValueError("the window is changing its size; look again")
-        mask, self.once = self.spread(differ(now, more)), None
+        # A clock elsewhere can keep ticking. Motion on the target or identifying its
+        # line invalidates the press, even if it began only during the last sample.
+        changed = differ(now, more)
+        if row:
+            target = self.part(changed, row["box"])
+            if not target.size or target.mean() > .005 or any(self.part(changed, b).any() for b in self.about(row)):
+                raise ValueError("what was there has changed since; look again")
+        mask, self.once = self.spread(changed), None
         if self.image is not None and self.image.shape == now.shape:
             new = differ(self.image, now)
             since, (known, at) = self.spread(new), self.late or (None, 0)

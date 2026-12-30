@@ -628,6 +628,26 @@ def lines():
         size, k, corner, at = 1.0, 1.0, (0, 0), 0
         def shot(self, window):
             page = np.full((300, 400, 3), 255, np.uint8); self.draw(page, time.perf_counter() - self.at); return page
+    def last_frame(x, y, repeated=False):
+        s = Film()
+        row = dict(id=1, role="Button", label="Edit", box=(100, 80, 160, 110), read=s.reads)
+        s.rows = {1: row}
+        if repeated:
+            s.rows[2] = dict(row, id=2, box=(100, 140, 160, 170))
+        s.read = np.full((300, 400, 3), 255, np.uint8)
+        final = s.read.copy()
+        final[y:y + 9, x:x + 9] = 0
+        frames = iter((s.read, final))
+        s.shot = lambda window: next(frames)
+        try:
+            return s.ready(w, row)[0] is row
+        except ValueError as error:
+            if "look again" not in str(error):
+                raise
+            return False
+    check("a button changed in the last frame before a press", not last_frame(120, 90))
+    check("the name beside one of two Edit buttons changed in the last frame", not last_frame(78, 90, True))
+    check("a clock across the window keeps ticking", last_frame(310, 210, True))
     def press(s, box=None):
         _, before = s.ready(w); s.at = time.perf_counter(); return s.after(w, before, box, .6)
     square = lambda page, x, y, on=True, e=20: on and cv2.rectangle(page, (x, y), (x + e, y + e), (0, 0, 0), -1)
@@ -713,7 +733,7 @@ def main():
         check("and presses them like any other brain", r["status"] == "done" and r["S"]["tab"] == "Priya Nair", r)
         t = time.perf_counter(); r = run("click save draft"); quick = round(1000 * (time.perf_counter() - t))
         check("a short command needs no model here either", r["status"] == "done" and r["calls"] == 0 and r["S"]["drafts"] == 1, r)
-        r = run("click send", 'fail "Asked."')
+        r = run("click send", 'ask "What should I send?"')
         check("but Send still goes the long way", r["S"]["sent"] == 0 and r["calls"] == 1, r)
         r = run("Write in the box and press enter", 'click <edit 1>\ntype "abc"\nkey enter\ndone shows "Messages sent: 1" "Sent."', 'fail "Another conversation is open now."', meanwhile=lambda: js("S.tab = 'Ada Lovelace'; draw()"))
         check("a yes for enter does not count for another conversation either", r["S"]["sent"] == 0 and r["asked"] == ["Press enter"] and "dropped" in r["heard"][-1][0], r)
