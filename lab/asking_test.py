@@ -318,6 +318,16 @@ class Board(unittest.TestCase):
         self.assertFalse(strokes.on_it(None, "draw a circle on the board"))
 
 
+class Parts(unittest.TestCase):
+    def test_what_only_points_at_another_part(self):
+        import onejob
+        pilot = lambda goal: types.SimpleNamespace(goal=goal, steps=[dict(do="cells", put=[["Order netting", "Ana"]], at="A4")], deeds=[], trail=[])
+        left = lambda goal: onejob.untouched(pilot(goal))
+        self.assertEqual(left("Both workbooks have headers, so add the new ones below. Put the netting order in"), [])
+        self.assertEqual(left("Add the netting order, and add the bottling date below"), ["add the bottling date below"])
+        self.assertEqual(left("Add the netting order and save it"), ["save it"])
+
+
 class HisName(unittest.TestCase):
     def test_the_one_name_he_said(self):
         with tempfile.TemporaryDirectory() as d:
