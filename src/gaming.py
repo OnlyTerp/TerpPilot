@@ -212,22 +212,37 @@ class Obs:
 
     def __init__(self, folder=None):
         self.folder = Path(folder or os.path.join(os.environ.get("APPDATA", ""), "obs-studio", "logs"))
+        self.fixed = folder is not None
         self.log, self.read, self.on, self.pid, self.dead = None, 0, False, 0, None
+
+    def program(self):
+        import system
+        if self.pid and re.search(r"(?i)\\obs(?:32|64)\.exe$", path := privacy.file(self.pid)):
+            return path
+        self.pid = next((p[0] for p in system.procs() if p[1].casefold() in ("obs64.exe", "obs32.exe")), 0)
+        return privacy.file(self.pid) if self.pid else ""
 
     def runs(self):
         """A log that ends in the middle of a stream may be from an OBS that crashed. Each start of OBS writes a new one, so that one is never looked at again."""
         if self.log == self.dead:
             return False
-        import system
-        obs = lambda pid: bool(re.search(r"(?i)\\obs(?:32|64)\.exe$", privacy.file(pid)))
-        if not (self.pid and obs(self.pid)):
-            self.pid = next((p[0] for p in system.procs() if p[1].casefold() in ("obs64.exe", "obs32.exe")), 0)
-        self.dead = self.dead if self.pid else self.log
-        return bool(self.pid)
+        if self.program() or self.pid:
+            return True
+        self.dead = self.log
+        return False
 
     def live(self):
+        folders = [self.folder]
+        if not self.fixed:
+            # A portable install writes next to bin/64bit/obs64.exe. The same executable
+            # can start in either mode, so take the newest log across both locations.
+            program = self.program()
+            if not self.pid:
+                return False
+            if program:
+                folders.append(Path(program).parent.parent.parent / "config/obs-studio/logs")
         try:
-            newest = max(((x.stat().st_mtime, x.path) for x in os.scandir(self.folder) if x.name.endswith(".txt")), default=(0, None))[1]
+            newest = max(((x.stat().st_mtime, x.path) for folder in folders if folder.is_dir() for x in os.scandir(folder) if x.name.endswith(".txt")), default=(0, None))[1]
             if newest != self.log:
                 self.log, self.read, self.on = newest, 0, False
             if newest and os.path.getsize(newest) > self.read:
@@ -239,7 +254,7 @@ class Obs:
                     self.on = found[-1] == b"Start"
         except OSError:                         # no OBS here, or its log is held for a moment
             pass
-        return self.on and self.runs()
+        return self.on and (not self.fixed or self.runs())
 
 
 MAIL = re.compile(r"(?i)^\W*(?:\d+\W+)?inbox(?=\s*(?:[-|(\u2013]|$))|[-|\u2013] (?:gmail|outlook|mozilla thunderbird|proton ?mail)\b|\bonline banking\b")

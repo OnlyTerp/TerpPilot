@@ -139,6 +139,18 @@ def rules():
     Bell.broken = True; write(START); tick(); check("Windows does not take it: it says so", "could not" in notes[-1], notes[-1]); Bell.broken = False; write(STOP); tick()
     gaming.wants["quiet"] = False; n = len(notes); write(START); tick(); check("switched off: nothing", Bell.now == Bell.OFF and len(notes) == n); gaming.wants["quiet"] = True; write(STOP); tick(); gaming.Obs.runs = real_runs
 
+    # Portable OBS keeps its log beside the running program, even if a regular copy was installed first.
+    from unittest.mock import patch
+    portable = HOME / "portable"
+    path = portable / "config/obs-studio/logs/stream.txt"
+    path.parent.mkdir(parents=True)
+    with patch.dict(os.environ, APPDATA=str(HOME)), patch.object(system, "procs", return_value=listed), patch.object(privacy, "file", return_value=str(portable / "bin/64bit/obs64.exe")):
+        seeing = gaming.Obs()
+        path.write_text(START)
+        check("portable OBS went live", seeing.live())
+        path.write_text(START + STOP)
+        check("portable OBS went off air", not seeing.live())
+
     # ---- what he says
     import reflex
     q = lambda t: G.quick(reflex.plain(t), Fake(at=dict(window_id=1))); there = lambda t: (q(t) or {}).get("game")

@@ -91,6 +91,19 @@ def session(*steps):
     finally: h.close()
 look, end, click = ("get_window_state", at), ("press_key", dict(at, key="end")), lambda n: lambda back: ("click", dict(at, element_token=f"{back[n]['data']['snapshot_id']}:7"))
 did, back = session(look, click(0)); check("a control is pressed by the number it had in the reading", did[-1] == ["click", dict(at, element_token="s00000001:7")] and back[-1]["ok"], (did, back))
+def turnover():
+    # The controls of a still-open window can be used over and over. After many
+    # inspected programs exit, a reused snapshot number must not target a new one.
+    exists = hands.psutil.pid_exists
+    try:
+        hands.psutil.pid_exists = lambda pid: pid == 1
+        reads = [("get_window_state", dict(pid=n, window_id=n)) for n in range(2, 19)]
+        return session(all_[0], look, *([look] * 10), click(1), *reads, look, click(1), click(-2))
+    finally: hands.psutil.pid_exists = exists
+did, back = turnover()
+check("retire dead programs' driver handles between readings, never reuse their controls",
+      back[12]["ok"] and not back[-2]["ok"] and back[-1]["ok"] and
+      sum(t == "click" for t, _ in did) == 2 and sum(t == "set_agent_cursor_enabled" for t, _ in did) > 1, did)
 did, back = session(look, end, look, click(0), click(2))
 check("a new driver counts its readings from 1 again: a number from before is not pressed in the new one", not back[3]["ok"] and "nothing was done" in back[3]["text"] and [x for x in did if x[0] == "click"] == [["click", dict(at, element_token="s00000001:7")]] and back[4]["ok"], (did, back))
 did, back = session(look, "half", end, "whole", look); check("ended, renewed, read: goes on by itself", not back[1]["ok"] and isinstance(back[2], dict) and back[2]["ok"], back)

@@ -63,6 +63,21 @@ def rules():
     quiet = lambda t=1.0: noise(t, .0001)
     hear(quiet(), noise(1), quiet()); check("off: the sound goes nowhere", (looked, fed, w.told), ([], [], None)); w.look(); check("and the bar opens no microphone", came("wait")[-1]["phrase"], "")
     w.use(True, "Hey Terp"); check("on: the bar is told the phrase", came("wait")[-1]["phrase"], "Hey Terp")
+    # Idle gating must keep the quiet onset and pass both first voiced frames,
+    # then keep scoring through the pause rather than dropping the syllable.
+    seen = []
+    ears.voices = lambda: lambda frame: seen.append(frame[0]) or float(frame[0] > .01)
+    soft = np.full(FRAME, .001, np.float32)
+    for _ in range(100): w.waits(soft)
+    seen.clear()
+    for _ in range(100): w.waits(soft)
+    check("the voice model rests in sustained subthreshold noise", len(seen), 0)
+    for _ in range(2): w.waits(np.full(FRAME, .1, np.float32))
+    w.waits(soft)
+    check("the first syllable, its lead-in and its first pause are intact", len(w.kept) >= 4 and
+          np.allclose([x[0] for x in w.kept[-4:]], [.001, .1, .1, .001]) and np.allclose(seen[-3:], [.1, .1, .001]))
+    ears.voices = lambda: None
+    w.fresh()
     hear(quiet(3)); check("a quiet room is never looked at", looked, []); hear(noise(12), quiet()); check("somebody talks for 12 seconds: one look, at the first moment", (len(looked), looked[0] < 2.2 * RATE), (1, True))
     hear(noise(.1), quiet()); check("a click is not looked at", len(looked), 1); hear(noise(2, .02), noise(1, .3), quiet()); check("somebody close by talks over a television: looked at again, and what follows the click also by itself", len(looked), 4)
     looked.clear(); w.looked = time.monotonic(); w.spare = -.5; hear(noise(1, .3), quiet()); a = len(looked); hear(noise(1, .6), quiet()); w.spare = 1.0; check("no more processor for the television, but for somebody louder", (a, len(looked)), (0, 1))

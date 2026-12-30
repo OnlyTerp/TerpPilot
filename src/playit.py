@@ -549,8 +549,8 @@ class Playit:
         web = hasattr(window, "tap")
         if sought := self.tune(goal, window):
             title = title_in(say)
-            if not title and (say.rstrip().endswith("?") or not core(sought["name"])):
-                return None
+            if not title and re.fullmatch(rf"(?:{TUNE}| )*", sought["name"]):
+                return None                     # "find me a good song": what kind, it has to ask
             sought.pop("clear", None)
             return dict(sought, do="playit", seek=True, **(dict(name=title, some=False, ours=True) if title else {}))
         if not (verb := re.search(rf"\b{PLAY}\b", said) or MISSPOKEN.match(said)):

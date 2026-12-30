@@ -94,7 +94,7 @@ TESTS.append("broken_test.py held_habits held_settings missing_plans half_emoji 
 ELSEWHERE["dictate"] = "Chrome, Cua Driver and a hidden desktop for the editing tests"
 TESTS.append("pointat_test.py")
 TESTS.append("longjob_test.py")
-TESTS += ["manyeyes_test.py", "manysearch_test.py", "crew_look_test.py", "glance_test.py"]
+TESTS += ["manyeyes_test.py", "manysearch_test.py", "manyhands_test.py", "crew_look_test.py", "glance_test.py"]
 ELSEWHERE |= {"crew_overlay": "Chrome", "glance_bar": "Chrome"}
 TESTS += ["patience_planner_test.py"]
 TESTS.append("ledger_test.py"); STRICT.add("ledger")          # nothing is sent twice, and no yes is used again
@@ -109,7 +109,7 @@ ELSEWHERE["blocks"] = "Chrome and a hidden desktop"
 ELSEWHERE["sendkey"] = "Chrome and a hidden desktop"
 TESTS.append("inorder_test.py"); STRICT.add("inorder")      # rows go in in the order he asked for
 TESTS.append("drafts_test.py"); STRICT.add("drafts")
-TESTS.append("carried_test.py")
+TESTS.append("carried_test.py"); STRICT.add("carried")
 TESTS.append("request_window_test.py"); STRICT.add("request_window")
 TESTS.append("cancel_countdown_test.py"); STRICT.add("cancel_countdown")
 ELSEWHERE["doubt_corpus"] = "one-shot post-freeze qualification: --output must name a new receipt directory"
@@ -273,6 +273,7 @@ TESTS.append("phonepage_test.py")          # what must never get into the page t
 TESTS.insert(3, "attacker_test.py"); STRICT.add("attacker"); ELSEWHERE["attacker_real"] = "Chrome and a hidden desktop"
 
 TESTS.insert(20, "form_test.py")
+TESTS.append("charts_test.py")
 TESTS.append("pdfdeep_test.py")
 TESTS.append("pdfonce_test.py")          # a page with many blanks: how often its letters are split
 TESTS.insert(20, "heed_test.py")
