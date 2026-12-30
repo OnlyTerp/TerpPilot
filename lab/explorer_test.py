@@ -66,7 +66,8 @@ with tempfile.TemporaryDirectory() as d:
 
 def folder_jobs():
     import carry, pythoncom, reflex
-    with tempfile.TemporaryDirectory() as d:
+    # %TEMP% is inside AppData on a normal PC, where silent moves are not allowed.
+    with tempfile.TemporaryDirectory(dir=Path.home()) as d:
         root = Path(os.path.realpath(d))
         files = [root / f"Teal {n}.txt" for n in range(4)]
         for p in files:
@@ -123,6 +124,27 @@ def folder_jobs():
                     if did:
                         s.do_put_back(step, window)
                         check("undo restored the same files", all(p.read_text() == p.name for p in files))
+            host.hummed = 'Move these to ""'
+            check("an empty destination isn't a deletion", not s.quick("move these to", window))
+            folder = root / "Finished"
+            folder.mkdir()
+            for what, n in (("Teal 0.txt", 1), ("these", 3), ("Teal 0.txt, Teal 1.txt and Teal 2.txt", 3)):
+                choose(3, 3)
+                step = request(f"Move {what} into Finished")
+                check(f"move {what} without a second question", not asked and set(folder.iterdir()) == {folder / p.name for p in files[:n]}
+                      and [p.exists() for p in files] == [i >= n for i in range(4)], asked)
+                if step and s.kept["done"]:
+                    s.do_put_back(step, window)
+                    check("undo the move", not list(folder.iterdir()) and all(p.read_text() == p.name for p in files))
+            prior = folder / files[0].name
+            prior.write_text("not mine")
+            host.approve = lambda what, *a: asked.append(what) or False
+            try:
+                request("Move Teal 0.txt to Finished")
+            except system.Declined:
+                pass
+            check("replacing still asks, and no keeps both", len(asked) == 1 and "Replace" in asked[0]
+                  and prior.read_text() == "not mine" and files[0].exists(), asked)
             for why in ("selection", "replacement", "missing"):
                 choose(3, 1)
                 def change(what, *args):

@@ -800,9 +800,19 @@ class FilenameSearch(dict):
 
 class ExplorerFiles(dict):
     """Only a direct request can supply names. Never trust paths from a planner."""
-    def __init__(self, h, what):
+    def __init__(self, h, what, to=""):
         super().__init__(do="sys", act="explorer")
-        self.h, self.what = h, what
+        self.h, self.what, self.to = h, what, to
+
+    @classmethod
+    def request(cls, h, raw):
+        prefix = r"(?i)(?:please |can you |could you )?"
+        source = r'(?:the files? )?([^/\\:?!*<>|]{1,400}?)'
+        if m := re.fullmatch(prefix + r"(?:delete|recycle) " + source + r"\.?", raw.strip()):
+            return cls(h, m[1])
+        if m := re.fullmatch(prefix + r"move " + source + r' (?:in)?to (?:the )?([^?!*<>|]{1,240}?)\.?', raw.strip()):
+            if to := m[2].strip('" '):
+                return cls(h, m[1], to)
 
     def resolve(self):
         selected = re.fullmatch(r"(?i)(?:this|these|those|the selected|my selected|the highlighted|the selection)(?: (?:files?|items?|ones?))?", self.what)
@@ -812,16 +822,20 @@ class ExplorerFiles(dict):
             raise Trouble("Open the folder with the files first, and finish any rename.")
         if not selected:
             # A hidden extension is fine only if there is a single match.
-            names = re.split(r'(?i),\s*(?:and )?| and ', self.what)
-            names = [n.strip().strip('"').casefold() for n in names]
-            hits = {name: [] for name in names}
+            literal = self.what.strip('"').casefold()
+            names = [n.strip().strip('"').casefold() for n in re.split(r'(?i),\s*(?:and )?| and ', self.what)]
+            hits = {name: [] for name in [literal, *names]}
             with os.scandir(folder) as entries:
                 for entry in entries:
                     for key in {entry.name.casefold(), os.path.splitext(entry.name)[0].casefold()} & hits.keys():
                         hits[key].append(entry.path)
-            if any(len(group) != 1 for group in hits.values()) or len(hits) != len(names):
+            if len(names) > 1 and hits[literal]:
+                if any(hits[n] for n in names):
+                    raise Trouble("That could name one file or several. Select the files first.")
+                names = [literal]
+            if any(len(hits[n]) != 1 for n in names):
                 raise Trouble("I couldn't match each name to one file in this folder. Select the files and try again.")
-            paths = [group[0] for group in hits.values()]
+            paths = [hits[n][0] for n in names]
         if not paths or len(set(paths)) != len(paths) or any(
                 Path(p).parent != Path(folder) or not os.path.isfile(p) or words.shown(p) != p for p in paths):
             raise Trouble("Select just the files you mean in this folder first.")
@@ -2947,6 +2961,35 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if (not isinstance(step, ExplorerFiles) or not window or window.at["window_id"] != step.h
                 or native.kind(step.h) != "CabinetWClass" or getattr(getattr(self.host, "terppilot", None), "guest", False)):
             raise Trouble("I need a direct request in the open folder.")
+        if step.to:
+            # A model, a filename or a previous turn cannot authorize a move.
+            request = ExplorerFiles.request(step.h, getattr(self.host, "order", "") or "")
+            if not request or (request.what, request.to) != (step.what, step.to):
+                raise Trouble("Please say which files to move and where in one request.")
+            paths = step.resolve()
+            source = Path(paths[0]).parent
+            to = step.to.removesuffix(" folder")
+            if (not to or ".." in Path(to).parts or words.shown(to) != to or to.startswith(("\\", "/"))
+                    or Path(to).drive and not Path(to).is_absolute()):
+                raise Trouble("Please name the destination folder directly.")
+            folder = source / to
+            if not folder.is_dir():
+                choices = self.files.where(to)
+                if len(choices) != 1:
+                    raise Trouble("Which destination folder do you mean?")
+                folder = choices[0]
+            if (not folder.is_dir() or folder == source or folder.drive.casefold() != source.drive.casefold()
+                    or envelope.away(folder, self.host.order) or tidy.windows_own(folder)):
+                raise Trouble("Please choose a different local folder on the same drive.")
+            if set(step.resolve()) != set(paths):
+                raise Trouble("The files changed, so I left them alone.")
+            self.halt = False
+            with self.noting(step, "moved", verify_moves=True) as did:
+                for p in paths:
+                    if door.left() or self.halt:
+                        raise Trouble("Stopped moving files.")
+                    self.carry(p, str(folder / os.path.basename(p)), True, did)
+            return f"Moved {listed(os.path.basename(p) for p in paths)} to {folder.name}."
         paths = step.resolve()
         self.delete_files(step, paths)
         return f"Moved {listed(os.path.basename(p) for p in paths)} to the Recycle Bin."
@@ -4001,10 +4044,10 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 if note_elsewhere(clause) or vault and not re.search(r" for \S", t[vault.end():]):
                     return None
                 return dict(do="sys", act="find", kind="markdown note")
-        if t.startswith(("delete ", "recycle ")) and getattr(window, "app", "").casefold() == "explorer.exe":
+        if t.startswith(("delete ", "recycle ", "move ")) and getattr(window, "app", "").casefold() == "explorer.exe":
             raw = getattr(self.host, "hummed", "") or text
-            if (m := re.fullmatch(r"(?i)(?:please |can you |could you )?(?:delete|recycle) (?:the files? )?([^/\\:?!*<>|]{1,400}?)\.?", raw.strip())) and native.kind(window.at["window_id"]) == "CabinetWClass":
-                return ExplorerFiles(window.at["window_id"], m[1])
+            if (step := ExplorerFiles.request(window.at["window_id"], raw)) and native.kind(step.h) == "CabinetWClass":
+                return step
         if not t or len(t) > 110:
             return None
         if COPY_TOKEN.fullmatch(t) and hasattr(window, "tap"):
