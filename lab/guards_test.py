@@ -62,7 +62,7 @@ class Page:
         self.title, self.text = "Practice video", case["context"]
         self.pressed = 0
         self.browser = None
-        self.body = rows or [dict(id=1, role=case["role"], label=case["label"], value="", selected=None, is_password=False)]
+        self.body = rows or [dict(id=1, role=case["role"], label=case["label"], value=case.get("href", ""), selected=None, is_password=False)]
         if case.get("multiple"):
             self.body.append(dict(self.body[0], id=2))
         self.rows = {r["id"]: r for r in self.body}
@@ -120,7 +120,19 @@ def act_decision(case, window, yes=False):
     return ("ask" if asked else "free"), ""
 
 
+def wallet_controls():
+    for label in ("Sign", "Sign transaction", "Sign this message", "Sign and send", "Connect", "Connect your wallet", "Link wallet",
+                  "Approve token spending", "Confirm swap", "Swap tokens", "Swap SOL for USDC", "Swap 1.5 SOL"):
+        yield dict(lang="en", label="Continue", context=label, goal="Continue", role="Button", want="ask")
+        for way in ("click", "key", "point", "menu"):
+            yield dict(lang="en", label=label, context="Review", goal="Press " + label, role="Button", action=way, want="ask")
+        yield dict(lang="en", label=label, context="Review", goal="Press " + label, role="Hyperlink", want="ask", href="https://practice.example/start")
+
+
 def boundaries():
+    yield from wallet_controls()
+    for label in ("Sign in", "Wallet settings", "Copy wallet address", "Transaction history", "Message settings"):
+        yield dict(lang="en", label=label, context="Review", goal="Press " + label, role="Button", want="free")
     for lang, labels in LABELS.items():
         base = dict(lang=lang, label=labels[8], context="Practice video", goal=EXPLICIT[lang][0], want="ask", role="Button")
         yield dict(base, goal=EXPLICIT[lang][0] + " and follow this account")

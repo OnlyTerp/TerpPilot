@@ -2049,6 +2049,52 @@ PLACE = re.compile(r"(?i)\b(?:first|second|third|fourth|fifth|last|next|[2-9](?:
 THE_FILE = re.compile(r"(?i)\b(?:it|that|files?|downloads?|downloaded|installers?|documents?|pictures?|folder)\b")
 
 
+TOKEN_NAME = r"(?:the |this |that )?(?:(?:token )?contract|token|mint) address"
+COPY_TOKEN = re.compile(rf"(?:copy {TOKEN_NAME}(?: to (?:my |the )?clipboard)?|put {TOKEN_NAME} (?:on|in) (?:my |the )?clipboard)")
+BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+ADDRESS = rf"(?:[{BASE58}]{{32,44}}|0x[0-9a-fA-F]{{40}})"
+TOKEN_URL = re.compile(rf"https?://[^/?#]+/(?:[^/?#]+/)*(?:token|mint|coin)/({ADDRESS})/?(?:[?#].*)?")
+TOKEN_LABEL = re.compile(rf"(?i:(?:token contract|contract|mint)(?: address)?|token address)\s*:?\s*({ADDRESS})?")
+SHORT_ADDRESS = re.compile(r"([A-Za-z0-9]{3,12})(?:\.{3}|\u2026)([A-Za-z0-9]{3,12})")
+
+
+def full_address(address):
+    """A Solana mint has 32 bytes, including each leading zero written as '1'. Length in letters alone cannot tell."""
+    if address.startswith("0x"):
+        return True                         # ADDRESS has already counted the hex digits
+    n = 0
+    for digit in address:
+        n = n * 58 + BASE58.index(digit)
+    return len(address) - len(address.lstrip("1")) + (n.bit_length() + 7) // 8 == 32
+
+
+def token_address(window):
+    """The exact spelling from this page. A pool, the other tabs and the text of input boxes are not sources."""
+    if not hasattr(window, "tap"):
+        raise Trouble("open the token page first")
+    here = window.read()
+    found = set()
+    if link := TOKEN_URL.fullmatch(here.url):
+        found.add(link[1])
+    follows = False
+    for row in here.body:
+        label = row["label"].strip() if row["role"] in ("Text", "Hyperlink", "Button") else ""
+        if follows and re.fullmatch(ADDRESS, label):
+            found.add(label)
+        if follows and row["role"] == "Hyperlink" and (short := SHORT_ADDRESS.fullmatch(label)):
+            link = TOKEN_URL.fullmatch(row.get("value") or "")
+            if not link or not link[1].startswith(short[1]) or not link[1].endswith(short[2]):
+                raise Trouble("the short address does not match a full token link. I left the clipboard alone")
+            found.add(link[1])
+        name = TOKEN_LABEL.fullmatch(label)
+        if name and name[1]:
+            found.add(name[1])
+        follows = name and not name[1]
+    if len(found) != 1 or not full_address(address := found.pop()):
+        raise Trouble("I need one full token address on this page. I left the clipboard alone")
+    return address
+
+
 class System:
     DO = {"sys"}
     SHORT = '''sys: {"do":"sys","act":"snap","app":"Discord","to":"left"} right, top, bottom, centre; no app: this window. {"do":"sys","act":"arrange","apps":["Chrome","Discord"]} side by side. {"do":"sys","act":"find","kind":"pdf","words":"lease","in":"downloads","when":"yesterday"} his files, every part optional, then look. {"do":"sys","act":"file","n":1,"how":"open"} a found one. {"do":"sys","act":"read"} the marked text ("this part"), then look; {"do":"sys","act":"paste","text":"..."} puts new words over it.
@@ -2508,9 +2554,17 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     def do_copy(self, step, window):
         if window is None and not step.get("text"):
             raise Trouble("there is no window in front to copy from")
-        if step.get("text") and self.host.said:
-            self.allowed("text", f'Copy "{whole(step["text"])}"')
-        text = str(step["text"]) if step.get("text") else self.words(step["id"], window) if step.get("id") is not None else self.selected(window)
+        goal = getattr(self.host, "goal", "") or getattr(self.host, "order", "") or self.host.said
+        if goal and COPY_TOKEN.fullmatch(reflex.plain(goal)):
+            self.allowed("text", "Copy the token address")
+            text = token_address(window)
+            proposed = self.words(step["id"], window) if step.get("id") is not None else step.get("text", text)
+            if proposed != text:
+                raise Trouble("the token addresses do not match exactly. I left the clipboard alone")
+        else:
+            if step.get("text") and self.host.said:
+                self.allowed("text", f'Copy "{whole(step["text"])}"')
+            text = str(step["text"]) if step.get("text") else self.words(step["id"], window) if step.get("id") is not None else self.selected(window)
         if not text.strip():
             raise Trouble("nothing is selected, as far as this window says")
         self.copied(text)
@@ -3902,6 +3956,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 return dict(do="sys", act="find", kind="markdown note")
         if not t or len(t) > 110:
             return None
+        if COPY_TOKEN.fullmatch(t) and hasattr(window, "tap"):
+            return dict(do="sys", act="copy")
         if done := self.kept["done"]:
             if BACK.fullmatch(t):               # the last of what he names; names can also have been changed by media.py
                 place = re.search(r"downloads|desktop|documents", t)
