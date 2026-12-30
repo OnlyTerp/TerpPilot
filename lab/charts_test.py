@@ -175,6 +175,23 @@ class Alerts(unittest.TestCase):
         self.assertIsNone(markets.quote_on(url, "Coin $123M", rows))
         self.assertIsNone(markets.quote_on(url, "Coin $123M", rows[1:]))
 
+    def test_watch_can_read_a_subscript_inside_an_unnamed_text_wrapper(self):
+        eye = habits.Eye.__new__(habits.Eye)
+        eye.url = markets.GECKO + "/solana/pools/" + "A" * 40
+        eye.tabs, eye.title, eye.quote = [], "Bonk/SOL", None
+        labels = [("Bonk Price (Bonk)", (919, 554, 1019, 568)), ("by", (919, 572, 933, 586)),
+                  ("creator", (948, 572, 1030, 586)), ("$0.0", (919, 597, 973, 624)),
+                  ("", (972, 606, 985, 628)), ("5", (972, 606, 985, 628)), ("1976", (984, 597, 1040, 624))]
+        elements = [SimpleNamespace(CachedName=s, CachedBoundingRectangle=SimpleNamespace(left=l, top=t, right=r, bottom=b))
+                    for s, (l, t, r, b) in labels]
+        found = SimpleNamespace(Length=len(elements), GetElement=elements.__getitem__)
+        eye.doc = SimpleNamespace(FindAllBuildCache=lambda *args: found)
+        with patch.object(page, "client"):
+            self.assertEqual(eye.price(), ("A" * 40, "0.000001976"))
+            elements.pop(5)
+            eye.quote, found.Length = None, len(elements)
+            self.assertFalse(eye.price())
+
     def test_crossing_once_only_on_the_original_tab_and_instrument(self):
         for said, base, instrument, before, after in (
             ("ping me when SOLUSDT breaks 150", markets.CHART, "SOLUSDT", "150", "150.001"),
