@@ -502,9 +502,9 @@ def world(follow=False):
         if step["do"] in REAL: serve(self, step, window)
     ask = s.host.quick
 
-    def picked(text, window):
+    def picked(text, window, *more, **by_name):
         """An order in other words is a short command like the others, so it is only written down as well."""
-        r = ask(text, window)
+        r = ask(text, window, *more, **by_name)
         if isinstance(r, daywords.Pick) and r.hit: hit.append(r.hit); return None
         return r
     s.host.quick = picked
