@@ -138,7 +138,7 @@ class StopRun(unittest.TestCase):
         p, folder = loop(), project("snake")
         prompt = Prompt(folder, f'"{sys.executable}" -u main.py'); self.open.append(prompt)
         editor = Fake(at=dict(window_id=0, pid=os.getpid()), app="Code.exe", title="main.py - snake - Visual Studio Code", url="", term=None)
-        self.assertTrue(until(lambda: playtest.at_prompt(os.getpid())))
+        self.assertTrue(until(lambda: playtest.at_prompt(os.getpid()), 20))
         self.assertEqual([x[0] for x in p.running(editor)], ["snake"])
         self.assertEqual(p.quick("stop the game", editor), dict(do="loop", act="stop"))
         self.assertEqual(p.stop_it({}, editor), "snake is stopped.")

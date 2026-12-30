@@ -42,6 +42,9 @@ class InFront(unittest.TestCase):
 class ItsOwnWindow(unittest.TestCase):
     """A file is opened, and its window comes in the end."""
 
+    def setUp(self):
+        self.enterContext(patch.object(system, "choosers", lambda since: []))
+
     def opened(self, *stages, starting=0, slow=None):
         """stages: (seconds, windows from then on). Gives what he hears and which window was brought up."""
         s, front, began, left = system.System.__new__(system.System), [], [None], [starting]
@@ -58,7 +61,7 @@ class ItsOwnWindow(unittest.TestCase):
         s.windows, s.front = windows, front.append
         s.host = Fake(desktop=Fake(starting=busy), terppilot=Fake(halted=False))
         s.starts = None
-        quick = lambda test, wait, every=.04, was=system.until: was(test, max(wait / 10, .1), .005)
+        quick = lambda test, wait, every=.04, was=system.until: was(test, max(wait / 10, 1.2) if system.choosers(0) else max(wait / 10, .1), .005)
         path = str(Path(SCRATCH) / "notes.txt")
         with patch.object(system.os, "startfile", lambda p: began.__setitem__(0, time.perf_counter())), patch.object(system, "starts", lambda p: False), patch.object(system, "until", quick), \
                 patch.object(system, "SETTLES", .12, create=True), patch.object(native, "passing", lambda h, t="": "looks so" if t == "" or "start" in t else ""):
@@ -78,7 +81,7 @@ class ItsOwnWindow(unittest.TestCase):
         killed, own = [], (9, 3, "notepad.exe", "notes.txt - Notepad")
         chooser = Fake(kill=lambda: killed.append(1))
         with patch.object(system, "choosers", lambda since: [] if killed else [chooser]), patch.object(system, "registered", lambda p: "C:/Windows/notepad.exe"), patch.object(system.subprocess, "Popen", lambda argv: killed.append(argv[1])):
-            self.assertEqual(self.opened((.45, [own])), (None, [9]))
+            self.assertEqual(self.opened((1.1, [own])), (None, [9]))
             self.assertEqual((killed[0], Path(killed[1]).name), (1, "notes.txt"))
         with patch.object(system, "choosers", lambda since: [chooser]), patch.object(system, "registered", lambda p: ""):
             said, front = self.opened()

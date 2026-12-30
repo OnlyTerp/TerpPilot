@@ -734,7 +734,7 @@ def span(text, now=None):
 
 
 # "Which files did I change today?" is about what stands in them. One that was unpacked, copied or only opened today was not changed today
-CHANGED = re.compile(r"(?i)\b(?:changed|modified|edited|updated|altered|revised|reworked|work(?:ed|ing) on|(?:did|have|had) i (?:\w+ )?(?:change|modify|edit|update|alter|revise|rework|work on))\b")
+CHANGED = re.compile(r"(?i)\b(?:changed|modified|edited|updated|altered|revised|reworked|work(?:ed|ing) on|(?:did|have|had) i (?:\w+ )?(?:change|modify|edit|update|alter|revise|rework|work on)|ge\u00e4ndert\w*|bearbeitet\w*|modifi[c\u00e9]\w*|chang\u00e9\w*|(?:he|has) cambiado|editad[oa]s?|alterad[oa]s?|alterei|editei)\b")
 ARRIVED = re.compile(r"(?i)\b(?:new|arrived|got|came|download(?:ed)?|added?|created?|made|unzipped|extracted|copied|opened)\b")
 
 
@@ -851,9 +851,10 @@ def registered(path):
 def choosers(since):
     """Windows' question which program to take, if it came up after that."""
     out = []
-    for p in psutil.process_iter(["name", "create_time"]):
-        if (p.info["name"] or "").casefold() == "openwith.exe" and (p.info["create_time"] or 0) >= since - .5:
-            out.append(p)
+    for p in psutil.process_iter(["name"]):
+        with contextlib.suppress(psutil.Error):
+            if (p.info["name"] or "").casefold() == "openwith.exe" and p.create_time() >= since - .5:
+                out.append(p)
     return out
 
 
@@ -2299,7 +2300,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     {"do":"sys","act":"arrange","apps":["Chrome","Discord"]}  two to four, left to right. Both open what is not open
     {"do":"sys","act":"desktop"}  hide all windows. "undo" puts them back. {"do":"sys","act":"top","to":"on"} or "off": a window stays in front. {"do":"sys","act":"space","to":"next"} previous or new: virtual desktops
     {"do":"sys","act":"copy"}  the selected text, "id":5 or "text":"...". "paste" goes where the cursor is; "n":2 is what was copied before. "clipboard": what is copied, "read": the selected text or "id"; "aloud":true speaks it
-    {"do":"sys","act":"find","kind":"video","words":"...","in":"downloads","when":"last night"}  his files, newest first; every part optional. "words": from the name or text. "changed":true with "when": only those he changed then, not what arrived. "open":true opens the first
+    {"do":"sys","act":"find","kind":"video","words":"...","in":"downloads","when":"last night"}  his files, newest first; every part optional. "words": from the name or text. "open":true opens the first
     {"do":"sys","act":"file","n":1,"how":"open"}  a found file, or [1,2], or "all": open ("with":"VLC"), show, copy, rename, move, unzip, delete; "to" is the new name or folder; many: "to":"Trip {n}". "swap":["old part","new part"] instead of "to" changes a part of the names
     {"do":"sys","act":"tidy","in":"downloads"}  sorts a folder by kind, or "by":"month"; it asks him itself. "bin":false keeps everything
     {"do":"sys","act":"put back"}  undoes the last file change
@@ -2912,10 +2913,10 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         want = "|".join(map(re.escape, terms))         # right before what he looks for: his earlier sentences are in there as well
         deep = bool(want and re.search(rf"\b(?:about|mention\w*|says?|talks?|words? in)\b(?:\W+\w+){{0,4}}?\W+(?:{want})", self.host.said or "", re.I))
         asked = tongue.en(goal)
-        changed = bool(step.get("when")) and (step.get("changed") is True or bool(CHANGED.search(asked)) and not ARRIVED.search(asked))
-        hits, n, behind = self.files.find(step.get("words"), kind, where, step.get("when"), deep and not step.get("open"), changed_then=changed)
+        changed = dict(changed_then=True) if step.get("when") and CHANGED.search(asked) and not ARRIVED.search(asked) else {}
+        hits, n, behind = self.files.find(step.get("words"), kind, where, step.get("when"), deep and not step.get("open"), **changed)
         if not kind and not deep and step.get("words") and (not hits or self.files.how):        # no file is called that: perhaps a folder is
-            guess, dirs = self.files.how, self.files.find(step.get("words"), "folder", where, step.get("when"), changed_then=changed)
+            guess, dirs = self.files.how, self.files.find(step.get("words"), "folder", where, step.get("when"), **changed)
             if dirs[0] and (not hits or not self.files.how):
                 hits, n, behind = dirs
             else:
@@ -3039,9 +3040,9 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
 
         def asked():
             """Windows asks which program should open it, after another one was installed. Its question has no title, so it is known by its process."""
-            if time.perf_counter() - looked[0] > .4:
-                looked[0] = time.perf_counter()
+            if time.perf_counter() - looked[0] > .8:
                 chooser[:] = choosers(since)
+                looked[0] = time.perf_counter()
             return bool(chooser)
         up = until(lambda: new() or asked(), 2.5 if open_ else 6, .04)
         if up is True:

@@ -59,9 +59,10 @@ class Changed(unittest.TestCase):
             self.assertEqual({Path(p).name for p in s.every}, {"budget.csv", "notes.txt"}, said)
             self.assertTrue(told.startswith("Found 2."), told)
 
-    def test_the_brain_can_say_it_in_any_language(self):
-        told, _ = self.find("Welche Dateien habe ich heute geändert?", when="today", changed=True)
-        self.assertTrue(told.startswith("Found 2."), told)
+    def test_in_other_languages(self):
+        for said in ("Welche Dateien habe ich heute geändert?", "Quels fichiers ai-je modifiés aujourd'hui ?", "¿Qué archivos he cambiado hoy?", "Que arquivos foram alterados hoje?"):
+            told, _ = self.find(said, when="today")
+            self.assertTrue(told.startswith("Found 2."), (said, told))
 
     def test_new_here_is_still_new_here(self):
         for said in ("what did I download today", "what is new or changed in my documents today", "find today's files", "find the file I got today and change its name"):

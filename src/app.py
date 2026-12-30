@@ -4140,20 +4140,24 @@ class Session:
         """A bare "stop" while nothing is done for him, but his game or program runs: the words that end that one. Whoever is at work here is asked first, see at_work(), and the second
         "stop" of somebody in a hurry is still about what was just stopped."""
         if (not words.is_stop(text) or words.stops_all(text) or terminal.STOP_IT.fullmatch(text) or not re.search(r"(?i)\b(?:stop|halt)\b", tongue.en(text)) or re.search(r"(?i)never ?mind|forget|cancel", text)
-                or time.perf_counter() - self.over < 2 or not door.ask(self.host, "playtest", "running", self.desktop.current(), wait=1)):
+                or time.perf_counter() - self.over < 2 or "playtest" not in (getattr(self.host, "addons", None) or {})):
             return ""
-        return "Stop the game."
+        try:
+            return "Stop the game." if door.ask(self.host, "playtest", "running", self.desktop.current(), wait=1) else ""
+        except Exception:                       # the windows cannot be listed just now. A stop never fails for that
+            return ""
 
     def stop_front(self, text, began):
         """Only an idle, final, local 'stop it', or a 'stop' while his game runs, is a request to the window. Never steal a cancellation."""
-        if not (terminal.STOP_IT.fullmatch(text) or words.is_stop(text)):
-            return False
+        window = terminal.STOP_IT.fullmatch(text)
+        if not window and (not words.is_stop(text) or self.active or self.pending or not self.jobs.empty() or "playtest" not in (getattr(self.host, "addons", None) or {})):
+            return False                        # what is done for him ends at once, and nothing is looked up before that
         if began < getattr(self, "front_cut", 0):
             return True                         # second transcript of the same utterance
         if (self.state != "live" or self.mode or self.off[0] > began or self.cut > began or self.quoting(began)
                 or self.in_video(text) or self.from_phone() or self.running(text) or self.at_work()):
             return False
-        order = text if terminal.STOP_IT.fullmatch(text) else self.run_meant(text)
+        order = text if window else self.run_meant(text)
         if not order:
             return False
         self.front_cut = time.perf_counter()
