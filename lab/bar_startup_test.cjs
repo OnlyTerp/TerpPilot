@@ -560,6 +560,23 @@ test('handed off and promised work can expire without a completed answer', () =>
   assert.ok(run("!direct && !crew.size && !boxes.size && $('dot').hidden"))
   assert.deepEqual(sent('agent'), [])
 })
+test('without narration the answer or follow-up question replaces the last wait in a live call', async () => {
+  const { push, run, mics, sent, $ } = bar('local')
+  const call = run('call()')
+  mics[0].resolve(stream())
+  await call
+  push({t:'answer',of:sent('offer')[0].of,sdp:'local'})
+  for (const [status,text] of [
+    ['answer','About twenty minutes.'], ['ask','Which station?'],
+    ['answer','The local service takes twenty minutes to the old station, but the new station across town is closed until nine tomorrow morning.']
+  ]) {
+    push({t:'job',text:'How far is the station?'})
+    push({t:'thinking',web:true})
+    push({t:'result',status,text,ms:550,unsaid:true})
+    assert.equal($('line').textContent || $('line').childNodes.map(n=>n.textContent).join(' '), text)
+    assert.equal($('main').hidden, true)
+  }
+})
 for (const quiet of [false, true]) {
   test('a spoken choice keeps all numbered destinations without opening a card, quiet=' + quiet, async () => {
     const { push, run, mics, sent, $, later } = bar('local')
