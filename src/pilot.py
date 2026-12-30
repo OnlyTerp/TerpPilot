@@ -3753,7 +3753,7 @@ class TerpPilot:
         except Exception as e:                      # it only explains; the question itself never waits for it
             self.emit("note", text=f"card: {e!r}"[:200])
             label = re.sub(r'(?s)^Press |: ".*"$', "", what)
-            return dict(what=label, broken=True) if effects.settles(label) == "pay" else dict(what=what)          # what was typed last may belong to another form
+            return dict(what=what, head=f"{label[:40]}?", body="", broken=True) if effects.settles(label) == "pay" else dict(what=what)          # what was typed last may belong to another form
 
     def news(self, card, window, row):
         """What on the card is not in his request: said first, and in its own words."""

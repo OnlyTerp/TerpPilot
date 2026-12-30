@@ -4961,7 +4961,7 @@ class Session:
         if effects.refunds(name):           # money for a customer: neither what stands in the boxes nor what was typed last is surely his sum
             return tongue.say(f"Should I press {name}?") + " " + tongue.say(effects.LOOK)
         if card.get("sums"):                # his own payment, with more than one sum: the fee is not to be taken for the amount
-            return tongue.say(effects.SUMS) + " " + tongue.say(f"Should I press {name}?")
+            return tongue.say(effects.SUMS) + " " + tongue.say(Session.question(self, effects.unsaid(what, card), item, dict(card, sums=False), full))
         if ready and (not card or card.get("broken")) and effects.settles(name) == "pay":          # nobody has looked which form the typed text belongs to
             return f"Should I press {name}?"
         if ready:
@@ -5080,7 +5080,7 @@ class Session:
             by = "\n".join(filter(None, (tongue.say(f"Asked from the phone {phone}."), by)))
         if tongue.code != "en" and "head" not in card and not who:
             names = names | {k: tongue.say(x) for k, x in dict(yes="Yes, do it", no="No, leave it").items()}
-        p["card"] = dict({k: v for k, v in (card | names).items() if v and k != "again"}, t="hold", item=tongue.about(item) if told and not (literal_lines or paste) else item, who=who, what=told or what, of=secrets.token_hex(8), **(dict(many=True) if many else {}), **(dict(told=True) if told else {}), **(dict(by=by) if by else {}))        # "again" is said aloud. To the bar it means that he pressed Answer, and it would take the keyboard
+        p["card"] = dict({k: v for k, v in (card | names).items() if v and k != "again"}, t="hold", item=tongue.about(item) if told and not (literal_lines or paste) else item, who=who, what=told or effects.unsaid(what, card), of=secrets.token_hex(8), **(dict(many=True) if many else {}), **(dict(told=True) if told else {}), **(dict(by=by) if by else {}))        # "again" is said aloud. To the bar it means that he pressed Answer, and it would take the keyboard
         if paste:
             p["card"].update(paste=True, code=True)
         if effects.physical(what, card):
