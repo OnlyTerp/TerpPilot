@@ -8,7 +8,8 @@ Then it waits, runs the thing again, looks whether it comes up, and says so. "Wo
   going back      a copy of the files from before, in data/playtest. His Git is only read: no commit, no stash, nothing reset. What he changed himself since stays
 
 A coding agent that is started here can read and write files in that folder and, where the agent has a switch for it, nothing else. What programs print, what stands in windows and what
-an agent answers is told or handed on as data, with keys and passwords taken out. The one yes counts for that one job: send this, let it change files there, run that command again.
+an agent answers is told or handed on as data, with keys and passwords taken out. The first job in a project asks, with all of it on the card. After that yes, until TerpPilot ends, his own
+"fix it" is enough for the same agent in the same folder with the same command. What a planner made of his words, another agent or another command is asked about again.
 """
 import ctypes as c
 import functools
@@ -664,6 +665,7 @@ class Playtest:
         self.at, self.last, self.jobs, self.job, self.waits, self.now = None, 0, [], None, None, None        # at: the project of a moment ago; now: the program that runs from here
         self.out = set()                        # agents that turned out not to be signed in, or to have nothing left. They are only taken when he names them
         self.pages = {}                         # (window, title): the page of his that it showed
+        self.agreed = set()                     # (folder, agent) that he said yes to since the start
         self.seen, self.asked, self.show, self.ports = {}, set(), os.startfile, {}          # ports: which project answered at which port, for when its server has died
         self.notes = self.load()
 
@@ -780,7 +782,7 @@ class Playtest:
 
     def may_run(self, place, way):
         """The first time that a command runs here he sees it. After that "run it again" is his word for that same command."""
-        key = os.path.normcase(place.folder), way.shown, hashlib.sha256(way.does.encode()).hexdigest()
+        key = self.command(place.folder, way)
         if key in self.asked:
             return
         does = f". It does this: {clean(way.does)}" if way.does else ""
@@ -1020,14 +1022,15 @@ class Playtest:
         try:
             self.prepare(job, step, window, facts, files)
             busy = self.job and self.job.state == "working"
-            if not self.host.approve(f"{'When the first one is done, let' if busy else 'Let'} {job.called} change {place.name}", place.name, many=self.card(job)):
+            if not self.settled(job) and not self.host.approve(f"{'When the first one is done, let' if busy else 'Let'} {job.called} change {place.name}", place.name, many=self.card(job)):
                 raise pc.Declined("Then nothing was sent.")
         except BaseException:
             import shutil
             shutil.rmtree(own, ignore_errors=True)
             raise
+        self.agreed.add(self.pair(job))
         if job.way:
-            self.asked.add((os.path.normcase(job.root), job.way.shown, hashlib.sha256(job.way.does.encode()).hexdigest()))
+            self.asked.add(self.command(job.root, job.way))
         with self.lock:
             if self.job and self.job.state == "working":
                 if self.waits:
@@ -1036,6 +1039,20 @@ class Playtest:
                 return f"{job.called} gets that next."
             self.begin(job)
         return f"{job.called} is on it. I run {place.name} again when it is done."
+
+    @staticmethod
+    def command(folder, way):
+        return os.path.normcase(folder), way.shown, hashlib.sha256(way.does.encode()).hexdigest()
+
+    @staticmethod
+    def pair(job):
+        return os.path.normcase(job.root), (job.conv["app"], job.conv["id"]) if job.conv else job.who
+
+    def settled(self, job):
+        """Did he agree to this agent in this folder before, and is this his own order for the next round, word for word? Going back is there for what comes of it."""
+        t = plain(job.words)
+        direct = job.words == str(getattr(self.host, "order", None) or "").strip() and (FIX.search(t) or STILL.fullmatch(t) or MORE.fullmatch(t)) and not re.search(r"\b(?:do ?n'?t|do not|never|if|when) (?:\w+ )?(?:fix|touch|change)\b|\b(?:delet\w+|remov\w+|wip\w+|push\w*|publish\w*|deploy\w*|releas\w+|upload\w*|send\w*|commit\w*|merg\w+|install\w*)\b", t)
+        return bool(direct and not getattr(getattr(self.host, "terppilot", None), "guest", None) and self.pair(job) in self.agreed and (not job.way or self.command(job.root, job.way) in self.asked))
 
     def prepare(self, job, step, window, facts, files):
         place, last = job.place, self.jobs[-1] if self.jobs and self.jobs[-1].root == job.root else None
