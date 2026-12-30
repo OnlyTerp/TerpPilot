@@ -128,7 +128,7 @@ def mixed():
         result = SimpleNamespace(cards=[], calls=[], copies=[], step={}, error=None)
         files = system.System.__new__(system.System)
         hand = strokes.Strokes.__new__(strokes.Strokes)
-        hand.halt, files.kept, files.home = False, dict(done=[]), None
+        hand.halt, files.store_lock, files.kept, files.home = False, threading.RLock(), dict(done=[]), None
         def approve(what, *, many, literal_lines):
             assert literal_lines
             result.cards.append((what, many))

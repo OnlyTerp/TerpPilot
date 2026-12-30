@@ -586,14 +586,14 @@ def leaves():
         import listen
         tried.clear(); gone.clear(); L = listen.Listen.__new__(listen.Listen)
         def seek(w_, at, still=None): still = still or pilot.staying(two); tried.append(at); still(); gone.append(1); raise page.comtypes.COMError(0, "", None)
-        L.seek, L.video = seek, lambda _: None; film = Fake(fox=True, staying=two.staying, url="https://www.youtube.com/watch?v=abcdefghijk")
+        L.seek, L.video = seek, lambda _: None; import listen; look, listen.Player.look = listen.Player.look, lambda self, fully=True: None; film = Fake(fox=True, staying=two.staying, url="https://www.youtube.com/watch?v=abcdefghijk")
         why = said(lambda: L.jump(dict(to="4:10"), film)); check("a moment in a video, the page changes under it, and he goes to another tab then: not tried in that one", "another tab" in why and len(tried) == 2 and len(gone) == 1, (why, tried))
         def found(text, over, fine=None):
             check("  only a time in this transcript can be used", fine and fine("4:10") and not fine("5:00"), over)
             gone.append(1)
             return "4:10"
         gone.clear(); del L.seek; L.script, L.ask = lambda _: "[4:10] the garden", found; film.hover = lambda *_: tried.append("pointer"); tried.clear()
-        why = said(lambda: L.jump(dict(to="the garden"), film)); check("  or while the part he means is looked for: nothing is done there", "another tab" in why and not tried, (why, tried))
+        why = said(lambda: L.jump(dict(to="the garden"), film)); listen.Player.look = look; check("  or while the part he means is looked for: nothing is done there", "another tab" in why and not tried, (why, tried))
         B = dictate.Box.__new__(dictate.Box); bars = vars(dictate.Box)["bar"]
         B.hwnd, B.reads, B.session = None, False, Fake(desktop=Fake(front=None))
         P, mine, his = opened(0); did = []
