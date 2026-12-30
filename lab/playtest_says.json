@@ -1,5 +1,6 @@
 {
  "game": [
+  ["get it fixed at the garage, put that in my calendar", ""],
   ["the jump feels floaty, fix it", "fix"],
   ["it just crashed again, tell the agent", "fix"],
   ["still raining out there", ""],
@@ -77,6 +78,7 @@
   ["it won't start, fix that error", "fix"],
   ["this keeps throwing an error, sort it out", "fix"]],
  "mail": [
+  ["is she done yet", ""],
   ["the second paragraph is too long, fix it", ""],
   ["undo that", ""],
   ["this page is broken, reload it", ""],
@@ -86,6 +88,8 @@
   ["run a speed test", ""],
   ["tell Sam the shop is broken", ""]],
  "music": [
+  ["play it again", ""],
+  ["is it finished", ""],
   ["that's worse, go back", ""],
   ["stop it", ""],
   ["turn it down a bit it's too loud", ""]]

@@ -94,7 +94,7 @@ AGAIN = re.compile(r"\b(?:again|once more|one more time|re ?(?:run|start|launch)
 STOP = re.compile(rf"{LEAD}(?:stop|close|quit|kill|end|shut(?: down)?|exit) {THING}(?: down)?{TAIL}")
 OFF = re.compile(rf"{LEAD}(?:(?:leave it|forget it|never ?mind)(?: then)? )?(?:stop|cancel|abort|kill|call off) (?:{WHO}|the fix|fixing(?: it| that| this)?|working on (?:it|that|this))|{LEAD}call (?:him|it) off{TAIL}")
 FIXES = r"(?:fix|sort|solve|repair|debug|patch|mend)"
-FIX = re.compile(rf"\b(?:{FIXES} (?:it|this|that|them|those|these)(?: (?:out|up|error|bug|issue|problem|crash))?(?= (?:please|for me|now|and|then|asap|again|quick\w*|first|too|in|on|when|because|or|bro|man|ok|okay|will|would|can|so|before|properly)\b|[,.;!?]|$)|{FIXES} (?:the|this|that) (?:\w+ )?(?:error|bug|issue|problem|crash|glitch)|get (?:it|this|that|them) (?:fixed|sorted)(?: out)?|look into (?:it|this|that))\b")
+FIX = re.compile(rf"\b(?:{FIXES} (?:it|this|that|them|those|these)(?: (?:out|up|error|bug|issue|problem|crash))?(?= (?:please|for me|now|and|then|asap|again|quick\w*|first|too|in|on|when|because|or|bro|man|ok|okay|will|would|can|so|before|properly)\b|[,.;!?]|$)|{FIXES} (?:the|this|that) (?:\w+ )?(?:error|bug|issue|problem|crash|glitch)|get (?:it|this|that|them) (?:fixed|sorted)(?: out)?(?! (?:at|by) (?:the|a|my|our|some)\b)|look into (?:it|this|that))\b")
 HAND = re.compile(rf"\b(?:tell|ask|have|get|let|make|show) {WHO}\b|\b(?:send|give|hand|pass|show|forward)(?: \w+){{0,4}} (?:over )?to {WHO}\b")
 MORE = re.compile(rf"{LEAD}(?:also )?(?:tell|ask|have) it (?:to )?(?!me\b|what\b)\w+.*")
 # What may stand behind it. "That didn't help my headache" and "it's not working today, the shop" are about something else
@@ -1428,7 +1428,7 @@ class Playtest:
         ended = bool(self.job and not busy and time.time() - self.job.ended < FRESH)
         say = lambda act, **more: dict(do="loop", act=act, **more)
         if busy or ended:
-            if IS_IT.fullmatch(t) and (busy or time.time() - self.job.ended < 600):
+            if IS_IT.fullmatch(t) and (busy or time.time() - self.job.ended < 600 and (self.near(window) or re.search(rf"\b(?:fix|{WHO})\b", t))):
                 return say("status")
             if OFF.fullmatch(t):
                 return say("cancel")
@@ -1446,7 +1446,7 @@ class Playtest:
         if RUN.fullmatch(t):
             if self.theirs(window) and not ended:
                 return None
-            return say("run") if self.near(window) or near and AGAIN.search(t) else None
+            return say("run") if self.near(window) or near and AGAIN.search(t) and not re.search(r"\bplay\b", t) else None          # over his music that is the song
         if STOP.fullmatch(t):
             return say("stop") if not self.theirs(window) and (self.near(window, True) or self.now and self.now[1].alive) else None
         if WHY.fullmatch(t):
