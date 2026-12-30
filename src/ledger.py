@@ -527,6 +527,10 @@ class Ledger:
 
     def told(self, calls=1):
         """For the next question. Before the first one it looks whether what it had filled in still stands there."""
+        wish = getattr(self.pilot, "wishes", None)
+        return self.told_job(calls) + (wish.told(self.pilot) if wish and self.job else "")          # his points, see lastlook.py
+
+    def told_job(self, calls):
         job, first = self.job, self.first
         if not job:
             return ""

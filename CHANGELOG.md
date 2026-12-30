@@ -57,6 +57,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Behind your game.** Adjust individual OBS inputs without changing the sound you hear on the PC. Before a scene switch it stops and warns about captures that might show mail, chat or keys. Try this: "Lower Game to 30 percent and raise my mic to 80 percent in OBS."
 - **Your stream.** Get ready without going live, put a subscriber goal on screen, or step away for a moment. Try this: "Be right back." Then: "I'm back." Name replays as you save them. After recording, make clips from chapter marks with thumbnails and titles. Uploading needs your approval and a Studio form with a separate Save draft button.
 - **Your stream.** Get ready without going live, put a subscriber goal on screen, or say “Be right back” and then “I'm back.” Name replays as you save them. After recording, make clips from chapter marks with thumbnails and titles. Uploading needs your approval and a Studio form with a separate Save draft button.
+- **Work across tabs.** When you ask for something from one tab in another, TerpPilot waits past loading notices and checks which tab it read. If you switch away while it reads, it leaves your choice alone. Try this: "Put the date from the invitation tab into my calendar."
 - **It says what really happened.** Done means it looked again. What was so already, what failed and what nobody could see is said as that, once and in plain words. If one step fails or cannot be seen, nothing is sent, published or deleted after it. Try this: "Run the tests and push it." (with a test that fails)
 
 ### Fixed
@@ -78,6 +79,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - A name still finds the file when you guessed the wrong kind. It tells you what it found instead of opening it. Try this: "Find the parents list document" when the list is a CSV spreadsheet.
 - A name or folder you give as an answer to a question stays out of web searches, and the job goes on with it.
 - The board with your agents was tried with stand-ins for Codex, Claude and the others, not yet with real ones at work. Its words are English only.
+- A new calendar confirmation with a time like “9:00 am” no longer looks like an old save.
 
 ### Known gaps
 

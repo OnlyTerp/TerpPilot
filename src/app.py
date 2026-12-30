@@ -4215,6 +4215,8 @@ class Session:
     def called_off(self, text, began):
         """"Cancel that and go home": what is running ends now, and this gives his new words. "" if there are none, None if he takes nothing back.
         Once for each time he says it: two listeners write it down, and by the time the slower one has it the new request may be running."""
+        if self.changes_one(self.typed_job or self.going, text):
+            return None                         # "Wait, the swap is Tuesday" takes back one thing of a job, and the rest of it stays wanted
         doing = self.active or self.his_part() or (self.going.text if self.going else "")
         named = words.named_stop(text)
         if named and self.off[0] > began:
@@ -6155,11 +6157,15 @@ class Session:
         request.asks = text, still
         return request
 
+    def changes_one(self, on, text):
+        """Is this about one part of the job that runs, and no end of it and no new order?"""
+        return bool(on and self.active and not self.pending and onejob.several(on.text) and onejob.changes(text, on.text))
+
     def changes_it(self, text):
         """"Actually, make it 380", typed while the job runs: it belongs to that job, and is no request that waits until the wrong thing is done."""
         with self.lane:
             on = self.typed_job
-            if not on or not self.active or self.mode or self.terppilot.halted or not onejob.belongs(text, on.text, "", 0):
+            if not on or not self.active or self.mode or self.terppilot.halted or not (onejob.belongs(text, on.text, "", 0) or self.changes_one(on, text)):
                 return False
             self.append_words(on, text)
             self.recent = (self.recent + [("user", text)])[-8:]

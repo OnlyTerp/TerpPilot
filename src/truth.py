@@ -335,6 +335,31 @@ def field_gap(goal, job, out, *, choice_only=False):
     return None
 
 
+UPDATE = re.compile(r"(?i)\b(?:update|save|change|correct|add|record|sort|replace|write|put)\b")
+PREVIEW = re.compile(r"(?i)\b(?:unsaved|preview|for (?:my )?review|before saving|without saving|(?:not|never|don['’]t|no) (?:\w+ ){0,2}sav\w*|(?:just|only) (?:fill|type|enter|show)|leave (?:it|the \w+) open)\b")
+STORE = re.compile(r"(?i)save(?: changes| draft| as draft)?")
+
+
+def transfer_gap(goal, job):
+    """The fields are right, but he asked for an update in a different tab. Do not turn a review into a submission, or suggest a repeat."""
+    steps, page = job.steps, job.window
+    if not steps or steps[-1]["do"] not in ("set", "type", "add") or not hasattr(page, "tap") or job.guest or job.saves or not UPDATE.search(goal) or PREVIEW.search(goal):
+        return None
+    for step in reversed(steps):
+        if step["do"] == "tab":
+            break
+        if step["do"] not in ("set", "type", "add", "look", "scroll"):
+            return None
+    else:
+        return None
+    buttons = [r for r in page.body if r["role"] == "Button" and r.get("enabled") and STORE.fullmatch(r.get("label") or "")]
+    if len(buttons) != 1 or any(r["role"] == "Text" and re.fullmatch(r"(?i)(?:all changes )?saved(?: just now)?[.!]?", r.get("label") or "") for r in page.body):
+        return None
+    name = buttons[0]["label"]
+    return (f"the fields alone do not show that the requested update was saved. Check all requested changes before using {name!r} if needed. Respect any request to stop before saving. Never send, submit or repeat a save on this advice",
+            "I filled in the fields, but I could not confirm the save.", False)
+
+
 def gap(goal, job):
     """The brain says that it is done. What of his request has nothing to show for it? Or nothing.
     Gives the sentence for the brain ("" if it must not go on, because something went out already), the one for him if it says the same again ("" if its own words count then),
@@ -364,6 +389,8 @@ def gap(goal, job):
                 so_far(deeds) + "I did nothing with " + " and ".join(f"{n}, which is {'on' if on else 'off'}" for n, on in left) + ".", True)
     if not job.before and len(job.steps) > 1 and not TAKEN_BACK.search(goal) and (gap_in_fields := field_gap(goal, job, out)):
         return gap_in_fields
+    if not out and (pending := transfer_gap(goal, job)):
+        return pending
     chosen = [d for d in deeds if not d.startswith("opened ")]         # what cannot be taken back is not questioned: nobody wants a mail to go out twice
     if not job.before and not out and not (press and proof.COMMITS.search(press.name)) and not TAKEN_BACK.search(goal) and len(chosen) == 1 == len(job.steps) - (len(deeds) - len(chosen)) and native.u.IsWindow(press.window if press else window.at["window_id"]):
         parts, has = NEXT.split(goal), set(roots(chosen[0])) | set(roots("save") if re.search(r"(?i)ctrl\s*\+\s*s\b", chosen[0]) else ())
