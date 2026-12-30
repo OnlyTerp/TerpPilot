@@ -140,10 +140,43 @@ def rule():
             check(f"{said!r} ends it, as it always did", ran == [step] if step is watcher else rig.lost, (ran, rig.reply.get("say")))
     for said in ("read out the messages from Sam and stop the music", "stop reading and mute the pc", "mute the pc and read my mail"):
         check(f"{said!r} ends nothing", not request(said, [watcher])[1])
+    corrections()
     rig, ran = request(SAID, [DROP], SET)
     check("a timer spoken of before is not in this request", not rig.lost and not rig.asked, rig.asked)
     rig, ran = request("cancel the timer", [dict(do="timer", cancel="pills")])
     check("another one than he named is still asked about", rig.asked, rig.asked)
+
+
+# He has just set it and corrects himself. Then the step gets as far as the question that it always had, and is never carried out without one
+FIXES = """no wait, ten minutes|no, ten minutes|no ten|I meant ten|I mean ten minutes|sorry, ten minutes|sorry I meant fifteen|make it ten|make that ten minutes|not five, ten|ten, not five|actually ten|actually, make it twenty|wait, ten minutes|oops, ten|wrong, I wanted ten
+I said fifteen, not five|eight instead of seven|8 instead of 7|ten minutes instead|better ten|ten would be better|rather ten minutes|later, at nine|no, at half past seven|no, seven thirty|make it 7:30|actually at eight tomorrow|nope, an hour|no no, twenty five minutes|make it five minutes longer|earlier, at six""".replace("\n", "|").split("|")
+NO_FIX = """ten minutes left?|and one for ten minutes|another one for ten minutes|also one for ten minutes|ten more minutes of music|wait ten minutes|wait for ten seconds|skip ten seconds|go back ten seconds|no, turn the volume to ten|actually open ten tabs|make the volume ten|make it ten percent louder
+play it for ten minutes|mute the pc for ten minutes|is it ten already|what is ten times five|no, ten people are coming|actually ten of them came|I have ten minutes|we have a meeting at nine|I will be back at nine|not now, I am busy until nine|make ten copies|sorry, I was ten minutes late|write ten minutes
+send it at nine|no, page ten|make a second one for ten minutes|how about ten?|the video is ten minutes long|order eight instead of seven eggs""".replace("\n", "|").split("|")
+ABROAD = dict(es=("no, diez minutos", "mejor diez"), de=("nein, zehn Minuten", "doch lieber zehn"), fr=("non, dix minutes", "plutôt dix"), pt=("não, dez minutos", "melhor dez"), it=("no, dieci minuti", "meglio dieci"))
+
+
+def corrections():
+    import tongue
+    was = ("user: set a jump test timer for five minutes", "assistant: Five minutes for the jump test.")
+    alarm = ("user: wake me at seven", "assistant: I will wake you at seven, with an alarm.")
+    for talk, step in (was, DROP), (alarm, dict(do="timer", cancel="Alarm")):
+        for said in FIXES:
+            rig, ran = request(said, [step], talk)
+            check(f"{said!r} after {talk[0]!r} gets its question", len(rig.asked) == 1 and len(rig.lost) == 1, (rig.asked, rig.lost, rig.reply.get("say")))
+        for said in NO_FIX:
+            rig, ran = request(said, [step], talk)
+            check(f"{said!r} after {talk[0]!r} leaves it", not rig.asked and not rig.lost, (rig.asked, rig.lost))
+    for said in FIXES:
+        check(f"{said!r} with no timer spoken of leaves it", not request(said, [DROP], ("user: open the shop", "assistant: It is open."))[0].lost)
+        check(f"{said!r}: the way without a question stays shut", not request(said, [dict(do="habit", act="timers", cancel="jump test")], was)[1])
+    for code, some in ABROAD.items():
+        tongue.use(code)
+        try:
+            for said in some:
+                rig, ran = request(said, [DROP], was); check(f"{code} {said!r} gets its question", len(rig.asked) == 1, (rig.asked, rig.reply.get("say")))
+        finally:
+            tongue.use("en")
 
 
 # the evening before that request, as it was: the timer stands from an earlier one
