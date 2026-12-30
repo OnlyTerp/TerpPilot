@@ -1187,7 +1187,7 @@ class Callnotes:
     def around(self):
         if getattr(self.host.terppilot, "guest", None) or not self.near():
             return ""
-        return ("You take notes of the call he is in. " if self.on else "You have notes of the call he was in. ") + 'For what was said, decided or promised there: {"do":"callnotes","act":"about","about":"the budget"}, or act decided, tasks (who: a name or "me"), recap, just, list (his tasks onto his to-do list), mail (a draft, never sent), before (about: what to remind him of before the next call), model (his model writes it up), name (who: the voice that just spoke). Its answer is what he hears; you do not get the words of the call.'
+        return ("You take notes of the call he is in, so a question about what people said, think or settled is about that call and not about the page. " if self.on else "You have notes of the call he was in. ") + 'For what was said, decided or promised there: {"do":"callnotes","act":"about","about":"the budget"} (one or two words of the subject), or act decided, tasks (who: a name or "me", also for what somebody promised), recap, just, list (his tasks onto his to-do list), mail (a draft, never sent), before (about: what to remind him of before the next call or meeting), model (his model writes it up), name (who: the voice that just spoke). Its answer is what he hears; you do not get the words of the call.'
 
     def busy(self):
         return False
