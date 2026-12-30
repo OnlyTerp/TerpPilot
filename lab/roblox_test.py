@@ -555,6 +555,7 @@ class Whole(Ground):
         said = self.say(WISH)
         self.assertIn("Both things you asked for work", said)
         self.assertIn("Studio's Play", said)
+        self.assertEqual((said.status, "2 of 2" in said.proof), ("done", True))
         self.assertEqual((len(self.asked), len(self.run.edits), self.run.playing), (2, 1, False))
         self.assertEqual(self.said, ["A blue door that opens for players with 10 coins and shuts again after five seconds."])
         self.assertIn("Build Coin Door in Obby Rush", self.cards[-1][0])
@@ -594,6 +595,7 @@ class Whole(Ground):
         said = self.say(WISH)
         self.assertIn("1 of 2 things", said)
         self.assertIn("Not right yet", said)
+        self.assertFalse(said.done)
         self.assertNotIn("Both", said)
 
     def test_a_correction_changes_only_what_he_named(self):
@@ -631,6 +633,7 @@ class Whole(Ground):
         self.answers = [LIST, DOOR]
         said = self.say(WISH)
         self.assertIn("not in Studio yet", said)
+        self.assertFalse(said.done, "a rehearsal is no proof")
         self.assertNotIn("start_stop_play", self.run.calls)
         door = next(x for x in self.tree() if x["name"] == "Door")
         self.assertNotEqual(door["props"]["CFrame"][1:4], [0, 5, -24])

@@ -359,9 +359,9 @@ local function read(who, what, picked)
         local f = fact[what]
         local v
         if f then v = f(x) else v = x:GetAttribute(what) end
-        table.insert(values, if v == nil then 'nothing' else v)
+        if v ~= nil then table.insert(values, v) end
     end
-    return values
+    return if #values == 0 then {'nothing'} else values
 end
 local function same(a, b)
     if typeof(a) ~= typeof(b) then return false end

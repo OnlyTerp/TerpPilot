@@ -140,7 +140,7 @@ Rules for scripts:
   - Take positions from the parts, never write world coordinates into a script.
   - Things that touch: check hit.Parent for a Humanoid and get the player with Players:GetPlayerFromCharacter. Give every trigger its own debounce, per player where several can use it. A character comes back after dying: use CharacterAdded, and do it for the present character too.
   - Touched does not fire between two anchored parts. Anchored parts move with TweenService or CFrame. A loose part needs Anchored = false.
-  - A player never carries on inside a part: a zone he walks into has CanCollide = false.
+  - A zone that he walks into (water, a portal, a trigger) has CanCollide = false and is at least 6 studs high, if need be as an extra invisible part. The middle of his HumanoidRootPart is 3 studs above his feet: to know if he is still inside, compare only X and Z with the zone.
   - The server decides, the client shows. Client tells server through a RemoteEvent in shared, and the server checks it again. Values that only a LocalScript changes don't count.
   - What moves for everyone is moved by the server. Camera, ScreenGui and keys only on the client. Text on a screen lives in a ScreenGui that the build section makes; a LocalScript finds it in player.PlayerGui.
   - Current calls only: task.wait, task.spawn, task.delay, AssemblyLinearVelocity, workspace:Raycast, Instance.new without a second argument. Not possible: loadstring, _G, HttpService, MarketplaceService, DataStoreService, asset ids, Animations, MeshPart, BrickColor, GetMouse, HingeConstraint.
