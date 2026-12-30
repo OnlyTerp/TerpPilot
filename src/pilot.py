@@ -2881,6 +2881,8 @@ class TerpPilot:
         gate = stepfresh.Step(window, step, getattr(self, "activity", None), full=consequential, filled=last["id"] if (last := (self.steps or [{}])[-1]).get("do") in ("set", "click") and "id" in last else None) if isinstance(window, Fresh) else None
         if anew and gate and (first := getattr(self, "gate", None)) and not gate.follows(first):       # no card can tell him that "Delete" is on the line of somebody else now
             raise Stop("the window changed while waiting for approval, so the approval was dropped")
+        if gate and not anew and last.get("do") == "key" and last["keys"].casefold() == "tab" and (previous := getattr(self, "gate", None)):
+            gate.after_tab(previous)
         self.gate = gate
 
         def check(final=False):
@@ -3413,6 +3415,8 @@ class TerpPilot:
             self.told.append(r["back"])
             self.unseen = self.unseen or r["back"].endswith(chords.UNKNOWN)         # "saved" was written before anybody knew that the program does not listen to ctrl+s
         stir()                                  # what was read while it was being done does not count either
+        if gate and page and do == "key" and step["keys"].casefold() == "tab" and r["ok"]:
+            gate.landing()
         if flow:
             step = dict(step, **{"value" if do == "set" else "text": flow.text})
         self.emit("step", step=step, ok=r["ok"], ms=r["ms"], name=name, **(dict(saving=True) if save else {}))

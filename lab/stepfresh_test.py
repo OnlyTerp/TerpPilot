@@ -206,6 +206,55 @@ class Site(unittest.TestCase):
                 with self.assertRaises(stepfresh.Stale):
                     gate.verify()
 
+    def test_tab_then_type_on_a_page(self):
+        from types import SimpleNamespace as Fake
+        import page
+        self.enterContext(patch.object(native, "button_scope", return_value=(1, 1)))
+        self.enterContext(patch.object(page, "client", return_value=Fake(wanted=None)))
+
+        def follow(start=False, role="ComboBox", password=False, landed=True, step=None, change=None):
+            def field(id, name, here):
+                el = Fake(CachedName=name, CachedControlType=role, CachedIsEnabled=True, CurrentHasKeyboardFocus=here,
+                          GetCachedPropertyValue={page.CANFOCUS: True, page.FOCUS: here, page.PASSWORD: password}.get)
+                el.BuildUpdatedCache = lambda wanted: el
+                return dict(id=id, role=role, label=name, enabled=True, focused=False, el=el, is_password=password, at=(0, 0, 50, 10))
+            rows = {1: field(1, "Category", landed and not start or change == "stayed"), 2: field(2, "Order", landed and start)}
+            rows[1]["focused"] = start
+            if change == "date":
+                rows[1] = field(1, "Date", False)
+                rows[2] = dict(field(2, "Day", True), role="Spinner", part="d", at=(0, 0, 20, 10))
+                rows[3] = dict(field(3, "Month", False), role="Spinner", part="m", at=(22, 0, 40, 10))
+            window = Fake(tap=True, blind=False, canvas=None, at={"window_id": 1}, rows=rows, body=list(rows.values()),
+                          title="Browse", url="x", seen_from=1, keeps=Fake(of=lambda hwnd: Fake(stirred=2)))
+            tab = stepfresh.Step(window, dict(do="key", keys="tab"))
+            tab.landing()
+            gate = stepfresh.Step(window, step or dict(do="type", text="Books"))
+            gate.after_tab(tab)
+            target = 2 if change == "date" or start and change != "stayed" else 1
+            window.rows = {i: dict(r, focused=i == target) for i, r in rows.items()}
+            window.read = lambda: window
+            if change == "another":
+                window.rows[1]["focused"], window.rows[2]["focused"] = False, True
+                window.rows[2]["label"] = "Category"       # even another box of the very same name
+            if change == "late":
+                window.rows[target]["el"].GetCachedPropertyValue = {page.FOCUS: False}.get
+            if change == "user":
+                gate.activity = Fake(mark=lambda hwnd: (1, 3))
+            if change == "page":
+                window.url = "y"
+            if change == "approval":
+                gate.full = True
+            return gate.verify()
+
+        self.assertIsNone(follow())
+        self.assertIsNone(follow(start=True))
+        self.assertIsNone(follow(role="Edit"))
+        self.assertIsNone(follow(role="Edit", change="date", step=dict(do="type", text="12")))
+        for wrong in (dict(landed=False), dict(start=True, landed=False, change="stayed"), dict(password=True), dict(role="Button"), dict(step=dict(do="key", keys="enter")),
+                      dict(step=dict(do="type", text="Books\n")), *(dict(change=x) for x in ("another", "late", "user", "page", "approval"))):
+            with self.subTest(wrong=wrong), self.assertRaises(stepfresh.Stale):
+                follow(**wrong)
+
     def test_enter_right_behind_the_text(self):
         """"Write the message, press Enter" comes in one reply, and he said yes to it. The cursor is in that box since the first of the two, and nowhere else."""
         from types import SimpleNamespace as Fake
