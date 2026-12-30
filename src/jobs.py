@@ -39,10 +39,10 @@ DOING = re.compile(r"\b(?:was i|were we|i was|we were|have i been)\b(?: \w+)? (?
 ASKING = re.compile(r"\b(?:what|what's|which|where|show|list|give|tell|remind|status|overview|rundown|summary|how|any|anything)\b")
 NOUN = r"(?:one|ones|job|jobs|task|tasks|item|items|entry|option|thing|request)"
 # One of the rows that were just read out: the words that may stand around its number
-ROW = re.compile(rf"\b(?:the )?(?P<nth>{'|'.join(course.ORDINALS)}|[0-9]+(?:st|nd|rd|th))(?: {NOUN})?\b|\b(?:number|{NOUN}) (?P<n>[a-z]+|[0-9]+)\b")
-DROPS = re.compile(r"\b(?:forget(?: about)?|drop|dump|scratch|remove|cancel|skip|ditch|delete|lose|kill|dismiss|get rid of|take off|take out|cross out|cross off|throw out|ignore)\b|\btake\b(?=.* off\b)")
-GOES = re.compile(r"\b(?:go|do|start|continue|resume|pick up|tackle|begin|run|finish|carry on|keep going|let's|proceed)\b")
-ROUND = set("""nah oh mm hm a actually ahead alright and back begin can carry continue could do eh finish for from get go going hey hmm i i'd i'll i'm it item just keep left let let's like list me my no now of off ok okay on one out pick please proceed read resume right run
+ROW = re.compile(rf"\b(?:the )?(?P<nth>{'|'.join(course.ORDINALS)}|[0-9]+(?:st|nd|rd|th))(?: {NOUN})?\b|\b(?:{NOUN} number|number|{NOUN}) (?P<n>[a-z]+|[0-9]+)\b")
+DROPS = re.compile(r"\b(?:forget(?: about)?|drop|dump|scratch|remove|cancel|skip|ditch|delete|lose|kill|dismiss|get rid of|take off|take out|cross out|cross off|throw out|ignore|strike(?: out| off)?|erase|clear out|nix|axe|eliminate|leave out)\b|\b(?:take|pull|cross|knock|strike)\b(?=.* (?:off|out)\b)")
+GOES = re.compile(r"\b(?:go|do|start|continue|resume|pick up|tackle|begin|run|launch|finish|pick|choose|(?:i'll|i will|i'd) (?:take|go)|get going|carry on|keep going|let's|proceed)\b")
+ROUND = set("""nah oh mm hm a actually ahead alright and back begin can carry continue could do eh finish for from get go going hey hmm i i'd i'll i'm it item just keep left let let's like list me my no now of off ok okay on one out pick please proceed read resume right run launch choose will pull tackle knock strike cross idea
 said so start sure take tackle task thanks that that's the then there thing think this to uh um up wait want we well went where with would yeah yep yes you your mentioned told okay started cool again terp terppilot actually maybe job request guess rather list unfinished entry option by these those read please hold
 what whatever just""".split())
 BESIDE = re.compile(rf"(?:(?:okay|ok|so|um|uh|sure|right|yeah|hmm|well|oh|ah|and) )*(?:(?:the|that) {NOUN}\b.*)?")        # "the one about the server logs, the sixth one, continue that"
@@ -87,6 +87,7 @@ def overall(said):
 
 def chosen(text):
     """("go" or "forget", which row) for words like "forget the second one, I did that yesterday". None if anything in them can mean more."""
+    text = re.sub(r"(?i)(?<=\w) first(?=\W*$)", "", text) if len(ROW.findall(text.lower())) > 1 else text        # "let's do the fifth one first"
     parts = [" ".join(words.clean(x)) for x in re.split(r"[,.;!]|\s[-\u2013\u2014]\s", text) if words.clean(x)]
     rows = {n for x in parts for m in ROW.finditer(x) if (n := number(re.sub(r"(?<=\d)(?:st|nd|rd|th)$", "", m["nth"] or m["n"])))}
     if len(rows) != 1 or text.rstrip().endswith("?") and not re.search(r"(?i)(?:^|[,.;!])\W*(?:(?:um|uh|hey|okay|ok|yeah|so)\W+)*(?:can|could|would) you\b[^,.;!]*(?:, please\W*)?$", text) and not re.match(r"(?i)\W*(?:(?:um|uh|hey|okay|ok|yeah|so)\W+)*(?:can|could|would) you\b", text):
