@@ -1843,6 +1843,7 @@ class TerpPilot:
     def __init__(self, hands, brain, approve, emit=lambda kind, **f: None):
         self.hands, self.brain, self.approve, self.emit = hands, brain, approve, emit
         self.halted, self.busy, self.window = False, threading.Lock(), None
+        self.more_page = None               # the last completed request, for "show more" on that same page
         self.bars = bars.Bars()             # what he said not to do while it worked
         self.sent = 0                       # a job can fail before the first planner request
         self.project_context = None
@@ -4199,6 +4200,16 @@ class TerpPilot:
             self.activity = hooks.enter_context(activity.Watch()) if existing is None and len(given) > 1 and isinstance(given[1], Fresh) else existing
             try:
                 done = self._work(*given, **more)
+                if done:
+                    self.more_page = None
+                    page, steps = self.window, done.get("steps") or ()
+                    last = steps[-1] if steps else {}
+                    scroll = last.get("do") == "scroll" and last.get("way") in ("down", "up") and last.get("id") is None
+                    read = (not steps or last.get("do") in ("look", "results", "read")) and re.search(
+                        r"(?i)\b(?:read|summari[sz]e|on (?:this|the) page|this (?:page|article|site))\b", self.goal)
+                    if (done.get("status") in ("done", "answer") and not self.guest and (scroll or read)
+                            and getattr(page, "url", "") and hasattr(page, "which") and (doc := page.which())):
+                        self.more_page = time.monotonic(), page.at["window_id"], doc, page.url, last.get("way") if scroll else "down"
                 return done
             except Halt:                        # he said it while a window was still being looked at
                 self.drop()
@@ -6927,6 +6938,10 @@ class TerpPilot:
                 self.roll.stop()
                 self.act(dict(do="click", id=entry["id"], careful=f"{entry['label']}: {effects.SENSITIVE_WHY['wallet']}"), page)
                 return end("unproven", f"I pressed {entry['label']}. I can't verify the connection.", quick=False)
+            if web and not hit and not self.guest and not self.shy and self.more_page and reflex.plain(goal) in ("more", "show more", "show me more"):
+                when_seen, hwnd, doc, url, way = self.more_page
+                if time.monotonic() - when_seen < 90 and page.at["window_id"] == hwnd and page.read().url == url and page.which() == doc:
+                    hit = reflex.Reflex("scroll", way, f"scrolled {way}")
             hit = hit or reflex.find(goal, page, look if page is not None and not game else lambda: [], desktop)
             if game and (hit.kind in gaming.INSIDE if hit else gaming.PRESS.fullmatch(reflex.plain(goal))):
                 return end("declined", gaming.NO)
