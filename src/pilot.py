@@ -66,6 +66,7 @@ import proof
 import reflex
 import saves
 import sent
+import signals
 import small
 import tastes
 import terminal
@@ -2309,7 +2310,26 @@ class TerpPilot:
                 return None                     # that button only opened the menu, and this is the same one act
             if self.guest or had or not effects.public_named(kind, self.wish(), window, label, row.get("id") if id is None else id):
                 return f"{label}: Others will see this, and this one action was not clearly requested"
+            if why := self.baited(row, window, row.get("id") if id is None else id, kind in ("follow", "subscribe")):
+                return f"{label}: Others will see this, and {why}"
         return None
+
+    def baited(self, row, window, id, paid=False):
+        """A Like or a Play needs no second question because its name says all it does. What says that it does more: a price in it or right beside it, what the page's own code calls it, or where its address leads.
+        paid: this kind can be a thing that costs, so a mere price beside it counts as well."""
+        label, to = called(row), str(row.get("value") or "")
+        if price := effects.PRICED.search(label):
+            return f"it says {price[0].strip()}"
+        if name := effects.means(row.get("hint"), window.called(row) if row.get("el") and hasattr(window, "called") else ""):
+            return f'its own page calls it "{name}"'
+        if row["role"] == "Hyperlink" and to and (what := disguise.acts(to, f"{self.wish()} {label}")):
+            return f"its address can {what.casefold()} something"
+        if (on := window.painted_on(row) if row.get("el") and hasattr(window, "painted_on") else "") and (effects.PRICED.search(on) or signals.CHARGED.search(on) or effects.means(on)):
+            return f'on it stands "{whole(on, 80)}"'
+        near = window.around(id)[0] if id in window.rows and hasattr(window, "around") else ""
+        if m := signals.CHARGED.search(near) or paid and signals.MONEY.search(near):
+            return "beside it stands: " + whole(next((x for x in near.split("\n") if m[0] in x), m[0]), 160)
+        return ""
 
     def pressing(self, id, window):
         """What to ask before this control is pressed, or nothing."""
@@ -2329,6 +2349,8 @@ class TerpPilot:
             return what
         if effects.signal(dict(row, label=called(row)), window) in ("repost", "subscribe") and not getattr(window, "asks", ""):
             return None                         # he asked for exactly this one, see signals.py
+        if page and role in ("Button", "SplitButton") and effects.PLAYS.match(name) and (why := self.baited(row, window, id)):
+            return f"{name}: {why}"
         # The last buttons of the web. In a program "Reserve" is often only the way to a form. A tab only shows something, and "I accept the terms" beside a box to tick says what the button under it will do
         deed = effects.deed if page and role not in ("TabItem", "CheckBox", "RadioButton") and not effects.company(called(row), window) else lambda x: None
         box = getattr(window, "asks", "")       # "Really delete the folder?" in the browser's own box, where the button only says OK
@@ -2343,10 +2365,14 @@ class TerpPilot:
         if role == "Hyperlink":
             if effects.LEAVES.search(to) or some(lambda x: not (re.match(r"(?i)https?://[^#]+$", to) and effects.titled(x, acts)) and ((RISKY_LINK.search if len(x) <= 60 else RISKY_LINK.match)(x) or len(x.split()) <= 3 and LINK_DOES.search(tongue.spare(x)) or len(x) <= 40 and (effects.effect(x) in ("delete", "buy", "out") or deed(x) == "end" or len(x.split()) <= 4 and self.unasked(x)))):
                 return name or f"Open {whole(to, 80)}"
+            if what := disguise.betrays(to, f"{self.wish()} {name}"):
+                return f"{name}, which can {what.casefold()} something by itself"
             if to and not to.endswith("#") and not to.startswith("javascript:"):
                 return None                         # it leads somewhere; the others are buttons that look like links
         if name and role in ("Button", "SplitButton", "Hyperlink") and (what := disguise.grants(name, getattr(window, "url", "") or "", getattr(window, "title", ""), getattr(window, "text", ""), self.spoken)):
             return f"Press {name}: {whole(what, 300)}"
+        if name and page and role in ("Button", "SplitButton") and (code := effects.ORDERS.search(effects.spelled(row.get("hint")))) and not self.his(code[0]):
+            return f'{name}, which its own page calls "{code[0].casefold()}"'
         named, switch = words.plain(row.get("label")), row.get("selected") is not None or role == "CheckBox"
         asks = self.unclear(id, window, row.get("label")) if role in ("Button", "SplitButton", "MenuItem", "Hyperlink") else None
         if named or not asks:                       # one without a name is told by what is around it, if anything is
@@ -2485,7 +2511,9 @@ class TerpPilot:
         if len(asked) != 1:                     # something else would go along with it
             return False
         shown = playit.tokens(playit.song(self.window))
-        return bool(shown) and {*playit.tokens(asked[0][1])} <= {*shown, *playit.tokens(self.spoken), "lyrics", "lyric", "song", "by", "artist", "singer", "who", "sings"}
+        if disguise.counted(asked[0][1], self.spoken, playit.song(self.window)):
+            return False
+        return bool(shown) and Counter(playit.tokens(asked[0][1])) <= Counter([*shown, *playit.tokens(self.spoken), "lyrics", "lyric", "song", "by", "artist", "singer", "who", "sings"])
 
     @classmethod
     def carries(cls, url, spoken, seen=""):
@@ -6220,7 +6248,9 @@ class TerpPilot:
                         url = web_address(str(ending.get("url")))
                         host, here = (urlsplit(x if "//" in x else "//" + x).hostname for x in (url, getattr(self.window, "url", "") or ""))
                         seen = self.window.text if self.window and host != here else ""       # this site knows what it shows
-                        new = [] if self.was_there(url) or self.names_song(url) else self.carries(url, self.spoken, "\n".join([seen, *(t for _, t in self.brought)])) or not (seen and (url.partition("//")[2] or url).rstrip("/") in seen) and self.hidden((parts := disguise.packed(url))[0], seen, host, also=parts[1])
+                        if host != here and not KNOWN.search(host or ""):       # what stands in another window that he had read with this one is no more for this site than what stands here
+                            seen = "\n".join([seen, *(w.text or "" for at, w in first_look.items() if at != (self.window and self.window.at["window_id"]) and urlsplit(getattr(w, "url", "") or "").hostname != host)])
+                        new = [] if self.was_there(url) or self.names_song(url) else self.carries(url, self.spoken, "\n".join([seen, *(t for _, t in self.brought)])) or not (seen and (url.partition("//")[2] or url).rstrip("/") in seen) and self.hidden((parts := disguise.packed(url))[0], seen, host, also=parts[1]) or disguise.counted(disguise.packed(url)[0], self.spoken, self.window.text if self.window else "")
                         acts = disguise.acts(url, self.order or self.spoken)
                         far = "" if self.guest else envelope.where(url, self.spoken, self.spoken if led else goal, [w for w in (self.window, *first_look.values()) if w], here)
                         what = f'Open {host} with "{whole(" ".join(new), 200)}" in the address' if new else f"Open {whole(url, 200)}, which can sign you out" if effects.LEAVES.search(url) else f"Open {whole(url, 200)}, which can {acts.casefold()} something by itself" if acts else f"Open {whole(url, 200)}" if far else ""
