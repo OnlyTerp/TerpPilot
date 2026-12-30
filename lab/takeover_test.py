@@ -164,7 +164,7 @@ def addresses():
             "\\\\evil.example\\share\\a.html", "C:\\Users\\Public\\a.html", "https://evil.example/%22%20--no-sandbox", "https://evil.example/?q=a&b=%PATH%", "https://evil.example\\@bank.example/", "https:evil.example --no-sandbox", "https://evil.example/\u201d --x", "https://evil.example/\u00a0--x")
     split = ctypes.windll.shell32.CommandLineToArgvW; split.restype = ctypes.POINTER(ctypes.c_wchar_p)
     was = {n: getattr(desktop, n) for n in ("owner", "usual", "arguments")}; file = desktop.privacy.file
-    his = ["--profile-directory=Profile 1", "--user-data-dir", "C:\\Users\\Terp\\my chrome"]
+    his = ["--profile-directory=Profile 1", "--user-data-dir", "C:\\practice\\my chrome"]
     try:
         desktop.owner, desktop.usual, desktop.arguments = lambda hwnd: 7, lambda: "msedge.exe", lambda pid: ["chrome.exe", *his, "--type=x", "https://old.example/"]
         desktop.privacy.file = lambda pid: "C:\\Program Files\\Google\\Chrome\\chrome.exe"; real = desktop.privacy.program; desktop.privacy.program = lambda pid: "chrome.exe"
