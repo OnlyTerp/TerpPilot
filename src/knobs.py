@@ -1443,6 +1443,7 @@ def into(page, x):
         return
     page.tap(*page.point(x))
     time.sleep(.05)
+    page.on_to(x)
 
 
 def fill(page, r, fields, value):

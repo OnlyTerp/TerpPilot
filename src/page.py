@@ -3803,6 +3803,11 @@ class Page(Window):
         if taken:
             native.FED[self.at["window_id"]] = time.perf_counter()
 
+    def on_to(self, field):
+        """What is typed from now on goes into this field of a date, which has just been pressed. The one before it was a box of its own, and Chrome goes on from that by itself when it is full."""
+        if self.fed_in is not None:
+            self.into, self.seat, self.fed_in, self.proven_at = field, None, "", 0
+
     def digits(self, text):
         """A number, into one field of a date. Firefox goes by the keys there, and those of the number block are the same on every keyboard."""
         if not self.fox:

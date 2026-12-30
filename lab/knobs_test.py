@@ -170,6 +170,7 @@ class Page:
     fox = False
     def point(s, x): return x["id"], 0
     def tap(s, x, y): s.at = x
+    def on_to(s, x): pass
     def digits(s, text): typed[s.at] = int(text)
 was = knobs.field; knobs.field = lambda p, x: typed.get(x["id"]); r = why(lambda: knobs.fill(Page(), dict(id=9, role="Edit"), fields, "14:30"))
 check("page: a time box with seconds is not left half empty, which counts as empty", not r and typed == {1: 14, 2: 30, 3: 0}, (r, typed)); typed.clear()
