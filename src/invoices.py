@@ -354,7 +354,7 @@ def approve_scans(batch, scans):
     if m['use'] not in ('local', 'api') or not m.get('sees', True) or 'brain' in setup.get('_text_only', ()):
         raise Trouble('the invoice scan reader needs a picture-capable API or local brain. Leave off “using the brain for scans” to read only on this PC')
     destination = parts.goes(m) or 'the model on this PC'
-    batch.approve('Send these scan images to ' + destination + ' for reading?', [
+    batch.approve(f'Send these scan images to {destination} for reading', [
         'The images can include bank and tax details. To stay on this PC, say no and ask again without “using the brain for scans”.', *scans])
     return {**setup, 'brain': {**m, 'fast': False}}
 

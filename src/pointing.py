@@ -23,6 +23,7 @@ class Shown:
     focus: int | None = None
     verb: str = ""
     asking: tuple = ()
+    made: float = field(default_factory=time.time)
     token: object = field(default_factory=object)
 
 
@@ -45,7 +46,19 @@ def current(host):
     if isinstance(s, Shown):
         if time.monotonic() < s.until:
             return s
-        host._pointing = None
+        drop(host)
+
+
+def drop(host):
+    """The list is over. The parts go by their own memory again, as when there never was one. After something private it stays None instead: see Host.private."""
+    if getattr(host, "_pointing", None):
+        del host._pointing
+
+
+def newer(host, s):
+    """An agent he was told of after this list: "open it" is that one then."""
+    a = host.addons.get("agents")
+    return bool(a and hasattr(a, "lately") and a.lately(opening=True) and (s.kind == "files" or a.told_of()[0] > s.made))
 
 
 def answering(host, *kinds):
@@ -141,11 +154,16 @@ def noted(host, result):
         return
     steps = result.get("steps") or []
     if result.get("status") in ("stopped", "declined", "fail") or not any(x.get("do") in (*OWNERS[s.kind], "narrate") for x in steps):
-        host._pointing = None
+        drop(host)
 
 
 def here(s, window):
     return (s.hwnd is None or s.hwnd == (getattr(window, "at", None) or {}).get("window_id")) and (not s.url or s.url == getattr(window, "url", ""))
+
+
+def still(s, window, matches):
+    rows = {row_key(r) for r in (getattr(window, "rows", None) or {}).values()}
+    return not rows or all(s.keys[i] in rows for i in matches)
 
 
 # The verb is a closed vocabulary. Never interpolate a label into a command.
@@ -336,11 +354,16 @@ def quick(host, text, window, *, jobs_only=False):
         return
     if verb in ("open", "to") and s.kind != "windows" and not s.asking and program(host, target, matches, s):
         return
+    if target in IT and not s.asking and newer(host, s):
+        return
     if s.kind == "files":
         if target in IT and getattr(addons["system"], "newer", bool)():
             return
         if verb == "attach" and not ("pickers" in addons and addons["pickers"].ready(window, "file")):
             return
+    if s.kind == "page" and not (here(s, window) and still(s, window, matches)):
+        drop(host)                          # nobody told him this list, he saw it. On another page, or after new rows came in, his words mean what stands there now
+        return
     if not here(s, window):
         return Question(do="ask", say="That window or page changed. Please ask for the list again.")
     if len(matches) == 1:
