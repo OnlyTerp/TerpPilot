@@ -25,7 +25,7 @@ import privacy
 import words
 from listen import Player, seconds, video_id
 from pilot import Stop, staying
-from pc import Trouble
+from pc import Trouble, Unmatched
 
 SPEEDS = (1, .25, .5, .75, 1.25, 1.5, 1.75, 2)
 ENOUGH, SURE = 3600, 8                          # seconds nobody touches it before it lets go; seconds of playing after which the speed can be told
@@ -557,7 +557,7 @@ class Follow:
             x.read()
             if video_id(x.url):
                 return x
-        raise Trouble("I see no YouTube video that is open and showing")
+        raise Unmatched("I see no YouTube video that is open and showing")
 
     def serve(self, step, window):
         """Returns at once. The video and the waiting have a thread of their own."""
