@@ -77,7 +77,7 @@ assert ask("grab the thing under my mouse") == dict(action="point")
 seen.clear()
 # Words no rule knows. The planner's sentence goes through the same parser, and his own words win where they fit one
 host.order = "get rid of half the triangles and flip it over the x axis"
-for say, action in (("make this low poly", "low"), ("mirror this on x", "mirror")):
+for say, action in (("make this low poly", "low"), ("mirror this on x", "mirror"), ("check this mesh (counts triangles too)", "inspect")):
     assert addon.serve(dict(do="blender", words=say), window) and seen.pop()["action"] == action
 host.order = "make it red"
 assert addon.serve(dict(do="blender", words="export this as fbx for unity"), window) and seen.pop() == dict(action="material", color="red", finish="")

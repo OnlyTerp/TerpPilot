@@ -283,7 +283,7 @@ class Roblox:
             if not data or data["act"] != step["act"] or not (h.order == h.goal or h.order.startswith(h.goal + " user: ")):
                 raise pc.Trouble("Say one Studio request at a time.")
         else:
-            data = request(str(step.get("words") or ""))
+            data = request(re.sub(r"\s*\([^()]*\)", "", str(step.get("words") or "")))         # the brackets are ours, see SAYS
             if not data:
                 raise pc.Trouble("that is none of the sentences for Studio. " + self.SAYS)
             if data["act"] in OWN and not OWN[data["act"]].search(h.order):
