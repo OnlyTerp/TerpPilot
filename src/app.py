@@ -2177,9 +2177,9 @@ class Session:
         return agents is not None and (id(agents), agents.session_rules()) == scope
 
     def on_with_it(self):
-        """The rest of the answer that he, or somebody else in the room, has just talked into."""
-        rest = self.rest
-        if rest and rest.get("scope") is None and rest["at"] > self.his - 5 and self.state == "live" and not (self.mode or self.pending):
+        """The rest of the answer that he, or somebody else in the room, has just talked into. Not of one that he had stopped before."""
+        rest, began = self.rest, time.time() - time.perf_counter() + self.onset
+        if rest and rest.get("scope") is None and rest["at"] > began and self.state == "live" and not (self.mode or self.pending):
             self.rest = None
             self.tell(rest["text"])
 

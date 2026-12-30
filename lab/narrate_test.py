@@ -165,7 +165,9 @@ def cut():
     turned, near = [], c.s.whose; c.s.terppilot.services = dict(c.s.terppilot.services or {}, pc=lambda step, page: turned.append(step["act"]))
     for text in ("Louder.", "quieter"):
         said, asked = middle(text); check(f"{text} in the middle of an answer: it is, and the answer goes on", said == "It closes at six. On Sunday it is closed. Parking is free." and asked == 0 and turned, (said, asked, turned)); turned.clear()
-    said, asked = middle("mute"); check("  mute is no wish to hear the rest", said == "", said)
+    c.plays = False; c.s.speak(FOUR); until(lambda: len(c.v.saying) == 4 and c.pushed[-1].get("wav")); k = c.v.saying[0][0]; c.v.spoke(k, False); c.v.spoke(k, True); c.hears("stop"); time.sleep(.6); c.plays, had = True, len(c.spoken); c.hears("louder"); until(lambda: turned, 3); time.sleep(.5)
+    check("  he had stopped it before: louder does not bring it back", c.spoken[had:] == [] and turned and c.s.rest, c.spoken[had:]); turned.clear()
+    seen = len(c.logs); said, asked = middle("mute"); check("  mute is no wish to hear the rest", said == "", (said, c.logs[seen:]))
     c.s.ears.said, c.s.whose = [(None, 0, 0)], Fake(another=lambda sound: True, doubt=lambda *a: "")
     said, asked = middle("I think we should order pizza tonight.", [dict(do="answer", say="(not for me)")]); told = c.brain.told[-1]
     check("two others talk: the brain hears that it was another voice, says nothing, and the answer goes on", said == "It closes at six. On Sunday it is closed. Parking is free." and "did not quite sound like the user's own voice" in told, (said, told[-500:]))
