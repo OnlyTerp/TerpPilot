@@ -420,7 +420,7 @@ class Receipt(unittest.TestCase):
         self.assertEqual(w.did, [])
 
     def test_a_question_about_a_mail_that_is_there_is_answered(self):
-        page = SimpleNamespace(url='https://mail.google.com/mail/u/0/#inbox/abc')
+        page = Fake(url='https://mail.google.com/mail/u/0/#inbox/abc')
         for goal, say in (('When was this sent?', 'It was sent on Tuesday at 9.'), ('Who sent this?', 'Sent by Tom Reed, to you and Kim.'),
                           ('Summarize this thread', 'The invoice question is open. The mail was sent by Lena yesterday.')):
             self.assertEqual(sentproof.unsupported(say, page, '', goal), '', goal)
