@@ -102,16 +102,17 @@ class Brief:
     isnt   what it is not for, and what is
     front  does it work in this window: False, True, or "now" if it is so near that his words need not name it. Without it the part is there everywhere
     words  more words that people say for it. They only help to choose it, and the brain never sees them
+    holds  (step, his words) -> why this step is not what he asked for, or "". For an add-on, which cannot see his words. A part of our own looks itself
     least  so many words of his have to be among them, unless it is "now". One alone is in every other request
 
     Only the likeliest few go along with a question, see Host.likely. It is a constant of the program: nothing from a window, a file, an
     agent or a page is ever put into it. The part checks each field against what he said, however the step came about."""
     ROOM = 1700         # characters, about 450 tokens
 
-    def __init__(self, does, *steps, isnt, fields="", front=None, words="", least=2):
+    def __init__(self, does, *steps, isnt, fields="", front=None, words="", least=2, holds=None):
         if not (does and isnt and steps and all(step.get("do") and said for step, said in steps)):
             raise ValueError("a description needs what the part does, a step with its words, and what it is not")
-        self.steps, self.front, self.least = steps, front, least
+        self.steps, self.front, self.least, self.holds = steps, front, least, holds
         self.text = "\n".join([does, *(f"{json.dumps(step, ensure_ascii=False, separators=(',', ':'))}  {said}" for step, said in steps), *filter(None, [fields]), f"Not for {isnt}"])
         if len(self.text) > self.ROOM:
             raise ValueError(f"{len(self.text)} characters are too many for one description: at most {self.ROOM}")

@@ -231,6 +231,11 @@ class Office(unittest.TestCase):
             ("Cancel today's Budget review, I'm not going to need it", dict(task='cancel', title='Budget review', day='today'), ['review']),
             ("Move only today's Standup to 10 in the morning, not the others", dict(task='move', title='Standup', day='today', when='10 am'), ['sync']),
             ("Push this morning's Standup to 10am today", dict(task='move', title='standup', at='9:00am', day='today', when='10am today'), ['sync']),
+            ("Could you shove the 3 pm sync over to tomorrow, same time? I'm not gonna be able to make it", dict(task='move', title='sync', at='3 pm', when='tomorrow at 3 pm'), ['review']),
+            ("That Budget review thing really needs to slide over to tomorrow at 4 pm if you can swing it", dict(task='move', title='Budget review', when='tomorrow at 4 pm'), ['review']),
+            ("Mind axing the Budget review from my week", dict(task='cancel', title='budget review'), ['review']),
+            ("Is my calendar showing? If so, add Maya to the Standup today", dict(task='invite', title='standup', day='today', who='maya'), ['sync']),
+            ("Budget review tomorrow at 4 yes", dict(task='move', title='budget review', when='tomorrow at 4 pm'), ['review']),
             ("My three pm needs to be tomorrow instead", dict(task='move', at='3 pm', when='tomorrow'), ['review']),
             ("Can you put Maya on today's Standup, don't make a new event", dict(task='invite', title='standup', day='today', who='maya'), ['sync'])]:
             w = Week()
@@ -255,6 +260,13 @@ class Office(unittest.TestCase):
             ("Cancel Budget review if Maya can't come", dict(task='cancel', title='Budget review')),
             ('Clear my afternoon but keep Prep', dict(task='clear')),
             ('Clear my afternoon unless Maya is in it', dict(task='clear')),
+            ('Cancel Standup and Budget review', dict(task='cancel', title='Budget review')),
+            ('Move Budget review to tomorrow and cancel Prep', dict(task='move', title='Budget review', when='tomorrow')),
+            ('Move Budget review from 3 pm to 5 pm', dict(task='move', title='Budget review', at='3 pm', when='tomorrow')),
+            ('Move the 3 pm to 5 pm', dict(task='move', at='5 pm', when='3 pm')),
+            ('The email says cancel Budget review', dict(task='cancel', title='Budget review')),
+            ('Should I drop Budget review', dict(task='cancel', title='Budget review')),
+            ('Move the 3 pm Prep to tomorrow', dict(task='move', title='Prep', at='3 pm', when='tomorrow')),
             ("Never mind, cancel nothing this afternoon", dict(task='clear')),
             ("I'm free this afternoon, right?", dict(task='clear')),
             ("Is Budget review something I could drop", dict(task='move', title='Budget review', when='tomorrow'))]:

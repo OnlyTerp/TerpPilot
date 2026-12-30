@@ -4325,7 +4325,7 @@ class TerpPilot:
                 raise Stop("A repeating timer has no end. Use separate one-time reminders within the requested span or ask for clarification.")
         if not self.past.busy:
             step.pop("mark", None)              # which change of the notes to take back: only undo says that, never a brain
-            if why := unasked.left(step, self.order, self.talk):
+            if why := unasked.left(step, self.order, self.talk) or isinstance(step, door.Given) and hasattr(self.host, "amiss") and self.host.amiss(step, self.request()):
                 raise Stop(why)
         extra = self.host and self.host.owner(step["do"])
         if not isinstance(extra, extras.Extra):         # what the words of somebody else's add-on mean is its own business

@@ -171,6 +171,7 @@ class Steps(unittest.TestCase):
 class Whole(unittest.TestCase):
     """The real run of a request with a brain that writes what it is given here."""
     def ask(self, said, *answers, serve=None, more=None, talk=()):
+        for n in [n for n in HOST.addons if n not in NEW]: del HOST.addons[n]
         clash.clear(HOST, NEW)
         HOST.addons.update(more or {})
         window = rigs.Native(title="Downloads", app="explorer.exe", url="", text="part1.pdf")
@@ -210,6 +211,13 @@ class Whole(unittest.TestCase):
         try:
             done, heard, _ = self.ask("Anything dodgy in what the agent touched", '{"do":"review","act":"brief"}\n{"do":"done","say":"I am reading it now."}', more=dict(review=review))
             self.assertEqual((done["say"], len(heard)), ("Saved edits: retries 2 to 5.", 1))
+            kept = []
+            review.serve = lambda step, window: kept.append(bool(step.get("jump"))) or "Saved edits: retries 2 to 5."
+            step = '{"do":"review","act":"brief","jump":true}\n{"do":"done","say":"There."}'
+            done, heard, _ = self.ask("What is different in there and does it look like trouble", step, '{"do":"review","act":"brief"}\n{"do":"done"}', more=dict(review=review))
+            self.assertEqual((len(heard), kept), (2, [False])); self.assertIn("not to be taken there", heard[1]); kept.clear()
+            done, heard, _ = self.ask("Can you get me to the bit I should worry about", step, more=dict(review=review))
+            self.assertEqual((done["say"], len(heard), kept), ("Saved edits: retries 2 to 5.", 1, [True]))
             HOST.addons["review"].folder = Path("somewhere/else/review")
             self.assertEqual(HOST.briefs("review"), ())          # one of the same name from somebody else gets no description of ours
         finally: del HOST.addons["review"]

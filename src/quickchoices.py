@@ -109,6 +109,17 @@ def pull(host, window):
 
 PULL = re.compile(r'https://github\.com/[^/]+/[^/]+/pull/\d+')
 CODE = re.compile(r'(?i)(?:code(?: - insiders)?|cursor|windsurf|vscodium|windowsterminal|cmd|pwsh|powershell)(?:\.exe)?')
+# He wants to be taken somewhere, and the file is opened there. A question about the change opens nothing.
+GOES = re.compile(r"\b(?:take|get|bring|lead|fly|drop|land|put|move|send|point|zoom|guide|direct) (?:me|us)\b(?! (?:up|through|a|an|some)\b)"
+                  r"|\b(?:jump|hop|skip|scroll|go|head|navigate|fly|zoom|cut) (?:right |straight |directly |over |down |me )*(?:to|into|at)\b"
+                  r"|\b(?:show|open|find|locate|pinpoint|highlight|spot|where(?:'s)?)\b.{0,60}?\b(?:bit|part|spot|place|line|section|piece|chunk|area|hunk)s?\b"
+                  r"|\b(?:show|open|find)\b.{0,30}?\b(?:risk|danger|sketch|dodg|scar|iff|fish|shad|worr|unsafe|suspicious)\w* (?:code|change|edit|stuff|thing|function|file)s?\b", re.S)
+
+
+def jumps(step, said):
+    return "" if not step.get("jump") or GOES.search(said.casefold()) else "he asked what changed, and not to be taken there. Leave jump out, or end if he has heard it already"
+
+
 CHANGES = 'change changed changes different edit edited modified touched new diff agent risk risky danger dangerous safe careful break merge ship problem worry look review explain summary'
 
 
@@ -117,14 +128,14 @@ CHANGES = 'change changed changes different edit edited modified touched new dif
 BRIEFS = dict(
     hub=Brief('The pull request in front: reads what it changes, what is risky in it and how its tests stand.',
               (dict(do='hub', act='review'), 'What is this, what is new or different here, can it go in, would it break something'),
-              (dict(do='hub', act='review', jump=True), 'Take me to the risky place'),
+              (dict(do='hub', act='review', jump=True), 'Take me to the risky place, find me the bit to worry about'),
               fields='"n" only if he said a number. It reads the whole change itself, says it in three sentences and gives no order to merge: neither think, page nor scrolling is needed.',
-              isnt='what is new in the repository (news), or the build (why, checks).', front=lambda host, window: pull(host, window) and 'now', words=CHANGES),
+              isnt='what is new in the repository (news), or the build (why, checks).', front=lambda host, window: pull(host, window) and 'now', words=CHANGES, holds=jumps),
     review=Brief('What was changed in the project of this editor or terminal and is not committed yet, read from Git.',
                  (dict(do='review', act='brief'), 'What did I or the agent touch here, sum up the edits, is it safe'),
-                 (dict(do='review', act='brief', jump=True), 'Take me to the risky place in it'),
+                 (dict(do='review', act='brief', jump=True), 'Take me to the risky place in it, get me to the bit to worry about'),
                  fields='It says it in three sentences: change, where to look, tests. The window shows only the new text, so never answer from that. "what":"branch" or "commit" only if he said so.',
-                 isnt='what the code does (page), or going through every change one by one (start).', front=lambda host, window: bool(CODE.fullmatch(str(getattr(window, 'app', '') or ''))), least=1, words=CHANGES),
+                 isnt='what the code does (page), or going through every change one by one (start).', front=lambda host, window: bool(CODE.fullmatch(str(getattr(window, 'app', '') or ''))), least=1, words=CHANGES, holds=jumps),
     hello=Brief('What this assistant itself can do.', (dict(do='hello', act='ideas'), 'What are you able to do, how do I use you'),
                 isnt='what some other program or page can do.', words='capable features abilities commands ideas help'),
     narrate=Brief('Says its last answer once more.', (dict(do='narrate', act='again', aloud=True), 'Pardon, once more, I did not hear that'),
