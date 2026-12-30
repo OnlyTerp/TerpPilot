@@ -418,6 +418,20 @@ class NoSearch(brains.Down):
     """A requested lookup must not turn into a guess or a request to another provider."""
 
 
+class NoWebTool(NoSearch):
+    """No search tool configured at the start, not a refusal or a failed lookup."""
+
+
+def market_query(goal):
+    """Only a whole public quote request, never a window, a follow-up or a second instruction."""
+    asset = r"(?:(?-i:[A-Z]{1,5})|gold|silver|platinum|crude oil|bitcoin|ethereum|[a-z]{1,20} (?:stock|share))"
+    if privacy.secret(goal) or re.search(r"(?i)\b(?:my|our|his|her|their|your|it|this|that|these|those|here|private|pin|code|name|and|then)\b", goal):
+        return
+    m = re.fullmatch(rf"(?i)(?:what(?: is|'s) |how much is |show me |look up )?(?:the )?((?:(?:current|live|latest) )?"
+                     rf"(?:(?:price|value) of {asset}|{asset} price|[a-z]{{3}} (?:to|in) [a-z]{{3}}(?: exchange rate)?)(?: (?:today|right now|now))?)[.?!]?", goal.strip())
+    return m and "search the web for " + m[1]
+
+
 def missing_picture(answer):
     """A direct report that the picture itself is unavailable, not a detail the model couldn't read."""
     start = words.shown(answer[:300]).casefold().replace("’", "'").replace("i'm ", "i am ").lstrip("*`")
@@ -5992,6 +6006,11 @@ class Session:
                         r = self.drawn(goal, dict(r, say=self.think(goal, context, r.get("needs")), status="answer"))
                     except (NoPicture, NoSearch) as e:
                         r = dict(r, status="fail", say=str(e))
+                        if (isinstance(e, NoWebTool) and getattr(e, "first", False) and not r.get("steps") and not live.switched and not self.terppilot.guest
+                                and not getattr(self.terppilot.project_context, "omitted", False) and (query := market_query(goal))):
+                            r = self.terppilot.reflex(query, time.perf_counter(), self.desktop) or r
+                            if r["status"] == "done":
+                                r = dict(r, say="I opened a web search. I couldn't verify a live figure.", quick=False)
                     finally:
                         with self.lane:
                             self.terppilot.live_task = None
@@ -6339,7 +6358,7 @@ class Session:
     def search_setup(self):
         setup = spare.setup("brain") or parts.now()
         if setup["brain"]["use"] not in ("chatgpt", "claude", "api") or not brains.searches(setup=setup):
-            raise NoSearch("This model can't search the web. Ask for general guidance without a search, or choose a model with web search in Settings.")
+            raise NoWebTool("This model can't search the web. Ask for general guidance without a search, or choose a model with web search in Settings.")
         if self.limited:
             raise NoSearch("I can't reach the model for web search. Try again later or ask for general guidance without a search.")
         return setup
@@ -6354,7 +6373,11 @@ class Session:
 
     def mind_for(self, needs):
         if needs == "web":                 # this one can search the web, so it never sees what is in a window
-            setup = self.search_setup()
+            try:
+                setup = self.search_setup()
+            except NoWebTool as e:
+                e.first = True
+                raise
             if warming := getattr(self, "warming", None):
                 end = time.monotonic() + 15
                 while warming.is_alive():
