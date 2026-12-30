@@ -183,6 +183,51 @@ class Boundaries(unittest.TestCase):
             self.assertEqual(plan(text, True).action, action)
             self.assertIsNone(plan(text, False))
 
+    def test_free_list_and_stop(self):
+        from agentqueue import plan, Request
+        for text in ('Three agents: fix LoginUI, add dark mode, tests for ShopAPI',
+                     'Fire up three agents: one to fix LoginUI, one to add dark mode and one for tests for ShopAPI',
+                     'Split the work between three agents: fix LoginUI; add dark mode; tests for ShopAPI'):
+            self.assertEqual(plan(text, False), Request('batch', 3, ('fix LoginUI', 'add dark mode', 'tests for ShopAPI')), text)
+        self.assertEqual(plan('Two agents: fix login and logout, add coupons', False).tasks,
+                         ('fix login and logout', 'add coupons'))
+        self.assertEqual(plan('Check whether two running agents are touching common files.', True), Request('overlap'))
+        for text in ('Halt agent number two, leave the other agents running', "Stop agent two's work immediately",
+                     'Cancel just the second agent, the others can keep going', 'Shut down the agent in slot 2'):
+            self.assertEqual(plan(text, True), Request('stop', 2), text)
+            self.assertIsNone(plan(text, False))
+        for text in ('Stop agents one and two', 'Cancel agent 2 or 3', 'Pause the second agent until tomorrow',
+                     'Do not start three agents: fix login, add coupons, tests for cart'):
+            self.assertIsNone(plan(text, True))
+
+    def test_separate_agents_not_one_long_job(self):
+        from agentqueue import plan, Request
+        self.assertEqual(plan('Launch one agent to fix checkout, one to add filters and one to write tests', True),
+                         Request('batch', 3, ('fix checkout', 'add filters', 'write tests')))
+        self.assertEqual(plan('Set three agents to work, one on fonts, one on icons and one on layout', True),
+                         Request('batch', 3, ('fonts', 'icons', 'layout')))
+        self.assertIsNone(plan('Start a fresh agent for login, another for pricing, and a third for the shop', True))
+        self.assertIsNone(plan('Use three agents: fix "tests, add buttons", write docs', True))
+        self.assertEqual(plan('Are multiple agents changing one file in this queue?', True), Request('overlap'))
+        self.assertEqual(plan('Halt the second agent in this queue', True), Request('stop', 2))
+
+    def test_queue_targets_and_preserved_work(self):
+        from agentqueue import plan, Request
+        for text in ("Shut off the agent that's second in this queue", 'Cancel the agent at position 2',
+                     'Halt agent two on the coding queue list'):
+            self.assertEqual(plan(text, True), Request('stop', 2), text)
+        for text in ('Stop agent two one', 'End the agent at position two or five', 'Stop agent 1st or 2nd',
+                     'Check whether those files have changed', 'What caused the file conflict in Word?'):
+            self.assertIsNone(plan(text, True), text)
+        self.assertEqual(plan('Queue up three coding agents with these jobs: fix search, add filters, tests for Home', False),
+                         Request('batch', 3, ('fix search', 'add filters', 'tests for Home')))
+        self.assertEqual(plan('Allocate one agent to badges, one to docs and another to the build', False),
+                         Request('batch', 3, ('badges', 'docs', 'the build')))
+        self.assertEqual(plan('Two agents: one important bug fix, one important test', False),
+                         Request('batch', 2, ('one important bug fix', 'one important test')))
+        self.assertEqual(plan('Determine whether any agents in the queue have file collisions', True),
+                         Request('overlap'))
+
     def test_allocation_labels_are_not_jobs(self):
         from agentqueue import plan
         for text, tasks in [
@@ -307,6 +352,16 @@ class Queue(unittest.TestCase):
         reply = self.a.serve(self.request(raw), self.window)
         print(raw, '->', reply, flush=True)
         return reply.lower()
+
+    def test_uncertain_count_is_read_before_approval(self):
+        self.h.yes = False
+        with self.assertRaises(pc.Declined):
+            self.say('Three agents: fix login and add checkout tests')
+        read = ' '.join(self.h.spoken)
+        self.assertIn('1. fix login', read)
+        self.assertIn('2. add checkout tests', read)
+        self.assertFalse(self.w.sent)
+        self.assertFalse(self.a.queue.lists)
 
     def test_approval(self):
         self.h.yes = False
