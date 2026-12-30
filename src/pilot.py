@@ -4242,11 +4242,21 @@ class TerpPilot:
             raise Stop(f"nothing was changed: {why}")
         return step
 
+    def block(self, window, row):
+        """Is this one line of a page on which every line is a box of its own, as in Notion? Then a box like it stands right above or below."""
+        if row["role"] != "Edit" or not (value := str(row.get("value") or "").strip()) or "\n" in value or points.sign(value) or self.in_code(window, row):
+            return False
+        left, top, right, bottom = row["at"]
+        high = bottom - top
+        return any(r is not row and r["role"] == "Edit" and str(r.get("value") or "").strip() and abs(r["at"][0] - left) < (right - left) / 4 and abs(r["at"][3] - r["at"][1] - high) < high / 4 and high / 2 < abs(r["at"][1] - top) < high * 2 for r in window.body)
+
     def as_point(self, step, window, row):
         """He wants a new point of a list, and this box holds one made of letters: the step with the list's own mark. One that would only make the last line longer is not done."""
+        page = hasattr(window, "tap")
+        if page and points.wanted(self.goal) and self.block(window, row) and "\n" in str(step["value"]).strip("\n" if not step.get("add") else ""):
+            raise Stop(f"nothing was changed: on this page every line is a box of its own, and a line break would stay inside {str(row['value'])[:60]!r}. Click that box, press end and then enter, and type only the new point into the new box")
         if not self.listy(window, row):
             return step
-        page = hasattr(window, "tap")
         had, value = str((window.all_of(row) if page else row.get("value")) or ""), str(step["value"])
         if page and window.drawn(row):              # kinds.py sees to it that each line becomes what it has to be
             return step
