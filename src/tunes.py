@@ -9,6 +9,7 @@ from collections import namedtuple
 from types import SimpleNamespace as Fake
 from urllib.parse import quote, unquote, urlsplit
 
+import door
 import native
 import page as pages
 import pagelist
@@ -262,6 +263,7 @@ class Tunes:
         loud, stops = tabs and page.sounding(), self.stops(page)
         before = self.hush()
         try:
+            door.before_effect(self.host.terppilot)
             getattr(page, "press", lambda r: False)(row) or page.tap(*at)
             if not self.plays(page, row, title, before, loud, stops):
                 sign = any(SIGN.search(r["label"]) for r in page.steady().body)
@@ -378,6 +380,7 @@ class Tunes:
         play = key and next((r for r in page.steady().body if r["role"] == "Button" and re.match(r"(?i)play\b", r["label"])), None)
         if not play:                            # only a video that stands still is pressed again: on a player that would stop it
             return self.until(now, 2)
+        door.before_effect(self.host.terppilot)
         page.click(play)
         return self.until(now, 3)
 

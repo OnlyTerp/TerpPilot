@@ -434,7 +434,9 @@ class Classic(Program):
         return self.web.says("The draft has the new text. It is not sent.")
 
     def dispatch(self):
-        self.writing().Send()
+        item = self.writing()
+        door.before_effect(self.terppilot)
+        item.Send()
 
     # ---- several
     def away(self, step, verb, place, to):
@@ -572,6 +574,7 @@ class Bird(Program):
         press = self.pattern(e, 10000, page.U.IUIAutomationInvokePattern)
         if not press:
             raise Trouble(f"{e.CurrentName or 'that button'} cannot be pressed")
+        door.before_effect(self.terppilot)
         press.Invoke()
 
     def fill(self, e, text):

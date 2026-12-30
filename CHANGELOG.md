@@ -38,6 +38,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- A correction already being heard when a request is about to go out comes first, even on a busy PC. Try this: "Hey Hermes, draft a test plan." While it connects, say "T3 Code. Not Hermes."
 - Boxes in web mail: new messages that arrive meanwhile no longer stop it from ticking the one you meant.
 - What a coding agent answered while no call was open is told once, not twice.
 - After opening a file, it goes on in that file's window, not a start screen or the window behind it. Try this: "Open my deposits sheet and read me the first row."

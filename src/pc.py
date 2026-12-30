@@ -875,7 +875,7 @@ class Timers:
         label = " ".join(x for x in more if x not in ANY_TIMER)
         return [t for t in self.all if seconds and t.get("long") == seconds and when.matches_name(t, label)]
 
-    def cancel(self, what, sure=None, *, order=""):
+    def cancel(self, what, sure=None, *, order="", before=None):
         """sure: asks him first, for one that comes back, and for the only one left when he named another."""
         with self.lock:
             rows = self.all
@@ -899,6 +899,8 @@ class Timers:
         other = named and (not named & set(words.clean(label)) or not words.same_numbers(" ".join(words.numbers(text)), " ".join(words.numbers(label)))) and not (label in ("Timer", "Reminder") and A_LENGTH.search(text))
         if (when.often(hit[0]) or other) and (sure is None or not sure(hit[0])):
             raise Trouble("he wants to keep it")
+        if before:
+            before()
         if not self.drop(hit[0]):
             raise Trouble("it has rung already")
         return hit[0]

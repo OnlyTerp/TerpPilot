@@ -3791,6 +3791,7 @@ class TerpPilot:
                 self.person_working(window)    # verification itself can block while he edits
                 if pair_ready and not pair_ready(step):
                     raise Halt()
+            door.before_effect(self)
             out = self.bars.let_out(doing, name, stood, save)
         except BaseException:
             done(None, attempted=False)
@@ -3840,6 +3841,7 @@ class TerpPilot:
                     self.person_working(window)
                     if pair_ready and (target.get("id") != step.get("id") or not pair_ready(step)):
                         raise Halt()
+                    door.before_effect(self)
                     return target
                 except stepfresh.Stale as e:
                     raise Stop(str(e)) from e
@@ -3900,11 +3902,13 @@ class TerpPilot:
             hwnd = window.at["window_id"]
             self.check()
             def behind():
+                door.before_effect(self)
                 pressed = native.press(hwnd, row, approved=approved) if approved else native.press(hwnd, row)
                 if pressed:
                     return dict(ok=True, text="", ms=round(1000 * (time.perf_counter() - begun), 1))
                 confirm_window(changed=pressed is None)     # a dialog can arrive during the button label read
                 self.check()
+                door.before_effect(self)
                 return deaf.quiet_call(self, window, "click", dict(window.at, element_token=f"{window.snapshot}:{step['id']}"))
             r = deaf.press(self, window, row, behind, lambda: check(final=True)) if repeat else behind()
         elif do == "set":
@@ -4562,6 +4566,7 @@ class TerpPilot:
                     self.first = self.first or round(1000 * (time.perf_counter() - self.began - self.waited))
                 window.pour(row, flow, do == "type" or step.get("add"), do == "type", check)
             elif do == "click":
+                door.before_effect(self)
                 if spot is not None:
                     window.tap(*spot)
                 else:
@@ -4594,10 +4599,9 @@ class TerpPilot:
                 if back := knobs.page_menu(window, path, row, self.check):
                     self.led, self.offers = True, back
                     self.told.append("In that menu: " + ", ".join(p[-1] for p in back))
-            elif do == "key" and "+" not in step["keys"][1:]:
-                window.key(step["keys"])
             elif do == "key":
-                window.chord(step["keys"])
+                door.before_effect(self)
+                (window.chord if "+" in step["keys"][1:] else window.key)(step["keys"])
             else:
                 raise Stop("this window has no menu bar; use the controls that are listed")
             if point and (amiss := lambda goal=self.goal: len(window.drawn(row)) <= len(drawn) if drawn else points.amiss(stood, str(window.all_of(row) or ""), goal))():
@@ -4707,6 +4711,8 @@ class TerpPilot:
             else:
                 self.check()
                 pointing.check(self.host, step, window)
+                if doing or step["do"] in ("agent", "timer", "file", "filework", "play", "playit", "pc"):
+                    door.before_effect(self)
                 back = call(step, window)
                 pointing.used(self.host, step, came=back)
             act = str(step.get("act") or "")
