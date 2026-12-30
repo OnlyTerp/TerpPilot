@@ -7893,6 +7893,9 @@ class TerpPilot:
                 self.told, had, asked = [], len(self.steps), self.waited
                 try:
                     self.serve(extra, page)
+                except small.Which as e:
+                    self.open = True
+                    return end("ask", str(e), quick=False)
                 except (Stop, pc.Trouble) as e:
                     if isinstance(extra, pointing.Pick) or len(self.steps) > had or self.waited > asked or self.told or not unmatched(e, extra):
                         raise

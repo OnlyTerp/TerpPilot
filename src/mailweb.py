@@ -11,6 +11,7 @@
     unsubscribe   the mail app's own button beside the sender, never a link inside a mail, after he has seen the list
                   In Thunderbird and Outlook on this PC the same steps are done by mailapp.py
     move          an entry of the calendar that is open, to another time, and those invited are told if he said so
+    day           the visible week, free time, guests and cancellations on web calendars (dayplan.py)
     event         the calendar's own page for a new entry, with everything filled in by the address. He is asked with the exact day and time first,
                   and the page is read back before Save is pressed. Or a calendar file (.ics)
 
@@ -319,7 +320,7 @@ def moved(text, start, end, now):
     return new, new + (got[1] - got[0] if both else long)
 
 
-def which(entries, step, now):
+def which(entries, step, now, *, ambiguous=None):
     """The entry he means, out of [(what, title, start, end)]: by its time, its name, or both. Never the nearest one."""
     clock, name = str(step.get("at") or "").strip(), set(words.clean(str(step.get("title") or ""))) - {"the", "my", "meeting", "appointment", "event", "call", "entry"}
     got = [e for e in entries if e[3] > now or e[2].date() == now.date()]
@@ -340,6 +341,8 @@ def which(entries, step, now):
         got = [e for e in got if e[2].time() == t[0].time() or not exact and e[2].minute == t[0].minute and e[2].hour % 12 == t[0].hour % 12]
     if not name and not clock and not day:
         raise Trouble("say which entry: title, at or day")
+    if len(got) > 1 and ambiguous:
+        raise ambiguous(got)
     if len(got) != 1:
         raise Trouble(("several entries fit: " + "; ".join(f'"{agenda.title(e[1], 50)}", {said_time(e[2], e[3], False, now)}' for e in got[:5]) + ". Ask him which one") if got else "there is no such entry in the calendar that shows")
     return got[0]
@@ -478,6 +481,10 @@ class Mailweb:
         if e := heard(text, dt.datetime.now()):
             at = dict(when=f"{e['start']:%Y-%m-%d}") if e["whole"] else dict(when=f"{e['start']:%Y-%m-%d %H:%M}", minutes=round((e["end"] - e["start"]).total_seconds() / 60))
             return dict(at, do="event", title=self.as_said(e["title"]), more=True, **({"in": e["which"]} if e["which"] else {}))
+        if hasattr(window, "tap"):
+            import dayplan
+            if dayplan.request(text) and dayplan.calendar(page.address(window.at["window_id"]) or ""):
+                return dict(do="event", act="day", more=True)
         step = self.sure(text)
         if step and window is not None and (self.app.of(window) or hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")):
             if step["act"] == "unread" and not self.app.of(window):
@@ -556,6 +563,12 @@ class Mailweb:
             raise Trouble("his mail and his calendar are not for other programs")
         try:
             if step["do"] == "event":
+                if step.get("act") == "day":
+                    import dayplan
+                    order = dayplan.order(self.terppilot.goal, step)
+                    if not order:
+                        raise Trouble("I need the event and what you want to do with it.")
+                    return dayplan.serve(self, window, order)
                 return self.move(step, window) if step.get("act") == "move" else self.event(step, window)
             if UNSENT.search(str(getattr(self.terppilot, "goal", "") or "")):           # "send it, no wait, don't send it": whatever a model makes of that
                 if step.get("act") == "send":
@@ -1252,64 +1265,22 @@ class Mailweb:
             return program.move(step, now)
         if window is None or not hasattr(window, "tap") or not self.is_calendar(window.read().url):
             raise Trouble("open his calendar first: the week with that entry")
-        kind, _ = site(window.url)
-        entries = self.wait(window, lambda w: [(r, *e) for r in w.body if r["role"] in ("Button", "Hyperlink", "ListItem", "DataItem", "Text") and (e := entry(r["label"]))], 4) or []
-        row, title, start, end = which(entries, step, now)
-        new, until = moved(step.get("when"), start, end, now)
-        if new <= now:
-            raise Trouble(f"{said_day(new, now)} at {agenda.hour(new)} is already over")
-        shut = {r["id"] for r in window.body}
-        window.click(row)
-        card = self.wait(window, lambda w: next((r for r in w.body if r["id"] not in shut and own(r) and EDIT.match(r["label"] or "")), None), 5)
-        if not card:
-            raise Trouble("the entry did not open")
-        fresh = [r for r in window.body if r["id"] not in shut]
-        title = next((h["label"] for h in fresh if h["role"] in ("Header", "Text") and h["label"] and flat(title).startswith(flat(h["label"]))), title)
-        others = list(dict.fromkeys(m[1].strip() for r in fresh if (m := ADDRESS.search(words.shown(r["label"])))))
-        tell = bool(others) and (step.get("tell") is True or kind == "outlook")          # Outlook tells them by itself
-        self.moving(title, start, end, new, until, others, tell, [e[1:] for e in entries], now)
-        window.click(card)
-        if not self.wait(window, lambda w: [r for r in w.body if r["role"] in ("Edit", "ComboBox") and flat(w.value_of(r)) == flat(title)], 10):
-            raise Trouble("the page to change the entry did not open")
-        for name, value in (("day", new), ("time", new)):
-            box = next((r for r in window.body if r["role"] in ("Edit", "ComboBox") and re.fullmatch(rf"(?i)(?:start|from) {'date' if name == 'day' else 'time'}", (r["label"] or "").strip())), None)
-            had = box and str(window.value_of(box) or "")
-            if not box or not had:
-                raise Trouble("I do not find the boxes for the start of this entry, so nothing was saved")
-            text = self.like(had, value, name)
-            if flat(text) != flat(had):
-                window.set(box, text)
-                window.chord("tab")
-                window.steady()
-        e = dict(title=title, start=new, end=until, whole=False)
-        boxes = lambda w: [w.value_of(r) for r in w.body if r["role"] in ("Edit", "ComboBox", "Spinner")]
-        if not self.wait(window, lambda w: not differs(boxes(w), e), 3):
-            raise Trouble(f"the page does not show {differs(boxes(window), e) or 'it'} as it should be, so I did not save it. It is still open")
-        press = next((r for r in window.body if own(r) and (r["hint"] == "xSaveBu" or SAVE.match(r["label"] or ""))), None) or (kind == "outlook" and tell and next((r for r in window.body if own(r) and SEND.match(r["label"] or "")), None))
-        if not press:
-            raise Trouble("there is no Save button here")
-        shut = {r["id"] for r in window.body}
-        window.click(press)
-        fresh = lambda w, rule: next((r for r in w.body if r["id"] not in shut and own(r) and rule.match(r["label"] or "")), None)
-        back = lambda w: any((x := entry(r["label"])) and flat(x[0]).startswith(flat(title)) and x[1] == new for r in w.body)
-        got = self.wait(window, lambda w: back(w) or others and fresh(w, SEND if tell else NOT_SEND), 8)
-        if isinstance(got, dict):
-            window.click(got)
-            got = self.wait(window, back, 8)
-        if not got:
-            raise Trouble("I pressed Save, and the calendar does not show it at the new time. Look there before trying again")
-        return self.moved_it(title, start, end, new, until, others if tell else [], now)
+        import dayplan
+        goal = reflex.plain(self.terppilot.goal)
+        if not MOVES.match(re.sub("^" + _PLEASE, "", goal)) or re.search(r"\b(?:never|don't|not|except|unless|wait)\b", goal):
+            raise Trouble("I need a request to move that event.")
+        return dayplan.serve(self, window, {k: step[k] for k in ("act", "title", "at", "day", "when", "tell") if k in step})
 
-    def moving(self, title, start, end, new, until, others, tell, entries, now):
+    def moving(self, title, start, end, new, until, others, tell, entries, now, occurrence="", zone="", whole=False):
         """The question before an entry is moved. entries: what else there is, as (title, start, end)."""
         clash = [t for t, a, b in entries if a < until and b > new and (a, b) != (start, end)]
         people = ", ".join(dict.fromkeys(others))          # each of them by name: "5 things" would say nothing about who hears of it
-        self.ask(f'Move the event "{agenda.title(title, 60)}"' + (f" and tell {people}" if tell else ""),
-                 f"It is now {said_time(start, end, False, now)}. The new time is {said_time(new, until, False, now)}" + (f'. At that time there is also "{agenda.title(clash[0], 50)}"' if clash else "") + (f". {people} will not be told" if others and not tell else ""))
+        self.ask(f'Move the event "{agenda.title(title, 60)}"{occurrence}' + (f" and tell {people}" if tell else ""),
+                 f"It is now {said_time(start, end, whole, now)}. The new time is {said_time(new, until, whole, now)}" + (f" ({zone})" if zone else "") + (f'. At that time there is also "{agenda.title(clash[0], 50)}"' if clash else "") + (f". {people} will not be told" if others and not tell else ""))
 
-    def moved_it(self, title, start, end, new, until, told, now):
-        undo.note(self.host, "event", f'I moved "{title}" to {said_time(new, until, False, now)}. It was {said_time(start, end, False, now)}.')
-        return self.says(f'"{title}" is now {said_time(new, until, False, now)}.' + (f" {undo.listed(told)} {'was' if len(told) == 1 else 'were'} told." if told else ""))
+    def moved_it(self, title, start, end, new, until, told, now, whole=False):
+        undo.note(self.host, "event", f'I moved "{title}" to {said_time(new, until, whole, now)}. It was {said_time(start, end, whole, now)}.')
+        return self.says(f'"{title}" is now {said_time(new, until, whole, now)}.' + (f" {undo.listed(told)} {'was' if len(told) == 1 else 'were'} told." if told else ""))
 
     @staticmethod
     def is_calendar(url):
