@@ -3976,7 +3976,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 t = "show it in its folder"
             elif t in ("open pdf", "open zip"):
                 t = "open the " + t[5:]
-            elif m := re.fullmatch(r"open the (.+) (pdf|zip|document|photo|picture|file)", t):
+            elif (m := re.fullmatch(r"open the (.+) (pdf|zip|document|photo|picture|file)", t)) and not AGAIN.fullmatch(t):
+                # "The second file" and "the zip file" refer to results, not literal filenames.
                 if len(self.found) != 1 or " ".join(words.clean(Path(self.found[0]).stem)) != m[1]:
                     return None
                 t = "open the " + m[2]
