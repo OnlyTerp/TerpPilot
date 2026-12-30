@@ -17,6 +17,7 @@ import pilot
 import spelling
 import tongue
 import undo
+import whichpara
 import words
 from pc import Trouble
 
@@ -353,8 +354,10 @@ def meant(what, st):
             if a == b:
                 raise Miss(f"That {unit} is empty")
             return a, b, ""
-        found = spans(text, unit, st.hard)
+        found = whichpara.spans(text, st.hard) if unit == "paragraph" else spans(text, unit, st.hard)          # the second paragraph is not the first one under the title
         if isinstance(pick, int):
+            if unit == "paragraph" and st.cut[0]:
+                raise Miss("This text is longer than I can read here, so I cannot count its paragraphs. Select the one you mean")
             if pick > len(found):
                 raise Miss(f"There {'is' if len(found) == 1 else 'are'} only {len(found)} {unit}{'s' * (len(found) != 1)} here")
             return *found[pick - 1], ""
@@ -908,6 +911,7 @@ def first(steps, st):
 # ---- the add-on -----------------------------------------------------------------------
 class Amend:
     DO, PROMPT = {"retouch"}, ""          # said in fixed ways, and none of them needs a model
+    PROOF = "the text in the box was read again"
     WHOLE = True                        # what is written is written as he said it
 
     def __init__(self, host):
@@ -938,7 +942,7 @@ class Amend:
         if not st.text.strip() and not sure:
             return None
         step, _ = first(steps, st)
-        return step or sure
+        return step         # the wording may be clear, but a missing target is not this box's to edit
 
     def serve(self, step, window):
         self.outcome = ""

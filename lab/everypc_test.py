@@ -37,7 +37,7 @@ def instead(*many):
 
 
 class Host:
-    said, hands = "", None
+    said, hands, desktop = "", None, Fake(starting=lambda since: False)          # nothing is still starting
     def __init__(s): s.asked, s.terppilot = [], Fake(past=undo.Past())
     def approve(s, what, item=""): s.asked.append(what); return True
 
@@ -1514,7 +1514,7 @@ def whole_drive():
     f = object.__new__(system.Files); at, row = time.time(), lambda name, ext: (name, ext, 5, time.time(), time.time())
     f.__dict__.update(places=dict(documents=[Fake(__str__=0)]), roots=[D], dirs={D: [row("Taxes", "folder"), row("a.pdf", "pdf")], D + "Taxes": [row("lease.pdf", "pdf")]}, ready={D: Fake(wait=lambda s: True)}, lock=contextlib.nullcontext(),
                       hurry=Fake(set=lambda: None), rest={}, used=Fake(all=dict, leads=lambda p: None), days={}, dirty=set(), blind={}, ask=lambda q: [], stopped=False)
-    f.where = lambda name: [D]
+    f.where = lambda name, **k: [D]
     return [os.path.basename(p.replace("\\", "/")) for p, *_ in f.find("lease", "pdf")[0] + f.find("lease", "pdf", "documents")[0]]
 check("Documents are a whole drive: what lies in its folders is found", lambda: whole_drive() == ["lease.pdf"] * 2)
 def kept_out(path):

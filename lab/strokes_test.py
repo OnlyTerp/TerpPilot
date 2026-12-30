@@ -903,6 +903,7 @@ def rules():
             else:
                 probe()                                    # nothing happened at all
         s.child_stroke = child_stroke
+        s.real_drag = lambda *args: "asked for the real mouse"
         was = strokes.knobs.under, strokes.knobs.rect, strokes.u.IsWindow
         strokes.knobs.under = lambda hwnd, x, y: 888 if x < 300 else hwnd
         strokes.knobs.rect = lambda h: state["child"]
@@ -914,6 +915,8 @@ def rules():
                 return str(e), calls
         finally:
             strokes.knobs.under, strokes.knobs.rect, strokes.u.IsWindow = was
+    got, calls = twice(False)
+    check("one ignored drag goes to the real mouse gate, not another background drag", got == "asked for the real mouse" and calls == {"drive": 0, "probe": 1, "drag": 0}, (got, calls))
     got, calls = twice(True)
     check("a window that moved it and put it back is told, and it is not dragged a second time", "put it back" in str(got) and "did not land there" in str(got) and calls == {"drive": 0, "probe": 1, "drag": 0}, (got, calls))
     def comes_along(moves):
@@ -944,8 +947,6 @@ def rules():
     check("text whose place the browser tells a moment later is marked", marks((), (), (), here) == [(101., 210.)], marks((), (), (), here))
     check("  and only once the page has stopped moving", marks((), (), moving, here) == [(101., 210.)], marks((), (), moving, here))
     check("  text that never shows is told, not dragged at", marks(()) == "that text is not on the screen", marks(()))
-    got, calls = twice(False)
-    check("a window that did nothing at all still gets the driver fallback", "nothing in the window changed" in str(got) and calls["drive"] == 1 and calls["drag"] == 1, (got, calls))
     def looks(new, words="a"):
         """unchanged() for a normal window: what it says after the picture and the words became these, and how often it read the words"""
         was, arr, reads = strokes.picture, np.zeros((60, 80, 3), np.uint8), []

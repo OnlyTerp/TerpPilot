@@ -3,6 +3,7 @@
 Notepad readback is real. The test refuses to run without a disposable-machine
 marker. Results distinguish hook receipt from the application's actual content.
 """
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 import argparse
 import ctypes as c
 from ctypes import wintypes as w

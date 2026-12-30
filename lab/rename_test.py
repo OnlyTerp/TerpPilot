@@ -3,6 +3,7 @@ and every other box of File Explorer.
 
     python lab/rename_test.py (opens a folder window for a few seconds)
 """
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 from here import LAB, ROOT
 import os, sys, tempfile, time
 from pathlib import Path

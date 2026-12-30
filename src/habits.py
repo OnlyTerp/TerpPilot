@@ -432,6 +432,7 @@ class Habits(runs.Runs):
     WHOLE = True                # a long request, and names, need his capitals and commas
     timers = None
     DO = {"habit"}
+    PROOF = "the routine is running, or its list is kept"     # a silent end: a routine that runs tells him itself how each step went
     PAGE = ("habit",)
     SHORT = '''habit: {"do":"habit","act":"run","name":"stream mode"} a saved routine. {"do":"habit","act":"watch","what":"the render is done","shows":"Finished"} "tell me when", "as soon as": this text appears; "then":"open Twitch" what follows. {"do":"habit","act":"course","how":"resume"} "carry on with that": the routine that you are told stopped midway goes on; "how":"skip" without that step.
 More: when something goes away, changes, passes a number, a program or download ends, somebody writes; save or change a routine ("when I say X", "have it wait until", "remember what I just did"), schedules ("every day at nine", "in 20 minutes").'''
@@ -790,6 +791,8 @@ After these, end with done and no expect.'''
                     else:
                         out.append(course.tell(run, run is s["course"] and self.on_way()))
             older.pop(same(self.host.said), None)       # asked for anew: what was done then is not done now
+            now = same(getattr(getattr(self.host, "terppilot", None), "goal", ""))
+            older = {k: v for k, v in older.items() if not (k and now.startswith(k))}       # the one that goes on now with his answer, see onejob.py
             if older:
                 out.append("Other requests of his that stopped earlier. They are no part of this goal, leave them alone unless he asks for them: " +
                            " ".join(course.led(course.look(run), False) for run in list(older.values())[:3]))

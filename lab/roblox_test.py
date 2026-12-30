@@ -90,6 +90,9 @@ class Studio:
                     text = "TP:OK"
                 elif data["act"] == "preview":
                     text = "TP:selection:" + ",".join(self.selection)
+                elif data["act"] == "buffer":
+                    text = "TP:" + json.dumps(dict(file="ServerScriptService.Round", text=self.source,
+                                                  line=1, document="draft", selection=""))
                 elif data["act"] == "excerpt":
                     text = "TP:line:" + self.source
                 else:
@@ -132,6 +135,44 @@ class Ground(unittest.TestCase):
 
 
 class Voice(Ground):
+    def test_script_edit_is_not_an_explorer_rename(self):
+        self.yes = True
+        self.say("focus on this")
+        before = len(self.run.calls)
+        self.yes = False
+        with self.assertRaises(pc.Declined):
+            self.say("Rename this function to awardPoints")
+        self.assertIn("script", self.cards[-1][0].lower())
+        self.assertNotIn("execute_luau", self.run.calls[before:])
+        with self.assertRaises(pc.Trouble):
+            self.part.serve(dict(words="Rename this function to awardPoints"), self.window)
+        self.assertNotIn("execute_luau", self.run.calls[before:])
+
+    def test_talking_about_fix_is_not_an_edit(self):
+        for said in ('Fix it in the sense of "fix" as in "fix a bug report" format, not the code',
+                     'Change the label but leave the script alone',
+                     'Fix as in fix the function signature'):
+            self.assertIsNone(self.part.quick(said, self.window), said)
+
+    def test_no_script_proposal_returns_to_planner_without_a_write(self):
+        self.yes = True
+        with patch("codepatch.plan", return_value=None):
+            with self.assertRaises(pc.Unmatched):
+                self.say("Add a check here for an empty list")
+        self.assertFalse(self.run.writes)
+
+    def test_unchanged_studio_document_is_not_an_edit(self):
+        self.yes = True
+        self.run.source = "local function price() return 88 end"
+        with patch("codepatch.plan", return_value=("price", "cost", "Renamed price.")):
+            with self.assertRaisesRegex(pc.Trouble, "verify"):
+                self.say("Rename this function to cost")
+        self.assertEqual(len(self.run.writes), 1)
+        self.assertEqual(self.run.writes[0]["before"]["text"], self.run.source)
+        self.assertIn("price", self.cards[-1][1])
+        self.assertIn("cost", self.cards[-1][1])
+        self.assertFalse(self.part.quick("Rename this function across all scripts", self.window))
+
     def test_build_is_one_direct_request_and_needs_its_own_yes(self):
         text = ("In this empty place build an obby with five jumps that get harder, a checkpoint in the middle "
                 "and a red kill brick under it, then play it and prove it can be finished")

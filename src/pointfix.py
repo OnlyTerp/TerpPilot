@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pc
 import privacy
+from outcome import Outcome
 from webspot import capture
 
 
@@ -238,5 +239,5 @@ def changed(loop, job):
             if time.monotonic() >= end or job.gone.wait(.3):
                 break
     except pc.Trouble as e:
-        return f'I could not verify the change: {e}.'
-    return 'The files changed, but I could not see a change to that element.'
+        return Outcome("unsure", f'I could not verify the change: {e}.')
+    return Outcome("unsure", 'The files changed, but I could not see a change to that element.')
