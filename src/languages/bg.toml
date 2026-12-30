@@ -864,6 +864,13 @@ blank = "празно място"
 "{} steps done." = "Готови стъпки: {}."
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "ChatGPT е недостъпен, затова този разговор използва собствения глас на компютъра."
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Живият глас от твоя план засега е изчерпан, затова този разговор използва собствения глас на компютъра."
+"Think ahead while I speak" = "Да мисли напред, докато говоря"
+"The AI can see unfinished requests, including words you take back." = "ИИ може да вижда недовършени молби, включително думи, които оттегляш."
+"Automatic" = "Автоматично"
+"On" = "Включено"
+"Off" = "Изключено"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "При „Автоматично“ ИИ чете по-дългите молби при пауза, както досега. Избери „Изключено“, за да изчака да свършиш."
+"Let the AI read even short requests while you speak, including words you take back?" = "Да чете ли ИИ и кратките молби, докато говориш, включително думите, които оттегляш?"
 
 [bg.cards]
 "Add \"{}\" to your calendar in {}" = "Добавяне на \"{}\" в календара ти в {}"
@@ -1290,6 +1297,13 @@ over = ["(приключи|спри) теста", "стига въпроси", "
 
 # what the bar says in the first minutes
 [bg.bar]
+"Connect ChatGPT or Claude" = "Свържи ChatGPT или Claude"
+"For longer tasks, now or later" = "За по-дълги задачи, сега или по-късно"
+"Call disconnected" = "Разговорът прекъсна"
+"Connected again" = "Отново свързан"
+"Please repeat anything I missed" = "Повтори, ако съм пропуснал нещо"
+"Please repeat anything I missed when connected" = "Когато има връзка, повтори каквото съм пропуснал"
+"Microphone stopped. Please say that again." = "Микрофонът спря. Кажи го отново."
 "Connect" = "Свържи"
 "Click Type, then press Enter" = "Щракни Пиши и натисни Enter"
 "Practice" = "Упражнение"

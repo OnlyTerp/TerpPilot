@@ -20,7 +20,7 @@ def ok(what, true):
     global n
     n += 1
     if not true: bad.append(what)
-def row(i, label): return dict(id=i, role="Button", label=label, web=True, enabled=True)
+def row(i, label): return dict(id=i, role="Button", label=label, web=True, enabled=True, at=[0, 0, 9, 9])
 def tab(i, label, on=False): return dict(id=i, label=label, selected=on, role="TabItem")
 def numbered(command):
     import digits; return any(p.fullmatch(reflex.plain(command)) for p in (digits.SHOW, digits.HIDE, digits.GRID, digits.SIZE)) or bool(re.fullmatch(r"right click \d+", command) and digits.POKE.fullmatch(command))          # the last two only do something while numbers are up
@@ -754,7 +754,7 @@ for x in lines: ok(f"the bar writes {x!r}, and languages.toml has no [xx.bar] li
 hints = [x for x in re.findall(r'return "\w+", "([^"]+)"', unescaped(Path(hello.__file__).read_text("utf-8")))]
 ok("the hints of hello.py are not found", len(hints) == 4)
 for x in hints + [accounts.BILLED, chatgpt.OUT, chatgpt.BILLED, voice.OUT] + [voice.plainly(RuntimeError(x)) for x in (chatgpt.OUT, chatgpt.BILLED, "the voice service did not answer", "the voice is not connected", "thread/realtime/start: x")]: ok(f"no [xx.bar] line for {x!r}", x in bar)
-code_ = " ".join(page.split()) + " ".join(re.sub(r'" \+ "', "", unescaped((src / f"{x}.py").read_text("utf-8"))) for x in ("app", "accounts", "chatgpt", "voice", "hello", "offer", "crewlook", "manyeyes"))
+code_ = " ".join(page.split()) + " ".join(re.sub(r'" \+ "', "", unescaped((src / f"{x}.py").read_text("utf-8"))) for x in ("app", "accounts", "chatgpt", "voice", "hello", "offer", "offline", "crewlook", "manyeyes"))
 for k in bar:
     for part in re.split(r"\{\}|, or (?=press|click)|(?= is missing)|, (?=for the voice)|(?<=model) (?=for hard)|\bOr (?=press|click)", k): ok(f"[xx.bar] {k!r}: nothing says {part!r} any more", part.strip(" .,\u201c\u201d") in code_)
 

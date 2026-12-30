@@ -9,6 +9,7 @@ small programs know what is at work in it. PuTTY and the like are only read.
 import ctypes as c
 import difflib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -22,6 +23,8 @@ from native import u, w
 WINDOW = re.compile(r"^(ConsoleWindowClass|PseudoConsoleWindow|CASCADIA_HOSTING_WINDOW_CLASS)$", re.I)       # those whose text can be read
 CLASSIC = "ConsoleWindowClass"      # takes keys from the background. Windows Terminal, the other one, only in front
 MINTTY = "mintty"
+EDITORS = {"code.exe", "code - insiders.exe", "code-insiders.exe", "cursor.exe", "windsurf.exe"}
+STOP_IT = re.compile(r"(?ai)(?:please )?stop it(?: please)?[.!]?")
 ABOVE, BELOW, WIDE, MOST = 60, 20, 300, 7000        # lines around the cursor, letters of a line, and letters of all that the planner is told
 ROOM = 6000         # letters that fit on the card with a question, as in system.py
 PROMPT = re.compile(r"\s*(?:\([^)]*\) ?)?(?:(?:PS )?[A-Za-z]:\\[^>]*>+|[\w.-]+@[\w.-]+\b[^$#%]*[$#%]|[>$#%❯➜λ»](?= |$)) ?")        # where a command begins
@@ -37,7 +40,8 @@ flat = lambda x: " ".join(str(x).split()).casefold()
 class Shown:
     """What it shows around the cursor. at: which line the cursor is on; before: what stands in front of it there."""
 
-    def __init__(self, above, below=""):
+    def __init__(self, above, below="", *, selected=False):
+        self.selected = selected
         rows = [x.rstrip() for x in (above + below).replace("\r\n", "\n").replace("\r", "\n").split("\n")]
         up = above.replace("\r\n", "\n").replace("\r", "\n").split("\n")
         self.at, self.before = len(up) - 1, up[-1]
@@ -128,7 +132,7 @@ def read(hwnd):
             down.MoveEndpointByUnit(1, 3, BELOW)
             above = up.GetText(-1)
             return Shown(clean(above + "\n" * bool(above and above[-1] != "\n") + line.GetText(-1)), clean(down.GetText(-1)))
-        return Shown(clean(in_view(held)).rstrip())         # he has marked something: then the last line counts as the one with the cursor
+        return Shown(clean(in_view(held)).rstrip(), selected=True)         # not a cursor for hands-free input
     except (page.comtypes.COMError, ValueError, AttributeError):
         return None
 
@@ -354,7 +358,7 @@ for p in /proc/[0-9]*; do read -r q <$p/ppid; if [ "$q" = "$m" ]; then read -r t
 fi
 [ -n "$t" ] || exit 1
 echo "tty $t"
-for p in /proc/[0-9]*; do read -r c <$p/ctty; if [ "$c" = "$t" ]; then read -r s <$p/stat; read -r e <$p/exename; echo "$s|$e"; fi; done 2>/dev/null
+for p in /proc/[0-9]*; do read -r c <$p/ctty; if [ "$c" = "$t" ]; then read -r s <$p/stat; read -r e <$p/exename; read -r w <$p/winpid; echo "$s|$w|$e"; fi; done 2>/dev/null
 exec /usr/bin/stty -F "$t" -a
 """
 
@@ -369,16 +373,17 @@ def unix(hwnd):
     if not file.casefold().endswith("\\mintty.exe") or not shell.is_file():
         return None
     try:
-        said = subprocess.run([str(shell), "-c", UNIX, str(pid), TTY.get((hwnd, pid), "")], capture_output=True, creationflags=0x08000000, timeout=8, cwd=shell.parent).stdout.decode("utf-8", "replace")
+        env = {k: v for k, v in os.environ.items() if k.upper() not in ("BASH_ENV", "ENV", "SHELLOPTS") and not k.startswith("BASH_FUNC_")}
+        said = subprocess.run([str(shell), "-c", UNIX, str(pid), TTY.get((hwnd, pid), "")], capture_output=True, creationflags=0x08000000, timeout=8, cwd=shell.parent, env=env).stdout.decode("utf-8", "replace")
     except (OSError, subprocess.TimeoutExpired):
         return None
     if "icanon" not in said:
         TTY.pop((hwnd, pid), None)
         return None
     TTY[hwnd, pid] = said.split("\n", 1)[0][4:].strip()
-    rows = [m for x in said.splitlines() if (m := re.match(r"(\d+) \(.*\) (\w) .*\|(.*)$", x))]
-    who = [re.split(r"[\\/]", m[3])[-1] for m in sorted(rows, key=lambda m: -int(m[1])) if m[2] != "T"]
-    return dict(who=who, raw="-icanon" in said, mute=bool(re.search(r"(?<!-)\bicanon\b", said) and re.search(r"-echo\b", said)), why="")
+    rows = [m for x in said.splitlines() if (m := re.match(r"(\d+) \(.*\) (\w) .*\|(\d+)\|(.*)$", x)) and m[2] != "T"]
+    who = [re.split(r"[\\/]", m[4])[-1] for m in sorted(rows, key=lambda m: -int(m[1]))]
+    return dict(who=who, pids=[int(m[3]) for m in rows], raw="-icanon" in said, mute=bool(re.search(r"(?<!-)\bicanon\b", said) and re.search(r"-echo\b", said)), why="")
 
 
 def inside(hwnd):
@@ -391,7 +396,7 @@ def inside(hwnd):
     r = ask(pids=[owner(hwnd)]) if kind == CLASSIC else tab(hwnd)
     if len(r["found"]) == 1:
         one = r["found"][0]
-        return dict(who=one["who"], mute=one["mode"] & 6 == 2, why="", pid=one["pid"])
+        return dict(who=one["who"], mute=one["mode"] & 6 == 2, why="", pid=one["pid"], pids=one.get("pids", ()))
     return dict(who=[], mute=False, why=ADMIN if r["shut"] == 5 else "this terminal does not let me type into it") if kind == CLASSIC and r["shut"] else None
 
 
@@ -456,6 +461,22 @@ def shows():
         text += row[:n.value]
     k.CloseHandle(out)
     return bare(text)
+def cursor():
+    s, out = Screen(), door("CONOUT$")
+    try:
+        if not k.GetConsoleScreenBufferInfo(out, c.byref(s)) or not 0 < s.size.X <= 1000:
+            return None
+        row, lines = c.create_unicode_buffer(s.size.X + 1), []
+        first = max(0, s.at.Y - 60)
+        for y in range(first, min(s.size.Y, s.at.Y + 21)):
+            if not k.ReadConsoleOutputCharacterW(out, row, s.size.X, w._COORD(0, y), c.byref(n)):
+                return None
+            lines.append(row[:n.value].replace("\\0", " "))
+        before, after = lines[:s.at.Y-first], lines[s.at.Y-first:]
+        return ["\\n".join([*(x.rstrip() for x in before), after[0][:s.at.X]]),
+                "\\n".join([after[0][s.at.X:].rstrip(), *(x.rstrip() for x in after[1:])])]
+    finally:
+        k.CloseHandle(out)
 def name(pid):
     h, text, size = k.OpenProcess(0x1000, False, pid), c.create_unicode_buffer(1000), w.DWORD(1000)
     if h:
@@ -476,7 +497,9 @@ for pid in ask["pids"]:
         mode, to = w.DWORD(), door("CONIN$")
         k.GetConsoleMode(to, c.byref(mode))
         k.CloseHandle(to)
-        found.append(dict(pid=pid, mode=mode.value, who=[name(x) for x in others]))
+        found.append(dict(pid=pid, mode=mode.value, who=[name(x) for x in others], pids=others))
+        if ask.get("cursor"):
+            found[-1]["cursor"] = cursor()
     k.FreeConsole()
 def press(keys):
     to, out = door("CONIN$"), []
@@ -496,7 +519,10 @@ def press(keys):
         out = out[n.value:]
     return True
 typed = None
-if "keys" in ask and len(found) == 1: typed = bool(k.AttachConsole(found[0]["pid"])) and press(ask["keys"])
+if "keys" in ask and len(found) == 1 and k.AttachConsole(found[0]["pid"]):
+    if "expected" not in ask or sorted(x for x in all[:min(k.GetConsoleProcessList(all, 256), 256)] if x != me) == ask["expected"]:
+        if "unchanged" not in ask or cursor() == ask["unchanged"]:
+            typed = press(ask["keys"])
 print(json.dumps(dict(found=found, shut=shut, typed=typed)))
 """
 NAMED = dict(enter=(13, 13), escape=(27, 27), tab=(9, 9), space=(32, 32), backspace=(8, 8), delete=(46, 0), insert=(45, 0), up=(38, 0), down=(40, 0), left=(37, 0), right=(39, 0), home=(36, 0), end=(35, 0), pageup=(33, 0),
@@ -636,14 +662,30 @@ def hands(call, tool, args):
     """type_text, press_key and hotkey for a terminal, in the driver's own form of answer."""
     begun, hwnd, r = time.perf_counter(), args["window_id"], None
     kind = native.kind(hwnd)
-    was = None if kind == MINTTY else read(hwnd)
+    was = None if kind == MINTTY or args.get("terminal_cursor") else read(hwnd)
     answer = lambda ok, text="": dict(ok=ok, text=text, data={}, image=None, ms=round(1000 * (time.perf_counter() - begun), 1))
     typed = [re.sub(r"\r\n|\n", "\r", args["text"])] if tool == "type_text" else pressed(args.get("keys") or [args.get("key")])
-    if kind == MINTTY and typed:
+    if expected := args.get("terminal_pids"):
+        # A verified step must not fall back to another tab, or to the shell after
+        # an agent exited. The attached helper checks again at the write itself.
+        if cursor := args.get("terminal_cursor"):
+            if not typed or u.GetForegroundWindow() != hwnd:
+                return answer(False, "the cursor left that terminal")
+            wrong = write([expected[0]], typed, expected=expected, unchanged=cursor)
+            return answer(not wrong, wrong)
+        if not typed or not was or was.selected or u.GetForegroundWindow() != hwnd:
+            return answer(False, "the cursor left that terminal")
+        if kind != CLASSIC:
+            one = tab(hwnd)["found"]
+            if len(one) != 1 or sorted(one[0].get("pids", ())) != expected:
+                return answer(False, "that terminal tab changed")
+        if wrong := write([expected[0]], typed, expected=expected):
+            return answer(False, wrong)
+    elif kind == MINTTY and typed:
         if wrong := letters(hwnd, typed):
             return answer(False, wrong)
         return answer(True)                     # whether it arrived is seen in its picture
-    if kind == CLASSIC and typed:
+    elif kind == CLASSIC and typed:
         if wrong := keys(hwnd, typed):
             return answer(False, wrong)
     elif was and WINDOW.match(kind) and kind != CLASSIC:

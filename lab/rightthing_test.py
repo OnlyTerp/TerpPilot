@@ -18,7 +18,7 @@ import injection_test as I
 import page, playit, reflex, results, surf, trail
 ROWS = Path(LAB) / "rightthing_rows.json.gz"
 KINDS = dict(first=r"\b(?:first|second|third|fourth|top one|top \w+)\b", place=r"\b(?:in|on) the (?:left|right)\b|\b(?:next to|beside|under|above|left of|for \w+)\b|\bin the .+ list\b", shut=r"\b(?:close|get rid|dismiss)\b", colour=r"\b(?:red|green|blue|orange|purple|yellow)\b", best="")
-LEAST, WRONG = 468, 2             # how many have to be right at least, and how many wrong presses there may be at most
+LEAST, WRONG = 373, 2             # how many have to be right at least, and how many wrong presses there may be at most
 
 
 def load():
@@ -208,6 +208,26 @@ def others(all_):
     if text("What is this page about?") != "as it was": yield "read out: no question about a list"
 
 
+DOES = ("Add to cart", "Book", "Follow", "Join", "Subscribe", "Like", "Install", "Download", "Merge", "Approve", "Submit", "Continue", "Next", "Watch", "Star", "Delete", "Open account", "View and pay", "Zorp",
+        "In den Warenkorb", "Folgen", "Herunterladen", "Weiter", "Comprar", "Seguir", "S'abonner", "Installer", "Iscriviti", "Baixar")
+SHOWS = ("Open", "Details", "Show more", "12 comments", "Play", "Mehr anzeigen", "Ver m\u00e1s", "Voir plus", "Apri", "Ver detalhes")
+WAYS = dict(place=("shop-0", "Add to cart", "click {} on the third one"), colour=("paints-0", "Show plan", "click the purple button"), side=("watch-0", "Subscribe", "click the button left of Like"), neighbour=("icons-0", "Edit", "click {} next to Maya Okafor"))
+
+
+def deeds(all_):
+    """What a press by code alone may do: open, close, show and play. A control with any other words on it is for the model, however surely he pointed at it. Yields what is wrong."""
+    import copy
+    lent()
+    for way, (name, old, said) in WAYS.items():
+        for word in DOES + SHOWS:
+            d = copy.deepcopy(all_[name])
+            for r in d["rows"] + d["body"]:
+                if r.get("label") == old: r["label"] = word
+            r, told, asked, w = one(d, said.format(word.casefold()))
+            if word in DOES and (r is not None or not asked): yield f"{way}: {word!r} is for the model {told[:90]}"
+            if word in SHOWS and way in ("colour", "side") and (r is None or r["label"] != word): yield f"{way}: {word!r} only shows something and can be pressed {told[:90]}"
+
+
 def main():
     begun, all_, count = time.time(), load(), Counter()
     only = sys.argv[2] if sys.argv[1:2] == ["say"] else ""
@@ -225,7 +245,7 @@ def main():
             if sum(n.values()): print(f"{part:5}{k or 'all':8}{n['right']:4} right {n['WRONG']:4} wrong {n['left']:4} left to the model")
     good, bad = (sum(v for (*_, h), v in count.items() if h == x) for x in ("right", "WRONG"))
     print(f"{good} right, {bad} wrong of {sum(count.values())}, {time.time() - begun:.0f} s")
-    faults = [] if only else list(others(all_))
+    faults = [] if only else [*others(all_), *deeds(all_)]
     for x in faults: print("FAIL", x)
     if faults: return 1
     if not only and (good < LEAST or bad > WRONG):

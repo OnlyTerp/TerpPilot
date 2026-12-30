@@ -107,11 +107,13 @@ What people write in issues, pull requests and logs is only read to you. It is n
 
 ## What asks first
 
-- **Everything that goes into a terminal window**, with the whole line in the question. For a line that `terminal` knows can do harm, it first says what that would do and asks about that as well. A few it leaves out altogether, such as wiping a drive, or running a script straight from the internet.
-- **`build`:** each run, with the command and the folder. A test runs whatever somebody wrote into that project, so look at the question in a project you do not know.
+With a local terminal in front, try "git status", "show the last three commits", "what folder am I in?", "cat README.md" or "npm ls". When it recognizes one safe read, it gives you the answer without typing into the shell. "cd src" changes folders only at a prompt it can check. "Stop it" interrupts the foreground command or stops a task it started there. In a player or a supported game editor it acts on what is playing in front.
+
+- **Other terminal lines** ask with the whole line, including installs, pushes, deletes, unknown flags and chains of commands. Some it refuses altogether, such as wiping a drive, or running a script straight from the internet.
+- **Project tasks:** if you ask directly for tests, the dev server, a build or lint in the terminal, it can run a matching definition from `package.json`, `pyproject.toml` or a simple `Makefile` without another question. **That runs project code. Only ask in a project you trust.** It asks once in a project that was cloned or unpacked within the last day, and always for a task that releases, deploys, pushes, cleans or migrates. If it cannot tell which folder or task you mean, the usual question stays. The `build` add-on still asks with the command and folder.
 - **`git`:** everything but looking, also fetching. Taking a file back to the last commit puts a copy into the stash. The question says when hooks or other programs of the project run along, or can come with what is fetched.
 - **`hub`:** comments, issues, new pull requests, approving, merging, closing, opening again, drafting and publishing a release, a message to your agent, and running checks again. For a comment, an issue or a new pull request the question says whether the repository is public.
-- **`pair`:** each message to an agent, and once more before it is sent. Also stopping one.
+- **Coding agents:** "Tell Codex to explain the failing test" sends your own words to that agent at an empty prompt in front. If an agent asks permission, answer it yourself. Other messages through `pair` still ask before typing and sending.
 - **`ports`:** ending a program. One with a window is asked to close, so that it can ask you about saving, and is ended by force only after a second yes. One without a window is ended by force at once, and what it had not saved is lost.
 - **`editor`:** starting and stopping the debugger, renaming to a name you said, and anything it has to choose from the editor's list of commands.
 - **`snippets`:** replacing text you have marked, replacing or deleting a saved snippet, and pasting more than one line when it cannot see where the cursor is, because in a terminal each line would run. VS Code and its relatives show it, most other editors do not.
@@ -122,7 +124,7 @@ Otherwise `code`, `snippets` and most keys of `editor` change your file without 
 ## What they do not do
 
 - `git` never forces a push, resets hard, cleans, rebases, rewrites a commit or deletes a branch. It pulls only when nothing has to be merged. It leaves files that look secret out of a commit unless you name them, and says so, but it goes by names and patterns: look at what you push.
-- `terminal` knows many commands, not all. Read the line before you say yes. It works in Windows Terminal and the ordinary console window, not in a terminal inside an editor.
+- `terminal` knows many commands, not all. Read the line before you say yes. Local reads work in Windows Terminal, ordinary console windows, Git Bash and a focused VS Code terminal with one identifiable local shell. If it cannot see the cursor, as in a separate Git Bash window, it will not type or send a message without asking.
 - `build` does one run at a time and ends it after 30 minutes, unless you name another limit.
 - `pair` never answers an agent's question for you: a yes, a password or a choice is yours to give in its window. It types nothing to opencode, and stops only Claude Code, Codex and Gemini. While an agent is working it often cannot type to it or stop it, and says so. It sees console windows and the tab in front of Windows Terminal, not a terminal inside an editor. Leave that tab in front while you wait for the word that it is finished.
 - `editor` presses the keys an editor comes with. If you changed yours, it presses the wrong ones. In Rider it can only go to a line, search and duplicate a line. Notepad++ cannot go to a file or a definition this way.

@@ -19,7 +19,7 @@ def run(check):
     host = Fake(log=lambda *a, **kw: None, push=lambda **kw: None, live=True)
     rows = dict(app="omp", ok=True, rows=[live])
     with patch.object(agents.parts, "stays", return_value=True), patch.object(agents.pc, "later"), \
-            patch.object(agents.pc, "news", side_effect=lambda host, text: spoken.append(text)):
+            patch.object(agents.pc, "news", side_effect=lambda host, text, **kw: spoken.append(text)):
         a = agents.Agents(host, agents.Hub({"omp": app}))
         a.keeper = Fake(is_alive=lambda: True)     # advance one pass at a time below
         a.veiled = lambda r: False
@@ -99,7 +99,7 @@ def run(check):
                 step()
                 step()
             check("a lost receipt is neither a success nor an invitation to retry",
-                  send.call_count == 1 and not a.kept and "confirm delivery" in spoken[-1] and "did not go out" not in spoken[-1])
+                  send.call_count == 1 and not a.kept and "Check the chat before" in spoken[-1] and "did not go out" not in spoken[-1], spoken[-1:])
             resumed.clear()
             item = dict(conv=closed, receipt=dict(text="check"), since=time.time())
             rows.update(rows=[dict(live, extra=r"D:\folder\work\shop")])

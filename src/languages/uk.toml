@@ -848,6 +848,13 @@ blank = "пропуск"
 "{} steps done." = "Готово кроків: {}."
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "ChatGPT недоступний, тому ця розмова йде власним голосом цього комп'ютера."
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Живий голос твого тарифу поки вичерпано, тому ця розмова йде власним голосом цього комп'ютера."
+"Think ahead while I speak" = "Думати наперед, поки я говорю"
+"The AI can see unfinished requests, including words you take back." = "ШІ може бачити незавершені прохання, зокрема слова, які ти забираєш назад."
+"Automatic" = "Автоматично"
+"On" = "Увімкнено"
+"Off" = "Вимкнено"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "В автоматичному режимі ШІ читає довші прохання під час паузи, як раніше. Вибери «Вимкнено», щоб він чекав, поки ти закінчиш."
+"Let the AI read even short requests while you speak, including words you take back?" = "Дозволити ШІ читати й короткі прохання, поки ти говориш, разом зі словами, які ти забираєш назад?"
 
 [uk.cards]
 "Add \"{}\" to your calendar in {}" = "Додати \"{}\" до твого календаря в {}"
@@ -1281,6 +1288,13 @@ over = ["(закінчи|заверши) (тест|вікторину)", "дос
 
 # what the bar says in the first minutes
 [uk.bar]
+"Connect ChatGPT or Claude" = "Підключи ChatGPT або Claude"
+"For longer tasks, now or later" = "Для довших завдань, зараз або згодом"
+"Call disconnected" = "Дзвінок перервався"
+"Connected again" = "Знову на зв'язку"
+"Please repeat anything I missed" = "Повтори, якщо я щось пропустив"
+"Please repeat anything I missed when connected" = "Коли зв'язок повернеться, повтори, що я пропустив"
+"Microphone stopped. Please say that again." = "Мікрофон зупинився. Повтори, будь ласка."
 "Connect" = "Підключити"
 "Click Type, then press Enter" = "Натисни «Писати», потім Enter"
 "Practice" = "Тренування"

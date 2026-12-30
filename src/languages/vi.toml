@@ -665,6 +665,13 @@ blank = "chỗ trống"
 "{} steps done." = "Đã xong {} bước."
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "Không kết nối được với ChatGPT, nên cuộc gọi này dùng giọng của chính máy tính này."
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Giọng trực tiếp trong gói của bạn tạm thời đã hết, nên cuộc gọi này dùng giọng của chính máy tính này."
+"Think ahead while I speak" = "Nghĩ trước khi tôi đang nói"
+"The AI can see unfinished requests, including words you take back." = "AI có thể thấy các yêu cầu chưa nói xong, kể cả những lời bạn rút lại."
+"Automatic" = "Tự động"
+"On" = "Bật"
+"Off" = "Tắt"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "Ở chế độ Tự động, AI đọc các yêu cầu dài khi bạn ngừng nói, như trước. Chọn Tắt để chờ đến khi bạn nói xong."
+"Let the AI read even short requests while you speak, including words you take back?" = "Cho AI đọc cả những yêu cầu ngắn khi bạn đang nói, kể cả lời bạn rút lại?"
 
 [vi.cards]
 "Add \"{}\" to your calendar in {}" = "Thêm \"{}\" vào lịch của bạn trong {}"
@@ -1089,6 +1096,13 @@ over = ["(kết thúc|dừng) bài kiểm tra", "không hỏi nữa", "đủ câ
 
 # what the bar says in the first minutes
 [vi.bar]
+"Connect ChatGPT or Claude" = "Kết nối ChatGPT hoặc Claude"
+"For longer tasks, now or later" = "Cho việc dài hơn, bây giờ hoặc sau này"
+"Call disconnected" = "Cuộc gọi bị ngắt"
+"Connected again" = "Đã kết nối lại"
+"Please repeat anything I missed" = "Hãy nhắc lại điều tôi bỏ lỡ"
+"Please repeat anything I missed when connected" = "Khi kết nối lại, hãy nhắc lại điều tôi bỏ lỡ"
+"Microphone stopped. Please say that again." = "Micrô đã dừng. Hãy nói lại điều đó."
 "Connect" = "Kết nối"
 "Click Type, then press Enter" = "Bấm Gõ rồi nhấn Enter"
 "Practice" = "Luyện tập"

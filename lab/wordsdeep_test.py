@@ -137,6 +137,13 @@ def numbers():
         have = tongue.known(c).numbers; every(f"{c}: 0 to 20, and the tens to 100", [*enumerate(count[c].split()), *zip(range(30, 101, 10), round_[c].split())], lambda x: have.get(tongue.plain(x[1])) == x[0])
 
 
+def opposites():
+    """Each group of languages asks this of its own: loading all of them for one sentence took longer than the rest of the English part."""
+    for c in (x for x in ONLY if x != "en"):
+        tongue.use(c); n = tongue.ALL[c]["no"][0]; every(f"{c}: nor with a no of this language", ["Discord Zebra Kiwi", "Zebra Kiwi Lima Alpha"], lambda t: not words.same_request(t, f"{n} {t}") and not words.same_request(f"{n} {t}", t) and words.same_request(t, t.upper() + "!"))
+    tongue.use("en")
+
+
 def takes_back():
     tongue.use("en")
     pairs = [("save the file", "don't save the file"), ("send it", "never send it"), ("open the file with me", "open the file without me"), ("play the song", "wait play the song"), ("close all tabs", "close all tabs except mail"), ("open the red one", "open the blue one instead")]
@@ -148,9 +155,6 @@ def takes_back():
     every("nor with one that only sounds like it", [(a, b) for p in pairs for a, b in (p, p[::-1])], lambda x: not words.same_request(*x))
     every("but another way to write it is", [("play some lofi", "play some lo-fi"), ("don't add forty lamps", "Don\u2019t add 40 lamps."), ("do not, uh, close it", "do not close it"), ("unmute the tab", "Unmute the tabs"), ("open the calendar", "open the calender")], lambda x: words.same_request(*x))
     tongue.use("de"); check("de: one no more of the same word", not words.same_request("schick es ab, mach es nicht zu", "schick es nicht ab, mach es nicht zu")); tongue.use("en")
-    for c in tongue.ALL:
-        tongue.use(c); n = tongue.ALL[c]["no"][0]; every(f"{c}: nor with a no of this language", ["Discord Zebra Kiwi", "Zebra Kiwi Lima Alpha"], lambda t: not words.same_request(t, f"{n} {t}") and not words.same_request(f"{n} {t}", t) and words.same_request(t, t.upper() + "!"))
-    tongue.use("en")
     every("nothing and the same words are the same", ["", "open Paint", "Öffne Zürich"], lambda t: words.same_request(t, t.upper()))
     # said while a job runs: what is it that he wants now?
     back = {"Stop. Open Paint": "Open Paint", "cancel that and go home": "go home", "scratch that, open the calculator": "open the calculator", "no, forget the form": "", "actually, open the calculator instead": "open the calculator", "stop, stop, stop": "", "never mind": "", "don't bother": "", "stop, please": "", "that's wrong, stop": "", "no wait, stop, open Paint": "open Paint",
@@ -199,6 +203,6 @@ def letters():
 
 
 try:
-    for part in (yes_and_no, stops) if sys.argv[1:] else (yes_and_no, stops, numbers, takes_back, letters): part()
+    for part in (yes_and_no, stops, opposites) if sys.argv[1:] else (yes_and_no, stops, opposites, numbers, takes_back, letters): part()
 finally: tongue.use("en")
 print(f"{len(bad)} failed" if bad else "all good"); sys.exit(1 if bad else 0)
