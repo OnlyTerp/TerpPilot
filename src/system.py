@@ -111,6 +111,13 @@ PLAIN |= HELPS.keys() | {"accessibility", "text size"}
 LOOKS, SPACES = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", r"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops"
 
 
+def settings_frame(h):
+    """A Store window's frame belongs to another program. Its children identify Settings in any language."""
+    kids, pid = [], w.DWORD()
+    u.EnumChildWindows(h, native.PROC(lambda x, _: kids.append(x) or True), 0)
+    return any(u.GetWindowThreadProcessId(x, c.byref(pid)) and program(pid.value).casefold() == "systemsettings.exe" for x in kids)
+
+
 def closed(page):
     """Is this page of the settings, or all of them, switched off by whoever manages this PC? Windows opens the first page then, or a box that says no, and neither is what he asked for."""
     if native.shut("control.exe"):
@@ -4098,11 +4105,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             raise Trouble("a rule on this PC keeps that page of the settings shut. Only whoever manages the PC can change that")
         native.launch("ms-settings:" + at)
 
-        def inside(h):                          # its title is in the language of Windows, and the frame belongs to another program: what is in it tells
-            kids, pid = [], w.DWORD()
-            u.EnumChildWindows(h, native.PROC(lambda x, _: kids.append(x) or True), 0)
-            return any(u.GetWindowThreadProcessId(x, c.byref(pid)) and program(pid.value).casefold() == "systemsettings.exe" for x in kids)
-        there = lambda: next((x[0] for x in self.windows() if not u.IsIconic(x[0]) and (x[2].casefold() == "applicationframehost.exe" and ("setting" in x[3].casefold() or inside(x[0])) or x[2].casefold() == "systemsettings.exe")), None)
+        there = lambda: next((x[0] for x in self.windows() if not u.IsIconic(x[0]) and (x[2].casefold() == "applicationframehost.exe" and ("setting" in x[3].casefold() or settings_frame(x[0])) or x[2].casefold() == "systemsettings.exe")), None)
         if not until(there, 6, .04):
             raise Trouble("the settings window did not come up")
         self.front(there())
@@ -4204,6 +4207,10 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             return dict(do="sys", **level)
         if "settings" in t:
             t = re.sub(r"^(open|show|go to) (?:the )?settings for (.+)$", r"\1 \2 settings", t.replace("blue tooth", "bluetooth"))
+        elif (m := re.fullmatch(r"(?:go to|go into|take me to) (?:the |my )?(.+)", t)) and (m[1] in PAGES or m[1].removesuffix("s") in PAGES):
+            app = getattr(window, "app", "").casefold()
+            if app == "systemsettings.exe" or app == "applicationframehost.exe" and settings_frame(window.at["window_id"]):
+                return dict(do="sys", act="settings", to=m[1])
         if (m := SETTING.fullmatch(t)) and (name := next((x for x in (m[2], m[2].removesuffix("s")) if x in PAGES), None)) and (m[1] or name in PLAIN):
             return dict(do="sys", act="settings", to=m[2])
         if t in ("open windows settings", "windows settings"):
