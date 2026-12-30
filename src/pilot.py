@@ -576,7 +576,19 @@ class Window(Fresh):
         if not r["ok"]:
             raise (Private if r.get("private") else Stop)("cannot read the window: " + r["text"][:200])
         d, self.old = r["data"], False
+        if not d.get("snapshot_id"):
+            if not self.eyes or not d.get("degraded"):
+                raise Stop("cannot read the window: it is busy and shows nothing yet")
+            # No token means no addressable elements, including leftovers from a prior read.
+            self.snapshot, self.rows, self.options, self.tree = None, {}, {}, ""
+            self.labels, self.text, self.stood, self.canvas = [], "", (), None
+            self.title, self.app = d.get("window_title", ""), d.get("app_name", "")
+            self.blind, self.read_out = True, False
+            return self
         self.snapshot, self.tree, all_ = d["snapshot_id"], d.get("tree_markdown", ""), d.get("elements", [])
+        if native.kind(self.at["window_id"]).startswith("SAL"):
+            import libre
+            all_ = libre.named(all_)
         self.rows, *cut = knobs.kept_rows([e if e.get("role") else dict(e, role="Custom") for e in all_], self.most)          # one that does not say what it is must not cost the whole window
         self.rows, self.cut = {i: dict(e, value="") if e.get("is_password") else e for i, e in self.rows.items()}, (*cut, len(all_) >= ALL)
         self.read_out, self.title = d.get("elements_complete") is not False and not self.cut[2], d.get("window_title", "")
@@ -610,6 +622,15 @@ class Window(Fresh):
         late, hwnd = lambda r: r["ok"] and r["data"].get("truncation_reason") == "timeout", self.at["window_id"]
         wait, since = PATIENCE.get(hwnd, (0, 0))
         r = ask(max(usual, wait))
+        for _ in range(6):                      # a program that is loading, as Blender after another workspace was opened, gives an answer with nothing in it
+            if not r["ok"] or r["data"].get("snapshot_id"):
+                break
+            if self.eyes and r["data"].get("degraded"):
+                return r                        # use the picture, never a partial tree without a token
+            time.sleep(.4)
+            r = ask(max(usual, wait))
+        if r["ok"] and not r["data"].get("snapshot_id"):
+            return dict(r, ok=False, text="it is busy and shows nothing yet")
         if late(r) and (wait or not since or time.monotonic() - since > CHANCE):
             if not wait:
                 r = ask(LONGER)                 # only the numbers of the last reading can be pressed, so this one counts also when it is late again
@@ -745,7 +766,15 @@ class Window(Fresh):
                 ("\nThis window has more in it than can be read, so more may be missing here." if self.cut[2] else "") +
                 ('\nSet an item that has "open" to "open" or "closed" to show or hide what is under it.' if trees else "") +
                 "\nOther text: " + json.dumps([t for t in self.labels if t not in fields], ensure_ascii=False)[:8000] +      # a field's name stands on the field
-                "".join("\nMenu command: " + json.dumps(p, ensure_ascii=False) for p in self.known()))
+                "".join("\nMenu command: " + json.dumps(p, ensure_ascii=False) for p in self.known() or self.fitting()))
+
+    wish = ""                           # what he wants, for the entries of a large menu that fit it
+
+    def fitting(self):
+        if native.kind(self.at["window_id"]) != "SALFRAME" or not self.wish:
+            return []
+        import libre
+        return libre.fitting(self.at["window_id"], self.wish)
 
     def same_shape(self, row):
         """How many icons look like the same thing as this one. With two bins, the guess does not say which."""
@@ -770,7 +799,11 @@ class Window(Fresh):
             blind = ((" An Icon has no words. What it looks like is only a guess from its shape and can be wrong. If it fits what he wants, write " +
                       point(id=12).replace("the arrow that sends", "the gear that opens the settings") + ", always with what it does." if len(icons) > sum(self.same_shape(r) > 1 for r in icons) else "") +
                      (f" {', '.join(same)}: they are not listed, because nothing tells which is which. If he means one of them, ask him to press it." if same else "") + " Other icons are not listed, because you cannot see the picture.")
-        return ("\nWhat was painted was read from its picture. click works on what has words, set writes into an empty painted Edit, type writes where the cursor is." +
+        front = ""
+        if not hasattr(self, "tap") and deaf.way(self.at["window_id"], "mouse") == "front":
+            front = (" Menus in this program close when the mouse leaves them, so choose from them in one step with the whole path: " + (brief if self.short else json.dumps)(dict(do="menu", path=["View", "Zoom", "In"])) +
+                     ". set replaces what is in a box and confirms it. A key goes to the large view in the middle; for another part, point at an empty place in that part first.")
+        return ("\nWhat was painted was read from its picture." + front + " click works on what has words, set writes into an empty painted Edit, type writes where the cursor is." +
                 (f" An Icon has no words: write {point(id=12)}, always with what it does. " +
                  (f"{'The picture comes with this' if self.shown == 'now' else 'You have the picture'}, with the number of each thing without words beside it, or at the end of a line in the same colour. Where a frame has no number, and for anything else in it, give the place of its middle in pixels: {point(at=[412, 300])}." if self.shown else "look sends you the picture.")
                  if self.sees else blind))
@@ -1213,6 +1246,32 @@ def same_checkbox_form(window, index, expected, filled):
               or not re.fullmatch(r"[-\d.,' ]+", has) or not proof.same_value(want, has)):
             return False
     return True
+
+
+PASSING = re.compile(r"(?i)\b(?:just now|now|\d+ ?(?:s|m|h|d|secs?|seconds?|mins?|minutes?|hours?|hrs?|days?)(?: ago)?|(?:a|an) (?:few seconds|minute|hour|day) ago)\b")
+
+
+def own_line(window, index, then=None):
+    """A box on a page and the words that stand with it, up to the next box: in a mailbox the sender and the subject. A list that moves on, a counter or a new message above changes nothing here,
+    and where a page puts another message into the same line this is another one. Nothing for a box that has no words of its own and no name that only it has.
+    then: as it was when the brain was told of it."""
+    then = then or window
+    row = then.rows.get(index) or {}
+    if not row.get("web") or row.get("role") != "CheckBox":
+        return None
+    body = getattr(then, "body", ())
+    at = [n for n, p in enumerate(body) if p.get("id") == index and p["role"] == "CheckBox"]
+    if len(at) != 1:
+        return None
+    words = []
+    for p in body[at[0] + 1:at[0] + 40]:
+        if p["role"] == "CheckBox":
+            break
+        words.append((p["role"], PASSING.sub("", str(p.get("label") or "")).strip()))
+    if not any(w for _, w in words) and (not row.get("label") or twins(then, row) != [index]):
+        return None
+    keys = "role", "label", "hint", "value", "url", "automation_id", "enabled", "selected"
+    return re.sub(r"\d+", "", window.title or ""), (getattr(then, "url", "") or "").split("#")[0], tuple(row.get(k) for k in keys), tuple(words[:12])
 
 
 def selected_record(window, previous, index, meant):
@@ -2206,6 +2265,8 @@ class TerpPilot:
             seen = (getattr(window, "painted", None) or {}).get(step.get("id")) or {}
             if what := self.sensitive(dict(role="Button", label=read_as(seen) or str(step["target"]), id=step.get("id")), window):
                 return what
+        if do == "menu" and step["path"] and not isinstance(step["path"], str) and step.get("id") is None and knobs.flat(step["path"][0]) == "format" and native.kind(window.at["window_id"]) == "SALFRAME":
+            return self.risk(dict(step, path=step["path"][1:]), window) if step["path"][1:] else None        # the menu for bold and italic, not a disk
         if do == "menu" and step["path"]:
             path = step["path"]
             label = path if isinstance(path, str) else str(path[-1])
@@ -3035,6 +3096,24 @@ class TerpPilot:
             return self.hands.call(tool, **args)       # never fall back to typing into the editor
         return deaf.deliver(self, window, tool, args)
 
+    sprang = None                       # the window that the last press brought up, in a program that was not brought to the front for it
+
+    def follow_dialog(self, desktop):
+        """Go on in the dialog that a press opened behind the window he works in, and back in the window it belonged to when it is closed. Nothing comes to the front for that."""
+        w = self.window
+        hwnd = w.at["window_id"]
+        if hasattr(w, "tap"):
+            return
+        new, self.sprang = self.sprang, None
+        if not native.u.IsWindow(hwnd):
+            new = getattr(w, "home", None)
+        if new and new != hwnd and native.u.IsWindowVisible(new) and (there := desktop.known(new)):
+            self.window = there
+
+    def lent_scroll(self, tool, **args):
+        """The wheel, for a program that hears it only in front."""
+        return deaf.front(self, self.window, tool, dict(args, amount=min(10, args.get("amount", 3))))
+
     def type_out(self, window, text):
         """A long text in parts. The driver types what it gets to the end, so a hold ("Stop it?") would come only after that."""
         if at := not terminal.WINDOW.match(native.kind(window.at["window_id"])) and not deaf.way(window.at["window_id"], "keys") and deaf.box(window.at["window_id"]):
@@ -3160,6 +3239,8 @@ class TerpPilot:
                 self.bars.heed(doing)
 
         doing, out, outer = (), None, self.bars.leaving
+        if step["do"] == "set" and (seen := (getattr(window, "painted", None) or {}).get(step.get("id"))) and seen["role"] not in ("Edit", "Icon") and not step.get("add") and isinstance(step.get("value"), str) and not hasattr(window, "tap") and deaf.way(window.at["window_id"], "mouse") == "front":
+            step = dict(do="menu", id=step["id"], path=[step["value"]], drops=True)         # a word that opens a list, as "Object Mode" in Blender: the entry is chosen from that
         do, self.led, self.kept, given = step["do"], False, None, step
         if do == "key":
             bare = "".join(str(step["keys"]).split())
@@ -3623,7 +3704,15 @@ class TerpPilot:
             raise
         if nearby:
             self.nearby = None                  # one request, one press, even if delivery fails
+        listed = None
+        if do in ("click", "menu", "key", "set", "type") and native.kind(native.home(window.at["window_id"]) or window.at["window_id"]) == "SALFRAME":
+            import libre
+            listed = native.home(window.at["window_id"]) or window.at["window_id"]
+            had_undo, stood_there = libre.trace(listed), set(knobs.tops(deaf.owner(listed)))
         self.sent_off = True                    # whatever goes wrong from here on, it can have arrived
+        repeat = (do in ("click", "menu") and not (page or self.guest or what or keeps or approved or nearby or
+                  before_press or bare_point or step.get("careful") or listed or pair_ready)
+                  and not (consequential if do == "click" else any(acts(str(p)) for p in step["path"])))
         if menu_offer or discover:
             # No foreground fallback for a Tk menu. This also covers stale
             # painted rows, a changed offer and indeterminate key delivery.
@@ -3634,7 +3723,21 @@ class TerpPilot:
                 done(None)
                 return r["back"]
         elif painted:
-            r = watch.press(window, row, step.get("value") if do == "set" else None, self.send)
+            self.into = do == "set"             # it is a box that is written into, so letters are no commands there
+            try:
+                def painted_press(w, tool, **args):
+                    how = deaf.way(w.at["window_id"], "mouse")
+                    if how == "front":
+                        return self.send(w, tool, **args)
+                    def behind():
+                        return self.knob(deaf.send, tool, args, self.check) if how else deaf.quiet_call(self, w, tool, args)
+                    return deaf.press(self, w, row, behind, lambda: check(final=True), args)
+                r = watch.press(window, row, step.get("value") if do == "set" else None, painted_press if repeat and do == "click" else self.send)
+            finally:
+                self.into = False
+            if bare_point:                      # keys that come after it belong to the part he pointed at
+                import sight
+                self.hover = {window.at["window_id"]: tuple(map(round, sight.middle(watch.outer(row["box"]))))}
         elif colour_point is not None or page and (not window.blind or has() and do != "scroll"):
             window.firm = bool(gate and gate.full)
             def sure():
@@ -3667,7 +3770,7 @@ class TerpPilot:
             else:                               # it does not tell where it is, so nobody can say whether this did anything
                 spot = next((i for i, e in window.rows.items() if "scroll" in (e.get("actions") or [])), None)
                 self.check()
-                r = self.hands.call("scroll", **window.at, direction="up" if step.get("way") in ("up", "top") else "down",
+                r = (self.lent_scroll if deaf.way(window.at["window_id"], "mouse") == "front" else self.hands.call)("scroll", **window.at, direction="up" if step.get("way") in ("up", "top") else "down",
                                     amount=50 if step.get("way") in ("top", "bottom") else 3, by="page",
                                     **({} if spot is None else dict(element_token=f"{window.snapshot}:{spot}")))
         elif flow:
@@ -3693,31 +3796,49 @@ class TerpPilot:
             confirm_window()
             hwnd = window.at["window_id"]
             self.check()
-            pressed = native.press(hwnd, row, approved=approved) if approved else native.press(hwnd, row)
-            if pressed:
-                r = dict(ok=True, text="", ms=round(1000 * (time.perf_counter() - begun), 1))
-            else:
+            def behind():
+                pressed = native.press(hwnd, row, approved=approved) if approved else native.press(hwnd, row)
+                if pressed:
+                    return dict(ok=True, text="", ms=round(1000 * (time.perf_counter() - begun), 1))
                 confirm_window(changed=pressed is None)     # a dialog can arrive during the button label read
                 self.check()
-                r = self.hands.call("click", **window.at, element_token=f"{window.snapshot}:{step['id']}")
+                return deaf.quiet_call(self, window, "click", dict(window.at, element_token=f"{window.snapshot}:{step['id']}"))
+            r = deaf.press(self, window, row, behind, lambda: check(final=True)) if repeat else behind()
         elif do == "set":
             had = str(row.get("value") or "") if step.get("add") else ""
             text = horizon.append_text(had, str(step["value"]))
             r = self.knob(knobs.put, window, row, text)
             if r["ok"] and not r["back"]:
                 r = self.put(step, window, text)
-        elif do == "menu" and (r := self.knob(knobs.menu, window, step["path"], window.rows.get(step.get("id")), self.check)) and (not r["ok"] or r["back"] is not None):
+                if not r["ok"] and "set_value_unavailable" in r["text"] and native.kind(window.at["window_id"]).startswith("SAL") and not row.get("is_password"):
+                    import libre
+                    r = self.knob(libre.put, self, window, row, text)
+        elif do == "menu" and (window.blind or getattr(window, "canvas", None)) and deaf.way(window.at["window_id"], "mouse") == "front":
+            import popup
+            r = self.knob(popup.choose, self, window, step["path"], step.get("id"), step.get("drops"))
+            if r["back"]:
+                self.led, self.offers = True, r["back"]
+                self.told.append("In that menu: " + ", ".join(p[-1] for p in r["back"]))
+        elif do == "menu" and (r := deaf.choose(self, window, step, self.check, repeat)) and (not r["ok"] or r["back"] is not None):
+            if getattr(window, "took", False):
+                window.took = False
+                self.told.append(f"LibreOffice took {' > '.join(map(str, step['path']))}, and its window looks different since")
+            if getattr(window, "unseen", False):
+                window.unseen = False
+                self.told.append(f"{' > '.join(map(str, step['path']))} was given to it, but nothing that can be seen changed. It may not be possible right now, or show no difference. Look before you say that it is done")
             if r["back"] and step.get("id") is None:
                 window.keep_paths(r["back"])
             if r["back"]:                       # it only led to another menu
                 self.led, self.offers = True, r["back"]
-                self.told.append("In that menu: " + ", ".join(p[-1] + " (on)" * (p[-1] in window.ticks) for p in r["back"]))
+                self.told.append("In that menu: " + ", ".join(p[-1] + " (on)" * (p[-1] in window.ticks) + (f" (behind it: {', '.join(more)})" if (more := getattr(window, "inner", {}).get(p[-1])) else "") for p in r["back"]))
+                window.inner = {}
         elif do == "menu":
             # A native menu bar could already handle the exact path above.
             # A missed painted opener must not become a foreground command.
             if native.kind(window.at["window_id"]) == tk.KIND:
                 raise tkmenu.Unconfirmed("I couldn't read that menu. Please show me the menu button again.")
             menus = {e.get("label") for e in window.rows.values() if e["role"] == "MenuItem"}
+            deaf.idle(self.check)
             self.check()
             with native.keep_focus(window.at["window_id"], lambda **at: self.hands.call("bring_to_front", **at)) as focus:
                 self.check()
@@ -3727,12 +3848,7 @@ class TerpPilot:
                 if r["ok"] and len(step["path"]) == 1:      # opened a menu to see what is in it
                     self.offers = window.learn(step["path"], menus)
                     if not self.offers:
-                        # Some apps close a menu at once unless their window is active. Bring it forward for one read.
-                        self.check()
-                        self.hands.call("bring_to_front", **window.at)
-                        self.check()
-                        r = self.hands.call("invoke_menu", **window.at, path=step["path"])
-                        self.offers = window.learn(step["path"], menus)
+                        r = dict(r, ok=False, text="I couldn't read that menu, so I didn't press it again.")
             self.focus_ms += focus.ms
             if not focus.back:
                 self.emit("focus", lost=True)
@@ -3753,9 +3869,21 @@ class TerpPilot:
                 r = self.keys_in_front(step["keys"], window)
             if re.fullmatch(r"(?i)\s*(?:enter|return)\s*", step["keys"]) and runs(window):
                 window.ran = window.term.before if getattr(window, "term", None) else terminal.standing(window) or window.ran
+        if listed and r["ok"] and (new := [(t, h) for h in knobs.tops(deaf.owner(listed)) if h not in stood_there and (t := native.title(h))]):
+            r["opened"] = new[0]
+        if r.get("opened"):
+            self.sprang = r["opened"][1]
+            self.told.append(f"That opened {json.dumps(r['opened'][0], ensure_ascii=False)}")
+        if r.get("menu"):                       # it opened a menu that closes when his mouse goes back: the rest of the way is told, and chosen in one go
+            opener = (row or {}).get("label") or step.get("keys") or step.get("target") or "?"
+            self.led, self.offers, self.popped = True, [[opener, name] for name in r["menu"]], (window.at["window_id"], opener)
+            by = dict(do="menu", **({"id": step["id"]} if do == "click" and step.get("id") is not None else {}), path=[opener, r["menu"][0]])
+            self.told.append(f"That opened a menu, and it closes again when the mouse leaves it. In it: {', '.join(r['menu'])}. Choose from it with the whole path, like {json.dumps(by, ensure_ascii=False)}, and what is behind an entry with one name more")
         if isinstance(r.get("back"), str):
             self.told.append(r["back"])
             self.unseen = self.unseen or r["back"].endswith(chords.UNKNOWN)         # "saved" was written before anybody knew that the program does not listen to ctrl+s
+        if listed and r["ok"] and (new := libre.news(listed, had_undo)):
+            self.told.append(f"LibreOffice carried it out: its undo list now begins with {json.dumps(new, ensure_ascii=False)}")
         stir()                                  # what was read while it was being done does not count either
         if gate and page and do == "key" and step["keys"].casefold() == "tab" and r["ok"]:
             gate.landing()
@@ -3828,7 +3956,7 @@ class TerpPilot:
             box = do == "click" and row["role"] == "Edit"       # the cursor may have been in it already; whether typing works is seen then
             if menu_offer:
                 check(final=True)
-            saw = watch.after(window, before, row["box"] if painted else None, .4 if box else 1.2)
+            saw = "elsewhere" if r.get("menu") or r.get("opened") else watch.after(window, before, row["box"] if painted else None, .4 if box else 1.2)
             if menu_offer:
                 check(final=True)
                 dialog = menu_dialog(menu)
@@ -4067,7 +4195,7 @@ class TerpPilot:
             return dict(do="point", target=step["target"], careful=step.get("careful"), **where), row
         if row["role"] == "Icon":
             raise Stop("it has no words, so use point, with its number and what it does")
-        if step["do"] == "set" and (row["role"] != "Edit" or row["value"]):
+        if step["do"] == "set" and (row["role"] != "Edit" or row["value"] and (step.get("add") or hasattr(window, "tap") or deaf.way(window.at["window_id"], "mouse") != "front")):
             raise Stop("there is something in it already; click it, then use type" if row["role"] == "Edit" else "that is not a box; click where the text goes, then use type")
         return step, row
 
@@ -4412,7 +4540,7 @@ class TerpPilot:
                 self.bars.heed(doing)            # "don't send it" was the no: only this step is left out
             if isinstance(e, pc.Declined) or plain.refused(e):        # his no ends the request. The brain used to try the same again, up to three times
                 raise No(str(e)) from e
-            if getattr(e, "refused", False) and self.past.count == known[0]:         # the part has words of its own for it
+            if getattr(e, "refused", False) and self.past.count == known[0] and not pc.goes_on(e):         # the part has words of its own for it
                 raise No(str(e)) from pc.Declined(str(e))
             stop = Stop(str(e)[:200] or f"{step['do']} broke off without saying why ({type(e).__name__}). Look before trying it again")      # Python's own timeouts have no words, and no words passed for no trouble
             stop.further = getattr(e, "further", False)        # a list that got on: the same step goes on with the rest
@@ -5170,6 +5298,8 @@ class TerpPilot:
                 return "The notes are only a reminder label. Use timer or ask for the time. No screen is needed."
             if self.window is None:
                 return "No window is open in front."
+            if desktop:
+                self.follow_dialog(desktop)
             w = self.window
             if not scope.allows(w):
                 source["question"] = across.EXCLUDED
@@ -5184,7 +5314,7 @@ class TerpPilot:
             met(w)
             if self.pressed and self.pressed.window == w.at["window_id"]:
                 self.pressed.seen(w)
-            w.short, w.sees = getattr(self.brain, "short", False), getattr(self.brain, "sees", True)
+            w.short, w.sees, w.wish = getattr(self.brain, "short", False), getattr(self.brain, "sees", True), self.goal
             w.shown, self.sheet = False, None
             bare = getattr(w, "unmarked", None) if eyes and not w.painted and getattr(self.brain, "sees", False) else None
             if eyes and (w.painted or bare) and w.sees and (peek or w.bare()):
@@ -6509,6 +6639,8 @@ class TerpPilot:
                                     original["selected"] = change[index]
                             if isinstance(self.window, Window) and not box_form:
                                 return left_box(meant)
+                            then = self.names if self.names and self.names.at == self.window.at["window_id"] else None
+                            its_line = None if pressed == index or not then else own_line(self.window, index, then)       # as it was when it was chosen
                             def recheck_box(resolved):
                                 try:
                                     self.window.read()
@@ -6516,6 +6648,12 @@ class TerpPilot:
                                     raise CountChanged(box_problem(meant, "I couldn't read the form again")) from e
                                 self.check()
                                 at = resolved["id"]
+                                # A mailbox never stands still. The very same box with the same words beside it is the one that was meant.
+                                now_line = own_line(self.window, at) if its_line and at == index else None
+                                if now_line and now_line == its_line and horizon.current_rows(self.window):
+                                    return self.window.rows[at]
+                                if now_line and now_line[1:3] == its_line[1:3]:
+                                    raise CountChanged(box_problem(meant, "another entry stands in that line now"))
                                 if box_form:
                                     same = twins(self.window, original)
                                     if len(same) != 1 or not same_checkbox_form(self.window, same[0], box_form, self.filled):
@@ -7892,7 +8030,7 @@ class TerpPilot:
                     self.open = True
                     return end("ask", str(e), quick=False)
                 except (Stop, pc.Trouble) as e:
-                    if isinstance(extra, pointing.Pick) or len(self.steps) > had or self.waited > asked or self.told or not unmatched(e, extra):
+                    if isinstance(extra, pointing.Pick) or len(self.steps) > had or self.waited > asked and not pc.goes_on(e) or self.told or not unmatched(e, extra):
                         raise
                     self.stuck = None
                     self.emit("repair", why=f"reflex: {e!r}"[:300])
