@@ -2054,6 +2054,7 @@ COPY_TOKEN = re.compile(rf"(?:copy {TOKEN_NAME}(?: to (?:my |the )?clipboard)?|p
 BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 ADDRESS = rf"(?:[{BASE58}]{{32,44}}|0x[0-9a-fA-F]{{40}})"
 TOKEN_URL = re.compile(rf"https?://[^/?#]+/(?:[^/?#]+/)*(?:tokens?|mint|coin)/({ADDRESS})/?(?:[?#].*)?")
+ACCOUNT_URL = re.compile(rf"https?://[^/?#]+/(?:[^/?#]+/)*address/({ADDRESS})/?(?:[?#].*)?")
 TOKEN_LABEL = re.compile(rf"(?i:(?:token contract|contract|mint)(?: address)?|token address)\s*:?\s*({ADDRESS})?")
 SHORT_ADDRESS = re.compile(r"([A-Za-z0-9]{3,12})(?:\.{3}|\u2026)([A-Za-z0-9]{3,12})")
 
@@ -2082,6 +2083,23 @@ def token_address(window):
         # or pressing a site's own Copy button.
         from surf import Surf
         rows = Surf.whole(here)
+    if account := ACCOUNT_URL.fullmatch(here.url):
+        # The same route can be an ordinary wallet. Require a token overview
+        # and an independently printed Address field agreeing with the URL.
+        token = supply = matches = field = False
+        for row in rows:
+            if row["role"] != "Text" or not (label := row["label"].strip()):
+                continue
+            if field and re.fullmatch(ADDRESS, label):
+                if label != account[1]:
+                    raise Trouble("the address does not match this page. I left the clipboard alone")
+                matches = True
+            name = label.casefold()
+            token |= name == "token"
+            supply |= name in ("fixed supply", "total supply")
+            field = name == "address"
+        if token and supply and matches:
+            found.add(account[1])
     follows = False
     for i, row in enumerate(rows):
         label = row["label"].strip() if row["role"] in ("Text", "Hyperlink", "Button") else ""
