@@ -54,6 +54,19 @@ class Opens(unittest.TestCase):
         self.assertEqual(self.ran(self.game, "Godot"), ("godot.exe", f"--path {self.game} -e"))
         self.assertEqual(self.ran(self.game / "project.godot", "Godot"), ("godot.exe", f"--path {self.game} -e"))
         self.assertIsNone(self.ran(self.shop, "Godot"))
+        levels = self.game / "levels"
+        levels.mkdir(exist_ok=True)
+        self.assertEqual(self.ran(levels / "forest.tscn", "Godot"), ("godot.exe", f"--path {self.game} -e {levels / 'forest.tscn'}"))
+        self.assertIsNone(self.ran(levels, "Godot"))                        # a folder in it is no project of its own
+        self.assertIsNone(self.ran(self.shop / "lost.tscn", "Godot"))
+
+    def test_godot_without_a_word_of_it(self):
+        project = str(self.game / "project.godot")
+        with patch.object(system, "registered", lambda path: ""):
+            self.assertTrue(self.s.orphan(project))
+            self.assertIsNone(self.s.orphan(str(self.game / "crate.blend")))
+        with patch.object(system, "registered", lambda path: "C:\\Apps\\other.exe"):
+            self.assertIsNone(self.s.orphan(project))                       # he chose a program for it himself
         self.assertEqual(self.ran(self.game / "crate.blend", "Blender"), ("blender.exe", str(self.game / "crate.blend")))
 
     def test_a_terminal_there_is_asked_for(self):

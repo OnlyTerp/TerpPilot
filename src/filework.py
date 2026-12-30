@@ -296,7 +296,11 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble("copy needs to, the path with the new name")
         if "/" not in given:                    # only a name: beside the old one
             given = f"{path.parent.as_posix()}/{given}"
-        to, root = self.where(given if re.match(r"[a-zA-Z]:|~", given) or given.split("/")[0].casefold() in self.roots() else f"{path.parent.as_posix()}/{given}")
+        first = given.split("/")[0].casefold()
+        if not re.match(r"[a-zA-Z]:|~", given) and first not in self.roots():         # "Workshop/new.docx" for a file in Workshop is beside it, not in a Workshop inside
+            beside = path.parent if (path.parent / first).is_dir() else next((p.parent for p in path.parents if p.name.casefold() == first), path.parent)
+            given = f"{beside.as_posix()}/{given}"
+        to, root = self.where(given)
         if to.is_dir():
             to = to / path.name
         if to.suffix.casefold() != path.suffix.casefold():

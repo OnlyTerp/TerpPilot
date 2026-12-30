@@ -3364,13 +3364,17 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         launch, folder = apps[near]["launch_path"].strip('"'), os.path.isdir(path)
         given = [path]
         if near.startswith("godot"):
-            root = path if folder else os.path.dirname(path)
-            if not os.path.isfile(os.path.join(root, "project.godot")):
+            root = next((str(p) for p in ([Path(path)] if folder else Path(path).parents[:12]) if (p / "project.godot").is_file()), None)
+            if not root:
                 return None
-            given = ["--path", root, "-e"]
+            given = ["--path", root, "-e"] + [path] * path.casefold().endswith((".tscn", ".scn"))          # a scene lies in a folder of its project
         elif folder and not re.search(r"(?i)\b(?:code|cursor|windsurf|sublime|studio|idea|pycharm|webstorm|rider|clion|goland|phpstorm|zed)\b", near):
             return None                         # any other would take the folder for a file
         return lambda: os.startfile(launch, "open", subprocess.list2cmdline(given))
+
+    def orphan(self, path):
+        """Godot comes without an installer, so Windows does not know whose file its project is and would only ask."""
+        return self.by_app(path, "Godot") if path.casefold().endswith((".godot", ".tscn")) and not registered(path) else None
 
     def open(self, path, app=None):
         picked = getattr(self, "found", None)
@@ -3384,6 +3388,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if not fits:
                 raise Trouble(f"Windows does not offer {app} for this file; it offers {listed(dict.fromkeys(n for n, _ in offered))}" if offered else f"I found no installed app called {app} that takes {os.path.basename(path)}")
             start = fits[0][1]
+        elif own := self.orphan(path):
+            start = own
         program = starts(path)
         if program:
             identity = pointing.stamp(path)
