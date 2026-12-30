@@ -47,6 +47,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- **Lines in another order** change all at once or not at all. A list in Writer or Word that you have sorted, turned around or moved about never ends up half old and half new, and if it breaks off, your text is back and you hear that. The same holds for a text of several lines in a box and for cells in a Google sheet. Try this in Writer: "Sort this list alphabetically."
 - It hears you better while its own voice talks, also a quick "stop". A yes said over the loudspeaker is asked for once more, so its own voice can never answer for you.
 - **Long texts in a browser** are typed faster, and no letter is lost or turned into a shortcut when you go on working meanwhile. Try this: "Write a long bug report about the jump in this box", and go on in your editor.
 - The bar goes on taking clicks after several quick ones.

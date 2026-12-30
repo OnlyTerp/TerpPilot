@@ -959,6 +959,8 @@ For other questions about the text use page."""
         self.kept.pop(window.at["window_id"], None)
         try:
             now.update(self.write(window, new, {c: was[c] for c in new}, kept))
+            if wrong := [c for c in sorted(new) if not held(new[c], now[c])]:
+                raise Trouble(f"{len(wrong)} of {len(new)} cells do not show what was put in: {named(wrong[0])} shows {now[wrong[0]][:60]!r} instead of {new[wrong[0]][:60]!r}")
         except (Trouble, Stop) as e:
             if len(new) < 2 or not kept:
                 raise
@@ -970,8 +972,6 @@ For other questions about the text use page."""
                 raise Trouble(f"{e}. The other cells are as they were, but {left[0]}") from e
             deed and self.host.terppilot.past.drop(deed)
             raise Trouble(f"{e}. All cells are as they were") from e
-        if wrong := [c for c in sorted(new) if not held(new[c], now[c])]:
-            raise Trouble(f"{len(wrong)} of {len(new)} cells do not show what was put in: {named(wrong[0])} shows {now[wrong[0]][:60]!r} instead of {new[wrong[0]][:60]!r}")
         if expected:
             def matches(sheet):
                 return all(held(str(v), sheet.text(at[0] + y + 1, at[1] + x)) for y, row in enumerate(expected) for x, v in enumerate(row))
