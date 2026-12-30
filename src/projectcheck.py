@@ -15,15 +15,15 @@ import privacy
 
 @dataclass(frozen=True)
 class Result:
-    worked: bool = False
+    worked: bool | None = False
     fault: str = ''
 
     def report(self):
         if self.worked:
             return 'the requested action works' + (f' except that {self.fault}.' if self.fault else '.')
-        if self.fault:
+        if self.fault and self.worked is False:
             return f'it does not work — {self.fault}.'
-        return 'I couldn’t verify the requested action.'
+        return 'I couldn’t verify the requested action' + (f' — {self.fault}.' if self.fault else '.')
 
 
 # Only controls named by the user, never an instruction inferred from the page.
@@ -60,7 +60,7 @@ def choose(wish, buttons):
 def outcome(wish, action, before, after, fault):
     """An HTTP 200, a screenshot difference, and an agent's answer are not a postcondition."""
     if not action or not after:
-        return Result(fault=fault)
+        return Result(None, fault)
     old, words = {flat(line) for line in before['visible']}, flat(wish)
     lines = [flat(line) for line in after['visible']]
     expected = [flat(s) for s in re.findall(r'''(?<!\w)["“‘']([^"”’'\n]{1,80})["”’'](?!\w)''', wish)
@@ -220,7 +220,7 @@ class Tab:
         if before['blank']:
             return Result(fault=self.fault or 'the page was still blank after loading')
         if not action:
-            return Result(fault=self.fault)
+            return outcome(wish, action, before, None, self.fault)
         at_load = self.fault
         if not isinstance(action, str):
             # A hover highlight isn't a response to pressing the button.

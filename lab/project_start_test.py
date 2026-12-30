@@ -398,6 +398,14 @@ class Projects(unittest.TestCase):
                                       dict(visible=['Jump'], pixels='a'), dict(visible=['Not airborne'], pixels='b', blank=False), '')
         self.assertFalse(result.worked)
 
+    def test_asset_error_cannot_prove_an_untried_action_failed(self):
+        fault = 'a local image request returned HTTP 404'
+        result = projectcheck.outcome('make a maze', None, {}, None, fault)
+        self.assertEqual(result.fault, fault)
+        self.assertIn('404', result.report())
+        self.assertIn('couldn’t verify', result.report())
+        self.assertNotIn('does not work', result.report())
+
     def test_agent_cannot_select_the_control_or_supply_a_verdict(self):
         wish = 'make a game where pressing Jump shows "Airborne"'
         jump = dict(label='Jump')
