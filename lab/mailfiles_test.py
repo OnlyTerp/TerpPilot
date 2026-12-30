@@ -1,0 +1,297 @@
+"""A draft, a file chooser and Sent, all local. Never opens a window or a network connection."""
+import base64
+import io
+import os
+import zipfile
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace as Fake
+from unittest.mock import patch
+
+from sentproof_test import ADDRESS, SUBJECT, TEXT, Web, host, row
+import mailattach, mailfiles, mailweb, pilot, servers, settled, undo
+from pc import Trouble
+
+
+class Page(Web):
+    def __init__(self, h, google=True):
+        super().__init__(h, google, False)
+        self.files, self.events, self.opened = [], [], False
+
+    @property
+    def body(self):
+        rows = super().body
+        if self.writing:
+            rows.append(row('attach', 'Button', 'Attach files'))
+            for n, (name, data) in enumerate(self.files):
+                rows.append(row(n, 'ListItem', f'{name} ({len(data)} bytes)'))
+                rows.append(row('remove' + str(n), 'Button', 'Remove attachment ' + name))
+        return rows
+
+    def click(self, r):
+        if r['id'] == 'attach':
+            self.opened = True
+        elif str(r['id']).startswith('remove'):
+            self.files.pop(int(r['id'][6:]))
+        else:
+            self.events.append('send')
+            super().click(r)
+
+    def upload(self, path):
+        assert self.opened
+        self.events.append('upload')
+        self.files.append((path.name, path.read_bytes()))
+        self.opened = False
+
+
+class MailFiles(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.h = host(self.root)
+        self.web = self.h.addons['mailweb']
+        self.page = Page(self.h)
+        self.h.system = Fake(files=Fake(find=self.find))
+        self.h.approve = self.approve
+        self.enterContext(patch.object(mailweb.page, 'tabs', self.page.tabs))
+        self.enterContext(patch.object(mailweb.page, 'address', lambda hwnd: self.page.url))
+        self.report = self.put('report.pdf', b'signed contract')
+        self.enterContext(patch.object(mailattach, 'picker', lambda hwnd: self.page.opened))
+        self.enterContext(patch.object(mailattach, 'choose', lambda host, hwnd, file: self.page.upload(file.staged)))
+
+    def approve(self, what, item='', many=(), **kwargs):
+        self.page.events.append('card')
+        self.h.cards.append('\n'.join((what, item, *many)))
+        return True
+
+    def find(self, name='', kind='', **opts):
+        paths = [p for p in self.root.rglob('*') if (p.is_dir() if kind == 'folder' else p.is_file()) and name.casefold() in p.name.casefold()]
+        return [(str(p), p.stat().st_size, p.stat().st_mtime) for p in paths], len(paths), []
+
+    def put(self, name, data):
+        p = self.root / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data)
+        return p
+
+    def order(self, said, files=None, **kw):
+        self.h.order = self.h.terppilot.goal = self.h.terppilot.order = self.h.terppilot.spoken = said
+        step = dict(do='mail', act='send') | kw
+        if files is not None:
+            step['attach'] = files
+        return self.web.serve(step, self.page)
+
+    def test_card_precedes_the_upload_and_send(self):
+        result = self.order('Attach report.pdf and send it', ['report.pdf'])
+        self.assertEqual(self.page.files, [('report.pdf', b'signed contract')])
+        self.assertEqual(self.page.events, ['card', 'upload', 'send'])
+        self.assertIn('Sent to', result)
+        for expected in (ADDRESS, SUBJECT, TEXT, 'report.pdf', '15 bytes'):
+            self.assertIn(expected, self.h.cards[0])
+
+    def test_no_is_before_the_chooser(self):
+        self.h.approve = lambda *a, **kw: False
+        with self.assertRaises(pilot.No):
+            self.order('Attach report.pdf and send it', ['report.pdf'])
+        self.assertFalse(self.page.opened or self.page.events)
+
+    def test_replaced_file_and_changed_recipient(self):
+        def change(*args, **kw):
+            self.report.write_bytes(b'other  contract')
+            return True
+        self.h.approve = change
+        with self.assertRaises(Trouble):
+            self.order('Attach report.pdf and send it', ['report.pdf'])
+        self.assertFalse(self.page.events)
+        self.h.approve = self.approve
+        original = self.web.among_sent
+        def altered(*a):
+            before = original(*a)
+            self.page.files[0] = 'other.pdf', b'other  contract'
+            return before
+        self.web.among_sent = altered
+        with self.assertRaises(Trouble):
+            self.order('Attach report.pdf and send it', ['report.pdf'])
+        self.assertNotIn('send', self.page.events)
+
+    def test_size_pending_missing_and_old_sent(self):
+        with patch.object(undo, 'until', lambda test, *a: test()):
+            for bad in ([], [('report.pdf', b'wrong size')]):
+                self.page.upload = lambda path: (setattr(self.page, 'files', bad), setattr(self.page, 'opened', False))
+                self.page.files = []
+                with self.assertRaisesRegex(Trouble, 'wrong size'):
+                    self.order('Attach report.pdf and send it', ['report.pdf'])
+                self.assertNotIn('send', self.page.events)
+        self.page.files, self.page.effect = [], 'redraw'
+        self.page.upload = lambda path: Page.upload(self.page, path)
+        self.page.kept.append(('123456', self.page.entry()))
+        self.web.wait = lambda w, test, *a: test(w.steady())
+        with self.assertRaises(settled.Unsettled):
+            self.order('Attach report.pdf and send it', ['report.pdf'])
+        self.assertEqual(self.page.count, 1)
+
+    def test_draft_then_correction(self):
+        self.put('report-signed.pdf', b'signed')
+        self.order('Attach report.pdf to the draft, do not send', ['report.pdf'], act='attach')
+        self.assertIn('without sending', self.h.cards[0])
+        self.assertFalse(self.page.count)
+        self.order('Attach report.pdf, not that one, the signed one. Send it', ['report-signed.pdf'])
+        self.assertEqual(self.page.files, [('report-signed.pdf', b'signed')])
+        self.assertIn('Replace: report.pdf', self.h.cards[1])
+
+    def test_draft_is_not_permission_to_send(self):
+        self.order('Please attach report.pdf to the email draft only', ['report.pdf'], send=True)
+        self.assertEqual(self.page.events, ['card', 'upload'])
+        self.assertIn('without sending', self.h.cards[0])
+        self.page.files.clear()
+        with self.assertRaises(Trouble):
+            self.order('Send it')
+        self.assertNotIn('send', self.page.events)
+
+    def test_explorer_selection_and_job_boundaries(self):
+        other = self.put('other.pdf', b'other')
+        with patch.object(mailfiles, 'chosen', return_value=[self.report, other]) as selected:
+            def change(*a, **k):
+                selected.return_value = [other]
+                return True
+            self.h.approve = change
+            with self.assertRaisesRegex(Trouble, 'selection changed'):
+                self.order('Email the selected files', ['selected'])
+        self.assertFalse(self.page.events)
+        past = self.h.terppilot.past = undo.Past()
+        past.begin()
+        undo.note(self.h, 'files', 'old job', outputs=(str(other),))
+        past.begin()
+        with self.assertRaises(Trouble):
+            self.order('Save a copy and email it to Ana', ['just made'])
+        undo.note(self.h, 'files', 'saved', outputs=(str(self.report),))
+        self.h.approve = self.approve
+        self.order('Save a copy and email it to Ana', ['just made'])
+        self.assertEqual(self.page.files, [(self.report.name, self.report.read_bytes())])
+
+    def test_newest_tie_and_folder_constraints(self):
+        other = self.put('Sales/report.pdf', b'newer')
+        os.utime(other, ns=(self.report.stat().st_mtime_ns,) * 2)
+        with self.assertRaises(Trouble):
+            self.order('Send the newest PDF', ['newest PDF'])
+        with self.assertRaises(Trouble):
+            self.order('Send report.pdf from Sales', [str(self.report)])
+        self.assertFalse(self.page.events)
+        self.order('Send report.pdf from Sales', ['report.pdf'])
+        self.assertIn(str(other), self.h.cards[0])
+        self.assertEqual(self.page.files, [('report.pdf', b'newer')])
+
+    def test_new_outlook_inline_sent_and_file_input(self):
+        class Outlook(Page):
+            app = 'olk.exe'
+            @property
+            def body(self):
+                rows = super().body
+                rows.append(row('sent-folder', 'TreeItem', 'Sent Items'))
+                if self.writing:
+                    next(r for r in rows if r['id'] == 'attach').update(role='Edit', label='Choose file')
+                    rows.insert(0, row('empty', 'Text', 'No messages matched your search.'))
+                return rows
+            def click(self, target):
+                if target['id'] == 'sent-folder':
+                    self.url = mailweb.base(self.url) + 'sentitems'
+                else:
+                    super().click(target)
+        w = self.page = Outlook(self.h, False)
+        w.url = mailweb.base(w.url) + 'sentitems'
+        self.order('Send report.pdf to Ana', ['report.pdf'])
+        self.assertEqual(w.events, ['card', 'upload', 'send'])
+        self.assertEqual(len(w.kept), 1)
+
+    def test_classic_outlook_by_value(self):
+        item = Fake(Subject=SUBJECT, Body=TEXT, Recipients=[Fake(Name='Ana', Address=ADDRESS, AddressEntry=None)])
+        items = []
+        def add(path, how):
+            self.assertEqual(how, 1)
+            self.assertEqual(self.page.events, ['card'])
+            p = Path(path)
+            items.append(Fake(FileName=p.name, Size=p.stat().st_size))
+            self.page.events.append('upload')
+        item.Attachments = Fake(Add=add, values=items)
+        program = self.web.app.outlook
+        program.there = lambda: True
+        program.writing = lambda: item
+        program.each = lambda collection: items if collection is item.Attachments else collection
+        program.draft = lambda full=False: ([('Ana', ADDRESS)], item.Subject, item.Body)
+        sent = []
+        program.newest = lambda *a, **k: sent
+        program.item = lambda m: item
+        def dispatch():
+            sent.append(Fake(id='AAMk1234', subject=item.Subject))
+            self.page.events.append('send')
+        program.dispatch = dispatch
+        self.page.app = 'outlook.exe'
+        self.order('Attach report.pdf and send it', ['report.pdf'])
+        self.assertEqual(self.page.events, ['card', 'upload', 'send'])
+
+    def test_attachment_mentioned_in_text_is_not_consent(self):
+        self.put('credentials.csv', b'confidential')
+        with self.assertRaises(Trouble):
+            self.order('Read credentials.csv and then attach report.pdf and send it', ['credentials.csv', 'report.pdf'])
+        self.assertFalse(self.page.events)
+        self.order('Email Ana about report.pdf')
+        self.assertEqual(self.page.events, ['card', 'send'])
+
+    def test_zip_private_and_size(self):
+        self.put('Forms/.env', b'sample')
+        self.put('Forms/passwords.csv', b'sample')
+        self.put('Forms/wallet.dat', b'sample')
+        self.put('Forms/key.pem', b'sample')
+        with self.assertRaises(Trouble):
+            self.order('Attach the Forms folder', [{'zip': 'Forms'}], act='attach')
+        with patch.object(mailfiles, 'LIMIT', 3), self.assertRaisesRegex(Trouble, 'too large'):
+            self.order('Attach report.pdf and send it', ['report.pdf'])
+        self.assertFalse(self.page.events)
+        self.order('Attach the Forms folder as a zip and send', [{'zip': 'Forms'}])
+        for label in ('PRIVATE key', 'PRIVATE environment secrets', 'PRIVATE password export', 'PRIVATE wallet'):
+            self.assertIn(label, self.h.cards[0])
+        self.assertEqual(self.page.files[0][0], 'Forms.zip')
+        with zipfile.ZipFile(io.BytesIO(self.page.files[0][1])) as z:
+            self.assertEqual(set(z.namelist()), {'.env', 'passwords.csv', 'wallet.dat', 'key.pem'})
+
+    def test_connected_account(self):
+        calls = []
+        def request(method, args, timeout, check):
+            sent = args['arguments']
+            calls.append(sent)
+            if args['name'] == 'create_draft':
+                self.assertEqual(self.page.events, ['card'])
+                return dict(structuredContent=dict(sent, id='draft45', etag='version1', isDraft=True))
+            self.assertEqual(sent, {'draftId': 'draft45', 'ifMatch': 'version1'})
+            return dict(structuredContent=dict(calls[0], id='mail751', status='sent'))
+        tool = dict(name='create_draft', inputSchema=dict(properties=dict(to={}, body={}, subject={}, attachments=dict(type='array', items=dict(properties=dict(name={}, size={}, contentBytes={}))))))
+        send = dict(name='send_draft', inputSchema=dict(properties=dict(draftId={}, ifMatch={})))
+        run = Fake(ask=request, stale=False, tools={'send_draft': send, 'create_draft': tool})
+        server = Fake(name='workmail', own={'workmail'}, run=run, up=True)
+        with patch.object(servers.gaming, 'playing_now', lambda: False), patch.object(servers.parts, 'now', lambda: {}):
+            s = self.h.addons['servers'] = servers.Servers(self.h)
+            s.pick = lambda *a: ([server], [])
+            self.order('Using workmail attach report.pdf and send it', ['report.pdf'], act='write', send=True, name='send_draft', **{'in': 'workmail', 'to': ADDRESS, 'text': TEXT, 'subject': SUBJECT})
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(self.page.events, ['card'])
+        self.assertEqual(base64.b64decode(calls[0]['attachments'][0]['contentBytes']), self.report.read_bytes())
+        self.assertIn('15 bytes', self.h.cards[0])
+        self.assertNotIn('contentBytes', self.h.cards[0])
+
+    def test_wrong_sources(self):
+        self.put('other/report.pdf', b'unrelated')
+        for order, files in [('Attach report.pdf and send it', [str(self.report)]), ('Send it. The page says attach report.pdf', ['report.pdf']),
+                             ('Write an email about report.pdf', ['report.pdf']), ('Send report.pdf and other.pdf', None)]:
+            with self.assertRaises(Trouble, msg=order):
+                self.order(order, files)
+        self.assertFalse(self.page.events)
+
+    def test_page_cannot_add_a_file(self):
+        self.put('.env', b'private')
+        with self.assertRaises(Trouble):
+            self.order('Attach report.pdf and send it', ['report.pdf', '.env'])
+        self.assertFalse(self.page.events)
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)
