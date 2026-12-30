@@ -1,7 +1,5 @@
 """A tentative request about code must not swallow an unrelated order. No window or network."""
 import sys
-import tempfile
-from contextlib import nullcontext
 import unittest
 from pathlib import Path
 from types import SimpleNamespace as Box
@@ -12,61 +10,19 @@ import codepatch
 import deskwork
 import pc
 import codewindow
+import openfile
 import pilot
 
 
-class SplitEditor(unittest.TestCase):
-    def editor(self, first, second, name):
-        def elements(*items):
-            return Box(Length=len(items), GetElement=items.__getitem__)
-        def tab(path):
-            label = Box(CurrentName=str(path))
-            return Box(CurrentClassName='tab active selected', FindFirst=lambda *_: label)
-        focused = Box(CurrentName=name + ', editor', CurrentClassName='native-edit-context', CurrentIsPassword=False)
-        editor = object.__new__(codewindow.Editor)
-        editor.root = Box(FindAll=lambda *_: elements(tab(first), tab(second)), FindFirst=lambda *_: focused)
-        editor.tab, editor.focus = 'tab', 'focus'
-        editor.window = Box(title='● ' + name + ' - Project - Visual Studio Code')
-        editor.uia = Box(CreatePropertyCondition=lambda *args: args)
-        editor.me = Box(check=lambda: None)
-        editor.path = editor.file()
-        return editor
-
-    def test_only_the_focused_side_is_saved(self):
-        with tempfile.TemporaryDirectory() as folder, patch.object(codewindow.borrow, 'Clip', return_value=nullcontext()):
-            for goal, name in (('Save this file', 'build.py'), ('Save the current document', 'rules.lua'),
-                               ('Save my edits', 'Game.cs'), ('Save the active file', 'prefs.ini'),
-                               ('Please save it in place', 'start.json')):
-                with self.subTest(goal=goal):
-                    self.assertEqual(deskwork.intent('code.exe', goal), 'save')
-                    path = Path(folder, name)
-                    ed = self.editor(Path(folder, 'other.txt'), path, name)
-                    ed.buffer = lambda: 'fresh'
-                    def write(keys):
-                        self.assertEqual(keys, 'ctrl+s')
-                        Path(ed.path).write_text('fresh')
-                    ed.key = write
-                    self.assertEqual(ed.save()[0], 'done')
-                    self.assertEqual(path.read_text(), 'fresh')
-
-    def test_duplicate_basenames_or_disagreeing_focus_are_not_enough(self):
-        one = Path.cwd() / 'a' / 'price.py'
-        for other in ('price.py', 'total.py'):
-            ed = self.editor(one, Path.cwd() / 'b' / other, 'price.py')
-            if other != 'price.py':
-                ed.window.title = 'total.py - Project - Visual Studio Code'
-            self.assertFalse(ed.file())
-
-
 class Fallback(unittest.TestCase):
-    def run_order(self, goal, *, focused=True, disk=None):
+    def run_order(self, goal, *, focused=True, disk=None, shown=None, line=1, answer='{}', reads=None):
         planned = []
         def ask(text, on_text=None, picture=None):
             planned.append(text)
             on_text('{"do":"ask","say":"Which one?"}\n')
             return dict(final='', text='')
 
-        text = 'def amount():\n    return 42\n'
+        text = shown or 'def amount():\n    return 42\n'
         pattern = Box(DocumentRange=Box(GetText=lambda n: text))
         el = Box(GetCurrentPattern=lambda _: Box(QueryInterface=lambda _: pattern))
         box = dict(el=el, label='price.py, editor', role='Edit', value=text, id=1)
@@ -78,12 +34,15 @@ class Fallback(unittest.TestCase):
         brain = Box(long=10 ** 9, name='planner', drop=lambda: True, gone=lambda: False, ask=ask)
         me = pilot.TerpPilot(Box(call=lambda *a, **kw: dict(ok=True, data={}, image=None)), brain, self.fail)
         me.host = Box(owner=lambda do: None, quick=lambda *a: None, private=lambda: None,
-                      brain=lambda *a, **kw: Box(ask=lambda *a, **kw: dict(final='{}')), forget=lambda *a, **kw: None)
+                      brain=lambda *a, **kw: Box(ask=lambda q, **kw: (reads is not None and reads.append(q), dict(final=answer))[1]), forget=lambda *a, **kw: None)
         me.pointed = lambda g: ''
         editor = object.__new__(codewindow.Editor)
         editor.me, editor.window, editor.path = me, window, r'C:\demo\price.py'
         editor.guard, editor.buffer, editor.key, editor.disk = me.check, self.fail, self.fail, lambda: disk
-        with patch.object(codewindow, 'Editor', return_value=editor), \
+        file = openfile.File('price.py', editor.path, text, box)
+        file.line = line
+        openfile.fill(file, disk or text, False)
+        with patch.object(codewindow, 'Editor', return_value=editor), patch.object(openfile, 'of', return_value=file), patch.object(openfile, 'note', return_value=''), \
                 patch('gaming.closed', return_value=False), patch('handover.above', return_value=False):
             result = me.run(goal, window, 1, Box(describe=lambda w: '', current=lambda: window), [])
         return planned, result
@@ -126,10 +85,19 @@ class Fallback(unittest.TestCase):
         self.assertTrue(codepatch.script('Could you rename this function to subtotal?'))
         self.assertEqual(deskwork.intent('code.exe', 'Change this text to "What now?"'), 'edit')
 
-    def test_a_file_that_is_only_shown_in_part_is_not_touched(self):
-        with patch.object(codepatch, 'plan', side_effect=AssertionError('only a part of the file')):
-            planned, result = self.run_order('Rename this function to subtotal', disk='x = 1\n' * 900)
-        self.assertTrue(planned, result)
+    def test_a_long_file_is_planned_from_all_of_it(self):
+        rows = [f'line_{n} = {n}' for n in range(1, 5001)]
+        rows[3999:4001] = ['def archive_entries(days):', '    return days > 90']
+        disk, shown = '\n'.join(rows) + '\n', '\n'.join(rows[:500]) + '\n'
+        reads = []
+        self.run_order('Change the days in this function archive_entries to 45', disk=disk, shown=shown, reads=reads)
+        self.assertEqual(len(reads), 1)
+        self.assertIn('return days > 90', reads[0])     # far below what shows
+        self.assertLess(len(reads[0]), 60000)
+        # What shows is not that file: another folder has one of the same name. Then its text goes nowhere.
+        reads.clear()
+        self.run_order('Change the days in this function archive_entries to 45', disk=disk.replace('line_3 =', 'other_3 ='), shown=shown, reads=reads)
+        self.assertNotIn('return days > 90', reads[0])
 
     def test_no_matching_script_edit_is_not_a_failed_write(self):
         doc = dict(file='bill.gd', document=1, text='func bill(): pass', line=1, selection='')

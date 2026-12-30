@@ -62,6 +62,11 @@ class NoAgent(unittest.TestCase):
         with patch.object(playtest.accounts, 'find', lambda name: 'C:/agent.exe'):
             self.assertNotIn('never use loop fix', self.part.around())
 
+    def test_no_step_of_ours_shuts_an_addon_out(self):
+        """An add-on whose step name is taken already does not load any more."""
+        import reader
+        self.assertFalse(reader.Reader.DO & {p.name for p in (Path(__file__).resolve().parents[1] / 'addons').iterdir()})
+
     def test_a_refusal_holds_nothing_back(self):
         class NotMine(RuntimeError):
             untouched = True

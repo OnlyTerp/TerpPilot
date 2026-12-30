@@ -39,6 +39,7 @@ import monitors
 import knobs
 import door
 import native
+import openfile
 import page                                 # sets up COM and the accessibility client the same way everywhere
 import pc
 import plain
@@ -2743,6 +2744,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             row = window.cursor()
             if row and row.get("is_password"):
                 raise Trouble("that is a password box, so I do not read it")
+            if openfile.hides(window, row):
+                raise Trouble("that is a private file, so I do not read it")
             spots = [x for x in (row and row["el"], window.doc) if x]
         else:
             found = a.ElementFromHandle(window.at["window_id"]).FindAll(4, a.CreatePropertyCondition(30040, True))
@@ -2779,6 +2782,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             raise Trouble(f"there is no control with id {id}")
         if row.get("is_password"):
             raise Trouble("that is a password box, so I do not read it")
+        if hasattr(window, "tap") and openfile.hides(window, row):
+            raise Trouble("that is a private file, so I do not read it")
         return (row.get("el") is not None and page.written(row["el"])) or str(row.get("value") or row.get("label") or "")
 
     def do_copy(self, step, window):
