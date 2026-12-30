@@ -90,7 +90,7 @@ def browser(leaves=-1, text="the lamp keeper wrote letters to the harbor", box=T
         held = lambda s, *a, **k: contextlib.nullcontext(True)
         def elsewhere_now(s, front): proven.append(c.n); s.seat = seat; return "You went to another tab" if c.away() else ""
     t = Tab(); why = ""
-    with patch.object(page, "u", c), patch.object(page.time, "sleep", lambda s: None), patch.object(page.letgo, "pause", lambda s: None), patch.object(page.native, "title", lambda h: "New Tab" if c.tells == "title" and c.away() else "Pad"), \
+    with patch.object(page, "u", c), patch.object(page.time, "sleep", lambda s: None), patch.object(page.letgo, "pause", lambda s: None), patch.object(page.native, "since", lambda k, who: c.GetAsyncKeyState(k)), patch.object(page.native, "title", lambda h: "New Tab" if c.tells == "title" and c.away() else "Pad"), \
             patch.multiple(page, create=True, panes=lambda h: [70]):
         try:
             with t.goes_on(dict(el=el) if box else None) if hasattr(t, "goes_on") else contextlib.nullcontext(): t.chars(text)

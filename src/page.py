@@ -198,7 +198,7 @@ PUSHED = 12, 30, 34, 37, 43, 44, 45, 56, 57, 62                         # the sa
 
 def held_keys():
     """Is a key or a mouse button down, or was one since this was last asked?"""
-    return any([u.GetAsyncKeyState(k) & 0x8001 for k in range(1, 255)])
+    return any([native.since(k, "typing") for k in range(1, 255)])
 
 
 HERS = set()            # windows in the background whose page got the cursor by a press from here. It has it until he brings that window to the front
@@ -2768,38 +2768,44 @@ class Page(Window):
             guarded = stay is not None and not self.fox
             if guarded and not self.hears(True):
                 raise Deaf(gone)
-            with self.held(held, stay=stay):
-                if not guarded and not self.hears(True):
-                    raise Deaf(gone)
+            tries = 0
+            while True:
                 self.lit(True)
-                for n, m in enumerate(left):
-                    begun = True
-                    if m is left[-1] and code in (13, 32):
-                        # A release can activate a button. A timeout cannot tell whether
-                        # the handler already ran. Send once, then wait on a harmless probe.
-                        if not u.SendNotifyMessageW(hwnd, *m):
-                            if u.IsWindow(hwnd):
-                                u.PostMessageW(hwnd, *m)
+                with self.held(held, stay=stay):
+                    if tries < 40 and self.disturbed():
+                        tries += 1
+                        continue                # he pressed something just now. While the two share their keys, a ctrl+t of his would be a plain t
+                    if not guarded and not self.hears(True):
+                        raise Deaf(gone)
+                    for n, m in enumerate(left):
+                        begun = True
+                        if m is left[-1] and code in (13, 32):
+                            # A release can activate a button. A timeout cannot tell whether
+                            # the handler already ran. Send once, then wait on a harmless probe.
+                            if not u.SendNotifyMessageW(hwnd, *m):
+                                if u.IsWindow(hwnd):
+                                    u.PostMessageW(hwnd, *m)
+                                return
+                            if not takes((0, 0, 0), 800):
+                                native.FED.pop(self.at["window_id"], None)
+                                return
+                            break
+                        try:
+                            if takes(m, 800):
+                                continue
+                        except letgo.Halt:
+                            u.PostMessageW(hwnd, *left[-1])         # no key stays down
+                            raise
+                        native.FED.pop(self.at["window_id"], None)
+                        if not u.IsWindow(hwnd):    # the key closed it
                             return
-                        if not takes((0, 0, 0), 800):
-                            native.FED.pop(self.at["window_id"], None)
+                        took, last = takes((0, 0, 0), 200), m is left[-1]
+                        if took or n:
+                            u.PostMessageW(hwnd, *left[-1])         # no key stays down
+                        if last or took and (not u.IsWindowEnabled(hwnd) or u.GetLastActivePopup(hwnd) not in (None, 0, self.at["window_id"])):        # the key did arrive: it opened a question, and that keeps the window busy
                             return
-                        break
-                    try:
-                        if takes(m, 800):
-                            continue
-                    except letgo.Halt:
-                        u.PostMessageW(hwnd, *left[-1])         # no key stays down
-                        raise
-                    native.FED.pop(self.at["window_id"], None)
-                    if not u.IsWindow(hwnd):    # the key closed it
-                        return
-                    took, last = takes((0, 0, 0), 200), m is left[-1]
-                    if took or n:
-                        u.PostMessageW(hwnd, *left[-1])         # no key stays down
-                    if last or took and (not u.IsWindowEnabled(hwnd) or u.GetLastActivePopup(hwnd) not in (None, 0, self.at["window_id"])):        # the key did arrive: it opened a question, and that keeps the window busy
-                        return
-                    raise Deaf("the window was busy just then, so perhaps that key did not arrive" if took else "the window stopped answering, so perhaps that key did not arrive")       # what it does not take in that time is dropped
+                        raise Deaf("the window was busy just then, so perhaps that key did not arrive" if took else "the window stopped answering, so perhaps that key did not arrive")       # what it does not take in that time is dropped
+                    break
         except Deaf:
             if u.IsWindow(hwnd):
                 raise
@@ -3492,7 +3498,7 @@ class Page(Window):
             # Two threads that share their keys also share which window is in front. If he clicks into another one just then, Windows sometimes puts none in front, and what he types there is gone.
             # So for a longer text this is only done until the browser is seen to believe in no held key, and again once he presses one.
             clear = clear and some > 1 and not any(u.GetAsyncKeyState(k) & 0x8000 for k in (*native.HANDS, 0x14))
-            piece = text[n:n + (some if clear else 1)]
+            piece, again = text[n:n + (some if clear else 1)], False
             raw = piece.encode("utf-16-le")
             units = [raw[i] | raw[i + 1] << 8 for i in range(0, len(raw), 2)]
             try:
@@ -3505,18 +3511,23 @@ class Page(Window):
                         for x in units:
                             if not over and not 0xdc00 <= x <= 0xdfff and self.quit():       # never stop halfway through an emoji
                                 raise Stop("he said stop in the middle of the text")
-                            front = self.lit()
+                            if not clear and self.disturbed():          # as in stroke(): out of there first, and then once more
+                                again = True
+                                break
+                            front = self.lit(joined=not clear)
                             taken = letgo.ask(u.SendMessageTimeoutW, hwnd, 0x102, x, 1, 2, 5000, c.byref(out))
                             if not taken:
                                 break
                             if not self.made_it(front, chr(x)):
-                                self.lit()
+                                self.lit(joined=not clear)
                                 taken = letgo.ask(u.SendMessageTimeoutW, hwnd, 0x102, x, 1, 2, 5000, c.byref(out))
                                 self.made_it(False, chr(x))
             except (Deaf, Moved) as e:
                 if n and taken:
                     raise type(e)(f"{e}. Only the beginning of the text is there") from None
                 raise
+            if again:
+                continue
             if not taken:
                 raise Deaf("the window stopped taking letters, so perhaps not all of the text has arrived")
             if delivered:
@@ -3903,10 +3914,10 @@ class Page(Window):
         except comtypes.COMError:               # that page is gone
             return False
 
-    def lit(self, anew=False, more=False):
+    def lit(self, anew=False, more=False, joined=False):
         """Before each letter and each key: he is in another window, so this one is told that it is in front. It goes on in the box that had the cursor, and his window and his keyboard stay his.
         Says whether it really is in front, for made_it(). anew: a new piece begins, and it is proven anew that it goes into that box. In between that is only asked when something may have moved the cursor:
-        he pressed something, or the window has another title or shows another tab. more: the text just goes on, so the short way will do, see short_way()."""
+        he pressed something, or the window has another title or shows another tab. more: the text just goes on, so the short way will do, see short_way(). joined: the two share their keys now, so nothing is waited for."""
         if self.fed_in is None or self.fox:
             return False
         front = self.in_front()
@@ -3929,12 +3940,17 @@ class Page(Window):
             return front
         his = self.foremost()
         same = called == was and (not self.pane or u.IsWindowVisible(w.HWND(self.pane)))
-        if self.stirred(his) or not same or anew and not (more and self.short_way()):
+        if not joined and self.stirred(his) or not same or anew and not (more and self.short_way()):
             if not self.prove(his):
                 return self.lit(True)           # he went to another window, or came back, while this was looked at
             self.proven_at = len(self.fed_in)
             self.pane = next(iter(panes(self.at["window_id"])), None)
         return front
+
+    def disturbed(self):
+        """Has he touched a key or the mouse since that was last looked at, with this window in front?"""
+        last = (w.DWORD * 2)(8)
+        return bool(self.fed_in is not None and self.proves and self.foremost() and u.GetLastInputInfo(last) and last[1] != self.last_key)
 
     def stirred(self, front):
         """Has he pressed something in this window since the last letter? Then it waits until the browser has done what that asks for: ctrl+t moves the cursor a moment later. A press that comes from a program counts too."""
