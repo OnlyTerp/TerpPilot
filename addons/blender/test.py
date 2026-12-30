@@ -48,12 +48,19 @@ assert ask("export this as an FBX for Unity")["format"] == "fbx"
 assert ask("what's wrong with this mesh?")["action"] == "inspect"
 assert addon.way_back({"do": "blender"}) == {}
 assert ask("undo all of it in one go")["action"] == "undo"
+assert ask("Blender, undo all the voice edits.") == dict(action="undo")
+assert ask("Create a UV sphere at the 3D cursor.") == dict(action="add", shape="uv sphere")
+assert ask("Add a cone.") == dict(action="add", shape="cone")
+assert ask("Show the front view.") == dict(action="view", side="front")
+assert ask("Switch to top view.") == dict(action="view", side="top")
 assert back.get("mark"), back
 count = len(seen)
 for phrase in ("move it up two", "Blender, make it green", "rename this to Tree"):
     assert not addon.quick(phrase, other) and not addon.quick(phrase, None)
 for phrase in ("delete this", "send the export to Pat", "move it up two then publish", "move it up 2 or 3",
                "select the top face", "select that edge", "select those vertices",
+               "add a cube at the origin", "add a plane and save", "add a cone modifier", "switch to the front camera",
+               "add a script", "show the top view then delete this", "add a sphere to the list",
                "don't rotate this", "scale it by 0", "scale it by -1", "move it on X by nan", "select all",
                "bevel it with 900000 segments", "rename it to ../file", "export this to C:/stuff", "run this Python"):
     assert not addon.quick(phrase, window), phrase

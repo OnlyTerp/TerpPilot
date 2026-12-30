@@ -20,7 +20,7 @@ from bpy_extras import view3d_utils
 from mathutils import Matrix, Vector
 
 bl_info = {
-    'name': 'TerpPilot', 'author': 'TerpPilot', 'version': (0, 1, 0), 'blender': (4, 2, 0),
+    'name': 'TerpPilot', 'author': 'TerpPilot', 'version': (0, 2, 0), 'blender': (4, 2, 0),
     'description': 'Voice edits to a game mesh from TerpPilot for Windows', 'category': 'Object',
 }
 
@@ -102,13 +102,23 @@ def transform(ctx, obj, cmd):
         factor = number(cmd, .001, 100)
         axes = ['XYZ'.index(axis)] if axis else range(3)
         require(not any(obj.lock_scale[i] for i in axes), 'That scale axis is locked.')
+        expected = obj.scale.copy()
         for i in axes:
-            obj.scale[i] *= factor
+            expected[i] *= factor
+        require(expected != obj.scale, 'That would leave the scale unchanged.')
+        obj.scale = expected
+        ctx.view_layer.update()
+        require(obj.scale == expected, 'Blender did not keep the requested scale.')
         return 'Scale is now ' + ', '.join(f'{v:g}' for v in obj.scale) + '.'
     i = 'XYZ'.index(axis)
     if action == 'move':
         require(not obj.lock_location[i], 'That location axis is locked.')
-        obj.location[i] += distance(ctx, cmd)
+        expected = obj.location.copy()
+        expected[i] += distance(ctx, cmd)
+        require(expected != obj.location, 'That move is too small to change the location.')
+        obj.location = expected
+        ctx.view_layer.update()
+        require(obj.location == expected, 'Blender did not keep the requested location.')
         return f'{axis} is now {obj.location[i]:g}.'
     require(not any(obj.lock_rotation), 'Unlock the rotation axes first.')
     angle = math.radians(number(cmd, -3600, 3600))
@@ -186,7 +196,8 @@ def finish(obj, cmd):
     obj.active_material_index = len(obj.material_slots) - 1
     for face in obj.data.polygons:
         face.material_index = obj.active_material_index
-    require(obj.active_material == mat, 'Blender did not assign that material.')
+    require(obj.active_material == mat and all(face.material_index == obj.active_material_index for face in obj.data.polygons),
+            'Blender did not assign that material to every face.')
     return f'Assigned a new {color} material to the mesh.'
 
 
@@ -285,11 +296,52 @@ def inspect(ctx, obj):
     return f'{count:,} triangles, {budget} the general Roblox limit of 20,000. Scale {scale}; {normals}.'
 
 
+def add_mesh(ctx, shape):
+    mesh = bpy.ops.mesh
+    make = {'cube': mesh.primitive_cube_add, 'plane': mesh.primitive_plane_add, 'cone': mesh.primitive_cone_add,
+            'cylinder': mesh.primitive_cylinder_add, 'uv sphere': mesh.primitive_uv_sphere_add,
+            'ico sphere': mesh.primitive_ico_sphere_add, 'torus': mesh.primitive_torus_add}
+    require(shape in make, 'Choose one of the supported mesh shapes.')
+    require(ctx.collection.is_editable and not ctx.space_data.local_view, 'Use an editable collection outside Local View.')
+    before = len(ctx.scene.objects)
+    at = ctx.scene.cursor.location.copy()
+    # Torus is a Python operator, without the built-in primitives' enter_editmode option.
+    result = make[shape](location=at, align='WORLD', **({} if shape == 'torus' else {'enter_editmode': False}))
+    require('FINISHED' in result and len(ctx.scene.objects) == before + 1 and single(ctx).location == at,
+            'I could not verify the new mesh at the 3D cursor. Check the Outliner.')
+    return f'Added a {shape} at the 3D cursor.'
+
+
+def view(ctx, side):
+    directions = {'top': (0, 0, 1), 'bottom': (0, 0, -1), 'front': (0, -1, 0),
+                  'back': (0, 1, 0), 'right': (1, 0, 0), 'left': (-1, 0, 0)}
+    require(side in directions, 'Choose an axis view.')
+    space = ctx.space_data
+    require(sum(a.type == 'VIEW_3D' for a in ctx.screen.areas) == 1 and not space.region_quadviews,
+            'Keep just one 3D viewport open to change the view.')
+    region = space.region_3d
+    require(not region.lock_rotation and not space.lock_camera, 'Unlock the view and camera first.')
+    direction = Vector(directions[side])
+    rotation = direction.to_track_quat('Z', 'Y')
+    if side in ('top', 'bottom'):
+        rotation = Matrix.Rotation(0 if side == 'top' else math.pi, 3, 'X').to_quaternion()
+    require(region.view_perspective != 'ORTHO' or region.view_rotation != rotation, f'Already in {side} view.')
+    region.view_perspective = 'ORTHO'
+    region.view_rotation = rotation
+    region.update()
+    ctx.area.tag_redraw()
+    require(region.view_perspective == 'ORTHO' and (region.view_rotation @ Vector((0, 0, 1))).dot(direction) > .99999,
+            'Blender did not switch to the requested view.')
+    return f'Switched to {side} view.'
+
+
 def edit(ctx, cmd, hwnd):
     act = cmd['action']
     require(ctx.mode == 'OBJECT' or ctx.mode == 'EDIT_MESH' and act in ('extrude', 'bevel'), 'Switch to Object Mode for that edit.')
     if act in ('point', 'select'):
         return select(ctx, cmd, hwnd)
+    if act == 'add':
+        return add_mesh(ctx, cmd['shape'])
     obj = single(ctx)
     require(obj.is_editable and len(obj.users_scene) == 1, 'Select a local, editable object used in just this scene.')
     if act in ('move', 'rotate', 'scale'):
@@ -441,13 +493,18 @@ def dispatch(ctx, job):
     if act == 'inspect':
         require(ctx.mode == 'OBJECT', 'Switch to Object Mode to check the evaluated mesh.')
         return dict(say=inspect(ctx, single(ctx)))
+    if act == 'view':
+        return dict(say=view(ctx, cmd['side']))
     if act in ('render', 'export'):
         return dict(say=output(ctx, cmd))
     if act == 'undo':
         require(together(ctx) and cmd.get('mark', group['mark']) == group['mark'] and bpy.ops.ed.undo.poll(),
                 'I cannot safely undo that group. Check Blender’s Undo History.')
+        op = group['op']
         forget()
         require('FINISHED' in bpy.ops.ed.undo('EXEC_DEFAULT', True), 'Blender could not undo the voice edits.')
+        ops = ctx.window_manager.operators
+        require(not ops or ops[-1].as_pointer() != op, 'I could not verify that undo. Check Undo History.')
         return dict(say='Undid the last group of Blender edits. Exported files stay.')
     require(ctx.preferences.edit.use_global_undo and ctx.preferences.edit.undo_steps >= 2, 'Enable Global Undo in Blender first.')
     same = together(ctx)

@@ -163,7 +163,9 @@ RULES = {
     'house': r'(?:turn|switch) (?:off|on) (?:the )?(?:kitchen|bedroom|office|living room) lights?|are any lights on',
 }
 HERE = {
-    'blender': r"(?:blender,? |in blender,? )?(?:bevel (?:this(?: edge)?|these edges|the selected edges?)(?: by [\d.]+ ?(?:mm|cm|m))?(?: with \d+ segments)?|(?:check|unwrap) this(?: mesh)?|what(?:'s| is) wrong with this mesh|export this as (?:glb|fbx)(?: for (?:godot|unity|roblox))?|make (?:this|it) low[ -]poly|extrude (?:this|the top) face .+|move this (?:up|down) \w+ meters|apply scale)",
+    'blender': (r"(?:blender,? |in blender,? )?(?:bevel (?:this(?: edge)?|these edges|the selected edges?)(?: by [\d.]+ ?(?:mm|cm|m))?(?: with \d+ segments)?|(?:check|unwrap) this(?: mesh)?|what(?:'s| is) wrong with this mesh|export this as (?:glb|fbx)(?: for (?:godot|unity|roblox))?|make (?:this|it) low[ -]poly|extrude (?:this|the top) face .+|move this (?:up|down) \w+ meters|apply scale"
+                r"|(?:add|create) (?:a |an )?(?:cube|plane|cone|cylinder|uv sphere|ico sphere|torus)(?: at the 3d cursor)?"
+                r"|(?:(?:switch to|show|go to) (?:the )?)?(?:front|back|top|bottom|left|right) view|render a preview)"),
     'editor': (r'(?:in vs code,? )?(?:(?:go|jump|take me) to (?:line [\w -]+|(?:the )?(?:definition|implementation)|where this function is defined)'
                r'|(?:toggle|set|add|remove|clear) (?:a |the )?break ?point(?: (?:here|on this line))?|(?:un)?comment (?:this|the selected) line'
                r'|rename this (?:symbol|variable) to [\w ]+|(?:find|show)(?: me)?(?: all)? (?:references|usages)|where is this used'
