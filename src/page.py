@@ -73,6 +73,7 @@ STOPS = re.compile(r"stop|nicht weiter|abbrechen|beenden|anhalten|interr[ou]mp|\
                    r"oprește|leállít|διακοπή|停止|中止|중지|وقف|\bdừng|\bberhenti|रोकें|หยุด|\bспира|\batura|\bpeata|\bihinto|prekini|nutraukti|pārtraukt|ustavi|прекин", re.I)
 TABS = re.compile(r"Tab|^tab-wrapper|^tabbrowser-tab\b")
 GONE = "0x80040201"                             # Windows: that part of the window is not there any more
+SET_IN = 1.2                             # seconds in which a page may still answer to what was done to it, see outdated()
 LIVELY = 20                              # seconds a page counts as one that changes by itself, after it was seen to
 UP = 3                                   # seconds without a hand on it, after which a page that was there before is not still coming up
 THIN = 6                                # fewer things than this on a web page: probably not described yet
@@ -5064,6 +5065,15 @@ class Page(Window):
             now = changes.mark(self.at["window_id"])
             if now != mark or now is None:
                 calm = time.perf_counter() - known.lively > LIVELY
+                if calm and time.perf_counter() - known.stirred > SET_IN:       # what a step set in motion is over: when one look shows the same page as then, nobody has to wait for it to stand still
+                    self.read()
+                    where, rows, words = self.gist()[1:]
+                    if where == was[0] and rows == was[1] and (words - was[2]).total() < 4 and not (self.coming() or self.loading()):        # as below: some numbers may go on
+                        mark = now
+                        if not idle or time.perf_counter() > done + 1:
+                            return False
+                        time.sleep(.015)
+                        continue
                 soon = calm and time.perf_counter() - done < 3
                 where, rows, words = (self.settle(most=1) if calm else self.read()).gist()[1:]      # it had its time to load before the brain was asked, and one that never rests need not be waited for
                 came, gone, more = (rows - was[1]).total(), (was[1] - rows).total(), 0 if soon else len(self.body) // 4
