@@ -790,6 +790,8 @@ After these, end with done and no expect.'''
                     else:
                         out.append(course.tell(run, run is s["course"] and self.on_way()))
             older.pop(same(self.host.said), None)       # asked for anew: what was done then is not done now
+            now = same(getattr(getattr(self.host, "terppilot", None), "goal", ""))
+            older = {k: v for k, v in older.items() if not (k and now.startswith(k))}       # the one that goes on now with his answer, see onejob.py
             if older:
                 out.append("Other requests of his that stopped earlier. They are no part of this goal, leave them alone unless he asks for them: " +
                            " ".join(course.led(course.look(run), False) for run in list(older.values())[:3]))

@@ -91,6 +91,18 @@ def words(_=None):
         try: return m.serve(dict(do="chat", **step), w)
         except (tc.Trouble, tc.Stop, pilot.No) as e: return f"! {e}"
 
+    w = Lines({"desk": ("channel", [("Lee Cook", "9:00 AM", "Payroll closes Friday"), ("Lee Fox", "9:02 AM", "Payroll closes Thursday")])}, "desk")
+    r = do(w, "find payroll from Lee Cook", act="find", words="payroll", **{"from": "Lee Cook"})
+    check("the message in front, without changing the search box", "Friday" in r and "Thursday" not in r and not w.moves, r)
+    r = do(w, "find payroll from Lee", act="find", words="payroll", **{"from": "Lee"})
+    check("two names on the screen: ask, naming both", "Lee Cook" in r and "Lee Fox" in r and "?" in r and not w.moves, r)
+    w = Lines({"desk": ("channel", [("Lee Cook", "Yesterday at 9:00 AM", "Payroll closes Friday"), ("Lee Cook", "Today at 9:00 AM", "Payroll closes Thursday")])}, "desk")
+    r = do(w, "find yesterday's payroll from Lee Cook", act="find", words="payroll", when="yesterday", **{"from": "Lee Cook"})
+    check("use the day on the message, not the newest one", "Friday" in r and "Thursday" not in r and not w.moves, r)
+    w = Lines({"desk": ("channel", [("Lee Cook", "9:00 AM", "Payroll closes Friday")])}, "desk", beside=0)
+    r = do(w, "find the lighter one from Ana Ruiz", act="find", words="lighter", **{"from": "Ana Ruiz"})
+    check("the thread beside the chat counts too", "lighter one" in r and not w.moves, r)
+
     w = Lines(TALKS(), "design"); r = do(w, "tell Ana I'm five minutes late", act="send", to="Ana", text="I'm five minutes late")
     check("a private message goes to the one with that name, once, and the card named her and the app", w.sent == [("Ana Ruiz", "", "I'm five minutes late", False)] and len(cards) == 1 and "Ana Ruiz" in cards[0][0] and "privately" in cards[0][0] and "Slack" in cards[0][0] and cards[0][1] == "I'm five minutes late", (w.sent, cards, r))
     check("and he is back where he was", w.open == "design", w.open)
@@ -118,6 +130,8 @@ def words(_=None):
         cards.clear(); host.order = dict(react="thumbs up on that", status="set my status to lunch", mute="mute this chat", unread="mark it unread")[act]; m.small(act, "x"); check(f"{act}: his own order needs no question", not cards)
 
     sure = lambda text, front="slack": m.sure(reflex.plain(reflex.smooth(text)), front)
+    r = sure("find the message from Leo Martin about the server migration")
+    check("the words and the sender have separate jobs", r and r["act"] == "find" and r["from"] == "leo martin" and r["words"] == "server migration", r)
     says = {"anything important in Slack?": dict(act="missed"), "what did I miss in design": dict(act="missed", channel="design"), "who's waiting for me?": dict(act="waiting"), "what does Sofia want": {"act": "read", "from": "sofia"}, "mute this until tomorrow": dict(act="mute", until="tomorrow"),
             "unmute this chat": dict(act="mute", off=True), "mark it unread, I'll do that later": dict(act="unread"), "react with a thumbs up": dict(act="react", emoji="thumbs up"), "drop a heart on Juno's sketch": {"act": "react", "emoji": "heart", "from": "juno"}, "set my status to lunch till one": dict(act="status", text="Lunch", until="one"), "clear my status": dict(act="status", clear=True)}
     for text, want in says.items(): got = sure(text); check(f"understood at once: {text}", got and all(got.get(k) == v for k, v in want.items()), got)

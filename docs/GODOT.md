@@ -6,6 +6,8 @@ With Godot in front, say what you would otherwise click through docks for. TerpP
 
 The first request that changes something asks: **"Put my small helper into the project and start Godot again?"** After your yes, Godot closes (it asks you about unsaved work itself), a folder `terppilot` goes into the `addons` of your project, and Godot opens again. Without the helper you can still run and stop the game, look for files and export.
 
+Say no, and it puts nothing in, tells you so, and works in Godot's own window instead, with its menus, clicks and keys. That is slower, and Godot comes to the front for a moment each time.
+
 The helper is one readable script. It opens no port, runs nothing that is sent to it, and only answers TerpPilot on this PC, through files in the project's `.godot` folder. If you share the project with others, leave that folder and its line in `project.godot` out of what you commit. "Take your helper out of this project" removes both.
 
 ## What you can say

@@ -1,0 +1,225 @@
+"""An answer to our question about a job, and "actually, make it 380" right after it or while it runs, go on with that job.
+
+The real planner loop, the real ledger and the real session with its work thread. The brain, the windows and the person are made up. No windows, sound or network.
+"""
+from here import LAB, ROOT
+import json
+import sys
+import unittest
+from unittest.mock import patch
+
+sys.path[:0] = [ROOT, LAB, LAB + "/voice"]
+import app
+import dont_test
+import ledger_test
+import onejob
+import pilot
+from ledger_test import Form
+
+BUILD = "The build of demo is dead again, can you get it running. Then set the Region to Frankfurt and the Size to small, run build.py once and show me the output."
+FIELDS = dict(Region="Frankfurt", Size="small")
+
+
+class Words(unittest.TestCase):
+    def test_what_is_a_job_of_several_parts(self):
+        for x in (BUILD, "Open the March list in the office folder, add up the last column, write the sum under it and save the file"):
+            self.assertTrue(onejob.several(x), x)
+        for x in ("open Spotify", "Find the notes about the roof", "turn on dark mode", "Open the March report and print it", "what is the weather in Rome tomorrow and is it going to rain there in the evening as well"):
+            self.assertFalse(onejob.several(x), x)
+
+    def test_what_belongs_to_it(self):
+        asked = "Which folder is demo in?"
+        for x in ("it's on my desktop", "the second one", "Desktop, demo", "keep the size as it is"):
+            self.assertTrue(onejob.belongs(x, BUILD, asked, 20), x)
+        for x in ("open Spotify", "what time is it", "play some jazz", "stop", "what's the weather?"):
+            self.assertFalse(onejob.belongs(x, BUILD, asked, 20), x)
+            self.assertFalse(onejob.belongs(x, BUILD, "", 20), x)
+        for x in ("Actually, make the size large", "Wait, not Frankfurt, London", "Oh and also run the build twice", "Scratch the output, I don't need it"):
+            self.assertTrue(onejob.belongs(x, BUILD, "", 20), x)
+        self.assertFalse(onejob.belongs("it's on my desktop", BUILD, "", 20))               # nobody asked
+        self.assertFalse(onejob.belongs("Actually, make the size large", BUILD, "", 3600))   # an hour ago
+        self.assertFalse(onejob.belongs("Actually, open Spotify", BUILD, "", 20))
+
+
+class Goes(ledger_test.Lab):
+    def job(self, goal=BUILD, ends=None):
+        """A job that got something done and ended. Gives the planner, its window and how it ended; p.new() is what the brain is asked from then on."""
+        w = Form(fields=FIELDS, button="Build")
+        over = []
+        def plan(text, p):
+            if over:
+                return [dict(do="fail", say="That is all I can do.")]
+            return [ends or dict(do="ask", say="Should I take Frankfurt am Main?")] if w.sets else [dict(do="set", id=1, value="Frankfurt"), dict(do="look")]
+        p = self.start(w, plan)
+        r = self.say(p, goal, w)
+        over.append(len(p.brain.prompts))
+        p.new = lambda: p.brain.prompts[over[0]:]
+        return p, w, r
+
+    def test_the_answer_goes_on_with_the_job(self):
+        p, w, r = self.job()
+        self.assertEqual(r["status"], "ask")
+        self.say(p, "the one on the Main", w, ["user: " + BUILD, "assistant: Should I take Frankfurt am Main?", "user: the one on the Main"])
+        told = p.new()[0]
+        self.assertIn(json.dumps(BUILD + " the one on the Main"), told.split("\n")[0])         # the whole job is the goal, not five words
+        self.assertIn('You asked him "Should I take', told)
+        self.assertIn("set Region to", told)                                                 # and what was done is known
+        self.assertNotIn("They are no part of this goal", told)
+
+    def test_the_answer_may_lead_to_a_folder(self):
+        """It was asked where the project is. He said it, and every step after that was refused with "Which local folder or file should I search?"."""
+        p, w, _ = self.job(ends=dict(do="ask", say="Which folder is demo in, the old or the new one?"))
+        done = []
+        p.host.owner = lambda do: self if do == "sys" else None
+        p.serve = lambda step, window: (done.append(dict(step)), p.steps.append(dict(step)))
+        p.brain.plan = lambda text: [dict(do="sys", act="file", n=1, how="open"), dict(do="look")] if not done else [dict(do="fail", say="Enough.")]
+        r = self.say(p, "it's on my desktop", w, ["user: " + BUILD, "assistant: Which folder is demo in, the old or the new one?"])
+        self.assertEqual(([x["act"] for x in done], r["say"]), (["file"], "Enough."))
+
+    def test_one_short_order_may_open_what_he_named(self):
+        """The same for a request of one part: he says where it is, and it may be opened there. Nothing of it goes to the web."""
+        for step, free in ((dict(do="sys", act="file", n=1, how="open"), True), (dict(do="tool", name="search", args={}), False), (dict(do="agent", act="ask", to=["Codex"], text="x"), False)):
+            w, done = Form(fields=FIELDS, button="Build"), []
+            p = self.start(w, lambda text, p: [dict(do="ask", say="Which folder is it in?")])
+            self.say(p, "Open the demo", w)
+            p.host.owner = lambda do: self if do == step["do"] else None
+            p.serve = lambda s, window: (done.append(s["do"]), p.steps.append(dict(s)))
+            p.brain.plan = lambda text: [step, dict(do="look")] if not done else [dict(do="fail", say="Enough.")]
+            self.say(p, "it's in my documents", w, ["user: Open the demo", "assistant: Which folder is it in?"])
+            self.assertEqual(bool(done), free, step)
+
+    def test_a_change_right_after_the_end(self):
+        p, w, _ = self.job(ends=dict(do="fail", say="I cannot find build.py."))
+        self.say(p, "Actually, make the size large", w)
+        told = p.new()[0]
+        self.assertIn("It is still the same job: his last word wins", told)
+        self.assertIn(json.dumps(BUILD + " Actually, make the size large"), told)
+
+    def test_another_request_is_another_request(self):
+        p, w, _ = self.job()
+        self.say(p, "open the garden shed list", w)
+        self.assertTrue(p.new()[0].startswith('Goal: "open the garden shed list"'), p.new()[0][:200])
+
+    def test_what_went_out_is_not_sent_twice(self):
+        """The job had sent something and then asked. After his answer the same press is held back."""
+        w = Form(fields=FIELDS, button="Submit")
+        goal = "Set the Region to Frankfurt and the Size to small, then submit the form, and after that write me what the answer says"
+        def plan(text, p):
+            if not w.sets:
+                return [dict(do="set", id=1, value="Frankfurt"), dict(do="look")]
+            if not w.sent:
+                return [dict(do="click", id=3), dict(do="look")]
+            if len(p.brain.prompts) == 3:
+                return [dict(do="ask", say="Which answer do you mean?")]
+            if len(p.brain.prompts) == 4:
+                return [dict(do="set", id=1, value="Frankfurt"), dict(do="click", id=3), dict(do="look")]
+            return [dict(do="fail", say="Enough.")]
+        p = self.start(w, plan)
+        self.say(p, goal, w)
+        self.assertEqual(len(w.sent), 1)
+        self.say(p, "the one in the window", w, ["user: " + goal, "assistant: Which answer do you mean?"])
+        self.assertEqual(len(w.sent), 1, p.brain.prompts[-1])
+
+
+class Gives(ledger_test.Lab):
+    """When it wants to end before the job is done."""
+    def ends(self, *plans, goal=BUILD, served=()):
+        w = Form(fields=FIELDS, button="Build")
+        p = self.start(w, lambda text, p: plans[min(len(p.brain.prompts), len(plans)) - 1])
+        p.host.owner = lambda do: self if do in served else None
+        p.serve = lambda step, window: p.steps.append(dict(step))
+        return self.say(p, goal, w), p.brain.prompts, w
+
+    def test_it_looks_for_a_folder_itself(self):
+        ask = [dict(do="ask", say="Which folder is demo in? Tell me the path.")]
+        r, prompts, _ = self.ends(ask, [dict(do="sys", act="find", words="demo"), dict(do="look")], [dict(do="ask", say="There are two folders called demo. Which one?")], served=("sys",))
+        self.assertIn("look for it yourself first", prompts[1])
+        self.assertEqual((r["status"], len(prompts)), ("ask", 3))
+        r, prompts, _ = self.ends(ask, ask)                                     # it insists, so he is asked
+        self.assertEqual((r["status"], len(prompts)), ("ask", 2))
+        r, prompts, _ = self.ends(ask, goal="Open the demo folder")              # an ordinary order is as before
+        self.assertEqual((r["status"], len(prompts)), ("ask", 1))
+        r, prompts, _ = self.ends([dict(do="ask", say="Should it say Frankfurt or Frankfurt am Main?")])
+        self.assertEqual((r["status"], len(prompts)), ("ask", 1))
+
+    def test_one_way_that_fails_is_not_the_end(self):
+        no = [dict(do="fail", say="I could not open it in VS Code.")]
+        r, prompts, w = self.ends(no, [dict(do="set", id=1, value="Frankfurt"), dict(do="look")], no, no)
+        self.assertIn("do not give the job up yet", prompts[1])
+        self.assertEqual((r["status"], len(prompts), len(w.sets)), ("fail", 4, 1))       # sent on once more after it got on, and then its word counts
+        r, prompts, _ = self.ends([dict(do="fail", say="It wants a password, and that is his to give.")])
+        self.assertEqual(len(prompts), 1)
+
+    def test_one_part_done_is_not_the_job_done(self):
+        said = [dict(do="set", id=1, value="Frankfurt"), dict(do="done", say="The Region is Frankfurt.", expect=[dict(id=1, value="Frankfurt")])]
+        rest = [dict(do="set", id=2, value="small"), dict(do="click", id=3), dict(do="look")]
+        r, prompts, w = self.ends(said, rest, [dict(do="done", say="All done.", expect=[dict(shows="Sent 1")])], goal="Set the Region to Frankfurt in this form, then write small into Size and press Build at the end")
+        self.assertIn("No step so far speaks of", prompts[1])
+        self.assertIn("Size", prompts[1])
+        self.assertEqual((r["status"], len(w.sets), len(w.sent)), ("done", 2, 1))
+        r, prompts, w = self.ends([*said[:1], dict(do="set", id=2, value="small"), dict(do="done", say="Both are set.", expect=[dict(id=2, value="small")])], goal="Set the Region to Frankfurt in this form here, and set the Size to small as well please")
+        self.assertEqual((r["status"], len(prompts)), ("done", 1))               # both are there: not one question more
+
+    def test_different_tries_are_no_circle(self):
+        bad = lambda n: [dict(do="click", id=90 + n), dict(do="look")]
+        r, prompts, _ = self.ends(*[bad(n) for n in range(5)], [dict(do="set", id=1, value="Frankfurt"), dict(do="look")], [dict(do="fail", say="Enough.")], [dict(do="fail", say="Enough.")])
+        self.assertGreater(len(prompts), 5)
+        r, prompts, _ = self.ends(*[bad(n) for n in range(9)], goal="press the build button")
+        self.assertLessEqual(len(prompts), 5)
+
+
+class Slow(ledger_test.Lab):
+    def test_a_program_that_is_slow_to_come_up(self):
+        """An office took half a minute after an update. The brain looked twice, saw nothing, and the job was over."""
+        sheet, clock = Form(title="deposits.ods - Calc", fields=FIELDS, button="Save"), ledger_test.Fast()
+        began = clock.monotonic()
+        p = self.start(sheet, lambda text, p: [dict(do="sys", act="file", n=1, how="open"), dict(do="look")] if not p.steps else [dict(do="set", id=1, value="Frankfurt"), dict(do="look")] if not sheet.sets else [dict(do="done", say="It is in.", expect=[dict(id=1, value="Frankfurt")])])
+        there = lambda: [dict(window_id=3, title="LibreOffice Updater"), *([dict(window_id=sheet.at["window_id"], title=sheet.title)] if clock.monotonic() > began + 40 else [])]
+        def serve(step, window):
+            p.steps.append(dict(step))
+            p.awaited = dict(before={}, stem="deposits", name="deposits.ods", at=clock.monotonic())
+        p.host.owner, p.serve = lambda do: self if do == "sys" else None, serve
+        self.desk.windows, self.desk.front_of = lambda *a: there(), lambda x: sheet
+        with patch.object(pilot, "time", clock):
+            r = p.run("Fill in the Region of my deposits sheet with Frankfurt and then save the sheet for me", None, pilot.LOCAL_TURNS, self.desk, ())
+        self.assertIn("deposits.ods is open now", p.brain.prompts[1])
+        self.assertEqual((r["status"], len(sheet.sets)), ("done", 1), p.brain.prompts)
+
+    def test_one_that_never_comes(self):
+        w = Form(fields=FIELDS, button="Build")
+        p = self.start(w, lambda text, p: [])
+        clock = ledger_test.Fast()
+        p.awaited = dict(before={1: "x"}, stem="plan", name="plan.ods", at=clock.monotonic())
+        said = []
+        with patch.object(pilot, "time", clock):
+            told = p.arrives(ledger_test.Fake(windows=lambda *a: [dict(window_id=1, title="x"), dict(window_id=2, title="Recover documents?")]), lambda: False, said.append)
+        self.assertIn("has not come up in 75 seconds", told)
+        self.assertIn("Recover documents?", told)
+        self.assertEqual(said, ["Waiting for plan.ods"])
+
+
+class Typed(dont_test.Job):
+    @staticmethod
+    def errand():
+        e = app.Errand()
+        e.here = True
+        return e
+
+
+class While(unittest.TestCase):
+    GOAL = "Write hello into the notes box of this page, press the Save button and then arrange the layout of the page"
+
+    def test_a_change_typed_while_it_works(self):
+        job = Typed("Actually, write goodbye into the notes", dont_test.SAVE, "before", "typed", goal=self.GOAL)
+        self.assertTrue(job.ended)
+        told = next((x for x in job.brain.prompts if "goodbye" in x), "")
+        self.assertIn(json.dumps(self.GOAL + " Actually, write goodbye into the notes"), told)
+        self.assertNotIn("Save", job.page.did[:job.page.did.index("Arrange")] if "Arrange" in job.page.did else [])        # what was planned without it did not run
+
+    def test_another_order_waits_its_turn(self):
+        job = Typed("Open the garden list", dont_test.SAVE, "before", "typed", goal=self.GOAL)
+        self.assertFalse([x for x in job.brain.prompts if self.GOAL + " Open the garden list" in x])
+
+
+if __name__ == "__main__":
+    unittest.main()

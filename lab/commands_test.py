@@ -174,6 +174,8 @@ def window(*lines, tabs=(), web=True):
 # what he says in this window: the name of what is pressed, with #2 behind it for the second one of that name. BRAIN: two things fit, or it is not certain, so nothing may be pressed here
 BRAIN = ""
 SCREENS = [
+    (window("l:Help", tabs=("Inbox", "Plan - Garden budget - Sheets", "Schedule - Garden chores - Sheets")), {
+        "switch to the garden budget tab": "tab Plan - Garden budget - Sheets", "switch to the garden tab": BRAIN}),
     (window("l:Home | l:Orders (3 new) | l:Customers | l:Invoices | l:Settings | b:Log out", "x:Ada Lovelace | b:Edit | b:Archive", "x:Alan Turing | b:Edit | b:Archive", "x:Grace Hopper | b:Edit | b:Archive", "b:Save | b:Save as | b:Export (CSV) | b:New customer",
             tabs=("Orders - Shop", "lofi - YouTube", "Hacker News", "Invoices 2025 - Drive")), {
         "click save": "Save", "Click the save button.": "Save", "press save": "Save", "hit save please": "Save", "save": "Save", "click save as": "Save as", "click the save as button": "Save as", "click on export": "Export (CSV)", "open the customers page": "Customers", "go to orders": "Orders (3 new)",
