@@ -337,6 +337,8 @@ def report(made, count, note):
         out.append(f"You asked for {count}, but the notes carry {n} good ones.")
     if s["open"]:
         out.append(f"Still open: {'; '.join(s['open'])}.")
+    if left := tale.unsaid(s, tale.Notes(made.notes, made.wish)):
+        out.append(f"Not in it: {'; '.join(left[:3])}{f'; and {len(left) - 3} more' if len(left) > 3 else ''}.")
     return " ".join([*out, note, f"Saved {Path(made.path).name} in TerpPilot Drafts."]).replace("  ", " ")
 
 

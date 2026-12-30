@@ -117,6 +117,8 @@ def amounts(text):
         means = {n, round(n * SCALE[m[2].casefold()], 6)} if m[2] else {n}
         if " " in m[1]:                         # "1 480" is one number, "gate 3 200 people" has two
             means |= {value(x) for x in m[1].split(" ")}
+        if re.fullmatch(r"\d,\d", m[1]):        # "courts 1,2" are two of them
+            means |= {float(m[1][0]), float(m[1][2])}
         out.append((m[0].strip(), means))
     return out
 
@@ -310,7 +312,10 @@ def settle(raw, kind):
             raise ValueError("too few pages")
         if out["pages"][0]["page"] != "title":
             raise ValueError("the first page is not the title page")
-        out.update({k: "" for k in ("by", "date") if out[k] and out[k].casefold() in out["pages"][0]["sub"].casefold()})
+        first = out["pages"][0]
+        if {w[:5] for w in re.findall(r"\w{4,}", first["sub"].casefold())} <= {w[:5] for w in re.findall(r"\w+", first["title"].casefold())} and not amounts(first["sub"]):
+            first["sub"] = ""                   # the title said that already
+        out.update({k: "" for k in ("by", "date") if out[k] and out[k].casefold() in first["sub"].casefold()})
         return out
     out.update(title=line(raw.get("title"), 160), sub=line(raw.get("sub"), 140), intro=line(raw.get("intro"), 500))
     out.update({k: "" for k in ("by", "date") if out[k] and out[k].casefold() in out["sub"].casefold()})
@@ -479,9 +484,15 @@ def unused(story, notes):
     for row in notes.text.splitlines():
         words = {facts.stem(w) for w in re.findall(r"[^\W\d_]{4,}", row.casefold())}
         figures = {n for _, many in amounts(row) for n in many}
-        if len(words) + len(figures) > 1 and not KEPT.search(row) and not (figures & numbers and len(words & stems) or len(words & stems) >= max(1, .34 * len(words)) and not figures):
+        most = max((many for _, many in amounts(row) if not any(1990 < n < 2100 for n in many)), key=max, default=numbers)       # the 6 of "ward 6" does not stand for its 52,000
+        if len(words) + len(figures) > 1 and not KEPT.search(row) and not (most & numbers and figures and (words & stems or all(many & numbers for _, many in amounts(row)) and (max(most) >= 10 or len(amounts(row)) > 1)) or len(words & stems) >= max(1, .34 * len(words)) and not figures):
             out.append(line(row, 120))
     return out
+
+
+def unsaid(story, notes):
+    """The lines with a figure that the draft leaves out: he hears about them."""
+    return [] if notes.table else [x for x in unused(story, notes) if amounts(x)]
 
 
 def pruned(story, notes):
@@ -606,6 +617,8 @@ def weigh(story, notes, count=None, pictures=()):
             weak.append(f"{line(row, 120)!r} is a row of numbers that belong together, in a chart or a table. Missing: {', '.join(gone_[:8])}")
     if not notes.table and len(left) > .25 * len(notes.text.splitlines()):
         weak.append("too much is left out. Find a place for what the reader needs of this: " + "; ".join(map(repr, left[:6])))
+    elif left := unsaid(story, notes):
+        weak.append("these facts are left out. Give each its place, unless he does not want it told: " + "; ".join(map(repr, left[:6])))
     return story, not_there + opposite + gone + weak, 5 * len(not_there) + 3 * len(opposite) + 2 * len(gone) + len(weak)
 
 

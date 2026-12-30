@@ -81,6 +81,10 @@ def facts():
     check("a duration is no date", any("real one" in x for x in story.poor(story.settle(s, "slides"), n)))
     many = story.Notes(NOTES + "\nsales 212k, 268k, 341k")
     check("a row of numbers that was left out is asked for", any("212k" in x for x in story.weigh(story.settle(deck(), "slides"), many)[1]))
+    cost = story.Notes(NOTES + "\nnurse overtime ward 41 last yr 52,000")
+    check("one line with a figure that was left out is asked for too", any("52,000" in x for x in story.weigh(story.settle(deck(), "slides"), cost)[1]) and any("52,000" in x for x in story.unsaid(story.settle(deck(), "slides"), cost)))
+    s = deck(); s["pages"][0]["sub"] = "Why " + s["pages"][0]["title"]
+    check("the line under the title does not say the title again", story.settle(s, "slides")["pages"][0]["sub"] == "", s["pages"][0])
     check("a promise that turned round is found", story.turned(story.settle(deck(open=["We promise weekend visits"]), "slides"), n) != [] )
 
 
