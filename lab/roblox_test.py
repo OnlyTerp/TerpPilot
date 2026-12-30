@@ -1019,6 +1019,15 @@ class LiveOps(Ground):
         self.assertEqual(self.run.execute()["run"], before)
         self.assertFalse(self.run.edits or self.run.history)
 
+    def test_voice_retains_the_symptom_before_a_short_fix_request(self):
+        tail = "Can you fix that? Leave the shop button alone."
+        self.host.order = self.host.goal = "The inventory button doesn't respond on my phone. " + tail
+        self.owner.past.begin()
+        step = self.part.quick(tail, self.window)
+        self.assertIn("InventoryButton.Input", self.part.serve(step, self.window))
+        self.assertTrue(self.run.plays[-1]["InventoryButton"])
+        self.assertFalse(self.run.plays[-1]["ShopButton"])
+
     def test_boss_and_quest_changes_follow_existing_server_code(self):
         self.say("Make the boss 20 percent harder and show his health above him")
         self.assertEqual(self.run.plays[-1]["Golem"], [600, 600, "AlwaysOn", 30])
@@ -1050,6 +1059,44 @@ class LiveOps(Ground):
             self.say("Set intermission to 12 seconds")
         self.assertFalse(self.run.playing)
         self.assertEqual(len(self.run.history), 1)
+
+    def test_no_ambiguous_partial_or_live_edits(self):
+        self.run.options["duplicate"] = True
+        with self.assertRaises(pc.Trouble):
+            self.say("Fix the Shop button on phones")
+        self.run.options = {"published": True}
+        with self.assertRaises(pc.Trouble):
+            self.say("Set intermission to 12 seconds")
+        self.assertFalse(self.run.edits or self.run.plays or self.run.history)
+        self.run.options.clear()
+        for words in ("Make the boss 20 percent harder and set intermission to 8 seconds",
+                      "Fix the shop button on mobile but don't change the shop button",
+                      "Lower the lobby music by 20 percent and swap to asset 345678",
+                      "Set the warmup to 20 seconds or 25 seconds",
+                      "Set boss health to 150 and publish"):
+            with self.subTest(words=words):
+                step = self.part.quick(words, self.window)
+                self.assertNotEqual((step or {}).get("act"), "job")
+
+    def test_sample_output_even_if_server_logged_an_error(self):
+        self.run.options["red"] = True
+        with self.assertRaisesRegex(pc.Trouble, "not verified"):
+            self.say("Set intermission to 12 seconds")
+        self.assertEqual(self.run.calls.count("get_console_output"), 2)
+        self.assertFalse(self.run.playing)
+        self.assertEqual(len(self.run.history), 1)
+
+    def test_two_players_and_a_round_need_separate_proof(self):
+        reply = self.say("Test with two players and make sure the round starts and ends")
+        self.assertIn("Active to Ended", reply)
+        self.assertIn("Output", reply)
+        self.assertFalse(self.run.edits)
+
+    def test_leaver_is_not_a_clean_round(self):
+        self.run.options["leave"] = True
+        with self.assertRaises(pc.Trouble):
+            self.say("Test with two players and make sure the round starts and ends")
+        self.assertFalse(self.run.edits)
 
     def test_local_multiplayer_requires_matching_output(self):
         self.run.options["published"] = True

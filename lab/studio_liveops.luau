@@ -90,11 +90,16 @@ for _,name in {'StormWall','SafeSpawn'} do
 end
 add(rounds,'Script','RoundManager',[[local players = game:GetService("Players")
 local alive = {}
-players.PlayerAdded:Connect(function(player) alive[player] = true end)
-local function finished()
-    return next(alive) == nil
-end
-workspace:SetAttribute("Finished", finished())]])
+players.PlayerAdded:Connect(function(player)
+    alive[player] = true
+    if #players:GetPlayers() >= 2 then workspace:SetAttribute("RoundState", "Active") end
+    player.CharacterAdded:Connect(function(character)
+        character.Humanoid.Died:Connect(function()
+            alive[player] = nil
+            if next(alive) == nil then workspace:SetAttribute("RoundState", "Ended") end
+        end)
+    end)
+end)]])
 add(rounds,'ModuleScript','MatchTiming',[[return {
     Intermission = 20,
     Warmup = 15,
@@ -128,12 +133,20 @@ end
 local run,log,reads,written={}, {}, {}, {}
 local game={GameId=q.published and 12 or 0,PlaceId=q.published and 34 or 0}
 function game:GetDescendants() return objects end
+function game:FindFirstChildOfClass(k) return world[k] end
 function game:GetService(k) return assert(world[k],k) end
 world.HttpService={JSONEncode=function(_,v)return encode(v)end, JSONDecode=function(_,v)return decode(v)end}
 world.Selection={Get=function()return {} end}
 world.RunService={IsRunning=function()return q.playing end,IsServer=function()return q.model=='Server' end}
 world.LogService={GetLogHistory=function()return q.red and {{messageType='error'}} or {} end}
-world.Players={PlayerAdded=signal(),PlayerRemoving=signal(),GetPlayers=function()return q.token and {{}, {}} or {{}} end}
+local clients = {}
+world.Players={PlayerAdded=signal(),PlayerRemoving=signal(),GetPlayers=function()return clients end}
+local function join()
+    local player={CharacterAdded=signal(),Character={Humanoid={Died=signal()}}}
+    table.insert(clients,player)
+    world.Players.PlayerAdded:Fire(player)
+    player.CharacterAdded:Fire(player.Character)
+end
 world.StudioTestService={EditModeActive=not q.playing,ExecuteMultiplayerTestAsync=function(_,n,token)assert(n==2);q.token=token end,GetTestArgs=function()return q.token end}
 world.CollectionService={GetTagged=function(_,name) local items={} for _,o in objects do if table.find(o.tags,name) then table.insert(items,o) end end return items end,GetInstanceAddedSignal=function()return signal() end}
 world.ScriptEditorService={GetEditorSource=function(_,o) reads[o:GetFullName()]=true; return o.Source end,
@@ -157,6 +170,17 @@ local function play(o)
 end
 local result
 if q.code then
+    if q.model=='Server' then
+        play(rounds.RoundManager)
+        join()
+        if q.token then join() end
+        -- Drive the place's actual handlers. A disconnect, unlike a death,
+        -- leaves a stale entry in RoundManager and the round never ends.
+        env.task.wait=function()
+            if q.leave and #clients==2 then world.Players.PlayerRemoving:Fire(table.remove(clients)) end
+            for _,player in clients do player.Character.Humanoid.Died:Fire() end
+        end
+    end
     result=luau.load(q.code,{injectGlobals=false,environment=env,debugName='Studio'})()
 else
     for _,o in remotes:GetDescendants() do
@@ -167,7 +191,9 @@ else
     for _,o in bosses:GetDescendants() do if o:IsA('Humanoid') then run[o.Parent.Name]={o.Health,o.MaxHealth,o.HealthDisplayType,o.Parent.attrs.Damage} end end
     for _,o in sound:GetDescendants() do run[o.Name]={o.Asset,o.Volume} end
     run.settings=ws.attrs
-    run.players=if q.token then 2 else 1
+    join()
+    if q.token then join() end
+    run.players=#clients
     run.saved=store.Source
 end
 for path,v in written do q.edits[path]=v end

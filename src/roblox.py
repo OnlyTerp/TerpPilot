@@ -478,6 +478,12 @@ class Roblox:
         self.placed = []                        # the builds of studioplace.py that stand in a place, the newest last
 
     def available(self, text, window):
+        # Voice can trim the symptom before “Can you fix that?”. Classify
+        # the same complete, direct order that serve() will authorize.
+        goal = getattr(self.host, "goal", "")
+        if (goal and goal != text and goal == self.host.order and goal.endswith(text)
+                and (studiojob.request(goal) or {}).get("act") == "job"):
+            text = goal
         data = self.asked(text)
         if not data:
             return
@@ -695,7 +701,7 @@ class Roblox:
             raise pc.Trouble("Studio Settings is still open. Check the dialog.")
         return f"Verified {', '.join(fields)} and pressed {row['label']} in Studio Settings."
 
-    def multiplayer(self, window, conn):
+    def multiplayer(self, window, conn, watch_round):
         # start_stop_play launches one client. StudioTestService yields until
         # EndTest, so start it separately and check the exact session on Server.
         self.confirm_target(window, conn, f"Test {conn.title} with two players",
@@ -716,9 +722,14 @@ class Roblox:
             if isinstance(state, dict) and "Server" in state.get("availableDataModels", []):
                 result = conn.luau(check, "Server")
                 if result == "players:2":
-                    studiojob.output(conn, before, token)
-                    return ("The Studio test has 2 players connected. No server warnings or errors in the Output sample. "
-                            "Round behavior is unverified. Use End Session when finished.")
+                    sample = studiojob.output(conn, before, token, watch_round)
+                    report = "The Studio test has 2 players connected. No server warnings or errors in the Output sample. "
+                    end_session = "Use End Session when finished."
+                    if watch_round and sample != "round":
+                        return Outcome("unsure", report + "I couldn't verify a full round. " + end_session)
+                    if watch_round:
+                        report += "The server's RoundState went from Active to Ended. "
+                    return report + end_session
                 if result not in ("players:0", "players:1"):
                     break
             time.sleep(.25)
@@ -805,7 +816,7 @@ class Roblox:
             if h.order != h.goal:
                 raise pc.Trouble("Say the whole request directly with Studio in front.")
             if act == "multiplayer":
-                return self.multiplayer(window, conn)
+                return self.multiplayer(window, conn, data.get("watch_round", False))
             return studiojob.run(self, window, conn, **data)
         if act in ("where", "inspect"):
             self.front(window, title)

@@ -38,7 +38,7 @@ def request(text):
         return
     if (re.search(r'\b(?:play ?test|test|run|launch)\b', text) and re.search(r'\b(?:2|two) (?:players|clients)\b', text)
             and not re.search(r"\b(?:don't|not|except|instead|without|three|solo|or|only)\b", text)):
-        return dict(act='multiplayer')
+        return dict(act='multiplayer', watch_round=bool(re.search(r'\brounds?\b', text)))
     if re.search(r'\brounds?\b', text) and re.search(r'\b(?:leaves?|disconnects?|quits?)\b', text) and re.search(r'\b(?:why|stuck|never ends?)\b', text):
         return dict(act='job', kind='round', terms=['round', 'match', 'gameflow'])
     if SEARCH.search(text):
@@ -57,14 +57,25 @@ def request(text):
     if re.search(r"\b(?:(?:don't|do not|never|without) (?:run|play|test|edit|change anything|change it|make changes)|read.only|just (?:look|explain|tell)|instead of|hold off)\b", text):
         return
     main = re.split(r"\b(?:don't|do not|leave (?:the|my|our)|without (?:touching|changing)|keep (?:the|my|our)|but not)\b", text)[0]
-    if not CHANGE.search(main) or re.search(r'\b(?:not|except|either|or)\b|\d\.\d|[-+]\d', main):
+    protected = re.split(r'[,.;]\s*just (?:the |my |our )?', text[len(main):], maxsplit=1)[0]
+    if not CHANGE.search(main) or re.search(r'\b(?:not|except|either|or|unless|if|maybe|whether)\b|\d\.\d|[-+]\d', main):
+        return
+    if re.search(r"\b(?:don't|do not|never|without|leave|keep)\b.*\b(?:anything|any scripts?|any code|it alone|the script|this script)\b", protected):
+        return
+    # Don't pick one operand from a second job or a “leave X alone” clause.
+    domains = (r'button', r'music|track|theme song|audio', r'daily (?:quest|challenge|objective|mission)s?',
+               r'intermission|warm[ -]?up|round (?:time|length|duration)', r'damage|hp|health|harder|tougher|stronger')
+    if sum(bool(re.search(rf'\b(?:{pattern})\b', main)) for pattern in domains) > 1:
         return
     if re.search(r'\b(?:tap|touch|phones?|mobile|tablets?)\b', main) and re.search(r'\b(?:fix|repair|patch|work|respond)\b', main):
         buttons = set(re.findall(rf'\b({NAME}) button\b', main))
         if len(buttons) == 1 and not buttons.intersection(('the', 'this', 'that', 'my')):
-            return dict(act='job', kind='button', terms=[buttons.pop() + 'button'])
+            name = buttons.pop()
+            if not re.search(rf'\b(?:{name}|this|that) button\b', protected):
+                return dict(act='job', kind='button', terms=[name + 'button'])
     if m := re.search(rf'\b({NAME}) (?:music|track|theme song|audio)\b', main):
-        if m[1] in ('the', 'my', 'this', 'that'):
+        if (m[1] in ('the', 'my', 'this', 'that') or re.search(r'\b(?:by|less|more|half)\b', main)
+                or len(re.findall(r'\b\d{5,16}\b', main)) > 1 or re.search(r'\b(?:asset|volume|music|audio|track)\b', protected)):
             return
         asset = re.search(r'\b(?:asset(?: id)?|id|to|with)\s*[:#]?\s*(\d{5,16})\b', main)
         volumes = list(numbers(main.replace(asset[1], '') if asset else main))
@@ -75,6 +86,8 @@ def request(text):
     if re.search(r'\bdaily (?:quest|challenge|objective|mission)s?\b', main):
         goals = re.findall(r'\b(assists?|wins?|kos?|captures?)\b', main)
         goal = goals[-1].rstrip('s') if goals else ''
+        if len({g.rstrip('s') for g in goals}) > 1 or re.search(r'\b(?:daily|quests?|goals?)\b', protected):
+            return
         target = list(numbers(re.sub(r'\bin one day\b', '', main)))
         return dict(act='job', kind='daily', terms=['daily', 'quests', 'challenges'],
                     goal={'ko':'KOs', 'win':'Wins', 'assist':'Assists', 'capture':'Captures'}.get(goal), target=target[-1][0] if target else None)
@@ -83,6 +96,9 @@ def request(text):
         return
     n, percent = values[-1]
     if re.search(r'\bseconds?\b', main) and (m := re.search(r'\b(intermission|warm[ -]?up|round(?: time| length| duration)?)\b', main)):
+        if (len(set(re.findall(r'\b(?:intermission|warm[ -]?up|round)\b', main))) != 1
+                or m[1] in protected or re.search(r'\b(?:by|longer|shorter|more|less)\b', main)):
+            return
         times = list(numbers(main[:main.rindex('second')]))
         if not times or times[-1][1] or times[-1][0] != n:
             return
@@ -96,6 +112,8 @@ def request(text):
         if not name and 'boss' in main:
             name = 'boss'
         if name and re.search(r'\b(?:boss|npc|enemy|monster|health|hp|damage)\b', main):
+            if re.search(r'\bdamage\b' if 'damage' in main else r'\b(?:hp|health)\b', protected):
+                return
             if ('damage' in main and re.search(r'\b(?:hp|health)\b', main)) or re.search(r'\b(?:hp|health|damage) (?:and|or)\b.*\d', main):
                 return
             if not percent and re.search(r'\b(?:by|extra|more|less)\b', main) and not re.search(r'\bto (?:\d+|\w+ hundred)\b', main):
@@ -106,9 +124,13 @@ def request(text):
 
 
 def query(conn, act, **fields):
+    if act in ('uses', 'locate', 'change', 'verify'):
+        fields['services'] = studioplace.PROJECT
     result = studioplace.studio(conn, 'studiojob', dict(act=act, **fields), 'Server' if act == 'observe' else 'Edit')
+    if act == 'observe':
+        return result
     if result == 'local':
-        raise pc.Trouble('Use an unpublished local copy disconnected from player data before playing.')
+        raise pc.Trouble('Use an unpublished local copy disconnected from player data before editing or playing.')
     if result == 'partial':
         raise pc.Trouble('I could not check all references. Narrow the search in Studio.')
     if act in ('uses', 'locate'):
@@ -122,9 +144,8 @@ def query(conn, act, **fields):
         return rows
     if result == 'history':
         raise pc.Trouble(f"Studio changed {fields['name']} but did not confirm an undo step. Check Studio.")
-    if result != ('clear' if act == 'observe' else 'OK'):
-        raise pc.Trouble('Check Studio and Output. I could not verify the test.' if act == 'observe' else
-                         'Studio did not confirm that change. Check the script and undo history before retrying.')
+    if result != 'OK':
+        raise pc.Trouble('Studio did not confirm that change. Check the script and undo history before retrying.')
 
 
 def uses(conn, term, remote):
@@ -207,13 +228,14 @@ def proposal(row, kind, terms, **data):
             return new
 
 
-def output(conn, before, token=None):
+def output(conn, before, token=None, watch_round=False):
     import roblox
     mark = 'TerpPilot checked ' + uuid.uuid4().hex[:12]
-    query(conn, 'observe', token=token, mark=mark)
+    state = query(conn, 'observe', token=token, mark=mark, watchRound=watch_round)
     fresh = conn.call('get_console_output').removeprefix(before)
-    if mark not in fresh or roblox.failure(fresh) or re.search(r'(?i)infinite yield|failed to load|\berror\b', fresh):
+    if state not in ('clear', 'round') or mark not in fresh or roblox.failure(fresh) or re.search(r'(?i)infinite yield|failed to load|\berror\b', fresh):
         raise pc.Trouble('I could not verify clean, fresh Output. Check Studio.')
+    return state
 
 
 def play(owner, window, conn, target):
