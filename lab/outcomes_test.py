@@ -161,10 +161,30 @@ def with_git(folder):
         check(f"real Git, {how}: {'pushed' if wants == 'done' else 'nothing pushed'}", pushed == (wants == "done") and rig.reply["status"] == wants, (rig.reply, pushed))
 
 
+def half(folder):
+    """Committed with a yes, not pushed with a no: the first half counts, can be taken back, and what comes after the push stays."""
+    made = []
+    class Part:
+        DO, PROMPT = {"halves"}, "Practice"
+        def __init__(self, host): self.host = host
+        def serve(self, step, window):
+            if self.host.approve("Commit it"): made.append("commit")
+            return "Committed. It is pushed." if self.host.approve("Push it") else "Committed. It is not pushed."
+        def way_back(self, step): return dict(do="halves", act="undo") if made else {}
+    yes = iter([True, False])
+    h = host.Host(Fake(push=lambda **m: None, log=lambda *a, **k: None, hands=None, desktop=None, data=folder, approve=lambda *a, **k: next(yes), unanswered=False, recent=[]))
+    part = extras.Extra.__new__(extras.Extra)
+    part.about, part.name, part.host, part.real, part.DO, part.PROMPT, part.WHOLE = dict(may=[]), "halves", h, Part(h), {"halves"}, "", False
+    part.still = lambda: True
+    rig = Rig(Page(), [dict(do="halves"), SEND, dict(do="done", say="All done.")], "commit and push it and tell Sam", parts=dict(halves=part, mail=Fake(DO={"mail"}, outcome="", serve=lambda s, w: made.append("mail"))))
+    check("a yes and then a no: what was done stays on the list", made == ["commit"] and rig.reply["status"] == "declined" and "not pushed" in rig.reply["say"] and [s["do"] for s in rig.reply["steps"]] == ["halves"] and rig.L.past.done, (made, rig.reply, rig.L.past.done))
+
+
 no_ends_it()
 failed_holds_it()
 unproven_holds_it()
 ordinary()
+half(Path(SCRATCH))
 if shutil.which("git"):
     with tempfile.TemporaryDirectory(dir=SCRATCH, ignore_cleanup_errors=True) as home:
         with_git(Path(home))

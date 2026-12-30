@@ -4035,7 +4035,10 @@ class TerpPilot:
         elif self.doubt and self.doubt.name == settled.name(step) and self.refused is None:
             self.doubt = None                   # this time it worked
         ms = round(1000 * (time.perf_counter() - start), 1)
-        self.refused is None and undo.after(self, step, window, known)
+        if self.refused is None:
+            undo.after(self, step, window, known)
+        elif isinstance(extra, extras.Extra) and not self.past.busy:
+            undo.way_back(self, extra, step, window)        # what it did before that no, if it names it: committed, and not pushed
         self.emit("step", step=step, ok=True, ms=ms, name=None)
         self.steps.append(dict(step, ms=ms))
         self.even = self.past.count
@@ -6053,10 +6056,12 @@ class TerpPilot:
                         if why := self.ledger.before(step, None, agrees):
                             raise Hint(why)
                         try:
+                            stood = self.past.count
                             self.serve(step, self.window)
                             if self.refused is not None:        # what the brain wrote behind it took a yes for granted
-                                self.steps.pop()
-                                self.served -= 1
+                                if self.past.count == stood:    # else the first half of it is done: committed, and not pushed
+                                    self.steps.pop()
+                                    self.served -= 1
                                 self.drop()
                                 return finish("declined", self.refused or "Okay, I left it as it was.")
                             # Save what was actually dragged, only after dispatch.
