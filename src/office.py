@@ -16,6 +16,8 @@ import ctypes as c
 import datetime as dt
 import itertools
 import json
+import urllib.parse
+import urllib.request
 import queue
 import re
 import threading
@@ -1401,6 +1403,21 @@ They are checked here, so end with done and no checks. Answer questions about th
         if not hint and native.kind(window.at["window_id"]) == "XLMAIN":
             return Excel.UNAVAILABLE + " Do not click, type or press keys to edit cells."
         return hint or ""
+
+    def filed(self, window):
+        """(the file of this document, or "" before its first save; is there something in it that is not in the file yet), or None where nobody can tell."""
+        if not self.fits(window):
+            return None
+
+        def read(app):
+            if app is None:
+                return None
+            if hasattr(app, "ctl"):
+                url = urllib.parse.urlsplit(str(app.doc.getURL()))
+                return urllib.request.url2pathname(url.path) if url.scheme == "file" and not url.netloc else "", bool(app.doc.isModified())
+            doc = getattr(app, "book", None) or app.doc
+            return str(doc.FullName) if doc.Path else "", not doc.Saved
+        return self.ask(window, read, 1.5, True)
 
     def stands(self, window):
         """For lastlook.py: what the cells or the text are now, line by line. A part that cannot be read gives nothing."""

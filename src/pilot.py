@@ -5034,7 +5034,7 @@ class TerpPilot:
                 if lastlook.wanted(self, wish, done, len(given) > 5 and given[5]):
                     done = lastlook.finish(self, wish, done, lambda went: self._work(self.goal, self.window, LOCAL_TURNS, given[3], given[4] if len(given) > 4 else (),
                                                                                     late=given[8] if len(given) > 8 else None, went=went, voice_app=more.get("voice_app")))
-                lastlook.over(self, wish, done)
+                lastlook.over(self, wish, done := lastlook.truthful(self, done))
                 if done:
                     self.more_page = None
                     page, steps = self.window, done.get("steps") or ()

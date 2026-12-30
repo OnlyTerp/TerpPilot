@@ -141,6 +141,91 @@ class Looks(ledger_test.Lab):
         r = self.job(goal, [["Rename notes", "Make totals", dict(do="look")], ["done"]], [[*self.RIGHT[1:], so("the March invoice left alone", "yes", "as it was before the job")]])
         self.assertEqual((r["status"], self.rounds()), ("done", 0), r)
 
+    # ---- saved, and there ----
+    def table(self, folder):
+        """A sheet that is open and a part of this program that works in it, as src/office.py does. Nothing of it is in the file before it is saved."""
+        self.sheet = sheet = dict(rows=["row 4: Tuesday 1, Hansen"], dirty=False, file=str(folder / "rooms_2024.ods"))
+        Path(sheet["file"]).write_text(sheet["rows"][0])
+
+        def fill(f): sheet.update(rows=["row 4: Tuesday 1, Brandt"], dirty=True)
+        def save(f): Path(sheet["file"]).write_text(sheet["rows"][0]); sheet["dirty"] = False
+        def save_as(f): sheet["file"] = str(f / "swap_done.ods"); save(f)
+        self.p.host.addons["office"] = Fake(filed=lambda w: (sheet["file"], sheet["dirty"]), stands=lambda w: list(sheet["rows"]), DO=set(), quick=lambda *a: None)
+        return {"Fill": fill, "Save": save, "Save as": save_as, "Write note": lambda f: (f / "swap_done.txt").write_text("Tuesday 1")}
+
+    def swapped(self, goal, plans, answers, **more):
+        """The job with the sheet in it."""
+        start, does = self.start, {}
+        def begin(window, plan):
+            p = self.p = start(window, plan)
+            does.update(self.table(window.folder))
+            return p
+        with ledger_test.patch.object(self, "start", begin), ledger_test.patch.object(lastlook or ledger_test, "PLACES", {}, create=True):
+            return self.job(goal, plans, answers, does={x: (lambda f, x=x: does[x](f)) for x in ("Fill", "Save", "Save as", "Write note")}, **more)
+
+    SWAP = "Update rooms_2024 so Tuesday period 2 shows Brandt, then write one line in a new text file called swap_done.txt"
+    FULL = [so("Tuesday period 1 shows Brandt", "yes", "row 4: Tuesday 1, Brandt"), so("swap_done.txt written", "yes", "new file: swap_done.txt")]
+
+    def test_the_old_parts_still_count_after_a_change(self):
+        """The cell is filled in, and he hears "done": not saved, and the note that he asked for before is forgotten."""
+        r = self.swapped(self.SWAP, [["Fill", dict(do="look")], ["done"], ["Save", dict(do="look")], ["Write note", dict(do="look")], ["done"], ["done"]], [self.FULL] * 3)
+        self.assertEqual((Path(self.sheet["file"]).read_text(), (self.folder / "swap_done.txt").exists(), r["status"]), ("row 4: Tuesday 1, Brandt", True, "done"), r)
+        self.assertEqual(len(self.mind.asked), 1)              # what is not there needs no question
+
+    def test_not_saved_is_not_done(self):
+        """The brain says that it is saved, and the question believes it. The file does not have it."""
+        r = self.swapped(self.SWAP, [["Fill", "Write note", dict(do="look")], ["done"]] + [["done"]] * 6, [self.FULL] * 3)
+        self.assertEqual(r["status"], "unproven", r)
+        self.assertIn("rooms_2024.ods saved", r["say"].partition("Not done:")[2])
+
+    def test_the_name_that_he_said_last(self):
+        """Save As under the wrong name: the file with the name he said last is missing."""
+        goal = "Change Tuesday to Brandt, save it as swap.ods in the folder and write a line in notes. Actually don't call it swap, call it swap_final.ods"
+        r = self.swapped(goal, [["Fill", "Save as", dict(do="look")], ["done"]] + [["done"]] * 6, [[so("Tuesday shows Brandt", "yes", "row 4: Tuesday 1, Brandt"), so("saved as swap_final.ods", "yes", "new file: swap_done.ods")]] * 3)
+        self.assertEqual(r["status"], "unproven", r)
+        self.assertIn("the file swap_final.ods", r["say"].partition("Not done:")[2])
+        self.assertNotIn("swap.ods", r["say"])
+
+    def test_nothing_is_saved_that_he_did_not_speak_of(self):
+        r = self.swapped("Put Brandt on Tuesday and make the headings bold, but don't save it yet", [["Fill", dict(do="look")], ["done"]] + [["done"]] * 4, [[so("Brandt on Tuesday", "yes", "row 4: Tuesday 1, Brandt"), so("headings bold", "yes", "row 4: Tuesday 1, Brandt")]])
+        self.assertEqual((r["status"], self.rounds()), ("done", 0), r)
+
+    # ---- what goes on by itself ----
+    HANDS = "I've passed it to your coding agent, I'll tell you when the level is running."
+
+    def ends(self, say, goal="Run the level", rows=(), **more):
+        start = self.start
+        def begin(window, plan):
+            self.p = start(window, plan)
+            self.p.host.addons["jobs"] = Fake(rows=lambda: list(rows), quick=lambda *a: None, DO=set())
+            return self.p
+        with ledger_test.patch.object(self, "start", begin):
+            return self.job(goal, [[dict(do="answer", say=say)]] * 9, [[so("the level running", "unseen")]] * 3, **more)
+
+    def test_a_promise_needs_something_that_lives(self):
+        """No agent is there, and he hears that one has it and that he is told when it runs."""
+        for say in (self.HANDS, "Your agent is working on it. You'll hear from me as soon as it is done.", "It is running in the background now."):
+            r = self.ends(say)
+            self.assertEqual(r["status"], "fail", r)
+            self.assertNotRegex(r["say"], "(?i)passed it|when the level|agent is working|in the background")
+            self.assertIn("Nothing is running for that", r["say"])
+
+    def test_a_promise_that_somebody_keeps(self):
+        r = self.ends(self.HANDS, rows=[dict(id=1, state="working", text="Hopper")])
+        self.assertEqual((r["status"], r["say"]), ("answer", self.HANDS))
+
+    def test_ordinary_answers_are_no_promises(self):
+        for goal, say in (("Who has the file?", "It was sent to the agent on Monday."), ("What is this?", "I can tell you more when you open it."), ("When is it over?", "The film ends at 9."), ("Open it", "Tell me when you want to go on."),
+                          ("What does it do?", "It lets you know when a file changes.")):
+            r = self.ends(say, goal)
+            self.assertEqual((r["status"], r["say"]), ("answer", say))
+
+    def test_a_job_that_was_only_promised_is_done(self):
+        """In a job of several parts the planner is sent on to do it itself."""
+        r = self.ends(self.HANDS, "Rename notes to minutes, make a list called totals and tell me when it is there")
+        self.assertTrue(any("no agent has it" in x for x in self.told), self.told[-1][:300])
+        self.assertNotEqual(r["status"], "done")
+
     def test_nobody_answers(self):
         """No answer to the question is no proof."""
         r = self.job(JOB, [self.ALL, ["done"]], [""])
