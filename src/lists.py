@@ -435,7 +435,11 @@ class Lists:
         if len(said) > 1500 or not (near or MENTION.search(said)):
             return None
         text = WISH.sub("", HEAD.sub("", one(said, 1500).replace("’", "'")))
-        step = self.dictated(text) or self.meant(TAIL.sub("", text), near)
+        topic = re.fullmatch(r"(?i)(?:find|locate|read(?: me)?|show me) my (?:saved )?(?:quick )?notes? (?:about|on|mentioning) ([\w' -]+)[?.!]?", text)
+        if topic and words.about(topic[1]) and not reflex.JOINED.search(text) and not APPS.search(text):
+            step = dict(act="read", list=NOTES, words=topic[1])
+        else:
+            step = self.dictated(text) or self.meant(TAIL.sub("", text), near)
         if step and (his := getattr(self.host, "addons", {}).get("habits")) and his.changes(" ".join(words.clean(reflex.plain(said)))):
             return None                         # "add five minutes", "take two minutes off", while a timer runs: no groceries
         if not step or step.get("list") and self.elsewhere(step["list"], window, not near and bool(BARE.search(text))):
@@ -713,6 +717,15 @@ class Lists:
         have = self.items(name)
         if not have or step.get("count"):
             return f"There {'is nothing' if not have else 'are ' + things(len(have)) if len(have) > 1 else 'is one thing'} on {self.his(name)}." if name != NOTES else f"You have {len(have) or 'no'} note{'s' * (len(have) != 1)}."
+        if name == NOTES and step.get("words"):
+            want = words.about(str(step["words"]))
+            found = [note for note in have if want and want <= words.about(note)]
+            self.read_to = 0
+            if not found:
+                return "I couldn't find a saved note about that."
+            if len(found) == 1:
+                return "Your note: " + found[0]
+            return "Which note? " + " or ".join(f"{i}. {note}" for i, note in enumerate(found[:3], 1))
         if not sure:                            # the brain wants it for something, so it gets all there is room for
             return f"{things(len(have))} on {self.his(name)}: " + "; ".join(have)
         at, most = self.read_to if step.get("rest") else 0, 5 if name == NOTES else 15

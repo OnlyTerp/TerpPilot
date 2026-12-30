@@ -145,7 +145,7 @@ def used(host, step, hwnd=None):
 
 
 OWNERS = dict(jobs=("jobs", "habit"), files=("sys", "pick", "chore", "mail", "media", "obs", "papers", "pdf", "space", "pointed"), windows=("windowing",), rows=("menuing",), menu=("menuing",),
-              headings=("headings",), choices=("field",), page=("listed", "results", "click", "trail"), play=("playit",))
+              headings=("headings",), choices=("field",), page=("listed", "results", "click", "trail"), play=("playit",), tabs=("tab",))
 
 
 def noted(host, result):
@@ -179,9 +179,9 @@ VERBS = {
 }
 VERB = re.compile("|".join(f"(?P<{k}>{v}) " for k, v in VERBS.items()))
 ACTIONS = dict(jobs="go forget", files="open to play attach copy delete", windows="to open select close", rows="select open to press",
-               menu="press select open to", headings="open to press read select", choices="select press", page="open to press select", play="play open select")
+               menu="press select open to", headings="open to press read select", choices="select press", page="open to press select", play="play open select", tabs="open to select")
 NOUN = dict(jobs="job task request project", files="file document doc pdf folder picture photo image", windows="window app application program", rows="row line file folder",
-            menu="menu entry", headings="link hyperlink heading button section part table", choices="choice value selection", page="link result page listing", play="song video track")
+            menu="menu entry", headings="link hyperlink heading button section part table", choices="choice value selection", page="link result page listing", play="song video track", tabs="tab")
 LEAD = re.compile(r"^(?:(?:sure|let us|(?:can|could|would|will) we|i'd like you to|kindly|right) )+")
 TAIL = re.compile(r"(?: (?:instead|again|next|this time|to (?:the )?(?:front|foreground)|up front|into focus|back up|(?:from|on|in) (?:that|this|the|your) list|(?:that |which )?you (?:just )?(?:mentioned|listed|read(?: out)?|showed(?: me)?)))+$")
 UNSAFE = re.compile(r"\b(?:don't|dont|not|no|never|nevermind|wait|stop|unless|if|maybe|instead of|rather than|but|or|and then|then (?:go|open|start|delete|send|forget|close))\b")
@@ -391,6 +391,9 @@ def make(s, verb, i):
         step = jobs.Own(do="jobs", act=verb, id=s.keys[i], aloud=True)
     elif s.kind == "files":
         step = Pick(do="pick", act="file", n=n) if verb == "attach" else Pick(do="sys", act="file", n=n, how=verb if verb in ("copy", "delete") else "open")
+    elif s.kind == "tabs":
+        import tabkeeper
+        return tabkeeper.chosen_tab(s, i)
     elif s.kind == "windows":
         step = Pick(do="windowing", act="close" if verb == "close" else "to", n=n, aloud=True)
     elif s.kind == "rows":
