@@ -108,6 +108,10 @@ def plan(raw, contextual):
         return
     literal = re.sub(r'(?i)^(?:(?:hey|ok(?:ay)?|please|can you|could you|would you|lets|let[’\']s|go ahead and),?\s+)+', '', raw.strip()).rstrip(' .!?')
     text = ' '.join(re.sub(r"['’]", '', literal.lower()).replace(',', ' ').split()).removesuffix(' please')
+    # Don't answer just the status half of a choice, or put both alternatives
+    # in one worker's instructions. Let the planner disambiguate first.
+    if re.search(r'\bor\b', text):
+        return
     if contextual and re.match(r'(?:who|which|what|is |are |do |does |any|check |tell |show |find |report |look for |determine |see if |let me know |i want to know )', text):
         if (re.search(r'\b(?:agents?|queue|jobs?|tasks?|branches|they|their)\b', text) and
             (re.search(r'\b(?:(?:common|same|shared|identical) (?:files?|code|paths?)|files? in common|overlap\w*|conflicts?|clash\w*|collid\w*|collisions?|step(?:ping)? on)\b', text)

@@ -282,6 +282,9 @@ class Fast(unittest.TestCase):
 
     def test_neighbours(self):
         import itertools
+        import agentqueue
+        import paperwork
+        import pointing
         for app, goals in NEIGHBOURS.items():
             if app == 'guard':
                 continue
@@ -291,10 +294,15 @@ class Fast(unittest.TestCase):
                 self.assertFalse(daywords.classify(app, goal), (app, goal))
         # Neither alternative may win, in either relevant foreground.
         rows = [(app, x) for app, goals in NEIGHBOURS.items() for x in goals]
+        pointing.show(self.owner, 'windows', [('a', 'Alpha'), ('b', 'Beta')], window=self.page)
         for (first, a), (second, b) in itertools.combinations(rows, 2):
-            for app in {first, second} - {'guard'} or {'excel.exe'}:
-                for goal in (a + ' or ' + b, b + ' or ' + a):
+            for goal in (a + ' or ' + b, b + ' or ' + a):
+                for app in {first, second} - {'guard'} or {'excel.exe'}:
                     self.assertFalse(daywords.classify(app, goal), (app, goal))
+                self.assertIsNone(agentqueue.plan(goal, True), goal)
+                self.assertIsNone(paperwork.request(goal), goal)
+                self.pilot.goal = goal
+                self.assertFalse(pointing.quick(self.owner, goal.casefold(), self.page), goal)
 
     def test_no_hidden_second_step(self):
         for app, text in [('godot.exe', 'Open the game project in Godot'), ('godot.exe', 'Open this scene'),
