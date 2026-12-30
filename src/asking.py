@@ -385,13 +385,10 @@ def ending(me):
     return m[1].casefold() if m else ""
 
 
-PRESSES = False         # off until no question that costs, publishes or overwrites something can pass for harmless. The question is told to the brain and to him all the same
-
-
 def settle_one(me, q):
     """Answers this question if that does no harm. Gives the answer when it is gone."""
     watch, goal = me.asked_by, f"{me.goal or ''}"
-    if not PRESSES or me.guest or asked_for(q, goal):
+    if me.guest or asked_for(q, goal):
         return None
     a = decide(q, goal, ending(me))
     if a is None or not press(me, q, a.button):
