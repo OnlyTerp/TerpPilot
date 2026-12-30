@@ -168,6 +168,7 @@ class SearchScope(unittest.TestCase):
         self.assertEqual(self.out[-1], "https://www.google.com/search?q=tulips")
 
     def test_reply_does_not_authorize_a_new_message_or_delegation(self):
+        self.page.url = "https://www.google.com/"
         self.enterContext(patch.object(pilot, "HOST", pilot.HOST | {"agent", "work", "mail", "chat", "sitesearch"}))
         for step in (dict(do="agent", act="ask", to=["Research"], text="Anna Orchid"),
                      dict(do="sitesearch", text="Anna Orchid"),
@@ -198,15 +199,15 @@ class SearchScope(unittest.TestCase):
                 self.assertEqual(self.out, [value])
                 self.out.clear()
 
-    def test_reply_for_this_form_cannot_go_to_another_page_or_the_address_bar(self):
-        for elsewhere in ("new tab", "new address", "search box", "address bar"):
+    def test_reply_for_this_form_cannot_go_to_another_site_or_the_address_bar(self):
+        for elsewhere in ("new tab", "new address", "address bar"):
             with self.subTest(elsewhere=elsewhere):
                 self.page.rows[1].update(label="Full name", web=True)
                 self.assertEqual(self.request("Fill in this form", [dict(do="ask", say="What name?")]), "ask")
                 if elsewhere == "new tab":
                     self.page.tabs[0]["id"] += 1
                 elif elsewhere == "new address":
-                    self.page.url += "other/"
+                    self.page.url = "https://elsewhere.example/"
                 else:
                     self.page.rows[1].update(label=elsewhere, web=elsewhere != "address bar")
                 self.request("Anna Orchid", [dict(do="set", id=1, value="Anna Orchid")])
@@ -228,10 +229,12 @@ class SearchScope(unittest.TestCase):
         self.assertFalse(self.out + self.page.did)
 
     def test_answer_is_never_a_public_query(self):
+        self.page.url = "https://www.google.com/"
         for question, answer in (("Who is it for?", "Anna Orchid"), ("Which folder?", r"C:\Workshop\Orchid"),
                                  ("Which file?", "Orchid.txt")):
             for step in (dict(do="go", url="https://www.google.com/search?q=Anna+Orchid"),
-                         dict(do="go", url="https://shop.example/profile/Anna%20Orchid"),
+                         dict(do="go", url="https://shop.example/profile/" + pilot.quote(answer)),
+                         dict(do="tool", name="web_search", args=dict(query=answer)),
                          dict(do="think", needs="web"), dict(do="sitesearch", text=answer),
                          dict(do="type", text=answer), dict(do="set", id=1, value=answer), dict(do="key", keys="enter")):
                 with self.subTest(question=question, step=step):
@@ -243,6 +246,93 @@ class SearchScope(unittest.TestCase):
                     self.assertEqual(self.request(answer, [step]), "ask")
                     self.assertFalse(self.job.steps)
                     self.assertFalse(self.out + self.page.did)
+
+    def test_page_jobs_after_a_question(self):
+        for order, question, label, value in (
+                ("Add a task in Todoist", "What should it say?", "Task", "buy milk"),
+                ("Put this in my shopping cart", "Which size?", "Size", "large"),
+                ("Search for a laptop on Amazon", "How big?", "Search Amazon", "15 inch"),
+                ("Write to Tom in Slack web", "What should I say?", "Message Tom", "I'm late"),
+                ("Log this bug on our board", "Which project?", "Project", "Atlas"),
+                ("Add this to my cart", "Which item?", "Search store", "kettle"),
+                ("Fill in this order form", "Where to?", "Address", "12 Cedar Street")):
+            for step in (dict(do="set", id=1, value=value), dict(do="type", text=value)):
+                with self.subTest(order=order, step=step):
+                    self.out.clear()
+                    self.job = pilot.TerpPilot(None, self.brain, lambda *a: False)
+                    self.page.rows[1]["label"] = label
+                    self.page.url = "https://shop.example/"
+                    # Force the question rather than taking an immediate search shortcut.
+                    with patch.object(self.job, "reflex", return_value=None):
+                        self.assertEqual(self.request(order, [dict(do="ask", say=question)]), "ask")
+                    self.page.url += "next/"
+                    self.request(value, [step, dict(do="answer", say="Entered.")])
+                    self.assertEqual(self.out, [value])
+
+    def test_answer_to_a_web_order_can_complete_the_lookup(self):
+        for order, question, answer in (("Open the website", "Which one?", "YouTube"),
+                                        ("Find me flights to Berlin", "From where?", "Boston"),
+                                        ("Search for a table near me", "Which city?", "Vienna")):
+            with self.subTest(order=order):
+                self.out.clear()
+                self.job = pilot.TerpPilot(None, self.brain, lambda *a: False)
+                with patch.object(self.job, "reflex", return_value=None):
+                    self.assertEqual(self.request(order, [dict(do="ask", say=question)]), "ask")
+                url = f"https://www.google.com/search?q={answer}"
+                self.request(answer, [dict(do="go", url=url)])
+                self.assertEqual(self.out, [url])
+
+    def test_new_order_instead_of_an_answer(self):
+        for order in ("Open YouTube", "play some jazz", "how tall is Everest"):
+            with self.subTest(order=order):
+                self.job = pilot.TerpPilot(None, self.brain, lambda *a: False)
+                self.assertEqual(self.request("Make a project sheet", [ASK]), "ask")
+                if order == "Open YouTube":
+                    self.assertEqual(self.request(order, [dict(do="think", needs="web")]), "done")
+                    self.assertEqual(self.out, [pilot.reflex.HOMES["youtube"]])
+                else:
+                    self.assertEqual(self.request(order, [dict(do="think", needs="web")]), "think")
+
+    def test_only_clean_navigation_and_the_original_destination(self):
+        self.assertEqual(self.request("Add a task in Todoist", [ASK]), "ask")
+        self.request("Anna Orchid", [dict(do="go", url="https://docs.example/new")])
+        self.assertEqual(self.out, ["https://docs.example/new"])
+        self.out.clear()
+        self.page.url = "https://todoist.com/app/"
+        self.page.rows[1]["label"] = "Title"
+        self.request("Another title", [dict(do="go", url="https://elsewhere.example/annA%20Orchid")],
+                     [dict(do="set", id=1, value="Another title"), dict(do="answer", say="Entered.")])
+        self.assertEqual(self.out, ["Another title"])
+
+    def test_repeated_public_lookup_asks_about_the_exact_words(self):
+        self.assertEqual(self.request("Make a project sheet", [ASK]), "ask")
+        self.assertEqual(self.request("Anna Orchid", [GO], [GO]), "ask")
+        self.assertIn("Shall I search the web for “Anna Orchid”?", self.talk[-1])
+        self.assertFalse(self.out + self.page.did)
+
+    def test_an_address_bar_is_not_the_sites_search_field(self):
+        self.page.rows[1].update(label="Address and search bar", web=False)
+        self.assertEqual(self.request("Add a task in Todoist", [ASK]), "ask")
+        self.request("Anna Orchid", [dict(do="type", text="Anna Orchid")], [dict(do="key", keys="enter")])
+        self.assertFalse(self.out + self.page.did)
+
+    def test_site_search_stays_on_the_site(self):
+        self.enterContext(patch.object(pilot, "HOST", pilot.HOST | {"sitesearch"}))
+        self.job.services["sitesearch"] = lambda s, w: self.out.append((w.url, s["text"])) or "found"
+        self.assertEqual(self.request("Add this to my shopping cart", [dict(do="ask", say="Which item?")]), "ask")
+        self.request("Kettle", [dict(do="sitesearch", text="Kettle"), dict(do="answer", say="Found.")])
+        self.assertEqual(self.out, [("https://shop.example/", "Kettle")])
+
+    def test_private_answer_can_be_used_in_the_active_mail_or_chat_program(self):
+        for app in ("thunderbird.exe", "slack.exe", "discord.exe", "outlook.exe"):
+            with self.subTest(app=app):
+                self.editor()
+                self.page.app = app
+                self.job = pilot.TerpPilot(None, self.brain, lambda *a: False)
+                self.job.hands = rig.Driver(self.page)
+                self.assertEqual(self.request("Write a draft here", [dict(do="ask", say="What should I write?")]), "ask")
+                self.request("Meet here at noon", [dict(do="set", id=1, value="Meet here at noon"), dict(do="answer", say="Entered.")])
+                self.assertEqual(self.page.rows[1]["value"], "Meet here at noon")
 
     def editor(self):
         self.page = rig.Native(dict(role="Edit", label="Project"), dict(role="Edit", label="Build"),
