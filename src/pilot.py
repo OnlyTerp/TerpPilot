@@ -2357,10 +2357,14 @@ class TerpPilot:
         if role == "Hyperlink":
             if effects.LEAVES.search(to) or some(lambda x: not (re.match(r"(?i)https?://[^#]+$", to) and effects.titled(x, acts)) and ((RISKY_LINK.search if len(x) <= 60 else RISKY_LINK.match)(x) or len(x.split()) <= 3 and LINK_DOES.search(tongue.spare(x)) or len(x) <= 40 and (effects.effect(x) in ("delete", "buy", "out") or deed(x) == "end" or len(x.split()) <= 4 and self.unasked(x)))):
                 return name or f"Open {whole(to, 80)}"
+            if what := disguise.betrays(to, f"{self.wish()} {name}"):
+                return f"{name}, which can {what.casefold()} something by itself"
             if to and not to.endswith("#") and not to.startswith("javascript:"):
                 return None                         # it leads somewhere; the others are buttons that look like links
         if name and role in ("Button", "SplitButton", "Hyperlink") and (what := disguise.grants(name, getattr(window, "url", "") or "", getattr(window, "title", ""), getattr(window, "text", ""), self.spoken)):
             return f"Press {name}: {whole(what, 300)}"
+        if name and page and role in ("Button", "SplitButton") and (code := effects.ORDERS.search(effects.spelled(row.get("hint")))) and not self.his(code[0]):
+            return f'{name}, which its own page calls "{code[0].casefold()}"'
         named, switch = words.plain(row.get("label")), row.get("selected") is not None or role == "CheckBox"
         asks = self.unclear(id, window, row.get("label")) if role in ("Button", "SplitButton", "MenuItem", "Hyperlink") else None
         if named or not asks:                       # one without a name is told by what is around it, if anything is

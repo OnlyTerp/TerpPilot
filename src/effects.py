@@ -277,7 +277,15 @@ TITLES = re.compile(r"(?:how (?:to|do i|can i|do you|does)|what (?:is|are|does)|
 def deed(label):
     """Is this one of the last buttons of the web, and of which kind?"""
     label = bare(" ".join(str(label or "").split()))
-    return next((k for k in DEEDS if DEEDS[k].match(label)), None) if len(label) <= 80 else None
+    if len(label) > 80:
+        return None
+    return next((k for k in DEEDS if DEEDS[k].match(label)), None) or (None if not (m := ALSO.match(label)) else "personal" if m["who"] else "install" if m["get"] else "pay")
+
+
+# A harmless word in front, and behind it something else: "Play - sign in to continue", "Find and download", "Search for $5". "Play Mira Vale - Join Me" is a song
+ALSO = re.compile(r"(?:play|watch|listen|stream|search|find|like|love|follow|up ?vote|star|repost)\b(?:(?:(?: now| free| video| it| this| all)*\s*[-,:(&+/|\u2013\u2014.]|.{0,60}?(?:&|\b(?:and|then|after|with)\b))\s*(?:(?:win|and|a|your|free|the|now)\W+)*"
+                  r"(?:(?P<who>sign[ -]?(?:in|up)|log ?in|register|join|create an account)|(?P<get>download|install|get the app)|subscribe|buy|rent|pay|bet|order|donate|(?:premium |free )*trial)\b"
+                  r"|.{0,60}?(?:[$\u20ac\u00a3\u00a5\u20b9] ?\d|\d ?(?:[$\u20ac\u00a3\u00a5\u20b9]|(?:dollars|euros|bucks|coins|credits|tokens)\b)))", re.I)
 
 
 def company(label, window):
