@@ -29,7 +29,7 @@ FIND = [re.compile(x) for x in (
 NEXT = re.compile(r"(?:(?:find|go to|show me|show) )?(?:the )?(next|previous) (?:one|match|place|mention|hit)|(?:find|show me) (?:the )?(next|previous)(?: one)?")
 COOKIES = re.compile(r"(?:(?:reject|decline|refuse|deny|turn down|say no to|get rid of|close|dismiss|clear|remove|no)(?: to)?(?: all)?(?: of)?(?: the| these| this| those| that| their| your)?(?: annoying| stupid| damn| fucking)?(?: optional| tracking)? "
                      r"cookies?(?: (?:banner|notice|popup|pop up|thing|message|wall|window))?)")
-POPUP = re.compile(r"(?:get rid of|close|dismiss|clear|exit)(?: out of)?(?: the| this| that)(?: annoying| stupid| damn| fucking)? (?:popup|pop up|overlay|newsletter(?: thing| popup| pop up)?|banner)")
+POPUP = re.compile(r"(?:get rid of|close|dismiss|clear|exit)(?: out of)?(?: the| this| that)?(?: annoying| stupid| damn| fucking)? (?:popup|pop up|overlay|newsletter(?: thing| popup| pop up)?|banner)")
 ZOOM = re.compile(r"(?:zoom|make (?:the (?:text|page|font|site|website)|this (?:text|page|site|website))(?= bigger| larger| smaller))(?: the page| this page| it)?(?: (?P<a>in|out|bigger|larger|smaller))?(?: (?:a (?:little|bit)(?: more)?|a little bit(?: more)?|some more|more|again))?(?: (?:to|at) (?P<b>[\w ]+?)(?: percent)?)?|"
                   r"(?:reset|undo) (?:the )?zoom|(?P<c>normal|default) zoom")
 TAB = re.compile(r"(?:(?:go|switch|get|jump|take me|bring me)(?: back)?(?: over)? to|open|show(?: me)?|find(?: me)?|bring up|pull up|where is|where'?s|which is) (?:the|that|my) (?:other )?tab (?:with|about|for|of|on|where|that has|that says|that mentions|containing|called|that's|that is)"
