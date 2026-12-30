@@ -1,5 +1,5 @@
 """Is what was changed what he said? "Tom's coming on Monday now", and the model chose Friday; or it changed the number of seats, which nobody had asked for.
-Both times it said "done", and the window did show what it had checked for.
+Or it took the line beside the right one: "Wren" for "Wrenna". Each time it said "done", and the window did show what it had checked for.
 
 So before a button that saves or sends is pressed, and before "done", what was put in is compared with his words, here and without a model. What does not fit is told to the
 model once in a job, and what it does then is its own business: nothing is held up for good, he is never asked because of it, and nothing here can approve anything.
@@ -8,6 +8,7 @@ It has to be quiet when the model is right, so it only speaks when his words are
 """
 import re
 
+import alike
 import proof
 import small
 import words
@@ -38,6 +39,8 @@ FORM = r"(?:form|rest|page|sheet|fields?|boxes|application|order|questionnaire)"
 WHOLE = re.compile(rf"\b(?:fill(?:ing|s)?|complete|finish)\b (?:(?:in|out|up) )?(?:(?:it|this|that|them|everything|all)\b(?! (?:up )?with\b)|(?:all )?(?:the|this|that|my|our)(?: \w+)? {FORM}\b|{FORM}\b)")
 CLOCK = re.compile(r"[-/.:]\d+[-/.:]|\d:\d")            # dates and times: "move it to three" is 15:00, and then it ends at 16:00
 GLUED = re.compile(r"(?i)\b(?:[a-z]+\d\w*|\d+[a-z])\b")       # 4K, A4 and 720p are names
+AS_THE = re.compile(r"\bas (?:the|his|her|its|a|an)\b")                # "pick noon as the shift"
+LINES = re.compile(r"\b(?:all|every\w*|each|both|rest|lines?|rows?|above|below|(?:one|line|row|right|just) (?:under|beside)|between|whoever|whole|entire|copy|them|these|those|two|three|first|second|third)\b")       # then the names alone do not say which lines he means
 ENGLISH = set("the to is for and of it with this that make set put change needs should has takes costs wants now he she his her".split()) | set(words.DIGITS)
 
 flat = lambda text: " ".join(words.numbers(re.sub(r"['\u2019]s\b", "", str(text or ""))))
@@ -63,10 +66,17 @@ def groups(window):
     return [g for g in out if sum(bool(r.get("selected")) for r in g.values()) < 2]
 
 
+def proves_nothing(goal, expect):
+    """Do these checks only look for words of his own request? That "Wrenna" stands in the window says nothing about what became of her shift."""
+    said = small.stems(flat(goal))
+    return bool(expect) and all(isinstance(x, dict) and set(x) == {"shows"} and small.stems(flat(x["shows"])) <= said for x in expect)
+
+
 class Field:
     """One thing that was put in: what stood there, and what stands there now."""
 
     def __init__(self, role, name, old, new, options=(), seen=("", 0)):
+        self.line, self.lines = "", ()          # what the line it stands in is called, and the other lines that have the same field, if its name does not tell
         self.role, self.name, self.old, self.new, self.options, self.seen = role, name or "", old, new, options, seen       # seen: what the window showed before, and how often the brain had been asked by then
 
     def same(self):
@@ -124,7 +134,17 @@ class Heed:
         elif do == "set" and isinstance(value, (str, int, float)) and not step.get("add"):
             known = key in self.was or page or role == "Edit" and key is not None or not getattr(window, "old", False)       # else the row may still be told as it was before another one was chosen
             self.next = key or step.get("id"), Field(role, name, (self.was.get(key) or row).get("value") if known else None, str(value), getattr(window, "options", {}).get(step.get("id")) or (), (getattr(window, "text", "") or "", len(self.told)))
+        if self.next and isinstance(self.next[1], Field):
+            self.placed(self.next[1], step.get("id"), window)
         return ""
+
+    def placed(self, field, at, window):
+        """The same field stands in several lines and is called the same in each: which line is this one's? The model is told that too, see alike.py. After the change it may stand somewhere else."""
+        alikes = [i for i, r in window.rows.items() if (r["role"], r.get("label")) == (field.role, field.name)]
+        if field.name and at in alikes and 2 < len(alikes) < 200 and (tree := getattr(window, "tree", "")):
+            in_ = {i: x.get("in") for i, x in alike.context(tree, window.rows, alikes).items()}
+            if all(in_.get(i) for i in alikes):
+                field.line, field.lines = in_[at], [x for i, x in in_.items() if i != at]
 
     def after(self):
         """It was done."""
@@ -170,7 +190,7 @@ class Heed:
         if whole and (left := self.untouched(window)):
             out.append(left[0])
             spoke += " " + " ".join(left[1])
-        return [x for x in (*out, self.number(window), self.unasked(odd, spoke), self.wrong_row(window)) if x]
+        return [x for x in (*out, self.number(window), self.unasked(odd, spoke), self.wrong_row(window), self.wrong_line(window)) if x]
 
     def other(self, chosen, options, old=None):
         """The options that stand word for word in his request, if the chosen one does not."""
@@ -287,3 +307,47 @@ class Heed:
                 if len(hits) > 1:
                     return ""
         return f"the goal says {q(hits.pop())}, but the row {q(self.row)} is selected" if len(hits) == 1 else ""
+
+    def lines(self, f, window):
+        """The lines of a list that have this field too: (what the line of this one is called, {the name of the field there: what that line is called})."""
+        if f.lines:                                         # "Shift" in each of them, and what is around it tells them apart
+            yield f.line, {f"{f.name} in {x}": flat(x) for x in f.lines}
+            return
+        ends = lambda label: {w[at].casefold() for at in (0, -1) if (w := re.findall(r"\w+", label or ""))}
+        mine = flat(f.name).split()
+        if not 1 < len(mine) < 15:
+            return
+        others = {t: label for r in window.rows.values() if r["role"] == f.role and (label := r.get("label")) != f.name and ends(label) & ends(f.name) and (t := flat(label))}
+        for way in (1, -1):                                 # "Shift, Wren" and "Wren: shift"
+            me = mine[::way]
+            family = [(t, label) for x, label in others.items() if (t := x.split()[::way])[0] == me[0]]
+            if len(family) < 2:                             # "Start date" and "Start time" are two fields and no list
+                continue
+            same = 1                                        # so many words are the name of the field
+            while all(len(t) > same + 1 and t[same] == me[same] for t in [me, *(t for t, _ in family)]):
+                same += 1
+            yield " ".join(me[same:][::way]), {label: " ".join(t[same:][::way]) for t, label in family}
+
+    def wrong_line(self, window):
+        """A list with a field in each line, "Shift, Wren" and "Shift, Wrenna": the one that was changed belongs to a line he did not name, and the line he did name has the same field."""
+        said = AS_THE.sub(" ", self.said)
+        if AROUND.search(said) or ABOUT.search(said) or small.PICKS.search(said) or WHOLE.search(said) or LINES.search(said):
+            return ""
+        whole = lambda g: f"{g.name} in {g.line}" if g.lines else g.name
+        for f in self.put.values():
+            for mine, others in () if f.same() else self.lines(f, window):
+                hits = {label: x for label, x in others.items() if within(x, said) and not set(x.split()) <= VAGUE | words.SMALL and not x.isdigit()}
+                hits = {label: x for label, x in hits.items() if not any(x != y and within(x, y) for y in hits.values())}          # "tea bowl" and not "bowl"
+                if len(hits) != 1 or not (own := small.stems(flat(mine))):
+                    continue
+                [(there, his)] = hits.items()
+                if own <= small.stems(said) and (not own <= small.stems(his) or own <= small.stems(re.sub(rf"\b{re.escape(his)}\b", " ", said))):
+                    continue                                # he named this one as well. "Lantern, broken" does not name "Lantern"
+                put = next((g for g in self.put.values() if whole(g) == there), None)
+                if not put or put.new == f.new:             # the right one has something of its own by now, so this is another matter
+                    return f"the goal is about {q(there)}, but {q(whole(f))} was changed from {self.shown(f.old)} to {self.shown(f.new)}"
+        return ""
+
+    @staticmethod
+    def shown(value):
+        return "ticked" if value is True else "not ticked" if value is False else q(value)
