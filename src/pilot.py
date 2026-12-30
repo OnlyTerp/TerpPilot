@@ -498,6 +498,7 @@ def unproven(extra):
     return said if isinstance(said, str) and not isinstance(extra, extras.Extra) else ""
 
 
+STARTS = re.compile(r"(?i)\b(?:updater?|start(?:ing|up)(?: up)?|loading|please wait|splash)\b\W*$")          # the title of what an office or an editor shows before its real window
 STARTING = re.compile(r"is still starting|was started, but its window did not appear")
 
 
@@ -8715,8 +8716,8 @@ class TerpPilot:
 
     def arrives(self, desktop, stopped, notice, most=75):
         """A program was started and is slow to come up, an office after an update for one. Waits for its window instead of asking the brain again and again, and goes on in it. Gives what to tell the brain, or nothing."""
-        a, spoke = self.awaited, False
-        while time.monotonic() < a["at"] + most:
+        a, spoke, busy = self.awaited, False, self.awaited["at"]
+        while time.monotonic() < min(a["at"] + most, busy + 30):         # half a minute, and longer while something says that it is starting
             if stopped():
                 raise Halt()
             for x in desktop.windows(0):
@@ -8743,10 +8744,13 @@ class TerpPilot:
             if not spoke and time.monotonic() > a["at"] + 8:
                 spoke = True
                 notice(f"Waiting for {a['name'][:60]}")
+            if any(STARTS.search(t) for t in [*(t for _, _, t in native.titles()), *(x["title"] for x in desktop.windows())]):
+                busy = time.monotonic()
             time.sleep(.25)
         self.awaited = None
+        took = round(time.monotonic() - a["at"])
         others = [x["title"][:80] for x in desktop.windows() if x["window_id"] not in a["before"]][:4]
-        return f"{a['name']} has not come up in {most} seconds." + (f" These are new: {json.dumps(others, ensure_ascii=False)}. It may ask something there" if others else " Open it another way")
+        return f"{a['name']} has not come up in {took} seconds." + (f" These are new: {json.dumps(others, ensure_ascii=False)}. It may ask something there" if others else " Open it another way")
 
     def ways(self, goal):
         """How a job of several parts is done here, and with which steps besides the presses. Once in a conversation, and an ordinary request never hears of it."""

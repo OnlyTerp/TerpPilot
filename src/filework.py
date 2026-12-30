@@ -107,6 +107,8 @@ After list, read and run write look: the answer comes next turn. change and writ
         first = bits[0].casefold()
         if re.match(r"[a-zA-Z]:", text) or text.startswith("~"):
             path = Path(os.path.expanduser(text))
+        elif "scratch" in [x.casefold() for x in bits[:-1]] and first != "scratch" and not (roots.get(first, Path(text)).joinpath(*bits[1:-1])).exists():
+            path = roots["scratch"] / bits[-1]          # it put it beside his files, and there is no such folder there
         elif first in roots:
             path = roots[first].joinpath(*bits[1:])
         else:
@@ -115,6 +117,8 @@ After list, read and run write look: the answer comes next turn. change and writ
             if len(there) != 1:
                 raise Trouble(f"{text} is " + ("in more than one place" if there else "not there") + ". Find its folder with sys find, or say the path from Desktop, Documents or Downloads on")
             path = there[0]
+        if not path.exists() and bits and first in roots and (real := self.elsewhere(path, roots[first])):
+            path = real                         # it left out a folder on the way
         base = next((r for r in [*roots.values(), *(x if x.is_dir() else x.parent for x in found)] if path == r or r in path.parents), None)
         if base is None or outside(path, base):
             raise Trouble("that is not in his own folders, and nothing was found there. Use sys find first")
@@ -123,6 +127,27 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble("that folder is private, on another PC, or no place to work in")
         self.open(path)
         return path, base
+
+    def elsewhere(self, path, root):
+        """The one file or folder of that name, in a folder of the same name, that lies deeper in there. Only if there is one."""
+        import playtest
+        parent = path.parent.name.casefold() if path.parent != root else ""
+        hits, left, seen = [], [(root, 0)], 0
+        while left and seen < 4000:
+            at, deep = left.pop(0)
+            try:
+                rows = list(os.scandir(at))
+            except OSError:
+                continue
+            for x in rows:
+                seen += 1
+                if x.name.casefold() == path.name.casefold() and (not parent or os.path.basename(at).casefold() == parent):
+                    hits.append(Path(x.path))
+                if deep < 4 and x.is_dir(follow_symlinks=False) and x.name not in playtest.SKIP and not x.name.startswith("."):
+                    left.append((Path(x.path), deep + 1))
+        if len(hits) > 1:
+            raise Trouble(f"{path.name} is in more than one place: {', '.join(x.as_posix() for x in hits[:5])}. Give the whole path")
+        return hits[0] if hits else None
 
     @staticmethod
     def open(path):

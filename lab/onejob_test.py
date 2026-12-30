@@ -252,7 +252,7 @@ class Slow(ledger_test.Lab):
         said = []
         with patch.object(pilot, "time", clock):
             told = p.arrives(ledger_test.Fake(windows=lambda *a: [dict(window_id=1, title="x"), dict(window_id=2, title="Recover documents?")]), lambda: False, said.append)
-        self.assertIn("has not come up in 75 seconds", told)
+        self.assertIn("has not come up in 30 seconds", told)
         self.assertIn("Recover documents?", told)
         self.assertEqual(said, ["Waiting for plan.ods"])
 

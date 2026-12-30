@@ -60,6 +60,18 @@ class Files(unittest.TestCase):
         self.refused(r"There is: .*cart\.js", "read", "Documents/shop-page/card.js")
         self.assertEqual(self.cards, [])
 
+    def test_a_folder_left_out_on_the_way(self):
+        """sys find says "notes.txt, in hopper", and hopper lies in Projects."""
+        deep = self.docs / "Projects/hopper"
+        deep.mkdir(parents=True)
+        (deep / "notes.txt").write_text("gravity 1100\n", "utf-8")
+        self.assertIn("gravity 1100", self.do("read", "Documents/hopper/notes.txt"))
+        self.assertIn("notes.txt (", self.do("list", "Documents/hopper"))
+        self.refused("there is no gone.txt", "read", "Documents/hopper/gone.txt")
+        (self.docs / "old/hopper").mkdir(parents=True)
+        (self.docs / "old/hopper/notes.txt").write_text("x", "utf-8")
+        self.refused("more than one place", "read", "Documents/hopper/notes.txt")
+
     def test_what_nobody_may_read(self):
         (self.shop / ".env").write_text("KEY=1", "utf-8")
         (self.shop / "passwords.txt").write_text("x", "utf-8")
@@ -152,6 +164,8 @@ class Files(unittest.TestCase):
     def test_a_script_of_its_own_lies_apart_and_he_sees_it(self):
         self.do("write", "scratch/job.py", text="print('made', 2 + 2)\n")
         self.assertEqual((self.cards, self.backs), ([], []))
+        self.do("write", "Documents/shop-page/scratch/other.py", text="1\n")
+        self.assertTrue((self.f.scratch() / "other.py").exists())
         self.assertIn("made 4", self.do("run", "Documents/shop-page", command="python scratch/job.py"))
         self.assertIn("job.py:\nprint('made', 2 + 2)", self.cards[0][1])
         self.assertEqual(sorted(x.name for x in self.shop.iterdir()), ["NOTES.txt", "cart.js"])
