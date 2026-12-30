@@ -204,13 +204,13 @@ def held_keys():
 HERS = set()            # windows in the background whose page got the cursor by a press from here. It has it until he brings that window to the front
 
 
-def carried(f):
-    """What this writes arrives as a whole, see goes_on()."""
+def carried(f, proves=True):
+    """What this writes arrives as a whole, see goes_on(). proves: it is text, and it goes into its box or nowhere. A single key can be meant for anything in this window."""
     @functools.wraps(f)
     def go(self, *given, **more):
         if self.fed_in is not None or self.fox:
             return f(self, *given, **more)
-        with self.goes_on(more.get("box") or next((x for x in given[:1] if isinstance(x, dict)), None) or self.cursor()):
+        with self.goes_on(more.get("box") or next((x for x in given[:1] if isinstance(x, dict)), None) or self.cursor(), proves):
             return f(self, *given, **more)
     return go
 
@@ -1486,8 +1486,8 @@ class Page(Window):
     asks, left, felt = "", None, None       # the browser's own question over the page; how it was before the last press; the spot that was just looked at
     cleared = ""                # what was closed on the way to a control
     touched = None                          # gives another number as soon as he clicks or types in this window himself
-    into, fed_in, pressed, went, lent = None, None, None, False, False         # see goes_on()
-    seat, headed, heard, spot, watchful = None, "", 0, None, 0        # what had the cursor when that was last proven; the title then; when Windows last heard of a key, and where the mouse was
+    into, fed_in, touched_was, left_mid, lent = None, None, None, False, False         # see goes_on()
+    seat, proves, headed, last_key, mouse_was, watchful = None, False, "", 0, None, 0        # what had the cursor when that was last proven; the title then; when Windows last heard of a key, and where the mouse was
     swapped = {}                # boxes that the page replaced while they were filled, and the new ones
 
     @property
@@ -2808,7 +2808,7 @@ class Page(Window):
             return                              # the key closed it
         native.FED[self.at["window_id"]] = time.perf_counter()
 
-    @carried
+    @functools.partial(carried, proves=False)
     def chord(self, keys, stay=None):
         """A key with ctrl, shift or alt held, for this window only: the user's own keyboard never sees it."""
         self.stir()
@@ -2945,9 +2945,9 @@ class Page(Window):
                 self.spaced = bool(NAMED.fullmatch(bit)) and self.mention(bit[1:], old)
         if self.signs and not more:             # it ended with a new line, and the editor began that one
             self.unsign(box)
-        if self.fed_in and not more:
+        if self.fed_in and self.proves and not more:
             self.ended()
-        if self.went and not more and not box and self.into and self.into["role"] == "Edit" and not self.into.get("is_password"):
+        if self.left_mid and not more and not box and self.into and self.into["role"] == "Edit" and not self.into.get("is_password"):
             self.whole(self.into, text)
 
     def by_now(self, box, end):
@@ -3685,7 +3685,7 @@ class Page(Window):
             return False
         return gone
 
-    @carried
+    @functools.partial(carried, proves=False)
     def key(self, name, stay=None):
         """stay: looks once more whether it may still be pressed, if it had to wait until he let go of a key of his."""
         name = name.casefold().replace(" ", "").replace("arrow", "")
@@ -3863,19 +3863,20 @@ class Page(Window):
         return (lambda: self.cursor_in(r, mine)) if self.fox else lambda: not self.astray(r)
 
     @contextlib.contextmanager
-    def goes_on(self, box):
+    def goes_on(self, box, proves=True):
         """What is typed here is typed to its end, also when he goes to another window meanwhile. Chrome then gives letters to no box any more, and says nothing: the rest of the text was simply gone.
         box: the one that has the cursor. When he clicks or types in this window himself, it is looked up whether the cursor is still there."""
-        self.into, self.fed_in, self.pressed, self.went, self.lent = box, "", self.touched and self.touched(), False, False
+        self.into, self.fed_in, self.touched_was, self.left_mid, self.lent = box, "", self.touched and self.touched(), False, False
         last, spot = (w.DWORD * 2)(8), w.POINT()
         u.GetLastInputInfo(last)
         u.GetCursorPos(c.byref(spot))
         held_keys()                             # what he pressed before does not count
-        self.seat, self.headed, self.heard, self.spot, self.watchful = None, native.title(self.at["window_id"]), last[1], (spot.x, spot.y), 0
+        self.proves = proves
+        self.seat, self.headed, self.last_key, self.mouse_was, self.watchful = None, native.title(self.at["window_id"]), last[1], (spot.x, spot.y), 0
         try:
             yield
         finally:
-            lent, self.into, self.fed_in, self.pressed, self.lent = self.lent, None, None, None, False
+            lent, self.into, self.fed_in, self.touched_was, self.lent = self.lent, None, None, None, False
             if lent and not self.in_front() and self.at["window_id"] not in HERS:      # it is not in front, and a chat would think that he reads it
                 u.SendNotifyMessageW(w.HWND(self.at["window_id"]), 6, 0, 0)
 
@@ -3908,15 +3909,17 @@ class Page(Window):
         else:
             other = u.GetForegroundWindow()
             if other and u.GetWindowThreadProcessId(w.HWND(other), None) == u.GetWindowThreadProcessId(w.HWND(self.at["window_id"]), None):
-                self.went = True
+                self.left_mid = True
                 if self.at["window_id"] not in HERS:       # else this page got the cursor by a press from here, and has it beside the one of his window
                     raise self.went_off("You went to another window of this browser")
             elif not self.lent:
                 out = c.c_size_t()
                 letgo.ask(u.SendMessageTimeoutW, w.HWND(self.at["window_id"]), 6, 1, 0, 2, 2000, c.byref(out))
-                self.lent = self.went = anew = True
+                self.lent = self.left_mid = anew = True
         called, was = native.title(self.at["window_id"]), self.headed
         self.headed = called
+        if not self.proves:
+            return front
         his = self.foremost()
         if (self.stirred(his) or called != was or anew) and not self.prove(his):
             return self.lit(True)               # he went to another window, or came back, while this was looked at
@@ -3926,15 +3929,15 @@ class Page(Window):
         """Has he pressed something in this window since the last letter? Then it waits until the browser has done what that asks for: ctrl+t moves the cursor a moment later. A press that comes from a program counts too."""
         now, last = self.touched and self.touched(), (w.DWORD * 2)(8)
         if not front:
-            self.pressed = now
+            self.touched_was = now
             return False
         u.GetLastInputInfo(last)
         spot = w.POINT()
-        if (last[1], now) == (self.heard, self.pressed) and not (time.perf_counter() < self.watchful and held_keys()):
+        if (last[1], now) == (self.last_key, self.touched_was) and not (time.perf_counter() < self.watchful and held_keys()):
             return False
         u.GetCursorPos(c.byref(spot))
-        keys, moved, same = held_keys(), (spot.x, spot.y) != self.spot, now == self.pressed
-        self.heard, self.pressed, self.spot = last[1], now, (spot.x, spot.y)
+        keys, moved, same = held_keys(), (spot.x, spot.y) != self.mouse_was, now == self.touched_was
+        self.last_key, self.touched_was, self.mouse_was = last[1], now, (spot.x, spot.y)
         if same and moved and not keys:         # only the mouse passed over it. Its button can come right behind that
             self.watchful = time.perf_counter() + .05
             return False
@@ -3948,11 +3951,11 @@ class Page(Window):
                 raise self.went_off("You are working in that window")
             letgo.pause(.01)
             u.GetLastInputInfo(last)
-            if last[1] != self.heard:
-                self.heard = last[1]
+            if last[1] != self.last_key:
+                self.last_key = last[1]
                 if held_keys():
                     rests = time.perf_counter()
-        self.pressed = self.touched and self.touched()
+        self.touched_was = self.touched and self.touched()
         return True
 
     def went_off(self, why):
@@ -3964,7 +3967,7 @@ class Page(Window):
         """The next letters go into this box and nowhere else, or none is sent: not into another tab, the address field, the search of the browser or a page that has come instead.
         No: meanwhile this window is not in front any more, or is again, so it has to be asked in another way."""
         end = time.perf_counter() + .3
-        while (self.doc or self.into) and (why := self.elsewhere_now(front)):
+        while not self.in_bar and (self.doc or self.into) and (why := self.elsewhere_now(front)):
             if self.foremost() != front:
                 return False
             if time.perf_counter() > end:
@@ -3977,17 +3980,19 @@ class Page(Window):
         if self.behind_tab():
             return "You went to another tab"
         try:
-            if self.into and self.lost(self.into):
-                return "The page took that box away"
+            if self.into and self.lost(self.into):         # many a page puts a new box in its place with the first letter
+                new = self.renewed(self.into)
+                if new is self.into or self.lost(new):
+                    return "The page took that box away"
+                self.into, self.seat = new, None
             if self.up_there():
                 return "The cursor went to the address field"
             at = client().GetFocusedElement() if front else self.focused()
             if at and self.seat and client().CompareElements(at, self.seat):
                 return ""
-            if self.into:
-                inside = at and self.kin(self.into["el"], at) or not front and self.into["el"].CurrentHasKeyboardFocus
-            else:
-                inside = at and self.lies_in(at, self.doc)
+            inside = at and self.into and self.kin(self.into["el"], at) or not front and (not self.into or self.into["el"].CurrentHasKeyboardFocus)
+            if not inside and at and (not self.into or not self.seat):         # before the first letter it counts where the cursor was found, wherever on this page that is
+                inside = not self.doc or self.lies_in(at, self.doc)
         except comtypes.COMError:
             return "The page changed"
         if not inside:
@@ -3997,14 +4002,15 @@ class Page(Window):
 
     def ended(self):
         """The last piece is out. He can have left while it was typed, so then the box has to show it."""
-        if not (why := (self.doc or self.into) and self.elsewhere_now(self.foremost())):
+        if not (why := not self.in_bar and (self.doc or self.into) and self.elsewhere_now(self.foremost())):
             return
         flat, tail, end = lambda t: re.sub(r"\s+", "", str(t or "")), self.fed_in[-24:], time.perf_counter() + .6
         while time.perf_counter() < end:
             if self.into and flat(tail) in flat(self.has_in_it(self.into)):
                 return
             letgo.pause(.03)
-        raise self.went_off(why)
+        if self.into and not self.lost(self.into) or self.behind_tab() or self.up_there():
+            raise self.went_off(why)            # else the page has gone on by itself, now that it has all of it
 
     @staticmethod
     def has_in_it(box):
