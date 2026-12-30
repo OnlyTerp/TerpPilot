@@ -4648,7 +4648,7 @@ class TerpPilot:
                 self.check()
                 pointing.check(self.host, step, window)
                 back = call(step, window)
-                pointing.used(self.host, step)
+                pointing.used(self.host, step, came=back)
             act = str(step.get("act") or "")
             if self.hazy is not None and self.in_steps == 1 and (not isinstance(back, Outcome) or back.done and back.proof == outcome.named(getattr(extra, "PROOF", ""), act)):
                 result = Outcome("unsure", back or str(self.hazy))      # it did it by way of another step, and nobody could see the end of that one
@@ -5388,6 +5388,13 @@ class TerpPilot:
                 if hit := self.reply_link(goal, reply):
                     return self.reflex(goal, start, desktop, sure=hit)
             pieces = [goal] if armed and armed[0] == goal else tongue.parts(goal)       # a step he showed is no sentence of his: in German 'Press "Öffnen"' would be "open Press"
+            if len(pieces) == 2 and self.host and not (self.guest or armed or self.open or self.shy or already):
+                if "file" in goal.casefold() and door.ask(self.host, "system", "named_request", goal):
+                    pieces = [goal]             # "find the atlas file and open it" is one lookup
+                elif reflex.plain(pieces[1]) == "open it":
+                    choice = pointing.quick(self.host, pieces[0], self.window)
+                    if isinstance(choice, pointing.Pick) and choice.get("how") == "open":
+                        return self.reflex(goal, start, desktop, sure=choice)
             if not (armed or self.guest or self.shy or self.open or already):
                 app = (getattr(self.window, "app", "") or "").casefold()
                 if ((len(pieces) > 1 or app == "notepad.exe") and daywords.whole(self.window, goal)
@@ -8326,6 +8333,8 @@ class TerpPilot:
             if desktop and not (hit or self.guest or self.shy or self.open) and (one := manyeyes.that_one(goal, self.replied, desktop)):
                 hit = reflex.Reflex("window", *one)
             hit = hit or reflex.find(goal, page, look if page is not None and not game else lambda: [], desktop)
+            if web and not (hit or game or independent or self.guest or self.shy or self.open) and (view := onhand.view_order(goal)) and reflex.plain(goal) == reflex.plain(self.goal):
+                hit = onhand.view(view, page, look())
             if game and (hit.kind in gaming.INSIDE if hit else gaming.PRESS.fullmatch(reflex.plain(goal))):
                 return end("declined", gaming.NO)
             if hit and hit.kind == "list":      # further up or down in one of the app's lists
