@@ -30,6 +30,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - "Turn on subtitles" and "turn off the subtitles" press the player's own button at once. It used to go through the settings of the player, for 8 seconds and more. Try this on a YouTube video.
 - "Give me the short version" on a page starts to read it right away. If TerpPilot has just told you something long, it still means that.
 - "Go to his channel" is done when the channel is there. It used to wait and think once more, because the address was not the one it had guessed.
+- Skipping ahead in a video that plays never leaves it paused.
+- "Open the first one" on a page of results no longer asks whether you mean the file you have just downloaded.
 - "Nearly there" is no longer among the words you hear while you wait. Often it was not true.
 - "Scroll down to the threats" goes to that section, not to its line in the table of contents at the top. Try this on a long Wikipedia page.
 - "Download this for me" takes the installer for your PC. It used to ask whether you want the one for Windows or the source code, or which processor you have. Try this on the page of a free program.
