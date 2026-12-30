@@ -34,6 +34,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Shorter answers.** Figures come first. TerpPilot can read a matching quote from the Google search it just opened, tells you which step failed, and leaves out repeated waiting messages. Try this: "What's 17 times 23?"
 - Android core, still separate from the preview: in tests with a pretend phone, "set another pasta timer for three quarters of an hour and five minutes" now gives a 50-minute timer called "pasta". The core also asks which volume you mean when several are shown and keeps a missed-call question read-only when you add "don't call back". "Play any mix on Spotify" asks for your first Daily Mix instead of a song with that name, a clearly named menu button can be opened with your yes, and a spoken yes counts only after the phone has read you the whole question.
 - **Cutting the start off a recording** can take seconds instead of a minute for a long one. In an evenly timed H.264 MP4, as OBS can make them, only the first pictures are made again. Other files are cut as before. Try this: "Cut the first ten seconds off my last recording."
+- "No wait, ask OMP instead" is sometimes heard as "No need to go and pee instead". Then the first agent got the request all the same. Now nothing is sent and it asks who should get it. Try this: "Hey Hermes, check the build. No wait, ask OMP instead." A real "no need to run the tests" still goes along.
 
 ### Known gaps
 
