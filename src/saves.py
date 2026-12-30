@@ -260,7 +260,11 @@ class Save:
         """A window that came up after it: a no, a question, or the news that it worked."""
         self.working = False
         for h in [b for b in boxes(self.hwnd, self.top) if b not in self.boxes]:
-            said, buttons = asking.words(h)
+            said, buttons = native.message(h)
+            if not (said or buttons):           # drawn by the program itself
+                said, buttons = asking.words(h)
+                if not native.u.IsWindow(h):    # it went while it was read
+                    continue
             if BUSY.fullmatch(said or ""):
                 self.working = True
                 continue
