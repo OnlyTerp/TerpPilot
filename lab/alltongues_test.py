@@ -9,13 +9,15 @@ from here import LAB, ROOT
 import re, sys, tomllib
 from pathlib import Path
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 if sys.platform != "win32":
     import native
     native.k.GetUserDefaultUILanguage = lambda: 0x409
-import handover, outside, tongue, words
+import effects, handover, native, outside, tongue, words
 from injection_test import Brain, Page, Rig
 from outcome import Outcome
+from page import Page as Web
 from pilot import TerpPilot, Window
 
 SAID = tomllib.loads(Path(LAB, "alltongues.toml").read_text("utf-8"))
@@ -133,6 +135,24 @@ def risk(label, guest=None, *more, **part):
     return it.risk(dict(do="click", id=1), Shown(label, *more, **part))
 
 
+def parts():
+    """What stands with a button on a page, as Chrome tells it: places and roles, and no boxes around them."""
+    text = lambda x, y, says, wide=200: ("Text", says, (x, y, x + wide, y + 20))
+    balance, report, press = [text(20, 40, "Saldo"), text(20, 75, "1 240,50 \u20ac")], [text(20, 300, "Report"), text(20, 330, "Last month, ready to read")], lambda x, y: ("Button", "vybrat", (x, y, x + 80, y + 24))
+    pages = dict(card=(True, [*balance, press(20, 110)]), row=(True, [text(20, 110, "EUR"), text(500, 110, "1 240,50 \u20ac"), press(900, 110)]),
+                 second=(True, [*balance, ("Button", "Deposit", (110, 110, 190, 134)), press(20, 110)]),
+                 elsewhere=(False, [*balance, *report, press(20, 360)]), above_a_list=(False, [*report, press(20, 360), text(20, 390, "12,90 \u20ac")]),
+                 column=(False, [text(20, 330, "1 240,50 \u20ac"), text(600, 330, "Visitors"), press(600, 360)]))
+    for name, (asks, some) in pages.items():
+        page = Web.__new__(Web)
+        page.body = tuple(dict(id=n, role=role, label=says, value="", at=at) for n, (role, says, at) in enumerate(some))
+        page.rows, page.labels, page.doc, page.blind, page.at = {r["id"]: r for r in page.body if r["role"] != "Text"}, [], True, False, dict(window_id=0)
+        page.around = lambda id: (page.above(page.rows[id], page.body), False)
+        id = next(r["id"] for r in page.body if r["label"] == "vybrat")
+        with patch.object(native, "zoom", return_value=1):
+            check("cs", "words with two meanings: what a page shows beside the button", name, effects.twofold("vybrat", page, id) == asks, page.own_part(id))
+
+
 def buttons(c, d):
     for act, labels in MONEY[c]["asks"].items():
         for x in labels:
@@ -195,6 +215,7 @@ if __name__ == "__main__":
         tongue.use(c)
         for part in (unasked, failed, buttons, twofold, answers, turns):
             part(c, SAID[c])
+        c == "cs" and parts()
     cs = list(sys.argv[1:] or SAID)
     print("| rule |", " | ".join(cs), "|\n|---|" + "---|" * len(cs))
     for rule, row in table.items():
