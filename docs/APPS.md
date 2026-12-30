@@ -28,16 +28,6 @@ Say what you want done, not where to click. TerpPilot reads the window in front,
 
 **Windows or a browser in another language.** Players, tabs, zoom, search boxes, menus and popups are also known by their German, French, Spanish, Portuguese and Italian names, whatever language you speak to it. This was only tested with stand-ins, not on such a PC.
 
-### Work on a table
-
-Select the table **including its headings**. Include both sides of any blank rows, but leave out totals and neighbouring tables. Use real dates or text like `2026-03-31`. Say “Total these by month.” Each year stays separate. Change an amount and the totals recalculate. Select the two result columns and say “Make a chart of that.”
-
-“Which customer owes the most?” groups outstanding balances by customer. “Highlight everything overdue” marks unpaid rows past their due date. “Clean up these names” puts a formula beside the table to remove extra spaces without replacing the originals. Select one formula to ask what it does. “Fix this formula” can correct a simple mistyped sum, not guess a missing range.
-
-In Calc or Excel, select matching tables in exactly three open files, one in each. Say “Put these three files together.” Check the file names before saying yes. This copies the values, not links to the other books. “Undo that” takes the change back. In Google Sheets, say yes before an edit because Google saves it immediately. Overdue flags and bar charts there use cells beside the table.
-
-“Summarize this in Word” and “Five slides from this” start a new, unsaved draft from the selected table or from text in a document. LibreOffice uses Writer and Impress; Microsoft Office uses Word and PowerPoint. Tables use the actual figures. For documents, select a passage or leave nothing selected for the whole text. If the model is offline you get labelled extracts instead.
-
 ### Game props in Blender
 
 On Windows, switch on `blender` in TerpPilot's [Add-ons](ADDONS.md#try-one-now). In Blender go to **Edit → Preferences → Add-ons → Install from Disk** (in the drop-down menu), choose [kit/blender_pilot.py](../kit/blender_pilot.py) from the same TerpPilot folder and enable **TerpPilot**. Close Preferences. To stop the connection, disable it in Blender too. Tested with Blender 4.5 LTS.
@@ -52,6 +42,16 @@ Keep one Blender window in front, a 3D viewport open, playback paused and Global
 - "What's wrong with this mesh?" checks the evaluated triangle count against the [general Roblox mesh limit](https://create.roblox.com/docs/art/modeling/specifications), scale and signs of bad normals. It's a warning, not a guarantee that an engine will accept it.
 - "Point the camera at this." "Render a preview" saves a small PNG of the scene. "Export this for Roblox" or "Export the selection for Unity" saves an FBX; "Export this for Godot" saves a GLB. You can name either format. Exports are static, with modifiers. Look in **TerpPilot Exports** in your Windows home folder. Nothing is uploaded or overwritten.
 - "Blender, undo all of it in one go" undoes the last group of consecutive voice edits, not the exported files. After a hand edit, mode change or file switch, use Blender's **Edit → Undo History** instead.
+
+### Work on a table
+
+Select the table **including its headings**. Include both sides of any blank rows, but leave out totals and neighbouring tables. Use real dates or text like `2026-03-31`. Say “Total these by month.” Each year stays separate. Change an amount and the totals recalculate. Select the two result columns and say “Make a chart of that.”
+
+“Which customer owes the most?” groups outstanding balances by customer. “Highlight everything overdue” marks unpaid rows past their due date. “Clean up these names” puts a formula beside the table to remove extra spaces without replacing the originals. Select one formula to ask what it does. “Fix this formula” can correct a simple mistyped sum, not guess a missing range.
+
+In Calc or Excel, select matching tables in exactly three open files, one in each. Say “Put these three files together.” Check the file names before saying yes. This copies the values, not links to the other books. “Undo that” takes the change back. In Google Sheets, say yes before an edit because Google saves it immediately. Overdue flags and bar charts there use cells beside the table.
+
+“Summarize this in Word” and “Five slides from this” start a new, unsaved draft from the selected table or from text in a document. LibreOffice uses Writer and Impress; Microsoft Office uses Word and PowerPoint. Tables use the actual figures. For documents, select a passage or leave nothing selected for the whole text. If the model is offline you get labelled extracts instead.
 
 ### Pages, searches and shortcuts by name
 
@@ -115,8 +115,37 @@ Lists, forms and copying between windows have been tried on practice pages, not 
 
 - **Ask the whole document.** "How much is the deposit in this PDF?" "Sum this page up." It reads all of a page, a PDF in Chrome or Edge, a log or an error, not only what shows. Of a PDF made of pictures it reads only the page that is showing. The text goes to your brain, and of a very long one only a part.
 - **Your calendar.** "Put dentist on my calendar Thursday at 3." It asks with the exact day and time, then saves the entry in Google Calendar or Outlook in your browser. "Undo that" cannot take it out again.
+- **Team chat.** In Slack, Discord and Microsoft Teams it tells you what is unread without opening it where the app allows that, and otherwise marks it as unread again. In Teams the other person can still see that you opened a private chat. It sends one message for one yes, to the person, channel or thread on the card, and sends nothing if the page shows another place by then. It never writes over a message you have begun. The app has to be set to English. Tried on copies of the three pages, not yet with real accounts.
+- **Your mail.** "What needs an answer today?" "Find the invoice from Lena." "Reply that Thursday works, friendly." "Shorter." "Send it." In Thunderbird, and in Gmail or Outlook in your browser. A draft sounds like your own mails, and "send it" asks with the name, the subject and the text first. With two people of one name it asks which. It answers one person unless you say "all".
+- **What comes with a mail.** "Save the attachment to my invoices folder." "Forward this to Tom, tell him it's his now." "Unsubscribe from this." "Archive all of these" takes the mails you chose.
+- **Move a meeting.** "Move the 3 o'clock to tomorrow and tell them." It asks with both times and the names of those who hear of it, in Thunderbird, Google Calendar and Outlook in your browser. It leaves alone what repeats and what somebody else called.
 - **Clear out your mail.** Ask it to delete the mails of one sender, with Gmail or Outlook in front, in your browser. You see the list first, and they go to the trash of your mail. It takes the mails that its search shows, so there may be more.
 - **Put in your signature.** Ask it to sign a PDF form with a picture of your signature. Only a picture that you name, only in a PDF form with a place to sign, and only after your yes. It is a picture, not a digital signature. The original stays as it is.
+
+## Calls and meetings
+
+Zoom, Teams, Meet, Discord and Slack. No bot joins your call.
+
+**Notes.** Say "Take notes on this call." It begins only then, never by itself. The bar shows "Taking notes of this call" the whole time, and one click there ends it. It tells you once at the start of each call that the others should know: telling them is your part, and in some places it is the law.
+
+| Say | You get |
+|---|---|
+| "What did they just say?" "Sorry, I missed that." | the last sentences, with who said them |
+| "Who promised what?" "What do I have to do?" "What did Ben say he'd do?" "When's that due?" | what somebody really took on, with the day. A day that was changed later in the call counts, and "we should some day" does not |
+| "What did we decide?" "Any open questions?" "What did she say about the budget?" | decisions, questions nobody answered, or the words themselves |
+| "Recap the call." "What did I miss, I was away for five minutes?" | all of it, or only the last minutes |
+| "Put my tasks on my to-do list." "No, just the invoice thing." | your own tasks in your list, with the day |
+| "Draft the follow-up email." | a draft in Gmail or Outlook if one is open in your browser, else in your mail program. It is never sent, and To stays empty |
+| "Remind me of that before the next call." | ten minutes before the next entry in [your calendar](#long-pages-mail-and-papers), or, if it does not know your calendar, the moment your next call opens |
+| "That was Maya." "That was Maya, not Kate." | the right name for that voice, from the start of the notes |
+| "Off the record." "Back on the record." "Stop taking notes." "Delete the notes from that call." | it stops writing, goes on, ends, or deletes after your yes |
+
+- **Who is who.** It tells voices apart on your PC. For that it asks once whether it may fetch a file of 28 MB. Names come from the tiles of the call where the program shows them, from what people call each other, and from you. Where it is not sure it says "voice 2" and not a name.
+- **What stays on your PC.** Everything: the sound is turned into words here and then dropped, and the words lie in `data/addons-data/callnotes` as long as your call logs do. Finding tasks and decisions needs no AI model. Say "Write up the call with my model" for a fuller text: then the words of that call go to your AI model, and it tells you to whom. What comes back is checked against the call, and a name, a number or a day that nobody said is left out. With the ChatGPT voice, what is read out to you goes there, as always.
+- **Your own words** come from your microphone. What you say while you are muted in the call, or to TerpPilot, is left out, as far as the call shows its mute button.
+- **How good it is.** It was tried with invented calls of two to four minutes and computer voices, played through a sound cable. In calls it had never met before, it found nearly all tasks, most with the right name. It got the day wrong or left it out for about every third task, and it missed more than half of the decisions. Your own model does better with days and decisions, so ask for “write up the call with my model” when they matter. Nobody has used it in a real call yet. Rooms with several people at one microphone, strong accents and people talking over each other will be worse. The rules for tasks and decisions know English only. Read the draft before you send it.
+
+**In the call.** "Mute me." "Raise my hand." "Share this window." "Share my screen." "Stop sharing." They press the buttons of the call from whatever window you are in. Sharing asks first, with the name of the window that the others will see, and then chooses exactly that one. If it is not in the list, nothing is shared. This was tried with practice calls and with Chrome's own question what to share, not in the real Zoom, Teams, Meet or Discord.
 
 ## Dictation
 

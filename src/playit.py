@@ -13,6 +13,7 @@ import deck
 import disguise
 import onhand
 import page as pages
+import pagelist
 import phrasing
 import reflex
 import sent
@@ -59,6 +60,9 @@ NO_TUNE = re.compile(r"\b(?:names?|titles?|lyrics?|chords?|tabs|sheet|what|who|w
 NOT = re.compile(r"\b(?:with me|against|role|louder|quieter|softly|shuffle|speed|files?|folders?|downloads?|usb|slides?|slideshow|presentation|voice ?mails?|messages?|recordings?|latest|newest|chess|by ear|tv|kitchen|speakers?|headphones|full ?screen|on (?:repeat|loop)|"
                  r"(?:my|your|our|his|her|their) (?:\w+ )?(?:playlists?|music|songs?|videos?|clips?|last|mix(?:es)?|library|favou?rites?|likes?|liked|queue|podcasts?|shows?|games?)|(?<=\w )(?:when|while|if|until|till|before|after|because|so) (?:i|i'm|i've|you|he|she|we|they|it|the)|in (?:a|an|one|two|three|five|ten|\d+) (?:\w+ )?(?:seconds?|minutes?|hours?)|"
                  r"every (?:day|night|morning|evening|hour|time)|the (?:games?|playlist|podcast|audiobook|radio|last|piano|guitar|drums|lottery))\b|\b(?:back|along|again|dead|dumb|tonight|tomorrow|last|playlist|outside)$|^(?:around with|it|that|this|them) ")
+# "Whoever's got the most viewers", "the newest one": that has to be compared on the page, and is no title to look for
+_BEST = r"(?:newest|oldest|latest|longest|shortest|biggest|largest|smallest|highest|lowest|best|worst|loudest|(?:most|least)(?: [\w-]+)?)"
+RANKED = re.compile(rf"(?:.* )?(?:most|fewest|least|highest|lowest|biggest|largest) (?:\w+ )?(?:views?|viewers?|viewed|watched|watching|watchers|people|popular|likes?|liked|plays?|played|streamed|streams|listeners|listened|followers|followed|subs|subscribers|comments|audience|crowd|numbers?|counts?)(?: \w+)?(?: (?:right )?now)?|(?:the )?{_BEST}(?: (?:{KIND}|streamer|channel|stream))?")
 # Not now, or not here: "play the second video later", "play that on my phone". A title may end like that as well: "See You Later"
 _WHO = r"(?:i|i'm|i've|you|he|she|we|they|it|the|my|this|that)"
 AWAY = re.compile(r"(?P<rest>.+?) (?:later(?: on| today)?|tonight|tomorrow(?: \w+)?|this (?:evening|afternoon|weekend)|(?:next|on) (?:week|(?:mon|tues|wednes|thurs|fri|satur|sun)day)|(?:before|after) (?:this|that|lunch|dinner|breakfast|work|school|bed|the \w+)|(?:in|after) (?:a|an|half an|a few|one|two|three|five|ten|\w+teen|\w+ty|\d+)(?: \w+)? (?:seconds?|minutes?|mins?|hours?|while|bit)|"
@@ -203,6 +207,8 @@ def wanted(what, hunt=False):
             return dict(n=0, short=True)
         if NEXT.fullmatch(what):
             return dict(next=True)
+        if (by := pagelist.thing(what)) and "by" in by:         # "the most watched one"
+            return by
         if m := PLACED.fullmatch(what):
             n = PLACE[m["n"]] if m["n"] else int(reflex.NUMBERS.get(m["figure"] or m["behind"], m["figure"])) - 1
             return dict(n=n, **(dict(short=True) if (m["of"] or "").startswith("short") else {}))
@@ -221,6 +227,9 @@ def wanted(what, hunt=False):
     if re.match(rf"(?:that|this) .*\b{KIND}\b", name) and not re.search(r"\b(?:again|back)\b", name):
         name = name[5:]                         # "that lullaby song the kids like": he describes it, and a search finds it
     title, by, maker = name.rpartition(" by ")
+    ranked = not by and RANKED.fullmatch(what if m else name) and not (m is None and not re.match(r"(?:the|that|who|which|what)", what) and len(name.split()) < 3)
+    if ranked:
+        return dict(name=name, seen=True, ranked=True, **more)
     seen = bool(NOT.search(maker if by else name) or tunes.GAME.search(name) or tunes.CARDS.fullmatch(what) or tunes.LATER.search(name) or tunes.BACK.search(name))
     return dict(name=name, **more, **(dict(some=True) if some else {}), **(dict(seen=True) if seen else {}), **(dict(shown=True) if m else {}), **(dict(hunt=True) if hunt else {}), **(dict(ends=True) if m and m["b"] and not m["by"] else {}))
 
@@ -368,9 +377,9 @@ def things(rows, url):
     if site.endswith("soundcloud.com"):         # a track says whose it is. Its own pages about the site have addresses of the same form
         found = {k: x for k, x in found.items() if x.by or not SOUNDCLOUD.search(x.row.get("value") or "")}
     if site == "twitch.tv":                     # the channels at its left edge are on every page
-        aside = [k for k, x in found.items() if x.row["at"][0] < 60 and x.row["at"][2] - x.row["at"][0] < 300]
-        if len(aside) < len(found):
-            found = {k: x for k, x in found.items() if k not in aside}
+        left = min((r["at"][0] for r in rows if r.get("web", True) and r["at"][2] > r["at"][0]), default=0)       # the window can stand anywhere
+        found = {k: x for k, x in found.items() if x.row["at"][0] >= left + 60 or x.row["at"][2] - x.row["at"][0] >= 300}
+        if found:
             line, order = None, {}                  # what the page writes first is not what stands first on it
             for x in sorted(found.values(), key=lambda x: x.row["at"][1]):
                 line = x.row["at"][1] if line is None or x.row["at"][1] > line + 60 else line
@@ -495,7 +504,7 @@ class Playit:
                 return dict(got, do="playit", more=True)
             if tunes.wish(reflex.plain(said)):
                 return None                     # music behind what he does: tunes.py
-        if not web and not name and not (got.get("it") and self.named()):
+        if not web and (not name and not (got.get("it") and self.named()) or "by" in got):
             return None
         ends = got.pop("ends", False)
         return dict(got, do="playit", **(dict(more=True) if name and not ends or got.get("heard") else {}))      # more: "Blue in Green" may go on, "by Miles Davis". "The Miles Davis one" does not
@@ -657,14 +666,17 @@ class Playit:
         if step.get("key"):
             return next((x for x in found if x.key == step["key"]), None) or next((x for x in choice[1] if x.key == step["key"]), None) if choice else None
         if name:
-            fits = self.fits(name, full) or self.fits(name, found)
-            if step.get("seen") and not step.get("shown"):          # "... later": only if that is a word of its title
-                fits = [x for x in fits if share(core(name), x) == 1]
+            def named(pile):
+                fits = self.fits(name, pile)
+                if step.get("seen") and not step.get("shown"):      # "... later": only if that is a word of its title. "The shortest" is none of the #shorts
+                    fits = [x for x in fits if share(core(name), x) == 1 and (not step.get("ranked") or set(core(name)) <= set(tokens(x.title)))]
+                return fits
+            fits = named(full) or named(found)
             if not fits and watching and share(core(name), Thing("", page.title, "", None)) == 1:
                 return self.go_on(page)         # it is the one that is open
             if not fits and not watching:
                 every = things(self.all(page), page.url)         # further down
-                fits = self.fits(name, every)
+                fits = named(every)
             if len(fits) > 1 and not self.searched(name, page) and not self.alike(fits, name) and any(share(core(name), x._replace(by="")) == 1 for x in fits):        # "the one by them", and several are: the first
                 self.choice = time.time(), sorted(fits[:2], key=lambda x: x.row["id"])
                 return "ask"
@@ -674,6 +686,14 @@ class Playit:
                 return self.media_key("next", page)
             at = next((n for n, x in enumerate(full) if self.last and x.key == self.last.key), None)
             return full[at + 1] if at is not None and at + 1 < len(full) else full[1] if at is None and len(full) > 1 else None
+        every = self.all(page) if step.get("by") or "n" in step and not shorts else []
+        theirs = pagelist.own(every, page.url) if every and "n" in step else None
+        # what is written on them decides, or the page's own list holds none of what can be played: the live ones at its edge are not "the first one"
+        if step.get("by") or "n" in step and (not full and not MEDIA.search(host_of(page.url)) or theirs and not {x.row["id"] for x in full} & {r["id"] for t in theirs.things for r in t.rows}):
+            hit, g = pagelist.choose(every, page.url, step.get("n"), step.get("by"))
+            if step.get("by") and not {t.row["id"] for t in g.things} & set(page.rows):
+                raise Unsure("nothing of that list shows yet")
+            return next((x for x in found if x.key == key_of(hit.to)), None) or Thing(key_of(hit.to) or hit.to or hit.title, hit.title, "", hit.row)
         if "n" in step:
             n = int(step["n"])
             if n >= len(full):                  # further down than what shows

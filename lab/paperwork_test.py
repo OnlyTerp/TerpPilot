@@ -179,6 +179,38 @@ with tempfile.TemporaryDirectory() as tmp:
     d.during = None
     print('PASS merged page contents, invalid omission and Stop')
 
+    def planned(said, **step):
+        """Words no rule knows: the planner names the operation, never the files."""
+        d.cards.clear()
+        d.me.past.begin()
+        d.said_ = said
+        assert not d.quick(said, d.win), said
+        return d.chores.serve(dict(do='chore', **step), d.win)
+
+    merged.unlink()
+    assert d.quick('combine these into one pdf', d.win) == dict(do='chore', act='pdf')
+    d.run('combine these into one pdf')
+    assert len(pypdf.PdfReader(merged).pages) == 3 and len(d.cards) == 1
+    d.back()
+    planned('stitch these together but drop the last page and page one', act='paperwork', job='merge', skip=[-1, 1])
+    assert [p.extract_text().splitlines()[0] for p in pypdf.PdfReader(merged).pages] == ['Invoice number: 006'] and 'Leave out pages 1, 3' in d.cards[0][1]
+    d.back()
+    assert not merged.exists()
+    for step, reason in ((dict(act='pdf'), 'leaves something out'), (dict(act='paperwork', job='merge', skip=[9]), 'outside'), (dict(act='paperwork'), '"job"'),
+                         (dict(act='paperwork', job='names', by=['total', 'date']), '"by"')):
+        try:
+            planned('stitch these together but drop the last one', **step)
+        except pc.Trouble as e:
+            assert reason in str(e) and not d.cards, e
+        else:
+            raise AssertionError(step)
+    before = snapshot(d)
+    planned('call these by date and customer', act='paperwork', job='names', by=['date', 'customer'])
+    assert snapshot(d).keys() - before.keys() == {f'2026-11-21 - Acme {i}.pdf' for i in (5, 6, 42)} and len(d.cards) == 1
+    d.back()
+    assert snapshot(d) == before
+    print('PASS words for the planner: joined with pages left out, one plan, refusals, names and undo')
+
     form = d.folder / 'Form.pdf'
     form.write_bytes(pdf_pages.pdf([('', [pdf_pages.box(150, 750-i*30, 410, 770-i*30, name)
                                           for i, name in enumerate(['Customer', 'Invoice', 'Total', 'Signature', 'City'])])]))
@@ -189,6 +221,10 @@ with tempfile.TemporaryDirectory() as tmp:
     assert {n: x.get('/V') for n, x in got.items()} == dict(Customer='Acme 5', Invoice='005', Total='5.50', Signature=None, City=None)
     assert 'City' in result and 'Signature' in result and len(d.cards) == 1
     assert all((d.folder / k).read_bytes() == v for k, v in before.items())
+    d.selected = [form, d.selected[1]]
+    planned('the form wants the same details as this invoice, fill it in', act='paperwork', job='form')
+    assert len(d.cards) == 1
+    d.back()
     print('PASS verified form copy; unsupported and signature fields stay blank')
 
     d.addons['teach'] = Box(watch=Box(rows=True), draft=None, quick=lambda *a: None)

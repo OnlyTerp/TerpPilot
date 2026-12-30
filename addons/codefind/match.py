@@ -47,8 +47,8 @@ CUT = re.compile(r"[A-Z]{2,}s(?![a-z])|[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|
 
 
 def cut(name):
-    """parseHTTPConfig2 is parse, http, config and 2."""
-    return [x.casefold() for x in CUT.findall(name[:120])]
+    """parseHTTPConfig2 is parse, http, config and 2. The zeros in front of 0042_add_index nobody says."""
+    return [x.lstrip("0") or "0" if x.isdigit() else x.casefold() for x in CUT.findall(name[:120])]
 
 
 @functools.lru_cache(20_000)

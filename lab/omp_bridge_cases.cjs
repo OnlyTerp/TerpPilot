@@ -26,7 +26,7 @@ async function trial(test) {
 	let id = "session", title = "Login", file = "/log/one", idle = slow;
 	const ticket = "/terppilot/session.71.ticket";
 	const card = "/terppilot/session.71.json";
-	let busy = false;
+	let busy = false, held = 0;
 	function read(name) {
 		if (name === extension && busy && test !== "busy card") throw Object.assign(Error("busy"), { code: "EBUSY" });
 		if (name === card && busy && test === "busy card") throw Object.assign(Error("busy"), { code: "EBUSY" });
@@ -45,7 +45,11 @@ async function trial(test) {
 		mkdirSync() {}, existsSync: name => files.has(name),
 		readdirSync: dir => [...files.keys()].filter(n => path.posix.dirname(n) === dir).map(n => path.posix.basename(n)),
 		readFileSync: read, unlinkSync: remove, writeFileSync: (name, value) => files.set(name, value),
-		renameSync(a, b) { files.set(b, read(a)); remove(a); },
+		renameSync(a, b) {
+			// Windows, while TerpPilot or a virus scanner has the card open.
+			if (b === card && held > 0) { held--; throw Object.assign(Error("held"), { code: "EPERM" }); }
+			files.set(b, read(a)); remove(a);
+		},
 	});
 	const ctx = {
 		abort() { aborts++; },
@@ -199,6 +203,12 @@ async function trial(test) {
 	}
 	// An unresolved idle turn must never hold the polling lock. Fail if the
 	// isolated fixture would otherwise exit with a promise still pending.
+	if (test === "held card" || test === "held a moment") {
+		held = test === "held card" ? 1000 : 2;
+		hooks.message_start({ message: { role: "user", attribution: "agent", content: frame } }, ctx);
+		assert.equal(JSON.parse(read(card)).activeRef === "c".repeat(32), test === "held a moment", "a moment is waited for");
+		held = 0;
+	}
 	const tick = () => Promise.race([poll(), new Promise((_, reject) =>
 		setImmediate(() => reject(Error("poll blocked by " + test))))]);
 	if (test === "transient read") {
@@ -251,7 +261,7 @@ async function trial(test) {
 		return;
 	}
 	await poll(); // No message can be sent twice.
-	const accepted = ["usual", "steer", "name", "old callback", "transient read", "missing card", "busy card", "restart in rename", "signed in"].includes(test);
+	const accepted = ["usual", "steer", "name", "old callback", "transient read", "missing card", "busy card", "held card", "held a moment", "restart in rename", "signed in"].includes(test);
 	assert.deepEqual(sent, accepted ? [["test", test === "steer" ? "steer" : "followUp"]] : [], test);
 	assert.equal(files.has(ticket + ".yes"), accepted, test);
 	if (accepted) assert.equal(JSON.parse(read(ticket + ".yes")).ok, true);
@@ -267,7 +277,7 @@ async function trial(test) {
 (async () => {
 	for (const test of ["long turn", "no event", "renamed", "raw", "usual", "steer", "name", "title", "file", "cwd", "switch", "idle", "disconnect",
 		"withdraw", "reconnect", "error", "resumed", "expired", "late expiry", "late stop", "stop", "new target", "shutdown",
-		"old callback", "pending disconnect", "transient read", "busy card", "restart in rename", "replaced during poll", "missing card"]) await trial(test);
+		"old callback", "pending disconnect", "transient read", "busy card", "held card", "held a moment", "restart in rename", "replaced during poll", "missing card"]) await trial(test);
 	for (const test of ["signed out", "signed in", "terminal clears question"]) await trial(test);
 	for (const what of ["active", "replacement", "queued", "later turn", "approval", "unsupported", "stale"]) await trial("abort " + what);
 })().catch(error => { console.error(error); process.exitCode = 1; });

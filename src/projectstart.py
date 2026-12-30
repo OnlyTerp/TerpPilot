@@ -1,0 +1,305 @@
+"""The first coding request and its local preview, bound to the same new folder."""
+import os
+import re
+import threading
+import time
+from pathlib import Path
+
+import native
+import pc
+import privacy
+import projectrun
+
+
+PRODUCT = r"(?:landing page|web ?site|web ?page|web ?app|portfolio site|app|game|platformer|web dashboard|tool (?:that|to)|(?:godot|python|flask|react|node|vite|fastapi|javascript) (?:project|server|api|tool|script))"
+BUILD = re.compile(r"(?:(?:lets |please |can you |could you )*(?:make|build|create|code|write|put together|set up|spin up|scaffold|start|begin)(?: me)? |i (?:want|need)(?: to (?:make|build|start))? )"
+                   rf"(?:a |an |my )?(?:(?!(?:on|in|with|for|to|from|the|this|that) )[\w-]+ ){{0,6}}?{PRODUCT}\b.*|"
+                   rf"(?:a|an) (?:little |simple )?(?:{PRODUCT}|tool) (?:that|to|for) .+")
+UNSAFE = re.compile(r"\b(?:publish|upload|post|push|deploy|send|delete|wipe|buy|pay|install|approve|permission|password|token|secret|cancel|instead|dont|don['’]t|never|not|replace|overwrite|existing|yesterday|last project|this project|current project|claude|tern|hermes|t3|antigravity)\b", re.I)
+# Only an explicit reference can reach back across other apps and projects.
+LAST = r"(?:(?:my|the|our) )?(?:(?:last|latest|previous) (?:coding |code |software )?project|(?:coding )?project from yesterday)"
+RUN = re.compile(rf"(?:open|launch|start|run|preview|bring up|pull up|reopen|fire up) {LAST}(?: and (?:get it running|run it|start it|show me the preview)| in (?:my |the )?browser)?|get {LAST} (?:up and )?running")
+STATE = r"(?:where (?:was i|were we|did (?:we|i) (?:leave off|stop))|what (?:was i|were we) (?:working on|building|making)|catch me up|whats the (?:status|state))"
+WHY = r"why (?:wont|will|doesnt|isnt|cant|didnt|is) {} (?:not )?(?:start|run|load|open|work|running|starting|working|loading)"
+LAST_STATE = re.compile(rf"{STATE} (?:on|of|with|in) {LAST}")
+LAST_WHY = re.compile(WHY.format(LAST) + rf"|whats missing from {LAST}")
+RECENT_RUN = re.compile(r"(?:show me (?:the preview|what we built|what we made)|get (?:it|my project) (?:up and )?running|run (?:the |my )?project in (?:my |the )?browser|start the dev server|launch the app again)(?: again)?")
+RECENT_STATE = re.compile(rf"{STATE}(?: (?:on|of|with|in) (?:my |the |our )?project| yesterday)?")
+RECENT_WHY = re.compile(WHY.format(r"(?:it|(?:the |my |our |this )?(?:project|app|website|game|dev server|server|preview))") +
+                        r"|whats (?:stopping (?:the|my) (?:app|project|server) from (?:starting|running)|missing from (?:my|the) project)")
+OTHER = re.compile(r'\b(?:spreadsheet|excel|powerpoint|sheets|presentation|lyrics|video|intro|podcast|movie|speech|story|logo|copy|outline|ideas?|mockup|mock up|instructions|tutorial|explain|describe|draft|rather|instead|change|update|edit|fix)\b')
+NAMES = {'codex': 'Codex', 'omp': 'OMP'}
+RESERVED = re.compile('con|prn|aux|nul|com[0-9]|lpt[0-9]')
+
+
+def intent(text, remembered, window):
+    text = text.replace("'", '').replace('’', '')
+    if remembered:
+        for action, pattern in (('run', RUN), ('where', LAST_STATE), ('why', LAST_WHY)):
+            if pattern.fullmatch(text):
+                return action
+        # A window can give "it" quite another meaning. Playtest owns the
+        # project in front. Without one, a recap can span the night.
+        if window is None:
+            age = time.time() - remembered['at']
+            if 0 <= age < 36 * 3600 and RECENT_STATE.fullmatch(text):
+                return 'where'
+            if 0 <= age < 1800:
+                if RECENT_WHY.fullmatch(text):
+                    return 'why'
+                if RECENT_RUN.fullmatch(text):
+                    return 'run'
+    if (BUILD.fullmatch(text) and not UNSAFE.search(text) and not OTHER.search(text)
+            and not re.match(r'(?:start|begin) (?:the|my|this|that) ', text)
+            and not re.fullmatch(r'(?:start|begin) (?:a |an )?(?:new )?(?:game|app|script|site|website|tool)', text)):
+        return 'build'
+
+
+def name(text):
+    text = text.lower().replace("'", '').replace('’', '')
+    named = re.search(r'\b(?:called|named|call it) (.+)', text)
+    subject = re.search(r'\bfor (?:my |our |a |an )?(.+)', text)
+    words = re.findall('[a-z0-9]+', named[1] if named else subject[1] if subject else text)
+    if not named:
+        skip = set('a an my our the i want need me make write build create code start spin up put together set lets can could you please for of to that with in little new tiny simple using codex omp'.split())
+        words = [w for w in words if w not in skip]
+    slug = '-'.join(words[:8])[:54].strip('-') or 'project'
+    return 'project-' + slug if RESERVED.fullmatch(slug) else slug
+
+
+def prompt(raw):
+    if re.search(r'\bgodot\b', raw, re.I):
+        start = 'Use Godot with project.godot and a playable main scene with visible controls.'
+    elif re.search(r'\b(?:python|flask|fastapi)\b', raw, re.I):
+        start = 'Use app.py with a local web interface on 127.0.0.1 and the PORT environment variable.'
+    elif re.search(r'\b(?:node|react|vite|next|vue)\b', raw, re.I):
+        start = 'Provide an npm dev or start script serving / on 127.0.0.1, respecting PORT.'
+    elif re.search(r'\b(?:game|platformer)\b', raw, re.I):
+        start = 'Make a playable index.html with visible controls, a goal and a restart, without remote resources.'
+    else:
+        start = 'Prefer a self-contained index.html with a mobile layout, keyboard access and no remote resources.'
+    return (f'{raw}\nBuild a small working first version in this empty folder only. {start}\n'
+            'Make the main interaction usable with sample data and preview file changes without applying them. '
+            'Do not install, publish, send, delete, push or run anything. Leave the preview to me. '
+            'Report what works and what is missing in one sentence.')
+
+
+def valid(record):
+    return (isinstance(record, dict) and set(record) == {'app', 'name', 'at', 'device', 'inode'}
+            and isinstance(record['app'], str) and record['app'] in NAMES and isinstance(record['name'], str)
+            and re.fullmatch(r'[a-z0-9][a-z0-9-]{0,63}', record['name']) and not RESERVED.fullmatch(record['name'])
+            and type(record['at']) in (int, float) and 0 < record['at'] < float('inf')
+            and all(type(record[key]) is int for key in ('device', 'inode')))
+
+
+def folder_for(slug):
+    home = Path.home()
+    root = home / 'Projects'
+    if not home.is_absolute() or str(home).startswith(('\\\\', '//')) or os.path.lexists(root) and not projectrun.local(root):
+        raise pc.Trouble('Choose a local Projects folder without a link.')
+    return root / slug
+
+
+def beside(host, window, stopped):
+    """Codex can be headless. Its chat is visible in the owner's Agents panel."""
+    layout = host.addons.get('system')
+    if not layout or not window or stopped():
+        return False
+    import system
+    host.shell('open-panel', page='agents')
+    until = time.monotonic() + 2
+    while not stopped() and time.monotonic() < until:
+        for panel, pid, title in native.titles():
+            if title != 'TerpPilot' or not host.desktop.mine(pid):
+                continue
+            x, y, right, bottom, small, hidden = native.shape(panel)
+            if hidden or small or right - x < 700 or bottom - y < 460:
+                continue
+            monitor = pc.screen_of(panel)
+            screen = next((s for s in pc.screens() if s[0] == monitor), None)
+            if not screen or stopped() or not native.u.IsWindow(window) or privacy.names.shut(window):
+                return False
+            try:
+                layout.keep()
+                layout.place(panel, 'left')
+                # The panel's minimum width can exceed half a laptop screen.
+                edge = system.rect(panel, True)[2]
+                area = screen[2]
+                if stopped() or area.right - edge < 300:
+                    return False
+                over = system.put(window, (edge, area.top, area.right, area.bottom), screen)
+                system.lift(window)
+                return max(over) <= 12
+            except pc.Trouble:
+                return False
+        time.sleep(.1)
+    return False
+
+
+class Projects:
+    def __init__(self, owner, saved):
+        self.owner, self.host = owner, owner.host
+        self.last = saved[0] if saved else None
+        self.pending = self.preview = self.failure = None
+        self.starting = threading.Lock()
+
+    def begin(self, raw, stopped):
+        named = [a for a in NAMES if re.search(rf'\b{a}\b', raw, re.I)]
+        if len(named) > 1:
+            raise pc.Trouble('Which agent should start this project, Codex or OMP?')
+        recent = sorted(self.owner.contacts, key=lambda a: -self.owner.contacts[a]['at'])
+        choices = named or [a for a in dict.fromkeys([*recent, 'omp', 'codex']) if a in NAMES]
+        app = next((a for a in choices if a in self.owner.hub.apps and not self.owner.private(a)
+                    and self.owner.hub[a].available() and (a != 'omp' or self.owner.hub[a].connection())), '')
+        if not app:
+            raise pc.Trouble('Connect ' + (NAMES[named[0]] if named else 'OMP or Codex') + ' first. No project was created.')
+        slug = name(raw)
+        folder = folder_for(slug)
+        for suffix in range(2, 1001):
+            if not os.path.lexists(folder):
+                break
+            folder = folder.with_name(f'{slug}-{suffix}')
+        else:
+            raise pc.Trouble('Please give the project a different name.')
+        if stopped() or self.owner.private_folder(app, folder):
+            raise pc.Trouble('I can’t use that project folder.')
+        step = dict(app=app, text=prompt(raw), title=folder.name, folder=str(folder))
+        return self.owner.new(step, cancelled=stopped, fresh=self)
+
+    def create(self, folder):
+        if folder_for(folder.name) != folder:
+            raise pc.Trouble('The project folder changed. Nothing was sent.')
+        try:
+            folder.mkdir(parents=True, exist_ok=False)
+        except OSError as e:
+            raise pc.Trouble('I couldn’t create a new project folder there. Nothing was sent.') from e
+        if folder_for(folder.name) != folder or not projectrun.local(folder):
+            raise pc.Trouble('The project folder changed. Nothing was sent.')
+        info = folder.stat()
+        return dict(name=folder.name, device=info.st_dev, inode=info.st_ino, at=time.time())
+
+    def remember(self, created, conv, stopped):
+        with self.owner.lock:
+            if not stopped():
+                self.last = dict(created, app=conv['app'])
+                self.pending = conv['receipt'], stopped
+                self.failure = None
+
+    def folder(self, record):
+        if not record or record is not self.last:
+            raise pc.Trouble('The last project changed. Please ask again.')
+        folder = folder_for(record['name'])
+        if self.owner.private_folder(record['app'], folder) or self.owner.private(record['app']):
+            raise pc.Trouble('That project is private.')
+        try:
+            if projectrun.local(folder) and folder.is_dir():
+                info = folder.stat()
+                if (info.st_dev, info.st_ino) == (record['device'], record['inode']):
+                    return folder
+        except OSError:
+            pass
+        raise pc.Trouble('The last project folder moved or was replaced. I left it alone.')
+
+    def finish(self, mine):
+        with self.owner.lock:
+            if not self.pending or self.pending[0] is not mine['receipt']:
+                return False
+            (_, cancelled), self.pending = self.pending, None
+            record = self.last
+        def stopped():
+            return (cancelled() or record is not self.last or mine['gone'].is_set() or mine.get('later')
+                    or not self.owner._reply_live(mine['conv'], mine['gone']))
+        until = time.monotonic() + 15
+        while getattr(self.host, 'engaged', False) and not stopped() and time.monotonic() < until:
+            time.sleep(.2)
+        if stopped() or getattr(self.host, 'engaged', False) or pc.others(self.host):
+            return False
+        try:
+            message = self.handle('run', stopped, gone=mine['gone'])
+        except pc.Trouble as e:
+            message = str(e)
+        if not stopped():
+            pc.news(self.host, message, still=lambda: not stopped())
+        return True
+
+    def handle(self, action, stopped, gone=None):
+        record = self.last
+        folder = self.folder(record)
+        try:
+            plan = projectrun.plan(folder, lambda child: self.owner.private_folder(record['app'], child))
+        except (OSError, pc.Trouble) as e:
+            issue = str(e) if isinstance(e, pc.Trouble) else 'I couldn’t read the project folder.'
+            if action == 'where':
+                return f'{folder.name} with {NAMES[record["app"]]}.\nNo verified preview.\n{issue}'
+            return issue
+        if action != 'run':
+            running = self.preview and self.preview.plan == plan and self.preview.ready()
+            error = self.failure[1] if self.failure and self.failure[0] == plan else ''
+            state = 'Running now' if running else 'No verified preview'
+            next_step = 'Say “show me the preview”.' if running else error or 'Say “run my last project” to check it.'
+            if action == 'why':
+                return 'The preview is answering now.' if running else error or f'I found {plan.file.name}. {next_step}'
+            return f'{folder.name} with {NAMES[record["app"]]}.\n{state}: {plan.kind} in {plan.file.relative_to(folder)}.\n{next_step}'
+        if not self.starting.acquire(blocking=False):
+            return 'I’m already starting a preview.'
+        try:
+            return self.run(record, plan, stopped, gone)
+        except (OSError, pc.Trouble) as e:
+            message = str(e) if isinstance(e, pc.Trouble) else 'Windows couldn’t open the project.'
+            if not stopped():
+                self.failure = plan, message
+            return message
+        finally:
+            self.starting.release()
+
+    def run(self, record, plan, stopped, gone):
+        preview = self.preview
+        if not preview or preview.plan != plan or not preview.ready():
+            what = f'Let TerpPilot run {record["name"]}, a {plan.kind}, on your PC'
+            if stopped():
+                return 'Stopped.'
+            if gone is None:
+                yes = self.host.approve(what, plan.question())
+            else:
+                yes = self.host.wanted(what, plan.question(), ask=what + '?', once=True, gone=gone)
+            if not yes or stopped():
+                return 'I left the preview closed. Say “run my last project” when you’re ready.'
+            if projectrun.plan(self.folder(record), lambda child: self.owner.private_folder(record['app'], child)) != plan:
+                raise pc.Trouble('The start file changed. Please ask again.')
+            preview = projectrun.Preview(plan)
+            try:
+                preview.start(stopped)
+                with self.owner.lock:
+                    if stopped():
+                        return 'Stopped.'
+                    self.folder(record)
+                    self.close()
+                    self.preview, self.failure = preview, None
+            finally:
+                if preview is not self.preview:
+                    preview.close()
+        if stopped() or record is not self.last:
+            return 'Stopped.'
+        window, url = preview.window, ''
+        if not window:
+            from pilot import Stop
+            url = f'http://127.0.0.1:{preview.port}/'
+            try:
+                page = self.host.desktop.go(url)
+            except (RuntimeError, Stop):
+                return f'The project answered on port {preview.port}, but I couldn’t open the browser.'
+            if str(getattr(page, 'url', '')).rstrip('/') != url.rstrip('/'):
+                return f'The project answered on port {preview.port}, but I couldn’t verify its tab.'
+            window = page.at['window_id']
+        if loop := self.host.addons.get('playtest'):
+            if stopped():
+                return 'Stopped.'
+            preview.handoff(loop, window, url)
+        together = beside(self.host, window, stopped)
+        project = record['name'].replace('-', ' ').capitalize()
+        return f'“{project}” is running as a {plan.kind}' + (' beside Agents.' if together else ', but I couldn’t arrange both windows.')
+
+    def close(self):
+        if self.preview:
+            self.preview.close()
+            self.preview = None

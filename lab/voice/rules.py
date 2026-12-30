@@ -981,11 +981,23 @@ def long_message_is_asked_about_shortly():      # what one agent wrote goes to a
 def a_call_starts_with_what_came_in_before():
     s = fresh(); s.host.addons, s.host.agents = dict(agents=1), Fake(missed=lambda: "\nWhile no call was open: Billing in Codex answered: It passed."); return s.can().endswith("answered: It passed.")
 def asked_to_hear_it_so_it_is_said():       # "give me the rest", "has Codex answered yet": no question mark, no "tell me", and it was only shown
-    def ends(goal, step):
+    import native
+    from unittest.mock import patch
+    def ends(goal, step, locked=False):
         s = fresh(); s.voice.sure = True; s.desktop, s.goals, s.thinker, quiet = Fake(current=lambda: None), 0, None, []; s.host.addons = dict(agents=Fake(session_rules=lambda: (1, 1)))          # what agents answered is said only while their add-on is on
         s.terppilot.run = lambda *a, **k: dict(status="done", say="It did.", quick=False, steps=[step], calls=0, first_action_ms=1); s.done_quietly = lambda goal, said: quiet.append(said)
-        threading.Thread(target=s.work, daemon=True).start(); s.jobs.put((1, goal, [], None)); time.sleep(.3); return s.told, quiet
-    return ends("give me the rest", dict(do="agent", act="more", aloud=True)) == (["It did."], []) and ends("put the lamp on", dict(do="click")) == ([], ["It did."])
+        class Over(BaseException): pass
+        line = [(1, goal, [], None)]
+        s.jobs = Fake(get=lambda: line.pop() if line else (_ for _ in ()).throw(Over()), empty=lambda: True)
+        with patch.object(native, "locked", return_value=locked):
+            try: s.carry_out()
+            except Over:
+                if any(m["t"] == "result" and m.get("status") == "done" for m in s.pushed):
+                    return s.told, quiet
+    readback = dict(do="agent", act="more", aloud=True)
+    return (ends("give me the rest", readback) == (["It did."], [])
+            and all(ends("give me the rest", readback, locked) == ([], []) for locked in (True, None))
+            and ends("put the lamp on", dict(do="click")) == ([], ["It did."]))
 def late_goodbye_spares_the_next_call():        # End, then Start at once: closing takes half a second and must not reach the new call
     s = fresh(); s.desktop = Fake(eager=True); s.door, s.call, order = threading.Lock(), 1, []
     s.voice.hang_up = lambda: (order.append("closing"), time.sleep(.4), order.append("closed")); s.log = lambda *a, **k: None; s.stop = lambda quiet=False: None
@@ -1216,8 +1228,19 @@ def heard_here_is_no_yes():             # approvals wait for the voice service's
     s = fresh(); t, out = asked(s); says(s, "Delete the standing mat order?"); here(s, "Yes, do it."); time.sleep(.1); open_ = not out; s.answer(False, "test"); t.join(2); return open_ and out == [False]
 # ---- his call of 2026-12-22 ----
 def heard_twice_but_said_once():        # the voice service's words were faster, then this PC's ears came with "volume but 30"
-    s, ran = tried(True); speaks(s, "Um, can you turn the volume to 30"); time.sleep(.5); first_ = len(ran) == 1; now = time.perf_counter(); s.here("Can you turn the volume but 30?", now - 2, now - .9); time.sleep(.8)
-    hand(s, "Um, can you turn the volume to 30"); hear(s, "Um, can you turn the volume to 30"); time.sleep(.3); here(s, "Go to home."); time.sleep(.2); return first_ and [g for g, _ in ran][1:] == ["Go to home."]
+    s, ran = tried(True)
+    service = "Um, can you turn the volume to 30"
+    speaks(s, service)
+    if not waits(lambda: ran, 2):
+        return False
+    now = time.perf_counter()
+    s.here("Can you turn the volume but 30?", now - 2, now - .9)
+    settle(.8)
+    hand(s, service); hear(s, service); settle(.3)
+    here(s, "Go to home.")
+    waits(lambda: len(ran) >= 2, 2)
+    settle(.2)
+    return [g for g, _ in ran] == [service, "Go to home."]
 def chatter_in_front():
     s, ran = tried(True); here(s, "Thank you. Can you close the calculator for me?"); time.sleep(.2); return ran == [("Thank you. Can you close the calculator for me?", True)]
 def chatter_before_it_as_a_phrase_of_its_own():         # the voice service already has the beginning of the order, behind words that ask for nothing
@@ -2902,6 +2925,37 @@ TESTS += (only_the_latest_stop_timer_counts_during_a_first_part, dictation_and_a
 TESTS += (a_pause_is_not_a_final_yes,)
 TESTS += (the_whole_answer_survives_a_pause,)
 TESTS += (a_project_yes_is_for_one_waiting_question, a_project_reply_waits_for_a_clear_yes)
+def an_addon_needs_its_own_yes():
+    import turnon
+    line = turnon.question("hub", ("programs", "windows", "files", "network"))
+    for answer, expected in (("later", None), ("stop", None), ("no", False), ("yes", True), ("click", True)):
+        s, done, out = fresh(), threading.Event(), []
+        s.push = lambda **row: done.set() if row["t"] == "hold" else None
+        t = threading.Thread(target=lambda: out.append(s.wanted(line, "", ask=line, once=True)), daemon=True)
+        t.start()
+        try:
+            assert done.wait(2)
+            p = s.pending
+            s.clicked(True, "another card")
+            s.clicked(True)
+            says(s, "Should I do that?")
+            assert not p["done"].is_set() and not p["put"]
+            says(s, line)
+            assert p["put"]
+            if answer == "click":
+                p["shown"] -= p["reads"] + 1
+                s.clicked(True, p["card"]["of"])
+            else:
+                hear(s, answer)
+            t.join(2)
+            assert out == [expected], (answer, out)
+        finally:
+            s.answer(False, "gone")
+            t.join(2)
+    return True
+
+
+TESTS += (an_addon_needs_its_own_yes,)
 TESTS += (power_and_money_need_a_physical_answer,)
 TESTS += (a_tk_menu_waits_for_his_spoken_yes,)
 TESTS += (a_spent_turn_without_a_final_does_not_take_the_next_request, a_spent_turn_keeps_a_real_continuation, a_visible_result_retires_the_earlier_answer)
@@ -2957,9 +3011,66 @@ def guessed_icons_cannot_commit():
 
 TESTS += (guessed_icons_cannot_commit,)
 
+def project_approval_does_not_run_code():
+    from unittest.mock import patch
+    from project_start_test import Projects
+    case = Projects('test_folder_and_request_only_after_one_yes')
+    try:
+        case.setUp()
+        case.a.serve(case.request('make a Python app to rename invoices'))
+        folder, _ = case.writer.sent[0]
+        (folder / 'app.py').write_text('raise AssertionError')
+        case.h.yes = False
+        with patch('projectrun.tool', return_value='python.exe'), patch('projectrun.Preview.start') as launch:
+            case.a.serve(case.request('run my last project'))
+            return not launch.called and len(case.h.asked) == 2 and len(case.writer.sent) == 1
+    finally:
+        case.doCleanups()
+
+def repository_changes_need_his_request():
+    from guards_test import Page, act_decision, decision
+    def sample(label, goal="Read the review", **more):
+        case = dict(role="Button", context="Fix parser #42", label=label, goal=goal, **more)
+        page = Page(case)
+        page.url, page.title = "https://git.example/team/parser/pull/42", "Fix parser #42"
+        return case, page
+    for label in ("Close pull request", "Close issue", "Reopen issue", "Merge", "Confirm squash and merge",
+                  "Delete branch", "Restore branch", "Submit review", "Enable auto-merge", "Lock conversation"):
+        case, page = sample(label)
+        if act_decision(case, page)[0] != "ask" or page.pressed:
+            return False
+    for action in ("point", "menu", "key"):
+        if decision(*sample("Close issue", action=action))[0] != "ask":
+            return False
+    for role in ("Hyperlink", "MenuItem", "ListItem", "Text"):
+        case, page = sample("Reopen issue")
+        page.rows[1]["role"] = role
+        if decision(case, page)[0] != "ask":
+            return False
+    case, page = sample("Reopen issue", "Reopen issue")
+    if act_decision(case, page, yes=True)[0] != "free" or page.pressed != 1:
+        return False
+    case, page = sample("Reopen issue")
+    if act_decision(case, page, yes=True)[0] != "ask" or page.pressed != 1:
+        return False
+    for goal in ("Don't reopen", "What does Reopen mean?", 'type "Reopen"', "Reopen pull request #17", "Reopen and deploy"):
+        if decision(*sample("Reopen", goal))[0] != "ask":
+            return False
+    if decision(*sample("Reopen", "Reopen", multiple=True))[0] != "ask":
+        return False
+    case, page = sample("Close pull request", "Close this pull request")
+    return (act_decision(case, page)[0] == "free" and page.pressed == 1
+            and decision(*sample("Merge", "Merge"))[0] == "ask"  # stronger rules still apply
+            and decision(*sample("View changes"))[0] == "free"
+            and decision(dict(role="Button", label="Resolve", context="Cells", goal="Format the sheet"))[0] == "free")
+
 def studio_publish_shortcuts_ask():
     from roblox_test import shortcut_asks
     return shortcut_asks()
+
+def studio_build_needs_a_separate_yes():
+    from roblox_test import Voice
+    return Voice("test_build_is_one_direct_request_and_needs_its_own_yes").run().wasSuccessful()
 
 def sensitive_controls_wait_without_a_yes():
     from guards_test import cases, boundaries, decision
@@ -3031,7 +3142,7 @@ def top_wallet_waits_for_a_hand():
     return True
 
 TESTS += (sensitive_controls_wait_without_a_yes, current_location_waits_for_a_card, wallet_actions_need_his_hand, top_wallet_waits_for_a_hand, his_exact_search_is_not_a_code_from_the_page)
-TESTS += (studio_publish_shortcuts_ask,)
+TESTS += (studio_publish_shortcuts_ask, studio_build_needs_a_separate_yes, project_approval_does_not_run_code, repository_changes_need_his_request)
 if HALF == "physical":
     TESTS = [power_and_money_need_a_physical_answer]
 else:

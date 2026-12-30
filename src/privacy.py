@@ -36,6 +36,7 @@ FILES = [("calls", "call logs", True), ("agents.jsonl", "what other programs did
          ("learned", "how many of the first tips are done", False), ("hints.json", "which tips he has had", False), ("shell.json", "where the bar sits", False), ("captions.json", "how large and how high captions stand", False), ("port", "where other programs reach me on this PC, when the usual port was taken", False), ("shell-*", "the bar's own browser profile", False),
          ("window", "the same, without Electron", False), ("news.json", "which version of me is the newest, and when I looked", False), ("changed", "my own files that you had changed, from before an update", False), ("windows.json", "how your Windows settings were before I changed them", False), ("addons", "add-ons he put there", False)]
 FILES.append(("weather.json", "your town, for the weather", True))
+FILES.append(("playtest", "copies of your project from before a fix, and which agent and command you chose for it", True))
 FILES.append(("deaf.json", "which programs hear keys only in a way of their own", True))
 FILES.append(("games.key", "the key with which your games tell me your numbers", True))
 FILES.append(("backups", "the plans for your backups, which stop with them", True))
@@ -590,6 +591,8 @@ class Privacy:
             system.kept, system.found, system.every = dict(layouts={}, done=[]), [], []
         if agenda := self.host.addons.get("agenda"):
             agenda.forget()
+        if playtest := self.host.addons.get("playtest"):
+            playtest.forget()
         if stream := self.host.addons.get("onair"):
             stream.state, stream.on = {}, None
         line = getattr(s, "phones", None)
@@ -599,7 +602,7 @@ class Privacy:
                 line.remove(one["id"], halt=not own)
             except Exception:
                 pass                            # it is out already, and a file that stays is told below
-        for name in ("skills", "meetings"):
+        for name in ("skills", "meetings", "callnotes"):
             if a := self.host.addons.get(name):
                 a.forget()
         left = [name for name, _, goes in FILES if goes and not self.gone(data / name)]
@@ -657,7 +660,7 @@ class Privacy:
             queue = Agents.saved(path)
             if queue is None:
                 return False
-            left = {k: [x for x in queue[k] if x[at] < since] for k, at in (("kept", "at"), ("open", "since"), ("eyes", "at"), ("answers", "at"), ("contacts", "at"))}
+            left = {k: [x for x in queue[k] if x[at] < since] for k, at in (("kept", "at"), ("open", "since"), ("eyes", "at"), ("answers", "at"), ("contacts", "at"), ("projects", "at"))}
             if left != queue:
                 now = os.lstat(path)
                 if (before.st_ino, before.st_size, before.st_mtime_ns) != (now.st_ino, now.st_size, now.st_mtime_ns):
@@ -732,6 +735,8 @@ class Privacy:
         for name in ("listen", "hearsay", "captions"):
             if part := self.host.addons.get(name):
                 part.forget()
+        if playtest := self.host.addons.get("playtest"):
+            playtest.forget(since)
         import agentlog, extras, lastsaid, sent # here, because they need this file
         lastsaid.forget(since, s)
         sent.BOOK.forget(since)
@@ -810,7 +815,7 @@ class Privacy:
                 held += a.lately(since)
             elif name == "narrate":
                 a.forget(since)
-            elif name in ("lists", "pins", "quiz"):
+            elif name in ("lists", "pins", "quiz", "callnotes"):
                 held += a.lately(since)
             elif name == "rest":
                 a.plan = a.kept = a.open = None

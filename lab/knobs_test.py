@@ -81,14 +81,15 @@ for name, mark, was, value in (("two and a half", ".", 2, "2.5"), ("the same in 
 r = spin(Box(".", "1", most=500), "900"); check("number box: more than it takes is still said", "500" in r[0], r); r = spin(Box(".", "1"), "many"); check("number box: a word it does not know: what it shows now is said", "now says" in r[0], r)
 
 
-def late_options(names, *, replace=False, aria="autocomplete=list", delay=1.1):
+def late_options(names, *, replace=False, aria="autocomplete=list", delay=1.1, redrawn=0):
     """An autocomplete that accepts typing at once, but confirms only a click on a late option."""
     clock, picked = Fake(now=0), []
     box = dict(id=1, role="ComboBox", label="City", el=Fake(CurrentName="City", CurrentAriaProperties=aria, GetCurrentPattern=lambda _: True))
     view = Fake(body=[box], rows={1: box}, value_of=lambda r: "Oslo", set=lambda r, text: None, fox=False,
                 point=lambda r: (r["id"], 1), tap=lambda x, y: picked.append(x), quit=lambda: False, had_stop=lambda: False)
     def steady():
-        options = [dict(id=i, label=name, role="ListItem", enabled=True, el=object()) for i, name in enumerate(names, 2)] if clock.now >= delay else []
+        view.drawn = getattr(view, "drawn", 0) + (clock.now >= delay)
+        options = [dict(id=i + 10 * min(view.drawn, redrawn), label=name, role="ListItem", enabled=True, el=object()) for i, name in enumerate(names, 2)] if clock.now >= delay else []
         view.body = [box, *options]
         view.rows = {r["id"]: r for r in view.body}
         if replace and options:
@@ -114,6 +115,11 @@ for aria in ("autocomplete=list", "autocomplete=both", "haspopup=listbox", "expa
 for names, replaced in ((["Oslo", "Oslo"], False), (["Oslo"], True)):
     picked, problem, _ = late_options(names, replace=replaced)
     check("do not pick an ambiguous or displaced suggestion", not picked and problem, (picked, problem))
+
+picked, problem, _ = late_options(["Oslo"], redrawn=4)
+check("a list that is drawn anew meanwhile: the same name, where it stands now", picked == [42] and not problem, (picked, problem))
+picked, problem, _ = late_options(["Oslo"], redrawn=99)
+check("  one that never rests is left alone", not picked and problem, (picked, problem))
 
 # ---- dates
 def pc(day="M/d/yyyy", noon=("AM", "PM"), months=()):
@@ -300,7 +306,7 @@ def tk_input():
             check("Tk: no Escape to another thread of that program", not escapes)
             windows.append(2)
             r = why(lambda: tk.opened(1, {1}))
-            check("Tk: no false closure", "still open" in r and escapes == [(2, knobs.ESCAPE)], r)
+            check("Tk: no false closure", "still open" in r and escapes == [(1, 0), (2, knobs.ESCAPE)], (r, escapes))          # first its own window hears that the button is up: until then the menu takes no key
             api.IsWindowVisible = lambda h: False
             check("Tk: confirmed closure", "I closed it" in why(lambda: tk.opened(1, {1})))
 

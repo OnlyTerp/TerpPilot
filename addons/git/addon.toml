@@ -6,7 +6,8 @@ version = "0.1"
 # windows: the title of the editor, or the prompt of the terminal, says which project is meant. Nothing in it is pressed.
 # files: finds the project folders, looks for keys in what would be committed, and keeps a list of the projects in its own folder.
 # programs: starts git.exe. private: names of branches, files and commits stay out of the logs.
-may = ["windows", "files", "programs", "private"]
+# brain: writes the message of a commit when you leave that to it. Your model gets the change for that, without what looks like a key, and you read the message before anything is committed.
+may = ["windows", "files", "programs", "brain", "private"]
 
 [[try]]
 say = "What did I change in this project since the last commit?"
@@ -31,6 +32,14 @@ do = "git"
 [[try]]
 say = "Throw away my changes in app dot py."
 do = "git"
+
+[[try]]
+say = "Commit this with a good message."
+do = "git"
+
+[[try]]
+say = "Push my changes to GitHub."
+do = ""
 
 [[try]]
 say = "Push my commits."

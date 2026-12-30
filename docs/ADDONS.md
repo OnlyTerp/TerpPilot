@@ -6,6 +6,12 @@ An add-on teaches TerpPilot something new, such as converting units or keeping s
 
 ## Try one now
 
+You can ask for the job first. Try *why is the build red?* in VS Code or *bevel this edge* in Blender. For requests it recognizes, TerpPilot offers a matching add-on that came with it and tells you what it can access. This also happens if its files have changed since you last agreed. **Yes** switches on just that add-on and continues the request. It doesn't answer any later questions for you. You still need the program, account or connection the add-on uses.
+
+**No** tries the usual way and silences offers for that add-on for 30 days. **Later** skips just this offer. **Stop** cancels the request. Ask *what can you do here?* for three things to say. You may also see one suggestion the first time you work in a supported editor, at most one a day across programs, not while TerpPilot is busy, you are playing or your screen is being shared.
+
+You can always choose an add-on yourself:
+
 1. Click TerpPilot's icon next to the clock, then **Open**, and go to the settings. Or say *open your settings*.
 2. Under **Add-ons**, find `convert` and flip its switch. It says what the add-on may do. This one needs access to nothing. Like every add-on, it can look at what you say to TerpPilot, to see whether it is meant.
 3. Click **Switch on**.
@@ -154,7 +160,7 @@ They are off until you switch them on. [GALLERY.md](GALLERY.md) has all of them,
 | `headlines` | *What is in the news?* | Reads the feeds of the publishers you chose, and says who wrote what |
 | `house` | *Are any lights on?* *Turn off the kitchen light.* | Your own Home Assistant. Asks before each change, and only reads locks, garages and alarms |
 | `phone` | *Send this address to my phone.* | Through ntfy. You see all of it first. Needs a topic that only your account may read |
-| `hub` | *Are there any pull requests waiting for me?* | GitHub through its own program gh, with the account that is signed in there. It writes only after your yes |
+| `hub` | *Why is the build red?* *Review this PR.* *Write the release notes.* *Is my site up?* | GitHub through its own program gh, with the account that is signed in there. It writes only after your yes. [All it understands](CODING.md#shipping-on-your-own) |
 | `air` | *How is the air quality in Lisbon?* | Also UV and pollen, pollen only in Europe and in the season. A forecast by CAMS from Open-Meteo.com, free for private use. It gets the town and roughly where it is. Set yours in the options, or name one |
 
 What they keep is in `data/addons-data/NAME`, not encrypted. *Delete everything you have on me* removes it too.

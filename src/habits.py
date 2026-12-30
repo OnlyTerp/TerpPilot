@@ -49,7 +49,7 @@ from pilot import No, Stop
 from native import u
 from tutor import key
 from words import one
-from pc import Alarm, Declined, Trouble, bytes_of, check_reminders, clock, held, keep, lasting, news
+from pc import Alarm, Declined, Trouble, Unmatched, bytes_of, check_reminders, clock, held, keep, lasting, news
 
 k = c.WinDLL("kernel32", use_last_error=True)
 for f, args, out in ((k.CreateEventW, [c.c_void_p, w.BOOL, w.BOOL, w.LPCWSTR], w.HANDLE), (k.SetEvent, [w.HANDLE], w.BOOL), (k.CloseHandle, [w.HANDLE], w.BOOL),
@@ -229,6 +229,11 @@ def written_to(path):
         return c.get_last_error() == 32
     k.CloseHandle(h)
     return False
+
+
+def timer_called(what):
+    """"Pasta" is the pasta timer, and one that a brain called "timer" is not the timer timer."""
+    return "timer" if what.casefold() == "timer" else what if what.casefold().endswith(" timer") else f"{what} timer"
 
 
 class Running(c.Structure):
@@ -877,7 +882,7 @@ After these, end with done and no expect.'''
             return hit
         near = [n for n in self.names if misheard(want, n)]
         if len(near) != 1:
-            raise Trouble(f"there is no routine called {short(name, 40)!r}" + (f"; there are: {', '.join(self.names.values())}" if self.names else ""))
+            raise Unmatched(f"there is no routine called {short(name, 40)!r}" + (f"; there are: {', '.join(self.names.values())}" if self.names else ""))
         return self.names[near[0]]
 
     def store(self, name, steps, most=6, shown=None, instead=None, also={}):
@@ -1139,14 +1144,14 @@ After these, end with done and no expect.'''
             if not mine:
                 raise Trouble("it has rung already")
             undo.note(self.host, "timer", "what I cancelled", lambda: [self.timers.again(t) for t in mine] and None)
-            name = lambda t: f"{'' if t['what'] == 'Alarm' else t['what'] + ' '}alarm for {clock(t['at'], not when.often(t))}{self.timers.often(t)}" if t.get("kind") == "alarm" else f"reminder {t['what']}" if t.get("kind") or t["what"].startswith("to ") else "timer" if t["what"] == "Timer" else f"{t['what']} timer"
+            name = lambda t: f"{'' if t['what'] == 'Alarm' else t['what'] + ' '}alarm for {clock(t['at'], not when.often(t))}{self.timers.often(t)}" if t.get("kind") == "alarm" else f"reminder {t['what']}" if t.get("kind") or t["what"].startswith("to ") else timer_called(t["what"])
             return f"Okay, I cancelled {'the ' + name(mine[0]) if len(mine) == 1 else 'all ' + str(len(mine)) + ' of them'}."
         if step.get("cancel"):
             old = self.timers.cancel(step["cancel"], lambda t: self.host.approve(f"Take this off the schedule, {when.at_times(t)}", t["what"]),
                                      order=self.host.said)
             undo.note(self.host, "timer", f"the timer {old['what']}", lambda: self.timers.again(old) and None)
             what = old["what"]
-            return "Okay, I cancelled the " + ("timer." if what == "Timer" else f"reminder {what}." if what.startswith("to ") else f"{what} timer.")
+            return "Okay, I cancelled the " + (f"reminder {what}" if what.startswith("to ") else timer_called(what)) + "."
         return self.timers.said([t for t in self.timers.all if when.matches_name(t, str(step.get("what") or ""))])
 
     def changes(self, said):
