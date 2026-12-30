@@ -50,6 +50,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Less to read on a ChatGPT plan.** TerpPilot asks Codex to leave its coding memories, list of skills and project notes out of everyday questions. Your settings in Codex stay as they were. Try this on a form: "Set the city to Dublin."
 - **Files the way you say them.** In a folder window "delete demo recording" finds `demo-recording.mp4`, "delete the old setup file" the one setup in it, and "move all the pictures into the Photos folder" all of them. Before, that ended in an error. When it is not certain, as with "the oldest recording", TerpPilot looks at the folder or asks. Deleting still wants your yes, with the name of the file.
 - **Two boxes in one sentence on a web page.** "A large pizza with bacon and onion" ticked bacon and stopped: "the form changed before I could press it". Now it ticks both.
+- A message to OMP could end in "I couldn't verify the result in OMP" although OMP had it and was at work, when Windows was reading a small file at that moment. Now it waits for that. Connected OMP before? Run `disconnect omp` and `connect omp` once. Try this: "Ask OMP why the test fails."
 
 ### Known gaps
 

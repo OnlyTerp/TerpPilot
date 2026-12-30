@@ -23,7 +23,11 @@ class Upgrade(unittest.TestCase):
         self.adapter = omp.OmpAdapter()
         self.current = omp_tools.BRIDGE.read_text("utf-8")
         # Reconstruct the exact previous receivers; an edited copy must never be accepted.
-        before = ''.join(line for line in self.current.splitlines(True) if 'activeRef' not in line)
+        hasty = self.current[:(start := self.current.index('\t\t// Windows refuses this while'))] + '\t\trenameSync(`${file}.tmp`, file);\n' + self.current[self.current.index('\t};\n', start):]
+        start = hasty.index('\t\ttry {\n\t\t\tput(card(), row);')
+        hasty = hasty[:start] + '\t\tput(card(), row);\n' + hasty[hasty.index('\t\tshown = text;', start):]
+        self.assertEqual(hashlib.sha256(hasty.encode()).hexdigest(), omp_tools._NO_WAIT)
+        before = ''.join(line for line in hasty.splitlines(True) if 'activeRef' not in line)
         start = before.index('\t\tif (!mine(ctx) || msg?.role')
         before = (before[:start] + '\t\tif (!pending.size || !mine(ctx) || msg?.role !== "user" || msg.attribution !== "agent") return;\n'
                   + before[before.index('\t\tconst text = Array', start):])
@@ -44,6 +48,7 @@ class Upgrade(unittest.TestCase):
         self.assertEqual(hashlib.sha256(old.encode()).hexdigest(),
                          '9eeea800d41bb3a77e7bf606111bdbb0f178b6fc58ec8d75017dbf656f08e04d')
         self.key = "1234abcd" * 4
+        self.hasty = hasty.replace(omp_tools._PLACEHOLDER, self.key)
         self.before = before.replace(omp_tools._PLACEHOLDER, self.key)
         self.previous = previous.replace(omp_tools._PLACEHOLDER, self.key)
         self.old = old.replace(omp_tools._PLACEHOLDER, self.key)
@@ -58,7 +63,7 @@ class Upgrade(unittest.TestCase):
         self.assertEqual(self.ext.stat().st_ino, old_id)
 
     def test_previous_receiver_kept_byte_exact(self):
-        for text in (self.previous, self.unsigned, self.before):
+        for text in (self.previous, self.unsigned, self.before, self.hasty):
             self.ext.write_bytes(text.encode())
             self.adapter.ensure_outbound(lambda: False)
             self.assertEqual(self.adapter.connection(), self.key)
