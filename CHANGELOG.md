@@ -6,6 +6,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
+- **Ask in your own words.** In Godot, try “Run just the open scene.” In your editor, try “Give me a rundown of my local changes.” In a spreadsheet, ask “What does the formula in this cell mean?”
+
 - **Keep track of coding agents.** With a connected Codex or OMP project open in your editor, try this: "Fix the login bug, add dark mode and write tests for the shop, three agents." Each gets a separate local branch and folder. Ask "What's left?" or "Who is waiting for me?" Say "Next one" to resume after a restart, or "Join the finished branches" to test them together on a new local branch.
 - **Review a change by ear.** Hear what changed, where to look and what test results are available, without approving a merge. In your editor or on a GitHub pull request, try this: "What did it change?" Then: "Show me the risky part."
 - **Invoices and receipts.** Select PDFs or pictures in File Explorer. The sheet links to the originals and flags duplicates and totals that don't add up. Scans stay on your PC unless you ask otherwise. Try this: "Put these invoices into a sheet." [What it checks](docs/APPS.md)

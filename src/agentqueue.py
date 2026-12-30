@@ -11,6 +11,7 @@ import pc
 import privacy
 import projectstart
 import queuegit as git
+from wordsense import Meaning, match, phrase
 from agent_connect.core import ConnectError, Needs, NEEDS_YOU, WORKING, when
 
 
@@ -29,9 +30,18 @@ N = rf'(?:{COUNT}|{"|".join(ORDINALS[1:])})'
 TEAM = re.compile(rf'\b({COUNT}) (?:separate |parallel )?(?:coding )?agents?\b', re.I)
 VERB = r'fix|add|write|test|build|change|check|update|make|refactor|implement|create|repair|cover|debug|improve|enable|investigate|set up|review|clean up|tackle|handle|work on|design|patch|sort out'
 VERB += r'|fixing|adding|writing|testing|updating|checking|building|implementing|changing|reviewing|refactoring'
-CUT = re.compile(rf'[,;]+\s*(?:and |then )?|\s+(?:and |then )(?=(?:one|{VERB})\b)', re.I)
+CUT = re.compile(rf'[,;]\s*(?:and |then )?|\s+(?:and |then )(?=(?:one|another|{VERB}|tests? for)\b)', re.I)
 WORK = re.compile(r'\b(?:bugs?|fix(?:es)?|repairs?|features?|themes?|mode|tests?|testing|coverage|refactor|docs?|documentation|design|styles?|review|cleanup)\b', re.I)
-ALLOCATE = re.compile(r'(?i)(?:give me|use|start|launch|run|spin up|put|assign|get|have|send|let|set up|i need|i want|split (?:it|this) (?:across|between))?')
+ALLOCATE = re.compile(r'(?i)(?:give me|use|start|launch|run|spin up|fire up|put|assign|get|have|let|set|set up(?: a batch of)?|i need|i want|'
+                      r'(?:split|spread|divide|divide up) (?:it|this|these|the work|these tasks) (?:across|between|among))?')
+STOP = Meaning('stop', 'cancel agent number', 'stop number',
+               stop=r'stop|abort|halt|cancel|kill|shut down|turn off|drop|terminate|end',
+               agent=r'agent|job|task|worker', ignore='just this the only now right immediately please in slot work here queue listed labeled line',
+               reject=r'^(?:is|has|was|which|what|when|why|how)\b',
+               omit=r'(?:(?:but|and) )?(?:(?:keep|leave|let) (?:the )?(?:other agents|others|rest) (?:alone|going|working|running|keep going)|'
+                    r'the (?:others|rest) can keep (?:going|running)|(?:keep|leave|hold) (?:its|the) branch (?:alone|where it is|as it is)|'
+                    r'i (?:want|need) to rethink (?:it|that change)|its going (?:in )?the wrong (?:way|direction))$|just that one$')
+INDEX = re.compile(rf"\b({N})(?:st|nd|rd|th)?(?:'s)?\b")
 JOIN = re.compile(r'(?:join|merge|combine|integrate|pull together|bring) (?:all )?(?:the |my )?'
                   r'(?:(?:done|completed|ready|finished) (?:agent )?(?:branches|jobs|work|tasks|changes)|agent branches)'
                   r'(?: together)?(?: locally| on my machine)?(?: (?:and |then |and then )?(?:test (?:the result|them|it)|'
@@ -56,10 +66,15 @@ def allocation(literal, team):
         work = re.sub(r'(?i)\b(?:(?:together )?with|use|using|run|start|across|give me|spin up|on|between|split (?:it|this) (?:across|between))$', '', before).strip(' ,:;-–—')
         work = re.sub(r'(?i)^kick off ', '', work)
     elif ALLOCATE.fullmatch(before):
-        work = re.sub(r'(?i)^(?:going at once|in parallel|at once|on|to|for|working on|work on|tackle|now)[:,-]?\s+', '', after)
+        work = re.sub(r'(?i)^(?:going at once|in parallel|side by side|at once|on it|in the queue|on|to work|to|for|working on|work on|tackle|(?:right )?now)[:?,.-]?\s+', '', after)
+        work = re.sub(r'(?i)^(?:one (?:job|task) each|one per (?:job|task)|each with a single (?:job|task))[:,]?\s+', '', work)
     else:
         return
-    work = re.sub(r'(?i),? (?:one (?:job|task) (?:each|apiece)|each with a (?:single )?(?:job|task))$', '', work)
+    work = re.sub(r'(?i),? (?:and )?(?:one (?:job|task) (?:each|apiece)|each with a (?:single )?(?:job|task)|'
+                  r'keep each to a single (?:job|task)|each agent doing (?:just )?its own (?:job|task))$', '', work)
+    # A comma inside code or a quote is not a reliable spoken boundary.
+    if re.search(r'["“”(){}\[\]`]|(?<!\w)[\'’]|[\'’](?!\w)', work) or RISK.search(work):
+        return
     count = number(team[1])
     parts = CUT.split(work)
     # With an explicit one-to-one allocation, the last two jobs may be nouns.
@@ -67,10 +82,19 @@ def allocation(literal, team):
         pair = re.split(r'(?i)\s+and\s+', parts[-1])
         if len(pair) == 2 and all(WORK.search(x) for x in pair):
             parts[-1:] = pair
-    jobs = tuple(re.sub(r'(?i) on (?:one|another|the (?:first|second|third|last))$', '',
-                        re.sub(r'(?i)^one (?:on |to )?', '', part.strip())) for part in parts if part.strip())
-    if len(jobs) >= 2 and all(re.match(rf'(?i)(?:{VERB})\s+\S', part) or
-                              len(jobs) == count and WORK.search(part) for part in jobs):
+    # A repeated allocation names separate agents. Contrast "one agent:
+    # fix X, add Y", which deliberately asks for a concurrency limit of one.
+    repeated = all(re.match(r'(?i)(?:one|another) (?:agent )?(?:on|to|for) ', part) for part in parts[1:])
+    if count == 1 and repeated and re.match(r'(?i)(?:to|for|on) ', after):
+        count = len(parts)
+    individually = repeated and re.match(r'(?i)one (?:agent )?(?:on|to|for) ', parts[0])
+    # Only strip paired allocation markers; "fix login on one" can itself be a job.
+    assigned = r'(?i) on (?:one|another|the (?:first|second|third|last))$'
+    by_agent = all(re.search(assigned, part) for part in parts)
+    jobs = tuple(re.sub(assigned, '', part) if by_agent else re.sub(r'(?i)^(?:one|another) (?:agent )?(?:on |to |for )?', '', part.strip())
+                 for part in parts)
+    if len(jobs) >= 2 and all(part and (re.match(rf'(?i)(?:{VERB})\s+\S', part) or
+                              len(jobs) == count and (WORK.search(part) or by_agent or individually)) for part in jobs):
         return Request('batch', count, jobs)
 
 
@@ -79,20 +103,31 @@ def plan(raw, contextual):
         return
     literal = re.sub(r'(?i)^(?:(?:hey|ok(?:ay)?|please|can you|could you|would you|lets|let[’\']s|go ahead and),?\s+)+', '', raw.strip()).rstrip(' .!?')
     text = ' '.join(re.sub(r"['’]", '', literal.lower()).replace(',', ' ').split()).removesuffix(' please')
-    if contextual and re.search(r'\b(?:same files?|overlap\w*|conflicts?|clash\w*|collid\w*|step(?:ping)? on)\b', text) and re.match(r'(?:who|which|what|is |are |do |does |any|check )', text):
-        return Request('overlap')
+    if contextual and re.match(r'(?:who|which|what|is |are |do |does |any|check |tell me |show |find |report |look for )', text):
+        if (re.search(r'\b(?:(?:common|same|shared) (?:files?|code|paths?)|files? in common|overlap\w*|conflicts?|clash\w*|collid\w*|step(?:ping)? on)\b', text)
+                or re.search(r'\bfiles?\b', text) and re.search(r'\b(?:share|more than one agent|other agents|multiple agents|two agents|both agents)\b', text)):
+            return Request('overlap')
+        if re.search(r'\bfiles?\b', text):
+            return
     if (m := TEAM.search(literal)) and (request := allocation(literal, m)):
         return request
     if not contextual:
         return
     if m := re.fullmatch(r'(?i)(?:put|bring|start|spin up|assign|add|throw|get|give|set|launch|send) (?:another|one more|a new|a fresh|an extra|an(?= agent)) (?:one |agent |job |task )?(?:just )?(?:on|onto|to|for|working on) (.+)', literal):
         task = re.sub(r'(?i),? (?:while the (?:rest|others) keep (?:going|running)|separate from the (?:others|rest))$', '', m[1])
+        if CUT.search(task) or re.search(r'\b(?:another|other|extra|second|third|more) agent\b', task, re.I):
+            return
         return Request('add', tasks=(task,))
     if re.fullmatch(r'(?:what(?:s| is) (?:the )?next|(?:show me|pull up) (?:the )?next)(?: job| task| one)?(?: in (?:the |my )?queue| for me)?|(?:okay )?what (?:job|task) comes (?:up )?after this one', text):
         return Request('next', preview=True)
-    if m := re.fullmatch(rf'(?:stop|cancel|halt|kill|abort|shut down|drop) (?:only |just )?(?:the )?(?:(?:agent|job|task|one) )?(?:number |#)?({N})(?:st|nd|rd|th)?(?:s? (?:one|agent|job|task))?(?: right now| now| just that one)?'
-                         r'(?: (?:and|but) (?:keep|leave) the (?:rest|others) (?:going|running|working|alone)| (?:and (?:keep|hold|leave) (?:its|the) branch (?:as it is|alone)|i (?:want|need) to rethink (?:it|that change)|its going (?:in )?the wrong (?:way|direction)))?', text):
-        return Request('stop', number(m[1]))
+    # One literal queue ID, never a guessed name. Keep competing numbers in
+    # the sentence so "cancel agent 2 or 3" cannot become a single request.
+    spoken = phrase(literal.replace('#', ' '))
+    spoken = re.sub(r"^i(?:'d| would) like (.+) stopped$", r"stop \1", spoken)
+    if (m := INDEX.search(spoken)) and re.match(r'(?:stop|abort|halt|cancel|kill|shut down|turn off|drop|terminate|end)\b', spoken):
+        rest = spoken[:m.start()].removesuffix('number ') + 'number' + spoken[m.end():].removeprefix(' one')
+        if match(rest, (STOP,)):
+            return Request('stop', number(m[1]))
     if re.fullmatch(r'(?:start |run |do |take |give me |(?:go|move|advance) (?:on )?to |kick off |pick up |launch |queue up )?(?:the |whatevers )?(?:next|following)(?: queued)?(?: one| job| task| agent)?(?: in (?:the |my )?(?:agent )?queue)?(?: now)?|resume (?:the |my )?(?:agent )?queue', text):
         return Request('next')
     if JOIN.fullmatch(text):
@@ -264,6 +299,9 @@ class Queue:
         connection = owner.hub[app].connection() if app == 'omp' else None
         if request.number and sum(j['state'] in ACTIVE for j in jobs) > limit:
             raise pc.Trouble('More agents than that are already active. Stop one first.')
+        if action == 'batch' and (len(extra) != limit or any(re.search(r'\band\b', t, re.I) for t in request.tasks)):
+            owner.host.quote(f'I heard {len(extra)} jobs for up to {limit} agents. ' +
+                             ' '.join(f"{n}. {j['task']}." for n, j in enumerate(extra, 1)))
         approve(f'Queue for {projectstart.NAMES[app]}: up to {limit} at once this session',
                 [str(root), f"Separate Git branches and worktrees from {pack['base']}", RULE,
                  *(f"Agent {n}, {git.tree(pack, n)}: {j['task']}" for n, j in pending)])

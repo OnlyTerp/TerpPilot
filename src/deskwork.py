@@ -29,7 +29,9 @@ SAVE = Meaning('save', 'save it', 'save my changes', 'write my changes', 'store 
                r"(?:exactly )?where (?:it (?:already )?(?:is|was|lives|belongs|sits)|it's)(?: (?:saved|stored|located))?|in place|"
                r"in view|(?:to be|is|are|gets?)(?= saved)|(?:all|any)(?= (?:my |the )?(?:changes|edits|updates))|"
                r"what(?= i(?:'ve| have| am|'m) )|"
-               rf"(?:in |to )?(?:the |its )?{SAME} {FORMAT}(?: {IN_USE})?|{ATTRIBUTE} {IN_USE}|"
+               rf"(?:under |in |to |with )?(?:the |its )?{SAME} {FORMAT}(?: {IN_USE})?|{ATTRIBUTE} {IN_USE}|"
+               r"update (?:and |the (?:file|document) by )(?=sav)|(?:with|under) its (?:existing|original|current|same) name|"
+               r"nothing else$|to its existing file|"
                rf"(?:and )?(?:leave|keep) {FORMAT} (?:alone|unchanged|as is|the same|intact)|"
                rf"(?:with )?no (?:change|changes) to {FORMAT}|"
                r"without (?:a )?(?:conversion|format change|changing anything(?: else)?)|"
@@ -41,26 +43,28 @@ SAVE = Meaning('save', 'save it', 'save my changes', 'write my changes', 'store 
                rf"{SAME} spot|(?:back )?into the original file",
                ignore=DOCUMENT + " same existing original format type location place disk directly back its again these top regular normal thing "
                "unchanged already native simply only latest recent made i've standard normally",
-               reject=r"^(?:what|open|type|click on|is|are)\b|\b(?:from|into a|is it|is this|is the|open and)\b")
+               reject=r"^(?:what|open|type|click on|is|are|why|when|where)\b|\b(?:from|into a|is it|is this|is the|open and)\b")
 CLOSE = Meaning('office close', 'close this file', 'shut the workbook', 'I need this document closed',
-                close=r"close|shut|exit|dismiss|x out(?: of)?|^closing", want=WANT,
+                close=r"close|shut|exit|dismiss|x out(?: of)?|^closing|put away|end", want=WANT,
                 target=r"document|doc|workbook|spreadsheet|file|window|report|it|this|that|one",
                 omit=IN_FRONT + r"|(?:but |and )?(?:not (?:the )?(?:whole |entire )?(?:excel |word |office )?(?:app|application|program|suite|office)|"
                 r"(?:keep|leave) (?:the )?(?:app|application|program|office|excel|word|libreoffice) (?:open|up|running|going)|"
-                r"leave the (?:rest|others) alone|(?:don't|do not) close everything|i have others (?:still )?open|"
+                r"leave the (?:rest|others) alone|not (?:word|excel|office) itself|nothing else|(?:don't|do not) close everything|i have others (?:still )?open|"
                 r"(?:without (?:exiting|closing|quitting)|(?:don't|do not) (?:exit|quit|close)) (?:the )?(?:program|app|application|office|excel|word|libreoffice))|"
                 r"i(?:'m| am) (?:done|finished|all set)(?: editing| with (?:it|this))?(?: so)?|"
                 r"i(?:'ve| have)? (?:already |just )?saved(?: it)?|(?:it's|it is|is) (?:already )?saved|to be(?= closed)",
-                ignore=DOCUMENT + " saved out down only just already",
+                ignore=DOCUMENT + " saved out down only just already alone",
                 reject=r"^open\b|\b(?:worksheet|sheet)\b|\b(?:close|shut) (?:down )?(?:the )?(?:office|excel|word|libreoffice)$|\b(?:is|was) (?:it|this|the)\b")
 FOLDER = Meaning('folder', 'open this folder in VS Code', 'open VS Code here',
-                 editor=r"vs ?code|visual studio code", folder=r"folder|directory|project|here",
-                 launch=r"open|launch|bring|pull|show|start|load|edit|use|fire|pop",
-                 omit=IN_FRONT, ignore=HERE + " inside where located explorer windows file from into")
+                 editor=r"vs ?code|visual studio code", folder=r"folder|directory|project|here|location",
+                 launch=r"open|launch|bring|pull|show|start|load|edit|use|fire|pop|put|get|import",
+                 omit=IN_FRONT + r"|i (?:want|need) to|i'd like to|i'm (?:in|browsing)|and open|that's showing", ignore=HERE + " inside where located explorer windows file from into path going")
 TERMINAL = Meaning('terminal', 'close the integrated terminal',
-                   close=r"close|shut|kill|end|terminate|exit|quit|dismiss|stop",
-                   omit=IN_FRONT + r"|vs ?code|visual studio code",
-                   ignore=HERE + " out down integrated built embedded internal session tab window")
+                   close=r"close|closed|shut|kill|end|terminate|exit|quit|dismiss|stop|get rid of",
+                   omit=IN_FRONT + r"|vs ?code(?:'s)?|visual studio code|(?:i want|i need)(?= .+ closed)|"
+                   r"(?:not|don't|do not) (?:just |only )?(?:hide|minimi[sz]e|collapse)(?: it| the panel| the terminal)?$",
+                   ignore=HERE + " out down integrated built embedded internal session tab window editor fully entirely completely running permanently get instance inside",
+                   reject=r"^(?:is|was|why|when)\b|\b(?:new|all|other|every|background)\b")
 EXAMPLE = Meaning('example', 'copy the first code snippet', 'put the first example on my clipboard',
                   'copy the top sample to the clipboard', 'clipboard the first code block',
                   first=r"first|1st|top ?most|top|initial|earliest|opening|leading|number (?:one|1)|(?<=example )one|(?<=snippet )one",
@@ -88,6 +92,7 @@ OLD = (rf"(?:(?:all (?:of )?)?(?:the|this|that|these|those|my|your|it|what you) 
 # may reject the old draft ("not the long one"), never the writing action.
 DRAFT = Meaning('shorten', 'rewrite it in sentences', 'sentences instead', 'replace the draft with sentences',
                 rewrite=r"write|rewrite|replace|shorten|trim|cut|reduce|condense|summari[sz]e|boil|limit|make|give|keep|change|redo|turn|"
+                r"shortened|rewritten|reduced|replacing|summari[sz]ed|condensed|trimmed|substitute|revamp|reword|distil|"
                 r"use|try|do|start|pare|distill|shrink|squash|swap|compress|rework|put|leave|switch|i (?:only |just )?(?:need|want)|i'd like|"
                 r"scale|rephrase|whittle|tighten|simplify|restate|recast|revise|sum|wrap|stick|re do|re write|edit|convert|chop|squeeze|"
                 r"squeezing|rewriting|making|shortening|trimming|cutting|reducing|condensing|instead|only|just|shorter|"
@@ -107,7 +112,8 @@ DRAFT = Meaning('shorten', 'rewrite it in sentences', 'sentences instead', 'repl
                 "previous what wrote written writing typed started over again back down out as about exactly total same topic subject "
                 "thing short brief simple new entire whole time length notepad quick concise summary all fresh much way like go up "
                 "matter idea words draft's maximum max tops latest earlier recent existing current compact tiny little before than "
-                "one so there tight detail is these those window currently succinct small plain main point theme ground overall final actual anymore really",
+                "one so there tight detail is these those window currently succinct small plain main point theme ground overall final actual anymore really "
+                "take keeping retaining covering sticking centered focused original replacing subject shorter",
                 reject=r"^(?:is|are|was|were)\b|\b(?:and|or)$|\b(?:first|last|more|additional|another|extra|one (?:and|to)) sentences\b|"
                 r"^(?:this|that|it|the)(?: \w+)?(?:'s| is) (?:just |only |already )?sentences\b")
 
@@ -156,13 +162,18 @@ def intent(app, goal):
 def match(me, window, goal):
     import reflex
     app = (getattr(window, 'app', '') or '').casefold()
+    return bind(me, window, intent('browser' if app in reflex.BROWSERS else app, goal))
+
+
+def bind(me, window, action):
+    import reflex
+    app = (getattr(window, 'app', '') or '').casefold()
     if not hasattr(window, 'at') or not app:
         return None
     if app in reflex.BROWSERS:
         app = 'browser'
     if app in ('code.exe', 'browser') and not hasattr(window, 'tap'):
         return None
-    action = intent(app, goal)
     if action == 'example' and not getattr(me.host, 'system', None):
         return None
     if action in ('office save', 'office close') and not getattr(me.host, 'office', None):

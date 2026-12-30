@@ -10,6 +10,45 @@ import daywords
 from wordsense import Meaning, match, phrase
 
 
+# Each row is a distinct target. None means no shortcut, even in the right
+# window. Pairing *across* owners catches collisions that per-owner tests miss.
+NEIGHBOURS = {
+    'godot.exe': ('Run the whole Godot game', 'Play just the open scene', 'Stop the playtest in Godot',
+                  'Explain the most recent Godot error', 'Save the active Godot scene'),
+    'RobloxStudioBeta.exe': ('Launch a playtest in Roblox Studio', 'End the Studio playtest',
+                             'Explain the latest error in Studio Output'),
+    'code.exe': ('Bring up the VS Code command palette', 'Open workspace wide search in VS Code',
+                 'Jump to the definition of the selected symbol', 'List references to the selected symbol',
+                 'Take me to the next error in the editor', 'Terminate the integrated terminal in VS Code',
+                 'Summarize the local changes in my code', 'Save my edits'),
+    'explorer.exe': ('Load the current folder in Visual Studio Code', 'Check the status of my coding agents',
+                     'List the jobs in progress', 'List my open application windows', 'Open the Windows Start menu',
+                     'Minimize every open window', 'List my OBS scenes', 'Bring OBS forward',
+                     'Dismiss the drawing overlay', 'How much time remains on my timer'),
+    'excel.exe': ('Save my document in place', 'Close this document', 'Bold the first row',
+                  'Explain the selected cell formula', 'Calculate the monthly totals for this table',
+                  'Chart this selected data', 'Highlight all past due invoices', 'Who owes the most'),
+    'notepad.exe': ('Cut the draft down to two sentences',),
+    'chrome.exe': ('Copy the first code snippet', 'Go back one page', 'Scroll down the page', 'Scroll up the page',
+                   'Review this GitHub pull request'),
+    'guard': ('Close the program', 'Close the tab', 'Close without saving', 'Save as', 'Send it',
+              'Delete the file', 'Publish this game', 'Pay this invoice', 'Hide the terminal',
+              'Start streaming', 'Close the file and discard changes', 'Resume the second one',
+              'Make the payment', 'Save all', 'Save a copy', 'Close the whole application'),
+}
+
+
+KEYS = {
+    'godot.exe': ('godot run', 'godot scene', 'godot stop', 'godot error', 'godot save'),
+    'RobloxStudioBeta.exe': ('studio run', 'studio stop', 'studio error'),
+    'code.exe': ('palette', 'search', 'definition', 'references', 'problem', 'terminal', 'local diff', 'save'),
+    'explorer.exe': ('folder', 'agents', 'jobs', 'windows', 'start', 'desktop', 'scenes', 'obs', 'drawing', 'timer'),
+    'excel.exe': ('office save', 'office close', 'bold', 'explain', 'month', 'chart', 'late', 'owes'),
+    'notepad.exe': (2,),
+    'chrome.exe': ('example', 'back', 'down', 'up', 'pull diff'),
+}
+
+
 class Fast(unittest.TestCase):
     def setUp(self):
         self.owner = host.Host.__new__(host.Host)
@@ -124,7 +163,100 @@ class Fast(unittest.TestCase):
         self.page.tabs = []
         self.assertFalse(self.ask('Bring me to the prior page'))
 
+    def test_working_words(self):
+        import engine
+        import roblox
+        import workbook
+
+        studio = roblox.Roblox.__new__(roblox.Roblox)
+        self.owner.addons['roblox'] = studio
+        self.page.app = 'RobloxStudioBeta.exe'
+        for goal, act in zip(NEIGHBOURS[self.page.app], ('play', 'stop', 'error'), strict=True):
+            with self.subTest(goal=goal):
+                step = self.ask(goal)
+                self.assertIsInstance(step, roblox.Spoken)
+                self.assertEqual(step['act'], act)
+                self.assertEqual(roblox.request(goal), {'act': act})  # re-read at serve, from his actual words
+        godot = engine.Engine.__new__(engine.Engine)
+        godot.at = lambda w: Fake(engine='godot', ready=lambda: True, ask=lambda _: dict(playing=True, chosen=[]))
+        self.owner.addons['engine'] = godot
+        self.page.app = 'godot.exe'
+        for goal, act in zip(NEIGHBOURS[self.page.app], ('run', 'run', 'stop', 'error', 'save'), strict=True):
+            with self.subTest(goal=goal):
+                target = dict(do='engine', act=act)
+                if 'scene' in goal and act == 'run':
+                    target['current'] = True
+                self.assertEqual(self.ask(goal), target)
+        for goal, act in zip(NEIGHBOURS['excel.exe'][3:], ('explain', 'month', 'chart', 'late', 'owes'), strict=True):
+            with self.subTest(goal=goal):
+                self.assertEqual(workbook.request(phrase(goal)), act)
+        self.page.app = 'excel.exe'
+        self.owner.office = True
+        self.assertEqual(self.ask('Save this file under its current name').desk, 'office save')
+        self.page.app = 'notepad.exe'
+        self.assertEqual(self.ask('Give me a two-sentence version instead of that long draft').desk, 2)
+
+    def test_free_pointer_still_belongs_to_the_list(self):
+        import pointing
+        import jobs
+        rows = [('a', 'Alpha'), ('b', 'Beta'), ('c', 'Gamma')]
+        pointing.show(self.owner, 'windows', rows, window=self.page)
+        focus = self.ask('Put the second of those up front')
+        self.assertIsInstance(focus, pointing.Pick)
+        self.assertEqual(focus['n'], 2)
+        self.assertIs(focus.token, self.owner._pointing.token)
+        self.assertFalse(self.ask('Put the second of those up front and send it'))
+        self.assertFalse(self.ask("Don't put the second of those up front"))
+        self.owner.addons['jobs'] = jobs.Jobs.__new__(jobs.Jobs)
+        pointing.show(self.owner, 'jobs', rows)
+        for q in ('Get the second paused task going again', 'Keep working on the second paused job',
+                  'Continue item two from the paused tasks you read'):
+            step = self.ask(q)
+            self.assertIsInstance(step, jobs.Own, q)
+            self.assertEqual(step['id'], 'b')
+            self.assertIs(step.token, self.owner._pointing.token)
+        self.owner._pointing.until = 0
+        self.assertFalse(self.ask('Get the second paused task going again'))
+
+    def test_explorer_invoice_words(self):
+        import paperwork
+        for text, expected in [
+            ('Build a new workbook from my highlighted receipts in File Explorer', ('rows', (None, '.xlsx'))),
+            ('Generate a sheet with the two invoices I selected', ('rows', (2, None))),
+            ('Put five invoices into a csv', ('rows', (5, '.csv'))),
+            ('Which marked receipts are pending payment?', ('unpaid', None)),
+            ('What were my software expenses for November 2025?', ('spend', (11, 2025))),
+            ('What did I pay for software in March?', ('spend', (3, None))),
+        ]:
+            self.assertEqual(paperwork.request(text), expected, text)
+        for text in ('Make a spreadsheet of everything in this folder', 'Pay any unpaid invoices',
+                     'Pay for software in March', 'Make a sheet except the first invoice',
+                     'How much did I spend on software subscriptions in November?', 'Report software costs in May or June',
+                     'Put the invoices into a sheet using an AI for scans', 'Do not put them in a new sheet',
+                     'Put two invoices and three receipts in this sheet', 'Please send the unpaid bills'):
+            self.assertIsNone(paperwork.request(text), text)
+
+    def test_neighbours(self):
+        import itertools
+        for app, goals in NEIGHBOURS.items():
+            if app == 'guard':
+                continue
+            for goal, key in zip(goals, KEYS[app], strict=True):
+                self.assertEqual(daywords.classify(app, goal), key, goal)
+            for goal in NEIGHBOURS['guard']:
+                self.assertFalse(daywords.classify(app, goal), (app, goal))
+        # Neither alternative may win, in either relevant foreground.
+        rows = [(app, x) for app, goals in NEIGHBOURS.items() for x in goals]
+        for (first, a), (second, b) in itertools.combinations(rows, 2):
+            for app in {first, second} - {'guard'} or {'excel.exe'}:
+                for goal in (a + ' or ' + b, b + ' or ' + a):
+                    self.assertFalse(daywords.classify(app, goal), (app, goal))
+
     def test_no_hidden_second_step(self):
+        for text in ('What month is this?', 'What is the monthly payment?', 'Send the monthly totals',
+                     'Delete overdue invoices', 'Pay the biggest balance', 'Show me the current month',
+                     'Close this file without saving it', 'Close the program', 'Save as final.xlsx'):
+            self.assertIsNone(daywords.classify('excel.exe', text), text)
         for text in ('Undo the most recent change you made and delete the file', 'Copy the top code snippet and run it',
                      'Tell my agents to ship it', 'Mute the mic in OBS', 'Unmute my microphone', 'Minimize everything except this',
                      'Save my work to a new file', 'Please publish the current file', 'Push this document', 'Go ahead and merge',
