@@ -90,7 +90,7 @@ def not_yet(ending, pilot, sent_on):
         return ""
     if ending["do"] == "ask":
         return ""                               # what he alone can know, or it did look and found two: see look_first
-    left = untouched(pilot)
+    left = untouched(pilot, say if ending["do"] == "done" else "")
     if ending["do"] in ("done", "answer"):
         if not left and not OPEN.search(say):
             return ""
@@ -99,9 +99,9 @@ def not_yet(ending, pilot, sent_on):
             " There is nearly always another way: another program, the program's own menu, the file steps, or a script of your own with file run. Take one now and do what can be done. If there really is none, end the same way again and say what is done and what is not")
 
 
-def untouched(pilot):
-    """The parts of his request that no step speaks of. Only a guess by the words, and that is how it is told."""
-    did = roots(" ".join(json.dumps({k: str(v)[:4000] for k, v in s.items() if k != "ms"}, ensure_ascii=False) for s in pilot.steps) + " ".join(x for x in pilot.deeds if x) + " ".join(f"{t.get('name')} {t.get('place')}" for t in pilot.trail if isinstance(t, dict)))
+def untouched(pilot, say=""):
+    """The parts of his request that no step speaks of, nor what it is about to tell him. Only a guess by the words, and that is how it is told; whether it is true is looked at elsewhere."""
+    did = roots(say) | roots(" ".join(json.dumps({k: str(v)[:4000] for k, v in s.items() if k != "ms"}, ensure_ascii=False) for s in pilot.steps) + " ".join(x for x in pilot.deeds if x) + " ".join(f"{t.get('name')} {t.get('place')}" for t in pilot.trail if isinstance(t, dict)))
     return [x[:120] for x in parts(pilot.goal) if roots(x) and not roots(x) & did and not STAYS.match(LEAD.sub('', x))][:8]
 
 
