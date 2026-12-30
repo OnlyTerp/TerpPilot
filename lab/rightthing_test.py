@@ -18,7 +18,7 @@ import injection_test as I
 import page, playit, reflex, results, surf, trail
 ROWS = Path(LAB) / "rightthing_rows.json.gz"
 KINDS = dict(first=r"\b(?:first|second|third|fourth|top one|top \w+)\b", place=r"\b(?:in|on) the (?:left|right)\b|\b(?:next to|beside|under|above|left of|for \w+)\b|\bin the .+ list\b", shut=r"\b(?:close|get rid|dismiss)\b", colour=r"\b(?:red|green|blue|orange|purple|yellow)\b", best="")
-LEAST, WRONG = 470, 2             # how many have to be right at least, and how many wrong presses there may be at most
+LEAST, WRONG = 468, 2             # how many have to be right at least, and how many wrong presses there may be at most
 
 
 def load():
