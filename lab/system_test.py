@@ -229,9 +229,13 @@ try:
     check("copy to a folder", lambda: do("file", how="copy", to="pictures") is None and (D / "Pictures/New name.pdf").exists() and (D / "Documents/2026/New name.pdf").exists(), 100)
     kept, down, mine = (S.found, S.every), D / "Downloads", lambda *names: all((D / "Downloads" / n).read_bytes() == b"mine" for n in names) and len(list((D / "Downloads").glob("lease*"))) + len(list((D / "Downloads").glob("Site*"))) == len(names)
     (down / "lease.txt").write_bytes(b"mine"); (down / "Site v1.2").mkdir(); (down / "Site v1.2/a.txt").write_bytes(b"mine"); subprocess.run(["cmd", "/c", "mklink", "/J", str(D / "linked"), str(down)], capture_output=True, creationflags=0x08000000)
-    def again(*paths): H.asked = []; S.found = S.every = [str(p) for p in paths]; return do("file", n="all", how="copy", to="downloads") is None and not H.asked
+    def again(*paths):
+        H.asked, H.yes = [], True
+        S.found = S.every = [str(p) for p in paths]
+        return do("file", n="all", how="copy", to="downloads") is None and len(H.asked) == len(paths) and all("copy as" in question for question in H.asked)
     check("a copy into the folder it lies in: the first stays, the copy gets a name of its own, a folder too", lambda: again(down / "lease.txt", down / "Site v1.2") and mine("lease.txt", "lease (2).txt", "Site v1.2/a.txt", "Site v1.2 (2)/a.txt"))
     check("also when the folder is said in another way", lambda: again(D / "linked/lease.txt", D / "linked/Site v1.2") and again(str(down / "lease.txt").upper()) and mine("lease.txt", "lease (2).txt", "lease (3).txt", "lease (4).txt", "Site v1.2/a.txt", "Site v1.2 (2)/a.txt", "Site v1.2 (3)/a.txt"))
+    H.asked, H.yes = [], False
     check("moved to where it is already: it stays, and nothing is asked", lambda: [S.carry(str(D / "linked" / n), str(down / n), True) for n in ("lease.txt", "Site v1.2")] == [None, None] and not H.asked and mine("lease.txt", "lease (2).txt", "lease (3).txt", "lease (4).txt", "Site v1.2/a.txt", "Site v1.2 (2)/a.txt", "Site v1.2 (3)/a.txt"))
     def late(p):
         if str(p) == str(down / name): (theirs.mkdir(), (theirs / "x").write_bytes(b"theirs")) if os.path.isdir(p) else theirs.write_bytes(b"theirs")
@@ -242,7 +246,7 @@ try:
     os.makedirs(down / "Harbor/plans/Harbor"); (down / "Harbor/a.txt").write_text("a"); (down / "Harbor/plans/Harbor/b.txt").write_text("b"); asked = len(H.asked)
     for move in (False, True): check(f"a folder into a folder of its own: said, and nothing happens, move={move}", lambda: refuses(lambda: S.carry(str(down / "Harbor"), str(down / "Harbor/plans/deep/Harbor"), move), says="inside Harbor itself") and not (down / "Harbor/plans/deep").exists() and (down / "Harbor/a.txt").exists())
     for move in (False, True): check(f"a folder in the place of the one it lies in: both stay, move={move}", lambda: refuses(lambda: S.carry(str(down / "Harbor/plans/Harbor"), str(down / "Harbor"), move), says="left both") and (down / "Harbor/plans/Harbor/b.txt").exists() and len(H.asked) == asked)
-    check("beside itself it still gets a name of its own", lambda: S.carry(str(down / "Harbor"), str(down / "Harbor"), False) or len([x for x in down.iterdir() if x.name.startswith("Harbor")]) == 2)
+    check("no to a numbered copy leaves just the original", lambda: refuses(lambda: S.carry(str(down / "Harbor"), str(down / "Harbor"), False)) and "Harbor (2)" in H.asked[-1] and len([x for x in down.iterdir() if x.name.startswith("Harbor")]) == 1)
     ring = down / "Ring"; os.makedirs(ring / "in"); [(ring / x).write_text(x) for x in ("a.txt", "b.txt", "in/c.txt")]; [subprocess.run(["cmd", "/c", "mklink", "/J", str(x), str(to)], capture_output=True, creationflags=0x08000000) for x, to in ((ring / "in/back", ring), (ring / "away", D / "Pictures"))]
     check("a folder with a link back to itself, and one to where the copy goes: copied once, and it ends", lambda: S.carry(str(ring), str(D / "Pictures/Ring"), False) or sorted(str(x.relative_to(D / "Pictures/Ring")) for x in (D / "Pictures/Ring").rglob("*.txt") if "away" not in x.parts) == ["a.txt", "b.txt", "in\\c.txt"] and not (D / "Pictures/Ring/in/back").exists() and not (D / "Pictures/Ring/away/Ring").exists(), 2000)
     pours, seen = system.poured, []

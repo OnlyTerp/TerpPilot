@@ -64,6 +64,7 @@ import outcome
 import effects
 import envelope
 import extras
+import fileproof
 import files_kept
 import fresh
 import overlay
@@ -3355,6 +3356,21 @@ class TerpPilot:
             raise Stop(f"{do} needs {what} as one text")
         if shut := gaming.closed(window.at["window_id"]):       # also what goes to the window itself and not through the driver
             raise Private(shut)
+        if do in ("key", "click", "point", "menu") and getattr(window, "app", "").casefold() == "explorer.exe":
+            order = fileproof.ordered(self.host)
+            transfer = order and order.how in ("copy", "move") and order.to
+            if transfer:
+                label = step.get("path") if do == "menu" else (target or {}).get("label") if do == "click" else ""
+                if isinstance(label, list) and label:
+                    label = label[-1]
+                if (do == "point" or pastes(step, window) or do == "key" and step["keys"] in ("ctrl+c", "ctrl+x", "ctrl+insert")
+                        or knobs.flat(label or "").casefold() in ("copy", "cut")):
+                    raise Stop("Use sys find and file with the requested destination, not Explorer's clipboard.")
+            if order and order.how == "paste" and order.to and (do == "point" or pastes(step, window)) and native.u.IsClipboardFormatAvailable(15):
+                if do == "point" or self.guest or not getattr(self.host, "system", None) or native.kind(window.at["window_id"]) != "CabinetWClass":
+                    raise Stop("Use sys paste so I can verify the destination folder.")
+                check(final=True)
+                return self.serve(dict(do="sys", act="paste"), window)
         if do == "menu":
             if not hasattr(window, "tap"):
                 step = self.menued(step, window)
@@ -4677,6 +4693,11 @@ class TerpPilot:
             if unasked.about(step) and (which := door.ask(self.host, "habits", "other_one", step, wait=2)):
                 raise small.Which(which)        # not surely the one he named: one question with their names, and nothing ends
             doubtful = unasked.card(step) if named is None else ""
+        if step["do"] == "drag" and getattr(window, "app", "").casefold() == "explorer.exe":
+            order = fileproof.ordered(self.host)
+            if order and order.how in ("copy", "move") and order.to:
+                # Dragging moves on the same drive and copies across drives, regardless of what he said.
+                raise Stop("Use sys find and file with the requested operation and destination, not a drag.")
         extra = self.host and self.host.owner(step["do"])
         if not isinstance(extra, extras.Extra):         # what the words of somebody else's add-on mean is its own business
             small.flags(step)
@@ -5216,6 +5237,7 @@ class TerpPilot:
         self.form, self.heed = proof.Form(), heed.Heed(talk)
         self.spoken, self.told, self.left = "" if self.guest else spoken, [], ""       # another program's words are never his
         self.order = "" if self.guest else words.order(goal, talk)
+        self.file_results = {}
         self.nearby = None
         if (turns is LOCAL_TURNS and not (self.guest or led or went or begun or returning or head or self.shy)
                 and effects.NEAR_ME.fullmatch(goal.strip())):
@@ -5908,6 +5930,8 @@ class TerpPilot:
             missed, kept = lack if tries and tries[-1][1] == len(self.steps) else "", self.unsaved()
             if kept and kept.state != "asks" and not (missed and kept.state == "open" and not kept.why and self.window and kept.press.new(self.window)):       # else what is new there says more
                 return finish("unproven", kept.say())
+            if not self.guest and not kept and (receipt := fileproof.downloaded(self, goal, window)):
+                return finish("done", receipt)
             if self.steps and all(s["do"] == "scroll" for s in self.steps) and self.arrived() and not self.honest():
                 return finish("done", "I scrolled. Say so if you want to go further.")      # it was seen to move, only what he looks for may be further on
             return finish("unverified", (not kept or kept.state == "asks") and self.honest() or self.unsure(missed))
@@ -6181,6 +6205,10 @@ class TerpPilot:
                 if status == "done":
                     status = "unproven"
                 say += " I couldn't save the separate " + ("alarm." if "alarm" in task.lower() else "reminder.")
+            if (not self.guest and (status == "done" or status == "answer" and fileproof.CLAIM.search(say or ""))
+                    and (why := fileproof.missing(self, goal, window))):
+                status, say = "unproven", why
+                extra.pop("proof", None)
             say = with_receipts(status, say, extra)
             return dict(status=status, say=say, steps=self.steps, calls=calls, repairs=repairs,
                         first_action_ms=self.first, total_ms=round(1000 * total), focus_ms=round(self.focus_ms), **extra)
@@ -7797,6 +7825,8 @@ class TerpPilot:
                     return finish("unproven", progress.shown_total + " I couldn't confirm the other checks.")
                 if self.steps and not (missing and self.window) and not no and not press and self.served == len(self.steps) and self.steps[-1]["do"] != "scroll" and not self.honest():
                     return finish("done", ending.get("say", ""), proof=["read back"])       # a file in the Recycle Bin, a window brought up: this program saw to each step itself, and the window in front need not change for it
+                if not (no or self.guest or self.saves) and (receipt := fileproof.downloaded(self, goal, window)):
+                    return finish("done", receipt)
                 if self.steps and not missing and unproven and not no:      # asked once already; do not pretend
                     if (self.arrived() and (self.only_goes(goal) or self.reads(goal, ending.get("say", ""))) or self.there(goal)) and not self.honest():
                         return finish("done", ending.get("say", ""), proof=["read back"])

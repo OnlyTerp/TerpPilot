@@ -19,6 +19,7 @@ import win32gui
 
 import door
 import extras
+import fileproof
 import knobs
 import letgo
 import native
@@ -839,7 +840,7 @@ def boxes(window):
 def in_folder(folder):
     """What lies in it, by the number that a file keeps when it gets another name."""
     with os.scandir(folder) as there:
-        return {(s := os.stat(e.path)).st_ino: (e.path, s.st_dev) for e in there}
+        return {(s := os.stat(e.path)).st_ino: (e.path, s.st_dev, s.st_size) for e in there}
 
 
 def renamed(window, step):
@@ -852,13 +853,14 @@ def renamed(window, step):
         if not (names := explorer.renaming(at)) or not (folder := explorer.shows(at, "")[0]) or folder.startswith("\\\\"):
             return None
         old = names[0].casefold()
-        mine = [(ino, x) for ino, x in in_folder(folder).items() if os.path.basename(x[0]).casefold() == old]
-        mine = mine or [(ino, x) for ino, x in in_folder(folder).items() if os.path.splitext(os.path.basename(x[0]))[0].casefold() == old]       # the list hides the endings
+        entries = in_folder(folder)
+        mine = [(ino, x) for ino, x in entries.items() if os.path.basename(x[0]).casefold() == old]
+        mine = mine or [(ino, x) for ino, x in entries.items() if os.path.splitext(os.path.basename(x[0]))[0].casefold() == old]       # the list hides the endings
     except OSError:
         return None
     if len(mine) != 1:
         return None
-    (ino, (was, drive)), = mine
+    (ino, (was, drive, size)), = mine
 
     def look():
         end = time.perf_counter() + 1
@@ -867,7 +869,7 @@ def renamed(window, step):
                 now = in_folder(folder).get(ino)
             except OSError:
                 return None
-            if now and now[1] == drive and now[0] != was:
+            if now and now[1:] == (drive, size) and now[0] != was:
                 return was, now[0]
             if time.perf_counter() > end:
                 return None
@@ -902,6 +904,7 @@ def about(me, step, window, row, held=False):
             if moved and attempted and deed and (pair := moved()):
                 me.past.drop(deed)              # not a key that nobody can take back, but a file with another name
                 files(me.host, [pair], f"the old name of {os.path.basename(pair[1])}")
+                fileproof.renamed(me.host, *pair)
 
     def told(step, attempted):
         if deed and not attempted:      # still at the highlight or final check: any new text belongs to him
