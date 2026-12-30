@@ -58,7 +58,7 @@ VIDEOS = [re.compile(x) for x in (              # a link with one of these behin
     r"open\.spotify\.com/(?:intl-\w+/)?(?:track|episode)/(\w+)", r"bing\.com/videos/riverview/relatedvideo\?(?:.*&)?mid=(\w+)")]
 SPELLED = [re.compile(x) for x in (r"(?P<title>.+?) from [\w .]+? \u00b7 Duration: .+", r"(?P<title>.+?)(?: by (?P<by>.+?))? on [\w .]+?\. Play on .+", r"(?P<title>.+?) YouTube \u00b7 (?P<by>.+?) [\d.,]+[KMB]?\+? views.*")]
 COUNTS = re.compile(r"(?i)\d|^\W*$|\bago\b|\bviews?\b|\b(?:new|live|verified|playlist|mix)\b")
-SOUNDCLOUD = re.compile(r"soundcloud\.com/((?!(?:search|popular|you|discover|stream|upload|charts|pages|tags|people|settings|messages|notifications|terms-of-use|mobile|pro|go|stations|imprint|jobs)\b)[\w-]+/(?!(?:sets|tracks|albums|popular-tracks|reposts|likes|followers|following|comments|recommended)(?:[/?]|$))[\w-]+)/?(?:\?.*)?$")
+SOUNDCLOUD = re.compile(r"^(?:https?://)?(?:www\.|m\.)?soundcloud\.com/((?!(?:search|popular|you|discover|stream|upload|charts|pages|tags|people|settings|messages|notifications|terms-of-use|mobile|pro|go|stations|imprint|jobs)\b)[\w-]+/(?!(?:sets|tracks|albums|popular-tracks|reposts|likes|followers|following|comments|recommended)(?:[/?]|$))[\w-]+)/?(?:\?.*)?$")
 CHANNEL = re.compile(r"(?:youtube\.com)?/(?:@|channel/|c/|user/)|soundcloud\.com/[\w-]+/?$|vimeo\.com/(?!\d)[\w-]+/?$|/artist/")
 TWITCH = re.compile(r"twitch\.tv/((?!(?:directory|videos|search|downloads|jobs|turbo|settings|subscriptions|p|products|prime|wallet|drops|store|legal|privacy)\b)\w{3,25})/?(?:\?.*)?$")
 SHOWN_AT = re.compile(r"youtube\.com/(?:watch|live/|shorts/)|vimeo\.com/\d|dailymotion\.com/video/|twitch\.tv/videos/|netflix\.com/(?:\w\w(?:-\w\w)?/)?watch/")
@@ -195,7 +195,8 @@ def bare(label):
 
 def named_tab(title):
     """The name of the page, without the site's and the browser's behind it."""
-    return bare(re.sub(r"(?: [-\u2013\u2014|:] (?:YouTube|Google Chrome|Chromium|Brave|Vivaldi|Opera|Mozilla Firefox|(?:\w+ \w* ?- )?Microsoft\W* Edge|Internet Archive))+$", "", title or ""))
+    title = re.sub(r"(?: and \d+ more pages?)?(?: - [^-]{1,30})? - Microsoft\W* Edge$", "", title or "")
+    return bare(re.sub(r"(?: [-\u2013\u2014|:] (?:YouTube|Google Chrome|Chromium|Brave|Vivaldi|Opera|Mozilla Firefox|Internet Archive))+$", "", title))
 
 
 def key_of(url):
@@ -252,6 +253,8 @@ def things(rows, url):
             name = re.sub(r"(?i)^go to channel ", "", label)
             if name and name not in found[last].by:
                 found[last] = found[last]._replace(by=f"{found[last].by} {name}".strip())
+    if site.endswith("soundcloud.com"):         # a track says whose it is. Its own pages about the site have addresses of the same form
+        found = {k: x for k, x in found.items() if x.by or not SOUNDCLOUD.search(x.row.get("value") or "")}
     if site == "twitch.tv":                     # the channels at its left edge are on every page
         aside = [k for k, x in found.items() if x.row["at"][0] < 60 and x.row["at"][2] - x.row["at"][0] < 300]
         if len(aside) < len(found):
