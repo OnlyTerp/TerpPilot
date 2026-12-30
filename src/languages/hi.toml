@@ -419,6 +419,7 @@ snooze = ["(स्नूज़|स्नूज) [करो|कर दो|की�
 "Should I type \"{}\" in {}?" = "\"{}\" लिखना है, {} में. क्या मैं यह करूँ?"
 "It says: {} Should I press {}?" = "लिखा है: {} अब {} दबाना है. क्या मैं यह करूँ?"
 "Should I press {}?" = "{} दबाना है. क्या मैं यह करूँ?"
+"I can't tell which amount belongs to this button. Look at the page." = "मुझे नहीं पता कि कौन सी रकम इस बटन की है. पेज देखिए."
 "Should I open {}?" = "{} खोलना है. क्या मैं यह करूँ?"
 "This is not in your request: {}." = "यह आपके अनुरोध में नहीं है: {}."
 "{}. Should I?" = "{}. क्या मैं यह करूँ?"

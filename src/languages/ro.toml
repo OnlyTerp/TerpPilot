@@ -348,6 +348,7 @@ snooze = ["(amână|amâni|amânați) [alarma|puțin|un pic]", "(amintește-mi|a
 "Should I type \"{}\" in {}?" = "Aș scrie \"{}\" în {}. Să fac asta?"
 "It says: {} Should I press {}?" = "Scrie: {} Aș apăsa pe {}. Să fac asta?"
 "Should I press {}?" = "Aș apăsa pe {}. Să fac asta?"
+"I can't tell which amount belongs to this button. Look at the page." = "Nu îmi dau seama ce sumă ține de acest buton. Uită-te pe pagină."
 "Should I open {}?" = "Aș deschide {}. Să fac asta?"
 "This is not in your request: {}." = "Asta nu apare în cererea ta: {}."
 "{}. Should I?" = "{}. Să fac asta?"

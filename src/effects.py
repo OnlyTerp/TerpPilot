@@ -309,6 +309,48 @@ BINDS = {pared(p): k for some in (*(its.get("presses", {}) for its in tongue.ALL
 AMOUNT = re.compile(r"(?i)[^:]*\b(?:amount|sum|total|value|refund|how much|betrag|summe|hohe|importe|cantidad|monto|montant|somme|valor|quantia|importo|somma)\b[^:]*: \D{0,4}\d")
 
 
+MONEY_IN = re.compile(rf"(?i)(?<!\w){PRICE}")
+UNSURE = "I can't tell which amount belongs to this button. Look at the page."
+OTHER_ONE = re.compile(r"(?i)\b(?:order|invoice|return|payment|customer|bestellung|rechnung|pedido|factura|commande|facture|encomenda|fatura|ordine|fattura)\b\W*(?:no\.?|nr\.?|number)?\W*\d")
+
+
+def its_boxes(rows, row):
+    """The filled boxes that surely belong to this money button, and whether that is sure. A page does not say it: another order, a side panel or the list behind a dialog can stand right before it.
+    With one such button on the page: what stands before it, near it, with no other button and no other order's name in between. With several, only when each of them has as many boxes before it and none comes after the last."""
+    presses, boxes = ("Button", "SplitButton", "MenuItem", "Hyperlink"), ("Edit", "ComboBox", "Spinner")
+    full = lambda r: r["role"] in boxes and r.get("value") and not r.get("is_password") and not searchy(r.get("label"))
+    parts, part, mine = [], [], None
+    for r in rows:
+        if r is row or r["role"] in presses and settles(r.get("label")):
+            if r is row:
+                mine = part
+            parts.append(part)
+            part = []
+        else:
+            part.append(r)
+    if mine is None:
+        return [], not any(full(r) for r in rows)
+    sums = lambda p: sum(bool(full(r) and AMOUNT.match(f"{r.get('label')}: {r['value']}")) for r in p)
+    some, spare = [r for r in mine if full(r)], [r for p in (*parts, part) if p is not mine for r in p if full(r)]
+    if not some:
+        return [], not spare
+    if len(parts) > 1 and (any(full(r) for r in part) or len({(sums(p), sum(map(full, p))) for p in parts}) > 1):
+        return [], False
+    behind = mine[mine.index(some[0]) + 1:]
+    if len(parts) == 1 and sums([r for r in part]) or any(r["role"] in ("Button", "SplitButton", "Header") or r["role"] not in boxes and OTHER_ONE.search(r.get("label") or "") for r in behind) or not all(beside(r.get("at"), row.get("at")) for r in some):
+        return [], False
+    names = [" ".join(str(r.get("label") or "").casefold().split()) for r in some if AMOUNT.match(f"{r.get('label')}: {r['value']}")]
+    return (some, True) if len(names) < 2 else ([], False)
+
+
+def beside(box, button):
+    """Do these two stand under each other, or in one line and not far apart? Where nobody knows the places, the order of the rows has to do."""
+    if not box or not button:
+        return True
+    under, line = min(box[2], button[2]) > max(box[0], button[0]), min(box[3], button[3]) > max(box[1], button[1])
+    return under or line and max(box[0], button[0]) - min(box[2], button[2]) < 400 or not line and max(box[0], button[0]) - min(box[2], button[2]) < 200
+
+
 def binds(label):
     """Does this button move money, end something of his or sign for him, and nothing else stands on it? What kind of button of BINDS."""
     kind = BINDS.get(pared(label)) if label and len(str(label)) <= 80 else None
@@ -1076,7 +1118,11 @@ def card(what, row, rows, title="", box="", around="", dialog=False, do="click",
     several = sum(bool(r.get("value")) and r["role"] in ("Edit", "ComboBox") and bool(TO.fullmatch(r.get("label") or "")) for r in rows) > 1        # two mails open: only the one this button belongs to
     to = receiver(near if several or kind != "send" else rows, label, box) if goes else ""
     copies = [str(r["value"]) for r in (near or rows if several else rows) if kind == "send" and r["role"] in ("Edit", "ComboBox") and r.get("value") and re.fullmatch(r"(?i)\W*b?cc\W*(?:recipients?)?\W*", r.get("label") or "")]
-    rows, left = near if back or kind == "buy" else near or rows, 0         # some have their Send above the boxes; what is bought has nothing to do with a mail further up
+    money = back or not (about or sends) and settles(label) == "pay"
+    its, sure = its_boxes(rows, row) if money else ([], True)
+    unsure = back and not MONEY_IN.search(label) and (not sure or not any(AMOUNT.match(f"{r.get('label')}: {r['value']}") for r in its)
+                                                      and any(MONEY_IN.search(str(x or "")) for r in rows for x in (r.get("label"), r.get("value"))) or not its and bool(MONEY_IN.search(around)))
+    rows, left = its if money else near if kind == "buy" else near or rows, 0         # some have their Send above the boxes; what is bought has nothing to do with a mail further up
     for r in rows if goes else ():
         value = " ".join(str(r.get("value") or "").split())
         if r["role"] == "Edit" and value and not r.get("is_password") and not searchy(r.get("label")) and (back or value not in what) and not (value == to and len(to) <= 40 and not re.search("[;,]", to)):
@@ -1113,6 +1159,8 @@ def card(what, row, rows, title="", box="", around="", dialog=False, do="click",
         name = label if len(label) <= 40 else label[:39] + "\u2026"
         said = (f"{name}: {sums[0].split(': ', 1)[1]}?" if len(sums) == 1 and len(sums[0]) <= 60 else f"{name}?", label if len(label) <= 26 else "", "")
         body, about, out["back"] = "", "", ", ".join(x.replace(": ", " ", 1) for x in lines[:3])
+        if unsure:
+            body = out["unsure"] = tongue.say(UNSURE)
     else:
         said = kind and label and headline(kind, label, about, "; ".join([to] * bool(to) + copies * bool(to)), cost, body or lines, picked, count)
     if not said:
