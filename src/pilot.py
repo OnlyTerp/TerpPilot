@@ -48,6 +48,7 @@ import deaf
 import handover
 import heed
 import held
+import hisorder
 import horizon
 import quick_turn
 import inorder
@@ -5675,7 +5676,7 @@ class TerpPilot:
                 return done or (None if quick else dict(status="fail", say=lost_message, steps=[], calls=0))
             if self.window and openfile.protected(self.window):
                 return dict(status="fail", say="A private file is visible. Close it before sharing this window.", steps=[], calls=0)
-            if onejob.qualified(goal) and (re.search(r"(?i)\b(?:if|unless)\b", goal) or not in_code(goal)):
+            if onejob.qualified(goal) and (re.search(r"(?i)\b(?:if|unless)\b", goal) and not hisorder.looks(goal) or not in_code(goal)):
                 return None
             if (live and not (quick or self.shy or begun or went or led or returning or self.steps or self.open
                               or reminder or source or scope.omitted or self.session_scope) and scope.allows(self.window)):

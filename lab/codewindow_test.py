@@ -372,6 +372,20 @@ class Fallback(unittest.TestCase):
         self.run_order('When the text is done, what does this function return in this file?', reads=reads)
         self.assertTrue(reads)
 
+    def test_a_value_without_a_verb_is_never_done_by_going_to_the_place(self):
+        go = '{"kind":"go","target":"the width"}'
+        for goal, asked in (('Width 6 here, that is all.', 1), ('Take me to the width in this file.', 2)):
+            reads = []
+            _, result = self.run_order(goal, shown='width = 4\n', intent=go, answer='{}', reads=reads)
+            self.assertEqual(len(reads), asked, goal)
+            self.assertNotEqual(result['status'], 'done')
+
+    def test_a_question_with_an_if_is_still_about_the_open_file(self):
+        reads = []
+        _, result = self.run_order('What does amount return if the list is empty because nobody bought anything?', reads=reads,
+                                   intent='{"kind":"answer","target":"amount for an empty list"}', answer='{"answer":"It returns 42."}')
+        self.assertEqual((result['status'], result['say']), ('answer', 'It returns 42.'))
+
     def test_declining_a_proposal_never_types_or_claims_a_change(self):
         cards = []
         _, result = self.run_order('This file should round the amount to 40, please.',
