@@ -173,19 +173,21 @@ def test_shadow_is_not_the_window(x, clean):
 
 def test_screens_and_picture(x, clean):
     from Xlib import Xatom
-    assert [(r, s) for _, r, s in x.screens()] == [((0, 0, 640, 480), 1.0)]
+    g = x._root.get_geometry()
+    wide, high = g.width, g.height                  # the Xvfb of Arch makes 1280 by 1024 of the 640 by 480 that it is asked for
+    assert [(r, s) for _, r, s in x.screens()] == [((0, 0, wide, high), 1.0)]
     x._root.change_property(x._atom("RESOURCE_MANAGER"), Xatom.STRING, 8, b"*color: 1\nXft.dpi:\t192\n")
     assert x.screens()[0][2] == 2.0
-    x._root.change_property(x._atom("_NET_WORKAREA"), Xatom.CARDINAL, 32, [0, 30, 640, 450])
-    assert x._free(Rect(0, 0, 640, 480)) == (0, 30, 640, 450)
+    x._root.change_property(x._atom("_NET_WORKAREA"), Xatom.CARDINAL, 32, [0, 30, wide, high - 30])
+    assert x._free(Rect(0, 0, wide, high)) == (0, 30, wide, high - 30)
     open_window(x, "Colour")
     time.sleep(.05)
     p = x.picture(Rect(60, 70, 3, 2))
     assert zlib.decompress(p[41:41 + struct.unpack(">I", p[33:37])[0]]) == (b"\0" + b"\xff\x80\x00" * 3) * 2
-    assert struct.unpack(">II", x.picture()[16:24]) == (640, 480)
-    assert struct.unpack(">II", x.picture(Rect(600, 400, 500, 500))[16:24]) == (40, 80)
+    assert struct.unpack(">II", x.picture()[16:24]) == (wide, high)
+    assert struct.unpack(">II", x.picture(Rect(wide - 40, high - 80, 500, 500))[16:24]) == (40, 80)
     with pytest.raises(Trouble):
-        x.picture(Rect(700, 0, 10, 10))
+        x.picture(Rect(wide + 60, 0, 10, 10))
 
 
 def test_who_does_nothing_is_told(x, clean):
