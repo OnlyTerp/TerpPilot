@@ -303,6 +303,106 @@ class Request(unittest.TestCase):
         self.send('Bevel this edge')
         self.assertEqual(self.seen[0][1]['do'], 'blender')
 
+    def blender(self):
+        import blender_setup
+        self.front = window('blender.exe')
+        self.enterContext(patch.object(turnon.native, 'kind', return_value='GHOST_WindowClass'))
+        self.enterContext(patch.object(blender_setup, 'single'))
+        self.enterContext(patch.object(blender_setup, 'ready', return_value=False))
+        return self.enterContext(patch.object(blender_setup, 'install'))
+
+    def test_blender_combined_card(self):
+        install = self.blender()
+        text = 'Move the selected mesh left by 4 units.'
+        self.send(text)
+        self.s.wanted.assert_called_once()
+        self.assertIn('files', self.s.wanted.call_args.args[1])
+        self.assertIn('helper', self.s.wanted.call_args.kwargs['ask'])
+        self.assertIn('files', self.s.wanted.call_args.kwargs['ask'])
+        install.assert_called_once()
+        self.assertEqual(self.seen[0][0], text)
+        self.assertEqual(self.seen[0][1]['do'], 'blender')
+
+    def test_blender_without_helper(self):
+        install = self.blender()
+        self.s.wanted.return_value = False
+        self.send('Add a plane')
+        self.send('Switch to front view')
+        self.s.wanted.assert_called_once()
+        install.assert_not_called()
+        self.assertNotIn('blender', self.s.host.addons)
+        self.assertEqual(self.seen, [('Add a plane', None), ('Switch to front view', None)])
+
+    def test_blender_stopped_during_card(self):
+        install = self.blender()
+        def leave(*args, **kwargs):
+            self.s.epoch += 1
+            return True
+        self.s.wanted.side_effect = leave
+        self.send('Add a plane')
+        install.assert_not_called()
+        self.assertFalse(self.seen)
+
+    def test_blender_changed_scene(self):
+        install = self.blender()
+        title = self.enterContext(patch.object(turnon.native, 'title', return_value='Parcel - Blender'))
+        def replace_scene(*args, **kwargs):
+            title.return_value = 'Painting - Blender'
+            return True
+        self.s.wanted.side_effect = replace_scene
+        self.send('Add a cylinder')
+        self.s.wanted.assert_called_once()
+        install.assert_not_called()
+        self.assertFalse(self.seen)
+
+    def test_blender_wrong_package(self):
+        import blender_setup
+        install = self.blender()
+        changed = self.s.data / 'kit'
+        changed.mkdir()
+        shutil.copy(blender_setup.KIT / 'blender_pilot.py', changed)
+        with patch.object(blender_setup, 'KIT', changed):
+            with self.assertRaisesRegex(turnon.pc.Trouble, 'missing'):
+                turnon.before(self.s, 'blender', self.front, self.s.epoch)
+            (changed / 'blender_props.py').write_bytes(b'print(42)')
+            with self.assertRaisesRegex(turnon.pc.Trouble, 'changed'):
+                turnon.before(self.s, 'blender', self.front, self.s.epoch)
+        self.s.wanted.assert_not_called()
+        install.assert_not_called()
+        self.assertFalse(self.seen)
+
+    def test_blender_complete_package(self):
+        import ast
+        import blender_setup
+        import tomllib
+        import zipfile
+        install = self.blender()
+        self.send('Add a cone')
+        self.s.wanted.assert_called_once()
+        install.assert_called_once()
+        path = self.s.data / 'extension.zip'
+        with zipfile.ZipFile(path, 'x') as archive:
+            blender_setup.pack(archive, install.call_args.args[1])
+        with zipfile.ZipFile(path) as archive:
+            manifest = tomllib.loads(archive.read('blender_manifest.toml').decode())
+            self.assertEqual(manifest['id'], 'terppilot')
+            # Discover dependencies from the actual package, not from its file list.
+            pending, seen = ['__init__.py'], set()
+            while pending:
+                name = pending.pop()
+                if name in seen:
+                    continue
+                seen.add(name)
+                tree = ast.parse(archive.read(name))
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.ImportFrom) and node.level:
+                        names = [node.module] if node.module else [a.name for a in node.names]
+                        pending.extend(n + '.py' for n in names)
+                    if isinstance(node, ast.Assign) and getattr(node.targets[0], 'id', '') == 'bl_info':
+                        version = '.'.join(map(str, ast.literal_eval(node.value)['version']))
+                        self.assertEqual(version, manifest['version'])
+            self.assertEqual(set(archive.namelist()), seen | {'blender_manifest.toml'})
+
     def test_first_sighting(self):
         s = self.s
         s.active, s.standing, s.playing, s.speaking, s.mode = None, None, False, False, ''
