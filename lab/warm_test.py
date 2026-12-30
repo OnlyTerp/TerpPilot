@@ -154,7 +154,6 @@ def corrections():
         if len(old.got) != had or new.end.split() != [f"new{i}"] * 3 or old.end is None: wrong.append((len(old.got), had, new.end))
     check(f"the new answer begins while the old one is still written (slowest {1000 * max(took):.0f} ms)", max(took) < 1 and not seen("wrong"), took)       # the rest of the old one took 1.1 s, and his hooks .3 s
     check("and nothing of the old one arrives any more", not wrong, wrong)
-    handed_on()
     b.ask("last x1"); knows = seen("put")[-1]["knows"]; put = [t for who, t in knows if who == "user" and t[0] != "("]; notes = [t for _, t in knows if t[0] == "("]
     check("the conversation that answers knows every question, in the order he asked", put == ["hello x1", "old0 x60", "new0 x3", "old1 x60", "new1 x3", "old2 x60", "new2 x3"], put)
     check("and of each answer nobody waited for, that it was not carried out", len(notes) == 3 and all("carried out" in n for n in notes), notes)
@@ -339,5 +338,5 @@ if __name__ == "__main__":
     elif "real" in sys.argv: real_one()
     elif "window" in sys.argv: in_chrome()
     else:
-        for part in (primed, right_after, corrections, random_order, others, last_moment, dictated, app): part()
+        for part in (primed, right_after, corrections, handed_on, random_order, others, last_moment, dictated, app): part()
     print(f"{len(failed)} failed: {failed}" if failed else "all good"); sys.stdout.flush(); shutil.rmtree(OUT, ignore_errors=True); os._exit(bool(failed))

@@ -261,11 +261,12 @@ class Warm:
 class Numbered(Warm):
     """A brain that can be told to stop writing. Its questions have numbers, so that giving one up, however late that comes, never touches the one after it."""
     number = asking = unwanted = 0              # of the last question, of the one that is being answered, and of the last one nobody waits for any more
+    here = threading.local()                    # number: of the question that this thread asks. The next one can have begun before this one is read to its end
     dropped = property(lambda self: 0 < self.number == self.unwanted)
 
     def begin(self):
         self.number += 1
-        self.asking = self.number
+        self.asking = self.here.number = self.number
         return self.number
 
     def drop(self):
@@ -696,7 +697,7 @@ class CodexBrain(Numbered):
     def ask(self, text, on_text=None, picture=None):
         mine = self.begin()
         try:
-            return self.answer(text, on_text, picture, mine)
+            return self.answer(text, on_text, picture)
         except (OSError, ValueError, RuntimeError):
             if self.blocked:
                 raise line.NoReplay(self.BLOCKED) from None
@@ -705,9 +706,9 @@ class CodexBrain(Numbered):
             if self.asking == mine:             # else the next question has begun already, and that one can be given up too
                 self.asking = 0
 
-    def answer(self, text, on_text, picture, mine):
-        # mine: its number. He can have asked the next one before this one hears that it was given up, and then it still was
-        dropped = lambda: self.unwanted >= mine
+    def answer(self, text, on_text, picture):
+        mine = self.here.number
+        dropped = lambda: self.unwanted >= mine         # and not self.dropped: that is about the newest question, and when that one has begun, this one was given up all the same
         t, last, begun, given_up = Timed(on_text), "", None, lambda: self.several and dropped()        # begun: the piece of its answer that is still being written
         search = Lookup() if "webSearch" in self.fine else None
         picture = "data:image/png;base64," + picture if picture and self.sees else None
