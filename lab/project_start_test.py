@@ -1,4 +1,5 @@
 """One local request, one new folder, one agent. Program and browser tests use a disposable guest."""
+import asyncio
 import tempfile
 import threading
 import time
@@ -225,6 +226,22 @@ class Projects(unittest.TestCase):
         self.a.follow = lambda conv, receipt, *args, **kw: self.replies.append(dict(
             receipt=receipt, conv=conv, gone=threading.Event()))
         return dict(receipt=self.writer.chat['receipt'], conv=self.writer.chat, gone=threading.Event())
+
+    def test_edge_port_is_not_ready_until_the_writer_finishes(self):
+        browser = SimpleNamespace(alive=True)
+        writes = [PermissionError(), '41', '41234\n/devtools/browser/test']
+        with patch.object(Path, 'read_text', side_effect=writes):
+            port = asyncio.run(projectcheck.debug_port(browser, self.home, lambda: False))
+        self.assertEqual(port, 41234)
+
+    def test_stop_during_browser_startup_does_not_connect(self):
+        stopped = threading.Event()
+        def writing(*args):
+            stopped.set()
+            raise PermissionError()
+        with patch.object(Path, 'read_text', side_effect=writing):
+            port = asyncio.run(projectcheck.debug_port(SimpleNamespace(alive=True), self.home, stopped.is_set))
+        self.assertIsNone(port)
 
     def test_unchecked_page_is_not_success(self):
         reply = self.build()
