@@ -806,10 +806,6 @@ class FilenameSearch(dict):
         self.clause = clause
 
 
-class Unnamed(Trouble):
-    """What he said is no name in this folder: "the oldest recording". The brain can look which one that is."""
-
-
 def said_like(name):
     """A file's name without what nobody says."""
     return " ".join(re.findall(r"[^\W_]+", name.casefold()))
@@ -874,7 +870,7 @@ class ExplorerFiles(dict):
                         hits[key].append(entry.path)
             if len(names) > 1 and hits[literal]:
                 if any(hits[n] for n in names):
-                    raise Trouble("That could name one file or several. Select the files first.")
+                    raise pc.Unmatched("That could name one file or several. Select the files first.")
                 names = [literal]
             if missed := [n for n in names if not hits[n]]:
                 # Nobody says the hyphen in demo-recording.mp4, and "the demo file" may be demo.txt
@@ -886,9 +882,9 @@ class ExplorerFiles(dict):
                                     if (found := [path for keys, path in alike if x in keys])), [])
             if not any(hits[n] for n in names):
                 if not (paths := self.described(folder)):
-                    raise Unnamed("I couldn't match each name to one file in this folder. Select the files and try again.")
+                    raise pc.Unmatched("I couldn't match each name to one file in this folder. Select the files and try again.")
             elif any(len(hits[n]) != 1 for n in names):
-                raise Trouble("I couldn't match each name to one file in this folder. Select the files and try again.")
+                raise pc.Unmatched("I couldn't match each name to one file in this folder. Select the files and try again.")
             else:
                 paths = [hits[n][0] for n in names]
         if not paths or len(set(paths)) != len(paths) or any(
@@ -3101,7 +3097,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if not folder.is_dir():
                 choices = self.files.where(to)
                 if len(choices) != 1:
-                    raise Trouble("Which destination folder do you mean?")
+                    raise pc.Unmatched("Which destination folder do you mean?")
                 folder = choices[0]
             if (not folder.is_dir() or folder == source or folder.drive.casefold() != source.drive.casefold()
                     or envelope.away(folder, self.host.order) or tidy.windows_own(folder)):
@@ -4202,7 +4198,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                     return step
                 try:
                     step.resolve()
-                except Unnamed:
+                except pc.Unmatched:
                     return None
                 except Trouble:
                     pass                        # said when the step runs

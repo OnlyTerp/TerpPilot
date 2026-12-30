@@ -44,7 +44,6 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Shorter answers.** Figures come first. TerpPilot can read a matching quote from the Google search it just opened, tells you which step failed, and leaves out repeated waiting messages. Try this: "What's 17 times 23?"
 - Android core, still separate from the preview: in tests with a pretend phone, "set another pasta timer for three quarters of an hour and five minutes" now gives a 50-minute timer called "pasta". The core also asks which volume you mean when several are shown and keeps a missed-call question read-only when you add "don't call back". "Play any mix on Spotify" asks for your first Daily Mix instead of a song with that name, a clearly named menu button can be opened with your yes, and a spoken yes counts only after the phone has read you the whole question.
 - **Cutting the start off a recording** can take seconds instead of a minute for a long one. In an evenly timed H.264 MP4, as OBS can make them, only the first pictures are made again. Other files are cut as before. Try this: "Cut the first ten seconds off my last recording."
-- **"Open the invoice" with two invoices asks which one.** In File Explorer and other programs it said that something broke on its side instead.
 - "No wait, ask OMP instead" is sometimes heard as "No need to go and pee instead". Then the first agent got the request all the same. Now nothing is sent and it asks who should get it. Try this: "Hey Hermes, check the build. No wait, ask OMP instead." A real "no need to run the tests" still goes along.
 - **Files with hyphens in their names.** In a folder window you can say a name the way you read it, and it still asks before the file goes to the Recycle Bin. "The oldest recording" no longer ends in an error: TerpPilot looks which one that is. Try this for `demo-recording.mp4`: "Delete demo recording."
 - **Less to read on a ChatGPT plan.** TerpPilot asks Codex to leave its coding memories, list of skills and project notes out of everyday questions. Your settings in Codex stay as they were. Try this on a form: "Set the city to Dublin."
@@ -78,9 +77,11 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- In an open folder, "Delete the copies, keep the originals" goes to your AI when the names are not plain, and the card shows the files before anything goes to the Recycle Bin. It ended with "I couldn't match each name to one file".
 - "Play that shit" plays it even when TerpPilot hears "play that should" or "play that ship", and also when your AI says that it can't play songs. TerpPilot then looks for the title itself. Try this: "Yeah, play that shit."
 - An order you give just as TerpPilot begins to talk is no longer lost. Its echo canceller made you sound far away, so it took you for somebody else in the room. Try this: ask "What version of Windows am I running?" and say "Open Chrome" over the answer.
 - "Find me a good Miles Davis song and play it" also works when YouTube fills the first screen with the artist and the songs begin below it. It used to say that YouTube shows nothing.
+- "Put on whoever has the most viewers" is compared on the page again. It could open a channel that Twitch recommends at the edge. Try this on a Twitch category: "Put on whoever has the most viewers."
 - "See, this is what I mean" no longer ends the conversation when TerpPilot hears "See you" at its start. "See you" by itself still does, a second later.
 - Ask for a song and you get it on YouTube, not only a tip in words. TerpPilot says what it found and asks whether to play it. Try this: "Find me a good song by Miles Davis on YouTube", and then "Yeah."
 - Go to another program while TerpPilot types into a box in Chrome: the whole text still arrives in its own box, and what you type stays in yours. It used to break off without a word. If you open another tab, the address field or another window of the same browser, it stops there, and you hear how much of the text is in the box; it used to type on into the new tab. Try this: "Write a long thank-you note here", then click into Notepad.
@@ -184,6 +185,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Before it deletes, sends or buys something, the whole window is read again: the same line, the same selection and the same words have to be there. If the page moves while the button is going down, it lets go somewhere else, and nothing is pressed.
 - "Update yourself" asks a slow model on your own PC a short question before it switches, no longer one of 13,000 tokens. Before, that took minutes, and some updates were refused although nothing was wrong with them. A model that was still being loaded when it was asked gets a second try. It works from the first update that starts in this version.
 - An explanation that is drawn while it is told goes on after you cut in with a question. Before, it could stand still for good. It waits for your question and the answer first, then goes on with the next line.
+- **"Open the invoice" with two invoices asks which one.** In File Explorer and other programs it said that something broke on its side instead.
 
 ### Known gaps
 

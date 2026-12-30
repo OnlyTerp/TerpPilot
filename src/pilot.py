@@ -7338,8 +7338,15 @@ class TerpPilot:
                 if independent and not self.windowless(extra, goal, shortcut=True):
                     return end("fail", CLOSED_ORIGIN)
                 pressed = True
-                self.told, had = [], len(self.steps)
-                self.serve(extra, page)
+                self.told, had, asked = [], len(self.steps), self.waited
+                try:
+                    self.serve(extra, page)
+                except Stop as e:
+                    if len(self.steps) > had or self.waited > asked or self.told or not isinstance(e.__cause__ or e.__context__, pc.Unmatched):
+                        raise
+                    self.stuck = None
+                    self.emit("repair", why=f"reflex: {e!r}"[:300])
+                    return None                 # nothing was done, and the brain can look at what there is
                 self.first = self.first or spent()
                 text = "; ".join(self.told) or self.plainly()
                 if extra["do"] in ("pointed", "playit", "before") and text.endswith("?"):         # two things were as near
