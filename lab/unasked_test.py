@@ -130,6 +130,16 @@ def rule():
             check(f"{said!r} leaves {name}", not request(said, [step])[1])
         for said in his:
             check(f"{said!r} gets {name}", request(said, [step])[1] == [step], request(said, [step])[0].reply.get("say"))
+    watcher, pills = dict(do="habit", act="unwatch", id=2, aloud=True), dict(do="timer", cancel="to take the pills")
+    for step, his in {"watcher": (watcher, """stop reading out messages from Sam|stop reading me messages from Sam|stop reading out the build log|stop reading my messages out loud|don't read the messages from Sam any more|don't read out new mails anymore|stop looking for the parcel
+            stop waiting for the render|stop watching for mails from Eva|quit watching the auction|stop watching|stop notifying me about the build|turn off the notifications for Sam|don't tell me about the render any more|stop checking the download|no more updates about the render
+            you can stop following the auction|stop monitoring the server|turn the alerts off|stop looking out for the parcel|mute the pc and stop reading out messages from Sam"""),
+                      "reminder": (pills, """stop reminding me to take the pills|don't remind me about the pills any more|turn off the pills reminder|you don't have to remind me of the pills|stop notifying me about the pills|cancel the reminder for the pills""")}.values():
+        for said in [x.strip() for x in his.replace("\n", "|").split("|")]:
+            rig, ran = request(said, [step])
+            check(f"{said!r} ends it, as it always did", ran == [step] if step is watcher else rig.lost, (ran, rig.reply.get("say")))
+    for said in ("read out the messages from Sam and stop the music", "stop reading and mute the pc", "mute the pc and read my mail"):
+        check(f"{said!r} ends nothing", not request(said, [watcher])[1])
     rig, ran = request(SAID, [DROP], SET)
     check("a timer spoken of before is not in this request", not rig.lost and not rig.asked, rig.asked)
     rig, ran = request("cancel the timer", [dict(do="timer", cancel="pills")])
