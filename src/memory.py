@@ -23,6 +23,7 @@ import tongue
 import undo
 import when
 import words
+from outcome import Outcome
 from pilot import place, renumbered, risky, wording
 from pc import Notes, Trouble, bytes_of, keep
 import tastes
@@ -215,6 +216,7 @@ def arrives(goal, way):
 
 class Memory:
     DO, PROMPT, PAGE = {"remember", "forget", "recall"}, "", {"memory"}         # the planner knows the first two already; the third is only for the words above
+    PROOF = "what he keeps here was written"
 
     def __init__(self, host):
         self.host, self.lock = host, threading.RLock()
@@ -407,11 +409,11 @@ class Memory:
                 raise Trouble(f"I could not read {self.path.name} when I started, so I left everything alone. Close the program that holds it, start me again and say it once more.")
             counted = self.counted()
             if not counted and not self.ways and not self.meant and not "".join(self.notes.lines(True)).strip():
-                return "There was nothing in my memory about you."
+                return Outcome("nothing", "There was nothing in my memory about you.")
             counts = [x for x in (f"{len(had)} note{'s' * (len(had) != 1)}" if had else "", f"{len(self.meant)} correction{'s' * (len(self.meant) != 1)}" if self.meant else "", f"{len(self.ways)} quick way{'s' * (len(self.ways) != 1)}" if self.ways else "") if x]
             detail = "; ".join(had) if had else "the ways and corrections I learned, and what else is in memory.md"
             if not self.host.approve("Forget everything I know about you", (" and ".join(counts) + ": " if counts else "") + detail + ". What I noticed you ask for often goes too, and that part cannot come back" * counted):
-                return "Okay, I kept all of it."
+                return Outcome("declined", "Okay, I kept all of it.")
             held = counted and not self.uncount()
             gone = had
         else:
@@ -428,7 +430,7 @@ class Memory:
         self.change(step, [], gone, bare=bool(step.get("all")), expected=had)
         self.host.know("They want this forgotten, so do not use it any more: " + "; ".join(gone)[:1500])
         if step.get("all") and held:
-            return "Forgot everything you told me and what I learned. But noticed.json is held by another program, so what I noticed still stands in there. Say it again in a moment."
+            return Outcome("unsure", "Forgot everything you told me and what I learned. But noticed.json is held by another program, so what I noticed still stands in there. Say it again in a moment.")
 
     def counted(self):
         """Is there anything of what he asks for again and again? With that part switched off its file can still be there."""

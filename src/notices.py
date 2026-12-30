@@ -175,6 +175,7 @@ def found(rows, now=None):
 class Notices:
     WHOLE = True                                # his words as they are: "on this page" must not be lost
     DO, PROMPT, PAGE = {"notice"}, "", {"notice", "memory"}       # no words for the planner: only he asks for this. The offers come along when the page Memory is opened
+    PROOF = "the choice is kept"
 
     def __init__(self, host):
         self.host, self.path, self.lock, self.taking, self.off = host, Path(host.data) / "memory" / "noticed.json", threading.RLock(), threading.Lock(), threading.Event()

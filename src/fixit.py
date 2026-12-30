@@ -847,6 +847,7 @@ RULES = dict(printer=("the printer", "printing", printer), wifi=("the Wi-Fi", "n
 
 class Fixit:
     DO, WHOLE = {"fix"}, True                   # quick() gets his words as they came: "no sound" is not "sound"
+    PROOF = "what was wrong was looked at again"
     PROMPT = '{"do":"fix","what":"printer"}  or wifi, internet, sound, update, slow: finds why, repairs, asks and reports itself'
 
     def __init__(self, host, real=None):

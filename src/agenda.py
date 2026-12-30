@@ -679,8 +679,31 @@ class Agenda:
     def at(self, e):
         return f". Where: {title(e.where)}" if e.where and not re.match(r"\s*https?:", e.where) else ""
 
+    def by_note(self, name, now):
+        """Descriptions can identify an event, never supply words for an action."""
+        note = re.fullmatch(rf"(?:next )?(?:{_ONE} with (?:a |the )?)?(?:calendar )?notes? (?:about|mentioning|saying|on) (.+)", name)
+        if not note:
+            return None
+        topic, sep, when = note[1].rpartition(" on ")
+        day = span(when, now) if sep else None
+        want = words.about(topic if day else note[1])
+        if not want:
+            return []
+        seen, hits = {}, []
+        for event in self.on(day.since if day else now, day.until if day else now + timedelta(FAR)):
+            if event.note not in seen:
+                seen[event.note] = want <= words.about(event.note)
+            if seen[event.note]:
+                hits.append(event)
+                if len(hits) == 3 or name.startswith("next "):
+                    break
+        return hits
+
     def find(self, name, now):
         """"When is the dentist?": the next one with all of these words in its name."""
+        notes = self.by_note(name, now)
+        if notes is not None:
+            return next(iter(notes), None)
         want = words.about(re.sub(rf"\b{_ONE}s?\b", " ", name)) - {"next"}
         if not want or not any(want <= words.about(x) for f in self.every if f.cal for x in f.cal.names):
             return None
@@ -787,9 +810,13 @@ class Agenda:
             if not act:
                 raise Trouble(note)
             return note
-        if act == "find":
-            e = self.find(when, now)
-            text = self.called(e, now, day=True, length=True) + self.at(e) + "." if e else UNCERTAIN if self.incomplete() else "That is not on your calendar any more."
+        notes = self.by_note(when, now) if act == "find" or not act and not s else None
+        if act == "find" or notes is not None:
+            if notes and len(notes) > 1:
+                text = "Which one? " + " or ".join(self.called(e, now, day=True) for e in notes)
+            else:
+                e = self.find(when, now) if notes is None else next(iter(notes), None)
+                text = self.called(e, now, day=True, length=True) + self.at(e) + "." if e else UNCERTAIN if self.incomplete() else "That is not on your calendar any more."
         elif act == "next" or when == "next":
             text = self.next(now)
         elif not s:

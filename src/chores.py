@@ -19,6 +19,7 @@ import paperwork
 import space
 import tidy
 import undo
+from outcome import Outcome
 from pilot import No, Unsure
 from pc import Trouble, barred, patient
 from system import KINDS, listed, size, until
@@ -308,6 +309,7 @@ WORDS = dict(one=1, two=2, three=3, four=4, five=5, ten=10, **{"half a": .5})
 
 class Chores:
     DO = {"chore"}
+    PROOF = "the files or the switch were looked at again"
     PROMPT = '''{"do":"chore","act":"small"}  marked pictures ("mb":1), "jpg", "pdf"; "empty bin"; "bluetooth", "wifi" ("to":"off")'''
     BRIEF = paperwork.BRIEF
 
@@ -482,7 +484,7 @@ class Chores:
         new, of, bad, folder = self.make(paths, lambda p: None if os.path.getsize(p) <= min(most, 3e5) else smaller(p, most, SIDE if most <= MB else 2 * SIDE), " - small", "Small pictures")
         n = len(paths) - len(new) - len(bad)
         if not new and not bad and not self.halt:
-            return f"{'It is' if len(paths) == 1 else 'They are'} small enough already: {size(max(map(os.path.getsize, paths)))}{' at most' * (len(paths) > 1)}."
+            return Outcome("nothing", f"{'It is' if len(paths) == 1 else 'They are'} small enough already: {size(max(map(os.path.getsize, paths)))}{' at most' * (len(paths) > 1)}.")
         if new:
             self.ready(new, "the small picture" + "s" * (len(new) > 1))
         was, now = (sum(map(os.path.getsize, x)) for x in (of, new))
@@ -493,7 +495,7 @@ class Chores:
         paths = self.files(step, window)
         todo = [p for p in paths if not re.search(r"\.png$" if to == "png" else r"\.(?:jpe?g|jfif)$", p, re.I)]
         if not todo:
-            return f"{'It is' if len(paths) == 1 else 'They are'} {to.upper()} already."
+            return Outcome("nothing", f"{'It is' if len(paths) == 1 else 'They are'} {to.upper()} already.")
         new, _, bad, folder = self.make(todo, lambda p: another(p, to), "", f"{to.upper()} pictures")
         if new:
             self.ready(new, f"the {to.upper()} picture" + "s" * (len(new) > 1))
@@ -544,7 +546,7 @@ class Chores:
             if n <= had:
                 break
         if not n:
-            return "The Recycle Bin is empty already."
+            return Outcome("nothing", "The Recycle Bin is empty already.")
         if self.halt:
             raise Trouble("stopped, and the Recycle Bin is as it was")
         t = threading.Thread(target=self.bin.empty, daemon=True)
@@ -554,10 +556,12 @@ class Chores:
         if left < n:
             undo.note(self.host, "other", "I emptied the Recycle Bin")
         if left and t.is_alive():
-            return f"Windows is still at it: {things(left)} to go."
+            return Outcome("unsure", f"Windows is still at it: {things(left)} to go.")
         if left >= n:
             raise Trouble("Windows did not empty the Recycle Bin")
-        return f"{things(n - left)} are gone, but {left} stayed: another program may have {'it' if left == 1 else 'them'} open." if left else f"The Recycle Bin is empty. That freed {size(much)}."
+        if left:
+            return Outcome("failed", f"{things(n - left)} are gone, but {left} stayed: another program may have {'it' if left == 1 else 'them'} open.")
+        return Outcome("done", f"The Recycle Bin is empty. That freed {size(much)}.", "empty bin read back")
 
     # ---- radios -----------------------------------------------------------------------
     def radio(self, step, window, act):
@@ -570,7 +574,7 @@ class Chores:
         if to not in ("on", "off"):
             raise Trouble(f"{name} can be on or off")
         if now == to or now == "blocked" and to == "off":
-            return f"{name} is {to} already."
+            return Outcome("nothing", f"{name} is {to} already.")
         if now == "blocked":
             raise Trouble(f"{name} is blocked by a switch or key on the PC, or by airplane mode, and only you can lift that")
         self.turn(act, to)

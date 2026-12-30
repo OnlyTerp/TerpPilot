@@ -22,6 +22,7 @@ WAITS = (.3, .7, 1, 2, 3)       # seconds between looks after a change: a lamp c
 
 class Addon:
     DO = {"house"}
+    PROOF, unproven = "Home Assistant was asked how it is now", ""
     PROMPT = """
     The user's home, through Home Assistant:
     {"do":"house","act":"read","name":"bedroom temperature"}      one thing, in the user's words for it
@@ -181,6 +182,7 @@ class Addon:
         gone = [x for x in todo if x.id not in {y.id for y in now}]
         said = [f"{named(good)} {is_(good)} {goal} now"] if good else []
         if blind:
+            self.unproven = "no word from the device"
             said.append(f"It was sent, but {named(blind)} {'does' if len(blind) == 1 else 'do'} not report back, so I cannot see whether it worked")
         if bad or gone:
             said += [f"{x.name} did not follow: it {x.says()}" for x in bad[:FEW]] + ([f"{len(bad) - FEW} more did not follow"] if len(bad) > FEW else [])
@@ -205,7 +207,7 @@ class Addon:
     # ---- TerpPilot --------------------------------------------------------
     def serve(self, step, window):
         self.halt.clear()
-        self.sent = False
+        self.sent, self.unproven = False, ""
         act = str(step.get("act") or "read").strip().casefold()
         if act == "read":
             return self.read(step)

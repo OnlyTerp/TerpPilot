@@ -29,6 +29,7 @@ import reflex
 import tongue
 import words
 from fresh import changes
+from outcome import Outcome
 from pilot import CAPTION, FRAME, REFUSES, RISK, His, No, Stop, risky, whole
 from page import comtypes
 from pc import Trouble
@@ -409,6 +410,7 @@ native.u.ChildWindowFromPointEx.argtypes, native.u.ChildWindowFromPointEx.restyp
 
 class React:
     DO, PROMPT, WHOLE = {"react"}, "", True         # WHOLE: quick() gets his words as they came, because "the second it's there" loses its end otherwise
+    PROOF = "the page was watched"
     LINE = ('To press something at a moment still to come on this web page: {"do":"react","press":"Claim"} waits until it can be pressed; "says":"Go" or "colour":"green" waits for that instead, "each":true presses every time, '
             '"for":30 seconds, 7200 at most: how long it may take, "even in 20 minutes" too. "after":1200 presses nothing for that long, "in 20 minutes". With "each" also "colour":"green","but":"red", or "numbers":"odd". {"do":"react","act":"play"} plays 2048. It waits and presses by itself: then done, no expect.')
 
@@ -1042,13 +1044,14 @@ class React:
                 self.hit[k if isinstance(k, tuple) and k[0] == "patch" else row.get("id")] = last
             "el" in row and pilot.touch(row, **({} if each else dict(hold=False)))
             if not each:
-                return f"Pressed {words.shown(row.get('label') or what)[:60]}{'' if asked or self.changed(page, row) else ', but nothing on the page changed'}."
+                name = words.shown(row.get("label") or what)[:60]
+                return f"Pressed {name}." if asked or self.changed(page, row) else Outcome("unsure", f"Pressed {name}, but nothing on the page changed.")
             if count == many:
                 break
         if stood():
             colour = str(step["colour"]).casefold()
             other = next((c for c in COLOURS if c != colour and self.patches(page, colour, c)()), "")           # beside these they count
-            return f"The {colour} ones you see were there already, so I left them alone." + (f' Say "press the {colour} ones, not the {other} ones", and I press them.' if other else "")
+            return Outcome("nothing", f"The {colour} ones you see were there already, so I left them alone." + (f' Say "press the {colour} ones, not the {other} ones", and I press them.' if other else ""))
         said = self.sums(what, each, count, begun, "")
         try:
             if not each and self.seek and not page.gone() and self.seek():

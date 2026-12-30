@@ -39,6 +39,7 @@ import sentproof
 import undo
 import when
 import words
+from outcome import Outcome
 from pilot import Stop, Unsure
 from pc import Trouble
 
@@ -475,6 +476,7 @@ many = lambda n, thing="email": f"{n} {thing}{'s' * (n != 1)}"
 
 class Mailweb:
     DO = {"mail", "event"}
+    PROOF = "the mail or the calendar was read again"
     PROMPT = ""                             # shown only with a mail page in front, or when he speaks of his calendar
     STEPS = ('\nThis is his {name}. Its own steps, quicker and safer than pressing:\n'
              '{{"do":"mail","act":"find","from":"Katrin","words":"deposit"}} searches all his mail and opens the one that fits. One or both of them, few words that stand in the mail; "newest":true for the last one\n'
@@ -529,6 +531,11 @@ class Mailweb:
             import dayplan
             if dayplan.request(text) and dayplan.calendar(page.address(window.at["window_id"]) or ""):
                 return dict(do="event", act="day", more=True)
+        if not hasattr(window, "tap") and str(getattr(window, "app", "")).casefold() in mailapp.Bird.EXE:
+            request = text.removesuffix(" in thunderbird")
+            day = re.search(r" (?:on )?(today|yesterday|\d{4}-\d\d-\d\d)$", request)
+            if w := wanted(request[:day.start()] if day else request):
+                return dict(w, do="mail", act="find", more=True, sure=True, **({"when": day[1]} if day else {}))
         step = self.sure(text)
         if step and window is not None and (self.app.of(window) or hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")):
             if step["act"] == "unread" and not self.app.of(window):
@@ -622,6 +629,8 @@ class Mailweb:
                 if step.get("act") == "send":
                     raise Trouble("he said not to send it, so it is still a draft")
                 step = dict(step, send=False)
+            if step.get("act") == "find" and not hasattr(window, "tap") and str(getattr(window, "app", "")).casefold() in mailapp.Bird.EXE:
+                return self.app.bird.find(step)       # a visible Thunderbird message need not be indexed yet
             if program := self.app.of(window) or not (window is not None and hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")) and self.app.running():
                 return program.serve(step, window)
             if window is None or not hasattr(window, "tap") or not base(window.read().url):
@@ -734,7 +743,7 @@ class Mailweb:
             self.outcome = f"I opened it: {brief(one['label'])}"
             return self.outcome
         self.outcome = f"{len(got)} emails fit. " + " ".join(f"{n}: {brief(m['label'])}." for n, m in enumerate(got[:3], 1)) + " Which one?"
-        return self.outcome if step.get("sure") else "Nothing is open yet, these fit: " + "; ".join(f"{m['row']['id']}: {short(m['label'])}" for m in got)
+        return Outcome("nothing", self.outcome if step.get("sure") else "Nothing is open yet, these fit: " + "; ".join(f"{m['row']['id']}: {short(m['label'])}" for m in got))
 
     def again(self, window, mail, nth=0):
         """The same mail, where it stands now. nth: which one of those that look exactly the same."""
@@ -1206,7 +1215,7 @@ class Mailweb:
         if not self.wait(window, lambda w: self.marked(w) != labels):          # not whether it still shows: a search finds what is archived as well
             raise Trouble("I pressed Archive, and the mail is still there. Look at it before trying again")
         undo.note(self.host, "mail", f"I archived {many(len(labels))}. {'It is' if len(labels) == 1 else 'They are'} still in all mail.")
-        return self.says("Archived." if len(labels) == 1 else f"Archived {many(len(labels))}.")
+        return Outcome("done", self.says("Archived." if len(labels) == 1 else f"Archived {many(len(labels))}."), "archived mail")
 
     def delete(self, step, window, rule=DELETE):
         names, about = self.senders(step), self.of(step)[1]
@@ -1241,7 +1250,9 @@ class Mailweb:
             self.says((f"{many(gone)} {'is' if gone == 1 else 'are'} {place}." if gone == len(labels) else f"{gone} of {many(len(labels))} {'went to the trash' if rule is DELETE else 'were archived'}." + f" I pressed {verb} for {self.unsure}, and the list still shows {'it' if self.unsure == 1 else 'them'}. Look there before you try again." * bool(self.unsure) +
                        (" The others were not where they had been." if gone + self.unsure < len(labels) else "")) +
                       (f" Nothing was found from {undo.listed(none)}." if none else ""))
-        return self.outcome
+        if gone != len(labels) or none:
+            return Outcome("unsure" if self.unsure else "failed", self.outcome)
+        return Outcome("done", self.outcome, f"{gone} messages moved")
 
     def bin(self, window, got, want, rule=DELETE):
         """Ticks those of the list that he said yes to, looks that nothing else is ticked, and deletes or archives them. Gives how many."""
@@ -1300,7 +1311,9 @@ class Mailweb:
             if done:
                 undo.note(self.host, "mail", f"I unsubscribed you from {agenda.listed(done)}. Only signing up there again changes that.")
             self.says((f"You are unsubscribed from {agenda.listed(done)}." if done else "Nothing was unsubscribed.") + "".join(f" {n}: {why}." for n, why in left))
-        return self.outcome
+        if left:
+            return Outcome("unsure", self.outcome)
+        return Outcome("done", self.outcome, f"{len(done)} subscriptions removed")
 
     def quit(self, window):
         """The list that the open mail came from."""
@@ -1312,7 +1325,7 @@ class Mailweb:
         if why := self.end(window, who, None):
             raise Trouble(f"it did not work: {why}")
         undo.note(self.host, "mail", f"I unsubscribed you from {who}. Only signing up there again changes that.")
-        return self.says(f"You are unsubscribed from {who}.")
+        return Outcome("done", self.says(f"You are unsubscribed from {who}."), "unsubscribe confirmed")
 
     def end(self, window, name, label):
         """One list. Gives why not, if it did not work. label: None for the mail that is open."""
@@ -1374,14 +1387,14 @@ class Mailweb:
             self.ask(f'Add "{title}" to your calendar in {program.NAME}', at)
             program.add(e, now)
             undo.note(self.host, "event", f'I put "{title}" into your calendar. It can only be taken out there.')
-            return self.says(f'"{title}" is in your calendar: {at}.')
+            return Outcome("done", self.says(f'"{title}" is in your calendar: {at}.'), "calendar entry")
         kind, home, user, hwnd = self.calendar(window, asked)
         ticket = sentproof.Ticket(self.host, step, kind + "-calendar", (home, user, start, end), title, place)
         with ticket.approval():
             self.ask(f'Add "{title}" to your {kind.capitalize()} calendar' + ticket.warning, at)
         self.save(window, address(kind, home, user, e), hwnd, e, ticket)
         undo.note(self.host, "event", f'I put "{title}" into your calendar. It can only be taken out there.')
-        return self.says(f'"{title}" is in your calendar: {at}.')
+        return Outcome("done", self.says(f'"{title}" is in your calendar: {at}.'), "calendar entry")
 
     def move(self, step, window):
         """An entry of the calendar goes to another time. One question for all of it: which one, from when to when, and who hears of it."""

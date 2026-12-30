@@ -64,6 +64,7 @@ class NotRun(str):
 
 class Addon:
     DO = {"terminal"}
+    PROOF = dict(which="the terminal was read", explain="the line was read")
     WHOLE = True                                        # "-b" and "feature/login" would be gone from the cleaned words
     PROMPT = """
     A command the user dictates for the terminal in front:
@@ -166,7 +167,7 @@ class Addon:
             if flat(now) and flat(before + line).endswith(flat(now)) and flat(now) != flat(before):
                 self.wrote = now, line
                 name = named(line)
-                return f"{name[:1].upper()}{name[1:]} stands in the terminal. It has not run yet."
+                return self.host.result("done", f"{name[:1].upper()}{name[1:]} stands in the terminal. It has not run yet.", "line read back")
             time.sleep(.05)
         raise RuntimeError("I typed it, but the terminal does not show it. Look before you say it again")
 
@@ -210,12 +211,12 @@ class Addon:
             now = self.look(window)
             moved = moved or flat(now.before) not in (flat(before), flat(before + line)) or now.since(before + line) is not None
             if moved and not now.works() and time.monotonic() - begun > .3:
-                return f"Ran {name}. The terminal is ready again." if stands(now) else f"{name[:1].upper()}{name[1:]} is running, and it asks something in the terminal."
+                return self.host.result("done", f"Ran {name}. The terminal is ready again." if stands(now) else f"{name[:1].upper()}{name[1:]} is running, and it asks something in the terminal.", "terminal output changed")
             time.sleep(.08)
         if self.over.is_set():
             return NotRun(f"{name[:1].upper()}{name[1:]} was started.")
         if moved:
-            return f"{name[:1].upper()}{name[1:]} is running."
+            return self.host.result("done", f"{name[:1].upper()}{name[1:]} is running.", "the terminal shows it at work")
         raise RuntimeError("I pressed Enter, but nothing changed in the terminal. Look before you say it again")
 
     def explain(self, step, window):

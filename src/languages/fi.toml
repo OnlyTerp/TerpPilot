@@ -303,6 +303,7 @@ snooze = ["torkku", "torkuta", "torkutus", "torkutustoiminto", "(herätä|muistu
 "Should I type \"{}\" in {}?" = "Kirjoittaisin \"{}\", ohjelmana {}. Teenkö sen?"
 "It says: {} Should I press {}?" = "Siinä lukee: {} Painaisin painiketta {}. Teenkö sen?"
 "Should I press {}?" = "Painaisin painiketta {}. Teenkö sen?"
+"I can't tell which amount belongs to this button. Look at the page." = "En tiedä, mikä summa kuuluu tähän painikkeeseen. Katso sivua."
 "Should I open {}?" = "Avaisin tämän: {}. Teenkö sen?"
 "This is not in your request: {}." = "Tätä ei ole pyynnössäsi: {}."
 "{}. Should I?" = "{}. Teenkö sen?"

@@ -531,55 +531,67 @@ class Queue:
                 self.armed.pop(pack['key'], None)
                 if result is None and not failed:
                     return
-            state = job['state']
-            if result is None and not failed:
-                if state == 'checking':
+            live = result is None and not failed
+            if live:
+                if job['state'] == 'checking':
                     job['state'] = 'working'
                     self.save(pack)
                 self.observe(pack, n, job)
-                self.scan(pack, n, job, live=True)
-                return
-            status = mine['conv'].get('status')
-            if failed and status not in ('failed', 'interrupted') and (self.hidden(pack) or not self.owner._unlocked_for_reply()):
-                job['state'] = 'unknown'
-                self.save(pack)
-                return
-            if failed and status not in ('failed', 'interrupted'):
-                # A broken transport is not evidence of an empty slot.
-                live = self.current(pack, n, job)
-                if not live or live['state'] in (WORKING, NEEDS_YOU) or live.get('_activity_unknown'):
-                    job['state'] = 'unknown'
-                    self.armed.pop(pack['key'], None)
-                    self.save(pack)
-                    self.tell(pack, f'I lost track of agent {n}; starts are paused.')
-                    return
-            if status == 'interrupted' or state == 'stopping' and status != 'completed':
-                job['state'] = 'stopped'
-            elif failed or status == 'failed':
-                job['state'] = 'failed'
             else:
-                job['state'] = 'question' if result.rstrip().endswith('?') else 'done'
-            self.save(pack)
-            if note := self.fill(pack):
-                self.tell(pack, note)
-            if job['state'] in READY:
-                self.scan(pack, n, job)
-
-    def scan(self, pack, n, job, *, live=False):
-        key = pack['key']
-        if (self.owner.off.is_set() or self.hidden(pack) or not self.owner._unlocked_for_reply()
-                or live and time.monotonic() - self.checked.get((key, n), -1e9) < 30):
-            return
-        self.checked[key, n] = time.monotonic()
-        try:
+                self.finish(pack, n, job, mine['conv'].get('status'), result, failed)
+                if job['state'] not in READY:
+                    return
+            key = pack['key']
+            now = time.monotonic()
+            if (self.owner.off.is_set() or self.hidden(pack) or not self.owner._unlocked_for_reply()
+                    or live and now - self.checked.get((key, n), -1e9) < 30):
+                return
+            self.checked[key, n] = now
             files = self.files.setdefault(key, {})
-            files[n] = git.touched(pack, n, job)
+            generation = self.generation
+
+        # A worktree read can take seconds. Do not hold up another receipt, question or stop.
+        try:
+            touched = git.touched(pack, n, job)
+        except (OSError, pc.Trouble):
+            touched = None
+        with self.gate:
+            # Forget, Stop, a full overlap refresh or a later observation supersedes this read.
+            if (generation != self.generation or self.files.get(key) is not files or self.checked.get((key, n)) != now
+                    or mine['gone'].is_set() or self.owner.off.is_set() or self.hidden(pack) or not self.owner._unlocked_for_reply()):
+                return
+            if touched is None:
+                self.tell(pack, f'I could not check agent {n} for shared files.')
+                return
+            files[n] = touched
             warning = self.collision(files)
             if warning and warning != self.warned.get(key):
                 self.tell(pack, warning)
                 self.warned[key] = warning
-        except (OSError, pc.Trouble):
-            self.tell(pack, f'I could not check agent {n} for shared files.')
+
+    def finish(self, pack, n, job, status, result, failed):
+        if failed and status not in ('failed', 'interrupted'):
+            # A broken transport is not evidence of an empty slot.
+            if self.hidden(pack) or not self.owner._unlocked_for_reply():
+                job['state'] = 'unknown'
+                self.save(pack)
+                return
+            live = self.current(pack, n, job)
+            if not live or live['state'] in (WORKING, NEEDS_YOU) or live.get('_activity_unknown'):
+                job['state'] = 'unknown'
+                self.armed.pop(pack['key'], None)
+                self.save(pack)
+                self.tell(pack, f'I lost track of agent {n}; starts are paused.')
+                return
+        if status == 'interrupted' or job['state'] == 'stopping' and status != 'completed':
+            job['state'] = 'stopped'
+        elif failed or status == 'failed':
+            job['state'] = 'failed'
+        else:
+            job['state'] = 'question' if result.rstrip().endswith('?') else 'done'
+        self.save(pack)
+        if note := self.fill(pack):
+            self.tell(pack, note)
 
     def tell(self, pack, text):
         pc.news(self.owner.host, text, still=lambda: not self.owner.off.is_set() and pack in self.lists
