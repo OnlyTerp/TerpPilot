@@ -69,11 +69,11 @@
 # Omit for Automatic: on with OpenAI voice and planner or all local; otherwise longer requests at a pause, as in 0.5.3.
 
 [mail]
-# copies = true                 # "reply that it works and cc Tom"
+# copies = false                # on without this line: "reply that it works and cc Tom", "answer everybody except Priya"
 # pass_on = true                # Outlook on the web: pass the open mail on to somebody by name
 # invites = true                # Thunderbird and classic Outlook: accept or decline the invitation that is open
 # waits = true                  # Thunderbird and classic Outlook: who waits for your answer, and whose answer you wait for
-# Each of these is off without its line.
+# These three are off without their line.
 
 [voice]
 # use = "chatgpt"               # live voice on your ChatGPT plan

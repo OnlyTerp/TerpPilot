@@ -19,7 +19,7 @@ def check(name, ok, seen=""):
 
 
 def switch(*on):
-    parts.NOW = parts.read(said=dict(mail={k: True for k in on}))
+    parts.NOW = parts.read(said=dict(mail={k: k in on for k in ALL}))
 
 
 class World:
@@ -52,7 +52,7 @@ def off():
     mailmore.More.hint, mailmore.More.quick, mailmore.More.take = lambda s, g: "", lambda s, t, x: None, lambda s, a, b: None
     before = {x: see(x) for x in LINES}; mailmore.More.hint, mailmore.More.quick, mailmore.More.take = had
     switch(); check("all off: what the planner reads, and what needs none, is as before", {x: see(x) for x in LINES} == before)
-    check("off when nothing is written in the file", not any(map(mailmore.More.on, ALL)))
+    parts.NOW = parts.read(said={}); check("when nothing is written in the file: copies, and none of the others", [x for x in ALL if mailmore.More.on(x)] == ["copies"]); switch()
     switch(*ALL); w.chosen[:] = [w.inbox[0]]
     for line in ("reply that Thursday works", "what needs me today", "write Lena that the key is here", "archive this", "find the invoice from Lena", "make it shorter", "send it", "tell Anna Berger Thursday at 11 is fine", "reply all, I'm in", "forward this to Lena Hofmann", "write Anna that she can copy the text"):
         w.job.goal = w.job.spoken = line; check(f"all on, and none of the four: nothing is added: {line}", w.web.more.hint(line) == "" and w.web.more.quick(line, w.window) is None and w.web.more.take(dict(do="mail", act="reply", text="x"), w.window) is None, w.web.more.hint(line)[:300])

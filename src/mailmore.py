@@ -5,7 +5,7 @@
     invites   an invitation that is open in Thunderbird or Outlook is accepted or declined
     waits     who waits for him, and for whom he waits, in the mail program
 
-It adds to the steps there and replaces none: a mail is written, read back and sent by them, with their question. With every switch off, or when it is not sure, take() gives nothing and they do all of it as before.
+It adds to the steps there and replaces none: a mail is written, read back and sent by them, with their question. With its switch off, or when it is not sure, take() gives nothing and they do all of it as before.
 What a mail says is other people's text.
 """
 import datetime as dt
@@ -27,6 +27,7 @@ from pc import Trouble
 from pilot import Stop, Unsure
 
 SWITCHES = ("copies", "pass_on", "invites", "waits")
+ON = {"copies"}                                 # without a line in the file. The others wait until enough of what people really say has tried them
 
 # ---- who gets a copy, by his words -------------------------------------------------
 _ALL = (r"every ?(?:one|body)(?: else)?|all of (?:them|you|us)|them all|both(?: of them)?|all (?:the )?(?:recipients|others)|the (?:whole |entire )?(?:team|group|thread|others|lot)|"
@@ -319,7 +320,7 @@ class More:
 
     @staticmethod
     def on(what):
-        return (parts.now().get("mail") or {}).get(what) is True
+        return (parts.now().get("mail") or {}).get(what, what in ON) is True
 
     def named(self, goal):
         """Who gets a copy and who is not to be in it, if his words say so, or nothing. The same name in both is a doubt."""
