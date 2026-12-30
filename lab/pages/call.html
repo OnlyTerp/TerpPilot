@@ -37,7 +37,7 @@ function draw() {
 }
 let shown = null
 const present = async () => { did.push('present'); try { shown = await navigator.mediaDevices.getDisplayMedia({video: true}); const t = shown.getVideoTracks()[0]; did.push('shows ' + t.getSettings().displaySurface); t.onended = () => { shown = null; draw() } } catch (e) { did.push(e.name) } draw() }
-if (q.has('live')) navigator.mediaDevices.getUserMedia({audio: true}).then(s => { window.held = s; did.push('live') })
+if (q.has('live')) navigator.mediaDevices.getUserMedia({audio: true}).then(s => { window.held = s; did.push('live') }).catch(e => did.push(e.name + e.message))
 const top_ = x => document.getElementById('top').textContent = {on: 'You are in the call', lobby: 'Ready to join?', over: 'You left the call'}[x]
 draw()
 </script>

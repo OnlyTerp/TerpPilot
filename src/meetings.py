@@ -221,7 +221,7 @@ class Call:
         return rows[0] if rows else None
 
 
-woken = set()
+woken, asleep = set(), set()
 
 
 def buttons(a):
@@ -350,6 +350,8 @@ class Meetings:
         if not calls:
             at = self.busy()                # Zoom takes its buttons away while the mouse is somewhere else. Then the whole microphone is not what he means either
             hidden = at and at[0] == "call" and at[1] in APPS.values() and app in ("", at[1]) and f"You are in a call in {at[1]}, but I do not see its buttons, so I changed nothing. Move the mouse over it and say it again."
+            if not hidden and at and at[0] == "call" and at[1] in WEB.values() and act != "muted":       # Chrome lets a page go to sleep that other windows cover completely
+                hidden = f"You are in a call in {at[1]}, but I cannot see its page, so I changed nothing. Another window covers it, or another tab is in front. Bring it up and say it again."
             if not hidden and mic and not app and "system" in self.host.addons:         # outside a call "mute my mic" means the microphone itself, as before
                 return self.host.system.serve(dict(do="sys", act="mic", **({} if act == "muted" else dict(to=act))), window)
             return hidden or f"I see no {app + ' ' if app else ''}call that is on, so I changed nothing."
@@ -403,6 +405,11 @@ class Meetings:
                 out += [x for x in [Call(name, h, pid, False)] if x.found()]
             elif exe in WEB:
                 strip, url = page.tabs(h), page.address(h)
+                if not url and (h, pid) not in asleep and page.modern(h):          # nobody has asked this browser about a page yet, so it says nothing of it
+                    asleep.add((h, pid))
+                    page.wake(h)
+                    until(lambda: page.address(h), 1, .05)
+                    url = page.address(h)
                 out += [x for name, rule, _ in SITES if fits(name) and re.match(rule, url) for x in [Call(name, h, pid, True, tab_id=selected(strip))] if x.found(url)]
                 for t in strip:
                     if not t["selected"] and t["label"] != "(private)":
@@ -498,7 +505,13 @@ class Meetings:
 
     # ---- what the others see
     def in_call(self):
-        return bool((at := self.busy()) and at[0] == "call")
+        """Also one that has let go of the microphone while he is muted: its buttons are there."""
+        if (at := self.busy()) and at[0] == "call":
+            return True
+        try:
+            return any(x.joined for x in self.calls())
+        except (OSError, comtypes.COMError):
+            return False
 
     @staticmethod
     def silenced():
@@ -539,7 +552,7 @@ class Meetings:
             want = [x for x in re.findall(r"\w+", flat(re.sub(r"^(?:the|my) | (?:window|tab)$", "", what)))]
             hits = [r for r in rows if want and all(re.search(rf"\b{re.escape(x)}", flat(r[2] + " " + program(r[1]).removesuffix(".exe"))) for x in want)] or [r for r in rows if len(want) > 1 and re.search(rf"\b{re.escape(want[0])}\b", flat(r[2])) and len(want[0]) > 3]
         if not hits:
-            raise pc.Trouble(f"I see no window called {what!r}, so I shared nothing" if not what.startswith("th") else "I see no window that I could share")
+            raise pc.Trouble(f"I see no window called {what!r}, so I shared nothing" if not re.match(r"(?:this|that|the (?:current|active))\b", what) else "I see no window that I could share")
         if len(hits) > 1:
             raise pc.Trouble(f"{len(hits)} windows fit: {', '.join(r[2][:40] for r in hits[:3])}. Say which one")
         return "window", hits[0][2], f"\u201c{hits[0][2][:80]}\u201d"
@@ -588,10 +601,14 @@ class Meetings:
             b = [x for x in self.pickable(call) if x[2] in (50000, 50031) and x[0] not in {k[0] for k in before} and GOES.fullmatch(x[1].strip()) and x[3].CurrentIsEnabled]
             return b[-1] if b else None
         until(go, 3, .1)
-        if (last := go()) and last != "on":
+        for _ in range(4):                      # Chrome takes no press in the first moment after its question came up, so that nobody agrees by accident
             if self.host.terppilot.halted:
                 raise pc.Trouble("stopped")
+            if not (last := go()) or last == "on":
+                break
             press(last[3], lambda: None)
+            if until(lambda: go() in ("on", None), .9, .1):
+                break
         if not until(lambda: any(r[0] for r in call.look().parts.get("share", [])), 5, .1):
             raise pc.Trouble(f"I chose {named}, but {call.app} does not say that it is shared. Look at the call")
         undo.note(self.host, "other", f"what you showed in {call.app}", lambda: self.unshare(call))

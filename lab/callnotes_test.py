@@ -230,7 +230,7 @@ def shares():
     import reflex
     q = lambda text: (me.quick(reflex.plain(reflex.smooth(text)), None) or {}); got = {x: (q(x).get("act"), q(x).get("what")) for x in ("share this window", "show them this window", "share my screen", "share the budget sheet, not this one", "stop sharing", "share this in Zoom", "share Excel with everyone")}
     check("ways to say it", [v[0] for v in got.values()] == ["share"] * 4 + ["stop sharing"] + ["share"] * 2 and got["share the budget sheet, not this one"][1] == "the budget sheet", got); wrong = {x: q(x) for x in ("share this post", "share the link", "share this page with Sam", "share this on Twitter", "show me this window", "show the calendar", "share it") if q(x)}; check("and what is something else", not wrong, wrong)
-    me.silenced = lambda: False; check("unmute, alone and in a call, is his microphone", q("unmute").get("act") == "unmute" and q("wait I'm on mute, unmute me").get("act") == "unmute"); me.silenced = lambda: True; check("unless the sound of the PC is what is off", not q("unmute")); me.busy = lambda: None; check("outside a call all of these are for others", not any(map(q, ("unmute", "mute", "share this window", "stop sharing", "share my screen"))))
+    me.silenced = lambda: False; check("unmute, alone and in a call, is his microphone", q("unmute").get("act") == "unmute" and q("wait I'm on mute, unmute me").get("act") == "unmute"); me.silenced = lambda: True; check("unless the sound of the PC is what is off", not q("unmute")); me.busy, me.calls = lambda: None, lambda app="": []; check("outside a call all of these are for others", not any(map(q, ("unmute", "mute", "share this window", "stop sharing", "share my screen"))))
 
 
 if __name__ == "__main__":
