@@ -529,6 +529,39 @@ def willow(p, s):
             blade(t, path, [w * .8, w, w * 1.15, w * .9, 0], (dim(c, .22), dim(c, .3), c), .6, 0, Vector((-way.y, way.x, 0)))
 
 
+def cactus(p, s):
+    """A ribbed column with bent arms, spines and a flower."""
+    t, rng, code = p.piece('Cactus'), p.rng, s.colors['leaves']
+    h, r, seg = s.h, .3 * s.w / 2 * s.thick * 1.35, 14
+
+    def column(path, wide):
+        points = [Vector(q) for q in path]
+        rings, n = [], len(points)
+        for i, q in enumerate(points):
+            along = (points[min(i + 1, n - 1)] - points[max(i - 1, 0)]).normalized()
+            side = Vector((0, 1, 0))
+            other = along.cross(side).normalized()
+            k = wide * (1 if i < n - 2 else .82 if i == n - 2 else .4) * (.86 if i == 0 else 1)
+            rings.append([q + k * (1 if j % 2 else .8) * (math.cos(TAU * j / seg) * side + math.sin(TAU * j / seg) * other) for j in range(seg)])
+        t.loft(rings, lambda k, j: lit(code, .3) if j < 0 else lit(code, .16) if j % 2 else dim(code, .14))
+        for i in range(1, n - 1):             # spines on the ribs
+            for j in range(1, seg, 4):
+                a, b = points[i], rings[i][j]
+                t.tube([b, b + (b - a) * .3], [wide * .05, 0], 'f2e8cf', 4)
+    column([(0, 0, 0), (0, 0, .12 * h), (0, 0, .35 * h), (0, 0, .6 * h), (0, 0, .82 * h), (0, 0, .94 * h), (0, 0, .99 * h)], r)
+    turn = rng.uniform(-.5, .5)
+    for i, x in enumerate((-1, 1)):
+        low, top, far = (.34 + .13 * i + rng.uniform(-.03, .03)) * h, (.7 + .12 * i + rng.uniform(-.04, .04)) * h, s.w * .39
+        c, q = math.cos(turn) * x, math.sin(turn) * x
+        path = [(c * r * .4, q * r * .4, low), (c * far * .75, q * far * .75, low + .01 * h), (c * far, q * far, low + .08 * h), (c * far, q * far, (low + top) / 2 + .03 * h), (c * far, q * far, top - .03 * h), (c * far, q * far, top)]
+        column(path, r * .66)
+    for i in range(6):
+        a = TAU * i / 6
+        out = Vector((math.cos(a), math.sin(a), 0))
+        blade(t, [Vector((0, 0, .975 * h)) + out * r * f + Vector((0, 0, r * .5 * math.sin(f * 2.4))) for f in (.05, .4, .75)], [r * .12, r * .26, r * .1], (s.colors['flower'], lit(s.colors['flower'], .2), dim(s.colors['flower'], .1)), .3)
+    t.blob((r * .5,) * 3, (0, 0, 1.0 * h), 'f7c843', 1, 0, 0)
+
+
 def bare(p, s):
     t, rng, bark = p.piece('Bare tree'), p.rng, s.colors['bark']
     r = .055 * s.h * s.thick
@@ -2706,11 +2739,11 @@ def kinds(make, colors, **each):
 OPTIONS = dict(thick=1, snow=False, extra=False, moss=False, loot=True, degrees=105, one_color=False, front='', glow=False, load='', gate=False, berries=False, blade=0, jewel=True, hooked=False, tassel=False, design='', label=True, gems=('d3324ae', '2fa56b', '3d7be0'),
                palette=('e8577a', 'f4f0e6', '8a6be0', 'f0a13a'))
 MODELS = dict(
-    tree=kinds(oak, dict(leaves='5f9e3d', bark='7b4f34'),
+    tree=kinds(oak, dict(leaves='5f9e3d', bark='7b4f34', flower='e8577a'),
                oak=((4.4, 4.4, 5), {}), pine=((2.9, 2.9, 5.2), dict(leaves='2f7d55', bark='6b4630'), pine),
                birch=((2.7, 2.7, 5.2), dict(leaves='93b943', bark='ece7da'), birch), palm=((4.6, 4.6, 5.4), dict(leaves='4fa548', bark='a5794f'), palm),
                willow=((5, 5, 4.6), dict(leaves='8fb65a', bark='6e4e38'), willow), cypress=((1.7, 1.7, 5.8), dict(leaves='3c7446', bark='6f4b33'), cypress),
-               bare=((3.6, 3.6, 4.6), dict(bark='6a5548'), bare)),
+               bare=((3.6, 3.6, 4.6), dict(bark='6a5548'), bare), cactus=((1.2, .5, 1.8), dict(leaves='5b9a55'), cactus)),
     bush=kinds(bush, dict(leaves='559640', extra='e2476a'), round=((1.2, 1.1, .8), {}), berry=((1.2, 1.1, .85), dict(extra='d63a4e', berries=True))),
     grass=kinds(grass, dict(leaves='78b23f'), tuft=((.5, .5, .42), {}), flowers=((.6, .6, .55), {}, flowers)),
     rock=kinds(rock, dict(stone='8b919c', moss='6f9d42'), boulder=((1.3, 1.1, .9), {}), cluster=((1.8, 1.4, 1), {}), pillar=((.9, .8, 1.5), {})),
@@ -3019,6 +3052,18 @@ def several(item, rng, palette, seed):
         yield build(spec, palette), spec
 
 
+def fresh(design, rng, palette):
+    out = []
+    for new in design.get('new', []):
+        count, vary = new.get('count', 1), new.get('vary')
+        steps = [i / max(1, count - 1) for i in range(count)]
+        rng.shuffle(steps)
+        for f in steps:
+            sized = dict(new, size={vary[0]: vary[1] + (vary[2] - vary[1]) * f}) if vary else new
+            out.append((assembled(sized, palette), dict(new, model='new')))
+    return out
+
+
 def reach(prop):
     low, high = span(prop)
     return max(abs(low.x), abs(high.x)), max(abs(low.y), abs(high.y))
@@ -3047,7 +3092,7 @@ def laid(design, palette):
     if how == 'square':
         return square(design, palette, rng)
     all_ = [(prop, spec) for k, item in enumerate(items) for prop, spec in several(item, rng, palette, 100 * k + design.get('seed', 1))]
-    all_ += [(assembled(new, palette), dict(new, model='new')) for new in design.get('new', [])]
+    all_ += fresh(design, rng, palette)
     out = []
     if len(all_) == 1:
         out = [(all_[0][0], 0, 0, 0, all_[0][1])]
@@ -3096,7 +3141,7 @@ def square(design, palette, rng):
     """A place where people live: something in the middle, houses around it that look at it, ways out, and life in between."""
     seed = design.get('seed', 1)
     todo = [(prop, spec) for k, item in enumerate(design.get('items', [])) for prop, spec in several(item, rng, palette, 100 * k + seed)]
-    todo += [(assembled(new, palette), dict(new, model='new')) for new in design.get('new', [])]
+    todo += fresh(design, rng, palette)
     solid = []
 
     def stands(prop, x, y, turn):

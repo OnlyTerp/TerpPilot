@@ -26,7 +26,7 @@ PARTS = [('leaves', r'leaves|leaf|foliage|fronds?|canop(?:y|ies)|crowns?|needles
          ('metal', r'metal|frame|cage|casing'), ('water', r'water'), ('face', r'face|field|front'), ('pattern', r'cross|stripes?|pattern|emblem'), ('rim', r'rims?|borders?|edges?'),
          ('boss', r'boss|studs?'), ('stone', r'stones?|rocks?|crystals?|bricks?|cobblestones?|marble|orb'), ('flowers', r'flowers?|blooms|blossoms'), ('moss', r'moss'), ('top', r'top|surface|deck'),
          ('side', r'sides?|base'), ('gate', r'gates?'), ('extra', r'berries')]
-THINGS = [('tree', r'trees?|pines?|oaks?|firs?|spruces?|birch(?:es)?|willows?|palms?|cypress(?:es)?|maples?|grove|saplings?'), ('bush', r'bush(?:es)?|shrubs?|hedges?'),
+THINGS = [('tree', r'trees?|cact(?:us(?:es)?|i)|pines?|oaks?|firs?|spruces?|birch(?:es)?|willows?|palms?|cypress(?:es)?|maples?|grove|saplings?'), ('bush', r'bush(?:es)?|shrubs?|hedges?'),
           ('grass', r'grass tufts?|tufts?|wildflowers?'), ('rock', r'rocks?|boulders?'), ('chest', r'chests?|coffers?'), ('crate', r'crates?'), ('barrel', r'barrels?|kegs?|casks?'),
           ('sword', r'swords?|longswords?|broadswords?|sabers?|sabres?|scimitars?|daggers?|katanas?|cutlass(?:es)?|greatswords?|rapiers?'), ('axe', r'(?:battle)?axes?|hatchets?|tomahawks?'),
           ('hammer', r'(?:war)?hammers?|mallets?|maces?'), ('spear', r'spears?|tridents?|lances?|halberds?'), ('shield', r'shields?|bucklers?'), ('potion', r'potions?|elixirs?|flasks?|vials?'),
@@ -41,11 +41,11 @@ THINGS = [('tree', r'trees?|pines?|oaks?|firs?|spruces?|birch(?:es)?|willows?|pa
           ('drone', r'drones?'), ('bell', r'bells?'), ('anchor', r'anchors?'), ('bow', r'(?:long|cross)?bows?'), ('scythe', r'scythes?'), ('hourglass', r'hourglass(?:es)?'), ('spyglass', r'spyglass(?:es)?|telescopes?'), ('crown', r'crowns?')]
 # "in dark teal", not "in Unity"
 LINKS = r'(?:in|of|with|are|is|painted|colou?red|made of|:)'
-MOVES = [('hover', r'hover\w*|bob\w*|float\w*|levitat\w*'), ('open', r'open\w*|hinged?|hinges|lifts? up|swings? open|springs? open'), ('thrust', r'thrust\w*|stab\w*|jab\w*'),
-         ('swing', r'swing\w*|slash\w*|chop\w*|cleav\w*|arc|sweep\w*'), ('spin', r'spin(?:s|ning)?|rotat\w*|twirl\w*|revolv\w*|turns?|turning'),
+MOVES = [('hover', r'hover(?:s|ing)?|bob(?:s|bing)?|float(?:s|ing)?|levitat\w*'), ('open', r'open(?:s|ing|able)?|flips? (?:up|open|back)|hinged?|hinges|lifts? up|swings? open|springs? open'), ('thrust', r'thrust(?:s|ing)?|stab(?:s|bing)?|jab(?:s|bing)?|lunges?|lunging'),
+         ('swing', r'swing(?:s|ing)?|slash(?:es|ing)?|chop(?:s|ping)?|cleav\w*|arc|sweep(?:s|ing)?'), ('spin', r'spin(?:s|ning)?|rotat\w*|twirl\w*|revolv\w*|turns?|turning'),
          ('sway', r'sway\w*|wobbl\w*|tilts?|tilting|rocks? (?:gently|slowly|back|from|side)|rocking')]
 # Motions and light that no model has. He hears that they are missing.
-BEYOND = re.compile(r'\b(extend(?:s|ing)?|retracts?|retracting|flicker(?:s|ing)?|puls(?:es|ing|ating)|blink(?:s|ing)?|toggles?|unfolds?|folds?|shatters?|explodes?|crackl(?:es|ing)|bounc(?:es|ing)|ripples?|drips?|shoots?|fires)\b')
+BEYOND = re.compile(r'\b(extend(?:s|ing)?|retracts?|retracting|flicker(?:s|ing)?|puls(?:es|ing|ating)|blink(?:s|ing)?|toggles?|unfolds?|folds?|shatters?|explodes?|crackl(?:es|ing)|bounc(?:es|ing)|ripples?|drips?|shoots?|fires|figure eight|patrols?)\b')
 NUMBER = r'\d+(?:\.\d+)?'
 
 
@@ -122,6 +122,23 @@ def counted(text, words):
     return None
 
 
+MOODS = dict(forest=r'forest|woodland|woods|jungle', desert=r'desert|dunes?|oasis|sahara', snow=r'snow\w*|winter\w*|frozen|icy|arctic', night=r'night\w*|midnight|moonlit|after dark')
+# A kind he named by its own word
+KINDS = dict(orb=dict(stand=r'stand|holder|claw'), drone=dict(dome=r'dome|round|saucer'), sword=dict(twin=r'twin bladed|double bladed|two bladed|double ended'),
+             lantern=dict(paper=r'paper', post=r'post|street'), axe=dict(double=r'double bladed|twin bladed|double headed'), tree=dict(cactus=r'cact\w+'))
+
+
+def named(order, design):
+    """A mood only where he asks for it, and the kind that he names."""
+    text = plain(order)
+    if design.get('mood') and not re.search(rf"\b(?:{MOODS.get(design['mood'], '(?!)')})\b", text):
+        del design['mood']
+    for item in design.get('items', []):
+        for kind, words in KINDS.get(item.get('model'), {}).items():
+            if re.search(rf'\b(?:{words})\b', text):
+                item['kind'] = kind
+
+
 def said(text):
     """(start, end, model, word) for each thing he names, in order."""
     return sorted((m.start(), m.end(), model, m[0]) for model, words in THINGS for m in re.finditer(rf'\b(?:{words})\b', text))
@@ -130,7 +147,8 @@ def said(text):
 def excused(text, models):
     """A toadstool lamp is one thing: with a model for one of the two words the other one is only how it looks."""
     names = said(text)
-    pairs = [(a[2], b[2]) for a, b in zip(names, names[1:]) if b[0] - a[1] == 1]
+    # "toadstool lamp", "crate style treasure chest", "axe shaped sword"
+    pairs = [(a[2], b[2]) for a, b in zip(names, names[1:]) if re.fullmatch(r' (?:(?:style|styled|like|shaped|type|inspired|themed|esque)(?: [a-z]+){0,2} )?', text[a[1]:b[0]])]
     return {b for a, b in pairs if a in models} | {a for a, b in pairs if b in models}
 
 
@@ -235,8 +253,10 @@ def moving(order, design, catalog):
         if any(act in (t.get('action') or []) for t in things):
             continue
         fits = [t for t in things if act != 'open' or catalog.get(t.get('model'), {}).get('opens') or t.get('motion')]
-        if act in ('swing', 'thrust'):
-            fits = [t for t in things if catalog.get(t.get('model'), {}).get('held')] or (fits if 'open' not in asked else [])
+        if act in ('swing', 'thrust'):        # weapons do that, or one single thing that hangs or swings
+            fits = [t for t in things if catalog.get(t.get('model'), {}).get('held')] or (fits if act == 'swing' and len(things) == 1 and 'open' not in asked else [])
+        elif act in ('hover', 'spin', 'sway') and design.get('arrange') == 'square':
+            fits = [t for t in fits if t.get('model') not in ('house', 'fence')]
         if fits:
             fits[0].setdefault('action', []).append(act)
     if re.search(r'end over end|somersault|cartwheel|tumbl', text):

@@ -104,7 +104,7 @@ CATALOG = dict(tree=dict(kinds=dict(oak=[4.4, 4.4, 5], pine=[2.9, 2.9, 5.2], bar
                staff=dict(kinds=dict(crystal=[.2, .2, 1.7]), colors=["stone"], options=[], opens=False, held=True))
 for phrase in ("a low-poly tree set for my game", "a treasure chest that opens", "a small village square", "make this sword look worn",
                "I'm building a cozy fishing game in Godot; please model a cluster of four birch trees, each about 6 meters tall, and export them as a glTF file.",
-               "For my Unity tavern scene, could you make a squat treasure chest?", "My Godot dungeon needs an ornate iron-banded chest, about 0.8 meters long",
+               "For my Unity tavern scene, could you make a squat treasure chest?", "I'm making a Unity demo, so please create a treasure chest with a hinged lid", "My Godot dungeon needs an ornate iron-banded chest, about 0.8 meters long",
                "Make a longsword that swings when I press a key, built for Godot", "Please design a magic orb in Unity, then export it as a GLB file."):
     assert addon.quick(phrase, window) and not addon.quick(phrase, other), phrase
 for phrase in ("build a Unity asset then publish it", "create a game asset from the email", "make a note about the trees", "build a tree and send it to Pat",
@@ -193,6 +193,12 @@ said, design = wish("A chest with three gems on the front that opens", dict(item
 assert design["items"] == [dict(model="chest", options=dict(front="gems"), action=["open"])]
 said, design = wish("Make a glowing chest lamp", one(model="chest"))
 assert design["items"] == [dict(model="chest")], "a compound is one thing"
+said, design = wish("A lantern-style treasure chest in Unity", one(model="chest"))
+assert design["items"] == [dict(model="chest")]
+said, design = wish("A village square with a tavern and a stable in soft blues", dict(items=[dict(model="house", count=2)], arrange="square", mood="night"))
+assert design["items"] == [dict(model="house", count=2)] and "mood" not in design, "a stable does not stab, and blue is not night"
+said, design = wish("A village square with a well at night", dict(items=[dict(model="well")], arrange="square", mood="night"))
+assert design["mood"] == "night"
 twice = dict(one(model="tree"), new=[dict(name="oak", parts=["box 804020 0 0 0 1 .6 .5"]), dict(name="squirrel", parts=["box 804020 0 0 0 1 .6 .5"])])
 said, design = wish("An oak tree for my game", twice)
 assert "new" not in design and not host.asked

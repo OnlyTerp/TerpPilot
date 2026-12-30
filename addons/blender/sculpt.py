@@ -2,7 +2,7 @@
 import json
 import re
 
-from .order import BEYOND, THINGS, check, measure, moving, paint, subject, trimmed
+from .order import BEYOND, THINGS, check, measure, moving, named, paint, subject, trimmed
 from .spoken import LEAD, numbers
 
 FORMATS = r'fbx|glb|gltf|obj'
@@ -26,7 +26,7 @@ Library (usual width x depth x height in metres):
 LIBRARY
 
 A tree without a species is an oak, bare is only for dead ones. If the library has a model for it, use it, also when the name differs (treasure box: chest, saber or scimitar: sword curved, church: house chapel, street lamp: lantern post, crystal: gem shard, flower garden: planter bed).
-Never pass off a model as something else: a drone is not an orb, a throne is not a bench, a boat is not a crate. For a thing that no model is, add "new": [{"name": "drone", "parts": ["ball 4b5568 0 0 0.1 0.4 0.4 0.2", ...], "size": {"width": 0.4}, "action": ["hover"]}]. A part is: shape RRGGBB x y bottom width depth height, and after it optional turns rx ry rz in degrees. Shapes: box, ball, cylinder, cone, stump (narrower above), gem, ring (lies flat), roof, arch. x, y are the middle, bottom is the lower edge, all in metres, front towards -y. Every part overlaps its neighbour, nothing floats. 8 to 40 parts with details that make it easy to recognize. A + before the shape marks a moving part, with "motion": ["open" or "spin", axis, degrees, pivot x, y, z].
+Never pass off a model as something else: a drone is not an orb, a throne is not a bench, a boat is not a crate. For a thing that no model is, add "new": [{"name": "drone", "parts": ["ball 4b5568 0 0 0.1 0.4 0.4 0.2", ...], "size": {"width": 0.4}, "action": ["hover"]}]. A part is: shape RRGGBB x y bottom width depth height, and after it optional turns rx ry rz in degrees. Shapes: box, ball, cylinder, cone, stump (narrower above), gem, ring (lies flat), roof, arch. x, y are the middle, bottom is the lower edge, all in metres, front towards -y. Every part overlaps its neighbour, nothing floats. count and vary work here too. 8 to 40 parts with details that make it easy to recognize. A + before the shape marks a moving part, with "motion": ["open" or "spin", axis, degrees, pivot x, y, z].
 If the user does not ask for a new 3D thing, answer {"decline": true}.
 
 Roblox measures in studs: 1 stud is 0.28 metres.
@@ -40,14 +40,18 @@ VERB = (r"(?:make|create|build|model|sculpt|design|craft|generate|draw|give me|g
 BEFORE = re.compile(rf"(?i)^.{{3,160}}?[,;:.!] *(?=(?:(?:so|and|now|please|kindly|can you|could you|would you|will you)[, ]+)*{VERB}\b)")
 
 
+OPENING = re.compile(r"(?i)^(?:(?:hey|hi|ok(?:ay)?|so|well|um+|terp\w*)[, ]+|(?:would|will|can|could) you (?:please |kindly )?(?:like to )?|please )+")
+
+
 def wish(text):
     """His sentence, if it asks for something new to be made here. None leaves it to others."""
     if not text or len(text) > 500:
         return None
-    text = re.sub(r"(?i)^(?:(?:hey|hi|ok(?:ay)?|so|well|um+|terp\w*)[, ]+|(?:would|will|can|could) you (?:please |kindly )?(?:like to )?|please )+", '', text.strip())
+    text = OPENING.sub('', text.strip())
     text = text.replace('’', "'")
     if not re.match(rf"(?i)(?:{LEAD.pattern[4:]})?{VERB}\b", text):
         text = BEFORE.sub('', text) + ('' if re.search(r'(?i)\b(?:roblox|godot|unity)\b', BEFORE.sub('', text)) else ' for ' + m[1] if (m := re.search(r'(?i)\b(roblox|godot|unity)\b', text)) else '')
+    text = OPENING.sub('', text)
     t = LEAD.sub('', ' '.join(text.split()).rstrip('.?!')).casefold()
     t = re.sub(r'^my (?:[\w-]+ ){1,5}?needs (?=an?\b|some\b|\w+ )', 'i need ', t)
     wear = re.fullmatch(r'(?:make|give) (?:this|the|my|that) ([\w.-]{1,48}) (?:look |a )?(?:worn|weathered|battle[ -]worn|aged)(?: look)?', t)
@@ -98,7 +102,7 @@ def solids(rows):
 
 
 ITEM = 'model kind count size vary exact colors options action degrees travel seconds lift place on'.split()
-NEW = 'name parts motion size action degrees travel seconds lift'.split()
+NEW = 'name parts motion count vary size action degrees travel seconds lift'.split()
 SHINE = re.compile('[0-9a-f]{6}[mge]?')
 
 
@@ -156,6 +160,8 @@ def understood(text, order, catalog, again=False):
         if not design.get(key):
             design.pop(key, None)
     for item in things[0]:
+        if item.get('model') not in catalog:
+            raise ValueError(f'There is no model {item.get("model")!r}, so it cannot be in items. Build it from solids under new, with a name and parts. If there are several, give that entry a count.')
         tidy(item, ITEM, catalog.get(item.get('model')))
     for new in things[1]:
         turned = re.search(r'"motion": ?(\[[^\]]*\])', ' '.join(map(str, new.get('parts') or [])))
@@ -174,6 +180,7 @@ def understood(text, order, catalog, again=False):
     for item in things[0]:                    # his words decide what is dead and what is a crescent
         if item.get('kind') == 'bare' and not re.search(r'(?i)\b(?:bare|dead|leafless|withered|burnt|burned|charred|spooky|haunted|winter)\b', order):
             item['kind'] = 'oak'
+    named(order, design)
     trimmed(order, design)
     have = '|'.join(words for model, words in THINGS if model in {i.get('model') for i in things[0]})
     if have:                                  # the same thing a second time, or something he never spoke of

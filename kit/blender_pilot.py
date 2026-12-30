@@ -421,6 +421,14 @@ def sized(size, where):
         numeric(value, .01, 200, where + ' size in metres')
 
 
+def ranged(item):
+    if 'vary' in item:
+        vary = item['vary']
+        require(isinstance(vary, list) and len(vary) == 3 and vary[0] in ('width', 'depth', 'height'), 'vary is ["height", smallest, largest].')
+        numeric(vary[1], .01, 200, 'vary')
+        numeric(vary[2], vary[1], 200, 'vary')
+
+
 def acting(spec, where):
     actions = spec.get('action', [])
     require(isinstance(actions, list) and all(a in props.ACTIONS for a in actions) and len(actions) == len(set(actions)) <= 3,
@@ -458,11 +466,7 @@ def validate_design(design, engine):
         require(type(count) is int and 1 <= count <= 40, 'count is 1 to 40.')
         total += count
         sized(item.get('size', {}), name)
-        if 'vary' in item:
-            vary = item['vary']
-            require(isinstance(vary, list) and len(vary) == 3 and vary[0] in ('width', 'depth', 'height'), 'vary is ["height", smallest, largest].')
-            numeric(vary[1], .01, 200, 'vary')
-            numeric(vary[2], vary[1], 200, 'vary')
+        ranged(item)
         parts = next(iter(kinds.values()))['colors']
         require(isinstance(item.get('colors', {}), dict) and set(item.get('colors', {})) <= set(parts), f'{name} takes colors for {", ".join(parts)}.')
         for value in item.get('colors', {}).values():
@@ -481,20 +485,23 @@ def validate_design(design, engine):
             item['kind'] = 'lid'
         if name == 'fence' and 'open' in item.get('action', []):
             item.setdefault('options', {})['gate'] = True
-    require(total <= 60, 'Use at most 60 things.')
     for thing in new:
-        exact(thing, 'name parts motion size action degrees travel seconds lift axis', 'A new thing')
+        exact(thing, 'name parts motion count vary size action degrees travel seconds lift axis', 'A new thing')
         require(re.fullmatch(r'[A-Za-z][\w -]{0,39}', str(thing.get('name'))), 'Give the new thing a short name.')
         require(isinstance(thing.get('parts'), list) and 1 <= len(thing['parts']) <= 80, 'Use 1 to 80 solids.')
         for shape, code, moving, *coords in thing['parts']:
             require(shape in SOLIDS and CODE.fullmatch(code) and type(moving) is bool and len(coords) in (6, 9), 'Use a listed shape, six hex digits and 6 or 9 numbers.')
             require(all(type(x) in (int, float) and abs(x) <= 360 for x in coords) and all(.002 <= x <= 150 for x in coords[3:6]), 'Check the dimensions in metres.')
         sized(thing.get('size', {}), 'New thing')
+        ranged(thing)
+        require(type(thing.get('count', 1)) is int and 1 <= thing.get('count', 1) <= 40, 'count is 1 to 40.')
+        total += thing.get('count', 1)
         acting(thing, 'New thing')
         if motion := thing.get('motion'):
             kind, axis, amount, *pivot = motion
             require(kind in ('open', 'spin') and axis in ('X', 'Y', 'Z') and len(pivot) == 3 and any(p[2] for p in thing['parts']) and
                     all(type(x) in (float, int) and abs(x) <= 360 for x in [amount, *pivot]) and amount, 'Check motion and pivot, and mark the moving parts.')
+    require(total <= 60, 'Use at most 60 things.')
 
 
 def extent(points):
@@ -814,11 +821,19 @@ def pictures(scene, points, side=400, views=4, close=()):
             for i in range(views):
                 scene.frame_set(half if i % 2 else 1)
                 a = math.radians(-28 + 90 * i)
-                direction = Vector((math.sin(a), -math.cos(a), rise)).normalized()
+                shown = corners(close, ctx.evaluated_depsgraph_get()) if close and i % 2 else points
+                if shown is not points:       # over the roofs, from where most of it can be seen
+                    middle = sum(shown, Vector()) / len(shown)
+                    reach = max((p - middle).length for p in shown) * 4.2
+
+                    def free(turn):
+                        eye = middle + Vector((math.sin(turn), -math.cos(turn), 1.05)).normalized() * reach
+                        return sum(not scene.ray_cast(ctx.evaluated_depsgraph_get(), eye, (p - eye).normalized(), distance=(p - eye).length * .97)[0] for p in shown)
+                    a = max((a + math.radians(q) for q in range(-80, 81, 20)), key=free)
+                direction = Vector((math.sin(a), -math.cos(a), rise if shown is points else 1.05)).normalized()
                 q = (-direction).to_track_quat('-Z', 'Y')
                 cam.rotation_euler = q.to_euler()
                 inverse = q.inverted()
-                shown = corners(close, ctx.evaluated_depsgraph_get()) if close and i % 2 else points
                 aim = sum(shown, Vector()) / len(shown)
                 for _ in range(3):            # in the middle of the picture, and as large as it goes
                     seen = [inverse @ (p - aim) for p in shown]
