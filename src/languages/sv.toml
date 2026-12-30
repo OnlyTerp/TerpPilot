@@ -653,6 +653,9 @@ blank = "lucka"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Din plans liveröst är slut för tillfället, så det här samtalet använder datorns egen röst."
 
 [sv.cards]
+"Change the build in {}" = "Ändra bygget i {}"
+"Add a model and a checked server script in {}" = "Lägga till en modell och ett kontrollerat serverskript i {}"
+"Play the obby in {} with timed keys and stop the test" = "Spela obbyn i {} med tidsatta tangenter och stoppa testet"
 "Send to {}, privately, in {}" = "Skicka till {}, privat, i {}"
 "Send to the group {} in {}" = "Skicka till gruppen {} i {}"
 "Post in {}, for everybody there, in {}" = "Posta i {}, för alla där, i {}"

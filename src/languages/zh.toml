@@ -689,6 +689,9 @@ blank = "空格"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "你套餐的实时语音暂时用完了，所以这次通话用这台电脑自己的声音。"
 
 [zh.cards]
+"Change the build in {}" = "更改 {} 中搭建的内容"
+"Add a model and a checked server script in {}" = "在 {} 中添加一个模型和一个已检查的服务器脚本"
+"Play the obby in {} with timed keys and stop the test" = "在 {} 中用定时按键游玩跑酷并停止测试"
 "Send to {}, privately, in {}" = "私下发送给 {}，应用：{}"
 "Send to the group {} in {}" = "发送到群组 {}，应用：{}"
 "Post in {}, for everybody there, in {}" = "发布到 {}，对那里的所有人，应用：{}"

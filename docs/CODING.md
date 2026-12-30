@@ -151,6 +151,15 @@ Leave only one place with that name open. TerpPilot asks to look in Studio for a
 - "Open the Round Manager script." "Insert a script" puts it in ServerScriptService. "Put a local script in this" uses the selection. "Add a module script called Inventory."
 - "Why is it erroring?" looks for the latest script error in Output, tries to open the line and explains a likely cause. "Fix it" asks your recent coding agent, or name one: "Have Codex fix this error." **Review the message and destination.** Only after your yes does that agent get the place name, script path, line number, error and at most that one source line. Its own settings decide what it can do.
 
+### Build in a new Baseplate
+
+Use a **new, empty, unpublished Baseplate**, with only that Studio window open. Leave Open Cloud permissions off. Connect Studio as above and choose a brain. Download the Windows tools from [Luau's releases](https://github.com/luau-lang/luau/releases), unzip them, set the Windows user environment variable `TERPPILOT_LUAU` to the full path of `luau-analyze.exe`, and restart TerpPilot. Without the checker the build stops.
+
+- Try "Build an obby with five jumps that get harder, a checkpoint in the middle and a red kill brick under it, then play it and prove it can be finished." Listen to the plan. Check the place and approve the build separately from looking. The model gets the plan and a list of permitted calls, not the place or your code. It writes only the connections between parts and fixed server functions. TerpPilot checks the calls and runs Luau's analyzer locally. It doesn't check Roblox API types.
+- Change the plan: "No, make the last two moving platforms and the kill brick lava." Check the revised request before saying yes. In Edit, try "The third jump is too far, fix it." That extends just the third landing towards you. "Prove the obby again" uses Studio's own Play controls, W and Space, then stops the test. Keep Studio in front and leave the controls alone. An unverified finish isn't a pass. If interrupted, check the mode and say "Stop the test" if needed.
+- In **separate fresh places**, try "Build a door with a button", "Add a coin pickup with a counter", "Make a round timer", "Create a shop pad without real purchases" or "Build an NPC that walks a path." Then "Make the button blue", "Make the coin worth five", "Set the round to twenty seconds", "Set the price to ten coins" or "Set the NPC speed to eight". The shop trades pretend coins for a glow in that session only.
+- Each build is one Studio undo, and each later correction is another. "Undo that" only reverses the matching last recorded change. Nothing saves or publishes the place.
+
 ## What leaves your PC
 
 The loop above hands your words, the picture and the error to the coding agent you use, after your yes, and that agent reads your files as it always does. Keys and passwords are taken out of the text, and there is no picture of a page on which one stands. It can miss one, so look at the card.

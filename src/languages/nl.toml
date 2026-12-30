@@ -655,6 +655,9 @@ blank = "leeg vak"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "De live stem van je abonnement is voorlopig op, dus dit gesprek gebruikt de eigen stem van deze pc."
 
 [nl.cards]
+"Change the build in {}" = "Het bouwsel in {} wijzigen"
+"Add a model and a checked server script in {}" = "Een model en een gecontroleerd serverscript toevoegen in {}"
+"Play the obby in {} with timed keys and stop the test" = "De obby in {} spelen met getimede toetsen en de test stoppen"
 "Send to {}, privately, in {}" = "Naar {} sturen, privé, in {}"
 "Send to the group {} in {}" = "Naar de groep {} sturen in {}"
 "Post in {}, for everybody there, in {}" = "In {} plaatsen, voor iedereen daar, in {}"

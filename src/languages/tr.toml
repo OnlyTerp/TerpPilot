@@ -718,6 +718,9 @@ blank = "boşluk"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Planının canlı sesi şimdilik bitti, bu yüzden bu görüşme bilgisayarın kendi sesini kullanıyor."
 
 [tr.cards]
+"Change the build in {}" = "{} içindeki yapıyı değiştirmek"
+"Add a model and a checked server script in {}" = "{} içine bir model ve denetlenmiş bir sunucu betiği eklemek"
+"Play the obby in {} with timed keys and stop the test" = "{} içindeki obby'yi zamanlanmış tuşlarla oynamak ve testi durdurmak"
 "Send to {}, privately, in {}" = "Özel olarak göndermek, alıcı: {}, uygulama: {}"
 "Send to the group {} in {}" = "Gruba göndermek: {}, uygulama: {}"
 "Post in {}, for everybody there, in {}" = "Oradaki herkese yayımlamak: {}, uygulama: {}"

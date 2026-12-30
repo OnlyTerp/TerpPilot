@@ -850,6 +850,9 @@ blank = "пропуск"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Живий голос твого тарифу поки вичерпано, тому ця розмова йде власним голосом цього комп'ютера."
 
 [uk.cards]
+"Change the build in {}" = "Змінити побудоване в {}"
+"Add a model and a checked server script in {}" = "Додати модель і перевірений серверний скрипт у {}"
+"Play the obby in {} with timed keys and stop the test" = "Пройти обі в {} клавішами за часом і зупинити тест"
 "Send to {}, privately, in {}" = "Надіслати особисто: {}, у {}"
 "Send to the group {} in {}" = "Надіслати групі {} у {}"
 "Post in {}, for everybody there, in {}" = "Опублікувати в {}, для всіх там, у {}"

@@ -660,6 +660,9 @@ blank = "tomt felt"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Dit abonnements livestemme er brugt op for nu, så dette opkald bruger pc'ens egen stemme."
 
 [da.cards]
+"Change the build in {}" = "Ændre det byggede i {}"
+"Add a model and a checked server script in {}" = "Tilføje en model og et kontrolleret serverscript i {}"
+"Play the obby in {} with timed keys and stop the test" = "Spille obbyen i {} med timede taster og stoppe testen"
 "Send to {}, privately, in {}" = "Sende til {}, privat, i {}"
 "Send to the group {} in {}" = "Sende til gruppen {} i {}"
 "Post in {}, for everybody there, in {}" = "Skrive i {}, til alle der, i {}"

@@ -709,6 +709,9 @@ blank = "κενό"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Η ζωντανή φωνή του πλάνου σου εξαντλήθηκε προς το παρόν, γι' αυτό η κλήση χρησιμοποιεί τη φωνή του ίδιου του υπολογιστή."
 
 [el.cards]
+"Change the build in {}" = "Αλλαγή της κατασκευής στο {}"
+"Add a model and a checked server script in {}" = "Προσθήκη μοντέλου και ελεγμένου σεναρίου διακομιστή στο {}"
+"Play the obby in {} with timed keys and stop the test" = "Παίξιμο του obby στο {} με χρονισμένα πλήκτρα και διακοπή της δοκιμής"
 "Send to {}, privately, in {}" = "Αποστολή ιδιωτικά: {}, στο {}"
 "Send to the group {} in {}" = "Αποστολή στην ομάδα {} στο {}"
 "Post in {}, for everybody there, in {}" = "Δημοσίευση στο {}, για όλους εκεί, στο {}"

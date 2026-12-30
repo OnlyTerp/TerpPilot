@@ -696,6 +696,9 @@ blank = "空欄"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "プランのライブ音声を今は使い切ったので、この通話ではこのPC自身の声を使います。"
 
 [ja.cards]
+"Change the build in {}" = "{} に作ったものを変更します"
+"Add a model and a checked server script in {}" = "{} にモデルと確認済みのサーバースクリプトを追加します"
+"Play the obby in {} with timed keys and stop the test" = "{} のオビーをタイミングを計ったキー操作でプレイし、テストを止めます"
 "Send to {}, privately, in {}" = "{} に個別に送信します、アプリは {}"
 "Send to the group {} in {}" = "グループ「{}」に送信します、アプリは {}"
 "Post in {}, for everybody there, in {}" = "{} の全員に向けて投稿します、アプリは {}"

@@ -742,6 +742,9 @@ blank = "खाली जगह"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "आपके प्लान की लाइव आवाज़ फिलहाल खत्म हो गई है, इसलिए इस कॉल में इसी PC की अपनी आवाज़ है।"
 
 [hi.cards]
+"Change the build in {}" = "{} में बनाई गई चीज़ बदलना"
+"Add a model and a checked server script in {}" = "{} में एक मॉडल और जाँची हुई सर्वर स्क्रिप्ट जोड़ना"
+"Play the obby in {} with timed keys and stop the test" = "{} में समय के हिसाब से कुंजियाँ दबाकर ऑबी खेलना और टेस्ट रोकना"
 "Send to {}, privately, in {}" = "{} को निजी तौर पर भेजना, {} में"
 "Send to the group {} in {}" = "समूह {} को {} में भेजना"
 "Post in {}, for everybody there, in {}" = "{} में वहाँ सबके लिए पोस्ट करना, {} में"

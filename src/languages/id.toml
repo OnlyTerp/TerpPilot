@@ -672,6 +672,9 @@ blank = "titik-titik"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Suara langsung paketmu habis untuk sementara, jadi panggilan ini memakai suara PC ini sendiri."
 
 [id.cards]
+"Change the build in {}" = "Ubah bangunan di {}"
+"Add a model and a checked server script in {}" = "Tambahkan model dan skrip server yang sudah diperiksa di {}"
+"Play the obby in {} with timed keys and stop the test" = "Mainkan obby di {} dengan tombol berwaktu lalu hentikan tes"
 "Send to {}, privately, in {}" = "Kirim ke {}, secara pribadi, di {}"
 "Send to the group {} in {}" = "Kirim ke grup {} di {}"
 "Post in {}, for everybody there, in {}" = "Posting di {}, untuk semua orang di sana, di {}"

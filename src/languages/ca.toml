@@ -661,6 +661,9 @@ blank = "buit"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "La veu en directe del teu pla s'ha esgotat de moment, així que aquesta trucada fa servir la veu pròpia d'aquest ordinador."
 
 [ca.cards]
+"Change the build in {}" = "Canviar el que s'ha construït a {}"
+"Add a model and a checked server script in {}" = "Afegir un model i un script de servidor comprovat a {}"
+"Play the obby in {} with timed keys and stop the test" = "Jugar l'obby a {} amb tecles cronometrades i aturar la prova"
 "Send to {}, privately, in {}" = "Enviar a {}, en privat, a {}"
 "Send to the group {} in {}" = "Enviar al grup {} a {}"
 "Post in {}, for everybody there, in {}" = "Publicar a {}, per a tothom d'allà, a {}"

@@ -780,6 +780,9 @@ blank = "فراغ"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "نفد الصوت المباشر في خطتك حاليا، لذلك تستخدم هذه المكالمة صوت هذا الكمبيوتر نفسه."
 
 [ar.cards]
+"Change the build in {}" = "تغيير ما بُني في {}"
+"Add a model and a checked server script in {}" = "إضافة نموذج وسكربت خادم تم فحصه في {}"
+"Play the obby in {} with timed keys and stop the test" = "لعب الأوبي في {} بمفاتيح موقوتة ثم إيقاف الاختبار"
 "Send to {}, privately, in {}" = "الإرسال إلى {} بشكل خاص في {}"
 "Send to the group {} in {}" = "الإرسال إلى المجموعة {} في {}"
 "Post in {}, for everybody there, in {}" = "النشر في {} للجميع هناك في {}"

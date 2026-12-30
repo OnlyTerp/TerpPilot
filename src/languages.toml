@@ -1158,6 +1158,9 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "{} things are late: {}. Should I do that now?" = "{} cosas van con retraso: {}. ¿Lo hago?"
 
 [es.cards]          # what it asks a yes for, said with the question at the end and shown on the bar
+"Change the build in {}" = "Cambiar lo construido en {}"
+"Add a model and a checked server script in {}" = "Añadir un modelo y un script de servidor comprobado en {}"
+"Play the obby in {} with timed keys and stop the test" = "Jugar el obby en {} con teclas cronometradas y parar la prueba"
 "Send to {}, privately, in {}" = "Enviar a {}, en privado, en {}"
 "Send to the group {} in {}" = "Enviar al grupo {} en {}"
 "Post in {}, for everybody there, in {}" = "Publicar en {}, para todos los que están ahí, en {}"
@@ -2184,6 +2187,9 @@ every = ["jeden {d}", "{d}s"]
 "{} things are late: {}. Should I do that now?" = "{} Dinge sind überfällig: {}. Soll ich das tun?"
 
 [de.cards]
+"Change the build in {}" = "Das Gebaute in {} ändern"
+"Add a model and a checked server script in {}" = "Ein Modell und ein geprüftes Server-Skript in {} einfügen"
+"Play the obby in {} with timed keys and stop the test" = "Den Obby in {} mit getakteten Tasten spielen und den Test stoppen"
 "Send to {}, privately, in {}" = "An {} senden, privat, in {}"
 "Send to the group {} in {}" = "An die Gruppe {} in {} senden"
 "Post in {}, for everybody there, in {}" = "In {} posten, für alle dort, in {}"
@@ -3210,6 +3216,9 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "{} things are late: {}. Should I do that now?" = "{} choses sont en retard : {}. Je le fais ?"
 
 [fr.cards]
+"Change the build in {}" = "Modifier ce qui est construit dans {}"
+"Add a model and a checked server script in {}" = "Ajouter un modèle et un script serveur vérifié dans {}"
+"Play the obby in {} with timed keys and stop the test" = "Jouer l'obby dans {} avec des touches minutées et arrêter le test"
 "Send to {}, privately, in {}" = "Envoyer à {}, en privé, dans {}"
 "Send to the group {} in {}" = "Envoyer au groupe {} dans {}"
 "Post in {}, for everybody there, in {}" = "Publier dans {}, pour tout le monde là-bas, dans {}"
@@ -4237,6 +4246,9 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "{} things are late: {}. Should I do that now?" = "{} coisas estão atrasadas: {}. Posso fazer?"
 
 [pt.cards]
+"Change the build in {}" = "Mudar o que foi construído em {}"
+"Add a model and a checked server script in {}" = "Adicionar um modelo e um script de servidor verificado em {}"
+"Play the obby in {} with timed keys and stop the test" = "Jogar o obby em {} com teclas cronometradas e parar o teste"
 "Send to {}, privately, in {}" = "Enviar para {}, em particular, no {}"
 "Send to the group {} in {}" = "Enviar para o grupo {} no {}"
 "Post in {}, for everybody there, in {}" = "Publicar em {}, para todos ali, no {}"
@@ -5261,6 +5273,9 @@ every = ["ogni {d}", "tutti i {d}"]
 "{} things are late: {}. Should I do that now?" = "{} cose sono in ritardo: {}. Lo faccio?"
 
 [it.cards]
+"Change the build in {}" = "Modificare ciò che è costruito in {}"
+"Add a model and a checked server script in {}" = "Aggiungere un modello e uno script server verificato in {}"
+"Play the obby in {} with timed keys and stop the test" = "Giocare l'obby in {} con tasti a tempo e fermare il test"
 "Send to {}, privately, in {}" = "Inviare a {}, in privato, su {}"
 "Send to the group {} in {}" = "Inviare al gruppo {} su {}"
 "Post in {}, for everybody there, in {}" = "Pubblicare in {}, per tutti lì, su {}"

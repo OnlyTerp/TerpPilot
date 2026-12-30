@@ -732,6 +732,9 @@ writes = ["írd", "írj", "írja", "írjál", "írd meg", "mondd", "mondja", "mo
 never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "hogy", "miért", "miképp", "mi történik", "mi lesz", "vajon", "letiltott", "blokkolt", "(tilos|kerüld|kerülje|tiltott|felesleges|ahelyett)", "óvakodj"]
 
 [hu.cards]
+"Change the build in {}" = "Az építmény módosítása itt: {}"
+"Add a model and a checked server script in {}" = "Modell és ellenőrzött szerverszkript hozzáadása itt: {}"
+"Play the obby in {} with timed keys and stop the test" = "Az obby végigjátszása itt: {}, időzített billentyűkkel, majd a teszt leállítása"
 "Send to {}, privately, in {}" = "Küldés privátban neki: {}, itt: {}"
 "Send to the group {} in {}" = "Küldés ennek a csoportnak: {}, itt: {}"
 "Post in {}, for everybody there, in {}" = "Közzététel itt: {}, mindenkinek, ebben: {}"

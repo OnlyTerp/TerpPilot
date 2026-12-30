@@ -667,6 +667,9 @@ blank = "chỗ trống"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Giọng trực tiếp trong gói của bạn tạm thời đã hết, nên cuộc gọi này dùng giọng của chính máy tính này."
 
 [vi.cards]
+"Change the build in {}" = "Thay đổi công trình trong {}"
+"Add a model and a checked server script in {}" = "Thêm một mô hình và một script máy chủ đã kiểm tra trong {}"
+"Play the obby in {} with timed keys and stop the test" = "Chơi obby trong {} bằng phím canh giờ rồi dừng bài thử"
 "Send to {}, privately, in {}" = "Gửi cho {}, riêng tư, trong {}"
 "Send to the group {} in {}" = "Gửi đến nhóm {} trong {}"
 "Post in {}, for everybody there, in {}" = "Đăng trong {}, cho mọi người ở đó, trong {}"

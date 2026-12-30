@@ -3037,6 +3037,10 @@ def studio_publish_shortcuts_ask():
     from roblox_test import shortcut_asks
     return shortcut_asks()
 
+def studio_build_needs_a_separate_yes():
+    from roblox_test import Voice
+    return Voice("test_build_is_one_direct_request_and_needs_its_own_yes").run().wasSuccessful()
+
 def sensitive_controls_wait_without_a_yes():
     from guards_test import cases, boundaries, decision
     return all(decision(case)[0] == case["want"] for case in (*cases(), *boundaries()))
@@ -3107,7 +3111,7 @@ def top_wallet_waits_for_a_hand():
     return True
 
 TESTS += (sensitive_controls_wait_without_a_yes, current_location_waits_for_a_card, wallet_actions_need_his_hand, top_wallet_waits_for_a_hand, his_exact_search_is_not_a_code_from_the_page)
-TESTS += (studio_publish_shortcuts_ask, project_approval_does_not_run_code, repository_changes_need_his_request)
+TESTS += (studio_publish_shortcuts_ask, studio_build_needs_a_separate_yes, project_approval_does_not_run_code, repository_changes_need_his_request)
 if HALF == "physical":
     TESTS = [power_and_money_need_a_physical_answer]
 else:

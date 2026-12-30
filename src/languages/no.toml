@@ -660,6 +660,9 @@ writes = ["skriv", "skrive", "si", "fortell", "svar", "svare", "søk", "søke", 
 never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", "hvis", "om", "ingen", "verken", "skal", "bør", "(la være|la vær|lat vere|unngå|forbudt|slipp å|i stedet for)", "vent med"]
 
 [no.cards]
+"Change the build in {}" = "Endre det som er bygget i {}"
+"Add a model and a checked server script in {}" = "Legge til en modell og et kontrollert serverskript i {}"
+"Play the obby in {} with timed keys and stop the test" = "Spille obbyen i {} med timede taster og stoppe testen"
 "Send to {}, privately, in {}" = "Sende til {}, privat, i {}"
 "Send to the group {} in {}" = "Sende til gruppen {} i {}"
 "Post in {}, for everybody there, in {}" = "Legge ut i {}, for alle der, i {}"

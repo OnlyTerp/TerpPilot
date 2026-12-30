@@ -678,6 +678,9 @@ blank = "mezera"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Živý hlas tvého tarifu je zatím vyčerpaný, takže tento hovor používá vlastní hlas tohoto počítače."
 
 [cs.cards]
+"Change the build in {}" = "Změnit stavbu v {}"
+"Add a model and a checked server script in {}" = "Přidat model a zkontrolovaný serverový skript do {}"
+"Play the obby in {} with timed keys and stop the test" = "Zahrát obby v {} s načasovanými klávesami a zastavit test"
 "Send to {}, privately, in {}" = "Odeslat soukromě, komu: {}, v {}"
 "Send to the group {} in {}" = "Odeslat skupině {} v {}"
 "Post in {}, for everybody there, in {}" = "Zveřejnit v {}, pro všechny tam, v {}"

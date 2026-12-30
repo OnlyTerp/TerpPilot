@@ -4,7 +4,7 @@
     python lab/aside.py lab/teamchat_test.py          the three pages in a real browser (lab/teamchat.html), with a planner whose answers are written down
 What was really sent, pressed or read stands in the page itself, and is read from there.
 """
-from here import LAB, ROOT, SCRATCH
+from here import LAB, ROOT
 import http.server, json, os, re, sys, threading, time, urllib.parse
 from pathlib import Path
 from types import SimpleNamespace as Fake

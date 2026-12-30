@@ -837,6 +837,9 @@ blank = "пропуск"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Живой голос твоего тарифа пока израсходован, поэтому этот разговор идёт собственным голосом этого компьютера."
 
 [ru.cards]
+"Change the build in {}" = "Изменить постройку в {}"
+"Add a model and a checked server script in {}" = "Добавить модель и проверенный серверный скрипт в {}"
+"Play the obby in {} with timed keys and stop the test" = "Пройти обби в {} клавишами по времени и остановить тест"
 "Send to {}, privately, in {}" = "Отправить лично: {}, в {}"
 "Send to the group {} in {}" = "Отправить группе {} в {}"
 "Post in {}, for everybody there, in {}" = "Опубликовать в {}, для всех там, в {}"

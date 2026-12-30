@@ -5,7 +5,7 @@
 
 LOOK, LIST, TABS, SOUND and FIRST are what the stand-ins take, in seconds. They are set from the medians in his own logs, not measured here.
 """
-import os, sys, tempfile, threading, time
+import os, sys, tempfile, time
 from collections import Counter
 from pathlib import Path
 from statistics import median
@@ -13,7 +13,7 @@ from types import SimpleNamespace as Fake
 HERE = Path(__file__).resolve().parent; OWN = Path(tempfile.mkdtemp(prefix="speedpath-"))
 os.environ.update(TERPPILOT_SETUP=str(OWN / "none.toml"), TERPPILOT_DATA=str(OWN))          # never the user's own
 sys.path[:0] = [str(HERE.parent / "src"), str(HERE)]; sys.stdout.reconfigure(encoding="utf-8")
-import cost, door, fresh, host, page, parts, pc, pilot, reflex
+import cost, door, fresh, page, pc, pilot, reflex
 
 LOOK, LIST, FIRST, LINE = .15, .10, .80, .03       # one reading of a window; the list of windows with their tabs; until the AI's first line; each line after it
 SLEEP = time.sleep

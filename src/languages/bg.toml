@@ -866,6 +866,9 @@ blank = "празно място"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Живият глас от твоя план засега е изчерпан, затова този разговор използва собствения глас на компютъра."
 
 [bg.cards]
+"Change the build in {}" = "Промяна на построеното в {}"
+"Add a model and a checked server script in {}" = "Добавяне на модел и проверен сървърен скрипт в {}"
+"Play the obby in {} with timed keys and stop the test" = "Изиграване на obby в {} с премерени клавиши и спиране на теста"
 "Send to {}, privately, in {}" = "Изпращане до {}, лично, в {}"
 "Send to the group {} in {}" = "Изпращане до групата {} в {}"
 "Post in {}, for everybody there, in {}" = "Публикуване в {}, за всички там, в {}"

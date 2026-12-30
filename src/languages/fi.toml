@@ -677,6 +677,9 @@ never = ["älä", "älkää", "ei", "en", "et", "eikä", "ilman", "miten", "kuin
 spares = ["poista esto", "(poista|irrota) kiinnitys", "poista mykistys", "poista (valinta|valinnat)", "poista kaikki valinnat", "(poista|tyhjennä) suodattimet", "tyhjennä (haku|hakukenttä|hakuehdot)", "estä mainokset", "estä mainos", "estä (ponnahdusikkunat|seuranta)", "poistu sivulta", "poistu koko näytöstä", "poistu koko näytön tilasta", "jätä kommentti", "lähetetyt viestit", "poistetut kohteet"]
 
 [fi.cards]
+"Change the build in {}" = "Muuttaisin rakennelmaa paikassa {}"
+"Add a model and a checked server script in {}" = "Lisäisin mallin ja tarkistetun palvelinskriptin paikkaan {}"
+"Play the obby in {} with timed keys and stop the test" = "Pelaisin obbyn paikassa {} ajoitetuilla näppäimillä ja pysäyttäisin testin"
 "Send to {}, privately, in {}" = "Lähettäisin yksityisesti, vastaanottajana {}, ohjelmassa {}"
 "Send to the group {} in {}" = "Lähettäisin ryhmälle {}, ohjelmassa {}"
 "Post in {}, for everybody there, in {}" = "Julkaisisin kaikille kanavalla {}, ohjelmassa {}"

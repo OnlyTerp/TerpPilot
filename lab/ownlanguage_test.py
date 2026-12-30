@@ -151,6 +151,7 @@ MORE = ["Move Zebra to Kiwi", "Copy 7 things to Kiwi", "Show Zebra in OBS", "Hid
 
 
 MORE += ["Send to Zebra, privately, in Slack", "Send to the group Zebra in Teams", "Post in Zebra, for everybody there, in Discord", "Reply in the thread under Zebra's message in Kiwi, in Slack", "Reply to Zebra's message in Kiwi, in Discord"]          # teamchat.py puts them together itself
+MORE += ["Change the build in Zebra", "Add a model and a checked server script in Zebra", "Play the obby in Zebra with timed keys and stop the test"]          # studiobuild.py
 MORE += ["Archive 5 emails", "Archive 1 email", "Delete 5 emails", "Delete 1 email", "Repair formula in Zebra: =A1 → =A2", "Clean up names in Zebra", "Monthly totals for Zebra",
          "Flag overdue rows in Zebra", "Chart for Zebra", "Change Zebra with 51 objects selected in Roblox Studio",
          "Undo the last edit in Zebra in Studio"]

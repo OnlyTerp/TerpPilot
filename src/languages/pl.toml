@@ -888,6 +888,9 @@ blank = "luka"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Głos na żywo z twojego planu na razie się wyczerpał, więc ta rozmowa używa własnego głosu tego komputera."
 
 [pl.cards]
+"Change the build in {}" = "Zmienić budowlę w {}"
+"Add a model and a checked server script in {}" = "Dodać model i sprawdzony skrypt serwera w {}"
+"Play the obby in {} with timed keys and stop the test" = "Przejść obby w {} klawiszami w odmierzonym czasie i zatrzymać test"
 "Send to {}, privately, in {}" = "Wysłać prywatnie do: {}, w {}"
 "Send to the group {} in {}" = "Wysłać do grupy {} w {}"
 "Post in {}, for everybody there, in {}" = "Opublikować w {}, dla wszystkich tam, w {}"

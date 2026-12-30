@@ -695,6 +695,9 @@ blank = "medzera"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Živý hlas tvojho plánu je zatiaľ vyčerpaný, takže tento hovor používa vlastný hlas tohto počítača."
 
 [sk.cards]
+"Change the build in {}" = "Zmeniť stavbu v {}"
+"Add a model and a checked server script in {}" = "Pridať model a skontrolovaný serverový skript do {}"
+"Play the obby in {} with timed keys and stop the test" = "Zahrať obby v {} s načasovanými klávesmi a zastaviť test"
 "Send to {}, privately, in {}" = "Odoslať súkromne, komu: {}, v {}"
 "Send to the group {} in {}" = "Odoslať skupine {} v {}"
 "Post in {}, for everybody there, in {}" = "Zverejniť v {}, pre všetkých tam, v {}"

@@ -13,16 +13,13 @@ import unittest
 from types import SimpleNamespace as Fake
 from unittest.mock import patch
 sys.path[:0] = [ROOT, LAB]
-import agents_test as AT
 import catchup_test as CT
 import injection_test as I
 import listening
-import playit_test as PT
 import pilot
 import reflex
 import system
 import undo
-from agent_connect.core import DONE, NEEDS_YOU, WORKING
 from horizon_script import Script
 
 TAB = dict(id=90, label="In front", selected=True, role="TabItem")
