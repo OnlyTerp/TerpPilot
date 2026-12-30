@@ -363,6 +363,7 @@ TESTS.append("lease_test.py")          # a model that is alive and says nothing,
 TESTS.append("recalls_test.py"); STRICT.add("recalls")
 TESTS.append("addon_options_test.py")
 TESTS.append("addon_settings_test.py")
+TESTS.append("turnon_test.py"); STRICT.add("turnon")
 TESTS.append("gamefeeddeep_test.py")
 TESTS.append("player_test.py"); ELSEWHERE["pill"] = ELSEWHERE["front"] = ELSEWHERE["boxes"] = "a hidden desktop"
 TESTS.insert(8, "silence_test.py"); STRICT.add("silence")          # with "window" the whole way by keys, on a hidden desktop
@@ -680,6 +681,7 @@ TESTS.append("formboxes_test.py")
 TESTS += ["unstick_test.py", "unstick_attack_test.py"]
 TESTS.append("joins_test.py")
 TESTS += ["horizon_test.py turns1", "horizon_test.py turns2", "horizon_test.py others", "queued_typing_test.py", "chess_history_test.py", "chess_consent_test.py"]
+TESTS += ["quick_turn_test.py"]
 ELSEWHERE["horizon_page"] = "Chrome and a hidden desktop"
 ELSEWHERE["horizon_schedule"] = "WinForms and a hidden desktop"
 TESTS.append("agentlog_test.py"); STRICT.add("agentlog")
@@ -839,6 +841,7 @@ TESTS.append("t3_standalone_test.py")
 STRICT.add("t3_standalone")
 TESTS.append("agent_whole_request_test.py")
 TESTS.append("fast_voice_test.py")
+TESTS.append("rightthing_test.py")          # sentences on 209 kept pages: which thing is meant
 TESTS.append("noask_test.py")          # 120 ordinary requests: which may bring a question and which may not
 TESTS.append("spoken_files_test.py")
 STRICT.add("agent_whole_request")
