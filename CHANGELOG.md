@@ -45,6 +45,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Cutting the start off a recording** can take seconds instead of a minute for a long one. In an evenly timed H.264 MP4, as OBS can make them, only the first pictures are made again. Other files are cut as before. Try this: "Cut the first ten seconds off my last recording."
 - "No wait, ask OMP instead" is sometimes heard as "No need to go and pee instead". Then the first agent got the request all the same. Now nothing is sent and it asks who should get it. Try this: "Hey Hermes, check the build. No wait, ask OMP instead." A real "no need to run the tests" still goes along.
 - **Files with hyphens in their names.** In a folder window you can say a name the way you read it, and it still asks before the file goes to the Recycle Bin. "The oldest recording" no longer ends in an error: TerpPilot looks which one that is. Try this for `demo-recording.mp4`: "Delete demo recording."
+- **Less to read on a ChatGPT plan.** TerpPilot asks Codex to leave its coding memories, list of skills and project notes out of everyday questions. Your settings in Codex stay as they were. Try this on a form: "Set the city to Dublin."
 
 ### Known gaps
 
