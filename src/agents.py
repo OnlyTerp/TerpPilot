@@ -6134,6 +6134,12 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         except (pc.Trouble, OSError, ValueError, TypeError, OverflowError, RecursionError):
             return None
 
+    def keep_answer(self, key, answer):
+        """Under self.lock: the same twenty newest replies for teams, single chats and restored conversations."""
+        self.answers[key] = answer
+        if len(self.answers) > 20:
+            del self.answers[min(self.answers, key=lambda k: self.answers[k]["at"])]
+
     def restore_answers(self, groups):
         """Saved replies are read-only. Reattach only after a complete visible inventory."""
         with self.lock:
@@ -6158,7 +6164,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                 key = conv["app"], conv["id"]
                 current = self.answers.get(key)
                 if not current or current["at"] < saved["at"]:
-                    self.answers[key] = dict(saved, conv=rows[0], reply_id=next(self.answer_ids))
+                    self.keep_answer(key, dict(saved, conv=rows[0], reply_id=next(self.answer_ids)))
             self.was["answers"] = remaining
             self.save()
 
@@ -6809,7 +6815,10 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             return
         self._last_contact(conv, reply=True)
         if mine["team"]:                        # only what came of all of them is said
-            self.answers[key] = dict(conv=conv, text=text, at=time.time(), pos=0, heard=True, told=0.0, reply_id=next(self.answer_ids))
+            with self.lock:
+                if gone and gone.is_set():
+                    return
+                self.keep_answer(key, dict(conv=conv, text=text, at=time.time(), pos=0, heard=True, told=0.0, reply_id=next(self.answer_ids)))
             return self.settle(mine["team"], key, text)
         if not text:
             return pc.news(self.host, f"{self.name(conv)} is done, but wrote nothing back.",
@@ -6861,9 +6870,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         with self.lock:
             if gone and gone.is_set() or "digest" in conv and self.veiled(conv):
                 return
-            self.answers[conv["app"], conv["id"]] = a
-            for k in sorted(self.answers, key=lambda k: self.answers[k]["at"])[:-20]:
-                del self.answers[k]
+            self.keep_answer((conv["app"], conv["id"]), a)
             self.save()
         if defer or not self._reply_live(conv, gone):
             a["heard"] = False                  # no call: it waits for him on the bar

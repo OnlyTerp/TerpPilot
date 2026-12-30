@@ -244,9 +244,10 @@ class Names:
             if self.list or self.hides("", old[0], old[1]):
                 import page                     # here, because it needs this file
                 self.sites[hwnd] = old = title.value, page.address(hwnd) or old[1]
-        if (hwnd, pid.value) not in self.programs:
-            self.programs[hwnd, pid.value] = program(pid.value)
-        return self.hides(self.programs[hwnd, pid.value], title.value, old[1] if old[0] == title.value else "")
+        app = self.programs.get((hwnd, pid.value))
+        if app is None:
+            self.programs[hwnd, pid.value] = app = program(pid.value)
+        return self.hides(app, title.value, old[1] if old[0] == title.value else "")
 
     def add(self, name):
         name = " ".join(str(name or "").split())[:60]
@@ -312,7 +313,7 @@ def discard(paths, since):
     held = []
     for path in paths:
         try:
-            with pc.KEEPS.get(os.path.normcase(path.with_suffix("")), threading.Lock()):     # let an active pc.keep finish
+            with pc.writing(path.with_suffix("")):     # let an active pc.keep finish
                 if not since or path.lstat().st_mtime >= since:
                     path.unlink()
         except FileNotFoundError:
