@@ -1344,7 +1344,7 @@ class Engine:
         dim = "3d" if n["kind"].endswith("3D") else "2d"
         names, title, area = look["layers"][dim], self.title(n, look), n["kind"].startswith("Area")
         others = [x for x in look["nodes"] if "layer" in x and x["path"] != n["path"] and x["kind"].endswith(dim.upper())]
-        meets = [x for x in others if int(x["layer"]) & int(n["mask"])]
+        meets = [x for x in others if int(x["layer"]) & int(n["mask"]) and (area or not x["kind"].startswith("Area"))]          # a body never runs into an area
         verb = "notices" if area else "collides with"
         if s.get("why"):
             mask, nodes = self.meant_layers(str(s["why"]), look, names)
