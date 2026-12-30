@@ -107,7 +107,7 @@ class Goes(ledger_test.Lab):
 
     def test_one_short_order_may_open_what_he_named(self):
         """The same for a request of one part: he says where it is, and it may be opened there. Nothing of it goes to the web."""
-        for step, free in ((dict(do="sys", act="file", n=1, how="open"), True), (dict(do="tool", name="search", args={}), False), (dict(do="agent", act="ask", to=["Codex"], text="x"), False)):
+        for step, free in ((dict(do="sys", act="file", n=1, how="open"), True), (dict(do="tool", name="web_search", args=dict(query="demo in my documents")), False), (dict(do="go", url="https://www.google.com/search?q=demo+documents"), False)):
             w, done = Form(fields=FIELDS, button="Build"), []
             p = self.start(w, lambda text, p: [dict(do="ask", say="Which folder is it in?")])
             self.say(p, "Open the demo", w)
