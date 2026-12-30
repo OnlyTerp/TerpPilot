@@ -3180,6 +3180,8 @@ class TerpPilot:
             step = dict({k: v for k, v in step.items() if k != "to"}, way=step["to"].casefold())
         if do == "set" and not (self.guest or step.get("add")) and target.get("role") in ("Edit", "Document") and (why := whichpara.slip(self.goal, str(target.get("value") or ""), str(step["value"]))):
             raise Hint(why[0].upper() + why[1:] + ". Change that one and leave the others as they are.")
+        if do == "drag" and step.get("select") and not self.guest and (box := whichpara.boxed(window)) and (why := whichpara.wrong(self.goal, whichpara.split(box["value"]), str(step["select"]))):
+            raise Hint(why[0].upper() + why[1:] + ". Mark that one.")
         keeps = self.keeps(step, window, meant)
         paper_save = keeps and not hasattr(window, "tap") and takes_lines(window)
         if paper_save and not saves.requested(self.order or self.goal):
