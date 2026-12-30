@@ -47,6 +47,7 @@ TESTS.insert(17, "foreignpc_test.py")
 TESTS.append("wakeahead_test.py")
 TESTS += ["rightperson_test.py words card orders", "rightperson_test.py several agents", "rightperson_test.py slow"]; STRICT.add("rightperson")          # with "table" every wording at every pause, about four minutes
 TESTS += ["recall_test.py meaning senders", "recall_test.py session", "recall_test.py name_first", *(f"recall_test.py pieces {n} 6" for n in range(6)), *(f"recall_test.py race {n} {n + 80}" for n in range(0, 320, 80))]; STRICT.add("recall")
+TESTS.append("latenot_test.py"); STRICT.add("latenot")
 TESTS.append("scrub_test.py")
 LANGUAGE_GROUPS = ("", " nl pl sv da no fi cs sk hu ro tr ru uk", " el bg hr id vi ca he", " ar hi ja zh ko th")
 TESTS += ["wordsdeep_test.py" + codes for codes in LANGUAGE_GROUPS]; STRICT.add("wordsdeep")
@@ -903,6 +904,7 @@ TESTS.append("codewindow_test.py")
 TESTS.append("openfile_test.py")
 TESTS.append("deskwork_test.py")
 TESTS.append("asking_test.py")         # the questions of a program: which are answered without him, and is the file there
+TESTS.append("gameparts_test.py")
 TESTS.append("wordsense_test.py")
 TESTS.append("quick_order_test.py"); STRICT.add("quick_order")
 for suite in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):          # not "name": that is a function here

@@ -75,7 +75,7 @@ CAN = {
     "callnotes": {LOOK: "about decided tasks due recap just open is none who file", "notes": "on resume _", "view": "off pause", OWN: "delete mail model", "plan": "before", "*": "note"},
     "inbox": {LOOK: "read missed ask from", "note": "leave", "*": LOOK},
     # ---- code, games, other programs
-    "engine": {LOOK: "error open find get selected read uses why editor", "view": "back leave stop select", "game": "run", "save": "save", "export": "export", "key": "key", OWN: "import agent remove repair", "*": "edit"},
+    "engine": {LOOK: "error open find get selected read uses why editor", "view": "back leave stop select", "game": "run", "save": "save", "export": "export", "key": "key", OWN: "import agent remove repair duplicate_scene", "*": "edit"},
     "roblox": {LOOK: "find script focus error prove", "send": "publish fix", "game": "play", "undo": "undo", "view": "stop", "*": "edit"},
     "loop": {LOOK: "why show status changed inspect", "note": "keep use", "loop": "back stop cancel", OWN: "fix", "*": "run"},
     "fault": {LOOK: "cause", "*": OWN}, "tool": {"*": OWN}, "tools": {"*": LOOK},

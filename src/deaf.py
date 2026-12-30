@@ -172,7 +172,7 @@ def ladder(hwnd, control, check, behind, menu, front):
         routes = routes[2:]
     elif start == "menu" and menu:
         routes = routes[1:]
-    last, went = None, False
+    last = gone = None          # gone: it went out this way, and nothing was seen of it
     for route, send_one in routes:
         if not send_one:
             continue
@@ -190,10 +190,8 @@ def ladder(hwnd, control, check, behind, menu, front):
         if not result["ok"]:
             if unsent(result):
                 continue
-            if went:                            # this way was not open, but the one before it was, so "nothing was sent" is not true
-                break
-            return result
-        went = True
+            return gone or result               # this way was not open, but the one before it was, so "nothing was sent" is not true. What came of it is asked by the proof
+        gone = result
         if result.get("opened") or result.get("menu") or isinstance(result.get("back"), list) and result["back"]:
             saw = True
         else:
@@ -206,6 +204,8 @@ def ladder(hwnd, control, check, behind, menu, front):
             break
     if last is None:
         return None
+    if gone and not last["ok"]:
+        return gone
     return dict(last, ok=False, text="I couldn't see that take effect, so I stopped.", back=None)
 
 

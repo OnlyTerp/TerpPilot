@@ -4691,6 +4691,16 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         status = "queued" if receipt.get("status") == "queued" else "accepted"
         return DispatchOnly(f"Tern {status} your message for {short(conv['title'])}. Check there for the reply")
 
+    def before_send(self, options):
+        """Wait here, outside adapter locks. A flight has its own final check;
+        other cancellable transports must also notice speech during startup."""
+        pilot = getattr(self.host, "terppilot", None)
+        door.before_effect(pilot)
+        cancelled = options.get("cancelled")
+        if cancelled and not getattr(cancelled, "flight", None):
+            if overtaken := getattr(getattr(pilot, "live_task", None), "overtaken", None):
+                options["cancelled"] = lambda: cancelled() or overtaken()
+
     def deliver(self, conv, text, answer, wait=2.5, team=None, said="", asked=(), windows=None, keep_closed=True, *, targeted_stop=False, dispatch_turn=None, waiting=None, cancelled=None, direct=False, recheck=None, kept=None, on_receipt=None, queue_reply=False):
         """Hand it over, then look in the app whether it is there. If that chat is closed, the message is kept for it. said, asked: his words and answers that led to it, for agentlog.py."""
         ad, start = self.hub[conv["app"]], time.time()
@@ -4757,6 +4767,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                     raise ChangedThread()
             if isinstance(direct, _Direct) and direct.late and getattr(ad, "joins_late", False) is True:
                 options["late"] = self._last_words(direct)
+            if not waiting and not targeted_stop:
+                self.before_send(options)
             if kept is not None:
                 with self.lock:
                     if stopped() or kept.get("_claimed") or self.veiled(conv):
@@ -5051,6 +5063,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                 direct.check_omp_target(ad)
             if isinstance(direct, _Direct) and direct.late and getattr(ad, "joins_late", False) is True:
                 options["late"] = self._last_words(direct)
+            self.before_send(options)
             conv = ad.new(text, title=title if step.get("title") or app not in ("t3", "hermes") else None,
                           sender=ME, note=note, cwd=where["id"] if where else str(folder) if folder else None,
                           wait=False, **options)

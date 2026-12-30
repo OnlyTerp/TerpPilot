@@ -10,6 +10,7 @@ import re
 import time
 
 import effects
+import made
 import privacy
 import reflex
 import tongue
@@ -93,6 +94,17 @@ def shortcuts(goal, pieces):
     return pieces
 
 
+# Words that can only be about what is going out right now
+ABOUT_IT = re.compile(r"(?i)\b(?:it|its|that|this|them|those|these|not|no|don'?t|wait|hold|stop|leave|actually|instead|rather|later|yet|first|send\w*|sent|mail\w*|e-?mail\w*|message|draft|attach\w*|files?|cc|bcc|recipients?)\b")
+
+
+def surely_new(text, goal):
+    """Is this another order for certain, and nothing about the one at work? For something that goes out and cannot be taken back: any doubt holds it."""
+    said = tongue.en(text)
+    ours = {w for w in words.clean(goal) if len(w) > 2 and w not in SMALL}
+    return bool((words.has_order(said) or reflex.shaped(said)) and not (words.corrects(said) or ABOUT_IT.search(said.replace("\u2019", "'")) or ours & set(words.clean(said))))
+
+
 def parts(goal):
     """The things he wants done, roughly: the clauses that begin with something to do."""
     out = []
@@ -104,7 +116,7 @@ def parts(goal):
 
 
 def several(goal):
-    return len(str(goal or "").split()) >= 12 and len(parts(goal)) >= 2
+    return len(str(goal or "").split()) >= 12 and (len(parts(goal)) >= 2 or made.crosses(goal))
 
 
 # The shortcut grammar intentionally doesn't split "then change". For display only,
@@ -208,7 +220,7 @@ WORK = re.compile(r"(?i)\b(?:run|execute|terminal|shell|command(?: line)?s?|git|
 def cannot_here(ending, pilot):
     """For any order: it says that it cannot do some work with files, code or a program, and has not taken one step. It goes back once, with what this PC has for it."""
     say = str(ending.get("say") or "")
-    if ending["do"] not in ("fail", "ask", "answer") or pilot.steps or pilot.fell or not CANNOT.search(say) or ONLY_HIS.search(say) or PERSON.search(say) or not WORK.search(say) or ASKS.match(pilot.goal):
+    if ending["do"] not in ("fail", "ask", "answer") or pilot.steps or pilot.fell or getattr(pilot.inner, "status", "") == "declined" or not CANNOT.search(say) or ONLY_HIS.search(say) or PERSON.search(say) or not WORK.search(say) or ASKS.match(pilot.goal):
         return ""
     part = (getattr(pilot.host, "addons", None) or {}).get("filework")
     if not part:
@@ -278,6 +290,8 @@ class Last:
 
     def goes_on(self, said):
         """The same job with his new words, in the shape in which ledger.py goes on with one that stopped, or nothing."""
+        if self.status == "stopped":            # he ended it. Only his new words count, and "go on" still brings back all of it
+            return None
         if not belongs(said, self.goal, self.asked, time.monotonic() - self.at) or privacy.secret(said):
             return None
         said = said.strip()

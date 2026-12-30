@@ -67,6 +67,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **A quieter bar for long jobs.** When you name several fields or buttons, the bar shows which part it is on. Spoken progress waits for at least 20 seconds of quiet and a new finished step. Try this: "Set Quantity to 4, then set Room to Study, then click Preview."
 - **Correct a Godot position before or after saving.** The helper checks the saved scene against the latest edit, not just the Inspector. Try this: "In Tower.tscn move the Beacon to position (2,4,-3). Use height 6 instead."
 - **Both parts of a request.** Short commands run in order. You hear both results, or that the rest was left undone if the first one failed. Try this: "Add eggs to my shopping list and then set a timer for ten minutes."
+- **From Blender, a sheet or a recording into your Godot game.** Say it in one go. It exports the model at your size, cuts the sheet by its own gaps, plays the sound when something happens, puts all of it into the open scene and saves that. It keeps to what you named: other nodes, your Blender file and the originals stay as they are. Try this: "Put the crate from Blender under Props, one meter tall, on the ground next to the barrel." or "Play the boing sound from my downloads each time the player jumps." [How](docs/GODOT.md#from-other-programs-into-the-game)
+- **Take a Blender selection into Godot.** Face it towards Blender’s -Y and select its visible meshes. Try: “Put this selected taxi in my Godot level beside the house, 4 metres long, solid so I can’t walk through it, and save.” For Roblox, “Export this for Roblox” makes a glTF file in studs; it doesn’t open Studio.
 - **It says what really happened.** Done means it looked again. What was so already, what failed and what nobody could see is said as that, once and in plain words. If one step fails or cannot be seen, nothing is sent, published or deleted after it. Try this: "Run the tests and push it." (with a test that fails)
 
 ### Fixed
@@ -91,6 +93,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - A new calendar confirmation with a time like “9:00 am” no longer looks like an old save.
 - When you only ask something, nothing of yours is changed, moved or sent on the side. An earlier order is not carried out with it either: say it again if you still want it. English only. Try this in an open document: "What time is the meeting?"
 - "Be right back" while you are live switches OBS to your break scene and mutes your microphone there. Without a stream it still only puts TerpPilot on hold.
+- What you say while a mail with files is on its way holds it, unless it is surely another order: "No wait, attach the other one" no longer comes too late.
+- After "Stop", a small change such as "make the City Paris" does only that, and no longer brings back the whole job.
 - A Godot scene in a folder of the project opens in Godot, and "open project.godot" no longer stops at Windows asking which program to use.
 - On a busy PC it waits for a button to light up, a panel to finish loading or a save to come back, without pressing twice. If local speech or your local model keeps falling behind, it suggests one change.
 - Where a press could not be made, it no longer says "done" because the words it looked for stood in the window before.
@@ -99,6 +103,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Known gaps
 
+- Jobs from Blender into Godot were tried in practice projects on Linux, without your windows in front.
 - Blender, Godot and LibreOffice were tried on a test PC that nobody was using. How it feels while you work there at the same moment is not known yet.
 - What it understands and asks in the 31 languages besides English was written and tried with an AI. No native speaker has read it yet, so tell us what sounds wrong.
 - Whole jobs were tried typed, in practice projects, with small models. A long one can still end before everything is done, and then it says what is open.
