@@ -369,6 +369,7 @@ class Pilot(
             }
             val parts = Reflexes.split(goal).takeIf { it.size > 1 || !Reflexes.hasJoin(goal) }
                 ?: Reflexes.split(goal, runCatching { runInterruptible { phone.apps() } }.getOrDefault(emptyList()))
+            if (phone.singleAction && parts.size > 1) throw Trouble(Line(Line.Key.ONE_REQUEST))
             val reply = asking?.let { answered(it) }
             // Resolve a bare volume choice before any other command can change the screen.
             if (reply == null && parts.size > 1 && parts.any { Reflexes.bareVolume(it) != null } &&
@@ -396,6 +397,7 @@ class Pilot(
                 shown = w.seen
                 Reflexes.read(part, w.screen, emptyList()) ?: return null
             }
+            if (phone.singleAction && moves.any { it is Move.Do && it.steps.size > 1 }) throw Trouble(Line(Line.Key.ONE_REQUEST))
             for (move in moves) when (move) {
                 Move.Stop -> return finish(Status.STOPPED, "", "", "")
                 is Move.Refuse -> return move.line?.let { finish(Status.FAIL, it) } ?: finish(Status.FAIL, move.words)
@@ -822,6 +824,7 @@ class Pilot(
             }
             val screenAction = step.act in actions
             val privateList = step.act == "private" && step.bool("list")
+            val privateResult = privateList || step.act == "app" && step.string("kind") == "notes"
             var privateText = Services.Reply("")
             val screenshot = step.act == "phone" && step.string("act") == "screenshot"
             val gesture = step.act in gestures
@@ -982,7 +985,7 @@ class Pilot(
                         val result = if (step.act == "app" && step.string("kind") == "play" && step.string("player") == "spotify")
                             services.playSpotify(phone, step, source, closed)
                         else services.reply(step, source)
-                        if (privateList) privateText = result
+                        if (privateResult) privateText = result
                         else if (result.english.isNotBlank()) { addReply(result); known.add(result.english); replied = step.act in own }
                         // The volume may be as high as it goes, and nothing may be playing. So the phone's own words count.
                         if (step.act == "phone" && step.string("act") in checked && result.english.isNotBlank()) came = result
@@ -1015,7 +1018,7 @@ class Pilot(
             shownLines.add(came.shown(says))
             held = ""
             emit(Event.Did(came.shown(says), true, now() - started, step.act))
-            if (privateList) throw LocalReply(Status.ANSWER, privateText.shown(says), privateText.english)
+            if (privateResult) throw LocalReply(Status.ANSWER, privateText.shown(says), privateText.english)
             val directPress = !usedModel && !approved && !restoring && step.act == "click" && !write
             approved = false
             if (step.act == "wait" || step.act == "mark") return
