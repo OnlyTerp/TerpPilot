@@ -161,8 +161,8 @@ def test_names_that_are_no_text(home):
 
 
 def test_a_home_folder_among_scratch_files(home):
-    with pytest.raises(Trouble, match="scratch"):
-        Layer(["/tmp"])
+    with Layer(["/tmp"]) as lay, pytest.raises(Trouble, match="scratch"):
+        lay.run("true", cwd="/tmp", limit=5)
 
 
 def test_a_disk_that_cannot_be_copied_is_only_read(home, monkeypatch):
