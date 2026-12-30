@@ -41,7 +41,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 - "Cancel the timer" with two of them running asks which one, instead of doing nothing. The same for alarms, reminders and "Delete the routine". Try this: "Cancel the timer." Then: "The tea one", or "Both."
 - "Cancel the timer and unmute the PC" does both.
-- When you only ask something, nothing of yours is changed, moved or sent on the side. If an earlier order is still open, it asks whether to do it now. English only. Try this in an open document: "What time is the meeting?"
+- When you only ask something, nothing of yours is changed, moved or sent on the side. An earlier order is not carried out with it either: say it again if you still want it. English only. Try this in an open document: "What time is the meeting?"
 - With two reminders that sound alike, only the one you named ends. If it is not sure which one you mean, it asks and names both. The same for planned tasks, routines and what it watches for. Try this: "Cancel the reminder to water the plants."
 - **It says what really happened.** Done means it looked again. What was so already, what failed and what nobody could see is said as that, once and in plain words. If one step fails or cannot be seen, nothing is sent, published or deleted after it. Try this: "Run the tests and push it." (with a test that fails)
 

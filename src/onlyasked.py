@@ -93,5 +93,5 @@ def left(goal, talk, step, window):
     """Why this step is left, for the brain, or nothing."""
     if not writes(step, window) or not only(goal, talk):
         return ""
-    return ("he only asked something, so nothing is changed, moved or sent for it, and this step was left. Answer his question. If a change that he asked for earlier is not done and he may still want it, "
-            "say so in the answer and end with ask: whether to do it now")
+    return ("he only asked something, so nothing is changed, moved or sent for it, and this step was left. Answer his question and nothing else. An order from before is over: "
+            "do not carry it out and do not ask about it; he says so if he still wants it")
