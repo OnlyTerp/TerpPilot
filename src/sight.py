@@ -1049,7 +1049,14 @@ class Sight:
         more = self.shot(window)
         if more.shape != now.shape:
             raise ValueError("the window is changing its size; look again")
-        mask, self.once = self.spread(differ(now, more)), None
+        # A clock elsewhere can keep ticking. Motion on the target or identifying its
+        # line invalidates the press, even if it began only during the last sample.
+        changed = differ(now, more)
+        if row:
+            target = self.part(changed, row["box"])
+            if not target.size or target.mean() > .005 or any(self.part(changed, b).any() for b in self.about(row)):
+                raise ValueError("what was there has changed since; look again")
+        mask, self.once = self.spread(changed), None
         if self.image is not None and self.image.shape == now.shape:
             new = differ(self.image, now)
             since, (known, at) = self.spread(new), self.late or (None, 0)
@@ -1069,11 +1076,16 @@ class Sight:
         start, r = time.perf_counter(), dict(ok=True, text="")
         x, y = middle(self.outer(row["box"]))
         still = text is not None and getattr(window, "fox", False) and window.near((x, y, x, y))
-        if hasattr(window, "tap"):
-            window.tap(round(x), round(y))
+        # Check the very pixel the driver will press, including its window-relative rounding.
+        page = hasattr(window, "tap")
+        left, top = (0, 0) if page else self.window_corner
+        dx, dy = round(x - left), round(y - top)
+        if why := native.unsafe_point(window.at["window_id"], dx + left, dy + top):
+            return dict(ok=False, text=why, ms=round(1000 * (time.perf_counter() - start), 1))
+        if page:
+            window.tap(dx, dy)
         else:
-            corner = self.window_corner
-            r = send(window, "click", target=dict(kind="window", **window.at), x=round(x - corner[0]), y=round(y - corner[1]))
+            r = send(window, "click", target=dict(kind="window", **window.at), x=dx, y=dy)
         if r["ok"] and text is not None:
             time.sleep(.08)
             if still and not still():               # the press can be lost, and it would go into what he is writing
@@ -1136,4 +1148,7 @@ class Sight:
             if new.sum() >= 14:
                 return "here" if box and self.part(new, box, round(6 * self.size)).sum() >= 14 else "elsewhere"
             since = None
-        return None if moving else ""
+        # A still picture changed, then the window stopped giving frames. Don't invite a second press.
+        if moving:
+            return None
+        return "elsewhere" if since is not None else ""

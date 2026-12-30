@@ -16,7 +16,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **OBS and stream chat.** Ask for scenes, sources, mute status or the recording folder, add a marker to a recording, or ask to hear Twitch or YouTube chat aloud. With the OBS replay buffer running, you can take a shorter clip and keep the full replay. Try this: "Clip the last 30 seconds."
 - **Streamer mode.** TerpPilot hides its windows from capture when it detects a stream or screen share, including portable OBS. Try this: "Turn on streamer mode." That hides everything from capture even before you start, and turns off sound and the microphone. Type "Talk to me again" to bring sound back. To show just the status bar during a live OBS stream, say "Show TerpPilot on my stream" or use Settings, Privacy. It turns off when the stream ends.
 - **Compare shops by name.** Try this: "Compare board prices in the Adafruit, Vilros and PiShop windows." Open each site in a separate browser window. Its name must appear in the title and match the site address.
-- **Buttons in pictures.** In windows that draw their own controls, TerpPilot can tell repeated buttons apart by the words beside them, read small print up close and recognize icons inside tiles. Buttons packed side by side on a toolbar can now be picked separately instead of pressing the middle one. If movement hides the result of a press, it tells you instead of pressing again. Try this: "Click the Open button next to Reports."
+- **Buttons in pictures.** In windows that draw their own controls, TerpPilot can tell repeated buttons apart by the words beside them, read small print up close and recognize icons inside tiles. If movement hides the result of a press, it tells you instead of pressing again. Try this: "Click the Open button next to Reports."
+- **Read small print in a window.** An agent you let in can ask for a [close-up](docs/AGENTS.md) without moving the mouse or changing the zoom in your app. Try this: "Read the small label next to the total."
 
 ### Fixed
 
@@ -36,6 +37,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 - In a browser, a button that opens a list or a menu still takes your keyboard for a moment when you write in another window of the same browser. You get it back at once, but a letter typed at that very moment can be lost.
 - Talking while its voice talks was measured with recordings and made-up rooms, not yet with people in real rooms or with Bluetooth headphones. If it does not hear you, wait for the end of its sentence, or hang up with Ctrl+Alt+L.
+- A close-up enlarges the picture the window gives. Text that was already blurred can still be hard to read.
 
 ### Thanks
 
