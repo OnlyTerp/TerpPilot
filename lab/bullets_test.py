@@ -230,8 +230,13 @@ def more(P, tab, box, shows, flow, said):
         for how, put in (("at once", lambda r, t: P.set(r, t)), ("behind what is there", lambda r, t: P.add(r, t)), ("while it is written", lambda r, t: flow(r, t, True))):
             tab.js("inner.innerText='Hi';lines=['Hi'];show();plain.value='Hi';stray.length=0"); time.sleep(.2); moment = "mark" if how == "at once" else "chord"; real, left = getattr(P, moment), [1]
             def leaves(*a):
+                first = left and moment == "chord" and a[0] == "ctrl+end"
+                if first: tab.js("window.ends=0;document.addEventListener('keydown',e=>{ends+=e.key=='End'},{capture:true,once:true})")
                 real(*a)
-                if left and (moment == "mark" or a[0] == "ctrl+end"): left.pop(); tab.js(inside + ".blur()"); time.sleep(.1)
+                if first:                       # Chrome takes the key before the page has it. That one was still meant for the box: the cursor goes only behind it
+                    end = time.time() + 2
+                    while not tab.js("ends") and time.time() < end: time.sleep(.01)
+                if left and (moment == "mark" or first): left.pop(); tab.js(inside + ".blur()"); time.sleep(.1)
             setattr(P, moment, leaves)
             try: why = said(lambda: put(box(name), "line 1\nline 2"))
             finally: delattr(P, moment)

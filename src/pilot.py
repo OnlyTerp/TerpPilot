@@ -71,12 +71,14 @@ import proof
 import reflex
 import saves
 import sent
+import settled
 import signals
 import small
 import tastes
 import terminal
 import tongue
 import truth
+import unasked
 import undo
 import unstick
 import webstate
@@ -1936,6 +1938,8 @@ def _explorer_search(window, step):
 
 class TerpPilot:
     waited = 0.0                        # seconds in which he was asked something, since this request began
+    refused = doubt = None              # what a part said after his no to its last step; the step of this request that is not settled, see settled.py
+    in_steps = 0                        # how many steps of parts are going on, one inside the other
     _halted = False
     _report = ""
     offers = ()                             # what is in the menu that the last step opened, as paths; see menuing.py
@@ -1969,6 +1973,7 @@ class TerpPilot:
         self.guest = None                   # set while the job is another program's: what that one may do, see outside.py
         self.spoken, self.told = "", []     # his own words for this job; what the add-ons have found out for the brain
         self.order = ""                     # of these, what counts as an order now, see words.order
+        self.talk = ()                      # what was said before this job
         self.goal, self.card = "", {}       # what the job is about; what the card tells him beside the question
         self.approval_count = 0
         self.location_sites, self.nearby = set(), None
@@ -2258,7 +2263,7 @@ class TerpPilot:
             from sight import RISKY
             name, text, there = str(step["target"]), self.waiting(), read_as(on := (getattr(window, "painted", None) or {}).get(step.get("id")) or {})
             guess = on.get("guess") or ""       # by its shape, see glyphs.py. It can only add a question, never take one away
-            if (self.guest or risky(there) or page and effects.deed(there) or
+            if (self.guest or risky(there) or page and effects.deed(there) or effects.refunds(there) or
                     any(RISK.search(x) or RISKY.search(x) or GUARDS.search(x) or effects.icon(x) or self.unasked(x, True) or text and re.search(r"(?i)arrow|\btick\b|check ?mark", x) for x in words.readings(name))):
                 return whole(words.plain(name), 160) + (f' ("{there}")' if there and there.casefold() not in name.casefold() else "") + (f': "{whole(text)}"' if text else "")
             if guess and (RISKY.search(guess) or not getattr(window, "sees", False) and (guess == "minus" or text or RISK.search(self.goal) or effects.wants(self.goal))):       # it goes by another name here. Without eyes nobody else has looked: a minus may take away what it stands beside, and any arrow may send
@@ -2271,7 +2276,7 @@ class TerpPilot:
                 if row and row["role"] not in ("Button", "SplitButton", "MenuItem"):        # the menu of anything else comes up with a right click
                     raise Stop(RIGHT)
                 return f'{whole(" > ".join(path))} in {window.app or "the terminal"}'         # it can paste, and there that runs
-            asks = any(RISK.search(x) or GUARDS.search(x) for p in (" ".join(path), " ".join(said), " > ".join(path)) for x in words.readings(p)) or any(effects.effect(x) or page and effects.deed(x) or self.unasked(x) for p in (path[-1:], said[-1:]) for x in words.readings("".join(p)))
+            asks = any(RISK.search(x) or GUARDS.search(x) for p in (" ".join(path), " ".join(said), " > ".join(path)) for x in words.readings(p)) or any(effects.effect(x) or page and effects.deed(x) or effects.refunds(x) or self.unasked(x) for p in (path[-1:], said[-1:]) for x in words.readings("".join(p)))
             if row:
                 asks = asks or any(STRONG.search(p) or FIRST.search(p) for p in said) or self.pressing(step["id"], window)
             asks = asks or saves.about(step, window) and self.beyond(window, dict(role="Button", label="Save"))
@@ -2590,7 +2595,7 @@ class TerpPilot:
         if page and role in ("Button", "SplitButton") and effects.PLAYS.match(name) and (why := self.baited(row, window, id)):
             return f"{name}: {why}"
         # The last buttons of the web. In a program "Reserve" is often only the way to a form. A tab only shows something, and "I accept the terms" beside a box to tick says what the button under it will do
-        deed = effects.deed if page and role not in ("TabItem", "CheckBox", "RadioButton") and not effects.company(called(row), window) else lambda x: None
+        deed = effects.deed if page and role not in ("TabItem", "CheckBox", "RadioButton") and not effects.company(called(row), window) else (lambda x: None) if page else effects.refunds
         box = getattr(window, "asks", "")       # "Really delete the folder?" in the browser's own box, where the button only says OK
         if box and (RISK.search(box) or UNSAVED.search(box)) and not re.match(r"(?:cancel|no|stay)\b", name, re.I):
             return f"Press {name}: {whole(box, 300)}"
@@ -3343,6 +3348,8 @@ class TerpPilot:
             what = None if flow else self.risk(step, window) or self.struck(step, window) or step.get("careful")     # careful: an add-on knows that this one needs a yes
         doing = bars.kinds(step, window, keeps, what)
         self.bars.heed(doing)
+        if getattr(self, "doubt", None) and not self.in_steps:
+            self.doubt.before(step, window, what, self.steps, self.goal)
         if background:
             allowed = (do == "click" or do == "set" and row["role"] == "Edit") if page else (
                 do == "set" and row["role"] in ("Edit", "Document") and window.app.casefold() == "notepad.exe"
@@ -4283,10 +4290,15 @@ class TerpPilot:
 
     def serve(self, step, window):
         """A step of an add-on, or of the PC itself."""
+        if self.doubt and not self.in_steps:
+            self.doubt.before(step, window, "", self.steps, self.goal)
+        self.in_steps += 1
         try:
             return TerpPilot._serve(self, step, window)
         except bars.Said as e:
             raise Barred(str(e)) from e
+        finally:
+            self.in_steps -= 1
 
     def _serve(self, step, window):
         """Sound, timers, memory. The service does it, reads it back, and raises if it did not take."""
@@ -4299,6 +4311,8 @@ class TerpPilot:
                 raise Stop("A repeating timer has no end. Use separate one-time reminders within the requested span or ask for clarification.")
         if not self.past.busy:
             step.pop("mark", None)              # which change of the notes to take back: only undo says that, never a brain
+            if why := unasked.left(step, self.order, self.talk):
+                raise Stop(why)
         extra = self.host and self.host.owner(step["do"])
         if not isinstance(extra, extras.Extra):         # what the words of somebody else's add-on mean is its own business
             small.flags(step)
@@ -4357,6 +4371,7 @@ class TerpPilot:
                 self.check()
                 back = call(step, window)
             went = True
+            self.refused = str(back) if isinstance(back, door.Left) and self.past.count == known[0] else None
             if self.halted and not self.guest:      # he said stop while it was only getting ready: that stop found nothing going, and a page would be read out, or scroll on, all the same
                 extra and self.host.stop(extra)
                 self.roll.stop()
@@ -4384,16 +4399,27 @@ class TerpPilot:
                 self.bars.heed(doing)            # "don't send it" was the no: only this step is left out
             if isinstance(e, pc.Declined) or plain.refused(e):        # his no ends the request. The brain used to try the same again, up to three times
                 raise No(str(e)) from e
+            if getattr(e, "refused", False) and self.past.count == known[0]:         # the part has words of its own for it
+                raise No(str(e)) from pc.Declined(str(e))
             stop = Stop(str(e)[:200] or f"{step['do']} broke off without saying why ({type(e).__name__}). Look before trying it again")      # Python's own timeouts have no words, and no words passed for no trouble
             stop.further = getattr(e, "further", False)        # a list that got on: the same step goes on with the rest
+            if self.in_steps == 1 and settled.changes(step) and not (stop.further or unmatched(e, step) or self.doubt and self.doubt.status != "fail"):
+                self.doubt = settled.Doubt(step, window, "fail", plain.failed(e), len(self.steps))
             raise stop
         finally:
             self.serving = None
             self.bars.is_out(out, outer, went, self.past.count)
             if not went:
                 undo.sent(self, step, known)    # stopped or broken off, and some of it may be out already
+        if hazy := unproven(extra):
+            self.doubt = settled.Doubt(step, window, "unproven", hazy, len(self.steps))
+        elif self.doubt and self.doubt.name == settled.name(step) and self.refused is None:
+            self.doubt = None                   # this time it worked
         ms = round(1000 * (time.perf_counter() - start), 1)
-        undo.after(self, step, window, known)
+        if self.refused is None:
+            undo.after(self, step, window, known)
+        elif isinstance(extra, extras.Extra) and not self.past.busy:
+            undo.way_back(self, extra, step, window)        # what it did before that no, if it names it: committed, and not pushed
         self.emit("step", step=step, ok=True, ms=ms, name=None)
         self.steps.append(dict(step, ms=ms))
         self.even = self.past.count
@@ -4748,6 +4774,7 @@ class TerpPilot:
                                     re.search(r"\b(?:again|it|that|those|them|same|there|instead)\b", reflex.plain(text)) is not None)
 
         self.steps, self.waited, self.first, self.focus_ms, self.began, self.clock, self.lapped = [], 0.0, None, 0.0, start, [{}], start
+        self.refused, self.doubt, self.in_steps = None, None, 0
         self.opened, self.leads, self.sound, self.rest = 0, None, (0, 0, 0), None        # rest: his words, and those of them that were left when he was done talking
         self.shy = quick == "part"          # shy: he is still talking, so only what lets() says
         if self.gone() or self.guest and self.guest.now and self.guest.now.halted:        # it can be over before it begins
@@ -5080,6 +5107,8 @@ class TerpPilot:
                         self.emit("repair", why=f"searched for {piece!r}, it was {better!r}"[:300])
                         self.check()
                         done, piece = self.reflex(better, start, desktop) or done, better
+                if done and done["status"] == "done" and self.refused is not None and at < len(pieces) - 1:
+                    return dict(done, status="declined", quick=False)       # he said no to it, so the rest that he wanted done with it is left as well
                 if quick or len(pieces) < 2 or done and (done["status"] != "done" or not done["quick"]):
                     if done or quick:
                         return done
@@ -6646,7 +6675,14 @@ class TerpPilot:
                         if why := self.ledger.before(step, None, agrees):
                             raise Hint(why)
                         try:
+                            stood = self.past.count
                             self.serve(step, self.window)
+                            if self.refused is not None:        # what the brain wrote behind it took a yes for granted
+                                if self.past.count == stood:    # else the first half of it is done: committed, and not pushed
+                                    self.steps.pop()
+                                    self.served -= 1
+                                self.drop()
+                                return finish("declined", self.refused or "Okay, I left it as it was.")
                             # Save what was actually dragged, only after dispatch.
                             # A new move in the adjacent list must still match it.
                             if dragged and all(dragged):
@@ -6730,6 +6766,9 @@ class TerpPilot:
                     continue
                 except Halt:
                     return finish("stopped", "")
+                except settled.Unsettled as e:
+                    self.drop()
+                    return finish(e.status, str(e))
                 except PermissionError as e:
                     self.emit("repair", code=step_code(e), why=str(e))
                     if (isinstance(e.__cause__, pc.ReplyExpired) and mode == "sessions"
@@ -6844,7 +6883,8 @@ class TerpPilot:
                 else:
                     now = "The window is as described before." + knobs.named(self.window, goal)
                 now = points() + "\n" + now
-                prompt = ("Now he said it. Goal: " if new else "The goal was misheard, and nothing was done for it yet. The goal is really: ") + f"{json.dumps(goal, ensure_ascii=False)}{advice()}{done_already()}{said if new else ''}{now}"
+                doubt = getattr(talk, "doubt", lambda goal: "")(goal)
+                prompt = ("Now he said it. Goal: " if new else "The goal was misheard, and nothing was done for it yet. The goal is really: ") + f"{json.dumps(goal, ensure_ascii=False)}{advice()}{done_already()}{said if new else ''}{doubt and chr(10) + doubt}{now}"
                 if progress:
                     game = horizon.match(goal, self.window, talk, launch=not self.steps)
                     prompt += progress.remind(goal, game, deeds=self.deeds) if mode or game else ""
@@ -7612,6 +7652,8 @@ class TerpPilot:
         """How it ended when a step did not go and no brain looks at it: whether he said no to it, and what he is told."""
         if self.halted and str(e).startswith("he said stop "):         # see visit() in page.py
             return "stopped", ""
+        if isinstance(e, settled.Unsettled):
+            return e.status, str(e)
         if isinstance(e.__cause__, pc.Declined) and not plain.refused(e):       # it says itself what became of it
             return "declined", f"Okay, {str(e).rstrip('.')}."
         if isinstance(e, PermissionError) and not e.errno and not plain.refused(e):        # what he was asked
