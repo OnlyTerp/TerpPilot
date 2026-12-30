@@ -140,11 +140,12 @@ check("what is selected", ask("What's selected right now?", chosen=["Door"])[1] 
 check("a wish for a script that does something is not an empty script", E.quick("Write a script for the door that opens when the player touches it.", front) is None)
 check("the player's speed while something else is selected", ask("Set the player's speed to 250.", chosen=["Door"])[1] and val("Player", "speed") == 250)
 step, told = ask("Set the speed to 10.", chosen=["Door"]); check("two could be meant: nothing is changed", val("Player", "speed") == 250 and val("Enemy", "speed") == 60, told)
-check("a sentence with two parts stays whole, and one about something else does not", E.whole("Set the spawn timer to two seconds and make it autostart.", front) and not E.whole("Set a timer for ten minutes and play some music.", front) and not E.whole("Hide this.", front))
+god.chosen = ["Player"]; check("a sentence with two parts stays whole, and one about something else does not", E.whole("Set the spawn timer to two seconds and make it autostart.", front) and not E.whole("Set a timer for ten minutes and play some music.", front) and E.whole("The jump is too weak, raise it by fifty.", front))
 # ---- the same, as a model writes it
 do = lambda **s: (past.begin(), E.serve(dict(s, do="engine"), front))[1]
 check("a model's names: wait_time, a node by its path, a list, a colour in numbers", do(act="set", of="wait_time", on="SpawnTimer", to=3) and val("SpawnTimer", "wait_time") == 3 and do(act="set", of="position", on="Door", to=[1, 2]) and val("Door", "position") == [1, 2]
       and do(act="set", of="modulate", on="Door", to=dict(color=[1, 0, 0])) and val("Door", "modulate") == [1, 0, 0] and do(act="add", kind="Camera2D", to="Player", name="Cam") and "Player/Cam" in god.nodes)
+was = val("Player", "jump_velocity"); do(act="set", of="jump_velocity", on="Player", plus=-50); check("a model's sum is taken as it stands", val("Player", "jump_velocity") == was - 50)
 check("a value of the wrong kind changes nothing", [x for x in (dict(of="speed", on="Player", to="fast"), dict(of="visible", on="Player", to=3), dict(of="position", on="Player", to=[1, 2, 3])) if not isinstance(tried(do, act="set", **x), pc.Trouble)] == [])
 # ---- nodes
 check("a class by its everyday name, under what is selected", ask("Add a camera to this.", chosen=["Player"])[1].startswith("Added Camera2D under Player") and god.nodes["Player/Camera2D"]["kind"] == "Camera2D")

@@ -242,7 +242,7 @@ def _by(how, text=""):
         return None
     if text.endswith(" percent"):
         return dict(times=1 - n / 100 if down else 1 + n / 100)
-    return dict(plus=-n if down else n)
+    return dict(by=-n if down else n)
 
 
 def one(t, first=True):

@@ -428,9 +428,8 @@ class Engine:
         return dict(do="engine", **some[0]) if len(some) == 1 else dict(do="engine", act="each", steps=some)
 
     def whole(self, text, window):
-        """Is all of this one request about the engine, though it has several parts?"""
-        step = self.quick(text, window)
-        return bool(step) and step["act"] == "each"
+        """Is all of this one request about the engine, though it looks like several?"""
+        return bool(self.quick(text, window))
 
     def fits(self, e, s, look=None, new=()):
         """Is there really such a thing in this project? "Open my email" is not about a scene."""
@@ -472,7 +471,7 @@ class Engine:
                 return bool(find(s["scene"] + " scene", files(e.folder)))
             return True
         except Trouble as why:
-            return str(why).startswith("nothing is selected") and act not in ("set", "size", "select", "copy")          # he has to hear that
+            return str(why).startswith(("nothing is selected", "only ")) and act not in ("set", "size", "select", "copy")          # he has to hear that
 
     def around(self):
         window = getattr(self.host.terppilot, "window", None)
@@ -645,6 +644,8 @@ class Engine:
             by = {n["path"]: n for n in look["nodes"]}
             chosen = self.first if self.first is not None and re.match(r"(?:this|that|these|those)\b", text) else self.it or look["chosen"]
             if hits := [by[p] for p in chosen if p in by]:
+                if re.match(r"(?:both|these two)\b", text) and len(hits) != 2:
+                    raise Trouble(f"only {self.title(hits[0], look)} is selected" if len(hits) == 1 else f"{len(hits)} nodes are selected, not two")
                 if many or len(hits) == 1:
                     return hits if many else hits[0]
                 raise Trouble(f"{len(hits)} nodes are selected. Pick one, or say its name")
@@ -768,10 +769,10 @@ class Engine:
         """What the value becomes, as the helper takes it."""
         now, kind = p["now"], p["type"]
         to = s.get("to")
-        if "times" in s or "plus" in s:
+        if "times" in s or "plus" in s or "by" in s:
             if not isinstance(now, (int, float, list)) or isinstance(now, bool):
                 raise Trouble(f"{flat(p['name'])} is no number")
-            more = lambda x: x * s["times"] if "times" in s else x + s["plus"] * (-1 if x < 0 and "jump" in p["name"] else 1)
+            more = lambda x: x * s["times"] if "times" in s else x + s["plus"] if "plus" in s else x + s["by"] * (-1 if x < 0 and "jump" in p["name"] else 1)          # by: his words. A jump goes up, which is a smaller y, and "raise it by fifty" makes it stronger
             to = ([more(x) if part is None or i == part else x for i, x in enumerate(now)] if isinstance(now, list) else more(now))
         elif part is not None:
             if not isinstance(to, (int, float)) or isinstance(to, bool):
