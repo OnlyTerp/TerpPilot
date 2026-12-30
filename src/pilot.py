@@ -357,7 +357,7 @@ def unmatched(error, step):
     """Did a quick step only not know what he named? A message to an agent is not handed on: it must not go to another one that a brain thinks near."""
     if step["do"] == "agent" and step.get("act") not in ("go", "read", "doing", "watch", "catchup"):
         return False
-    while error and not isinstance(error, pc.Unmatched):
+    while error and not isinstance(error, (pc.Unmatched, Unsure)):
         error = error.__cause__ or error.__context__
     return bool(error)
 
@@ -7885,14 +7885,15 @@ class TerpPilot:
                 if independent and not self.windowless(extra, goal, shortcut=True):
                     return end("fail", CLOSED_ORIGIN)
                 pressed = True
-                self.told, had, asked = [], len(self.steps), self.waited
+                self.told, had, asked, changed = [], len(self.steps), self.waited, self.past.count
                 try:
                     self.serve(extra, page)
                 except small.Which as e:
                     self.open = True
                     return end("ask", str(e), quick=False)
                 except (Stop, pc.Trouble) as e:
-                    if isinstance(extra, pointing.Pick) or len(self.steps) > had or self.waited > asked or self.told or not unmatched(e, extra):
+                    if (isinstance(extra, pointing.Pick) or len(self.steps) > had or self.waited > asked
+                            or self.past.count != changed or self.told or not unmatched(e, extra)):
                         raise
                     self.stuck = None
                     self.emit("repair", why=f"reflex: {e!r}"[:300])
@@ -8097,7 +8098,7 @@ class TerpPilot:
             return end("ask", str(e))
         except Exception as e:
             self.emit("fault", error=e)
-            if not pressed or isinstance(e, (Unsure, His)):        # his: nothing was pressed yet, and the long way tells him what to do and waits
+            if not pressed or isinstance(e, His):        # his: nothing was pressed yet, and the long way tells him what to do and waits
                 self.emit("repair", why=f"reflex: {e!r}"[:300])
                 return None
             if gaming.GAME in str(e):           # that is written for the planner, not for him
