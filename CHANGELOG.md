@@ -30,6 +30,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **More for your Blender mesh.** With the same file for Blender: add a shape at the 3D cursor, look from the front or from above, or save a colored copy in the size you need, without changing the original. Try this: "Blender, add a UV sphere." Then "Switch to front view." Or "Export a blue copy 1.5 meters tall as GLB."
 - **Godot collisions and sounds.** A disabled collision shape can explain why the player falls through a platform. A sound set on a pickup's child now stays there when you save the level, without changing the original pickup. Try this: "Why does the player fall through the floor?"
 - **After a Godot playtest.** For a missing child in the scene's main script, name the correction and it checks the debugger and asks before editing. An unchanged old build or a script error no longer counts as a successful export. Try this: "Run the game, then fix the $Points path in Start.gd to Tally."
+- **Prepare a game release.** Try this: "Make a web export and see if it starts." Godot keeps older builds. For a static site in Git, say "Zip dist as game.zip without tests or secrets." Check the file list before you approve. You can also raise a version and write notes since the last tag, or draft a GitHub release. A remote tag is visible immediately, even when the release stays a draft.
 - **Split it and time it.** Splitting a bill and frame times are worked out at once, without your AI. Try this: "Split $86 by 4." or "Convert 20 milliseconds per frame to frames per second."
 - **Find it by name.** It also looks in the File Explorer windows you have open, in recent files, in the project of your editor, in your home folder and in OneDrive. In Thunderbird it finds a message that is on the screen. If two fit, it names both and asks. Try this: "Find the email from Anna yesterday" or "Find my note about the roof repair."
 - **Copying files.** It checks the file in the folder you named instead of trusting a click in Explorer. Try this: "Copy the selected file to my desktop." Then say "Undo that."
@@ -46,6 +47,10 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - "Cancel the timer" with two of them running asks which one, instead of doing nothing. The same for alarms, reminders and "Delete the routine". Try this: "Cancel the timer." Then: "The tea one", or "Both."
 - "Cancel the timer and unmute the PC" does both.
 - With two reminders that sound alike, only the one you named ends. If it is not sure which one you mean, it asks and names both. The same for planned tasks, routines and what it watches for. Try this: "Cancel the reminder to water the plants."
+- **Change the subject.** A question about an app that wasn't found no longer follows you into your next job. Try this: after a missing app, ask "Change the Build box to Release."
+- **Switch tabs by answering.** Say "Yes, switch it" when asked about a particular open browser tab. It won't approve a command.
+- **Tests by project name.** "Run the tests for the wave spawner" can find a folder called `wave-spawner` without its editor in front. Check the command and folder before approving.
+- **Music, not a tutorial.** When you ask for a named playlist, a video explaining it no longer counts. If Windows reports that track paused, TerpPilot won't say it's playing.
 - What a coding agent answered while no call was open is told once, not twice.
 - After opening a file, it goes on in that file's window, not a start screen or the window behind it. Try this: "Open my deposits sheet and read me the first row."
 - In VS Code it can follow File → Open Folder or press a shortcut in two parts, like Ctrl+K Ctrl+O. It stops if you change windows in between.
@@ -67,6 +72,10 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - The helpers for Unity and Unreal were tried with stand-ins for these programs, never in one of them.
 - Questions of programs and saving as another file were tried in LibreOffice, Notepad++ and VS Code. In Microsoft Office they are not tried yet.
 - Scale and motion of the Blender models were not looked at in Unity and Roblox. Look at them there yourself.
+
+### Thanks
+
+- [prmcc](https://github.com/prmcc) for the Mac app finding `agy` in its own folder.
 
 ## 0.5.4
 

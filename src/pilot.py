@@ -2143,6 +2143,7 @@ class TerpPilot:
         self.answer_terms = set()          # only until the job ends
         self.search_question = False        # carry only the local restriction, never the query text
         self.name_question = ""             # app or file name requested, no answer text retained
+        self.tab_offer = None               # only the next reply can select an offered tab
         self.skill_question = False         # only a question from the planner can continue use of a skill
         self.reminder_question = False      # keep a reply about the time screen-free, too
         self.mend = lambda e: None          # the brain broke off with this: gives one that can go on, or nothing
@@ -5172,23 +5173,34 @@ class TerpPilot:
         web_reply = choosing and self.web_question
         private_reply = warned_reply = False
 
+        offered = self.tab_offer
+        if not quick and not self.guest:
+            self.tab_offer = None
+
         joined = (led or {}).get("joined")      # his answer to a question about a job of several parts, or a change of it: that job goes on, see onejob.py
 
         def local_lookup(text):
             if not joined and onejob.several(text):
-                return False                    # one of its parts may be to find something of his. The others are none, see at_home
+                return ""                       # one of its parts may be to find something of his. The others are none, see at_home
+            # "Google Chat" can be the app's name, not permission to search
+            # the web. It doesn't start a file search on subsequent turns.
             if choosing and reflex.search_name(text, bool(name_reply or local_reply)):
-                return True
+                return name_reply or "file"
             if joined and not local_reply:
-                return False
+                return ""
             if choosing and re.fullmatch(r"(?i)(?:it(?:'s| is) )?(?:in|on|under) (?:my |the )?(?:documents|desktop|downloads|pictures|videos|music)(?: folder)?[.?!]?", text.strip()):
-                return True                     # a folder answer isn't a new destination for an agent or search provider
+                return "file"                   # a folder answer isn't a new destination for an agent or search provider
             if any(reflex.local_search(part) and not reflex.searches_here(part, self.window) for part in tongue.parts(text)):
-                return True
-            # A request to look something up stays read-only. Asking for a
-            # filename in the middle of another job does not change that job.
-            return bool(local_reply) and (not words.has_order(text) or
-                                    re.search(r"\b(?:again|it|that|those|them|same|there|instead)\b", reflex.plain(text)) is not None)
+                return "file"
+            if local_reply:
+                # Only protect a replacement name after a guarded lookup.
+                # "Which app?" mid-job can simply choose where to continue.
+                if name_reply == "app":
+                    if len(words.clean(text)) <= 4 and not words.has_order(text):
+                        return "app"
+                elif not words.has_order(text) or re.search(r"\b(?:again|it|that|those|them|same|there|instead)\b", reflex.plain(text)):
+                    return "file"
+            return ""
 
         self.steps, self.waited, self.first, self.focus_ms, self.began, self.clock, self.lapped = [], 0.0, None, 0.0, start, [{}], start
         self.doubt = self.idle = self.inner = self.hazy = None
@@ -5514,6 +5526,13 @@ class TerpPilot:
                 return self.reflex(goal, start, desktop)
             if not (quick or self.guest or armed) and self.host and (door.ask(self.host, "playit", "whole", goal) or door.ask(self.host, "teamchat", "whole", goal, self.window)):
                 return self.reflex(goal, start, desktop)         # "find me a good song by Miles Davis and play it", "go to art and tell me what's new"
+            if (offered and answering and not (armed or self.shy or already or self.session_scope or scope.omitted)
+                    and reflex.SWITCH_YES.fullmatch(goal) and hasattr(self.window, "tap")):
+                when_seen, hwnd, tab, question = offered
+                if (self.replied == question and time.monotonic() - when_seen < 90 and self.window.at["window_id"] == hwnd
+                        and (row := reflex.offered_tab(question, self.window.glance())) and row["id"] == tab):
+                    self.tab_offer = None
+                    return self.reflex(goal, start, desktop, sure=reflex.Reflex("tab", row, row["label"]))
             if (reply and reply.document and not (armed or self.open or self.shy or self.session_scope or scope.omitted)
                     and hasattr(self.window, "tap") and reflex.FOLLOW_LINK.fullmatch(reflex.plain(tongue.en(goal)))):
                 self.check()
@@ -6114,7 +6133,8 @@ class TerpPilot:
             # A cancelled answer can be corrected. Keep only the guard against
             # clicking a bare name, never a move, pending action or approval.
             self.open = status == "ask" or (status == "stopped" and answering and not game and not self.steps and not receipts)
-            self.search_question = self.open and local_lookup(goal)
+            lookup = local_lookup(goal) if self.open else ""
+            self.search_question = bool(lookup)
             self.web_question = self.open and not self.guest and (web_reply if private_reply else _public_lookup(goal))
             if self.open and private_reply and not web_reply:
                 self.answer_terms.update(words.clean(goal))
@@ -6130,14 +6150,16 @@ class TerpPilot:
             if self.open and not self.guest:
                 if app_changed:
                     self.name_question = "app"
-                elif self.search_question:
-                    self.name_question = name_reply or "file"
+                elif lookup:
+                    self.name_question = lookup
                 # A general clarification can be answered with a new instruction,
                 # not just the name of an app to launch.
                 elif re.search(r"\b(?:which|what) (?:\w+ ){0,3}(?:app|application|program|edition)\b(?! or control\b)", say or "", re.I):
                     self.name_question = "app"
                 elif re.search(r"\b(?:which|what) (?:\w+ ){0,3}(?:document|file|folder|pdf)\b", say or "", re.I):
                     self.name_question = "file"
+            if status == "ask" and not self.guest and (tab := reflex.offered_tab(say or "", self.window)):
+                self.tab_offer = time.monotonic(), self.window.at["window_id"], tab["id"], say
             self.reminder_question = self.open and reminder
             if (status == "done" or status == "answer" and saves.KEPT.search(say)) and (kept := self.unsaved(extra.get("proof"))):
                 status, say = "unproven", kept.say()        # whatever the brain says: "saved" needs something that shows it
@@ -6619,17 +6641,17 @@ class TerpPilot:
                         step["_local_lookup"] = True  # require fresh consent even for a previously approved read
                     elif (local_only and step.get("do") not in ("look", "ask", "answer", "done", "fail", "scroll", "window")      # those only read
                             and not (step.get("do") == "fill" and reflex.writes_after(goal))      # from one table he can see into another
-                            and not (name_reply == "app" and step.get("do") == "open"
+                            and not (local_only == "app" and step.get("do") == "open"
                                      and str(step.get("app") or "").casefold() == goal.strip().strip('"“”').casefold())
-                            and not (name_reply != "app" and (step.get("do") in ("sys", "open") or step.get("do") in ("click", "menu") and self.window is not None and not hasattr(self.window, "tap")))      # it is told where something lies, and goes there
+                            and not (local_only != "app" and (step.get("do") in ("sys", "open") or step.get("do") in ("click", "menu") and self.window is not None and not hasattr(self.window, "tap")))      # it is told where something lies, and goes there
                             and not _explorer_search(self.window, step)
                             and not (step.get("do") == "sys" and step.get("act") in ("find", "file"))
                             and not (step.get("do") in ("cells", "doc", "write", "pick") or step.get("do") in ACTIONS and self.host and door.ask(self.host, "office", "fits", self.window))):       # the file that was found is opened and worked in: none of that asks the web
-                        if name_reply != "app" and "at home" not in self.warned:
+                        if local_only != "app" and "at home" not in self.warned:
                             self.warned.add("at home")
                             raise Hint("this is about a file or folder of his. Nothing of it goes to the web, into a page or to another program: find it with sys find or open it. If he has just said where it is, look there")
                         self.drop()
-                        if name_reply == "app":
+                        if local_only == "app":
                             return finish("ask", "Which app should I open? Please give its full name.")
                         return finish("ask", "Which local folder or file should I search? For a web search, please give me a separate public query.")
                     if at_home and (step.get("do") == "go" and RESULTS.search(str(step.get("url") or "")) or not looks_out and (step.get("do") == "sitesearch" or step.get("do") == "think" and step.get("needs") == "web")) and not re.search(r"(?i)\b(?:google|bing|web|online|internet)\b", goal):
@@ -7646,7 +7668,7 @@ class TerpPilot:
                         if launch_question(goal, name):
                             return finish("ask", "I left the app alone. Do you want me to open it?")
                         approval = not self.guest and envelope.launches(name, self.order or self.spoken)
-                        bind_reply = (local_only or private_reply) and name_reply == "app"
+                        bind_reply = local_only == "app" or private_reply and name_reply == "app"
                         launch = self.prepare_open(desktop, str(name), approval=approval or bind_reply)
                         if approval and not agrees(f"Open {whole(name, 80)}", whole(name, 80)):
                             return finish("declined", "Okay, I left it closed.")
