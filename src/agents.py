@@ -6919,8 +6919,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             self.keep_answer((conv["app"], conv["id"]), a)
             self.save()
         if defer or not self._reply_live(conv, gone):
-            a["heard"] = False                  # no call: it waits for him on the bar
-            return
+            return                              # no call: it waits for him on the bar. A call that has begun since it was put there may have told it already
         self.latest, name = a, self.name(conv)
         reading = self.card == (conv["app"], conv["id"])
         whole = spoken(text)
