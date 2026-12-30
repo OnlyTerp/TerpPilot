@@ -312,9 +312,11 @@ After list, read and run write look: the answer comes next turn. change and writ
         given = str(step.get("to") or "").replace("\\", "/").rstrip("/")
         if not given:
             raise Trouble("copy needs to, the path with the new name")
-        if "/" not in given:                    # only a name: beside the old one
-            given = f"{path.parent.as_posix()}/{given}"
-        to, root = self.where(given if re.match(r"[a-zA-Z]:|~", given) or given.split("/")[0].casefold() in self.roots() else f"{path.parent.as_posix()}/{given}")
+        if not re.match(r"[a-zA-Z]:|~", given) and ("/" not in given or given.split("/")[0].casefold() not in self.roots()):
+            # Only a name lies beside the old one. "Workshop/new.docx" for a file in Workshop is that same folder, not one more in it.
+            beside = next((x for x in path.parents if (x / given.split("/")[0]).is_dir()), path.parent) if "/" in given else path.parent
+            given = f"{beside.as_posix()}/{given}"
+        to, root = self.where(given)
         if to.is_dir():
             to = to / path.name
         if to.suffix.casefold() != path.suffix.casefold():
