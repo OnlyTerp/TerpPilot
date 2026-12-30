@@ -778,6 +778,10 @@ site = page((1, "Button", "Buy"), (2, "Text", "Rubber tree"), (3, "Button", "Buy
 check("on a page a line of text can be what he goes by", spots.hint("Click the buy button under Clay pot", site, site.describe()).endswith('"under clay pot" can be: 5.'), spots.hint("Click the buy button under Clay pot", site, site.describe()))
 
 
+import parts
+check("which installer fits this PC is told where a download is in question, and nowhere else", "Windows on" in parts.installer("get me that player", "Download VLC") and "Windows on" in parts.installer("download it", "") and not parts.installer("open the first one", "Red panda") and "Windows on" not in parts.about())
+
+
 def refused(says, *typed):
     """What a form with these words in its boxes is taken to say against them once Save was pressed."""
     had = [(n, "Edit", f"Box {n}") for n in range(2, 2 + len(typed))] + [(1, "Button", "Save")]

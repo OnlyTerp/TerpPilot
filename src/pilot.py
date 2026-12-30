@@ -80,6 +80,7 @@ from fresh import Fresh, owner
 import stepfresh
 from knobs import in_view
 from letgo import Halt
+from parts import installer
 from roll import Roll
 from steps import Flow, Steps, brief, mend, proper         # mend: for lab/parts_test.py
 
@@ -4596,7 +4597,7 @@ class TerpPilot:
                 w.sight.told(w.painted)
             own = [door.ask(self.host, n, "seen", w, other="", right=door.text) for n in ("gdocs", "mailweb") if not self.guest and hasattr(w, "tap")]
             view = w.describe()
-            view += knobs.named(w, goal) + lies(w, view) + "".join(own) + (door.ask(self.host, "across", "more", w, named=dict(still=bool(head)), wait=15, other="", right=door.text) if self.near else "")
+            view += knobs.named(w, goal) + lies(w, view) + ("" if self.guest or not hasattr(w, "tap") else installer(goal, w.text)) + "".join(own) + (door.ask(self.host, "across", "more", w, named=dict(still=bool(head)), wait=15, other="", right=door.text) if self.near else "")
             if not self.guest and str(getattr(w, "app", "")).casefold() == "explorer.exe":
                 view += self.real_names(w)
             pages.add(w, view)

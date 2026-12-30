@@ -558,8 +558,10 @@ class Session:
         [t.join(max(0, end - time.time())) for t in threads]
         if self.alone and not silent.on:
             self.ears.up.wait(90)               # nobody else listens, so there is no Talk without them
+        crowded = False
         if "brain" not in up and "brain" not in broke and parts.now()["brain"]["use"] != "local":         # Claude Code goes on trying in silence for three minutes when it cannot get through, and says so when it is the service that is busy
-            broke["brain"] = brains.Down(whynot.of_plan("busy", "Claude")) if brains.BUSY else line.Away(parts.where(parts.now()["brain"]))
+            crowded = brains.BUSY
+            broke["brain"] = brains.Down(whynot.of_plan("busy", "Claude")) if crowded else line.Away(parts.where(parts.now()["brain"]))
         why = brains.plainly(broke["brain"]) if "brain" in broke and not isinstance(broke["brain"], line.Away) else ""
         if (isinstance(broke.get("brain"), line.Away) or whynot.soon(why)) and not os.environ.get("TERPPILOT_TRYING"):        # that passes, also a service or a plan that is busy just now. Until then short commands work. A new version that is only being tried may be the reason itself, so it is taken back
             over.append("brain")
@@ -571,7 +573,7 @@ class Session:
             self.timers.close()                 # Windows rings meanwhile, and the next start reads them from the file
             for x in (self.voice, self.host, self.ears, self.hands, self.speakers, self.thinker, up.pop("brain", None)):         # he can choose another brain now, and then all of this starts anew
                 x and x.close()
-            if "brain" not in broke and brains.BUSY or re.search(r"(?i)(?:hit|reached) your|usage limit|limit reached|rate.?limit|out of (?:extra )?usage|credit balance|no credit|overloaded|too much .*right now|internal server|problem \(5|problem of its own", str(broke.get("brain"))):
+            if crowded or re.search(r"(?i)(?:hit|reached) your|usage limit|limit reached|rate.?limit|out of (?:extra )?usage|credit balance|no credit|overloaded|too much .*right now|internal server|problem \(5|problem of its own", str(broke.get("brain"))):
                 renew.up()                      # a plan that is used up or a busy service is no fault of a new version, so that one stays
             raise RuntimeError(brains.plainly(broke["brain"]) if "brain" in broke else "The brain took too long to start.")
         self.searcher = None
