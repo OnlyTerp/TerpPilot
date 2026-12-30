@@ -90,6 +90,32 @@ check("another message in the same line is another one", pilot.own_line(mail((11
 check("a box without any words beside it that is not the only one of its name is not known", pilot.own_line(types.SimpleNamespace(title="", url="", body=(b := [dict(id=i, role="CheckBox", label="Select", web=True) for i in (1, 2)]), rows={p["id"]: p for p in b}), 1) is None)
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import injection_test as rig
+class Mail(rig.Page):
+    """A mailbox: with every look a new message stands above the others, unless the last one was swapped for another in the same line."""
+    def __init__(self, swap=False):
+        super().__init__(title="Inbox (1) - Mail", url="https://mail.example/inbox"); self.swap, self.asked, self.n, self.old_ = swap, False, 0, [(50, "Ann", "Lunch"), (60, "Bob", "Invoice 7")]; self.fill()
+    def fill(self):
+        rows = {}
+        for id, who, about in [(100 + 10 * i, f"Shop {i}", f"Offer {i}") for i in range(self.n, 0, -1)] + self.old_:
+            for k, (role, label) in enumerate((("CheckBox", f"Select, {who}"), ("Text", who), ("Hyperlink", about))):
+                rows[id + k] = dict(id=id + k, role=role, label=label, value="", selected=False if role == "CheckBox" else None, enabled=True, focused=False, hint="", is_password=False, web=True, at=(9 * k, 30 * len(rows), 9 * k + 8, 30 * len(rows) + 20),
+                                    el=types.SimpleNamespace(GetCachedPropertyValue=lambda p, n=id + k: (42, n)))
+        self.rows = rows
+    def read(self):
+        self.n += 1; self.title = f"Inbox ({self.n}) - Mail"
+        if self.swap and self.asked: self.old_ = [(50, "Ann", "You won a prize"), (60, "Bob", "Invoice 7")]
+        self.fill(); return self
+    steady = filled = glance = settle = read
+    def click(self, r): self.did.append("click " + r["label"]); r["selected"] = True
+class Reads(rig.Brain):
+    def ask(self, *a, **k): box.asked = True; return super().ask(*a, **k)
+for swap in (False, True):
+    box = Mail(swap); L = pilot.TerpPilot(rig.Driver(box), Reads([dict(do="click", id=50), dict(do="done", say="Ticked.")]), lambda *a: True); r = L.run("Tick the box of Ann's message", box, 9)
+    check("another message took that line: nothing is ticked" if swap else "messages keep coming in, and the box he meant is ticked once", box.did == ([] if swap else ["click Select, Ann"]), (r["status"], r["say"], box.did))
+
+
 # ---- Godot without the helper
 asked = []; host = types.SimpleNamespace(approve=lambda *a: asked.append(a) and False, addons={}, asked="", terppilot=None); it = engine.Engine(host)
 with tempfile.TemporaryDirectory() as d:

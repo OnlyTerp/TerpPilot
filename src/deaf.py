@@ -456,12 +456,12 @@ class Disturbed(Exception):
 
 def front(me, window, tool, args):
     """A real key or a real press, for a program that hears nothing else."""
-    hwnd, press, progress, looks = window.at["window_id"], tool == "click", None, []
+    hwnd, press, progress, looks = window.at["window_id"], tool in ("click", "fill"), None, []
 
     def act(hand):
         nonlocal progress
         looks.clear()
-        own = itself(hwnd) and tool in ("click", "press_key", "hotkey")
+        own = itself(hwnd) and tool in ("click", "fill", "press_key", "hotkey")
         if own:
             import popup
         if press:
@@ -474,7 +474,16 @@ def front(me, window, tool, args):
                 hand.pause(.09)
         if own:
             looks.append(popup.whole(hwnd))
-        if press:
+        if tool == "fill":                      # twice opens a box that is a slider at the first press, and marks a word in any other
+            hand.click(*point, count=2)
+            hand.pause(.15)
+            if not own and not getattr(me, "into", False):
+                raise ValueError("that box cannot be filled in from here")
+            hand.chord([17, 65])
+            hand.pause(.05)
+            progress = hand.plain(args["text"])
+            hand.pause(.12)
+        elif press:
             hand.click(*point)
         elif tool == "scroll":
             x, y = hand.where()
@@ -509,7 +518,7 @@ def front(me, window, tool, args):
     result = lend(me, window, "mouse" if press or tool == "scroll" else "keys", act, keys=not press)
     if progress is not None:
         result["data"] = dict(result.get("data") or {}, input=vars(progress))
-    if len(looks) == 2 and result["ok"] and u.IsWindow(hwnd):
+    if len(looks) == 2 and tool != "fill" and result["ok"] and u.IsWindow(hwnd):
         import popup
         if box := popup.came(*looks):
             time.sleep(.25)
@@ -526,7 +535,7 @@ def unsent(r):
 
 def deliver(me, window, tool, args):
     """What the driver does with a normal window, and with a deaf one what reaches it."""
-    hwnd, what = window.at["window_id"], "mouse" if tool == "click" else "keys"
+    hwnd, what = window.at["window_id"], "mouse" if tool in ("click", "fill") else "keys"
     how = way(hwnd, what)
     if tool in ("press_key", "hotkey") and not chords.read(args.get("key") or "+".join(args["keys"])):          # the menu key and the like, which only the driver knows
         how = None

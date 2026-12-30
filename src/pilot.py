@@ -780,9 +780,9 @@ class Window(Fresh):
                       point(id=12).replace("the arrow that sends", "the gear that opens the settings") + ", always with what it does." if len(icons) > sum(self.same_shape(r) > 1 for r in icons) else "") +
                      (f" {', '.join(same)}: they are not listed, because nothing tells which is which. If he means one of them, ask him to press it." if same else "") + " Other icons are not listed, because you cannot see the picture.")
         front = ""
-        if deaf.way(self.at["window_id"], "mouse") == "front":
+        if not hasattr(self, "tap") and deaf.way(self.at["window_id"], "mouse") == "front":
             front = (" Menus in this program close when the mouse leaves them, so choose from them in one step with the whole path: " + (brief if self.short else json.dumps)(dict(do="menu", path=["View", "Zoom", "In"])) +
-                     ". After writing into a box press enter. A key goes to the large view in the middle; for another part, point at an empty place in that part first.")
+                     ". set replaces what is in a box; press enter after it. A key goes to the large view in the middle; for another part, point at an empty place in that part first.")
         return ("\nWhat was painted was read from its picture." + front + " click works on what has words, set writes into an empty painted Edit, type writes where the cursor is." +
                 (f" An Icon has no words: write {point(id=12)}, always with what it does. " +
                  (f"{'The picture comes with this' if self.shown == 'now' else 'You have the picture'}, with the number of each thing without words beside it, or at the end of a line in the same colour. Where a frame has no number, and for anything else in it, give the place of its middle in pixels: {point(at=[412, 300])}." if self.shown else "look sends you the picture.")
@@ -1229,13 +1229,15 @@ def same_checkbox_form(window, index, expected, filled):
 PASSING = re.compile(r"(?i)\b(?:just now|now|\d+ ?(?:s|m|h|d|secs?|seconds?|mins?|minutes?|hours?|hrs?|days?)(?: ago)?|(?:a|an) (?:few seconds|minute|hour|day) ago)\b")
 
 
-def own_line(window, index):
+def own_line(window, index, then=None):
     """A box on a page and the words that stand with it, up to the next box: in a mailbox the sender and the subject. A list that moves on, a counter or a new message above changes nothing here,
-    and where a page puts another message into the same line this is another one. Nothing for a box that has no words of its own and no name that only it has."""
-    row = window.rows.get(index) or {}
+    and where a page puts another message into the same line this is another one. Nothing for a box that has no words of its own and no name that only it has.
+    then: as it was when the brain was told of it."""
+    then = then or window
+    row = then.rows.get(index) or {}
     if not row.get("web") or row.get("role") != "CheckBox":
         return None
-    body = getattr(window, "body", ())
+    body = getattr(then, "body", ())
     at = [n for n, p in enumerate(body) if p.get("id") == index and p["role"] == "CheckBox"]
     if len(at) != 1:
         return None
@@ -1244,10 +1246,10 @@ def own_line(window, index):
         if p["role"] == "CheckBox":
             break
         words.append((p["role"], PASSING.sub("", str(p.get("label") or "")).strip()))
-    if not any(w for _, w in words) and (not row.get("label") or twins(window, row) != [index]):
+    if not any(w for _, w in words) and (not row.get("label") or twins(then, row) != [index]):
         return None
     keys = "role", "label", "hint", "value", "url", "automation_id", "enabled", "selected"
-    return re.sub(r"\d+", "", window.title or ""), (getattr(window, "url", "") or "").split("#")[0], tuple(row.get(k) for k in keys), tuple(words[:12])
+    return re.sub(r"\d+", "", window.title or ""), (getattr(then, "url", "") or "").split("#")[0], tuple(row.get(k) for k in keys), tuple(words[:12])
 
 
 def selected_record(window, previous, index, meant):
@@ -3172,6 +3174,8 @@ class TerpPilot:
                 self.bars.heed(doing)
 
         doing, out, outer = (), None, self.bars.leaving
+        if step["do"] == "set" and (seen := (getattr(window, "painted", None) or {}).get(step.get("id"))) and seen["role"] not in ("Edit", "Icon") and not step.get("add") and isinstance(step.get("value"), str) and not hasattr(window, "tap") and deaf.way(window.at["window_id"], "mouse") == "front":
+            step = dict(do="menu", id=step["id"], path=[step["value"]])         # a word that opens a list, as "Object Mode" in Blender: the entry is chosen from that
         do, self.led, self.kept, given = step["do"], False, None, step
         if do == "key":
             bare = "".join(str(step["keys"]).split())
@@ -4066,7 +4070,7 @@ class TerpPilot:
             return dict(do="point", target=step["target"], careful=step.get("careful"), **where), row
         if row["role"] == "Icon":
             raise Stop("it has no words, so use point, with its number and what it does")
-        if step["do"] == "set" and (row["role"] != "Edit" or row["value"]):
+        if step["do"] == "set" and (row["role"] != "Edit" or row["value"] and (step.get("add") or hasattr(window, "tap") or deaf.way(window.at["window_id"], "mouse") != "front")):
             raise Stop("there is something in it already; click it, then use type" if row["role"] == "Edit" else "that is not a box; click where the text goes, then use type")
         return step, row
 
@@ -6385,7 +6389,8 @@ class TerpPilot:
                                     original["selected"] = change[index]
                             if isinstance(self.window, Window) and not box_form:
                                 return left_box(meant)
-                            its_line = None if pressed == index else own_line(self.window, index)
+                            then = self.names if self.names and self.names.at == self.window.at["window_id"] else None
+                            its_line = None if pressed == index or not then else own_line(self.window, index, then)       # as it was when it was chosen
                             def recheck_box(resolved):
                                 try:
                                     self.window.read()
@@ -6394,8 +6399,11 @@ class TerpPilot:
                                 self.check()
                                 at = resolved["id"]
                                 # A mailbox never stands still. The very same box with the same words beside it is the one that was meant.
-                                if its_line and at == index and own_line(self.window, at) == its_line and horizon.current_rows(self.window):
+                                now_line = own_line(self.window, at) if its_line and at == index else None
+                                if now_line and now_line == its_line and horizon.current_rows(self.window):
                                     return self.window.rows[at]
+                                if now_line and now_line[1:3] == its_line[1:3]:
+                                    raise CountChanged(box_problem(meant, "another entry stands in that line now"))
                                 if box_form:
                                     same = twins(self.window, original)
                                     if len(same) != 1 or not same_checkbox_form(self.window, same[0], box_form, self.filled):
