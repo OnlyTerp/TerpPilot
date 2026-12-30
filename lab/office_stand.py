@@ -294,10 +294,13 @@ def main(kind):
     inner, plain = PROC(proc), PROC(lambda *x: u.DefWindowProcW(*x))
     class Class(c.Structure): _fields_ = [("style", w.UINT), ("proc", PROC), ("a", c.c_int), ("b", c.c_int), ("inst", w.HINSTANCE), ("icon", w.HANDLE), ("cursor", w.HANDLE), ("brush", w.HANDLE), ("menu", w.LPCWSTR), ("name", w.LPCWSTR)]
     u.CreateWindowExW.restype = w.HWND; u.CreateWindowExW.argtypes = [w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD] + [c.c_int] * 4 + [w.HWND, w.HMENU, w.HINSTANCE, c.c_void_p]
-    h = None
+    frame = h = None
     for name in dict(excel=("XLMAIN", "XLDESK", "EXCEL7"), word=("OpusApp", "_WwF", "_WwB", "_WwG"))[kind]:
         cls = Class(proc=inner if name in ("EXCEL7", "_WwG") else plain, name=name); assert u.RegisterClassW(c.byref(cls))
-        h = u.CreateWindowExW(0, name, "Practice - " + kind, 0x50000000 if h else 0x10CF0000, 0, 0, 900, 600, h, None, None, None); assert h
+        h = u.CreateWindowExW(0, name, "Practice - " + kind, 0x50000000 if h else 0x00CF0000, 0, 0, 900, 600, h, None, None, None); assert h
+        if not frame: frame = h
+    # The test waits for a visible frame. Only the innermost child can hand it the workbook or document.
+    u.ShowWindow(w.HWND(frame), 5)
     pythoncom.PumpMessages()
 
 

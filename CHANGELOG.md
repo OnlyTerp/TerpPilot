@@ -75,6 +75,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - It says what it did after a file went to the Recycle Bin or a window came up, where it said "I couldn't confirm the result".
 - A quiet call no longer ends while you begin a sentence.
 - "Forget that", right after you told it something to remember, forgets it. Try this: "Remember that my page goes live on March 3." Then: "Forget that."
+- When "Undo that" is heard as "And do that" right after a change, TerpPilot now mostly asks "Undo that?" instead of doing something else. Try this: "Volume to 40." Then "Undo that."
 - With several windows of a browser open, "Bring Chrome back" brings the one you used last, and "Go to that one" after a comparison goes to the one it just named.
 - "What's on my screen?" with every window minimized no longer ends with "That window was closed".
 - **Shorter answers**, with the number first. Try this: "What's 17 times 23?"
