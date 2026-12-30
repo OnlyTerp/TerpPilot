@@ -188,7 +188,7 @@ assert abs(design["items"][0]["size"]["height"] - 5.6) < .01 and "action" not in
 
 # Loose talk around the JSON, and things a model makes up, do no harm
 said, design = wish("A spindly oak tree", 'Sure!\n{"items": [{"model": "tree", "kind": "bare", "colors": {"bark": "m", "roof": "ffffff"}, "run": "x", "size": {"height": .4}}], "file": "C:/x"} Done.')
-assert design == dict(items=[dict(model="tree", kind="oak", size=dict(height=.4), build="slender")])
+assert design == dict(items=[dict(model="tree", kind="oak", build="slender")])
 
 said, _ = wish("A treasure chest that opens and flickers", one(model="chest"))
 assert 'I left out "flickers"' in said
@@ -230,6 +230,10 @@ said, design = wish("A chest and somewhere to sit", one(model="chest"), one(mode
 assert "Not in it" not in said
 said, design = wish("Three fir trees in olive and sage", one(model="tree", kind="cypress", count=3))
 assert design["items"][0]["kind"] == "pine" and len(design["items"][0]["colors"]["leaves"]) == 2, design
+said, design = wish("A chest whose lid rotates open on a hinge", one(model="chest", size=dict(height=2)))
+assert design["items"][0]["action"] == ["open"] and "size" not in design["items"][0], design
+said, design = wish("A dagger that turns slowly in place like a showcase pedestal", one(model="sword", kind="dagger", action=["spin"]))
+assert [i["model"] for i in design["items"]] == ["sword"]
 said, design = wish("Four pine trees spaced 5 meters apart in a row", one(model="tree", kind="pine", count=4))
 assert design["apart"] == 5
 said, design = wish("A treasure chest decorated with four small green gems", one(model="chest"))

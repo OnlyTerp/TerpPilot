@@ -62,6 +62,8 @@ def wish(text):
     if not re.match(rf"(?i)(?:{LEAD.pattern[4:]})?{VERB}\b", text):
         text = BEFORE.sub('', text) + ('' if re.search(r'(?i)\b(?:roblox|godot|unity)\b', BEFORE.sub('', text)) else ' for ' + m[1] if (m := re.search(r'(?i)\b(roblox|godot|unity)\b', text)) else '')
     text = OPENING.sub('', text)
+    if not re.search(r'(?i)\?|\b(?:how|what|why|which|who|should|help|tell|explain)\b', text):
+        text = re.sub(r"(?i)^i(?:'m| am) (?:building|making|creating|designing) (?=an? )", 'make ', text)
     t = LEAD.sub('', ' '.join(text.split()).rstrip('.?!')).casefold()
     t = re.sub(r'^my (?:[\w-]+ ){1,5}?needs (?=an?\b|some\b|\w+ )', 'i need ', t)
     wear = re.fullmatch(r'(?:make|give) (?:this|the|my|that) ([\w.-]{1,48}) (?:look |a )?(?:worn|weathered|battle[ -]worn|aged)(?: look)?', t)
@@ -153,6 +155,11 @@ def understood(text, order, catalog, again=False):
         raise ValueError('Answer with one JSON object only.') from None
     if design.get('decline') and not again:
         raise RuntimeError('I need a request for a new Blender asset.')
+    if isinstance(design.get('items'), list):  # solids he put among the models
+        own = [i for i in design['items'] if isinstance(i, dict) and not i.get('model') and i.get('parts')]
+        if own:
+            design['items'] = [i for i in design['items'] if i not in own]
+            design['new'] = [*(design.get('new') or []), *own]
     things = design.get('items', []), design.get('new', [])
     if not all(isinstance(q, list) and all(isinstance(i, dict) for i in q) for q in things) or not any(things):
         raise ValueError('Put at least one thing into items or new. The answer was empty.')
@@ -253,6 +260,9 @@ def build(addon, window, order, spec):
                             '.\nKeep the models that are there. Add what the library or new can do and answer with the whole JSON object. If it cannot be done, give the same answer again.')
                 continue
             drafted = send('draft', ticket=ticket, design=design, engine=spec['engine'])
+            if drafted.get('problem') and not left and design.get('items') and design.get('new'):
+                lost = [*(lost if isinstance(lost, list) else [lost]), *(str(n['name']) for n in design.pop('new'))]
+                drafted = send('draft', ticket=ticket, design=design, engine=spec['engine'])     # what the library has, without what does not hold
             if drafted.get('problem'):
                 raise ValueError(drafted['problem'])
         except (ValueError, TypeError, AttributeError, KeyError) as exc:

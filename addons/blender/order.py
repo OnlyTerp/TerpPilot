@@ -45,8 +45,8 @@ UNMODELED = re.compile(r'\b(ponds?|stages?|hay ?bales?|banners?|flags?|ladders?|
                     r'lighthouses?|ships?|docks?|pier|fish(?:es)?|cats?|dogs?|horses?|dragons?|robots?|golems?|cars?|trucks?|rockets?|clocks?|mirrors?|candles?|vases?|umbrellas?|kites?|sundials?|runes?|moats?|chimneys?|shrines?|generators?|altars?)\b')
 # "in dark teal", not "in Unity"
 LINKS = r'(?:in|of|with|are|is|painted|colou?red|made of|:)'
-MOVES = [('hover', r'hover(?:s|ing)?|bob(?:s|bing)?|float(?:s|ing)?|levitat\w*'), ('open', r'open(?:s|ing|able)?|flips? (?:up|open|back)|hinged?|hinges|lifts? (?:up\w*|open)|raises?|swings? open|springs? open'), ('thrust', r'thrust(?:s|ing)?|stab(?:s|bing)?|jab(?:s|bing)?|lunges?|lunging'),
-         ('swing', r'swing(?:s|ing)?|swung|swept|flick(?:s|ing)?|slash(?:es|ing)?|chop(?:s|ping)?|cleav\w*|arc(?:s|ing)?|sweep(?:s|ing)?'), ('spin', r'spin(?:s|ning)?|spun|rotat\w*|twirl\w*|revolv\w*|turns?|turning'),
+MOVES = [('hover', r'hover(?:s|ing)?|bob(?:s|bing)?|float(?:s|ing)?|levitat\w*'), ('open', r'open(?:s|ing|able)?|flips? (?:up|open|back)|hinged?|hinges|lifts? (?:up\w*|open)|raises?|swings? open|springs? open|rotat\w* open'), ('thrust', r'thrust(?:s|ing)?|stab(?:s|bing)?|jab(?:s|bing)?|lunges?|lunging'),
+         ('swing', r'swing(?:s|ing)?|swung|swept|flick(?:s|ing)?|slash(?:es|ing)?|chop(?:s|ping)?|cleav\w*|arc(?:s|ing)?|sweep(?:s|ing)?'), ('spin', r'spin(?:s|ning)?|spun|rotat\w*(?! open)|twirl\w*|revolv\w*|turns?|turning'),
          ('sway', r'sway\w*|wobbl\w*|tilt(?:s|ing)?(?! (?:open|back|up))|rocks? (?:gently|slowly|back|from|side)|rocking')]
 # Motions and light that no model has. He hears that they are missing.
 WHEN = re.compile(r'\b(?:when|once|whenever) (?:i |it |you |the player )?(?:is |gets? )?(?:triggered|activated|swung|used|click\w*|press\w*|tap\w*|touch\w*|pick\w*|test\w*|thrown)\b')
@@ -125,6 +125,7 @@ def plain(order):
     order = re.sub(r'(?i)\b(?:oak|pine|birch|fir|willow|cypress|palm|maple)[ -](?=(?:brown|green|wood\w*|planks?|boards?|timber|colou?r\w*|tones?|stain\w*|finish|panels?|staves|barrels?|chests?|crates?|tables?|bench\w*)\b)', 'wooden ', order)
     order = re.sub(r'(?i)\b(?:one|two|three|four|double|\d)(?=[ -](?:handed|sided|headed|stor(?:e?y|ied)|tier(?:ed)?|wheel(?:ed)?|legged|person)\b)', 'multi', order)
     order = re.sub(rf'(?i)\b(?:{THING_})[ -](?=(?:generators?|racks?|machines?|dispensers?|emitters?|projectors?|shrines?|altars?)\b)', '', order)
+    order = re.sub(r'(?i)\b(turn\w*|spin\w*|rotat\w*|slowly|place|gently|glow\w*) (?:just )?like (?:an? |the )[^,.;]*', r'\1', order)      # "turns like a showcase pedestal"
     text = re.sub(r'\bmushroom trees?\b', 'mushrooms', numbers(re.sub(r'(?<=\w)-(?=\w)', ' ', order.lower())))
     return re.sub(rf'\b({NUMBER}) studs?\b', lambda m: f'{float(m[1]) * .28:.4g} meters', text)
 
@@ -291,6 +292,8 @@ def check(order, design, catalog, again=False):
         told = counted(text, words)
         if model in ('gem', 'key', 'rock', 'tree', 'planter', 'sign', 'orb', 'table', 'pedestal', 'grass', 'barrel', 'arch', 'house', 'crown', 'bow', 'bell', 'book') and told is None:
             continue                          # "press a key", "a gem in the hilt", "palm motif": words with other uses
+        if model == 'stall' and 'awning' in found[0] and 'cart' in have:
+            continue
         if model in ('gem', 'coin') and have and model not in have:
             continue                          # they sit on something else
         if model not in have and not re.search(rf'\b(?:{owned[model]})\b', fresh):
@@ -305,6 +308,11 @@ def measure(order, design, catalog):
     """A size he said is set here if the brain left it out. Nothing is asked twice for that."""
     text = plain(order)
     items, new = design.get('items', []), design.get('new', [])
+    if not re.search(rf'\b{NUMBER} ?(?:{UNIT})\b|\b(?:met(?:er|re)s?|foot|feet|inch(?:es)?|studs?)\b', text):     # he named no size, so nothing is stretched
+        for item in items:
+            size = item.get('size')
+            if isinstance(size, dict) and (len(size) > 1 or not re.search(r'\b(?:tiny|small|little|mini\w*|big|large|huge|giant|massive|tall|short|low|wide|oversized|towering)\b', text)):
+                item.pop('size')
     for m in re.finditer(rf'\b({NUMBER}) ?({UNIT}) (?:in )?(tall|high|wide|across|long|length|height|width|deep|diameter|square)\b', text):
         metres, word = distance(m[1], m[2])['value'], m[3]
         sword = next((i for i in items if i.get('model') == 'sword'), None)
