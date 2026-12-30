@@ -23,6 +23,7 @@ import contextlib
 import ctypes
 import functools
 import difflib
+import errno
 import http.client
 import importlib
 import json
@@ -1218,18 +1219,19 @@ class Session:
     def earlier(self):
         """The end of the last call, so a new one does not start from nothing."""
         try:
-            logs = sorted(((p.stat().st_mtime, p) for p in self.logs.glob("*.jsonl")), reverse=True)
+            logs = sorted(((p.stat().st_mtime, p) for p in self.logs.glob("*.jsonl") if not p.name.endswith("_typed.jsonl")), reverse=True)
             for at, p in logs:                  # the newest one is often no talk at all: what was done without a call, or a call that did not come up
                 if time.time() - at > RECENT:
                     break
-                said = []
-                for x in p.read_bytes().splitlines():
-                    with contextlib.suppress(ValueError, RecursionError):       # the PC went off in the middle of a line
-                        d = json.loads(x)
-                        if isinstance(d, dict) and d.get("kind") in ("heard", "said") and isinstance(d.get("text"), str) and d["text"] and d["text"] != sent.SHUT:
-                            said.append(("user" if d["kind"] == "heard" else "assistant", d["text"][:300]))
+                said = collections.deque(maxlen=10)
+                with p.open("rb") as log:
+                    for x in log:
+                        with contextlib.suppress(ValueError, RecursionError):       # the PC went off in the middle of a line
+                            d = json.loads(x)
+                            if isinstance(d, dict) and d.get("kind") in ("heard", "said") and isinstance(d.get("text"), str) and d["text"] and d["text"] != sent.SHUT:
+                                said.append(("user" if d["kind"] == "heard" else "assistant", d["text"][:300]))
                 if said:
-                    return said[-10:]
+                    return list(said)
         except OSError:
             pass
         return []
@@ -1327,6 +1329,17 @@ class Session:
         return any(said and time.time() - at < within and sum(w in there for w in said) > .7 * len(said) for at, there in self.secrets)
 
     PEN = threading.Lock()              # one line of the log at a time, whoever writes
+    LOG_BYTES = 256 * 1024 * 1024
+    logged = None
+
+    def room_for_log(self, size):
+        """Under PEN. Count once, and again when short since he may have removed logs. Never evict history to make room."""
+        if self.logged is None or self.logged + size > self.LOG_BYTES and time.monotonic() - self.measured >= 60:
+            self.logged = sum(p.stat().st_size for p in self.logs.glob("*.jsonl"))
+            self.measured = time.monotonic()
+        if self.logged + size > self.LOG_BYTES:
+            raise OSError(errno.EFBIG, "call logs full")
+
 
     def log(self, kind, **f):
         # A private tool result may be echoed in a later edit, a failed
@@ -1345,19 +1358,24 @@ class Session:
             f["text"] = "(dictated)"
         if self.mode == "count" and kind in ("here", "said", "step") and door.ask(self.host, *self.taker("held"), broke=True):
             f["text"] = "(not kept)"                    # he talks to somebody else, or it is what he answered for a field
-        line = json.dumps(dict(at=round(time.time(), 2), kind=kind, **privacy.clean(f)), ensure_ascii=False, default=str).encode("utf-8", "replace").decode("utf-8") + "\n"        # half an emoji, as in a title that was cut off, cannot be written, and what was just done must not fail over that
+        raw = json.dumps(dict(at=round(time.time(), 2), kind=kind, **privacy.clean(f)), ensure_ascii=False, default=str).encode("utf-8", "replace")
+        size = len(raw) + len(os.linesep)
+        line = raw.decode("utf-8") + "\n"        # a title can end in half a character
         try:
             with self.PEN:
-                self.file.write(line)
-                self.file.flush()
-        except (AttributeError, ValueError):        # no call, or it just ended: requests he typed go to a file per day
-            if kind in ("step", "answer", "result", "trace", "hold", "quick", "page"):
-                try:
+                out = self.file
+                if out and not out.closed:
+                    if hasattr(out, "name"):     # a file, not a stream in memory
+                        self.room_for_log(size)
+                        self.logged += size
+                    out.write(line)
+                    out.flush()
+                elif kind in ("step", "answer", "result", "trace", "hold", "quick", "page"):
+                    self.room_for_log(size)
                     self.logs.mkdir(parents=True, exist_ok=True)
-                    with self.PEN, open(self.logs / time.strftime("%Y-%m-%d_typed.jsonl"), "a", encoding="utf-8") as out:       # two at once would write over each other: Windows looks for the end first, and then writes
-                        out.write(line)
-                except OSError as e:
-                    self.full(e)
+                    with open(self.logs / time.strftime("%Y-%m-%d_typed.jsonl"), "a", encoding="utf-8") as typed:
+                        self.logged += size
+                        typed.write(line)
         except OSError as e:
             self.full(e)
 
@@ -1367,6 +1385,8 @@ class Session:
             return
         self.full_at = time.time()
         text = "The disk is full. I keep working, but I cannot write anything down." if e.errno == 28 else "I keep working, but I cannot write my log: the folder is locked or gone."
+        if e.errno == errno.EFBIG:
+            text = "My call logs are full. I keep working, but I won't add to them until old logs expire or you clear some history."
 
         def tell():
             while self.active:
@@ -1447,7 +1467,9 @@ class Session:
         before = self.before()
         try:
             self.logs.mkdir(parents=True, exist_ok=True)
-            self.file = open(self.logs / time.strftime("%Y-%m-%d_%H%M%S.jsonl"), "a", encoding="utf-8")
+            with self.PEN:
+                self.room_for_log(128)           # don't leave an empty file for every call after running out
+                self.file = open(self.logs / time.strftime("%Y-%m-%d_%H%M%S.jsonl"), "a", encoding="utf-8")
         except OSError as e:
             self.file = None                    # a call without a log is still a call
             self.full(e)
@@ -1558,11 +1580,12 @@ class Session:
             self.idle, self.soon = BRIEF, time.monotonic() if self.state != "live" else -99
 
     def shut(self):
-        file, self.file = self.file, None
-        try:
-            file and file.close()
-        except OSError:                         # the last line did not fit on the disk any more
-            pass
+        with self.PEN:
+            file, self.file = self.file, None
+            try:
+                file and file.close()
+            except OSError:                     # the last line did not fit on the disk any more
+                pass
 
     def dropped(self, why, call, back=None):
         """The connection went away under a call. What he asked for goes on, and the call comes back by itself: within two minutes, not after a sleep,
@@ -4731,9 +4754,11 @@ class Session:
     def watch_orders(self):
         tick = 0
         while True:
-            live = self.state == "live"             # without a call only the Escape key can wait for this, and twenty looks a second tell two quick presses apart as well
-            time.sleep(self.next_look() if live else .05)
-            tick += 1 if live else 2 - tick % 2
+            live = self.state == "live"
+            # Early speech only matters during a call. Escape has its own watcher; otherwise wake at the next fourth tick.
+            step = 1 if live else 4 - tick % 4
+            time.sleep(self.next_look() if live else step * .025)
+            tick += step
             try:
                 self.watch_order(tick)
             except Exception as e:              # it looks after what the voice did not pass on: this never ends

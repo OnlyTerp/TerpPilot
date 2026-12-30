@@ -29,6 +29,9 @@ app.setPath('userData', path.join(path.dirname(FILE), `shell-${PORT}`))         
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,HardwareMediaKeyHandling,MediaSessionService')   // always draw; leave the media keys to his music
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
 app.commandLine.appendSwitch('disable-component-update')
+// All pages are served locally. Avoid writing Chromium's deferred cache files while the bar is at rest.
+app.commandLine.appendSwitch('disable-http-cache')
+app.commandLine.appendSwitch('disable-gpu-shader-disk-cache')
 if (TEST) app.commandLine.appendSwitch('use-fake-device-for-media-stream')      // a test can never open his microphone
 nativeTheme.themeSource = 'dark'
 Menu.setApplicationMenu(null)

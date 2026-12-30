@@ -18,6 +18,10 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Hand speed.** Pick Careful, Normal or Fast for dragging, drawing and scrolling in the background, in Settings or by voice. What asks first still asks first. Try this: "Set hand speed to Fast."
 - **Unity and Unreal, a preview.** A small helper for the project in front, only after your yes. Nobody has tried it in the real editors yet, so use a copy of your project. Try this: "Install your editor helper." [Five-minute check](docs/EDITORS.md)
 
+### Fixed
+
+- **Leaving it on all day.** The history of what the brain saw lets go of old pictures even after an error. Call logs stop at 256 MiB and tell you when they're full instead of deleting older calls to make room.
+
 ### Known gaps
 
 - Pointing at a list and the many new ways to say an order are English only.
