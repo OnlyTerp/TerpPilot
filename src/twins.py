@@ -19,6 +19,7 @@ TURNS = ("do mute pin check tick lock star like follow pause select subscribe zi
 FRONT = r"(?P<front>(?:(?:hey|okay|ok|no|nope|oh|ah|uh|um|ugh|oops|whoops|well|so|sorry|please|terp ?pilot|terp|wait|now|actually|just|can you|could you)[\s,.!]+)*)"
 UN = r"(?P<un>and|an|a|on|in|un|on a|i|i'm|i am|um|uhm|am|one|end|en|hon|own|and i|and a)"
 LOST = re.compile(rf"(?i){FRONT}(?:{UN}[\s,.-]+(?P<verb>{'|'.join(TURNS)})|(?P<ado>ado|undue))(?P<rest>\b(?!['\u2019-]).*)", re.S)
+NOT = re.compile(rf"(?i){FRONT}(?:and|an|a|on|own|down|done|and don|don|oh|or)[\s,.-]+(?P<rest>(?:delete|send|post|publish|submit|buy|order|pay|remove|erase|forward|share|install|uninstall|confirm|accept|merge|deploy)\b.*)", re.S)       # "don't" is lost as easily, and then the rest is the opposite
 MORE = re.compile(r"(?i)\b(?:too|also|as well|instead|then|and|but|for (?:me|him|her|us|them)|like|when|if|every|a lot|to|afterwards?|after|next|once|while|until)\b(?! (?:the )?(?:last|first)\b)")         # "and do that for me", "I like it when ...": it goes on, so it was no "undo that"
 WHERE = re.compile(r"(?i)\b(?P<what>(?:un)?mute (?:(?:my|the) )?(?:mic|mike|microphone|sound|audio|music|headset)|(?:start|stop|pause|resume) (?:the )?(?:recording|stream(?:ing)?)) and (?P<app>obs|discord|zoom|teams|slack|spotify|chrome|roblox|steam)\b(?=\W*$)")
 # Whole commands that change nothing for good, for words that are none of anybody's: "ticket", "cancel the time", "market as unread"
@@ -72,10 +73,10 @@ def known(text):
     """The commands that sound like these words, when they are no command themselves, the nearest first."""
     import reflex
     said = " ".join(words.clean(text))
-    if not 0 < len(said.split()) < 6 or said in OURS or re.match(r"(?:i|i'm|we|we're|you|you're|he|she|they)\b", said) or words.QUESTION.match(said) or words.only_answer(text) or words.is_stop(text) or words.says_no(text) or words.mode(text) or reflex.shaped(text):
+    if not 0 < len(said.split()) < 6 or said in OURS or re.sub(r" (?:that|this)$", " it", said) in OURS or re.match(r"(?:i|i'm|we|we're|you|you're|he|she|they)\b", said) or words.QUESTION.match(said) or words.only_answer(text) or words.is_stop(text) or words.says_no(text) or words.mode(text) or reflex.shaped(text):
         return []
     far, every = sounds().near(likely.sound(said)), KNOWN + RIVALS
-    near = [every[i] for i in far.argsort()[:5] if far[i] < SNAP]
+    near = [every[i] for i in far.argsort()[:5] if far[i] < SNAP and not (said.split()[0] in ("and", "an", "a", "on", "i") and "un" + every[i] in KNOWN)]        # something was said before it: "and pen this tab" is no "pin this tab"
     return near if any(k in KNOWN and not turned(k, said) for k in near) else []
 
 
@@ -93,6 +94,9 @@ def mend(text, judge=None, state=lambda verb, what: None):
     if place := WHERE.search(text):
         inside = f"{text[:place.start('app')].rstrip()[:-3]}in {text[place.start('app'):]}"
         text = inside if not weigh or weigh(inside) > weigh(text) - FITS else text
+    if weigh and (lost := NOT.fullmatch(text)) and len(words.clean(lost["rest"])) < 7:
+        new = f"{lost['front']}{'don' if lost['front'] else 'Don'}'t {lost['rest']}"
+        return new if weigh(new) > weigh(text) - FITS else text             # only towards what does nothing
     if found := undone(text):
         new, verb, what, most = found
         there = state(verb, what) if verb else None

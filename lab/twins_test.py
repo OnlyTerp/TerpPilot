@@ -48,6 +48,10 @@ for wrote in ("Close the tab.", "Open the window.", "What time is it?", "Tell Sa
 # Nothing that is sent, gone, paid, agreed to or stopped can come of it, whatever was written
 RISKY = set("send delete remove erase pay buy post publish order confirm accept allow yes yeah yep okay ok sure install uninstall submit reply share trash discard close quit stop unfriend".split())
 check("nor is one of its rivals ever given", not set(twins.KNOWN) & set(twins.RIVALS))
+check("a lost don't comes back, and is never taken away", near("And delete it.", 4) == "Don't delete it." and near("And send the mail.", 4, twins.AMID) == "Don't send the mail." and near("And delete it.", 9) == "And delete it." and near("Don't delete it.", 0) == "Don't delete it.")
+check("without a model to ask the words stay", twins.mend("And delete it.", None, lambda *a: twins.SURE) == "And delete it.")
+check("this and that are as good as it", near("Pin that.", 0) == "Pin that.")
+got = fits("And pen this tab.", and_pen_this_tab=3, pin_this_tab=4, unpin_this_tab=20); check("something was said before it, so it is no \"pin\"", got == "And pen this tab.", got)
 check("the opposite of what was heard is no better hearing", near("Deselect all.", 0) == "Deselect all." and near("Unmark it.", 0) == "Unmark it.")
 every = [k for k in twins.KNOWN] + [twins.undone(f"And {verb} it.")[0] for verb in twins.TURNS]
 check("none of the commands it can give is one that sends, deletes, pays or agrees", not [k for k in every if RISKY & set(words.clean(k)) or words.verdict(k) is True or words.is_stop(k)], [k for k in every if RISKY & set(words.clean(k)) or words.verdict(k) is True or words.is_stop(k)])
