@@ -150,7 +150,8 @@ def endings():
     g, out = lesson(); says(g, dict(act="key", keys="Delete", warn="deletes", say="Press Delete while the Node under Main is selected in the list."))
     check("a warning about a key keeps its line", "Press Delete while" in out.said[-1], out.said)
     for goal, say, want in (("how do I get rid of the duplicates", "Go to Data, More Filters, Standard Filter, or press the button there.", True), ("where is the thing to add up numbers", "The add-up tool is the Select Function button beside the formula bar.", True),
-                            ("how do I cook rice", "Two cups of water to one of rice, twelve minutes.", False), ("what does this menu do", "It opens the tab list.", False)):
+                            ("so I have this table open and it is long, um, is there a way, how do I jump to row 90", "Click the Name Box, type A90 and press Enter.", True), ("okay the bar down there is gone, wheres the thing that brings it back", "Press Ctrl+J or click the button at the bottom.", True),
+                            ("what are those letters on top called", "Those are the column letters. They name each cell.", False), ("how do I cook rice", "Two cups of water to one of rice, twelve minutes.", False), ("what does this menu do", "It opens the tab list.", False)):
         check(f"told in words where to press: {goal}", guide.in_words(goal, say) == want)
 
 

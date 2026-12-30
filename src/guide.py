@@ -123,8 +123,9 @@ SLOW = [re.compile(x) for x in (rf"^{SOFT}(?:do|show) {IT}(?: for me)? {SLOWLY} 
 LET = re.compile(r" (?:(?:but|and) )?(?:dont|do not) (?:you )?(?:do|press|click|change)(?: (?:it|that|this|anything|them))?(?: (?:for me|yourself|though|just show me))*$")       # "show me, don't do it": what a guide does anyway
 NAMELESS = rf"(?:this|that|the)(?: (?:little|small|weird|strange))?(?: (?:button|icon|thing|symbol|one|tool|box|switch|slider|tab|field|menu))?(?: (?:here|there|{'under my mouse|my mouse is on|im pointing at|i am pointing at'}))?"
 WHATS = re.compile(rf"^{SOFT}(?:what (?:does|do|is|would) {NAMELESS}(?: (?:even|actually))?(?: (?:do|for|mean|good for))?|whats {NAMELESS}(?: (?:for|do|good for))?|explain {NAMELESS})$")
-TOLD = re.compile(rf"^{SOFT}(?:how (?:do|can|would|could) (?:i|you)|where (?:is|are|do|can|would|could)|wheres) ")
-PLACES = re.compile(r"(?i)\b(?:click|press|select|choose|pick|open|go to|use|look|is|under|in)\b.*\b(?:menu|button|icon|tab|toolbar|ribbon|sidebar|panel|dropdown|dialog|checkbox|ctrl|shortcut)\b")
+# Anywhere in what he says: people tell half a story before they ask
+TOLD = re.compile(r"\b(?:how (?:do|can|would|could|should) (?:i|you|we)|how to|how id|where(?: ?s| is| are| do| did| can| would| could)|show me|point (?:at|to|it)|(?:which|what)(?: ?s| is)? (?:the |one )?(?:button|menu|tab|key|thing|box|field)|(?:is|isnt|isn t) there (?:a|an|some|any)\b)")
+PLACES = re.compile(r"(?i)\b(?:click|press|select|choose|pick|open|go to|use|look|type|is|under|in)\b.*\b(?:menu|button|icon|tab|toolbar|ribbon|sidebar|panel|dropdown|dialog|checkbox|box|field|cell|ctrl|alt|shift|shortcut)\b")
 NAMES = re.compile(r"\b(?:click|open|press|choose|pick|tick|untick|select|hit|expand|tap|check|uncheck)(?: on)?(?: the)? (.+)")
 INTO = re.compile(r"\b(?:in|into|to)(?: the| this)? (.+)")
 PRESSES = re.compile(r"(?i)^(?:press|hit) (?:the )?(escape|esc|enter|tab)\b(?! \w+ (?:button|tab|key on))")
@@ -139,7 +140,7 @@ def flat(text):
 
 def in_words(goal, answer):
     """Was "how do I" or "where is" answered with a description of where to press? In front of him it is better to point."""
-    return bool(TOLD.match(flat(goal)) and PLACES.search(str(answer or "")))
+    return bool(TOLD.search(flat(goal)) and PLACES.search(str(answer or "")))
 
 
 def meant(s, row, rows):
