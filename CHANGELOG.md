@@ -40,6 +40,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### Fixed
 
 - It hears you better while its own voice talks, also a quick "stop". A yes said over the loudspeaker is asked for once more, so its own voice can never answer for you.
+- **Long texts in a browser** are typed faster, and no letter is lost or turned into a shortcut when you go on working meanwhile. Try this: "Write a long bug report about the jump in this box", and go on in your editor.
+- The bar goes on taking clicks after several quick ones.
 - Writing in one browser window goes on undisturbed while TerpPilot presses something in another.
 - **Forms.** It waits for suggestions that load late, closes a cookie banner that is in the way, does several fields, ticks and drop-downs in one go, and says which step it could not finish. Try this: "Set the city to Boston and check Free delivery."
 - It asks before it presses "Use my location", once for each site.
@@ -55,6 +57,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Menus in VLC and IDLE, file pickers in Paint and VLC, line breaks in Notepad++, cards dropped on a board, marks on links and pages of Windows' settings work more reliably.
 - Sliders and lists in Windows' Settings move, and it checks that they did. Try this: "Set the mouse pointer speed to 7."
 - When your AI cannot search the web, a question about the world is looked up in your browser and read out from there.
+- It says what it did after a file went to the Recycle Bin or a window came up, where it said "I couldn't confirm the result".
+- A quiet call no longer ends while you begin a sentence.
 - **Shorter answers**, with the number first. Try this: "What's 17 times 23?"
 - **Less work.** The bar uses less of your processor while it waits, a ChatGPT plan has less to read for each question, and cutting the start off a long recording can take seconds instead of a minute.
 - An agent you let in can ask for a [close-up](docs/AGENTS.md) of small print without moving your mouse.

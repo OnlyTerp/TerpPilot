@@ -33,6 +33,7 @@ for text in ("run the tests", "make it more fun", "ask me before you delete the 
     check(f"goes as he said it: {text}", not ramble.needs(text))
 for text in ("rename use debounce to useful, scratch that, leave it and just add a comment", "put the number of coins in the top left, no, top right corner", "make the limit a hundred per minute, no sorry, sixty per minute", " ".join(["so the button is broken and"] * 8)):
     check(f"is put in order: {text[:60]}", ramble.needs(text))
+check("a text to work on stays as it is", not ramble.needs("Shorten this: " + "we sell lamps and we do it with love, " * 6) and ramble.needs("we sell lamps and we do it with love, " * 6))
 check("word for word stays word for word", not ramble.needs("send it word for word: make it red, no wait, blue, " + "and so on " * 20))
 LONG = "the cart drawer is broken, no wait, it is the use cart hook, and it only happens when the cart was empty before, so have a look at that but don't touch the styling"
 for head, app in (("Okay so tell Claude ", "claude"), ("Can you ask Codex to look, ", "codex"), ("Um, have Claude Code ", "claude"), ("Telclawed ", "claude"), ("Hey, tell OMP ", "omp")):
