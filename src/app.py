@@ -7321,6 +7321,7 @@ class Server:
         self.keys_lock = threading.Lock()
         self.holds = None                       # the key for dictation, once it works
         self.button = self.began = False         # the mouse: is it down, and did that begin over the bar
+        self.mouse_resting = False
         self.shelled, self.signing, self.waits = False, {}, ""            # when he last clicked which sign-in; what it waits for, before there is a session
         self.under, self.hurry = {}, threading.Event()         # what the bar says under a sign-in that is going on; that it has to look again now
         self.halted = False                     # does the bar say what it waits for, or why it did not start
@@ -8299,7 +8300,7 @@ class Server:
         while not ws.closed:
             await asyncio.sleep(3)
             with contextlib.suppress(ConnectionError, RuntimeError):
-                await ws.send_json(dict(t="shell", do="look"))
+                await ws.send_json(dict(t="shell", do="look", resting=self.mouse_resting))
 
     def pressed(self):
         """Did a press of the mouse begin over the window of the bar? Then it is asked, once, whether it got there, and told when the button is up again. Holding is no new press: he may be dragging the bar.
@@ -8310,6 +8311,11 @@ class Server:
             self.began = False
             self.push(t="shell", do="let-go")
         h, r, p = (getattr(self, "windows", None) or {}).get("capsule"), native.w.RECT(), native.w.POINT()
+        # Reuse this 50 ms check instead of waking Electron for a distant, motionless mouse.
+        # Only the transition crosses the socket; movements and keys are never sent.
+        if h and (still := native.untouched(unknown=0) >= 1) != self.mouse_resting:
+            self.mouse_resting = still
+            self.push(t="shell", do="look", resting=still)
         if was or not now & 0x8001 or not h or not native.u.GetWindowRect(h, native.c.byref(r)) or not native.u.GetCursorPos(native.c.byref(p)):
             return
         if r.left <= p.x < r.right and r.top <= p.y < r.bottom:
