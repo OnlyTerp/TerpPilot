@@ -54,6 +54,7 @@ TESTS.insert(10, "termflow_test.py"); STRICT.add("termflow")
 TESTS.insert(11, "outcomes_test.py"); STRICT.add("outcomes")
 TESTS.insert(12, "unasked_test.py"); STRICT.add("unasked")
 TESTS.insert(13, "whichtimer_test.py"); STRICT.add("whichtimer")
+TESTS.insert(14, "onlyasked_test.py"); STRICT.add("onlyasked")
 TESTS += ["alltongues_test.py" + (codes or " en es de fr pt it") for codes in LANGUAGE_GROUPS]; STRICT.add("alltongues")          # the same rule and all the others about his say, in every language of the program
 TESTS.insert(13, "bugmate_test.py"); STRICT.add("bugmate")
 TESTS.insert(20, "sentences_test.py")
