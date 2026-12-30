@@ -4427,7 +4427,7 @@ class Session:
         if n < 3:
             return False
         same = sum((collections.Counter(part[:len(said) + 1]) & collections.Counter(said)).values())
-        return 3 * same < n and difflib.SequenceMatcher(None, "".join(part[:len(said)]), "".join(said[:len(part)]), autojunk=False).ratio() < .6
+        return 2 * same < n and difflib.SequenceMatcher(None, "".join(part[:len(said)]), "".join(said[:len(part)]), autojunk=False).ratio() < .6
 
     def settle_claim(self, final=False):
         """The voice service's words for something already done here are spent as they come in, even if it heard them a little differently."""
