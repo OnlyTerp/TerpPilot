@@ -413,7 +413,7 @@ class Bar:
             else:
                 self._run()
             return
-        w = min(self.box.get_preferred_width()[1], u(WIDE))              # with some fonts it is a hair more
+        w = self.box.get_preferred_width()[1]
         h = self.box.get_preferred_height_for_width(w)[1]
         self.box.set_size_request(w, -1)
         if self.new >= 1 and (near or was):
