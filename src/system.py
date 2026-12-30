@@ -1906,6 +1906,9 @@ def unbin(path, note):
         return False
     os.makedirs(os.path.dirname(to), exist_ok=True)
     patient(lambda: os.rename(thing, to))       # with its whole name, also when it was said with the short one
+    # This rename bypasses Explorer. A quick delete/undo can leave its view
+    # without the restored item even though Folder.Items() sees it on disk.
+    shell.SHChangeNotify(8 if os.path.isdir(to) else 2, 5, str(to), None)  # MKDIR / CREATE, PATHW
     with contextlib.suppress(OSError):          # it is back. A note without its thing shows nowhere
         patient(lambda: note.unlink(True), .3)
     shell.SHUpdateRecycleBinIcon()
@@ -3035,10 +3038,19 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         paths = list(dict.fromkeys(map(os.fspath, paths)))
         bin_takes(paths)
         before = {p: move_identity(p) for p in paths}
-        if len("\n".join(paths)) > 30000:
-            raise Trouble("There are too many files to show together. Please choose fewer.")
         place, name = os.path.split(paths[0])
-        if not self.host.approve(f"Move {len(paths)} things to the Recycle Bin" if len(paths) > 1 else f"Move {name} from {os.path.basename(place) or place} to the Recycle Bin", paths):
+        folder = os.path.basename(place) or place
+        if len(paths) == 1:
+            approved = self.host.approve(f"Move {name} from {folder} to the Recycle Bin", [name])
+        else:
+            same = all(os.path.dirname(p) == place for p in paths)
+            labels = [os.path.basename(p) for p in paths] if same else [
+                f"{p.name} in {p.parent.name or p.anchor}" for p in map(Path, paths)]
+            if len(set(labels)) != len(labels) or len("\n".join(labels)) > 30000:
+                raise Trouble("I can't show these files clearly together. Please choose one folder at a time or fewer files.")
+            where = f" from {folder}" if same else ""
+            approved = self.host.approve(f"Move {len(paths)} things{where} to the Recycle Bin", "", many=labels)
+        if not approved:
             raise Declined("the user said no, so nothing was deleted")
         if (isinstance(step, ExplorerFiles) and set(step.resolve()) != set(paths)
                 or any(move_identity(p) != before[p] for p in paths)):
