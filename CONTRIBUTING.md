@@ -33,7 +33,7 @@ On Linux, `check.py` itself does not run. `python3 lab/commands_test.py` and `py
 
 GitHub also opens File Explorer and practice windows for every pull request, and Paint if you changed how it draws there.
 
-For changes to how it works in windows, also run `.venv\Scripts\python lab\aside.py lab\quick.py`, and `.venv\Scripts\python lab\aside.py lab\flow_test.py` if it is about typing. They use an invisible desktop. `.venv\Scripts\python lab\hidden.py` lists most of the tests that open windows; on GitHub, Actions, "windows on a hidden desktop" runs them on machines of its own.
+For changes to how it works in windows, also run `.venv\Scripts\python lab\aside.py lab\quick.py`, and `.venv\Scripts\python lab\aside.py lab\flow_test.py` if it is about typing. They use an invisible desktop, and start only on a test machine: on GitHub, or on a PC that nobody is using, where you set `TERPPILOT_LAB_DESKTOP=1` yourself. `.venv\Scripts\python lab\hidden.py` lists most of the tests that open windows; on GitHub, Actions, "windows on a hidden desktop" runs them on machines of its own.
 
 - One thing per pull request, with a sentence on what was wrong or missing.
 - What needs the user's yes is decided by code. A change there needs a test in `lab/voice/rules.py`, and will be looked at slowly.

@@ -338,6 +338,7 @@ CLEAR = dict(scene=r"\b(?:s[cz][eè]ne\w*|(?:es)?cena|obs|(?:live)?stream\w*|swi
 
 class Obs:
     DO, PAGE = {"obs"}, ("obs",)
+    PROOF = "OBS says it is so"
     PROMPT = ""                                 # every request would carry it. around() gives the steps, when OBS is open and he talks about it
     STEPS = '''OBS is open. These steps work in the background, so never click in its window for them:
 {"do":"obs","act":"scene","to":"BRB"}  or "to":"previous"

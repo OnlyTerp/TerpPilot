@@ -185,6 +185,7 @@ def name_of(row):
 
 class Pointer:
     DO = {"pointer"}
+    PROOF, unproven = "the mouse is where it was sent", ""        # a silent end: it has looked, and says in unproven where nothing showed
     WHOLE = True            # "right there" ends a glide, and without the "there" it would be a way to go
     PROMPT = ""             # said in a few fixed ways, and none of them needs a model
 
@@ -214,7 +215,7 @@ class Pointer:
 
     # ---- what he asked for
     def serve(self, step, window):
-        self.outcome, act = "", step.get("act")
+        self.outcome, self.unproven, act = "", "", step.get("act")
         moves = act in ("glide", "pace", "turn")
         if not moves:
             let_go()
@@ -427,8 +428,9 @@ class Pointer:
         if hits and hits[0] is not row:
             raise Trouble(f"{name_of(hits[0]) or 'that'} is greyed out right now")
         if row and row["role"] not in EXACT:
+            eye.unproven = ""
             back = eye.do(s, row, sight, dict(verb="click"), window)
-            self.outcome = eye.outcome
+            self.outcome, self.unproven = eye.outcome, eye.unproven
             return back
         if not row and not self.words(sight, x, y):
             window.look()
@@ -526,7 +528,7 @@ class Pointer:
         if math.dist(self.mouse.where(), (x, y)) > 2 or window.at["window_id"] not in self.mouse.over(x, y):
             raise Trouble("the mouse or the window moved, so nothing was pressed")
         self.mouse.click("right")
-        self.outcome = "Right-clicked there."
+        self.outcome = self.unproven = "Right-clicked there."
 
     # ---- dragging: nothing is held down meanwhile, it is all done when he says where it goes
     def do_drag(self, step, window):

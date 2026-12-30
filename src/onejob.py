@@ -87,7 +87,7 @@ PERSON = re.compile(r"(?i)\b(?:who|whom|whose|contacts?|address(?:es)?|e-?mails?
 def look_first(ending, pilot):
     """For any order: it ends in "open it yourself" or "tell me where it is" about a file, and has not looked for it. Never for persons, secrets or signing in."""
     say = str(ending.get("say") or "")
-    if ending["do"] not in ("fail", "ask") or pilot.refused is not None or ONLY_HIS.search(say) or PERSON.search(say) or not (OPEN_IT.search(say) or WHERE.search(say)) or not THING.search(f"{say} {pilot.goal}"):
+    if ending["do"] not in ("fail", "ask") or ONLY_HIS.search(say) or PERSON.search(say) or not (OPEN_IT.search(say) or WHERE.search(say)) or not THING.search(f"{say} {pilot.goal}"):
         return ""
     if any(s.get("do") in ("sys", "file", "papers", "pick") and s.get("act") in ("find", "list", "read", "file", None) for s in pilot.steps):
         return ""
@@ -116,7 +116,7 @@ def not_yet(ending, pilot, sent_on):
     say = str(ending.get("say") or "")
     if ending["do"] == "done" and not pilot.steps:
         return ""
-    if len(sent_on) > 2 or sent_on and sent_on[-1] >= len(pilot.steps) or ONLY_HIS.search(say) or pilot.refused is not None:
+    if len(sent_on) > 2 or sent_on and sent_on[-1] >= len(pilot.steps) or ONLY_HIS.search(say):
         return ""
     if ending["do"] == "ask":
         if WHETHER.search(say) and not effects.effect(say) and not re.search(r"(?i)\b(?:send|delet|remov|replac|overwrit|pay|buy|install|push)\w*\b|\bor\b(?! (?:would|will|do|should|shall|stop|leave|try)\b)", say.rpartition(".")[2] or say):

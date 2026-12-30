@@ -314,7 +314,11 @@ class HandedOn(unittest.TestCase):
             sys_.do_explorer = lambda s, window: sys_.delete_files(s, s.resolve())
             sys_.noting = lambda *a, **k: contextlib.nullcontext([])
             if error:
-                r.host.addons["agents"].serve = lambda *a: (_ for _ in ()).throw(error)
+                def miss(*args):
+                    if callable(error):
+                        raise error(r.L)
+                    raise error
+                r.host.addons["agents"].serve = miss
             desk = Fake(describe=lambda w: "", current=lambda: w, known=lambda n: w, windows=list, rolling=lambda: False)
             with patch.object(system.carry, "shows", lambda *a, **k: (d, [])), patch.object(system.carry, "renaming", lambda h: False), \
                     patch.object(system.u, "IsWindowEnabled", lambda h: True), patch.object(system, "bin_takes", lambda p: None), patch.object(system, "recycle", side_effect=AssertionError("deleted")):
@@ -342,6 +346,22 @@ class HandedOn(unittest.TestCase):
         self.assertFalse(brain)
         self.assertEqual((len(asked), left, got["status"]), (1, sorted(self.FILES), "declined"))
         self.assertIn("plan (1).txt", asked[0][0])
+
+    def test_unsure_is_only_a_handoff_before_any_work(self):
+        def after_step(pilot_):
+            pilot_.steps.append(dict(do="click", name="Garden"))
+            return pilot.Unsure("No other garden")
+        def after_question(pilot_):
+            pilot_.waited += 1
+            return pilot.Unsure("No such garden")
+        for act, error, on in (("go", pilot.Unsure("No garden"), True), ("send", pilot.Unsure("No garden"), False),
+                               ("go", after_step, False), ("go", after_question, False)):
+            with self.subTest(act=act, error=error):
+                got, brain, _, _ = self.folder("tell garden hello", dict(do="answer", say="No such chat."),
+                                               step=dict(do="agent", act=act, to=["garden"], text="hello"), error=error)
+                self.assertEqual(brain, on, got)
+                if not on:
+                    self.assertNotEqual(got["status"], "done")
 
     def test_a_message_goes_to_nobody_else(self):
         error = system.pc.Unmatched("I could not find 'garden'")

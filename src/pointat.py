@@ -26,6 +26,7 @@ import undermouse
 import undo
 from ears import POINTS
 from native import u, w
+from outcome import Outcome
 from pc import Trouble
 
 KEEP = 30.0                             # seconds of the mouse's way
@@ -400,6 +401,7 @@ class Sure(dict):
 
 class Pointat:
     DO, PROMPT, WHOLE = {"pointed"}, "", True
+    PROOF = "what is under the mouse was read again"
 
     def __init__(self, host, where=mouse):
         self.host = host
@@ -1103,7 +1105,9 @@ class Pointat:
         while time.perf_counter() < end and it.read().text == was:
             L.check()
             time.sleep(.05)
-        return f"I pressed {one.label} for {name}" + (", and it is gone." if one.line and one.line not in " ".join(it.text.split()) else ", but nothing changed yet." if it.text == was else ". Something else came up, so have a look.")
+        if it.text == was:
+            return Outcome("unsure", f"I pressed {one.label} for {name}, but nothing changed yet.")
+        return f"I pressed {one.label} for {name}" + (", and it is gone." if one.line and one.line not in " ".join(it.text.split()) else ". Something else came up, so have a look.")
 
     def put(self, plan, one, it, name):
         to, L = plan.to, self.host.terppilot
@@ -1146,7 +1150,7 @@ class Pointat:
         L.check()
         if there:
             return f"I dragged {name} to {where}."
-        return f"I tried to drag {name}, but I can't confirm it reached {where}."
+        return Outcome("unsure", f"I tried to drag {name}, but I can't confirm it reached {where}.")
 
     def lies(self, one, to, it):
         """Is it where he wanted it? A page often makes it anew when it is dropped, so it is looked for by name."""

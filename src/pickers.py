@@ -23,6 +23,7 @@ import system
 import undo
 import words
 from habits import PARTIAL, wanted, written_to
+from outcome import Outcome
 from pc import Declined, Trouble, Unmatched
 from system import CALLED, KINDS, listed, until
 
@@ -169,6 +170,7 @@ def commands(menu, path=()):
 
 class Pickers:
     DO, SLOW = {"pick"}, 15                     # SLOW: so many seconds a site gets to send the file after a press
+    PROOF = "the file window was read again"
     SHORT = '''pick: "save it as", "attach my", "upload": opens the file window itself, so no menu or find first. {"do":"pick","act":"file","kind":"picture","words":"passport","with":5} his file; "with" opens the window: id, menu path or keys. {"do":"pick","act":"save","name":"budget","in":"desktop","with":["File","Save As..."]} {"do":"pick","act":"download","then":"open"}
 More: a folder, several or found files, move a download.'''
     WHEN = re.compile(r"(?i)\b(?:(?:attach|upload|add)\b.*\b(?:last|these|those|both|all|two|three|four)|download\w*\b.*\b(?:move|put)\b.*)\b")          # his words that need all of PROMPT at once
@@ -191,7 +193,7 @@ More: a folder, several or found files, move a download.'''
         back = do(step, window)
         if step.get("act") != "download" and self.did and not self.noted:
             undo.note(self.host, "other", f"I {self.did[0].lower()}{self.did[1:]}")
-        return back
+        return back if back is not None or not self.did else Outcome("done", "", self.did)
 
     def told(self, step):
         return self.did or dict(save="Saving it", folder="Choosing the folder", download="Waiting for the download").get(step.get("act"), "Choosing the file")
@@ -566,7 +568,7 @@ More: a folder, several or found files, move a download.'''
             raise Declined("the user said no, so it was not saved")
         self.confirm(b, str(at / name) if at else name, old, unchanged if at else None)
         if not at:
-            return f"The window took the name {name}, but I could not verify where it was saved."
+            return Outcome("unsure", f"The window took the name {name}, but I could not verify where it was saved.")
         import asking
         saved = None
 
@@ -576,7 +578,7 @@ More: a folder, several or found files, move a download.'''
             saved = changed[0] if len(changed) == 1 else None
             return saved
         if not until(lambda: new() or asking.during(self.host.terppilot), 4, .03):       # LibreOffice asks for the file type only now
-            return f"The window took the name {name}, but I could not verify a save in {at.name}."
+            return Outcome("unsure", f"The window took the name {name}, but I could not verify a save in {at.name}.")
         self.did = f"Saved {saved} in {at.name}"
 
     # ---- downloads --------------------------------------------------------------
