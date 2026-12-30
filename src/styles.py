@@ -26,6 +26,7 @@ import tongue
 import undo
 import words
 from native import c, k
+from outcome import Outcome
 from pc import Trouble
 
 KINDS = dict(plain="as you say it", chat="no full stop at the end", casual="small letters where a sentence begins, no full stop at the end", mail="the greeting and the closing on lines of their own",
@@ -506,6 +507,7 @@ MANY = {"chat": "chat", "chats": "chat", "all chats": "chat", "chat apps": "chat
 
 class Styles:
     DO, PROMPT, PAGE = {"saved"}, "", {"styles"}          # no standing words for the planner: it learns of the saved texts from around(), once there are any
+    PROOF = "the text is kept, or the box was read again"
 
     def __init__(self, host):
         self.host = host
@@ -590,7 +592,7 @@ class Styles:
                 raise undo.Left("The cursor is not behind that text any more, so I left it.")
         undo.note(self.host, "text", f"the saved text {name}", undone)
         if not (box.reads and box.owns(min(len(box.typed), 300))):
-            return f"Typed {name}, but I cannot read that box to make sure it is there."
+            return Outcome("unsure", f"Typed {name}, but I cannot read that box to make sure it is there.")
 
     def keep(self, step, window):
         name = " ".join(str(step.get("name") or "").split())

@@ -1,4 +1,5 @@
 """File Explorer itself: a double click goes into a folder, by its name, in the tab that is showing. python lab/explorer_test.py (opens a folder window for a few seconds)"""
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 import os
 import sys
 import tempfile
@@ -113,6 +114,20 @@ def folder_jobs():
             return step
 
         try:
+            host.terppilot = Fake(past=undo.Past(), check=lambda: None)
+            host.terppilot.past.begin()
+            source, target = root / "Green crate", root / "Storage"
+            source.mkdir()
+            target.mkdir()
+            (source / "inside.txt").write_text("fragile")
+            request("Drag the folder Green crate into the folder Storage.")
+            moved = target / source.name
+            check("a whole folder moved", not source.exists() and (moved / "inside.txt").read_text() == "fragile")
+            answer = undo.take(host.terppilot, dict(do="undo"))
+            check("folder undo brings its contents back", answer and answer[0] and (source / "inside.txt").read_text() == "fragile" and not moved.exists(), answer)
+            (source / "inside.txt").unlink()
+            source.rmdir()
+            target.rmdir()
             for mode in (3, 1):       # Explorer list and icons
                 host.terppilot = Fake(past=undo.Past(), check=lambda: None)
                 choose(mode, 1)

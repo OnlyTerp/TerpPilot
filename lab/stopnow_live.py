@@ -5,6 +5,7 @@ The real session with all its parts, the real hands, a real Chrome, Notepad and 
 
 --src: the program files of another version, to compare. Gives for each moment the median and the worst, in ms, from the stop to the end of the request.
 """
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 import argparse, ctypes, http.server, importlib, json, os, random, statistics, subprocess, sys, threading, time, traceback
 from pathlib import Path
 p = argparse.ArgumentParser(); p.add_argument("--times", type=int, default=20); p.add_argument("--src"); p.add_argument("--out"); p.add_argument("--why", action="store_true"); p.add_argument("names", nargs="*"); a = p.parse_args()

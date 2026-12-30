@@ -78,9 +78,9 @@ def fix_game(name="game", body="p = pathlib.Path('main.py'); p.write_bytes(p.rea
 
 def loop():
     h, p, root = fix_game()
-    p.serve(dict(do="loop", act="run"), None)
+    told = p.serve(dict(do="loop", act="run"), None)
     check("it is gone and something else is in front: it crashes when I open the shop still means his game", (p.quick("it crashes when i open the shop", window("Music", app="Spotify.exe", pid=4)) or {}).get("act") == "fix")
-    check("a crash at the start is told with the line, not as running", "crashed" in h.said_ and "line 5" in h.said_ and "fix it" in h.said_, h.said)
+    check("a crash at the start is told with the line, not as running", told.status == "failed" and all(x in told for x in ("crashed", "line 5", "fix it")), told)
     h.cards.clear(); h.said.clear()
     head = subprocess.run(["git", "status", "--porcelain=v2", "--branch"], cwd=root, capture_output=True).stdout
     p.serve(dict(do="loop", act="fix"), None); over(p)
@@ -240,6 +240,9 @@ def what_he_says():
     playtest.of_program = lambda pid: (root, ["node"]) if pid == os.getpid() else was(pid)
     front = dict(game=window("Jumper", pid=run.pid), web=window("Corner shop - Google Chrome", f"http://localhost:{port}/", "chrome.exe"), code=window(f"main.py - {root} - Visual Studio Code", app="Code.exe"), mail=window("New message - Gmail", "https://mail.google.com/", "chrome.exe"),
                  music=window("Spotify", app="Spotify.exe", pid=4), term=window("Windows PowerShell", app="WindowsTerminal.exe"))
+    code = window(front["code"].title, "vscode-file://vscode-app/out/workbench.html", "Code.exe")
+    check("a loaded VS Code window still names its project, not a web preview",
+          (place := p.front(code)) and place.kind == "code" and place.folder == p.front(front["code"]).folder, place and (place.kind, place.folder, str(root)))
     front["term"].term = Fake(lines=[f"PS {root}> "], at=0, before=f"PS {root}> ")
     p.job = Fake(state="done", ended=time.time(), called="Codex", words="x", place=Fake(name="jumper"), before=Fake(left={"main.py": "x"}, undone=False), run=None); p.jobs = [p.job]
     slow = 0

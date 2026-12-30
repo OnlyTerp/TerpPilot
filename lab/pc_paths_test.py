@@ -39,7 +39,7 @@ def drives():
     old, rows = time.time() - 9e4, {}
     for root in ("D:\\", "\\\\server\\bob$\\"):
         rows |= {root: [("tax.pdf", "pdf", 10, old, old), ("Bills", "folder", 0, old, old)], root + "Bills": [("rent.pdf", "pdf", 10, old, old)]}
-    with put(system.Files, scan=staticmethod(lambda d, only=None: rows.get(d, [])), watch=lambda self, root: None), put(system.tidy, index=lambda *a, **k: []):
+    with put(system.Files, scan=staticmethod(lambda d, only=None, *, until=None: rows.get(d, [])), watch=lambda self, root: None), put(system.tidy, index=lambda *a, **k: []):
         for root, called in (("D:\\", "a drive"), ("\\\\server\\bob$", "a share")):
             files = system.Files(dict(documents=[Path(root)]), wait=0, used="nowhere")
             files.used.all = dict
@@ -150,6 +150,62 @@ def alphabets(tmp):
         check(f"{ascii(said)} is the right video", got == want, ascii(got.name))
 
 
+def lookup(tmp):
+    import system
+    home, project, opened, cloud = (tmp / name for name in ("home", "project", "opened", "OneDrive"))
+    docs = home / "Documents"
+    for p in (home / "river.txt", home / "house/budget.pdf", home / "house/west/map.pdf",
+              home / "one/two/three/four/deeper.txt", home / ".hidden/missing.txt", home / "AppData/missing.txt",
+              opened / "layout.txt", project / "src/spark.py", cloud / "camera/trip.jpg",
+              opened / "Invoice 42 draft.txt", home / "Invoice 142 draft.txt",
+              docs / "north/agenda.txt", docs / "south/agenda.txt", docs / "parents_list.csv", docs / "guests.tsv",
+              docs / "notes.md", docs / "contents.json", docs / "invitation.odt", docs / "stock.ods", docs / "game_manager.gd",
+              docs / "advert.png", docs / "round.exe"):
+        p.parent.mkdir(exist_ok=True, parents=True)
+        p.write_text("practice")
+    (docs / "new project").mkdir()
+    files = system.Files(dict(documents=[docs]), used=tmp / "Recent")
+    files.nearby = lambda: ([opened], [project], home, [cloud])
+    find = lambda *a, **k: files.find(*a, **k, looking=True)
+    asked = []
+    files.ask = lambda sql: asked.append(sql) or []
+    try:
+        for name in ("river.txt", "budget.pdf", "map.pdf", "layout.txt", "spark.py", "trip.jpg"):
+            got, n, _ = find(name)
+            check("by name before the index: " + name, n == 1 and Path(got[0][0]).name == name and not asked, got)
+        check("a folder outside Documents", find("house", "folder")[0][0][0] == str(home / "house"))
+        check("an open folder itself", find("opened", "folder")[0][0][0] == str(opened))
+        check("a named folder as the scope", find("budget", where="house")[1] == 1)
+        check("an explicit scope stays narrow", find("river", where="documents")[1] == 0)
+        check("an attachment picker does not inherit the new scope", not files.find("river", names_only=True)[0])
+        check("an offline filename request includes home", files.filenames("river.txt")[0] == ["river.txt in home"])
+        asked.clear()
+        check("past the first two levels after the index", find("deeper")[1] == 1 and asked)
+        check("hidden and app data stay outside the search", find("missing")[1] == 0)
+        opened_paths = []
+        s = system.System.__new__(system.System)
+        s.host, s.files, s.open = types.SimpleNamespace(said="open agenda"), files, opened_paths.append
+        for name, kind in (("parents list", "spreadsheet"), ("guests", "spreadsheet"), ("contents", "code"), ("notes", "document"),
+                           ("invitation", "document"), ("stock", "spreadsheet"), ("game manager", "code")):
+            check("by kind: " + name, find(name, kind, "documents")[1] == 1)
+        check("his newest document is no data file of a program", find("contents", "document", "documents")[1] == 0)
+        for name, wanted, actual in (("parents list", "document", "spreadsheet"), ("advert", "document", "picture"),
+                                     ("round", "document", "app"), ("new project", "file", "folder"), ("stock", "folder", "spreadsheet")):
+            try:
+                answer = s.do_find(dict(words=name, kind=wanted, open=True, **{"in": "documents"}), None)
+            except system.Trouble as e:
+                answer = str(e)
+            check("wrong kind reports the actual kind without opening: " + name, actual in answer and len(s.found) == 1 and not opened_paths, answer)
+        check("an attachment search never widens the kind", not files.find("parents list", "document", names_only=True)[0])
+        answer = s.do_find(dict(words="agenda", open=True), None)
+        check("two namesakes ask with their folders before opening either", not opened_paths and "north" in answer and "south" in answer and "?" in answer, answer)
+        s.host.said = "open the newest invoice 42"
+        s.do_find(dict(words="invoice 42", open=True), None)
+        check("newest cannot turn invoice 42 into 142", opened_paths == [str(opened / "Invoice 42 draft.txt")], opened_paths)
+    finally:
+        files.close()
+
+
 def zips(tmp):
     import tidy
     path = tmp / "deep.zip"
@@ -169,7 +225,7 @@ def zips(tmp):
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     tmp = Path(os.path.realpath(tmp))
-    for n, test in enumerate((linked, moved, carried, alphabets, zips)):         # linked comes first: workers.py looks where the user folder is when it is loaded
+    for n, test in enumerate((linked, moved, carried, alphabets, zips, lookup)):         # linked comes first: workers.py looks where the user folder is when it is loaded
         (at := tmp / str(n)).mkdir()
         try:
             test(at)

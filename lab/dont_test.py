@@ -43,13 +43,14 @@ class Page(rig.Page):
 
 class Job:
     """One request that works on a page. button: what the model presses. when: before, during or after that press he says it. how: spoken, typed or by the voice service."""
+    errand = None           # one that he typed
 
     def __init__(self, said, button, when, how="spoken", then=None, goal=GOAL):
         self.page, self.said, self.when, self.how, self.button = Page(), said, when, how, button
         self.spoken, self.cards, self.over, self.told, self.pushed, self.then = 0, [], [], [], [], then
         self.call = pauses_test.Call(("", ""), "local" if how != "service" else "chatgpt")
         s = self.s = self.call.s
-        s.told_late = "", -99.0
+        s.told_late, s.looked_at = ("", -99.0), {}
         self.brain = Script(self.plan)
         p = pilot.TerpPilot(rig.Driver(self.page), self.brain, self.approve)
         p.reflex, p.pointed = (lambda *a, **k: None), lambda g: ""
@@ -67,7 +68,7 @@ class Job:
                 self.say()
             return gate(kinds, name, *a, **k)
         p.bars.let_out = last_moment
-        s.jobs.put((s.epoch, goal, [], None))
+        s.jobs.put((s.epoch, goal, [], self.errand() if self.errand else None))
         end = time.perf_counter() + 25
         while not self.finished() and time.perf_counter() < end:
             time.sleep(.01)

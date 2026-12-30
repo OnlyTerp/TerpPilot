@@ -18,6 +18,7 @@ SETUP = f"In Blender choose Edit, Preferences, Add-ons, Install from Disk in the
 class Addon:
     WHOLE = True
     DO = {"blender"}
+    PROOF = "Blender answered"
     PROMPT = '''
     {"do":"blender","words":"move this up 2 meters"}  One edit in the Blender window in front, as one of these sentences, word for word: select Barrel; select this (under the mouse); move this up 2 meters (down, left, right, forward, back; mm, cm, meters, units; or: move this 2 meters on x); rotate this 90 degrees around z; scale this by 1.5 (or: on z); extrude the top face 0.5 meters; extrude this face 0.5 meters; bevel this by 5 mm with 3 segments (or these edges); mirror this on x; make this matte red (glossy, metallic; one plain color); make this low poly (half the triangles); unwrap this (smart UV unwrap); apply scale; put the origin at the bottom (or center); fix the origin and scale for unity; rename this to Crate; check this mesh (counts triangles too); point the camera at this; render a preview; export this as fbx for roblox (glb; unity, godot); undo everything.
     Height, uniform applied scale, color and GLB without changing the selected mesh: ONE step {"do":"blender","words":"export a green copy 1.5 meters tall as glb in Props"} (his final values; omit "in Props" unless a new folder was named).
@@ -66,7 +67,7 @@ class Addon:
             self.back = dict(do='blender', mark=reply['mark'])
         elif command['action'] in ('export', 'render', 'gamecopy'):
             self.back = None                # a new local file is not part of Blender's undo stack
-        return reply['say']
+        return self.host.result("done", reply['say'], command['action'])
 
     def way_back(self, step):
         return self.back

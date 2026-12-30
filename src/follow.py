@@ -541,6 +541,7 @@ class Together:
 
 class Follow:
     DO = {"follow"}
+    PROOF = "the video is being followed as asked"        # it goes on by itself and tells him what happens
     PROMPT = '''{"do":"follow"}  "follow this video with me": it stops after each step until he did it. Then done, no say.'''
 
     def __init__(self, host):
