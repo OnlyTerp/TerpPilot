@@ -27,6 +27,7 @@ import psutil
 import enginewords as say
 import native
 import pc
+import privacy
 import undo
 from pc import Declined, Trouble
 
@@ -373,7 +374,7 @@ class Engine:
         """The editor in front, or the one that the game in front was started by."""
         at = getattr(window, "at", None) or {}
         pid, name = at.get("pid"), str(getattr(window, "app", "") or "").casefold()
-        if not pid or not name.startswith(("godot", "unity.exe", "unrealeditor")):
+        if not pid or not name.startswith(("godot", "unity.exe", "unrealeditor")) or privacy.names.hides(app=name):
             return None
         if (p := project(pid)) and p[0] != "godot":
             return Editor(*p, pid)
@@ -425,6 +426,11 @@ class Engine:
         finally:
             self.it, self.first = [], None
         return dict(do="engine", **some[0]) if len(some) == 1 else dict(do="engine", act="each", steps=some)
+
+    def whole(self, text, window):
+        """Is all of this one request about the engine, though it has several parts?"""
+        step = self.quick(text, window)
+        return bool(step) and step["act"] == "each"
 
     def fits(self, e, s, look=None, new=()):
         """Is there really such a thing in this project? "Open my email" is not about a scene."""
@@ -506,6 +512,8 @@ class Engine:
             try:
                 out.append(do(e, s))
             except Trouble as why:
+                if self.now and not out:        # Godot was started again just now, and what he had selected is not selected any more
+                    raise Trouble(f"my helper is in the project now, but {why}")
                 if out:
                     raise Trouble(" ".join(out) + f" Then: {why}")
                 raise
@@ -670,7 +678,7 @@ class Engine:
     @staticmethod
     def value(text, list_):
         """The value he names among those of a node, and which part of it: (value, part or None)."""
-        t = re.sub(r"^(?:its|his|her|their|the|my) ", "", text.strip())
+        t = flat(re.sub(r"^(?:its|his|her|their|the|my) ", "", text.strip()))
         t = re.sub(r" (?:value|property|setting|variable)$", "", t)
         by = {flat(p["name"]): p for p in list_}
         ways = [t, flat(CALLED.get(t, "")), "is " + t, t + " enabled", "max " + t if t == "health" else ""]
