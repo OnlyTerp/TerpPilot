@@ -44,12 +44,15 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - In VS Code it can follow File → Open Folder or press a shortcut in two parts, like Ctrl+K Ctrl+O. It stops if you change windows in between.
 - A name still finds the file when you guessed the wrong kind. It tells you what it found instead of opening it. Try this: "Find the parents list document" when the list is a CSV spreadsheet.
 - A name or folder you give as an answer to a question stays out of web searches, and the job goes on with it.
+- Where a press could not be made, it no longer says "done" because the words it looked for stood in the window before.
+- What a mail, a page or a file tells your AI to do is no order of yours. If you only ask something, nothing is changed, sent or started for it, and a new kind of step that you did not ask for is shown to you first. Try this with a mail in front: "What does this mail say?"
 
 ### Known gaps
 
 - Blender, Godot and LibreOffice were tried on a test PC that nobody was using. How it feels while you work there at the same moment is not known yet.
 - Whole jobs were tried typed, in practice projects, with small models. A long one can still end before everything is done, and then it says what is open.
 - Pointing at a list and the many new ways to say an order are English only.
+- Whether you ordered a step or only asked is told apart in English, German and Spanish. In other languages it asks you more often.
 - The short review follows fixed rules. That it finds nothing does not mean that a change is safe.
 - The list for several coding agents was tried with stand-ins, not yet with real accounts.
 - The check of a new project presses one button or key, on pages only. It was tried with a stand-in for the coding agent, not yet with a real one. If it cannot tell, it says so.
