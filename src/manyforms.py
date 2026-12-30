@@ -21,30 +21,38 @@ def compact(value):
     return json.dumps(value, separators=(',', ':'))
 
 
+FORM = re.compile(r'fill ([^:,]+)[:,]\s*(.+)', re.I)
+# "Fill in the form: Name = Ann; City = Oslo" is one form, and "fill in the city, it is Oslo" one field
+ONE = re.compile(r"fill (?:in|out) |[^:,]+[:,]\s*(?:it|this|that)\b", re.I)
+
+
+def clauses(goal):
+    return [x.strip() for x in re.split(r';\s*(?:and )?|,?\s+and (?=fill )', goal.strip().removesuffix('.'), flags=re.I)]
+
+
 def requested(goal):
-    if not goal.lstrip().lower().startswith('fill '):
-        return False
-    return ('=' in goal or ' is ' in goal.lower()) and (';' in goal or ' and fill ' in goal.lower())
+    """Several forms, each by its name. Then no part of it may end up as an ordinary edit in whichever window is in front."""
+    return sum(bool(FORM.fullmatch(x)) and not ONE.match(x) and ('=' in x or ' is ' in x.lower()) for x in clauses(goal)) > 1
 
 
 def offer(reading, counts):
     if not requested(reading.goal):
         return ''
     goal = reading.goal.strip().removesuffix('.')
-    clauses = re.split(r';\s*(?:and )?|,?\s+and (?=fill )', goal, flags=re.I)
-    if (reading.p.guest or reading.missing or not 2 <= len(clauses) == len(reading.choices) <= 6
+    parts = clauses(goal)
+    if (reading.p.guest or reading.missing or not 2 <= len(parts) == len(reading.choices) <= 6
             or not goal.isprintable() or re.search(r'\b(then|after|before|unless|until|if|when|not|except)\b', goal, re.I)):
         return ''
     forms, sites = {}, set()
     try:
-        for clause in clauses:
-            match = re.fullmatch(r'fill ([^:,]+)[:,]\s*(.+)', clause.strip(), re.I)
+        for clause in parts:
+            match = FORM.fullmatch(clause)
             if not match:
                 return ''
-            title, parts = match.groups()
+            title, wanted = match.groups()
             n, w = manyhands.bind(reading, counts, title, forms, sites)
             controls, fields = [], 0
-            for part in parts.split(','):
+            for part in wanted.split(','):
                 field = re.fullmatch(r"([^=]+?)(?:\s*=\s*| is )([^\W_][\w '-]{0,79})", part.strip(), re.I)
                 tick = re.fullmatch(r'(check|tick|uncheck|untick) (.+)', part.strip(), re.I)
                 if field and len(controls) == fields:

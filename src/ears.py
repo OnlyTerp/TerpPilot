@@ -491,7 +491,7 @@ class Ears:
             return ""
 
     def instead(self, sound, at, anew):
-        """The same moments as another track has them, see beside.py. anew: what was heard since the first of these samples does not count."""
+        """The same moments as another track has them, see beside.py. anew: what was heard since the first of these samples does not count. It says since when a voice of this program was in the other track: what he began before that stays."""
         if self.model:
             self.sound.put((at, sound, anew))
 
@@ -621,10 +621,13 @@ class Ears:
                 voiced.clear()
                 continue
             if instead and instead[0]:              # the same moments, heard better
-                phrase, rest, loud, behind = [], rest[:0], 0, 0
+                since = min(instead[0], came - len(new) / RATE)
+                stays = max(0, len(phrase) - int(np.ceil((self.at - since) * RATE / FRAME - .01))) if phrase and began < instead[0] else 0
+                phrase, rest, loud, behind = phrase[:stays], rest[:0], min(loud, stays), 0
+                quiet, hushed, unread, softly, cut, first_read, burst, near_at, closer = 0, 0, 0, False, 0, "", 0, -99, 0
                 before.clear()
                 if self.far:
-                    self.far.drop()
+                    ask_far() if phrase else self.far.drop()
             rest = np.concatenate((rest, new))
             while len(rest) >= FRAME and came > self.hung_up:
                 frame, rest = rest[:FRAME], rest[FRAME:]
@@ -801,6 +804,8 @@ class Ears:
                 elif len(phrase) * FRAME > 30 * RATE:       # a steady noise, not a phrase
                     phrase, loud, self.talking = [], 0, False
                     tell(self.nothing)
+            if instead and instead[0] and not phrase:       # nobody in it after all: whoever waits for him to finish would wait for ever
+                self.talking = False
         if phrase:                              # the model went for good in the middle of his sentence, and nobody else says that it is over. Whoever waits for him to finish would wait for ever
             tell(self.nothing)
         if self.sound is sound:
