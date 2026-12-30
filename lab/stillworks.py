@@ -22,7 +22,6 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-import threading
 from types import SimpleNamespace as Box
 from urllib.parse import quote_plus
 
@@ -83,8 +82,8 @@ def step(op, arg):
     raise ValueError(op)
 
 
-def mark(frame):
-    file, n = frame.f_code.co_filename, frame.f_lineno
+def mark(frame, n=None):
+    file, n = frame.f_code.co_filename, n or frame.f_lineno
     return f'{Path(file).name}:{n} {linecache.getline(file, n).strip()[:160]}'
 
 
@@ -101,9 +100,14 @@ class Trace:
                 self.finished = mark(frame.f_back)
                 self.previous = frame.f_locals['status']
                 self.last = ''
-        elif event == 'exception' and value[2].tb_next is None and isinstance(value[1], (pilot.Stop, pilot.pc.Trouble)):
-            if not self.raised or frame.f_globals['__name__'] != 'pilot':
-                self.raised = mark(frame)
+        elif event == 'exception' and isinstance(value[1], (pilot.Stop, pilot.pc.Trouble)):
+            # An add-on hand may have been created many turns ago. Its exception
+            # crosses back through door.step with the original traceback attached.
+            origin = value[2]
+            while origin.tb_next:
+                origin = origin.tb_next
+            if not self.raised or origin.tb_frame.f_globals['__name__'] != 'pilot':
+                self.raised = mark(origin.tb_frame, origin.tb_lineno)
         elif event == 'line' and frame.f_code.co_name == 'finish':
             status = frame.f_locals['status']
             if status != self.previous:
@@ -126,8 +130,6 @@ class Exchange:
         self.text = 'The room is ready.'
         self.files = Path.home() / 'Downloads'
         self.files.mkdir(exist_ok=True)
-        if self.op == 'download':
-            (self.files / Path(self.arg).name).unlink(missing_ok=True)
         self.clip = 'memo.txt' if self.app == 'Explorer' else self.text
         self.file = self.app == 'Explorer'
         site = SITES.get(self.app)
@@ -187,21 +189,38 @@ class Exchange:
         def find(text, *args):
             if text in self.buffer:
                 return Box(GetText=lambda n: text, Select=lambda: setattr(self, 'selected', text))
-        def paste(key, ready):
-            ready()
-            self.buffer = self.buffer.replace(self.selected, self.clip, 1)
-            self.events.append(('edit', self.clip))
         self.extra = ''
-        def copied():
-            self.extra = '\n'
-            return self.buffer
+        self.caret = 0
+        def chord(key, stay):
+            stay()
+            if key == 'ctrl+a':
+                self.selected, self.extra, self.caret = self.buffer, '\n', len(self.buffer)
+            elif key in ('left', 'ctrl+home'):
+                self.selected, self.caret = '', 0
+            elif key == 'down':
+                self.caret = self.buffer.index('\n', self.caret) + 1
+            elif key in ('right', 'shift+right'):
+                if key == 'shift+right':
+                    self.selected += self.buffer[self.caret]
+                self.caret += 1
+            elif key == 'ctrl+v':
+                self.buffer = self.buffer.replace(self.selected, self.clip, 1)
+                self.events.append(('edit', self.clip))
+            else:
+                raise ValueError(key)
+        def position(scope, label):
+            line = self.buffer.count('\n', 0, self.caret) + 1
+            col = self.caret - self.buffer.rfind('\n', 0, self.caret)
+            return label == f'Ln {line}, Col {col} ({len(self.selected)} selected)'
+        w.chord = chord
         pattern = Box(DocumentRange=Box(GetText=lambda n: self.buffer + self.extra, FindText=find),
                       GetSelection=lambda: Box(Length=1, GetElement=lambda i: Box(GetText=lambda n: self.selected)))
         w.rows[1]['el'] = Box(GetCurrentPattern=lambda n: Box(QueryInterface=lambda t: pattern))
         def attach(editor, me, window):
             editor.me, editor.window, editor.path, editor.hwnd = me, w, 'game.py', 7
-            editor.guard, editor.key = me.check, paste
-            editor.buffer, editor.selection = copied, lambda: self.selected
+            editor.guard, editor.selection = me.check, lambda: self.selected
+            editor.uia = Box(CreatePropertyCondition=lambda name, label: label)
+            editor.root = Box(FindFirst=position)
         self.editor_type, self.attach = codewindow.Editor, attach
         self.borrow, self.clipboard = codewindow.borrow, lambda w: nullcontext(clip)
         def patch(text, before):
@@ -313,13 +332,11 @@ class Exchange:
             expected = self.w.rows[1]['value'] + arg if action['do'] == 'type' else self.receipt
             self.steps.append(dict(do='done', expect=[dict(shows=expected)], say=self.receipt))
         trace = Trace()
-        threading.settrace(trace)
         sys.settrace(trace)
         try:
             result = self.job.run(goal, self.w, 3, self.desk, talk=self.talk)
         finally:
             sys.settrace(None)
-            threading.settrace(None)
         status, say = result['status'], result['say']
         self.talk.extend(('user: ' + goal, 'assistant: ' + say))
         ok = status in TERMINAL
