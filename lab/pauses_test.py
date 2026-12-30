@@ -104,7 +104,7 @@ def two_orders():
 def after_the_first_step():
     """Some of it is done already when he goes on. Nothing is done twice, and the brain is told all of it."""
     for kind in ("chatgpt", "api", "local"):
-        c = Call(("Add an order for Ada Lovelace.", "with two brass gears."), kind, think=.4, steps=3, pace=1.0).play(1.5)
+        c = Call(("Add an order for Ada Lovelace.", "no, the other one."), kind, think=.4, steps=5, pace=1.0).play(1.5)
         check(f"{kind}: he goes on while it works", ids(c)[0] == 1 and set(ids(c)[1:]) == {2} and len(c.terppilot.brain.asked) == 2 and "went on talking" in c.terppilot.brain.asked[1] and "click" in c.terppilot.brain.asked[1].split("already ran")[1][:80], (c.did, c.terppilot.brain.asked, c.log))
 
 
@@ -168,12 +168,14 @@ def noise():
 def nothing_on_half():
     """The brain is faster than he is. What cannot be taken back waits until he has been quiet for a second, and then it is done once, with all of his words."""
     for kind in ("local", "chatgpt"):
-        for gap in (.4, .6, .9):
+        for gap in (.4, .6, .8, .9, 1.0):
             for halves in (("Add an order for a lamp.", "with a green shade."), ("Write to Karen about the party.", "and ask what she brings.")):
                 c = Call(halves, kind, think=.05).play(gap); check(f"{kind}: a quick brain, {gap} s: {halves[0]}", ids(c) == [2] and c.did[0][2] == " ".join(halves), (c.did, c.log))
     for halves in (("Send a message to Karen.", "that I am on my way."), ("Rename the folder to", "old invoices."), ("Copy the address.", "and put it on the map.")):
         c = Call(halves, "local", think=.05).play(1.5); check(f"these words promise more: {halves[0]}", ids(c) == [2] and c.did[0][2] == " ".join(halves), (c.did, c.log))
     c = Call(("Add an order for a lamp.", "Stop."), "local", think=.05).play(.6); check("a stop while it waits: nothing is done", ids(c) == [], (c.did, c.log))
+    c = Call(("Add an order for a lamp please.", "with a blue shade."), "local", think=.05).play(.8)
+    check("even a polite ending leaves time for a correction", ids(c) == [2], c.did)
 
 
 def free_at_once():
@@ -202,7 +204,10 @@ def read_as_one():
         for n, began in ((16000, 1.0), (8000, 3.0), (4000, 5.0)): e.keep(a(n), began, began + 1)
         check("the ears put together what was said since then, and nothing before it", e.once_more(3.0) == "all of it" and got == [12000] and e.once_more(5.0) == "" and e.once_more(2.0) == "", got)
         e.took = .8; check("not on a PC that needs long for it", e.once_more(1.0) == "" and len(got) == 1, got)
-        e.keep(a(27 * 16000 + 9000), 7.0, 34.0); check("no more than one long sentence is kept", len(e.said) == 2 and e.said[0][1] == 5.0, [x[1:] for x in e.said])
+        e.took = .1
+        e.keep(a(29 * 16000 + 9000), 7.0, 36.0)
+        e.keep(a(3200), 36.1, 36.3)
+        check("a short last word still belongs to a 29 second request", e.once_more(7.0) == "all of it" and got[-1] == 29 * 16000 + 12200 and len(e.said) == 2, [x[1:] for x in e.said])
     finally: ears.read = real
 
 

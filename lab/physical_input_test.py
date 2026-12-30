@@ -8,6 +8,7 @@ import random
 import re
 import sys
 import threading
+import time
 import types
 import unittest
 from unittest.mock import patch
@@ -72,6 +73,35 @@ class Fake:
 
 
 class InputTests(unittest.TestCase):
+    def test_late_window_cannot_receive_a_press(self):
+        class Late(Fake):
+            def point(self, x, y, target):
+                if target and self.armed:
+                    raise physical.DeliveryError("covered")
+        b = Late()
+        with physical.Session(7, backend=b) as h:
+            with self.assertRaisesRegex(physical.DeliveryError, "covered"):
+                h.click(0, 0)
+        self.assertEqual(b.events, [])
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows double-click settings")
+    def test_drag_after_click_is_not_double_click(self):
+        import strokes
+        presses = []
+        class Timed(Fake):
+            def send(self, event):
+                if event[4] == 2:
+                    presses.append(time.monotonic())
+                super().send(event)
+        b = Timed()
+        with physical.Session(7, backend=b) as h:
+            h.click(22, 24)
+        with physical.Session(7, backend=b) as h:
+            strokes.Real(h).stroke([(22, 24), (150, 60)], 80)
+        gap = presses[1] - presses[0]
+        print("click to drag down, ms:", round(gap * 1000, 1))
+        self.assertGreater(gap * 1000, c.windll.user32.GetDoubleClickTime())
+
     def test_confirmed_releases_do_not_wait_for_python_teardown(self):
         backend = physical.Windows.__new__(physical.Windows)
         backend.helper_armed, backend.helper_uncertain = set(), False

@@ -94,6 +94,7 @@ class Step:
     def __init__(self, window, step, activity=None, *, full=False, filled=None):
         """filled: the box that the step before this one wrote into or clicked, if it was one. The cursor stands there since, also when the window was not read again after it."""
         self.window, self.activity, self.full, self.filled = window, activity, full, filled
+        self.decided = getattr(window, "seen_from", 0)       # an approval read must not renew the model's picture
         self.begin(window, step)
 
     def begin(self, window, step):
@@ -202,6 +203,8 @@ class Step:
         window, id = self.window, self.step.get("id") if id is None else id
         if native.button_scope(window.at["window_id"]) != self.scope:       # nothing both times: it is minimized, and it can be pressed there as well
             self.refuse("the window or its dialog changed since it was read; look again")
+        if self.painted and self.activity and self.activity.mark(window.at["window_id"])[1] > self.decided:
+            self.refuse("you used this window since the picture was taken; look again")
         if self.painted or getattr(window, "term", None):
             return id                               # sight.py compares the picture, and a terminal its line
         now, beside_too = self.at(window, id), self.full
