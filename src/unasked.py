@@ -80,7 +80,7 @@ def corrects(order, name, talk):
     talk = [t for t in talk if isinstance(t, str)]
     while talk and talk[-1].startswith("user: "):
         talk.pop()
-    return any(KINDS["timer"].search(t.casefold()) or RINGS.search(t.casefold()) for t in talk[-2:])
+    return any(KINDS["timer"].search(t.casefold()) or RINGS.search(t.casefold()) for t in talk[-4:])         # a request of two parts leaves more than one line, and nothing ends without his yes
 
 
 def about(step):
