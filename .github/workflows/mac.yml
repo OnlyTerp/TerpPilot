@@ -1,7 +1,7 @@
 name: mac
 on:
   push:
-    branches: [try-mac, main, omp/next-macnext]
+    branches: [try-mac, main, omp/next-macnext, omp/next-macfresh]
     paths: ['mac/**', .github/workflows/mac.yml, LICENSE, NOTICE]
   pull_request:
     paths: ['mac/**', '.github/workflows/mac.yml', LICENSE, NOTICE]
@@ -11,7 +11,53 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  compare:
+    if: github.ref == 'refs/heads/omp/next-macfresh'
+    runs-on: macos-26
+    timeout-minutes: 40
+    env:
+      SCORE_CASES: ${{ github.workspace }}/mac/Support/macfresh_cases.json
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Public v0.5.3 with identical fixture surfaces
+        run: |
+          mkdir "$RUNNER_TEMP/base"
+          git fetch --depth=1 --no-tags https://github.com/OnlyTerp/TerpPilot.git a90e313dbc3d5bd339059c86f8a44f3b6e907296
+          git archive a90e313dbc3d5bd339059c86f8a44f3b6e907296 mac | tar -x -C "$RUNNER_TEMP/base"
+          cp mac/Tests/TerpCoreTests/{EngineTests,LayoutsKnackTests,DictationTests,MacNextScore}.swift "$RUNNER_TEMP/base/mac/Tests/TerpCoreTests/"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/base/mac/.build
+          key: fresh-a90e313-${{ hashFiles('mac/Tests/TerpCoreTests/EngineTests.swift','mac/Tests/TerpCoreTests/LayoutsKnackTests.swift','mac/Tests/TerpCoreTests/DictationTests.swift','mac/Tests/TerpCoreTests/MacNextScore.swift') }}
+      - name: Public requests
+        run: |
+          cd "$RUNNER_TEMP/base/mac"
+          python3 "$GITHUB_WORKSPACE/mac/Support/macfresh_replay.py" base MacNextScore
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: public
+          path: ${{ runner.temp }}/score
+          retention-days: 2
+      - uses: actions/cache@v4
+        if: always()
+        with:
+          path: mac/.build
+          key: fresh-next-${{ hashFiles('mac/Package.swift','mac/Sources/**','mac/Tests/**') }}
+      - name: Candidate requests
+        if: always()
+        working-directory: mac
+        run: python3 Support/macfresh_replay.py next MacNextScore
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: paired
+          path: ${{ runner.temp }}/score
+          retention-days: 2
   mac:
+    if: github.ref != 'refs/heads/omp/next-macfresh'
     runs-on: macos-26
     # The full serial suite can take over 25 minutes after compilation.
     # Leave room for the separate optimized build, DMG checks and upload.
