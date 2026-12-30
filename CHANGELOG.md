@@ -26,6 +26,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - A task for another agent that ends in "later" or "when I say so" is no longer sent at once. It says that it can only pass it on now. Try this: "Hey Hermes, draft a test plan later."
 - "Which tab is showing the invoice?" and "which tab is noisy?" find that tab. "Scroll to the top later" no longer looks for the word "later" on the page. Try this with a few tabs open.
 - Try this: "Copy the contract address." On a token page, TerpPilot copies the full address with its original capitals or leaves your clipboard alone if it cannot tell which one. "Scroll to trades" looks for the transactions, not the traders. Connecting a wallet or signing a transaction needs your hand on the approval card, even when the button is a link. "Connect" on a printer is not a wallet request.
+- Try this: "Connect my wallet." When the same button appears twice, the approval card is for the top one. Nothing is pressed until you approve it by hand.
 - Try this: "Sort my pictures by month." Only photos are sorted, not everything in Pictures. A request to move a file to Downloads no longer waits for a download. Clicking a button called Delete no longer presses the Delete key when the button is missing.
 - Close a window while TerpPilot is thinking about your request and it leaves the window behind it alone. It used to try the same request there instead.
 - Ask it to change grey to orange in this document and it writes only orange. It used to put the words “in this document” into your text as well.
