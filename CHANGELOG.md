@@ -7,6 +7,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### New
 
 - **A number in VS Code.** Change a named number in a JSON, Python, Lua, C# or INI file. It checks the change in the editor, asks if two values match and leaves saving to you. Try this: "Set the player speed to 12." Then "No, make that 15." "Save it." In File Explorer, try "Open this folder in VS Code."
+- **At your desk.** Try this: "Copy the first code example" on a documentation page, or "Close the terminal" in VS Code. Saving an Office document keeps its current format when asked. "Open OBS" brings it back from the tray.
+- **A shorter draft.** In Notepad, try this after stopping a long draft: "Never mind. Just write two sentences." If you changed the text yourself, it asks before replacing anything.
 
 - **Start without an account.** A new installation shows one page: start at once, or connect a plan, a key or your own model with one click. Short commands work before any sign-in. Try this: "Open Notepad."
 - **Add-ons when you need them.** If an add-on that is off fits what you ask for, you hear what it can access. Yes switches it on and goes on with your request. Try this: "What can you do here?" (in Blender or VS Code) [How offers work](docs/ADDONS.md#try-one-now)

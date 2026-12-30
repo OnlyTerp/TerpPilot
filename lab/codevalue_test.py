@@ -39,6 +39,10 @@ class Editor(unittest.TestCase):
     def test_utterance(self):
         self.assertEqual(codevalue.request('Please set the wolf speed to 3.5.'), ('wolf speed', '3.5'))
         self.assertEqual(codevalue.request('No, make that -7.'), ('', '-7'))
+        self.assertEqual(codevalue.request('In this file, could you update Wolf_Speed to 24?'), ('Wolf_Speed', '24'))
+        self.assertEqual(codevalue.request('Actually, use 25 instead of 24.'), ('', '25'))
+        self.assertEqual(codevalue.request('Raise health for the wolf to 25.'), ('wolf health', '25'))
+        self.assertIsNone(codevalue.request('Set a timer for 25'))
         for goal in ['type set health to 7', 'ask Claude to set health to 7', 'change hp to 7 then save', 'change speed to 8?', 'do not set speed to 7']:
             self.assertIsNone(codevalue.request(goal))
 

@@ -38,7 +38,7 @@ import door
 import checkout
 import course
 import chords
-import codewindow
+import deskwork
 import deaf
 import handover
 import heed
@@ -4965,6 +4965,8 @@ class TerpPilot:
                 self.check()
                 if hit := self.reply_link(goal, reply):
                     return self.reflex(goal, start, desktop, sure=hit)
+            if not (armed or self.guest or self.shy or self.open or already) and (getattr(self.window, "app", "") or "").casefold() == "notepad.exe" and deskwork.restart(goal):
+                return self.reflex(goal, start, desktop, finish_draft=not quick)
             pieces = [goal] if armed and armed[0] == goal else tongue.parts(goal)       # a step he showed is no sentence of his: in German 'Press "Öffnen"' would be "open Press"
             if len(pieces) > 1 and self.host and not self.guest and door.ask(self.host, "agents", "whole", goal):
                 pieces = [goal]                 # "who finished and what changed?"
@@ -7581,7 +7583,7 @@ class TerpPilot:
         addon = self.host and self.host.owner(do)
         return isinstance(addon, extras.Extra) and "windows" not in addon.about["may"]
 
-    def reflex(self, goal, start, desktop=None, sure=None):
+    def reflex(self, goal, start, desktop=None, sure=None, *, finish_draft=False):
         """Short commands about what is on the screen need no model. Gives nothing when it is not sure, and then the brain does it. sure: what it comes to is known already."""
         if self.open and not self.guest and not self.chess_question and reflex.search_name(goal, bool(self.name_question or self.search_question)):
             return None                     # a clarification, not a new public query
@@ -7617,7 +7619,7 @@ class TerpPilot:
             if back and "n" in back:
                 return end("answer", "There is nothing of mine left to take back.", quick=False)
             if not (sure or self.shy or self.guest or independent or self.open) and page and goal == self.goal:
-                action = codewindow.match(self, page, goal)
+                action = deskwork.match(self, page, goal)
                 if action and not self.more_to_come(dict(do="type")):
                     pressed = True
                     self.roll.stop()
@@ -7626,10 +7628,17 @@ class TerpPilot:
                     if handover.above(page.at["pid"]):
                         raise His("admin")
                     self.check()
-                    status, say = codewindow.perform(self, page, desktop, action)
+                    if isinstance(action, int):
+                        result = deskwork.shorten(self, page, action, finish_draft)
+                        if result is None:
+                            return None
+                        status, say, calls = result
+                    else:
+                        status, say = deskwork.perform(self, page, desktop, action)
+                        calls = 0
                     self.open = status == "ask"
                     self.first = self.first or spent()
-                    return end(status, say, quick=False, proof=["read back"] if status == "done" else [])
+                    return end(status, say, quick=False, calls=calls, proof=["read back"] if status == "done" else [])
             extra = sure or (self.host.quick(goal, page) if self.host else None)
             if self.shy and (extra or self.recollect("knows", goal)):
                 return None

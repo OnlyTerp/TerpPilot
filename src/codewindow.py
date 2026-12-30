@@ -13,31 +13,6 @@ import native
 import pc
 
 
-FOLDER = re.compile(r'(?:open|load|bring up|pull up|show)(?: up)? (?:this|the current|this current|the open|my current) (?:folder|directory|project) (?:in|with|using) (?:vs ?code|visual studio code)')
-TERMINAL = re.compile(r'(?:close|shut(?: down)?|kill|terminate|exit|end|dismiss) (?:the |this |my |that )?(?:current |active |integrated |vs code )*terminal(?: (?:window|session|tab|in (?:vs ?code|visual studio code)))?')
-
-
-SAVE = re.compile(r'save(?: (?:it|this|that|everything|(?:the |this |my |current |open )*(?:file|document|sheet|spreadsheet|workbook|changes|work)))?(?: (?:now|in place|for me))?')
-
-
-def match(me, window, goal):
-    app = (getattr(window, 'app', '') or '').casefold()
-    if app not in ('explorer.exe', 'code.exe') or '?' in goal:
-        return None
-    text = re.sub(r'(?i)^(?:(?:can you|please|could you|just|now) )+| please$', '', goal.casefold().strip().rstrip('.!'))
-    if app == 'explorer.exe':
-        return 'folder' if FOLDER.fullmatch(text) else None
-    if not hasattr(window, 'tap'):
-        return None
-    if TERMINAL.fullmatch(text):
-        return 'terminal'
-    if 'everything' not in text and SAVE.fullmatch(text):
-        return 'save'
-    change = codevalue.request(goal)
-    if change and (change[0] or getattr(me, 'last_number', None)):
-        return change
-
-
 def perform(me, window, desktop, action):
     if action == 'folder':
         return folder(me, window, desktop)
@@ -77,11 +52,24 @@ def folder(me, window, desktop):
     before = {x['window_id'] for x in desktop.windows(0)}
     desktop.start(subprocess.list2cmdline([exe, '--new-window', path]))
     name = os.path.basename(path).casefold()
+    # Code can reuse an existing workspace even with --new-window. In
+    # that case require the full folder path, not just its display name.
+    def workspace(x):
+        import page
+        if x['app_name'].casefold() != 'code.exe' or not x['title'].casefold().endswith(name + ' - visual studio code'):
+            return False
+        if x['window_id'] not in before:
+            return True
+        a = page.client()
+        q = a.CreateCacheRequest()
+        q.AddProperty(page.NAME)
+        nodes = a.ElementFromHandle(x['window_id']).FindAllBuildCache(4, a.CreateTrueCondition(), q)
+        prefix = os.path.normcase(path) + os.sep
+        return any(os.path.normcase(nodes.GetElement(i).CachedName or '').startswith(prefix) for i in range(nodes.Length))
     until = time.monotonic() + 14
     while time.monotonic() < until:
         me.check()
-        found = [x for x in desktop.windows() if x['window_id'] not in before and x['app_name'].casefold() == 'code.exe'
-                 and x['title'].casefold().endswith(name + ' - visual studio code')]
+        found = [x for x in desktop.windows() if workspace(x)]
         if len(found) == 1:
             me.window = desktop.front_of(found[0])
             return 'done', f'Opened {os.path.basename(path)} in VS Code.'
