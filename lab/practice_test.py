@@ -75,7 +75,7 @@ def session(kind="local", ears=True, live=True):
     alone = kind == "local"; s = app.Session.__new__(app.Session); s.pushed, s.told, s.logged = [], [], []
     s.speakers, s.whose = Fake(others=lambda: False, surely=lambda *a: False, theirs=lambda *a: False, above=lambda *a: None, on=False), Fake(doubt=lambda *a: "", clicked=lambda *a: None)
     s.push, s.log, s.ringing, s.logs, s.data = lambda **m: s.pushed.append(m), lambda *a, **k: s.logged.append((a, k)), False, Path("."), Path(os.environ["TERPPILOT_DATA"])
-    s.voice = Fake(say=s.told.append, know=lambda t: None, kind=kind, hush=lambda: None, go_on=lambda: None, sure=True)
+    s.voice = Fake(say=s.told.append, know=lambda t: None, kind=kind, hush=lambda **_: None, go_on=lambda **_: None, sure=True, held=0.0, written=0.0, listens=lambda **_: None, heard_out=lambda *_: False)
     s.terppilot = recording(coming=lambda: None, has_read=lambda: False, halted=False, sent=0, brain=Fake(long=10 ** 9, drop=lambda: False, slow=False, reads_ahead=True), window=None, card={}, live_task=None)
     s.jobs, s.pending, s.answered, s.active, s.state, s.epoch, s.alone, s.outcome, s.asked, s.asking = outside.Jobs(), None, 0.0, None, "live" if live else "idle", 1, alone, None, (0.0, 0.0), threading.Lock()
     s.ears, s.lane, s.drafting, s.worker, s.timers = Fake(talking=False, since=0.0, level=.08, peak=.08, sure=None, model=1 if ears else None, up=Fake(is_set=lambda: True)), threading.RLock(), False, None, None

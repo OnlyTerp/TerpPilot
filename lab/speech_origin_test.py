@@ -240,7 +240,7 @@ class Origin(support.Direct):
         self.assertFalse(self.s.voice.saying)
     def realtime(self):
         self.s.alone=False
-        self.s.voice=SimpleNamespace(sure=False,say=Mock())
+        self.s.voice=SimpleNamespace(kind="",sure=False,say=Mock())
         info=self.deliver()
         self.assertEqual(len(self.timers),1)
         return info

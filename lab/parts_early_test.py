@@ -187,7 +187,7 @@ class Call:
         t = c.terppilot = pilot.TerpPilot(Fake(call=lambda *a, **k: dict(ok=True, data={}, image=None)), Brain(), lambda *a: False)
         c.desktop, t.pointed = Desktop(c), lambda g: ""; c.desktop.slow = slow
         s.push, s.log, s.terppilot, s.desktop = (lambda **m: c.shown.append(m)), (lambda k, **f: c.log.append((c.now(), k, f))), t, c.desktop
-        s.voice = Fake(say=lambda x: None, know=lambda x: None, hush=lambda: False, kind=kind, sure=True); s.alone = kind == "local"
+        s.voice = Fake(say=lambda x: None, know=lambda x: None, hush=lambda **_: False, kind=kind, sure=True, go_on=lambda **_: None, held=0.0, written=0.0, listens=lambda **_: None, heard_out=lambda *_: False); s.alone = kind == "local"
         s.speak = lambda text, *, retry=None: c.spoken.append(text)
         s.jobs, s.pending, s.answered, s.active, s.state, s.epoch, s.goals, s.thinker = queue.Queue(), None, 0.0, None, "live", 1, 0, None
         s.ears = Fake(talking=False, since=0.0, level=.08, peak=.08, model=True, far=far); s.lane, s.asking, s.outcome, s.asked = threading.RLock(), threading.Lock(), None, (0.0, 0.0)

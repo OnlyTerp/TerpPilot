@@ -23,7 +23,7 @@ def until(test, wait=3):
 def session(alone=True, say=None):
     s = app.Session.__new__(app.Session); s.pushed, s.told, s.ran, s.speakers, s.whose = [], [], [], Fake(others=lambda: False, surely=lambda *a: False, theirs=lambda *a: False, above=lambda *a: None, on=False), Fake(doubt=lambda *a: "", clicked=lambda *a: None)
     s.push, s.log, s.ringing, s.logs, s.data = lambda **m: s.pushed.append(m), lambda *a, **k: None, False, Path("."), Path(".")
-    s.voice = Fake(say=say or s.told.append, know=lambda t: None, kind="local" if alone else "chatgpt", hush=lambda: None, go_on=lambda: None, sure=True)
+    s.voice = Fake(say=say or s.told.append, know=lambda t: None, kind="local" if alone else "chatgpt", hush=lambda **_: None, go_on=lambda **_: None, sure=True, held=0.0, written=0.0, listens=lambda **_: None, heard_out=lambda *_: False)
     from pilot import TerpPilot
     s.terppilot = TerpPilot(Fake(), Fake(long=10 ** 9, drop=lambda: False, slow=False), lambda *a: False)
     s.terppilot.coming, s.terppilot.has_read = lambda: None, lambda: False
