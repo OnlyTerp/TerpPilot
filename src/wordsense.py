@@ -5,6 +5,7 @@ change its answer. Order can vary; *every* other word must still be accounted
 for. Two possible meanings, a different number or a new qualifier: pass.
 No user text is stored, learned, or used to build an executable step here.
 """
+import functools
 import re
 
 import words
@@ -24,6 +25,7 @@ LITERAL = re.compile(r"[^\w ',.!?:;…–—\-]|(?<!\w)'|'(?!\w)|\b(?:can|could|
 HESITATES = frozenset(("uh", "um", "uhm", "er", "erm", "hmm"))
 
 
+@functools.lru_cache(1)          # each part that compares by meaning asks for the same words of the same order. Only that one, until the next comes
 def phrase(goal):
     if not goal or len(goal) > 280:
         return ''
