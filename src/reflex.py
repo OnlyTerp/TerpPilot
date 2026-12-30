@@ -936,14 +936,17 @@ def named_link(text, page, source):
         name = " ".join((row.get("label") or "").casefold().split())
         if not name or name not in sentence or not re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", sentence):
             continue
-        if found or row["role"] != "Hyperlink" or not usable(row) or not any(c.isalpha() for c in name):
+        if found or not any(c.isalpha() for c in name):
             return None
-        url = row.get("value") or ""
-        if (not re.match(r"https?://[^/\s]+", url) or effects.LEAVES.search(url) or disguise.acts(url, "")
-                or words.DEED.search(name) or effects.alone(name)):
-            return None
-        found = Reflex("click", row, row["label"])
-    return found
+        found = row
+    return found and safe_link(found)
+
+
+def safe_link(row):
+    name, url = row.get("label") or "", row.get("value") or ""
+    if (row["role"] == "Hyperlink" and usable(row) and name and re.match(r"https?://[^/\s]+", url)
+            and not (effects.LEAVES.search(url) or disguise.acts(url, "") or words.DEED.search(name) or effects.alone(name))):
+        return Reflex("click", row, name)
 
 
 def on_page(want, rows, going=False, kind=""):

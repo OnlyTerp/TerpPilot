@@ -1,10 +1,10 @@
 """The answer he just got can name a link, not give permission. No windows or model."""
-import threading, unittest
+import threading, time, unittest
 from types import SimpleNamespace as Fake
 from unittest.mock import patch
 import playit_test as PT
 import injection_test as I
-import app, bars, privacy
+import app, bars, pointat, privacy
 
 
 class Over(BaseException): pass
@@ -83,15 +83,58 @@ class Followup(unittest.TestCase):
                 self.page = Page(*rows)
                 s = answered(self.page, answer)
                 if changed: self.page.doc = (18, 9)
-                rig = self.run_next(s, steps=[I.click()])
+                rig = self.run_next(s)
                 self.assertFalse(rig.did)
-                self.assertEqual(rig.reply["status"], "ask")
+                self.assertGreater(rig.reply["calls"], 0)
 
     def test_a_piece_of_a_word_is_not_a_name(self):
         self.page = Page(PT.link("Orchid", other))
-        rig = self.run_next(answered(self.page, "Orchids are the winners."), steps=[I.click()])
+        rig = self.run_next(answered(self.page, "Orchids are the winners."))
         self.assertFalse(rig.did)
-        self.assertEqual(rig.reply["status"], "ask")
+        self.assertGreater(rig.reply["calls"], 0)
+
+    def test_without_one_name_the_ordinary_planner_gets_the_pointer_and_reply(self):
+        for text in ("An overview of the channels.", "A different one and Orchid Valley are tied."):
+            with self.subTest(text=text), patch.object(I.native, "under_mouse", return_value=(35, 48)):
+                self.page = Page(PT.link("A different one", other), link)
+                rig = self.run_next(answered(self.page, text), "open that")
+                self.assertGreater(rig.reply["calls"], 0)
+                self.assertIn(text, rig.L.brain.heard)
+                self.assertIn("His mouse is on [1]", rig.L.brain.heard)
+
+    def test_new_point_beats_previous_name_but_parked_mouse_does_not(self):
+        for old, want in [((35, 48), first), ((35, 91), other)]:
+            with self.subTest(old=old), patch.object(I.native, "under_mouse", return_value=old) as mouse:
+                self.page = Page(PT.link("A different one", other), link)
+                s = answered(self.page, answer)
+                mouse.return_value = (35, 48)
+                rig = self.run_next(s, "open that")
+                self.assertEqual(rig.did, [want], rig.reply)
+                self.assertEqual(rig.reply["calls"], 0)
+
+    def test_spoken_point_uses_where_it_was_on_that_word(self):
+        run = I.TerpPilot.run
+
+        def with_pointer(pilot, goal, window, *args, **kwargs):
+            points = pointat.Pointat(pilot.host, lambda: (35, 91))
+            pilot.host.addons["pointat"] = points
+            pilot.host.quick = points.quick
+            window.known_page = Fake(number=lambda key: key[0])
+            leaf = Fake(key=(1,), name="A different one", role="Hyperlink", at=window.rows[1]["at"],
+                        value=other, secret=False, can=True, el=Fake(GetCurrentPropertyValue=lambda n: 0))
+            points.trail.words.extend([("open", now - 2, now - 1.7), ("that", now - 1.6, now - 1.3)])
+            points.trail.path.extend((now + k / 10, 35, 48 if -27 < k < -5 else 91) for k in range(-50, 0))
+            points.trail.spots.append((now - 2.5, 35, 48, Fake(top=7, leaf=leaf, ours=[])))
+            return run(pilot, goal, window, *args, **kwargs)
+
+        with (patch.object(I.native, "under_mouse", return_value=(35, 91)), patch.object(I.TerpPilot, "run", with_pointer),
+              patch.object(pointat, "fresh", lambda leaf: leaf), patch.object(pointat, "above", lambda leaf: [leaf])):
+            now = time.perf_counter()
+            s = answered(self.page, answer, typed=False)
+            s.last_reply = s.last_reply._replace(at=now - 4)
+            rig = self.run_next(s, "open that")
+            self.assertEqual(rig.did, [other], rig.reply)
+            self.assertEqual(rig.reply["calls"], 0)
 
     def test_reply_is_brief_and_for_the_next_local_request_only(self):
         s = answered(self.page, answer + " filler" * 70 + " excess")
