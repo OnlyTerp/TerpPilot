@@ -1188,9 +1188,14 @@ def files(host, pairs, said, ask=None, **more):
     deed = note(host, "files", said, back, **more)
 
 
-def folder(host, path):
-    """A folder made for a move. It goes again, if nothing else is in it."""
+def folder(host, path, *, stamp=None):
+    """A new folder. It goes again only if still ours and empty."""
     def back():
+        if stamp:
+            import system
+            if not system.undo_partial({path: stamp}) or os.path.lexists(path):
+                raise Gone("I couldn't remove the folder. It may have changed or have something in it.")
+            return
         try:
             os.rmdir(path)
         except OSError:
@@ -1199,7 +1204,7 @@ def folder(host, path):
             e = Gone()
             e.alone = "The folder I made is gone or has something in it, so I left it."
             raise e
-    deed = note(host, "files", "", back)
+    deed = note(host, "files", f"Removed the empty folder {os.path.basename(path)}." if stamp else "", back)
 
 
 def recycled(host, paths, *, receipts=None, **more):
