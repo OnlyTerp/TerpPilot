@@ -76,6 +76,11 @@ def places():
     check("nothing is pointed at where there is nothing, and it is asked again", g.step is None and not any(out.drawn) and not out.said and len(out.asked) == 1, (out.drawn, out.said, out.asked))
     says(g, dict(at=[450, 300], act="click", say="Click the bevel tool."))
     check("after the second time he is told so", not g.open and "can't see" in out.said[-1], out.said)
+    g, out = lesson(); says(g, dict(at=[41 / 600, 118 / 400], act="click", say="Click the square."))
+    check("parts of one are a place too, and not the corner", g.step and g.step.row["id"] == 2, (g.step and g.step.row, out.drawn))
+    g, out = lesson(); pictures = []; g.ask = lambda what, picture=False, urgent=False: pictures.append(picture); g.asked = (0, 1, 1, "deep", "controls", None); g.sight.blind = False
+    g.hear(g.asked, dict(at=[.3, .1, .02, .02], act="click", say="Click the name in line 2.")); check("a place without a picture: the picture is taken first", g.open and pictures == [True] and not out.said, (g.open, pictures, out.said))
+    g.asked = (0, 1, 1, "deep", "image", None); g.hear(g.asked, dict(at=[.3, .1, .02, .02], act="click", say="Click the name in line 2.")); check("and parts of one count there as well", g.step and g.step.at == [300, 100, 20, 20], g.step and g.step.at)
     g, out = lesson(); says(g, dict(on=77, act="click", say="Click the bevel tool."))
     check("a number that is not there is not pointed at", g.step is None and not any(out.drawn) and not out.said, (out.drawn, out.said))
     g, out = lesson(); says(g, dict(on=1, act="click", say="Click the round one.", unsure=True))

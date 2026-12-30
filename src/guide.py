@@ -127,7 +127,7 @@ LET = re.compile(r" (?:(?:but|and) )?(?:dont|do not) (?:you )?(?:do|press|click|
 NAMELESS = rf"(?:this|that|the)(?: (?:little|small|weird|strange))?(?: (?:button|icon|thing|symbol|one|tool|box|switch|slider|tab|field|menu))?(?: (?:here|there|{'under my mouse|my mouse is on|im pointing at|i am pointing at'}))?"
 WHATS = re.compile(rf"^{SOFT}(?:what (?:does|do|is|would) {NAMELESS}(?: (?:even|actually))?(?: (?:do|for|mean|good for))?|whats {NAMELESS}(?: (?:for|do|good for))?|explain {NAMELESS})$")
 # Anywhere in what he says: people tell half a story before they ask
-TOLD = re.compile(r"\b(?:how (?:do|can|would|could|should) (?:i|you|we)|how to|how id|where(?: ?s| is| are| do| did| can| would| could)|show me|point (?:at|to|it)|(?:which|what)(?: ?s| is)? (?:the |one )?(?:button|menu|tab|key|thing|box|field)|(?:is|isnt|isn t) there (?:a|an|some|any)\b)")
+TOLD = re.compile(r"\b(?:how (?:do|can|would|could|should) (?:i|you|we)|how to|how id|where(?: ?s| is| are| do| did| can| would| could)|show me|point (?:at|to|it)|(?:which|what)(?: ?s| is| of)? (?:the |these |those |one )?(?:little |small )?(?:buttons|icons|button|menu|tab|key|thing|box|field)|(?:is|isnt|isn t) there (?:a|an|some|any)\b)")
 PLACES = re.compile(r"(?i)\b(?:click|press|select|choose|pick|open|go to|use|look|type|is|under|in)\b.*\b(?:menu|button|icon|tab|toolbar|ribbon|sidebar|panel|dropdown|dialog|checkbox|box|field|cell|ctrl|alt|shift|shortcut)\b")
 NAMES = re.compile(r"\b(?:click|open|press|choose|pick|tick|untick|select|hit|expand|tap|check|uncheck|hover|point)(?: on| over| at)?(?: the)? (.+)")
 INTO = re.compile(r"\b(?:in|into|to)(?: the| this)? (.+)")
@@ -986,12 +986,18 @@ class Lesson:
         if raw is None or raw.get("at") or raw.get("look"):
             if key != self.asked or not key or key[1] != self.n:
                 return
+            if raw and raw.get("at") and all(0 <= v <= 1 for v in raw["at"]) and any(0 < v < 1 for v in raw["at"]):       # parts of one, where thousandths or pixels were asked for: that would be the corner
+                eye = self.sight.sight
+                scale = (eye.given.shape[1] * eye.sent, eye.given.shape[0] * eye.sent) if mode == "painted" else (1000, 1000)
+                raw = dict(raw, at=[v * scale[i % 2] for i, v in enumerate(raw["at"])])
             if mode == "painted" and raw and raw.get("at"):
                 if not (raw := self.placed(raw)):
                     return
             elif raw is None or (raw.get("at") and mode != "image") or (raw.get("look") and mode != "controls"):
                 if raw and raw.get("on") is not None:
                     raw = dict(raw, at=None, look=False)
+                elif raw and mode == "controls":        # it names a place and has seen no picture yet
+                    return self.ask(self.what, True)
                 else:
                     return self.no_picture(mode)
         if isinstance(raw.get("then"), dict) and raw["then"].get("at"):
@@ -1250,7 +1256,7 @@ class Lesson:
             self.ahead.pop(self.n, None)
             self.host.log("guide", do="refused", n=self.n)
             what = f"number {row['id']}" if row and row["id"] is not None else "the place you gave"
-            return self.ask(f'{self.what} Your line was {json.dumps(s.say, ensure_ascii=False)}, but {what} is something else: {json.dumps(str(raw.get("inside"))[:80], ensure_ascii=False)}. Give the right one, or its middle as "at", or say in the line that you cannot see it here and what leads to it.')
+            return self.ask(f'{self.what} Your line was {json.dumps(s.say, ensure_ascii=False)}, but {what} is something else: {json.dumps(str(raw.get("inside"))[:80], ensure_ascii=False)}. Give the right one, or its middle as "at", or say in the line that you cannot see it here and what leads to it.', bool(s.at))
         s.unsure = s.unsure or str(raw.get("is")).casefold() != "yes" or mark in self.refused
         self.show(s, row, aside)
         if self.step is s and self.ahead.get(self.n) is s:
