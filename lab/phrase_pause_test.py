@@ -5,7 +5,7 @@ from types import SimpleNamespace as Fake
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src")]
 import numpy as np
 import soak_test as S
-import ears, wake
+import ears
 FRAME, RATE = ears.FRAME, ears.RATE
 bad = []
 def check(what, got, want=True):

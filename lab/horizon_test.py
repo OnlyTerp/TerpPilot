@@ -9048,6 +9048,7 @@ class Calls(unittest.TestCase):
         s.terppilot, s.desktop = planner(Stage(), lambda t: "look wait\n")
         s.terppilot.brain.slow = True
         s.terppilot.brain.reads_ahead = True   # a local planner allowed to read the window when idle
+        s.think_ahead = lambda: True
         s.lane, s.jobs, s.epoch = threading.RLock(), queue.Queue(), 1
         s.state, s.alone, s.mode, s.playing, s.piece = "live", True, "", False, ("", 0)
         s.active = s.pending = s.head = None
