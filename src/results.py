@@ -18,6 +18,7 @@ from urllib.parse import parse_qsl, unquote, urlencode, urljoin, urlsplit
 
 import count
 import page as pages
+import pagelist
 import pilot
 import reflex
 import surf
@@ -757,6 +758,21 @@ def numbered(items):
     return merge(out)
 
 
+def listed(rows, here):
+    """The things in the page's own list, see pagelist.py: with its prices and all. Where that says nothing, the biggest list of prices."""
+    items, g = cards(rows, ()), pagelist.own(rows, here, bare=False)
+    if not g:
+        return items
+    theirs = {home(t.to) for t in g.things if t.to}
+    same = [i for i in items or [] if home(i.address) in theirs]
+    if same and len(same) >= .8 * len(g.things):
+        return merge([i if i.ad else replace(i, ad=any(t.ad for t in g.things if home(t.to) == home(i.address))) for i in same])
+    mine = [replace(pagelist.item(t), ad=t.ad) for t in g.things]
+    if sum(i.price is not None or i.rating is not None or i.minutes is not None for i in mine) < .7 * len(mine):
+        return None if theirs else items
+    return numbered([i for i in mine if i.name])
+
+
 def merge(*lists):
     """Several readings as one list: screens of one page, or page after page. The same thing is counted once, and what one reading did not see is filled in from another."""
     out = {}
@@ -1094,7 +1110,7 @@ class Results:
         for tries in range(2):
             try:
                 rows, scoped = every(page)
-                items = cards(rows, ())
+                items = listed(rows, page.url)
                 if items:
                     return items, True
                 if scoped:
@@ -1113,9 +1129,16 @@ class Results:
         if window is None or not hasattr(window, "tap"):
             raise Trouble("there is no web page in front")
         want = self.asked(step)
-        items, whole = self.read(window)
         self.opened = ""
-        return answer(items, want, whole) if want["act"] != "open" else self.open(window, items, want, whole)
+        try:
+            items, whole = self.read(window)
+            return answer(items, want, whole) if want["act"] != "open" else self.open(window, items, want, whole)
+        except Unsure:
+            if want.keys() - {"act", "by", "n"} or want["act"] != "open" or self.opened:
+                raise
+            other = pagelist.Pagelist(self.host)            # no list of prices, but perhaps a table: "the cheapest" of the tokens
+            other.serve(dict(do="pick", by=want["by"]), window)
+            self.opened = other.outcome.removeprefix("Opened ").rstrip(".")
 
     @staticmethod
     def asked(step):
@@ -1151,6 +1174,9 @@ class Results:
         if not top:
             raise (Trouble if some or described(want) else Unsure)(f"none of {looked(items, whole)} is {described(want, sign) or 'priced or rated'}, as far as the page says")
         best = top[0]
+        if best.row is not None and best.row["role"] in ("Button", "ListItem") and not best.address:          # "Book" on that line
+            self.opened = tell(best, False)
+            return pagelist.Pagelist(self.host).press(page, best.row)
         if not best.address or best.row is None or not leads(best.row):
             raise Unsure(f"{short(best.name)} has no link of its own")
         me = self.host.terppilot
