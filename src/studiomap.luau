@@ -50,7 +50,8 @@ if op=='lag' then
         end
         if i%500==0 then task.wait() end
     end
-    return report(('Workspace: %d parts, %d unanchored (%d in %s), %d collidable, %d meshes, %d lights, %d scripts including modules. Physics is a candidate, not a measured cause. Compare Physics and render time in MicroProfiler. Nothing changed.'):format(total,loose,largest,where,colliders,meshes,lights,code))
+    local counts=('Workspace: %d parts, %d unanchored (%d in %s), %d collidable, %d meshes, %d lights, %d scripts including modules.'):format(total,loose,largest,where,colliders,meshes,lights,code)
+    return report(if q.counts then counts else counts..' Physics is a candidate, not a measured cause. Compare Physics and render time in MicroProfiler. Nothing changed.')
 end
 local function localEdit()
     return game.GameId==0 and game.PlaceId==0 and not game:GetService('RunService'):IsRunning()
@@ -63,6 +64,18 @@ local function named(list, class, suffix)
         local stem=suffix and n:match('^(.+)'..suffix..'$')
         return table.find(q.words,n) or stem and table.find(q.words,stem)
     end)
+end
+local function choose(question,list,accept)
+    local names={}
+    for _,o in list do
+        if accept(o) then
+            local name=o:GetFullName():gsub('[%c?]',' '):sub(1,90)
+            if not table.find(names,name) then table.insert(names,name) end
+            if #names==4 then break end
+        end
+    end
+    table.sort(names)
+    return ask(question..(if #names>0 then ' ('..table.concat(names,', ')..')' else '')..'?')
 end
 local function physical(o) return o:IsA('BasePart') and not o:IsA('Terrain') end
 local function safe(o)
@@ -181,7 +194,9 @@ if op=='lamps' or op=='trees' then
         local road=selection[1]
         if #selection~=1 or not physical(road) or not road:IsDescendantOf(workspace) or road.CFrame.UpVector.Y<.999
             or clean(road.Name)=='part' or clean(road.Name)=='model' then
-            return ask('Which straight, level road part should I use?')
+            return choose('Which straight, level road part should I use',workspace:GetDescendants(),function(o)
+                return physical(o) and clean(o.Name):find('road')
+            end)
         end
         if q.road and clean(road.Name)~=q.road then return ask('Which selected road matches that name?') end
         local w,d=road.Size.X,road.Size.Z
@@ -225,7 +240,19 @@ if op=='lamps' or op=='trees' then
         local sides=if q.both then 'both sides' else 'one side'
         note=('%d anchored lamps beside %s, facing the road from %s. Left road and %s unchanged.'):format(#places,road:GetFullName(),sides,source:GetFullName())
     else
-        for _,old in workspace:GetDescendants() do
+        local scope=workspace
+        if q.front then
+            local current=selection[1]
+            if #selection~=1 or not current:IsDescendantOf(workspace)
+                or not (current:IsA('Model') or current:IsA('Folder')) or clean(current.Name)==q.old then
+                return choose('Which group of trees should I replace',workspace:GetChildren(),function(o)
+                    return o:IsA('Model') or o:IsA('Folder')
+                end)
+            end
+            scope=current
+            bind(scope)
+        end
+        for _,old in scope:GetDescendants() do
             if old:IsA('Model') and clean(old.Name)==q.old then
                 if not inspect(old) or #places>=200 then return ask('Which smaller set of script-free models should I replace?') end
                 -- A custom pivot need not be at the foot of either model.
@@ -247,7 +274,7 @@ if op=='lamps' or op=='trees' then
             end
         end
         if #places==0 then return ask('What is the exact old model name in Workspace?') end
-        note=('Replace %d %s models in Workspace with anchored copies of %s. Left base positions, facing and source unchanged.'):format(#places,places[1].old.Name,source:GetFullName())
+        note=('Replace %d %s models in %s with anchored copies of %s. Left base positions, facing and source unchanged.'):format(#places,places[1].old.Name,scope:GetFullName(),source:GetFullName())
     end
     apply=function()
         assert(scripts(source)==0)
@@ -263,8 +290,17 @@ if op=='lamps' or op=='trees' then
         end
     end
 elseif op=='anchor' then
-    local root=named(workspace:GetDescendants(),function(o) return o:IsA('Folder') or o:IsA('Model') end)
-    if not root then return ask('Under which single folder or model should I anchor loose parts?') end
+    local function group(o) return o:IsA('Folder') or o:IsA('Model') end
+    local list=workspace:GetDescendants()
+    local root=named(list,group)
+    if q.front then
+        local current=selection[1]
+        if #selection~=1 or not group(current) or not current:IsDescendantOf(workspace) or (root and current~=root) then
+            return choose('Which group should I anchor',workspace:GetChildren(),group)
+        end
+        root=current
+    end
+    if not root then return choose('Which group should I anchor',workspace:GetChildren(),group) end
     bind(root)
     local fixed,locked=0,0
     for i,p in root:GetDescendants() do
@@ -284,8 +320,13 @@ elseif op=='clean' then
     bind(base,base.CFrame,base.Size)
     local y=base.CFrame.Position.Y-base.Size.Y/2-8
     local examples={}
-    for _,p in workspace:GetChildren() do
-        if p:IsA('Part') and not p.Anchored and not p.Locked and p.CFrame.Position.Y+p.Size.Magnitude/2<y
+    if q.front and #selection==0 then
+        return choose('Which loose parts below the map should I remove',workspace:GetChildren(),function(p)
+            return p:IsA('Part') and not p.Anchored and p.CFrame.Position.Y<y
+        end)
+    end
+    for _,p in (if q.front then selection else workspace:GetChildren()) do
+        if p.Parent==workspace and p:IsA('Part') and not p.Anchored and not p.Locked and p.CFrame.Position.Y+p.Size.Magnitude/2<y
             and not clean(p.Name):find('basement') and not clean(p.Name):find('underground')
             and #p:GetChildren()==0 and #p:GetConnectedParts(true)==0 then
             if #examples<3 then table.insert(examples,p.Name) end
@@ -307,8 +348,15 @@ elseif op=='sign' or op=='guide' then
     if not spawn then return ask('Which single spawn should I use?') end
     bind(spawn,spawn.CFrame)
     if op=='sign' then
-        local sign=named(world,function(o) return physical(o) and clean(o.Name):match('sign$') end,'sign')
-        if not sign then return ask('Which sign should I enlarge?') end
+        local function board(o) return physical(o) and clean(o.Name):match('sign$') end
+        local sign=named(world,board,'sign')
+        if q.front then
+            local current=selection[1]
+            if #selection==1 and board(current) and current:IsDescendantOf(workspace) and (current==sign or (not sign and q.unnamed)) then
+                sign=current
+            else sign=nil end
+        end
+        if not sign then return choose('Which sign should I enlarge',world,board) end
         local face=unique(sign:GetChildren(),function(o) return o:IsA('SurfaceGui') end)
         local label=face and unique(face:GetChildren(),function(o) return o:IsA('TextLabel') end)
         local eye=spawn.CFrame.Position+v(0,5,0)
@@ -392,8 +440,19 @@ elseif op=='sign' or op=='guide' then
 elseif op=='fit' or op=='style' then
     local gui=game:GetService('StarterGui')
     if op=='fit' then
-        local frame=named(gui:GetDescendants(),function(o) return o:IsA('Frame') end,'window')
-        if not frame or not frame.Parent:IsA('ScreenGui') or frame.Parent.ScreenInsets~=Enum.ScreenInsets.CoreUISafeInsets then return ask('Which top-level window uses the core safe area?') end
+        local function panel(o) return o:IsA('Frame') and o.Parent:IsA('ScreenGui') end
+        local list=gui:GetDescendants()
+        local frame=named(list,panel,'window')
+        if q.front then
+            local current=selection[1]
+            if current and current:IsA('GuiButton') then current=current.Parent end
+            if #selection~=1 or not panel(current) or not current:IsDescendantOf(gui)
+                or (current~=frame and (frame or not q.unnamed)) then
+                return choose('Which window should I fit',list,panel)
+            end
+            frame=current
+        end
+        if not frame or frame.Parent.ScreenInsets~=Enum.ScreenInsets.CoreUISafeInsets then return choose('Which top-level window uses the core safe area',list,panel) end
         local buttons={}
         for _,o in frame:GetChildren() do
             if o:IsA('GuiButton') then table.insert(buttons,o)
@@ -413,7 +472,11 @@ elseif op=='fit' or op=='style' then
         note=('Center %s inside the safe area on all sizes; %d buttons, %d pixels tall. Left labels and other windows alone.'):format(frame:GetFullName(),#buttons,height)
     else
         local donor=selection[1]
-        if #selection~=1 or not donor:IsA('TextButton') or not donor:IsDescendantOf(gui) then return ask('Which single text button in StarterGui should I copy from?') end
+        if #selection~=1 or not donor:IsA('TextButton') or not donor:IsDescendantOf(gui) then
+            return choose('Which window contains the button to copy from',gui:GetDescendants(),function(o)
+                return o:IsA('Frame') and o.Parent:IsA('ScreenGui')
+            end)
+        end
         local count=0
         local corner=donor:FindFirstChildOfClass('UICorner')
         if corner then bind(corner,corner.CornerRadius) end
@@ -422,7 +485,8 @@ elseif op=='fit' or op=='style' then
         if q.sample and clean(donor.Name):gsub('button$','')~=q.sample then return ask('Which selected button matches that name?') end
         local scope=if q.panel then donor.Parent else gui
         bind(scope)
-        for _,o in scope:GetDescendants() do
+        local targets=if q.panel then scope:GetChildren() else scope:GetDescendants()
+        for _,o in targets do
             if o:IsA('GuiButton') and o~=donor then
                 local other=o:FindFirstChildOfClass('UICorner')
                 if not o:IsA('TextButton') or (corner==nil)~=(other==nil) then return ask('Which buttons have matching text and corner controls?') end

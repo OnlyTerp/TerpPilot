@@ -1249,6 +1249,96 @@ class World(Ground):
                 self.assertEqual(before, self.run.state())
                 self.assertEqual(reply.end()[0], "ask")
 
+    def test_contextual_buttons_are_not_every_menu(self):
+        for words in ("Match every button in this set to the selected one",
+                      "Match the buttons in this set to the selected one. Don't change the captions.",
+                      "Make these buttons look like the selected one",
+                      "Make all the buttons here look like this one",
+                      "Give all buttons the same style as this button"):
+            with self.subTest(words=words):
+                before = self.open(sel="button", neighbor=True)
+                self.say(words)
+                after = self.run.state()
+                for key, row in before.items():
+                    if ".Neighbor." in row["path"] or ".Equip" in row["path"]:
+                        self.assertEqual(after[key], row)
+                donor = next(p for p in before.values() if p["path"].endswith(".Shop.Equip"))
+                self.assertEqual({p["bg"] for p in after.values() if p["kind"] == "TextButton"
+                                  and ".Shop." in p["path"]}, {donor["bg"]})
+                self.reverse(before)
+
+    def test_no_donor_or_target_asks_with_distinguishing_names(self):
+        before = self.open(neighbor=True)
+        for text in ("Match every button in this set to the selected one",
+                     "Fit this window on phones"):
+            reply = self.say(text)
+            self.assertEqual(reply.end()[0], "ask")
+            self.assertIn("Neighbor", reply)
+            self.assertIn("Shop", reply)
+            self.assertEqual(reply.count("?"), 1)
+            self.assertFalse(self.run.history)
+            self.assertEqual(before, self.run.state())
+
+    def test_selected_objects_do_not_widen_to_the_place(self):
+        before = self.open(sel="debris")
+        self.say("Clean up these loose parts that fell below the map")
+        after = self.run.state()
+        self.assertEqual([p["path"] for k,p in before.items() if k not in after], ["Workspace.Debris1"])
+        self.reverse(before)
+        before = self.open(sel="frame", neighbor=True, broken=True)
+        self.assertEqual(self.say("Fit the selected Missing window on phones").end()[0], "ask")
+        self.assertEqual(before, self.run.state())
+        self.say("Fit this window on phones")
+        after = self.run.state()
+        for k,p in before.items():
+            if ".Neighbor" in p["path"]:
+                self.assertEqual(after[k], p)
+            elif p["kind"] == "TextButton":
+                self.assertGreaterEqual(after[k]["size"][3], 44)
+        self.reverse(before)
+        before = self.open(sel="sign")
+        self.say("Make this sign readable from spawn")
+        self.assertTrue(next(p["scaled"] for p in self.run.state().values() if p["kind"] == "TextLabel"))
+        self.reverse(before)
+
+    def test_context_is_not_a_change_or_an_amount(self):
+        before = self.open(map="city")
+        self.say("The city has two floors. Put ground arrows to the Arena from spawn.")
+        arrows = [v for v in self.run.state().values() if v["path"].endswith(".Arrow")]
+        self.assertEqual(len(arrows), 26)
+        self.assertTrue(all(not p["solid"] and p["anchor"] for p in arrows))
+        self.reverse(before)
+        for text in ("Put ground arrows to the Arena from spawn on two floors",
+                     "The city has two floors, add two arrows to the Arena from spawn"):
+            self.assertEqual(self.say(text).end()[0], "ask")
+            self.assertFalse(self.run.history)
+            self.assertEqual(before, self.run.state())
+
+    def test_counts_only_not_estimates_and_lighting_only_not_geometry(self):
+        before = self.open(map="hills")
+        counts = self.say("This map is lagging. Just give me the counts for parts, lights and scripts in Workspace.")
+        self.assertIn("3960 parts", counts)
+        self.assertIn("24 lights", counts)
+        self.assertNotIn("Physics", counts)
+        self.assertEqual(before, self.run.state())
+        self.say("Make this map night. Set Lighting ClockTime to 21 and Brightness to 0.2. Leave the road and bridge geometry alone.")
+        state = self.run.state()
+        for k,p in before.items():
+            if p["kind"]=="Lighting":
+                self.assertEqual((state[k]["clock"], state[k]["bright"]), (21, .2))
+            else:
+                self.assertEqual(state[k], p)
+        self.reverse(before)
+
+    def test_repeated_ui_height_must_agree(self):
+        before = self.open(broken=True)
+        text = "Fit the Shop panel on phones. Make the buttons exactly 49 pixels tall. Keep it at "
+        self.assertEqual(self.say(text+"53 pixels.").end()[0], "ask")
+        self.assertEqual(before, self.run.state())
+        self.say(text+"49 pixels, no other value.")
+        self.assertEqual({p["size"][3] for p in self.run.state().values() if p["kind"]=="TextButton"}, {49})
+        self.reverse(before)
+
     def test_scoped_style_never_reaches_neighboring_list(self):
         before = self.open(sel="button", neighbor=True)
         self.say("Match every button in the list to the selected one")

@@ -40,7 +40,7 @@ def settings(op, text, numbers):
             if not 44 <= args['height'] <= 80:
                 return
             rest = rest[:hit.start()] + rest[hit.end():]
-            rest = re.sub(rf'\buse {args["height"]}(?=[,.!?]|$)', '', rest)
+            rest = re.sub(rf'\b(?:use|keep (?:it|them) at) {args["height"]}(?: (?:pixels?|px|points?))?(?=[,.!?]|$)', '', rest)
     rest = re.sub(r'\b(?:this one|that one|selected one|the one|one selected|one row|one building|one step|one undo|one button|each one|every one|old one|new one)\b', '', rest)
     if numbers.search(rest) or re.search(r'\d|%|#|\b(?:half|quarter|double|triple|twice|percent|dozen|hundred|thousand)\b', rest):
         return
@@ -59,10 +59,14 @@ def request(text, numbers):
             return studiolive.question('I won’t purchase or insert anything. Which listing and price do you want to review yourself?')
         if has('scan|inspect|check|insert|use|run|add|import|script'):
             return dict(act='job', kind='map', op='scan')
-    if has('map|place|world') and has(r'lag\w*|stutter\w*|chug\w*|slow\w*|frame drops?|fps|hitch\w*|performance') and has('why|what|where|find|check|diagnose|investigate|evidence|look|tell|figure|cause'):
+    if has('map|place|world') and has(r'lag\w*|stutter\w*|chug\w*|slow\w*|frame drops?|fps|hitch\w*|performance') and has('why|what|where|find|check|diagnose|investigate|evidence|look|tell|figure|cause|counts?|numbers|how many'):
         if has('(?:micro ?)?profiler|frame time|timings?'):
             return studiolive.question("I can't read the live MicroProfiler. Counts won't tell us frame time. Which profiler labels and timings can you share?")
-        return dict(act='job', kind='map', op='lag')
+        return dict(act='job', kind='map', op='lag', counts=bool(has('counts?|how many|numbers')))
+    # Descriptions of the setting are not quantities, targets or corrections.
+    # Retain imperatives and restrictions, including quantities after "on".
+    text = re.sub(r"\b(?:the |this |our )?(?:city|map|place|town|building)(?: has| with|(?:'s| is) (?:pretty |really )?(?:dense|packed|busy) with) (?:two|three|four|\d+) (?:floors|levels|stories|storeys)\b", '', text)
+    text = re.sub(r'\b(?:two|three|four|\d+)[ -](?:floor|story|storey|level) (?=city|town|map|building)', '', text)
     ops = {
         'lamps': has(LAMP) and has('road|street|avenue|path'),
         'trees': has(r'old[ _-]?[a-z]+') and has(r'new[ _-]?[a-z]+') and has(r'swap\w*|replac\w*|switch\w*|substitute|trade|convert'),
@@ -71,7 +75,7 @@ def request(text, numbers):
         'fit': has(r'mobile|phones?|iphone\w*|small screens?') and has(r'\w*(?:window|panel|frame|menu|dialog)|shop ui') and has(r'fit\w*|cut(?:ting)? off|off[ -]?screen|wide|overfl\w*|clip\w*|spill\w*|cramp\w*|resize|scal\w*|too big|responsive|unreachable|tiny'),
         'style': has('buttons?|textbuttons?') and has('selected|selection|this one|this button|highlighted') and has(r'styl\w*|match\w*|look|same|copy|like|consistent'),
         'clean': has(r'below|underneath|under|beneath') and has('map|world|baseplate') and has('parts|debris|pieces|junk|blocks'),
-        'anchor': has('anchor|anchoring|be anchored') and has('unanchored|loose|everything|all|every|whole|entire'),
+        'anchor': has('anchor|anchoring|be anchored|set everything to anchored') and has('unanchored|loose|everything|all|every|whole|entire'),
         'night': has(r'night(?:time)?|midnight') and has('lighting|map|world|place|version|scene'),
     }
     matches = [key for key, value in ops.items() if value]
@@ -86,12 +90,22 @@ def request(text, numbers):
     # Constraints about future undo or avoiding overlap aren't negative
     # instructions about which objects to change.
     if op == 'night':
-        text = re.sub(r'\b(undo|undoable|revert)\b[^.;!?]{0,40}\bif (?:it looks bad|i hate it|i don.t like it|the team hates it)[.!?]*$', r'\1', text)
+        text = re.sub(r'\b(undo|undoable|revert)\b[^.;!?]{0,40}\bif (?:it looks bad|i hate it|i don.t like it|the team hates it)(?=[.!?]|$)', r'\1', text)
+        text = re.sub(r"\b(?:leave|do not touch|don't touch) (?:the )?(?:(?:roads?|bridges?|buildings?|terrain|map|world|and|all|the) )*(?:geometry|roads?|buildings?|bridge|terrain)(?: alone| unchanged)?(?=[,.!?]|$)", '', text)
+    if op == 'trees':
+        text = re.sub(r"\b(?:don't|do not) (?:move|rotate) (?:them|any of them)\b", '', text)
+    if op == 'clean':
+        text = re.sub(r"\b(?:the )?(?:underground )?basement (?:is|was) (?:supposed|meant) to be there,? (?:so )?(?:leave|keep) (?:that|it) alone\b", 'keep the basement', text)
     if op == 'fit':
         text = re.sub(r"\b(?:don't|do not) let (?:them|anything|the buttons) overlap\b", '', text)
+        text = re.sub(r'\bno other value(?=[.!?]|$)', '', text)
     if op == 'lamps':
-        text = re.sub(r"\bi was going to (?:say|ask for)\b(?=[^.;!?]*\bactually\b)", '', text)
+        text = re.sub(r"\bi was going to (?:say|ask for)\b(?=[^.;!?]*\b(?:actually|no|instead|wait)\b)", '', text)
+    if op == 'guide':
+        text = re.sub(r"\bno (?:clue|idea)\b|\bactually (?=lead|show|help|guide|find)", '', text)
     if op == 'sign':
+        if has(r'(?:only|just) (?:the )?size|size only|keep .*colou?rs?'):
+            return studiolive.question('May I also adjust the label contrast for readability?')
         text = re.sub(r'\bmake it (?=(?:bigger|larger|readable|legible)\b)', 'make ', text)
     last = CORRECTION.split(text)[-1]
     if (re.match(r"^(?:hey[, ]+)?(?:what|why|when|where|how|would i|can i|can we|is|does|do i|should|stop|never|don't|do not)\b", text)
@@ -101,7 +115,7 @@ def request(text, numbers):
         return studiolive.question(ASK)
     if re.search(r"\b(?:don't|do not|never|not|avoid|without|leave|keep)\b[^.;!?]*\b(?:anchor|swap|replace|make|change|touch|edit|move|delete|remove|add|put|place|style|resize|create|use|fix|any(?:thing)?|alone)\b", text):
         # Only accept explicit preservation of fields outside the operation.
-        safe = {'style':r'labels?|positions?|text|wording|layout|size|move', 'sign':r'text|wording|words|message',
+        safe = {'style':r'captions?|labels?|positions?|text|wording|layout|size|move', 'sign':r'text|wording|words|message',
                 'trees':r'locations?|positions?|rotation|orientation|facing|pivot|cframe', 'clean':r'basement|underground'}
         for clause in re.findall(r"\b(?:don't|do not|never|not|avoid|without|leave|keep)\b[^.;!?]*",text):
             if op == 'clean' and has('basement') and re.fullmatch(r"(?:don't|do not) touch (?:that|it)", clause):
@@ -154,9 +168,10 @@ def request(text, numbers):
             old = new
         args.update(old='old'+old, new='new'+new, pivot=bool(has('pivots?|cframes?')))
     elif op == 'style':
-        if not re.search(r'\b(?:all|every|each|across)\b', last) or has('only the selected|except|aside from|apart from|only in|just in|keep .* colors?|keep .* fonts?'):
+        if not re.search(r'\b(?:all|every|each|across|these|buttons (?:here|in this|on this))\b', last) or has('only the selected|except|aside from|apart from|only in|just in|keep .* colors?|keep .* fonts?'):
             return studiolive.question(ASK)
-        args['panel'] = bool(has(r'(?:in|on|inside|under|across) (?:the |this )?(?:menu|panel|window|frame|screen|list)'))
+        local = has(r'this|these|here|current|set|panel|menu|window|frame|screen|list|group|nearby')
+        args['panel'] = bool(local or not has(r'startergui|entire (?:game|place)|whole (?:game|place)'))
         if has(r'(?:in|on|inside|under|across) (?:the |this )?(?!the\b|this\b)\w+ (?:menu|panel|window|frame|screen|list)'):
             return studiolive.question('Which single panel contains the buttons that should match?')
         sample = re.search(r'\b(?:selected|highlighted) ([a-z][a-z0-9_]*) button\b', text)
@@ -174,6 +189,13 @@ def request(text, numbers):
         return studiolive.question(ASK)
     elif op == 'night' and has('copy|duplicate|clone|separate|backup|save|preserve|keep the original|day version|cycle|noon|sunrise'):
         return studiolive.question('Should I adjust Lighting only in an unpublished copy you already opened?')
+    if op in ('trees', 'anchor', 'fit', 'sign', 'clean'):
+        context = re.sub(r'\bthis (?:map|place|world)\b', '', text)
+        args['front'] = bool(re.search(r"\b(?:these|here|selected|this(?! (?:is|was|has|one.s|time)\b))\b", context))
+        if op in ('fit', 'sign'):
+            args['unnamed'] = bool(re.search(r'\b(?:this|selected) (?:window|panel|menu|frame|sign)\b', context))
+        if op == 'anchor' and args['front'] and re.search(r'\b(?:under|in|inside|across) (?:the )?(?!this\b|these\b|selected\b)\w+', context):
+            return studiolive.question(ASK)
     if op in ('guide','sign','anchor','fit'):
         # Match only names the person actually said, never select a likely neighbour.
         # A superseded or negated name is never a fallback when the final
@@ -204,7 +226,10 @@ def run(owner, window, conn, op, **args):
     fields = dict(op=op, **args)
     result = studioplace.studio(conn, 'studiomap', fields)
     if result.startswith('ask:'):
-        return Outcome('nothing', result[4:])
+        question = result[4:]
+        if len(question) > 900 or not question.isprintable() or privacy.secret(question):
+            question = 'Which target can you select in Studio?'
+        return Outcome('nothing', question)
     if result == 'local':
         raise pc.Trouble('Use an unpublished local copy, disconnected from live player data.')
     if not result.startswith('{'):

@@ -286,9 +286,11 @@ end
 if q.neighbor then
     local neighbor=frame:Clone()
     neighbor.Name='Neighbor'
+    neighbor.Visible=false
     neighbor.Parent=screen
 end
-if q.sel=='road' then selected={road} elseif q.sel=='lamp' then selected={lamp} end
+local choice=({road=road,lamp=lamp,sign=sign,grove=grove,district=district,frame=frame,debris=ws:FindFirstChild('Debris1')})[q.sel]
+if choice then selected={choice} end
 -- Broad phase for independent ray/box tests. Store the initial part extents;
 -- post-edit probes use the live scene rather than this index.
 local buckets={}
@@ -377,6 +379,7 @@ local function snapshot()
             if o.WorldPivot then row.at=arr(o.WorldPivot.Position);row.dir=arr(o.WorldPivot.LookVector) end
             if o==lighting then row.clock=o.ClockTime;row.bright=o.Brightness;row.ambient=o.Ambient and o.Ambient:ToHex();row.outdoor=o.OutdoorAmbient and o.OutdoorAmbient:ToHex() end
             if o.CornerRadius then row.radius=o.CornerRadius.Offset end
+            if o.Visible~=nil then row.visible=o.Visible end
             if o.FontFace then row.font=tostring(o.FontFace);row.border=o.BorderSizePixel end
             if o.AnchorPoint then row.pivot={o.AnchorPoint.X,o.AnchorPoint.Y} end
             if o.Position then row.pos=ud(o.Position);row.size=ud(o.Size);row.text=o.Text;row.scaled=o.TextScaled;row.pt=o.TextSize;row.bg=o.BackgroundColor3 and o.BackgroundColor3:ToHex();row.fg=o.TextColor3 and o.TextColor3:ToHex() end
