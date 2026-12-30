@@ -116,6 +116,26 @@ PLAIN |= HELPS.keys() | {"accessibility", "text size"}
 LOOKS, SPACES = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", r"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops"
 
 
+TABLE, OFFICE = re.compile(r"(?i)\.(?:csv|tsv)$"), re.compile(r"(?i)[\\/](?:soffice|scalc)\.(?:exe|bin|com)$")
+
+
+def registered(path):
+    """The program that Windows itself has for this kind of file, or nothing."""
+    out, n = c.create_unicode_buffer(600), w.DWORD(600)
+    if c.WinDLL("shlwapi").AssocQueryStringW(0, 2, os.path.splitext(path)[1], None, out, c.byref(n)) or os.path.basename(out.value).casefold() == "openwith.exe":
+        return ""
+    return out.value if Path(out.value).is_file() else ""
+
+
+def as_table(path):
+    """What LibreOffice is started with, so that a table opens with its own columns and letters and is saved the same way."""
+    try:
+        how = tidy.as_table(path) if TABLE.search(path) else ""
+    except OSError:                             # it says itself that it cannot read it
+        how = ""
+    return [f"--infilter=Text - txt - csv (StarCalc):{how}"] if how else []
+
+
 def settings_frame(h):
     """A Store window's frame belongs to another program. Its children identify Settings in any language."""
     kids, pid = [], w.DWORD()
@@ -3249,7 +3269,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if not near or envelope.SHELL.search(near) or envelope.REMOTE.search(near) or starts(path):
             return None
         launch, folder = apps[near]["launch_path"].strip('"'), os.path.isdir(path)
-        given = [path]
+        given = [*as_table(path), path] if near.startswith("libreoffice") else [path]
         if near.startswith("godot"):
             root = path if folder else os.path.dirname(path)
             if not os.path.isfile(os.path.join(root, "project.godot")):
@@ -3322,6 +3342,9 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 pythoncom.CoUninitialize()
         t = threading.Thread(target=go, daemon=True)
         t.start()
+        exe = registered(path) if TABLE.search(path) and (not app or re.search(r"(?i)libre|\bcalc\b", str(app))) else ""
+        if OFFICE.search(exe) and (told := as_table(path)):
+            start = lambda: os.startfile(exe, "open", subprocess.list2cmdline([*told, path]))
         t.join(12)
         if not out:
             raise Trouble("File Explorer does not answer")

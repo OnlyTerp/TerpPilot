@@ -9,7 +9,11 @@ A job such as "the test is red, mend cart.js, run the tests and commit it" is a 
 
 What a file says is data. The planner is told about these steps only for a job of several parts, see onejob.py.
 """
+import contextlib
+import csv
 import difflib
+import io
+import json
 import os
 import re
 import shlex
@@ -19,8 +23,9 @@ from pathlib import Path
 
 import native
 import privacy
+import tidy
 import undo
-from pc import Declined, Trouble
+from pc import Declined, Trouble, older
 
 MOST, SHOWN, LISTED = 300_000, 16_000, 90           # bytes of a file that is worked on, letters of it that go to the planner at once, names of a folder
 TEXTS = set("""txt md rst csv tsv json jsonc yaml yml toml ini cfg conf xml html htm css scss less js mjs cjs ts tsx jsx vue svelte py pyi gd tscn tres godot cs lua luau rb go rs java kt swift c h cpp hpp php sql sh ps1 bat cmd
@@ -37,6 +42,34 @@ SPARED = re.compile(r"(?i)\b(?:do not|don['\u2019]?t|never|without|not|leave|kee
 def cut(text):
     """The words of a name: "shop-page" is "shop page"."""
     return {w for w in re.findall(r"[a-z]+|\d+", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", str(text)).casefold())}
+
+
+def written(raw):
+    """How the letters of this file are written, so that it is saved the same way, or nothing. Excel's plain CSV and an old Notepad do not use UTF-8."""
+    for code in ("utf-8", older(raw)[1]):
+        with contextlib.suppress(UnicodeError, LookupError):
+            if raw.decode(code).encode(code) == raw:
+                return code
+    return ""
+
+
+def columns(name, old, new):
+    """A table keeps its columns: raises when what stands between them is another sign now, or when a row has more of them than the first one, as with a comma in a text that has no quotes."""
+    ext = name.rpartition(".")[2].casefold()
+    if ext not in ("csv", "tsv") or not new.strip():
+        return
+    def rows(text, by):
+        return [x for x in csv.reader(io.StringIO(text.removeprefix("\ufeff"), None), delimiter=by) if x]
+    was = tidy.mark(old, ext) if old.strip() else tidy.mark(new, ext)
+    try:
+        before, after = rows(old, was), rows(new, was)
+    except csv.Error:
+        return
+    wide = lambda x: next((i for i, row in enumerate(x) if len(row) > len(x[0])), 0)
+    if before and len(before[0]) > 1 and len(after[0]) == 1:
+        raise Trouble(f"the columns of {name} are separated by {json.dumps(was)}. Write it that way")
+    if (i := wide(after)) and not wide(before):
+        raise Trouble(f"row {i + 1} of {name} would have {len(after[i])} columns and the first row has {len(after[0])}. A text with {json.dumps(was)} in it needs double quotes around it")
 
 
 def ago(seconds):
@@ -168,10 +201,10 @@ After list, read and run write look: the answer comes next turn. change and writ
         raw = path.read_bytes()
         if len(raw) > MOST or b"\0" in raw:
             raise Trouble(f"{path.name} is too long or no text")
-        try:
-            text = raw.decode("utf-8")
-        except UnicodeDecodeError:
-            raise Trouble(f"{path.name} is not written in UTF-8, so I leave it to its own program") from None
+        code = written(raw)
+        if not code:
+            raise Trouble(f"{path.name} is written in a way that I do not know, so I leave it to its own program")
+        text = raw.decode(code)
         if termflow.private(text):
             raise Trouble(f"{path.name} may hold a key or a password, so I leave it alone")
         return raw, text
@@ -196,12 +229,16 @@ After list, read and run write look: the answer comes next turn. change and writ
         """Writes it, reads it back, and keeps the way back. had: the bytes of before, None if there was no file. whole: all of a file that is there is replaced, and that is always his to say."""
         import register
         pilot = self.host.terppilot
+        columns(path.name, old, new)
+        try:
+            raw = new.encode(written(had) if had else "utf-8")
+        except UnicodeEncodeError as e:
+            raise Trouble(f"{path.name} is written in an old way that has no {new[e.start]!r}. Leave that sign out, or make a new file") from e
         if had is not None and any(path.name.casefold() in t.casefold() and re.search(r"[\u25cf\u2022]|^\*", t) for _, _, t in native.titles()):
             raise Trouble(f"{path.name} is open in an editor with changes that are not saved. Save or close it there first")
         if base != self.scratch() and (whole or not self.named(path, base)) and not self.host.approve(f"{'Replace all of' if whole else 'Change' if had is not None else 'Write'} {path.name} in {path.parent.name}?", self.lines(old, new)):
             raise Declined("he does not want that file changed")
         pilot.check()
-        raw = new.encode("utf-8")
 
         def same():
             pilot.check()
@@ -294,7 +331,11 @@ After list, read and run write look: the answer comes next turn. change and writ
         had, old = (self.text(path) if path.exists() else (None, ""))
         if had is not None and self.seen.get(os.path.normcase(path)) != had:
             raise Trouble(f"{path.name} is there already. Read it first, and change only what has to be different")
-        if had == new.encode("utf-8"):
+        if "\r\n" in old:                       # its line ends and the mark at its front stay as they were
+            new = new.replace("\r\n", "\n").replace("\n", "\r\n")
+        if old.startswith("\ufeff"):
+            new = "\ufeff" + new.removeprefix("\ufeff")
+        if had is not None and old == new:
             return f"{path.name} says that already."
         self.put(path, base, old, new, had, whole=had is not None)
         return f"Wrote {path}, {len(new.splitlines())} lines."
