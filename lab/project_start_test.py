@@ -223,7 +223,7 @@ class Projects(unittest.TestCase):
     def test_what_one_page_cannot_be_is_for_the_brain(self):
         self.alone()
         for raw in 'build a small game in python', 'make me a game in godot about cats':
-            self.assertEqual(projectstart.intent(raw, None), 'build')
+            self.assertEqual(projectstart.intent(raw, None, None), 'build')
             self.assertIsNone(self.a.quick(raw))
         self.assertEqual(self.a.quick('make me a game about cats').name, 'build')
 
