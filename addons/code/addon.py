@@ -37,6 +37,7 @@ MOST = 2000
 
 class Addon:
     DO, WHOLE = {"code"}, True                  # WHOLE: "now" and "please" can be part of a name, and a text keeps its capitals
+    PROOF = "the text in the window was counted again"
     PROMPT = """
     Code he dictates: names, symbols, one line. "say" is his own words, unchanged: names of marks are turned into marks here, never by you.
     {"do":"code","act":"type","say":"if user dot is active colon","lang":"python"}   types it where the cursor is. "lang" only if he names it, else the file in the title says it
@@ -63,7 +64,7 @@ class Addon:
             raise RuntimeError(str(e))
         if not code:
             raise RuntimeError("I did not hear what to write")
-        return f"That is {code}" if act == "say" else self.type(code, window)
+        return self.host.result("done", f"That is {code}", "converted code") if act == "say" else self.type(code, window)
 
     @staticmethod
     def inside(window):
@@ -92,14 +93,14 @@ class Addon:
         for wait in (0, .08, .2):
             time.sleep(wait)
             if before is not None and (now := self.count(code, window)) is not None and now > before:
-                return f"Typed {name}"
-        return f"Sent {name}, but I cannot see it in this window. Have a look before you go on"           # many editors do not tell what is in them. No error: then it would be typed a second time
+                return self.host.result("done", f"Typed {name}", "text count increased")
+        return self.host.result("unsure", f"Sent {name}, but I cannot see it in this window. Have a look before you go on")           # many editors do not tell what is in them. No error: then it would be typed a second time
 
     def paste(self, code, window):
         """More than one line. The clipboard is his again as soon as the window has taken it."""
         title, had = window.title, self.count(code, window)
         if not self.host.approve(f"Paste {len(code.split(chr(10)))} lines of code where the cursor is", code):
-            return "Left as it was."
+            return self.host.result("declined", "Left as it was.")
         window.read()
         if window.title != title or self.terminal(window):
             raise RuntimeError("something else is in front of the cursor now than when I asked, so I wrote nothing")
@@ -111,8 +112,9 @@ class Addon:
                 lent.seen = had is not None and (self.count(code, window) or 0) > had
         gone = " What you had copied before is gone, because another program was holding the clipboard." * lent.lost
         if lent.late:
-            return f"I pasted the code, but the window has not taken it yet. What you had copied before comes back as soon as it has, or in {lent.TAKES} seconds. Have a look before you go on"
-        return ("Typed the code" if lent.seen else "Pasted the code, but I cannot see it in this window. Have a look before you go on") + "." * bool(gone) + gone
+            return self.host.result("unsure", f"I pasted the code, but the window has not taken it yet. What you had copied before comes back as soon as it has, or in {lent.TAKES} seconds. Have a look before you go on")
+        said = ("Typed the code" if lent.seen else "Pasted the code, but I cannot see it in this window. Have a look before you go on") + "." * bool(gone) + gone
+        return self.host.result("done", said, "paste received") if lent.seen else self.host.result("unsure", said)
 
     def count(self, code, window):
         """How often it stands in the window, without the spaces: editors move those by themselves. Nothing when the window cannot be read."""

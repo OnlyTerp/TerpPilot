@@ -6,6 +6,7 @@ Browser mode needs Playwright and Google Chrome; it never uses a personal profil
 The browser adapter reads visible DOM fields into the same row contract as Page.
 Windows UIA and the full planner are not exercised by this adapter.
 """
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 import ast
 import collections
 import http.server

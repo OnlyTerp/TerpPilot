@@ -23,6 +23,7 @@ import tongue
 import undo
 import veil
 from native import u, w
+from outcome import Outcome
 from system import OBS, procs, program, rect, until
 
 APPS = {"zoom.exe": "Zoom", "ms-teams.exe": "Teams", "teams.exe": "Teams", "discord.exe": "Discord", "discordptb.exe": "Discord", "discordcanary.exe": "Discord", "slack.exe": "Slack"}
@@ -296,6 +297,7 @@ def shown(call):
 
 class Meetings:
     DO, EVERY = {"call"}, 3             # seconds between two looks whether he is done, only while something waits for that
+    PROOF = "it has told him what came in"      # a silent end: the call itself says what was read back
     PROMPT = '{"do":"call","act":"mute"}  his own video call. act: unmute, camera on, camera off, leave, end for all, share ("what":"Excel"), stop sharing'
 
     outcome = ""
@@ -353,7 +355,7 @@ class Meetings:
             if not self.host.said:              # another program neither hears what came in nor decides about it
                 raise pc.Trouble("only the user can ask for that")
             if act != "write" and not (self.where if act == "talk" else self.untold()):
-                return "Nothing was written instead of said."
+                return Outcome("nothing", "Nothing was written instead of said.")
             return getattr(self, act)()
         act, mic = act.removesuffix(" mic"), act.endswith(" mic")
         if act not in DOES and act not in ("share", "stop sharing"):
@@ -366,20 +368,20 @@ class Meetings:
                 hidden = f"You are in a call in {at[1]}, but I cannot see its page, so I changed nothing. Another window covers it, or another tab is in front. Bring it up and say it again."
             if not hidden and mic and not app and "system" in self.host.addons:         # outside a call "mute my mic" means the microphone itself, as before
                 return self.host.system.serve(dict(do="sys", act="mic", **({} if act == "muted" else dict(to=act))), window)
-            return hidden or f"I see no {app + ' ' if app else ''}call that is on, so I changed nothing."
+            return Outcome("nothing", hidden or f"I see no {app + ' ' if app else ''}call that is on, so I changed nothing.")
         names = list(dict.fromkeys(x.app for x in calls))
         if len(names) > 1:
-            return f"You are in {len(calls)} calls, {', '.join(names[:-1])} and {names[-1]}. Say which one, for example: {SAY.get(act, act)} in {names[0]}."
+            return Outcome("nothing", f"You are in {len(calls)} calls, {', '.join(names[:-1])} and {names[-1]}. Say which one, for example: {SAY.get(act, act)} in {names[0]}.")
         if len(calls) > 1:
             calls = [x for x in calls if window is not None and x.hwnd == window.at["window_id"] and not x.tab]
             if len(calls) != 1:
-                return f"You are in more than one {names[0]} call. Bring the one you mean to the front and say it again."
+                return Outcome("nothing", f"You are in more than one {names[0]} call. Bring the one you mean to the front and say it again.")
         call, step["app"] = calls[0], names[0]          # told() names it
         if call.tab and (owner(call.hwnd) != call.pid or self.host.terppilot.halted):
             raise pc.Trouble("I stopped before switching tabs")
         with shown(call):
             if call.tab and not until(lambda: any(call.app == name and re.match(rule, url := page.address(call.hwnd)) and call.found(url) for name, rule, _ in SITES), 2, .05):      # any page can call itself Meet
-                return "I see no call that is on, so I changed nothing."
+                return Outcome("nothing", "I see no call that is on, so I changed nothing.")
             text = self.share(call, str(step.get("what") or "this"), window) if act == "share" else self.unshare(call) if act == "stop sharing" else self.leave(call) if act == "leave" else self.end(call) if act == "end for all" else self.switch(call, act, *DOES[act])
         step["did"] = not text                          # read back, so told() may say it as a fact
         return text
@@ -453,7 +455,7 @@ class Meetings:
     def switch(self, call, act, part, on):
         row = call.row(part)
         if row is None:
-            return f"I do not see a {THING[part]} button in {call.app}. Some calls hide their buttons until the mouse is over them."
+            return Outcome("failed", f"I do not see a {THING[part]} button in {call.app}. Some calls hide their buttons until the mouse is over them.")
         if on is None or row[0] == on:
             state = now(row[1])
             call.check()
@@ -461,12 +463,12 @@ class Meetings:
                 raise pc.Trouble(f"the {THING[part]} button changed in {call.app}")
             if on is not None:
                 undo.note(self.host, "other", "", undo.gone("That was like that before you asked, so I leave it."))
-            return f"Your {THING[part]} is {IS[part][state[1]]}{'' if on is None else ' already'} in {call.app}."
+            return Outcome("done" if on is None else "nothing", f"Your {THING[part]} is {IS[part][state[1]]}{'' if on is None else ' already'} in {call.app}.", "the button in the call was read")
         if act in OWN:                  # what lets others hear or see him needs his own words, or his yes
             self.his(call, act, f"Turn your {THING[part]} on in {call.app}")
         if not self.flip(call, part, on):
             undo.note(self.host, "other", "", undo.gone("That was like that before I pressed anything, so I leave it."))
-            return f"Your {THING[part]} is {IS[part][on]} already in {call.app}."
+            return Outcome("nothing", f"Your {THING[part]} is {IS[part][on]} already in {call.app}.")
 
         def back():
             again = next((x for x in self.calls(call.app) if x.hwnd == call.hwnd and x.pid == call.pid and x.url == call.url and x.tab_id == call.tab_id and not x.tab), None)
@@ -572,12 +574,12 @@ class Meetings:
     def share(self, call, what, window):
         """What it shows is seen by everybody in the call, so it always asks, with the very window in the question. Then the program's own picker is used, and only a row with that title is chosen."""
         if not call.joined:
-            return f"You have not joined that {call.app} call yet."
+            return Outcome("nothing", f"You have not joined that {call.app} call yet.")
         rows = call.parts.get("share") or []
         if any(r[0] for r in rows):
-            return f"You are sharing already in {call.app}. Say \u201cstop sharing\u201d first."
+            return Outcome("nothing", f"You are sharing already in {call.app}. Say \u201cstop sharing\u201d first.")
         if not rows:
-            return f"I do not see a Share button in {call.app}. Some calls hide their buttons until the mouse is over them, and some let only the host share."
+            return Outcome("failed", f"I do not see a Share button in {call.app}. Some calls hide their buttons until the mouse is over them, and some let only the host share.")
         kind, title, named = self.target(what, window, call)
         self.yes(call, f"Show {named} to everybody in the {call.app} call")
         before = self.pickable(call)
@@ -604,7 +606,7 @@ class Meetings:
                     break
         tried = set()
         if not until(find, 6, .15):
-            return f"I opened the choice of what to share in {call.app}, but I do not see {named} in it. Nothing is shared yet. Choose it there, or close it." if opened else f"I pressed {row[2]!r}, but no choice came up that I can read. Look at {call.app}."
+            return Outcome("failed", f"I opened the choice of what to share in {call.app}, but I do not see {named} in it. Nothing is shared yet. Choose it there, or close it." if opened else f"I pressed {row[2]!r}, but no choice came up that I can read. Look at {call.app}.")
         self.choose(hit[3])
 
         def go():
@@ -693,7 +695,7 @@ class Meetings:
 
     def leave(self, call):
         if not call.joined:
-            return f"You have not joined that {call.app} call yet."
+            return Outcome("nothing", f"You have not joined that {call.app} call yet.")
         if "leave" in call.parts:
             self.his(call, "leave", f"Leave the {call.app} call")
         else:
@@ -732,7 +734,7 @@ class Meetings:
                     if call.joined:
                         return no
                     raise pc.Trouble(f"I could not confirm that you left the {call.app} call. Check it before you go on")
-                return f"You left the {call.app} call. I could not confirm that it ended for everyone."
+                return Outcome("unsure", f"You left the {call.app} call. I could not confirm that it ended for everyone.")
         old = {r[2] for r in call.parts.get("end", [])}
         self.press(call, call.row("all"))
         self.confirm_exit(call, lambda: new("end", call, old))

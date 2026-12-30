@@ -1,4 +1,5 @@
 """Exercise explicit local requests with isolated settings and no real transports."""
+import testpc          # also when run as a file
 import os
 import sys
 import tempfile

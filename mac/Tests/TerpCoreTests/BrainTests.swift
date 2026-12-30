@@ -187,6 +187,11 @@ import Testing
         #expect(await Program.once(exe, [], seconds: 0.3) == nil && Date().timeIntervalSince(from) < 5)
     }
 
+    @Test func antigravityPlacesIncludeGeminiBin() {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        #expect(Program.places.contains("\(home)/.gemini/bin"))
+    }
+
     private func read(_ s: String, web: Bool = false) -> AntigravityBrain.Event { AntigravityBrain.read(try! JSONSerialization.jsonObject(with: Data(s.utf8)) as! [String: Any], web: web) }
     @Test func antigravityAnswers() {
         #expect(read(#"{"event":"init","init":{"tools":["run_command"]}}"#) == .nothing)

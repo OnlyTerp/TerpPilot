@@ -9,11 +9,12 @@ You don't have to learn these. Say it your way, and say more than one thing at o
 | **Ctrl+Alt+L** | Starts a call and ends it |
 | **Ctrl+Alt+K** | Type instead of talking. Enter sends, Escape closes, arrow up brings back what you asked before |
 | Hold **Ctrl+Alt+D** | Speak, let go, and it is typed where your cursor is. No call needed. Tap it to keep going, tap again to end |
+| **Ctrl+Alt+A** | Shows the board with your [agents](TEAM.md#the-board), and puts it away again. The keyboard stays where it is. With **Shift** as well it goes into the board, and Escape brings it back |
 | **Ctrl+Alt+K**, then **Alt+Y** or **Alt+N** | Goes to a question that is waiting, and answers yes or no |
 | Hold **Ctrl+Alt+L** | Off until you switch on "Hold to talk" in Settings: you are heard only while it is down |
 | **Escape twice** | Stops what it is doing for you, from any window. Agents in the background go on until you say "stop the agents" |
 
-Choose shortcuts under **Settings → Keys**. TerpPilot checks the keyboard layouts loaded when it starts or when you change a key. It avoids combinations used for AltGr characters such as Polish ł (AltGr+L). If another program or keyboard layout needs your shortcut, TerpPilot tries Ctrl+Alt+J for a call, Ctrl+Alt+H to type or Ctrl+Alt+G to dictate. If none is available, use the bar or choose another key.
+Choose shortcuts under **Settings → Keys**. TerpPilot checks the keyboard layouts loaded when it starts or when you change a key. It avoids combinations used for AltGr characters such as Polish ł (AltGr+L). If another program or keyboard layout needs your shortcut, TerpPilot tries Ctrl+Alt+J for a call, Ctrl+Alt+B for the board, Ctrl+Alt+H to type or Ctrl+Alt+G to dictate. If none is available, use the bar or choose another key.
 
 Settings keeps your saved choice and tells you which shortcut works right now. To keep a temporary shortcut, select its letter for calls or typing, or press it when changing the dictation key. During a call, changes to the call and typing keys take effect when you hang up.
 
@@ -345,7 +346,9 @@ More: [Windows, files and clips](PC.md).
 | "What can you do?" | names a few things that fit the window in front. "Skip the tips" ends the first hints, "show me around again" brings them back |
 | "Goodbye." | hangs up |
 
-In a voice call with TerpPilot, when a job takes long and nobody has spoken for about 15 seconds, it says which step is finished, and what it has begun if it knows: "I clicked Add." At most three times for one job, each time later, and never into your words, a question, quiet mode, Silent, or while you are live or in a call. A name from a page, a mail or a window title is only said if you said it yourself: otherwise it is "clicked a link". Of a private window, and in a language other than English, it only says how many steps are done. Try it with something that takes a while, and say nothing.
+When you name several fields or buttons in order, the bar shows which part of your request it is on. A part number says which thing you asked for, not how many changes have been confirmed. If the names are ambiguous, it leaves the number off.
+
+In a voice call with TerpPilot, when a job takes long and nobody has spoken for at least 20 seconds, it says which step is finished, and what it has begun if it knows: "I clicked Add." At most three times for one job, each time later, only after another step finished, and never into your words, a question, quiet mode, Silent, or while you are live or in a call. A name from a page, a mail or a window title is only said if you said it yourself: otherwise it is "clicked a link". Of a private window, and in a language other than English, it only says how many steps are done. Try it with something that takes a while, and say nothing.
 
 **Other languages.** Settings, Language: English, 31 others from Arabic to Vietnamese, or Detect. Then "Abre YouTube y baja un poco", "Weck mich morgen um halb acht" and "Mets du lait sur la liste de courses" work at once too. On a new PC whose Windows speaks one of them the bar offers it once. What it asks you a yes for is in your language, and so is what the bar says in the first minutes. Some PCs need another speech model for it, and Settings says so. No native speaker has checked any of it. The settings page and some words on the bar stay English. Dictation writes in the language you chose, but corrections such as "no, make that Thursday" work only in English. **[What works in which language, and what counts as a yes](LANGUAGES.md)**.
 

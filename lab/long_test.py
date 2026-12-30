@@ -2,6 +2,7 @@
 
     python lab/aside.py lab/long_test.py [folder with many files]
 """
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 import os, subprocess, sys, tempfile, time
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]

@@ -47,7 +47,7 @@ def start_server(name):
         return "Start Ollama from the Windows Start menu"
     if name == "LM Studio":
         return "Start the server in LM Studio's Developer tab"
-    return f"Start {'the server' if name.startswith('The ') else name} or check the port in Settings under Brain"
+    return f"Start {'the server' if name.startswith('The ') else name} or check the port in Settings under Planning"
 
 
 def place(role, s=None):
@@ -138,7 +138,7 @@ class Limited:
         if name := home(m):
             return f"{name} does not answer, so only short commands work now. {start_server(name)}. I reconnect automatically."
         if m["use"] == "local":
-            return f"I cannot reach {parts.where(m)[0]}, so only short commands work now. Start the server on that PC and check its address in Settings under Brain."
+            return f"I cannot reach {parts.where(m)[0]}, so only short commands work now. Start the server on that PC and check its address in Settings under Planning."
         return f"I cannot reach {parts.where(m)[0]}, so only short commands work now. The rest works again by itself once it is back."
 
     def card(self):

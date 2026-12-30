@@ -368,6 +368,10 @@ def press(window, keys, box=None, agreed=lambda: True):
         if not native.press(hwnd, dict(role="Button", label=name, frame=dict(x=f.left, y=f.top, w=f.right - f.left, h=f.bottom - f.top))):
             knobs.invoke(e)
         return None
+    if native.kind(hwnd) == "SALFRAME":             # LibreOffice looks at no shortcut from there, but it says which command belongs to it
+        import libre
+        if (saw := libre.press(window, held, last)) is not None:
+            return None if saw else f"{keys} {UNKNOWN}"
     held, code = number(held, last, hwnd)
     if way := deaf.way(hwnd, "shortcut"):               # one that would say nothing and do nothing
         if way == "front":

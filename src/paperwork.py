@@ -5,7 +5,7 @@ The list on the card is made from the same rows, pages or names as the file oper
 """
 from collections import Counter, defaultdict
 import ctypes
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import io
 import os
 from pathlib import Path
@@ -16,7 +16,8 @@ import reflex
 import tidy
 import words
 from pc import Trouble
-from wordsense import Meaning, match
+import small
+from wordsense import Brief, Meaning, match
 
 NUMBERS = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split()
 NUMBER = rf"(?:[0-9]{{1,4}}|{'|'.join(NUMBERS)})"
@@ -95,12 +96,47 @@ def request(text):
         return 'merge', [number(omit)] if omit else []
 
 
-def written(step):
+BRIEF = Brief(
+    'Documents he marked in File Explorer: PDFs, invoices, receipts and photos of them.',
+    (dict(do='chore', act='paperwork', job='rows'), 'A new sheet from these invoices or files. With a saved sheet marked too, it adds them there'),
+    (dict(do='chore', act='paperwork', job='unpaid'), 'Which of them is still open, what do I owe'),
+    (dict(do='chore', act='paperwork', job='spend', month='November'), 'What did software cost me in November, what went to programs and licenses'),
+    (dict(do='chore', act='paperwork', job='merge', skip=[2, -1]), 'One PDF out of these, without page two and the last one'),
+    (dict(do='chore', act='paperwork', job='names', by=['customer', 'date']), 'Name them by customer and date. "vendor" too; the order he said last'),
+    (dict(do='chore', act='paperwork', job='form'), 'Fill in the marked PDF form from the other PDF'),
+    fields='It finds the marked files, reads what is in them and shows him the plan: never ask which files, never open them. month: the one he said, "year" only if he said it.',
+    isnt='looking at names in the folder (page), and it never pays or sends anything.',
+    front=lambda host, window: 'now' if str(getattr(window, 'app', '')).casefold() == 'explorer.exe' else False,
+    words='bill receipt document spreadsheet workbook excel table money paid pay owe owing outstanding due settled balance spend spent expense cost total subscription software license sum')
+SOFTWARE = re.compile(r'(?i)\b(?:software|saas|apps?|programs?|licen[cs]es?|digital tools|dev(?:eloper)? tools)\b')
+OWING = re.compile(r"(?i)\b(?:un ?paid|paid|pay(?:ing|ment|ments|able)?|owe[ds]?|owing|outstanding|due|open|unsettled|settled?|pending|balance|overdue|missing|cleared|covered)\b")
+
+
+def written(step, said=''):
     """The same from the planner, for words that no rule here knows. It picks the operation; the files stay those he marked, and the card shows all of it before."""
     listed = lambda x: x if isinstance(x, list) else [] if x in (None, '') else [x]
-    job = str(step.get('job') or '').casefold()
+    job, text = str(step.get('job') or '').casefold(), reflex.plain(reflex.smooth(said))
     if job == 'rows':
-        return 'rows', (None, None)
+        # A number he said has to be the number of files, and a kind of file the kind.
+        counted = COUNTED.search(text)
+        return 'rows', (number(counted[1]) if counted else None, '.csv' if re.search(r'\bcsv\b', text) else '.xlsx' if re.search(r'\b(?:workbook|excel)\b', text) else None)
+    if job == 'unpaid':
+        if not OWING.search(text):
+            raise Trouble('he did not ask what is paid')
+        return 'unpaid', None
+    if job == 'spend':
+        if not SOFTWARE.search(text):
+            raise Trouble('only software can be added up, and he did not say software')
+        months, years = list(dict.fromkeys(PERIOD.findall(text))), dict.fromkeys(YEAR.findall(text))
+        if not months and (near := re.search(r'\b(this|last) month\b', text)):
+            day = date.today().replace(day=1) - timedelta(days=near[1] == 'last')
+            return 'spend', (day.month, day.year)
+        if not months:
+            raise small.Which('Which month?')
+        month, year = str(step.get('month') or months[0]).casefold(), str(step.get('year') or next(iter(years), ''))
+        if len(months) > 1 or len(years) > 1 or month != months[0] or year and year not in years:
+            raise Trouble(f'one month at a time, and the one he said: {" and ".join(months)}')
+        return 'spend', (MONTHS.index(month) + 1, int(year) if year else None)
     if job == 'form':
         return 'form', None
     if job == 'names':
@@ -113,7 +149,7 @@ def written(step):
             return 'merge', [int(x) for x in listed(step.get('skip'))]
         except (TypeError, ValueError):
             raise Trouble('"skip" takes page numbers of the joined PDF, -1 for the last') from None
-    raise Trouble('"job" is "merge", "names", "rows" or "form"')
+    raise Trouble('"job" is "rows", "unpaid", "spend", "merge", "names" or "form"')
 
 
 LABELS = {

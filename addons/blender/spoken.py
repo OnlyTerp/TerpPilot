@@ -62,11 +62,36 @@ def transform(t):
         return dict(action='scale', axis='', value=2 if m[1] in ('double', 'twice') else float(m[1]))
 
 
+COLOR = r'red|green|blue|yellow|orange|white|black|purple|pink|brown|gray|grey|silver|gold'
+
+
+def copy_request(order):
+    """A copy of the selection is neither a new prop nor permission to resize the original."""
+    return (order and re.search(r'(?i)\bcopy\b', order) and re.search(r'(?i)\bglb\b', order)
+            and re.search(r'(?i)\b(?:tall|height|high)\b', order))
+
+
+def check_copy(order, command):
+    """Only the user's own dimensions, material and destination, never a planner path."""
+    text = numbers(order.lower())
+    text = re.sub(rf'\bnot (?:{COLOR}|{N} ?{UNIT})\b', '', text)
+    heights = [distance(m[1], m[2])['value'] for m in re.finditer(rf'(?<![\w.-])({N}) ?({UNIT})\b', text)]
+    colors = re.findall(rf'\b(?:{COLOR})\b', text)
+    folder = command['folder']
+    if (not re.search(r'\bglb\b', text) or not re.search(r'\b(?:export|save)\b', text)
+            or not heights or command['value'] != heights[-1] or not colors or command['color'] != colors[-1]
+            or folder and not re.search(rf'(?<!\w){re.escape(folder)}(?!\w)', order)):
+        raise RuntimeError('Give the color, height, GLB export and any folder name in your own request.')
+
+
 def parse(text):
     if not text or len(text) > 180:
         return None
     raw = LEAD.sub('', ' '.join(text.split()).rstrip('.?!')).replace('’', "'")
     t = raw.casefold()
+    if m := re.fullmatch(rf'(?i)export (?:an? )?({COLOR}) copy ({N}) ?({UNIT}) tall as glb(?: for godot)?(?: in ([\w-]{{1,48}}))?', raw):
+        if not m[3].lower().startswith('unit'):
+            return dict(action='gamecopy', color=m[1].lower(), value=distance(m[2], m[3].lower())['value'], folder=m[4] or '')
     if re.fullmatch(r'(?:select|pick|grab) (?:(?:this|that)(?: one| mesh| object)?|(?:(?:the |whatever is |what is |what\'s )?(?:thing |one |object |mesh )?under (?:my |the )?(?:mouse|cursor|pointer)))', t):
         return dict(action='point')
     if m := re.fullmatch(rf'(?i)(?:(select|pick|grab) (?:the )?|rename {THING} (?:to |as )?|call {THING} )({NAME})', raw):
@@ -80,7 +105,11 @@ def parse(text):
         return None
     if re.fullmatch(r"(?:what(?:'s| is) wrong with (?:this|that|the) (?:mesh|object|model)|check (?:this|the) (?:mesh|normals|scale)|(?:how many|are there too many) (?:tris|triangles))(?: for (?:roblox|godot|unity))?", t):
         return dict(action='inspect')
-    if re.fullmatch(r'undo (?:all of (?:it|that)|all (?:the )?(?:blender )?(?:edits|changes)|everything|that)(?: in one go)?', t):
+    if m := re.fullmatch(r'(?:add|create) (?:a |an )?(cube|plane|cone|cylinder|uv sphere|ico sphere|torus)(?: at the 3d cursor)?', t):
+        return dict(action='add', shape=m[1])
+    if m := re.fullmatch(r'(?:(?:switch to|show|go to) (?:the )?)?(front|back|top|bottom|left|right) view', t):
+        return dict(action='view', side=m[1])
+    if re.fullmatch(r'undo (?:all of (?:it|that)|all (?:the )?(?:blender )?(?:voice )?(?:edits|changes)|everything|that)(?: in one go)?', t):
         return dict(action='undo')
     if m := re.fullmatch(rf'export(?: {THING})?(?: (?:as )?(?:an? )?(fbx|glb))?(?: for {ENGINE})?', t):
         if m[1] or m[2]:
@@ -101,7 +130,7 @@ def parse(text):
         return dict(action='low')
     if m := re.fullmatch(rf'mirror(?: {THING})?(?: {AXIS})?', t):
         return dict(action='mirror', axis=(m[1] or 'x').upper())
-    if m := re.fullmatch(rf'(?:paint|make|color|colour|give) {THING} (?:a )?(?:(matte|metallic|metal|glossy) )?(red|green|blue|yellow|orange|white|black|purple|pink|brown|gray|grey|silver|gold)(?: (metal|metallic))?(?: material)?', t):
+    if m := re.fullmatch(rf'(?:paint|make|color|colour|give) {THING} (?:a )?(?:(matte|metallic|metal|glossy) )?({COLOR})(?: (metal|metallic))?(?: material)?', t):
         if not (m[1] and m[3]):
             return dict(action='material', color=m[2], finish=m[1] or m[3] or '')
     t = numbers(t)

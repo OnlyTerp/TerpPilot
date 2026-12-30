@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="test.crew.speech">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="34" />
+    <application android:allowBackup="false" android:label="Test speech input">
+        <activity android:name=".Words" android:exported="true">
+            <intent-filter>
+                <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

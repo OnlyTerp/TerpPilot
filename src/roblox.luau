@@ -1,8 +1,139 @@
--- q is JSON decoded by the client prefix. Studio MCP, Edit datamodel only.
+-- q is JSON decoded by the client prefix. Only watch runs in the Play server.
+local act = q.act
+local function namedScript()
+    local found
+    for _, object in game:GetDescendants() do
+        if object:IsA("LuaSourceContainer") and object:GetFullName() == q.name then
+            if found then return nil, "TP:many" end
+            found = object
+        end
+    end
+    if not found then return nil, "TP:none" end
+    return found
+end
+
+local function serverScript(object)
+    return object:IsA("Script") and object.Enabled
+        and (object.RunContext == Enum.RunContext.Server or object.RunContext == Enum.RunContext.Legacy)
+        and (object:IsDescendantOf(workspace) or object:IsDescendantOf(game:GetService("ServerScriptService")))
+end
+
+if act == "watch" then
+    local run = game:GetService("RunService")
+    if not run:IsServer() or not run:IsRunning() then return "TP:moved" end
+    local found, problem = namedScript()
+    if not found then return problem end
+    if not serverScript(found) or found.Source ~= q.source then return "TP:moved" end
+    task.wait(if q.waited then 6 else 2.5)
+    if not run:IsRunning() or not serverScript(found) or found.Source ~= q.source then return "TP:moved" end
+    local records = game:GetService("LogService"):GetLogHistory()
+    if #records >= 512 then return "TP:full" end
+    print(q.mark)
+    for _, record in records do
+        if record.messageType == Enum.MessageType.MessageError then return "TP:red" end
+        if record.messageType == Enum.MessageType.MessageWarning and record.message:find("Infinite yield") then return "TP:waiting" end
+    end
+    return "TP:clear"
+end
 local selection = game:GetService("Selection")
 local history = game:GetService("ChangeHistoryService")
 local selected = selection:Get()
-local act = q.act
+
+if act == "source" or act == "repair" then
+    local found, problem = namedScript()
+    if not found then return problem end
+    if not serverScript(found) then return "TP:server" end
+    local editor = game:GetService("ScriptEditorService")
+    local source = editor:GetEditorSource(found)
+    if #source > 32000 then return "TP:long" end
+    local id = found:GetDebugId(32)
+    if act == "source" then
+        local result = {id = id, source = source}
+        if q.children then
+            local names = {}
+            for _, object in workspace:GetChildren() do
+                if #names >= 512 or #object.Name > 128 then
+                    names = nil
+                    break
+                end
+                table.insert(names, object.Name)
+            end
+            result.children = names
+        end
+        return "TP:" .. game:GetService("HttpService"):JSONEncode(result)
+    end
+    if id ~= q.id or source ~= q.source or game:GetService("RunService"):IsRunning() then return "TP:moved" end
+    if q.child then
+        local matches = 0
+        for _, object in workspace:GetChildren() do
+            if object.Name == q.absent then return "TP:moved" end
+            if object.Name == q.child then matches += 1 end
+        end
+        if matches ~= 1 then return "TP:invalid" end
+    end
+    local recording = history:TryBeginRecording(q.mark)
+    if not recording then return "TP:busy" end
+    -- Catch editor failures only to close the recording. Never run the script here.
+    local changed = false
+    local ok = pcall(function()
+        editor:UpdateSourceAsync(found, function(current)
+            changed = current == source and found:GetFullName() == q.name and serverScript(found)
+            return if changed then q.replacement else nil
+        end)
+        changed = changed and editor:GetEditorSource(found) == q.replacement
+    end)
+    local commit = ok and changed
+    history:FinishRecording(recording, if commit then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
+    local possible, mark = history:GetCanUndo()
+    return if commit and possible and mark == q.mark then "TP:OK" else "TP:failed"
+end
+
+local function spoken(text)
+    return string.lower(text):gsub("[%s_%-]", "")
+end
+
+-- Bind the destination as well as the selection across the approval.
+local folder
+if q.folder then
+    local needle = spoken(q.folder)
+    for _, object in game:GetDescendants() do
+        if object:IsA("Folder") and spoken(object.Name) == needle then
+            if folder then return "TP:many" end
+            folder = object
+        end
+    end
+    if not folder then return "TP:none" end
+end
+
+if act == "buffer" or act == "patch" then
+    local script = game:GetService("StudioService").ActiveScript
+    local doc = script and game:GetService("ScriptEditorService"):FindScriptDocument(script)
+    if not doc or not script:IsDescendantOf(game) then return "TP:editor" end
+    local text = doc:GetText()
+    if #text > 48000 then return "TP:invalid" end
+    local line = doc:GetSelection()
+    local name, id, mark = script:GetFullName(), doc:GetDebugId(32), doc:GetSelectedText()
+    if act == "buffer" then
+        return "TP:" .. game:GetService("HttpService"):JSONEncode({
+            file = name, document = id, text = text, line = line, selection = mark,
+        })
+    end
+    local before = q.before
+    if id ~= before.document or name ~= before.file or text ~= before.text
+        or line ~= before.line or mark ~= before.selection then return "TP:moved" end
+    local first, last = text:find(q.old, 1, true)
+    if not first or text:find(q.old, first + 1, true) then return "TP:invalid" end
+    -- ScriptDocument uses one-based UTF-8 byte columns and an exclusive end.
+    local function position(offset)
+        local prefix = text:sub(1, offset - 1)
+        local _, lines = prefix:gsub("\n", "")
+        return lines + 1, offset - (prefix:match("^.*()\n") or 0)
+    end
+    local row, col = position(first)
+    local endRow, endCol = position(last + 1)
+    if not doc:EditTextAsync(q.new, row, col, endRow, endCol) then return "TP:moved" end
+    return "TP:OK"
+end
 
 local function signature()
     local ids = {}
@@ -10,7 +141,7 @@ local function signature()
         table.insert(ids, object:GetDebugId(32))
     end
     table.sort(ids)
-    return "selection:" .. table.concat(ids, ",")
+    return "selection:" .. table.concat(ids, ",") .. (if folder then "|" .. folder:GetDebugId(32) else "")
 end
 
 local function openScript(object)
@@ -26,27 +157,25 @@ local function openScript(object)
     return "TP:OK"
 end
 
+-- A reported error must match the whole path, including case. Spoken names
+-- may split camel case or omit punctuation; two matches are never a choice.
 local function search()
-    -- A reported error must match the whole path, including case. Spoken names
-    -- may split camel case or omit punctuation; two matches are never a choice.
-    local function spoken(text)
-        return string.lower(text):gsub("[%s_%-]", "")
-    end
     local needle = spoken(q.name)
     local found
-    for _, object in game:GetDescendants() do
-        if act ~= "find" and not object:IsA("LuaSourceContainer") then
-            continue
+    if act == "error" or act == "excerpt" then
+        local problem
+        found, problem = namedScript()
+        if not found then return problem end
+    else
+        for _, object in game:GetDescendants() do
+            if act ~= "find" and act ~= "where" and not object:IsA("LuaSourceContainer") then continue end
+            if spoken(object.Name) ~= needle then continue end
+            if found then return "TP:many" end
+            found = object
         end
-        if act == "error" or act == "excerpt" then
-            if object:GetFullName() ~= q.name then continue end
-        elseif spoken(object.Name) ~= needle then
-            continue
-        end
-        if found then return "TP:many" end
-        found = object
     end
     if not found then return "TP:none" end
+    if act == "where" then return "TP:path:" .. found:GetFullName() end
     if act == "excerpt" then
         local source = game:GetService("ScriptEditorService"):GetEditorSource(found)
         local number = 0
@@ -73,12 +202,26 @@ elseif act == "undo" then
     local available, redo = history:GetCanRedo()
     if available and redo == name then return "TP:OK" end
     return "TP:failed"
-elseif act == "find" or act == "script" or act == "error" or act == "excerpt" then
+elseif act == "find" or act == "where" or act == "script" or act == "error" or act == "excerpt" then
     return search()
+elseif act == "multiplayer" then
+    local tests = game:GetService("StudioTestService")
+    if not tests.EditModeActive or game.GameId ~= 0 or game.PlaceId ~= 0 then return "TP:busy" end
+    task.spawn(function()
+        tests:ExecuteMultiplayerTestAsync(2, q.token)
+    end)
+    return "TP:started"
 end
 
 local first = selected[1]
-if act == "focus" then
+local switches = {Anchored=true, CanCollide=true, CanTouch=true, CanQuery=true, CastShadow=true, Massless=true}
+if act == "inspect" then
+    if #selected ~= 1 or not first:IsA("BasePart") then return "TP:invalid" end
+    local values = {"Material " .. first.Material.Name, "Color #" .. first.Color:ToHex(),
+        ("Transparency %.4g"):format(first.Transparency), ("Reflectance %.4g"):format(first.Reflectance)}
+    for key in switches do table.insert(values, key .. " " .. tostring(first[key])) end
+    return "TP:properties:" .. table.concat(values, ", ")
+elseif act == "focus" then
     if #selected ~= 1 or not first:IsDescendantOf(workspace) then return "TP:missing" end
     local frame, size
     if first:IsA("Model") then
@@ -95,16 +238,28 @@ if act == "focus" then
 end
 
 if q.selection ~= signature() then return "TP:moved" end
-if act ~= "insert" or q.selected then
+if act ~= "service" and (act ~= "insert" or q.selected) then
     if not first then return "TP:missing" end
     if (act == "rename" or act == "insert" or act == "spawn") and #selected ~= 1 then
         return "TP:invalid"
     end
 end
 local parent, updates = nil, {}
-if act == "insert" then
+if act == "service" then
+    if game:FindService(q.kind) then return "TP:exists" end
+elseif act == "move" then
+    parent = folder
+    local changed = false
+    for _, object in selected do
+        if object.Parent == game or object == parent or parent:IsDescendantOf(object) then return "TP:invalid" end
+        if object.Parent ~= parent then changed = true end
+    end
+    if not changed then return "TP:unchanged" end
+elseif act == "insert" then
     if q.selected then
         parent = first
+    elseif q.parent then
+        parent = game:FindService(q.parent)
     elseif q.kind == "LocalScript" then
         parent = game:GetService("StarterPlayer"):FindFirstChildOfClass("StarterPlayerScripts")
     else
@@ -129,12 +284,32 @@ else
             if math.min(size.X, size.Y, size.Z) < 0.001 or math.max(size.X, size.Y, size.Z) > 2048 then
                 return "TP:invalid"
             end
-            updates[object] = size
+            updates[object] = {Size=size}
         elseif act == "property" then
-            if q.key ~= "CanCollide" and q.key ~= "Transparency" then return "TP:invalid" end
-            if object[q.key] ~= q.value then updates[object] = q.value end
+            local desired = q.properties or {[q.key]=q.value}
+            local values = {}
+            for key, raw in desired do
+                local value = raw
+                if key == "Transparency" and raw == "half" then
+                    value = object.Transparency / 2
+                elseif key == "Material" then
+                    value = Enum.Material[raw]
+                elseif key == "Color" then
+                    value = Color3.fromHex(raw)
+                elseif key == "Transparency" or key == "Reflectance" then
+                    if type(raw) ~= "number" or raw < 0 or raw > 1 then return "TP:invalid" end
+                elseif not switches[key] or type(raw) ~= "boolean" then
+                    return "TP:invalid"
+                end
+                if value == nil then return "TP:invalid" end
+                if object[key] ~= value then values[key] = value end
+            end
+            if desired.CanQuery == false and (desired.CanCollide == true or desired.CanCollide == nil and object.CanCollide) then
+                return "TP:collision"
+            end
+            if next(values) then updates[object] = values end
         elseif act == "anchor" or act == "unanchor" then
-            if object.Anchored ~= (act == "anchor") then updates[object] = act == "anchor" end
+            if object.Anchored ~= (act == "anchor") then updates[object] = {Anchored=act == "anchor"} end
         else
             return "TP:invalid"
         end
@@ -146,7 +321,10 @@ local recording = history:TryBeginRecording(q.mark)
 if not recording then return "TP:busy" end
 local created
 local ok = pcall(function()
-    if act == "spawn" then
+    if act == "service" then
+        created = game:GetService(q.kind)
+        assert(game:FindService(q.kind) == created and created.Parent == game)
+    elseif act == "spawn" then
         created = Instance.new("SpawnLocation")
         created.Anchored = true
         created.CFrame = first.CFrame * CFrame.new(0, (first.Size.Y + created.Size.Y) / 2, 0)
@@ -156,31 +334,42 @@ local ok = pcall(function()
         created = Instance.new(q.kind)
         created.Name = q.name
         created.Parent = parent
-        assert(created.Name == q.name and created.Parent == parent)
-    elseif act == "group" then
-        created = Instance.new("Model")
-        created.Name = q.name
-        created.Parent = parent
-        for _, object in selected do
-            object.Parent = created
-            assert(object.Parent == created)
+        assert(created:IsA(q.kind) and created.Name == q.name and created.Parent == parent)
+    elseif act == "group" or act == "move" then
+        if act == "group" then
+            created = Instance.new("Model")
+            created.Name = q.name
+            created.Parent = parent
+            assert(created.Name == q.name and created.Parent == parent)
         end
+        local destination = created or parent
+        for _, object in selected do object.Parent = destination end
+        for _, object in selected do assert(object.Parent == destination) end
     elseif act == "rename" then
         first.Name = q.name
         assert(first.Name == q.name)
     else
-        local key = if act == "scale" then "Size" else q.key or "Anchored"
-        for object, value in updates do
-            object[key] = value
-            if key == "Transparency" then
-                assert(math.abs(object[key] - value) < 0.00001)
-            else
-                assert(object[key] == value)
+        for object, values in updates do
+            -- CanQuery can be turned off only after collisions are off.
+            if values.CanCollide == false then object.CanCollide = false end
+            for key, value in values do
+                if key ~= "CanCollide" or value then object[key] = value end
+            end
+        end
+        for object, values in updates do
+            for key, value in values do
+                if key == "Transparency" or key == "Reflectance" then
+                    assert(math.abs(object[key] - value) < 0.00001)
+                else
+                    assert(object[key] == value)
+                end
             end
         end
     end
 end)
 history:FinishRecording(recording, if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
 if not ok then return "TP:failed" end
+local available, name = history:GetCanUndo()
+if not available or name ~= q.mark then return "TP:history" end
 if created then selection:Set({created}) end
 return "TP:OK"

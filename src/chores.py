@@ -19,6 +19,7 @@ import paperwork
 import space
 import tidy
 import undo
+from outcome import Outcome
 from pilot import No, Unsure
 from pc import Trouble, barred, patient
 from system import KINDS, listed, size, until
@@ -308,8 +309,15 @@ WORDS = dict(one=1, two=2, three=3, four=4, five=5, ten=10, **{"half a": .5})
 
 class Chores:
     DO = {"chore"}
+    PROOF = "the files or the switch were looked at again"
+    WHOLE = True                 # keep the literal filename until assets has seen it
     PROMPT = '''{"do":"chore","act":"small"}  marked pictures ("mb":1), "jpg", "pdf"; "empty bin"; "bluetooth", "wifi" ("to":"off")'''
-    PAPERWORK = '''{"do":"chore","act":"paperwork","job":"merge"}  PDFs marked in Explorer into one, "skip":[2,-1] leaves out pages; "names" with "by":["customer","date"] (or "vendor"; the order he said last) renames invoices; "rows" makes a linked workbook from selected invoices or receipt photos (or appends to a marked register); "form" fills the marked PDF form from the other PDF. The step finds the marked files, reads them and shows him the plan: never ask which files, never open them'''
+    BRIEF = paperwork.BRIEF
+
+    SETS = '''{"do":"chore","act":"set","job":"icons","folder":"Pack","prefix":"key_","sizes":[32,64,128]} one step for a complete export set from the Explorer selection. Never open, select or pass files. Use his final sizes after corrections. New folder beside originals, prefix and folder exactly as spoken (omit if unnamed). Shows all outputs and asks first.
+    job icons: square PNGs from one drawing. job thumbs: PNG thumbnails, sizes [[640,360],[320,180]], optional "second":2 to take that frame of an MP4. job sheet: one PNG sprite sheet from frames in natural filename order; prefix is sheet name alone, "columns":4 (horizontal = number of frames), "count":4 if specified. For icons/sheet add "cut":true only to remove a white background.
+    job clips: "count":5 WAV clips, split one recording on long pauses, trim silence and normalize each. No sizes on sheet, clips or sort.
+    {"do":"chore","act":"set","job":"sort","folder":"Pack","prefix":"key_"} copy selected media into a new folder, sort the copies into images, audio, video, models by type; prefix and number each type separately, keeping extensions and originals.'''
 
     def __init__(self, host, bin=None, radios=None):
         self.host, self.bin, self.radios, self.halt, self.left = host, bin or Bin(), radios or Radios(), False, 0        # left: how many of what he marked are no pictures
@@ -317,7 +325,7 @@ class Chores:
     def serve(self, step, window):
         act = re.sub(r"[\s_-]+", " ", str(step.get("act") or "").casefold()).replace("wi fi", "wifi")
         do = dict(small=self.small, smaller=self.small, jpg=self.kind, jpeg=self.kind, png=self.kind, pdf=self.pdf, paperwork=self.papers, bluetooth=self.radio, wifi=self.radio).get(act) or ("bin" in act and self.empty)
-        if act == "assets" and folders(window):
+        if act in ("assets", "set"):
             do = self.assets
         if not do:
             raise Trouble(f"there is no {step.get('act')!r} for chore; there is small, jpg, png, pdf, empty bin, bluetooth and wifi")
@@ -327,6 +335,9 @@ class Chores:
         return text
 
     def assets(self, step, window, act):
+        if act == "set":
+            import assetset
+            return assetset.run(self, step, window)
         import assets
         return assets.run(self, window)
 
@@ -337,11 +348,11 @@ class Chores:
 
     def around(self):
         """The whole of it only over a folder. Every request would have to carry it otherwise."""
-        return self.PAPERWORK if folders(getattr(getattr(self.host, "terppilot", None), "window", None)) else ""
+        return self.SETS if folders(getattr(getattr(self.host, "terppilot", None), "window", None)) else ""
 
     def told(self, s):
         act = str(s.get("act") or "").casefold().replace("-", "").replace("wi fi", "wifi")
-        if act == "assets":
+        if act in ("assets", "set"):
             return "Checked the game files"
         if act in RADIO:
             return f"{RADIO[act][1]} {s['to']}" if s.get("to") else f"Looked at {RADIO[act][1]}"
@@ -486,7 +497,7 @@ class Chores:
         new, of, bad, folder = self.make(paths, lambda p: None if os.path.getsize(p) <= min(most, 3e5) else smaller(p, most, SIDE if most <= MB else 2 * SIDE), " - small", "Small pictures")
         n = len(paths) - len(new) - len(bad)
         if not new and not bad and not self.halt:
-            return f"{'It is' if len(paths) == 1 else 'They are'} small enough already: {size(max(map(os.path.getsize, paths)))}{' at most' * (len(paths) > 1)}."
+            return Outcome("nothing", f"{'It is' if len(paths) == 1 else 'They are'} small enough already: {size(max(map(os.path.getsize, paths)))}{' at most' * (len(paths) > 1)}.")
         if new:
             self.ready(new, "the small picture" + "s" * (len(new) > 1))
         was, now = (sum(map(os.path.getsize, x)) for x in (of, new))
@@ -497,7 +508,7 @@ class Chores:
         paths = self.files(step, window)
         todo = [p for p in paths if not re.search(r"\.png$" if to == "png" else r"\.(?:jpe?g|jfif)$", p, re.I)]
         if not todo:
-            return f"{'It is' if len(paths) == 1 else 'They are'} {to.upper()} already."
+            return Outcome("nothing", f"{'It is' if len(paths) == 1 else 'They are'} {to.upper()} already.")
         new, _, bad, folder = self.make(todo, lambda p: another(p, to), "", f"{to.upper()} pictures")
         if new:
             self.ready(new, f"the {to.upper()} picture" + "s" * (len(new) > 1))
@@ -508,7 +519,7 @@ class Chores:
         self.host.private()
         if not folders(window):
             raise Trouble("select the documents in File Explorer and say what to do with them")
-        work = paperwork.request(self.host.said) or paperwork.written(step)
+        work = paperwork.request(self.host.said) or paperwork.written(step, self.host.terppilot.request())
         media = self.host.addons.get("media")
         selected, folder = media.marked(window) if media else ([], None)
         return paperwork.Batch(self, selected, folder, invoices_only=work[0] in ('rows', 'spend', 'unpaid')).run(work, step)
@@ -548,7 +559,7 @@ class Chores:
             if n <= had:
                 break
         if not n:
-            return "The Recycle Bin is empty already."
+            return Outcome("nothing", "The Recycle Bin is empty already.")
         if self.halt:
             raise Trouble("stopped, and the Recycle Bin is as it was")
         t = threading.Thread(target=self.bin.empty, daemon=True)
@@ -558,10 +569,12 @@ class Chores:
         if left < n:
             undo.note(self.host, "other", "I emptied the Recycle Bin")
         if left and t.is_alive():
-            return f"Windows is still at it: {things(left)} to go."
+            return Outcome("unsure", f"Windows is still at it: {things(left)} to go.")
         if left >= n:
             raise Trouble("Windows did not empty the Recycle Bin")
-        return f"{things(n - left)} are gone, but {left} stayed: another program may have {'it' if left == 1 else 'them'} open." if left else f"The Recycle Bin is empty. That freed {size(much)}."
+        if left:
+            return Outcome("failed", f"{things(n - left)} are gone, but {left} stayed: another program may have {'it' if left == 1 else 'them'} open.")
+        return Outcome("done", f"The Recycle Bin is empty. That freed {size(much)}.", "empty bin read back")
 
     # ---- radios -----------------------------------------------------------------------
     def radio(self, step, window, act):
@@ -574,7 +587,7 @@ class Chores:
         if to not in ("on", "off"):
             raise Trouble(f"{name} can be on or off")
         if now == to or now == "blocked" and to == "off":
-            return f"{name} is {to} already."
+            return Outcome("nothing", f"{name} is {to} already.")
         if now == "blocked":
             raise Trouble(f"{name} is blocked by a switch or key on the PC, or by airplane mode, and only you can lift that")
         self.turn(act, to)
@@ -593,11 +606,12 @@ class Chores:
 
     # ---- certain words -------------------------------------------------------------------
     def quick(self, text, window):
-        t = " ".join(text.split())
-        if folders(window) and 8 <= len(t) <= 220:
+        if 5 <= len(text) <= 320 and (folders(window) or "." in text or " dot " in text.casefold() or "." in (getattr(window, "title", "") or "")):
             import assets
-            if assets.request(t):
+            if assets.quick(text, window):
                 return dict(do="chore", act="assets", more=True)
+        import reflex
+        t = reflex.plain(text)
         if not t or len(t) > 110:
             return None
         if folders(window) and paperwork.request(t):

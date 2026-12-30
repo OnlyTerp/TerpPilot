@@ -1,4 +1,5 @@
 """Synthetic T3 settings only. No project lookup, file changes or live agent."""
+import testpc          # also when run as a file
 import json
 import sys
 import unittest

@@ -1,5 +1,6 @@
 """The bar can always be clicked: near it, on it, after it was dragged, dropped on another screen, or let go of where its page could not see it, and after a fault in the window code itself.
     TERPPILOT_LAB=pill python lab/aside.py lab/pill_test.py"""
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 import ctypes, ctypes.wintypes, shutil, sys, tempfile, threading, time
 from pathlib import Path
 TOP = Path(__file__).resolve().parents[1]; sys.path[:0] = [str(TOP / "src"), str(TOP), str(TOP / "lab")]

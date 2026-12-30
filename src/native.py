@@ -37,6 +37,7 @@ STRIP = 32                      # a narrower strip of a window than this can be 
 
 LOOKS, PRESSES, TOLD = threading.Lock(), {}, {}
 HANDS = (16, 17, 18, 91, 92, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5)          # shift, ctrl, alt and the Windows key, on either side
+MINE = {}                       # key: when TerpPilot itself pressed it for real. Escape closes a menu, and twice Escape is his stop
 FED = {}                        # window: when it last took a key that was handed over to it. Whoever posts something there takes it out, because what is handed over overtakes that
 JOINED = threading.RLock()      # while a browser shares its keyboard with one of our threads. A second one would press its keys with the ctrl of the first
 
@@ -61,7 +62,7 @@ def since(key, who, ask=None):
     """Is this key down (0x8000), and was it pressed since `who` asked last (1)? Windows says "since" only to the first who asks, whoever that is, so everybody here asks through this."""
     with LOOKS:
         state, before = (ask or u.GetAsyncKeyState)(key), PRESSES.get(key, 0)
-        PRESSES[key] = count = before + (state & 1)
+        PRESSES[key] = count = before + (state & 1 and time.perf_counter() - MINE.get(key, -1) > .12)
         new = count != TOLD.get((who, key), before)
         TOLD[who, key] = count
     return state & 0x8000 | new
@@ -620,6 +621,19 @@ def title(hwnd):
 def home(hwnd):
     """The window that this one belongs to, as a dialog belongs to its program."""
     return c.WINFUNCTYPE(w.HWND, w.HWND, w.UINT)(("GetWindow", u))(hwnd, 4)
+
+
+def part_of(h, hwnd):
+    """Is it this window, or a menu or a dialog of it? Godot's menus say nothing of whose they are: a bare window of the same kind and the same thread that never takes the keyboard."""
+    of, at = (c.WINFUNCTYPE(w.DWORD, w.HWND, c.c_void_p)(("GetWindowThreadProcessId", u))(x, None) if x else 0 for x in (h, hwnd)), h
+    if len({*of}) != 1 or not h:
+        return False
+    for _ in range(9):
+        if at == hwnd:
+            return True
+        if not (at := home(at)):
+            break
+    return kind(h) == kind(hwnd) and not title(h) and u.GetWindowLongW(w.HWND(h), -20) & 0x08000000 != 0 and u.GetWindowLongW(w.HWND(h), -16) & 0xC00000 == 0
 
 
 def over(hwnd):

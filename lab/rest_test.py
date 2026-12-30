@@ -100,7 +100,7 @@ class Form:
     def __init__(self, begins, keeps, opens=False): self.begins, self.keeps, self.opens, self.now, self.up, self.saved, self.at, self.snapshot, self.url = begins, keeps, opens, dict(Order="", City="", Priority=begins), not opens, [], dict(window_id=1), 1, ""
     def read(self):
         some = [("Button", "New", None)] * self.opens + [("Edit", "Order", self.now["Order"]), ("Edit", "City", self.now["City"]), ("ComboBox", "Priority", self.now["Priority"]), ("Button", "Save", None)] * self.up
-        self.rows = {i: dict(role=role, label=k, value=v, automation_id="", hint="", frame=dict(x=0, y=30 * i, w=100, h=20), enabled=True, selected=None) for i, (role, k, v) in enumerate(some)}; self.labels = [x for r in self.saved for x in r if x]; return self
+        self.rows = {i: dict(role=role, label=k, value=v, automation_id="", hint="", frame=dict(x=0, y=30 * i, w=100, h=20), enabled=True, selected=None) for i, (role, k, v) in enumerate(some)}; self.labels = [x for r in self.saved for x in r if x] + [f"Saved: {len(self.saved)}"] * bool(self.saved); return self
     def call(self, do, element_token, value=None, **more):
         name = self.read().rows[int(element_token.split(":")[1])]["label"]
         if do == "set_value": self.now[name] = value if value != self.refuses else self.now[name]

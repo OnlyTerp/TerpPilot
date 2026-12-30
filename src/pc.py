@@ -39,8 +39,19 @@ class Declined(Trouble):
     """He was asked and said no. That ends the request: the brain does not get to try the same thing again."""
 
 
+def goes_on(error):
+    """Did he say no only to one way of doing it? See ByHand."""
+    while error and not isinstance(error, ByHand):
+        error = error.__cause__ or error.__context__
+    return bool(error)
+
+
 class Unmatched(Trouble):
     """What he named is not plain from here, and nothing was done yet. A quick path that ends like this hands his request on to the brain, which can look at what there is, and asks as always before it deletes or sends anything."""
+
+
+class ByHand(Unmatched):
+    """He said no to one way of doing it, such as a helper in his project, and heard that it goes on the ordinary way. So his request is not over, although he was asked."""
 
 
 class ReplyExpired(Declined):
@@ -864,24 +875,29 @@ class Timers:
         label = " ".join(x for x in more if x not in ANY_TIMER)
         return [t for t in self.all if seconds and t.get("long") == seconds and when.matches_name(t, label)]
 
+    def fits(self, what):
+        """Those that a model can mean by this, and the words of it that name none of them."""
+        rows, text = self.all, str(what).casefold().strip()
+        partial = [t for t in rows if text in t["what"].casefold() and words.same_numbers(text, t["what"])]
+        if (number := when.timer_number(rows, text)):
+            hit = [t for t in rows if not t.get("kind") and t["what"] == number]
+            if len(hit) != 1:
+                raise Trouble("I could not tell which timer you mean")
+        else:
+            hit = [t for t in rows if text == t["what"].casefold() and text not in ANY_TIMER] or [t for t in partial if re.search(rf"(?<!\w){re.escape(text)}", t["what"].casefold())] or [t for t in rows if when.called(t, " ".join(words.clean(text)))]
+        named = set() if hit else set(words.clean(text)) - ANY_TIMER
+        hit = hit or partial or (rows if len(rows) == 1 and ("alarm" not in text or rows[0].get("kind") == "alarm") else [])
+        if len(hit) != 1 and len(long := [t for t in self.set_for(text) if t.get("kind") != "alarm" or "timer" not in text]) == 1:
+            hit, named = long, set()
+        return hit, named
+
     def cancel(self, what, sure=None, *, order=""):
         """sure: asks him first, for one that comes back, and for the only one left when he named another."""
         with self.lock:
-            rows = self.all
             text = str(what).casefold().strip()
-            partial = [t for t in rows if text in t["what"].casefold() and words.same_numbers(text, t["what"])]
-            if (number := when.timer_number(rows, text)):
-                hit = [t for t in rows if not t.get("kind") and t["what"] == number]
-                if len(hit) != 1:
-                    raise Trouble("I could not tell which timer you mean")
-            else:
-                hit = [t for t in rows if text == t["what"].casefold() and text not in ANY_TIMER] or [t for t in partial if re.search(rf"(?<!\w){re.escape(text)}", t["what"].casefold())] or [t for t in rows if when.called(t, " ".join(words.clean(text)))]
-            named = set() if hit else set(words.clean(text)) - ANY_TIMER
-            hit = hit or partial or (rows if len(rows) == 1 and ("alarm" not in text or rows[0].get("kind") == "alarm") else [])
-            if len(hit) != 1 and len(long := [t for t in self.set_for(text) if t.get("kind") != "alarm" or "timer" not in text]) == 1:
-                hit, named = long, set()
+            hit, named = self.fits(what)
             if len(hit) != 1:
-                raise Trouble("I could not tell which timer you mean" if rows else "no timer is running")
+                raise Trouble("I could not tell which timer you mean" if self.all else "no timer is running")
         check_reminders(order, hit)
         check_reminders(what, hit)
         label = hit[0]["what"]

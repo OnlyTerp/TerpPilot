@@ -732,7 +732,7 @@ def pack(name):
     tell("Is there nothing in these files that is only yours, such as a key, a name or a folder of your PC?")
     if clash(name) and folder.parent != SHIPPED:
         tell(f"Nobody can use it under this name, though: {clash(name)[0]}.")
-    tell(f"This only read the code. python kit/kit.py check {name} also runs its test.")
+    tell(f"This only read the code. {ME.replace('share', 'kit')} check {name} also runs its test.")
     return True
 
 

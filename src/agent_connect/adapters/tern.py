@@ -32,7 +32,7 @@ _STALE = 15                 # seconds. The plugin writes at least every four
 _BRIDGE = 2                 # pane binding, explicit reads, no replies in shared status
 _STATES = {"working": WORKING, "waiting_input": NEEDS_YOU}
 _KINDS = (("claude", "claude"), ("codex", "codex"), ("agy", "agy"), ("antigravity", "agy"), ("grok", "grok"), ("omp", "omp"), ("hermes", "hermes"))
-MISSING = "it is not connected yet. Run: python src/terppilot.py connect tern"
+MISSING = r"it is not connected yet. In TerpPilot's folder, run: .venv\Scripts\python src\terppilot.py connect tern"
 _FILES = ("plugin.toml", "window.luau")
 _TOKEN = b"__TERPPILOT_CONNECTION__"
 # Only the two unmodified files from the first bridge can be upgraded.
@@ -212,7 +212,7 @@ class TernAdapter(Adapter):
                 continue
             if abs(time.time() - card["at"]) < _STALE:
                 if card.get("v") != _BRIDGE or card.get("connection") != link:
-                    raise ConnectError("tern: update the plugin with python src/terppilot.py connect tern and reload the Tern windows")
+                    raise ConnectError(r"tern: update the plugin with .venv\Scripts\python src\terppilot.py connect tern in TerpPilot's folder, and reload the Tern windows")
                 card["agents"] = [a for a in card.get("agents") or [] if isinstance(a, dict) and type(a.get("pane")) is int]
                 out.append(card)
             elif time.time() - card["at"] > 3600 and card.get("connection") == link:
