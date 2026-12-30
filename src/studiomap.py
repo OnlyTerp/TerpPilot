@@ -12,6 +12,8 @@ import undo
 from outcome import Outcome
 
 
+# Off until it takes only the scope he names: on maps it had not seen, "in this set" took all of StarterGui
+ON = False
 CORRECTION = re.compile(r"\b(?:actually|scratch that|wait|no|sorry|i meant|instead go with|change (?:it|that) to|make (?:it|that)|on second thought|rather than that)\b")
 LAMP = r'(?:street[ -]?)?(?:lamp(?:[ -]?post)?|light)s?'
 ASK = 'I left the map alone. Which single target and final change should I use?'

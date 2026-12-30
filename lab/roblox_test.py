@@ -17,7 +17,11 @@ import host
 import pc
 import pilot
 import studiobuild
+import studiojob
+import studiomap
 import undo
+
+SHIPPED, studiomap.ON = studiomap.ON, True       # off in the program, and still tested
 
 
 class Studio:
@@ -1073,6 +1077,12 @@ class BuildingFromBlocksIsNotHere(Ground):
             with self.assertRaises(pc.Trouble, msg=words):
                 self.part.serve(dict(do="roblox", act="wish", words=words), self.window)
         self.assertFalse(self.run.writes)
+
+    def test_maps_stay_as_they_are_in_what_ships(self):
+        self.assertFalse(SHIPPED)
+        with patch.object(studiomap, "ON", False):
+            for words in ("Anchor everything unanchored under Harbor", "Why does this map lag?"):
+                self.assertNotEqual((studiojob.request(words) or {}).get("kind"), "map", words)
 
     def test_nothing_of_it_is_loaded_or_lies_there(self):
         source = Path(studiobuild.__file__).parent

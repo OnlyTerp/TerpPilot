@@ -64,7 +64,6 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **A comment where you said it.** Ask for a comment in code: if anything else in the code would change, or the comment would stand somewhere else, nothing is written. Try this: "Add a comment above this function that says it leaves out the tax."
 - **A new row in a Google sheet** goes right under the table. On a row that is filled, below a gap or below the totals nothing is written, and you hear why. Try this: "Add a row for insurance, 120."
 - **A quieter bar for long jobs.** When you name several fields or buttons, the bar shows which part it is on. Spoken progress waits for at least 20 seconds of quiet and a new finished step. Try this: "Set Quantity to 4, then set Room to Study, then click Preview."
-- **Review one change to a [Studio map](docs/CODING.md#roblox-studio).** Try this: "Anchor everything unanchored in the City folder." See the count before deciding. One undo takes it back.
 - **Correct a Godot position before or after saving.** The helper checks the saved scene against the latest edit, not just the Inspector. Try this: "In Tower.tscn move the Beacon to position (2,4,-3). Use height 6 instead."
 - **It says what really happened.** Done means it looked again. What was so already, what failed and what nobody could see is said as that, once and in plain words. If one step fails or cannot be seen, nothing is sent, published or deleted after it. Try this: "Run the tests and push it." (with a test that fails)
 

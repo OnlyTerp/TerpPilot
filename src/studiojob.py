@@ -67,7 +67,7 @@ def request(text):
         report = studiolive.request(original,text)
         if report and report.get('kind')=='profile':
             return report
-    if job := studiomap.request(text, NUM):
+    if studiomap.ON and (job := studiomap.request(text, NUM)):
         return job
     if OTHER.search(text.replace('save data','saved data')) or 'studio settings' in text or re.search(r"^(?:how (?:can|do|would|to)|should|could i|don't|do not|never|stop)\b", text):
         return
