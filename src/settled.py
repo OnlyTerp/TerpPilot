@@ -10,6 +10,8 @@ import bars
 import door
 import effects
 import terminal
+import tongue
+import unasked
 import undo
 
 HANDS = {"click", "point", "menu", "key", "set", "type"}
@@ -24,6 +26,18 @@ FILES = {"file", "tidy", "copy", "paste", "shot", "screenshot", "record", "undo"
 READS = {"git": {"", "status", "branch", "branches", "log", "who", "stashes", "conflicts", "projects", "diff"}, "hub": {"", "waiting", "list", "checks", "read"}, "build": {"wait", "status", "failed", "error"},
          "mail": {"find", "read", "receipt"}, "chat": {"read", "unread", "find"}, "event": {"read", "find"}, "editor": {"references", "definition"}}
 EITHER_WAY = re.compile(r"(?i)\b(?:if (?:it|that|this|they|the|any|something|anything)\b.*\b(?:fails?|breaks?|broken|red|not|doesn.?t|isn.?t|can.?t|errors?)|otherwise|either way|anyway|regardless|no matter|in any case|even if)\b")
+
+
+def elsewhere(kind, goal):
+    """The same words in another language than English, from [xx.running]. In one clause: what the next one says is about something else."""
+    of, sure = unasked.language(goal or "")
+    if not sure and of != "en" and kind == "otherwise" and re.search(r"(?i)\bfail\w*|\bcrash\w*", goal):
+        return True                             # the English word for it is said in every one of them, and only behind an "if"
+    return not sure and of != "en" and any(unasked.rule(of, kind).search(tongue.plain(p)) for p in re.split(r"[,.;:!?\n]+", tongue.tidy(goal)))
+
+
+def english(goal):
+    return unasked.language(goal or "")[1]
 
 
 class Unsettled(PermissionError):
@@ -86,7 +100,7 @@ def check_kind(text):
 def command_kind(line, goal):
     """Classify the run, not a folder, a search pattern or a commit message. A script may be named only in his words."""
     commands = " ".join(s for s in re.split(r"[;&|\r\n]+", line) if not NONCHECK.match(s)).strip()
-    return (check_kind(commands) or check_kind(goal or "")) if commands else None
+    return (check_kind(commands) or check_kind(goal or "") or ("test" if elsewhere("checks", goal) else None)) if commands else None
 
 
 def enter(me, window, entered):
@@ -155,6 +169,10 @@ def consequences(step, window, what):
 def reason(kind, how, n):
     """Only fixed words and a count. Never put program output on a later approval card."""
     which = RUNS.get(kind, "command")
+    if tongue.code != "en":                     # the part that ran is not named: in most languages the rest of the sentence would have to follow it
+        return f"{n} tests failed" if how == "failed" and 0 < n < 10**10 and kind == "test" else dict(
+            failed="The step before that failed", late="The step before that took too long", stopped="The step before that was stopped", running="The step before that is still running",
+            empty="The step before that did not run").get(how, "I could not see whether the step before that worked")
     if how == "failed":
         if 0 < n < 10**10 and kind == "test":
             return f"{n} test{'s' if n != 1 else ''} failed"
@@ -178,11 +196,12 @@ def before(me, step, window, what=""):
         kinds = consequences(step, window, what)
         goal = me.goal or ""
         action = next((k for k in LEFT if k in kinds), "")
-        if not action and "commit" in kinds and (commit := COMMIT.search(goal)) and (check_kind(goal[:commit.start()]) or CONDITIONAL.search(goal)):
+        # "Committe nur, wenn die Tests gr\u00fcn sind": where the "if" is not known, a check of this very request holds the commit, and he hears why.
+        if not action and "commit" in kinds and (not english(goal) or (commit := COMMIT.search(goal)) and (check_kind(goal[:commit.start()]) or CONDITIONAL.search(goal))):
             action = "commit"
         if action:
-            if me.retry_run and me.retry_run[0] == action and AGAIN.search(goal):
-                me.run_warning = me.retry_run[1] + "."
+            if me.retry_run and me.retry_run[0] == action and (AGAIN.search(goal) or not english(goal)):
+                me.run_warning = tongue.say(me.retry_run[1]) + "."
             for (kind, how, n), pending in runs:
                 if action == "commit" and kind not in CHECKS:
                     continue
@@ -195,13 +214,15 @@ def before(me, step, window, what=""):
                     continue
                 why = reason(kind, how, n)
                 if kind not in CHECKS and how != "failed":
-                    me.run_warning = me.run_warning or why + "."
+                    me.run_warning = me.run_warning or tongue.say(why) + "."
                     continue
                 also_push = action == "commit" and OUT["push"].search(goal.casefold())
                 if not me.guest:
                     me.held_run = "push" if also_push else action, why
                 status = "fail" if how in ("failed", "late", "stopped") else "unproven"
-                raise Unsettled(status, f"{why}, so I didn't {'commit or push' if also_push else action}.")
+                if tongue.code == "en":
+                    raise Unsettled(status, f"{why}, so I didn't {'commit or push' if also_push else action}.")
+                raise Unsettled(status, " ".join((tongue.say(why) + ".", tongue.say(f"So I did not {'commit or push' if also_push else 'commit' if action == 'commit' else LEFT[action]}."))))
             if action != "commit":      # A local commit doesn't clear an uncertain check for the push that follows.
                 runs.clear()
     if getattr(me, "doubt", None):
@@ -220,7 +241,7 @@ class Doubt:
             return                              # the same once more
         kinds = outward(step, window, what)
         if self.status == "fail":
-            if step["do"] in ("agent", "work") or kinds & self.kinds or EITHER_WAY.search(wish or "") or any(changes(s) for s in steps[self.at:]):
+            if step["do"] in ("agent", "work") or kinds & self.kinds or EITHER_WAY.search(wish or "") or elsewhere("otherwise", wish) or elsewhere("anyway", wish) or any(changes(s) for s in steps[self.at:]):
                 return                          # his agents are told about it; the same thing another way; he wants it all the same; or another way has worked since
         if left := next((x for k, x in LEFT.items() if k in kinds), ""):
-            raise Unsettled(self.status, f"{self.why.rstrip()} So I did not {left}. Say it again if you still want that.")
+            raise Unsettled(self.status, " ".join(map(tongue.say, (self.why.rstrip(), f"So I did not {left}.", "Say it again if you still want that."))))

@@ -40,7 +40,7 @@ class World:
         L = self.L = s.terppilot = TerpPilot(I.Driver(self.page), Mind([]), self.approve)
         self.yes, L.past = yes, undo.Past()
         L.roll.on = False
-        L.services = dict(pc=lambda step, _: self.did.append(step["act"]))
+        L.services = dict(pc=lambda step, _: self.did.append(step["act"]), timer=lambda step, window: s.timer(step, window))
         s.desktop = Fake(current=lambda: self.page)
         h = self.h = host.Host.__new__(host.Host)
         h.__dict__.update(s=s, addons={}, seen={}, lately=[], hummed="", asked="", minds={}, data=A.HOME / "which", push=lambda **k: None, log=lambda *a, **k: None, desktop=s.desktop)
@@ -126,7 +126,7 @@ class Scripted(I.Brain):
 
 def wrongly(first, second, kind, said, target):
     """He says this about the first, and the model ends target. Gives the world after it, and what he heard."""
-    rows = [{"at": "18:00", "for": "to " + first}, {"at": "19:00", "for": "to " + second}] if kind == "reminder" else []
+    rows = [{"at": "18:00", "for": "to " + first}, {"at": "19:00", "for": "to " + second}] if kind in ("reminder", "timer") else []
     w = World(*rows); p = w.part; p.put = lambda *a: None
     names = [first, second]
     if kind == "schedule":
@@ -135,16 +135,16 @@ def wrongly(first, second, kind, said, target):
         p.state["watchers"][:] = [dict(id=n + 1, what=x, kind="shows") for n, x in enumerate(names)]
     if kind == "routine":
         p.change({n: dict(steps=["open the mail"]) for n in names})
-    step = dict(reminder=dict(do="habit", act="timers", cancel=target), schedule=dict(do="habit", act="unschedule", what=target), watcher=dict(do="habit", act="unwatch", what=target), routine=dict(do="habit", act="delete", name=target))[kind]
+    step = dict(timer=dict(do="timer", cancel=target), reminder=dict(do="habit", act="timers", cancel=target), schedule=dict(do="habit", act="unschedule", what=target), watcher=dict(do="habit", act="unwatch", what=target), routine=dict(do="habit", act="delete", name=target))[kind]
     w.L.brain = Scripted([step])
     p.quick = lambda text, window=None, own=p.quick: own(text, window) if w.L.brain.steps == [] else None        # no short way took it: the model was asked
-    w.stands = lambda: [x.removeprefix("to ") for x in (sorted(p.state["routines"]) if kind == "routine" else w.left if kind == "reminder" else [x.get("request") or x["what"] for x in p.state[kind + "s"]])]
+    w.stands = lambda: [x.removeprefix("to ") for x in (sorted(p.state["routines"]) if kind == "routine" else w.left if kind in ("reminder", "timer") else [x.get("request") or x["what"] for x in p.state[kind + "s"]])]
     got = w(said)
     return w, got
 
 
 def same_one():
-    say = dict(reminder="cancel the reminder for {}", schedule="take {} off the schedule", watcher="stop watching for {}", routine="delete the routine {}")
+    say = dict(timer="cancel the reminder for {}", reminder="cancel the reminder for {}", schedule="take {} off the schedule", watcher="stop watching for {}", routine="delete the routine {}")
     for kind, words_ in say.items():
         for first, second, short in PAIRS:
             for said in (words_.format(first), words_.format(short)):
@@ -177,9 +177,42 @@ def read_out():
                 check(f"{how}: {said!r}, {len(names)} of them, the model ends {target or 'nothing'!r}", left == list(names) and got.count("?") == 1 if target == sara else left == [x for x in names if x != sam] and "?" not in got, (got, left)); w.close()
 
 
+def tongues():
+    """In the other languages: the sentences of alltongues.toml, that name a timer or none. The names are held against his words there as well, also when only one is set."""
+    import tomllib, tongue, unasked
+    said = tomllib.loads((A.Path(LAB) / "alltongues.toml").read_text("utf-8"))
+    jump, pasta, slow = ("jump test", ""), ("pasta", ""), []
+    for c in said:
+        if c == "en":
+            continue
+        tongue.use(c)
+        for k, name in (("cancel_timer", "Timer"), ("cancel_alarm", "Alarm")):
+            for x in said[c]["ends"].get(k, ()):
+                check(f"{c}: {x!r} with one of them: no question", not unasked.surely(0, [(name, "7 am 7")], "timer", x))
+        for x in said[c]["ends"].get("cancel_timer_named", ()):
+            check(f"{c}: {x!r}: the one he names, no question", not unasked.surely(0, [jump], "timer", x) and not unasked.surely(0, [jump, pasta], "timer", x))
+            check(f"{c}: {x!r}, and the step says pasta: both are named", unasked.surely(1, [jump, pasta], "timer", x) == [0, 1])
+            unasked.surely(0, [pasta], "timer", x) or slow.append(x)
+    check("and only pasta is set: asked, but for three sentences where the name stands apart from the ending", len(slow) <= 3, slow)
+    for c, x, yes in (("de", "Stopp den Timer Tee", "Ja"), ("es", "Cancela el temporizador del arroz", "S\u00ed"), ("fr", "Annule le minuteur du riz", "Oui")):
+        tongue.use(c)
+        for rows, target in (([("Pasta", 5)], "Pasta"), ([("Pasta", 5), ("Salat", 9)], "Pasta")):
+            for step in (dict(do="habit", act="timers", cancel=target), dict(do="timer", cancel=target)):
+                w = World(*rows); w.L.brain = Scripted([step]); own = w.part.quick; w.part.quick = lambda *a, **k: None
+                got = w(x); check(f"{c}: {x!r} with {len(rows)} others: nothing ends, and he is asked by name", len(w.left) == len(rows) and got.count("?") == 1 and all(n in got for n, _ in rows) and not w.cards, (got, w.left, w.cards))
+                w.part.quick = own
+                if len(rows) == 1:
+                    got = w(yes); check(f"{c}: and his {yes!r} ends it", not w.left, (got, w.left))
+                else:
+                    got = w("Salat"); check(f"{c}: and the name alone ends that one", w.left == ["Pasta"], (got, w.left))
+                w.close()
+    tongue.use("en")
+
+
 def main():
     same_one()
     read_out()
+    tongues()
     for how in ("typed", "call", "alone"):
         for rows, text, names in ASKED:
             w = World(*rows, how=how); before = w.left; got = w(text)

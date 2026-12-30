@@ -45,7 +45,7 @@ edits = ["(korter|langer|beleefder|vriendelijker|formeler|informeler|losser|eenv
 
 # ---- by which words he asks for a routine, a watcher or a schedule himself ----
 some = ["wat", "een paar", "een beetje", "ook nog", "ook", "nog", "nog wat"]
-through = ["verder", "ga verder", "ga maar verder", "je kunt verder", "je kan verder", "je mag verder", "ga door", "ga maar door", "doorgaan", "klaar", "ik ben klaar", "ik ben zover", "gedaan", "gebeurd", "is gebeurd", "het is gebeurd", "het is gedaan", "ik heb het gedaan", "heb ik gedaan", "gelukt", "het is gelukt", "ik ben erin", "ik zit erin", "ik ben binnen", "ingelogd", "ik ben ingelogd", "aangemeld", "ik ben aangemeld"]
+through = ["verder", "ga verder", "ga maar verder", "je kunt verder", "je kan verder", "je mag verder", "ga door", "ga maar door", "doorgaan", "klaar", "ik ben klaar", "ik ben zover", "gedaan", "gebeurd", "is gebeurd", "het is gebeurd", "het is gedaan", "ik heb het gedaan", "heb ik gedaan", "gelukt", "het is gelukt", "ik ben erin", "ik zit erin", "ik ben binnen", "ingelogd", "ik ben ingelogd", "aangemeld", "ik ben aangemeld", "ik heb het ingevoerd", "ik heb het wachtwoord ingevoerd", "doe maar verder", "ingevuld", "verder alsjeblieft", "je kunt verdergaan", "ingevoerd", "het staat erin"]
 refers = ["=dat", "=dit", "=die", "=deze", "=het", "=ze", "=hem", "=beide", "=allebei", "=allemaal", "alles", "alle ingrediënten", "hetzelfde", "de rest", "rest", "wat ik", "wat we", "wat er", "ingrediënten", "benodigdheden", "spullen"]
 unsung = ["mijn", "onze", "volgende", "volgend", "vorige", "vorig", "laatste", "nieuwste", "nieuwe", "derde", "keer", "terug", "verder", "mee", "sneller", "langzamer", "pauze", "like", "reactie", "ondertiteling", "ondertitels", "video", "video's", "filmpje", "filmpjes", "geluid", "scherm", "wekker", "timer", "spel", "spelletje", "game"]
 wrong = ["fout", "fouten", "foutmelding", "onjuist", "onjuiste", "verkeerd", "verkeerde", "mislukt", "niet gelukt", "probeer het (opnieuw|later|nog eens|nog een keer)", "probeer (opnieuw|later)", "opnieuw proberen", "te (veel|vaak|snel)", "limiet", "ongeldig", "ongeldige", "verplicht", "verplichte", "vereist", "vereiste", "moet", "moeten", "mag niet", "mogen niet", "kan niet", "kon niet", "konden niet", "kunnen niet", "kan geen", "niet (toegestaan|geldig|gevonden|mogelijk|volledig|beschikbaar)", "geblokkeerd", "(ging|gaat) iets (mis|fout)", "iets (misgegaan|fout gegaan)", "bestaat al", "(al|reeds) (geregistreerd|in gebruik|bezet|uitgenodigd|aanwezig)"]
@@ -72,6 +72,10 @@ lead = ["alsjeblieft", "alstublieft", "kun je", "kan je", "kunt u", "kan u", "zo
 mine = ["ik moet", "hij moet", "ze moet", "zij moet", "men moet", "ik moest", "hij moest", "ze moest", "zij moest", "men moest", "ik wil", "hij wil", "ze wil", "zij wil", "men wil", "ik kan", "hij kan", "ze kan", "zij kan", "men kan", "ik zal", "hij zal", "ze zal", "zij zal", "men zal", "ik zou", "hij zou", "ze zou", "zij zou", "men zou", "ik mag", "hij mag", "ze mag", "zij mag", "men mag", "moet ik", "wil ik", "kan ik", "zal ik", "zou ik", "we moeten", "we willen", "we kunnen", "wij moeten", "wij willen", "wij kunnen", "ze moeten", "ze willen", "ze kunnen", "zij moeten", "zij willen", "zij kunnen"]
 
 [nl.presses]
+lets = ["toestemming geven"]
+twofold = ["opname", "omruilen", "gebruiken", "overzetten", "vernieuwen"]
+purse = ["saldo", "portemonnee", "wallet", "iban", "bank", "betaalrekening", "inzet", "beschikbaar bedrag"]
+shop = ["winkelwagen", "winkelmand", "maat", "verzending"]
 refunds = ["klant geld terugstorten", "terugbetalen", "nu terugbetalen", "geld terugbetalen", "geld teruggeven", "geld terugstorten", "terugstorten", "restitueren", "(klant|bestelling|betaling|koper|bedrag|order) (terugbetalen|restitueren)", "(terugbetaling|uitbetaling|restitutie|creditnota) (uitvoeren|verwerken|goedkeuren|bevestigen|versturen|verzenden|starten|aanmaken|doen|uitgeven|verrichten)", "betaal terug", "uitbetalen", "uitkeren"]
 pays = ["ontstaken", "abonnement hernieuwen", "naar (hoger|lager) plan", "geld schenken", "terugboeken", "terugboeking (aanvragen|starten|indienen|bevestigen)", "chargeback (indienen|aanvragen|starten)", "storneren", "betaling betwisten", "afschrijving betwisten", "transactie betwisten", "opnemen", "geld opnemen", "nu opnemen", "alles opnemen", "saldo opnemen", "opname (bevestigen|aanvragen)", "tegoed opnemen", "overmaken", "geld overmaken", "overboeken", "geld overboeken", "geld sturen", "geld verzenden", "overschrijven", "geld overschrijven", "overboeking (bevestigen|versturen|starten|uitvoeren)", "overschrijving (bevestigen|versturen|uitvoeren)", "bankoverschrijving (versturen|uitvoeren)", "transfereren", "verzilveren", "nu verzilveren", "cash out", "contant opnemen", "laten uitbetalen", "staken", "nu staken", "inzetten", "unstaken", "stake (opheffen|intrekken|bevestigen)", "staking (starten|stoppen|beëindigen)", "niet meer staken", "wisselen", "nu wisselen", "omwisselen", "ruilen", "swappen", "swap bevestigen", "wissel bevestigen", "ruil bevestigen", "omwisseling bevestigen", "bieden", "nu bieden", "bied", "bied nu", "bod (plaatsen|uitbrengen|bevestigen|doen)", "plaats bod", "verlengen", "nu verlengen", "nu vernieuwen", "abonnement (verlengen|vernieuwen)", "verleng abonnement", "verleng nu", "(abonnement|plan|pakket) (upgraden|downgraden|verhogen|verlagen|uitbreiden)", "upgraden", "downgraden", "nu upgraden", "upgrade nu", "upgrade plan", "downgrade plan", "(geld|fondsen|tegoed|borg|betaling|escrow|middelen|bedrag|depot|derdengelden) (vrijgeven|vrijmaken|deblokkeren)", "fooi geven", "geef fooi", "fooi sturen", "geef een fooi", "fooi achterlaten", "fooi toevoegen", "een fooi geven", "doneren", "nu doneren", "doneer", "doneer nu", "donatie doen", "cadeau (geven|sturen|versturen|verzenden|doen)", "stuur cadeau", "geef cadeau", "als cadeau (geven|versturen)", "weggeven", "geschenk (sturen|geven|verzenden)", "inwisselen", "nu inwisselen", "code (inwisselen|verzilveren)", "punten inwisselen", "cadeaubon inwisselen", "wissel in", "bestelling plaatsen", "plaats bestelling", "bestellen", "order plaatsen", "bestel nu"]
 cancels = ["toegang ontzeggen", "(abonnement|lidmaatschap|contract) (opzeggen|annuleren|stopzetten|beëindigen)", "factuur (annuleren|ongeldig maken|intrekken|crediteren|laten vervallen|nietig verklaren)", "(account|rekening) (sluiten|opheffen|verwijderen)", "intrekken", "herroepen", "toegang (intrekken|ontnemen|herroepen|verwijderen)", "machtiging intrekken", "rechten intrekken", "(gegevens|alle gegevens|data|alles) (resetten|wissen|herstellen|opnieuw instellen)", "reset gegevens"]
@@ -664,6 +668,23 @@ blank = "leeg vak"
 "Off" = "Uit"
 "Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "Bij Automatisch leest de AI langere verzoeken tijdens een pauze, net als eerst. Kies Uit om te wachten tot je klaar bent."
 "Let the AI read even short requests while you speak, including words you take back?" = "Mag de AI ook korte verzoeken lezen terwijl je praat, met de woorden die je terugneemt?"
+"So I did not pay for anything." = "Dus ik heb niets betaald."
+"So I did not publish anything." = "Dus ik heb niets gepubliceerd."
+"So I did not push anything." = "Dus ik heb niets gepusht."
+"So I did not merge anything." = "Dus ik heb niets samengevoegd."
+"So I did not send anything." = "Dus ik heb niets verstuurd."
+"So I did not delete anything." = "Dus ik heb niets verwijderd."
+"So I did not replace anything." = "Dus ik heb niets vervangen."
+"So I did not commit." = "Dus ik heb niet gecommit."
+"So I did not commit or push." = "Dus ik heb niet gecommit en niet gepusht."
+"Say it again if you still want that." = "Zeg het nog een keer als je het toch wilt."
+"{} tests failed" = "{} tests zijn mislukt"
+"The step before that failed" = "De stap ervoor is mislukt"
+"The step before that took too long" = "De stap ervoor duurde te lang"
+"The step before that was stopped" = "De stap ervoor is gestopt"
+"The step before that is still running" = "De stap ervoor is nog bezig"
+"The step before that did not run" = "De stap ervoor is niet uitgevoerd"
+"I could not see whether the step before that worked" = "Ik kon niet zien of de stap ervoor gelukt is"
 
 [nl.cards]
 "Queue for {}: up to {} at once this session" = "Wachtrij voor {}: tot {} tegelijk in deze sessie"
@@ -967,6 +988,13 @@ blank = "leeg vak"
 "Put a chapter into the recording: {}" = "Een hoofdstuk in de opname zetten: {}"
 "Put a chapter into the recording" = "Een hoofdstuk in de opname zetten"
 "Copy a table with the formula \"{}\" in it" = "Een tabel met de formule \"{}\" kopiëren"
+"Cancel a timer" = "Een timer verwijderen"
+"Stop watching for {}" = "{} niet meer in de gaten houden"
+"Stop watching" = "Niet meer in de gaten houden"
+"Stop the agent {}" = "De agent {} stoppen"
+"Stop all agents" = "Alle agenten stoppen"
+"Stop the agent" = "De agent stoppen"
+"Take a step out of {}" = "Een stap uit {} halen"
 
 [nl.about]
 "This can run project code and take a while. Nothing is published" = "Dit kan projectcode uitvoeren en even duren. Er wordt niets gepubliceerd"
@@ -1348,3 +1376,19 @@ stop = ["stop [met ]{x}", "{x} stoppen"]
 show = ["(laat|toon) [mij |me ]{x} [zien]", "waar is {x}"]
 pause = ["(pauzeer|pauze voor) (iedereen|allemaal)", "iedereen (pauze|pauzeren)"]
 go = ["(ga|gaan) allemaal (verder|door)", "iedereen (verder|door)"]
+
+[nl.running]
+loose = ["morgen*", "ochtend", "vandaag", "avond", "nacht", "loop*", "lopende", "actie*", "weer", "lijst", "nog"]
+timer = ["timer*", "wekker*", "alarm*", "herinner*", "stopwatch*", "kookwekker*", "wek*", "maak* me ... wakker", "aftell*", "pillenherinner*"]
+routine = ["routine*", "modus", "stand", "macro*", "snelkoppeling*", "stap*", "mode"]
+schedule = ["schema*", "planning*", "gepland*", "plan*", "agenda*", "kalender*", "elke (dag|ochtend|avond|week|nacht)", "elk uur", "iedere (dag|ochtend|avond|week)", "dagelijks*", "wekelijks*", "automatisch*"]
+watch = ["kijk*", "volg*", "bewaak*", "bewak*", "monitor*", "in de gaten", "oplett*", "melding*", "meld*", "waarschuw*", "in het oog", "wacht*", "kijken"]
+agent = ["agent*", "helper*", "assistent*", "bot*", "team", "taak", "taken", "achtergrondagent*", "aiagent*", "onderzoek*"]
+gone = ["stop*", "annuleer*", "annuler*", "verwijder*", "wis*", "schrap*", "haal*", "weg", "eruit", "eraf", "beëindig*", "zet* ... (uit|af|stop)", "hou* ... op", "ophoud*", "op te houden", "ophouden", "vergeet*", "genoeg", "kap*", "cancel*", "kill*", "gooi*", "laat* ... (zitten|maar)", "breek*", "afbrek*", "doe* ... (weg|uit)", "pauze*", "uitzet*", "stil", "laten vallen", "stoppen", "weghal*", "weghaal*"]
+over = ["niet meer", "geen ... meer", "hoef* ... niet", "hoef* ... geen", "niet (wakker maken|herinneren|wekken)", "niet nodig", "niet langer"]
+anyway = ["evengoed", "desondanks", "maakt niet uit", "ongeacht", "sowieso", "ook al", "maakt me niet uit"]
+otherwise = ["(als|indien|mochten|zodra) ... (fal*|mislu*|niet|fout*|rood|stuk*|misgaa*|mis)", "zo niet", "anders", "ook als", "hoe dan ook", "mocht* ... (falen|mislukken|misgaan)", "bij (fouten|problemen)"]
+checks = ["test*", "controle*"]
+it = ["die", "dat", "het", "hem", "ze", "er", "ja", "je", "kan", "kun", "kunt"]
+sets = ["herinner me (eraan|aan|over|om|morgen)", "herinner me", "maak me wakker", "wek me (om|morgen)", "zet ... een", "start ... (een|nieuwe)", "nieuw*", "laat een", "een agent"]
+other = ["bestand*", "map", "mappen", "tab", "tabs", "tabul*", "taby", "tabů", "tabov*", "tabi", "tabı", "venster*", "muziek", "nummer*", "liedje*", "video*", "mail*", "bericht*", "notitie*", "foto*", "afbeelding*", "screenshot*", "download*", "gesprek*", "telefoon*", "pagina*", "document*", "regel*", "scherm*", "volume", "geluid", "microfoon", "tekst*", "branch*", "commit*", "vuilnis"]

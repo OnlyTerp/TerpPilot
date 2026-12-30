@@ -18,6 +18,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Hand speed.** Pick Careful, Normal or Fast for dragging, drawing and scrolling in the background, in Settings or by voice. What asks first still asks first. Try this: "Set hand speed to Fast."
 - **Stop your game.** "Stop the game" or "stop the server" also ends what you started at the prompt of VS Code. "Stop" alone ends the game in front of you or the one TerpPilot started for you, but not within ten seconds after TerpPilot worked or spoke: then it is meant for TerpPilot. Try this while your game runs: "Stop the game."
 - **Unity and Unreal, a preview.** A small helper for the project in front, only after your yes. Nobody has tried it in the real editors yet, so use a copy of your project. Try this: "Install your editor helper." [Five-minute check](docs/EDITORS.md)
+- **Your say counts in every language.** Also with TerpPilot in another language, or when you mix in English: a timer, routine, schedule or agent of yours ends only if you name it. If that is not clear, it asks in your language. After a failed test it keeps back the commit and the push. Try this with TerpPilot in German: "Stopp den Agenten und mach die Musik aus."
 
 ### Fixed
 
@@ -35,6 +36,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Mail, chats and calendars were tried with copies of the pages, not yet with real accounts.
 - Reading invoices was tried with invented ones and simple layouts. Check scans before you use the numbers.
 - The helpers for Unity and Unreal were tried with stand-ins for these programs, never in one of them.
+- What it understands and asks in the 31 languages besides English was written and tried with an AI. No native speaker has read it yet, so tell us what sounds wrong.
 
 ## 0.5.4
 
