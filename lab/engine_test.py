@@ -185,7 +185,7 @@ check("one more key, the old one stays", ask("Let me jump with W too.")[1] == "J
 check("which key", ask("What key is jump on?")[1] == "Jump is on Space and W.")
 check("one key off, another on", ask("Take space off jump and use up arrow instead.")[1] == "Jump is on W and Up now.", god.actions)
 check("on another layer", ask("Put this on layer three.", chosen=["Player"])[1] == "Player is on enemies (layer 3) now, and on no other." and val("Player", "collision_layer") == 4); god.nodes["Player"]["v"]["collision_layer"]["now"] = 2
-told = ask("What does this collide with?", chosen=["Player"])[1]; check("layers of the object", "layer 2" in told and "world (layer 1)" in told and "Door" in told and "collides with Enemy" not in told, told)
+told = ask("What does this collide with?", chosen=["Player"])[1]; check("layers of the object", "layer 2" in told and "world (layer 1)" in told and "collides with nothing" in told, told)
 check("said the other way round", E.quick("He keeps falling through the floor, why?", front) == dict(do="engine", act="layers", of="he", why="the floor"))
 told = ask("Why does he walk right through the enemies?")[1]; check("why it goes through", "does not look for enemies (layer 3)" in told, told)
 ask("Make it hit the enemies too."); check("the mask gets that layer, and keeps the others", val("Player", "collision_mask") == 5, val("Player", "collision_mask"))

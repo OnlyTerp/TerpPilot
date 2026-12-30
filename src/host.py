@@ -93,6 +93,7 @@ ADDONS["formfill"] = "Fields"
 ADDONS["windowing"] = "Windowing"         # after system: "show desktop" and "bring them back" are answered there
 ADDONS = dict(formcheck="Formcheck", **ADDONS)         # before surf: "scroll to the first missing field" is about the form
 ADDONS["appbook"] = "Appbook"         # late: what an add-on does better than a shortcut comes first
+ADDONS["pagelist"] = "Pagelist"       # after everything that knows its own list: the first one, the newest one, the one on the left of any page
 ADDONS = dict(engine="Engine", **ADDONS)         # early: in Godot "copy this" and "go to line 20" are about the game. It takes nothing while no engine is open
 
 
@@ -444,7 +445,7 @@ class Host:
     def load(self, names=ADDONS):
         return self.fill(self.addons, names, parts.now())
 
-    def fill(self, addons, names, setup):
+    def fill(self, addons, names, setup, *, approved=None):
         """Starts what this setup wants and is not there yet."""
         for name in parts.addons(names, setup):
             if name in addons:
@@ -470,8 +471,8 @@ class Host:
             self.failed.pop(name, None)
             try:
                 taken = steps() | pilot.ACTIONS | pilot.MOVES | pilot.HOST | {"look", "done", "ask", "fail", "more"} | {d for a in addons.values() for d in a.DO}
-                addons[name] = door.build(name, lambda: extras.load(self, name, taken, {**ADDONS, **addons}, setup.get("options", {}).get(name)))
-                if name not in (extras.switched(self.data) or {}):      # he wrote its name into the file himself
+                addons[name] = door.build(name, lambda: extras.load(self, name, taken, {**ADDONS, **addons}, setup.get("options", {}).get(name), approved=approved))
+                if approved is None and name not in (extras.switched(self.data) or {}):      # he wrote its name into the file himself
                     extras.switch(self.data, name, addons[name].prints)
             except pc.Trouble as e:
                 self.log("note", text=f"{name}: {e}")

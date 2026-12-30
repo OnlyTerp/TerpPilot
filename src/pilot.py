@@ -5482,6 +5482,7 @@ class TerpPilot:
 
         def finish(status, say, *, app_changed=False, **extra):
             later = score = ""
+            self.compared = time.monotonic() if reading and status in ("done", "answer") else -1e9
             self.skill_question = status == "ask"
             # A substituted question needs the same follow-up as one the planner asked itself.
             if status in ("fail", "unverified") and not (self.steps or game or mode or self.guest) and (say or "").endswith(("?", "？", "؟")):

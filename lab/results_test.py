@@ -285,7 +285,7 @@ def opening():
     """Everything but the window: a page that is only its rows."""
     all_, asked, pressed = rows("shop"), [], []
     class Fake:
-        app, doc, url, goes = "chrome.exe", True, "https://shop.example/s?k=kettle", True
+        app, doc, url, title, goes = "chrome.exe", True, "https://shop.example/s?k=kettle", "Kettles", True
         at = dict(window_id=1)
         def tap(self): pass
         def steady(self): self.body = page.tidy(all_); self.rows = {r["id"]: r for r in self.body if r["role"] != "Text"}; return self
@@ -294,7 +294,7 @@ def opening():
             if self.goes: self.url = r["value"]
     risk, yes = [None], [True]
     me = types.SimpleNamespace(check=lambda: None, risk=lambda step, w: risk[0]); host = types.SimpleNamespace(terppilot=me, approve=lambda what: asked.append(what) or yes[0])
-    old = R.every, R.surf.seen, page.box_of; R.every, R.surf.seen = lambda p: (all_, False), lambda p, r: (0, 0, 9, 9)
+    old = R.every, R.surf.seen, page.box_of, R.pagelist.every; R.every, R.surf.seen = lambda p: (all_, False), lambda p, r: (0, 0, 9, 9); R.pagelist.every = lambda p: all_
     try:
         r, g = R.Results(host), Fake(); step = r.quick("open the cheapest one", g)
         check("it opens the cheapest one", r.serve(step, g) is None and "/dp/B01011" in g.url and len(pressed) == 1 and not asked, pressed); check("and says which", r.told(step).startswith("Opened Pennant Kettle Descaler"), r.told(step))
@@ -321,7 +321,7 @@ def opening():
         try: check("no other page came: it does not say done", "no other page came" in raised(Trouble, lambda: r.serve(step, g)))
         finally: R.time = now
         all_[:] = rows("article"); page.box_of = lambda el: (0, 0, 1280, 900); check("not a list: over to the brain, nothing pressed", raised(Unsure, lambda: r.serve(step, Fake())))
-    finally: R.every, R.surf.seen, page.box_of = old
+    finally: R.every, R.surf.seen, page.box_of, R.pagelist.every = old
 
 
 def pages_too():
