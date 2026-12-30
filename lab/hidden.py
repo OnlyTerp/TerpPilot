@@ -4,6 +4,7 @@
     python lab/hidden.py carry drops      these two. One that fails gets a second try
     python lab/hidden.py looks            pictures of the bar in every state, for eyes: it checks nothing
     python lab/hidden.py jobs [name ...]  shared out over the machines, for .github/workflows/windows.yml
+    python lab/hidden.py guest            those that need more than GitHub's machine has, see GUEST. Only on a Windows that is thrown away afterwards: some open their windows for all to see
 
 On your own PC nothing of it shows up, but it takes the better part of an hour and the PC is slower meanwhile. GitHub does it on machines of its own.
 """
@@ -21,6 +22,11 @@ LOOKS = {"session_stop": ["sent_test.py", "session"],
          "session_chess": ["sent_test.py", "chess"],   # optional, a full game and a second one interrupted by Stop
          "looks": ["bar_looks.py", "1.5"],             # only when asked for
          "dictate": ["dictate_test.py", "edits"]}      # the boxes, without the speech model
+
+# What these need stands in ELSEWHERE. Second: is it the usual desktop, because File Explorer and an injected key know no other one?
+GUEST = {"camera": (["camera_test.py"], False), "media": (["media_test.py"], False), "crew_overlay": (["crew_overlay_test.py"], False), "glance_bar": (["glance_bar_test.py"], False), "web_refused": (["web_refused_test.py", "browser"], False),
+         "guide_words": (["guide_words_test.py"], False), "practice_window": (["practice_window_test.py"], False), "ending": (["ending_test.py"], True), "rename": (["rename_test.py"], True), "explorer": (["explorer_test.py"], True),
+         "activity_native": (["activity_native_test.py"], True), "ink_native": (["ink_native.py", str(check.SRC / "shell/node_modules/electron/dist/electron.exe"), "ink"], True), "stopnow_live": (["stopnow_live.py", "--times", "3"], True)}
 
 
 def jobs(names):
@@ -46,12 +52,13 @@ def about():
 
 
 def once(name):
-    """(is it good, the lines that say what is not, seconds)"""
-    start = time.time()
+    """(is it good, the lines that say what is not, seconds, all that it said)"""
+    start, (does, seen) = time.time(), GUEST.get(name) or (LOOKS.get(name, [f"{name}_test.py"]), False)
     env = dict(os.environ, TERPPILOT_LAB="hidden", TEMP=TEMP, TMP=TEMP, PYTHONUNBUFFERED="1", LAB_STUCK="420")
     if name == "firefox":
         env["TERPPILOT_BROWSER"] = "firefox"        # also for aside.py, so it tracks the right test profile
-    p = subprocess.Popen([sys.executable, str(check.LAB / "aside.py"), *[str(check.LAB / x) if x.endswith(".py") else x for x in LOOKS.get(name, [f"{name}_test.py"])], *REAL.get(name, "").split()], cwd=check.TOP, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+    if seen: env["TERPPILOT_HERE"] = "1"
+    p = subprocess.Popen([sys.executable, *[str(check.LAB / "aside.py")] * (not seen), *[str(check.LAB / x) if x.endswith(".py") else x for x in does], *REAL.get(name, "").split()], cwd=check.TOP, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
     try:
         said, good = p.communicate(timeout=LIMIT)[0], p.returncode == 0
     except subprocess.TimeoutExpired:
@@ -61,11 +68,11 @@ def once(name):
         # A missing browser selection used to exit successfully after printing a usage hint.
         summary = next((line for line in lines if re.fullmatch(r"firefox: [1-9]\d* good, all of them", line.strip())), None)
         if not summary:
-            return False, ["Firefox did not report any successful checks", *lines[-3:]], round(time.time() - start)
+            return False, ["Firefox did not report any successful checks", *lines[-3:]], round(time.time() - start), said
         print(summary, flush=True)
     bad = [x for x in lines if x.lstrip().startswith(("FAIL", "WRONG", "Traceback")) or "Error: " in x]
     stuck = [x for x in lines if x.startswith("  File ") and str(check.TOP.name) in x][-12:] if any("most recent call first" in x for x in lines) else []           # after four minutes: where it stood then
-    return good, [] if good else bad[:12] + stuck + ["..."] + lines[-6:], round(time.time() - start)
+    return good, [] if good else bad[:12] + stuck + ["..."] + lines[-6:], round(time.time() - start), said
 
 
 def main(words):
@@ -74,13 +81,14 @@ def main(words):
     if not words:
         for n in sorted(THERE): print(f"{n:16}{'Chrome, Electron and a hidden desktop' if n == 'session_stop' else check.ELSEWHERE[n]}")
         return 0
-    if odd := [n for n in words if n not in THERE and n not in LOOKS]:
+    if words == ["guest"]: words = sorted(GUEST)
+    if odd := [n for n in words if n not in THERE and n not in LOOKS and n not in GUEST]:
         print(f"There is no {', '.join(odd)} here. These there are: {', '.join(sorted(THERE))}"); return 2
     failed, rows = [], []; print(about(), flush=True)
     for n in words:
-        good, said, took = once(n); again = ""
+        good, said, took, _ = once(n); again = ""
         if not good:
-            print(f"      {n}, first try:", *said, sep="\n      ", flush=True); good, said, took = once(n); again = " at the second try" if good else ""
+            print(f"      {n}, first try:", *said, sep="\n      ", flush=True); good, said, took, _ = once(n); again = " at the second try" if good else ""
         print(f"{'PASS' if good else 'FAIL'}  {n}{again}  {took} s", *([] if good else said), sep="\n      ", flush=True); rows.append(f"| {n} | {'good' + again if good else 'FAILED'} | {took} s |")
         if not good: failed.append(n)
     if at := os.environ.get("GITHUB_STEP_SUMMARY"):

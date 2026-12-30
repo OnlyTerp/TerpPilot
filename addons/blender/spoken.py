@@ -12,6 +12,8 @@ NAME = r'[\w][\w. -]{0,60}'
 AXIS = r'(?:on |along |around |about |across )?(?:the )?([xyz])(?: axis)?'
 ENGINE = r'(roblox|godot|unity)'
 DIRECTIONS = {'up': ('Z', 1), 'down': ('Z', -1), 'left': ('X', -1), 'right': ('X', 1), 'forward': ('Y', 1), 'back': ('Y', -1)}
+# "Pick a song", "grab a coffee with Lena" and "call this meeting off" name nothing in the scene
+NO_NAME = re.compile(r'(?i)(?:an?|some\w*|any\w*|my|your|me|us|another|more)\b.*|.*\b(?:with|for|from|at|under|off|back|later)\b.*')
 LEAD = re.compile(r'(?i)^(?:(?:please|can you|could you|in blender|blender|no)[, :]+)+')
 
 
@@ -65,10 +67,12 @@ def parse(text):
         return None
     raw = LEAD.sub('', ' '.join(text.split()).rstrip('.?!')).replace('’', "'")
     t = raw.casefold()
-    if re.fullmatch(r'(?:select|pick|grab) (?:this|that)(?: one| mesh| object)?', t):
+    if re.fullmatch(r'(?:select|pick|grab) (?:(?:this|that)(?: one| mesh| object)?|(?:(?:the |whatever is |what is |what\'s )?(?:thing |one |object |mesh )?under (?:my |the )?(?:mouse|cursor|pointer)))', t):
         return dict(action='point')
     if m := re.fullmatch(rf'(?i)(?:(select|pick|grab) (?:the )?|rename {THING} (?:to |as )?|call {THING} )({NAME})', raw):
         name = re.sub(r'(?i) instead$', '', m[2]) if m[1] else m[2]
+        if NO_NAME.fullmatch(name):
+            return None
         if m[1] and re.search(r'(?i)\b(?:face|faces|edge|edges|vertex|vertices|this|that|selected)\b', name):
             return None
         if not re.search(r'(?i)\b(?:all|and|or|then|except|not|instead|delete|send|publish|run|please)\b', name) and len(name.encode()) <= 63:

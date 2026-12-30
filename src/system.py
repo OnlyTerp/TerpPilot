@@ -163,6 +163,14 @@ def starts(path):
     return not (os.path.isdir(path) and not ext.startswith(".{")) and (ext in RUNS or bool(c.WinDLL("shlwapi").AssocIsDangerous(w.LPCWSTR(ext))))
 
 
+def own_words(text, said):
+    """Is all of this, word for word and in one piece, what he said himself in this request? Only plain writing: an address, a command or signs that nobody sees are more than the words in them."""
+    cut = lambda x: re.findall(r"[^\W_]+(?:'[^\W_]+)*", x.casefold().replace("\u2019", "'"))
+    some, his = cut(text), cut(said)
+    plain = re.fullmatch(r"(?:[^\W_]|['\u2019\"\u201c\u201d()?!;-]|[.,:](?=\s|$|[\"\u201d)])| (?! ))+", text.strip())
+    return bool(some and plain) and any(his[n:n + len(some)] == some for n in range(len(his) - len(some) + 1))
+
+
 def simple(name):
     """Letters of every script stay, with the marks that belong to them: "Наушники" or "扬声器" is all the name that a device has on some PCs."""
     name = re.sub(r"\.exe$", "", unicodedata.normalize("NFC", str(name)).casefold().replace("i\u0307", "i"))         # the last is a Turkish capital i
@@ -806,10 +814,6 @@ class FilenameSearch(dict):
         self.clause = clause
 
 
-class Unnamed(Trouble):
-    """What he said is no name in this folder: "the oldest recording". The brain can look which one that is."""
-
-
 def said_like(name):
     """A file's name without what nobody says."""
     return " ".join(re.findall(r"[^\W_]+", name.casefold()))
@@ -838,6 +842,25 @@ class ExplorerFiles(dict):
             if to := m[2].strip('" '):
                 return cls(h, m[1], to)
 
+    KIND = {"picture": KINDS["picture"], "photo": KINDS["picture"], "image": KINDS["picture"], "video": KINDS["video"], "pdf": KINDS["pdf"], "spreadsheet": KINDS["spreadsheet"], "text file": {"txt"}, "zip file": {"zip"}}
+    SEVERAL = re.compile(rf"(?i)(?:all |every one )?(?:of )?(?:the |my |these |those )?({'|'.join(KIND)})s(?: (?:in here|here|in this folder))?")
+    ONE = re.compile(r"(?i)(?:the|my|that|this) (?:(old|new) )?([^,;]+?)(?: file| document)?")
+    OTHER = dict(old={"new", "newer", "newest", "latest", "current"}, new={"old", "older", "oldest", "previous", "backup", "bak"})         # a name that says the opposite
+
+    def described(self, folder):
+        """All of a kind, "all the pictures", or the one file whose name has his words in it: "the old setup file" is setup-old.exe, if there is no other setup. Nothing where that is not certain."""
+        kind, one = self.SEVERAL.fullmatch(self.what), self.ONE.fullmatch(self.what)
+        want = set(said_like(one[2]).split()) if one else set()
+        if not kind and (not want or want & {"and", "or", "but", "not", "no", "all", "other", "others", "except", "than", "files", "file", "folder", "one", "last", "first", "latest"} or max(map(len, want)) < 3):
+            return []
+        with os.scandir(folder) as entries:
+            files = [e.path for e in entries if e.is_file() and not e.stat().st_file_attributes & 6]          # hidden, or Windows' own
+        stem = lambda p: os.path.splitext(os.path.basename(p))
+        if kind:
+            return sorted(p for p in files if stem(p)[1][1:].casefold() in self.KIND[kind[1].casefold()])
+        fits = [(p, has) for p in files if want <= (has := set(said_like(stem(p)[0]).split()))]
+        return [fits[0][0]] if len(fits) == 1 and not fits[0][1] & self.OTHER.get((one[1] or "").casefold(), set()) else []
+
     def resolve(self):
         selected = re.fullmatch(r"(?i)(?:this|these|those|the selected|my selected|the highlighted|the selection)(?: (?:files?|items?|ones?))?", self.what)
         folder, paths = carry.shows(self.h, "", selection=bool(selected))
@@ -855,7 +878,7 @@ class ExplorerFiles(dict):
                         hits[key].append(entry.path)
             if len(names) > 1 and hits[literal]:
                 if any(hits[n] for n in names):
-                    raise Trouble("That could name one file or several. Select the files first.")
+                    raise pc.Unmatched("That could name one file or several. Select the files first.")
                 names = [literal]
             if missed := [n for n in names if not hits[n]]:
                 # Nobody says the hyphen in demo-recording.mp4, and "the demo file" may be demo.txt
@@ -866,10 +889,12 @@ class ExplorerFiles(dict):
                     hits[n] = next((found for x in dict.fromkeys((said_like(n), bare, re.sub(r" files?$", "", bare)))
                                     if (found := [path for keys, path in alike if x in keys])), [])
             if not any(hits[n] for n in names):
-                raise Unnamed("I couldn't match each name to one file in this folder. Select the files and try again.")
-            if any(len(hits[n]) != 1 for n in names):
-                raise Trouble("I couldn't match each name to one file in this folder. Select the files and try again.")
-            paths = [hits[n][0] for n in names]
+                if not (paths := self.described(folder)):
+                    raise pc.Unmatched("I couldn't match each name to one file in this folder. Select the files and try again.")
+            elif any(len(hits[n]) != 1 for n in names):
+                raise pc.Unmatched("I couldn't match each name to one file in this folder. Select the files and try again.")
+            else:
+                paths = [hits[n][0] for n in names]
         if not paths or len(set(paths)) != len(paths) or any(
                 Path(p).parent != Path(folder) or not os.path.isfile(p) or words.shown(p) != p for p in paths):
             raise Trouble("Select just the files you mean in this folder first.")
@@ -2124,7 +2149,7 @@ PHOTOS = re.compile(r"(?:put|sort|organi[sz]e|file|group|arrange|move|split|tidy
 BACK = re.compile(r"(?:undo|reverse|revert) (?:the |that |my )?(?:clean ?(?:up|ing(?: up (?:my |the )?downloads)?)|tidy(?:ing)?(?: up)?|sorting|renam(?:e|ing)|file moves?)|put (?:all )?(?:my |the )?(?:files|downloads|desktop files|documents|names)(?: back|(?= where they were))(?: (?:how|where|the way) (?:it was|they were|i had them))?")
 CLEAR = {"copy": r"\b(?:cop(?:y|ies)|duplicate|back ?up|put|save|send|export|transfer|throw|stick)\b", "power": r"\b(?:lock|sleep|(?<!on )(?<!on my )(?<!on the )(?<!on this )(?<!on that )(?:screens?|monitors?|displays?)|standby|off|cancel|stop|don't|abort|undo)\b",
          "mic": r"\b(?:mic|microphone|mute|unmute|(?<!you )(?<!you still )(?<!you even )hear)\b", "record": r"\b(?:record\w*|film|capture|stop|pause|resume|go on|continue)\b",
-         "text": r"\b(?:cop(?:y|ied)|clipboard|cut|grab|put|save|paste)\b", "move": r"\b(?:move|put|drag|send|throw|stick|transfer|organi[sz]e|sort|clean|tidy)\b", "rename": r"\b(?:rename|call|name)\b"}
+         "text": r"\b(?:cop(?:y|ied)|clipboard|cut|grab|put|save|paste)\b", "move": r"\b(?:move|put|drag|send|throw|stick|shove|dump|drop|chuck|transfer|organi[sz]e|sort|clean|tidy|file (?=(?:it|this|that|these|those|them|the|my|all)\b)|(?:get|want) (?:it|this|that|these|those|them|(?:the|my|all) \w+)\b.{0,60}?\b(?:in|into|off|out of|over to))\b", "rename": r"\b(?:rename|call|name)\b"}
 
 
 # "Open the first one" is about a list in front of him. A single file from before is no list, and with it on the table he was asked which of the two he means
@@ -2682,7 +2707,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if proposed != text:
                 raise Trouble("the token addresses do not match exactly. I left the clipboard alone")
         else:
-            if step.get("text") and self.host.said:
+            if step.get("text") and self.host.said and not own_words(str(step["text"]), getattr(self.host, "order", "") or ""):          # what he has just dictated himself is no secret and no trap
                 self.allowed("text", f'Copy "{whole(step["text"])}"')
             text = str(step["text"]) if step.get("text") else self.words(step["id"], window) if step.get("id") is not None else self.selected(window)
         if not text.strip():
@@ -3080,7 +3105,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if not folder.is_dir():
                 choices = self.files.where(to)
                 if len(choices) != 1:
-                    raise Trouble("Which destination folder do you mean?")
+                    raise pc.Unmatched("Which destination folder do you mean?")
                 folder = choices[0]
             if (not folder.is_dir() or folder == source or folder.drive.casefold() != source.drive.casefold()
                     or envelope.away(folder, self.host.order) or tidy.windows_own(folder)):
@@ -4181,7 +4206,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                     return step
                 try:
                     step.resolve()
-                except Unnamed:
+                except pc.Unmatched:
                     return None
                 except Trouble:
                     pass                        # said when the step runs

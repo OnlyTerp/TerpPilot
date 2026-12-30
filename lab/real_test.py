@@ -345,7 +345,7 @@ class Hands:
                 last, self.n = p, self.n + 1
                 questions.append(" | ".join(str(p[k]) for k in ("what", "item") if p.get(k)))
                 time.sleep(p["reads"] + .8); picture(self.out / f"question-{self.n}.png")
-                if self.s.pending is p: self.s.clicked(m["yes"])
+                if self.s.pending is p: self.s.clicked(m["yes"], p["card"]["of"])          # with the number of the card, as the bar does it: a purchase takes no yes without it
                 if m["leave"]: over.set()
 
     def ask(self, m):

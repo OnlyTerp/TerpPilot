@@ -308,7 +308,11 @@ WORDS = dict(one=1, two=2, three=3, four=4, five=5, ten=10, **{"half a": .5})
 
 class Chores:
     DO = {"chore"}
-    PROMPT = '''{"do":"chore","act":"small"}  marked pictures ("mb":1), "jpg", "pdf"; "empty bin"; "bluetooth", "wifi" ("to":"off")'''
+    SHORT = '''chore: {"do":"chore","act":"small"} pictures; "jpg", "pdf"; "empty bin"; "bluetooth", "wifi" ("to":"off")
+More: PDFs.'''
+    WHEN = re.compile(r"(?i)\bp\.?d\.?fs?\b|\b(?:invoices?|bills?|receipts?)\b")
+    PROMPT = '''{"do":"chore","act":"small"}  marked pictures ("mb":1), "jpg", "pdf"; "empty bin"; "bluetooth", "wifi" ("to":"off")
+    {"do":"chore","act":"paperwork","job":"merge"}  PDFs marked in Explorer into one, "skip":[2,-1] leaves out pages; "names" with "by":["customer","date"] (or "vendor"; the order he said last) renames invoices; "rows" adds invoices to the marked CSV or workbook; "form" fills the marked PDF form from the other PDF. The step finds the marked files, reads them and shows him the plan: never ask which files, never open them'''
 
     def __init__(self, host, bin=None, radios=None):
         self.host, self.bin, self.radios, self.halt, self.left = host, bin or Bin(), radios or Radios(), False, 0        # left: how many of what he marked are no pictures
@@ -316,12 +320,18 @@ class Chores:
     def serve(self, step, window):
         act = re.sub(r"[\s_-]+", " ", str(step.get("act") or "").casefold()).replace("wi fi", "wifi")
         do = dict(small=self.small, smaller=self.small, jpg=self.kind, jpeg=self.kind, png=self.kind, pdf=self.pdf, paperwork=self.papers, bluetooth=self.radio, wifi=self.radio).get(act) or ("bin" in act and self.empty)
+        if act == "assets" and folders(window):
+            do = self.assets
         if not do:
             raise Trouble(f"there is no {step.get('act')!r} for chore; there is small, jpg, png, pdf, empty bin, bluetooth and wifi")
         self.halt = False
         text, me = do(step, window, act), self.host.terppilot
         step["aloud"], me.report = True, " ".join(filter(None, (getattr(me, "report", ""), text)))         # these are the numbers, whatever a brain would make of them
         return text
+
+    def assets(self, step, window, act):
+        import assets
+        return assets.run(self, window)
 
     def stop(self):
         self.halt = True
@@ -333,6 +343,8 @@ class Chores:
 
     def told(self, s):
         act = str(s.get("act") or "").casefold().replace("-", "").replace("wi fi", "wifi")
+        if act == "assets":
+            return "Checked the game files"
         if act in RADIO:
             return f"{RADIO[act][1]} {s['to']}" if s.get("to") else f"Looked at {RADIO[act][1]}"
         if act == "paperwork":
@@ -494,16 +506,22 @@ class Chores:
         return self.tell(todo, new, bad, folder, f"{len(new)} picture{'s' * (len(new) != 1)} as {to.upper()}")
 
     def papers(self, step, window, act):
-        # Read the operation and any page or count from his words, never a model or a document.
+        # The files are the ones he marked, and what they say never picks the operation.
         self.host.private()
-        work = paperwork.request(self.host.said)
-        if not work or not folders(window):
+        if not folders(window):
             raise Trouble("select the documents in File Explorer and say what to do with them")
+        work = paperwork.request(self.host.said) or paperwork.written(step)
         media = self.host.addons.get("media")
         selected, folder = media.marked(window) if media else ([], None)
         return paperwork.Batch(self, selected, folder).run(work, step)
 
     def pdf(self, step, window, act):
+        if folders(window) and (media := self.host.addons.get("media")) and step.get("file") in (None, "", [], "all"):
+            marked, folder = media.marked(window)
+            if len(marked) > 1 and all(str(p).casefold().endswith(".pdf") for p in marked):         # "combine these into one PDF", and they are PDFs already
+                if re.search(r"(?i)\b(?:leave|leaving|without|except|skip|omit|drop|but|minus|not?)\b", self.host.said or ""):
+                    raise Trouble('these are PDFs, and he leaves something out: use "act":"paperwork","job":"merge" with "skip"')
+                return self.papers(dict(step, job="merge"), window, act)
         paths = self.files(step, window)
         name = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', " ", re.sub(r"\.pdf$", "", str(step.get("name") or ""), flags=re.I)).strip(" .")[:120]
         name = name or Path(paths[0]).stem + f" and {len(paths) - 1} more" * (len(paths) > 1)
@@ -578,6 +596,10 @@ class Chores:
     # ---- certain words -------------------------------------------------------------------
     def quick(self, text, window):
         t = " ".join(text.split())
+        if folders(window) and 8 <= len(t) <= 220:
+            import assets
+            if assets.request(t):
+                return dict(do="chore", act="assets", more=True)
         if not t or len(t) > 110:
             return None
         if folders(window) and paperwork.request(t):
@@ -612,7 +634,7 @@ def is_picture(path):
 def write(to, fill):
     """A new file, whole or not at all, and never over one that is there. Gives what fill gives."""
     part = tidy.free(f"{to}.part")              # one that a crash left behind must not keep this name shut for good
-    with open(part, "xb") as f:
+    with open(part, "xb+") as f:
         try:
             back = fill(f)
         except BaseException:
