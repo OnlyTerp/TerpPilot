@@ -59,7 +59,7 @@ class Counting(unittest.TestCase):
         self.assertEqual(whichpara.at("make it shorter", window), "")
         self.assertNotIn("All that stands", line)
         long = NOTE + "\n" + "And the ducks are back. " * 9
-        line = whichpara.at("make the second paragraph shorter", Fake(rows={4: dict(id=4, role="Document", value=long)}))
+        line = whichpara.at("make the second paragraph shorter", Fake(rows={4: dict(role="Document", value=long)}))
         self.assertIn("All that stands in control 4: " + __import__("json").dumps(long), line)
 
 
@@ -131,6 +131,13 @@ class Changing(unittest.TestCase):
         app.drop = lambda r: None
         with self.assertRaisesRegex(office.Trouble, "nothing was changed"):
             self.document("x")[0].doc_remove(app, "From April", {})[1]()
+
+    def test_the_document_shows_what_is_done(self):
+        o, app, text = self.document("replace the first paragraph")
+        o.fits, o.ask = lambda w: True, lambda w, f, *a: f(app)
+        self.assertEqual(o.left_open(None, [{"shows": "two of the  benches"}, {"gone": "ducks"}]), [])
+        wrong = [{"shows": "ducks"}, {"gone": "Two of the benches"}, {"id": 5, "selected": True}, {"shows": ""}]
+        self.assertEqual(o.left_open(None, [*wrong, {"shows": "River path"}]), wrong)
 
     def test_other_changes_go_as_before(self):
         o, app, text = self.document("change March to May")

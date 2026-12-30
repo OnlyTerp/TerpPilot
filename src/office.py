@@ -1422,6 +1422,20 @@ They are checked here, so end with done and no checks. Answer questions about th
             size += len(p)
         return out
 
+    def left_open(self, window, checks):
+        """Of what the brain wants to see in the document: what its text does not show to be so."""
+        text = self.ask(window, lambda app: None if app is None or hasattr(app, "sheet") else app.text(), 3, True) if self.fits(window) else None
+        if not text:
+            return checks
+        flat = lambda x: " ".join(str(x).translate(PLAIN).casefold().split())
+        there = flat("\n".join(text))
+
+        def so(x):
+            if not isinstance(x, dict) or len(x) != 1 or not {"shows", "gone"} & set(x) or not (want := flat(next(iter(x.values())))):
+                return False
+            return (want in there) == ("shows" in x)
+        return [x for x in checks if not so(x)]
+
     # ---- the steps --------------------------------------------------------
     def serve(self, step, window):
         sheet = step["do"] == "cells"

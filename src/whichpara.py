@@ -111,7 +111,7 @@ def hint(goal, pieces, styles=None, whole=False):
 
 def boxed(window):
     """The one big text of this window: a note, a mail, a document in an editor. Nothing for a form or a page without one."""
-    some = [r for r in window.rows.values() if r.get("role") in ("Edit", "Document") and "\n" in str(r.get("value") or "").strip()]
+    some = [dict(r, id=i) for i, r in window.rows.items() if r.get("role") in ("Edit", "Document") and "\n" in str(r.get("value") or "").strip()]
     return next((r for r in some if r.get("focused")), None) or (some[0] if len(some) == 1 else None)
 
 
@@ -119,7 +119,7 @@ def at(goal, window):
     """The line for the brain about the window in front."""
     if not places(goal) or not (row := boxed(window)) or not (line := hint(goal, split(row["value"]), whole=True)):
         return ""
-    if 300 < len(row["value"]) <= 4000 and "id" in row and "change nothing" not in line:         # a control is told with its first 300 letters, and set puts the whole text anew
+    if 300 < len(row["value"]) <= 4000 and "change nothing" not in line:         # a control is told with its first 300 letters, and set puts the whole text anew
         import json
         line += f' All that stands in control {row["id"]}: {json.dumps(row["value"], ensure_ascii=False)}. Set it to all of this with only that paragraph changed.'
     return line
