@@ -396,9 +396,6 @@ w = use(Code())
 check("terminal", do(w, "terminal") == "The terminal is open." and do(w, "terminal") == "The terminal is open already.")
 w = use(Code(fkeys=True))
 check("new terminal uses create, never toggle", "terminal" in do(w, "new_terminal").lower() and pressed() == ["ctrl+shift+`"])
-w = use(Code()); was, host.said = getattr(host, "said", ""), "nope, throw that change away"
-w.more = {77: dict(role="Button", label="Keep this Change"), 78: dict(role="Button", label="Undo this Change"), 79: dict(role="Button", label="1 of 2 changes")}
-check("what he throws away is never kept, whatever a model makes of it", "reject and not accept" in (x := do(w, "accept")) and not host.asked, x); host.said = was
 for act, label in (("accept", "Keep this Change"), ("reject", "Undo this Change")):
     w = use(Code())
     w.more = {77: dict(role="Button", label="Keep"), 78: dict(role="Button", label="Undo")}

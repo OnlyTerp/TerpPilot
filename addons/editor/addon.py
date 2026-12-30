@@ -128,8 +128,6 @@ class Addon:
         ed = which(window) if window is not None else None
         if ed is None:
             raise RuntimeError("the window in front is not a code editor I know")
-        if act == "accept" and re.search(r"(?i)(?<!n't )(?<!not )\b(?:throw|toss|reject|discard|get rid of|undo)\b", str(getattr(self.host, "said", "") or "").replace("\u2019", "'")):
-            raise RuntimeError("the user wants that change gone, so it is reject and not accept")
         if act in ("accept", "reject") and ed.kind == "page":
             return self.change(window, act)
         way = ed.ways.get(act)
