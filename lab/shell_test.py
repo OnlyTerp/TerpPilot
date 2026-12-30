@@ -59,8 +59,10 @@ def hidden():
         out.hidden = [bar.through, reads]
         x.tell(bar, 'rects', visible)
         out.back = bar.through
+        out.server = x.said().filter(m => m.t === 'bar visible').map(m => m.on).slice(-2)
     """)
     check("nothing over a game: clicks fall through without polling the mouse", out.get("hidden") == [True, 0], out)
+    check("the server may sleep only until something appears over the game", out.get("server") == [False, True], out)
     check("shown again under the resting mouse: it takes clicks at once", out.get("before") is False and out.get("back") is False, out)
 
 

@@ -210,6 +210,7 @@ def owner(who, ask):
 class Jobs(queue.Queue):
     """The requests for the work thread. His own ones end whatever another program is doing."""
     first = staticmethod(lambda: None)
+    posted = staticmethod(lambda: None)
 
     taking = None
 
@@ -225,6 +226,7 @@ class Jobs(queue.Queue):
         if not isinstance(item[3], Job):
             self.first()
         super().put(item, *more)
+        self.posted()
 
 
 class Given:

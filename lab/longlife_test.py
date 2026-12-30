@@ -24,7 +24,7 @@ if sys.platform != "win32":
     sys.modules["_winapi"] = ModuleType("_winapi")  # styles imports it for Windows subprocesses
     module = comtypes.client.GetModule
     comtypes.client.GetModule = lambda dll: None if dll == "oleacc.dll" else module(dll)  # no actual COM in this fixture
-import app, agentlog, agents, brain, desktop, dictate, fresh, gecko, hands, page, pc, pilot, privacy, sent, terminal, workers
+import app, agentlog, agents, brain, desktop, dictate, fresh, gecko, hands, page, pc, pilot, privacy, receipts, sent, terminal, workers
 
 
 class LongLife(unittest.TestCase):
@@ -95,22 +95,156 @@ class LongLife(unittest.TestCase):
                 session.log("answer", text="界" * 70)
             self.assertIn("界" * 70, typed.read_text(encoding="utf-8"))
 
+    def test_confirmations_survive_conversation_limit_and_restart(self):
+        logs = self.data / "calls"
+        logs.mkdir()
+        old = logs / "earlier.jsonl"
+        old.write_text("hello\n")
+        with patch.object(sent, "BOOK", sent.Book()):
+            for i, what in enumerate(("Send the note", "Pay the bill", "Delete the draft")):
+                session = app.Session.__new__(app.Session)
+                session.logs, session.file, session.full = logs, None, lambda e: None
+                session.mode, session.hush, session.secrets = "", False, []
+                session.LOG_BYTES = 4096 if i == 1 else 1
+                session.log("hold", asked=1, what=what, item="the first one", job=True)
+                session.LOG_BYTES = 1  # even when the question fit but the answer didn't
+                session.log("answer", asked=1, yes=True, how="click")
+                session.log("step", text="Pressed it", ok=True, ms=3)
+                session.log("result", status="unverified", say="I tried.", ms=20)
+                session.log("result", status="done", say="small talk", ms=5)
+        rows = receipts.page(logs)
+        self.assertCountEqual([x["ask"] for x in rows], ["Send the note: the first one", "Pay the bill: the first one", "Delete the draft: the first one"])
+        self.assertTrue(all(x["yes"] and "could not make sure" in x["came"] for x in rows))
+        self.assertIn("yes to 3 things", receipts.told(logs))
+        self.assertEqual(old.read_text(), "hello\n")
+        self.assertNotIn("small talk", "".join(p.read_text() for p in logs.iterdir()))
+
+    def test_restarts_do_not_keep_open_files_or_finish_an_earlier_payment(self):
+        logs = self.data / "calls"
+        with patch.object(sent, "BOOK", sent.Book()), patch.object(time, "time", return_value=time.time()):
+            for verb in ("Pay", "Send", "Delete"):
+                session = app.Session.__new__(app.Session)
+                session.logs, session.file, session.full = logs, None, lambda e: None
+                session.mode, session.hush, session.secrets, session.LOG_BYTES = "", False, [], 1
+                session.log("hold", asked=1, what=verb, job=True)
+                session.log("answer", asked=1, yes=True, how="click")
+                if verb == "Delete":
+                    session.log("step", text="Deleted", ok=True, ms=2)
+                    session.log("result", status="done", say="Deleted.", ms=5)
+        rows = {r["ask"]: r["came"] for r in receipts.page(logs)}
+        self.assertIn("Deleted", rows["Delete"])
+        self.assertNotIn("Deleted", rows["Pay"] + rows["Send"])
+        self.assertEqual(len(list(logs.iterdir())), 1, "one rolling bucket per day, not one per restart")
+
+    def test_confirmations_outlast_the_default_log_retention(self):
+        session = app.Session.__new__(app.Session)
+        session.logs, session.file = self.data / "calls", None
+        session.mode, session.hush, session.secrets = "", False, []
+        now = time.time()
+        with patch.object(sent, "BOOK", sent.Book()):
+            session.log("hold", asked=1, what="Delete the draft", job=True)
+            session.log("answer", asked=1, yes=True, how="voice")
+            session.log("result", status="stopped", say="Stopped", ms=5)
+        self.assertEqual(len(receipts.page(session.logs)), 1)
+        with patch.object(time, "time", return_value=now + 89 * 86400):
+            privacy.tidy(self.data, 30)
+            self.assertEqual([x["ask"] for x in receipts.page(session.logs)], ["Delete the draft"])
+        with patch.object(time, "time", return_value=now + 92 * 86400):
+            privacy.tidy(self.data, 30)
+            self.assertEqual(receipts.read(session.logs), [])
+
     def test_idle_orders_wake_only_for_due_work(self):
         session = app.Session.__new__(app.Session)
         session.state, session.begun, session.pending = "idle", None, None
         checks, updates, sleeps = [], [], []
-        session.line = Fake(show=lambda: updates.append(sum(sleeps)))
+        session.jobs = app.outside.Jobs()
+        session.line = Fake(show=lambda: updates.append(sum(sleeps)), apart=[], shown=[])
         session.deaf = lambda: checks.append(sum(sleeps))
         session.overdue = lambda: None
+        session.early = lambda: None
+        session.next_look = lambda: .025
+        def resume():
+            self.assertFalse(sleeps, "an idle order watcher should wait for work, not poll")
+            session.state = "live"
+        session.orders = Fake(clear=lambda: None, wait=resume)
         def advance(seconds):
-            if sum(sleeps) + seconds > 1.0001:
+            if sum(sleeps) + seconds > .301:
                 raise StopIteration
             sleeps.append(seconds)
         with patch.object(time, "sleep", advance), self.assertRaises(StopIteration):
             session.watch_orders()
-        self.assertEqual([round(x, 3) for x in checks], [i / 10 for i in range(1, 11)])
-        self.assertEqual([round(x, 3) for x in updates], [.3, .6, .9])
-        self.assertLessEqual(len(sleeps), 10)
+        self.assertEqual([round(x, 3) for x in checks], [.1, .2, .3])
+        self.assertEqual([round(x, 3) for x in updates], [.3])
+        self.assertEqual(len(sleeps), 12)
+
+    def test_history_does_not_copy_the_entire_call(self):
+        path = self.data / "full.jsonl"
+        with path.open("w", encoding="utf-8") as log:
+            log.write('{"at":1,"kind":"hold","what":"Pay now"}\n')
+            log.write('{"at":2,"kind":"said","text":"' + "a" * 1_000_000 + '"}\n')
+        import tracemalloc
+        tracemalloc.start()
+        try:
+            reader = receipts.entries(path)
+            self.assertEqual(next(reader)["what"], "Pay now")
+            peak = tracemalloc.get_traced_memory()[1]
+            reader.close()
+        finally:
+            tracemalloc.stop()
+        self.assertLess(peak, 128 * 1024)
+
+    def test_loading_commands_does_not_keep_every_unused_translation(self):
+        import tongue, tracemalloc
+        # A language change must not depend on reopening the installation folder.
+        samples = {c: d["says"] for c, d in list(tongue.ALL.items())[:3]}
+        with patch.object(Path, "read_bytes", side_effect=OSError):
+            for c in tongue.ALL:
+                self.assertIsInstance(tongue.ALL[c]["do"], dict)
+            for c, says in samples.items():
+                self.assertEqual(tongue.ALL[c]["says"], says)
+        tracemalloc.start()
+        try:
+            packs = tongue.read()
+            live = tracemalloc.get_traced_memory()[0]
+        finally:
+            tracemalloc.stop()
+        self.assertEqual(packs.keys(), tongue.ALL.keys())
+        print("translation tables retained bytes:", live)
+        self.assertLess(live, 10 * 1024 * 1024)
+
+    def test_identical_looks_share_pixels_and_closed_windows_let_go(self):
+        import numpy as np
+        import sight
+        window = Fake(at={"window_id": 7654}, canvas=(0, 0, 64, 20))
+        whole = np.arange(80 * 64 * 3, dtype=np.uint8).reshape(80, 64, 3)
+        with (patch.object(sight.Sight, "windows", {}),
+              patch.object(sight, "capture", return_value=(whole, (0, 0), 1.0, 1.0)) as snap,
+              patch.object(native, "kind", return_value="Canvas"),
+              patch.object(fresh.u, "IsWindow", lambda hwnd: hwnd.value != 7654)):
+            watch = sight.Sight.of(window)
+            watch.read = watch.given = watch.shot(window)
+            watch.language = sight.tongue.code
+            watch.place = watch.corner, watch.k, watch.size
+            watch.look(window, None)
+            self.assertEqual(snap.call_count, 2)
+            np.testing.assert_array_equal(watch.image, whole[:20])
+            self.assertFalse(np.shares_memory(watch.read, whole), "a narrow strip pins a full screenshot")
+            self.assertIs(watch.image, watch.given)
+            fresh.Kept.forget()
+            self.assertNotIn(7654, sight.Sight.windows)
+            np.testing.assert_array_equal(watch.given, whole[:20])
+
+    def test_game_rows_do_not_accumulate_across_boards(self):
+        import react
+        for fn in (react.worth, react.slid):
+            self.addCleanup(fn.cache_clear)
+            fn.cache_clear()
+            row = (4, 4, 2, 2)
+            first = fn(row)
+            for i in range(10000):
+                fn(tuple(2 << (i // step % 10) for step in (1, 10, 100, 1000)))
+            self.assertEqual(fn(row), first)
+            self.assertLessEqual(fn.cache_info().currsize, 8192)
 
     def test_only_live_windows_keep_their_numbers(self):
         visible = {1, 2}

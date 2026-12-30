@@ -25,6 +25,7 @@ from pc import Trouble
 
 GONE = "(not kept)"
 KEEP = 30                       # days a log stays, unless settings.json says "keep": another number. 0 keeps them
+ANSWER_DAYS = 90                # the separate rolling history of confirmation cards
 
 # Everything that is written into data/, what it is, and whether "delete everything you have on me" takes it.
 FILES = [("calls", "call logs", True), ("agents.jsonl", "what other programs did", True), ("agents.old.jsonl", "what other programs did before", True),
@@ -379,9 +380,18 @@ def when(line):
 
 def tidy(data, days):
     """The logs that are older than this many days go."""
+    n = 0
+    before = time.time() - max(ANSWER_DAYS, days) * 86400
+    for path in sorted(data.glob("calls/*.answers")):
+        try:
+            if path.stat().st_mtime < before:
+                path.unlink()
+                n += 1
+        except OSError:
+            pass                            # next cleanup
     if not days:
-        return 0
-    old, n = time.time() - days * 86400, 0
+        return n
+    old = time.time() - days * 86400
     for path in [*data.glob("calls/*.jsonl"), *data.glob("menus/*.json")]:
         try:
             if path.stat().st_mtime < old:
@@ -772,6 +782,14 @@ class Privacy:
                     cut(path, lambda x: when(x) < since)
             except OSError:
                 held.append(path.name)
+        if getattr(s, "journal", None) or any(data.glob("calls/*.answers")):
+            with s.PEN:
+                s.journal = None
+                for path in data.glob("calls/*.answers"):
+                    try:
+                        cut(path, lambda x: when(x) < since)
+                    except OSError:
+                        held.append(path.name)
         if getattr(s, "logged", None) is not None:
             with s.PEN:
                 s.logged = None                 # the next entry counts the space just freed

@@ -563,6 +563,7 @@ class Session:
     showing = threading.Lock()                  # a question that is shown again must not come after the news that it is answered
     his = 0.0           # when he himself last said something
     line = functools.cached_property(late.Line)         # what waits for its turn
+    orders = functools.cached_property(lambda self: threading.Event())
     lined = -99.0                       # when he last said something about it
     timers, rang, silenced = None, 0.0, (-99.0, 0)      # when something rang last; when he answered it, and with how much more time
     countdown = None                     # the one ordinary countdown this request just set, with its Undo receipt
@@ -604,6 +605,7 @@ class Session:
         self.door, self.call = threading.Lock(), 0      # one call opens or closes at a time; how many the window has asked for
         self.push, self.logs, self.file = push, logs, None
         self.jobs, self.pending, self.answered, self.head = outside.Jobs(), None, 0.0, None
+        self.jobs.posted = self.orders.set
         self.drafting = False                   # do words stand on the bar that he has not sent yet
         self.drafted = -9.0                     # when they last grew
         self.active, self.state, self.epoch, self.hush = None, "idle", 0, False
@@ -1331,6 +1333,7 @@ class Session:
     PEN = threading.Lock()              # one line of the log at a time, whoever writes
     LOG_BYTES = 256 * 1024 * 1024
     logged = None
+    journal = None
 
     def room_for_log(self, size):
         """Under PEN. Count once, and again when short since he may have removed logs. Never evict history to make room."""
@@ -1358,12 +1361,23 @@ class Session:
             f["text"] = "(dictated)"
         if self.mode == "count" and kind in ("here", "said", "step") and door.ask(self.host, *self.taker("held"), broke=True):
             f["text"] = "(not kept)"                    # he talks to somebody else, or it is what he answered for a field
-        raw = json.dumps(dict(at=round(time.time(), 2), kind=kind, **privacy.clean(f)), ensure_ascii=False, default=str).encode("utf-8", "replace")
+        row = dict(at=round(time.time(), 2), kind=kind, **privacy.clean(f))
+        if kind == "hold":
+            row["receipt"] = secrets.token_hex(12)
+        raw = json.dumps(row, ensure_ascii=False, default=str).encode("utf-8", "replace")
         size = len(raw) + len(os.linesep)
         line = raw.decode("utf-8") + "\n"        # a title can end in half a character
         try:
             with self.PEN:
                 out = self.file
+                if kind in ("hold", "answer", "step", "result") and (not out or out.closed or hasattr(out, "name")):
+                    if kind == "hold" and not self.journal:
+                        self.journal = receipts.Journal(self.logs)
+                    if self.journal:
+                        try:
+                            self.journal.write(kind, row, line)
+                        except OSError as e:
+                            self.full(e)        # the ordinary log may still be writable
                 if out and not out.closed:
                     if hasattr(out, "name"):     # a file, not a stream in memory
                         self.room_for_log(size)
@@ -1487,6 +1501,7 @@ class Session:
             self.shut()
             raise RuntimeError(plainly(e))
         self.state, self.opened, self.ringing = "live", time.monotonic(), False
+        self.orders.set()
         self.goes_on = False                    # not before it is live: that can take 20 s or fail, and what he asked for before the call dropped would be let go meanwhile without a word
         self.terppilot.been = self.terppilot.been if again else []           # which addresses were open is only known for one call
         with self.showing:
@@ -4754,8 +4769,14 @@ class Session:
     def watch_orders(self):
         tick = 0
         while True:
+            if self.state != "live":
+                # Clear before inspecting the producers. A new call, question or queued job wakes us
+                # even if it arrives between the last check and wait(). Escape has its own watcher.
+                self.orders.clear()
+                if not (self.state == "live" or self.pending or self.begun or self.jobs.queue or self.line.apart or self.line.shown):
+                    self.orders.wait()
+                    continue
             live = self.state == "live"
-            # Early speech only matters during a call. Escape has its own watcher; otherwise wake at the next fourth tick.
             step = 1 if live else 4 - tick % 4
             time.sleep(self.next_look() if live else step * .025)
             tick += step
@@ -5595,10 +5616,11 @@ class Session:
             if p["job"] and self.terppilot.halted:     # it was stopped just before it could ask
                 self.pending, tongue.asked = None, False
                 return False
+            if not defer:
+                self.log("hold", what=what, item=item, who=who, job=p["job"], asked=p["n"])
             self.push(**p["card"])
+            self.orders.set()
         self.heard_already(p)
-        if not defer:
-            self.log("hold", what=what, item=item, who=who, job=p["job"], asked=p["n"])
         if p["card"].get("press"):
             self.push(t="press", how=p["card"]["press"])
         if access.wants["answer"] == "key":
@@ -6410,6 +6432,7 @@ class Session:
                 continue
             if errand and errand.waits and self.dictation.on:       # he began to dictate while it was in line. What he types himself still runs
                 self.line.apart.append(self.job)
+                self.orders.set()
                 threading.Thread(target=lambda job=self.job: (self.typed_out(), self.jobs.put(job), self.line.apart.remove(job)), daemon=True).start()
                 continue
             if errand and not errand.begin():
@@ -7322,6 +7345,8 @@ class Server:
         self.holds = None                       # the key for dictation, once it works
         self.button = self.began = False         # the mouse: is it down, and did that begin over the bar
         self.mouse_resting = False
+        self.bar_visible = threading.Event()
+        self.bar_visible.set()
         self.shelled, self.signing, self.waits = False, {}, ""            # when he last clicked which sign-in; what it waits for, before there is a session
         self.under, self.hurry = {}, threading.Event()         # what the bar says under a sign-in that is going on; that it has to look again now
         self.halted = False                     # does the bar say what it waits for, or why it did not start
@@ -7819,17 +7844,16 @@ class Server:
             try:
                 if time.time() - path.stat().st_mtime > days * 86400:
                     continue
-                entries = list(receipts.entries(path))
+                here, book = [], receipts.Ledger()
+                for e in receipts.entries(path):
+                    asked = book.line(e)
+                    if e["kind"] == "hold" and book.open["own"]:
+                        here.append(dict(kind="question", at=e["at"], row=book.open))          # its answer comes in one of the next lines
+                    elif e["kind"] in ("step", "result", "trace") or e["kind"] == "answer" and not asked:          # not asked: the question itself was forgotten
+                        here.append(e)
             except OSError:                     # a log can disappear while History opens
                 continue
-            here, book = [], receipts.Ledger()
-            for e in entries:
-                asked = book.line(e)
-                if e["kind"] == "hold" and book.open["own"]:
-                    here.append(dict(kind="question", at=e["at"], row=book.open))          # its answer comes in one of the next lines
-                elif e["kind"] in ("step", "result", "trace") or e["kind"] == "answer" and not asked:          # not asked: the question itself was forgotten
-                    here.append(e)
-                    found += e["kind"] == "trace"
+            found += sum(e["kind"] == "trace" for e in here)
             said = here + said
         steps, result, hide = [], None, receipts.cover()
         for e in sorted(said, key=lambda e: e["at"]):           # what he typed on a day is in one file and each call in its own, and a request can begin in the one and end in the other
@@ -8228,7 +8252,11 @@ class Server:
                 self.closed.set()
             elif d["t"] == "shell gone":
                 self.left = True
+            elif d["t"] == "bar visible" and role == "shell":
+                self.bar_visible.set() if d.get("on") else self.bar_visible.clear()
             elif d["t"] == "shell up":
+                if role == "shell":
+                    self.bar_visible.clear() if d.get("looking") is False else self.bar_visible.set()
                 self.windows = d.get("windows") or {}
                 if self.session:
                     self.session.own.add(d.get("pid"))
@@ -8299,8 +8327,9 @@ class Server:
         """The bar is reminded to look where the mouse is. It does that by itself all the time; should that ever stop, it goes on after three seconds and not never."""
         while not ws.closed:
             await asyncio.sleep(3)
-            with contextlib.suppress(ConnectionError, RuntimeError):
-                await ws.send_json(dict(t="shell", do="look", resting=self.mouse_resting))
+            if self.bar_visible.is_set():
+                with contextlib.suppress(ConnectionError, RuntimeError):
+                    await ws.send_json(dict(t="shell", do="look", resting=self.mouse_resting))
 
     def pressed(self):
         """Did a press of the mouse begin over the window of the bar? Then it is asked, once, whether it got there, and told when the button is up again. Holding is no new press: he may be dragging the bar.
@@ -8995,8 +9024,14 @@ def main(server=None, data=DATA, more=(), ready=None):
                 raise Gone("Its window crashed and did not come back. Restart the PC, and if that does not help, run install.cmd in its folder: it repairs what is missing.")
             if server.session and server.shelled and server.session.shell_pid != window.pid:
                 server.session.follow_window(window.pid)
-            for _ in range(4):
-                time.sleep(.05)
+            # Keep the film, key and remote desktop checks together. While the shell has no
+            # hit targets, a card appearing wakes this wait instead of four empty mouse polls.
+            until = time.monotonic() + .2
+            while (left := until - time.monotonic()) > 0:
+                if not server.shelled or server.began or server.bar_visible.is_set():
+                    time.sleep(min(.05, left))
+                elif not server.bar_visible.wait(left):
+                    break
                 server.shelled and server.pressed()
             server.change_keys()
             if server.shelled and (now := film(full)) != full:       # over a film or a game the resting bar goes away

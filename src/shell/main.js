@@ -181,7 +181,12 @@ let looking = false, resting = false, paused = false, looked = Date.now(), beat 
 function look() {
   if (!capsule || capsule.isDestroyed()) return
   // Over a game there is nothing to hit. The next rects, drop or override wakes us immediately.
-  if (rects && !rects.length && !solid && !held && !drag && force === null) { looking = false; return }
+  if (rects && !rects.length && !solid && !held && !drag && force === null) {
+    if (looking) say({ t: 'bar visible', on: false })
+    looking = false
+    return
+  }
+  if (!looking) say({ t: 'bar visible', on: true })
   let far = null
   try { far = feel() } catch (e) { odd('a look at the mouse failed: ' + (e.message || e)) } finally {       // whatever goes wrong in one look, the next one comes: without it every click would fall through the bar for good
     looked = Date.now(); looking = true
@@ -318,7 +323,7 @@ function overlay(n, on) {
   }
 }
 function up() {
-  say({ t: 'shell up', pid: process.pid, ms: marks, windows: {
+  say({ t: 'shell up', pid: process.pid, ms: marks, looking, windows: {
     capsule: handle(capsule), panel: handle(panel), practice: handle(lesson),
     overlays: overlays.map(o => ({ screen: o.screen, hwnd: handle(o.w), x: o.box.x, y: o.box.y, w: o.box.width, h: o.box.height, scale: o.scale })) } })
 }
