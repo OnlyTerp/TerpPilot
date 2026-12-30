@@ -16,7 +16,8 @@ def check(name, ok, seen=""):
 for said, want in (("Add a point to the end of the list: trim the trees", "end"), ("Put another bullet at the bottom of the list that says call Ben", "end"), ("The list needs one more item, clean the gutters", "end"), ("Put call the plumber at the end of the list", "end"),
                    ("Add free delivery as the last point", "end"), ("Add butter to the ingredients list", "end"), ("Add a point under cut the hedge", "there"), ("Add a sub-point to the second point of the list", ""), ("Put eggs at the top of the list", "there"),
                    ("Add a paragraph after the list", ""), ("Add 'by May' to the last point", ""), ("Write a heading over the list", ""), ("Make the list bold", ""), ("What is on the list?", ""), ("Change 45 to 50 in the list", ""), ("Put 50 instead of 45 in the list", ""), ("Point the arrow at the door", ""), ("Add a closing sentence", ""), ("Delete the last bullet", ""),
-                   ("Add a row to the table", ""), ("Add a step at the end: let it cool", "end"), ("Put batteries on my shopping list", ""), ("Add a task to my to-do list", ""), ("Add tea to the list and a paragraph at the end that says thanks", ""), ("", "")):
+                   ("Add a row to the table", ""), ("Add a step at the end: let it cool", "end"), ("Put batteries on my shopping list", ""), ("forward the club schedule to the new members list and add a welcome line", ""), ("show me how to add a breakpoint and step through this loop", ""),
+                   ("how would I write a unit test for this parser, step by step", ""), ("add a spotlight above the stage and point it at the center", ""), ("Add a task to my to-do list", ""), ("Add tea to the list and a paragraph at the end that says thanks", ""), ("", "")):
     check(f"{said!r}: {want or 'no new point'}", points.wanted(said) == want, points.wanted(said))
 
 GOAL = "add a point to the end of the list"

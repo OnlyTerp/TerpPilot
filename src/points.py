@@ -12,8 +12,10 @@ from lazy import re
 
 SIGN = re.compile(r"([ \t]*)([-*+\u2022\u25e6\u25aa\u2013]|(?P<n>\d{1,3})[.)])(?P<tick> \[[ xX]\])?[ \t]+(?=\S)")
 LIST = r"(?:[\w'-]+ ){0,4}?(?:check ?|to-?do ?)?(?:lists?|bullets|bullet points|points)"
-WANTED = re.compile(rf"(?i)\b(?:to|in|into|on|onto|of|under) (?:the |this |that |our )?{LIST}\b|\b(?:add|put|append|insert|write|needs?|give me)\b[^.?!]{{0,40}}?\b(?:bullet|point|(?:list )?item|step|task|entry)\b")
+WANTED = re.compile(rf"(?i)\b(?:to|in|into|on|onto|of|under) (?:the |this |that |our )?{LIST}\b|\b(?:add|put|append|insert|write|needs?|give me)\b[^.?!]{{0,40}}?\b(?:bullet|point(?! (?:it|them|him|her|this|that|at|to)\b)|(?:list )?item|step(?! (?:by|through|into|over)\b)|task|entry)\b")
 ADDS = re.compile(r"(?i)\b(?:add|put|append|insert|include|write|needs?|another|one more|give me)\b(?!.*\binstead\b)")
+# A question how it is done, or a list of people that something goes to.
+OTHER = re.compile(r"(?i)^\W*(?:(?:please |can you |could you )?(?:show|tell|teach|explain)(?: to)? me )?how\b|\b(?:forward|send|e?mail|share|invite)\b.*\blist\b")
 # Inside a point that is there, or something that is no point.
 INSIDE = re.compile(r"(?i)\b(?:to|in|into|of|on) (?:the |that |this )?(?:(?:very )?(?:first|second|third|fourth|fifth|last|other|\w+th) )?(?:bullet |list )?(?:point|bullet|item)\b"
                     r"|\b(?:paragraph|sentence|heading|headline|subtitle|table|comment|picture|page break|column|row)s?\b")
@@ -25,7 +27,7 @@ ELSEWHERE = re.compile(r"(?i)\b(?:first|top|start|beginning|before|above|between
 def wanted(goal):
     """Nothing, or where in the list the new point belongs: "end", or "there" when he named another place."""
     goal = goal or ""
-    if not WANTED.search(goal) or not ADDS.search(goal) or INSIDE.search(goal) or HIS.search(goal):
+    if not WANTED.search(goal) or not ADDS.search(goal) or INSIDE.search(goal) or HIS.search(goal) or OTHER.search(goal):
         return ""
     return "there" if ELSEWHERE.search(goal) and not END.search(goal) else "end"
 
@@ -35,7 +37,7 @@ CARD = re.compile(r"(?i)\b(?:add|put|create|make)\b[^.?!:]{0,30}?\b(?:card|ticke
 
 def entry(goal):
     """Does he want something put on a list, on whichever, also one on a page of tasks?"""
-    return bool(ADDS.search(goal or "") and (WANTED.search(goal) or HIS.search(goal) or CARD.search(goal)) and not INSIDE.search(goal))
+    return bool(ADDS.search(goal or "") and (WANTED.search(goal) or HIS.search(goal) or CARD.search(goal)) and not INSIDE.search(goal) and not OTHER.search(goal))
 
 
 ROW = re.compile(r"(?i)\b(?:add|put|append|insert|write|needs?)\b[^.?!]{0,30}?\b(row|column)\b(?! (?:\d|[a-z]\b))")
