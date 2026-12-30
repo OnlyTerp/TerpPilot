@@ -64,7 +64,7 @@ def lesson(**more):
     g.sight, g.here, g.first, g.looked = v, None, {}, time.perf_counter(); g.here = g.mark()
     g.ask = lambda what, picture=False, urgent=False: out.asked.append(what)
     g.thousandths = lambda box: list(box)
-    g.asked = (0, 1, 1, "deep", "painted", None)
+    g.asked = (0, 1, 1, "deep", "painted", None); g.sees = lambda: False
     return g, out
 
 

@@ -165,7 +165,9 @@ def test_guide_pictures():
                 ok("only the visual provider can ask for a picture", again.call_args == ((L.what, True), {}) and not captured)
             key = ask(point, True)
             ok("a renewed visual provider gets the picture its coordinates refer to", captured == [1500] and sent[-1][1] == image and '"at":' in sent[-1][0] and shown == [(None, point["at"], True)])
-            ask(point)
+            with patch.object(L, "ask") as again:
+                ask(point)
+                ok("a place named without a picture is not shown, it brings the picture", again.call_args == ((L.what, True), {}) and not ended)
             L.hear(key, point)
             ok("neither an earlier picture nor a late answer permits a new pointer", not shown and sent[-1][1] is None and '"look":true' in sent[-1][0])
             before, image = len(sent), None
