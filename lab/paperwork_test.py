@@ -129,6 +129,13 @@ def invoices(d):
     assert 'vendor' not in bills.extract(letter + '\nSupplier: Different Supplier')
     assert bills.extract('Total Exclusive R 90\nTotal VAT R10\nTotal R100') == dict(subtotal=90, tax=10, total=100, currency='ZAR')
     assert bills.extract('Total K 4.00') == dict(total=4)
+    # A printed cash payment is not the sale. Tax components aren't a printed total tax.
+    receipt = bills.extract('SUMME 12,40 EUR\nENTH. MwSt 19% 1,98 EUR\nBAR 20,00 EUR\nRUECKGELD 7,60 EUR')
+    assert str(receipt.get('tax')) == '1.98' and str(receipt.get('total')) == '12.40', receipt
+    assert 'tax' not in bills.extract('DONT TVA 5,5% 0,20 EUR\nDONT TVA 20% 0,80 EUR\nTOTAL 7,50 EUR')
+    assert 'tax' not in bills.extract('DONT TVA 5,5% 0,20 EUR\nDONT TVA 20% 0,20 EUR\nTOTAL 5,04 EUR')
+    assert 'total' not in bills.extract('Total: 20 EUR\nCash: 20 EUR\nChange: 7.60 EUR')
+    assert bills.extract('Net (before tax): 5.00\nTax: 1\nTotal: 6') == dict(subtotal=5, tax=1, total=6)
     included = bills.extract('Sub Total 110 EUR\nVAT 10% (included) 10 EUR\nTOTAL 110 EUR')
     assert included == dict(total=110, tax=10, currency='EUR'), included
     explicit = bills.extract('Net 110 EUR\nVAT 10% (included) 10 EUR\nTOTAL 110 EUR')
