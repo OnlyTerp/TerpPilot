@@ -167,6 +167,83 @@ class SearchScope(unittest.TestCase):
         self.assertEqual(self.request("Google tulips", [GO]), "done")
         self.assertEqual(self.out[-1], "https://www.google.com/search?q=tulips")
 
+    def test_reply_does_not_authorize_a_new_message_or_delegation(self):
+        self.enterContext(patch.object(pilot, "HOST", pilot.HOST | {"agent", "work", "mail", "chat", "sitesearch"}))
+        for step in (dict(do="agent", act="ask", to=["Research"], text="Anna Orchid"),
+                     dict(do="sitesearch", text="Anna Orchid"),
+                     dict(do="work", act="start", ask="Look up Anna Orchid"),
+                     dict(do="mail", act="write", to="Sam", text="Anna Orchid", send=True),
+                     dict(do="chat", act="send", to="Sam", text="Anna Orchid")):
+            with self.subTest(step=step):
+                self.out.clear()
+                self.assertEqual(self.request("Prepare a project sheet", [dict(do="ask", say="Who is it for?")]), "ask")
+                self.job.services[step["do"]] = lambda s, w: self.out.append(s) or "sent"
+                self.request("Anna Orchid", [dict(do="look")], [step, dict(do="answer", say="ok")])
+                self.assertFalse(self.out)
+
+    def test_recipient_answer_can_continue_requested_draft_not_a_search(self):
+        self.enterContext(patch.object(pilot, "HOST", pilot.HOST | {"mail"}))
+        self.job.services["mail"] = lambda s, w: self.out.append(s["to"]) or "drafted"
+        self.assertEqual(self.request("Draft an email about lunch", [dict(do="ask", say="Who is it for?")]), "ask")
+        self.request("Anna Orchid", [dict(do="mail", act="write", to="Anna Orchid", text="Lunch?"), GO])
+        self.assertEqual(self.out, ["Anna Orchid"])
+
+    def test_reply_for_this_form_can_go_in_this_form(self):
+        for goal, label, value in (("Fill in this form", "Full name", "Mark Strong"),
+                                   ("Book a table here", "Number of guests", "four")):
+            with self.subTest(label=label):
+                self.page.rows[1]["label"] = label
+                self.assertEqual(self.request(goal, [dict(do="ask", say=f"What is the {label}?")]), "ask")
+                self.request(value, [dict(do="set", id=1, value=value), dict(do="answer", say="Entered.")])
+                self.assertEqual(self.out, [value])
+                self.out.clear()
+
+    def test_reply_for_this_form_cannot_go_to_another_page_or_the_address_bar(self):
+        for elsewhere in ("new tab", "new address", "search box", "address bar"):
+            with self.subTest(elsewhere=elsewhere):
+                self.page.rows[1].update(label="Full name", web=True)
+                self.assertEqual(self.request("Fill in this form", [dict(do="ask", say="What name?")]), "ask")
+                if elsewhere == "new tab":
+                    self.page.tabs[0]["id"] += 1
+                elif elsewhere == "new address":
+                    self.page.url += "other/"
+                else:
+                    self.page.rows[1].update(label=elsewhere, web=elsewhere != "address bar")
+                self.request("Anna Orchid", [dict(do="set", id=1, value="Anna Orchid")])
+                self.assertFalse(self.out + self.page.did)
+
+    def test_names_that_begin_with_an_order_word_are_private_too(self):
+        for name in ("Mark Strong", "Open House.pdf", "Search Summer Plans.pdf"):
+            with self.subTest(name=name):
+                self.assertEqual(self.request("Make a project sheet", [dict(do="ask", say="What name goes on it?")]), "ask")
+                self.request(name, [GO])
+                self.assertFalse(self.out + self.page.did)
+        self.assertEqual(self.request("Search Google for Maya Lindholm", [GO]), "done")
+        self.assertEqual([url.casefold() for url in self.out], ["https://www.google.com/search?q=maya+lindholm"])
+
+    def test_clarification_not_a_url_shortcut(self):
+        self.assertEqual(self.request("Make a project sheet", [dict(do="ask", say="What is its name?")]), "ask")
+        for quick in ("part", True):
+            self.assertIsNone(self.job.run("orchid.org", self.page, 3, self.desk, quick=quick))
+        self.assertFalse(self.out + self.page.did)
+
+    def test_answer_is_never_a_public_query(self):
+        for question, answer in (("Who is it for?", "Anna Orchid"), ("Which folder?", r"C:\Workshop\Orchid"),
+                                 ("Which file?", "Orchid.txt")):
+            for step in (dict(do="go", url="https://www.google.com/search?q=Anna+Orchid"),
+                         dict(do="go", url="https://shop.example/profile/Anna%20Orchid"),
+                         dict(do="think", needs="web"), dict(do="sitesearch", text=answer),
+                         dict(do="type", text=answer), dict(do="set", id=1, value=answer), dict(do="key", keys="enter")):
+                with self.subTest(question=question, step=step):
+                    self.job = pilot.TerpPilot(None, self.brain, lambda *a: self.out.append("approval") or False)
+                    self.talk.clear()
+                    self.out.clear()
+                    self.page.did.clear()
+                    self.assertEqual(self.request("Prepare my project sheet", [dict(do="ask", say=question)]), "ask")
+                    self.assertEqual(self.request(answer, [step]), "ask")
+                    self.assertFalse(self.job.steps)
+                    self.assertFalse(self.out + self.page.did)
+
     def test_local_reply_correction(self):
         self.assertEqual(self.request(PRIVATE, [ASK]), "ask")
         self.assertEqual(self.request("the blue one", [GO], [GO], second=lambda: "Google Notes.pdf"), "ask")
