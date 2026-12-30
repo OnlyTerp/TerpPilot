@@ -21,6 +21,7 @@ import playit_test as PT
 import pilot
 import reflex
 import system
+import undo
 from agent_connect.core import DONE, NEEDS_YOU, WORKING
 from horizon_script import Script
 
@@ -297,6 +298,8 @@ class HandedOn(unittest.TestCase):
             r = I.Rig(w, [], "hello")
             step = step or system.ExplorerFiles.request(7, goal)
             r.host.quick = lambda text, window: step
+            self.at, no = os.path.basename(d), r.host.approve
+            r.host.__class__.approve = staticmethod(lambda what, item="", many=(): no(what, list(many) or item))
             r.L.brain.steps = [dict(x) for x in plan]
             r.L.brain.heard = ""
             sys_ = r.host.system
@@ -310,8 +313,17 @@ class HandedOn(unittest.TestCase):
                 got = r.L.run(goal, w, 4, desk, ())
             return got, bool(r.L.brain.heard), r.asked, sorted(os.listdir(d))
 
+    def test_the_copies_by_their_names(self):
+        for goal in ("delete the copies, keep the originals", "Delete the copies.", "delete all the duplicates but keep the originals"):
+            with self.subTest(goal=goal):
+                got, brain, asked, left = self.folder(goal)
+                self.assertFalse(brain, got)
+                self.assertEqual((asked, left, got["status"]), ([("Move 2 things from " + self.at + " to the Recycle Bin", ["clip (1).mp4", "plan (1).txt"])], sorted(self.FILES), "declined"))
+        self.assertEqual(system.copies(["Trip (2019).jpg", "a - Copy.txt", "a - Copy (2).txt", "a.txt", "b (1).txt", "b.md", "c (1) (2).png", "c.png", "Part (1).mp4", "Part (2).mp4"]),
+                         {"a - Copy.txt": "a.txt", "a - Copy (2).txt": "a.txt", "c (1) (2).png": "c.png"})
+
     def test_the_copies(self):
-        for goal in ("delete the copies, keep the originals", "delete clip, plan and notes", "delete the older ones"):
+        for goal in ("delete the older copies", "delete clip, plan and notes", "delete the older ones"):
             with self.subTest(goal=goal):
                 got, brain, asked, left = self.folder(goal, dict(do="answer", say="Which ones?"))
                 self.assertTrue(brain, got)
@@ -329,6 +341,49 @@ class HandedOn(unittest.TestCase):
             with self.subTest(act=act):
                 got, brain, asked, _ = self.folder("tell garden hello", dict(do="answer", say="No such chat."), step=dict(do="agent", act=act, to=["garden"], text="hello"), error=error)
                 self.assertEqual((brain, asked), (on, []), got)
+
+
+class OldName(unittest.TestCase):
+    """A name typed into Explorer's own box goes back, though it was only typed keys."""
+
+    def rig(self, d, change):
+        w = I.Native(I.item("harbor"), app="explorer.exe", title="Folder")
+        r = I.Rig(w, [], "hello")
+        r.host.system.files.dirty = set()
+        with patch.object(system.carry, "renaming", lambda at: ("harbor", "budget")), patch.object(system.carry, "shows", lambda *a, **k: (d, [])):
+            r.L.past.begin()
+            done = undo.about(r.L, dict(do="key", keys="enter"), w, None)
+            change()
+            done(dict(do="key", keys="enter"))
+        r.L.order = r.L.spoken = "give it its old name back"
+        return r
+
+    def test_back_it_goes(self):
+        for said in ("Give it its old name back", "rename it back", "change it back to its original name", "undo the rename", "okay give that file the old name back please"):
+            self.assertEqual(undo.asked(reflex.plain(said)), dict(do="undo", what="files"), said)
+        for said in ("give the dog its name", "rename it to its old street", "give it back"):
+            self.assertNotEqual((undo.asked(reflex.plain(said)) or {}).get("what"), "files", said)
+        with tempfile.TemporaryDirectory() as d:
+            old, new = Path(d, "harbor.txt"), Path(d, "budget.txt")
+            old.write_text("mine")
+            Path(d, "other.txt").write_text("x")
+            r = self.rig(d, lambda: old.rename(new))
+            done, say = undo.take(r.L, dict(do="undo", what="files"))
+            self.assertTrue(done, say)
+            self.assertEqual((old.read_text(), new.exists(), r.asked), ("mine", False, []))
+
+    def test_never_over_another_file_and_never_guessed(self):
+        with tempfile.TemporaryDirectory() as d:
+            old, new = Path(d, "harbor.txt"), Path(d, "budget.txt")
+            old.write_text("mine")
+            r = self.rig(d, lambda: (old.rename(new), old.write_text("a new one of his")))
+            done, say = undo.take(r.L, dict(do="undo", what="files"))
+            self.assertFalse(done, say)
+            self.assertEqual((old.read_text(), new.read_text()), ("a new one of his", "mine"))
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "harbor.txt").write_text("x")
+            r = self.rig(d, lambda: None)              # Explorer did not take it
+            self.assertFalse([x for x in r.L.past.done if x.kind == "files"])
 
 
 class Silence(unittest.TestCase):

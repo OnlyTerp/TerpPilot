@@ -36,6 +36,7 @@ ALL = re.compile(rf"{FRONT}(?:undo everything(?: (?:that )?(?:you|you've|you hav
                  rf"(?:(?:put|change|set|get|bring) (?:it|that|them|things|everything|it all) (?:all )?back(?: to)?|go back(?: to)?){WAS}? before you (?:started|began|did (?:anything|that|it|all that)|touched (?:it|anything)|changed (?:it|anything|things))(?: (?:it|this|that|all this))?){END}")
 ONE = {kind: re.compile(rf"{FRONT}(?:(?:undo|revert|take back) (?:the |that |your )?(?:last )?(?:{words})(?: change)?|(?:put|change|set|turn|take) (?:the |that )?(?:{words}) back{WAS}?){END}") for kind, words in {
     "text": "text|words|typing|what you (?:wrote|typed)", "files": "files?|folders?|(?:file )?(?:rename|renaming)|(?:file ?)?names?", "files window": "move|moving", "window": "window|snap", "sound": "volume|sound", "setting": "settings?|brightness|theme|dark mode|light mode"}.items()}
+OLD_NAME = re.compile(rf"{FRONT}(?:give (?:it|that|them|(?:the|that) (?:file|folder)s?) (?:back )?(?:its|their|the) (?:old|original|previous|former) names?(?: back)?|(?:rename|change|set|put|name|call) (?:it|that|them|(?:the|that) (?:file|folder)s?) back(?: to (?:its|their|the|what) (?:old|original|previous|former|it was) ?(?:names?)?)?(?: called)?){END}")
 # What was taken back is no step of his. There is nothing older that he means by this, so the brain does the thing again, if it can
 AGAIN = re.compile(rf"{FRONT}(?:(?:undo|revert|reverse|take back) (?:the|that|your|this|my)(?: last)? undo(?:ing)?|(?:put|bring) back what (?:you|i)(?: just)? (?:undid|took back|reverted)){END}")
 # Whose: "undo what Codex did". The name has to be one that is on the list
@@ -119,6 +120,8 @@ def asked(text):
         return dict(do="undo", n=NUMBERS.get(m[1] or m[2]) or int(m[1]))
     if ALL.match(text):
         return dict(do="undo", n="all")
+    if OLD_NAME.match(text):
+        return dict(do="undo", what="files")
     return next((dict(do="undo", what=kind) for kind, rule in ONE.items() if rule.match(text)), None)
 
 
@@ -787,9 +790,48 @@ def boxes(window):
     return out
 
 
+def in_folder(folder):
+    """What lies in it, by the number that a file keeps when it gets another name."""
+    with os.scandir(folder) as there:
+        return {(s := os.stat(e.path)).st_ino: (e.path, s.st_dev) for e in there}
+
+
+def renamed(window, step):
+    """Enter in Explorer's own box for a name: gives what tells afterwards which file has another name now, as (from, to), or nothing if that is not certain."""
+    if step["do"] != "key" or str(step.get("keys")).casefold() not in ("enter", "return") or str(getattr(window, "app", "")).casefold() != "explorer.exe":
+        return None
+    import carry as explorer                    # it needs page, which needs this
+    try:
+        at = window.at["window_id"]
+        if not (names := explorer.renaming(at)) or not (folder := explorer.shows(at, "")[0]) or folder.startswith("\\\\"):
+            return None
+        old = names[0].casefold()
+        mine = [(ino, x) for ino, x in in_folder(folder).items() if os.path.basename(x[0]).casefold() == old]
+        mine = mine or [(ino, x) for ino, x in in_folder(folder).items() if os.path.splitext(os.path.basename(x[0]))[0].casefold() == old]       # the list hides the endings
+    except OSError:
+        return None
+    if len(mine) != 1:
+        return None
+    (ino, (was, drive)), = mine
+
+    def look():
+        end = time.perf_counter() + 1
+        while True:
+            try:
+                now = in_folder(folder).get(ino)
+            except OSError:
+                return None
+            if now and now[1] == drive and now[0] != was:
+                return was, now[0]
+            if time.perf_counter() > end:
+                return None
+            time.sleep(.04)
+    return look
+
+
 def about(me, step, window, row, held=False):
     """The hands are about to do this. held: he had to say yes to it. Gives what to call afterwards, with the step as it really was, or nothing if it failed."""
-    do, label, deed = step["do"], short((row or {}).get("label")) or "that", None
+    do, label, deed, moved = step["do"], short((row or {}).get("label")) or "that", None, None if me.past.busy else renamed(window, step)
     painted = do == "point" or bool((row or {}).get("seen"))
     if me.past.busy or do == "click" and row["role"] in ("Edit", "ComboBox") and not painted or do == "key" and KEYS.fullmatch(step["keys"]) or do == "menu" and len(step["path"]) < (2 if step.get("id") is None else 1):
         pass
@@ -811,6 +853,9 @@ def about(me, step, window, row, held=False):
     def done(step, *, attempted=True):
         with letgo.finish():
             told(step, attempted)
+            if moved and attempted and deed and (pair := moved()):
+                me.past.drop(deed)              # not a key that nobody can take back, but a file with another name
+                files(me.host, [pair], f"the old name of {os.path.basename(pair[1])}")
 
     def told(step, attempted):
         if deed and not attempted:      # still at the highlight or final check: any new text belongs to him
@@ -1108,7 +1153,7 @@ def finished(me):
 
 
 # ---- files --------------------------------------------------------------------
-WORDS = re.compile(r"(?i)\b(?:undo|revert|reverse|restore|(?:put|bring|get|take|move|change|set)\b.{0,60}\bback|go back to (?:how|what|the way))\b")
+WORDS = re.compile(r"(?i)\b(?:undo|revert|reverse|restore|(?:put|bring|get|take|move|change|set|give|rename|call)\b.{0,60}\bback|(?:give|rename|change|set|call)\b.{0,60}\b(?:old|original|previous) names?|go back to (?:how|what|the way))\b")
 
 
 def his_order(host, what):
