@@ -72,6 +72,12 @@ def rules():
         ("some day and maybe are none", [("Ben", "We should really clean the garage some day."), ("Kate", "Maybe I could write a list."), ("Sam", "I might call them.")], []),
         ("a joke and the call itself are none", [("Ben", "I'll be honest, I love that."), ("Kate", "I'll share my screen."), ("Sam", "I'll have to mute myself.")], []),
         ("what somebody only repeats", [("Ben", "He said he'd fix it. I thought I'll wait and see."), ("Kate", "Right.")], []),
+        ("fixing one thing moves no other", [("Kate", "Ben, can you send Sam the chair list?"), ("Ben", "Ugh, yeah, okay, I'll send it Thursday."), ("Sam", "And the reminder texts still say Doctor Patel."), ("Ben", "I'll fix that Friday at the latest.")], [("Ben", "send Sam the chair list", "Thursday"), ("Ben", "fix that", "Friday")]),
+        ("somebody has to, and he does", [("Ben", "Somebody needs to check the license on the track. I can chase that.")], [("Ben", "check the license on the track", "")]),
+        ("can we, sure", [("Ben", "Can we just make it six weeks?"), ("Sam", "Sure, I can change that.")], [("Sam", "make it six weeks", "")]),
+        ("a day that he puts right himself", [("Kate", "I'll ring Fennick on Tuesday. Actually, make that Monday, Tuesday I'm at the dentist.")], [("Kate", "ring Fennick", "Monday")]),
+        ("you said you'd", [("Ben", "Right, raffle prizes. Sam, you said you'd sort those?"), ("Sam", "Yeah, I can do that.")], [("Sam", "sort those", "")]),
+        ("if you send it I can is none", [("Ben", "If you send me the fields by Friday, I can do it.")], []),
         ("if and when are no promise", [("Ben", "If I'll find the time, sure.")], []),
         ("a voice nobody can tell gets no name", [("Who", "I'll send the invoice by Friday.")], [("", "send the invoice", "by Friday")])):
         got = tasks(*rows); check(what, [(a, b, c.removeprefix("on ")) for a, b, c in got] == want, got)
