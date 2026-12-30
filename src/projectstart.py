@@ -11,26 +11,46 @@ import privacy
 import projectrun
 
 
-PRODUCT = r"(?:landing page|web ?site|web ?page|site|web ?app|app|game|platformer|dashboard|tool|script|utility|calculator|tracker|(?:godot|python|flask|react|node|vite|fastapi) (?:project|server|api))"
+PRODUCT = r"(?:landing page|web ?site|web ?page|web ?app|portfolio site|app|game|platformer|web dashboard|tool (?:that|to)|(?:godot|python|flask|react|node|vite|fastapi|javascript) (?:project|server|api|tool|script))"
 BUILD = re.compile(r"(?:(?:lets |please |can you |could you )*(?:make|build|create|code|write|put together|set up|spin up|scaffold|start|begin)(?: me)? |i (?:want|need)(?: to (?:make|build|start))? )"
                    rf"(?:a |an |my )?(?:(?!(?:on|in|with|for|to|from|the|this|that) )[\w-]+ ){{0,6}}?{PRODUCT}\b.*|"
-                   rf"(?:a|an) (?:little |simple )?{PRODUCT} (?:that|to|for) .+")
+                   rf"(?:a|an) (?:little |simple )?(?:{PRODUCT}|tool) (?:that|to|for) .+")
 UNSAFE = re.compile(r"\b(?:publish|upload|post|push|deploy|send|delete|wipe|buy|pay|install|approve|permission|password|token|secret|cancel|instead|dont|don['’]t|never|not|replace|overwrite|existing|yesterday|last project|this project|current project|claude|tern|hermes|t3|antigravity)\b", re.I)
-RUN = re.compile(r"(?:(?:open|launch|start|run|preview|show me|bring up|pull up|reopen) (?:up )?(?:(?:my|the|our|that|this) )?(?:last |latest |previous )?(?:project|app|website|site|game|preview|dev server|local server|what we built|what we made)(?: from yesterday)?(?: and (?:get it running|run it|start it|show me the preview)| in (?:my |the )?browser)?|"
-                 r"get (?:it|(?:my|the|our|that) (?:last )?(?:project|app|website|game)) (?:up and )?running|run it|start it up)(?: again| please| for me)?")
-STATE = re.compile(r"(?:where (?:was i|were we|did (?:we|i) (?:leave off|stop))|what (?:was i|were we) (?:working on|building|making)|catch me up|whats the (?:status|state))(?: (?:on|of|with|in) (?:my |the |our )?(?:last )?project| yesterday)?")
-WHY = re.compile(r"why (?:wont|will|doesnt|isnt|cant|didnt|is) (?:it|(?:the |my |our |this )?(?:project|app|website|game|dev server|server|preview)) (?:not )?(?:start|run|load|open|work|running|starting|working|loading)|whats (?:stopping .+ from (?:starting|running)|missing from (?:my|the) project)")
+# Only an explicit reference can reach back across other apps and projects.
+LAST = r"(?:(?:my|the|our) )?(?:(?:last|latest|previous) (?:coding |code |software )?project|(?:coding )?project from yesterday)"
+RUN = re.compile(rf"(?:open|launch|start|run|preview|bring up|pull up|reopen|fire up) {LAST}(?: and (?:get it running|run it|start it|show me the preview)| in (?:my |the )?browser)?|get {LAST} (?:up and )?running")
+STATE = r"(?:where (?:was i|were we|did (?:we|i) (?:leave off|stop))|what (?:was i|were we) (?:working on|building|making)|catch me up|whats the (?:status|state))"
+WHY = r"why (?:wont|will|doesnt|isnt|cant|didnt|is) {} (?:not )?(?:start|run|load|open|work|running|starting|working|loading)"
+LAST_STATE = re.compile(rf"{STATE} (?:on|of|with|in) {LAST}")
+LAST_WHY = re.compile(WHY.format(LAST) + rf"|whats missing from {LAST}")
+RECENT_RUN = re.compile(r"(?:show me (?:the preview|what we built|what we made)|get (?:it|my project) (?:up and )?running|run (?:the |my )?project in (?:my |the )?browser|start the dev server|launch the app again)(?: again)?")
+RECENT_STATE = re.compile(rf"{STATE}(?: (?:on|of|with|in) (?:my |the |our )?project| yesterday)?")
+RECENT_WHY = re.compile(WHY.format(r"(?:it|(?:the |my |our |this )?(?:project|app|website|game|dev server|server|preview))") +
+                        r"|whats (?:stopping (?:the|my) (?:app|project|server) from (?:starting|running)|missing from (?:my|the) project)")
+OTHER = re.compile(r'\b(?:spreadsheet|excel|powerpoint|sheets|presentation|lyrics|video|intro|podcast|movie|speech|story|logo|copy|outline|ideas?|mockup|mock up|instructions|tutorial|explain|describe|draft|rather|instead|change|update|edit|fix)\b')
 NAMES = {'codex': 'Codex', 'omp': 'OMP'}
 RESERVED = re.compile('con|prn|aux|nul|com[0-9]|lpt[0-9]')
 
 
-def intent(text, remembered):
+def intent(text, remembered, window):
     text = text.replace("'", '').replace('’', '')
-    if remembered and not re.fullmatch(r'(?:start|open|launch|run) (?:my |the )?(?:app|game|website|site)', text):
-        for action, pattern in (('run', RUN), ('where', STATE), ('why', WHY)):
+    if remembered:
+        for action, pattern in (('run', RUN), ('where', LAST_STATE), ('why', LAST_WHY)):
             if pattern.fullmatch(text):
                 return action
-    if (BUILD.fullmatch(text) and not UNSAFE.search(text) and not re.match(r'(?:start|begin) (?:the|my|this|that) ', text)
+        # A window can give "it" quite another meaning. Playtest owns the
+        # project in front. Without one, a recap can span the night.
+        if window is None:
+            age = time.time() - remembered['at']
+            if 0 <= age < 36 * 3600 and RECENT_STATE.fullmatch(text):
+                return 'where'
+            if 0 <= age < 1800:
+                if RECENT_WHY.fullmatch(text):
+                    return 'why'
+                if RECENT_RUN.fullmatch(text):
+                    return 'run'
+    if (BUILD.fullmatch(text) and not UNSAFE.search(text) and not OTHER.search(text)
+            and not re.match(r'(?:start|begin) (?:the|my|this|that) ', text)
             and not re.fullmatch(r'(?:start|begin) (?:a |an )?(?:new )?(?:game|app|script|site|website|tool)', text)):
         return 'build'
 
@@ -260,7 +280,7 @@ class Projects:
                     preview.close()
         if stopped() or record is not self.last:
             return 'Stopped.'
-        window = preview.window
+        window, url = preview.window, ''
         if not window:
             from pilot import Stop
             url = f'http://127.0.0.1:{preview.port}/'
@@ -271,6 +291,10 @@ class Projects:
             if str(getattr(page, 'url', '')).rstrip('/') != url.rstrip('/'):
                 return f'The project answered on port {preview.port}, but I couldn’t verify its tab.'
             window = page.at['window_id']
+        if loop := self.host.addons.get('playtest'):
+            if stopped():
+                return 'Stopped.'
+            preview.handoff(loop, window, url)
         together = beside(self.host, window, stopped)
         project = record['name'].replace('-', ' ').capitalize()
         return f'“{project}” is running as a {plan.kind}' + (' beside Agents.' if together else ', but I couldn’t arrange both windows.')

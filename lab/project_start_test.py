@@ -200,6 +200,46 @@ class Projects(unittest.TestCase):
         self.assertEqual(visited, [b'Orders today', b'Orders today'])
         self.assertEqual(len(self.h.asked), 2)
 
+    def test_not_a_script_for_a_show_or_a_spreadsheet(self):
+        for text in ('write me a script for my video about cats', 'make a tracker for my workouts',
+                     'write a script for the intro', 'make a dashboard in excel', 'start a new game'):
+            with self.subTest(text=text):
+                self.assertIsNone(self.a.quick(text))
+
+    def test_other_windows_and_old_projects_do_not_claim_pronouns(self):
+        self.a.serve(self.request())
+        sheet = SimpleNamespace(app='EXCEL.EXE', title='Expenses')
+        for text in ('run it', 'run it again', 'start it up', 'why wont it open', 'what was i working on', 'where was i'):
+            with self.subTest(text=text):
+                self.assertIsNone(self.a.quick(text, sheet))
+        self.a.projects.last['at'] -= 7 * 86400
+        self.assertIsNone(self.a.quick('what was i working on'))
+        self.assertIsNone(self.a.quick('why will it not start'))
+        self.assertEqual(self.a.quick('run my last project', sheet).name, 'run')
+
+    def test_planner_can_only_read_the_saved_project(self):
+        self.a.serve(self.request())
+        (self.writer.sent[0][0] / 'index.html').write_text('hello')
+        self.h.order = self.h.said = 'How do I resume my coding project from the other day?'
+        step = dict(do='agent', act='project', folder='C:/elsewhere', text='run it', name='run')
+        summary = self.a.serve(step)
+        self.assertIn(self.writer.sent[0][0].name, summary)
+        self.assertEqual(len(summary.splitlines()), 3)
+        self.assertEqual(len(self.h.asked), 1)
+        self.assertIsNone(self.a.projects.preview)
+
+    def test_run_in_front_belongs_to_playtest(self):
+        import playtest
+        self.a.serve(self.request())
+        (self.writer.sent[0][0] / 'index.html').write_text('hello')
+        loop = playtest.Playtest(self.h)
+        self.h.addons = {'playtest': loop, 'agents': self.a}
+        self.h.desktop = SimpleNamespace(go=lambda url: SimpleNamespace(url=url, at={'window_id': 5}))
+        self.a.serve(self.request('run my last project'))
+        self.assertEqual(loop.at.folder, str(self.writer.sent[0][0]))
+        self.assertEqual(loop.at.kind, 'web')
+        self.assertEqual(self.request('run it again')['do'], 'loop')
+
     def test_not_project_orders(self):
         for raw in ('make me a sandwich', 'start the game', 'open a website', 'show me the preview',
                     'why will it not start', 'where was I', 'make a website and publish it',

@@ -3,8 +3,8 @@ import http.client
 import json
 import os
 import re
-import socket
 import subprocess
+import tempfile
 import threading
 import time
 from contextlib import suppress
@@ -19,7 +19,6 @@ import pc
 
 ENTRIES = ('project.godot', 'package.json', 'server.js', 'app.py', 'main.py', 'index.html')
 HOST = '127.0.0.1'
-CREATE_SUSPENDED = 0x00000004
 
 
 def tool(name):
@@ -193,69 +192,75 @@ def static(root):
 
 class Preview:
     def __init__(self, plan):
-        self.plan, self.job, self.server, self.process = plan, None, None, None
-        self.window, self.port, self.log = None, 0, b''
+        self.plan = plan
+        self.window = self.server = self.running = self.output = None
+        self.loop = self.place = None
+        self.port = 0
 
     def close(self):
+        if self.loop:
+            if self.loop.at is self.place:
+                self.loop.at = None
+            if self.loop.now and self.loop.now[1] is self.running:
+                self.loop.now = None
+            self.loop = self.place = None
         if self.server:
             self.server.shutdown()
             self.server.server_close()
             self.server = None
-        if self.job:
-            self.job.Close()
-            self.job = None
-            if self.process:
+        if self.running:
+            if self.running.alive:
+                self.running.stop(kindly=0)
                 with suppress(subprocess.TimeoutExpired):
-                    self.process.wait(timeout=2)
+                    self.running.p.wait(timeout=2)
+            self.running = None
+        if self.output:
+            self.output.cleanup()
+            self.output = None
 
     def launch(self):
         if not self.plan.command:
             self.server = static(self.plan.file.parent)
             self.port = self.server.server_port
             return
+        import playtest
         import win32job
         import workers
-        with socket.socket() as reserve:
-            reserve.bind((HOST, 0))
-            port = str(reserve.getsockname()[1])
+        port = str(playtest.free_port())
         cmd = [port if arg == '{port}' else arg for arg in self.plan.command]
         env = workers.plain_env()
         for key in ('PYTHONHOME', 'PYTHONPATH', 'VIRTUAL_ENV', 'NODE_OPTIONS'):
             env.pop(key, None)
         env.update(PORT=port, HOST=HOST, BROWSER='none', NO_COLOR='1', PYTHONUNBUFFERED='1')
+        self.output = tempfile.TemporaryDirectory(prefix='TerpPilot-preview-')
         try:
-            self.job = workers.bundle()
+            self.running = playtest.Running(cmd, str(self.plan.file.parent), Path(self.output.name) / 'run.log', env=env)
         except win32job.error as e:
             raise pc.Trouble('Windows couldn’t contain the preview. Nothing was started.') from e
-        self.process = subprocess.Popen(cmd, cwd=self.plan.file.parent, env=env, shell=False, stdin=subprocess.DEVNULL,
-                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                        creationflags=subprocess.CREATE_NO_WINDOW | CREATE_SUSPENDED)
-        try:
-            win32job.AssignProcessToJobObject(self.job, int(self.process._handle))
-            psutil.Process(self.process.pid).resume()
-        except (OSError, psutil.Error, win32job.error) as e:
-            self.process.kill()
-            self.process.stdout.close()
-            raise pc.Trouble('Windows couldn’t contain the preview. I stopped it.') from e
-        self.reader = threading.Thread(target=self.read, daemon=True)
-        self.reader.start()
 
-    def read(self):
-        with self.process.stdout as stream:
-            while chunk := stream.read1(4096):
-                self.log = (self.log + chunk)[-8192:]
+    def handoff(self, loop, window, url):
+        """Use the same foreground project for the next run, crash or fix."""
+        from playtest import Place, Way
+        folder = str(self.plan.file.parent)
+        pid = self.running.pid if self.running else 0
+        argv = self.running.p.args if self.running else ()
+        place = Place(folder, 'web' if url else 'app', window, pid, argv, url)
+        if self.running:
+            way = Way(argv, subprocess.list2cmdline(argv), web=bool(url), url=url)
+            loop.now = [os.path.normcase(folder), self.running, way, url, place.name]
+        self.loop, self.place = loop, place
+        loop.touch(place)
 
     def listeners(self):
         if self.server:
             return [self.port]
-        if not self.job or self.process.poll() is not None:
+        if not self.running or not self.running.alive:
             return []
         if self.plan.kind == 'Godot game':
-            return [h for h, pid, title in native.titles() if pid == self.process.pid and title
+            return [h for h, pid, title in native.titles() if pid == self.running.pid and title
                     and not native.u.IsHungAppWindow(h) and not re.search(r'\b(?:alert|warning|error)\b', title, re.I)]
         try:
-            root = psutil.Process(self.process.pid)
-            pids = {root.pid, *(p.pid for p in root.children(recursive=True))}
+            pids = self.running.pids()
             return [c.laddr.port for c in psutil.net_connections('tcp4') if c.pid in pids and c.status == psutil.CONN_LISTEN
                     and c.laddr.ip in (HOST, '0.0.0.0')]
         except psutil.Error:
@@ -283,9 +288,8 @@ class Preview:
                     time.sleep(.4)
                     if not stopped() and self.ready():
                         return
-                if not self.server and self.process.poll() is not None:
-                    self.reader.join(.3)
-                    raise pc.Trouble(problem(self.log.decode('utf-8', 'replace')))
+                if self.running and not self.running.alive:
+                    raise pc.Trouble(problem(self.running.text(8192)))
                 if time.monotonic() >= end:
                     raise pc.Trouble('No game window opened.' if self.plan.kind == 'Godot game' else
                                      'I couldn’t verify one local web server answering at / within 20 seconds.')

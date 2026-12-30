@@ -46,7 +46,7 @@ With **Agents** on and OMP or Codex connected, try “Make me a landing page for
 
 After the answer, a separate yes lets the project's code run on your PC. Only run code you trust. TerpPilot checks for a game window or a local page that answers, then tries to put it beside the Agents panel. It knows `index.html`, npm `dev` and `start`, `server.js`, web apps in `app.py` or `main.py`, and `project.godot`. It checks one folder down too. It doesn't install packages for you.
 
-“Where was I?” checks the last project you started this way, even after restarting TerpPilot. Try “Open my last project and get it running” or “Why won't it start?” Forgetting the project in TerpPilot leaves your files alone.
+“Where was I?” checks your recent project if nothing else is in front. In another app, say “Where did we leave off on my last coding project?” Try “Open my last project and get it running” or “Why won't my last project start?” With the project in front, “run it again” goes to the playtest controls. Forgetting the project in TerpPilot leaves your files alone.
 
 ## Switch them on
 
