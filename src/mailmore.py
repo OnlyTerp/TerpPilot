@@ -69,7 +69,7 @@ def names_in(tail, end=None):
         elif m[0][-1:] in ".!?:":
             break
     out += [now] * bool(now)
-    rest = tail[at:].lstrip(" ")
+    rest = (tail[at - 1] if at and tail[at - 1] in ",;.!?:" else "") + tail[at:].lstrip(" ")          # the comma behind the last name ends them as well
     if not out or end is not None and end is not False and not end.match(rest):
         return []
     return [" ".join(x) for x in out]
