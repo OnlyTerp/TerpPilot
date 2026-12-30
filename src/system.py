@@ -38,6 +38,7 @@ import door
 import native
 import page                                 # sets up COM and the accessibility client the same way everywhere
 import pc
+import plain
 import privacy
 import pulse
 import reflex
@@ -2752,7 +2753,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             L.check()                           # "yes", and "stop" right after it
             if sight() != was or self.clip.look() != on:
                 raise Trouble("the window or the clipboard changed while he was asked, so nothing was pasted")
-        unseen = "I typed it, but the terminal does not show it. It may have run, so look before you do it again"
+        unseen = "I typed it, but the terminal does not show it. It may have run, so look before you do it again" if shell else plain.PASTE
         if web:
             mine = None
             if step.get("id") is not None:
@@ -2777,7 +2778,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 # Given back before a slow page has read it, his own copy would go in there, a password maybe. That the same words stood there before proves nothing
                 there = until(lambda: sees() and (not clip or window.value_of(row) != had), 1.5 + 3 * bool(clip) + len(text) / 1000, .03) or bool(clip) and sees()
             if not there:
-                raise Trouble(unseen if shell else "I pasted, but the box does not show it" if kind == "text" else "I pasted it, but cannot see from here whether it arrived")
+                raise Trouble(unseen)
             return
         if kind == "text":
             undo.wrote(L, window, None, None, undo.boxes(window), text, "type")
@@ -2795,7 +2796,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if not r["ok"]:
                 raise Trouble(r["text"][:200])
             if mint and not until(lambda: terminal.seen(window, had, text), 2.5, .1) or kind == "text" and not mint and not getattr(window, "term", None) and not until(lambda: shown() > was, 1.5 + 3 * bool(clip), .05) and not (was and shown()):         # longer, for the same reason as above
-                raise Trouble(unseen if shell else "I pasted, but the window does not show it")
+                raise Trouble(unseen)
 
     # ---- files ----------------------------------------------------------------
     def do_find(self, step, window):

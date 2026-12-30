@@ -405,7 +405,8 @@ settings(){const out=el('div','page',head('Settings')),P=C?parts():{},group=(tit
   set_('Say when your stream has trouble','One line on the bar, never out loud: dropped frames, a lost connection, or you talk with your microphone muted in OBS.','Needs the connection to OBS above. For the microphone OBS says how loud it is; nothing is recorded.',sw('Say when your stream has trouble','health',set.health!==false)),
   set_('A click for yes while you stream','While OBS is live, a yes to what cannot be taken back is given with the mouse or a key, not out loud. No and stop still work by voice.','A paid message that is read out can say yes as well.',sw('A click for yes while you stream','hand',set.hand!==false)));
  group('Privacy',C&&set_('What leaves this PC',C.leaves,'',btn('Show what was sent',()=>{location.hash='last'})),
-  set_('Show in recordings and streams','Off hides the bar and drawings from OBS and screen shares. You still see them.','',sw('Show in recordings','record',set.record!==false)),
+  set_('Show in recordings','Show TerpPilot in your own captures. Its windows stay private during detected streams and screen shares.','',sw('Show in recordings','record',set.record!==false)),
+  set_('Show TerpPilot on my stream','Only the status bar, never your words, cards or keys. It announces when it turns on and goes off when this stream ends.',set.silent?'Turn off Silent first.':'During a live OBS stream with no other screen share, use this switch or say "Show TerpPilot on my stream". "Turn on streamer mode" hides everything and silences TerpPilot.',Object.assign(flip('Show TerpPilot on my stream',broadcast,on=>send({t:'broadcast',on})),{disabled:!canShow||!!set.silent})),
   set_('Look for new versions','Once a day it asks GitHub which one is the newest. Nothing about you goes along. What it finds is one line in this window.','With everything on this PC it only looks when you ask. Say "what\'s new" or "update yourself".',sw('Look for new versions','news',set.news!==false)),
   set_('What is kept',set.keep===0?'Call logs stay on this PC until you delete them.':'Call logs stay on this PC and are deleted after '+(set.keep||30)+' days.','Say "forget the last ten minutes", "never look at Chase" or "delete everything you have on me".'),
   also(set_('Always asks first','Posting, sending to people, buying, deleting, installing and shutting down. This cannot be switched off.','',null,...yesNo()),'accessibility tremor shaky hands motor hover dwell click switch access confirm approve voice spoken video keyboard buttons'));
@@ -919,7 +920,7 @@ function hired(s){if(!s||!(s.agents||[]).length)return[];const n=x=>x.toLocaleSt
   else{if(all.left)d.append(el('p','o',n(all.left)+' older messages are not kept.'));for(const x of all.rows)d.append(el('div','bit',el('b','',KIND[x.kind]+' ',el('span','',n(x.chars)+' characters')),el('p','',x.text+(x.text!=='(private)'&&x.chars>12000?'\n('+n(x.chars-12000)+' more characters are not kept)':''))))}
   return d})]}
 /* Why others can see his screen now, or nothing. Then what is private waits behind a click. */
-let air='';const SHY={history:'History',last:'Last request',agents:'Agents',memory:'Memory',lists:'Lists',routines:'Routines'};
+let air='',canShow=false,broadcast=false;const SHY={history:'History',last:'Last request',agents:'Agents',memory:'Memory',lists:'Lists',routines:'Routines'};
 const shy=()=>el('div','page',head(SHY[page]),empty('Hidden while '+air,'Whoever sees your screen would see this too. It comes back by itself.'),btn('Show it anyway',()=>{open.add('shown');draw()}));
 function look(){send({t:'sent',n:back,when:(back||open.has('report'))&&sees?sees.when:0})}
 function came(m){if(m.agent){whole.set(m.agent.id,m.agent);if(page==='last')soon();return}if(page!=='last')return;for(const a of m.agents||[])if(open.has('agent/'+a.id)&&(!a.live||Date.now()-(fetched.get(a.id)||0)>5000)){fetched.set(a.id,Date.now());send({t:'sent',agent:a.id})}if(sees&&sees.when!==m.when){typed.delete('report');open.delete('report')}sees=m;back=m.n;draw()}
@@ -1039,7 +1040,7 @@ function on(m){
  case'sent':typeof m.agent==='string'?booked(m):came(m);break;
  case'try words':if(!air&&wordTrial&&wordTrial.source===ws&&m.n===wordTrial.n&&$('sentence')?.value===wordTrial.text)
   $('spelling').textContent=wordTrial.result=[m.text,m.note].filter(Boolean).join('\n');break;
- case'veil':air=m.why;if(air){resetLink();forgetTrial()};open.delete('shown');if(SHY[page])draw();if($('sentence')){$('sentence').readOnly=!!air;if(air){$('sentence').value='';$('spelling').textContent=''}}break;
+ case'veil':air=m.why;canShow=m.available===true;broadcast=m.broadcast===true;if(air){resetLink();forgetTrial()};open.delete('shown');if(SHY[page]||page==='settings')draw();if($('sentence')){$('sentence').readOnly=!!air;if(air){$('sentence').value='';$('spelling').textContent=''}}break;
  case'news':case'checked version':{
   const manual=m.t==='checked version';
   if(manual)checking(false);else if((set.news===false&&!m.requested)||$('check').disabled)break;

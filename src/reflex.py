@@ -1047,6 +1047,13 @@ def one_of(want, rows, page):
     same = [r for r in rows if r["role"] in PRESSABLE - {"TabItem"} and literally(name, r)]           # tabs are also listed when they are out of sight
     if not same:
         return False, None                      # "Top stories" is a name
+    if beside and len(same) >= 2 and all(r.get("seen") and r["role"] == "Button" and usable(r) and r.get("beside") for r in same):
+        if kind not in (None, "button"):
+            return True, None
+        who = beside[3] or beside[6]
+        labels = [r for r in rows if r.get("seen") and r["role"] == "Text" and literally(who, r)]
+        hits = [r for r in same if len(labels) == 1 and r["beside"] == labels[0]["label"]]
+        return True, hits[0] if len(hits) == 1 else None
     if len(same) < 2 or not all("at" in r and usable(r) and not r.get("seen") for r in same) or len({r["role"] for r in same}) > 1:
         return True, None
     if same[0]["role"] not in dict(button=("Button", "SplitButton"), link=("Hyperlink",)).get(kind, PRESSABLE):

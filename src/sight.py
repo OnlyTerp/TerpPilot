@@ -195,6 +195,37 @@ def ticked(part, s):
     return .15 * wide < low < .62 * wide and top > .68 * wide and .5 < high / wide < 1.2 and len(xs) < .62 * wide * high
 
 
+def framed_tools(box, smaller, ink):
+    """A strip of touching frames can look like one wide button after dilation.
+    Keep the inner frames only if they tile the strip and each has its own mark."""
+    x, y, r, b = box
+    along = int(b - y > r - x)
+    depth = min(r - x, b - y)
+    left, top, right, bottom = smaller.T
+    cells = np.flatnonzero((left > x) & (top > y) & (right < r) & (bottom < b)
+                           & (right - left >= .55 * depth) & (bottom - top >= .55 * depth)
+                           & (right - left <= depth) & (bottom - top <= depth))
+    if len(cells) < 2:
+        return []
+    pitch = max(r - x, b - y) / len(cells)
+    if not .7 * depth <= pitch <= 1.2 * depth:
+        return []
+    tiles = []
+    for n, i in enumerate(sorted(cells, key=lambda i: smaller[i, along])):
+        tile = tuple(map(int, smaller[i]))
+        centre = middle(tile)
+        if (abs(centre[along] - box[along] - (n + .5) * pitch) > .14 * pitch
+                or abs(centre[1 - along] - box[1 - along] - depth / 2) > .1 * depth
+                or tiles and tile[along] < tiles[-1][along + 2]):
+            return []
+        l, t, a, z = tile
+        pad = round(.13 * depth)
+        if not ink[t + pad:z - pad, l + pad:a - pad].any():
+            return []
+        tiles.append(tile)
+    return tiles
+
+
 def things(image, words, s, sure=()):
     """What there is to press: [(role, label, value, box)], in reading order. words: pieces(). s: how large the display makes everything. sure: boxes that are known."""
     high, wide = image.shape[:2]
@@ -218,7 +249,7 @@ def things(image, words, s, sure=()):
                     if not tight.any() and bw > 36 * s:
                         snug.add(b)
                     continue
-                if bh > 72 * s and bw < 180 * s:
+                if bh > 72 * s and bw < 180 * s and (touch.any() or bh < 1.7 * bw):
                     large.add(b)
                 else:
                     boxes.append(b)
@@ -302,6 +333,12 @@ def things(image, words, s, sure=()):
         (had, row, left, right, centred), bw, bh = look[n], b[2] - b[0], b[3] - b[1]
         if not had and (row and grid or b[1] < 1 or b[3] > high - 1 or b[0] < 1 and b[2] > wide - 1):       # the room between two lines across the window is no box either
             continue
+        if not had and n >= 2 and 16 * s <= min(bw, bh) <= 60 * s and max(bw, bh) >= 1.7 * min(bw, bh):
+            tools = framed_tools(b, all_[:n], bare)
+            if tools and not any(cross(b, item[3]) for item in out):
+                icons = [i for i in icons if not inside(i, b, round(4 * s))]
+                icons.extend(tools)
+                continue
         single = bh <= 72 * s and had and len({round(words[i][1][1] / (12 * s)) for i in had}) < 3         # one line or two
         if single:
             parts = 1 + max(sum(at[j, 0] > at[i, 2] and min(at[i, 3], at[j, 3]) - max(at[i, 1], at[j, 1]) > .5 * (at[i, 3] - at[i, 1]) for j in had) for i in had)
@@ -434,7 +471,11 @@ def put_numbers(page, boxes, keep):
     line[2:] = np.maximum(line[2:], line[:2])
     line = line.clip(0, np.array([wide, high] * 2)[:, None, None])
     under = lambda what, b: what[b[3], b[2]] - what[b[1], b[2]] - what[b[3], b[0]] + what[b[1], b[0]]
-    hides = under(full, spots) + 10 * under(full, line)
+    # A badge directly against another tool looks like that tool's number.
+    # Reserve space on the far side as well. If there's no room, leave the frame alone.
+    beyond = [np.maximum(0, x - 5 * (x + tw <= x0)), np.maximum(0, y - 5 * (y + th <= y0)),
+              np.minimum(wide, x + tw + 5 * (x >= x1)), np.minimum(high, y + th + 5 * (y >= y1))]
+    hides = under(full, beyond) + 10 * under(full, line)
     costs = 10 * under(edges, spots) + 40 * under(edges, line) + 4 * away
     both = np.concatenate([spots, line], axis=2)            # first all places of a number, then the line to each
     low, top = both[:2].min(axis=2).T.tolist(), both[2:].max(axis=2).T.tolist()
@@ -464,9 +505,84 @@ def differ(a, b):
     return strongest(cv2.absdiff(a, b)) > 24
 
 
-def lines_in(image, reader, size):
+def missed(image, plain, reader):
+    """Ink in short runs that Windows overlooked. Enlarge only these, in one bounded sheet.
+    Keep whole words: a crop that crosses a line or touches its neighbour cannot supply a label."""
+    grey = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    ink = cv2.morphologyEx(grey, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8))
+    ink = cv2.threshold(ink, 36, 255, cv2.THRESH_BINARY)[1]
+    runs = cv2.morphologyEx(ink, cv2.MORPH_CLOSE, np.ones((1, 7), np.uint8))
+    split = []
+    for line in plain:
+        # A tiny word split into fragments with almost no gap is another uncertain reading.
+        # Never replace numbers, or reinterpret a warning as an innocent name.
+        if (len(line) > 1 and all(t[4] <= 11 and t[0].isalpha() for t in line)
+                and all(0 <= b[1] - a[1] - a[3] <= 2 for a, b in itertools.pairwise(line))
+                and not acts(wording(line)) and not acts("".join(t[0] for t in line))):
+            split.append(line)
+            continue
+        for _, x, y, w, h in line:
+            cv2.rectangle(runs, (round(x) - 2, round(y) - 2), (round(x + w) + 2, round(y + h) + 2), 0, -1)
+    boxes = []
+    for shape in cv2.findContours(runs, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)[0]:
+        x, y, w, h = cv2.boundingRect(shape)
+        if not (7 <= h <= 25 and max(13, 1.5 * h) <= w <= 310):
+            continue
+        # A rule, an outline and a solid bar aren't letters.
+        # Count strokes on the original, not the dilated edges: in small type those touch.
+        part = grey[y:y + h, x:x + w]
+        if cv2.countNonZero(ink[y:y + h, x:x + w]) < .22 * w * h or np.count_nonzero(cv2.absdiff(part[:, 1:], part[:, :-1]) > 30) < 3 * h:
+            continue
+        boxes.append((x, y, w, h))
+    if not boxes:
+        return []
+    # Independently padded strips avoid joining adjacent rows. Limit work on graphs and photographs.
+    boxes = sorted(boxes, key=lambda b: b[2] / b[3], reverse=True)[:24]
+    width, height = max(b[2] for b in boxes) + 24, sum(b[3] + 20 for b in boxes)
+    sheet = np.full((height, width), 255, np.uint8)
+    strips, top = [], 0
+    for x, y, w, h in boxes:
+        part = grey[y:y + h, x:x + w]
+        if np.median(part[[0, -1]]) < 128:
+            part = cv2.bitwise_not(part)
+        sheet[top:top + h + 20] = cv2.copyMakeBorder(part, 10, 10, 12, width - w - 12, cv2.BORDER_REPLICATE)
+        strips.append((top + 10, x, y, w, h))
+        top += h + 20
+    zoom = 3
+    page = cv2.resize(sheet, None, fx=zoom, fy=zoom, interpolation=cv2.INTER_CUBIC)
+    found = []
+    for line in reader.words(cv2.imencode(".bmp", page)[1].tobytes()):
+        words, strip = [], None
+        for t, a, b, c, d in line:
+            left, up, wide, high = a / zoom - 12, b / zoom, c / zoom, d / zoom
+            region = next((r for r in strips if r[0] <= up + high / 2 < r[0] + r[4]), None)
+            if not region or strip and strip != region:
+                break
+            strip = region
+            start, x, y, w, h = region
+            if left < -2 or left + wide > w + 2 or up < start - 2 or up + high > start + h + 2:
+                break
+            words.append((t, x + max(0, left), y + max(0, up - start), min(w, left + wide) - max(0, left), min(h, up + high - start) - max(0, up - start)))
+        else:
+            if words and all(t[3] > 0 and t[4] > 0 for t in words) and sum(ch.isalnum() for t in words for ch in t[0]) >= 2:
+                found.append(words)
+    for line in split:
+        a, b = line[0], line[-1]
+        for words in found:
+            if len(words) != 1:
+                continue
+            text, x, y, w, h = words[0]
+            if (text.isalpha() and abs(x - a[1]) <= 2 and abs(x + w - b[1] - b[3]) <= 2
+                    and all(y <= t[2] + t[4] / 2 < y + h for t in line)):
+                line[:] = words
+                break
+    return found
+
+
+def lines_in(image, reader, size, painted=False):
     """What is written there: lines of (text, x, y, w, h). size: how much larger Windows shows everything on that screen.
-    Small letters are read better in a larger picture. But at some sizes of a window Windows then loses half the page, so it reads the plain one as well, at the same time, for what is missing."""
+    Painted controls get a second look only at unread ink. Terminals and free text need
+    complete lines, so read both sizes in parallel there: Windows can lose half a page at one size."""
     high, wide = image.shape[:2]
 
     def within(t, x, y, w, h):
@@ -479,6 +595,13 @@ def lines_in(image, reader, size):
         page = cv2.copyMakeBorder(page, edge, edge, edge, edge, cv2.BORDER_REPLICATE) if edge else page
         return [found for line in reader.words(cv2.imencode(".bmp", page)[1].tobytes())
                 if (found := [t for t, x, y, w, h in line for t in within(t, (x - edge) / big, (y - edge) / big, w / big, h / big)])]
+    if painted:
+        lines = get(1)
+        with contextlib.suppress(ImportError, OSError, RuntimeError):
+            extra = missed(image, lines, reader)
+            if extra:
+                return merge_lines(extra, lines)
+        return lines
     if size >= 1.3 or max(image.shape) > 2700:
         return get(1)
     plain = []
@@ -492,6 +615,11 @@ def lines_in(image, reader, size):
         lines = get(2, cv2.INTER_LANCZOS4, 40) if size < 1.2 and max(image.shape) < 1700 else get(1.5)          # twice as large reads the smallest ones best, and in a wide window it takes too long
     finally:
         other.join()
+    return merge_lines(plain, lines)
+
+
+def merge_lines(plain, lines):
+    """Join missing fragments to their lines without repeating a word seen twice."""
     same = lambda t, line: any(x - 3 < t[1] + t[3] / 2 < x + w + 3 and y - 3 < t[2] + t[4] / 2 < y + h + 3 for _, x, y, w, h in line)
 
     def gap(line, left):
@@ -528,6 +656,38 @@ def lines_in(image, reader, size):
         elif with_it:
             last = with_it[-1]
     return [sorted(line, key=lambda t: t[1]) for line in lines if line]
+
+
+def row_names(found, size):
+    """Repeated buttons with one unambiguous text neighbour apiece, in aligned columns.
+    A label is context only: the button's own words still decide what needs a yes."""
+    columns = {}
+    for i, (role, name, _, box) in enumerate(found):
+        if role == "Button" and name:
+            columns.setdefault(name.casefold(), []).append(i)
+    out = {}
+    for group in columns.values():
+        if len(group) < 2:
+            continue
+        left, _, right, _ = found[group[0]][3]
+        anchors = {}
+        for i in group:
+            b = found[i][3]
+            if max(abs(b[0] - left), abs(b[2] - right)) > 8 * size:
+                break
+            y = middle(b)[1]
+            near = [j for j, (role, name, _, a) in enumerate(found) if j != i and role != "Icon"
+                    and a[1] <= y <= a[3] and b[1] <= middle(a)[1] <= b[3]
+                    and 0 <= max(b[0] - a[2], a[0] - b[2]) < 360 * size]
+            if len(near) != 1 or found[near[0]][0] != "Text":
+                break
+            anchors[i] = near[0]
+        else:
+            labels = [found[j] for j in anchors.values()]
+            xs = [box[0] for _, _, _, box in labels]
+            if max(xs) - min(xs) <= 12 * size and len({loose(t) for _, t, _, _ in labels}) == len(group):
+                out.update(anchors)
+    return out
 
 
 def follow(old, new, had, now, s, scale=1.0):
@@ -691,7 +851,7 @@ class Sight:
                 self.image, self.late = now, None
                 return self
             try:
-                lines = lines_in(page, reader, self.size)
+                lines = lines_in(page, reader, self.size, not shell)
             except (ImportError, RuntimeError):         # no text recognition for his language: boxes, icons and the picture are left
                 lines, language = [], None             # retry on the next look, even if the picture hasn't changed
             old, had, was_at = self.rows, self.read, self.place
@@ -701,8 +861,12 @@ class Sight:
             other = differ(had, now) if old and had is not None and had.shape == now.shape else None          # once for all things: on a wide screen it takes 14 ms
             left = list(old)
             same = follow([(r["role"], r["label"], r["box"]) for r in old.values()], [(role, label, box) for role, label, _, box in found], had, now, self.size, self.size / was_at[2]) if old and found else {}
+            neighbours = row_names(found, self.size)
             self.rows = {}
             for i, (role, label, value, box) in enumerate(found):
+                beside = found[neighbours[i]][1] if i in neighbours else ""
+                if i in same and old[left[same[i]]].get("beside", "") != beside:
+                    del same[i]                 # the same button in a different row is not the same target
                 n = left[same[i]] if i in same else window.number(next(self.count))
                 row = dict(id=n, role=role, label=label, value=value, at=self.outer(box), seen=True, enabled=True, is_password=False, focused=False, selected=None, web=True, hint="", plain=False, look=0, box=box, read=self.reads + 1, guess="")
                 if i in same:
@@ -712,6 +876,9 @@ class Sight:
                 if role == "Icon":              # what it may show, by its shape. Half a millisecond each, so not again for one that looks the same, with what is right beside it
                     rim = round(.22 * max(box[2] - box[0], box[3] - box[1])) + 6
                     row["guess"] = was["guess"] if i in same and np.array_equal(self.part(had, was["box"], rim), self.part(now, box, rim)) else glyphs.named(now, box)
+                if beside:
+                    row["beside"] = beside
+                    row["beside_at"] = self.outer(found[neighbours[i]][3])
                 self.rows[n] = row
             self.place, self.late = (self.corner, self.k, self.size), None
             self.language = language
@@ -728,7 +895,17 @@ class Sight:
 
     def free(self, taken):
         """The things that no readable control covers: a page can have real buttons over what it paints."""
-        return {i: r for i, r in self.rows.items() if not any(holds(t, middle(r["at"])) for t in taken)}
+        if not taken:
+            return self.rows.copy()
+        free = {}
+        for i, row in self.rows.items():
+            if any(holds(t, middle(row["at"])) for t in taken):
+                continue
+            if row.get("beside") and any(cross(t, row["beside_at"]) for t in taken):
+                row = dict(row)
+                del row["beside"], row["beside_at"]
+            free[i] = row
+        return free
 
     # ---- for the brain ----------------------------------------------------
     def told(self, rows):
@@ -816,7 +993,7 @@ class Sight:
         row = window.painted.get(step.get("id"))
         if row is None and step.get("id") is not None:
             raise ValueError("what was there has changed since; look again")
-        spot = [row["role"], row["label"], row["look"]] if row else self.part(self.read, self.spot(step, window.painted)["box"]).tobytes()
+        spot = [row["role"], row["label"], row["look"], row.get("beside")] if row else self.part(self.read, self.spot(step, window.painted)["box"]).tobytes()
         return spot, getattr(window, "url", ""), [(r["label"], r["value"]) for r in getattr(window, "body", ()) if r["role"] == "Edit"], self.around(window)
 
     @staticmethod
@@ -857,10 +1034,10 @@ class Sight:
         other = 1.0 if new is None else self.part(new, row["box"]).mean()
         if row and (other > .005 or any(self.part(new, b).any() for b in self.about(row))):
             was = self.part(self.read, row["box"])
-            identity = row["role"], row["label"]
+            identity = row["role"], row["label"], row.get("beside"), row.get("guess"), row.get("value")
             window.look()
             row = window.painted.get(row["id"])
-            if row and (row["role"], row["label"]) != identity:
+            if row and (row["role"], row["label"], row.get("beside"), row.get("guess"), row.get("value")) != identity:
                 raise ValueError("what was there has changed since; look again")
             if row and not row["label"]:        # words are read again; a thing without any has to look the same, also where it is now
                 here = self.part(self.read, row["box"])
@@ -912,12 +1089,15 @@ class Sight:
         return cv2.dilate(mask.astype(np.uint8), np.ones((round(24 * self.size) | 1,) * 2, np.uint8)) > 0
 
     def after(self, window, before, box=None, wait=1.2):
-        """Wait for the picture to change because of what was just done, apart from what moves by itself: "here", "elsewhere", or nothing."""
+        """Return "here" or "elsewhere" for a change, "" for no change, None when motion hides the result."""
         before, mask = before
-        if mask.mean() > .5:                    # a game or a video: there is no telling
-            time.sleep(.15)
+        # Even over video the toolbar may be still. Give it a brief chance to settle.
+        if mask.all():
             self.late = None
-            return "elsewhere"
+            return None
+        moving = mask.mean() > .5
+        if moving:
+            wait = min(wait, .18)
         last, since, drift, end, still, self.late = before, None, None, time.perf_counter() + wait, not mask.any(), (mask, time.perf_counter())
         once, was = self.once or (None, None)
         while time.perf_counter() < end + bool(since):
@@ -932,7 +1112,11 @@ class Sight:
             self.image = now
             if now.shape != before.shape:
                 return "elsewhere"
-            new, moves, t = differ(before, now) & ~mask, differ(last, now) & ~mask, time.perf_counter()
+            new, t = differ(before, now), time.perf_counter()
+            if not still and not moving and np.count_nonzero(new & mask) >= 14:
+                moving = True
+            new &= ~mask
+            moves = differ(last, now) & ~mask if since is not None else None
             if once is not None and once.shape == mask.shape:
                 new &= ~once | differ(was, now)         # back to how it was: a cursor that blinks
             last = now
@@ -945,11 +1129,11 @@ class Sight:
                 if t - since < .4:
                     continue
                 if still:                       # nothing moved before, and this goes on and on: it waits for something, or plays
-                    return "here" if box and self.part(drift, box, round(6 * self.size)).any() else "elsewhere"
+                    return "here" if box and self.part(drift, box, round(6 * self.size)).sum() >= 14 else "elsewhere"
                 mask = mask | self.spread(drift)
                 self.late = mask, time.perf_counter()        # it never came to rest, so what still moves was not the answer
                 new, since = new & ~mask, None
             if new.sum() >= 14:
-                return "here" if box and self.part(new, box, round(6 * self.size)).any() else "elsewhere"
+                return "here" if box and self.part(new, box, round(6 * self.size)).sum() >= 14 else "elsewhere"
             since = None
-        return "elsewhere" if since else ""
+        return None if moving else ""

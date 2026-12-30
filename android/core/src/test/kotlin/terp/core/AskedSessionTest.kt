@@ -16,7 +16,10 @@ class AskedSessionTest {
         override fun finish() {}
         val questions = mutableListOf<String>()
         override suspend fun speak(text: String) = spoken.send(text)
-        override suspend fun ask(text: String) { questions += text; spoken.send(text) }
+        override suspend fun ask(text: String): Boolean {
+            questions += text; spoken.send(text)
+            return true
+        }
         override fun hush() {}
     }
 

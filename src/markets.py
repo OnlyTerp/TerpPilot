@@ -9,6 +9,9 @@ DEX = "https://dexscreener.com"
 GECKO = "https://www.geckoterminal.com"
 BIRD = "https://birdeyeterminal.com"
 OPEN = r"(?:(?:open|pull up|bring up|load|go to|show(?: me)?|find)(?: the)? )?"
+# "This chart" and "the live chart" name no symbol: one made of such a word would take him away from the chart he has.
+NO_SYMBOL = frozenset("a an the this that these those my your our his her its it any another other same new old last next previous first current live full whole big main default blank empty saved "
+                      "price stock crypto coin token market trading advanced basic candle candlestick line bar minute hour hourly day daily weekly monthly yearly".split())
 SYMBOL = r"(?:[a-z][a-z0-9]{1,14}:)?[a-z0-9]{1,16}(?:\.[a-z])?"
 AMOUNT = r"(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,12})(?:\.[0-9]{1,18})?"
 PAIRS = re.compile(rf"{OPEN}(new )?(solana )?pairs?"
@@ -37,7 +40,7 @@ def destination(text):
     else:
         return None
     if (name == "tradingview" and (m := re.fullmatch(rf"{OPEN}({SYMBOL})( chart)?", said))
-            and (m[2] or m[1].endswith(("usd", "usdt", "usdc", "btc")) or ":" in m[1]) and any(c.isalpha() for c in m[1])):
+            and (m[2] or m[1].endswith(("usd", "usdt", "usdc", "btc")) or ":" in m[1]) and m[1] not in NO_SYMBOL and any(c.isalpha() for c in m[1])):
         return CHART + quote(m[1].upper())
     if name == "geckoterminal":
         if re.fullmatch(rf"{OPEN}new (?:pairs|pools)", said):
