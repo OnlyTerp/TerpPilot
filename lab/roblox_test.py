@@ -1149,6 +1149,20 @@ class LiveOps(Ground):
             self.assertEqual(mapping.read_text(), '{"tree":{"$path":"src"}}')
         self.assertEqual(set(self.run.edits), {"ServerScriptService.Rounds.MatchTiming"})
 
+    def test_quest_with_unbound_label_or_reward_is_not_partly_applied(self):
+        for extra in ("Call it Helping Hand", "Give the usual reward", "Award 100 coins"):
+            with self.subTest(extra=extra):
+                reply = self.say("Add a new daily quest for 5 assists. " + extra)
+                self.assertFalse(self.run.edits or self.run.plays)
+                self.assertEqual(reply.end()[0], "ask")
+
+    def test_no_partial_proposal_when_a_requested_field_is_missing(self):
+        with patch("studiojob.proposal", return_value='theme.Asset = "rbxassetid://123456"\n'):
+            reply = self.say("Set arena music to asset 123456 and volume 28 percent")
+        self.assertEqual(reply.end()[0], "ask")
+        self.assertIn("volume", reply)
+        self.assertFalse(self.run.edits or self.run.plays)
+
     def test_weekend_economy_needs_a_server_rule(self):
         for words in ("Edit this script so the coin value doubles on weekends, I already made the event",
                       "Double the weekend coin rewards"):

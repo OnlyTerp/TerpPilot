@@ -66,6 +66,9 @@ def request(text):
         return
     if re.search(r'\b(?:rojo|sourcemap|synced project|studio mirror)\b',text) and (CHANGE.search(text) or 'studio' in text):
         return studiolive.question('A synced Studio can be a mirror. Neither side changed. Which project owns the source?')
+    if CHANGE.search(text) and re.search(r'\bdaily (?:quest|challenge|objective|mission)s?\b', text):
+        if missing := unsupported('daily', text):
+            return studiolive.question(missing)
     if live := studiolive.request(original, text):
         return live
     if re.search(r'\b(?:copy of|clone|duplicate|based on|derived from|use .{1,25} as (?:a )?template)\b',text) and CHANGE.search(text):
@@ -280,6 +283,57 @@ def proposal(row, kind, terms, **data):
             return new
 
 
+def unsupported(kind, words):
+    """Reject extra requested work before approving a partial change."""
+    text = re.split(r"\b(?:don't|do not|without changing|leave the|keep the|keep its)\b",
+                    words.lower().replace('’', "'"))[0]
+    missing = []
+    if re.search(r'\b(?:call (?:it|this|the \w+)|name (?:it|this)|named|called|rename|title|label)\b', text) and kind != 'roster':
+        missing.append('name or label')
+    if studiolive.ECONOMY.search(re.sub(r'\brewards? button\b', '', text)):
+        missing.append('server rewards, prices or player data')
+    if kind == 'daily' and re.search(r'\b(?:streak|cooldown|badge|xp|experience|icon|description|unlock|expir\w*)\b', text):
+        missing.append('additional quest rules or presentation')
+    if re.search(r'\b(?:also|and then|then|and) (?:please )?(?:create|add|remove|delete|build|wire|animate|install|send|publish|upload|replace|rename)\b', text):
+        missing.append('the additional action')
+    if missing:
+        return 'I cannot verify ' + ' and '.join(missing) + '. Nothing changed. Which part should I review separately?'
+
+
+def proof_parts(kind, data, old):
+    """Each supported assertion must be present in the source Studio reads back."""
+    if kind == 'daily':
+        return {f'{data["target"]} {data["goal"]}': f'{{Goal = "{data["goal"]}", Target = {data["target"]}}},'}
+    if kind == 'music':
+        return {f'asset {data["asset"]}': f'.Asset = "rbxassetid://{data["asset"]}"',
+                f'volume {data["volume"]}%': f'.Volume = {data["volume"]/100:g}'}
+    if kind == 'roster':
+        return {f'{data["dest"]} from {data["donor"]}': f'{data["dest"]} = {{Template = "{data["donor"]}"',
+                f'{data["hp"]} HP': f'Health = {data["hp"]}}},'}
+    if kind == 'button':
+        return {'Activated instead of mouse-only input': '.Activated:Connect(function()'}
+    if kind == 'layout':
+        return {f'mobile right inset {data["value"]} px': f'MobileRightInset = {data["value"]},'}
+    if kind == 'schedule':
+        return {f'{data["event"]} start': f'{data["event"]} = {{StartUTC = {data["start"]},',
+                'exclusive end': f'EndUTC = {data["end"]}}},'}
+    if kind == 'timing':
+        field = data['field']
+        prefix = re.search(rf'(?m)^(?:[ \t]*)(?:local )?({field}\s*=\s*)\d+,?$', old)[1]
+        return {f'{field} {data["value"]} seconds': prefix + str(data['value'])}
+    if kind == 'combat':
+        stat = r'local [Dd]amage' if data['field'] == 'damage' else r'\w+\.MaxHealth'
+        match = re.search(rf'(?m)^({stat} = )(\d+)$', old)
+        value = data['value']
+        if data['percent']:
+            value = round(int(match[2]) * (100 + (-value if data['decrease'] else value)) / 100)
+        parts = {f'{data["field"]} {value}': match[1] + str(value)}
+        if data['bar']:
+            parts['overhead health bar'] = '.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOn'
+        return parts
+    raise ValueError(kind)
+
+
 def output(conn, before, token=None, watch_round=False, spawn=None):
     import roblox
     mark = 'TerpPilot checked ' + uuid.uuid4().hex[:12]
@@ -318,6 +372,8 @@ def run(owner, window, conn, act, kind, **data):
         return Outcome('nothing', data['message'])
     writing = kind not in studiolive.READS and kind not in ('uses','round')
     if writing:
+        if missing := unsupported(kind, owner.host.goal):
+            return Outcome('nothing', missing)
         studiolive.require_studio(window,owner.host.goal)
     reading = 'Search the current place locally for text references' if kind == 'uses' else 'Read matching scripts locally by path or tag'
     owner.confirm_target(window, conn, f'{reading} in {conn.title}',
@@ -337,6 +393,11 @@ def run(owner, window, conn, act, kind, **data):
         return Outcome('nothing', 'I could not bind one safe target. Nothing changed. Which exact script should I use?')
     row, new = options[0]
     name, old = row['name'], row['source']
+    parts = proof_parts(kind, data, old)
+    missing = [part for part, evidence in parts.items() if evidence not in new
+               and not (kind == 'roster' and evidence.casefold() in new.casefold())]
+    if missing:
+        return Outcome('nothing', 'I could not verify ' + ', '.join(missing) + '. Nothing changed. Which part should I review?')
     if old == new:
         return f'{name} already has that value. Nothing changed.'
     diff = '\n'.join(difflib.unified_diff(old.splitlines(), new.splitlines(), n=0, lineterm=''))
@@ -368,7 +429,8 @@ def run(owner, window, conn, act, kind, **data):
         impact+='\nRecurring UTC minutes from Monday 00:00; the end is exclusive.'
     if kind=='combat':
         impact+='\nOnly the server script above will change.'
-    owner.confirm_target(window, conn, f'Change {name} in {conn.title}', diff + impact +
+    summary = ', '.join(parts)
+    owner.confirm_target(window, conn, f'Change {name} in {conn.title}', summary + '\n' + diff + impact +
                          '\nConfirm Studio is the source of truth, not Rojo, a synced file or a shared place dependency. Other places cannot be inspected. One undo. No save or publish.')
     studiolive.require_studio(window,owner.host.goal)
     mark = 'TerpPilot change ' + uuid.uuid4().hex[:12]
@@ -392,7 +454,12 @@ def run(owner, window, conn, act, kind, **data):
         remember()
         raise type(error)(f'Changed {name}, not verified. {error} Say “Undo that” to put it back.') from None
     remember()
-    reason = 'Switched mouse-only input to Activated. ' if kind == 'button' else ''
-    if kind=='roster':
-        reason=f'Added the {data["dest"]} roster entry. The {data["donor"]} template and controller still match. '
-    return f'Changed {name}. {reason}Checked the edit and Play startup. No server warnings or errors in the Output sample. Gameplay not verified.'
+    # play() re-read the entire bound source and matched it to new, including
+    # every proof above, before startup and after stopping.
+    extra = ''
+    if kind == 'roster':
+        extra = f'The {data["donor"]} template and controller still match. Spawn HP checked. '
+    elif kind == 'daily':
+        extra = 'Only the goal and target were checked, not UI, resets or rewards. '
+    return (f'Changed {name}. Verified in source: {summary}. {extra}'
+            'Checked Play startup. No server warnings or errors in the Output sample. Gameplay not verified.')
