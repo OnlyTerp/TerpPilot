@@ -39,16 +39,21 @@ LINE = r"(?:this|that|the|the current) line"
 IN = r"(?: (?:in|of) (?:the|my) (?:editor|code|ide))?"
 AT = re.compile(rf"(?:{GO}(?:the )?)?line (?:number )?([a-z0-9 -]+?){IN}")
 SEARCH = re.compile(r"(?:search|look)(?: in| through)? (?:all|all the|all of the) files for (.+)|(?:search|look) in files for (.+)")
+THIS = r"(?:it|(?:this|that)(?: one| symbol| method| function| variable)?)"
+RENAME = re.compile(rf"rename {THIS}(?: everywhere)? to ([^\W\d]\w*(?: \w+){{0,3}}?)(?: everywhere)?", re.I)
+NAMED = re.compile(rf"{GO}(?:the )?(function|method|class|symbol|file) (?:called |named )?([\w.][\w./\\-]*(?: \w+){{0,3}})", re.I)
 RULES = [(re.compile(f"(?:{p}){IN}"), act) for act, p in dict(
-    definition=rf"{GO}(?:the |its )?definition(?: of (?:this|that|it))?", implementation=rf"{GO}(?:the |its )?implementations?(?: of (?:this|that|it))?",
-    references=r"(?:find|show)(?: me)?(?: all)?(?: the| its)? (?:references|usages)(?: (?:of|to) (?:this|that|it))?", next_error=rf"(?:{GO}|show )?(?:the )?next (?:error|problem|warning)",
+    definition=rf"{GO}(?:(?:the |its )?definition(?: of {THIS})?|(?:this|that) (?:function|method))|(?:show me )?where (?:is {THIS} defined|{THIS} is defined)", implementation=rf"{GO}(?:the |its )?implementations?(?: of (?:this|that|it))?",
+    references=rf"(?:find|show)(?: me)?(?: all)?(?: the| its)? (?:references|usages)(?: (?:of|to) {THIS})?|(?:show me )?where (?:is {THIS} (?:used|called)|{THIS} is (?:used|called))|(?:who|what) calls {THIS}", next_error=rf"(?:{GO}|show )?(?:the )?next (?:error|problem|warning)",
+    new_terminal=r"(?:(?:open|create|start|give me) )?(?:a new|new|another) (?:integrated )?terminal(?: here)?",
+    accept=r"(?:accept|keep) (?:this|that|the current) (?:change|edit|hunk)", reject=r"(?:reject|discard|undo) (?:this|that|the current) (?:change|edit|hunk)",
     previous_error=rf"(?:{GO}|show )?(?:the )?previous (?:error|problem|warning)", breakpoint=r"(?:toggle|set|add|put|remove|clear) (?:a |the |that |this )?break ?point(?: (?:here|on (?:this|that) line))?",
     debug=r"(?:start|begin) (?:debugging|the debugger)", stop=r"(?:stop|end|quit) (?:debugging|the debugger)", go_on=r"(?:continue|resume) (?:debugging|the debugger)", over=r"step over(?: (?:it|this|that))?", into=r"step in(?:to)?(?: (?:it|this|that))?", out=r"step out(?: of (?:it|this|that))?",
-    comment=rf"comment(?: out)? {IT}", uncomment=rf"un ?comment {IT}", format=r"(?:format|reformat) (?:(?:the|this|my) (?:file|document|code)|the whole file)", fold=r"(?:fold|collapse) (?:this|that|(?:this|that|the) (?:function|method|class|block|region))",
+    comment=rf"comment(?: out)? {IT}", uncomment=rf"un ?comment {IT}", format=r"(?:format|reformat)(?: (?:the|this|my) (?:file|document|code)| the whole file)?", fold=r"(?:fold|collapse) (?:this|that|(?:this|that|the) (?:function|method|class|block|region))",
     unfold=r"(?:unfold|expand) (?:this|that|the) (?:function|method|class|block|region)|unfold (?:this|that|it)", fold_all=r"fold (?:all|everything)|(?:fold|collapse) all (?:the )?(?:code|functions|regions)", unfold_all=r"unfold (?:all|everything)|(?:unfold|expand) all (?:the )?(?:code|functions|regions)",
     duplicate=rf"(?:duplicate|double) {LINE}", up=rf"move {LINE} up(?: one| by one)?", down=rf"move {LINE} down(?: one| by one)?", delete=rf"(?:delete|remove|kill) {LINE}",
     next_match=r"(?:select|add|add a cursor (?:at|on|to)|(?:multi|multiple) cursors? (?:on|at)) (?:the )?next (?:match|occurrence)", all_matches=r"select (?:all|all the|every) (?:matches|occurrences|match|occurrence)",
-    split=r"split (?:the |this |my )?editor", next_tab=r"(?:go to |switch to )?(?:the )?next (?:editor(?: tab)?|tab in (?:the|my) editor)", previous_tab=r"(?:go to |switch to )?(?:the )?previous (?:editor(?: tab)?|tab in (?:the|my) editor)",
+    split=r"split(?: (?:the |this |my )?editor)?", next_tab=r"(?:go to |switch to )?(?:the )?next (?:editor(?: tab)?|tab in (?:the|my) editor)", previous_tab=r"(?:go to |switch to )?(?:the )?previous (?:editor(?: tab)?|tab in (?:the|my) editor)",
     terminal=r"(?:open|show|show me|bring up|focus) (?:the )?(?:integrated terminal|terminal panel|terminal in (?:the|my) editor)", palette=r"(?:(?:open|show|show me|bring up) )?(?:the )?command palette", save_all=r"save (?:all|everything|all (?:the |my )?(?:files|open files))",
     back=r"(?:go|navigate|jump) back in (?:the|my) (?:code|editor)", forward=r"(?:go|navigate|jump) forward in (?:the|my) (?:code|editor)", close=r"close (?:the |this |that )?editor tab", rename=r"rename (?:this |that |the )?symbol").items()]
 MORE = re.compile(r"\b(?:and|then|but|or|with|in)\b")          # what comes behind may be another request, or a place
@@ -58,8 +63,22 @@ def meant(text):
     """The step for these words, or nothing."""
     if len(text) > 120:
         return None
-    if m := AT.fullmatch(text):
-        n = number(m[1])
+    text = re.sub(r"^(?:(?:can|could|would) you )?(?:please )?|(?: please)?[.!?]*$", "", text.strip(), flags=re.I)
+    if m := RENAME.fullmatch(text):
+        if MORE.search(m[1].casefold()) or re.search(r"\b(?:no|not|instead|everywhere|except|only|without)\b", m[1], re.I):
+            return None
+        first, *rest = m[1].split()
+        return dict(do="editor", act="rename", to=first + "".join(x[:1].upper() + x[1:] for x in rest), more=True)
+    if m := NAMED.fullmatch(text):
+        if MORE.search(m[2].casefold()) or ".." in m[2]:
+            return None
+        return dict(do="editor", act="file" if m[1].casefold() == "file" else "symbol", what=m[2])
+    text = text.casefold()
+    if m := AT.fullmatch(text.replace(",", "")):
+        parts = re.split(r" (?:no|sorry) (?:make that |i mean )?(?:line )?", m[1])
+        if len(parts) > 2 or not number(parts[0]):
+            return None
+        n = number(parts[-1])
         return dict(do="editor", act="line", n=n) if n and n <= MOST else None
     if m := SEARCH.fullmatch(text):
         what = m[1] or m[2]

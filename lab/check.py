@@ -34,6 +34,7 @@ TESTS.append("physical_test.py"); STRICT.add("physical")
 TESTS.append("voice/rules.py physical")          # all languages can take most of a test on a slow PC
 TESTS.append("sidequestion_test.py"); STRICT.add("sidequestion")
 TESTS.append("listening_test.py")
+TESTS.append("roblox_test.py")
 TESTS.insert(17, "foreignpc_test.py")
 TESTS.append("wakeahead_test.py")
 TESTS += ["rightperson_test.py words card orders", "rightperson_test.py several agents", "rightperson_test.py slow"]; STRICT.add("rightperson")          # with "table" every wording at every pause, about four minutes
@@ -131,6 +132,8 @@ TESTS.append("sitesearch_test.py"); TESTS.append("sift_test.py")
 TESTS.insert(7, "inbox_test.py"); STRICT.add("inbox")
 TESTS.insert(8, "hearsay_test.py"); STRICT.add("hearsay"); ELSEWHERE["hearsay_real"] = "the speech model, two Windows voices and a hidden desktop"
 TESTS.insert(12, "chores_test.py"); STRICT.add("chores")
+TESTS.append("assets_test.py"); STRICT.add("assets")
+TESTS.insert(13, "paperwork_test.py"); STRICT.add("paperwork")
 TESTS.append("offline_test.py")
 TESTS.append("spare_voice_test.py"); STRICT.add("spare_voice")          # who may say yes in a call that this PC's own voice took over
 TESTS.insert(20, "java_test.py plain"); ELSEWHERE["tk"] = "a hidden desktop"
@@ -450,6 +453,7 @@ TESTS.insert(17, "media_left_test.py")
 TESTS.append("undone_test.py")
 TESTS.append("tastes_test.py"); STRICT.add("tastes")          # whom a name put in for his may not speak for
 TESTS.append("notices_test.py"); STRICT.add("notices")
+TESTS.append("known_test.py"); STRICT.add("known")
 TESTS.append("ramble_test.py")          # no rule may take long, whatever he says
 TESTS.append("appbook_test.py")
 ELSEWHERE["appbook_real"] = "Chrome and a hidden desktop"
@@ -817,6 +821,7 @@ TESTS.append("t3_standalone_test.py")
 STRICT.add("t3_standalone")
 TESTS.append("agent_whole_request_test.py")
 TESTS.append("fast_voice_test.py")
+TESTS.append("spoken_files_test.py")
 STRICT.add("agent_whole_request")
 for suite in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):          # not "name": that is a function here
     TESTS.append(suite + "_test.py")

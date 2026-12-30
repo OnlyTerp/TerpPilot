@@ -23,6 +23,7 @@ FOR = dict(definition="go to the definition", implementation="go to the implemen
            comment="comment that out", uncomment="take the comment marks away", format="format the file", fold="fold that part", unfold="unfold that part", fold_all="fold everything", unfold_all="unfold everything",
            duplicate="duplicate the line", up="move the line up", down="move the line down", delete="delete the line", next_match="add the next match", all_matches="select every match",
            split="split the editor", next_tab="go to the next tab", previous_tab="go to the previous tab", terminal="show the terminal", palette="open the list of commands", back="go back", forward="go forward",
+           new_terminal="create a terminal", accept="accept this change", reject="reject this change",
            save_all="save all files", close="close this file", line="go to a line", file="open a file by its name", symbol="find a symbol", search="search in all files", rename="rename the symbol", command="run one of its commands")
 # These mean the place in the code where the cursor is. In a terminal or a box beside it they would do something else.
 HERE = set("definition implementation references breakpoint comment uncomment format fold unfold duplicate up down delete next_match all_matches rename".split())
@@ -48,6 +49,7 @@ CODE = dict(
     split=way("", "View > Editor Layout > Split Right", "View: Split Editor", "Split Editor Right"),       # its key is ctrl+\, but the button says what it does
     next_tab=way("ctrl+pagedown", "", "View: Open Next Editor"), previous_tab=way("ctrl+pageup", "", "View: Open Previous Editor"),
     terminal=way("ctrl+`", "View > Terminal", "View: Toggle Terminal"), palette=way("ctrl+shift+p"), back=way("alt+left", "Go > Back", "Go Back"), forward=way("alt+right", "Go > Forward", "Go Forward"),
+    new_terminal=way("ctrl+shift+`", "Terminal > New Terminal", "Terminal: Create New Terminal"),
     save_all=way("", "File > Save All", "File: Save All Files"),         # its key is ctrl+k and then a bare s. If the first got lost, the s would stand in the code
     close=way("ctrl+w", "File > Close Editor", "View: Close Editor"), rename=way("f2", "", "Rename Symbol"),
     line=way("ctrl+g"), file=way("ctrl+p"), symbol=way("ctrl+shift+o"), search=way("ctrl+shift+f"), command=way("ctrl+shift+p"))
@@ -87,6 +89,7 @@ class Editor:
 IDEA = dict(idea="IntelliJ", pycharm="PyCharm", webstorm="WebStorm", phpstorm="PhpStorm", clion="CLion", goland="GoLand", rustrover="RustRover", datagrip="DataGrip", rubymine="RubyMine", dataspell="DataSpell", studio="Android Studio")
 APPS = {"code": Editor("VS Code", "page", CODE), "code - insiders": Editor("VS Code Insiders", "page", CODE), "vscodium": Editor("VSCodium", "page", CODE), "codium": Editor("VSCodium", "page", CODE),
         "windsurf": Editor("Windsurf", "page", CODE), "windsurf - next": Editor("Windsurf", "page", CODE), "cursor": Editor("Cursor", "page", CURSOR),
+        "antigravity ide": Editor("Antigravity IDE", "page", CODE),
         **{x + bits: Editor(name, "java", JETBRAINS) for x, name in IDEA.items() for bits in ("", "64")}, "rider": Editor("Rider", "java", RIDER), "rider64": Editor("Rider", "java", RIDER),
         "devenv": Editor("Visual Studio", "wpf", STUDIO), "sublime_text": Editor("Sublime Text", "sublime", SUBLIME, False), "notepad++": Editor("Notepad++", "npp", NOTEPAD, False)}
 

@@ -42,8 +42,19 @@ def check_app():
             problems.append(f"{variant} has the wrong application ID")
         if root.find("instrumentation") is not None:
             problems.append(f"{variant} includes test instrumentation")
-        if any(node.tag.startswith(("uses-permission", "permission")) or node.tag == "queries" for node in root):
-            problems.append(f"{variant} requests permissions or visibility into other apps")
+        access = [node for node in root if node.tag.startswith(("uses-permission", "permission")) or node.tag == "queries"]
+        if variant == "release":
+            if access:
+                problems.append("release requests permissions or visibility into other apps")
+        else:
+            permissions = [node for node in access if node.tag == "uses-permission"]
+            queries = root.findall("queries")
+            if (len(access) != 2 or len(permissions) != 1 or len(queries) != 1
+                    or permissions[0].attrib != {a + "name": "com.android.alarm.permission.SET_ALARM"}
+                    or [child.tag for child in queries[0]] != ["intent"]
+                    or sorted((child.tag, child.get(a + "name")) for child in queries[0][0]) != [
+                        ("action", "android.intent.action.MAIN"), ("category", "android.intent.category.LAUNCHER")]):
+                problems.append("debug needs only Clock access and launcher app names")
         if (app is None or app.get(a + "allowBackup") != "false" or app.get(a + "fullBackupContent") != "false"
                 or app.get(a + "dataExtractionRules") != "@xml/no_backup" or app.get(a + "usesCleartextTraffic") != "false"):
             problems.append(f"{variant} changed its backup or network settings")

@@ -49,6 +49,8 @@ def entries(path):
             elif kind == "trace":
                 valid = (isinstance(e.get("goal"), str) and isinstance(e.get("way"), str)
                          and isinstance(e.get("whole", ""), str) and (e.get("acted") is None or number(e["acted"])))
+            elif kind == "page":
+                valid = isinstance(e.get("url"), str) and isinstance(e.get("title"), str)
             else:
                 continue
             if valid:

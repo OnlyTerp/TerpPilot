@@ -47,6 +47,8 @@ import when
 import words
 from pilot import No, Stop
 from native import u
+from tutor import key
+from words import one
 from pc import Alarm, Declined, Trouble, bytes_of, check_reminders, clock, held, keep, lasting, news
 
 k = c.WinDLL("kernel32", use_last_error=True)
@@ -127,10 +129,6 @@ WORDED = [(re.compile(rule), word) for rule, word in (
     (r"^(?:(?:do i have|have i got|are there|is there) (?:any |an )?alarms?(?: set| on| running)?|any alarms(?: set| on)?|(?:tell|read|give) me (?:all )?(?:my|the) alarms|check (?:all )?my alarms|what alarms do i have (?:set|on))$", "what alarms do i have"))]
 
 
-def key(text):
-    return " ".join(words.clean(str(text)))
-
-
 def wanted(kind, text):
     """Do his words ask for something of this kind? In English, or by the list of the language he speaks."""
     return bool(ASKED[kind].search(key(text))) or tongue.wants(kind, text)
@@ -143,10 +141,6 @@ def only_told(text):
     """"Tell me the time" is no wish to be told about something later. A page that the brain reads for it could make one of it, so he is asked then."""
     left = TOLD.sub(" ", key(text))
     return tongue.only_told(text) or left != key(text) and not ASKED["watch"].search(left) and not HAPPENS.search(left) and not tongue.wants("watch", left)
-
-
-def one(text, n=400):
-    return " ".join(str(text or "").split())[:n]
 
 
 def short(text, n=80):
@@ -701,6 +695,13 @@ After these, end with done and no expect.'''
 
     def quick(self, text, window=None):
         there = THERE.search(said := key(text)) and re.search(r"\b(?:timer|alarm|reminder)s?\b", said)
+        if (m := re.fullmatch(r"(?:every (\w+day) do (?:that|this|it)|do (?:that|this|it) every (\w+day))", said)) and self.recent:
+            # Only replay a named folder, never what happens to be selected next week.
+            from system import TIDY
+            at, job, numbered = self.recent[-1]
+            day = m[1] or m[2]
+            if time.time() - at <= 300 and not numbered and when.week([day]) and TIDY.fullmatch(reflex.plain(job)):
+                return dict(do="habit", act="schedule", request=reflex.plain(job), days=[day], at="09:00")
         return self.rehearsal(text) or self.taking(text) or self.price_watch(text, window) or (None if there else self.short(reflex.plain(text))) or self.about(text) or self.long(text)
 
     def short(self, text):

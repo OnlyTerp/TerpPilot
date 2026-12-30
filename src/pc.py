@@ -509,10 +509,12 @@ class Notes:
     def all(self, sure=False):
         return [x for x in map(self.note, self.lines(sure)) if x]
 
-    def fit(self, room=1500, text=""):
-        """As many as there is room for, in letters, so that a long memory never makes a request slower: first what the text is about, then the newest."""
+    def fit(self, room=1500, text="", but=lambda note: False):
+        """As many as there is room for, in letters, so that a long memory never makes a request slower: first what the text is about, then the newest. but: those that stay out unless the text is about them."""
         notes, want, out, whole = self.all(), words.about(text), [], room
         for n, note in sorted(enumerate(notes), key=lambda x: (len(want & words.about(x[1])) if want else 0, x[0]), reverse=True):
+            if but(note) and not want & words.about(note):
+                continue
             if len(note) + 3 > whole:           # a whole page that he put on one line himself would keep out every other one too
                 continue
             room -= len(note) + 3

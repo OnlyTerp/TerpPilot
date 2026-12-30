@@ -242,6 +242,7 @@ More: [Routines and reminders](ROUTINES.md).
 - "Count my hours." Then "How long was I in Excel today?" or "Where did my time go today?" With the add-on **hours**, off until you switch it on in the settings, and it counts only after your yes. It knows programs, not websites: a page counts for its browser. [What it keeps](PRIVACY.md#what-is-on-your-disk). "Forget my hours" deletes it.
 - "Remember that my dog is called Biscuit." "What do you know about me?"
 - "Remember that when I say the den I mean Discord." "Remember that my browser is Brave." Then "open the den" and "bring up my browser" are understood. [More](ROUTINES.md#your-names-and-your-apps)
+- "Remember this page as my bug list." "No, always in Brave." "Message Sam that I'm late." "The pull request from yesterday." "The usual." "My editing setup." [What it knows after a week](ROUTINES.md#what-it-knows-after-a-week)
 - "What did you learn from me?" "Forget what you learned." [What it learns, and how to forget it](PRIVACY.md#what-it-learns-from-you).
 - "What have you noticed?" What you ask for again and again, as an offer. It counts from the start; "forget what you noticed" deletes the counts, and "stop noticing" ends it as well.
 
