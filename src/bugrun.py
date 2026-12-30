@@ -185,6 +185,52 @@ class Program:
         return any(line.strip() and line not in previous for line in output.splitlines())
 
 
+class Tests(Program):
+    """The same pinned runner and stop path for a project test, not a shell line from a model."""
+
+    def __init__(self, seen, test):
+        path = own_file(seen.folder, test)
+        text = path and termflow.contents(path)
+        if not text or not safe(text):
+            raise Uncertain('I could not verify that test file.')
+        if path.suffix == '.py':
+            tool = 'python'
+            if re.search(r'\bunittest\b|\bTestCase\b', text):
+                args = ('-B', '-m', 'unittest', '-v', test)
+            elif re.search(r'(?m)^\s*def test_', text):
+                args = ('-B', '-m', 'pytest', '-p', 'no:cacheprovider', '-q', test)
+            else:
+                args = ('-B', test)
+            module = args[2] if '-m' in args else ''
+            if module and (any((seen.folder / (module + suffix)).exists() for suffix in ('', '.py'))
+                           or module == 'pytest' and (os.environ.get('PYTEST_ADDOPTS') or os.environ.get('PYTEST_PLUGINS')
+                                                    or any((seen.folder / n).exists() for n in ('conftest.py', 'pytest.ini', 'pytest.toml', '.pytest.toml', 'tox.ini', 'setup.cfg'))
+                                                    or (seen.folder / 'pyproject.toml').exists() and not pytest_run(seen.folder))):
+                raise Uncertain('I could not verify the test configuration.')
+        elif path.suffix in TYPES['node']:
+            tool, args = 'node', ('--test', test)
+        else:
+            raise Uncertain('I could not verify how to run those tests.')
+        program = frontterm.program(tool, seen.folder)
+        super().__init__(seen, (tool, termflow.definition(path, text), (*program, *args),
+                                tuple((Path(p), stamp(Path(p))) for p in program)))
+        self.text = text
+
+    def passed(self, code, output):
+        if code or not output:
+            return False
+        if self.tool == 'node':
+            return bool(re.search(r'(?m)^[#ℹ ]*pass [1-9]\d*\s*$', output)
+                        and re.search(r'(?m)^[#ℹ ]*fail 0\s*$', output))
+        if FAILED.search(output):
+            return False
+        if 'unittest' in self.argv:
+            return bool(re.search(r'Ran [1-9]\d* tests? in [\d.]+s\s+OK\s*\Z', output))
+        if 'pytest' in self.argv:
+            return bool(re.search(r'(?m)^=*\s*[1-9]\d* passed in [\d.]+s\s*=*\s*$', output))
+        return bool(re.search(r'(?im)^(?:ok|pass(?:ed)?)(?:\b|$)', output))
+
+
 def replay(seen, source):
     if not safe(source.text):
         return None
