@@ -458,13 +458,22 @@ class Repair(unittest.TestCase):
                 self.path.write_bytes(self.old)
                 result, _ = self.run_script([True] * 3, lambda n: (1, 'old\n' + self.error) if n == 1 else (0, line))
                 self.assertEqual('unproven', result['status'])
-    def test_missing_native_evidence_is_not_sent_to_an_action_planner(self):
+
+    def test_no_diagnostic_leaves_ordinary_questions_to_the_existing_route(self):
+        self.error = '2 tests passed'
+        self.display()
+        for sentence in ('Explain this code', 'What does this code mean?', 'What happened?',
+                         'What went wrong?', 'What does this error mean?', 'Fix that error'):
+            with self.subTest(sentence=sentence):
+                self.assertEqual('No local diagnosis', self.ask(sentence)['say'])
+        self.assertFalse(self.cards)
+
+    def test_fix_followup_stops_if_the_explained_error_disappears(self):
+        self.assertIn('order.py', self.ask('What does this error mean?')['say'])
         self.w.integrated = None
-        for sentence in ('what does this error mean', 'fix that error'):
-            result = self.ask(sentence)
-            self.assertEqual('fail', result['status'])
-            self.assertIn('cannot prove', result['say'])
-            self.assertFalse(self.cards)
+        self.assertEqual(bugmate.CHANGED, self.ask('Fix it')['say'])
+        self.assertFalse(self.cards)
+        self.assertEqual(self.old, self.path.read_bytes())
 
     def test_incomplete_view_gets_the_full_native_buffer(self):
         complete = self.prompt + 'python order.py\n' + 'some context\n' * 150 + self.error + '\n' + self.prompt
