@@ -738,7 +738,7 @@ public final class Pilot: @unchecked Sendable {
         }
         if !guest && !quick { lock.withLock { askedForMove = false } }
         // Resolve named Spaces before splitting "Brave Browser & Safari" into two actions.
-        if let target = NamedSpace.request(goal, braveRunning: desktop.isRunning("brave browser")) {
+        if let target = NamedSpace.request(goal, running: desktop.isRunning) {
             if quick { return nil }
             guard interactive, Self.followTarget == nil,
                   !target.name.isEmpty, let switcher = desktop as? SpaceSwitching else {

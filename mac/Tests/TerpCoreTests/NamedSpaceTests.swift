@@ -12,13 +12,16 @@ extension Desk: SpaceSwitching {
 }
 
 struct NamedSpaceTests {
-    private func parse(_ goal: String) -> NamedSpace? { NamedSpace.request(goal, braveRunning: true) }
+    private let open: Set<String> = ["brave browser", "safari", "code", "notes", "calendar", "home", "slack"]
+    private func parse(_ goal: String) -> NamedSpace? { NamedSpace.request(goal, running: open.contains) }
+    private func ordinary() -> Desk {
+        let d = Desk(Fake([])); d.running = open; d.apps.formUnion(open.union(["brave"])); return d
+    }
 
     @Test func exactSpaceBeatsSplitView() throws {
-        for goal in ["Go to Brave Browser", "Go to a Brave Browser", "Go to the Brave Browser",
+        for goal in ["Go to the Brave Browser Space", "Switch to the Brave desktop",
                      "Switch to the desktop labeled Brave Browser", "Switch screens to Brave",
-                     "Go to Brave Browser, not Brave Browser and Safari",
-                     "Go to the other Brave Browser, not the one with Safari",
+                     "Go to the desktop called Brave Browser, not Brave Browser and Safari",
                      "Go to the screen that is called Brave Browser, not the one with Safari"] {
             let request = try #require(parse(goal))
             #expect(request.index(in: spaces, current: 1) == 5)
@@ -29,9 +32,7 @@ struct NamedSpaceTests {
     }
 
     @Test func otherRequiresIdentifiableCurrentSpace() throws {
-        let request = try #require(parse("Go to the other Brave Browser"))
-        #expect(parse("The other Brave Browser") == request)
-        #expect(parse("I meant the other Brave Browser") == request)
+        let request = try #require(parse("Go to the other Brave Browser Space"))
         #expect(request.index(in: spaces, current: 1) == 5)
         #expect(request.index(in: spaces, current: 5) == 1)
         #expect(request.index(in: spaces, current: 2) == nil)
@@ -40,11 +41,11 @@ struct NamedSpaceTests {
     }
 
     @Test func routeBeforeSplittingAndFileSearch() async {
-        for (goal, target) in [("Go to the other Brave Browser", spaces[5]),
+        for (goal, target) in [("Go to the other Brave Browser Space", spaces[5]),
                                ("Switch to the Brave Browser & Safari Space", spaces[1]),
                                ("Go to the desktop labeled Brave Browser, not Brave Browser and Safari", spaces[5]),
                                ("Go to the screen named Calendar", spaces[4])] {
-            let desk = Desk(Fake([]))
+            let desk = ordinary()
             let (p, model) = pilot(desk, [])
             let preview = await p.run(goal, quick: true, direct: true)
             #expect(preview == nil && desk.did.isEmpty)
@@ -57,10 +58,10 @@ struct NamedSpaceTests {
 
     @Test func noFallbackOrIndirectExecution() async {
         for (goal, direct, guest) in [("Do not go to the desktop labeled Brave Browser and Safari", true, false),
-                                       ("Go to the desktop called Missing", true, false),
+                                       ("Go to the desktop called Desktop 9", true, false),
                                        ("Switch to the Space named Code", false, false),
                                        ("Switch to the Space named Code", true, true)] {
-            let desk = Desk(Fake([]))
+            let desk = ordinary()
             let (p, model) = pilot(desk, [])
             let result = await p.run(goal, guest: guest, direct: direct)
             #expect(result?.status == .ask || result?.status == .fail)
@@ -74,7 +75,30 @@ struct NamedSpaceTests {
                      "Show me how to switch to the Brave Browser Space", "Go to the next tab"] {
             #expect(parse(goal) == nil)
         }
-        #expect(NamedSpace.request("Go to Brave Browser", braveRunning: false) == nil)
+        #expect(NamedSpace.request("Go to the Brave Browser Space", running: { _ in false }) == nil)
+    }
+
+    // Most people have Brave in an ordinary desktop: no tile bears its name.
+    @Test func anAppByItsNameIsStillTheApp() async {
+        for goal in ["Switch to Brave", "Go to Brave Browser", "Take me to Brave", "Switch to Notes"] {
+            let desk = ordinary()
+            let (p, _) = pilot(desk, [])
+            let outcome = await p.run(goal, direct: true)
+            #expect(outcome?.status == .done && desk.did.count == 1 && desk.did.first?.hasPrefix("open ") == true, "\(goal): \(desk.did)")
+        }
+        for goal in ["Go to Brave and Safari", "Go to the other Brave Browser", "Go to Brave, not Safari", "Don't go to Brave"] {
+            #expect(parse(goal) == nil, "\(goal)")
+        }
+    }
+
+    @Test func spacesAndScreensInsideAnAppStayWithIt() {
+        for goal in ["Go to the space called Marketing", "Go to the screen called Settings", "Go to the home screen",
+                     "Switch to my home desktop", "Go to the desktop", "Go to the desktop folder called Notes",
+                     "Open the Work folder", "Switch to my notes", "Don't go to the space called Marketing"] {
+            #expect(parse(goal) == nil, "\(goal)")
+        }
+        #expect(parse("Go to the space called Desktop 2") == NamedSpace(name: "desktop 2", other: false))
+        #expect(parse("Go to the Mission Control space called Budget") == NamedSpace(name: "budget", other: false))
     }
 
     @Test func visibleFramesAndLabels() {
