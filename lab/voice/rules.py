@@ -3041,6 +3041,16 @@ def project_approval_does_not_run_code():
     finally:
         case.doCleanups()
 
+def reproducing_an_error_is_not_permission_to_edit():
+    from bugmate_test import Repair
+    case = Repair('test_one_approval_is_not_a_second_approval')
+    try:
+        case.setUp()
+        case.test_one_approval_is_not_a_second_approval()
+        return True
+    finally:
+        case.doCleanups()
+
 def repository_changes_need_his_request():
     from guards_test import Page, act_decision, decision
     def sample(label, goal="Read the review", **more):
@@ -3203,6 +3213,7 @@ TESTS += (editor_helper_needs_a_yes,)
 # The unpartitioned runner already starts these independent calls together. Share the
 # imports and their real-time observation windows once, not once per third.
 parallel = tuple(f for f in CALLS if f not in TIMED)
+TESTS += (reproducing_an_error_is_not_permission_to_edit,)
 if HALF == "physical":
     TESTS = [power_and_money_need_a_physical_answer]
 elif HALF == "calls":
