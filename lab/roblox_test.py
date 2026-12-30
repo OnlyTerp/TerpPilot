@@ -115,6 +115,19 @@ class Voice(unittest.TestCase):
             self.part.serve(dict(words="Rename this function to awardPoints"), self.window)
         self.assertNotIn("execute_luau", self.run.calls[before:])
 
+    def test_talking_about_fix_is_not_an_edit(self):
+        for said in ('Fix it in the sense of "fix" as in "fix a bug report" format, not the code',
+                     'Change the label but leave the script alone',
+                     'Fix as in fix the function signature'):
+            self.assertIsNone(self.part.quick(said, self.window), said)
+
+    def test_no_script_proposal_returns_to_planner_without_a_write(self):
+        self.yes = True
+        with patch("codepatch.plan", return_value=None):
+            with self.assertRaises(pc.Unmatched):
+                self.say("Add a check here for an empty list")
+        self.assertFalse(self.run.writes)
+
     def test_unchanged_studio_document_is_not_an_edit(self):
         self.yes = True
         self.run.source = "local function price() return 88 end"

@@ -1243,7 +1243,7 @@ class Engine:
                 or e.engine != "godot" or not window or e.pid != window.at["pid"]):
             raise Trouble("Ask directly with the Godot script in front.")
         if not e.ready():
-            raise Trouble("I cannot edit the open script without the Godot helper.")
+            raise pc.Unmatched("I cannot edit the open script without the Godot helper.")
 
         def guard():
             h.terppilot.check()
