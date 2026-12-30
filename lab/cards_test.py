@@ -3,11 +3,10 @@
     python lab/aside.py lab/cards_test.py
 """
 from here import LAB, ROOT
-import http.server, sys, threading, time, urllib.parse
+import http.server, sys, threading, time, types, urllib.parse
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import lab_chrome as lc
 import native, page, pilot
-from hands import Hands
 POSTS = (("First build in ten years", "What did I forget?"), ("Is 32 GB still enough for games?", "Asking for a friend."), ("Check your power cable", "Mine was loose."))
 card = lambda title, words, button="Upvote": f"<div class=card><h2>{title}</h2><p>{words}</p><button>{button}</button><button>Save</button></div>"
 CSS = "<style>body{font:17px Segoe UI;margin:20px;max-width:700px}.card{border:1px solid #ccc;padding:14px;margin:14px 0}button{padding:7px}</style>"
@@ -35,7 +34,7 @@ class Site(http.server.BaseHTTPRequestHandler):
 
 
 web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site); threading.Thread(target=web.serve_forever, daemon=True).start()
-at, h, here, g = f"http://127.0.0.1:{web.server_port}/", Hands("cards"), None, None
+at, h, here, g = f"http://127.0.0.1:{web.server_port}/", types.SimpleNamespace(call=lambda *a, **k: dict(ok=True)), None, None          # nothing is pressed, so it needs no driver
 try:
     p, hwnd = lc.start(h, at + "forum"); time.sleep(2); tab = lc.Tab(next(x for x in lc.pages() if at in x["url"])["webSocketDebuggerUrl"])
     for name, said, label, nth, free in CASES:
@@ -49,6 +48,6 @@ try:
         good, bad = good + ok, bad + (not ok)
         print("PASS" if ok else "FAIL", f"{name}: {said} [{label} {nth}] {'free' if free else 'asked'}, {1000 * (time.perf_counter() - t):.0f} ms", "" if ok else f"| {what!r}", flush=True)
 finally:
-    lc.stop(); web.shutdown(); h.close()
+    lc.stop(); web.shutdown()
 print(f"\n{good} good, {bad} bad", flush=True)
 sys.exit(bool(bad))
