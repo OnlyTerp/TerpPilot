@@ -106,7 +106,7 @@ class Many(list):
     def GetNext(s): s.at += 1; return s[s.at] if s.at < len(s) else None
     def ResolveAll(s): return True
     def Add(s, who):
-        if ":" in who: return s.append(Fake(FileName=Path(who).name))          # a file, among the attachments
+        if Path(who).is_absolute(): return s.append(Fake(FileName=Path(who).name))          # a file, among the attachments
         m = mailstore.sender(who); s.append(Fake(Name=m[0], Address=m[1], AddressEntry=None, Type=1)); return s[-1]
     def Remove(s, n): del s[n - 1]
 
