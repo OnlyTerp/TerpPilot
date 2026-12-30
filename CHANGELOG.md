@@ -22,6 +22,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Price alerts.** Keep the chart and its price showing. TerpPilot watches the displayed price without a model and tells you once when it crosses the level. Try this: "Ping me when SOLUSDT breaks 150." (on a SOLUSDT chart) Say "Stop watching" to cancel.
 - **Fill several forms together.** Try this: "Fill Ridge Map, City is Oslo, Topic is Rail, check Trails and fill Oak Reader, City is Lyon, Topic is Food, check Margins." Name one to five empty text boxes, then any choices, in each window. If your AI sees pictures, it gets the named controls together in one picture. TerpPilot asks you about the last change in each window separately and never presses Send. It checks the results itself and asks your AI again only about unexpected changes.
 - **Work in separate classic Notepad windows.** Try this: "Write Rig the dragon in Art.txt and write Fix spawn timer in Code.txt" or "Copy text from Sprint.txt into Art.txt, Code.txt and Test.txt." Open empty destination files first. You can also say "Sort the lines in Bugs.txt and Gear.txt." Nothing is saved to disk. Say "Undo that" to put the drafts back.
+- **Paperwork in File Explorer.** Select labelled invoice PDFs and a plain CSV or Excel register together. Try this: "Put these invoices in this sheet." Check the rows before saying yes. You can also fill a PDF form from another PDF, rename invoices by date and customer or merge plain PDFs leaving a page out. Say "Undo that" to take the job back.
 
 ### Fixed
 
