@@ -9,7 +9,7 @@ from here import LAB, ROOT, SCRATCH
 import functools, http.server, json, os, shutil, sys, threading, time, types
 from pathlib import Path
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import host, memory, native, pc, reflex, system, undo
+import host, letgo, memory, native, pc, reflex, system, undo
 from pilot import TerpPilot
 ROOT, good = Path(SCRATCH + "/undo"), []
 
@@ -290,6 +290,27 @@ def interrupted(later, stream=True, failed=False, replacement=None):
         row["value"] = later
         return acts, undo.take(me, dict(do="undo"))
     finally: undo.there, undo.native = was
+def after_stop(answers):
+    """The box is on a page, and he has said stop. Is what landed still looked up, and for how long?"""
+    row, acts, was = dict(id=1, role="Edit", label="Note", value="old"), [], undo.there
+    w = types.SimpleNamespace(at=dict(window_id=1), app="chrome.exe", rows={1: row}, tap=None); w.read = lambda: w
+    w.value_of = letgo.aside(lambda r: (time.sleep(answers), r["value"])[1])
+    me = types.SimpleNamespace(past=undo.Past(), check=lambda: None, act=lambda step, window: acts.append(step["value"]))
+    me.past.begin(); undo.there, halted, began = lambda h: True, [], 0
+    try:
+        with letgo.during(lambda: halted):
+            done = undo.about(me, dict(do="set", id=1, value=types.SimpleNamespace(text="abcdefghi")), w, row)
+            row["value"] = "abcdef"; halted.append(1); began = time.perf_counter()
+            try: letgo.ask(time.sleep, 1)
+            except letgo.Halt: pass
+            time.sleep(.06); done(None); undo.finished(me)
+        took = time.perf_counter() - began
+        del w.tap                       # putting it back is not what this is about
+        said = undo.take(me, dict(do="undo"))
+        return acts == ["old"] and said[0], took, said
+    finally: undo.there = was
+check("page: what landed before his stop is looked up after it, and goes back", lambda: (x := after_stop(0))[0] or print("   ", x))
+check("  a page that does not answer holds his stop up for no more than a moment", lambda: not (x := after_stop(1.5))[0] and x[1] < 1.4 or print("   ", x))
 def stopped_replacement():
     old = "Before the original long passage after."
     selection = ("the original long passage", " after.")
@@ -530,7 +551,7 @@ if not os.environ.get("TERPPILOT_LAB"): sys.exit("the rest runs through lab/asid
 import lab_chrome as lc
 from desk import Desk; from hands import Hands; from desktop import Desktop
 h = Hands("undolab"); h.call("set_agent_cursor_enabled", enabled=False); desk = Desk("undo"); chrome, hwnd = lc.start(h, (Path(__file__).parent / "undo.html").as_uri()); time.sleep(2)
-d = Desktop(h, only={desk.pid, chrome.pid}); d.opener = lc.tab; d.front_of = lambda x: (setattr(d, "front", x["window_id"]), d.at(x))[1]
+d = Desktop(h, only={desk.pid, chrome.pid}); d.opener = lc.tab; d.here = lambda url, current: lc.tab(url); d.front_of = lambda x: (setattr(d, "front", x["window_id"]), d.at(x))[1]
 S = Session(h, d); go = S.go; mine = next(x["window_id"] for x in d.windows() if x["pid"] == desk.pid); d.front = mine
 W = lambda: d.current().read(); at = lambda name, role=None: next(i for i, r in W().rows.items() if r.get("label") == name and r["role"] not in ("Text", role)); val = lambda name: next(r.get("value") or "" for r in W().rows.values() if r.get("label") == name and r["role"] != "Text")
 def hand(do, name, **k):              # he does it himself

@@ -93,7 +93,7 @@ def beside(row, body, most=3):
 class Step:
     def __init__(self, window, step, activity=None, *, full=False, filled=None):
         """filled: the box that the step before this one wrote into or clicked, if it was one. The cursor stands there since, also when the window was not read again after it."""
-        self.window, self.activity, self.full, self.filled, self.asked = window, activity, full, filled, False
+        self.window, self.activity, self.full, self.filled = window, activity, full, filled
         self.begin(window, step)
 
     def begin(self, window, step):
@@ -150,17 +150,18 @@ class Step:
 
     def arrived(self, now):
         """"Set the message, press Enter" in one reply: when it was read the cursor stood nowhere yet, and it came to this box with the first of the two.
-        A page may call the same box "Message, draft" once there is something in it. After he was asked it keeps the name that he saw."""
+        A page may call the same box "Message, draft" once there is something in it. What he said yes to is measured anew, see begin()."""
         was = self.then.rows.get(self.filled)
         if now and self.row is None and self.mine and was and self.window.rows.get(self.filled) is now and was["role"] in BOXES:
-            self.row = dict(was, label=now.get("label")) if self.page and not self.asked else dict(was)
+            self.row = dict(was, label=now.get("label")) if self.page else dict(was)
 
     def early(self, id):
         """The window was just read again to ask him about this step. Is it still about the same thing?"""
         now = self.at(self.window, id)
         self.arrived(now)
-        self.asked = True
-        if not self.painted and self.row and now and not (self.agrees(now) and self.meant(now, id)):
+        if self.painted or getattr(self.window, "term", None) or not now:
+            return
+        if not self.row or not (self.agrees(now) and self.meant(now, id)):       # no row: a cursor stands somewhere now, and nobody knows why
             self.refuse()
 
     def verify(self, id=None):
