@@ -6,7 +6,7 @@ it says one field after the other, and what he says is the answer.
     Fields    the single requests
     Walk      the way through the whole form. It takes over his words the way count.py does, until the last field, "done" or "stop"
 
-Whatever fills in or ticks goes through TerpPilot.act, which asks him about the same things as ever, and is read back. No model is asked.
+Whatever fills in or ticks goes through TerpPilot.act, which asks him about the same things as ever, and is read back. A planner may suggest a draft, never its values.
 Sending a draft stays a request of its own, with its question. Boxes for passwords, cards and codes are his: they are named, and nothing in them is read, said or filled in.
 """
 import queue
@@ -34,6 +34,7 @@ import undo
 import words
 from pc import Trouble
 from pilot import Halt, His, No, Private, Stop, Unheard, Unsure, called, secret
+from wordsense import Brief
 
 TEXTS = {"Edit", "Spinner", "Slider"}
 FILLED = TEXTS | {"ComboBox", "CheckBox", "RadioButton"}          # what a form is made of
@@ -523,6 +524,9 @@ def spoken(text, f):
 # ---- one request at a time ----------------------------------------------------------
 DRAFT = re.compile(r"(?i)(?:please )?fill (?:in |out )?(?:this(?: form)?|the form)(?: in| out)? (like last time|(?:from|using|with) .+)")
 REPEAT = re.compile(r"(?:do )?the same for these (\d{1,3}) (?:customers|people|rows|clients)(?: in the (?:open )?sheet)?")
+DOCUMENT = re.compile(r"""(?ix)(?<![\w./\\:@-])(?:"([^"/\\:\n]+\.(?:eml|pdf|xlsx|csv|tsv))"|([\w-]+(?:\.[\w-]+)*\.(?:eml|pdf|xlsx|csv|tsv)))(?![\w/\\-]|\.\w)""")
+FILL = re.compile(r"(?i)\b(?:fill(?:ing)?|populate|draft(?:ed)?|enter|copy|register|log|pull|grab|start|put together|update|pick (?:the )?(?:right )?row)\b")
+LEAVE = re.compile(r"(?i)\b(?:how (?:to|do|can|would|should)|explain|summari[sz]e|read (?:me |out )?(?:the |this )?draft|instead of|rather than|except|avoid|stop|skip|says? to|told|never|without|do not|don['’]t|not|no)\b(?! (?:submit|send|pay|sign|the old|the previous)\b)")
 LAST = {"submit this form": "Submit", "send this form": "Send", "sign this form": "Sign", "pay this form": "Pay", "next form page": "Next"}
 MEMORY = {"turn on form memory": "enable", "forget my saved forms": "forget", "turn off form memory": "forget"}
 
@@ -610,7 +614,7 @@ class Draft:
         self.expires = time.monotonic() + FRESH
         fields.review = self
         formdata.remember(host, self.identity, kept)
-        said = "Draft, not sent. " + ". ".join(self.lines)
+        said = "Draft, not sent. " + (". ".join(self.lines) or "No values were clear enough to enter")
         if missing:
             host.terppilot.open = True
             raise settled.Unsettled("ask", f"{said}. What should go in {many(missing)}? Give each name and value.")
@@ -664,7 +668,14 @@ class Draft:
 
 
 class Fields:
-    DO, PROMPT = {"field"}, ""          # said in a few ways, and none of them needs a model. The planner is told of the way through a form in around
+    DO, PROMPT = {"field"}, ""
+    BRIEF = Brief(
+        "Draft the form already in front of him from the one local PDF, spreadsheet, CSV or saved email he names.",
+        (dict(do="field", act="draft"), "Copy the details from intake.eml into this application. Register this customer from the booking sheet. Fill what you can."),
+        fields="No other fields. The step itself reads his file, checks names and choices, asks once about missing or conflicting details and shows the draft, never submits. Use it first, even for ambiguous records: do not open the file or type values yourself.",
+        isnt="a request to read a document, create a new form, send, sign or pay.",
+        front=lambda host, w: pointing.local(host) and any(r["role"] in FILLED for r in (getattr(w, "rows", None) or {}).values()),
+        words="support ticket contact populate enter copy data record mail xlsx address event registration job employee file details pull grab sheet draft", least=2)
     outcome = ""
 
     def __init__(self, host):
@@ -781,9 +792,16 @@ class Fields:
                 if step.target != horizon.target(form.read().window):
                     raise Trouble("the form changed while I was reading")
                 return self.batch(form, source, rows, step.arg)
-            if len(rows) != 1:
-                raise settled.Unsettled("ask", f"There are {len(rows)} rows. Which one should I use?")
-            values = rows[0]
+            if len(rows) == 1:
+                values = rows[0]
+                first = values.get("first name", ("",))[0]
+                if first and (m := re.search(r"\b(?:[Ii]t['’]s |[Tt]his is )for ([A-Z][^\W\d_]+)\b", host.terppilot.order)):
+                    if first.casefold() != m[1].casefold():
+                        raise settled.Unsettled("ask", "The first name in the file differs from the one you gave. Which record should I use?")
+            else:
+                values = formdata.named_row(rows, host.terppilot.order)
+                if values is None:
+                    raise settled.Unsettled("ask", f"There are {len(rows)} rows. Which one should I use?")
         else:
             values = formdata.labelled(formdata.pairs(step.arg, True), "you")
         if step.target != horizon.target(form.read().window):
@@ -828,6 +846,17 @@ class Fields:
         try:
             if isinstance(step, Request):
                 return self.draft(step, window)
+            if act == "draft":
+                # No source, values, approver or button may come from the step or from the page.
+                order = self.host.terppilot.order.partition(" user: ")[0]
+                files = DOCUMENT.findall(order)
+                name = (files[0][0] or files[0][1]) if len(files) == 1 else ""
+                if (not name or self.walk.on or step.keys() - {"do", "act", "text", "say", "file", "source", "row", "record"}
+                        or any(step[key] != name for key in ("file", "source") if key in step)
+                        or not FILL.search(order) or LEAVE.search(order)
+                        or not re.search(r"(?i)\b(?:form|application|registration|booking|ticket|postcard|fill|populate)\b", order)):
+                    raise Trouble("ask me to fill this form from one named file")
+                return self.draft(Request("source", window, name), window)
             if act not in ("empty", "wrong", "what"):
                 self.review = None
             form = Form(window)

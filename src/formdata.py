@@ -14,6 +14,7 @@ import gaming
 import pc
 import privacy
 import sent
+import settled
 import tidy
 import words
 from pc import Trouble
@@ -30,20 +31,60 @@ COUNTRIES = {name.casefold(): names[0] for names in [('United States', 'United S
 
 
 def personal(row, name=''):
-    text = ' '.join(str(x or '') for x in (name, row.get('label'), row.get('hint'), row.get('automation_id')))
+    fields = (name, row.get('label'), row.get('hint'), row.get('automation_id'))
+    # An "email ID" can only receive a validated email address in a draft.
+    # Bulk and other callers without that check still treat any ID as private.
+    email = re.fullmatch(r'(?i)e[ -]?mail id', name)
+    text = ' '.join(str(x or '') for x in fields if not email or not re.fullmatch(r'(?i)e[ -]?mail id[ :*]*', str(x)))
     text = re.sub(r'(?<=[a-z])(?=[A-Z])|[_-]', ' ', text)
     return bool(row.get('is_password') or PERSONAL.search(text) or privacy.BOX.search(text))
 
 
+# Drop format examples, not qualifiers like "billing" and "shipping".
+HINT = re.compile(r'(?i)\s*\((?:yyyy[-/]mm[-/]dd|dd[-/]mm[-/]yyyy|hh:mm|including area code|digits only|between -?\d+ and \d+ by step [\d.]+|(?:e\.g\. )?[\w.]+@[\w.]+)\)$')
+ALIASES = {'full name': 'name', 'your name': 'name', 'requester name': 'name', 'your email': 'email', 'requester email': 'email',
+           'contact number': 'phone', 'town or city': 'city', 'zip canada': 'zip', 'enter address': 'address', 'pincode': 'zip',
+           'number of guests': 'guests', 'position registered as': 'position', 'describe the issue': 'description',
+           'phone preferred': 'preferred phone', 'landline secondary': 'secondary phone', 'phone secondary': 'secondary phone',
+           'vorname first name': 'first name', 'nachname last name': 'last name', 'geburtsdatum': 'birthday'}
+
+
 def key(label):
     from formfill import like
-    k = like(label)
-    return 'name' if k == 'full name' else k
+    k = like(HINT.sub('', label))
+    return ALIASES.get(k, k)
 
 
 def pairs(text, spoken=False):
     lines = re.split(rf'(?:\s*;\s*|\s*,\s*|\s+and\s+)(?={LABEL}{SEPARATOR})', text, flags=re.I) if spoken else text.splitlines()
-    return [(m[1].strip(), m[2].strip()) for line in lines if (m := FIRST.fullmatch(line.strip()))]
+    out, stale = [], False
+    for line in lines:
+        line = line.strip()
+        if not spoken:
+            # An old record may have exactly the same labels as the new one.
+            if re.match(r'(?i)^(?:previous|old|former|superseded|outdated|stale)\b[^:]*:?\s*$', line):
+                stale = True
+                continue
+            if not line or re.match(r'(?i)^(?:new|current|updated)\b', line):
+                stale = False
+            if stale:
+                continue
+        if m := FIRST.fullmatch(line):
+            label, value = m[1].strip(), m[2].strip()
+            if not spoken and label.casefold() == 'geburtsdatum' and re.fullmatch(r'\d\d\.\d\d\.\d{4}', value):
+                try:
+                    value = datetime.strptime(value, '%d.%m.%Y').date().isoformat()
+                except ValueError:
+                    value = ''
+            # A mailing address with a separate unit, town, county and UK postcode.
+            # Only use this structured layout when the source identifies it as current.
+            if not spoken and re.fullmatch(r'(?i)(?:current|new) address(?: effective \d{4}-\d\d-\d\d)?', label):
+                parts = [part.strip() for part in value.split(',')]
+                if (len(parts) == 5 and re.match(r'^\d+\w? ', parts[0]) and re.match(r'(?i)^(?:flat|apt|unit|suite) ', parts[1])
+                        and re.fullmatch(r'(?i)[a-z]{1,2}\d[a-z\d]? \d[a-z]{2}', parts[-1])):
+                    out.extend(zip(('Address line 1', 'Address line 2', 'City', 'County', 'Postcode'), parts))
+            out.append((label, value))
+    return out
 
 
 def private_value(text):
@@ -59,12 +100,80 @@ def labelled(items, source):
         if not k or personal({}, label):
             continue
         text = str(value if value is not None else '').strip()
-        if not text or len(text) > 240 or not text.isprintable() or private_value(text) or LONG.search(text) or re.search(r'(?i)^[=@]|\b(?:unknown|missing|unreadable|n/a|none|not applicable|unsure|or)\b|[?;\ufffd]', text):
+        international = 'phone' in k.split() and re.fullmatch(r'\+[1-9](?:[ .()-]*\d){6,14}', text)
+        if (not text or len(text) > 240 or not text.isprintable() or private_value(text) or LONG.search(text) and not international
+                or re.search(r'(?i)^[=@]|\b(?:unknown|missing|unreadable|n/a|none|not applicable|unsure|or|superseded|obsolete|unconfirmed|tentative|stale)\b|[?;\ufffd]', text)):
             text = ''
         if k in out and out[k][0] != text:
             text = ''
         out[k] = text, source
     return out
+
+
+def mail_values(message, source, order):
+    """One message, never a quoted conversation. Its sender need not be the person filling the form."""
+    part = message.get_body(('plain',))
+    if not part:
+        raise Trouble('that message needs a plain-text body')
+    text = part.get_content()
+    if re.search(r'(?im)^(?:>+|from:|on .+ wrote:|[- ]+(?:original|forwarded) message)', text) or re.search(
+            r'(?i)\b(?:two|multiple|several|both|different) (?:accounts|people|contacts|customers|employees|applicants)\b|\b(?:same name|namesakes?)\b', text + '\n' + order):
+        raise settled.Unsettled('ask', 'There may be more than one person here. Which single message or record should I use?')
+    items = pairs(text)
+    senders = message.get_all('From', [])
+    if len(senders) == 1 and not senders[0].defects and len(senders[0].addresses) == 1:
+        who, = senders[0].addresses
+        name = who.display_name.strip()
+        if name and re.fullmatch(r"[^\W\d_]+(?:[ '-][^\W\d_]+)+", name):
+            if re.search(rf'(?i)\b(?:another|two|both) {re.escape(name)}(?:es|s)?\b', text + '\n' + order):
+                raise settled.Unsettled('ask', 'More than one person has that name. Which contact should I use?')
+            if re.search(r"(?i)\bsender(?:['’]s)? name\b", order):
+                items.append(('From', name))
+                if len(items) == 1 and re.search(r'(?i)\b(?:the|their|his|her) message\b', order):
+                    # He asked for the message itself. Omit only a greeting, never select a sentence or summarize.
+                    body = re.sub(r'(?i)^(?:hi|hello|dear)\b[^\n]{0,48},\s*\n', '', text.strip())
+                    if not PERSONAL.search(body) and not privacy.BOX.search(body):
+                        items.append(('Your message', ' '.join(body.split())))
+            # A business mailbox, a forwarded request and an address in a footer are not proof of identity.
+            if (re.search(rf'(?i)\bmy name is {re.escape(name)}\b', text)
+                    or re.search(rf'(?i)\b(?:named|called|from) {re.escape(name)}\b', order)
+                    or re.search(r'(?i)\b(?:please )?book me (?:in )?for\b', text)):
+                items.extend((('Name', name), ('Email', who.addr_spec)))
+    for m in re.finditer(r'(?i)\bmy (?:phone|mobile|telephone)(?: number)? is (\+?\d[\d .()-]*\d)(?= if\b|[.!?,]|$)', text):
+        items.append(('Phone', m[1]))
+    for m in re.finditer(r'(?i)\bbook me (?:in )?for (event \d+)\b', text):
+        items.append(('Event', m[1]))
+    for m in re.finditer(r'(?i)\bcontact(?: email)? is ([\w.+-]+@[\w-]+(?:\.[\w-]+)+)(?=[.,;\s]|$)', text):
+        items.append(('Contact information', m[1]))
+    for m in re.finditer(r'(?i)\b(?:applying for|joining) (?:the )?([a-z]+(?: [a-z]+){0,4}?) (?:role|position|next (?:week|month|year))\b', text):
+        items.append(('Aspiring position', m[1]))
+    return labelled(items, source)
+
+
+def pdf_values(doc, source, order):
+    """Combine name parts only for an explicit correction with unchanged first and last names."""
+    record = labelled((pair for page in doc.pages for pair in pairs(page.extract_text())), source)
+    if ('name' not in record and 'middle name' not in record and record.get('requested change', ('',))[0].casefold() == 'middle name'
+            and not {'corrected first name', 'corrected last name'} & record.keys() and re.search(r'(?i)\bfull name\b', order)
+            and re.search(r'(?i)\bmiddle name\b', order) and re.search(r'(?i)\b(?:changed|new|corrected|correction)\b', order)):
+        base = record.get('employee', ('',))[0].split()
+        middle = record.get('corrected middle name', ('',))[0]
+        if (len(base) == 2 and all(re.fullmatch(r"[^\W\d_]+(?:[-'][^\W\d_]+)*", x) for x in (*base, middle))
+                and all(record.get(k, (x,))[0] == x for k, x in zip(('first name', 'last name'), base))):
+            record['name'] = ' '.join((base[0], middle, base[1])), source
+    return record
+
+
+def named_row(rows, order):
+    """Only a unique whole name explicitly requested, never a first name or the first match."""
+    found = []
+    for row in rows:
+        name = row.get('name', ('',))[0]
+        if not re.fullmatch(r"[^\W\d_]+(?:[ '-][^\W\d_]+)+", name) or ' ' not in name:
+            return None
+        if re.search(rf"(?i)\b(?:for|from|about)\s+{re.escape(name)}(?=$|[.,!?;])", order):
+            found.append(row)
+    return found[0] if len(found) == 1 else None
 
 
 def normalized(form, f, text):
@@ -85,7 +194,10 @@ def normalized(form, f, text):
         text = shape(text, f)
         if not re.fullmatch(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+', text):
             return ''
-    elif f.row['role'] in ('Spinner', 'Slider') or re.search(r'\b(?:quantity|qty|amount|total|price|hours|rating|age)\b', k):
+    elif k == 'zip':
+        if not re.fullmatch(r'(?i)[a-z\d][a-z\d -]{0,11}', text):
+            return ''
+    elif f.row['role'] in ('Spinner', 'Slider') or re.search(r'\b(?:quantity|qty|amount|total|price|hours|rating|age|height|weight|guests)\b', k):
         if re.fullmatch(r'[A-Za-z ]+', text):
             tokens = words.numbers(text)
             if len(tokens) == 1:
@@ -219,14 +331,12 @@ def source(host, name):
                 doc = PdfReader(io.BytesIO(raw))
                 if doc.is_encrypted or len(doc.pages) > 60:
                     raise Trouble('use an unlocked PDF of at most 60 pages')
-                return title, [labelled((pair for page in doc.pages for pair in pairs(page.extract_text())), title)]
+                return title, [pdf_values(doc, title, host.terppilot.order)]
             if ext == '.eml':
                 from email import policy
                 from email.parser import BytesParser
-                text = BytesParser(policy=policy.default).parsebytes(raw).get_body(('plain',))
-                if not text:
-                    raise Trouble('that message needs a plain-text body')
-                return title, [labelled(pairs(text.get_content()), title)]
+                message = BytesParser(policy=policy.default).parsebytes(raw)
+                return title, [mail_values(message, title, host.terppilot.order)]
             grid = workbook(raw) if ext == '.xlsx' else list(csv.reader(io.StringIO(raw.decode('utf-8-sig')), delimiter='\t' if ext == '.tsv' else ',', strict=True))
         except (ValueError, UnicodeError, KeyError, csv.Error, BadZipFile, PyPdfError) as e:
             raise Trouble('I could not read that document') from e

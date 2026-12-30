@@ -37,7 +37,7 @@ WITHOUT = dict(
     digits="its numbers are for his words", pointer="only his own words move the mouse for him", teamchat="told in fits(), with a team chat in front", engine="told in around(), in the editor of a game engine",
     rest="has no step", obs="told in around(), when OBS is open", across="told in beside(), when several windows count", servers="told in fitting(), by what is connected", playit="the brain has the step of tunes",
     inbox="told in around(), while its switch is on", hearsay="told in around(), when his words sound like it", scrolls="the brain has a step of its own to scroll", sums="the brain can count without it",
-    menuing="the brain has a step of its own for menus", appbook="told in fits(), by what is in front", pagelist="the brain sees the list itself", keys="the brain has a step of its own for keys", formfill="told in around(), when a form is filled in", windowing="the brain has steps of its own for windows")
+    menuing="the brain has a step of its own for menus", appbook="told in fits(), by what is in front", pagelist="the brain sees the list itself", keys="the brain has a step of its own for keys", windowing="the brain has steps of its own for windows")
 
 
 def silent(parts, without=WITHOUT):

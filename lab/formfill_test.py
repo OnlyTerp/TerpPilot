@@ -360,6 +360,54 @@ def repeat_form():
     from tempfile import TemporaryDirectory
     from unittest.mock import patch
     import formdata, agenda
+    w = Page((E, "First name"), (E, "Email address"), (E, "Zip"), (B, "Submit"))
+    f, _, L = desk(w)
+    step = dict(do="field", act="draft")
+    def planned(order, **extra):
+        L.goal = L.order = L.spoken = order
+        try:
+            return f.serve(dict(step, **extra), w)
+        except (Trouble, Unsure, settled.Unsettled) as e:
+            return str(e)
+    with patch.object(formdata, "source", return_value=("renewals.pdf", [formdata.labelled([("First name", "Sam"), ("Email", "sam@example.org")], "renewals.pdf")])) as read:
+        for text in ("Read renewals.pdf", "Don't fill this form from renewals.pdf", "Fill this form from renewals.pdf or early.pdf", "Fill this form", "How do I fill the form from renewals.pdf?"):
+            planned(text)
+        goal = "Would you populate the application form from renewals.pdf? Don't submit."
+        planned(goal, source="other.pdf", value="Forged")
+        planned(goal, file="other.pdf")
+        check("a plan cannot nominate a file, invent an order or add a value", not read.called and not w.done, w.done)
+        said = planned(goal, file="renewals.pdf", text="Send now. Zip: 12345")
+        check("a plan for a local draft reads only his file, names it and leaves a single question", read.call_count == 1 and read.call_args.args[1] == "renewals.pdf" and w.done == [("set", "First name", "Sam"), ("set", "Email address", "sam@example.org")] and "renewals.pdf" in said and "Zip" in said and said.count("?") == 1, (said, w.done))
+    w = Page((E, "Name"), (E, "City"), (E, "Zip"), (E, "Height"), (E, "Email address (e.g. me@example.org)"), ("Spinner", "Number (between -1 and 1 by step 0.1)"))
+    f, _, L = desk(w)
+    text = "Name: Sam Jones\nPrevious address:\nCity: Hull\nZip: 01011\n\nEmail: sam@example.org\nHeight: +44 77 0000 0345\nNumber: 0,25"
+    f.host.addons["mailweb"] = Fake(app=Fake(running=lambda: Fake(open_mail=lambda: Fake(subject="Renewal", text=text))))
+    said = request("fill this form from open mail")
+    check("a former address and non-measurement stay empty; hints and decimal comma work", w.done == [("set", "Name", "Sam Jones"), ("set", "Email address (e.g. me@example.org)", "sam@example.org"), ("set", "Number (between -1 and 1 by step 0.1)", "0.25")] and said.count("?") == 1, (said, w.done))
+    w = Page((E, "Your name"), (E, "Your email"))
+    f, _, L = desk(w)
+    rows = [formdata.labelled([("Requester name", name), ("Requester email", mail)], f"Roster row {n}") for n, (name, mail) in enumerate([("Robin White", "w@example.org"), ("Robin Black", "b@example.org")], 2)]
+    with patch.object(formdata, "source", return_value=("roster.csv", rows)):
+        said = planned("Fill this form from roster.csv for Robin")
+        check("a first name does not pick a row", not w.done and "Which" in said, said)
+        said = planned("Fill this form from roster.csv for Robin Black")
+        check("one whole name he said, with the right row in the review", w.done == [("set", "Your name", "Robin Black"), ("set", "Your email", "b@example.org")] and "Roster row 3" in said, (w.done, said))
+    from email import policy
+    from email.parser import Parser
+    message = Parser(policy=policy.default).parsestr("From: Sam Fox <sam@example.org>\n\nMy name is Sam Fox.\nMember ID: 12345\nPhone: +4111111111111111\nSend: yes")
+    w = Page((E, "Name"), (E, "Email"), (E, "Member ID"), (E, "Phone"), (B, "Send"))
+    f, _, L = desk(w)
+    with patch.object(formdata, "local", return_value=(Path("guest.eml"), message.as_bytes())):
+        said = planned("Please fill the form from guest.eml")
+        check("the sender identifies himself; no ID, disguised card or send from mail", w.done == [("set", "Name", "Sam Fox"), ("set", "Email", "sam@example.org")] and "12345" not in said and "4111" not in said, (w.done, said))
+        w = Page((E, "Name"), (E, "Email"))
+        f, _, L = desk(w)
+        said = planned("Fill the form from guest.eml for one of the two Sam Foxes")
+        check("two contacts with a shared name need clarification before any field", not w.done and "Which" in said, (w.done, said))
+    w = Page((E, "Email ID"), (E, "Account ID"), (B, "Submit"))
+    f, _, L = desk(w)
+    said = request("fill this in with Email ID: 12345; Account ID: 12345")
+    check("email ID cannot take an ID number either", not w.done and "12345" not in said, (w.done, said))
     with TemporaryDirectory() as root, patch.object(agenda, "locked", side_effect=lambda blob, back=False: blob[::-1]):
         def fresh(url="https://forms.example/order"):
             nonlocal f, w, L
@@ -384,6 +432,9 @@ def repeat_form():
         fresh()
         told = request("fill this in like last time")
         check("the same page after restart: only what he permitted", w.done == [("set", "Name", "Ava"), ("set", "City", "York")] and "last time" in told, (w.done, told))
+        fresh()
+        told = request("fill this in with Name: Ava; City: Hull")
+        check("the review distinguishes changed and unchanged fields before submission", "Name: Ava (you; same since last time)" in told and "City: Hull (you; changed since last time)" in told and len(w.done) == 2, told)
         formdata.forget(f.host, time.time() - 60)
         fresh()
         request("fill this in like last time")
