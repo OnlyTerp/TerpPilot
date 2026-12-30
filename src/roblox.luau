@@ -1,8 +1,92 @@
--- q is JSON decoded by the client prefix. Studio MCP, Edit datamodel only.
+-- q is JSON decoded by the client prefix. Only watch runs in the Play server.
+local act = q.act
+local function namedScript()
+    local found
+    for _, object in game:GetDescendants() do
+        if object:IsA("LuaSourceContainer") and object:GetFullName() == q.name then
+            if found then return nil, "TP:many" end
+            found = object
+        end
+    end
+    if not found then return nil, "TP:none" end
+    return found
+end
+
+local function serverScript(object)
+    return object:IsA("Script") and object.Enabled
+        and (object.RunContext == Enum.RunContext.Server or object.RunContext == Enum.RunContext.Legacy)
+        and (object:IsDescendantOf(workspace) or object:IsDescendantOf(game:GetService("ServerScriptService")))
+end
+
+if act == "watch" then
+    local run = game:GetService("RunService")
+    if not run:IsServer() or not run:IsRunning() then return "TP:moved" end
+    local found, problem = namedScript()
+    if not found then return problem end
+    if not serverScript(found) or found.Source ~= q.source then return "TP:moved" end
+    task.wait(if q.waited then 6 else 2.5)
+    if not run:IsRunning() or not serverScript(found) or found.Source ~= q.source then return "TP:moved" end
+    local records = game:GetService("LogService"):GetLogHistory()
+    if #records >= 512 then return "TP:full" end
+    print(q.mark)
+    for _, record in records do
+        if record.messageType == Enum.MessageType.MessageError then return "TP:red" end
+        if record.messageType == Enum.MessageType.MessageWarning and record.message:find("Infinite yield") then return "TP:waiting" end
+    end
+    return "TP:clear"
+end
 local selection = game:GetService("Selection")
 local history = game:GetService("ChangeHistoryService")
 local selected = selection:Get()
-local act = q.act
+
+if act == "source" or act == "repair" then
+    local found, problem = namedScript()
+    if not found then return problem end
+    if not serverScript(found) then return "TP:server" end
+    local editor = game:GetService("ScriptEditorService")
+    local source = editor:GetEditorSource(found)
+    if #source > 32000 then return "TP:long" end
+    local id = found:GetDebugId(32)
+    if act == "source" then
+        local result = {id = id, source = source}
+        if q.children then
+            local names = {}
+            for _, object in workspace:GetChildren() do
+                if #names >= 512 or #object.Name > 128 then
+                    names = nil
+                    break
+                end
+                table.insert(names, object.Name)
+            end
+            result.children = names
+        end
+        return "TP:" .. game:GetService("HttpService"):JSONEncode(result)
+    end
+    if id ~= q.id or source ~= q.source or game:GetService("RunService"):IsRunning() then return "TP:moved" end
+    if q.child then
+        local matches = 0
+        for _, object in workspace:GetChildren() do
+            if object.Name == q.absent then return "TP:moved" end
+            if object.Name == q.child then matches += 1 end
+        end
+        if matches ~= 1 then return "TP:invalid" end
+    end
+    local recording = history:TryBeginRecording(q.mark)
+    if not recording then return "TP:busy" end
+    -- Catch editor failures only to close the recording. Never run the script here.
+    local changed = false
+    local ok = pcall(function()
+        editor:UpdateSourceAsync(found, function(current)
+            changed = current == source and found:GetFullName() == q.name and serverScript(found)
+            return if changed then q.replacement else nil
+        end)
+        changed = changed and editor:GetEditorSource(found) == q.replacement
+    end)
+    local commit = ok and changed
+    history:FinishRecording(recording, if commit then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
+    local possible, mark = history:GetCanUndo()
+    return if commit and possible and mark == q.mark then "TP:OK" else "TP:failed"
+end
 
 local function spoken(text)
     return string.lower(text):gsub("[%s_%-]", "")
@@ -48,17 +132,17 @@ end
 local function search()
     local needle = spoken(q.name)
     local found
-    for _, object in game:GetDescendants() do
-        if act ~= "find" and act ~= "where" and not object:IsA("LuaSourceContainer") then
-            continue
+    if act == "error" or act == "excerpt" then
+        local problem
+        found, problem = namedScript()
+        if not found then return problem end
+    else
+        for _, object in game:GetDescendants() do
+            if act ~= "find" and act ~= "where" and not object:IsA("LuaSourceContainer") then continue end
+            if spoken(object.Name) ~= needle then continue end
+            if found then return "TP:many" end
+            found = object
         end
-        if act == "error" or act == "excerpt" then
-            if object:GetFullName() ~= q.name then continue end
-        elseif spoken(object.Name) ~= needle then
-            continue
-        end
-        if found then return "TP:many" end
-        found = object
     end
     if not found then return "TP:none" end
     if act == "where" then return "TP:path:" .. found:GetFullName() end

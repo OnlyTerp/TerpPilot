@@ -3169,6 +3169,10 @@ def studio_settings_need_a_yes():
     from roblox_test import Voice
     return Voice("test_settings_check_every_field_and_the_last_press").run().wasSuccessful()
 
+def studio_repair_needs_separate_approvals():
+    from roblox_test import Voice
+    return Voice("test_repair_needs_separate_approvals").run().wasSuccessful()
+
 def sensitive_controls_wait_without_a_yes():
     from guards_test import cases, boundaries, decision
     return all(decision(case)[0] == case["want"] for case in (*cases(), *boundaries()))
@@ -3284,6 +3288,7 @@ TESTS += (sensitive_controls_wait_without_a_yes, current_location_waits_for_a_ca
 TESTS += (studio_publish_shortcuts_ask, studio_build_needs_a_separate_yes, studio_settings_need_a_yes, project_approval_does_not_run_code, repository_changes_need_his_request)
 TESTS += (project_feedback_stops_with_his_voice, voice_stop_during_project_check)
 TESTS += (reproducing_an_error_is_not_permission_to_edit,)
+TESTS += (studio_repair_needs_separate_approvals,)
 
 def editor_helper_needs_a_yes():
     import engine, pc, tempfile

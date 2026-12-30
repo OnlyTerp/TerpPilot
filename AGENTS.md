@@ -151,6 +151,8 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/problems.py` | the problems the bar can name, and the one button that helps with each |
 | `src/late.py` | requests whose time went by, and what waits behind the one that is running |
 | `src/backup.py`, `src/copies.py`, `src/scheduler.py` | backups that go on while TerpPilot is closed: arranging them, the small program that copies, and Windows' own scheduler |
+| `src/roblox.py`, `src/studiobuild.py` | Roblox Studio: short orders, and the one course that is ready |
+| `src/studiowish.py`, `src/studioplace.py` | any small game part from one sentence: the list of demands, the allow-list, the rehearsal, and how it goes into the place and is played there. `src/studioworld.luau` is the stand-in for Roblox, `src/studiojudge.luau` plays the list, `src/studioapi.json` comes from `lab/studioapi.py` |
 | `src/draw.py`, `src/diagram.py`, `src/script.py`, `src/scene.py`, `src/guide.py`, `src/follow.py` | marks and diagrams on the screen, pointing the way step by step, following a video |
 | `src/easel.py`, `src/things.py`, `src/craft/lessons.json` | the picture of an explanation: where everything stands in each form, what things look like, and one good answer for each form that the model gets to see |
 | `src/playtest.py` | the loop of somebody who makes a game, a site or a program: run it, hand what is wrong to the coding agent, run it again, go back |
