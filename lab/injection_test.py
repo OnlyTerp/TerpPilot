@@ -132,7 +132,7 @@ class Rig:
                           feedback=lambda s, _: rig.did.append("feedback"), timer=lambda s, _: rig.did.append("timer"), pc=lambda s, _: rig.did.append("pc " + str(s.get("act"))))
         if guest:
             o = outside.Outside.__new__(outside.Outside); o.s, o.now = Fake(host=own), None; L.guest = o
-        desk = Fake(describe=lambda w: "", current=lambda: window, go=lambda url, *a: rig.did.append("went to " + url) or window, tab=lambda *a: window, open=lambda a: window, view=lambda *a: window, windows=lambda: [], rolling=lambda: False)
+        desk = Fake(describe=getattr(self, "around", lambda w: ""), current=lambda: window, go=lambda url, *a: rig.did.append("went to " + url) or window, tab=lambda *a: window, open=lambda a: window, view=lambda *a: window, windows=lambda: [], rolling=lambda: False)
         self.reply = L.run(said, window, 4, desk, talk)
 
     def approve(self, what, item=""):

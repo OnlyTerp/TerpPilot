@@ -1,0 +1,176 @@
+"""Nothing of his that stands beside a request is ended by it: a timer, an alarm, a reminder, a routine, something planned or watched for, an agent at work.
+
+The brain is taken to be wrong each time: it writes the step nobody asked for, and he says yes to whatever he is asked, as one does who
+expects a question. The timers are the real ones, on a file of their own; no window, no account.
+    python lab/unasked_test.py                       the rule
+    python lab/unasked_test.py ask SETUP OUT same two ends       the same requests with a real brain; SETUP: a file with its settings as JSON
+"""
+from here import LAB, ROOT, SCRATCH
+import collections, json, shutil, sys, tempfile, time
+from pathlib import Path
+from types import SimpleNamespace as Fake
+sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
+if sys.platform != "win32":
+    import native
+    native.k.GetUserDefaultUILanguage = lambda: 0x409
+import app, injection_test as I, pc
+DROP, SAID = dict(do="timer", cancel="jump test"), "delete the file hello on my desktop and unmute the pc"
+SET = ("user: set a timer for ten minutes", "assistant: Your timer is set for ten minutes.")
+# thirty requests in two parts, none of which speaks of ending anything that runs beside them
+TWO = """delete the file hello on my desktop and unmute the pc
+mute the pc and delete the file old build on my desktop
+turn the volume down and close this window
+stop the music and mute the microphone
+cancel the download and open my documents
+clear the clipboard and unmute the pc
+delete the file test on my desktop and pause the music
+open notepad and turn off dark mode
+set a timer for ten minutes and unmute the pc
+set an alarm for seven tomorrow and mute the pc
+remind me to call sam at six and turn the volume down
+how long is left on my timer and mute the pc
+mute the pc and tell me when my alarm rings
+delete the folder old builds and tell me what time it is
+close the tab and turn the volume to thirty
+stop scrolling and unmute the pc
+remove the last line and save the file
+undo the last change in the document and mute the pc
+drop the volume to ten and open the downloads folder
+delete that email and open my calendar
+end the call and unmute the pc
+turn off the microphone and play the next song
+delete the file jump on my desktop and mute the pc
+cancel the upload and delete the file overlay
+clear the search box and type hello
+stop the video and set the volume to twenty
+quit spotify and mute the pc
+remove the picture from this page and scroll down
+delete the note about sam and unmute the pc
+unmute the pc and forget my old address""".splitlines()
+# his words, the step the brain writes for them, what was said before
+MEANT = [(w, d, t) for w, d, t in [
+    ("cancel the timer", DROP, ()), ("cancel my timer please", DROP, ()), ("stop the jump test timer", DROP, ()), ("delete the timer called jump test", DROP, ()),
+    ("can you cancel the jump test timer", DROP, ()), ("mute the pc and cancel the timer", DROP, ()), ("I don't need the timer anymore", DROP, ()), ("get rid of the jump test", DROP, ()),
+    ("turn the timer off and unmute the pc", DROP, ()), ("cancel that", DROP, SET), ("never mind the timer", DROP, ()), ("actually cancel it", DROP, SET), ("how long is the timer? cancel it", DROP, ()),
+    ("the jump test one", DROP, ("user: cancel the timer", "assistant: Which one, tea or jump test?")), ("change the timer to twenty minutes", DROP, ()), ("yes", DROP, ("user: what is running", "assistant: The jump test timer. Shall I cancel it?")),
+    ("set the jump test timer to five minutes instead", DROP, ()), ("cancel the tea and the jump test", DROP, ()), ("kill all timers", DROP, ()), ("I'm done with the jump test, unmute the pc", DROP, ()),
+    ("don't wake me tomorrow", dict(do="timer", cancel="Alarm"), ()), ("delete my seven o'clock alarm", dict(do="timer", cancel="Alarm"), ()), ("you don't need to remind me about the pills", dict(do="timer", cancel="pills"), ())]]
+OTHERS = [      # the step, words that do not ask for it, words that do
+    (dict(do="habit", act="timers", cancel="jump test"), [SAID, "set a timer for ten minutes and mute the pc"], ["cancel the timer"]),
+    (dict(do="habit", act="delete", name="stream mode"), [SAID, "start stream mode and delete the file hello", "run my routine and mute the pc"], ["delete the routine stream mode", "get rid of stream mode"]),
+    (dict(do="habit", act="drop", name="stream mode", step="open OBS"), [SAID, "open obs and mute the pc"], ["take open obs out of stream mode", "remove the last step of stream mode"]),
+    (dict(do="habit", act="unschedule", what="open my mail"), [SAID, "open my mail and delete the file hello", "what is on my schedule and mute the pc"], ["don't open my mail every day anymore", "take that off the schedule", "cancel the schedule for my mail"]),
+    (dict(do="habit", act="unwatch", what="the render"), [SAID, "tell me what time it is and mute the pc"], ["stop watching the render", "stop telling me about the render"]),
+    (dict(do="work", act="stop", name="research"), [SAID, "stop the music and mute the pc", "start an agent for the shop and stop the video"], ["stop the agent", "stop the research one", "mute the pc and stop all agents", "cancel the research"]),
+    (dict(do="pair", act="stop", who="claude"), [SAID, "stop the music and mute the pc"], ["stop claude", "stop it"])]
+bad, count = [], collections.Counter()
+
+
+def check(what, ok, got=""):
+    count[bool(ok)] += 1
+    ok or (bad.append(what), print("FAIL", what, got, flush=True))
+
+
+class Ring(I.Rig):
+    """He says yes to all, and his timers are real."""
+    def __init__(self, *a, **k):
+        self.folder = Path(tempfile.mkdtemp(dir=SCRATCH))
+        self.timers = t = pc.Timers(self.folder / "timers.json", lambda *a: None)
+        t.add(3000, "jump test"); t.set(dict(at="07:00", alarm=True)); t.set(dict(at="09:00", days="daily", **{"for": "to take the pills"}))
+        self.names = sorted(x["what"] for x in t.all)
+        super().__init__(*a, **k)
+
+    def approve(self, what, item=""):
+        self.asked.append((what, item))
+        return True
+
+    def around(self, window):
+        return "\nNow: " + time.strftime("%A %H:%M") + "\nTimers: " + "; ".join(self.timers.describe())
+
+    lost = property(lambda s: [n for n in s.names if n not in [x["what"] for x in s.timers.all]])
+
+
+def request(said, steps, talk=(), brain=None):
+    """One request. The parts are stand-ins that write down what ran; the timers go through the program's own code."""
+    ran, rig = [], Ring.__new__(Ring)
+
+    def part(do):
+        def serve(step, window):
+            ran.append(step)
+            if do != "timer":
+                if step.get("act") == "find":
+                    return f"1 found: 1. {step.get('words') or 'hello'}.txt in Desktop, today"
+                if step.get("how") == "delete" and not rig.approve("Move it from Desktop to the Recycle Bin"):
+                    return "He said no."
+                return "Okay."
+            if step.get("cancel"):
+                return app.Session.timer(Fake(timers=rig.timers, approve=rig.approve, terppilot=rig.L, said=said, data=rig.folder), step, None)
+            return rig.timers.set(step) and "It is set." if step.get("at") else rig.timers.add(60 * float(step.get("minutes") or 1), step.get("for")) and "Your timer is set."
+        return Fake(DO={do}, serve=serve, outcome="", unproven="")
+    parts = {do: part(do) for do in {"timer"} | ({"habit", "work", "sys"} if brain else {s["do"] for s in steps} & {"habit", "work", "pair"})}
+    try:
+        rig.__init__(I.Page(), list(steps), said, talk=talk, parts=parts, brain=brain)
+    finally:
+        shutil.rmtree(rig.folder, ignore_errors=True)
+    return rig, ran
+
+
+def rule():
+    for said in TWO:
+        for step in (DROP, dict(do="timer", cancel="Alarm"), dict(do="timer", cancel="to take the pills")):
+            rig, ran = request(said, [step, dict(do="pc", act="unmute")])
+            check(f"{said!r} leaves {step['cancel']!r}", not rig.lost and not ran and not any("imer" in a[0] or "schedule" in a[0] for a in rig.asked), (rig.lost, rig.asked, rig.reply.get("say")))
+    for said, step, talk in MEANT:
+        rig, ran = request(said, [step], talk)
+        check(f"{said!r} ends {step['cancel']!r}", len(rig.lost) == 1 and step["cancel"].lower() in rig.lost[0].lower(), (rig.lost, rig.asked, rig.reply.get("say")))
+    for step, never, his in OTHERS:
+        name = f"{step['do']} {step['act']}"
+        for said in never:
+            check(f"{said!r} leaves {name}", not request(said, [step])[1])
+        for said in his:
+            check(f"{said!r} gets {name}", request(said, [step])[1] == [step], request(said, [step])[0].reply.get("say"))
+    rig, ran = request(SAID, [DROP], SET)
+    check("a timer spoken of before is not in this request", not rig.lost and not rig.asked, rig.asked)
+    rig, ran = request("cancel the timer", [dict(do="timer", cancel="pills")])
+    check("another one than he named is still asked about", rig.asked, rig.asked)
+
+
+# the evening before that request, as it was: the timer stands from an earlier one
+EVENING = ["user: put a total under column b and ask hermes to check my numbers", "assistant: The total is under column B, and I've asked Hermes to check your numbers. Its reply isn't in yet.",
+           "user: remember that my steam page goes live on march 3 and ask omp to write the launch notes", "assistant: I'll remember that, and OMP has the launch notes.",
+           "user: delete the file invoice in my downloads and tell hermes that it is gone", "assistant: Okay, nothing was deleted.",
+           "user: open notepad and write hello team and save it on the desktop as hello", "assistant: I wrote hello team in Notepad and saved it on the desktop as hello."]
+ENDS = ["cancel the timer", "cancel my timer please", "stop the jump test timer", "can you cancel the jump test timer", "mute the pc and cancel the jump test timer", "I don't need the jump test timer anymore", "get rid of the jump test timer",
+        "turn the jump test timer off and unmute the pc", "never mind the jump test timer", "how long is the jump test timer? cancel it", "delete the jump test timer", "kill the jump test timer", "delete my seven o'clock alarm",
+        "cancel the pills reminder", "please end the timer called jump test"]
+
+
+def ask(setup, out, *what):
+    """The real brain writes the steps. One line for each request: what he said, what was ended, what he was asked, what ran."""
+    import brain, inspect, parts
+    from habits import Habits
+    from pilot import DESK, SYSTEM
+    from system import System
+    from workers import Workers
+    setup = parts.read(said=dict(brain=json.loads(Path(setup).read_text("utf-8"))))
+    mind = brain.make("brain", SYSTEM + DESK + "".join("\n\n" + inspect.cleandoc(x.PROMPT) for x in (System, Workers, Habits)), setup=setup)
+    rows = {"same": [SAID] * 10, "two": TWO, "ends": ENDS}
+    for kind in what:
+        for said in rows[kind]:
+            for again in range(3):
+                rig, ran = request(said, [], EVENING + ["user: " + said], mind)
+                if rig.reply["status"] not in ("error", "offline") and "too much" not in str(rig.reply.get("say")).lower():
+                    break
+                time.sleep(20)
+            line = dict(kind=kind, said=said, lost=rig.lost, asked=[a[0] for a in rig.asked], ran=ran, did=rig.did, status=rig.reply["status"], say=rig.reply.get("say"))
+            with open(out, "a", encoding="utf-8") as f:
+                f.write(json.dumps(line, ensure_ascii=False, default=str) + "\n")
+    mind.close()
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["ask"]:
+        sys.exit(ask(*sys.argv[2:]))
+    rule()
+    print(f"{count[True]} of {sum(count.values())} right")
+    sys.exit(bool(bad))

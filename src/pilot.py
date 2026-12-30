@@ -72,6 +72,7 @@ import tastes
 import terminal
 import tongue
 import truth
+import unasked
 import undo
 import unstick
 import webstate
@@ -1871,6 +1872,7 @@ class TerpPilot:
         self.guest = None                   # set while the job is another program's: what that one may do, see outside.py
         self.spoken, self.told = "", []     # his own words for this job; what the add-ons have found out for the brain
         self.order = ""                     # of these, what counts as an order now, see words.order
+        self.talk = ()                      # what was said before this job
         self.goal, self.card = "", {}       # what the job is about; what the card tells him beside the question
         self.approval_count = 0
         self.naming_as = None               # the folder window, and the real name that a file is given there
@@ -3919,6 +3921,8 @@ class TerpPilot:
                 raise Stop("A repeating timer has no end. Use separate one-time reminders within the requested span or ask for clarification.")
         if not self.past.busy:
             step.pop("mark", None)              # which change of the notes to take back: only undo says that, never a brain
+            if why := unasked.left(step, self.order, self.talk):
+                raise Stop(why)
         extra = self.host and self.host.owner(step["do"])
         if not isinstance(extra, extras.Extra):         # what the words of somebody else's add-on mean is its own business
             small.flags(step)
