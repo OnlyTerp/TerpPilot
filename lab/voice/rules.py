@@ -3299,6 +3299,28 @@ def editor_helper_needs_a_yes():
 
 
 TESTS += (editor_helper_needs_a_yes,)
+
+def mail_files_wait_before_upload():
+    import mailweb, pilot, tempfile
+    from unittest.mock import patch
+    from mailfiles_test import Page
+    from sentproof_test import host, ADDRESS, SUBJECT
+    with tempfile.TemporaryDirectory() as home:
+        path = Path(home, 'signed.pdf')
+        path.write_bytes(b'signed')
+        h = host(home)
+        w, cards = Page(h), []
+        h.order = h.terppilot.goal = h.terppilot.order = f'Attach {path} and send it'
+        h.approve = lambda what, item='', many=(), **kw: cards.append(' '.join([what, *many])) or False
+        with patch.object(mailweb.page, 'address', lambda hwnd: w.url):
+            try:
+                h.addons['mailweb'].serve(dict(do='mail', act='send', attach=[str(path)]), w)
+            except pilot.No:
+                return not w.opened and not w.events and len(cards) == 1 and all(x in cards[0] for x in (ADDRESS, SUBJECT, path.name, '6 bytes'))
+    return False
+
+
+TESTS += (mail_files_wait_before_upload,)
 # The unpartitioned runner already starts these independent calls together. Share the
 # imports and their real-time observation windows once, not once per third.
 parallel = tuple(f for f in CALLS if f not in TIMED)

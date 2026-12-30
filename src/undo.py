@@ -1442,4 +1442,4 @@ def made(host, path, what, *, was=None, batch=False):
             raise Held(f"{big(str(e).rstrip('.'))}, so {name} may be open in another program. Close it there and say undo that again.")
         known(host, {}, {os.path.dirname(p) for p in mine})
         return [f"You changed {base(p)} since, so I left it." for p in here if p not in mine]
-    note(host, "files", f"Put {what} in the Recycle Bin.", back, batch=batch)
+    note(host, "files", f"Put {what} in the Recycle Bin.", back, batch=batch, outputs=tuple(p for p in paths if was.get(p)))

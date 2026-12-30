@@ -3397,13 +3397,13 @@ class TerpPilot:
                         outline_hwnd = dialog
         if what and page and do == "click" and not painted and not background:
             getattr(window, "reach", bool)(row)     # raises if something lies over it: then there is nothing to ask him yet
-        if page and (send := sentproof.interface(step, window, row)):
+        if (page or sentproof.native_mail(window)) and (send := sentproof.interface(step, window, row)):
             if self.guest or background or painted or before_press or menu_offer or step.get("careful"):
                 raise Stop("Use the mail, chat or calendar step so I can verify the result.")
             if gate:
                 step, row = verified(step, row)
             check(final=True)
-            return self.serve(send, window)       # reads the whole draft and asks for this one send
+            return self.serve(sentproof.carry(given, send), window)       # key normalization must not lose the attempt id
         if what:
             time.sleep(.06)
             native_row = row and not page and not painted and not getattr(window, "term", None)

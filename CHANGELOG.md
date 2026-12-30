@@ -7,6 +7,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### New
 
 - **Somebody more in the mail.** In Thunderbird, Outlook, Gmail and Outlook on the web, say who gets a copy or who should not get it, in the same breath or once the draft is open. The question before sending names everybody. Try this: "Reply that Thursday works and cc Tom." Then "Take Tom off again."
+- **Files in your email.** Check who gets it, the message and every file before the upload starts. If a file is missing, changes or cannot be verified in the draft, it does not send. Try this: “Attach the newest PDF to this draft and send it.”
+
 - **Point at the list you just heard.** Jobs, files, windows, rows, links and choices in a form: say which one by number, name or colour, and go on from there. If two fit, it asks by name. Try this: "What was I doing?" Then "Go on with the last one." Or "Open the other one."
 - **Say it your way.** Many more ways to say an order work at once in Godot, Roblox Studio, VS Code, spreadsheets and everyday questions, and still only when all of the sentence fits. Try this: "Run just the open scene." or "Trim what you just wrote to two sentences."
 - **Several coding agents from one list.** With Codex or OMP connected to the project in your editor, each task gets a local branch and folder of its own, after your yes. "What's left?" and "Who is waiting for me?" tell you more, and finished work is tested before it is joined on a new local branch. Nothing is pushed. Try this: "Fix the login bug, add dark mode and write tests for the shop, three agents."
