@@ -5213,9 +5213,18 @@ class TerpPilot:
                 except (Stop, OSError, PermissionError):
                     pass
                 self.pressed = press
+            if not self.steps and (recovery.unsure or self.stuck and plain.late(self.stuck[2])):
+                return finish("unverified", self.unsure(""))
             if recovery.reason and not recovery.asked:
                 return finish(recovery.kind, self.form_failure(recovery.reason) if recovery.kind == "fail" else recovery.reason)
-            return last_look() if self.steps else finish("unverified" if self.stuck else "ask", self.unsure(""))
+            if self.steps:
+                return last_look()
+            if self.stuck and not self.stuck[1] and plain.why(self.stuck[2]) == tongue.say("I can't find that control now"):
+                return finish("ask", "Which app or control do you mean?")
+            say = self.unsure("")
+            if not say.endswith(("?", "？", "؟")):
+                say += " " + tongue.say("What should I do next?")
+            return finish("ask", say)
 
         def batch_gap():
             if not progress or game or mode:
@@ -5319,6 +5328,9 @@ class TerpPilot:
 
         def finish(status, say, *, app_changed=False, **extra):
             later = score = ""
+            # A substituted question needs the same follow-up as one the planner asked itself.
+            if status in ("fail", "unverified") and not (self.steps or game or mode or self.guest) and (say or "").endswith(("?", "？", "؟")):
+                status = "ask"
             if status == "done" and later_up and self.steps and self.steps[-1]["do"] == "window" and not (self.halted or self.gone()):
                 with contextlib.suppress(Stop):     # it was all he wanted
                     self.window = desktop.view(later_up[-1], True)
@@ -6440,7 +6452,10 @@ class TerpPilot:
                     elif not plain.twice(e) and not isinstance(e, Hint):
                         if isinstance(step.get("id"), (list, dict)):      # a list or the like cannot be looked up, and that must not end the job
                             step.pop("id", None)
-                        self.stuck = step, step.get("called") or (self.saw[1].get(step.get("id")) or ("", step.get("name")))[1], e if isinstance(e, Stop) else "I did not get that step right"
+                        reason = e if isinstance(e, Stop) else "I did not get that step right"
+                        if not self.sent_off and plain.late(reason):
+                            reason = plain.why(reason)   # timed out checking, not pressing: no uncertain delivery
+                        self.stuck = step, step.get("called") or (self.saw[1].get(step.get("id")) or ("", step.get("name")))[1], reason
                         if recovery:
                             recovery.stuck = self.stuck
                     elif isinstance(e, Aside):
@@ -7222,6 +7237,8 @@ class TerpPilot:
         press, window = self.pressed, self.window
         if not self.steps:
             return self.form_failure("")
+        if not press and self.filled:
+            return truth.form_progress(self.trail, plain.unseen("", lack))
         new = list(press.new(window).values()) if press and window and press.window == window.at["window_id"] else []
         return plain.unseen(press and f"{press.did} {press.name}", lack, [t for t in new if re.search(r"[^\W\d]{2}", t)][:2] if len(new) < 15 else ())
 
@@ -7405,7 +7422,7 @@ class TerpPilot:
                 self.serve(extra, page)
                 self.first = self.first or spent()
                 text = "; ".join(self.told) or self.plainly()
-                if extra["do"] in ("pointed", "playit") and text.endswith("?"):         # two things were as near
+                if extra["do"] in ("pointed", "playit", "before") and text.endswith("?"):         # two things were as near
                     self.open = True
                     return end("ask", text, quick=False)
                 return end("done", text if text[-1:] in ".!?" else text + ".", quick=not self.told, proof=["read back"])
@@ -7456,7 +7473,7 @@ class TerpPilot:
                 had = [r["label"] for r in page.body]
                 hit = reflex.find(goal, page) if had != [r["label"] for r in page.filled()] else None
             preference = None
-            if his := self.recollect("names"):  # "open the studio": what he calls it, and which app he prefers
+            if (his := self.recollect("names")) is not None:  # "open the studio": what he calls it, and which app he prefers
                 literal = hit
                 hit = tastes.hit(goal, hit, page, look if page is not None and not game else lambda: [], desktop, his)
                 if hit and hit is not literal and hit.kind in ("app", "app on", "move"):
@@ -7501,14 +7518,15 @@ class TerpPilot:
                 launch = self.prepare_open(desktop, hit.value, preference)
             if hit.kind in ("app", "go", "far tab"):
                 self.emit("doing", step=step, name=hit.name)
+            reported = None                    # act already told the bar and the voice; only the timing and name are replaced below
             if hit.kind == "click" and seen:
                 self.act(step, page)            # raises when nothing in the picture changed
-                self.steps.pop()
+                reported = self.steps.pop()
                 self.first = spent()
             elif hit.kind == "click" and not web:
                 before = page.describe()
                 self.act(step, page)            # reads the window again and lets go if the control changed
-                self.steps.pop()
+                reported = self.steps.pop()
                 self.first, moved, until = self.first or spent(), False, time.perf_counter() + 1.5
                 while not self.kept and not moved and time.perf_counter() < until:
                     time.sleep(.05)
@@ -7563,7 +7581,7 @@ class TerpPilot:
                     return end("done", "This is already the top.", quick=True, proof=["seen"])
             elif hit.kind == "scroll":
                 self.act(step, page, part=part)
-                self.steps.pop()
+                reported = self.steps.pop()
             elif hit.kind == "timer":
                 told = self.services["timer"](step, page) or ""
             else:
@@ -7591,10 +7609,13 @@ class TerpPilot:
                 return end("declined", gaming.NO)
             return end(*self.sorry(e))      # it may have gone out, so the brain must not do it again unseen
         self.first, self.draft = self.first or spent(), None
-        self.steps.append(dict(step, ms=spent(), name=hit.name))
+        record = reported if reported is not None else step.copy()
+        record.update(ms=spent(), name=hit.name)
+        self.steps.append(record)
         self.even = self.past.count
         self.served += hit.kind not in ("click", "tab") and (web or hit.kind != "scroll")        # seen to come up, or read back; what a press led to is for the check at the end
-        self.emit("step", step=step, ok=True, ms=spent(), name=hit.name)
+        if reported is None:
+            self.emit("step", step=step, ok=True, ms=record["ms"], name=hit.name)
         if web and hit.kind == "click" and not getattr(page, "doc", page):
             page.read()                         # the page is gone for a moment, or the browser's own question lies over it
         if self.kept and self.kept.state != "yes":
