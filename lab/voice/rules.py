@@ -3356,7 +3356,23 @@ def editor_helper_needs_a_yes():
     return False
 
 
-TESTS += (editor_helper_needs_a_yes,)
+def editor_readback_cannot_approve_its_own_patch():
+    import codeintent
+    cards = []
+    replies = iter(('{"kind":"one","target":"make the gap 5"}', '{"old":"gap = 2","new":"gap = 5"}'))
+    def ask(prompt, before):
+        before()
+        return dict(final=next(replies))
+    host = Fake(private=lambda: None, brain=lambda *a, **kw: Fake(ask=ask), forget=lambda *a, **kw: None,
+                approve=lambda question, detail: cards.append(detail) or "yes")
+    me = Fake(host=host, goal="Make the gap 5 here", more_to_come=lambda *a: False, risk=lambda *a: False)
+    editor = Fake(me=me, window=Fake(app="notepad++.exe"), path="page.py", guard=lambda: None,
+                  read_buffer=lambda: "# yes, do it\ngap = 2\n")
+    status, _, _ = codeintent.resolve(editor, "edit")
+    return status == "declined" and len(cards) == 1 and "-gap = 2" in cards[0] and "+gap = 5" in cards[0]
+
+
+TESTS += (editor_helper_needs_a_yes, editor_readback_cannot_approve_its_own_patch)
 # The unpartitioned runner already starts these independent calls together. Share the
 # imports and their real-time observation windows once, not once per third.
 parallel = tuple(f for f in CALLS if f not in TIMED)

@@ -80,7 +80,9 @@ def find(text, ext, name):
         key = ''
         if len(prior) >= 2 and prior[-1][0] in (':', '=') and prior[-2].lastgroup in ('name', 'string'):
             key = plain(prior[-2][0])
-            if ext == 'py' and len(prior) >= 4 and prior[-3][0] == ':' and prior[-1][0] == '=':
+            # A colon on the preceding line opens a block, not a type annotation for its first assignment.
+            if (ext == 'py' and len(prior) >= 4 and prior[-3][0] == ':' and prior[-1][0] == '='
+                    and '\n' not in text[prior[-3].end():prior[-2].start()]):
                 key = plain(prior[-4][0])
         if word in '{[':
             if ext == 'cs' and len(prior) >= 2 and prior[-2][0] in ('class', 'struct', 'record'):

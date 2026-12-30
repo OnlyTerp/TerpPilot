@@ -9,6 +9,7 @@ import codepatch
 from codewindow import Editor
 import knobs
 import native
+import openfile
 import pc
 import playtest
 
@@ -64,18 +65,19 @@ class Native(Editor):
         self.paste(value)
         return self.buffer() == text[:start] + value + text[end:]
 
-    def change(self, *, discard):
+    def change(self, *, discard, unsaved_only=False):
+        import codeintent
         self.me.host.private()
         text = self.read_buffer()
         if discard:
             disk = self.disk()
             if text == disk:
-                if re.search(r'\bunsaved\b', self.me.goal, re.I):
+                if unsaved_only or re.search(r'\bunsaved\b', self.me.goal, re.I):
                     return 'answer', 'There are no unsaved changes in this file.', 0
                 return 'fail', 'There are no unsaved changes. I cannot safely restore the Git index in this editor.', 0
             if disk is None or len(disk) > 48000 or '\0' in disk:
                 return 'fail', 'I could not verify the saved version of this file.', 0
-            if self.me.host.approve('Discard unsaved changes and restore the version on disk', self.path) is not True:
+            if not codeintent.approve(self, text, disk, 'Discard unsaved changes and restore the version on disk'):
                 return 'declined', 'I left the file alone.', 0
             if self.disk() != disk:
                 raise pc.Trouble('The saved version changed. I left the file alone.')
@@ -87,6 +89,8 @@ class Native(Editor):
             if isinstance(edit, str):
                 return 'ask', edit, 1
             old, new, say = edit
+            if not codeintent.approve(self, text, text.replace(old, new, 1)):
+                return 'declined', 'I left the file alone.', 1
         start = text.index(old)
         with borrow.Clip(self.window) as self.clip:
             if not self.replace(text, start, start + len(old), new, discard=discard):
@@ -124,8 +128,8 @@ class Scintilla(Native):
     def buffer(self):
         self.guard()
         size = knobs.send(self.at, 2006)
-        if not 0 < size <= 48000:
-            raise pc.Trouble('I need a nonempty UTF-8 file under 48 KB.')
+        if not 0 < size <= openfile.MOST:
+            raise pc.Trouble('I need a nonempty UTF-8 file under 3 MB.')
         raw = self.clip.copied(lambda: knobs.send(self.at, 2419, 0, size))  # SCI_COPYRANGE preserves his selection
         self.guard()
         if (self.clip.owed or raw is None or len(raw.encode('utf-8')) != size
@@ -211,7 +215,7 @@ class Studio(Native):
     def buffer(self):
         self.guard()
         doc = self.document.Object('TextDocument')
-        if doc.EndPoint.AbsoluteCharOffset > 48001:
+        if doc.EndPoint.AbsoluteCharOffset > openfile.MOST + 1:
             raise pc.Trouble('That file is too large for one edit.')
         raw = doc.StartPoint.CreateEditPoint().GetText(doc.EndPoint)
         self.newline = '\r\n' if '\r\n' in raw else '\n'

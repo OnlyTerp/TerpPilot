@@ -210,7 +210,7 @@ class Editor:
             self.clip.put(after)
             def selected():
                 self.guard()
-                if self.clip.text() != after:
+                if not self.clip.ours() or self.clip.text() != after:
                     raise pc.Trouble('The clipboard changed. I did not paste.')
             self.key('ctrl+v', selected)
             time.sleep(.08)
@@ -227,7 +227,7 @@ class Editor:
         with borrow.Clip(self.window) as self.clip:
             text = self.buffer()
             start = text.find(literal)
-            if len(text) > 48000 or start < 0 or start != text.rfind(literal):
+            if len(text) > openfile.MOST or start < 0 or start != text.rfind(literal):
                 return 'ask', 'I need text that occurs once in this file. Which passage?'
             self.navigate(text, start, start + len(literal))
         return 'done', 'Selected the text in ' + os.path.basename(self.path) + '.'
@@ -262,10 +262,10 @@ class Editor:
         until(box)
         said = ':'
         for sign in str(line):
-            self.window.chord(sign, stay=holds(said))
+            self.key(sign, holds(said))
             said += sign
             until(lambda: (at := box()) and at.GetCurrentPropertyValue(page.VALUE) == said)
-        self.window.chord('enter', stay=holds(said))
+        self.key('enter', holds(said))
         until(lambda: not box() and self.at(f'Ln {line}, Col 1', f'Ln {line:,}, Col 1'))
         self.guard()
 
@@ -289,7 +289,7 @@ class Editor:
                 if i % 32 == 0:
                     self.guard()
                 self.me.check()
-                self.window.chord(key, stay=self.me.check)
+                self.key(key, self.me.check)
         if self.selection() != text[start:end]:
             raise pc.Trouble('The selected text differs from the request. I did not type.')
         # Verify the position too. Two numbers can have the same old value.
@@ -341,7 +341,7 @@ class Editor:
             if text is not None and not text.startswith('version https://git-lfs.github.com/spec/'):
                 return text.removeprefix('\ufeff').replace('\r\n', '\n')
 
-    def change(self, *, discard=False):
+    def change(self, *, discard=False, unsaved_only=False):
         """A single reversible paste. Only an approved Git discard writes to disk."""
         import page
         import playtest
@@ -369,7 +369,7 @@ class Editor:
             if disk is None or not text or len(text) > 48000 or len(disk) > 48000:
                 return 'fail', 'I could not safely compare this file with its saved copy.', 0
             save = text == disk
-            if save and re.search(r'\b(?:unsaved|saved)\b', me.goal, re.I):
+            if save and (unsaved_only or re.search(r'\b(?:unsaved|saved)\b', me.goal, re.I)):
                 return 'answer', 'There are no unsaved changes in this file.', 0
             old, new = text, self.indexed() if save else disk
             if new is None or '\0' in new or '\ufffd' in new or '\r' in new:
@@ -378,7 +378,8 @@ class Editor:
                 return 'answer', 'There are no unstaged changes in this file.', 0
             what = ('Discard unstaged changes and save the version from the Git index' if save else
                     'Discard unsaved changes and restore the version on disk')
-            if me.host.approve(what, self.path) is not True:
+            import codeintent
+            if not codeintent.approve(self, old, new, what):
                 return 'declined', 'I left the file alone.', 0
             say = f'Discarded {"unstaged" if save else "unsaved"} changes in {os.path.basename(self.path)}.'
         else:
@@ -410,6 +411,10 @@ class Editor:
         if me.more_to_come(dict(do='type')) or me.risk(dict(do='set', id=r['id'], value=new), window):
             return 'fail', 'I left the file alone.', calls
 
+        if not discard:
+            import codeintent
+            if not codeintent.approve(self, text, text.replace(old, new, 1)):
+                return 'declined', 'I left the file alone.', calls
         document = pattern.DocumentRange.GetText(-1) if discard else file.shown
         if discard and document not in (text, text + '\n'):
             return 'fail', 'The editor changed. I did not paste.', calls
@@ -499,18 +504,6 @@ class Editor:
                     return 'unproven', 'I could not verify the restored file on disk.', 0
         return 'done', playtest.clean(say), calls
 
-    def explain(self):
-        import playtest
-        self.me.host.private()
-        text = self.read_buffer()
-        answer, calls = codepatch.ask(self.me.host, codepatch.EXPLAIN, self.me.goal,
-                                      os.path.basename(self.path), text, self.guard)
-        if not answer.strip():
-            return 'fail', 'I could not explain that function from this file.', calls
-        if self.read_buffer() != text:
-            return 'fail', 'The file changed while I was reading it.', calls
-        return 'answer', playtest.clean(answer.strip()), calls
-
     def assignment(self, name):
         ext = os.path.splitext(self.path)[1].casefold()[1:]
         if ext not in codevalue.LEX:
@@ -544,6 +537,9 @@ class Editor:
         if after != before:
             if self.me.more_to_come(dict(do='type')) or self.me.risk(dict(do='set', id=None, value=after), self.window):
                 return 'fail', 'I left the file alone.'
+            import codeintent
+            if not codeintent.approve(self, before, after):
+                return 'declined', 'I left the file alone.'
             if not self.write_buffer(before, after):
                 return 'unproven', 'I could not verify both changes. Please check before saving.'
         return 'done', ' and '.join(f'{name} is {value}' for name, value in changes) + '.'
@@ -561,9 +557,6 @@ class Editor:
 
     def edit(self, name, value, previous):
         ext = os.path.splitext(self.path)[1].casefold()[1:]
-        file = openfile.of(self.window)
-        if name and file and file.path == self.path and file.whole and (ext not in codevalue.LEX or not codevalue.find(file.text, ext, name)):
-            return None                         # "Make the tax rate 15 percent instead of 13": no name that stands there, so it takes a model
         if ext not in codevalue.LEX:
             return 'ask', 'Which JSON, Python, Lua, C# or INI file should I edit?'
         self.guard()
@@ -580,9 +573,18 @@ class Editor:
                 lines = ', '.join(str(text.count('\n', 0, at) + 1) for at, _ in hits[:4])
                 return 'ask', f'I found {len(hits)} matches for {name}, on lines {lines}. Which one?'
             start, end = hits[0]
-            if text[start:end] != value and not self.replace(text, start, end, value):
-                return 'unproven', 'I could not verify the change in the editor. Please check before saving.'
-            self.me.last_number = self.hwnd, self.path, fingerprint(text[:start] + value + text[end:]), name, time.monotonic() + 120, self.me.past.job
+            after = text[:start] + value + text[end:]
+            if text != after:
+                import codeintent
+                if self.me.more_to_come(dict(do='type')) or self.me.risk(dict(do='set', id=None, value=value), self.window):
+                    return 'fail', 'I left the file alone.'
+                if not codeintent.approve(self, text, after):
+                    return 'declined', 'I left the file alone.'
+                if self.buffer() != text:
+                    return 'fail', 'The file changed before I could edit it.'
+                if not self.replace(text, start, end, value):
+                    return 'unproven', 'I could not verify the change in the editor. Please check before saving.'
+            self.me.last_number = self.hwnd, self.path, fingerprint(after), name, time.monotonic() + 120, self.me.past.job
             return 'done', f'{name} is {value} in {os.path.basename(self.path)}.'
 
     def save(self):

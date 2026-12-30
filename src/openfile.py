@@ -8,9 +8,9 @@ A private file, such as .env, is never read for a model.
 import os
 import re
 
+import codeapps
 import privacy
 
-PROGRAMS = ("code.exe", "code - insiders.exe", "cursor.exe", "windsurf.exe")
 INSIDE = "vscode-file://vscode-app/"
 PAGE = 500                                  # lines of it that VS Code shows to other programs at a time
 MOST = 3_000_000                            # letters. A longer file is a log or a dump
@@ -51,7 +51,7 @@ def private(name):
 
 
 def fits(window):
-    return (getattr(window, "app", "") or "").casefold() in PROGRAMS and str(getattr(window, "url", "") or "").startswith(INSIDE)
+    return codeapps.workbench(getattr(window, "app", "") or "", getattr(window, "url", ""))
 
 
 def its_name(row):
@@ -61,7 +61,9 @@ def its_name(row):
 
 def shows_private(title):
     """Is a private file open in this window of a code editor? Then no model gets its picture either."""
-    m = re.fullmatch(rf"[\s{DOT}]*(\S.*?)(?: - .*)? - (?:Visual Studio Code|Cursor|Windsurf)(?: - .*)?", title or "")
+    if (title or "").startswith("Antigravity IDE - "):
+        return private(title.split(" - ")[1].lstrip(DOT + " "))
+    m = re.fullmatch(rf"[\s{DOT}]*(\S.*?)(?: - .*)? - (?:Visual Studio Code|Cursor|Grok Build|Windsurf|Antigravity(?: IDE)?|VSCodium)(?: - .*)?", title or "")
     return bool(m) and private(m[1])
 
 
@@ -130,7 +132,7 @@ def on_disk(path):
     return text if len(text) <= MOST and "\0" not in text else None
 
 
-def of(window):
+def of(window, *, saved_only=False):
     """The open file, or nothing when no code is in front."""
     import page
     row = box(window)
@@ -151,7 +153,8 @@ def of(window):
     if file.private:
         file.text = file.shown = ""
         return file
-    return fill(file, on_disk(path) if path else None, bool(dirty) or DOT in (window.title or ""))
+    dirty = bool(dirty) or DOT in (window.title or "")
+    return fill(file, on_disk(path) if path and not (saved_only and dirty) else None, dirty)
 
 
 def fill(file, disk, dirty):

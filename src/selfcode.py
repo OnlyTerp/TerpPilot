@@ -293,7 +293,9 @@ def handle(actor, window, goal, start):
     if app in codeapps.APPS and action in ('value', 'function', 'fix'):
         import deskwork
         direct = deskwork.intent(app, goal)
-        if direct == 'edit' or (not name and isinstance(direct, tuple)):
+        import codeintent
+        if direct == 'edit' or (not name and (isinstance(direct, tuple)
+                or action == 'value' and codeintent.source(window, goal) and not CHECK.search(goal))):
             return None
     hwnd = window.at['window_id']
     changed = False
