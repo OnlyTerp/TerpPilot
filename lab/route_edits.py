@@ -92,5 +92,17 @@ def vscode(host, doc):
     editor.me = Box(host=host, goal=host.goal, more_to_come=lambda _: False, risk=lambda *a: None)
     editor.path, editor.guard, editor.key = doc['file'], lambda: None, key
     editor.buffer, editor.selection = lambda: doc['text'], lambda: selected
+
+    def navigate(text, start, end):
+        nonlocal selected
+        selected = text[start:end]
+        return lambda: True
+
+    def settled(check, *args, **kw):
+        if not check():
+            raise AssertionError('the selection never came')
+
+    # The motions of the cursor are codewindow_test's; here only what gets into the file counts.
+    editor.synchronized_buffer, editor.navigate, editor.await_selection = lambda pattern: doc['text'], navigate, settled
     with patch.object(codewindow.borrow, 'Clip', lambda w: nullcontext(clip)):
         return editor.change()
