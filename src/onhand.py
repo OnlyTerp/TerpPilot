@@ -2,7 +2,7 @@
 
 Never what sends, buys, deletes, publishes, signs in or needs a yes for any other reason, and never what does not show."""
 import re
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote
 
 import disguise
 import effects
@@ -26,7 +26,7 @@ def leads(url, said):
     if not url or url == "#" or re.fullmatch(r"(?i)javascript:\s*(?:void\s*\(?0?\)?)?;?", url):
         return False
     way = re.match(r"([A-Za-z][\w+.-]*):(?!\d)", url)
-    return bool(way and way[1].casefold() not in ("http", "https") or PROGRAM.search(unquote(urlsplit(url).path)) or disguise.acts(url, said))
+    return bool(way and way[1].casefold() not in ("http", "https") or PROGRAM.search(unquote(disguise.split(url).path)) or disguise.acts(url, said))
 
 
 def advert(window, row):

@@ -7,9 +7,10 @@ import difflib
 import re
 import time
 from collections import namedtuple
-from urllib.parse import parse_qsl, quote, urlsplit
+from urllib.parse import parse_qsl, quote
 
 import deck
+import disguise
 import onhand
 import page as pages
 import phrasing
@@ -257,11 +258,8 @@ def named_tab(title):
 def host_of(url):
     """The site that this address really leads to, whatever else is written in it. Nothing for a script, a file or another program."""
     url = str(url or "").strip()
-    try:
-        parts = urlsplit(url if "//" in url.partition("?")[0] else "//" + url)
-        return (parts.hostname or "") if parts.scheme in ("", "http", "https") and not parts.username else ""
-    except ValueError:
-        return ""
+    parts = disguise.split(url if "//" in url.partition("?")[0] else "//" + url)
+    return (parts.hostname or "") if parts.scheme in ("", "http", "https") and not parts.username else ""
 
 
 def film(url):
@@ -298,7 +296,7 @@ MIXED = re.compile(r"(?:My )?Mix(?:$|\s*[-\u2013\u2014]\s)")
 def things(rows, url):
     """What can be played there, in its order: no advert, no channel, and not the one that is open already."""
     here, advert, found, last, bare_link = key_of(url), reflex.paid(rows), {}, None, None
-    site = (urlsplit(url or "").hostname or "").removeprefix("www.")
+    site = (disguise.split(url or "").hostname or "").removeprefix("www.")
     google = FINDER.search(site) and "google" in site
     for r in rows:
         label = r.get("label") or ""
@@ -416,7 +414,7 @@ class Playit:
     def media(window):
         """Is a site or an app in front that is there for playing? By its address or its name, without reading it."""
         url = str(getattr(window, "url", "") or "")
-        return bool(url and MEDIA.search(urlsplit(url).hostname or "") or TITLED.search(str(getattr(window, "title", "") or "") or pages.native.title(window.at["window_id"])) or str(getattr(window, "app", "")).casefold() == tunes.APP)
+        return bool(url and MEDIA.search(disguise.split(url).hostname or "") or TITLED.search(str(getattr(window, "title", "") or "") or pages.native.title(window.at["window_id"])) or str(getattr(window, "app", "")).casefold() == tunes.APP)
 
     def quick(self, said, window):
         if self.choice and time.time() - self.choice[0] < 90 and (step := self.chosen(said)):
@@ -507,7 +505,7 @@ class Playit:
     def place(self, window):
         """Which page that is: its site, its path and what was searched for there."""
         url = str(getattr(window, "url", "") or "")
-        return url and (*urlsplit(url)[1:3], self.sought(window).casefold())
+        return url and (*disguise.split(url)[1:3], self.sought(window).casefold())
 
     def sentences(self):
         """What TerpPilot said last, the newest first: what came of requests, and what its voice said by itself."""
@@ -553,7 +551,7 @@ class Playit:
                     return self.lyrics(page)
                 if "subs" in step:
                     return self.subs(page, step["subs"] is not False)
-                here = not step.get("hunt") and (not on or HOSTS.get(on, "") == (urlsplit(page.url).hostname or "").removeprefix("www."))
+                here = not step.get("hunt") and (not on or HOSTS.get(on, "") == (disguise.split(page.url).hostname or "").removeprefix("www."))
                 if here and (hit := self.which(step, name, page, choice)):
                     if isinstance(hit, str):
                         self.outcome = hit
@@ -634,7 +632,7 @@ class Playit:
     @staticmethod
     def sought(page):
         """What this page is a search for, if it is one."""
-        return next((v for k, v in parse_qsl(urlsplit(page.url or "").query) if k in ASKED_AS), "")
+        return next((v for k, v in parse_qsl(disguise.split(page.url or "").query) if k in ASKED_AS), "")
 
     def searched(self, name, page):
         """Is this page a search for that?"""
@@ -707,7 +705,7 @@ class Playit:
         for r in page.body:
             if r["role"] in ("Button", "CheckBox") and REPEATS.fullmatch(r["label"] or "") and "ytp-" not in str(r.get("hint")):
                 return self.repeat(page, r, on)
-        if not re.search(r"(?:^|\.)youtube\.com$", urlsplit(page.url).hostname or "") or not plays_at(page.url):
+        if not re.search(r"(?:^|\.)youtube\.com$", disguise.split(page.url).hostname or "") or not plays_at(page.url):
             raise Unsure("nothing here repeats what plays")
         item = self.menu(page)
         if not item:
@@ -784,7 +782,7 @@ class Playit:
     def fetch(self, page):
         """The page's own Download, where it has one."""
         row = next((r for r in page.body if r["role"] in ("Button", "Hyperlink") and re.fullmatch(r"(?i)download(?: video| track| file)?", r["label"] or "") and not onhand.advert(page, r)), None)
-        site = next((k.title().replace("tube", "Tube").replace("cloud", "Cloud") for k, h in HOSTS.items() if (urlsplit(page.url).hostname or "").removeprefix("www.") == h), "This page")
+        site = next((k.title().replace("tube", "Tube").replace("cloud", "Cloud") for k, h in HOSTS.items() if (disguise.split(page.url).hostname or "").removeprefix("www.") == h), "This page")
         if not row:
             self.outcome = f"{site} has no download button here."
             return
@@ -877,7 +875,7 @@ class Playit:
     def find(self, page, name, on, some, shown=False, ours=False):
         """Looks for it on the site he uses, and plays the best of what comes. ours: he only said "it", and this is what TerpPilot had named."""
         me, desk = self.host.terppilot, self.host.desktop
-        site = (urlsplit(page.url).hostname or "").removeprefix("www.") if page is not None else ""
+        site = (disguise.split(page.url).hostname or "").removeprefix("www.") if page is not None else ""
         app = str(getattr(self.window, "app", "")).casefold() == tunes.APP
         on = on or ("spotify" if app else next((k for k, h in HOSTS.items() if site == h), "youtube"))
         if on == "spotify" and (music := getattr(self.host, "addons", {}).get("tunes")):        # in the app there is no address to go to, only its search box
