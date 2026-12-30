@@ -1221,8 +1221,8 @@ class Office:
     DO, PROMPT = {"cells", "doc"}, ""           # the planner is told in around, and only while there is something to use it on
     CELLS = """The cells are not among the controls. Work in them with these steps only; never click, type or press keys for them:
 {"do":"cells","put":[["Rent",900],["Food","=B2*2"]],"at":"A5"}   values from this cell on, row by row, all in one step. Also a single value. null leaves a cell as it is, "" empties it. Numbers without quotes, dates as "2026-03-31", formulas in English with commas.
-{"do":"cells","swap":["A2:F2","A7:F7"]}   exchange just these two rows of values, in one step. Use every column of the records. Never sort or retype them to swap.
-{"do":"cells","copy":"A1:F7","at":"H1"}   copy a block of values into empty cells. Add "trim":"B" to clean up spaces in the copy of source column B. Use copy instead of put even for part of a list, to keep text codes and long notes intact. Copy and swap: visible plain data only, no formulas; formatting stays in place.
+{"do":"cells","swap":["A2:F2","A7:F7"]}   exchange just these two rows of values in place, in one step. Include every column of the records. No copy, sort or put needed.
+{"do":"cells","copy":"A1:F7","at":"H1"}   only for a requested copy. Copy exactly the requested rows into empty cells; skip excluded rows at the source, using separate blocks for gaps. Never retype IDs or notes. Add "trim":"B" to clean spaces in the copy of source column B. Copy and swap: visible plain values only, no formulas; formatting stays in place.
 {"do":"cells","total":"C"}      the right formula under the last row of that column. Also "as":"average", "count", "max" or "min".
 {"do":"cells","table":"month"}   selected table with headers. month: live monthly totals, owes: largest customer balance, due: overdue count and amount, late: highlight every overdue row, names: clean names alongside, chart: plot marked columns, combine: stack three open tables, explain or repair: selected formula. Use these instead of calculating from the preview. late knows no other limit: for "over 30 days late" read, then look on just those rows.
 {"do":"cells","sort":"B","down":true}    the whole table by a column; header and total row stay where they are. "all":true when the first row is no header.
@@ -1654,8 +1654,7 @@ They are checked here, so end with done and no checks. Answer questions about th
             raise Trouble("give two different rows covering the same columns")
         return self.transfer(app, a, b, True)
 
-    @staticmethod
-    def transfer(app, a, b, swap, trim=None):
+    def transfer(self, app, a, b, swap, trim=None):
         """Move literal records without retyping a preview. Both writes share one checked undo step."""
         if isinstance(app, Excel) and getattr(app.book, "AutoSaveOn", False) is True:
             raise Trouble("Excel is saving this workbook automatically. Use a local copy for this change")
@@ -1684,6 +1683,12 @@ They are checked here, so end with done and no checks. Answer questions about th
             question = Ask(f"Swap the values in {called(a)} and {called(b)} on {app.title()}",
                            f"{cut(str(before[0]), 220)} with {cut(str(other[0]), 220)}",
                            (app.identity(), a, b, first, second))
+        else:
+            order = getattr(self.host, "order", "") or getattr(self.host, "said", "") or ""
+            if not re.search(rf"\b{letters(b[1])}\$?{b[0] + 1}\b", order, re.I):
+                change = "" if trim is None else f", trimming spaces in column {letters(b[1] + trim)}"
+                question = Ask(f"Copy {called(a)} to {called(b)} on {app.title()}{change}",
+                               cut(str(before[0]), 220), (app.identity(), a, b, trim, first))
 
         def go():
             app.write(b, first)

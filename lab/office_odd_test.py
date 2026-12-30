@@ -212,11 +212,19 @@ def workbook():
 def handoff():
     memo = "alpha " * 2020 + "door 54"
     x = Excel([["ID", "Owner", "Notes"], ["230", "  Kai   Yu ", memo]])
+    x.book.FullName, x.book.Hwnd = "Directory.xlsx", 42
     try:
         hint = x.o.around()
         check("a long cell has a way to read the omitted end", '"read":"C2"' in hint and "door 54" in x.do(read="C2", part=3))
         check("parts cannot silently skip another cell", x.do(read="B2:C2", part=1).startswith("NO:"))
+        x.host.order = "Make a clean copy at E10, trim the names."
+        x.host.yes = False
         got = x.do(copy="A1:C2", at="E1", trim="B")
+        check("a destination he did not name needs his go-ahead", x.host.asked and "no" in got and (1, 5) not in x.sheet.raw, got)
+        x.host.order = "Make a clean copy at e1:g2, trim the names."
+        x.host.asked.clear()
+        got = x.do(copy="A1:C2", at="E1", trim="B")
+        check("no extra question for the named empty destination", not x.host.asked, got)
         check("trim just the named column while copying the full records", x.opened().values((1, 4, 1, 6)) == [["230", "Kai Yu", memo]]
               and x.sheet.raw[2, 2] == "  Kai   Yu ", got)
         got = x.do(copy="A1:C2", at="J1", trim="D")
@@ -225,6 +233,7 @@ def handoff():
         x.close()
     x = Excel([["Name", "Notes"], ["Amy", "  =1+1 "], ["Bob", None]])
     try:
+        x.host.order = "Copy to D1, trimming spaces from notes."
         got = x.do(copy="A1:B3", at="D1", trim="B")
         check("trimming text never activates a formula", x.opened().values((1, 4, 1, 4)) == [["=1+1"]], got)
         got = x.do(copy="A2:B3", at="B3")
@@ -261,6 +270,10 @@ def records():
         check("a two-row range is not permission to sort the other records", got.startswith("NO:") and read() == rows, got)
         for bad in (["A2:C2", "A3:B3"], ["A2:C2", "B2:D2"], ["A2:C3", "A3:C4"]):
             check("mismatched or overlapping rows stay put", x.do(swap=bad).startswith("NO:") and read() == rows)
+        x.host.approve = lambda *a: x.sheet.raw.update({(2, 3): "Changed"}) or True
+        got = x.do(copy="A1:C4", at="J1")
+        check("no stale consent for a suggested copy after a record changed", "changed" in got and (1, 10) not in x.sheet.raw, got)
+        x.sheet.raw[2, 3] = note
         x.host.approve = lambda *a: x.sheet.raw.update({(4, 3): "East"}) or True
         got = x.do(**swap)
         check("no stale consent after one record changes", "changed" in got and read() == rows[:3] + [["Bea", "035", "East"]], got)
