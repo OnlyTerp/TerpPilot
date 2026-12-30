@@ -272,6 +272,8 @@ def cover(look, p, _, by):
     x = [Thing("area", Area(W - 1.55, 0, 1.55, H), None, "accent"), Thing("round", Area(W - 4.1, -2.2, 6.2, 6.2), None, "accent"), Thing("area", Area(0, H - 1.25, W, 1.25), None, "accent")]
     decor = [x[("band", "round", "foot").index(look.shape)]]
     fore = "tint" if look.dark else "accent"
+    if look.rgb(fore) == look.rgb("deep"):          # his logo has one strong colour: then its second one, or none
+        fore = "third"
     decor = [d._replace(fill=fore) for d in decor]
     if look.dark and look.shape != "round":
         decor = [d._replace(fill="ink") for d in decor]
@@ -401,6 +403,10 @@ def process(look, p, a, by):
 
 def table(look, p, a, by):
     note = p.get("note")
+    if len(p["rows"][0]) < 4 and len(p["rows"]) < 7 and all(len(c) < 28 for r in p["rows"] for c in r):         # a small table is no wider than the eye can follow, and larger
+        t = grid(look, p["head"], p["rows"], a._replace(w=a.w * (.6 if note else .72)), 24, bool(p.get("total")), most=.8)
+        side = text(look, (a.x + a.w * .7, a.y + .2, a.w * .3, t.at.h - .2), [(note, 0)], Level(22, "ink"), anchor="ctr", name="Note") if note else None
+        return Sheet("Small table", "paper", [title(look, a.title, p["title"]), t] + [side] * bool(note))
     room = a._replace(h=a.h - .65) if note else a
     t = grid(look, p["head"], p["rows"], room, 20, bool(p.get("total")), most=.72)
     out = [title(look, a.title, p["title"]), t]
@@ -560,15 +566,23 @@ def number_format(p):
     unit, places = p.get("unit") or "", max((len(str(v).partition(".")[2]) if v != int(v) else 0) for v in p["values"])
     core = "#,##0" + ("." + "0" * places if places else "")
     sign = unit.replace('"', "")
-    return f'"{sign}"{core}' if sign in ("$", "€", "£", "¥") else f'{core}"{sign if sign in ("%", "k", "K", "M") else " " + sign}"' if sign else core
+    if sign in ("$", "€", "£", "¥"):
+        return f'"{sign}"{core}'
+    return f'{core}"{sign}"' if len(sign) < 2 and sign else core         # a word behind every number only takes its room
+
+
+def series(p):
+    """[(name, its numbers)], one row of numbers or two."""
+    return [(p.get("name") or "Value", p["values"])] + ([(p["second"]["name"], p["second"]["values"])] if p.get("second") else [])
 
 
 def workbook(p):
     """The numbers behind the chart, for "Edit data"."""
     book = Pack()
     main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-    row = lambda i, name, v: f'<row r="{i}"><c r="A{i}" t="inlineStr"><is><t>{esc(name)}</t></is></c>' + (f'<c r="B{i}"><v>{v}</v></c>' if isinstance(v, (int, float)) else f'<c r="B{i}" t="inlineStr"><is><t>{esc(v)}</t></is></c>') + "</row>"
-    rows = row(1, "", p.get("name") or "Value") + "".join(row(i, a, b) for i, (a, b) in enumerate(zip(p["labels"], p["values"]), 2))
+    cell = lambda at, v: f'<c r="{at}"><v>{v}</v></c>' if isinstance(v, (int, float)) else f'<c r="{at}" t="inlineStr"><is><t>{esc(v)}</t></is></c>'
+    columns = [["", *p["labels"]]] + [[name, *values] for name, values in series(p)]
+    rows = "".join(f'<row r="{i}">' + "".join(cell(f"{'ABC'[c]}{i}", v) for c, v in enumerate(row)) + "</row>" for i, row in enumerate(zip(*columns), 1))
     book.add("xl/workbook.xml", f'<workbook xmlns="{main}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>', "spreadsheetml.sheet.main")
     book.add("xl/worksheets/sheet1.xml", f'<worksheet xmlns="{main}"><sheetData>{rows}</sheetData></worksheet>', "spreadsheetml.worksheet")
     book.link("xl/workbook.xml", "worksheet", "xl/worksheets/sheet1.xml")
@@ -580,28 +594,35 @@ def workbook(p):
 
 def plot(look, p):
     """One set of numbers. The one that matters is in the accent colour and the others step back."""
-    n, kind, mark, form = len(p["values"]), p.get("kind", "column"), p.get("mark"), esc(number_format(p))
+    two = len(series(p)) > 1
+    n, kind, mark, form = len(p["values"]), p.get("kind", "column"), None if two else p.get("mark"), esc(number_format(p))
     size = lambda s, role: f'<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="{s}00" b="0">{look.fill(role)}{latin(look, "body")}</a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>'
     cats = "".join(f'<c:pt idx="{i}"><c:v>{esc(v)}</c:v></c:pt>' for i, v in enumerate(p["labels"]))
-    vals = "".join(f'<c:pt idx="{i}"><c:v>{v}</c:v></c:pt>' for i, v in enumerate(p["values"]))
     line = kind == "line"
-    paint = f'<c:spPr><a:ln w="44450" cap="rnd">{look.fill("accent")}<a:round/></a:ln></c:spPr><c:marker><c:symbol val="circle"/><c:size val="9"/><c:spPr>{look.fill("accent")}<a:ln><a:noFill/></a:ln></c:spPr></c:marker>' if line else f'<c:spPr>{look.fill("accent" if mark is None else "soft")}</c:spPr><c:invertIfNegative val="0"/>'
     dots = "" if line or mark is None else f'<c:dPt><c:idx val="{mark}"/><c:invertIfNegative val="0"/><c:bubble3D val="0"/><c:spPr>{look.fill("accent")}</c:spPr></c:dPt>'
     show = '<c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/>'
     mute = "".join(f'<c:dLbl><c:idx val="{i}"/><c:delete val="1"/></c:dLbl>' for i in range(1, n - 1) if line and i != mark and p["values"][i] != max(p["values"]))
     labels = f'<c:dLbls>{mute}<c:numFmt formatCode="{form}" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>{size(16, "ink")}<c:dLblPos val="{"t" if line else "outEnd"}"/>{show}</c:dLbls>'
-    ser = (f'<c:ser><c:idx val="0"/><c:order val="0"/><c:tx><c:strRef><c:f>Sheet1!$B$1</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>{esc(p.get("name") or "Value")}</c:v></c:pt></c:strCache></c:strRef></c:tx>{paint}{dots}{labels}'
-           f'<c:cat><c:strRef><c:f>Sheet1!$A$2:$A${n + 1}</c:f><c:strCache><c:ptCount val="{n}"/>{cats}</c:strCache></c:strRef></c:cat>'
-           f'<c:val><c:numRef><c:f>Sheet1!$B$2:$B${n + 1}</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="{n}"/>{vals}</c:numCache></c:numRef></c:val>' + ('<c:smooth val="0"/>' if line else "") + "</c:ser>")
+    ser = ""
+    for k, (name, values) in enumerate(series(p)):
+        col, role = "BC"[k], "soft" if k or mark is not None else "accent"
+        vals = "".join(f'<c:pt idx="{i}"><c:v>{v}</c:v></c:pt>' for i, v in enumerate(values))
+        paint = (f'<c:spPr><a:ln w="44450" cap="rnd">{look.fill(role)}<a:round/></a:ln></c:spPr><c:marker><c:symbol val="circle"/><c:size val="9"/><c:spPr>{look.fill(role)}<a:ln><a:noFill/></a:ln></c:spPr></c:marker>' if line else
+                 f'<c:spPr>{look.fill(role)}</c:spPr><c:invertIfNegative val="0"/>')
+        ser += (f'<c:ser><c:idx val="{k}"/><c:order val="{k}"/><c:tx><c:strRef><c:f>Sheet1!${col}$1</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>{esc(name)}</c:v></c:pt></c:strCache></c:strRef></c:tx>{paint}{dots}{labels}'
+                f'<c:cat><c:strRef><c:f>Sheet1!$A$2:$A${n + 1}</c:f><c:strCache><c:ptCount val="{n}"/>{cats}</c:strCache></c:strRef></c:cat>'
+                f'<c:val><c:numRef><c:f>Sheet1!${col}$2:${col}${n + 1}</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="{n}"/>{vals}</c:numCache></c:numRef></c:val>' + ('<c:smooth val="0"/>' if line else "") + "</c:ser>")
     drawn = (f'<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>{ser}<c:marker val="1"/><c:axId val="111"/><c:axId val="222"/></c:lineChart>' if line else
-             f'<c:barChart><c:barDir val="{"bar" if kind == "bar" else "col"}"/><c:grouping val="clustered"/><c:varyColors val="0"/>{ser}<c:gapWidth val="{45 if n > 3 else 80}"/><c:axId val="111"/><c:axId val="222"/></c:barChart>')
-    low = min(p["values"])
-    base = low - (max(p["values"]) - low) * .35 if line and low > 0 else None
+             f'<c:barChart><c:barDir val="{"bar" if kind == "bar" else "col"}"/><c:grouping val="clustered"/><c:varyColors val="0"/>{ser}<c:gapWidth val="{45 if n > 3 else 80}"/>{"<c:overlap val=" + chr(34) + "-5" + chr(34) + "/>" if two else ""}<c:axId val="111"/><c:axId val="222"/></c:barChart>')
+    every = [v for _, values in series(p) for v in values]
+    low = min(every)
+    base = low - (max(every) - low) * .35 if line and low > 0 else None
     flat = kind == "bar"
+    legend = f'<c:legend><c:legendPos val="t"/><c:overlay val="0"/>{size(16, "ink")}</c:legend>' if two else ""
     axes = (f'<c:catAx><c:axId val="111"/><c:scaling><c:orientation val="{"maxMin" if flat else "minMax"}"/></c:scaling><c:delete val="0"/><c:axPos val="{"l" if flat else "b"}"/><c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/>'
             f'<c:spPr><a:ln w="12700">{look.fill("line")}</a:ln></c:spPr>{size(16, "muted")}<c:crossAx val="222"/><c:crosses val="autoZero"/><c:auto val="0"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="1"/></c:catAx>'
             f'<c:valAx><c:axId val="222"/><c:scaling><c:orientation val="minMax"/>{f"<c:min val={chr(34)}{max(0, base):.6g}{chr(34)}/>" if base is not None else "" if low < 0 else "<c:min val=" + chr(34) + "0" + chr(34) + "/>"}</c:scaling><c:delete val="1"/><c:axPos val="{"b" if flat else "l"}"/><c:numFmt formatCode="{form}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="111"/><c:crosses val="autoZero"/></c:valAx>')
-    return (f'<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" {NS.partition(" xmlns:p=")[0]}><c:roundedCorners val="0"/><c:chart><c:autoTitleDeleted val="1"/><c:plotArea><c:layout/>{drawn}{axes}<c:spPr><a:noFill/></c:spPr></c:plotArea>'
+    return (f'<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" {NS.partition(" xmlns:p=")[0]}><c:roundedCorners val="0"/><c:chart><c:autoTitleDeleted val="1"/><c:plotArea><c:layout/>{drawn}{axes}<c:spPr><a:noFill/></c:spPr></c:plotArea>{legend}'
             f'<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>{size(16, "ink")}<c:externalData r:id="rId1"><c:autoUpdate val="0"/></c:externalData></c:chartSpace>')
 
 
@@ -797,7 +818,7 @@ class Deck:
                 self.pack.add(at, plot(look, t.data), "drawingml.chart")
                 self.pack.usual["xlsx"] = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 self.pack.link(at, "package", self.pack.add(f"ppt/embeddings/terp{self.n}.xlsx", workbook(t.data)))
-                said = page["title"] + ": " + ", ".join(f"{a} {b}" for a, b in zip(t.data["labels"], t.data["values"]))
+                said = page["title"] + ": " + ", ".join(f"{a} {b}" for a, b in zip(t.data["labels"], t.data["values"])) + (f"; {t.data['second']['name']}: {t.data['second']['values']}" if t.data.get("second") else "")
                 out += (f'<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="{n}" name="Chart" descr="{esc(said)}"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>{frame(t.at, "p:xfrm")}<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">'
                         f'<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="{self.pack.link(part, "chart", at)}"/></a:graphicData></a:graphic></p:graphicFrame>')
             elif t.kind == "picture":
@@ -917,5 +938,5 @@ def words(sheet):
         elif t.kind == "table":
             out += [c for row in ([t.data["head"]] if t.data["head"] else []) + t.data["rows"] for c in row if c]
         elif t.kind == "chart":
-            out += t.data["labels"]
+            out += t.data["labels"] + ([name for name, _ in series(t.data)] if t.data.get("second") else [])
     return out

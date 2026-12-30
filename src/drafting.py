@@ -117,6 +117,14 @@ def halved(story, pages):
     return dict(story, pages=out)
 
 
+def tabled(story, n):
+    """The same numbers as a table, for a chart that this program draws badly."""
+    p = story["pages"][n - 1]
+    rows = [[label, *(f"{values[i]:,}" for _, values in deckfile.series(p))] for i, label in enumerate(p["labels"])]
+    new = dict(page="table", title=p["title"], head=["", *(name for name, _ in deckfile.series(p))], rows=rows, total=False, note=p.get("note", ""), **({"say": p["say"]} if p.get("say") else {}))
+    return dict(story, pages=[new if i == n else q for i, q in enumerate(story["pages"], 1)])
+
+
 class Desk:
     """One order for a draft, from the notes to the open file. part: the Office part, which knows the window and the model."""
 
@@ -177,6 +185,10 @@ class Desk:
                 pages, said = e.pages, "These pages have too many words for the room there is. Make them shorter, or use another kind of page. Keep the facts:\n- " + "\n- ".join(f"page {n}: {why}" for n, why in e.pages.items())
             except pageproof.Unfit as e:
                 pages, said = {}, f"The rendered pages have a fault: {e}. Use fewer words there."
+                n = int(m[1]) if slides and (m := re.search(r"(?:slide|page) (\d+)", str(e))) else 0
+                if n and turn and made.story["pages"][n - 1]["page"] == "chart":        # what no fewer words can mend
+                    made = made._replace(story=tabled(made.story, n))
+                    continue
             if turn < tries and self.model:
                 made = self.mend(made, said)
             elif pages and slides:
@@ -202,6 +214,8 @@ class Desk:
         return raw
 
     model = True
+    only = None                 # the one page that he wants changed
+    rounds = ROUNDS             # looks at the pages. None if he asked only for other colours or for speaker notes: then no word of his changes
 
     def doubt(self, question):
         """The model once more, but in a conversation that did not write the text."""
@@ -214,16 +228,16 @@ class Desk:
             made = self.mend(made, "A reader who has only the notes says that these are not in them. Take them out or say what the notes say:\n- " + "\n- ".join(bad))
         return made
 
-    def mend(self, made, said, shorter=False, only=None):
-        return made._replace(story=tale.closed(tale.mended(self.ask, opened(made.story), tale.Notes(made.notes, made.wish), said, made.story.get("count"), made.story.get("pictures", ()), made.story.get("say", False), made.single, shorter, only)))
+    def mend(self, made, said, shorter=False):
+        return made._replace(story=tale.closed(tale.mended(self.ask, opened(made.story), tale.Notes(made.notes, made.wish), said, made.story.get("count"), made.story.get("pictures", ()), made.story.get("say", False), made.single, shorter, self.only)))
 
     def finished(self, made, path):
         """Looked at and mended, three rounds at most. The best of them stays. (made, what is still not right)"""
-        made, raw = self.laid(self.founded(made) if self.model else made, path)
-        if not self.model:
-            return made, ""
+        if not self.model or not self.rounds:
+            return self.laid(made, path)[0], ""
+        made, raw = self.laid(self.founded(made), path)
         best = kept = None
-        for turn in range(ROUNDS):
+        for turn in range(self.rounds):
             try:
                 grades = critic.judged(self.see, critic.drawn(raw), CALLED[made.story["kind"]])
             except (ImportError, OSError, RuntimeError) as e:
@@ -236,7 +250,7 @@ class Desk:
             if better:
                 best, kept = (worth, made, grades, turn), path.read_bytes()
             said = critic.complaint(grades)
-            if not said or not better or turn == ROUNDS - 1:
+            if not said or not better or turn == self.rounds - 1:
                 break
             new = self.mend(made, said)
             if new.story == made.story:
@@ -373,16 +387,19 @@ def change(part, window, goal, slide, asked, model):
         slide = len(s.get("pages", ())) if slide == -1 else slide
         if s["kind"] != "slides" or not 1 <= slide <= len(s["pages"]):
             raise Trouble(f"there are only {len(s['pages'])} slides" if s["kind"] == "slides" else "that is not a presentation")
+    desk.only = slide
     if colours(goal):
+        desk.rounds = 0
         new = made._replace(brand=his(desk, made.folder, s["kind"] == "slides", goal))
     else:
         if not model:
             raise Trouble("that needs your model, and it cannot be reached now")
         speak = "notes" in wish
+        desk.rounds = 0 if speak else ROUNDS
         new = made._replace(wish=made.wish + "\n" + goal, story=dict(s, say=s.get("say") or speak))
         said = f"He has seen it and says: {json.dumps(goal, ensure_ascii=False)}." + (f" Change page {slide} only." if slide else "")
         said += ' Add "say" to every page: what he says to it in 1 to 3 short spoken sentences, without repeating the page. Change nothing else.' if speak else "".join(" " + how for p, how in HOW if p.search(wish))
-        new = desk.mend(new, said, bool(HOW[0][0].search(wish)), slide)
+        new = desk.mend(new, said, bool(HOW[0][0].search(wish)))
         mood = next((m for p, m in MOOD if p.search(wish)), None)
         if whole and mood and not speak:
             new = new._replace(story=dict(new.story, mood=mood))

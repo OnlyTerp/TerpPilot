@@ -42,7 +42,7 @@ TONE = (r"(?:(?:a (?:bit|little|lot)|much|even|slightly|way) )?(?:(?:more|less) 
 OURS = r"(?:in|with|to|use|into|using) (?:our|my|the company) (?:(?:own|company|brand|corporate|house) )?(?:colou?rs?|brand(?:ing)?|look|style|template|logo|design|fonts?)"
 CHANGES = [re.compile(x) for x in (
     rf"(?:make|get|turn|give|put|keep|do|rewrite|redo|set) (?:{THING}|{WHERE})(?: (?:be|sound|look|feel|read))? {TONE}(?: and {TONE})?(?: please)?", rf"{TONE}(?: and {TONE})?(?: (?:on|in|for) (?:{WHERE}|{THING}))?(?: please)?",
-    rf"(?:put|make|do|redo|show|get|set|turn|change) {THING} {OURS}(?: please)?", rf"(?:make|do|redo) {THING} (?:look )?(?:like|match) (?:our|my) (?:\w+ )?(?:template|brand|colou?rs?|style)(?: please)?", rf"{OURS}(?: please)?",
+    rf"(?:put|make|do|redo|show|get|set|turn|change) {THING} {OURS}(?: please)?", rf"(?:put {THING} in|make {THING}|use|take|with|in|change {THING} to) (?:(?:the|our|my) )?(?:colou?rs? [0-9a-f]{{6}}|(?=[0-9]*[a-f])(?=[a-f]*[0-9])[0-9a-f]{{6}})(?: please)?", rf"(?:make|do|redo) {THING} (?:look )?(?:like|match) (?:our|my) (?:\w+ )?(?:template|brand|colou?rs?|style)(?: please)?", rf"{OURS}(?: please)?",
     rf"(?:add|write|give me|make|put in) (?:(?:some|short|brief|the|me) )*(?:speaker|speaking|presenter) notes(?: (?:to|for|on|under) (?:{WHERE}|(?:each|every|all)(?: of)?(?: the)? slides?|{THING}))?(?: please)?")]
 
 

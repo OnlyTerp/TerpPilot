@@ -54,7 +54,7 @@ class Brain:
 def facts():
     n = story.Notes(NOTES)
     for text, bad in [("New phones by March 14", []), ("1480 a month", []), ("$1.48k a month", []), ("$1,840 a month", ["1,840"]), ("Live on April 14", ["April"]), ("Signed by Friday", ["Friday"]), ("Repair costs $9,300", []),
-                      ("Call Marcus about it", ["Marcus"]), ("Sign with Dana Ruiz", []), ("19 missed calls", ["19"]), ("Twelve phones", ["twelve"]), ("41 missed calls", []), ("It may work", []), ("Ready in May", ["May"]), ("Live in Q3", ["Q3"]), ("It costs €1,480 a month", ["€"])]:
+                      ("Call Marcus about it", ["Marcus"]), ("Sign with Dana Ruiz", []), ("19 missed calls", ["19"]), ("Twelve phones", ["twelve"]), ("41 missed calls", []), ("It may work", []), ("Ready in May", ["May"]), ("Live in Q3", ["Q3"]), ("It costs €1,480 a month", ["€"]), ("1 480 a month", [])]:
         got = n.strange(text)
         check(f"{text!r} against the notes", [x.casefold() for x in got] == [x.casefold() for x in bad], got)
     check("things on a page may be counted", not n.strange("Four clinics", 4) and n.strange("Four clinics", 2))
@@ -70,6 +70,17 @@ def facts():
     check("a quote must be word for word", "page 2" in story.false(story.settle(s, "slides"), n))
     s = deck(); s["pages"].insert(1, dict(page="chart", title="Calls are lost every week", labels=["Jan", "Feb"], values=[41, 44]))
     check("a chart has only numbers of the notes", "44" in story.false(story.settle(s, "slides"), n)["page 2"])
+    check("the writer cannot make up open points", story.meant(["What support costs", "The delivery address", "Whether Dana likes blue"], n, "slides") == ["What support costs"], story.meant(["What support costs", "The delivery address", "Whether Dana likes blue"], n, "slides"))
+    rows = story.Notes("first shop: 2023 sales 212k, 2024 268k, on Canal St\nmon 84 tue 112")
+    check("a year beside a number stays a year", not rows.strange("212,000 in 2023 and 268k in 2024 on Canal Street, Monday 84"), rows.strange("212,000 in 2023 and 268k in 2024 on Canal Street, Monday 84"))
+    long = story.settle(deck(date="Thursday, September 18, 7 pm, in the laundry room of the house"), "slides")
+    check("nothing is cut off in the middle of a word", long["date"].endswith("of the house"))
+    s = deck(); s["pages"].insert(1, dict(page="compare", title="Search got faster", left=dict(name="Before", points=["41"]), right=dict(name="After", points=["9300"])))
+    check("one point on each side is no comparison", any("no comparison" in x for x in story.poor(story.settle(s, "slides"), n)))
+    s = deck(); s["pages"].insert(1, dict(page="timeline", title="It takes a while", steps=[["March 14", "Live"], ["36 months", "Contract"], ["41 calls", "Lost"]]))
+    check("a duration is no date", any("real one" in x for x in story.poor(story.settle(s, "slides"), n)))
+    many = story.Notes(NOTES + "\nsales 212k, 268k, 341k")
+    check("a row of numbers that was left out is asked for", any("212k" in x for x in story.weigh(story.settle(deck(), "slides"), many)[1]))
     check("a promise that turned round is found", story.turned(story.settle(deck(open=["We promise weekend visits"]), "slides"), n) != [] )
 
 
@@ -127,7 +138,7 @@ ALL = dict(kind="slides", name="All", mood="calm", seed=0, open=[], by="Dana Rui
     dict(page="points", title="Five facts stand in rows", points=[[f"Fact {i}", "what it means"] for i in range(5)]), dict(page="number", title="It costs less", number="$1,480", label="a month", points=[["No", "fee"]]),
     dict(page="compare", title="Renting beats repair", better="right", left=dict(name="Repair", points=["$9,300"]), right=dict(name="Rent", points=["$1,480"])), dict(page="timeline", title="Four dates count", steps=[["May 1", "Start"], ["May 2", "Go"], ["May 3", "End"]]),
     dict(page="process", title="Three steps do it", steps=[["Survey", "count"], ["Install", "put"], ["Check", "call"]]), dict(page="table", title="North costs most", head=["Clinic", "Price"], rows=[["North", "$790"], ["Total", "$790"]], total=True, note="Without tax"),
-    dict(page="chart", title="Calls doubled", kind="column", unit="$", labels=["Jan", "Feb"], values=[12, 24.5], mark=1, note="More & more <each> month"), dict(page="quote", title="", words="I drove over instead.", by="A patient"),
+    dict(page="chart", title="Calls doubled", kind="column", unit="$", name="Lost", second=dict(name="Kept", values=[1, 2]), labels=["Jan", "Feb"], values=[12, 24.5], mark=1, note="More & more <each> month"), dict(page="quote", title="", words="I drove over instead.", by="A patient"),
     dict(page="next", title="We need a yes", steps=[["Sign", "Dana", "May 1"]], open=["The price"])])
 
 
@@ -261,6 +272,11 @@ def whole():
         check("undo leaves a draft alone that he has worked in", not back[0] and Path(shown[-1].FullName).exists(), back)
         host.terppilot.goal = "what is on slide 2"
         check("a question about it changes nothing", "ask directly" in said(lambda: x.o.serve(dict(do="doc", draft="change", slide=2), DEVICE)))
+        front[0] = office.PowerPoint(stand.bag(HWND=5, Presentation=Doc(shown[-1].FullName), Application=None))
+        minds["read"], minds["fast"] = Brain("must not be asked"), Brain("must not be asked")
+        was = x.o.drafts[shown[-1].FullName.casefold()].story["pages"]
+        got = order("use the colour #aa3322")
+        check("other colours change no word and need no model", "Changed it" in got and x.o.drafts[shown[-1].FullName.casefold()].story["pages"] == was and not minds["read"].heard + minds["fast"].heard, (got, minds["read"].heard))
         front[0] = office.Word(source)
         host.terppilot.goal = "send my notes to Dana"
         check("the planner alone cannot order a draft", "ask directly" in said(lambda: x.o.serve(dict(do="doc", draft="slides"), DEVICE)))

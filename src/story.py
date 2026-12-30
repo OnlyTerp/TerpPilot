@@ -25,7 +25,7 @@ RULES = """Rules, all of them checked by a program afterwards:
 - What is only meant for the writer stays out: reminders to himself, gossip, things he says not to mention. So does the word "notes".
 - An amount without a currency in the notes gets none here.
 - Never show part of a list as if it were all of it. Write numbers the usual way: 1,480 for 1480, February 20 for feb 20.
-- Plain words, active voice, sentence case. No exclamation marks, no emojis, no filler. Never: seamless, robust, leverage, unlock, elevate, empower, cutting-edge, game-changer, journey, solutions, "not just X but Y".
+- Plain words, active voice, sentence case, correct spelling and capital letters, also where the notes have none. No exclamation marks, no emojis, no filler. Never: seamless, robust, leverage, unlock, elevate, empower, cutting-edge, game-changer, journey, solutions, "not just X but Y".
 - Write in the language of the notes."""
 
 SLIDES = """You turn somebody's raw notes into slides that he can show as they are. First find the one thing the listeners should do or remember. Then tell it in as few pages as it takes, each with one thought.
@@ -38,18 +38,18 @@ SLIDES = """You turn somebody's raw notes into slides that he can show as they a
 - Choose the kind of page by what is in it, and do not use the same kind twice in a row if another fits.
 
 Answer with one JSON object and nothing else:
-{"name":"what this is, 2 to 5 words","mood":"calm|serious|warm|playful|bold","by":"who presents it, if the notes say so","date":"only if the notes give the date of the talk","pages":[...],"open":["..."]}
+{"name":"what this is, 2 to 5 words","mood":"calm|serious|warm|playful|bold","by":"who presents it, if the notes say so, never who listens","date":"only if the notes give the date of the talk","pages":[...],"open":["..."]}
 mood: serious for money and boards, calm for customers and work, warm for people, schools and neighbours, playful for children and fun, bold for games, launches and pitches.
 
 The kinds of page. The first page is always the title page.
 {"page":"title","title":"...","sub":"for whom or about what, up to 12 words"}
 {"page":"points","title":"...","points":[["2 to 5 words","what it means, up to 14 words"],...]}   2 to 5 points that prove the title. Not for steps, dates or numbers to compare
 {"page":"number","title":"...","number":"$1,480","label":"what the number is, up to 9 words","points":[["...","..."]]}   when one number carries the message. The title does not repeat the number but says what it means or what goes with it. 0 to 3 points
-{"page":"compare","title":"...","left":{"name":"...","points":["up to 9 words",...]},"right":{"name":"...","points":[...]},"better":"left|right|none"}   two options, before and after. 2 to 4 points each, about the same things in the same order. The title says which one wins and by what. better only if the notes say which one
-{"page":"timeline","title":"...","steps":[["March 2","up to 8 words"],...]}   3 to 6 real dates in order
+{"page":"compare","title":"...","left":{"name":"...","points":["up to 9 words",...]},"right":{"name":"...","points":[...]},"better":"left|right|none"}   two options, before and after. 2 to 4 points each, about the same things in the same order; for one number before and after take number. The title says which one wins and by what. better only if the notes say which one
+{"page":"timeline","title":"...","steps":[["March 2","up to 8 words"],...]}   3 to 6 real dates in order. A duration is no date
 {"page":"process","title":"...","steps":[["1 to 3 words","up to 10 words"],...]}   3 to 5 steps, one after the other
 {"page":"table","title":"...","head":["...","..."],"rows":[["...","..."],...],"note":"..."}   things with the same 2 to 5 facts each, up to 7 rows. A row "Total" only if the notes give the sums
-{"page":"chart","title":"what the numbers show","kind":"column|bar|line","unit":"$ or %% or a word","labels":["Jan",...],"values":[12,...],"mark":2,"note":"up to 14 words"}   3 to 12 numbers of one kind. bar for things with long names, line for more than 8 points in time. mark: which one the title is about, counted from 0
+{"page":"chart","title":"what the numbers show","kind":"column|bar|line","unit":"$, %% or nothing","name":"what the numbers are","labels":["Jan",...],"values":[12,...],"mark":2,"note":"up to 14 words"}   3 to 12 numbers of one kind. If the title compares two rows of numbers of the same kind, such as new and lost members, add the other row: "second":{"name":"...","values":[...]}. bar for things with long names, line for more than 8 points in time. mark: which one the title is about, counted from 0
 {"page":"quote","words":"exact words from the notes","by":"who said it"}   only for words somebody really said
 {"page":"picture","title":"...","file":"exact name from the list of pictures","points":[["...","..."]]}   %(pictures)s
 {"page":"next","title":"what is asked for or happens next","steps":[["what","who","when"],...]}   the last page, if the notes have something to do or to decide. "" for a who or a when that is not in the notes%(say)s"""
@@ -71,11 +71,11 @@ A block is one of these. "head" is its heading, 1 to 5 words:
 {"b":"points","head":"...","points":[["2 to 4 words","what it means"],...]}   or plain strings: "points":["...","..."]
 {"b":"table","title":"...","head":["Item","Price"],"rows":[["...","..."]]}   things with the same facts each. A row "Total" only if the notes give the sums
 {"b":"tasks","head":"...","tasks":[["what","who","when"],...]}   "" for a who or a when that is not in the notes
-{"b":"checks","head":"...","checks":[["what to do","who or when, or empty"],...]}   boxes to tick"""
+{"b":"checks","head":"...","checks":[["what to do","who or when, or empty"],...]}   boxes to tick, only in a checklist"""
 
 KINDS = {
     "offer": dict(what="an offer to a customer", title='title: what the customer gets, as a short sentence with the fact that counts: "New phones at all three clinics by March 14", never "Offer".',
-                  form='"title":"...","sub":"Offer for (customer)","by":"who offers","date":"...","intro":"1 or 2 sentences to the customer: what he gets and why it fits","blocks":[facts, then what he gets, then what it costs as a table if there are several prices, then terms]'),
+                  form='"title":"...","sub":"Offer for (customer)","by":"who offers","date":"...","intro":"1 or 2 sentences to the customer: what he gets and why it fits","blocks":[facts with the price among them, then what he gets, then what it costs as a table if there are several prices, then terms]'),
     "letter": dict(what="a letter", title="title: the subject line, with the fact it is about.",
                    form='"from":["name","address line"],"to":["name","address line"],"date":"...","title":"subject","greeting":"Dear ...,","body":["paragraph","paragraph",{"b":"points","points":["..."]}],"closing":"Kind regards,","sign":["name"]'),
     "report": dict(what="a report of one or two pages", title='title: the main finding as a short sentence, never "Report".',
@@ -88,11 +88,12 @@ KINDS = {
 DULL = re.compile(r"(?i)(?:the |our |your )?(?:overview|introduction|intro|agenda|background|summary|scope|price|pricing|cost|costs|delivery|terms|timeline|schedule|client|customer|team|details|notes|next steps|conclusion|report|minutes|offer|proposal|letter|checklist|update|results|status|"
                   r"problem|solution|goals?|budget|risks?|questions|deliverables|key (?:points|facts|takeaways))\W*")
 PUFF = re.compile(r"(?i)\b(?:seamless\w*|robust|leverag\w+|unlock\w*|elevat\w+|empower\w*|cutting[- ]edge|state[- ]of[- ]the[- ]art|game[- ]chang\w+|world[- ]class|revolutioni\w+|transformative|synerg\w+|holistic|streamlin\w+|not (?:just|only)\b.{3,40}\bbut)\b")
-BLANK = re.compile(r"(?i)\b(?:tb[adc]|to be (?:determined|confirmed|decided|announced)|not (?:provided|specified|given|stated))\b|\[[^\]]*\]|\?\?|_{3,}")
+BLANK = re.compile(r"(?i)\b(?:tb[adc]|to be (?:determined|confirmed|decided|announced)|(?:not|not yet) (?:provided|specified|given|stated|set|known|decided|fixed)|unknown|n/a)\b|\[[^\]]*\]|\?\?|_{3,}")
 MONTHS = {m[:3]: i for i, m in enumerate(when.MONTHS, 1)}
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 DATED = re.compile(r"(?i)\b(" + "|".join(when.MONTHS + [m[:3] for m in when.MONTHS] + ["sept"]) + r")\b\.?|\b((?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?s?)\b")
-FIGURE = re.compile(r"(?i)(?<![\w.,])(\d+(?:[.,' \u00a0\u202f]\d{3})*(?:[.,]\d+)?|\d*[.,]\d+)(?!\d)(?:\s*(k|m|mn|bn|b|thousand|million|billion)(?![^\W_]))?")
+WHEN = re.compile(rf"(?i)\b\d{{1,2}}[/.:]\d{{1,2}}\b(?:[/.]\d+)?|\b(?:{'|'.join(when.MONTHS + [m[:3] for m in when.MONTHS])})\.? \d{{1,2}}\b(?: ?[-+] ?\d{{1,2}}\b)?|\b\d{{1,2}}(?:st|nd|rd|th|am|pm| ?[ap]m)\b")
+FIGURE = re.compile(r"(?i)(?<![\w.,])(\d{1,3}(?:[.,' \u00a0\u202f]\d{3})+(?!\d)(?:[.,]\d+)?|\d+(?:[.,]\d+)?|[.,]\d+)(?!\d)(?:\s*(k|m|mn|bn|b|thousand|million|billion)(?![^\W_]))?")
 COINS = [(name, re.compile(rf"(?i)(?<![^\W\d_])(?:{rule})(?![^\W\d_])")) for name, rule in facts.MONEY.items()]
 SCALE = dict(k=1e3, thousand=1e3, m=1e6, mn=1e6, million=1e6, b=1e9, bn=1e9, billion=1e9)
 SMALL = dict(facts.TENS, first=1, second=2, third=3, both=2, once=1, twice=2, dozen=12, thirty=30, forty=40, fifty=50, sixty=60, seventy=70, eighty=80, ninety=90, hundred=100)
@@ -113,7 +114,10 @@ def amounts(text):
     out = []
     for m in FIGURE.finditer(re.sub(r"(?<=\d)\s*[x×]\s*(?=\d)", " x ", str(text))):
         n = value(m[1])
-        out.append((m[0].strip(), {n, round(n * SCALE[m[2].casefold()], 6)} if m[2] else {n}))
+        means = {n, round(n * SCALE[m[2].casefold()], 6)} if m[2] else {n}
+        if " " in m[1]:                         # "1 480" is one number, "gate 3 200 people" has two
+            means |= {value(x) for x in m[1].split(" ")}
+        out.append((m[0].strip(), means))
     return out
 
 
@@ -121,16 +125,20 @@ def counted(text):
     return {SMALL[w]: w for w in re.findall(r"[a-z]+", str(text).casefold()) if w in SMALL}
 
 
-def dates(text):
+def dates(text, loose=False):
+    """{month, or weekday + 100: how it is written}. loose: his notes, where a small "mon" is Monday too."""
     out = {}
     for m in DATED.finditer(str(text)):
         word = (m[1] or m[2]).casefold()
         if word == "may" and not (re.match(r"\s*\d", text[m.end():]) or re.search(r"(?i)(?:\d|\b(?:in|by|until|till|since|from|of|early|late|mid|this|next|last))\s+$", text[:m.start()])):         # else it is the verb
             continue
-        if m[2] and word in ("sat", "sun", "wed", "mon") and not m[2][0].isupper():
+        if not loose and m[2] and word in ("sat", "sun", "wed", "mon") and not m[2][0].isupper():
             continue
         out[MONTHS[word[:3]] if m[1] else DAYS.index(word[:3]) + 100] = m[0]
     return out
+
+
+SHORT = dict(st="street", rd="road", ave="avenue", blvd="boulevard", sq="square", ln="lane", mr="mister", dept="department", apt="apartment", feb="february", govt="government", uni="university", hosp="hospital")
 
 
 def bare(word):
@@ -142,13 +150,14 @@ class Notes:
         """more: what else may be named: his request, the names of his pictures."""
         self.text, self.table = text, " | " in text.partition("\n")[0]           # out of a sheet nobody has to use every row
         both = text + "\n" + more
-        self.amounts, self.counted, self.dates = {n for _, many in amounts(both) for n in many}, counted(both), dates(both)
+        self.amounts, self.counted, self.dates = {n for _, many in amounts(both) for n in many}, counted(both), dates(both, True)
         for m in re.finditer(r"\b(\d{1,2})[/.](\d{1,2})(?:[/.]\d{2,4})?\b", both):         # 3/14 may be written as March 14
             self.dates.update({int(x): m[0] for x in m.groups() if 1 <= int(x) <= 12})
         for m in re.finditer(r"\b\d{4}-(\d\d)-(\d\d)\b", both):
             self.dates[int(m[1])] = m[0]
             self.amounts.add(float(m[2]))
         self.words = {bare(w) for w in re.findall(r"[^\W\d_]+(?:['\u2019][^\W\d_]+)?", both)}
+        self.words |= {long for short, long in SHORT.items() if short in self.words}
         self.flat = re.sub(r"\W+", "", both.casefold())
         self.coins = {name for name, rule in COINS if rule.search(both)}
 
@@ -178,7 +187,10 @@ class Notes:
 def line(x, most=400):
     text = " ".join(str("" if x is None else x).split())
     text = re.sub(r"\*\*|`", "", text)
-    return text[:most]
+    text = re.sub(r"(?<=\w)'(?=\w)", "\u2019", text)
+    if len(text) > max(300, 3 * most):          # the writer hears it. Cut off here, half a word would stand on the page
+        raise ValueError(f"a text is far too long: {text[:60]}")
+    return text
 
 
 def summed(rows):
@@ -210,7 +222,7 @@ def three(steps):
 
 def page(p):
     """One page with exactly what its kind needs, or nothing if something is missing."""
-    kind, out = p.get("page"), dict(page=p.get("page"), title=line(p.get("title"), 160))
+    kind, out = p.get("page"), dict(page=p.get("page"), title=re.sub(r"(?<!\.)\.$", "", line(p.get("title"), 160)))
     if p.get("say"):
         out["say"] = line(p["say"], 700)
     if kind == "title":
@@ -237,12 +249,16 @@ def page(p):
             return None
         out.update(head=head, rows=rows[:9], total=summed(rows), note=line(p.get("note"), 140))
     elif kind == "chart":
-        labels, values = p.get("labels") or [], p.get("values") or []
-        with_numbers = [value(re.sub(r"[^\d.,]", "", v)) * (-1 if v.strip().startswith("-") else 1) if isinstance(v, str) and re.search(r"\d", v) else v for v in values]
-        if len(labels) != len(values) or not 2 <= len(values) <= 14 or not all(type(v) in (int, float) for v in with_numbers):
+        plain_ = lambda some: [value(re.sub(r"[^\d.,]", "", v)) * (-1 if v.strip().startswith("-") else 1) if isinstance(v, str) and re.search(r"\d", v) else v for v in some if v is not None]
+        labels, values = p.get("labels") or [], plain_(p.get("values") or [])
+        fine = lambda some: len(some) == len(labels) and all(type(v) in (int, float) for v in some)
+        if not 2 <= len(labels) <= 14 or not fine(values):
             return None
+        second = p.get("second") if isinstance(p.get("second"), dict) else {}
+        if second.get("name") and p.get("name") and fine(more := plain_(second.get("values") or [])):
+            out["second"] = dict(name=line(second["name"], 30), values=more)
         mark = p.get("mark")
-        out.update(kind=p.get("kind") if p.get("kind") in ("column", "bar", "line") else "column", unit=line(p.get("unit"), 14), labels=[line(x, 40) for x in labels], values=with_numbers,
+        out.update(kind=p.get("kind") if p.get("kind") in ("column", "bar", "line") else "column", unit=line(p.get("unit"), 14), name=line(p.get("name"), 30), labels=[line(x, 40) for x in labels], values=values,
                    mark=mark if type(mark) is int and 0 <= mark < len(values) else None, note=line(p.get("note"), 140))
     elif kind == "quote":
         out.update(words=line(p.get("words"), 300), by=line(p.get("by"), 80), title="")
@@ -294,6 +310,7 @@ def settle(raw, kind):
             raise ValueError("too few pages")
         if out["pages"][0]["page"] != "title":
             raise ValueError("the first page is not the title page")
+        out.update({k: "" for k in ("by", "date") if out[k] and out[k].casefold() in out["pages"][0]["sub"].casefold()})
         return out
     out.update(title=line(raw.get("title"), 160), sub=line(raw.get("sub"), 140), intro=line(raw.get("intro"), 500))
     out.update({k: "" for k in ("by", "date") if out[k] and out[k].casefold() in out["sub"].casefold()})
@@ -307,6 +324,8 @@ def settle(raw, kind):
         out["blocks"] = [b for b in map(block, raw.get("blocks") or []) if b]
         if kind == "checklist":                 # everything there is to do gets a box
             out["blocks"] = [dict(b="checks", head=b["head"], checks=[[t[0], ", ".join(filter(None, t[1:]))] for t in b["tasks"]]) if b["b"] == "tasks" else dict(b="checks", head=b["head"], checks=b["points"]) if b["b"] == "points" else b for b in out["blocks"]]
+        else:                                   # and boxes to tick stand nowhere else
+            out["blocks"] = [(dict(b="tasks", head=b["head"], tasks=[[*texts([c]), "", ""][:1] + ["", (texts([c]) + [""])[1]] for c in b["checks"]]) if any(not isinstance(c, str) for c in b["checks"]) else dict(b="points", head=b["head"], points=b["checks"])) if b["b"] == "checks" else b for b in out["blocks"]]
         if not out["blocks"] or not out["title"]:
             raise ValueError("no blocks")
     return out
@@ -343,7 +362,7 @@ def false(story, notes):
         if p.get("page") == "quote" and re.sub(r"\W+", "", p["words"].casefold()) not in notes.flat:
             bad.append(p["words"])
         if p.get("page") == "chart":
-            bad += [f"{v:g}" for v in p["values"] if abs(v) not in notes.amounts and abs(v) not in notes.counted]
+            bad += [f"{v:g}" for v in p["values"] + p.get("second", {}).get("values", []) if abs(v) not in notes.amounts and abs(v) not in notes.counted]
         if bad:
             out[name] = list(dict.fromkeys(bad))
     left = [w for t in story["open"] for w in notes.strange(t, len(story["open"]))]
@@ -375,15 +394,27 @@ def poor(story, notes, count=None, pictures=()):
             if key and key in seen:
                 out.append(f"{name}: the same title as page {seen[key]}")
             seen[key] = name.rpartition(" ")[2]
-            if p["page"] == "number" and p["number"].casefold() in t.casefold():
+            if p["page"] == "number" and (p["number"].casefold() in t.casefold() or any(a & b for _, a in amounts(p["number"]) for _, b in amounts(t))):
                 out.append(f"{name}: the title repeats the big number. Let it say what the number means, or the fact that goes with it")
             if p["page"] == "points" and not p["points"]:
                 out.append(f"{name}: a title with nothing to prove it. Join it with another page")
             for s in texts({k: v for k, v in p.items() if k != "title"}):
                 if len(s) > 12 and re.sub(r"\W+", " ", s.casefold()).strip() == key:
                     out.append(f"{name}: says its title again below it")
+            if p["page"] == "compare" and min(len(p[k]["points"]) for k in ("left", "right")) < 2:
+                out.append(f"{name}: one point on a side is no comparison. Make it a number page: the new number large, the old one below it")
+            if p["page"] == "timeline" and (len(p["steps"]) < 3 or any(not dates(s[0]) and not re.search(r"\b(?:19|20)\d\d\b|\bQ[1-4]\b|(?i:\b(?:week|day|month|year) \d)", s[0]) for s in p["steps"])):
+                out.append(f"{name}: a timeline needs three dates or more, and each step a real one. Use another kind of page")
             if p["page"] == "chart" and len(set(p["labels"])) < len(p["labels"]):
                 out.append(f"{name}: two labels are the same. Number them, such as 1st and 2nd, or use another kind of page")
+            if p["page"] == "number" and re.fullmatch(r"(?:19|20)\d\d", p["number"]):
+                out.append(f"{name}: a year is no big number. Take the number that the listeners should remember, or another kind of page")
+            if p["page"] == "next" and any(len(when_.split()) > 5 for _, _, when_ in p["steps"]):
+                out.append(f"{name}: the third thing of a step is only its date, or empty")
+            for x in p.get("points") or []:
+                own = {facts.stem(w) for w in re.findall(r"[^\W\d_]{4,}", " ".join(texts([x])).casefold())}
+                if len(own) > 2 and len(own & {facts.stem(w) for w in re.findall(r"[^\W\d_]{4,}", t.casefold())}) >= .7 * len(own):
+                    out.append(f"{name}: {' '.join(texts([x]))[:60]!r} only repeats the title. Say what the title does not, or leave it out")
             if p["page"] == "next" and any(len(who.split()) > 4 for _, who, _ in p["steps"]):
                 out.append(f"{name}: beside a step stands only the name of who does it")
             if p["page"] == "next" and any(not who and len(what.split()) < 3 for what, who, _ in p["steps"]):
@@ -397,12 +428,28 @@ def poor(story, notes, count=None, pictures=()):
     stems = lambda t: {facts.stem(w) for w in re.findall(r"[^\W\d_]{4,}", t.casefold())}
     for t in story["open"]:
         for name, p in parts(story):
-            if name != "the top" and any(len(stems(t)) > 1 and len(stems(t) & stems(" ".join(texts(x)))) >= .75 * len(stems(t)) for k in ("points", "steps", "tasks", "checks", "rows") for x in p.get(k) or []):
+            if name != "the top" and any(len(stems(t)) > 1 and len(stems(t) & stems(" ".join(texts(x)))) >= .6 * len(stems(t) - {"whether"}) for k in ("points", "steps", "tasks", "checks", "rows") for x in p.get(k) or []):
                 out.append(f"{name}: {t[:60]!r} is in open too. It stands there only")
     body = "\n".join(t for _, p in parts(story) for t in texts(p))
     _, _, extra = facts.turned(notes.text, body, "summary")
     out += [f"{x!r} is a promise that the notes do not make" for x in extra if not x.startswith('"')]
     return out
+
+
+LEFT = re.compile(r"(?i)\?|\b(?:tb[adc]|ask\w*|unclear|unknown|undecided|question|do we|(?:still|left|is|are) open|pending|missing|whether|maybe|nobody|no (?:idea|answer|price|date|quote|one)|not (?:sure|yet|known|decided|clear|fixed)|don'?t know|to (?:think|check|confirm|decide)|decid\w+|wait\w*|must agree|has to agree|if they want|find out|still)\b|_{2,}|:\s*[$\u20ac\u00a3?-]?\s*$")
+NEEDS = {"offer": r"price|cost|fee|pay|start|date|deliver\w*", "letter": r"address|name|date"}
+
+
+def meant(open_, notes, kind):
+    """Only what the notes themselves leave open. A writer who is asked for open points finds some everywhere."""
+    stems = lambda t: {facts.stem(w)[:5] for w in re.findall(r"[^\W\d_]{3,}", t.casefold())} - {"the", "and", "for", "who", "how", "what", "when", "wheth", "which", "still", "open", "are", "not", "has", "have", "will", "with", "from", "first"}
+    near = lambda a, b: any(x == y or min(len(x), len(y)) > 3 and (x.startswith(y) or y.startswith(x)) for x in a for y in b)
+    rows = [stems(r) for r in notes.text.splitlines() if LEFT.search(r)]
+    out = []
+    for t in open_:
+        if any(near(stems(t), r) for r in rows) or kind in NEEDS and re.search(rf"(?i)\b(?:{NEEDS[kind]})\b", t) and not re.search(rf"(?i)\b(?:{NEEDS[kind]})\b", notes.text):
+            out.append(t)
+    return out[:4]
 
 
 def turned(story, notes):
@@ -530,6 +577,7 @@ def written(ask, notes, kind, wish="", count=None, pictures=(), say=False, singl
         except (ValueError, TypeError, AttributeError, KeyError) as e:
             question = f"That was not the JSON object I need ({str(e)[:80]}). The object only, exactly in the form described."
             continue
+        story["open"] = meant(story["open"], notes, kind)
         story, wrong, bad = weigh(story, notes, count, pictures)
         if best is None or bad < best[1]:
             best = story, bad
@@ -548,6 +596,12 @@ def weigh(story, notes, count=None, pictures=()):
     gone = [f"{x!r} is open in the notes and missing in open" for x in lost(story, notes)]
     weak = poor(story, notes, count, pictures)
     left = unused(story, notes)
+    shown = {n for _, p in parts(story) for t in texts(p) for _, many in amounts(t) for n in many} | {n for _, p in parts(story) for t in texts(p) for n in counted(t)}
+    for row in notes.text.splitlines() if not notes.table else ():
+        figures = [(w, many) for w, many in amounts(WHEN.sub(" ", row)) if not any(1990 < n < 2100 for n in many)]
+        gone_ = [w for w, many in figures if not many & shown]
+        if len(figures) > 2 and gone_ and not KEPT.search(row):
+            weak.append(f"{line(row, 120)!r} is a row of numbers that belong together, in a chart or a table. Missing: {', '.join(gone_[:8])}")
     if not notes.table and len(left) > .25 * len(notes.text.splitlines()):
         weak.append("too much is left out. Find a place for what the reader needs of this: " + "; ".join(map(repr, left[:6])))
     return story, not_there + opposite + gone + weak, 5 * len(not_there) + 3 * len(opposite) + 2 * len(gone) + len(weak)
@@ -571,6 +625,7 @@ def mended(ask, story, notes, said, count=None, pictures=(), say=False, single=F
                 question = f"Page {only} only, and as one page. Write the whole object again with all the other pages as they were."
                 continue
             new = dict(story, pages=[new["pages"][only - 1] if i == only - 1 else p for i, p in enumerate(story["pages"])])
+        new["open"] = meant(new["open"], notes, story["kind"])
         _, wrong, bad = weigh(new, notes, count, pictures)
         gone = [x for x in unused(new, notes) if x not in unused(story, notes)]
         if len(gone) + len(unused(story, notes)) > allowed + 1:
