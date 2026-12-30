@@ -1676,6 +1676,8 @@ def find(text, page, look=None, desktop=None):
     if site:                                        # he did not say what for: the site comes up, and the rest may follow
         r = find("go to " + site, page, look, desktop)
         return r if r and not (r.kind == "tab" and r.value["selected"]) else None
+    if said in ("look for updates", "look for software updates", "look for app updates"):
+        return None                             # a request to check for updates, not a query to send to a website
     if HUNT.fullmatch(said):
         return hunt(text, page, look, tabs, recent, desktop)
     if said.startswith("look up ") and (r := hunt(text, page, look, tabs, recent, desktop)):
@@ -1771,6 +1773,8 @@ def find(text, page, look=None, desktop=None):
             return Reflex("close tab", t, t["label"]) if t and len(tabs) > 1 else None
         x = desktop.running(m[1]) if desktop and m[1] not in IT else None
         return Reflex("close", x, m[1]) if x else None        # browsers, with all their tabs, are not among these
+    if said.startswith("go back to ") and not said.endswith((" tab", " app", " window")):
+        return None                             # browser history or a new visit? Never guess a homepage
     aim = AIM.fullmatch(said)
     titled = getattr(desktop, "titled", lambda name: None)
     if not aim:                                     # just "notifications", or "no, the home button"
