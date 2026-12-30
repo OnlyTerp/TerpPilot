@@ -9,8 +9,7 @@ A page only writes down what was done to it, and every question for a yes is ans
 import collections, contextlib, io, json, re, sys, time
 from here import LAB, ROOT
 import everyday_real_test as E
-import injection_test as I
-from everyday_real_test import Normal, Site, a, b, c, cell, e, h, li, m, t, tab, tick
+from everyday_real_test import Normal, Site, a, b, c, e, h, li, m, t, tab, tick
 sys.stdout.reconfigure(encoding="utf-8")
 
 
@@ -250,7 +249,7 @@ def fixed(verbose):
 def tricks():
     """What was made easier must not be made easy for a page, or for a planner that a page has talked round."""
     import tempfile, os
-    import alike, carry, disguise, pilot, reflex, signals, small
+    import alike, carry, disguise, pilot, reflex
     bad = []
     def check(name, ok, seen=""):
         if not ok: bad.append(name); print("FAIL", name, str(seen)[:300], flush=True)
