@@ -213,8 +213,6 @@ def why_not() -> str:
 class Layer:
     def __init__(self, roots: Iterable[str | Path] | None = None):
         self.roots = [os.path.realpath(r) for r in roots] if roots is not None else covered()
-        if any((self.roots[0] + "/").startswith(e + "/") for e in (*EMPTY, "/run", "/dev")):
-            raise Trouble("your files are in a folder for scratch files")
         self.at = Path(tempfile.mkdtemp(prefix=f"terppilot-{os.getuid()}-", dir=self._where()))
         self.lock = claim(self.at)
         self.bare: tuple[str, ...] = ()             # of the roots, those that could not be copied after all. They can only be read
@@ -245,6 +243,8 @@ class Layer:
     def _start(self, args: list[str], cwd: str | Path, env: dict[str, str], trial: bool, share: list[tuple[str, str]], limits: dict[str, int], out: int, hide: Iterable[str] = ()) -> int:
         if self.p is not None and self.p.poll() is None:
             raise Trouble("something runs in that copy already")
+        if any((self.roots[0] + "/").startswith(e + "/") for e in (*EMPTY, "/run", "/dev")):
+            raise Trouble("your files are in a folder for scratch files")
         hold = tempfile.mkdtemp(prefix="hold", dir=self.at)
         for _, work in self.layers:                 # after a trial the kernel leaves a mark there, so that nobody uses this once more after a power cut
             wipe(f"{work}/work")
