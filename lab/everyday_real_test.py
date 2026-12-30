@@ -41,6 +41,7 @@ class Site(I.Page):
         if same := next((x for name, make in PAGES.items() if (x := make()).url == url), None):        # a page that is here as well
             self.title, self.url, self.words, self.rows = same.title, same.url, same.words, same.rows
             return
+        if "youtube.com/results" in url: self.rows = PAGES["youtube_results"]().rows; self.title, self.url, self.words = title + CHROME, url, title; return
         self.title, self.url, self.words = title + CHROME, url, title
         self.rows = {1: dict(self.rows[min(self.rows)], id=1, role="Heading", label=title, value="", at=(0, 40, 200, 70))}
 
@@ -116,7 +117,7 @@ PAGES = dict(
     gmail=lambda: Site("Inbox (3) - rob@example.com - Gmail", "https://mail.google.com/mail/u/0/#inbox", b("Compose", opens=[e("To recipients"), e("Subject"), e("Message Body"), b("Send")]), e("Search mail"), a("Inbox 3 unread", "https://mail.google.com/mail/u/0/#inbox"), a("Starred", "https://mail.google.com/mail/u/0/#starred"), a("unread, Dana Ortiz, Dinner on Friday?, are you two still free at seven, 9:12 AM", "https://mail.google.com/mail/u/0/#inbox/abc"), li("unread, Fernhill Dental, Your appointment on January 6 at 10:30, 8:40 AM"), li("unread, SnackBox Weekly, 40% off everything, Unsubscribe, 7:05 AM"), li("Lee Park, Budget draft v3, attached: budget-v3.xlsx, Dec 28"), text="Primary\nPromotions\nSocial"),
     mail=lambda: Site("Dinner on Friday? - rob@example.com - Gmail", "https://mail.google.com/mail/u/0/#inbox/abc", b("Back to Inbox"), b("Archive"), b("Delete"), b("Mark as unread"), h("Dinner on Friday?"), b("Not starred", then="Starred"), b("Reply"), b("Forward"), e("Message Body"), b("Send"), text="Dana Ortiz <dana@example.com> 9:12 AM\nHey Rob, are you two still free at seven on Friday? We thought of Lupo on Canal Street. Tell me if anyone has allergies. Dana"),
     newsletter=lambda: Site("40% off everything - rob@example.com - Gmail", "https://mail.google.com/mail/u/0/#inbox/def", b("Back to Inbox"), b("Archive"), b("Delete"), b("Report spam"), h("40% off everything"), b("Unsubscribe"), b("Reply"), text="SnackBox Weekly <hello@snackbox.example>\nTwo days only: 40% off every box."),
-    whatsapp=lambda: Site("(2) WhatsApp", "https://web.whatsapp.com/", e("Search or start a new chat"), li("Mum, 2 unread messages, can you call me later?, 17:20", opens=[h("Mum"), t("Mum: can you call me later?")]), li("Climbing crew, Sam: saturday 10?, 16:02"), li("Jo Winter, typing, 15:44"), h("Jo Winter"), b("Voice call"), b("Attach"), e("Type a message"), b("Voice message"), text="Jo Winter\nonline\nJo: did you see the photos from sunday\nJo: also are we still on for tomorrow"),
+    whatsapp=lambda: Site("(2) WhatsApp", "https://web.whatsapp.com/", e("Search or start a new chat"), li("Mum, 2 unread messages, can you call me later?, 17:20", opens=[h("Mum"), t("Mum: can you call me later?")]), li("Climbing crew, Sam: saturday 10?, 16:02", opens=[h("Climbing crew, Sam, Jules, you"), t("Sam: saturday 10?")]), li("Jo Winter, typing, 15:44"), h("Jo Winter"), b("Voice call"), b("Attach"), e("Type a message"), b("Voice message"), text="Jo Winter\nonline\nJo: did you see the photos from sunday\nJo: also are we still on for tomorrow"),
     google=lambda: Site("best pizza near me - Google Search", "https://www.google.com/search?q=best+pizza+near+me", c("Search", "best pizza near me"), a("Images", "https://www.google.com/search?q=best+pizza+near+me&udm=2"), a("Maps", "https://www.google.com/maps/search/best+pizza+near+me"), a("Lupo Pizzeria 4.7 (1,204) Canal Street, open until 11 PM", "https://www.google.com/maps/place/lupo"), a("Slice Yard 4.4 (890) Mill Lane, open until 2 AM", "https://www.google.com/maps/place/slice"), a("The 12 best pizzas in town, ranked - Town Eats", "https://towneats.example/pizza"), a("Next page", "https://www.google.com/search?q=best+pizza+near+me&start=10"), text="About 212,000,000 results"),
     maps=lambda: Site("Lupo Pizzeria - Google Maps", "https://www.google.com/maps/place/lupo", e("Search Google Maps", "Lupo Pizzeria"), b("Directions"), b("Save", then="Saved"), b("Nearby"), b("Share"), a("lupo.example", "https://lupo.example/"), b("Zoom in"), b("Zoom out"), b("Reviews"), text="Lupo Pizzeria\n4.7 stars 1,204 reviews\n88 Canal Street\nOpen, closes 11 PM\n(555) 010-0148"),
     github=lambda: Site("obsproject/obs-studio: OBS Studio - GitHub", "https://github.com/obsproject/obs-studio", b("Search or jump to"), b("Star this repository", then="Unstar this repository"), b("Fork your own copy of obsproject/obs-studio"), b("Watch"), a("Issues 512", "https://github.com/obsproject/obs-studio/issues"), a("Pull requests 118", "https://github.com/obsproject/obs-studio/pulls"), b("Code"), a("Releases 214", "https://github.com/obsproject/obs-studio/releases"), a("OBS Studio 32.0.1 Latest", "https://github.com/obsproject/obs-studio/releases/tag/32.0.1"), text="OBS Studio - Free and open source software for live streaming and screen recording\n68k stars\nREADME.rst\nGPL-2.0 license"),
@@ -198,7 +199,9 @@ class Mouse:
     def serve(self, step, window):
         r = window.rows.get(step.get("at") if isinstance(step.get("at"), int) else step.get("from"), {})
         window.did.append(" ".join(str(x) for x in ("mouse", step.get("act") or "", r.get("label") or json.dumps({k: v for k, v in step.items() if k != "ms"}, ensure_ascii=False)) if x))
-        if step.get("act") == "right": raise pc.Trouble("no menu came up there")
+        if step.get("act") == "right":
+            if not r.get("opens"): raise pc.Trouble("no menu came up there")
+            Site.click(window, r); window.did.pop()
 
 
 class Ability:
@@ -223,6 +226,10 @@ def one(mind, kinds, page, said, talk=()):
     desk = Fake(describe=lambda w: "Open windows:\n" + json.dumps(dict(window=1, app=window.app, title=window.title, current=True), ensure_ascii=False) + '\n{"window":2,"app":"explorer.exe","title":"Downloads"}',
                 current=lambda: here[0], go=go, tab=lambda *a: window, open=opened, view=lambda *a: here[0], windows=lambda: [], rolling=lambda: False)
     start = time.perf_counter()
+    if "playit" in kinds:                       # what plays without the model, see playit_test.py for what becomes of it
+        rig.L.talk = list(talk)
+        if (step := kinds["playit"](rig.L.host).quick(said, window)) and not step.get("seen"):          # seen: only if it is found on the page, and otherwise the planner goes on
+            return f"done | playit {json.dumps({k: v for k, v in step.items() if k != 'do'}, ensure_ascii=False)} | says ", time.perf_counter() - start, 0, dict(status="done", say="")
     try: r = rig.L.run(said, window, 5, desk, [*talk, "user: " + said])
     except Exception as x:
         if "TRACE" in os.environ: raise
@@ -233,7 +240,7 @@ def one(mind, kinds, page, said, talk=()):
 
 
 def fits(want, line):
-    return bool(re.search(want, line, re.I | re.S))
+    return line.startswith("done | playit ") or bool(re.search(want, line, re.I | re.S))
 
 
 def kind_of(want, line, said=""):
