@@ -79,8 +79,10 @@ def short(text):
     for act, rule in PATTERNS:
         if rule.fullmatch(text):
             return dict(act=act)
+    if plan := repair(text):
+        return plan
     if m := re.fullmatch(rf"(?i)(?:(?:have|get|ask|tell) ({AGENT}) (?:to )?)?fix (?:it|that one|this|that|(?:the |this |that )?(?:last )?(?:error|bug))(?: (?:with|in) ({AGENT}))?", text):
-        if not (m[1] and m[2]):
+        if bool(m[1]) != bool(m[2]):
             return dict(act="fix", to=m[1] or m[2])
     if m := re.fullmatch(rf"(?i)(unanchor|anchor) {THIS}", text):
         return dict(act=m[1].lower())
@@ -139,7 +141,7 @@ def failure(log):
                 latest = (*match.groups(), previous)
             previous = None
         elif row.strip() and "Stack Begin" not in row:
-            previous = row.strip() if re.search(r"(?i)\b(?:error|failed|infinite yield)\b", row) else None
+            previous = row.strip() if re.search(r"(?i)\b(?:error|failed|infinite yield|not a valid member|attempt to|invalid argument|unable to assign)\b", row) else None
     if not latest:
         return
     name, line, message = latest
@@ -211,7 +213,7 @@ class Connection:
         # JSON, not source interpolation. No closing long-bracket can occur in the data.
         payload = json.dumps(data, ensure_ascii=False).replace("]", r"\u005d")
         code = f'local q = game:GetService("HttpService"):JSONDecode([==[{payload}]==])\n' + operations()
-        return self.luau(code, "Edit")
+        return self.luau(code, "Server" if data["act"] == "watch" else "Edit")
 
     def editing(self):
         state = decoded(self.call("get_studio_state"))
@@ -231,6 +233,8 @@ class Connection:
 
 
 FAILURES = {"missing": "Select the right object in Explorer first.", "many": "Several objects match. Select one in Explorer.",
+            "server": "I can only repair an enabled server Script in Workspace or ServerScriptService.",
+            "long": "That script is too large to check here. Open the line in Studio.",
             "local": "Start a new empty local Baseplate. I left this place alone.",
             "range": "Those jumps do not fit this place's walking speed, jump height and gravity.",
             "moved": "The selection or last edit changed. Nothing was done.", "busy": "Studio couldn't start an undo record. Finish the current edit first.",
@@ -304,7 +308,7 @@ class Roblox:
         # It is not permission to change anything or send a message.
         if not self.access or self.access[:2] != (run, title) or self.access[2] <= time.monotonic():
             if self.host.approve(f"Let TerpPilot look in {title} through Roblox Studio for an hour",
-                                 "Read Studio's place list, test state, selection and Output. Read the error line for a fix.") is not True:
+                                 "Read Studio's place list, test state, selection and Output. Read the named script locally for a repair.") is not True:
                 raise pc.Declined("I left Studio alone.")
             self.front(window, title)
             self.access = run, title, time.monotonic() + 3600
@@ -358,8 +362,8 @@ class Roblox:
         if not conn:
             if act in KEYS and data.get("name", "Model") == "Model":
                 return self.shortcut(window, title, act)
-            if act == "error" and (issue := failure(window.read().text)):
-                return self.describe(issue, False)
+            if act in ("error", "repair") and (issue := failure(window.read().text)):
+                return self.describe(issue, False) + (" Connect Studio for a repair." if act == "repair" else "")
             raise pc.Trouble("Connect Studio as the roblox server in setup.toml. See Coding by voice.")
         if act in ("build", "adjust", "prove"):
             said = studiobuild.run(self, window, conn, data)
@@ -380,7 +384,7 @@ class Roblox:
             if conn.playing() != start:
                 return "I asked Studio to switch modes. Check the test in Studio."
             return "The test started." if start else "The test stopped."
-        if act in ("error", "fix"):
+        if act in ("error", "fix", "repair"):
             return self.diagnose(conn, window, data)
         if conn.playing():
             raise pc.Trouble("Stop the test first so the edit stays in the place.")
@@ -443,7 +447,7 @@ class Roblox:
         issue = failure(conn.call("get_console_output"))
         if not issue:
             self.last = None
-            return "I found no script error with a line number in Output."
+            return "I found no script error with a line number in Output. Reproduce it in Play and ask again."
         name, line, message, _ = issue
         fingerprint = hashlib.sha256(json.dumps([conn.id, name, line, message]).encode()).digest()
         self.front(window, conn.title)
@@ -456,14 +460,13 @@ class Roblox:
             return self.describe(issue, opened)
         if self.last and (time.monotonic() - self.last[1] >= 120 or self.last[0] != fingerprint):
             raise pc.Trouble("The place or error changed. Ask why it's erroring again first.")
-        agents = self.host.addons.get("agents")
-        if not agents:
+        if data["act"] == "repair":
+            import studiofix
+            self.last = None
+            return studiofix.run(self, window, conn, issue, data["target"])
+        if not self.host.addons.get("agents"):
             raise pc.Trouble("Switch on Agents to hand off this error.")
         to = data["to"]
-        if not to:
-            if not agents.lately():
-                return "Which coding agent? Say, for example, have Codex fix it."
-            to = "that one"
         # pack forces the ordinary Agents approval, including for a named recipient.
         # Send one error and at most the matching line, never the file or log.
         facts = {"Studio place": conn.name, "Script": f"{name}:{line}", "Output": message}
