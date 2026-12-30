@@ -543,6 +543,8 @@ func do_action(a: Dictionary) -> Dictionary:
 		ProjectSettings.set_setting(place, null if a.events.is_empty() and not a.get("had", false) else {deadzone = 0.2, events = _events(a.events)})
 		return {saved = ProjectSettings.save() == OK}
 	var now: Array = was.events.duplicate() if was and not a.get("only", false) else []
+	for e in _events(a.get("off", [])):
+		now = now.filter(func(x): return not x.is_match(e))
 	for e in _events(a.events):
 		if not now.any(func(x): return x.is_match(e)):
 			now.append(e)

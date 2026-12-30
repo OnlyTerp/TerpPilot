@@ -360,8 +360,8 @@ class Engine:
 {"do":"engine","act":"rename","of":"Enemy","to":"Boss"}  "act":"copy", "remove" (it asks him itself), "select"
 {"do":"engine","act":"script","name":"coin","to":"Door"}  attaches one; "new":true makes it
 {"do":"engine","act":"set","of":"speed","on":"Player","to":300}  any Inspector value by its name; to: number, true, text, [x, y], {"color":[r,g,b]} from 0 to 1, a file; or "times":2, "plus":-10.  "act":"get" reads one, then look. {"do":"engine","act":"move","of":"it","way":"left","by":50}  without by: a little
-{"do":"engine","act":"key","name":"dash","keys":[{"key":"Shift"}]}  input map; without keys: which key it is.  "mouse":1, "pad":0
-{"do":"engine","act":"layers","of":"Player"}  what it collides with and why not ("why":"Enemy"); "hits":"enemies" lets it, with "off":true no longer
+{"do":"engine","act":"key","name":"dash","keys":[{"key":"Shift"}]}  input map: adds a key; "only":true takes the others off, "off":[{"key":"Space"}] this one; without keys: which key it is.  "mouse":1, "pad":0
+{"do":"engine","act":"layers","of":"Player"}  what it collides with and why not ("why":"Enemy"); "hits":"enemies" lets it, with "off":true no longer; "on":"layer 3" puts it there
 {"do":"engine","act":"import","name":"pixel kit","place":"downloads"}  {"do":"engine","act":"export","to":"windows"}  {"do":"engine","act":"save"}
 "on", "of" and "to" take a node's name, or "it" for the selected one. What a script should do is not a step: that is work for his coding agent. Each step is read back in Godot itself: after the last one end with done and no expect."""
 
@@ -450,7 +450,7 @@ class Engine:
             if act in ("size", "move", "remove", "copy", "select", "rename"):
                 self.which(s["of"], look, many=True)
             elif act in ("set", "get"):
-                if s.get("on") or not re.search(r"\b(?:it|this|that)\b", s["of"]):
+                if s.get("on") or s.get("hint") or not re.search(r"\b(?:it|this|that)\b", s["of"]):
                     self.it = [n["path"] for n, _, _ in self.place(e, s, look)]
                 else:
                     self.it = [n["path"] for n in self.which(s["of"], look, many=True)]
@@ -463,9 +463,10 @@ class Engine:
                 self.it = [NEW]
             elif act == "layers":
                 self.which(s["of"], look)
-            elif act == "script" and not s.get("new"):
-                return bool(find(s["name"] + " script", files(e.folder)))
-            elif act == "key" and not s.get("keys") and s.get("name") and not s.get("new"):
+            elif act == "script":
+                self.which(s.get("to"), look)
+                return bool(s.get("new") or find(s["name"] + " script", files(e.folder)))
+            elif act == "key" and (s.get("off") or not s.get("keys")) and s.get("name") and not s.get("new"):
                 return bool(self.action(s["name"], look["actions"]))
             elif act == "run" and s.get("scene"):
                 return bool(find(s["scene"] + " scene", files(e.folder)))
@@ -724,7 +725,7 @@ class Engine:
         if re.fullmatch(say.THIS, of):
             if not on:
                 raise Trouble("nothing is selected in the scene. Click the node first, or say its name")
-            prime = "color" if isinstance(s.get("to"), dict) else s.get("property") or next((PRIME[k] for k in [on[0]["kind"]] if k in PRIME), "")
+            prime = "color" if isinstance(s.get("to"), dict) else s.get("property") or s.get("hint") or next((PRIME[k] for k in [on[0]["kind"]] if k in PRIME), "")
             hits = [(n, *hit) for n in on if (hit := self.value(flat(prime), of_node(n)) if prime else None)]
             if not hits:
                 raise Trouble(f"{self.title(on[0], look)} has nothing like that to set")
@@ -993,6 +994,12 @@ class Engine:
         self.keep(e, d, f"the copy of {self.title(n, look)}")
         return f"Copied {self.title(n, look)}: {listed(p.rsplit('/', 1)[-1] for p in made)}. It lies exactly on top of the first one."
 
+    def do_selected(self, e, s):
+        look = self.look(e)
+        by = {n["path"]: n for n in look["nodes"]}
+        some = [by[p] for p in look["chosen"] if p in by]
+        return "Selected: " + listed([f"{self.title(n, look)}, a{'n' * (n['kind'][0] in 'AEIO')} {n['kind']}" for n in some]) + "." if some else "Nothing is selected in this scene."
+
     def do_select(self, e, s):
         e = self.helped(e)
         look = self.look(e)
@@ -1249,8 +1256,8 @@ class Engine:
         a = self.action(name, actions) or snake(name)
         if not a:
             raise Trouble("I need a name for the action")
-        events = [k for k in s.get("keys") or [] if isinstance(k, dict)]
-        d = e.ask("action", name=a, events=events, only=bool(s.get("only")))
+        events, off = ([k for k in s.get(x) or [] if isinstance(k, dict)] for x in ("keys", "off"))
+        d = e.ask("action", name=a, events=events, off=off, only=bool(s.get("only")))
         if not d["saved"]:
             raise Trouble("Godot could not write the project settings")
 
@@ -1319,6 +1326,8 @@ class Engine:
         look = self.look(e)
         if s.get("hits"):
             return self.collide(e, s, look)
+        if s.get("on"):
+            return self.put_on(e, s, look)
         n = self.body(s.get("of"), look)
         dim = "3d" if n["kind"].endswith("3D") else "2d"
         names, title, area = look["layers"][dim], self.title(n, look), n["kind"].startswith("Area")
@@ -1364,6 +1373,16 @@ class Engine:
         d = e.ask("set", node=n["path"], property="collision_mask", to=to)
         self.keep(e, d, f"the collision mask of {title}")
         return f"{title} {'no longer collides' if s.get('off') else 'collides'} with {which}{'' if s.get('off') else ' now'}. Its mask: {listed(self.layer_names(to, names)) if to else 'nothing'}."
+
+    def put_on(self, e, s, look):
+        n = self.body(s.get("of"), look)
+        names, title = look["layers"]["3d" if n["kind"].endswith("3D") else "2d"], self.title(n, look)
+        mask, _ = self.meant_layers(str(s["on"]), look, names)
+        if not mask:
+            raise Trouble(f"there is no layer {say.named(str(s['on']))}. There is {listed(names.values())}" if names else "say the number of the layer, from 1 to 32")
+        d = e.ask("set", node=n["path"], property="collision_layer", to=mask)
+        self.keep(e, d, f"the collision layer of {title}")
+        return f"{title} is on {listed(self.layer_names(mask, names))} now, and on no other."
 
     # ---- in and out ---------------------------------------------------------------------
     def source(self, s):

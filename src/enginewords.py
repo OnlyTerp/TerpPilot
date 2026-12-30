@@ -14,7 +14,7 @@ SMALL = {w: n for n, w in enumerate("zero one two three four five six seven eigh
 TENS = {w: 10 * n for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
 NUM = rf"(?:minus |negative )?(?:\d+|{'|'.join([*SMALL, *TENS])}|a hundred)(?: (?:\d+|{'|'.join([*SMALL, *TENS])}|hundred|and|a|half|point))*"
 PART = r"(?:a |an |the )?"
-THIS = r"(?:(?:this|that) (?:one|guy|thing|node|object|dude|fella|sucker)|it|this|that|these|those|him|her|them|the selected (?:one|node|object|thing)|the selection)"
+THIS = r"(?:(?:this|that) (?:one|guy|thing|node|object|dude|fella|sucker)|both(?: of (?:these|those|them))?|all (?:of )?(?:these|those|them)|these two|(?:these|those) (?:guys|things|nodes|ones|two)|it|this|that|these|those|him|her|them|the selected (?:one|node|object|thing)|the selection)"
 GAME = r"(?:it|(?:the |my |this )?(?:whole )?(?:game|project))"
 AGAIN = r"(?: (?:again|now|up|real quick|quickly|once more|please|for me|for now|in godot|in the editor))*"
 SHAPES = dict(rectangle="rectangle", box="rectangle", square="rectangle", cube="rectangle", rect="rectangle", circle="circle", sphere="circle", ball="circle", round="circle", capsule="capsule", pill="capsule", cylinder="cylinder")
@@ -169,10 +169,16 @@ SCRIPT = ONE(rf"(?:attach|put|stick|add|hook up|hook|drop|throw|slap|connect|use
 SCRIPT_NEW = ONE(rf"(?:make|create|add|write|give|attach|put|start)(?: (?P<to0>{THIS}))?(?: me)? (?:a |an )?(?:new |fresh |empty |blank )*script(?: (?:to|on|onto|for) (?P<to>.+?))?(?:{CALLED})?")
 MOVE = ONE(r"(?:move|nudge|push|shift|bump|scoot|slide|put|bring)(?: (?P<what>.+?))? (?P<far1>(?:a (?:bit|little|tad|lot|touch|little bit)|slightly|\w+(?: \w+)? (?:pixels?|px|units?|meters?)) )?(?:to the |over to the )?(?P<way>up|down|left|right|higher|lower)(?: (?:by )?(?P<far>.+))?")
 SIZE = ONE(r"(?:make|scale|get|blow)(?: (?P<what>.+?))? (?P<how>twice as (?:big|large)|double(?: the)? size|two times (?:as big|bigger|the size)|three times (?:as big|bigger|the size)|half (?:as big|the size|its size|size)|(?:a (?:bit|little|tad|little bit|touch|lot) |much |way |slightly )?(?:bigger|larger|smaller))|(?:double|halve) (?:the )?size(?: of (?P<what2>.+))?|scale (?P<what3>.+?) (?:up|down)?(?: ?(?:by|to) )(?P<by>.+)")
+MOVE_TO = ONE(rf"(?:move|put|place|set)(?: (?P<what>.+?))? (?:to|at) (?:x )?(?P<x>{NUM})(?:(?: comma| by| and)? (?:y )?)(?P<y>{NUM})")
+NEEDS = ONE(rf"(?P<what>{THIS}|he|she|the \w+|my \w+) needs (?P<n>(?:a|an|some|another|\d+|{'|'.join(SMALL)}) .+)")
+ON_LAYER = ONE(rf"(?:put|set|move)(?: (?P<what>.+?))? (?:on|to|onto|in)(?: the)?(?: collision)? (?:layer (?P<n>\w+)|(?P<name>\w+(?: \w+)?) layer)|(?:make|set) (?P<what2>{THIS}|the \w+)(?:'s)? (?:collision )?layer (?:to )?(?P<n2>\w+)")
+FELL = ONE(r"(?P<a>it|he|she|this|they|(?:the |my )?\w+) (?:just |always |still |keeps? |is |are |also )*(?:fall|walk|go|pass|run|clip|phase|fly|mov)(?:s|es|ing|e)?(?: right| straight| just)? through (?P<b>.+?)(?: (?:and i don't know why|why(?: is that)?|how come|what's wrong))")
+UNBIND = ONE(r"(?:take|remove|unbind|get)(?: rid of)? (?:the )?(?P<keys>.+?) (?:off|from|off of|out of) (?P<name>.+?)(?: and (?:use|put|make it|bind it to|put it on) (?P<new>.+?)(?: (?:instead|on it))?)?")
+SELECTED = ONE(r"(?:what|which (?:one|node))(?:'s| is| do i have| did i)(?: currently| now)? select(?:ed)?(?: right now| now| here)?|what am i on(?: right now)?")
 HIDE = ONE(r"(?P<how>hide|show|unhide|make) (?P<what>.+?)(?: (?P<see>visible|invisible))?(?: again| for now| for a sec\w*| for the moment| back)*")
 COLOR = ONE(rf"(?:make|turn|paint|color|colour|tint|set)(?: the color of)? (?P<what>.+?)(?: color)?(?: to)? (?P<color>{'|'.join(COLORS)})(?: color| again)?")
 DOUBLE = ONE(r"(?P<how>double|halve|triple) (?P<of>.+)|(?:make|crank|turn|bump|set) (?P<of2>.+?) (?P<how2>twice as (?:high|fast|strong|long|much)|half as (?:high|fast|strong|long|much))")
-BY = ONE(r"(?P<how>raise|increase|bump|lower|decrease|reduce|drop|turn up|turn down|crank up|crank) (?P<of>.+?)(?: (?:up|down))? by (?P<by>.+)|(?P<how2>raise|increase|bump|lower|decrease|reduce|turn up|turn down|crank up) (?P<of2>.+?)(?: (?:a (?:bit|little|tad)|slightly|up|down))?")
+BY = ONE(r"(?P<how>raise|increase|bump|lower|decrease|reduce|drop|turn up|turn down|crank up|crank) (?P<of>.+?)(?: (?:up|down))? by (?P<by>.+)|(?P<how2>raise|increase|bump|lower|decrease|reduce|turn up|turn down|crank up) (?P<of2>.+?)(?: (?:up|down))?(?: (?:a (?:bit|little|tad)|slightly|some))?")
 SET = ONE(r"(?:(?:set|change|put|make|turn|bump|crank|drop|raise|lower|switch|bring|get|update)(?: up| down)?) (?P<of>.+?)(?: (?:up|down|back))? to (?:be )?(?P<to>.+)")
 SWITCH = ONE(r"(?:turn|switch) (?:(?P<on>on|off) (?P<of>.+)|(?P<of2>.+?) (?P<on2>on|off))|(?P<how>enable|disable|tick|check|untick|uncheck) (?P<of3>.+)")
 SET_BARE = ONE(rf"(?:make|set) (?P<of>.+?) (?P<to>(?:minus |negative )?(?:\d+|{'|'.join([*SMALL, *TENS])}|a hundred|half)\b.*)")
@@ -278,6 +284,15 @@ def one(t, first=True):
         return dict(act="uses", name=m["name"] or m["name2"])
     if (m := full(USES)) and not t.startswith("where"):
         return dict(act="uses", name=m["name"] or m["name3"])
+    if full(SELECTED):
+        return dict(act="selected")
+    if (m := full(UNBIND)) and keys(m["keys"]) and (not m["new"] or keys(m["new"])):
+        return dict(act="key", name=m["name"], off=keys(m["keys"]), **({"keys": keys(m["new"])} if m["new"] else {}))
+    if m := full(ON_LAYER):
+        name = "layer " + (m["n"] or m["n2"]) if m["n"] or m["n2"] else m["name"]
+        return dict(act="layers", of=m["what"] or m["what2"] or "it", on=name)
+    if (m := full(NEEDS)) and (d := one("add " + m["n"] + " to " + m["what"])) and d["act"] == "add":
+        return d
     if m := full(THROUGH):
         return dict(act="layers", of=m["a"] or m["a2"], why=m["b"] or m["b2"])
     if m := full(LAYERS):
@@ -313,7 +328,10 @@ def one(t, first=True):
         if (n := number(m["n"])) is not None:
             back = -1 if m["way"] in ("counterclockwise", "left", "to the left") else 1
             return dict(act="set", of="rotation", on=m["what"] or "it", **(dict(to=n) if " to " in t[:m.end("n")] else dict(plus=math.radians(n * back))))
-    if m := full(MOVE):
+    if m := full(MOVE_TO):
+        if (x := number(m["x"])) is not None and (y := number(m["y"])) is not None:
+            return dict(act="set", of="position", on=m["what"] or "it", to=[x, y])
+    if (m := full(MOVE)) and not re.search(r"'s |\b(?:his|her|its|their|speed|health|damage|volume|velocity)\b", m["what"] or ""):
         far = how_far(m["far"] or m["far1"] or "")
         if far is not False and m["way"] in NUDGE:
             return dict(act="move", of=m["what"] or "it", way=m["way"], **({} if far is None else {"by": far}))
@@ -421,7 +439,9 @@ REMARK = re.compile(r"^(?:(?!(?:let|what|where|who|how|when|there|here)'s)(?:[a-
 def steps(text):
     """All of what he said, in order, or None."""
     text = re.sub(r"(?i)\b(?:and |but )?(?:no|nah),? (?=not\b)", " ", text.strip())
-    out, fix = [], False
+    if m := FELL.fullmatch(clear(text)):
+        return [dict(act="layers", of=m["a"], why=m["b"])]
+    out, fix, about = [], False, ""
     for piece in re.split(r"(?i)[;!?\u2026\u2014]+|\.(?!\d)|,(?!\d{3})|\b(?:and )?then\b", text):
         if out and (m := FIX.match(plain := " ".join(words.clean(piece)))) and not plain[m.end():].strip():
             fix = True                          # "no", "wait, actually" on its own: what comes next is said in place of the last one
@@ -443,6 +463,8 @@ def steps(text):
             if (out and onto(out[-1], t)):
                 continue
             if step := one(t):
+                if about and re.fullmatch(THIS, str(step.get("of", ""))):
+                    step["hint"] = about        # "the jump is too weak, raise it by fifty"
                 split = two(t) if step["act"] in ("set", "add", "rename", "script", "open", "copy", "remove", "select", "agent") else None
                 out += split or [step]
                 continue
@@ -450,7 +472,10 @@ def steps(text):
                 out += split
                 continue
             if not out and REMARK.match(t) and len(text.split()) > len(t.split()) + 1:
+                about = named(m[1]) if (m := re.match(r"((?:the |my |his |her )?[a-z]+(?: [a-z]+)??)(?:'s| is| are| feels?| looks?) ", t)) and not re.fullmatch(THIS + r"|he|she|they|i|we", m[1]) else ""
                 continue
+            if out and re.match(r"(?:(?:so|because|cause) )?i(?:'m| am| wanna| want| need| have| gotta| think| forgot| don't)\b", t):
+                continue                        # why he wants it
             return None
     return out or None
 
