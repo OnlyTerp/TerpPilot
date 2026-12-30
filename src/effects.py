@@ -302,7 +302,7 @@ BINDS = dict(
         "(approve|authorize|authorise|confirm) [the |this ](transaction|payment|spending|token|allowance|transfer|withdrawal|payout|invoice|expense)", "sign and send"])
 BARE = re.compile(rf"(?i)(?<!\w){PRICE}|[\W\d_]+")
 pared = lambda x: " ".join(BARE.sub(" ", bare(str(x or "").casefold())).split())
-BINDS = {pared(p): k for some in (*(its.get("presses", {}) for its in tongue.ALL.values()), BINDS) for k in reversed(SETTLES) for x in some.get(k, ()) for p in tongue.spread(x)}
+BINDS = {pared(p): k for k in reversed(SETTLES) for some in (*(its.get("presses", {}) for its in tongue.ALL.values()), BINDS) for x in some.get(k, ()) for p in tongue.spread(x)}
 # A name comes here after words.plain() too, which writes the Greek and Cyrillic letters that look Latin as Latin ones, large ones other than small ones
 ALIKE = str.maketrans({chr(a).casefold(): chr(b).casefold() for a, b in sorted(words.ALIKE.items(), reverse=True)} | {"\u03bd": "n", "v": "n"})
 alike = lambda x: pared(unicodedata.normalize("NFKC", x)).translate(ALIKE)
