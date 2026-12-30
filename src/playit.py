@@ -47,6 +47,7 @@ NOT = re.compile(r"\b(?:with me|against|role|louder|quieter|softly|shuffle|speed
                  r"(?:my|your|our|his|her|their) (?:\w+ )?(?:playlists?|music|songs?|videos?|clips?|last|mix(?:es)?|library|favou?rites?|likes?|liked|queue|podcasts?|shows?|games?)|(?<=\w )(?:when|while|if|until|till|before|after|because|so) (?:i|i'm|i've|you|he|she|we|they|it|the)|in (?:a|an|one|two|three|five|ten|\d+) (?:\w+ )?(?:seconds?|minutes?|hours?)|"
                  r"every (?:day|night|morning|evening|hour|time)|the (?:games?|playlist|podcast|audiobook|radio|last|piano|guitar|drums|lottery))\b|\b(?:back|along|again|dead|dumb|tonight|tomorrow|last|playlist|outside)$|^(?:around with|it|that|this|them) ")
 HOUSE = re.compile(r"\b(?:lights?|kettle|coffee|tea|shoes|shirt|coat|jacket|hat|glasses|makeup|weight|calendar|hold|list|table|heating|heater|fan|oven|half|volume|sound|alarm|timer|notifications?|dark mode|night mode|wi ?fi|bluetooth|camera|microphone|mic|captions|subtitles|computer|pc|not|don't)\b")          # what else is put on or turned on
+PARTS = re.compile(r"(?:the |a |an |its |his |her |their |some |any |all )*(?:live )?(?:lyrics?|words|captions?|cc|subtitles?|subs|comments?|replies|description|details|transcript|chat|channel|menu|settings|quality|speed|queue|history|homepage|home ?page|page|tab|window|shorts|playlists?|library|credits|chapters?)(?: (?:section|settings|menu|on|off|page|tab))?")          # what belongs to a video or its site and is none
 STOPPED = re.compile(r"\b(?:don't|dont|do not|never|not|stop|no wait|wait no|never ?mind|cancel|if|when|until|tomorrow|later|tonight)\b")
 
 # ---- what can be played -----------------------------------------------------------
@@ -116,8 +117,8 @@ def meant(text):
     got = wanted(what)
     if got and "name" in got and not how.startswith(("play", "watch", "listen", "start playing")) and HOUSE.search(got["name"]) and " by " not in got["name"]:
         got = dict(got, seen=True)
-    if weak and got and "name" in got:
-        got = dict(got, seen=True) if how not in ("see", "hear") else None      # "open the Miles Davis one", "start Blue in Green": only if it is there
+    if weak and got and "name" in got and how not in ("put", "throw"):      # "open the Miles Davis one", if it is there. "Show me the lyrics" and "turn on subtitles" are about something else
+        got = dict(got, seen=True) if got.get("shown") else None
     return dict(got, weak=True) if weak and got else got
 
 
@@ -146,7 +147,7 @@ def wanted(what, hunt=False):
     name, some = name[some.end():], bool(some and some[0].strip())
     name = SONG_BY.sub("", name)
     name = name[3:] if some and name.startswith("by ") else name             # "something good by Miles Davis"
-    if not name or not core(name) or name.split()[-1] in OPEN:
+    if not name or not core(name) or name.split()[-1] in OPEN or PARTS.fullmatch(name):
         return None
     title, by, maker = name.rpartition(" by ")
     seen = bool(NOT.search(maker if by else name) or tunes.GAME.search(name) or tunes.CARDS.fullmatch(what) or tunes.LATER.search(name) or tunes.BACK.search(name))
@@ -455,7 +456,7 @@ class Playit:
             name = name or step.get("it") and self.named()
             if not name:
                 raise Unsure("there is nothing to play here")
-            return self.find(page if page is not None and page.doc else None, name, on, bool(step.get("some")))
+            return self.find(page if page is not None and page.doc else None, name, on, bool(step.get("some")), bool(step.get("shown")))
         except (comtypes.COMError, ValueError):     # nobody knows how far it got
             raise Trouble("the page went away in the middle") from None
 
@@ -683,7 +684,7 @@ class Playit:
         self.outcome = f"{thing.title[:70]} is open. I cannot tell from here whether it plays."
         return None
 
-    def find(self, page, name, on, some):
+    def find(self, page, name, on, some, shown=False):
         """Looks for it on the site he uses, and plays the best of what comes."""
         me, desk = self.host.terppilot, self.host.desktop
         site = (urlsplit(page.url).hostname or "").removeprefix("www.") if page is not None else ""
@@ -691,7 +692,8 @@ class Playit:
         on = on or ("spotify" if app else next((k for k, h in HOSTS.items() if site == h), "youtube"))
         if on == "spotify" and (music := getattr(self.host, "addons", {}).get("tunes")):        # in the app there is no address to go to, only its search box
             return music.serve(dict(do="play", what=name, on=on, **(dict(some=True) if some else {})), self.window)
-        address = SEARCH[on] + quote(name, safe="")
+        among = self.sought(page) if shown and page is not None else ""           # "the one by them", among what he has just searched for
+        address = SEARCH[on] + quote(f"{among} {name}".strip(), safe="")
         if me.lifted(name, me.spoken + " " + " ".join(self.sentences()), getattr(page, "text", "") or "", 6) and not self.host.approve(f'Look for "{words.shown(name)}" on {on.title()}'):
             raise No(f"look for it on {on.title()}")
         was, near = undo.spot(page) if page is not None else None, core(self.sought(page)) if page is not None and self.sought(page) and " by " not in name else ()
@@ -704,8 +706,12 @@ class Playit:
             found[:] = [x for x in things(there.steady().body, there.url) if not x.short]
             return (self.searched(name, there) or not SHOWN_AT.search(there.url)) and any(share(core(name), x) >= .5 for x in found)
         self.until(look, 5)
+        if shown:                               # not just the next best: he saw one, or thinks so
+            found[:] = [x for x in found if share(core(name), x) == 1 and (not among or share(core(among), x))]
         hit = best(found, name, some, near)
         if not hit or not share(core(name), hit) and not self.searched(name, there):
+            if shown and among:
+                raise Trouble(f"I see none like that for {among[:60]!r}")
             raise Trouble(f"{on.title()} shows nothing for {name!r}")
         undo.went(me, desk, was)
         return self.start(there, hit)
