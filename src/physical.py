@@ -80,10 +80,11 @@ def stop_all(hwnd=None):
 
 class Session:
     """One foreground target, with no focus stealing or automatic retry."""
-    def __init__(self, hwnd, check=lambda: None, backend=None, own=False):
-        """own: menus and dialogs that this window opens as windows of their own still count as the target."""
+    def __init__(self, hwnd, check=lambda: None, backend=None, own=False, kept=None):
+        """own: menus and dialogs that this window opens as windows of their own still count as the target. kept: what he types is kept for his window meanwhile, see Kept, so a few letters stop nothing."""
         self.hwnd, self.check = hwnd, check
         self.backend = backend or Windows(hwnd, own)
+        self.backend.kept, self.downs = kept, 0         # downs: how many keys and buttons went down in here
         self.lock, self.cancelled, self.closed = threading.RLock(), "", False
         self.held, self.progress, self.at = {}, None, None         # at: where the pointer was put last
         self.layout = self.backend.layout()
@@ -135,6 +136,7 @@ class Session:
                 self.held[token] = release
             if point is None:
                 self.guard()                     # the helper acknowledgement can take time
+                self.downs += token is not None
                 self.backend.send(event)
                 return
             try:
@@ -147,8 +149,10 @@ class Session:
                 del self.held[token]
                 raise
             try:
+                self.downs += 1
                 self.backend.send(event)
             except Withheld:
+                self.downs -= 1
                 self.backend.disarm(token)
                 del self.held[token]
                 raise
@@ -313,6 +317,7 @@ class Session:
     def characters(self, text):
         with self.lock:
             self.guard()
+            self.downs += 1
             permit = lambda: not (self.cancelled or self.backend.interrupted) and self.backend.foreground() == self.hwnd
             return self.backend.characters(text, permit, lambda: self.backend.foreground() == self.hwnd)
 
@@ -515,7 +520,7 @@ class Batch:
 
 class Windows:
     def __init__(self, hwnd, own=False):
-        self.hwnd, self.interrupted, self.own = hwnd, "", own
+        self.hwnd, self.interrupted, self.own, self.kept = hwnd, "", own, None
         self.u, self.k = c.WinDLL("user32", use_last_error=True), c.WinDLL("kernel32", use_last_error=True)
         self.proc = c.WINFUNCTYPE(c.c_ssize_t, c.c_int, w.WPARAM, w.LPARAM)
         self.enum = c.WINFUNCTYPE(w.BOOL, w.HANDLE, w.HDC, c.POINTER(w.RECT), w.LPARAM)
@@ -683,7 +688,7 @@ class Windows:
                                 return 1
                         else:
                             seen.set()
-                else:
+                elif not (kind and self.kept and self.kept.takes(item)):
                     self.interrupted = "you used the mouse or keyboard"
             return self.u.CallNextHookEx(None, code, message, address)
         callbacks = [self.proc(lambda n, m, p: observe(0, n, m, p)), self.proc(lambda n, m, p: observe(1, n, m, p))]
@@ -931,10 +936,11 @@ def by_hand(item):
 class Kept:
     """While another window is in front for a moment, what he types is kept back, and his own window gets it in the same order once it is in front again. The step that runs hears of it and stops."""
     MARK = 0x54505254
+    LONG = 1.6                      # seconds in which his letters may wait. Then the step that runs stops
 
     def __init__(self, hwnd):
         """hwnd: the window that is in front only for a moment."""
-        self.hwnd, self.held, self.downs, self.through, self.lost = hwnd, [], set(), False, 0
+        self.hwnd, self.held, self.downs, self.through, self.lost, self.since, self.thread = hwnd, [], set(), False, 0, 0, None
         self.lock, self.ready, self.thread_id = threading.Lock(), threading.Event(), None
         self.windows = Windows(hwnd, True)
         self.u = self.windows.u
@@ -947,6 +953,13 @@ class Kept:
             self.thread.start()
             self.ready.wait(1)
         return self
+
+    def takes(self, item):
+        """Is this key only kept, so that nothing has to stop for it? Escape always stops."""
+        if not self.thread or not by_hand(item) or item.vk == 27:
+            return False
+        self.since = self.since or time.monotonic()
+        return time.monotonic() - self.since < self.LONG
 
     def hook(self):
         def see(code, message, address):

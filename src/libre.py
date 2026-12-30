@@ -106,6 +106,20 @@ class Office:
         there = self.inside(menu) if menu is not None else there
         return None, [path + [x[0]] for x in there]
 
+    def every(self, deep=3):
+        """All of its menus: [(path, has something behind it)]."""
+        def walk(menu, path, left):
+            for name, _, more in self.inside(menu):
+                behind = more is not None and more.getCount() > 0
+                yield path + [name], behind
+                if behind and left:
+                    yield from walk(more, path + [name], left - 1)
+        return list(walk(self.bar(), [], deep))
+
+    def undone(self):
+        """What its undo list names, the newest first."""
+        return tuple(self.frame.getController().getModel().getUndoManager().getAllUndoActionTitles())
+
     def shortcut(self, held, last):
         """The command behind this key, in this document, this program and the whole of LibreOffice, in that order."""
         code = KEYS.get(last)
@@ -202,6 +216,45 @@ def hand_over(hwnd, command, check, wait):
     return "opened" if set(knobs.tops(deaf.owner(hwnd))) - before else watch.saw(.6) is True
 
 
+MENUS = {}                      # the menus of a window as they were read last, by window: they do not change while it is open
+FEW = 14
+
+
+def fitting(hwnd, wish):
+    """The entries of its menus that share words with what he wants, the best first, with their whole path: then nothing has to be opened to find them."""
+    if hwnd not in MENUS:
+        try:
+            all_ = Office(hwnd).every()
+        except (pythoncom.com_error, LookupError, AttributeError):
+            all_ = []
+        for old in [h for h in MENUS if not u.IsWindow(h)]:
+            del MENUS[old]
+        MENUS[hwnd] = all_
+    stem = lambda text: {re.sub(r"(?:ing|es|s|e)$", "", x) for x in re.findall(r"\w{3,}", str(text).casefold())} - {"the", "and", "libreoffic", "writ", "calc", "impres", "thi", "that", "with", "from", "into", "for", "my", "menu", "default"}
+    want, found = stem(wish), []
+    for path, behind in MENUS[hwnd]:
+        last, whole = stem(path[-1]), stem(" ".join(path))
+        if (hits := len(want & last)) and not behind:
+            found.append((hits / len(last) + hits + .2 * len(want & whole), path))
+    return [path for _, path in sorted(found, key=lambda x: -x[0])[:FEW]]
+
+
+def trace(hwnd):
+    """What stands in its undo list, or nothing where that cannot be asked."""
+    try:
+        return Office(hwnd).undone()
+    except (pythoncom.com_error, LookupError, AttributeError, ValueError):
+        return None
+
+
+def news(hwnd, before, wait=.25):
+    """What a step added to the undo list: LibreOffice's own word for what was done."""
+    end = time.perf_counter() + wait
+    while (now := trace(hwnd)) == before and time.perf_counter() < end:
+        time.sleep(.05)
+    return now[0] if now and before is not None and now != before and len(now) >= len(before) else ""
+
+
 def menu(window, path, check=lambda: None):
     """As knobs.menu: [] when it is done, the names when the path only led to a menu, and nothing when this window is no part of LibreOffice that can be asked."""
     hwnd = window.at["window_id"]
@@ -213,7 +266,11 @@ def menu(window, path, check=lambda: None):
     except (pythoncom.com_error, LookupError, AttributeError):       # an older one, or it runs with other rights
         return None
     if names is not None:
-        window.ticks = set()
+        window.ticks, inner = set(), {}
+        for way, _ in MENUS.get(hwnd) or office.every():
+            if len(way) == len(path) + 2 and [knobs.flat(x) for x in way[:len(path)]] == [knobs.flat(x) for x in names[0][:len(path)]]:
+                inner.setdefault(way[len(path)], []).append(way[-1])
+        window.inner = inner
         return names
     window.unseen = not give(hwnd, command, bringer(window), check)
     return []

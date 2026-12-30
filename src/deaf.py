@@ -415,7 +415,7 @@ def lend(me, window, what, act, keys=False):
             if not up["ok"]:                    # Windows may refuse, and real keys go to whatever is in front
                 raise ValueError("this program hears that only while it is in front, and Windows kept another window there, so nothing was sent. He can click into it once")
             me.check()
-            with physical.Session(hwnd, me.check, own=own) as hand:
+            with physical.Session(hwnd, me.check, own=own, kept=kept) as hand:
                 try:
                     spot = None
                     if keys and own:
@@ -425,6 +425,10 @@ def lend(me, window, what, act, keys=False):
                         hand.move(*spot, target=True)
                         hand.pause(.05)
                     act(hand)
+                except physical.DeliveryError as e:
+                    if hand.backend.interrupted and not hand.downs and kept.thread:
+                        raise Disturbed(str(e)) from e
+                    raise
                 finally:
                     mine = hand.where()
                     if mine != his and mine == hand.at:         # when he moved it himself, it stays where he has it
@@ -434,7 +438,20 @@ def lend(me, window, what, act, keys=False):
         me.focus_ms += focus.ms
         if not focus.back:
             me.emit("focus", lost=True)
-    return outcome(me.knob(watched, hwnd, what, "front", go))
+
+    def again():
+        for n in range(3):
+            try:
+                return go()
+            except Disturbed:                   # he was at his mouse or keyboard before anything was pressed: a moment later, then
+                if n == 2:
+                    raise ValueError("he uses his mouse or keyboard all the time, and this program hears presses only while it is in front, so nothing was sent. Tell him to pause for a moment") from None
+                quiet(me.check)
+    return outcome(me.knob(watched, hwnd, what, "front", again))
+
+
+class Disturbed(Exception):
+    """He used his mouse or keyboard before anything was pressed."""
 
 
 def front(me, window, tool, args):
@@ -443,6 +460,7 @@ def front(me, window, tool, args):
 
     def act(hand):
         nonlocal progress
+        looks.clear()
         own = itself(hwnd) and tool in ("click", "press_key", "hotkey")
         if own:
             import popup

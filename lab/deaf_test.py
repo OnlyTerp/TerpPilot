@@ -94,18 +94,19 @@ def plain():
     names = "u name native gaming Watch quiet watched path physical itself"; was, sent, said, sees, asks = {n: getattr(deaf, n) for n in names.split()}, [], [], [False], []
     class Foreground:
         backend = types.SimpleNamespace(interrupted="", text_state=lambda: types.SimpleNamespace(text="", caret=()))
-        def __init__(self, hwnd, check, own=False): self.check, self.at = check, (0, 0)
+        downs = 0
+        def __init__(self, hwnd, check, own=False, kept=None): self.check, self.at = check, (0, 0)
         def where(self): return self.at
         def __enter__(self): self.check(); return self
         def __exit__(self, *args): pass
         def chord(self, codes): self.check(); sent.append("press_key")
         def click(self, x, y): self.check(); self.at = x, y; sent.append(("click", x, y))
     class Kept:
-        lost = 0
+        lost, thread = 0, None
         def __init__(self, hwnd): pass
         def __enter__(self): return self
         def __exit__(self, *args): return False
-    deaf.physical, deaf.itself = types.SimpleNamespace(Session=Foreground, Kept=Kept), lambda h: False
+    deaf.physical, deaf.itself = types.SimpleNamespace(Session=Foreground, Kept=Kept, DeliveryError=RuntimeError), lambda h: False
     up = [True]; Focus = type("Focus", (), dict(__init__=lambda s, *a: None, ms=0, back=True, __enter__=lambda s: s, __exit__=lambda s, *a: False))
     deaf.path = None; deaf.name = lambda h: "x"; deaf.Watch = lambda h: types.SimpleNamespace(saw=lambda wait: sees[0]); deaf.quiet = lambda check: None; deaf.watched = lambda h, what, how, go: go() or True; there = [0]
     deaf.u = types.SimpleNamespace(GetCursorPos=lambda p: 1, SetCursorPos=lambda *a: sent.append(("move", *a)), GetForegroundWindow=lambda: there[0]); deaf.gaming = types.SimpleNamespace(keys_free=lambda: None)
@@ -242,7 +243,7 @@ def stage(h, log):
     h.call = call
     class StageInput:
         backend = types.SimpleNamespace(interrupted="", text_state=lambda: types.SimpleNamespace(text="", caret=()))
-        def __init__(self, hwnd, check, own=False): self.hwnd, self.check, self.progress = hwnd, check, None
+        def __init__(self, hwnd, check, own=False, kept=None): self.hwnd, self.check, self.progress = hwnd, check, None
         at = 0, 0
         def where(self): return 0, 0
         def __enter__(self): self.check(); return self
@@ -266,7 +267,7 @@ def stage(h, log):
     # This test already emulates hardware on a hidden desktop (see its header).
     # Real hooks and readback are tested only by physical_live.py on a guest.
     from contextlib import nullcontext
-    deaf.physical = types.SimpleNamespace(Session=StageInput, Kept=lambda hwnd: nullcontext(types.SimpleNamespace(lost=0)))
+    deaf.physical = types.SimpleNamespace(Session=StageInput, DeliveryError=RuntimeError, Kept=lambda hwnd: nullcontext(types.SimpleNamespace(lost=0, thread=None)))
 
 
 class Brain:

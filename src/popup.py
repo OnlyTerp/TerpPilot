@@ -274,10 +274,12 @@ def choose(me, window, path, id=None):
             before = now
             hand.move(*there[i][1], target=True)
             hand.pause(.05)
+            hand.downs = 0
             if n + 1 < len(path):
                 lit = settle(hwnd, before, .5, hand.pause)      # some open what is behind an entry under the mouse, others want a press
                 if came(before, lit, box):
                     continue
+            hand.downs = 0                      # up to here only menus were opened, and they close by themselves: that can be done again
             hand.click(*there[i][1])
         return True
 

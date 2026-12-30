@@ -604,6 +604,13 @@ class Window(Fresh):
         late, hwnd = lambda r: r["ok"] and r["data"].get("truncation_reason") == "timeout", self.at["window_id"]
         wait, since = PATIENCE.get(hwnd, (0, 0))
         r = ask(max(usual, wait))
+        for _ in range(6):                      # a program that is loading, as Blender after another workspace was opened, gives an answer with nothing in it
+            if not r["ok"] or "snapshot_id" in r["data"]:
+                break
+            time.sleep(.4)
+            r = ask(max(usual, wait))
+        if r["ok"] and "snapshot_id" not in r["data"]:
+            return dict(r, ok=False, text="it is busy and shows nothing yet")
         if late(r) and (wait or not since or time.monotonic() - since > CHANCE):
             if not wait:
                 r = ask(LONGER)                 # only the numbers of the last reading can be pressed, so this one counts also when it is late again
@@ -739,7 +746,15 @@ class Window(Fresh):
                 ("\nThis window has more in it than can be read, so more may be missing here." if self.cut[2] else "") +
                 ('\nSet an item that has "open" to "open" or "closed" to show or hide what is under it.' if trees else "") +
                 "\nOther text: " + json.dumps([t for t in self.labels if t not in fields], ensure_ascii=False)[:8000] +      # a field's name stands on the field
-                "".join("\nMenu command: " + json.dumps(p, ensure_ascii=False) for p in self.known()))
+                "".join("\nMenu command: " + json.dumps(p, ensure_ascii=False) for p in self.known() or self.fitting()))
+
+    wish = ""                           # what he wants, for the entries of a large menu that fit it
+
+    def fitting(self):
+        if native.kind(self.at["window_id"]) != "SALFRAME" or not self.wish:
+            return []
+        import libre
+        return libre.fitting(self.at["window_id"], self.wish)
 
     def same_shape(self, row):
         """How many icons look like the same thing as this one. With two bins, the guess does not say which."""
@@ -3591,6 +3606,11 @@ class TerpPilot:
             raise
         if nearby:
             self.nearby = None                  # one request, one press, even if delivery fails
+        listed = None
+        if do in ("click", "menu", "key", "set", "type") and native.kind(native.home(window.at["window_id"]) or window.at["window_id"]) == "SALFRAME":
+            import libre
+            listed = native.home(window.at["window_id"]) or window.at["window_id"]
+            had_undo = libre.trace(listed)
         self.sent_off = True                    # whatever goes wrong from here on, it can have arrived
         if menu_offer or discover:
             # No foreground fallback for a Tk menu. This also covers stale
@@ -3687,7 +3707,8 @@ class TerpPilot:
                 window.keep_paths(r["back"])
             if r["back"]:                       # it only led to another menu
                 self.led, self.offers = True, r["back"]
-                self.told.append("In that menu: " + ", ".join(p[-1] + " (on)" * (p[-1] in window.ticks) for p in r["back"]))
+                self.told.append("In that menu: " + ", ".join(p[-1] + " (on)" * (p[-1] in window.ticks) + (f" (behind it: {', '.join(more)})" if (more := getattr(window, "inner", {}).get(p[-1])) else "") for p in r["back"]))
+                window.inner = {}
         elif do == "menu":
             # A native menu bar could already handle the exact path above.
             # A missed painted opener must not become a foreground command.
@@ -3732,6 +3753,8 @@ class TerpPilot:
         if isinstance(r.get("back"), str):
             self.told.append(r["back"])
             self.unseen = self.unseen or r["back"].endswith(chords.UNKNOWN)         # "saved" was written before anybody knew that the program does not listen to ctrl+s
+        if listed and r["ok"] and (new := libre.news(listed, had_undo)):
+            self.told.append(f"LibreOffice carried it out: its undo list now begins with {json.dumps(new, ensure_ascii=False)}")
         stir()                                  # what was read while it was being done does not count either
         if gate and page and do == "key" and step["keys"].casefold() == "tab" and r["ok"]:
             gate.landing()
@@ -5098,7 +5121,7 @@ class TerpPilot:
             met(w)
             if self.pressed and self.pressed.window == w.at["window_id"]:
                 self.pressed.seen(w)
-            w.short, w.sees = getattr(self.brain, "short", False), getattr(self.brain, "sees", True)
+            w.short, w.sees, w.wish = getattr(self.brain, "short", False), getattr(self.brain, "sees", True), self.goal
             w.shown, self.sheet = False, None
             bare = getattr(w, "unmarked", None) if eyes and not w.painted and getattr(self.brain, "sees", False) else None
             if eyes and (w.painted or bare) and w.sees and (peek or w.bare()):
