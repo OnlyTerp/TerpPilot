@@ -129,13 +129,41 @@ assert ask("Animate the hatch on local Y over frames 5 through 32 by 60 degrees 
 assert ask("Swing gate around local Z, start on frame 1, rotate 35 degrees, finish at frame 27 and export GLB")["end"] == 27
 assert ask("Export three GLB versions red pink yellow, replace pink with a silver one")["colors"] == ["red", "silver", "yellow"]
 assert ask("Animate the lid 90 degrees on local X starting at frame 1 and ending at frame 48. Export animated GLB")["end"] == 48
+assert ask("Lengthen the blade by 15%, then change your mind and make it 20% instead")["value"] == 20
+assert ask("Set a strict triangle ceiling of 12,000, then lower that ceiling to 9,000 and leave Face alone")["limit"] == 9000
+assert ask("Export three separate GLB files colored red, green and blue; change your mind about the green file and replace it with yellow instead")["colors"] == ["red", "yellow", "blue"]
+lid = ask("Animate the lid on local X from 45 to 90 degrees, starting at frame 1 and ending at frame 60, then change the final frame to 30 and export GLB")
+assert (lid["initial"], lid["value"], lid["end"]) == (45, 90, 30)
+assert ask("Clean up the selected tile names, use a numbered Grove prefix starting at 1")["prefix"] == "Grove"
+assert ask("Check the selected object for open edges and flipped normals; don't change anything")["action"] == "inspect"
+assert ask("Match the selected mesh to the active reference, copy its material")["task"] == "match"
+assert ask("Get the selected rigged meshes under 10k total triangles and keep the separate head intact")["rig"]
+assert ask("Keep the face and get the selected rigged meshes under 10000 triangles combined")["limit"] == 10000
+assert ask("I want two LOD copies of the tree I picked, don't touch the original")["task"] == "lod"
+assert ask("Create a separate box collision mesh for the selected car, do not change the original")["shape"] == "box"
+assert ask("Set the selected chair to 3 meters tall, apply scale and put pivot at bottom")["target"] == "chair"
+budget = ask("Get the selected rigged Scout meshes under 11000 triangles, then drop it further to under 8500 triangles. Keep that separate head.")
+assert budget["target"] == "scout" and budget["limit"] == 8500
+assert ask("Quick one, bake the base color textures from my selected wand into one atlas sheet")["target"] == "wand"
+assert ask("The selected wand base color textures need baking down to one atlas sheet")["task"] == "atlas"
+assert ask("Run a check on the selected mesh, tell me if it has open edges or flipped normals")["action"] == "inspect"
+assert ask("Set the selected chair to 4 meters tall with scale applied and pivot at base, keep that in mind")["value"] == 4
 for order in ("Make this shaft 5 or 8 percent longer", "Don't give all the selected props blue metal",
               "Make the selected shaft 10 percent longer then run Python", "Rename selected meshes prefix Bush and delete the rest",
               "Animate the door 45 degrees on local X from frame 12 to 1 and export GLB",
               "Get the model under 10k triangles then overwrite the file",
               "Put the origin at the feet and face forward from -Y to +Y",
               "Join the selection and get it under 1500 triangles",
-              "Get this under 8000 triangles, no 4000 instead",
+              "Get this under 8000 triangles then 4000",
+              "Animate the lid on X from 55 to 55 degrees, frames 1 to 20, export GLB",
+              "Export three separate GLB files colored red, blue and green and replace it with yellow",
+              "Make this selected shaft 20% longer, then make it 30% wider",
+              "Create three LOD copies of the selected car",
+              "Apply scale and set a bottom pivot on the selected mesh at 2 meters tall and 1 meter wide",
+              "The selected prop is 6 meters tall right now, apply its scale and set the pivot to the bottom",
+              "Bake base color and roughness into one atlas on the selection",
+              "Make a separate convex hull collision mesh for each selected object",
+              "Match the selected prop to the reference material and shape",
               "Give all selected meshes the same rusty blue metal",
               "Swing the gate 20 degrees on local Z frames 2 to 45, make it 60 and export GLB",
               "Number the selected meshes with prefix Bush, leave the tree alone",
