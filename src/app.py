@@ -456,6 +456,9 @@ def missing_picture(answer):
 DRAW_FROM = "\nWhat it has to show: "
 
 
+PreviousReply = collections.namedtuple("PreviousReply", "at rules text document pointer")
+
+
 class PlannerTalk(list):
     """A reply can resolve 'that'. Keep it out of the lines used to decide what he ordered or agreed to."""
     reply = None
@@ -474,7 +477,9 @@ def last_reply(session, result, rules):
         return None                            # not a private lookup, or passages for the planner alone
     text = answer or result.get("say")
     if text and not privacy.secret(text) and not (getattr(session, "secrets", ()) and session.secret(text)):
-        return time.monotonic(), rules, text[:360], reflex.document(getattr(session.terppilot, "window", None))
+        page = getattr(session.terppilot, "window", None)
+        doc = reflex.document(page)
+        return PreviousReply(time.perf_counter(), rules, text[:360], doc, native.under_mouse(page.at["window_id"]) if doc else None)
 
 
 class Session:
@@ -5417,13 +5422,13 @@ class Session:
         lines = PlannerTalk()
         previous = getattr(self, "last_reply", None)
         source = self.job[-1] if getattr(self, "job", None) else None
-        if (previous and not restricted and time.monotonic() - previous[0] < 180 and previous[1] is privacy.names.all()
+        if (previous and not restricted and time.perf_counter() - previous.at < 180 and previous.rules is privacy.names.all()
                 and not isinstance(source, horizon.Watch) and (not isinstance(source, queue.Queue) or getattr(source, "here", False))):
-            lines.reply = previous[2:]
+            lines.reply = previous
         for who, text in talk:
             if not text or restricted and who != "user":
                 continue
-            if who == "assistant" and previous and text[:360] == previous[2]:
+            if who == "assistant" and previous and text[:360] == previous.text:
                 continue                        # also transcribed by the voice, or written back into the bar
             lines.append(f"{who}: {text}")
         return lines
