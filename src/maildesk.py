@@ -111,7 +111,7 @@ def everyone(said):
     if ONE.search(said):
         return False
     if len(some := [x for x in re.split(r"(?<=[.!?;]) +", said) if x.strip()]) > 1:        # "Tom asks who is in. Reply to all, I am": each sentence has a head of its own
-        got = [everyone(x) for x in some]
+        got = [everyone(x) for x in some if WRITES.search(x) or ANSWERS.search(x) or EVERY.search(x)] or [everyone(some[-1])]
         return True if True in got else None if None in got else False
     m = re.search(r"(?i)\breply[- ]?(?:to[- ])?all\b", said)
     head = said[:s.start()] if (s := SAYS.search(said)) and s.start() else said

@@ -608,10 +608,8 @@ class Mailweb:
                 if step.get("act") == "send":
                     raise Trouble("he said not to send it, so it is still a draft")
                 step = dict(step, send=False)
-            if hasattr(window, "tap") and not base(page.address(window.at["window_id"]) or "") and any(rule.search(t) for rule in TITLES.values() for t in ((name := str(getattr(window, "title", "") or "")), name.rpartition(" - ")[0])):
-                undo.until(lambda: base(page.address(window.at["window_id"]) or ""), 3)          # it is being drawn. Taking the mail program behind it instead would answer another mail
-                if not base(page.address(window.at["window_id"]) or ""):
-                    raise Trouble("his mail page does not say yet where it is, so I did nothing. Try again")
+            if hasattr(window, "tap") and not base(self.url_of(window)) and any(rule.search(t) for rule in TITLES.values() for t in {str(getattr(window, "title", "") or ""), str(getattr(window, "title", "") or "").rpartition(" - ")[0]}):
+                raise Trouble("his mail page does not say yet where it is, so I did nothing. Try again")         # taking the mail program behind it instead would answer another mail
             step = maildesk.fair(step, str(getattr(self.terppilot, "goal", "") or ""))
             if program := self.app.of(window) or not (window is not None and hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")) and self.app.running():
                 return program.serve(step, window)

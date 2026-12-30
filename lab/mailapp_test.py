@@ -199,7 +199,7 @@ def more(world, web, job, do, asked, inbox, folder):
     one = Item(world, ANNA, "Invitation: Kick-off", "Please join.", [ROBIN], True, 1); one.Class = 53; one.GetAssociatedAppointment = lambda add: meet; inbox.append(one); fresh(-1)
     got = said("accept it", act="invite", answer="accept"); check("an invitation is accepted after a yes that names who hears of it, what and when", told == [3] and f"Anna Berger ({ANNA[1]})" in asked[-1] and "Kick-off" in asked[-1] and "from noon to 1 PM" in asked[-1] and "is told" in got, (got, asked[-1], told))
     sent = len(world.sent); got = said("propose Monday at 3 instead", act="invite", answer="propose", when=f"{NOW + dt.timedelta(5):%Y-%m-%d} 15:00"); check("another time is a mail to her, with the new time in it, after a yes", told == [3] and len(world.sent) == sent + 1 and world.sent[-1][0] == [ANNA[1]] and "3 to 4 PM" in world.sent[-1][2] and ANNA[1] in asked[-1], (got, world.sent[-1])); del inbox[-1]
-    hint = web.app.outlook.about("who is waiting for me, and answer the most urgent", NOW); check("the model gets who waits, and none of his own mails", "want an answer from him" in hint and "see you then" not in hint, hint[-500:])
+    fresh(1); hint = web.app.outlook.about("who is waiting for me, and answer the most urgent", NOW); check("the model gets who waits, and none of his own mails", "want an answer from him" in hint and "see you then" not in hint, hint[-500:])
     got = web.serve(dict(do="mail", act="waiting"), Fake(app="OUTLOOK.EXE", at=dict(window_id=1))); check("who waits: Anna and the one with the contract", "Anna Berger" in got, got); world.chosen.clear(); world.open = None
 
 
