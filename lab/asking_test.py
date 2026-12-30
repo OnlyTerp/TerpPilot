@@ -146,8 +146,8 @@ class Answers(unittest.TestCase):
         for tops, closed in (({hello.hwnd}, []), ({99}, [hello.hwnd])):          # shown inside the window of his document, and as a window of its own
             posted, me = [], types.SimpleNamespace(asked_by=types.SimpleNamespace(tops=tops), check=lambda: None)
             u = types.SimpleNamespace(PostMessageW=lambda h, *a: posted.append(h), IsWindow=lambda h: False)
-            with mock.patch.object(gaming, "closed", lambda h: False), mock.patch.object(handover, "above", lambda pid: False), mock.patch.object(asking, "pid_of", lambda h: 1), \
-                    mock.patch.object(asking, "sheet", lambda h: hello), mock.patch.object(asking, "read", lambda h, wait=0: hello), mock.patch.object(asking, "u", u):
+            with patch.object(gaming, "closed", lambda h: False), patch.object(handover, "above", lambda pid: False), patch.object(asking, "pid_of", lambda h: 1), \
+                    patch.object(asking, "sheet", lambda h: hello), patch.object(asking, "read", lambda h, wait=0: hello), patch.object(asking, "u", u):
                 self.assertEqual(asking.press(me, hello, asking.SHUT), bool(closed))
             self.assertEqual(posted, closed)
 
