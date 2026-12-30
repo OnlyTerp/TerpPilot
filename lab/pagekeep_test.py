@@ -53,7 +53,7 @@ class Button:
 
 def keeper(folder, **over):
     k = K.Keeper.__new__(K.Keeper)
-    k.host = Fake(addons=dict(system=Fake(files=Fake(places=dict(downloads=[Path(folder)])))), terppilot=Fake(spoken="", pressing=lambda *a: over.get("asks", "")))
+    k.host = Fake(addons=dict(system=Fake(files=Fake(places=dict(downloads=[Path(folder)])))), terppilot=Fake(spoken="", pressing=lambda *a: over.get("asks", ""), aim=lambda row, page: (40, 60)))
     k.page, k.check, k.hwnd = Fake(title="Lighthouse - Google Chrome", url=wiki.url, glance=lambda: Fake(tabs=[dict(selected=True, label="Lighthouse")])), lambda: None, 1
     k.small, k.root = list, lambda h=0: None
     k.invoke = lambda b: b.go(); k.value = lambda b: b.value
@@ -90,7 +90,7 @@ with tempfile.TemporaryDirectory() as folder:
         row = dict(id=5, label="Plain Text", value=url, role="Hyperlink")
         k = keeper(folder, link=lambda kind: row, shown=lambda r: r, **over); k.page.loading = lambda: False; k.page.read = lambda: k.page
         taps = []
-        def tap(r): taps.append(r); (Path(folder) / name).write_text(content)
+        def tap(x, y): taps.append((x, y)); (Path(folder) / name).write_text(content)
         k.page.tap = tap
         return k, taps
     written, K.pickers.written_to = K.pickers.written_to, lambda p: False

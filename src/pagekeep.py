@@ -301,9 +301,11 @@ class Keeper:
         address = str(row.get("value") or "")
         if Path(unquote(urlsplit(address).path)).suffix.casefold() in RUNS or disguise.acts(address, self.host.terppilot.spoken) or self.host.terppilot.pressing(row["id"], self.page):
             raise Unsure("that one is no plain file, so it is pressed the usual way")
+        if not (spot := self.host.terppilot.aim(row, self.page)):
+            raise Unsure("something lies over that link")
         before = self.there()
         self.check()
-        self.page.tap(row)
+        self.page.tap(*spot)
         def next_():
             if (name := self.came(before)) is not None:
                 return ("file", name)

@@ -21,6 +21,7 @@ import os
 from pathlib import Path
 import queue
 import re
+import sys
 import threading
 import urllib.parse
 import weakref
@@ -1993,7 +1994,7 @@ class TerpPilot:
         self.roll = Roll(gate=self.background)  # each scroll owns its stop generation
         self.steps, self.even = [], 0       # what this job has done so far; up to which entry of the undo list its steps were finished
         self.stuck = None                   # the step that did not go, its name and why, until another one goes
-        self.ladder, self.plain_job, self.passing, self.problems, self.quick_no, self.tools_waited = None, False, None, [], "", 0.0        # for one more look at the end, see secondlook.py: the ways it tried, is this a job that may get one, what it knew, what did not work
+        self.ladder, self.plain_job, self.passing, self.problems, self.quick_no, self.tools_waited, self.no_again = None, False, None, [], "", 0.0, False        # for one more look at the end, see secondlook.py: the ways it tried, is this a job that may get one, what it knew, what did not work, what a quick order said, how long the card for a helper stood there, may something be out
         self.clock, self.lapped = [{}], 0.0 # where its time went, see lap()
         self.typed, self.prior = None, {}   # the box last typed into, and what; how each control was before the last click or key
         self.form = proof.Form()            # what stands in the boxes it fills in, and what changed there by itself
@@ -4334,6 +4335,7 @@ class TerpPilot:
             self.bars.is_out(out, outer, went, self.past.count)
             if not went:
                 undo.sent(self, step, known)    # stopped or broken off, and some of it may be out already
+                self.no_again = self.no_again or secondlook.outward(step) and not isinstance(sys.exc_info()[1], Unsure)
         ms = round(1000 * (time.perf_counter() - start), 1)
         undo.after(self, step, window, known)
         self.emit("step", step=step, ok=True, ms=ms, name=None)
@@ -4772,7 +4774,7 @@ class TerpPilot:
             self.filled, self.typed = went.filled, went.typed       # what came from a page before he signed in is still not from him
         looks = went if isinstance(went, secondlook.Again) else None
         self.ladder, self.plain_job, self.passing, self.problems = None, False, None, []
-        self.quick_no, self.tools_waited = "", 0.0
+        self.quick_no, self.tools_waited, self.no_again = "", 0.0, False
         if looks:
             looks.restore(self)
         if getattr(window, "ran", "") and not went:

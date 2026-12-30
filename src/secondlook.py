@@ -20,15 +20,24 @@ import words
 CANT = re.compile(r"(?i)\b(?:i|we)(?:['\u2019]m| am| was| do| did| could| can)?(?: \w+)? ?(?:can(?:['\u2019]t|not)|could(?:n['\u2019]t| not)|do(?:n['\u2019]t| not) (?:see|know which|have|find)|did(?:n['\u2019]t| not) find|not (?:able|sure|certain)|unable|only see)\b|"
                   r"\bcut off\b|\bnot (?:visible|shown|readable) (?:here|in|on)\b|\b(?:tell|show|give|paste|select|say)\b[^.?!]*\b(?:which|again|it here|to me|the (?:text|word))\b|"
                   r"\bich (?:kann|sehe|finde|weiß)\b[^.]*\b(?:nicht|kein\w*)\b|\bno (?:puedo|veo|encuentro|sé)\b|\bje ne (?:peux|vois|trouve|sais)\b|\bnon (?:posso|vedo|trovo|so)\b|\bnão (?:posso|consigo|vejo|encontro|sei)\b")
-OUT = {"agent", "mail", "chat", "event", "tool", "call", "work", "loop", "obs", "onair", "timer", "feedback", "remember", "forget", "undo", "each", "hands"}       # what these did is done
-EDITORS = {"engine", "cells", "doc", "gdoc", "gsheet", "field", "fill"}
+OUT = {"agent", "mail", "chat", "event", "tool", "call", "work", "loop", "obs", "onair", "timer", "feedback", "remember", "forget", "undo", "each", "hands", "hub", "git", "pair", "roblox", "home"}       # what these did is done
+EDITORS = {"engine", "cells", "doc", "gdoc", "gsheet"}
+TAKES = {"remove", "delete", "clear", "export", "save", "undo"}          # acts there that ask him, or that take something away
 ENDS = {"ask", "fail", "unproven", "unverified"}
 OVER = re.compile(r"I waited \d|I have looked at this \d|.* closed, so I cannot go on")          # it has looked long enough
 SET_UP = ("turn", "on_return", "addressed", "saved_reminders", "led", "expired_reply", "broke", "needs", "lost_target")
 
 
+def outward(step):
+    """Does this step of an add-on reach somebody else, or do something for good? Also when it failed, nobody knows how far it came."""
+    quiet = undo.QUIET.get(step["do"], ())
+    return step["do"] in OUT and (quiet is None or (step.get("act") or "") not in quiet)
+
+
 def lasting(pilot):
     """May something have left the PC, or be gone for good? Then nobody tries again."""
+    if pilot.no_again:
+        return True
     ladder = getattr(pilot, "ladder", None)
     if ladder and (ladder.asked or ladder.unsure or ladder.spent or ladder.warned):
         return True
@@ -36,15 +45,14 @@ def lasting(pilot):
         return True
     if pilot.drafts.get("at") or pilot.kept and pilot.kept.state == "asks" or pilot.agreed or pilot.waited > pilot.tools_waited + .001:       # waited: a card stood there, also one of an add-on
         return True
-    quiet = lambda s: s["do"] in undo.QUIET and undo.QUIET[s["do"]] is not None and (s.get("act") or "") in undo.QUIET[s["do"]]
-    return any(s["do"] in OUT and not quiet(s) for s in pilot.steps)
+    return any(map(outward, pilot.steps))
 
 
 def untouched(error, step):
     """Did a quick order in an editor fail that changed nothing? These parts write down what they change, and the caller looks whether they did. Other parts know better than a brain why something cannot be."""
     while error and not isinstance(error, pc.Trouble):
         error = error.__cause__ or error.__context__
-    return bool(error) and not isinstance(error, pc.Declined) and step["do"] in EDITORS
+    return bool(error) and not isinstance(error, pc.Declined) and step["do"] in EDITORS and (step.get("act") or "") not in TAKES
 
 
 def wanted(pilot, done, approvals):

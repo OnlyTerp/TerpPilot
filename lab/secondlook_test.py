@@ -13,6 +13,7 @@ import injection_test as I
 import media
 import pc
 import pilot
+import secondlook
 from horizon_script import Script
 
 good = []
@@ -88,6 +89,8 @@ x = job("Archive these files.", [[dict(do="fail", say="There is no archive butto
 check("in the second look a delete is still asked about", "Delete" not in x.did, (x.did, x.asked))
 
 
+
+check("what an add-on sends is out, also when it failed; only looking is not", secondlook.outward(dict(do="mail", act="send")) and secondlook.outward(dict(do="agent", act="ask")) and not secondlook.outward(dict(do="agent", act="status")) and not secondlook.outward(dict(do="engine", act="set")))
 
 
 # ---- a quick order that knows no such name ----------------------------------------------
