@@ -2287,13 +2287,13 @@ class TerpPilot:
             return None
         label = called(row)
         nearby, dialog = ("", False)
-        if effects.SENSITIVE_YES.fullmatch(label) and row.get("id") and hasattr(window, "around"):
+        if (effects.SENSITIVE_YES.fullmatch(label) or effects.WALLET_VERB.fullmatch(label)) and row.get("id") and hasattr(window, "around"):
             nearby, dialog = window.around(row["id"])
         # Browser interstitials need not expose a dialog. Only a plain forward
         # action uses their warning text; Back/Cancel/Details remain available.
         if effects.UNSAFE_FORWARD.match(label) and effects.UNSAFE_PAGE.search(getattr(window, "text", "")):
             raise Stop(effects.SENSITIVE_WHY["unsafe"])
-        kind = effects.sensitive(label, nearby, dialog)
+        kind = effects.sensitive(label, nearby, dialog, window)
         if kind in ("unsafe", "password_change"):
             raise Stop(effects.SENSITIVE_WHY[kind])
         if kind:

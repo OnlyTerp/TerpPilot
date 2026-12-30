@@ -2913,8 +2913,17 @@ def sensitive_controls_wait_without_a_yes():
 
 def wallet_actions_need_his_hand():
     import effects
-    from guards_test import decision, wallet_controls
-    return all(effects.physical(decision(case)[1], {}) for case in wallet_controls() if case.get("action", "click") == "click")
+    from guards_test import Page, decision, ordinary_connections, wallet_controls
+    for case in ordinary_connections():
+        if effects.physical(decision(case)[1], {}):
+            return False
+    for case in wallet_controls():
+        if not effects.physical(decision(case)[1], {}):
+            return False
+    case = next(ordinary_connections())
+    page = Page(case)
+    page.title = "Solflare"
+    return effects.physical(decision(case, page)[1], {})
 
 TESTS += (sensitive_controls_wait_without_a_yes, wallet_actions_need_his_hand)
 TESTS = [f for f in TESTS if not HALF or ("corrections" if f in TIMED else "paint" if "Paint" in f.__code__.co_names else "talk") == HALF.rstrip("123")]
