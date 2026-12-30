@@ -11,6 +11,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Fill several forms together.** Try this: "Fill Ridge Map, City is Oslo, Topic is Rail, check Trails and fill Oak Reader, City is Lyon, Topic is Food, check Margins." Name two to five empty text boxes, then the choices, in each window. TerpPilot asks about the last change in each window separately and never presses Send.
 - **Coin pages.** Open TradingView charts, Birdeye, GeckoTerminal pools and DexScreener pairs by name. Search results split into single letters come back together as one button. Try this: "Show me new Solana pairs under an hour old with at least 20k liquidity on DexScreener."
 - **Check several fields at once.** TerpPilot can read back the changes together on a form without asking its AI again. Try this: "Set City to Oslo and set Topic to Rail."
+- **Buttons in pictures.** In windows that draw their own controls, TerpPilot can tell repeated buttons apart by the words beside them, read small print up close and recognize icons inside tiles. If movement hides the result of a press, it tells you instead of pressing again. Try this: "Click the Open button next to Reports."
 
 ### Fixed
 

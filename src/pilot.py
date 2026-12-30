@@ -423,6 +423,15 @@ class CountChanged(Stop):
     """The planner's batch evidence no longer permits this press."""
 
 
+class MovingPicture(Stop):
+    """After a press over video, replan from a fresh view. Never retry by default."""
+
+    def __init__(self, action="pressed", *, look=False, times=1):
+        self.look = look
+        count = "once" if times == 1 else f"{times} times"
+        super().__init__(f"I {action} it {count}. The picture keeps moving, so I can't tell whether it worked. Please check before trying again.")
+
+
 def unproven(extra):
     """What an add-on says of its last step when nobody could see whether that worked. Of somebody else's add-on the word can mean anything."""
     said = getattr(extra, "unproven", "")
@@ -641,6 +650,8 @@ class Window(Fresh):
                 fields.add(e.get("label"))
             row = dict(id=i, role=e["role"], name=(e.get("label") or "")[:160])         # JSON, unlike a page: a 27B model makes far fewer mistakes with it
             row.update(apart.get(i, {}))
+            if e.get("seen") and e.get("beside"):
+                row["beside"] = e["beside"][:80]
             for k in ("value", "range", "open", "selected"):
                 if e.get(k) not in (None, ""):
                     row[k] = e[k][:300] if isinstance(e[k], str) else e[k]
@@ -1915,6 +1926,7 @@ class TerpPilot:
         self.unseen = False                 # see run(): others take single steps without it
         self.saves, self.kept = {}, None    # what was saved, by window, and whether that is certain, see saves.py; the one that the last step was about
         self.pressed, self.no, self.warned = None, "", set()        # the last press and how the window was before it, see proof.py; what came up after it; what was held back once already
+        self.moving = []                    # uncertain presses in this job, without retaining their pictures
         self.draft = None                   # the last thing done, if that was typing into a page: window, box, text. Only that can be erased without a model
         self.gone = lambda: False           # was it stopped before it began? app.py knows
         self.checked, self.serving = 0.0, None      # when it last got on; the add-on that is at work for it right now
@@ -3025,6 +3037,8 @@ class TerpPilot:
             self.behind(window, None)
         if painted:
             step, row = self.spot(step, window, row)
+            if self.moving and do in ("point", "click"):
+                self.check_motion(window, row)
         elif page and do == "click":
             getattr(window, "feel", bool)(row)
         if page and do in ("click", "key", "menu"):     # pages change by themselves: judge the button as it is now, not as the brain last saw it
@@ -3160,6 +3174,9 @@ class TerpPilot:
                 other = next((i for i in twins(window, row) if i != step["id"]), None)
                 of = [" ".join(was[0].split())[:160]] if same > 1 and window.whose(other, False) != was[0] else []        # "Delete" is on every line, so he hears which one
                 mark = dict(line=of[0]) if of else {}
+            elif painted and row.get("beside"):
+                of = [whole(row["beside"], 160)]
+                mark = dict(line=of[0])
             elif do == "click" and not painted and not page and not term:
                 says, said = (re.sub(r"\d+", "", str(x.get("label") or "")) for x in (window.rows[step["id"]], row))
                 if says != said:                # the numbers moved while this was got ready: the question would be about one control and the press on another
@@ -3544,6 +3561,14 @@ class TerpPilot:
             self.served += saw == "here" and do != "set"        # what was written still has to be read
             if press:
                 press.sure = bool(saw)
+            if do in ("point", "click") and (saw is None or self.moving):
+                mark, times = self.motion_mark(window, row)
+                if times or saw is None:
+                    self.moving.append(mark)
+                if saw is None:
+                    raise MovingPicture(look=True, times=times + 1)
+            elif saw is None:
+                raise MovingPicture("typed" if do in ("type", "set") else "pressed")
             if not saw and menu_offer:
                 raise tkmenu.Unconfirmed("I tried that menu item once and saw no change. Did it take effect?")
             if not saw and not box:
@@ -3688,6 +3713,34 @@ class TerpPilot:
             raise Stop("I need a current picture of that canvas before I can point")
         self.check()
 
+    def motion_mark(self, window, row):
+        """Match a press across click/point, fresh numbering and small OCR shifts, but not across tabs."""
+        surface, ident = horizon.target(window), row["id"]
+        l, t, r, b = row["box"]
+        x, y = (l + r) / 2, (t + b) / 2
+        radius = 4 * window.sight.size
+        count = sum(old == surface and (ident is not None and ident == i or max(abs(u - x), abs(v - y)) <= radius)
+                    for old, i, u, v in self.moving)
+        return (surface, ident, x, y), count
+
+    def check_motion(self, window, row):
+        _, times = self.motion_mark(window, row)
+        if not times:
+            return
+        # A count in another instruction (or text to type) cannot authorize repeats.
+        goal = horizon.QUOTED.sub("", self.goal.casefold()).strip(" .!?")
+        for clause in re.split(r"[,;.!?]|\b(?:then|and)\b", goal):
+            if clause != goal and not (row["label"] and row["label"].casefold() in clause):
+                continue
+            if re.search(r"\b(?:never|not|don't|avoid)\b", clause):
+                continue
+            repeat = re.search(r"\b(twice|double[ -]?click|thrice|([a-z]+|\d{1,3}) times)\b", clause)
+            if repeat:
+                limit = reflex.number(repeat[2]) if repeat[2] else 3 if repeat[1] == "thrice" else 2
+                if times < (limit or 1):
+                    return
+        raise MovingPicture(times=times)
+
     def spot(self, step, window, row):
         """The place in the picture that a step means. Raises when that is not clear."""
         if step["do"] == "point":
@@ -3710,6 +3763,22 @@ class TerpPilot:
                 row = window.sight.spot(step, window.painted, window.eyes)
             except (ValueError, TypeError) as e:
                 raise Stop(str(e))
+            if row["role"] in ("Icon", "Place"):
+                from sight import acts as painted_action
+                # A model-supplied name cannot turn a trade into a harmless press.
+                # A yes can cover a specific, pictured icon, never a guessed shape or blank point.
+                target = str(step["target"])
+                risky_icon = lambda t: painted_action(t) or RISK.search(t) or effects.icon(t) or effects.wants(t)
+                named = risky_icon(target)
+                risky = named or risky_icon(row.get("guess") or "")
+                if risky or risky_icon(self.goal or ""):
+                    icon = row["role"] == "Icon"
+                    if (risky and not (icon and named) or not getattr(window, "sees", False)
+                            or window.sight.given is not window.sight.read or icon and not window.sight.still(row)):
+                        raise Stop("I can't verify that action from a guessed icon or position. Please press it yourself.")
+                    # A harmless step in a consequential job gets its own highlighted target and yes.
+                    kind = "icon" if icon else "spot"
+                    step = dict(step, careful=step.get("careful") or f'Press the pictured {kind} for {whole(target, 100)}')
             b, f = row["box"], window.sight.sent
             x, y = (row["at"][0] + row["at"][2]) / 2, (row["at"][1] + row["at"][3]) / 2
             for at, r in window.covers():           # its own words count, not what the brain calls the place
@@ -4429,6 +4498,7 @@ class TerpPilot:
         self.saves, self.kept = {}, None
         self.anew = {}
         self.pressed, self.no, self.warned, self.card, self.stuck, self.led, self.unfolded = None, "", set(), {}, None, False, ""      # led: the last step only opened a menu
+        self.moving.clear()
         self.switches = proof.Switches()
         self.deeds, self.deed_roles, self.touched = [], [], {}   # keep the role with each deed too: a button and a box can share a name
         self.out = ["", ""]
@@ -6221,6 +6291,12 @@ class TerpPilot:
                         self.first_sessions = self.session_report
                         return finish("waiting", "The reply timed out. I didn't send it. I'm still watching your sessions.", expired_reply=True)
                     ending = dict(zip(("do", "say"), self.sorry(e)))
+                except MovingPicture as e:
+                    if not e.look:
+                        return finish("unproven", str(e))
+                    self.pictured = None
+                    self.told.append(f"{e} Check the new picture and continue with the remaining steps. Do not repeat this press unless requested.")
+                    ending = dict(do="look")
                 except CountChanged as e:
                     return finish("unproven", str(e))
                 except small.Which as e:
@@ -7361,6 +7437,8 @@ class TerpPilot:
                 return end(*refused, quick=False)
         except Halt:
             return end("stopped", self.report, **(dict(report=True) if self.report else {}))        # rows can have gone in before he said stop
+        except MovingPicture as e:
+            return end("unproven", str(e), quick=False)
         except AppChanged as e:
             self.open, self.name_question = True, "app"
             return end("ask", str(e))
@@ -7516,6 +7594,8 @@ class TerpPilot:
             return end(*self.sorry(e))
         except Halt:
             raise
+        except MovingPicture as e:
+            return end("unproven", str(e), quick=False)
         except Exception as e:                  # also a window that went away in the middle: the brain has to hear what was pressed
             self.emit("fault", error=e)
             self.emit("repair", why=f"the way from last time: {e!r}"[:300])
@@ -7728,6 +7808,8 @@ class TerpPilot:
                 undo.went(self, desktop, was_at)
         except Halt:
             return end("stopped", "")
+        except MovingPicture as e:
+            return end("unproven", str(e), quick=False)
         except AppChanged as e:
             self.open, self.name_question = True, "app"
             return end("ask", str(e))

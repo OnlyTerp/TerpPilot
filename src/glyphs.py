@@ -82,9 +82,39 @@ def likely(ink):
     return out
 
 
+def inset(image, box):
+    """On a filled square button the contour can be the tile, not the icon.
+    Only peel off a uniform, contrasting frame around a smaller, centred mark."""
+    x, y, r, b = (round(v) for v in box)
+    if x < 0 or y < 0 or r > image.shape[1] or b > image.shape[0]:
+        return None
+    width, height = r - x, b - y
+    if min(width, height) < 26 or max(width, height) > min(width, height) * 1.3:
+        return None
+    pad = round(min(width, height) * .16)
+    tile = image[y + pad:b - pad, x + pad:r - pad]
+    if min(tile.shape[:2]) < 12:
+        return None
+    edge = np.concatenate([tile[0], tile[-1], tile[:, 0], tile[:, -1]])
+    if np.max(np.ptp(edge, axis=0)) > 12:
+        return None
+    outside = image[y:b, x:r]
+    if not all(np.max(np.abs(pixel.astype(np.int16) - edge[0])) > 24 for pixel in
+               (outside[0, width // 2], outside[-1, width // 2], outside[height // 2, 0], outside[height // 2, -1])):
+        return None
+    delta = np.abs(tile.astype(np.int16) - edge[0])
+    ys, xs = np.nonzero((delta.max(2) if delta.ndim == 3 else delta) > 32)
+    if not len(xs) or any(abs(lo + hi + 1 - span) > .22 * span or hi - lo < 5 for lo, hi, span in
+                          ((xs.min(), xs.max(), tile.shape[1]), (ys.min(), ys.max(), tile.shape[0]))):
+        return None
+    return drawn(tile, (0, 0, tile.shape[1], tile.shape[0]))
+
+
 def named(image, box):
     """The name of the icon in that box of the picture (blue, green, red), or "" when it is none of them or not sure."""
-    ink = drawn(image, box)
+    ink = inset(image, box)
+    if ink is None:
+        ink = drawn(image, box)
     if ink is None or not alone(image, box):
         return ""
     p = likely(ink)

@@ -1816,6 +1816,7 @@ class Page(Window):
         if self.painted:
             body.append("Painted part, read from its picture:")
             body += [f"[{i}] {r['role'].lower()}" + (f" {q(r['label'])}" if r["label"] else "") + (f" = {q(r['value'])}" if r["value"] else "") + (f", looks like {r['guess']}" if r["role"] == "Icon" and not self.sees else "")
+                     + (f", beside {q(r['beside'], 80)}" if r.get("beside") else "")
                      for i, r in self.painted.items() if self.sees or r["role"] != "Icon" or self.guessed(r)]
         size = 0
         for n, line in enumerate(body):
