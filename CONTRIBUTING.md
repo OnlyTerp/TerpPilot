@@ -20,7 +20,9 @@ Reports are optional. If you can't get one, give the OS and TerpPilot versions y
 
 **Before a pull request**
 
-You need Windows and a clone of the repository. `.venv` comes from `install.cmd`; without an installation, `python -m venv .venv` with Python 3.11 or newer is enough for these two lines:
+Let GitHub run the Windows tests on your pull request, or use a disposable Windows test machine with no personal files or sign-ins. Even a single test needs one: each gets an empty temporary profile, and stops if it reaches outside it. Never mark your everyday PC as a test machine.
+
+On the test machine you need a clone of the repository. `.venv` comes from `install.cmd`; without an installation, `python -m venv .venv` with Python 3.11 or newer is enough for these two lines:
 
 ```powershell
 .venv\Scripts\python -m pip install -r lab\requirements.txt
@@ -29,11 +31,11 @@ You need Windows and a clone of the repository. `.venv` comes from `install.cmd`
 
 GitHub runs it too, on Python 3.11 and 3.13, and there it took 9 to 14 minutes (10 runs on 25 December 2026). It reads every file for real mistakes and private paths, and runs the tests that need no model. It opens nothing, plays nothing and leaves your settings alone. `lab\check.py quick` only reads, and `lab\check.py rules parts` runs only those two tests: the name is the file's, without `_test.py`. A new `lab\..._test.py` goes on one of the two lists in `lab\check.py`: `TESTS` if it can run there, or `ELSEWHERE`, with what it needs, if it opens a window or needs a speech model.
 
-On Linux, `check.py` itself does not run. `python3 lab/commands_test.py` and `python3 lab/docs_test.py` do, and need no packages: enough for a short command or a guide. The Mac version has [its own tests](mac/README.md).
+In a disposable Linux Docker container, `check.py` itself does not run. `python3 lab/commands_test.py` and `python3 lab/docs_test.py` do, and need no packages: enough for a short command or a guide. The Mac version has [its own tests](mac/README.md).
 
 GitHub also opens File Explorer and practice windows for every pull request, and Paint if you changed how it draws there.
 
-For changes to how it works in windows, also run `.venv\Scripts\python lab\aside.py lab\quick.py`, and `.venv\Scripts\python lab\aside.py lab\flow_test.py` if it is about typing. They use an invisible desktop, and start only on a test machine: on GitHub, or on a PC that nobody is using, where you set `TERPPILOT_LAB_DESKTOP=1` yourself. `.venv\Scripts\python lab\hidden.py` lists most of the tests that open windows; on GitHub, Actions, "windows on a hidden desktop" runs them on machines of its own.
+For changes to how it works in windows, use GitHub Actions, "windows on a hidden desktop". On a disposable test machine, `.venv\Scripts\python lab\aside.py lab\quick.py` and `.venv\Scripts\python lab\aside.py lab\flow_test.py` use an invisible desktop. `.venv\Scripts\python lab\hidden.py` lists most of the tests that open windows. A shell setting cannot turn your PC into a test machine.
 
 - One thing per pull request, with a sentence on what was wrong or missing.
 - What needs the user's yes is decided by code. A change there needs a test in `lab/voice/rules.py`, and will be looked at slowly.
