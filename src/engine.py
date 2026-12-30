@@ -69,12 +69,17 @@ NAMED_SCENE = re.compile(
     r"(?i)(?:please )?(?:put|place|add|instance|instantiate|spawn|insert|drop) (?:the )?(?:existing |saved )?"
     r"(?P<kind>\w+) scene (?:(?:under|to|in|into) (?:the )?\w+,? )?"
     r"(?:as(?! a child)|called|named|(?:and )?(?:name|call) it) (?P<name>\w+)\b")
+IN_SCENE = re.compile(r"(?i)(?:please )?in (?P<scene>[\w-]+\.tscn)[, ]+")
+COPY_SCENE = re.compile(
+    r"(?i)(?:please )?(?:make|create) (?:a (?:new )?scene (?:named |called )?)?"
+    r"(?P<new>[\w-]+)(?:\.tscn)? (?:like|based on|from) (?:the )?(?P<old>[\w-]+)(?:\.tscn)?\b")
 # Only his own explicit correction. Neither a debugger message nor the planner supplies a replacement.
 NODE_FIX = re.compile(
     r"(?i)(?:please )?(?:(?:after (?:a |the )?(?:playtest|test run)|(?:run|playtest)(?: the (?:game|project))?)"
     r"[, ]+(?:(?:and|then) )?)?(?:repair|fix|replace|change) (?:the )?(?:(?:bad|broken|wrong|missing) )?"
     r"(?=\$|\w+ (?:node )?(?:path|reference) )\$?(?P<old>\w+)(?: (?:node )?(?:path|reference))? "
     r"in (?P<file>\w+)(?:\.gd| script) (?:so it points to|to|with) \$?(?P<new>\w+)"
+    r"(?: after (?:playtesting|a playtest|a test run))?"
     r"(?:[.,]? (?:and )?(?:please )?leave (?:the )?(?P<keep>\w+)(?: node)? (?:alone|untouched|unchanged))?[.!]?")
 NEW = "\0new"                                   # stands for a node that is not there yet
 number = itertools.count(1)
@@ -275,6 +280,39 @@ def find(name, every, prefer=()):
     return sorted(out, key=lambda x: (-x[0], x[1]))
 
 
+def scene_request(order):
+    """Keep the target from his own words, not from the plan or the project."""
+    order = (order or "").strip()
+    start = IN_SCENE.match(order)
+    if not start:
+        return "", order
+    return start["scene"], order[start.end():]
+
+
+def node_fix(order):
+    scene, request = scene_request(order)
+    if scene:
+        request = re.sub(r"(?i)^the [\w ]+ is (?:broken|missing|wrong), so ", "", request)
+    return NODE_FIX.fullmatch(request)
+
+
+def scene_script(order):
+    """A single named GDScript he explicitly asks to change for a named scene."""
+    scene, request = scene_request(order)
+    if not scene or len(request) > 400:
+        return ""
+    scripts = re.findall(r"(?i)(?<!\S)([\w-]+\.gd)\b", request)
+    if len(scripts) != 1 or not re.search(r"(?i)\b(?:using|in|inspect) [\w-]+\.gd\b", request):
+        return ""
+    text = " ".join(re.findall(r"[\w']+", request.casefold().replace("’", "'")))
+    if re.search(r"\b(?:never|not|without|instead|avoid|before|later|if|unless|only inspect|explain|tell|show)\b|n't\b", text):
+        return ""
+    # A bug report may come before a direct instruction to inspect a script and fix it.
+    if re.fullmatch(r"(?i)[\w ,]+, inspect [\w-]+\.gd, and fix it(?: [\w ]+)?[.!]?", request):
+        text = "fix " + text
+    return scripts[0] if codepatch.order(text, request) else ""
+
+
 def nodes_of(text):
     """The nodes of a .tscn file: [(name, kind or scene, parent, the paths it is made with)]."""
     ids = {m[2]: m[1] for m in re.finditer(r'\[ext_resource [^\]]*?path="([^"]+)"[^\]]*? id="?([^"\]\s]+)"?', text)}
@@ -436,6 +474,8 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         if window is None or len(text) > 400:
             return None
         front = str(getattr(window, "app", "") or "").casefold().startswith(("godot", "unity.exe", "unrealeditor"))
+        if front and window.app.casefold().startswith("godot") and scene_script(text):
+            return None                         # inspect the scene and its script together, not one literal in the .tscn
         if front and window.app.casefold().startswith("godot") and codepatch.script(text) and (e := self.at(window)) and e.ready():
             return dict(do="engine", act="edit", more=True)
         if not front and not re.search(r"(?i)\b(?:godot|the game|my game|import|the (?:error|crash))\b", text):
@@ -571,7 +611,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             return '{"do":"engine","act":"error"} reads the last errors of this engine from its own log, then look. {"do":"engine","act":"find","name":"player"} finds a file of the project.'
         order = getattr(self.host, "order", "") or self.host.asked
         request = say.steps(order) if order and len(order) <= 400 else None
-        if request and len(request) == 1 and (request[0].get("file") or request[0]["act"] in ("read", "uses", "find")):
+        if request and len(request) == 1 and (request[0].get("file") or request[0]["act"] in ("read", "uses", "find")) and not scene_script(order):
             return "For the saved Godot file, use this step without any add-on: " + json.dumps(dict(do="engine", **request[0])) + ". Then look."
         out = [self.STEPS]
         if e.ready():
@@ -596,10 +636,17 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             return self.FREE + ' Only for live node or Inspector changes you may use {"do":"engine","act":"add","kind":"Camera2D","to":"Player"} or {"do":"engine","act":"set","of":"speed","on":"Player","to":300}; these offer an optional helper first.'
         else:
             return self.FREE
-        if order and (instance := NAMED_SCENE.match(order.strip())):
+        scene, request = scene_request(order)
+        if scene:
+            out.append(f'Work in {scene}: open it first, then use "current":true to test that scene, not the project.')
+        elif order and COPY_SCENE.match(order.strip()) and re.search(r"(?i)\b(?:scene|tscn)\b", order):
+            out.append('Read the saved source scene, then {"do":"engine","act":"duplicate_scene"} copies it to the new name from his request after approval and opens the copy. Only edit the copy, never the source. For a CanvasModulate use its color property with {"color":[r,g,b]}. Save and test the current scene.')
+        if instance := NAMED_SCENE.match(request):
             out.append(f'For {instance["name"]} use add with "kind":"{instance["kind"]}","scene":true. A blank node would lose the scene contents.')
-        if order and NODE_FIX.fullmatch(order.strip()):
+        if node_fix(order):
             out.append('For this node path correction: run, error with "go":true to open the exact line, stop, then {"do":"engine","act":"repair"}. It verifies the debugger and asks him before changing the script. Never change an Inspector value instead.')
+        elif script := scene_script(order):
+            out.append(f'Stop the game if running, open {script} and use {{"do":"engine","act":"edit"}} for the requested script change. This offers a checked replacement for approval. Save and test if approved.')
         return "\n".join(out)
 
     def told(self, s):
@@ -772,12 +819,12 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
     # ---- which node, which value -------------------------------------------------
     def named(self, text, look, loose=True):
         """The nodes with that name, those highest up first."""
-        t = say.named(re.sub(r" (?:node|object|guy|thing)$", "", text))
-        if not t:
-            return []
         nodes = look["nodes"]
         if "/" in text or text == ".":
             return [n for n in nodes if n["path"] == text]
+        t = say.named(re.sub(r" (?:node|object|guy|thing)$", "", text))
+        if not t:
+            return []
         name = lambda n: look["root"] if n["path"] == "." else n["path"].rsplit("/", 1)[-1]
         spoken = [(n, flat(name(n))) for n in nodes]
         bare = lambda x: re.sub(r" (?:2d|3d)$|(?: \d+| 2 d| 3 d)$", "", x)
@@ -1398,9 +1445,49 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         if (getattr(self.window, "at", None) or {}).get("pid") != e.pid or getattr(self.host.terppilot, "guest", False):
             raise pc.Unmatched("put the project in front first")
         hits = self.matching(e, name)
+        if len(hits) > 1:
+            raise Trouble("Which file: " + " or ".join(sorted(p.relative_to(e.folder).as_posix() for p in hits)[:3]) + "?")
         if len(hits) != 1 or not hits[0].resolve().is_relative_to(e.folder.resolve()) or hits[0].stat().st_size > 4_000_000:
             raise pc.Unmatched("I need a single matching script or scene in this project")
         return hits[0]
+
+    def do_duplicate_scene(self, e, s):
+        """A new file beside the saved source. Never resave the active tab under another name."""
+        h = self.host
+        order = (h.goal or "").strip()
+        copy = COPY_SCENE.match(order)
+        if (not copy or h.order != h.goal or h.by_phone or not e.ready()
+                or not re.search(r"(?i)\b(?:scene|tscn)\b", order)
+                or re.search(r"(?i)\?|[\"“`]|\b(?:don't|do not|never|unless|instead|except|without|if)\b", order)):
+            raise pc.Unmatched("Name the new scene and the scene to copy it from")
+        name = copy["old"] + ".tscn"
+        source = self.project_file(e, name)
+        target = source.with_name(copy["new"] + ".tscn")
+        reserved = os.path.isreserved(target.name) if hasattr(os.path, "isreserved") else target.is_reserved()
+        if (source.name.casefold() != name.casefold() or source.relative_to(e.folder).parts[0].casefold() == "addons"
+                or os.path.lexists(target) or reserved):
+            raise pc.Unmatched("I need a saved project scene and a new, unused scene name")
+        data = source.read_bytes()
+        header, nl, body = data.partition(b"\n")
+        if not header.startswith(b"[gd_scene ") or not nl or b"[node " not in body:
+            raise pc.Unmatched("I could not identify a saved Godot scene")
+        # A Godot resource UID belongs to exactly one file. Keep all dependency UIDs.
+        new = re.sub(rb' uid="uid://[^"]+"', b"", header) + nl + body
+        if h.approve(f"Create {target.name} beside {source.name}", "Copy the saved scene, sharing its external resources, and open the copy") is not True:
+            raise Declined("I made no copy.")
+        h.terppilot.check()
+        if self.project_file(e, name) != source or source.read_bytes() != data:
+            raise Trouble("The source scene changed. I made no copy.")
+        try:
+            with target.open("xb") as f:
+                f.write(new)
+        except OSError as ex:
+            raise Trouble(f"I could not create {target.name}: {ex.strerror}") from ex
+        undo.made(h, target, target.name)
+        if target.read_bytes() != new:
+            raise Trouble(f"I could not verify {target.name}")
+        e.ask("scan", 30)
+        return f"Copied {source.name}. " + self.open_path(e, "res://" + target.relative_to(e.folder).as_posix())
 
     def do_read(self, e, s):
         path = self.project_file(e, s["name"])
@@ -1540,6 +1627,8 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         return f"{Path(path).name} is used by {listed(out[:6])}" + (f" and {len(out) - 6} more" if len(out) > 6 else "") + "."
 
     def do_save(self, e, s):
+        asked = getattr(self.host, "order", "") or self.host.asked or ""
+        all_scenes = bool(re.fullmatch(r"(?i)(?:please )?save (?:everything|all(?: of it| (?:the )?scenes)?|the project|my work)[.!]?", asked.strip()))
         opened = self.look(e).get("opened", [])
         old = {}
         for name in opened:
@@ -1551,18 +1640,23 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                 raw = path.read_bytes()
                 if hashlib.sha256(raw).hexdigest() == stamp[-1]:
                     old[name] = (path, raw, stamp)
-        saved = self.ask(e, "save").get("saved", {})
-        if not saved or set(old) != set(saved) or set(opened) != set(old):
+        # A helper from before scoped saves must not silently save the other tabs.
+        saved = self.ask(e, "save" if all_scenes else "save_scene")
+        if not all_scenes and not saved.get("scene"):
+            raise Trouble("Godot did not confirm saving the current scene")
+        names = saved.get("saved", {}) if all_scenes else {saved["scene"]: saved.get("sha", "")}
+        if not names or set(names) - set(old) or all_scenes and set(opened) != set(old):
             undo.note(self.host, "other", "I can't put every scene saved by Godot back on disk.")
-        for name, (path, raw, stamp) in old.items():
-            if name not in saved:
+        for name, sha in names.items():
+            if name not in old:
                 continue
+            path, raw, stamp = old[name]
             after = undo.mark(path)
-            if not after or after[-1] != saved[name]:
+            if not after or sha and after[-1] != sha:
                 undo.note(self.host, "files", f"I couldn't verify the saved {path.name}.")
             elif stamp != after:
-                undo.written(self.host, path, raw, f"{path.name} on disk", before=stamp, digest=saved[name])
-        return "Saved."
+                undo.written(self.host, path, raw, f"{path.name} on disk", before=stamp, digest=after[-1])
+        return "Saved." if all_scenes else f"Saved {Path(saved['scene']).name}."
 
     # ---- running, and what went wrong ---------------------------------------------
     picking = None
@@ -1692,9 +1786,12 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
     def do_run(self, e, s):
         name = ""
         if s.get("scene"):
-            hits = find(str(s["scene"]) + " scene", files(e.folder))
-            if not hits:
-                raise pc.Unmatched(f"there is no scene called {s['scene']}")
+            scene = str(s["scene"])
+            hits = find(scene if scene.endswith(".tscn") else scene + " scene", files(e.folder))
+            if not hits or not hits[0][1].casefold().endswith((".tscn", ".scn")):
+                raise pc.Unmatched(f"there is no scene called {scene}")
+            if len(hits) > 1 and hits[1][0] == hits[0][0]:
+                raise Trouble(f"several fit: {listed(x for _, x in hits[:3])}. Which one?")
             name = "res://" + hits[0][1]
         was = self.games(e)
         if e.ready():
@@ -1703,7 +1800,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             e.ask("run", 12, scene=name, current=bool(s.get("current")))
         else:
             if name:
-                self.do_open(e, dict(name=s["scene"] + " scene"))
+                self.open_local(e, name, -1)
             if was:
                 self.keyed(e, "f8")
                 self.waited(lambda: not self.games(e), 4)
@@ -1804,7 +1901,8 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
 
     def edit(self, e, window, repair=False):
         h = self.host
-        requested = NODE_FIX.fullmatch((h.goal or "").strip()) if repair else codepatch.script(h.goal)
+        script = "" if repair else scene_script(h.goal)
+        requested = node_fix(h.goal) if repair else script or codepatch.script(h.goal)
         if repair and not requested:
             raise pc.Unmatched("I need the old path, the script and the intended child by name")
         if (h.terppilot.guest or h.by_phone or h.order != h.goal or not requested
@@ -1821,9 +1919,37 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                 raise Trouble("I lost the open Godot editor.")
 
         h.private()
-        def editor(act, **data):
-            return e.ask(act, still=lambda: self.halt, **data)
+        scene, _ = scene_request(h.goal)
+        if scene:
+            def exact(name):
+                file = self.project_file(e, name)
+                relative = file.relative_to(e.folder)
+                if file.name.casefold() != name.casefold() or relative.parts[0].casefold() == "addons":
+                    raise pc.Unmatched("I need an exact project file outside add-ons")
+                return "res://" + relative.as_posix()
 
+            scene = exact(scene)
+            path = exact(script or requested["file"] + ".gd")
+            if script:
+                guard()
+                look = e.ask("look")
+                if (look["scene"] != scene or look["playing"] or
+                        not any(n.get("script") == path for n in look["nodes"])):
+                    raise pc.Unmatched("Open the named scene with the game stopped first")
+                if look["script"] != path or not e.ask("buffer"):
+                    self.open_path(e, path)
+        def editor(act, **data):
+            if scene and act in ("buffer", "patch"):
+                look = e.ask("look")
+                if look["scene"] != scene or look["script"] != path or not any(n.get("script") == path for n in look["nodes"]):
+                    raise pc.Unmatched("Open the named scene and its attached script first")
+            reply = e.ask(act, still=lambda: self.halt, **data)
+            if scene and act == "buffer" and reply.get("file") != path:
+                raise pc.Unmatched("The named script isn't open")
+            return reply
+
+        if script:
+            return codepatch.edit_script(h, guard, editor, linked_scene=scene)
         if not repair:
             return codepatch.edit_script(h, guard, editor)
 
