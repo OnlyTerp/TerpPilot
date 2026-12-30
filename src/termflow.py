@@ -27,7 +27,8 @@ PRIVATE = re.compile(r'(?i)secret|passw(?:or)?d|passphrase|credential|token|api[
                      r'\.env|\.ssh|\.aws|id_(?:rsa|dsa|ed25519|ecdsa)|\.netrc|\.npmrc|\.pypirc|\.git(?:/|\\|$)|'
                      r'\.(?:pem|key|pfx|p12|kdbx|jks|crt|cer|ovpn|der|keystore|gpg|ppk)\b')
 DANGER = re.compile(r'(?ai)\b(?:approv\w*|permission\w*|authorize|allow|overwrite|delete|remove|install|uninstall|push|publish|'
-                    r'reset|clean|kill|sudo|admin\w*|deploy|release|migrat\w*|rollback|download|upload|move|erase|format|rmdir|del|rm|curl|wget|shutdown)\b')
+                    r'reset|clean|drop|wipe|kill|sudo|admin\w*|deploy|release|migrat\w*|rollback|download|upload|move|erase|format|rmdir|del|rm|curl|wget|shutdown)\b')
+COMMITMENT = re.compile(r'(?ai)\b(?:spend|buy|purchase|pay|charge|reboot|setx|upgrade)\b')
 PROGRAMS = 'git node npm python python3 py pip pip3 yarn pnpm cargo rustc go dotnet java javac tsc code'.split()
 FLAGS = {
     'status': {'-s', '-b', '-sb', '--short', '--branch', '--porcelain', '--porcelain=v1', '--porcelain=v2', '--untracked-files=no'},
@@ -276,7 +277,7 @@ def plan(text, folder):
         return Plan('stop')
     if m := AGENT.fullmatch(text):
         who, message = m[1].lower().split()[0], m[2]
-        if private(message) or DANGER.search(message) or message.startswith('/'):
+        if private(message) or DANGER.search(message) or COMMITMENT.search(message) or message.startswith('/'):
             return None
         try:
             if lent('pair', 'addon').Addon(None).words(message, who) == message:

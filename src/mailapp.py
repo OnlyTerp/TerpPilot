@@ -24,8 +24,10 @@ import comtypes
 
 import agenda
 import borrow
+import door
 import mailstore
 import mailweb
+import hisorder
 import native
 import parts
 import privacy
@@ -51,6 +53,12 @@ STEPS = ('\nHis mail is in {name}. These steps work in it at once, quicker and s
          '{{"do":"mail","act":"files","to":"Invoices"}} saves what is attached to the open mail in that folder\n'
          + mailstore.MANNER + 'They ask him where a yes is needed, and report by themselves: after all of them but find only {{"do":"done"}}.')
 everybody, many = mailstore.everybody, lambda n: f"{n} email{'s' * (n != 1)}"
+
+
+def shown(app, step, verb, got, always=False):
+    """Asks with the list, unless his own words order it for this one mail."""
+    if always or isinstance(step, door.Given) and (len(got) > 1 or hisorder.ordered(step["act"], app.web.host.order) is None):
+        app.web.ask(f"{verb} {many(len(got))}", lines=[f"{n}. {m.name or m.mail}: {m.subject}" for n, m in enumerate(got, 1)])
 
 
 class Apps:
@@ -423,8 +431,7 @@ class Classic(Program):
     # ---- several
     def away(self, step, verb, place, to):
         got, own = self.those(step)
-        if not own:
-            self.web.ask(f"{verb} {many(len(got))}", lines=[f"{n}. {m.name}: {m.subject}" for n, m in enumerate(got, 1)])
+        shown(self, step, verb, got, not own or verb == "Delete")
         for m in got:
             to(self.item(m))
         undo.note(self.host, "mail", f"{many(len(got))} went to {place}, and can be moved back there.")
@@ -444,6 +451,7 @@ class Classic(Program):
 
     def unread(self, step):
         got, _ = self.those(step)
+        shown(self, step, "Mark as unread:", got)
         for m in got:
             item = self.item(m)
             item.UnRead = True
@@ -952,7 +960,9 @@ class Bird(Program):
         if not own:
             if len(got) > self.SPAN:
                 raise Trouble(f"{len(got)} mails fit, and I take {self.SPAN} at most. Say which ones")
-            self.web.ask(f"{verb} {many(len(got))}", lines=[f"{n}. {m.name or m.mail}: {m.subject}" for n, m in enumerate(got, 1)])
+            shown(self, step, verb, got, True)
+        elif verb != "Delete":                  # that one asked before
+            shown(self, step, verb, got)
         gone = 0
         try:
             if own:
@@ -988,13 +998,14 @@ class Bird(Program):
     def delete(self, step):
         if not any(self.web.senders(step)) and not self.web.of(step)[1]:
             got = self.chosen()
-            self.web.ask(f"Delete {many(len(got))}", lines=[f"{n}. {m.name or m.mail}: {m.subject}" for n, m in enumerate(got, 1)])
+            shown(self, step, "Delete", got, True)
         return self.away(step, "Delete", ("hdrTrashButton",), "Deleted", "the trash")
 
     def unread(self, step):
         x, tab, mail = self.at(step)
         if not mail.id:
             raise Trouble("Thunderbird has not noted this mail yet. Try again in a moment")
+        shown(self, step, "Mark as unread:", [mail])
         stands = lambda read: any(m.id == mail.id and m.read == read for m in self.mails(mail.mail))
         if not mail.read and not self.until(lambda: stands(True), 3):          # one that has just been opened is noted as read a moment later. The key turns it round, so here it would make it read
             raise Trouble("it is unread already")
