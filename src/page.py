@@ -838,10 +838,6 @@ OF_YOUTUBE = re.compile(r"https://(?:www\.|m\.|music\.)?youtube\.com/")
 A_VIDEO = re.compile(r"https://(?:www\.|m\.)?youtube\.com/(?:watch\?v=|shorts/)[\w-]{11}")
 
 
-# The little panels Edge opens over a page by itself, such as its downloads after each one. They are never the page he means.
-HUB = re.compile(r"edge://[\w-]+-hub(?:/|$)")
-
-
 def showing(root, window_id):
     """The page he sees. A window can hold several that all say they are visible: tabs behind (Brave), a split view, the developer tools.
     The first one is not always his, and what is read or pressed there would happen where he is not looking."""
@@ -855,17 +851,17 @@ def showing(root, window_id):
         found = (root.FindFirst(4, a.CreatePropertyCondition(AUTO, "webview-container")) or root).FindAll(4, a.document)
         docs = [d for d in map(found.GetElement, range(min(found.Length, 16))) if address_of(d) and not address_of(d).startswith(VIVALDI)]
         return max(docs, key=lambda d: fits(d, root.CurrentName or "")) if docs else None
-    docs = [d for d in (a.ElementFromHandle(x).FindFirst(7, a.document) for x in panes(window_id)) if d and not HUB.match(address_of(d))]
+    docs = [d for d in (a.ElementFromHandle(x).FindFirst(7, a.document) for x in panes(window_id)) if d]
     if len(docs) == 1:                      # the browser's own word, and it holds when two tabs have the same name
         return docs[0]
     if not docs:
         found = root.FindAll(4, a.document)
-        docs = [d for d in map(found.GetElement, range(min(found.Length, 16))) if not HUB.match(address_of(d))]
+        docs = [found.GetElement(i) for i in range(min(found.Length, 16))]
     if not docs:                            # it went away while it was looked for: the page is being loaded again
         return None
     title = root.CurrentName or ""
     best = max(docs, key=lambda d: (fits(d, title), bool(d.CurrentHasKeyboardFocus)))
-    return best if fits(best, title) or HUB.match(address_of(first)) else first             # nothing goes with the title: an app that is no browser
+    return best if fits(best, title) else first             # nothing goes with the title: an app that is no browser
 
 
 def awake(root, window_id):
@@ -895,11 +891,15 @@ def in_front(root, window_id):
                 raise
 
 
+# The little panels Edge opens over a page by itself, such as its downloads after each one. They are never the page he means.
+HUB = re.compile(r"edge://[\w-]+-hub(?:/|$)")
+
+
 def pages_in(root, window_id):
     """The pages of a window, also those inside another one. In Firefox only of the tab in front: it keeps those of all others in the window as well."""
     top, wide = (in_front(root, window_id)[0], 7) if fox(window_id) else (root, 4)
     found = top.FindAll(wide, client().document) if top else None
-    return [found.GetElement(i) for i in range(min(found.Length, 12))] if found else []
+    return [d for d in map(found.GetElement, range(min(found.Length, 12))) if not HUB.match(address_of(d))] if found else []
 
 
 def wrapped_document(doc, outer, pile):
@@ -1942,8 +1942,6 @@ class Page(Window):
                 line += f" (called {q(r['hint'], 40)})"
             if r["value"] and r["role"] not in ("Hyperlink", "Image", "ListItem"):
                 line += f" = {q(str(r['value']), 300)}"
-                if len(str(r["value"])) > 300:
-                    line += f" ({len(str(r['value']).split())} words in all)"
             if r["selected"] is not None:
                 line += " (on)" if r["selected"] else " (off)" if r["role"] in ("CheckBox", "RadioButton", "Button") else ""
             elif r["role"] == "CheckBox":
