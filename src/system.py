@@ -3202,6 +3202,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if not until(new, 2.5 if open_ else 15 if app else 6, .04):          # an editor with a whole folder takes its time
             if open_ and u.IsWindow(open_):     # it was open already, and a folder or a document does not open twice
                 return self.front(open_)
+            if pilot := getattr(self.host, "terppilot", None):       # the next look waits for it
+                pilot.awaited = dict(before=before, stem=stem, name=os.path.basename(path), at=time.monotonic())
             return f"Windows took {os.path.basename(path)}, but no window has come up for it yet. Do not open it again: that would open it twice."
         self.front(new())
 

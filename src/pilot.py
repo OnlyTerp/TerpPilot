@@ -498,6 +498,9 @@ def unproven(extra):
     return said if isinstance(said, str) and not isinstance(extra, extras.Extra) else ""
 
 
+STARTING = re.compile(r"is still starting|was started, but its window did not appear")
+
+
 class Unsure(Stop):
     """An add-on looked and it is not that simple. Nothing was done, so the brain takes it."""
 
@@ -4974,6 +4977,7 @@ class TerpPilot:
             self.nearby = goal, horizon.target(window)
         reply = None if self.guest or returning or went or begun else getattr(talk, "reply", None)
         goal = led["goal"] if led else goal
+        self.awaited = None                 # a program that was started and shows no window yet, see arrives()
         self.fell, self.came = list(joined["problems"]) if joined else [], []      # the steps that did not work, and why
         if joined:                              # his own words of a minute ago, and it is the same job
             self.spoken, self.order = goal + " " + spoken, goal
@@ -7279,7 +7283,13 @@ class TerpPilot:
                             if (not progress.can_open(self.window, str(ending.get("app") or ""), batch, latest)
                                     or horizon.target(desktop.current()) != batch[0]):
                                 return finish("unproven", "The starting window changed before the app opened.")
-                        self.window = launch()
+                        there = {x["window_id"]: x["title"] for x in desktop.windows()} if local else {}
+                        try:
+                            self.window = launch()
+                        except Stop as e:
+                            if local and STARTING.search(str(e)):
+                                self.awaited = dict(before=there, stem="", name=str(name), at=time.monotonic())
+                            raise
                         self.trail.append(dict(do="open", place="", role="App", name=str(name), on=False, alone=not self.waited))
                     else:
                         show, since = bool(ending.get("say")), time.perf_counter() - start
@@ -7531,6 +7541,13 @@ class TerpPilot:
                             and self.pressed.busy(self.window)
                             and not (not self.guest and hasattr(self.window, "tap") and self.pressed.arrived(self.window)))
 
+            if self.awaited and desktop and not game and (kind == "look" or trouble and STARTING.search(trouble)):
+                try:
+                    if came_up := self.arrives(desktop, cancelled_wait, wait_notice):
+                        self.told.append(came_up)
+                        trouble = None if trouble and STARTING.search(trouble) else trouble
+                except Halt:
+                    return finish("stopped", "")
             quiet, listing = kind == "look" and not (trouble or opened or more or self.told or game or mode) and len(self.steps) == had, places
             if not quiet:
                 vain, vainly = 0.0, 0
@@ -8689,6 +8706,27 @@ class TerpPilot:
         new = {k: v for k, v in filter(None, (manual(n, bool(self.guest)) for n in names)) if k not in self.read_up[2]}
         self.read_up[2].update(new)
         return "".join("\n" + text for text in new.values())
+
+    def arrives(self, desktop, stopped, notice, most=75):
+        """A program was started and is slow to come up, an office after an update for one. Waits for its window instead of asking the brain again and again, and goes on in it. Gives what to tell the brain, or nothing."""
+        a, spoke = self.awaited, False
+        while time.monotonic() < a["at"] + most:
+            if stopped():
+                raise Halt()
+            for x in desktop.windows(0):
+                new = x["window_id"] not in a["before"] or a["before"][x["window_id"]] != x["title"]
+                if not new or native.LATE.search(x["title"]) or not (a["stem"] in x["title"].casefold() if a["stem"] else not native.passing(x["window_id"], x["title"])):
+                    continue
+                self.awaited = None
+                self.window = desktop.front_of(x)
+                return f"{a['name']} is open now: {json.dumps(x['title'][:100], ensure_ascii=False)}"
+            if not spoke and time.monotonic() > a["at"] + 8:
+                spoke = True
+                notice(f"Waiting for {a['name'][:60]}")
+            time.sleep(.25)
+        self.awaited = None
+        others = [x["title"][:80] for x in desktop.windows() if x["window_id"] not in a["before"]][:4]
+        return f"{a['name']} has not come up in {most} seconds." + (f" These are new: {json.dumps(others, ensure_ascii=False)}. It may ask something there" if others else " Open it another way")
 
     def ways(self, goal):
         """How a job of several parts is done here, and with which steps besides the presses. Once in a conversation, and an ordinary request never hears of it."""

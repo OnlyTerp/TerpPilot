@@ -6,12 +6,14 @@ from here import LAB, ROOT
 import json
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path[:0] = [ROOT, LAB, LAB + "/voice"]
 import app
 import dont_test
 import ledger_test
 import onejob
+import pilot
 from ledger_test import Form
 
 BUILD = "The build of demo is dead again, can you get it running. Then set the Region to Frankfurt and the Size to small, run build.py once and show me the output."
@@ -164,6 +166,36 @@ class Gives(ledger_test.Lab):
         self.assertGreater(len(prompts), 5)
         r, prompts, _ = self.ends(*[bad(n) for n in range(9)], goal="press the build button")
         self.assertLessEqual(len(prompts), 5)
+
+
+class Slow(ledger_test.Lab):
+    def test_a_program_that_is_slow_to_come_up(self):
+        """An office took half a minute after an update. The brain looked twice, saw nothing, and the job was over."""
+        sheet, clock = Form(title="deposits.ods - Calc", fields=FIELDS, button="Save"), ledger_test.Fast()
+        began = clock.monotonic()
+        p = self.start(sheet, lambda text, p: [dict(do="sys", act="file", n=1, how="open"), dict(do="look")] if not p.steps else [dict(do="set", id=1, value="Frankfurt"), dict(do="look")] if not sheet.sets else [dict(do="done", say="It is in.", expect=[dict(id=1, value="Frankfurt")])])
+        there = lambda: [dict(window_id=3, title="LibreOffice Updater"), *([dict(window_id=sheet.at["window_id"], title=sheet.title)] if clock.monotonic() > began + 40 else [])]
+        def serve(step, window):
+            p.steps.append(dict(step))
+            p.awaited = dict(before={}, stem="deposits", name="deposits.ods", at=clock.monotonic())
+        p.host.owner, p.serve = lambda do: self if do == "sys" else None, serve
+        self.desk.windows, self.desk.front_of = lambda *a: there(), lambda x: sheet
+        with patch.object(pilot, "time", clock):
+            r = p.run("Fill in the Region of my deposits sheet with Frankfurt and then save the sheet for me", None, pilot.LOCAL_TURNS, self.desk, ())
+        self.assertIn("deposits.ods is open now", p.brain.prompts[1])
+        self.assertEqual((r["status"], len(sheet.sets)), ("done", 1), p.brain.prompts)
+
+    def test_one_that_never_comes(self):
+        w = Form(fields=FIELDS, button="Build")
+        p = self.start(w, lambda text, p: [])
+        clock = ledger_test.Fast()
+        p.awaited = dict(before={1: "x"}, stem="plan", name="plan.ods", at=clock.monotonic())
+        said = []
+        with patch.object(pilot, "time", clock):
+            told = p.arrives(ledger_test.Fake(windows=lambda *a: [dict(window_id=1, title="x"), dict(window_id=2, title="Recover documents?")]), lambda: False, said.append)
+        self.assertIn("has not come up in 75 seconds", told)
+        self.assertIn("Recover documents?", told)
+        self.assertEqual(said, ["Waiting for plan.ods"])
 
 
 class Typed(dont_test.Job):
