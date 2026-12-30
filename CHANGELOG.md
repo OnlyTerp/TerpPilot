@@ -17,6 +17,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- “What version of Windows am I running?” now tells you the version and build from this PC, not a list of open windows.
 - Try this in File Explorer: “Move these files into Finished.” An undoable local move needs no second yes. Replacing a file still does.
 - In File Explorer, select files and say “Delete these files.” TerpPilot asks once, checks the Recycle Bin and can put the files back with “Undo.”
 - When a page marks its main list, asking which item has the most reviews no longer counts the suggestions beside it.
