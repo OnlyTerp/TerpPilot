@@ -165,6 +165,15 @@ class Repair(unittest.TestCase):
         self.front.return_value = 9                 # the usual way answers this one, and nothing is run or changed here
         self.assertNotEqual('done', self.ask('fix it')['status'])
         self.assertFalse(self.cards)
+        self.assertEqual(self.old, self.path.read_bytes())
+
+    def test_another_window_since_the_explanation(self):
+        self.assertEqual('answer', self.ask('what does this error mean')['status'])
+        self.front.return_value = 9
+        result, calls = self.run_script([True] * 3, lambda n: (1, self.error))
+        self.assertEqual(('fail', bugmate.CHANGED), (result['status'], result['say']))
+        self.assertFalse(calls or self.cards)
+        self.assertEqual(self.old, self.path.read_bytes())
 
     def test_no_private_or_external_source(self):
         for name in ('../outside.py', '//invalid/share/x.py', '.env', 'order.py:stream.py', 'NUL.py', 'node_modules/lib.js'):
