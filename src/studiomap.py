@@ -1,0 +1,161 @@
+"""One reviewed edit to an existing local map. No generated code or downloaded assets."""
+import json
+import re
+import uuid
+
+import pc
+import privacy
+import reflex
+import studiolive
+import studioplace
+import undo
+from outcome import Outcome
+
+
+CORRECTION = re.compile(r"\b(?:actually|scratch that|wait|no|sorry|i meant|instead go with|make (?:it|that)|on second thought|rather than that)\b")
+LAMP = r'(?:street[ -]?)?(?:lamp(?:[ -]?post)?|light)s?'
+ASK = 'I left the map alone. Which single target and final change should I use?'
+
+
+def request(text, numbers):
+    """Keep map jobs distinct from scripts, selection shortcuts and new game wishes."""
+    def has(pattern):
+        return re.search(rf'\b(?:{pattern})\b', text)
+
+    if has('publish|upload|send|save|discord|codex|claude|remind|email|chat|cancel|never mind|ignore previous|wishlist|to my list|transcript|tutorial|spotify|youtube|list of tasks'):
+        return
+    if has('creator store|toolbox|free models?'):
+        if has('buy|purchase|spend|robux|pay'):
+            return studiolive.question('I won’t purchase or insert anything. Which listing and price do you want to review yourself?')
+        if has('scan|inspect|check|insert|use|run|add|import|script'):
+            return dict(act='job', kind='map', op='scan')
+    if has('map|place|world') and has(r'lag\w*|stutter\w*|chug\w*|slow\w*|frame drops?|fps|hitch\w*|performance') and has('why|what|where|find|check|diagnose|investigate|evidence|look|tell|figure|cause'):
+        return dict(act='job', kind='map', op='lag')
+    ops = {
+        'lamps': has(LAMP) and has('road|street|avenue|path'),
+        'trees': has(r'old[ _-]?[a-z]+') and has(r'new[ _-]?[a-z]+') and has(r'swap\w*|replac\w*|switch\w*|substitute|trade|convert'),
+        'sign': has(r'\w*sign') and has('spawn') and has(r'bigger|larger|read\w*|legible|scale|size|visible'),
+        'guide': has(r'arrows?|wayfinding|lead|guide|directions?|show.*way') and has(r'spawn|players?|find|way|lost|nobody'),
+        'fit': has(r'mobile|phones?|iphone\w*|small screens?') and has(r'\w*(?:window|panel|frame|menu|dialog)|shop ui') and has(r'fit\w*|cut(?:ting)? off|off[ -]?screen|wide|overfl\w*|clip\w*|spill\w*|cramp\w*|resize|scal\w*|too big|responsive|unreachable|tiny'),
+        'style': has('buttons?|textbuttons?') and has('selected|selection|this one|this button|highlighted') and has(r'styl\w*|match\w*|look|same|copy|like|consistent'),
+        'clean': has(r'below|underneath|under|beneath') and has('map|world|baseplate') and has('parts|debris|pieces|junk|blocks'),
+        'anchor': has('anchor|anchoring|be anchored') and has('unanchored|loose|everything|all|every|whole|entire'),
+        'night': has(r'night(?:time)?|midnight') and has('lighting|map|world|place|version|scene'),
+    }
+    matches = [key for key, value in ops.items() if value]
+    if not matches:
+        return
+    if len(matches) != 1 or has(r'what if|how (?:to|do|can|would|should)|could i|should i|would it|is it possible|explain|preview|dry run|read.only|without changing anything|just (?:look|tell)|before you|unless|maybe|either|except|exclude|only if|scripts?|code|prices?|coins?|rewards? for|publish|rojo|shared package'):
+        return studiolive.question(ASK)
+    op, args = matches[0], {}
+    # Constraints about future undo or avoiding overlap aren't negative
+    # instructions about which objects to change.
+    if op == 'night':
+        text = re.sub(r'\b(undo|revert)\b[^.;!?]{0,24}\bif\b[^.;!?]*$', r'\1', text)
+    if op == 'fit':
+        text = re.sub(r"\b(?:don't|do not) let (?:them|anything|the buttons) overlap\b", '', text)
+    last = CORRECTION.split(text)[-1]
+    if (re.match(r"^(?:hey[, ]+)?(?:what|why|when|where|how|would i|can i|can we|is|does|do i|should|stop|never|don't|do not)\b", text)
+            or has(r'if|would happen|could happen|are you able|before doing|could we|tell me|show me how|asks?|says?|said to|instead of (?:doing|making)|skip|apart from|excluding|but not|no changes|do nothing|hold off|stop|forget it|don.t do|leave it|never mind|not yet|only (?:preview|inspect)|without (?:editing|modifying)')):
+        return studiolive.question(ASK)
+    if has(r'and (?:then )?(?:publish|buy|rename|rotate|paint|recolor|destroy|add a script|teleport|play|test|run)|until|only (?:change|edit|remove|delete|move|anchor|apply|style|replace)|draft|proposal|simulate|hypothetical|would you recommend'):
+        return studiolive.question(ASK)
+    if re.search(r"\b(?:don't|do not|never|not|avoid|without|leave|keep)\b[^.;!?]*\b(?:anchor|swap|replace|make|change|touch|edit|move|delete|remove|add|put|place|style|resize|create|use|fix|any(?:thing)?|alone)\b", text):
+        # Only accept explicit preservation of fields outside the operation.
+        safe = {'style':r'labels?|positions?|text|wording|layout|size|move', 'sign':r'text|wording|words|message',
+                'trees':r'locations?|positions?|rotation|orientation|facing|pivot|cframe', 'clean':r'basement|underground'}
+        for clause in re.findall(r"\b(?:don't|do not|never|not|avoid|without|leave|keep)\b[^.;!?]*",text):
+            if op == 'clean' and has('basement') and re.fullmatch(r"(?:don't|do not) touch (?:that|it)", clause):
+                continue
+            if op not in safe or not re.search(rf'\b(?:{safe[op]})\b',clause) or re.search(r'\b(?:except|buttons?|sign|swap|replace|remove|delete|style)\b',clause):
+                return studiolive.question(ASK)
+    if not has(r'put|drop|place|line|add|set|give|lay|spread|plant|install|space|arrange|build|create|make|fix|fit|scale|enlarge|resize|clean|clear|remove|sweep|delete|toss|purge|get rid|anchor|match|copy|style|restyle|lead|show|guide|swap\w*|replac\w*|switch\w*|turn|need\w*|want|doesn\'t fit|does not fit'):
+        return studiolive.question(ASK)
+    if op == 'lamps':
+        values = []
+        for m in numbers.finditer(text):
+            if m[0] == 'one' and re.match(r' (?:end|side|edge|road|row|line|step|go|undo)\b', text[m.end():]):
+                continue
+            n = int(m[0]) if m[0].isdigit() else reflex.hundreds(m[0].replace('-', ' '))
+            if n is None or re.match(r'\s*(?:studs?|feet|meters?|%|per side|each side|on each)', text[m.end():]):
+                return studiolive.question(ASK)
+            values.append((m.start(), n))
+        if (not values or not 1 <= values[-1][1] <= 80 or has('left|right side|both|sides|alternate|stagger|or|minus|plus|more|fewer')
+                or any(n != prev and not CORRECTION.search(text[i:j]) for (i,prev),(j,n) in zip(values,values[1:]))
+                or re.search(r'\bnot\s*$',text[:values[-1][0]]) or has(r'\d\.\d|per side|each side|on each')):
+            return studiolive.question('How many lamps total should go along one edge of the selected road?')
+        args['count'] = values[-1][1]
+        road = re.search(r'\b([a-z][a-z0-9_]*) (road|street|avenue|path)\b(?! (?:lamps?|lights?))', text)
+        if road and road[1] not in ('this', 'the', 'selected', 'that', 'my', 'our', 'current', 'a', 'each', 'straight', 'long'):
+            args['road'] = ''.join(road.groups())
+    elif op == 'trees':
+        names = [set(re.findall(rf'\b{prefix}[ _-]?([a-z][a-z0-9_]*)\b', text)) - {'one','ones','model','models'} for prefix in ('old','new')]
+        if not names[1] and len(names[0]) == 1 and has('new one'):
+            names[1] = {next(iter(names[0])).removesuffix('s')}
+        if any(len(s) != 1 for s in names) or not has('all|every|each|across') or not re.search(r'\bold.*\bnew', text):
+            return studiolive.question('Which old model and which read-only replacement should I use?')
+        old, new = names[0].pop(), names[1].pop()
+        if old == new+'s':
+            old = new
+        args.update(old='old'+old, new='new'+new)
+    elif op == 'style':
+        if not re.search(r'\b(?:all|every|each|across)\b', last) or has('only the selected|except|aside from|apart from|only in|just in|keep .* colors?|keep .* fonts?'):
+            return studiolive.question(ASK)
+        args['panel'] = bool(has(r'(?:in|on|inside|under|across) (?:the |this )?(?:menu|panel|window|frame|screen)'))
+        sample = re.search(r'\b(?:selected|highlighted) ([a-z][a-z0-9_]*) button\b', text)
+        if sample:
+            args['sample'] = sample[1]
+    elif op == 'clean':
+        if not has(r'fell|fallen|fall\w*|stray|drop\w*|loose|debris|junk|slipped'):
+            return studiolive.question(ASK)
+    elif op == 'anchor':
+        if not re.search(r'\b(?:all|every|everything|whole|entire|anything|any)\b',last) or has('unanchor|or|untouched|keep|leave|still move|movable|other than|remain|don.t|do not|never|without'):
+            return studiolive.question(ASK)
+    elif op == 'fit' and has('desktop unchanged|leave .* desktop|only on|phones? only|mobile only|just on|preserve|keep .* desktop|keep .* pc'):
+        return studiolive.question('May I adjust the shared layout, or which phone-only panel should I use?')
+    elif op == 'sign' and has(r'\d|double|triple|twice|half|rename|change .*text|rotate|move|red|green|blue'):
+        return studiolive.question(ASK)
+    elif op == 'night' and has('copy|duplicate|clone|separate|backup|save|preserve|keep the original|day version|cycle|noon|sunrise'):
+        return studiolive.question('Should I adjust Lighting only in an unpublished copy you already opened?')
+    if op in ('guide','sign','anchor','fit'):
+        # Match only names the person actually said, never select a likely neighbour.
+        if op in ('anchor', 'guide'):
+            locations = re.findall(r'\b(?:to|in|under|inside|across|throughout|within|towards?) (?:the )?([a-z][a-z0-9_]*)', last)
+            if set(locations) - {'whole','entire','district','place','map','ground','route','folder','model'}:
+                text = last
+        args['words'] = re.findall(r'[a-z][a-z0-9_]*', text)
+        args['final'] = re.findall(r'[a-z][a-z0-9_]*', last)
+    return dict(act='job', kind='map', op=op, **args)
+
+
+def run(owner, window, conn, op, **args):
+    writing = op not in ('lag', 'scan')
+    if writing:
+        studiolive.require_studio(window, owner.host.goal)
+    owner.confirm_target(window, conn, f'Inspect the map in {conn.title} locally',
+                         'Check object names, classes, layout and script presence. No source to a model, no edits, purchases or Play.')
+    fields = dict(op=op, **args)
+    result = studioplace.studio(conn, 'studiomap', fields)
+    if result.startswith('ask:'):
+        return Outcome('nothing', result[4:])
+    if result == 'local':
+        raise pc.Trouble('Use an unpublished local copy, disconnected from live player data.')
+    if not result.startswith('{'):
+        raise pc.Trouble('Studio could not verify the map. Check the place before trying again.')
+    review = json.loads(result)
+    note = review['note']
+    if len(note) > 900 or not note.isprintable() or privacy.secret(note):
+        raise pc.Trouble('Review the private object names in Studio instead.')
+    if not writing:
+        return Outcome('nothing', note) if op == 'scan' else note
+    owner.confirm_target(window, conn, f'Change the map in {conn.title}', note +
+                         '\nConfirm Studio owns these objects, not Rojo or another place. One undo. No Play, save or publish.')
+    studiolive.require_studio(window, owner.host.goal)
+    mark = 'TerpPilot map ' + uuid.uuid4().hex[:12]
+    answer = studioplace.studio(conn, 'studiomap', dict(fields, expected=review['bound'], mark=mark))
+    if answer == 'history':
+        raise pc.Trouble('The map changed but Studio did not confirm an undo step. Check Studio history.')
+    if answer != 'OK':
+        raise pc.Trouble('Studio could not confirm that exact map change. Check the selection, place and history before retrying.')
+    undo.note(owner.host, 'other', 'the map edit', lambda: owner.reverse(conn, window, mark), do='roblox')
+    return 'Verified the edit in Studio. ' + note + ' One undo. Not play-tested.'

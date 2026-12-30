@@ -979,6 +979,28 @@ class Voice(Ground):
             self.say("Test it with two players")
         self.assertNotIn("execute_luau", self.run.calls)
 
+    def test_map_changes_require_direct_review(self):
+        words = "Anchor everything unanchored under Harbor"
+        self.host.order = self.host.goal = words
+        for step in (dict(do="roblox", words=words), dict(do="roblox", words="build it")):
+            with self.assertRaises(pc.Trouble):
+                self.part.serve(step, self.window)
+        self.assertFalse(self.run.calls or self.cards)
+        self.yes = True
+        with patch("studioplace.studio", return_value=json.dumps(dict(note="Anchor 75 in Workspace.Harbor", bound="binding"))) as call:
+            self.host.approve = lambda question, item="": not question.startswith("Change the map")
+            with self.assertRaises(pc.Declined):
+                self.say(words)
+            self.assertEqual(call.call_count, 1)
+            self.assertNotIn("expected", call.call_args.args[2])
+        for text in ("What happens if I anchor all unanchored parts in Harbor?",
+                     "Don't anchor every loose part in Harbor", "Only preview a night version of the map",
+                     "Buy a tree from the Creator Store", "Put ten or twenty lamps on this road",
+                     "Anchor all loose parts in Harbor except the ferry"):
+            with self.subTest(text=text):
+                self.assertEqual(self.say(text).end()[0], "ask")
+        self.assertFalse(self.run.writes or self.keys)
+
     def test_unconnected_studio_leaves_the_planner_a_turn(self):
         self.host.addons.pop("servers")
         for words in ("Add a timer to the lobby", "Open the Output panel", "Make these neon",
@@ -1004,6 +1026,160 @@ class Voice(Ground):
         self.run.ready = offline
         self.say("stop the test")
         self.assertEqual(self.keys, ["ctrl+g", "shift+f5"])
+
+
+@unittest.skipUnless(shutil.which("lune"), "requires Lune")
+class World(Ground):
+    def open(self, **options):
+        import studio_map
+        self.yes = True
+        self.run = studio_map.place(Studio, **options)
+        self.addCleanup(self.run.close)
+        self.host.addons["servers"].all["roblox"] = self.run
+        return self.run.state()
+
+    def reverse(self, before):
+        self.assertEqual(len(self.run.history), 1)
+        self.host.order = self.host.goal = "undo that"
+        self.owner.past.done[-1].back()
+        self.assertEqual(self.run.state(), before)
+        self.assertFalse(self.run.history)
+
+    def test_corrected_grounded_count_and_one_undo(self):
+        before = self.open(sel="road")
+        answer = self.say("Place eight street lamps, actually twelve total, from one end of this road to the other")
+        state = self.run.state()
+        lamps = [row for row in state.values() if row["path"] == "Workspace.StreetLamp"]
+        self.assertEqual(len(lamps), 12)
+        self.assertEqual(len(set(x["at"][2] for x in lamps)), 12)
+        self.assertTrue(all(abs(x["at"][1]) < .001 for x in lamps))
+        self.assertGreaterEqual(self.run.stats[-1]["rays"], 12)
+        self.assertEqual({k: state[k] for k in before}, before)
+        self.assertIn("12", answer)
+        self.reverse(before)
+
+    def test_no_substituting_the_donor_after_review(self):
+        before = self.open(sel="road")
+        def stale(question, item=""):
+            if question.startswith("Change the map"):
+                self.run.send(dict(stale=True))
+            return True
+        self.host.approve = stale
+        with self.assertRaises(pc.Trouble):
+            self.say("Line the selected road with ten street lamps")
+        self.assertFalse(self.run.history)
+        self.assertEqual(len(before), len(self.run.state()))
+        self.assertFalse(any(o["path"] == "Workspace.StreetLamp" for o in self.run.state().values()))
+
+    def test_idle_or_blocked_means_no_write(self):
+        for option in ("duplicate", "scripted", "block", "live"):
+            with self.subTest(option=option):
+                before = self.open(sel="road", **{option: True})
+                if option == "live":
+                    with self.assertRaises(pc.Trouble):
+                        self.say("Put five lamps along this road")
+                else:
+                    reply = self.say("Put five lamps along this road")
+                    self.assertEqual(reply.end()[0], "ask")
+                    if option == "scripted":
+                        self.assertIn("scripts", reply)
+                self.assertEqual(before, self.run.state())
+                self.assertFalse(self.run.history)
+
+    def test_road_and_button_name_must_match_selection(self):
+        for selection, words in (("road", "Put 12 street lamps along Hill Road"),
+                                 ("button", "Match every button to the selected Exit button")):
+            before = self.open(sel=selection)
+            self.assertEqual(self.say(words).end()[0], "ask")
+            self.assertEqual(before, self.run.state())
+            self.assertFalse(self.run.history)
+
+    def test_free_model_scanned_not_run(self):
+        before = self.open(sel="lamp", scripted=True)
+        reply = self.say("Use this free model from the Toolbox")
+        self.assertEqual(reply.end()[0], "ask")
+        self.assertIn("1 script", reply)
+        self.assertEqual(before, self.run.state())
+        self.assertFalse(self.run.history or self.run.playing)
+
+    def test_physics_evidence_then_anchor_only_in_district(self):
+        before = self.open(district="Port")
+        answer = self.say("Why does this map lag?")
+        self.assertIn("2410 unanchored", answer)
+        self.assertFalse(self.run.history)
+        self.assertEqual(before, self.run.state())
+        self.assertIn("2400", self.say("Anchor all unanchored parts under Port"))
+        for key, row in self.run.state().items():
+            expected = dict(before[key])
+            if row["path"].startswith("Workspace.Port.") and row["kind"] == "Part":
+                expected["anchor"] = True
+            self.assertEqual(row, expected)
+        self.assertGreater(self.run.stats[-1]["yields"], 0)
+        self.reverse(before)
+
+    def test_bulk_failure_reverts_entire_recording(self):
+        before = self.open(failAt=700)
+        with self.assertRaisesRegex(pc.Trouble, "could not confirm"):
+            self.say("Anchor everything unanchored in the city")
+        self.assertFalse(self.run.history)
+        self.assertEqual(before, self.run.state())
+
+    def test_replacement_keeps_pivots_and_the_original_template(self):
+        before = self.open()
+        self.say("Swap all old trees for the new one but keep where they stand")
+        after = self.run.state()
+        def positions(scene, name):
+            return sorted((r["at"], r["dir"]) for r in scene.values() if r["path"] == "Workspace.Grove." + name)
+        self.assertEqual(positions(before, "OldTree"), positions(after, "NewTree"))
+        self.assertFalse(positions(after, "OldTree"))
+        for key, row in before.items():
+            if not row["path"].startswith("Workspace.Grove.OldTree"):
+                self.assertEqual(after[key], row)
+        self.reverse(before)
+
+    def test_guide_and_sign_from_spawn(self):
+        before = self.open()
+        self.say("Nobody finds the way to the arena, lead them there")
+        arrows = [r for r in self.run.state().values() if r["path"].endswith(".Arrow")]
+        self.assertGreater(len(arrows), 4)
+        self.assertTrue(all(r["anchor"] and not r["solid"] and r["dir"][2] < 0 for r in arrows))
+        self.reverse(before)
+        self.say("Make the lobby sign bigger and readable from the spawn")
+        after = self.run.state()
+        for key, row in before.items():
+            if row["path"] == "Workspace.LobbySign":
+                self.assertGreater(after[key]["size"][1], row["size"][1])
+            elif row["kind"] == "TextLabel":
+                self.assertTrue(after[key]["scaled"])
+                self.assertEqual(after[key]["text"], row["text"])
+            else:
+                self.assertEqual(after[key], row)
+        self.reverse(before)
+
+    def test_shop_safe_area_and_tap_targets(self):
+        self.check_layout("The shop window does not fit on phones")
+        self.check_layout("My Shop panel is cutting off on my phone. Fix it so I can tap every button")
+
+    def check_layout(self, words):
+        before = self.open(broken=True)
+        self.say(words)
+        def pixels(ud, width, height):
+            return ud[0]*width+ud[1], ud[2]*height+ud[3]
+        state = self.run.state()
+        frame = next(r for r in state.values() if r["kind"] == "Frame")
+        for width, height in ((288, 512), (760, 944), (1366, 704)):
+            w, h = pixels(frame["size"], width, height)
+            cx, cy = pixels(frame["pos"], width, height)
+            self.assertGreaterEqual(min(cx-w/2, cy-h/2, width-cx-w/2, height-cy-h/2), 0)
+            bottom = 0
+            for row in sorted((r for r in state.values() if r["kind"] == "TextButton"),
+                              key=lambda r: pixels(r["pos"], w, h)[1]):
+                x, y = pixels(row["pos"], w, h)
+                a, b = pixels(row["size"], w, h)
+                self.assertGreaterEqual(min(a, b), 44)
+                self.assertGreaterEqual(min(x, y-bottom, w-x-a, h-y-b), 0)
+                bottom = y+b
+        self.reverse(before)
 
 
 @unittest.skipUnless(shutil.which("lune"), "requires Lune")
