@@ -6,7 +6,7 @@ Early version: the shape of an add-on may still change.
 
 ## Your first one, in five minutes
 
-Open a terminal in the TerpPilot folder: go there in Explorer, click the address bar, type `cmd` and press Enter. Then:
+Open a terminal in the TerpPilot folder, the one with `start.cmd` in it: go there in Explorer, click the address bar, type `cmd` and press Enter. Then:
 
 ```
 .venv\Scripts\python kit\kit.py new coins

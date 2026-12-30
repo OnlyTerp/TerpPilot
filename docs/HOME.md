@@ -6,13 +6,17 @@ If [Home Assistant](https://www.home-assistant.io/) runs your home, TerpPilot ca
 
 1. In Home Assistant, open your profile, then Security, and make a long-lived access token. It can do whatever you can do there, so keep it to yourself.
 2. Put it into an environment variable called `HOME_ASSISTANT_TOKEN` on your PC (search Windows for "environment variables"). TerpPilot never writes the token down.
-3. In TerpPilot's folder, write `home.json` into the folder `data/addons-data/home`. `key` is the name of that variable, never the token:
+3. In TerpPilot's folder, write `home.json` into the folder `data/addons-data/home`. Make the folder if it is not there yet. `key` is the name of that variable, never the token:
 
 ```json
 {"address": "http://homeassistant.local:8123", "key": "HOME_ASSISTANT_TOKEN"}
 ```
 
-Start TerpPilot again. An address outside your own network has to start with `https`. At home `http` works too, but then the token crosses your network without encryption.
+4. Switch **home** on in the settings, under Add-ons, and start TerpPilot again, so that it sees the new variable.
+
+An address outside your own network has to start with `https`. At home `http` works too, but then the token crosses your network without encryption.
+
+There is also an add-on `house`, which needs no file but does less: [which of the two](ADDONS.md#those-that-come-with-terppilot).
 
 ## Try it
 
