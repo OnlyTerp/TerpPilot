@@ -16,6 +16,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Fix a small error.** With an error from your own project in the terminal, hear which line it is and why. For a mistyped name or a missing sign it can change that one place, and run the same thing before and after. Each step asks first. Try this: "What does this error mean?" Then "Fix it."
 - **Review a change by ear.** With the add-ons `review` or `hub` on, hear in three sentences what a change does, where to look and what is known about its tests. It gives no verdict and merges nothing. Try this: "What did it change?" Then "Show me the risky part."
 - **Hand speed.** Pick Careful, Normal or Fast for dragging, drawing and scrolling in the background, in Settings or by voice. What asks first still asks first. Try this: "Set hand speed to Fast."
+- **Stop your game.** "Stop the game" or "stop the server" also ends what you started at the prompt of VS Code. "Stop" alone ends the game in front of you or the one TerpPilot started for you, but not within ten seconds after TerpPilot worked or spoke: then it is meant for TerpPilot. Try this while your game runs: "Stop the game."
 - **Unity and Unreal, a preview.** A small helper for the project in front, only after your yes. Nobody has tried it in the real editors yet, so use a copy of your project. Try this: "Install your editor helper." [Five-minute check](docs/EDITORS.md)
 
 ### Fixed

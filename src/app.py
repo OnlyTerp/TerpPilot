@@ -43,6 +43,7 @@ import stage
 
 HERE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("TERPPILOT_DATA") or HERE.parent / "data")          # the same two names as in terppilot.py
+QUIET_FIRST = 10                # seconds after TerpPilot worked or spoke in which a bare "stop" is only for TerpPilot
 VOICE_COMPANION = os.environ.get("TERPPILOT_VOICE_COMPANION") == "1"
 PORT, SPARE = int(os.environ.get("TERPPILOT_PORT") or 47615), (48615, 38615)       # Windows keeps some ports for Hyper-V, WSL and Docker, often others after a restart
 if __name__ == "__main__" and len(sys.argv) == 1:
@@ -1400,6 +1401,7 @@ class Session:
         self.claim, self.owed, self.piece, self.playing = None, 0.0, ("", 0.0), 0.0     # see here()
         self.delivering = None
         self.his = time.time()
+        self.talk_began = time.time()
         self.stilled = self.cut = self.near = 0.0               # when it stopped talking, by itself or because he cut in; how loud he is
         self.going, self.onset = None, 0.0                      # what the brain is thinking about or at work on, as long as he may go on with it; when his latest words began
         self.spoken_at = None
@@ -4151,14 +4153,30 @@ class Session:
         threading.Thread(target=self.written, args=("undo that", lambda: newest() is deed), daemon=True).start()
         return True
 
+    def run_meant(self, text):
+        """A bare "stop" while nothing is done for him: the words that end his game, or nothing. Said a moment too late it was still for TerpPilot, so never within ten seconds after that
+        worked or spoke. And only for what it started itself in this talk, or the game he looks at, see Playtest.at_hand(). A server or a program at a prompt has to be named."""
+        quiet = min(time.perf_counter() - max(self.over, self.stilled, self.off[0]), time.time() - (getattr(self, "outcome", None) or (0,))[0])
+        if (quiet < QUIET_FIRST or not words.is_stop(text) or words.stops_all(text) or terminal.STOP_IT.fullmatch(text) or not re.search(r"(?i)\b(?:stop|halt)\b", tongue.en(text))
+                or re.search(r"(?i)never ?mind|forget|cancel", text) or "playtest" not in (getattr(self.host, "addons", None) or {})):
+            return ""
+        try:
+            return "Stop the game." if door.ask(self.host, "playtest", "at_hand", self.desktop.current(), getattr(self, "talk_began", 0), wait=1) else ""
+        except Exception:                       # the windows cannot be listed just now. A stop never fails for that
+            return ""
+
     def stop_front(self, text, began):
-        """Only an idle, final, local 'stop it' is a request to the window. Never steal a cancellation."""
-        if not terminal.STOP_IT.fullmatch(text):
-            return False
+        """Only an idle, final, local 'stop it', or a 'stop' while his game runs, is a request to the window. Never steal a cancellation."""
+        window = terminal.STOP_IT.fullmatch(text)
+        if not window and (not words.is_stop(text) or self.active or self.pending or not self.jobs.empty() or "playtest" not in (getattr(self.host, "addons", None) or {})):
+            return False                        # what is done for him ends at once, and nothing is looked up before that
         if began < getattr(self, "front_cut", 0):
             return True                         # second transcript of the same utterance
         if (self.state != "live" or self.mode or self.off[0] > began or self.cut > began or self.quoting(began)
                 or self.in_video(text) or self.from_phone() or self.running(text) or self.at_work()):
+            return False
+        order = text if window else self.run_meant(text)
+        if not order:
             return False
         self.front_cut = time.perf_counter()
         self.voice_app = None
@@ -4167,7 +4185,7 @@ class Session:
         self.recent = (self.recent + [("user", text)])[-8:]
         self.push(t="job", text=text)
         self.asked = (began, self.front_cut)
-        self.jobs.put((self.epoch, text, self.voice_history(self.recent), None))
+        self.jobs.put((self.epoch, order, self.voice_history(self.recent), None))
         return True
 
     def called_off(self, text, began):
@@ -6055,10 +6073,10 @@ class Session:
                     return door.ask(self.host, "captions", "off")
                 if self.left_alone(text, time.perf_counter()) or self.cancel_countdown(text) or self.forgets_note(text):
                     return
-                if not self.mode and terminal.STOP_IT.fullmatch(text):
+                if not self.mode and (order := text if terminal.STOP_IT.fullmatch(text) else self.run_meant(text)):
                     request = Errand()
                     request.here, request.entered, request.submitted = True, entered, submitted
-                    request.wake_valid, request.asks = spoken, (text, spoken or still)
+                    request.wake_valid, request.asks = spoken, (order, spoken or still)
                     return request
                 return self.push(t="note", text="No task is running. Your timers are still set." if self.timers and self.timers.list else "Nothing is running")
             self.stop(said=text)
