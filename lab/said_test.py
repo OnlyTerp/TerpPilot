@@ -669,6 +669,29 @@ def conversational(s):
 
 
 def guarded_controls(s):
+    # Specific game and replay requests are not titles to look for on a video page.
+    for text, step in (
+        ("play this 2048", dict(do="react", act="play")),
+        ("play that again, slower", dict(do="hearsay", again=10, speed=70)),
+        ("play the last thirty seconds", dict(do="hearsay", again=30)),
+        ("play it once more at half speed", dict(do="hearsay", again=10, speed=50)),
+        ("play that", dict(do="playit", it=True)),
+    ):
+        _, asked, _ = say(s, text, page="watch")
+        check(text, not asked and len(STEP) == 1 and isinstance(STEP[0], dict) and step.items() <= STEP[0].items(), STEP)
+    for text in ("play that video, she told me", "play the first one, or should I leave it alone?",
+                 "play the second video, he said", "hit play on that, he said", "watch my sessions, he said",
+                 "play this again, but not right now", "put on some music, but not right now",
+                 "watch my sessions after lunch", "play that video after I'm done with this call",
+                 "play the second video tomorrow, not now", "hit play on that tomorrow, not now",
+                 "watch my sessions tomorrow, not now", "play this again in five minutes, not before",
+                 "put on some music in five minutes, not before"):
+        did, _, _ = say(s, text, page="watch")
+        check(text, not did, STEP)
+    for text in ("play some jazz on repeat", "play some jazz from my downloads", "play some jazz on the speakers",
+                 "play Mira Vale on the TV", "play Mira Vale tomorrow", "play Mira Vale on Spotify later", "press play", "hit play"):
+        did, _, _ = say(s, text)
+        check(text, "playit" not in did, STEP)
     # A destination is not permission to open a new homepage instead of going back.
     for text in ("go back to Google", "go back to the YouTube page", "scroll to the topic", "look for updates"):
         did, _, _ = say(s, text, key("Refresh the page."))
