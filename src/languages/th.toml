@@ -372,6 +372,7 @@ snooze = ["เลื่อนปลุก[ไปก่อน|ออกไป|อ
 "Should I type \"{}\" in {}?" = "จะพิมพ์ \"{}\" ใน {}. ให้ทำเลยไหม?"
 "It says: {} Should I press {}?" = "มีข้อความว่า: {} จะกด {}. ให้ทำเลยไหม?"
 "Should I press {}?" = "จะกด {}. ให้ทำเลยไหม?"
+"I can't tell which amount belongs to this button. Look at the page." = "ไม่รู้ว่ายอดเงินไหนเป็นของปุ่มนี้ ดูที่หน้าเว็บก่อนนะ"
 "Should I open {}?" = "จะเปิด {}. ให้ทำเลยไหม?"
 "This is not in your request: {}." = "อันนี้ไม่ได้อยู่ในสิ่งที่คุณขอ: {}"
 "{}. Should I?" = "{}. ให้ทำเลยไหม?"

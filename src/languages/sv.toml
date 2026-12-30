@@ -334,6 +334,7 @@ snooze = ["(snooza|snooze) [larmet|alarmet]", "(väck|väcka|påminn|påminna) m
 "Should I type \"{}\" in {}?" = "Jag är redo att skriva \"{}\" i {}. Ska jag göra det?"
 "It says: {} Should I press {}?" = "Det står: {} Jag är redo att trycka på {}. Ska jag göra det?"
 "Should I press {}?" = "Jag är redo att trycka på {}. Ska jag göra det?"
+"I can't tell which amount belongs to this button. Look at the page." = "Jag kan inte se vilket belopp som hör till den här knappen. Titta på sidan."
 "Should I open {}?" = "Jag är redo att öppna {}. Ska jag göra det?"
 "This is not in your request: {}." = "Det här ingår inte i det du bad om: {}."
 "{}. Should I?" = "{}. Ska jag göra det?"

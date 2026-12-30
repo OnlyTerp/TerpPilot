@@ -377,6 +377,7 @@ snooze = ["スヌーズ[して]", "(あとで|後で)(もう一度|もう一回|
 "Should I type \"{}\" in {}?" = "「{}」を {} に入力します。実行してもいいですか？"
 "It says: {} Should I press {}?" = "画面にはこう書かれています: {} このあと「{}」を押します。実行してもいいですか？"
 "Should I press {}?" = "「{}」を押します。実行してもいいですか？"
+"I can't tell which amount belongs to this button. Look at the page." = "どの金額がこのボタンのものか分かりません。ページを見てください。"
 "Should I open {}?" = "「{}」を開きます。実行してもいいですか？"
 "This is not in your request: {}." = "これは頼まれた内容に入っていません: {}。"
 "{}. Should I?" = "{}。実行してもいいですか？"
