@@ -222,6 +222,8 @@ More: [Agents: yours, and its own](TEAM.md).
 
 ## Writing code
 
+With your own game, site or program in front: "The jump feels floaty, fix it." "It crashes when I open the shop." "Run it again." "Is it done yet?" "Show me before and after." "That's worse, go back." [How that works](CODING.md#run-it-fix-it-run-it-again).
+
 "Run the tests." "What did I change?" "Where is parse config defined?" Twelve add-ons, off until you switch them on: [Coding by voice](CODING.md).
 
 ## It remembers
