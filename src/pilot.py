@@ -3341,7 +3341,7 @@ class TerpPilot:
             what = None if flow else self.risk(step, window) or self.struck(step, window) or step.get("careful")     # careful: an add-on knows that this one needs a yes
         doing = bars.kinds(step, window, keeps, what)
         self.bars.heed(doing)
-        if self.doubt and not self.in_steps:
+        if getattr(self, "doubt", None) and not self.in_steps:
             self.doubt.before(step, window, what, self.steps, self.goal)
         if background:
             allowed = (do == "click" or do == "set" and row["role"] == "Edit") if page else (
