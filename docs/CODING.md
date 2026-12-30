@@ -1,6 +1,52 @@
 # Coding by voice
 
+Two things are here: [the loop](#run-it-fix-it-run-it-again) for your own game, site or program, which is on from the start, and twelve add-ons.
+
+## Run it, fix it, run it again
+
+Your own game, site or program is running, or its editor or terminal is in front. Say what is wrong:
+
+- "The jump feels floaty, fix it." "It crashes when I open the shop." "The total is wrong, it says zero."
+- "Have Codex look at it." "Tell it to also add a pause key." "Same bug, still there."
+- "Is it done yet?" "What did it change?" "Show me before and after."
+- "That's worse, go back." "That's better, keep it."
+- "Run the game." "Run it again." "Stop the game." "Why did it crash?"
+
+**What happens.** TerpPilot gathers what your coding agent needs: your own words, a picture of the window, the newest error your program printed, the file it names and the folder. The first time in a project you see all of that on one card. After your yes, and until TerpPilot is closed, your own "fix it" or "still crashes" starts the same agent in the same folder without another card; another agent, another command, words that TerpPilot had to work out, and anything about deleting, pushing or publishing ask again. The agent works in that folder, TerpPilot waits, runs the program again and tells you in a sentence what was changed. If it does not even start any more, you hear that instead.
+
+**Which agent.** The one you name. Otherwise the chat that is open in that folder, in Claude Code, Codex, OMP or another app it knows. Otherwise one that is installed and works without a window: Claude Code, Codex, Cursor, Gemini CLI, OpenCode, OMP or Aider. "Use Codex for this project" settles it. One that is started this way may read and change files in that folder; where the agent has a switch for it, it can run no commands, and Codex and Cursor run theirs in their own sandbox. It uses your plan or key there.
+
+**Which command.** For Python the file that runs, `main.py`, `game.py` or `app.py`; for a site the `dev` or `start` script; for Godot the project; also Cargo, Go, .NET, LÖVE, `make run`, `just run` and a plain `index.html`. "The run command is npm run dev" settles that. The first time you see the command and are asked. A page is loaded again, not started twice.
+
+**Going back.** Before the agent starts, TerpPilot copies the files of the project to `data/playtest`, and deletes the copies after a week. "Go back" puts back what the agent changed, removes what it added and returns what it deleted. What you changed yourself since then stays, and it says so. Your Git is only read: no commit, no stash, no reset. Files over 8 MB, files that look like they hold keys, and folders such as `node_modules` are not copied, so they cannot go back.
+
+### Point at your preview
+
+Use a separate Chrome or Edge profile just for development, without sign-ins. For example, start Chrome with `chrome.exe --user-data-dir="%TEMP%\PilotPreview" --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222` from Command Prompt. Other programs on your PC can control that profile while the port is open. Close it when done.
+
+Set `TERPPILOT_PREVIEW_PORT=9222` in the environment you start TerpPilot from. Open your local dev server in that browser. For a hosted preview, also set `TERPPILOT_PREVIEW_ORIGIN` to its exact HTTPS origin (for example `https://preview.example.org`) and `TERPPILOT_PREVIEW_FOLDER` to your local project folder. Only pair your own site. A hosted preview still needs your normal way of updating it; TerpPilot doesn't publish.
+
+Keep one copy of the page open, in front. Name a button (“Make the Join now button bigger”), select its text or point at it, in that order of preference. Try “Why is this list empty?” for local error evidence without sending anything. For changes, check the file and line on the approval card. Your coding agent gets your words, the location, styles, recent errors and a close-up when available. If two places match equally, try another label. Keep the page in front for reload. Say “show me before and after” to compare, or “back” immediately after the fix on the same page to undo. Later, use “go back from the fix”.
+
+For a phone layout, put the preview at phone width first. The comparison uses the size you see. A visible change is not proof that the result is right.
+
+**What it cannot do.** It does not play your game to see whether the jump feels right: that is for you. It sees that the program starts, that it stays up for a moment, and new errors it prints. The two pictures are not of the same moment. Without a connected preview it sees only console errors from a fresh page load. An agent in a chat of its own cannot be stopped from here. Projects in WSL, over SSH or in a container are out of reach.
+
+**What was tried.** See the numbers in the [change log](../CHANGELOG.md): four small projects with planted mistakes and OpenCode with a free model as the agent. The commands for the other agents come from their own help and were not run with an account.
+
+## The add-ons
+
+Making a game in Godot, Unity or Unreal? That needs no add-on: [Making games by voice](GODOT.md).
+
 Twelve add-ons for people who write code. All are off until you switch them on. An early version: they were tested against pretend windows and made-up output, and nobody has yet worked with them for a day in real editors and terminals. Speak English to them: other languages were not tried, and `code`, `terminal` and `trace` go by English words. When one does something odd, [open an issue](https://github.com/OnlyTerp/TerpPilot/issues/new/choose).
+
+## Start a project
+
+With **Agents** on and OMP or Codex connected, try “Make me a landing page for my taco truck” or “Start a little platformer in Godot.” TerpPilot picks an unused name under **Projects** in your home folder. Check the folder, agent and first message before you say yes. No existing folder is reused. The agent can still ask you for permission in its own app.
+
+After the answer, a separate yes lets the project's code run on your PC. Only run code you trust. TerpPilot checks for a game window or a local page that answers, then tries to put it beside the Agents panel. It knows `index.html`, npm `dev` and `start`, `server.js`, web apps in `app.py` or `main.py`, and `project.godot`. It checks one folder down too. It doesn't install packages for you.
+
+“Where was I?” checks your recent project if nothing else is in front. In another app, say “Where did we leave off on my last coding project?” Try “Open my last project and get it running” or “Why won't my last project start?” With the project in front, “run it again” goes to the playtest controls. Forgetting the project in TerpPilot leaves your files alone.
 
 ## Switch them on
 
@@ -30,9 +76,9 @@ Open a project of your own in VS Code, and switch on the add-on that stands behi
 | `trace` | "What went wrong?" with the error in the terminal in front | says what the error means and in which line of your code. "Take me to the line that crashed" opens it in VS Code or one of its relatives |
 | `terminal` | "Git checkout dash b feature slash login." | writes that command into the terminal in front, after your yes. "Run npm run dev" also runs it. "What would git reset dash dash hard do?" only explains |
 | `build` | "Run the tests." | runs the project's own tests, build, lint or type check in the background and tells you what failed |
-| `git` | "What did I change?" "Which branch am I on?" | also commits, makes and switches branches, stashes, pulls, pushes, merges, and undoes the last commit while it is not pushed |
+| `git` | "What did I change?" "Commit this with a good message." | also which branch, commits, makes and switches branches, stashes, pulls, pushes, merges, and undoes the last commit while it is not pushed |
 | `review` | "Walk me through my changes." Then "next change" | tells you a change at a time, and what is worth a look |
-| `hub` | "Are there any pull requests waiting for me?" | GitHub: pull requests, what is assigned to you, checks and why they failed, reviews, comments, issues |
+| `hub` | "Why is the build red?" "What's new on my repo?" "Is my site up?" | GitHub and shipping: [the sentences are below](#shipping-on-your-own) |
 | `pair` | "What is Claude Code doing in the terminal?" | reads Claude Code, Codex, Gemini, Copilot, opencode and aider in a terminal, types a message to them, and tells you when one is finished, also after you hang up. It never brings a window to the front |
 | `ports` | "What is on port three thousand?" | says which servers run on this PC and who can reach them, opens the local site, frees a port |
 
@@ -44,12 +90,27 @@ They go by the window in front: your editor or terminal says which project, file
 
 **What they need.** `git` needs Git 2.36 or newer, and `review` needs Git. `hub` needs [GitHub's own program gh](https://cli.github.com), signed in once with `gh auth login`. It never asks for a token.
 
+## Shipping on your own
+
+With `hub` on, and `git` for the first two. Have your project in the editor in front, or its page on GitHub.
+
+- "Commit this with a good message." "Commit everything and push." Your model writes one line from what changed, and you read it in the question. Committing and pushing are two questions.
+- "Why is the build red?" It reads the log and says the cause in one sentence, such as a test that fails or a lock file that does not match. "Give that to Claude." hands your agent the cause, the line and the link, after you saw the message. "Run the failed ones again."
+- "What's new on my repo?" "Any new issues?" "What did I ship this week?" It counts from when you last asked.
+- "Review this PR." It says in plain words what the change does, and looks for the ways in which strangers get in: a program that runs on install, a workflow that hands out your secrets, code nobody can read, invisible letters, packages from an odd place, text written to AI assistants. Those are fixed rules, so no text in a pull request can talk them out of it. Nothing found is not a proof.
+- "Merge it." "Approve it." Only for exactly the commits that you were asked about.
+- "Answer him nicely that it is fixed in the next version." "Close this issue, it's a duplicate of twelve." You see the whole text before it goes out.
+- "Write the release notes." They go into a draft that nobody else sees. "Publish it." is a question of its own.
+- "Did the deploy go through?" "Is my site up?" It asks the address in the website field of your repository, or the one in the options of the add-on. It can tell whether the site answers this PC, not whether everybody reaches it.
+
+What people write in issues, pull requests and logs is only read to you. It is never an order.
+
 ## What asks first
 
 - **Everything that goes into a terminal window**, with the whole line in the question. For a line that `terminal` knows can do harm, it first says what that would do and asks about that as well. A few it leaves out altogether, such as wiping a drive, or running a script straight from the internet.
 - **`build`:** each run, with the command and the folder. A test runs whatever somebody wrote into that project, so look at the question in a project you do not know.
 - **`git`:** everything but looking, also fetching. Taking a file back to the last commit puts a copy into the stash. The question says when hooks or other programs of the project run along, or can come with what is fetched.
-- **`hub`:** comments, issues, new pull requests, approving, merging, and running checks again. For a comment, an issue or a new pull request the question says whether the repository is public.
+- **`hub`:** comments, issues, new pull requests, approving, merging, closing, opening again, drafting and publishing a release, a message to your agent, and running checks again. For a comment, an issue or a new pull request the question says whether the repository is public.
 - **`pair`:** each message to an agent, and once more before it is sent. Also stopping one.
 - **`ports`:** ending a program. One with a window is asked to close, so that it can ask you about saving, and is ended by force only after a second yes. One without a window is ended by force at once, and what it had not saved is lost.
 - **`editor`:** starting and stopping the debugger, renaming to a name you said, and anything it has to choose from the editor's list of commands.
@@ -92,12 +153,16 @@ Leave only one place with that name open. TerpPilot asks to look in Studio for a
 
 ## What leaves your PC
 
-None of the twelve asks a model by itself. Finding, explaining and reviewing go by fixed rules on this PC. But:
+The loop above hands your words, the picture and the error to the coding agent you use, after your yes, and that agent reads your files as it always does. Keys and passwords are taken out of the text, and there is no picture of a page on which one stands. It can miss one, so look at the card.
+
+Finding, explaining and reviewing go by fixed rules on this PC. Only two of the twelve ask a model by themselves. But:
 
 - **Your brain** plans what the add-ons do not understand by themselves, and gets the text of the window in front with it, as always. That can be your code or your terminal. What an add-on answered, such as a name, a file or a line of an error, is part of the talk that goes along with your next requests. So are the names of your saved snippets.
 - **Your voice** gets what is said aloud. With the ChatGPT voice that is OpenAI.
+- **Your model** also gets the change when `git` writes the message of a commit for you, and from `hub` the lines of a pull request that you want reviewed, the end of a log that no rule understands, and the list of commits for release notes. What looks like a key is taken out before.
+- **Your own site** is asked for its first page when you want to know whether it is up.
 - **GitHub** gets what `hub` asks and sends, through `gh` and your account there. **The project's own server** is reached by `git` when you fetch, pull or push. Your tests and builds connect to whatever the project makes them.
 
 With [everything local](PRIVACY.md#everything-local) the first two stay on this PC. The third does not.
 
-**What is kept,** under `data/addons-data/`: the folders of projects you used (`git`, `build`, `review`) or named (`codefind`), where you are in a review, with file names and the title of a commit but no code, and your saved snippets as plain text. "Delete everything you have on me." takes all of that, your snippets too. What the add-ons find stays out of TerpPilot's logs, except with `code`, `editor` and `snippets`, and what `build` and `pair` tell you by themselves when something is finished. What you say is logged as always, for 30 days.
+**What is kept,** under `data/addons-data/`: the folders of projects you used (`git`, `build`, `review`) or named (`codefind`), where you are in a review, with file names and the title of a commit but no code, when you last asked `hub` what is new, and your saved snippets as plain text. "Delete everything you have on me." takes all of that, your snippets too. What the add-ons find stays out of TerpPilot's logs, except with `code`, `editor` and `snippets`, and what `build` and `pair` tell you by themselves when something is finished. What you say is logged as always, for 30 days.

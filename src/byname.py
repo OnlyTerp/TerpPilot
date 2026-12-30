@@ -12,6 +12,7 @@ import re
 import time
 import unicodedata
 
+import alike
 import effects
 import knobs
 import pilot
@@ -129,6 +130,8 @@ class Names:
             (window.steady if page else window.read)()
             look = lambda loose: self.on_page(step, window, new, me.steps, loose) if page else self.in_window(step, window, new, loose)
             box, hits, why = look(False)
+            if len(hits) > 1 and step["do"] == "click" and alike.equal(window.rows, hits):
+                hits = hits[:1]
             if len(hits) > 1 and not me.steps and not why:
                 # Ambiguous on the first view. A newly opened dialog still gets its usual second look.
                 me.check()

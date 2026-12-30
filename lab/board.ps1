@@ -1,7 +1,9 @@
 # A practice window that paints everything itself, so Windows exposes no controls to read.
 param([Parameter(Mandatory)][string]$State, [int]$X = 80, [int]$Y = 80, [switch]$Plant)
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing, System.Drawing.Common, System.Drawing.Primitives, System.ComponentModel.Primitives, System.Windows.Forms.Primitives, System.Runtime, System.Collections, System.IO, System.Private.Windows.Core, System.Private.Windows.GdiPlus -TypeDefinition @'
+$needs = 'System.Windows.Forms', 'System.Drawing', 'System.Drawing.Common', 'System.Drawing.Primitives', 'System.ComponentModel.Primitives', 'System.Windows.Forms.Primitives', 'System.Runtime', 'System.Collections', 'System.IO'
+$needs += 'System.Private.Windows.Core', 'System.Private.Windows.GdiPlus' | Where-Object { Test-Path "$PSHOME\$_.dll" }          # parts of PowerShell from 7.5 on; 7.4 does not have them and does not need them
+Add-Type -IgnoreWarnings -ReferencedAssemblies $needs -TypeDefinition @'
 using System; using System.Drawing; using System.Windows.Forms; using System.IO; using System.Collections.Generic;
 public class Board : Form {
     string path; string[] rooms = {"Kitchen","Hallway","Porch","Bedroom","Garage","Office"}; bool[] on = new bool[6];

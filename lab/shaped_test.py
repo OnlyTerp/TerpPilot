@@ -94,6 +94,12 @@ for said in ("drop the seventh one", "make it shorter", "change it to something 
     check(f"only the model can do that: {said}", ramble.edit(LIST, said) is None and ramble.edits(LIST, said), ramble.edit(LIST, said))
 for said in ("Tell Claude to run the tests.", "tell Codex to add a sound", "also open YouTube", "add milk to my shopping list", "write an email to Sam", "remind me to call Ann", "what is the weather", "open YouTube", "yes", "send it", "turn it down", "how long does that take"):
     check(f"no change of the message: {said}", not ramble.edits(LIST, said))
+for said in ("make it louder", "change the song", "forget it", "cut the music", "say hi to Lena for me", "mention me in the chat", "delete the first email", "more coffee", "kill the lights"):
+    check(f"about something else once the card is gone: {said}", not ramble.edits(LIST, said, gone=True))
+for said in ("no, shorter", "drop the second one", "a bit less bossy please", "also say do not touch the tests"):
+    check(f"still about the message he turned down: {said}", ramble.edits(LIST, said, gone=True))
+check("two words for one are not put in side by side", ramble.edit("Make the close button red.", "make that button green not red") is None)
+check("a named chat is not the app's latest one", ramble.addressed("tell Claude in the billing thread the total is off, no wait, the tax is off, by like three cents every time") is None)
 check("two points left of three, one of two is no list any more", ramble.edit("Two things:\n1. A sound.\n2. A light.", "drop the first one") == "Two things:\nA light.")
 
 

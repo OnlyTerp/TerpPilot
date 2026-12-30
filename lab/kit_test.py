@@ -12,7 +12,7 @@ sys.path.append(str(Path(__file__).resolve().parent.parent / "kit")); import now
 import page, extras, host, parts         # page: before anything else loads comtypes, see app.py
 HOME = Path(tempfile.mkdtemp(prefix="kit-", dir=SCRATCH)); extras.PLACES = (HOME,); good = bad = 0
 asked, logged = [], []
-H = Fake(data=HOME / "data", approve=lambda what, item="", who="": asked.append((what, item, who)) or False, log=lambda k, **d: logged.append((k, d)), said="his words", talk=lambda: [], desktop="desktop",
+H = Fake(data=HOME / "data", forget=lambda owner: None, approve=lambda what, item="", who="": asked.append((what, item, who)) or False, log=lambda k, **d: logged.append((k, d)), said="his words", talk=lambda: [], desktop="desktop",
          say=lambda *a: None, push=lambda **k: None, terppilot=Fake(act=lambda s, w: asked.append(("act", s))), hands="hands", notes="private")
 CODE = "import re\nclass Addon:\n    DO = {'%s'}\n    PROMPT = '{\"do\":\"%s\"}   does it'\n    def __init__(self, host): self.host = host\n    def serve(self, step, window):\n        return %s\n"
 

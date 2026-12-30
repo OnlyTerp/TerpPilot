@@ -34,7 +34,7 @@ LITERALLY = re.compile(r"(?i)\b(?:word for word|verbatim|exactly (?:this|these w
 _APPS = dict(claude=r"claude(?: code| desktop)?|claud|clawed|claw", codex=r"codex|code x|codecs", agy=r"anti ?gravity", omp=r"o ?m ?p", t3=r"t ?(?:3|three) code", hermes=r"hermes(?: agent)?")
 _ONE = "|".join(f"(?P<{k}>{how})" for k, how in _APPS.items())
 _ANY = "|".join(_APPS.values())
-_HEAD = re.compile(rf"(?is)\W*(?:(?:okay|ok|so|um+|uh+|hey|yeah|alright|right|well|now|and|please|terp(?: ?pilot)?|(?:can|could|would|will) you(?: please)?)\W+)*(?:(?:tell|ask|have|get|let|message)\s+(?:{_ONE})|(?P<run>tel ?claw?u?e?d))\b(?!['\u2019]s\b)(?!\s+(?:and|or)\s|\s+in (?:the |my )?(?:t ?3|tern|terminal|(?:\w+ ){1,4}(?:chat|thread|session|project|repo)\b))[\s,.:]*(?:(?:okay|um+|uh+|so)[\s,.]+)*(?:to\s+(?=\w))?(?P<what>.+)")
+_HEAD = re.compile(rf"(?is)\W*(?:(?:okay|ok|so|um+|uh+|hey|yeah|alright|right|well|now|and|please|terp(?: ?pilot)?|(?:can|could|would|will) you(?: please)?)\W+)*(?:(?:tell|ask|have|get|let|message)\s+(?:{_ONE})|(?P<run>tel ?claw?u?e?d))\b(?!['\u2019]s\b)(?!\s+(?:and|or)\s|\s+in (?:the |my )?(?:t ?3|tern|terminal|(?:\w+ ){{1,4}}(?:chat|thread|session|project|repo)\b))[\s,.:]*(?:(?:okay|um+|uh+|so)[\s,.]+)*(?:to\s+(?=\w))?(?P<what>.+)")
 _OTHER = re.compile(rf"(?i)\b(?:tell|ask|message|send (?:it|this|that) to) (?:{_ANY})\b")
 
 
@@ -236,7 +236,7 @@ class Repo:
             if any(taken[piece[0][0][1]:piece[-1][0][2]]):
                 continue
             whole, number = len(line.replace(" ", "")), bool(re.search(r"\d", line))
-            fair = lambda bits: (len(bits) > 1 or len("".join(bits)) > .8 * whole) and (not number or any(x.isdigit() for x in bits))        # "dash feels" is not FEEL, and "5 seconds" is a time
+            fair = lambda bits: (len(bits) > 1 or len("".join(bits)) > .8 * whole) and (not number or any(x.isdigit() for x in bits)) and not all(x in DULL for x in bits)        # "dash feels" is not FEEL, and "5 seconds" is a time
             near = [(kind, name, fits) for kind, of in kinds for fits, name in of.ask(line)[:3] if fits >= SURE and fair(match.cut(name))]
             if near:
                 top = max(f for *_, f in near)
@@ -452,6 +452,8 @@ def edit(message, said, raw=""):
         return _numbered(lines)
     if m := _TO.fullmatch(said):
         was, new = (m["was"] or m["was2"]).strip(), (m["new"] or m["new2"]).strip()
+        if m["new2"] and count(new) > 1 and not any(str(x).isdigit() for x in words.numbers(new)):
+            return None                         # "make that button green, not red": which of these words is the new one, only the model sees
         was = re.sub(r"(?i)^the (?=\S)", "", was)
         for a in dict.fromkeys((was, *map(str, words.numbers(was)))) if was.casefold() not in ("it", "that", "this", "them") and not re.fullmatch(rf"(?i)(?:the )?(?:{_N}){_THING}", was) else ():
             if len(hits := list(re.finditer(rf"(?i)(?<![\w.]){re.escape(a)}(?![\w])", message))) == 1:
@@ -467,7 +469,13 @@ def edit(message, said, raw=""):
     return None
 
 
-def edits(message, said):
-    """Is this about the message he is looking at? Only what can hardly be anything else."""
+_AFTER = re.compile(rf"(?i)(?:make (?:it|that|this|the message) )?(?:a (?:bit|little) |much |even |way )?(?:shorter|longer|simpler|friendlier|nicer|clearer|politer|(?:less|more) (?:formal|casual|polite|bossy|rude|harsh|wordy|technical|friendly|detailed|precise))(?: please)?|(?:rephrase|reword|rewrite)\b.*|(?:the|number|point) (?:{_N}){_THING} (?:is|should|has|needs|must|only|was|goes|can|isn['\u2019]?t|with)\b.*")
+
+
+def edits(message, said, gone=False):
+    """Is this about the message he is looking at? Only what can hardly be anything else. gone: he has just put it away.
+    Then "make it louder" and "say hi to Lena" are no longer about it, and only what names a part of it or its tone is."""
     text = _tidy(said)
+    if gone:
+        return bool(0 < count(text) < 60 and (_AFTER.fullmatch(text) or edit(message, said, "x") is not None and (not _ADDS.fullmatch(text) or re.match(r"(?i)\W*(?:(?:oh|and|no|please)\W+)*(?:also|tell (?:it|claude|codex|omp|hermes))\b", str(said)))))
     return bool(0 < count(text) < 60 and (edit(message, said, "x") is not None or _OTHERWISE.match(text) or _ADDS.fullmatch(text)))

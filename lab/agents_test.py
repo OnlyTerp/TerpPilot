@@ -1022,11 +1022,15 @@ def team_requests():
     h.quick = host.Host.quick.__get__(h)
     h.terppilot = SimpleNamespace(guest=False, halted=False)
 
-    def say(raw):
+    def route(raw):
         h.order = h.said = raw
         approvals = h.asked
         step = h.quick(agents.reflex.gist(raw), None)
         h.asked = approvals
+        return step
+
+    def say(raw):
+        step = route(raw)
         assert step, raw
         try:
             return a.serve(step)
@@ -1035,6 +1039,20 @@ def team_requests():
 
     try:
         with patch.object(agents.native, "locked", return_value=False), patch.object(a, "follow"):
+            a.known = []
+            for raw in ("How is everybody doing?", "Who finished?"):
+                assert not route(raw), raw
+            a.look()
+            a.about_these([app.list()[0]])
+            for raw in ("Tell my travel agent to book the earlier flight.", "Ask the real estate agent about the parking.", "What did the estate agent say?",
+                        "Tell it like it is.", "Ask it to", "Tell the Claude agent to run the tests."):
+                assert not route(raw), raw
+            say("Tell the log in API agent to find out what actually broke.")
+            assert [(i, text) for i, text, *_ in app.sent] == [("api", "find out what actually broke")], app.sent
+            app.sent.clear()
+            h.asked.clear()
+            for raw in ("Tell the login API agent to push it, actually never mind.", "Tell the login API agent to ship it, no wait, don't."):
+                assert "nothing was sent" in say(raw).lower() and not app.sent and not h.asked, raw
             assert "Deploy" in say("What is everyone doing?")
             assert "proceed?" in say("What did it just ask?")
             assert "answer" in say("Tell it yes, but only the tests.").lower()
@@ -1049,6 +1067,7 @@ def team_requests():
             h.asked.clear()
             app.rows = [("b", "Build", WORKING, 1, "busy"), ("b1", "Build One", WORKING, 1, "busy"),
                         ("b2", "Build Agent Two", WORKING, 1, "busy"), ("it", "IT Support", WORKING, 1, "busy")]
+            a.look()
             say("Tell the Build One agent to check tests.")
             say("Tell the Build Agent Two agent to check CI.")
             say("Tell IT Support agent to check the VPN.")
@@ -1056,6 +1075,7 @@ def team_requests():
             app.sent.clear()
             h.asked.clear()
             app.rows = [a1, a2, ask]
+            a.look()
             report = say("Tell the login agent to check tests.")
             assert "Login API" in report and "Login UI" in report and not app.sent and not h.asked
             say("The login UI one.")

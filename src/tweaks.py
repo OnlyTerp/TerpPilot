@@ -331,7 +331,7 @@ class Tweaks:
             return "They are as they were before me already." if to == "back" else f"Nothing to change. {self.are(ids)} already." if len(ids) < 4 else "Nothing to change: all of that is like that already."
         show = [f"{undo.big(SET[i]['title'])}: {word(i, a)} now, then {word(i, b)}" + (" (after signing out and in)" if SET[i]["when"] == LATER else "") for i, (_, _, a, b) in plan.items()]
         what = "Change this Windows setting" if len(show) == 1 else f"Change {len(show)} Windows settings"
-        if not (self.host.approve(what, many=show) if len(show) > 3 else self.host.approve(what, "\n".join(show))):
+        if not self.his(step, ids, on, plan, window) and not (self.host.approve(what, many=show) if len(show) > 3 else self.host.approve(what, "\n".join(show))):
             raise Declined("the user said no, so nothing was changed")
         if any(values(state(i)) != values(now) for i, (now, *_) in plan.items()):
             raise Trouble("something else changed those settings while I asked, so I left them")
@@ -351,6 +351,17 @@ class Tweaks:
             raise Trouble(f"Windows did not let me change {names(no) if len(no) < 3 else 'any of them'}. Its own Settings page can")
         said = f"Done. {self.are(done)} now." if len(done) < 4 else f"Done, {len(done)} settings changed."
         return " ".join([said, *dict.fromkeys(SET[i]["when"] for i in done if SET[i]["when"])] + ([f"Windows did not let me change {names(no)}."] if no else []) + [left + "."] * bool(odd) + ["Say undo that to put it back."] * (not again))
+
+    def his(self, step, ids, on, plan, window):
+        """Did he say exactly this himself just now? Then that is the yes: it is said back to him, and undo brings it back."""
+        said = getattr(self.host, "order", "") or ""
+        if getattr(getattr(self.host, "terppilot", None), "guest", None) or len(plan) > 3 or not said or re.search(r"(?i)\b(?:not|don['\u2019]t|never|if|when)\b", said) or said.rstrip().endswith("?") and not re.match(r"(?i)\W*(?:(?:hey|ok|okay|please)\W+)*(?:can|could|will|would) you\b", said):
+            return False
+        own = self.quick(said, window) or {}
+        if own.get("do") != "tweak" or own.get("to") not in ("on", "off") or not own.get("what"):
+            return False
+        some, other = self.find(own["what"])
+        return set(ids) <= set(some) and ((own["to"] == "on") != other) == on
 
     @staticmethod
     def build():

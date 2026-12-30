@@ -38,6 +38,10 @@ class Declined(Trouble):
     """He was asked and said no. That ends the request: the brain does not get to try the same thing again."""
 
 
+class Unmatched(Trouble):
+    """What he named is not plain from here, and nothing was done yet. A quick path that ends like this hands his request on to the brain, which can look at what there is, and asks as always before it deletes anything."""
+
+
 class ReplyExpired(Declined):
     """This particular reply timed out before dispatch. Its approval cannot be reused."""
 

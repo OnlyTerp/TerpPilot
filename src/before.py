@@ -133,7 +133,8 @@ def short(title):
 
 
 class Before:
-    WHOLE, DO, PROMPT = True, {"before"}, ""     # his words as they are: names have a capital
+    DO = {"before"}
+    WHOLE, PROMPT = True, ""     # his words as they are: names have a capital
 
     def __init__(self, host):
         self.host, self.asked, self.wait = host, set(), None        # asked: who he was asked about since the start. wait: what the next words may be an answer to: (kind, when, what it takes)
