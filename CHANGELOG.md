@@ -72,7 +72,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - It says what it did after a file went to the Recycle Bin or a window came up, where it said "I couldn't confirm the result".
 - A quiet call no longer ends while you begin a sentence.
 - "Forget that", right after you told it something to remember, forgets it. Try this: "Remember that my page goes live on March 3." Then: "Forget that."
-- "Undo that" and "Unmute" are less often heard as "And do that" and "I mute". If TerpPilot is unsure, it looks at what you just did, or asks. Try this: "Mute my mic." Then "Unmute it."
+- "Undo that" or "Unmute", heard as "And do that" or "I mute", is no longer taken for something else: TerpPilot asks "Undo that?" or "Unmute my mic?" first. Try this: "Volume to 40." Then "Undo that."
 - With several windows of a browser open, "Bring Chrome back" brings the one you used last, and "Go to that one" after a comparison goes to the one it just named.
 - "What's on my screen?" with every window minimized no longer ends with "That window was closed".
 - **Shorter answers**, with the number first. Try this: "What's 17 times 23?"

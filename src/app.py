@@ -5917,10 +5917,10 @@ class Session:
         said, his = " ".join(words.clean(wrote)), " ".join(words.clean(goal))
         if not (said and his and time.perf_counter() - at < 20 and (said.endswith(his) or his.endswith(said))):        # with or without "Hey Terp"
             return ""
-        wrote, other = json.dumps(wrote), json.dumps(other)
-        return f"note: The ears are not sure of his last words. {other} sounds the same as {wrote}, and there is something just now that it would be about. " + (
-            f"That is muted already: it was {other}, unless he clearly means something else that is not muted yet." if "unmute" in other.lower() else
-            f"If the last reply offers, asks for or promises something more that is not done yet, he answers that: it was {wrote}. If it only says what was done, {wrote} would mean nothing: it was {other}, and you do that without asking what he said.")
+        short = re.search(r"(?i)un(?:do|mute)\b.*", other)[0].rstrip(" .!?")
+        done = "muted" if short[:3].lower() == "unm" else "done"
+        return (f"note: The ears are not sure of his last words. {json.dumps(other)} sounds the same as {json.dumps(wrote)}. If the talk names something that is not {done} yet and that he can mean, it was {json.dumps(wrote)}: "
+                f"go on with that. If all of it is {done}, he most likely wants it back, but he has not said so for sure: {'unmute' if done == 'muted' else 'undo'} nothing yet, and only ask exactly {json.dumps(short[:1].upper() + short[1:] + '?')}")
 
     # ---- work -------------------------------------------------------------
     def his_part(self):
@@ -6835,9 +6835,7 @@ class Session:
             else:
                 by = dict(by=door.ask(self.host, "weather", "credit")) if any(x.get("do") == "weather" or x.get("act") == "brief" for x in r.get("steps") or []) and "weather" in self.host.addons else {}        # its licence wants that beside the answer
                 seen = r["status"] == "done" and not r.get("report") and (took < 6000 and not words.wants_words(goal) or time.time() < self.host.shown and not re.search(r"(?i)\b(?:tell|explain|say|let me know)\b", goal))
-                if (doubt := self.took_for(goal)) and r["status"] == "done" and " undo " in f" {' '.join(words.clean(self.took[0]))} ":
-                    r = dict(r, say=f"Undone. {r['say']}")
-                known = not doubt and not r.get("addressed") and not later and (r.get("quick") or seen or routine) and not any(s.get("do") in ("timer", "hello") or s.get("aloud") for s in r.get("steps") or [])
+                known = not self.took_for(goal) and not r.get("addressed") and not later and (r.get("quick") or seen or routine) and not any(s.get("do") in ("timer", "hello") or s.get("aloud") for s in r.get("steps") or [])
                 unsaid = deferred or (known and not narrates(self) or self.only_shown) and not routine and not (errand and errand.waits)      # then the bar may give a short sound. Not for what began by itself: nobody waits for that
                 check_status()
                 self.push(t="result", status=r["status"], text=r["say"], ms=took, **by, **way, **(dict(unsaid=True) if unsaid else {}))
