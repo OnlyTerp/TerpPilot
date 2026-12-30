@@ -238,7 +238,7 @@ class QuickTurns(unittest.TestCase):
         p, d = planner(w, lambda _: [dict(do='ask', say='Still loading. Wait?')])
         with patch('fresh.wait_for_change', lambda *a, **kw: w.rows[1].update(label='Page loaded')):
             r = p.run('When the page loads, scroll down', w, pilot.LOCAL_TURNS, d)
-        self.assertEqual((r['status'], r['calls'], w.did), ('ask', 1, []))
+        self.assertEqual((r['status'], r['calls'], w.did), ('ask', 2, []))          # the question, and one more look before he hears it
         self.assertIn('Loading...', p.brain.prompts[0])
         self.assertNotIn('Page loaded', p.brain.prompts[0])
 
@@ -253,7 +253,7 @@ class QuickTurns(unittest.TestCase):
                 r = p.run('When the build finishes, tell me', w, pilot.LOCAL_TURNS, d)
             self.assertNotIn('Build succeeded', r['say'])
             if w.rows[1]['label'] == 'Build failed':
-                self.assertEqual((r['status'], r['calls']), ('ask', 1))
+                self.assertEqual((r['status'], r['calls']), ('ask', 2))
                 self.assertIn('Build failed', p.brain.prompts[0])
                 self.assertNotIn('Building...', p.brain.prompts[0])
             else:
