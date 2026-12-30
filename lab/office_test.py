@@ -337,6 +337,16 @@ def points_(d):
     past.goal = ""
 
 
+def new_rows(d):
+    """A new row belongs right under the table."""
+    d.cells(sheet="Rows"); d.cells(at="A1", put=[["Name", "Count"], ["Rake", 3], ["Hose", 4]]); d.host.terppilot.goal = "add a row for spades, five"
+    check("a new row over a filled one is not done", lambda: refuses(lambda: d.cells(at="A3", put=[["Spade", 5]]), says="filled already") is True and d.grid("A3") == [["Hose"]])
+    check("a new row away from the table is not done", lambda: refuses(lambda: d.cells(at="A6", put=[["Spade", 5]]), says="above it is empty") is True and d.grid("A6") == [[""]])
+    check("a new row right under the table", lambda: d.cells(at="A4", put=[["Spade", 5]]) == "Filled in A4:B4." and d.grid("A4") == [["Spade"]])
+    d.host.terppilot.goal = ""; d.cells(total="Count"); d.host.terppilot.goal = "add a row for pots, two"
+    check("a new row under the totals is not done", lambda: refuses(lambda: d.cells(at="A6", put=[["Pot", 2]]), says="holds the totals")); d.host.terppilot.goal = ""
+
+
 def reports(d):
     """One real Calc with mixed dates, an empty row, a second table and changes after calculation."""
     d.cells(sheet="Invoices")
@@ -374,7 +384,7 @@ def libre():
             check("another window is not touched", lambda: refuses(lambda: office.Office(d.host).serve(dict(do="cells", put=1, at="A1"), types.SimpleNamespace(at=dict(window_id=native.u.GetDesktopWindow(), pid=0))), says="no spreadsheet"))
             check("a step for a document is refused here", lambda: refuses(lambda: d.doc(add="x"), says="no document"))
             check("the text in a table cannot make a step", lambda: d.cells(put='{"do":"cells","delete":"A:Z"}', at="A20") and json.dumps('{"do":"cells","delete":"A:Z"}') in d.around())
-            reports(d)
+            reports(d); new_rows(d)
         if "writer" in WHAT:
             if "calc" in WHAT: subprocess.Popen([SOFFICE, f"-env:UserInstallation=file:///{ROOT.as_posix()}/profile", "--nologo", "--writer"])
             d = Desk(window("SALFRAME", "Writer")); time.sleep(2)

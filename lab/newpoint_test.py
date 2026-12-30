@@ -12,6 +12,7 @@ good, GOAL = [], "add a point to the end of the list: bring the projector"
 PAGE = """<!doctype html><meta charset=utf-8><title>New points</title><style>div{border:1px solid;margin:8px;padding:8px}</style>
 <div id=a contenteditable role=textbox aria-multiline=true aria-label="Paper"><p>We need:</p><ul><li>Find a room</li><li>Invite the speakers</li></ul></div>
 <div id=b contenteditable role=textbox aria-multiline=true aria-label="Trip"><ul><li>Check the passports</li></ul><p>The train goes at 8.</p></div>
+<div id=n contenteditable role=textbox aria-multiline=true aria-label="Steps"><ol><li>Count the till</li><li>Switch off the lights</li></ol></div>
 <div id=c contenteditable role=textbox aria-multiline=true aria-label="Outline"><ul><li>One</li></ul></div>
 <textarea id=d rows=5 aria-label="Markdown">- fix the box&#10;- check the links</textarea>
 <script>c.onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();document.execCommand('insertParagraph')}}</script>"""
@@ -37,11 +38,14 @@ try:
     P.chord("end"); P.key("enter"); time.sleep(.2); why = does("Paper", do="type", text="- bring the projector")
     check("in the new point that enter begins the words are typed, and they are a point of their own", not why and points("a") == '["Find a room","Invite the speakers","bring the projector"]', (why, points("a")))
     why = does("Paper", do="type", text="and the screen"); check("the cursor is in a point with words: they are not made longer", "longer" in why and "screen" not in points("a"), (why, points("a")))
+    why = does("Steps", do="set", value="1. Count the till\n2. Switch off the lights\n3. Lock the door"); check("the whole text anew would lose the drawn list: not done", "would lose it" in why and points("n") == '["Count the till","Switch off the lights"]', (why, points("n")))
+    does("Steps", do="set", value="Lock the door", add=True); P.chord("end"); P.key("enter"); time.sleep(.2); why = does("Steps", do="type", text="3. Lock the door")
+    check("a numbered list: the empty point says its number, and the new one is one more", not why and points("n") == '["Count the till","Switch off the lights","Lock the door"]', (why, points("n")))
     was = tab.js("b.innerText"); why = does("Trip", do="set", value="water the plants", add=True); check("the list is not at the end: nothing is written behind it", "in no list" in why and tab.js("b.innerText") == was, (why, tab.js("b.innerText")))
     why = does("Outline", do="set", value="Two", add=True); check("an editor that begins a new point with shift+enter gets it at once", not why and points("c") == '["One","Two"]', (why, points("c")))
-    why = does("Outline", "write more", do="set", value="\nmore", add=True); check("without the wish for a point it is typed as before", not why and "more" in tab.js("c.innerText"), (why, tab.js("c.innerText")))
     why = does("Markdown", do="set", value="ask Ben", add=True); check("Markdown in a plain box: a line of its own with the mark", not why and tab.js("d.value") == "- fix the box\n- check the links\n- ask Ben", (why, tab.js("d.value")))
     was = tab.js("d.value"); why = does("Markdown", do="set", value="- fix the box\n- check the links\n- ask Ben and Ada"); check("the last line made longer is not done", "of their own" in why and tab.js("d.value") == was, (why, tab.js("d.value")))
+    why = does("Markdown", "write more", do="set", value="more", add=True); check("without the wish for a point it is typed as before", not why and tab.js("d.value").endswith("more") and "- more" not in tab.js("d.value"), (why, tab.js("d.value")))
 finally:
     try: tab.close()
     except NameError: pass

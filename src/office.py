@@ -1729,6 +1729,14 @@ They are checked here, so end with done and no checks. Answer questions about th
         if ":" in str(step["at"]) and (box[2] > at[2] or box[3] > at[3]):
             raise Trouble(f"those values would go outside {called(at)}, so nothing was changed")
         new, was = [[cooked(v) for v in r + [None] * (wide - len(r))] for r in rows], app.formulas(box)
+        if len(rows) == 1 and wide > 1 and points.row(self.goal()) == "row":         # that the values stand there says nothing about the place
+            if any(str(old) and v is not None for old, (v, _) in zip(was[0], new[0])):
+                raise Trouble(f"row {box[0] + 1} is filled already, and he wants a new one. Put it into the first free row under the table, or insert an empty row first")
+            above = app.formulas((box[0] - 1, box[1], box[0] - 1, box[3]))[0] if box[0] else [""]
+            if box[0] and not any(str(v) for v in above) and any(str(v) for r in app.formulas((0, box[1], box[0] - 1, box[3])) for v in r):
+                raise Trouble(f"row {box[0]} above it is empty, so that would be no row of the table. Put it right under the last row of the table")
+            if any(COLUMN_TOTAL.fullmatch(str(v)) for v in above) or ADDED.match(str(above[0])):
+                raise Trouble(f"row {box[0]} holds the totals. Insert an empty row {box[0]} first, and put the values there")
         shut = app.shut()
         if shut and not all(app.free((box[0] + y, box[1] + x, box[0] + y2, box[1] + x2)) for y, x, y2, x2 in self.pieces(new)):
             raise Trouble("this sheet is protected")
@@ -1854,6 +1862,8 @@ They are checked here, so end with done and no checks. Answer questions about th
         parts = [p.strip() for p in str(text).splitlines() if p.strip()]
         if not parts:
             raise Trouble("there is no text to write")
+        if points.row(self.goal()):
+            raise Trouble(f"add writes paragraphs, and that would be no {points.row(self.goal())} of a table. It cannot be done with these steps, so say that")
         if behind is not None:
             hits = self.spots(app, str(behind))
             if len(hits) != 1:

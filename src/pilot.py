@@ -4176,14 +4176,27 @@ class TerpPilot:
             step = dict(step, expect=[dict(x, value=inorder.put_right(x["value"], goal)) if isinstance(x, dict) and isinstance(x.get("value"), str) else x for x in step["expect"]])
         return step
 
+    @staticmethod
+    def still_typed(window, x):
+        """Do these words stand only in a box of one line, where they were typed? Then they are not on the list yet: that takes the button beside it, or enter."""
+        x = x if isinstance(x, dict) else dict(shows=x)
+        text = x.get("shows", x.get("value"))
+        if not isinstance(text, str) or not text.strip():
+            return False
+        boxes = [r for r in window.body if r["role"] in ("Edit", "ComboBox") and proof.stands_in(text, r.get("value") or "")]
+        return bool(boxes) and not any("\n" in str(r.get("value")) or window.lines(r) for r in boxes) and not any(
+            r["role"] not in ("Edit", "ComboBox") and proof.stands_in(text, f"{r.get('label') or ''} {r.get('value') or ''}") for r in window.body)
+
     def as_point(self, step, window, row):
         """He wants a new point of a list, and this box holds one made of letters: the step with the list's own mark. One that would only make the last line longer is not done."""
         if not points.wanted(self.goal) or row["role"] not in ("Edit", "Document") or not str(row.get("value") or "").strip():         # in an empty box there is no list
             return step
         page = hasattr(window, "tap")
         had, value = str((window.all_of(row) if page else row.get("value")) or ""), str(step["value"])
-        if page and window.drawn(row):              # what that editor makes of it is seen in on_page
-            return step
+        if page and window.drawn(row):
+            if not step.get("add"):
+                raise Stop('nothing was changed: that text has a list which its editor draws, and the whole text set anew would lose it. Use set with only the new words and "add":true')
+            return step                             # what that editor makes of it is seen in on_page
         try:
             value = points.added(had, value, self.goal) if step.get("add") else value
         except ValueError as e:
@@ -4515,7 +4528,7 @@ class TerpPilot:
                     was = before and before.rows.get(x["changed"])
                     return bool(was and was.get("label")) and looks(was) not in [looks(r) for r in window.rows.values() if (r["role"], r.get("label")) == (was["role"], was["label"])]
                 return any(r != now for r in old)
-            return window.holds(x) or self.wrote(window, x)
+            return (window.holds(x) or self.wrote(window, x)) and not (page and points.entry(self.goal) and self.still_typed(window, x))
         while True:
             lost, times = False, times + 1
             try:

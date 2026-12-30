@@ -36,7 +36,6 @@ import gaming                                                           # noqa: 
 import native                                                           # noqa: E402
 import overlay                                                          # noqa: E402
 import pc
-import points
 import privacy                                                          # noqa: E402
 import reflex                                                           # noqa: E402
 import webstate                                                         # noqa: E402
@@ -3643,7 +3642,7 @@ class Page(Window):
         a = client()
         try:
             text = box["el"].GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern)
-            says = lambda e: points.bare(clean(text.RangeFromChild(e).GetText(-1)).strip() + " ").strip(" \u2022\u25e6\u25aa")
+            says = lambda e: re.sub(r"^\s*(?:[-*+\u2022\u25e6\u25aa]|\d{1,3}[.)])(?:\s+|$)", "", clean(text.RangeFromChild(e).GetText(-1))).strip()          # an empty point can say its number
             if not here:
                 return [t for e in knobs.elements(box["el"], 50007) if (t := says(e))]
             its = text.GetSelection()

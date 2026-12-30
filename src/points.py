@@ -30,6 +30,20 @@ def wanted(goal):
     return "there" if ELSEWHERE.search(goal) and not END.search(goal) else "end"
 
 
+def entry(goal):
+    """Does he want something put on a list, on whichever, also one on a page of tasks?"""
+    return bool(ADDS.search(goal or "") and (WANTED.search(goal) or HIS.search(goal)) and not INSIDE.search(goal))
+
+
+ROW = re.compile(r"(?i)\b(?:add|put|append|insert|write|needs?)\b[^.?!]{0,30}?\b(row|column)\b(?! (?:\d|[a-z]\b))")
+
+
+def row(goal):
+    """Does he want a new row or column in a table? "row", "column" or nothing. "Put a total in row 7" is none."""
+    m = ROW.search(goal or "")
+    return m[1].lower() if m else ""
+
+
 def sign(line):
     return SIGN.match(line or "")
 
