@@ -168,6 +168,14 @@ class Gives(ledger_test.Lab):
         r, prompts, w = self.ends([*said[:1], dict(do="set", id=2, value="small"), dict(do="done", say="Both are set.", expect=[dict(id=2, value="small")])], goal="Set the Region to Frankfurt in this form here, and set the Size to small as well please")
         self.assertEqual((r["status"], len(prompts)), ("done", 1))               # both are there: not one question more
 
+    def test_whether_to_go_on_is_no_question(self):
+        said = lambda x: [dict(do="set", id=1, value="Frankfurt"), dict(do="ask", say=x)]
+        r, prompts, _ = self.ends(said("I filled in the Region, but I cannot confirm the save. Should I keep trying the save, or would you rather check the file yourself?"), [dict(do="fail", say="Enough.")])
+        self.assertIn("do not ask him whether to go on", prompts[1])
+        for x in ("Should I send it to Anna as well?", "Should I take the old one or the new one?", "Do you want me to delete the old list?", "Which size do you mean?"):
+            r, prompts, _ = self.ends(said(x))
+            self.assertEqual((r["status"], len(prompts)), ("ask", 1), x)
+
     def test_i_will_go_on_is_not_going_on(self):
         """He took one part back. "Okay, I dropped it. I'll continue when you say go on", and that was all."""
         r, prompts, w = self.ends([dict(do="answer", say="Okay, I've dropped the output. I'll continue when you say go on.")], [dict(do="set", id=1, value="Frankfurt"), dict(do="set", id=2, value="small"), dict(do="look")], [dict(do="fail", say="Enough.")])
@@ -341,7 +349,7 @@ class Slow(ledger_test.Lab):
         said = []
         with patch.object(pilot, "time", clock):
             told = p.arrives(ledger_test.Fake(windows=lambda *a: [dict(window_id=1, title="x"), dict(window_id=2, title="Recover documents?")]), lambda: False, said.append)
-        self.assertIn("has not come up in 75 seconds", told)
+        self.assertIn("has not come up in 30 seconds", told)
         self.assertIn("Recover documents?", told)
         self.assertEqual(said, ["Waiting for plan.ods"])
 

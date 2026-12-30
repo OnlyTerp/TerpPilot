@@ -12,6 +12,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Say it your way.** Many more ways to say an order work at once in Godot, Roblox Studio, VS Code, spreadsheets and everyday questions, and still only when all of the sentence fits. Try this: "Run just the open scene." or "Trim what you just wrote to two sentences."
 - **Several coding agents from one list.** With Codex or OMP connected to the project in your editor, each task gets a local branch and folder of its own, after your yes. "What's left?" and "Who is waiting for me?" tell you more, and finished work is tested before it is joined on a new local branch. Nothing is pushed. Try this: "Fix the login bug, add dark mode and write tests for the shop, three agents."
 - **A sheet from your invoices.** Select PDFs or receipt pictures in File Explorer. Each row links to its file, and what is missing, there twice or does not add up is marked. Windows reads the pictures on your PC. Try this: "Put these invoices into a sheet." [What it checks](docs/APPS.md)
+- **Several things in one go.** When you ask for more than one thing, it compares the files, the document or the window with what you said before it says "done". What is missing it does then. A file you wanted left alone goes back if it moved it. What it could not check, it says. Try this: "Move the invoices to Archive and rename the notes to minutes." Then: "No, leave the March one."
 - **Your week.** With your calendar open in the browser: what is next, when you are free, move or cancel one event, invite somebody. Every change asks first, with everybody who is invited. Try this: "When am I free tomorrow?" or "Move my 3 o'clock to Friday."
 - **Did it go out?** For mail and chat on the web and for calendar entries it looks for the sent message or the saved entry. If it cannot tell, it says so and does not send again by itself. Try this: "Did that go out?"
 - **It builds, you hear whether it works.** Ask Codex or OMP for a small website or app. One yes covers this chat: when the agent is done, the page is started on your PC and the thing you asked for is tried once in a browser of its own. What is broken goes back to the agent, for up to three rounds. A project that needs a command to start asks before each run. Try this: "Build me a small tip calculator." Say "just build" if you want no check.
@@ -46,6 +47,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Mail, chats and calendars were tried with copies of the pages, not yet with real accounts.
 - Reading invoices was tried with invented ones and simple layouts. Check scans before you use the numbers.
 - The helpers for Unity and Unreal were tried with stand-ins for these programs, never in one of them.
+- The check of several things in one go finds the parts of a request best in English. Changes in very big folders, and bold or colours in a file, it often cannot see, and says so.
 
 ## 0.5.4
 

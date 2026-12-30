@@ -146,6 +146,9 @@ def project(pid):
     return None
 
 
+SEEN = {"position", "rotation", "rotation_degrees", "scale", "visible", "text", "modulate", "color", "z_index", "autoplay", "volume_db", "size", "speed", "wait_time", "autostart", "one_shot", "texture", "stream", "collision_layer", "collision_mask", "zoom", "energy", "light_energy"}
+
+
 class Editor:
     """One open project."""
 
@@ -410,6 +413,24 @@ class Engine:
             return e
         every = editors()
         return every[0] if len(every) == 1 else None
+
+    def folder_of(self, window):
+        """The project of the editor or the game in front."""
+        e = self.at(window)
+        return str(e.folder) if e else ""
+
+    def stands(self, window):
+        """For lastlook.py: the nodes of the open scene with their values, line by line. Only where the helper is there already: nobody is asked for it."""
+        e = self.at(window)
+        if not e or not e.ready():
+            return []
+        look = e.ask("look", 2)
+        paths = [n["path"] for n in look["nodes"][:80]]
+        values = e.ask("properties", 2, nodes=paths)["of"] if paths else {}
+        out = [f"scene {look['scene'] or 'not saved yet'}, running: {look['playing'] or 'nothing'}, actions: {', '.join(look['actions'])}"]
+        for n in look["nodes"][:80]:
+            out.append(f"node {n['path']} ({n['kind']})" + (f", script {n['script']}" if n.get("script") else "") + "".join(f", {p['name']} = {json.dumps(p['now'], ensure_ascii=False)[:60]}" for p in values.get(n["path"], ()) if p["name"] in SEEN))
+        return out
 
     def mine(self, window):
         """The folder of the project whose editor is in front, or whose editor is the only one open. Other parts ask this before they take such words."""

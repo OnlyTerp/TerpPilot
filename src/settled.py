@@ -211,6 +211,8 @@ def reason(kind, how, n):
 
 def before(me, step, window, what=""):
     """A run is not a failed click. A later edit or commit cannot turn it green, and 'anyway' needs a new order."""
+    if wish := getattr(me, "wishes", None):     # how the place looks before this, see lastlook.py
+        wish.before(me, step, window)
     runs = getattr(me, "runs", None)
     me.run_warning = ""
     if runs or getattr(me, "retry_run", None):
