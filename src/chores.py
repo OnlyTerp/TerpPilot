@@ -316,12 +316,18 @@ class Chores:
     def serve(self, step, window):
         act = re.sub(r"[\s_-]+", " ", str(step.get("act") or "").casefold()).replace("wi fi", "wifi")
         do = dict(small=self.small, smaller=self.small, jpg=self.kind, jpeg=self.kind, png=self.kind, pdf=self.pdf, paperwork=self.papers, bluetooth=self.radio, wifi=self.radio).get(act) or ("bin" in act and self.empty)
+        if act == "assets" and folders(window):
+            do = self.assets
         if not do:
             raise Trouble(f"there is no {step.get('act')!r} for chore; there is small, jpg, png, pdf, empty bin, bluetooth and wifi")
         self.halt = False
         text, me = do(step, window, act), self.host.terppilot
         step["aloud"], me.report = True, " ".join(filter(None, (getattr(me, "report", ""), text)))         # these are the numbers, whatever a brain would make of them
         return text
+
+    def assets(self, step, window, act):
+        import assets
+        return assets.run(self, window)
 
     def stop(self):
         self.halt = True
@@ -333,6 +339,8 @@ class Chores:
 
     def told(self, s):
         act = str(s.get("act") or "").casefold().replace("-", "").replace("wi fi", "wifi")
+        if act == "assets":
+            return "Checked the game files"
         if act in RADIO:
             return f"{RADIO[act][1]} {s['to']}" if s.get("to") else f"Looked at {RADIO[act][1]}"
         if act == "paperwork":
@@ -578,6 +586,10 @@ class Chores:
     # ---- certain words -------------------------------------------------------------------
     def quick(self, text, window):
         t = " ".join(text.split())
+        if folders(window) and 8 <= len(t) <= 220:
+            import assets
+            if assets.request(t):
+                return dict(do="chore", act="assets", more=True)
         if not t or len(t) > 110:
             return None
         if folders(window) and paperwork.request(t):
@@ -612,7 +624,7 @@ def is_picture(path):
 def write(to, fill):
     """A new file, whole or not at all, and never over one that is there. Gives what fill gives."""
     part = tidy.free(f"{to}.part")              # one that a crash left behind must not keep this name shut for good
-    with open(part, "xb") as f:
+    with open(part, "xb+") as f:
         try:
             back = fill(f)
         except BaseException:
