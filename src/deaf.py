@@ -39,6 +39,28 @@ path = None                     # the session puts his file here
 files = {}                      # what was found in a program's file, by its path
 
 
+def imports(all_):
+    """The names a program's file asks Windows for, from the list that Windows itself reads. In a file of 170 MB that list stands near the end: Blender's and Godot's were not found by looking at the beginning."""
+    at = lambda n, size=4: int.from_bytes(all_[n:n + size], "little")
+    head = at(0x3C)
+    if all_[:2] != b"MZ" or all_[head:head + 4] != b"PE\0\0":
+        return set()
+    wide = at(head + 24, 2) == 0x20B
+    parts = [(at(p + 12), max(at(p + 8), at(p + 16)), at(p + 20)) for p in range(head + 24 + at(head + 20, 2), head + 24 + at(head + 20, 2) + 40 * at(head + 6, 2), 40)]
+
+    def place(rva):
+        return next((rva - start + raw for start, size, raw in parts if start <= rva < start + size), None)
+    line, names = place(at(head + 24 + (112 if wide else 96) + 8)), set()
+    while line and at(line + 12) and len(names) < 50000:
+        one, step = place(at(line) or at(line + 16)), 8 if wide else 4
+        while one and (it := at(one, step)):
+            if not it >> (8 * step - 1) and (word := place(it)):
+                names.add(all_[word + 2:max(word + 2, all_.find(b"\0", word + 2, word + 300))])
+            one += step
+        line += 20
+    return names
+
+
 def itself(hwnd):
     """Does this program read the keyboard and the mouse itself? Its own file names what it asks Windows for."""
     file = privacy.file(owner(hwnd))
@@ -46,7 +68,8 @@ def itself(hwnd):
         files[file] = False
         try:
             with open(file, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as all_:
-                has = lambda name: all_.find(name, 0, 64 << 20) >= 0          # a game of 200 MB is not read as a whole
+                listed = imports(all_)
+                has = lambda name: name in listed or all_.find(name, 0, 64 << 20) >= 0          # by the list, and for one that looks it up while it runs by the word. A game of 200 MB is not read as a whole
                 files[file] = any(map(has, ITSELF)) or has(b"GetAsyncKeyState") and not has(b"GetKeyState")      # with both, the first is only for ctrl and the like
         except (OSError, ValueError):
             pass
@@ -90,9 +113,9 @@ def way(hwnd, what):
         return "front" if short and chords.SHY.search(kind) and not chords.focus(hwnd) else "told"
     if not suspect(hwnd):
         return None
-    has = points(hwnd, what)
-    if not has and itself(hwnd):
+    if itself(hwnd):                            # also when something moved in the picture once just after it was told: that proves little here
         return "front"
+    has = points(hwnd, what)
     return max(WAYS, key=lambda x: has.get(x, 0))              # the one that disturbs him less, when nothing speaks for the other
 
 
@@ -309,7 +332,13 @@ def checked_point(hwnd, args):
     """The window can move while it wakes up or comes to the front."""
     left, top = corner(hwnd)
     point = left + round(args["x"]), top + round(args["y"])
-    if why := native.unsafe_point(hwnd, *point):
+    why = native.unsafe_point(hwnd, *point)
+    for _ in range(4):                          # a program that draws a lot can leave the question lying for a moment
+        if not why.startswith("Windows could not"):
+            break
+        time.sleep(.2)
+        why = native.unsafe_point(hwnd, *point)
+    if why:
         raise ValueError(why)
     return point
 
@@ -363,60 +392,145 @@ def quiet(check, wait=15):
 
 
 # ---- the way for one press ----------------------------------------------------------
-def front(me, window, tool, args):
-    """A real key or a real press, for a program that hears nothing else. Never while he types, and his window and his mouse are back straight after. me: the planner."""
-    hwnd, mouse, press = window.at["window_id"], w.POINT(), tool == "click"
-
-    progress = None
+def lend(me, window, what, act, keys=False):
+    """The window comes to the front, act(hand) has his real keyboard and mouse for a moment, and his window and his mouse are back straight after. Never while he types.
+    What he types in that moment is kept for his own window. keys: they go to the part under the pointer, so that is put there first. me: the planner."""
+    hwnd, mouse = window.at["window_id"], w.POINT()
 
     def go():
-        nonlocal progress
         if native.untouched() < .5:
             was = Watch(hwnd)
             quiet(me.check)
             if was.saw(0) is True:                      # what he said yes to, or what was read, may be something else by now
                 raise ValueError("he was typing, and the window changed until he stopped, so nothing was sent. Look at it again")
         gaming.keys_free()
-        if u.GetForegroundWindow() != hwnd and first(hwnd):
-            who = re.sub(r"(?i)\.exe$", "", window.app or "") or native.title(hwnd)
+        if u.GetForegroundWindow() != hwnd and (first(hwnd) or native.untouched() < 5 and getattr(me, "lent", None) != (hwnd, getattr(me, "goal", ""))):       # he is at work elsewhere, so he hears of it in every request
+            who = "LibreOffice" if native.kind(hwnd).startswith("SAL") else re.sub(r"(?i)\.exe$|[_-]v?\d.*", "", window.app or "").strip().capitalize() or native.title(hwnd)
             me.emit("front", text=f"{who} hears keys and clicks only while it is in front. I bring it up for a moment, and then you are back where you were.")
+        me.lent = hwnd, getattr(me, "goal", "")
+        own = itself(hwnd)
         u.GetCursorPos(c.byref(mouse))
-        with native.keep_focus(hwnd, lambda **at: me.hands.call("bring_to_front", **at)) as focus:
+        his, mine = (mouse.x, mouse.y), None
+        with physical.Kept(hwnd) as kept, native.keep_focus(hwnd, lambda **at: me.hands.call("bring_to_front", **at)) as focus:
             me.check()                         # restoring the user's focus on exit is cleanup, not a new job effect
             up = me.hands.call("bring_to_front", **window.at)
             if not up["ok"]:                    # Windows may refuse, and real keys go to whatever is in front
                 raise ValueError("this program hears that only while it is in front, and Windows kept another window there, so nothing was sent. He can click into it once")
             me.check()
-            with physical.Session(hwnd, me.check) as hand:
-                if press:
-                    point = checked_point(hwnd, args)
-                    if not tk.on_top(hwnd, point):
-                        raise ValueError("another window lies over that place, so nothing was pressed. That window has to be moved or closed first")
-                    me.check()
-                    hand.click(*point)
-                    hand.move(mouse.x, mouse.y)
-                elif tool == "type_text":
-                    try:
-                        progress = hand.text(args["text"])
-                    except BaseException:
-                        progress = hand.progress
-                        if progress is not None:
-                            me.report = "\n".join(filter(None, (getattr(me, "report", ""), progress.describe())))
-                        raise
-                elif tool in ("press_key", "hotkey"):
-                    parsed = chords.read(args.get("key") or "+".join(args["keys"]))
-                    if not parsed:
-                        raise ValueError("that foreground key is not supported, so nothing was sent")
-                    modifiers, code = chords.number(*parsed, hwnd)
-                    hand.chord([chords.HELD[key][0] for key in ("ctrl", "alt", "shift", "win") if key in modifiers] + [code])
-                else:
-                    raise ValueError("that action has no confirmed foreground delivery")
+            with physical.Session(hwnd, me.check, own=own, kept=kept) as hand:
+                try:
+                    spot = None
+                    if keys and own:
+                        import popup
+                        spot = popup.spot(me, hwnd, his, focus.before == hwnd)
+                    if spot and spot != his:
+                        hand.move(*spot, target=True)
+                        hand.pause(.05)
+                    act(hand)
+                except physical.DeliveryError as e:
+                    if hand.backend.interrupted and not hand.downs and kept.thread:
+                        raise Disturbed(str(e)) from e
+                    raise
+                finally:
+                    mine = hand.where()
+                    if mine != his and mine == hand.at:         # when he moved it himself, it stays where he has it
+                        u.SetCursorPos(*his)
+        if kept.lost:
+            me.emit("note", text=f"{kept.lost} letter{'s' * (kept.lost > 1)} that you typed just now did not arrive.")
         me.focus_ms += focus.ms
         if not focus.back:
             me.emit("focus", lost=True)
-    result = outcome(me.knob(watched, hwnd, "mouse" if press else "keys", "front", go))
+
+    def again():
+        for n in range(3):
+            try:
+                return go()
+            except Disturbed:                   # he was at his mouse or keyboard before anything was pressed: a moment later, then
+                if n == 2:
+                    raise ValueError("he uses his mouse or keyboard all the time, and this program hears presses only while it is in front, so nothing was sent. Tell him to pause for a moment") from None
+                quiet(me.check)
+    return outcome(me.knob(watched, hwnd, what, "front", again))
+
+
+class Disturbed(Exception):
+    """He used his mouse or keyboard before anything was pressed."""
+
+
+def front(me, window, tool, args):
+    """A real key or a real press, for a program that hears nothing else."""
+    hwnd, press, progress, looks = window.at["window_id"], tool in ("click", "fill"), None, []
+
+    def act(hand):
+        nonlocal progress
+        looks.clear()
+        own = itself(hwnd) and tool in ("click", "fill", "press_key", "hotkey")
+        if own:
+            import popup
+        if press:
+            point = checked_point(hwnd, args)
+            if not tk.on_top(hwnd, point) and not (own and hand.backend.ours(u.GetAncestor(u.WindowFromPoint(w.POINT(*point)), 2))):
+                raise ValueError("another window lies over that place, so nothing was pressed. That window has to be moved or closed first")
+            me.check()
+            if own:
+                hand.move(*point, target=True)
+                hand.pause(.09)
+        if own and tool != "fill":
+            looks.append(popup.whole(hwnd))
+        if tool == "fill":                      # twice opens a box that is a slider at the first press, and marks a word in any other
+            hand.click(*point, count=2)
+            hand.pause(.15)
+            if not own and not getattr(me, "into", False):
+                raise ValueError("that box cannot be filled in from here")
+            hand.chord([17, 65])
+            hand.pause(.05)
+            progress = hand.plain(args["text"])
+            hand.pause(.05)
+            hand.chord([13 if name(hwnd).startswith("blender") else 9])        # so it is taken over. Enter could answer the whole dialog elsewhere, and Blender has no such thing
+            hand.pause(.12)
+        elif press:
+            hand.click(*point)
+        elif tool == "scroll":
+            x, y = hand.where()
+            for _ in range(max(1, min(20, args.get("amount", 3)))):
+                hand.scroll(x, y, 120 if args.get("direction") == "up" else -120)
+        elif tool == "type_text":
+            try:
+                state = hand.backend.text_state()
+                if itself(hwnd) and state.text is None:         # Godot shows where its cursor is, and it does not follow each letter
+                    import popup
+                    if not (state.caret or getattr(me, "into", False) or popup.writes(hwnd, window.eyes, hand.pause)):
+                        raise ValueError("no text box is open in there, and a letter would be a command. Nothing was typed. Click into the box first, with set where it is listed as an Edit")
+                    progress = hand.plain(args["text"])
+                    hand.pause(.12)
+                else:
+                    progress = hand.text(args["text"])
+            except BaseException:
+                progress = hand.progress
+                if progress is not None:
+                    me.report = "\n".join(filter(None, (getattr(me, "report", ""), progress.describe())))
+                raise
+        elif tool in ("press_key", "hotkey"):
+            parsed = chords.read(args.get("key") or "+".join(args["keys"]))
+            if not parsed:
+                raise ValueError("that foreground key is not supported, so nothing was sent")
+            modifiers, code = chords.number(*parsed, hwnd)
+            hand.chord([chords.HELD[key][0] for key in ("ctrl", "alt", "shift", "win") if key in modifiers] + [code])
+        else:
+            raise ValueError("that action has no confirmed foreground delivery")
+        if own and tool != "fill":
+            looks.append(popup.settle(hwnd, looks[0], .5, hand.pause))
+    before = set(knobs.tops(owner(hwnd))) if itself(hwnd) else None
+    result = lend(me, window, "mouse" if press or tool == "scroll" else "keys", act, keys=not press)
     if progress is not None:
         result["data"] = dict(result.get("data") or {}, input=vars(progress))
+    if len(looks) == 2 and tool != "fill" and result["ok"] and u.IsWindow(hwnd):
+        import popup
+        if box := popup.came(*looks):
+            time.sleep(.25)
+            if popup.gone(*looks, popup.whole(hwnd), box) and len(names := [n for n, _ in popup.lines(looks[1], box, window.eyes)]) > 1:
+                result.update(back=None, menu=names)            # it was open, and closed when his mouse left it
+    if before is not None and result["ok"] and (new := [(t, h) for h in knobs.tops(owner(hwnd) or window.at.get("pid")) if h not in before and (t := native.title(h))]):
+        result.update(back=None, opened=new[0])             # what the press brought up is a window of its own, and nothing changed in this one
     return result
 
 
@@ -426,9 +540,17 @@ def unsent(r):
     return not r["ok"] and d.get("effect", "refused") == "refused" and ("Background delivery is not available" in r["text"] or d.get("code") == "background_unavailable")
 
 
+def quiet_call(me, window, tool, args):
+    """The driver. LibreOffice brings itself to the front at a press, so there his window gets the keyboard back."""
+    if not native.kind(window.at["window_id"]).startswith("SAL"):
+        return me.hands.call(tool, **args)
+    import libre
+    return libre.quietly(window.at["window_id"], libre.bringer(window), lambda: me.hands.call(tool, **args))
+
+
 def deliver(me, window, tool, args):
     """What the driver does with a normal window, and with a deaf one what reaches it."""
-    hwnd, what = window.at["window_id"], "mouse" if tool == "click" else "keys"
+    hwnd, what = window.at["window_id"], "mouse" if tool in ("click", "fill") else "keys"
     how = way(hwnd, what)
     if tool in ("press_key", "hotkey") and not chords.read(args.get("key") or "+".join(args["keys"])):          # the menu key and the like, which only the driver knows
         how = None
@@ -441,7 +563,7 @@ def deliver(me, window, tool, args):
     if how:
         return outcome(me.knob(watched, hwnd, what, how, lambda: send(tool, args, me.check)))
     me.check()
-    r = me.hands.call(tool, **args)
+    r = quiet_call(me, window, tool, args)
     if unsent(r) and not terminal.WINDOW.match(native.kind(hwnd)):         # nothing was sent: this window only takes that while it is in front, as its menus do
         gaming.keys_free()
         return front(me, window, tool, args)
