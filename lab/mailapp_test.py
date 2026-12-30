@@ -80,9 +80,10 @@ def bird():
     box = home / "Mail" / "Local Folders"; box.mkdir(parents=True); one = f"From: {LENA[0]} <{LENA[1]}>\nSubject: Invoice 2026-118\nMessage-ID: <m3@x.example>\n\nAttached.\n"
     (box / "Archives").write_bytes(f"From - x\nFrom: Shop <no-reply@shop.example>\nSubject: FW\nMessage-ID: <other@x.example>\nContent-Type: message/rfc822\n\n{one}\n".encode()); (box / "Inbox").write_bytes(f"From - x\n{one}\n".encode())
     app = Fake(store=b); got = mailapp.Bird.raw(app, next(m for m in b.mails() if m.subject == "Invoice 2026-118")); check("the files come from the mail itself, not from one that has it inside", got is not None and got["subject"] == "Invoice 2026-118", got and got["subject"])
-    keys = []; app.web = Fake(says=lambda t: t); app.key = lambda x, k: keys.append(k); app.focus = lambda tab: None; app.until = lambda test, wait: test(); state = [False]; app.mails = lambda who: [Fake(id="a", read=state[0] and not keys)]
-    app.at = lambda step: (None, None, Fake(id="a", mail="x@x.example", read=False, subject="A")); got = says(mailapp.Bird.unread, app, {}); check("an unread mail is not made a read one by asking for unread", not keys and "already" in got, (keys, got))
-    state[0] = True; app.at = lambda step: (None, None, Fake(id="a", mail="x@x.example", read=True, subject="A")); says(mailapp.Bird.unread, app, {}); check("a read one is marked", keys == ["m"], keys)
+    keys = []; app.web = Fake(says=lambda t: t); app.key = lambda x, k: keys.append(k)
+    one = Fake(id="1", mail="a@x.example", read=False, subject="A"); app.at = lambda step: (None, None, one); app.focus = lambda tab: None; app.mails = lambda mail: [one]; app.until = lambda test, wait: test()
+    got = says(mailapp.Bird.unread, app, {}); check("an unread mail is not made a read one by asking for unread", not keys and "already" in got, (keys, got))
+    app.key = lambda x, k: (keys.append(k), setattr(one, "read", not one.read)); one.read = True; got = says(mailapp.Bird.unread, app, {}); check("a read one is marked", keys == ["m"] and not one.read and "marked" in got, (keys, got))
     c = home / "calendar-data"; c.mkdir(); db = sqlite3.connect(c / "local.sqlite")
     db.executescript("""create table cal_events (cal_id text, id text, title text, flags integer, event_start integer, event_end integer, event_start_tz text, event_end_tz text, recurrence_id integer, ical_status text);
         create table cal_properties (item_id text, key text, value blob); create table cal_recurrence (item_id text, icalString text); create table cal_attendees (item_id text, icalString text);""")

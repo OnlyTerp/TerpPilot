@@ -30,7 +30,7 @@ ENOUGH = .7                     # seconds that looking for names may take in a h
 TURNS = re.compile(r"(?i)(?:^|[\s,.;:!?-])(?:(?:no|nope|oh|oops),? (?:wait(?! (?:time|list|state)s?\b)|sorry|actually|scratch|not|make that|to the|the|in the|on the|i mean)|(?:wait|sorry|hold on),? (?:no|actually|not|make|i mean)|scratch that|strike that|forget (?:that|it|the)|never ?mind|"
                    r"on second thoughts?|i meant?\b|or rather|make that|you know what|what(?:'s| is) it called|what was the (?:first|second|third|other|last))\b|\b(?:no|not)[,.]? no\b|, no,|\. No,|\w No, ")
 POINTS = re.compile(r"(?i)\b(?:this|that|these|those)(?: \w+)? (?:button|thing|here|one|box|field|link|icon|picture|image|menu|row|line|text|part|spot|card|screen|panel|enemy|model|object|function|file|error|message)\b|\b(?:right|over|down|up) here\b|\bthis here\b|\b(?:like|at|on|under|over|next to|around|to|move|delete|remove|fix|change|make) (?:this|these)\b")
-LITERALLY = re.compile(r"(?i)\b(?:word for word|verbatim|exactly (?:this|these words|what i say|as i say it)|in (?:exactly )?(?:these|my) (?:own |exact )?words)\b")
+LITERALLY = re.compile(r"(?i)\b(?:word for word|verbatim|exactly (?:this|these words|what i say|as i say it)|in (?:exactly )?(?:these|my) (?:own |exact )?words)\b|\b(?:this|these|the following)(?: \w+)?\s*:\s*\S")          # "shorten this: ...": what stands behind it is a text to work on, not his thinking aloud
 _APPS = dict(claude=r"claude(?: code| desktop)?|claud|clawed|claw", codex=r"codex|code x|codecs", agy=r"anti ?gravity", omp=r"o ?m ?p", t3=r"t ?(?:3|three) code", hermes=r"hermes(?: agent)?")
 _ONE = "|".join(f"(?P<{k}>{how})" for k, how in _APPS.items())
 _ANY = "|".join(_APPS.values())

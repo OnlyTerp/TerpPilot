@@ -241,6 +241,13 @@ def test_later():
         """A look at the window that was over at each of these times said whether the box was ticked. What was it before he pressed?"""
         W = teach.Watch.__new__(teach.Watch); W.came, W.looks_at = came, {1: [(at, types.SimpleNamespace(body=[dict(box(1, "CheckBox", "Copy", 0, 0), selected=on)], tabs=[], extra=[])) for at, on in looks]}
         return W.ticked(dict(id=1), 1)
+    def queued():
+        """He presses twice, and the first press keeps it busy until the window was read twice more. What does it know of the window before each press?"""
+        W = teach.Watch.__new__(teach.Watch); W.on, W.todo, W.looks_at, W.host, W.texts, W.last = True, teach.queue.Queue(), {1: [(time.time() - 1, "before")]}, types.SimpleNamespace(s=None), {}, 0
+        seen_, W.keys = [], types.SimpleNamespace(look=lambda: [("press", 1, 1)] if W.todo.qsize() < 2 else setattr(W, "on", False) or []); W.settle = lambda last=False: None; W.follow = W.leave = lambda: None
+        def press(x, y): W.looks_at = {1: [(time.time() + 5, "after"), (time.time() + 6, "later")]}; seen_.append(W.before(1))
+        W.press = press; W.feel(); W.todo.put("end"); W.key = W.right = W.drag = None; W.make(); return seen_
+    ok("it was busy when he pressed: how the window was before each press is kept", queued() == ["before"] * 2, queued())
     ok("a box that was read again right after his press: how it was before counts", (tick((4.6, False), (5.1, True)), tick((4.2, True), (4.6, False)), tick((5.1, True)), tick()) == (False, False, None, None))
     ok("his press took the line away: the step is about that line, and not the one that moved up", whose(lines([three[0], three[2]])) == ["Theo"], whose(lines([three[0], three[2]])))
     ok("  the window was read again before anybody asked what he pressed", whose(lines([three[0], three[2]]), again=True) == ["Theo"], whose(lines([three[0], three[2]]), again=True))

@@ -1211,8 +1211,9 @@ class Mailweb:
     def moving(self, title, start, end, new, until, others, tell, entries, now):
         """The question before an entry is moved. entries: what else there is, as (title, start, end)."""
         clash = [t for t, a, b in entries if a < until and b > new and (a, b) != (start, end)]
-        self.ask(f'Move "{agenda.title(title, 60)}"' + (f" and tell {undo.listed(others)}" if tell else ""),
-                 f"from {said_time(start, end, False, now)} to {said_time(new, until, False, now)}" + (f'. At that time there is also "{agenda.title(clash[0], 50)}"' if clash else "") + (f". {undo.listed(others)} will not be told" if others and not tell else ""))
+        people = ", ".join(dict.fromkeys(others))          # each of them by name: "5 things" would say nothing about who hears of it
+        self.ask(f'Move the event "{agenda.title(title, 60)}"' + (f" and tell {people}" if tell else ""),
+                 f"It is now {said_time(start, end, False, now)}. The new time is {said_time(new, until, False, now)}" + (f'. At that time there is also "{agenda.title(clash[0], 50)}"' if clash else "") + (f". {people} will not be told" if others and not tell else ""))
 
     def moved_it(self, title, start, end, new, until, told, now):
         undo.note(self.host, "event", f'I moved "{title}" to {said_time(new, until, False, now)}. It was {said_time(start, end, False, now)}.')
