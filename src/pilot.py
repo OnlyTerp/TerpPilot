@@ -2362,11 +2362,14 @@ class TerpPilot:
         if do == "menu":                        # with one space between words and without the & that menus mark letters with, as they are compared later
             path = [step["path"]] if isinstance(step["path"], str) else [str(x) for x in step["path"]]
             said, row = [knobs.flat(p) for p in path], window.rows.get(step.get("id"))
+            captions = [knobs.bare(p) for p in said]
             if runs(window, row):
                 if row and row["role"] not in ("Button", "SplitButton", "MenuItem"):        # the menu of anything else comes up with a right click
                     raise Stop(RIGHT)
                 return f'{whole(" > ".join(path))} in {window.app or "the terminal"}'         # it can paste, and there that runs
-            asks = any(RISK.search(x) or GUARDS.search(x) for p in (" ".join(path), " ".join(said), " > ".join(path)) for x in words.readings(p)) or any(effects.effect(x) or page and effects.deed(x) or effects.settles(x) or self.unasked(x) for p in (path[-1:], said[-1:]) for x in words.readings("".join(p)))
+            asks = any(RISK.search(x) or GUARDS.search(x) for p in dict.fromkeys((" ".join(path), " ".join(said), " ".join(captions), " > ".join(path))) for x in words.readings(p))
+            asks = asks or any(effects.effect(x) or page and effects.deed(x) or effects.settles(x) or self.unasked(x) for p in (path[-1:], said[-1:], captions[-1:]) for x in words.readings("".join(p)))
+            asks = asks or captions and captions[-1] in ("print", "print directly", "quick print", "drucken", "imprimer", "imprimir")
             if row:
                 asks = asks or any(STRONG.search(p) or FIRST.search(p) for p in said) or self.pressing(step["id"], window)
             asks = asks or saves.about(step, window) and self.beyond(window, dict(role="Button", label="Save"))
@@ -3293,7 +3296,7 @@ class TerpPilot:
         if do == "menu":
             if not hasattr(window, "tap"):
                 step = self.menued(step, window)
-            if (step["path"] and knobs.flat(step["path"][-1]) == "delete"
+            if (step["path"] and knobs.bare(knobs.flat(step["path"][-1])) == "delete"
                     and native.kind(window.at["window_id"]) == "CabinetWClass"):
                 raise Stop("I can't verify the files from that menu. Select them in the folder and say 'delete these files'.")
         if do == "scroll" and str(step.get("to")).casefold() in ("down", "up", "top", "bottom"):        # it means the way, and not to look for that word up and down the page
@@ -3850,13 +3853,26 @@ class TerpPilot:
                 if not r["ok"] and "set_value_unavailable" in r["text"] and native.kind(window.at["window_id"]).startswith("SAL") and not row.get("is_password"):
                     import libre
                     r = self.knob(libre.put, self, window, row, text)
-        elif do == "menu" and (window.blind or getattr(window, "canvas", None)) and deaf.way(window.at["window_id"], "mouse") == "front":
-            import popup
-            r = self.knob(popup.choose, self, window, step["path"], step.get("id"), step.get("drops"))
-            if r["back"]:
-                self.led, self.offers = True, r["back"]
-                self.told.append("In that menu: " + ", ".join(p[-1] for p in r["back"]))
-        elif do == "menu" and (r := deaf.choose(self, window, step, self.check, repeat)) and (not r["ok"] or r["back"] is not None):
+        elif do == "menu":
+            def confirm(actual):
+                check(final=True)
+                # A key label, a tick or an ellipsis isn't part of the command.
+                # Rejudge the words that the program itself gave us, not a
+                # shortcut or the model's approximation of those words.
+                real = [knobs.bare(knobs.flat(p)) for p in actual]
+                expected = [knobs.bare(knobs.flat(p)) for p in step["path"]]
+                if step.get("id") is not None and real[:1] != expected[:1]:
+                    real = real[1:]                  # right-click paths don't include the opening control
+                if real != expected[:len(real)]:
+                    raise ValueError("The menu entry changed, so I didn't choose it.")
+                if len(real) == len(expected) and self.risk(dict(step, path=real), window) and not what:
+                    raise ValueError(f"{actual[-1]!r} needs your approval. Ask for it by that name.")
+            if not listed:
+                stood_there = set(knobs.tops(window.at["pid"]))
+            r = deaf.choose(self, window, step, lambda: check(final=True), confirm)
+            if r["ok"] and not r["back"] and not r.get("opened"):
+                wait = .55 if step["path"] and str(step["path"][-1]).endswith(("...", "…")) else 0
+                r["opened"] = knobs.until(lambda: deaf.menu_window(window, stood_there), wait)
             if getattr(window, "took", False):
                 window.took = False
                 self.told.append(f"LibreOffice took {' > '.join(map(str, step['path']))}, and its window looks different since")
@@ -3869,26 +3885,6 @@ class TerpPilot:
                 self.led, self.offers = True, r["back"]
                 self.told.append("In that menu: " + ", ".join(p[-1] + " (on)" * (p[-1] in window.ticks) + (f" (behind it: {', '.join(more)})" if (more := getattr(window, "inner", {}).get(p[-1])) else "") for p in r["back"]))
                 window.inner = {}
-        elif do == "menu":
-            # A native menu bar could already handle the exact path above.
-            # A missed painted opener must not become a foreground command.
-            if native.kind(window.at["window_id"]) == tk.KIND:
-                raise tkmenu.Unconfirmed("I couldn't read that menu. Please show me the menu button again.")
-            menus = {e.get("label") for e in window.rows.values() if e["role"] == "MenuItem"}
-            deaf.idle(self.check)
-            self.check()
-            with native.keep_focus(window.at["window_id"], lambda **at: self.hands.call("bring_to_front", **at)) as focus:
-                self.check()
-                r = self.hands.call("invoke_menu", **window.at, path=step["path"])
-                if not r["ok"] and "activated" in r["text"]:        # Windows does not always let another window come to the front. A menu that can be read can be pressed without that
-                    r = self.menu_by_name(window, step["path"]) or r
-                if r["ok"] and len(step["path"]) == 1:      # opened a menu to see what is in it
-                    self.offers = window.learn(step["path"], menus)
-                    if not self.offers:
-                        r = dict(r, ok=False, text="I couldn't read that menu, so I didn't press it again.")
-            self.focus_ms += focus.ms
-            if not focus.back:
-                self.emit("focus", lost=True)
         elif chords.ours(step["keys"]) and not runs(window):        # a terminal has a way of its own for ctrl+c, see terminal.py
             r = self.shortcut(step["keys"], window, self.box(window), lambda: (self.risk(step, window) or step.get("careful")) == what)
         else:
@@ -4391,6 +4387,25 @@ class TerpPilot:
     def put(self, step, window, text):
         self.check()
         return self.hands.call("set_value", **window.at, element_token=f"{window.snapshot}:{step['id']}", value=text)
+
+    def menu_driver(self, window, path, check):
+        if native.kind(window.at["window_id"]) == tk.KIND:
+            raise tkmenu.Unconfirmed("I couldn't read that menu. Please show me the menu button again.")
+        menus = {e.get("label") for e in window.rows.values() if e["role"] == "MenuItem"}
+        deaf.idle(check)
+        with native.keep_focus(window.at["window_id"], lambda **at: self.hands.call("bring_to_front", **at)) as focus:
+            check()
+            r = self.hands.call("invoke_menu", **window.at, path=path)
+            if not r["ok"] and "activated" in r["text"] and (r.get("data") or {}).get("effect", "refused") == "refused":
+                r = self.menu_by_name(window, path) or r
+            if r["ok"] and len(path) == 1:
+                self.offers = window.learn(path, menus)
+                if not self.offers:
+                    r = dict(r, ok=False, text="I couldn't read that menu, so I didn't press it again.")
+        self.focus_ms += focus.ms
+        if not focus.back:
+            self.emit("focus", lost=True)
+        return dict(r, back=self.offers if r["ok"] and len(path) == 1 else None)
 
     def menu_by_name(self, window, path):
         """The same menu command, one entry after the other, while the window stays where it is. Only entries with exactly these names, and only if there is just one of each."""
