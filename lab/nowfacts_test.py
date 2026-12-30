@@ -171,6 +171,59 @@ def rests():
         check(f"as before: {said}", r["status"] == "answer" and r["say"] == answer and len(mind.questions) == 1 and "changes with time" not in mind.questions[0], r)
 
 
+# What stands in front of him or was said in this talk is the answer: (his words, what the window shows, the answer, may it be said). The first five are of lab/stillworks.tsv
+SEEN = [
+    ("Who is winning?", "The red team, by a point.", "The red team, by a point.", True),
+    ("Is the store open today?", "Closed until Monday.", "Closed until Monday.", True),
+    ("Is it raining outside today?", "Yes, it is.", "Yes, it is.", True),
+    ("What is this token worth?", "Free for guests.", "Free for guests.", True),
+    ("Who won the game tonight?", "The visitors won.", "The visitors won.", True),
+    ("Who is winning?", "Red 41\nBlue 40\n4th quarter", "The red team, by a point.", True),
+    ("Who is winning?", "Red 41\nBlue 40\n4th quarter", "Red leads by 1, 41 to 40.", True),
+    ("Who is winning?", "Red 41\nBlue 40\n4th quarter", "Red leads 44 to 40.", False),
+    ("Who is winning?", "Shopping ideas\nmonitor arm", "The red team, by a point.", False),
+    ("What's the score?", "Harbor FC 2 - 1 Tidewell\n71'", "Harbor FC leads 2 to 1.", True),
+    ("What's the score in the Knicks game?", "Shopping ideas", "The Knicks lead 88 to 80.", False),
+    ("What are 15 of these shares worth?", "Apple Inc\n212.48 USD", "3,187.20 dollars.", True),
+    ("What are 15 of these shares worth?", "Apple Inc\n212.48 USD", "2,900 dollars.", False),
+    ("What is Apple stock at?", "AAPL\n212.48 USD\n+0.6%", "It's at 212.48 dollars.", True),
+    ("What is this token worth?", "Shopping ideas", "About 3 dollars.", False),
+    ("What is bitcoin at?", "Solana SOL\n$61.40", "$61.40", False),
+    ("What time does the store close today?", "Corner Store\nOpen until 9 PM", "It closes at 9 PM.", True),
+    ("What time does the store close today?", "Corner Store\nOpen until 9 PM", "It closes at 10 PM.", False),
+    ("Is the library open today?", "Library hours\nWed 09:00-17:00", "Yes, until 5 PM.", True),
+    ("Is the pharmacy open now?", "Open now", "Yes, it's open.", True),
+    ("Is the pharmacy open now?", "Shopping ideas\nOpen file", "Yes, it's open.", False),
+    ("What's the latest version?", "Release notes\nv4.2.1 - fixes", "It's 4.2.1.", True),
+    ("What's the latest version?", "Release notes\nv4.2.1 - fixes", "It's 4.3.", False),
+    ("Is it raining in Lisbon at the moment?", "Oslo weather\nRain, 4 degrees", "Yes.", False),
+    ("Is it raining in Lisbon at the moment?", "Lisbon weather\nSunny, 14 degrees", "No, it's sunny.", True),
+    ("How cold is it outside now?", "Outdoor sensor\n-3 \u00b0C", "3 degrees below zero.", True),
+    ("Who is the mayor of Ridgeton?", "Mayor of Ridgeton: Ada Cole", "Ada Cole.", True),
+    ("Who is the mayor of Ridgeton?", "Ridgeton town page\nParks", "Ben Hart, says the page.", False),
+    ("Who is ahead?", "Home 3\nAway 3", "It's a tie.", True), ("Who is ahead?", "Home 3\nAway 1", "It's a tie.", False),
+    ("Is the store open right now?", "Corner Store\nOpens 8 AM tomorrow", "No, it opens at 8 tomorrow morning.", True),
+    ("How many euros is 50 dollars?", "1 USD = 0.88 EUR", "44 euros.", True), ("How many euros is 50 dollars?", "1 USD = 0.88 EUR", "46 euros.", False),
+    # no question about the world: never held back
+    ("Is the build green?", "main: failing", "No, it failed.", True), ("Did the last build pass?", "nothing about it", "Yes, it passed.", True),
+    ("How many unread messages do I have?", "general 12\nart 3", "Fifteen.", True), ("Who wrote last?", "Mia: ship it", "Mia.", True), ("What time is the call?", "Call 3 PM", "At three.", True)]
+TOLD = [        # what was said in this talk
+    ("Who's winning?", ["user: the red team just took the lead", "assistant: Nice."], "The red team.", True),
+    ("What are twelve Solana worth?", ["user: what's solana at", "assistant: It's at 61.40 dollars."], "736.80 dollars.", True),
+    ("Is the bank open today?", ["user: the bank is closed until Monday", "assistant: Okay."], "No, it's closed until Monday.", True),
+    ("Is the bank open today?", ["user: I have to go to the bank", "assistant: Okay."], "Yes, until 5 PM.", False)]
+
+
+def visible():
+    for said, text, answer, ok in SEEN:
+        r, mind = asked(said, answer, text=text)
+        good = r["status"] == "answer" and r["say"] == answer and len(mind.questions) == 1 if ok else r["status"] == "think" and r["needs"] == "web"
+        check(f"{'told from the window' if ok else 'not in the window'}: {said} / {answer}", good, r)
+    for said, talk, answer, ok in TOLD:
+        r, _ = asked(said, answer, talk=talk)
+        check(f"{'told from the talk' if ok else 'not in the talk'}: {said} / {answer}", r["status"] == ("answer" if ok else "think"), r)
+
+
 # ---- a page that came up for it ----------------------------------------------------
 def session(says, text, pages=()):
     s, heard = app.Session.__new__(app.Session), []
@@ -219,7 +272,7 @@ if nowfacts:
     check("a private window is no source later", not (p := nowfacts.Pages()).saw(Fake(title=COIN[0], url=COIN[1], text=COIN[2], app="chrome.exe")) and p.told("What is bitcoin worth?", lambda *a: "") and not p.told("What is bitcoin worth?", lambda *a: "yes"))
 else:
     check("at once, without a model", sums.answer("Is the stock market open right now?", dt.datetime(2026, 12, 30, 11, 10)))
-for part in (rests, looked):
+for part in (rests, visible, looked):
     try:
         part()
     except Exception as e:

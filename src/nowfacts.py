@@ -46,6 +46,13 @@ AMOUNT = re.compile(rf"(?i)[$\u20ac\u00a3\u00a5]\s?(?:{FIGURE.pattern})|(?:{FIGU
 FILLER = {x.casefold() for x in "January February March April May June July August September October November December Jan Feb Mar Apr Jun Jul Aug Sep Oct Nov Dec Monday Tuesday Wednesday Thursday Friday Saturday Sunday Google Chrome Edge Firefox Search Eastern UTC The This That".split()}
 UNKNOWN = re.compile(r"(?i)\b(?:(?:i|we) (?:do not|don['\u2019]?t|can['\u2019]?t|cannot|could not|couldn['\u2019]?t|am not able|have no)|not (?:shown|listed|on (?:this|the) (?:page|screen))|no (?:live|current|price)|need(?:s|ed)? (?:a |the |to |current |live ))\b")
 GUESS = re.compile(r"(?i)\b(?:assum\w+|suppos\w+|let['\u2019]?s say|as an example|for example|hypothetical\w*|roughly speaking|last (?:i|time i) (?:knew|checked)|from memory|as far as i know|my (?:training|knowledge))\b")
+AGO = re.compile(r"(?i)\b\d+(?:\.\d+)? (?:seconds?|minutes?|hours?|days?|weeks?)\b")
+COUNTS = dict({w: n for n, w in enumerate("two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(), 2)}, half=.5, quarter=.25, dozen=12, thirty=30, forty=40, fifty=50, sixty=60, seventy=70, eighty=80, ninety=90)
+# What says nothing about the thing itself, so that it is no evidence and none is missed
+PLAIN = set("""the and are was were has have had but for with from that this they them his her its it's that's there's you your yes not isn't no nope yeah about right now currently today tonight still just team teams point points lead leads leading led ahead tie tied draw level winning won wins win
+    according page window screen shows shown showing says said result results read reading earlier ago talk minute minutes hour hours time latest newest version release open score game match since who what when there here which like looks seems will would than then over under down degrees percent dollars dollar""".split())
+TOPIC = dict(open=re.compile(r"(?im)^\W*open\W*$|\bopen (?:now|until|till|today|daily|24)\b|\bopens\b|\bclosed\b|\bcloses\b|\bhours\b|\d\s?[ap]\.?m\b"), weather=re.compile(r"(?i)\b(?:rain\w*|snow\w*|sun(?:ny|shine)|cloud\w*|clear|storm\w*|showers?|dry|drizzl\w*|wind\w*|fog\w*)\b|\u00b0"),
+             score=re.compile(r"(?i)\b(?:won|wins|winner|leads?|leading|final)\b|\b(\d+)\b\D+\b\1\b"))
 NAME = re.compile(r"(?<!^)(?<![.!?] )\b[A-Z][\w'-]{2,}")
 OLD, ROOM = 3600, 12_000                    # seconds after which a page read earlier says nothing about now; characters kept of one
 
@@ -107,37 +114,90 @@ def stands(said, there, about=False):
     return n is not None and any((m := number(x)) is not None and (m == n or about and m and abs(m - n) / m < .003) for x in there)
 
 
+def called(name, rule, text):
+    """Does this text speak of that thing? A share goes by its ticker as well: AAPL, TSLA."""
+    if rule.search(text):
+        return True
+    own = name.casefold()
+    return name not in ASSETS and any(x[0].casefold() == own[0] and set(x.casefold()) <= set(own) for x in re.findall(r"\b[A-Z]{3,5}\b", text))
+
+
 def known(goal, texts):
     """Those of the texts that show a figure for what he asks about: his coin, his share, or for "this one" any price at all."""
-    what, named = kind(goal), things(goal)
+    what = kind(goal)
     if what == "rate":
-        named = [(k, CASH[k]) for k in monies(goal)]
-        return [t for t in texts if all(r.search(t) for _, r in named) and figures(t) - figures(goal)]
+        return [t for t in texts if all(CASH[k].search(t) for k in monies(goal)) and figures(t) - figures(goal)]
     if what == "price":
-        return [t for t in texts if (all(r.search(t) for _, r in named)) and any(r.search(t) for r in CASH.values()) and figures(t) - figures(goal)]
+        return [t for t in texts if all(called(n, r, t) for n, r in things(goal)) and any(r.search(t) for r in CASH.values()) and figures(t) - figures(goal)]
     return [t for t in texts if t]
 
 
+def counted(text):
+    """With the small numbers that are said as words, for a sum or a score: "twelve", "half"."""
+    return re.sub(r"[a-z]+", lambda m: str(COUNTS.get(m[0], m[0])), (text or "").casefold())
+
+
+def times(text):
+    """The times of day in it, in minutes. Without a half of the day both count: "9:30", "9 to 5"."""
+    out = set()
+    for h, m, half in re.findall(r"(?i)(?<![\d.,:$])(\d{1,2})(?::(\d\d))?(?::\d\d)?\s*([ap])\.?m\b", text) + [(h, m, "") for h, m in re.findall(r"(?<![\d.,:$])(\d{1,2}):(\d\d)(?!\d)(?!(?::\d\d)?\s*[apAP]\.?[mM]\b)", text)] + [
+            (h, "", "") for pair in re.findall(r"(?i)(?<![\d.,:$])(\d{1,2})\s?(?:-|\u2013|to|until|till)\s?(\d{1,2})(?![\d.,:%])", text) for h in pair]:
+        if int(h) < 25:
+            at = int(h) % 12 * 60 + int(m or 0)
+            out |= {at + 720} if half in ("p", "P") else {at} if half else {int(h) % 24 * 60 + int(m or 0)} | ({at, at + 720} if int(h) < 13 else set())
+    return out
+
+
+def worked(n, read, mine):
+    """A figure worked out from what was read: a price times his number of them, with a fee of so many percent, or the lead in a game."""
+    near = lambda x: x and abs(x - n) / abs(x) < .003
+    fees = [1, *(1 + s * p / 100 for p in mine if 0 < p <= 50 for s in (1, -1))]
+    return any(near(x * f) for a in read for g in (1, *mine) if a and g for x in (a * g, a / g, g / a) for f in fees)
+
+
+def words(text):
+    return {w for w in re.findall(r"[^\W\d_][\w'\u2019-]+", (text or "").casefold())}
+
+
+def shows(say, goal, what, text):
+    """Does this one text say what the answer says? By its own words, by every number, or for a bare yes or no by speaking of it at all."""
+    if what in ("weather", "open") and (places := NAME.findall(goal)) and not any(x.casefold() in text.casefold() for x in places):
+        return False                            # that is the weather of another town
+    flat = lambda x: " ".join(re.findall(r"\w+", x.casefold()))
+    quote = flat(say)
+    if quote and quote not in ("yes", "no") and f" {quote} " in f" {flat(text)} " and (" " in quote or quote in map(flat, text.splitlines())):
+        return True
+    numbers = {n for n in figures(AGO.sub(" ", counted(say) if what == "score" else say)) - figures(goal) if n not in time.strftime("%Y %d").split() and n != time.strftime("%d").lstrip("0")}
+    read = figures(text) if what != "open" else set(re.findall(r"\d+", text))        # "it opens at 8" for 8 AM
+    leads = {str(abs(int(a) - int(b))) for a in read for b in read if a.isdigit() and b.isdigit()} if what == "score" else set()
+    if not all(n in leads or stands(n, read) for n in numbers):
+        return False
+    said, there = words(say), words(text)
+    said = {w for w in said if len(w) > 2 and w not in FILLER and w not in PLAIN and w not in words(goal) and w not in COUNTS}
+    found = [w for w in said if w in there or len(w) > 4 and any(x.startswith(w[:max(4, len(w) - 3)]) for x in there)]
+    if what == "open" and (closing := times(say)):
+        return bool(closing & times(text))
+    if what in ("score", "news") and (names := {n.casefold() for n in NAME.findall(say)} - FILLER - words(goal)) and 2 * len(names & there) < len(names):
+        return False
+    if numbers:
+        return True
+    return 2 * len(found) >= len(said) if found else not said and what in TOPIC and bool(TOPIC[what].search(text)) and not GUESS.search(say)
+
+
 def sourced(say, goal, texts):
-    """Does this answer rest on what was read? For a price or a rate one of its figures has to stand there as money, beside the thing he asked about. For the others every number and most of the names,
-    and at least one of them: that it names a page is no proof."""
-    what = kind(goal)
+    """Does this answer rest on what stands in front of him, or was said or read in this talk? Then it is the answer, whatever the question. For a price or a rate one of its figures has to stand there as money,
+    beside the thing he asked about, or follow from one that does. What is refused is what stands nowhere."""
+    what, say = kind(goal), say or ""
     if not what or tradinghours.facts(goal) and what == "open":
         return True                             # the hours were worked out here
-    if GUESS.search(say or ""):
-        return False
-    there, numbers = known(goal, texts), figures(say) - figures(goal)
-    if what in ("price", "rate"):
-        read = {x for t in there for m in AMOUNT.finditer(numbered(t)) for x in figures(m[0])}
-        return any(stands(x, read, True) for x in numbers)
-    whole = "\n".join(there)
-    names = {n.casefold() for n in NAME.findall(say or "")} - FILLER if what in ("score", "news") else set()       # elsewhere the numbers tell, and "Celsius" stands on no page
-    names = {n for n in names if n not in goal.casefold()}
-    found = [n for n in names if n in whole.casefold()]
-    numbers = {n for n in numbers if n not in time.strftime("%Y %d").split() and n != time.strftime("%d").lstrip("0")}
-    if not all(stands(n, figures(whole)) for n in numbers) or 2 * len(found) < len(names):
-        return False
-    return bool(numbers or found) or not names and any(r.search(whole) for k, r in KINDS if k == what)
+    if what not in ("price", "rate"):
+        return any(shows(say, goal, what, t) for t in texts if t)
+    numbers = figures(say) - figures(goal)
+    if not numbers:
+        return any(shows(say, goal, what, t) for t in texts if t and all(called(n, r, t) for n, r in things(goal)))
+    read = {x for t in known(goal, texts) for m in AMOUNT.finditer(numbered(t)) for x in figures(m[0])}
+    mine = [float(x) for x in figures(counted(goal)) if x.count(".") < 2]
+    return any(stands(x, read, True) or x.count(".") < 2 and worked(float(x), [float(r) for r in read if r.count(".") < 2], mine) for x in numbers)
 
 
 def lookup(goal):

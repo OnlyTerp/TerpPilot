@@ -4647,8 +4647,10 @@ class TerpPilot:
 
     def was_read(self, goal, talk=(), came=()):
         """All that an answer about a price, a score or the like can rest on: the window, what the steps brought back, what was said before, and the pages read earlier in this talk."""
-        said = [x if isinstance(x, str) else f"{x[0]}: {x[1]}" for x in talk]
-        return [str(getattr(self.window, "text", "") or ""), *map(str, came), *map(str, self.told or ()), *(x for x in said if not x.endswith(goal)), *self.pages_read.told(goal, privacy.names.hides)]
+        said = [x for x in (x if isinstance(x, str) else f"{x[0]}: {x[1]}" for x in talk) if not x.endswith(goal)]
+        said += [f"{a}\n{b}" for a, b in zip(said, said[1:])]           # "what's solana at", "it's at 61.40 dollars"
+        window = f"{getattr(self.window, 'title', '') or ''}\n{getattr(self.window, 'text', '') or ''}"
+        return [window, *map(str, came), *map(str, self.told or ()), *said, *self.pages_read.told(goal, privacy.names.hides)]
 
     def separate_project(self, notes=None):
         """A planner remembers previous windows and answers even without Recent talk.
@@ -7060,7 +7062,7 @@ class TerpPilot:
                 if kind == "think":
                     if ending.get("needs") in (None, "nothing") and not nowfacts.known(goal, read):
                         ending = dict(ending, needs="web")
-                elif not (nowfacts.sourced(ending.get("say"), goal, read) if kind == "answer" else kind == "ask" and not nowfacts.UNKNOWN.search(str(ending.get("say")))):
+                elif not (self.sheet or nowfacts.sourced(ending.get("say"), goal, read) if kind == "answer" else kind == "ask" and not nowfacts.UNKNOWN.search(str(ending.get("say")))):
                     if not self.steps:          # out of its memory, or it only says that it has no figure: then somebody looks
                         kind, ending = "think", dict(do="think", needs="web")
                     elif kind == "answer":      # it was out looking already
