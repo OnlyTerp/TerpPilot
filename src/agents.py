@@ -4341,7 +4341,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         raw = getattr(self.host, "hummed", "") or text
         if raw != text and reflex.plain(reflex.smooth(raw)) != text:
             raw = text
-        if (d := self.drafted(600)) and time.time() - d.get("closed", time.time()) < 20 and ramble.edits(d["got"], raw):         # it is in front of him, or was a moment ago
+        if (d := self.drafted(600)) and time.time() - d.get("closed", time.time()) < 20 and ramble.edits(d["got"], raw, gone="closed" in d):         # it is in front of him, or was a moment ago
             return dict(do="agent", act="ask", proper=True, change=raw)
         if tongue.code != "en" or not (begun := ramble.begins(raw)) or TERN.search(raw[:80]):
             return None

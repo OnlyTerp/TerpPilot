@@ -80,7 +80,7 @@ def request(text):
         return
     if m := re.fullmatch(rf"(?i)(?:call|rename|name) {THIS} (?:to )?({NAME})", text):
         return dict(act="rename", name=m[1])
-    if m := re.fullmatch(rf"(?i)group {THIS}(?: (?:as|into|called) ({NAME}))?", text):
+    if m := re.fullmatch(rf"(?i)group {THIS}(?: together)?(?: (?:as|into|called) ({NAME}))?", text):
         return dict(act="group", name=m[1] or "Model")
     if m := re.fullmatch(rf"(?i)(?:put|add|insert|create|make) (?:a |an )?(?:new )?(local ?|module ?|server ?)?script(?: (?:called|named) ({NAME}?))?(?: (?:in|under|inside|into) ({THIS}))?", text):
         kind = {"local": "LocalScript", "module": "ModuleScript"}.get((m[1] or "").strip().lower(), "Script")
