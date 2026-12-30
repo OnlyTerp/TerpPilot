@@ -39,6 +39,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Android preview.** The listening bar has a sample request. Cancel and Done end the example. The preview uses no microphone and cannot act on your phone. Try this: "Tap the sample to see all the words, then tap again to fold it back to one line."
 - **Ship on your own, by voice.** With the add-on `hub` on, TerpPilot reads the log of a failed build, says the cause in one sentence and can hand it to your coding agent. Release notes go into a draft that you publish with a second yes, and with `git` on it writes your commit messages. Try this: "Why is the build red?" "What's new on my repo?" "Write the release notes." "Is my site up?" "Commit everything and push."
 - **Your own game, site or program.** Say what is wrong with it. TerpPilot shows you what it hands to your coding agent (your words, a picture, the newest error), waits, runs it again and tells you what was changed. Try this: "The jump feels floaty, fix it." (with your game in front) Then: "That's worse, go back."
+- **Point at your preview.** In a connected development browser, select some text or point at a button. Ask “Which component renders this button?” or “Make this button bigger.” [Connecting a preview](docs/CODING.md#point-at-your-preview).
 
 ### Fixed
 
