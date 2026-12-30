@@ -662,7 +662,7 @@ class Job:
 class Playtest:
     DO = {"loop"}
     PROMPT = """
-    His own game, site or program is wrong or should be different: never edit its code yourself.
+    His own game, site or program is wrong or should change: never edit more than the open file.
     {"do":"loop","act":"fix","text":"his words"}  hands it to his coding agent and runs it again. act run, back, why, status, stop
     """
     # The rest is told while his project is in front or an agent is at work on it, see around(). Every request would have to carry it otherwise
@@ -739,7 +739,7 @@ class Playtest:
                 self.ports[port] = got[0]
                 return Place(got[0], "web", hwnd, pid, got[1], url)
             return Place(self.ports[port], "web", hwnd, 0, (), url) if port in self.ports and not pid else None
-        if url:
+        if url and not (app.casefold() == "code.exe" and url.startswith("vscode-file://vscode-app/")):
             folder = pointfix.preview(url)
             return Place(folder, "web", hwnd, url=url) if folder else None
         if EDITORS.match(app) or TERMINALS.match(app):
@@ -785,7 +785,7 @@ class Playtest:
             return Place(folder)
         if self.recent():
             return Place(self.at.folder, url=self.at.url)
-        raise Trouble("I do not know which project you mean. Bring its window or its editor to the front, or tell me the folder")
+        raise Trouble("I cannot change a project until I can identify its folder.")
 
     # ---- running it ---------------------------------------------------------------------
     def way(self, place, line=""):
@@ -1007,7 +1007,7 @@ class Playtest:
         if not job.who:
             called = HEADLESS[want][0] if want in HEADLESS else "Antigravity" if want == "agy" else ""
             raise Trouble(f"{called} has no chat open in {job.root}, and I found no {HEADLESS[want][1] if want in HEADLESS else 'way to start it'} on this PC" if want else
-                          f"I found no coding agent. Open Claude Code, Codex or another one in {job.root}, or install one that runs in a terminal")
+                          "I cannot make this project change because I found no coding agent.")
 
     def words(self, step):
         """His own words. What the planner made of them only when he said it in pieces."""
@@ -1441,6 +1441,10 @@ class Playtest:
         t = plain(text)
         if not t or len(t) > 600:
             return None
+        if (getattr(window, "app", "") or "").casefold().startswith(("godot", "robloxstudio")):
+            import codepatch
+            if codepatch.script(text):
+                return None
         if hit := pointfix.quick(self, t, window):
             return hit
         busy = bool(self.job and self.job.state == "working")
@@ -1504,7 +1508,7 @@ class Playtest:
             place = None
         if place:
             what = dict(app="is his own program", web="is a page of his own project, running on this PC", code="shows his own project", term="is at work in his own project")[place.kind]
-            out.append(f"The window in front {what}: {place.name}. What he finds wrong in it or wants different there goes to his coding agent with loop fix; you do not press or edit anything for that.")
+            out.append(f"The window in front {what}: {place.name}. Changes to the project go to his coding agent with loop fix, not a series of presses. A small edit in the open file is not a project change.")
         if self.job:
             out.append(f"loop: {self.job.called} is {'at work on' if self.job.state == 'working' else 'through with'} \"{clean(self.job.words)[:120]}\" in {self.job.place.name}.")
         return "\n".join([*out, self.DETAILS] if out else out)

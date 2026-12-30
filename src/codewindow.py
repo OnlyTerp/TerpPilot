@@ -7,6 +7,7 @@ import re
 import subprocess
 
 import borrow
+import codepatch
 import codevalue
 from letgo import clock as time
 import pc
@@ -168,16 +169,167 @@ class Editor:
             raise pc.Trouble('The number under the cursor changed. I did not type.')
         # Verify the position too. Two numbers can have the same old value.
         label = f'Ln {line:,}, Col {page.units(prefix) + end-start + 1:,} ({end-start} selected)'
+        position = self.uia.CreatePropertyCondition(page.NAME, label)
+        def selected():
+            return self.root.FindFirst(4, position)
         def still_selected():
             self.guard()
-            if not self.root.FindFirst(4, self.uia.CreatePropertyCondition(page.NAME, label)):
+            if not selected():
                 raise pc.Trouble('I could not verify the selected line and column. I did not type.')
             if self.clip.text() != value:
                 raise pc.Trouble('The clipboard changed. I did not paste.')
+        self.await_selection(selected)
         self.clip.put(value)
         self.key('ctrl+v', still_selected)
         time.sleep(.08)
         return self.buffer() == text[:start] + value + text[end:]
+
+    def await_selection(self, selected):
+        # Copy can finish before Electron exposes the new range or line and
+        # column. Wait before putting anything on the clipboard for Paste.
+        until = time.monotonic() + .6
+        while not selected():
+            self.guard()
+            if time.monotonic() >= until:
+                raise pc.Trouble('I could not verify the selection in VS Code. I did not type.')
+            time.sleep(.02)
+
+    def disk(self):
+        try:
+            with open(self.path, encoding='utf-8-sig') as f:
+                return f.read(48001)
+        except (OSError, UnicodeError):
+            return None
+
+    def indexed(self):
+        """Discard only unstaged edits. Never run filters or write the index."""
+        import deeds
+        folder, name = os.path.split(self.path)
+        source = ':./' + name
+        size = deeds.git(folder, 'cat-file', '-s', source)
+        if size and size.strip().isdigit() and int(size) <= 48000:
+            text = deeds.git(folder, 'cat-file', 'blob', source)
+            if text is not None and not text.startswith('version https://git-lfs.github.com/spec/'):
+                return text.removeprefix('\ufeff').replace('\r\n', '\n')
+
+    def change(self, *, discard=False):
+        """A single reversible paste. Only an approved Git discard writes to disk."""
+        import page
+        import playtest
+        me, window = self.me, self.window
+        r = window.cursor()
+        if (not self.path or playtest.SECRET.search(self.path) or not r or not window.monaco(r)
+                or not window.url.startswith('vscode-file://vscode-app/')
+                or not (r['label'] + ',').startswith(os.path.basename(self.path) + ',')):
+            if discard:
+                return 'fail', 'I need the cursor in an open VS Code file to edit it.', 0
+            return None
+        self.guard()
+        me.host.private()
+        pattern = r['el'].GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern)
+        save = False
+        if discard:
+            with borrow.Clip(window) as self.clip:
+                text = self.buffer()
+            disk = self.disk()
+            if disk is None or not text or len(text) > 48000 or len(disk) > 48000:
+                return 'fail', 'I could not safely compare this file with its saved copy.', 0
+            save = text == disk
+            if save and re.search(r'\bunsaved\b', me.goal, re.I):
+                return 'answer', 'There are no unsaved changes in this file.', 0
+            old, new = text, self.indexed() if save else disk
+            if new is None or '\0' in new or '\ufffd' in new or '\r' in new:
+                return 'fail', 'I could not find a safe version to restore for this file.', 0
+            if old == new:
+                return 'answer', 'There are no unstaged changes in this file.', 0
+            what = ('Discard unstaged changes and save the version from the Git index' if save else
+                    'Discard unsaved changes and restore the version on disk')
+            if me.host.approve(what, self.path) is not True:
+                return 'declined', 'I left the file alone.', 0
+            say = f'Discarded {"unstaged" if save else "unsaved"} changes in {os.path.basename(self.path)}.'
+        else:
+            # A tentative match may concern another app. Do not touch the cursor
+            # or clipboard until there is an actual replacement to verify.
+            text = pattern.DocumentRange.GetText(-1)
+            # VS Code shows other programs only 500 lines of a file at a time, those
+            # around the cursor. Such a file is not one that can be edited here.
+            if max(text.count('\n'), (self.disk() or '').count('\n') - 40) >= 490:
+                return None
+            mark = window.marked(r)
+            cursor = {}
+            if mark and text.endswith(mark[0] + mark[1]):
+                cursor.update(selection=mark[0], line=text.count('\n', 0, len(text) - len(mark[0]) - len(mark[1])) + 1)
+            edit = codepatch.plan(me.host, me.goal, os.path.basename(self.path), text, self.guard, **cursor)
+            if not edit:
+                return None
+            if isinstance(edit, str):
+                return 'ask', edit, 1
+            old, new, say = edit
+        calls = int(not discard)
+        if me.more_to_come(dict(do='type')) or me.risk(dict(do='set', id=r['id'], value=new), window):
+            return 'fail', 'I left the file alone.', calls
+
+        document = text
+
+        def unchanged():
+            self.guard()
+            if not window.holds_cursor(r) or pattern.DocumentRange.GetText(-1) != document:
+                raise pc.Trouble('The editor changed. I did not paste.')
+
+        def selected():
+            selection = pattern.GetSelection()
+            return selection.Length == 1 and selection.GetElement(0).GetText(-1) == old
+
+        def ready():
+            unchanged()
+            if discard and (self.disk() != disk or save and self.indexed() != new):
+                raise pc.Trouble('The saved version changed, so I left the editor alone.')
+            if not selected() or new and (not self.clip.ours() or self.clip.text() != new):
+                raise pc.Trouble('The selection or clipboard changed. I did not paste.')
+
+        with borrow.Clip(window) as self.clip:
+            unchanged()
+            if discard:
+                # Monaco's UIA Select on DocumentRange can omit the final line break.
+                self.key('ctrl+a')
+            else:
+                if self.buffer() != text:
+                    return 'fail', 'I could not verify the entire file, so I did not paste.', calls
+                # Reading all of it marked everything. VS Code tells later that it is unmarked
+                # again, and until then that would undo the selection made here.
+                self.await_selection(lambda: not (window.marked(r) or ('?',))[0])
+                document = pattern.DocumentRange.GetText(-1)
+                if document not in (text, text + '\n'):
+                    return 'fail', 'The editor changed. I did not paste.', calls
+                match = pattern.DocumentRange.FindText(old, False, False)
+                if not match or match.GetText(-1) != old:
+                    return 'fail', 'I could not select the exact text in VS Code.', calls
+                match.Select()
+            self.await_selection(selected)
+            if self.selection() != old:
+                return 'fail', 'The selection changed. I did not paste.', calls
+            if discard:
+                # Ctrl+A exposes a virtual last line in the UIA document, not in
+                # the selection. Pin that representation until the paste.
+                document = pattern.DocumentRange.GetText(-1)
+                if document not in (text, text + '\n'):
+                    return 'fail', 'The editor changed. I did not paste.', 0
+            if new:
+                self.clip.put(new)
+            self.key('ctrl+v' if new else 'backspace', ready)
+            time.sleep(.08)
+            if (self.buffer() if new else pattern.DocumentRange.GetText(-1)) != text.replace(old, new, 1):
+                return 'unproven', 'I could not verify the edit in VS Code.', calls
+            if save:
+                def current():
+                    self.guard()
+                    if (not window.holds_cursor(r) or pattern.DocumentRange.GetText(-1) != new
+                            or self.disk() != disk or self.indexed() != new):
+                        raise pc.Trouble('The file changed before I could save the restored copy.')
+                self.key('ctrl+s', current)
+                if not self.saved(new):
+                    return 'unproven', 'I could not verify the restored file on disk.', 0
+        return 'done', playtest.clean(say), calls
 
     def edit(self, name, value, previous):
         ext = os.path.splitext(self.path)[1].casefold()[1:]
@@ -208,14 +360,19 @@ class Editor:
         with borrow.Clip(self.window) as self.clip:
             before = self.buffer()
             self.key('ctrl+s')
+        if self.saved(before):
+            return 'done', f'Saved {os.path.basename(self.path)}.'
+        return 'unproven', 'I asked VS Code to save but could not verify the file on disk.'
+
+    def saved(self, before):
         until = time.monotonic() + 3
         while time.monotonic() < until:
             self.me.check()
             try:
                 with open(self.path, encoding='utf-8-sig') as saved:
                     if saved.read(len(before)+1) == before and self.file() == self.path:
-                        return 'done', f'Saved {os.path.basename(self.path)}.'
+                        return True
             except (OSError, UnicodeError):
                 break
             time.sleep(.08)
-        return 'unproven', 'I asked VS Code to save but could not verify the file on disk.'
+        return False

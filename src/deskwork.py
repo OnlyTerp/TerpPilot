@@ -4,7 +4,7 @@ import re
 import time
 import urllib.parse
 
-
+import codepatch
 import codevalue
 from wordsense import Meaning, match as meaning, phrase
 
@@ -156,6 +156,12 @@ def intent(app, goal):
     if app in ('code.exe', 'excel.exe') and re.search(r'\b(?:word|writer)\b', text):
         return None
     action = meaning(text, PARTS[app])
+    if app == 'code.exe' and not action:
+        if re.fullmatch(r'(?:(?:please|could you|can you|would you) )*(?:throw away|discard|revert) '
+                        r'(?:(?:my|the|all|unsaved) )*changes (?:in|to|from|on) '
+                        r'(?:this (?:open |current )?|the (?:current|open|active) )file(?: please)?', text):
+            return 'discard'
+        return 'edit' if codepatch.requested(text, goal) else None
     return 'office save' if action == 'save' and app in OFFICE else action
 
 
