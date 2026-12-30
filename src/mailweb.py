@@ -1026,6 +1026,8 @@ class Mailweb:
             raise Trouble("I do not see its Send button, so it was not sent")
         if delivery:
             delivery.before_send()
+        else:
+            door.still_wanted(self.terppilot, ticket.since)
         with ticket.pressing():
             window.click(below)
             if self.wait(window, lambda w: base(w.url) == here and not self.editor(w), 10):

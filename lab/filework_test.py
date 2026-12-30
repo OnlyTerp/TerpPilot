@@ -211,6 +211,9 @@ class Files(unittest.TestCase):
         self.refused("stays a .odt", "copy", "Documents/shop-page/offer_old.odt", to="offer.pdf")
         self.backs[-1][2]()
         self.assertFalse((self.shop / "offer_new.odt").exists())
+        self.do("copy", "Documents/shop-page/offer_old.odt", to="shop-page/offer_may.odt")          # the folder it lies in, not one more in that
+        self.assertTrue((self.shop / "offer_may.odt").exists())
+        self.assertFalse((self.shop / "shop-page").exists())
         self.do("copy", "Documents/shop-page/offer_old.odt", to="Documents/shop-page/sent/Anna.odt")
         (self.shop / "sent/Anna.odt").write_bytes(b"changed")
         with self.assertRaises(undo.Left):

@@ -8,6 +8,18 @@ local Enum = {FinishRecordingOperation={Commit='Commit', Cancel='Cancel'}, Mater
 for _, name in {'Neon','Glass','Wood','Plastic','Metal','Concrete','SmoothPlastic'} do
     Enum.Material[name] = {Name=name}
 end
+local function encode(value)
+    if type(value) ~= 'table' then return if type(value) == 'string' then '"' .. value .. '"' else tostring(value) end
+    local out = {}
+    if #value > 0 then
+        for _, item in value do table.insert(out, encode(item)) end
+        return '[' .. table.concat(out, ',') .. ']'
+    end
+    for key, item in value do table.insert(out, '"' .. key .. '":' .. encode(item)) end
+    return '{' .. table.concat(out, ',') .. '}'
+end
+game.services.HttpService = {JSONEncode=function(_, value) return encode(value) end}
+local function vector(x, y, z) return {X=x, Y=y, Z=z} end
 local Color3 = {}
 function Color3.fromHex(code) return {ToHex=function() return code:gsub('^#','') end} end
 local Instance = {}
@@ -15,6 +27,20 @@ function Instance.new(class)
     local obj = {ClassName=class, Name=class, id=tostring(#game.objects+1), Anchored=false, CanCollide=true,
         CanQuery=true, CanTouch=true, Massless=false, CastShadow=true, Transparency=.8, Reflectance=0,
         Material=Enum.Material.Plastic, Color=Color3.fromHex('808080')}
+    if class == 'Part' then
+        obj.Size, obj.Position, obj.Orientation, obj.BrickColor = vector(4, 1, 2), vector(0, 5, -12.5), vector(0, 90, 0), {Name='Dark grey'}
+    elseif class ~= 'SpawnLocation' then
+        for _, key in {'Anchored', 'CanCollide', 'CanQuery', 'CanTouch', 'Massless', 'CastShadow', 'Transparency', 'Reflectance', 'Material', 'Color'} do obj[key] = nil end
+    end
+    if class == 'Model' then
+        function obj:GetExtentsSize() return vector(20, 12.25, 8) end
+        function obj:GetPivot() return {Position=vector(1, 2, 3)} end
+    end
+    function obj:GetDescendants()
+        local out = {}
+        for _, other in game.objects do if other ~= self and other.Parent and other:IsDescendantOf(self) then table.insert(out, other) end end
+        return out
+    end
     function obj:GetDebugId() return self.id end
     function obj:IsA(kind) return self.ClassName == kind or self.ClassName == 'Part' and kind == 'BasePart' end
     function obj:GetFullName() return if self.Parent == game then self.Name else self.Parent:GetFullName() .. '.' .. self.Name end
@@ -92,6 +118,27 @@ local old = execute({act='preview'}):sub(4)
 selection:Set({part})
 assert(execute({act='property', selection=old, key='Transparency', value=.6}) == 'TP:moved')
 assert(execute({act='inspect'}):find('Transparency 0.8',1,true))
+-- Values: of one, of several that differ, of a model through its parts, and of one by its name. Nothing is recorded.
+local function values(...) return execute({act='values', keys=table.concat({...}, ',')}) end
+local function has(text, piece) assert(text:find(piece, 1, true), text) end
+has(values('Size', 'Color'), '"value":"4,1,2"')
+has(values('Size', 'Color'), '"value":"Dark grey#808080"')
+selection:Set({part,other})
+has(values('Transparency'), '"value":"0.8"')
+has(values('Transparency'), '"value":"0.4"')
+local gate = add('Model', 'Gate')
+part.Parent, other.Parent, part.Anchored = gate, gate, true
+selection:Set({gate})
+has(values('Size'), '"value":"20,12.25,8"')
+has(values('Anchored'), '"total":2')
+has(execute({act='values', keys='Anchored', name='ramp two'}), 'TP:none')
+has(execute({act='values', keys='Anchored', name='ramp 2'}), '"value":"false"')
+selection:Set({props})
+assert(values('Transparency') == 'TP:property')
+selection:Set({})
+assert(values('Size') == 'TP:missing')
+part.Parent, other.Parent, part.Anchored = workspace, workspace, false
+assert(history.commits == 0)
 selection:Set({part,props})
 assert(edit({act='property',key='Material',value='Neon'}) == 'TP:invalid')
 assert(edit({act='move',folder='Props'}) == 'TP:invalid')

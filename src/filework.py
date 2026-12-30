@@ -18,6 +18,7 @@ import subprocess
 import time
 from pathlib import Path
 
+import door
 import native
 import outcome
 import privacy
@@ -258,11 +259,14 @@ After list, read and run write look: the answer comes next turn. change and writ
 
         def same():
             pilot.check()
+            door.before_effect(pilot)
             if path.read_bytes() != had:
                 raise Trouble(f"{path.name} was changed by somebody else just now. Read it again")
         before = undo.mark(path) if had is not None else None
         if had is None:
+            door.before_effect(pilot)
             self.parents(path, base)
+            door.before_effect(pilot)
             with open(path, "xb") as f:
                 f.write(raw)
         else:
@@ -405,9 +409,11 @@ After list, read and run write look: the answer comes next turn. change and writ
         given = str(step.get("to") or "").replace("\\", "/").rstrip("/")
         if not given:
             raise Trouble("copy needs to, the path with the new name")
-        if "/" not in given:                    # only a name: beside the old one
-            given = f"{path.parent.as_posix()}/{given}"
-        to, root = self.where(given if Path(given).is_absolute() or re.match(r"[a-zA-Z]:|~", given) or given.split("/")[0].casefold() in self.roots() else f"{path.parent.as_posix()}/{given}")
+        if not re.match(r"[a-zA-Z]:|~", given) and ("/" not in given or given.split("/")[0].casefold() not in self.roots()):
+            # Only a name lies beside the old one. "Workshop/new.docx" for a file in Workshop is that same folder, not one more in it.
+            beside = next((x for x in path.parents if (x / given.split("/")[0]).is_dir()), path.parent) if "/" in given else path.parent
+            given = f"{beside.as_posix()}/{given}"
+        to, root = self.where(given)
         if to.is_dir():
             to = to / path.name
         if to.suffix.casefold() != path.suffix.casefold():
@@ -417,9 +423,12 @@ After list, read and run write look: the answer comes next turn. change and writ
         if not self.host.approve(f"Copy {path.name} to {to.name}", str(to)):
             raise Declined("he does not want that copy")
         self.host.terppilot.check()
+        door.before_effect(self.host.terppilot)
         self.parents(to, root)
-        with open(path, "rb") as a, open(to, "xb") as b:
-            shutil.copyfileobj(a, b)
+        with open(path, "rb") as a:
+            door.before_effect(self.host.terppilot)
+            with open(to, "xb") as b:
+                shutil.copyfileobj(a, b)
         undo.written(self.host, to, None, f"the copy {to.name}")
         part = (getattr(self.host, "addons", None) or {}).get("system")
         if hasattr(part, "found"):              # "open it" is the copy now
@@ -469,11 +478,11 @@ After list, read and run write look: the answer comes next turn. change and writ
 
     def app(self, tool, folder):
         """The installed program itself, never one that lies in the project."""
+        from desktop import command
         name, what = APPS[tool]
         desktop = getattr(self.host, "desktop", None)
         near = desktop and desktop.meant_app(name, apps := desktop.installed())
-        import system
-        exe = Path(system.System.program(apps[near])) if near else None
+        exe = Path(command(apps[near])[0]) if near else None
         if exe is None or exe.suffix.casefold() != ".exe" or not exe.is_file():
             raise RuntimeError(f"{name} is not installed, or Windows does not say where")
         exe = next(iter(sorted(exe.parent.glob(what))), exe).resolve()
@@ -530,6 +539,7 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"{shown[:80]} was {'still running after ' + str(LIMIT) + ' seconds, so I ended it' if work.how == 'late' else 'stopped'}. It said: {privacy.scrub(playtest.bare(work.text()))[-1500:]}")
         out = privacy.scrub(playtest.bare(work.text())).strip()
         self.seen.clear()                       # it may have written into any of them
-        good, kind = work.code == 0 and not FAULT.search(out), settled.command_kind(shown, "")
-        return Outcome("done" if good else "failed", f"{shown[:80]} {'worked' if good else 'did not work'}.", self.PROOF["run"] if good else "", run=(kind, "good" if good else "failed", 0) if kind else None,
-                       brain=f"{shown[:200]} ended with {work.code}{' (it did NOT work)' if work.code else ' (it worked)' if good else ', but it speaks of an error: read it'}. " + (f"It said:\n{out[-5700:]}" if out else "It said nothing."))
+        good, kind = work.code == 0, settled.command_kind(shown, "")          # tests, a build: nothing is committed or pushed while the last run of it was red
+        sore = good and FAULT.search(out)
+        return Outcome("unsure" if sore else "done" if good else "failed", f"{shown[:80]} {'ended, but it speaks of an error' if sore else 'worked' if good else 'did not work'}.", self.PROOF["run"] if good and not sore else "", run=(kind, "good" if good else "failed", 0) if kind else None,
+                       brain=f"{shown[:200]} ended with {work.code}{' (it did NOT work)' if not good else ', but it speaks of an error: read it' if sore else ' (it worked)'}. " + (f"It said:\n{out[-5700:]}" if out else "It said nothing."))

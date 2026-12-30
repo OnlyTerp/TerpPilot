@@ -11,6 +11,7 @@ from urllib.parse import parse_qsl, quote
 
 import deck
 import disguise
+import door
 import onhand
 import page as pages
 import pagelist
@@ -793,12 +794,14 @@ class Playit:
             raise Unsure("that has to be asked about first")
         self.check()
         before, link = page.url, row.get("value") if row["role"] == "Hyperlink" else ""
+        door.before_effect(me)
         self.where, self.last = thing.title[:90], thing
         page.click(row)
         me.window = page
         if link:
             there = lambda: page.steady().url != before and (thing.key[:1] in ("", "?") or thing.key in page.url)
             if not self.until(there, 2.5 if thing.key[:1] != "?" else 5):
+                door.before_effect(me)
                 page.visit(link)                # the press went astray, and the link says where it leads
                 if not self.until(there, 5):
                     raise Trouble(f"{thing.title[:60]!r} did not open")
@@ -955,6 +958,7 @@ class Playit:
                     return bool(pressed)
                 if not pressed and spent > (1.5 if d else 2):
                     play = [r for r in rows(BUTTON + "$") if self.free(page, r)]
+                    door.before_effect(self.host.terppilot)
                     if d and d.press(True) or play and (len(play) == 1 or thing.key in page.url) and not page.click(play[0]):
                         pressed = spent
             except Halt:

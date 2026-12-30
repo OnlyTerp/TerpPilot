@@ -40,6 +40,7 @@ import monitors
 import knobs
 import door
 import native
+import openfile
 import page                                 # sets up COM and the accessibility client the same way everywhere
 import pc
 import plain
@@ -842,6 +843,7 @@ class Opening:
         return self.launched(pid)
 
 
+A_PICTURE = re.compile(r"(?i)[^\s\"\[\](){}|]*\.(?:jpe?g|png|gif|webp|bmp|tiff?|heic|avif|svg)\b")
 PICTURE_VIEWER = re.compile(r"(?:photos|microsoft\.photos|mspaint|paintdotnet|i_view(?:32|64)|irfanview|imageglass|xnview(?:mp)?|fsviewer|gimp(?:-[\d.]+)?|photoshop)\.exe", re.I)
 
 
@@ -1499,13 +1501,14 @@ class Files:
                 there = [(d, rows) for d, rows in self.dirs.items() if any(under(d, r) for r in roots)]
             see((d, *r) for d, rows in there for r in rows if r not in had.get(d, ()))
         known = []
-        if not strict and (deep or not found):
+        unread = bool(more or behind) or any(overlaps(r) for r in list(self.rest))         # a second file of that name may lie where this has not looked yet, and Windows knows it
+        if not strict and (deep or not found or unread):
             index_ends = {"folder"} if kind == "folder" else ends
-            if locations:
+            if locations and (deep or not found):
                 indexed = tidy.index(want, index_ends, locations, when and (a, b), self.ask, names=True)
                 for p, _, _ in indexed:
                     see(((os.path.dirname(p), *r) for r in self.scan(os.path.dirname(p), os.path.basename(p))), names=True)
-            if not names_only and (deep or not found):
+            if not names_only and (deep or not found or unread):
                 known = tidy.index(want, index_ends, roots, when and (a, b), self.ask)
                 for p, n, t in known:
                     if changed_then:
@@ -2204,6 +2207,7 @@ def replacing(host, a, b, did, stopped):
         raise Trouble("stopped; the original is untouched")
     notes = {}
     try:
+        door.before_effect(getattr(host, "terppilot", None))
         recycle(b, notes=notes)
         if stopped():
             raise Trouble("stopped; the original is untouched")
@@ -2480,6 +2484,9 @@ def restore(was):
 
 
 # ---- the add-on ---------------------------------------------------------------
+# Programs whose window shows a scene or a canvas, and what he says when he means the window all the same
+SCENES = re.compile(r"(?i)(?:blender|godot.*|robloxstudio.*|unity|unrealeditor.*|ue4editor|maya|3dsmax|houdini.*|freecad|sketchup|photoshop|illustrator|gimp.*|inkscape|krita|paintdotnet|mspaint|aseprite|affinity.*)\.exe")
+OWN = re.compile(r"(?i)\b(?:windows?|app|program|editor|engine|studio|project|game|place)\b")
 IT = r"(?:it|this|that|this window|that window|the window|this one|this app)"
 WHERE = "|".join(sorted([x for x in list(SPOTS) + list(SPOT) if x not in ("top", "bottom")], key=len, reverse=True))
 WHEN = r"today|yesterday|last night|tonight|this morning|this week|last week|this month|last month|just now|(?:last )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)"
@@ -2738,7 +2745,21 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         self.files.close()
         self.pulse.close()
 
+    searched = None, [], []                     # the planner's answer that searched last, what it found, and what all its searches found together
+
+    def answer(self):
+        """The planner's answer whose steps run now. Between two answers it has read what came out."""
+        return getattr(getattr(self.host, "terppilot", None), "posed", None)
+
+    def together(self):
+        """Two searches in one answer count on, "1. banner" and "2. tagline". From its next answer on a number means that list."""
+        _, last, every = self.searched
+        if every and self.found is last:
+            self.found, self.every = list(every), every
+        self.searched = None, [], []
+
     def around(self):
+        self.together()
         kind, n = self.clip.now
         lines = [dict(text=f"Clipboard: {n} characters of text", files="Clipboard: files", picture="Clipboard: a picture", private="Clipboard: something private, not read").get(kind, "")]
         if self.found and pointing.active(self.host, "files") and time.time() - self.fresh < 600 and not (len(self.found) == 1 and PLACE.search(said := tongue.en(self.host.said or "")) and not THE_FILE.search(said)):
@@ -2910,6 +2931,10 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     def do_snap(self, step, window):
         to = re.sub(r" (?:half|side|corner)$", "", str(step.get("to") or "left").casefold())
         to = SPOT.get(to, to)
+        order = reflex.plain(str(getattr(self.host, "order", "") or ""))
+        thing = step.get("app") or (m := SNAP.fullmatch(order)) and (m[1] or m[5])          # the brain can also take the crate for "this window"
+        if thing and step.get("window") is None and self.drawn(thing, window) and not re.search(rf"\b{re.escape(simple(thing))} (?:window|app|program|project|game|place)\b", simple(order)):
+            raise Trouble(f"{thing} is a thing in the scene in front, not a window. Move it with that program's own controls")
         h, name = self.pick(step, window, open=True)
         if to not in SPOTS:
             raise Trouble(f"I cannot put a window at {to!r}; it can be {listed(SPOTS)}")
@@ -3120,6 +3145,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             row = window.cursor()
             if row and row.get("is_password"):
                 raise Trouble("that is a password box, so I do not read it")
+            if openfile.hides(window, row):
+                raise Trouble("that is a private file, so I do not read it")
             spots = [x for x in (row and row["el"], window.doc) if x]
         else:
             found = a.ElementFromHandle(window.at["window_id"]).FindAll(4, a.CreatePropertyCondition(30040, True))
@@ -3156,6 +3183,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             raise Trouble(f"there is no control with id {id}")
         if row.get("is_password"):
             raise Trouble("that is a password box, so I do not read it")
+        if hasattr(window, "tap") and openfile.hides(window, row):
+            raise Trouble("that is a private file, so I do not read it")
         return (row.get("el") is not None and page.written(row["el"])) or str(row.get("value") or row.get("label") or "")
 
     def do_copy(self, step, window):
@@ -3366,6 +3395,10 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     def do_find(self, step, window):
         if isinstance(step, NamedOpen):
             return self.open_named(step, window)
+        now, before = self.answer(), []
+        if now is not None and self.searched[0] is now:
+            before = self.searched[2] or (list(self.found) if self.found is self.searched[1] else [])
+        self.searched = None, [], []
         kind, where = str(step.get("kind") or ""), step.get("in")
         goal = getattr(getattr(self.host, "terppilot", None), "goal", "")
         note = named_note(goal)
@@ -3446,8 +3479,11 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             raise Trouble(f"I found no {step.get('kind') or 'file'} like that in {step.get('in') or 'the usual folders'}" + (";" + late if late else "") + (f"; {how}" if how else ""))
         if opening:          # a guess is told, not opened
             return self.open(self.found[0]) or f"Opened {os.path.basename(self.found[0])}, from {ago(hits[0][2])}."
-        rows = [f"{i}. {os.path.basename(p)}{label(p)}, {'' if os.path.isdir(p) else size(b) + ', '}{ago(t)}, in {os.path.basename(os.path.dirname(p))}" for i, (p, b, t) in enumerate(hits[:5], 1)]
-        return (f"Found it: {rows[0][3:]}." if n == 1 else f"Found {n}" + (f", the {'first' if want else 'newest'} {len(rows)}: " if n > len(rows) else ". ") + ". ".join(rows) + ".") + (f" ({how[0].upper() + how[1:]}.)" if how else "") + late
+        if set(before) & set(self.found):
+            before = []
+        self.searched = now, self.found, before + self.found if before else []
+        rows = [f"{i}. {os.path.basename(p)}{label(p)}, {'' if os.path.isdir(p) else size(b) + ', '}{ago(t)}, in {os.path.basename(os.path.dirname(p))}" for i, (p, b, t) in enumerate(hits[:5], len(before) + 1)]
+        return (f"Found it{f', file {len(before) + 1}' if before else ''}: {rows[0].partition('. ')[2]}." if n == 1 else f"Found {n}" + (f", the {'first' if want else 'newest'} {len(rows)}: " if n > len(rows) else ". ") + ". ".join(rows) + ".") + (f" ({how[0].upper() + how[1:]}.)" if how else "") + late
 
     def do_filenames(self, step, window):
         """Only the user's current request supplies the terms. The list is informational, never a file selection."""
@@ -3532,7 +3568,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if os.path.isdir(path) and EXPLORER.fullmatch(name):
             return lambda: os.startfile(path)   # its entry in the Start menu takes no folder
         apps = desktop.installed()
-        from desktop import plain as called
+        from desktop import command, plain as called
         near = desktop.meant_app(called(name), apps)
         if os.path.isdir(path) and re.fullmatch(r"(?i)(?:the |a )?(?:windows )?(?:terminal|console|command (?:prompt|line)|power ?shell)", name.strip()):       # "a terminal in that folder"
             near = near or next((k for k in ("terminal", "windows powershell", "command prompt") if k in apps), None)
@@ -3540,22 +3576,24 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 return None
             if not self.host.approve(f"Open a terminal in {os.path.basename(path)}", path):
                 raise Declined("the user said no, so it was not opened")
-            shell = self.program(apps[near])
+            shell, _ = command(apps[near])
             return lambda: os.startfile(shell, "open", subprocess.list2cmdline(["-d", path]) if near == "terminal" else "", path)
         if not near or envelope.SHELL.search(near) or envelope.REMOTE.search(near) or starts(path):
             return None
-        launch, folder = self.program(apps[near]), os.path.isdir(path)
-        if not launch:
+        (launch, own), folder = command(apps[near]), os.path.isdir(path)
+        if not launch:                          # it only starts another program, which would not get the file
             return None
         given = [path]
         if near.startswith("godot"):
-            root = path if folder else os.path.dirname(path)
+            root, scene = path if folder else os.path.dirname(path), path.casefold().endswith((".tscn", ".scn"))
+            while scene and not os.path.isfile(os.path.join(root, "project.godot")) and os.path.dirname(root) != root:
+                root = os.path.dirname(root)    # scenes mostly lie in a folder of the project
             if not os.path.isfile(os.path.join(root, "project.godot")):
                 return None
-            given = ["--path", root, "-e"]
+            given = ["--path", root, "-e", *([path] if scene else [])]
         elif folder and not re.search(r"(?i)\b(?:code|cursor|windsurf|sublime|studio|idea|pycharm|webstorm|rider|clion|goland|phpstorm|zed)\b", near):
             return None                         # any other would take the folder for a file
-        return lambda: os.startfile(launch, "open", subprocess.list2cmdline(given))
+        return lambda: os.startfile(launch, "open", f"{own} {subprocess.list2cmdline(given)}".strip())
 
     def view_picture(self, path):
         """'Show me the picture in Downloads' is not 'show me where it is'."""
@@ -3579,6 +3617,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if not fits:
                 raise Trouble(f"Windows does not offer {app} for this file; it offers {listed(dict.fromkeys(n for n, _ in offered))}" if offered else f"I found no installed app called {app} that takes {os.path.basename(path)}")
             start = fits[0][1]
+        elif os.path.basename(path).casefold() == "project.godot":
+            start = self.by_app(path, "Godot") or start             # Godot's setup tells Windows nothing, and Windows would ask him
         program = starts(path)
         if program:
             identity = pointing.stamp(path)
@@ -3586,7 +3626,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 raise Declined("the user said no, so it was not opened")
         view = self.view_picture(path)
         was = self.windows()
-        before, stem = {x[0]: x[3] for x in was}, os.path.splitext(os.path.basename(path))[0].casefold()[:30]
+        before = {x[0]: x[3] for x in was}
         if isinstance(picked, pulse.Download) and path in picked:
             self.check_download(picked)
         if program and (not identity or pointing.stamp(path) != identity):
@@ -3603,7 +3643,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             # never a substring such as "lake" in "other-lake.jpg".
             name = os.path.basename(path)
             stem, ext = os.path.splitext(name)
-            caption = re.compile(rf"(?:^| +[-–—] +){re.escape(stem)}({re.escape(ext)})?(?:$| +[-–—] +)", re.I)
+            # "lake.jpg @ 50% (RGB/8)", "lake.jpg (1920×1080) - Google Chrome", "[2/9] lake.jpg" and "[lake] (imported)" name it as well.
+            caption = re.compile(rf"(?:^|[-–—|\])] +|[\[\u200e\u200f*●])(?:{re.escape(stem)}(?:({re.escape(ext)})(?![\w.])|(?=$|\]| +[-–—] +|[\u200e\u200f])))", re.I)
             def viewer(only=None):
                 front = u.GetForegroundWindow()
                 for h, pid, exe, title in self.windows():
@@ -3618,14 +3659,17 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                             continue
                     elif not changed or h != front:
                         continue
-                    return h, pid, bool(match[1])
-            if hit := until(viewer, 6, .05):
+                    return h, pid, bool(match[1]), changed
+            if hit := until(viewer, 3, .05):
                 self.front(hit[0])
                 if seen := until(lambda: viewer(hit[0]), 1, .05):
-                    if not seen[2]:
+                    if not (seen[2] or seen[3]):        # an old window that may show its namesake
                         check_picture_ending(path, seen[1])
                     return
-            raise Trouble(f"I tried to open {name}, but could not verify that the picture is in front.")
+            # Many viewers name no file, or put more beside it. Only one that names another picture is doubted; the rest is judged as any other file.
+            for h, _, exe, title in self.windows():
+                if before.get(h) != title and PICTURE_VIEWER.fullmatch(exe) and (named := A_PICTURE.search(title)) and named[0].casefold() != name.split()[-1].casefold():
+                    raise Trouble(f"I tried to open {name}, but could not verify that the picture is in front.")
         since, seen = time.time(), {}
         opening = Opening(path, app, before)
         pilot = getattr(self.host, "terppilot", None)
@@ -3662,7 +3706,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         while not opening.target and coming():
             until(take, 1, .08)
         if pilot:                               # the next look goes on in its window, and waits for it if need be
-            pilot.awaited = dict(before=before, stem=stem, name=opening.name, at=time.monotonic(), opening=opening)
+            pilot.awaited = dict(before=before, stem=os.path.splitext(opening.name)[0].casefold()[:30], name=opening.name, at=time.monotonic(), opening=opening)
         if pilot and not was_open and getattr(pilot, "fetched", None) is not None:
             pilot.fetched[os.path.abspath(path)] = None
         if not opening.target:
@@ -3857,12 +3901,15 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             for drive in {os.path.splitdrive(p)[0] for p in paths}:
                 part, notes = [p for p in paths if os.path.splitdrive(p)[0] == drive], {}
                 try:
+                    door.before_effect(getattr(self.host, "terppilot", None))
                     recycle(*part, notes=notes)
                 finally:
                     did += [["bin", p, notes.get(p)] for p in part if not os.path.exists(p)]
 
     def do_file(self, step, window):
         pointing.check(self.host, step, window)
+        if self.searched[2] and (self.answer() is not self.searched[0] or max([int(i) for i in (step.get("n") if isinstance(step.get("n"), list) else [step.get("n")]) if str(i).isdigit()] or [0]) > len(self.found)):
+            self.together()
         n, how, to = step.get("n") or 1, str(step.get("how") or "open"), str(step.get("to") or "").strip()
         n, made = (1, self.newer()) if n == "it" else (n, None)
         try:
@@ -4039,6 +4086,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         before = {a: fileproof.stamp(a) for a, b in pairs}
         with self.noting(step, "renamed", tidy_ids=ids) as did:
             try:
+                door.before_effect(getattr(self.host, "terppilot", None))
                 tidy.rename(pairs)
             except Trouble as e:                # one that could not even get its old name back has to be found again
                 did += [["move", a, b] for a, b in getattr(e, "left", ())]
@@ -4393,6 +4441,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 # If recycling succeeds but the move and immediate restoration fail,
                 # the only remaining row will be the original's bin receipt.
                 did.identities[b] = dict(parents=parents[::-1])
+            if not home and not replace:
+                door.before_effect(getattr(self.host, "terppilot", None))
             original = stack.enter_context(replacing(self.host, a, b, did if move else None, stopped)) if replace else None
             try:
                 if move and not far:
@@ -4966,6 +5016,15 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         """An app name exactly as he said it, if it is plain which open window that is. "this" is the current one."""
         return "" if re.fullmatch(IT, name) else re.sub(r"^(?:the|my) ", "", name) if self.match(re.sub(r"^(?:the|my) ", "", name)) else None
 
+    def drawn(self, name, window):
+        """With Blender, Godot or Photoshop in front "the crate" is a thing in the scene, also when the file is called crate and stands in the title."""
+        if not window or not SCENES.fullmatch(str(getattr(window, "app", "") or "")) or OWN.search(str(name)):
+            return False
+        want = simple(re.sub(r"^(?:the|my) ", "", str(name).casefold()))
+        title = simple(re.split(r" [-–—] |\.\w+", str(getattr(window, "title", "") or ""))[0])
+        hit = want and f" {want} " in f" {title} " and self.match(want)
+        return bool(hit) and want.replace(" ", "") not in simple(hit[2]).replace(" ", "")
+
     def which(self, kind):
         """The one he means with "open the picture", among what was found: the first there is of that kind, unless it is one of several further down. Then he has to say which."""
         kind = CALLED.get(kind, kind)
@@ -5054,7 +5113,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if m := SNAP.fullmatch(put_):
             what, to = (m[1], m[2]) if m[1] else ("it", m[3]) if m[3] else (m[5], "centre")
             app = self.named(what)
-            if app is not None and (app or window) and not re.search(r"\b(?:screen|monitor)$", what):
+            if app is not None and (app or window) and not (app and self.drawn(app, window)) and not re.search(r"\b(?:screen|monitor)$", what):
                 return dict(dict(do="sys", act="snap", to=to.removesuffix(" half")), **(dict(app=app) if app else {}), **there)
         if (m := SIDES.fullmatch(put_)) and m[2] != m[4]:
             two = [self.named(m[1]), self.named(m[3])]

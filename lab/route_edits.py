@@ -99,19 +99,17 @@ def vscode(host, doc):
     el = Box(GetCurrentPattern=lambda _: Box(QueryInterface=lambda _: pattern))
     row = dict(el=el, label=doc['file'] + ', editor', id=1, role='Edit', value=text)
     editor = object.__new__(codewindow.Editor)
-    editor.window = Box(app='code.exe', title=doc['file'] + ' - Garden - Visual Studio Code', rows={1: row}, body=[row],
-                        cursor=lambda: row, url='vscode-file://vscode-app/workbench.html', monaco=lambda r: True,
+    editor.window = Box(app='code.exe', cursor=lambda: row, url='vscode-file://vscode-app/workbench.html', monaco=lambda r: True,
                         marked=lambda r: ('', text), holds_cursor=lambda r: r is row)
     editor.me = Box(host=host, goal=host.goal, more_to_come=lambda _: False, risk=lambda *a: None)
     editor.path, editor.guard, editor.key = doc['file'], lambda: None, key
     editor.buffer, editor.selection = lambda: doc['text'], lambda: selected
     editor.navigate = navigate
     editor.synchronized_buffer, editor.await_selection = lambda pattern: doc['text'], lambda ready: None
-    with patch.object(codewindow.borrow, 'Clip', lambda w: nullcontext(clip)):
-        if hasattr(codewindow, 'openfile'):
-            reader = codewindow.openfile
-            file = reader.fill(reader.File(editor.path, editor.path, text, row), text, False)
-            file.line = doc['line']
-            with patch.object(reader, 'of', return_value=file):
-                return editor.change()
+    known = nullcontext()
+    if openfile := getattr(codewindow, 'openfile', None):       # builds that know the open file as a whole
+        file = openfile.File(doc['file'], doc['file'], text, row)
+        file.whole = True
+        known = patch.object(openfile, 'of', lambda w, **more: file)
+    with known, patch.object(codewindow.borrow, 'Clip', lambda w: nullcontext(clip)):
         return editor.change()

@@ -550,7 +550,7 @@ class Ledger:
         elif status == "done" and (self.plan.wants or self.plan.inverse):
             # The planner can neither add accomplishments nor contradict the readbacks.
             note = " ".join(getattr(getattr(self.pilot, "asked_by", None), "said", ()))
-            result["say"] = " ".join(filter(None, ("Done.", onejob.made(self.wrote()), f"I took back my changes to {self.plan.inverse}." if self.plan.inverse else "", note)))
+            result["say"] = " ".join(filter(None, ("Done.", onejob.written(self.wrote()), f"I took back my changes to {self.plan.inverse}." if self.plan.inverse else "", note)))
 
     def heard(self, job):
         """He may have only just begun to speak when the job began, or have said more since. In the file stands what he said, and nothing if that is a secret."""

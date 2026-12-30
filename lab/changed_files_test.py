@@ -7,6 +7,7 @@ import os, shutil, sys, time, unittest
 from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 
 sys.path[:0] = [ROOT]
 import system
@@ -68,6 +69,26 @@ class Changed(unittest.TestCase):
     def test_new_here_is_still_new_here(self):
         for said in ("what did I download today", "what is new or changed in my documents today", "find today's files", "find the file I got today and change its name"):
             self.assertEqual(len(self.find(said, when="today")[1].every), 20, said)
+
+    def test_two_searches_in_one_answer_count_on(self):
+        """Both said "file 1" once, and the text for a banner was opened in place of its picture."""
+        first, _ = self.find("", words="budget")
+        self.assertTrue(first.startswith("Found it: budget.csv"), first)
+        s = system.System.__new__(system.System)
+        s.files, s.found, s.every, s.fresh, answer = self.files, [], [], 0, object()
+        s.host = Fake(said="", terppilot=Fake(goal="", halted=False, posed=answer))
+        look = lambda name: s.do_find(dict(do="sys", act="find", words=name), None)
+        look("budget")
+        self.assertTrue(look("notes").startswith("Found it, file 2: notes.txt"))
+        self.assertEqual([Path(p).name for p in s.found], ["notes.txt"])            # a step of the same answer means what was found just now
+        s.host.terppilot.posed = object()       # it has read both now
+        opened, s.open = [], lambda path, by=None: opened.append(Path(path).name)
+        s.host.at = None
+        with patch.object(system.pointing, "check", lambda *a: None):
+            s.do_file(dict(n=1), None)
+            s.do_file(dict(n=2), None)
+        self.assertEqual(opened, ["budget.csv", "notes.txt"])
+        self.assertTrue(look("budget").startswith("Found it: budget.csv"))           # a later answer begins again
 
     def test_the_number_is_the_list(self):
         told, s = self.find("find today's files", when="today")

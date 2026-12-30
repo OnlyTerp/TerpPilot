@@ -104,6 +104,18 @@ class Words(unittest.TestCase):
             self.assertEqual({x.partition(" ")[2] for x in plan.wants}, left, change)
             self.assertTrue(onejob.belongs(change, goal, "", 5), change)
 
+    def test_a_job_that_he_stopped_does_not_come_back_with_a_small_change(self):
+        goal, said = "Set a timer for 50 minutes and then put Rome into the City box", "Actually, make the City Paris"
+        self.assertTrue(onejob.Last(goal, {}, "done", "Done.").goes_on(said))
+        self.assertIsNone(onejob.Last(goal, {}, "stopped", "").goes_on(said))
+
+    def test_only_what_is_surely_new_lets_a_mail_go_out(self):
+        goal = "Attach report.pdf to this draft and send it"
+        for said in ("Set a timer for 20 minutes", "Open Notepad", "Unmute the PC"):
+            self.assertTrue(onejob.surely_new(said, goal), said)
+        for said in ("No, leave it as a draft", "Hold on, not yet", "Take Ana off, send it to Ben", "Actually, use offer.pdf", "Not report.pdf, offer.pdf", "Open the report", "hmm"):
+            self.assertFalse(onejob.surely_new(said, goal), said)
+
     def test_a_draft_that_is_to_go_out_after_all(self):
         import mailweb
         for goal, held in (("Write him a short reply in drafts, don't send it, I'll look first. Scratch the lunch draft, reply that Thursday works and send it.", False), ("Send it, no wait, don't send it", True),

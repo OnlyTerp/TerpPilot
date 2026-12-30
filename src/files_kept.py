@@ -318,6 +318,16 @@ def unsaved(me):
     return out
 
 
+ALONE = re.compile(r"(?i)\bleave\b.{0,80}?\b(?:alone|untouched|unchanged|as (?:it|they) (?:is|are|was|were))\b|\b(?:don['\u2019]?t|do not|never|without) (?:\w+ ){0,2}?(?:touch|chang|modify|overwrit|alter)\w*|\bkeep\b.{0,60}?\b(?:original|unchanged|untouched|as (?:it|they) (?:is|are))\b")
+
+
+def another(goal, name):
+    """Is the file in front not the one he wants kept? "Save the summary as summary.docx and leave the invoices alone": the invoices may be in front, and nobody saves those."""
+    if wanted := named(goal):
+        return not any(name.casefold() in (x.casefold() for x in shorter(os.path.basename(w.replace("\\", "/")))) for w in wanted)
+    return bool(ALONE.search(goal))
+
+
 def owed(me, since):
     """What he asked for beside the change and nobody has done: the change is only on the screen, or the document is still open. Gives (words for him, words for the brain), or nothing."""
     import native
@@ -332,7 +342,7 @@ def owed(me, since):
     if window is None or hasattr(window, "tap") or not any(s.get("do") in CHANGES for s in me.steps):
         return None
     name = of_title(native.title(window.at["window_id"]))
-    if not name:
+    if not name or another(goal, name):
         return None
     # A press that saves is followed by its own part, see saves.py
     if saves.requested(goal) and not me.saves and not any(s.get("do") in ("write", "pick") for s in me.steps):
