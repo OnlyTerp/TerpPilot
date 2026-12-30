@@ -461,6 +461,7 @@ class Wish:
     def __init__(self, words_="", last=None):
         self.goal, self.points, self.folders, self.programs, self.rounds = "", [], {}, {}, 0
         self.earlier, self.jobs, self.told_, self.ended, self.last = "", set(), "", 0.0, last
+        self.spoke = set()                      # what the steps of the job before spoke of
         self.repair = None                      # what alone may be done just now, see allows()
         self.since, self.cut = None, False      # where his later words begin; was it cut off by his next words
         # last: the job that ended just before
@@ -476,6 +477,7 @@ class Wish:
             whole = last and goal.startswith(last.said())            # the same job goes on, and these are its old words with the new ones
             if last and not self.jobs and (whole or words.corrects(goal) or CHANGED.search(goal) or last.cut and len((tokens(goal) - SMALL - DOING) & (tokens(last.said()) - SMALL)) > 1):         # he corrects that job: what was there before it still counts
                 self.earlier, self.folders, self.programs, self.jobs, self.last = last.said(), last.folders, last.programs, set(last.jobs), None
+                self.spoke = last.spoke
                 self.since = len(self.earlier)
             elif was and goal.startswith(was) and self.since is None:
                 self.since = len(was)           # he went on, or changed his mind, while it was at work
@@ -699,6 +701,7 @@ def put_back(pilot, wish, folder, change):
     if kind != "moved":
         return False
     ours = any(d.job in wish.jobs and d.kind == "files" for d in pilot.past.done) or any(s.get("do") in ("sys", "drag", "terminal", "tidy") for s in pilot.steps)
+    ours = ours and names(f"{Path(old).stem} {Path(new).parent.name}") & (wish.spoke | touched(pilot, wish, []))         # a step of it has to speak of the file or of where it went
     a, b = folder.root / old, folder.root / new
     if not ours or os.path.lexists(a) or not b.exists():
         return False
@@ -935,4 +938,5 @@ def over(pilot, wish, done):
     """The request is over. "No, leave the March one" can still come."""
     if wish and done and (done.get("steps") or wish.jobs or wish.several):
         wish.ended, wish.last, wish.cut = time.monotonic(), None, done.get("status") == "stopped"
+        wish.spoke = wish.spoke | touched(pilot, wish, [])
         pilot.last_wish = wish
