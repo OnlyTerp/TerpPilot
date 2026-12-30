@@ -2,7 +2,7 @@
 import json
 import re
 
-from .order import BEYOND, THINGS, UNMODELED, WHEN, check, excused, measure, moving, named, paint, plain, shaped, subject, said as named_in, lacking, spaced, told, trimmed, whole
+from .order import BEYOND, THINGS, UNMODELED, WHEN, central, check, excused, measure, moving, named, paint, plain, shaped, subject, said as named_in, lacking, spaced, told, trimmed, whole
 from .spoken import LEAD, numbers
 
 FORMATS = r'fbx|glb|gltf|obj'
@@ -177,6 +177,8 @@ def understood(text, order, catalog, again=False):
     for key in ('across', 'ground', 'paving', 'arrange', 'mood', 'roofs', 'walls'):
         if not design.get(key):
             design.pop(key, None)
+    own = {str(n.get('name')) for n in things[1]}
+    things[0][:] = [i for i in things[0] if i.get('model') in catalog or i.get('model') not in own]     # what he builds under new, named a second time
     for item in things[0]:
         if item.get('model') not in catalog and (known := {m for *_, m, _ in named_in(str(item.get('model')).replace('_', ' ').lower())} & set(catalog)):
             item['model'] = min(known)        # "flame shortsword" is the sword
@@ -205,7 +207,7 @@ def understood(text, order, catalog, again=False):
     have = '|'.join(words for model, words in THINGS if model in {i.get('model') for i in things[0]})
     if have:                                  # the same thing a second time, or something he never spoke of
         design['new'] = [n for n in things[1] if not re.search(rf'\b(?:{have})\b', str(n.get('name', '')).lower())
-                         and any(w in order.lower() for w in re.findall(r'[a-z]{3,}', str(n.get('name', '')).lower()))]
+                         and any(w.rstrip('s') in order.lower() for w in re.findall(r'[a-z]{3,}', str(n.get('name', '')).lower())[-1:])]
         if not design['new']:
             del design['new']
     subject(order, design, catalog, again)
@@ -216,6 +218,7 @@ def understood(text, order, catalog, again=False):
     paint(order, design, catalog)
     whole(order, design, catalog)
     shaped(order, design)
+    central(order, design)
     spaced(order, design, catalog)
     moving(order, design, catalog)
     return design
@@ -293,6 +296,8 @@ def build(addon, window, order, spec):
         gone = [w for w in (lost if isinstance(lost, list) else [lost]) if isinstance(w, str) and 2 < len(w) < 60 and len(w.split()) < 8 and not re.search(r'(?i)\b(?:export\w*|import\w*|unity|godot|roblox|engine|library|low-poly|style|material|metal|finish|colou?rs?)\b|\bgems\b(?=.*gems\d?$)', w + ' ' + ' '.join(str((i.get('options') or {}).get('front', '')) for i in design.get('items', [])))]
         have = {i.get('model') for i in design.get('items', [])}
         gone += [w for w in UNMODELED.findall(plain(order)) if w.rstrip('s') not in json.dumps(design).lower() and not (w.startswith('chimney') and 'house' in have) and w not in ' '.join(gone) and not have & excused(plain(order), have)]
+        if re.search(r'\b(?:slid(?:es|ing)|lifts? off)\b[^.]*\b(?:lid|cover)|\blid\b[^.]*\bslid(?:es|ing)\b', order.lower()) and have & {'chest', 'crate'} and 'slid' not in ' '.join(gone):
+            gone.append('a sliding lid (it opens on its hinge)')
         gone += [w for w in absent if not any(set(re.findall('[a-z]{4,}', w.lower())) & set(re.findall('[a-z]{4,}', g.lower())) for g in [*gone, missing])]
         still = not any(t.get('action') for t in design.get('items', []) + design.get('new', []))
         if still and (asked := WHEN.search(order.lower())) and not missing:
@@ -300,6 +305,8 @@ def build(addon, window, order, spec):
         near = drafted.get('near') or 0
         close = f"They stand {near:.2g} metres apart: closer they would be in each other." if near > 1.15 * design.get('apart', 1e9) else ''
         return ' '.join(filter(None, [done['say'], close, f'I left out "{missing}": that is up to your engine.' if missing else '', f'Not in it: {", ".join(dict.fromkeys(gone))}.' if gone else '', f'New, look at it: the {names} is not from the library.' if names else '', shown])), done.get('mark')
-    raise RuntimeError(f'Nothing added: {why.rstrip(".")}. {shown or "There is no picture, because it could not be built."}')
+    # what the brain was told to do about it is not for him
+    told_him = ' '.join(s for s in re.split(r'(?<=[.!]) ', why) if not re.match(r'(?:Build|Do not|Put|Answer|If|Let|Set|Use|Otherwise|There is no model|A color|The answer)\b', s))
+    raise RuntimeError(f'Nothing added: {(told_him or "your AI found no way to build that").rstrip(".")}. {shown or "There is no picture, because it could not be built."}')
 
 

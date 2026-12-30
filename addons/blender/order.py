@@ -4,7 +4,7 @@ import re
 from .spoken import UNIT, distance, numbers
 
 COLORS = dict(red='c83a32', blue='3a6fc8', green='4f9a44', yellow='edc233', orange='e5792c', teal='2a9d96', purple='7d4fc0', pink='ee8fb4',
-              gold='e3ab3cm', golden='e3ab3cm', bronze='b0733am', silver='cfd6e0m', steel='b9c4d2m', black='2b2a36', white='f4f1ea', gray='8b919c',
+              gold='e3ab3cm', golden='e3ab3cm', chestnut='85492c', walnut='6b4a35', mahogany='6e2f25', ebony='332b2a', bronze='b0733am', silver='cfd6e0m', steel='b9c4d2m', black='2b2a36', white='f4f1ea', gray='8b919c',
               grey='8b919c', brown='7b4f34', emerald='1fa36a', crimson='ad2038', copper='c9793fm', turquoise='3fb8b4', violet='8a5fd6',
               amber='f0a22c', ruby='b8203b', brass='d2a23fm', iron='5a5f6dm', cream='f2e6c8', beige='dcc7a0', navy='27406f', maroon='7a2833',
               lavender='b9a5e2', mint='a4dcc0', honey='c98f3e', sandy='dcc08a', scarlet='d3302a', olive='7d8440', cyan='5fd6e8', magenta='d0469f',
@@ -45,7 +45,7 @@ UNMODELED = re.compile(r'\b(stages?|hay ?bales?|banners?|flags?|ladders?|scarecr
                     r'lighthouses?|ships?|docks?|pier|fish(?:es)?|cats?|dogs?|horses?|dragons?|robots?|golems?|cars?|trucks?|rockets?|clocks?|mirrors?|candles?|vases?|umbrellas?|kites?|sundials?|runes?|moats?|chimneys?|shrines?|generators?|altars?)\b')
 # "in dark teal", not "in Unity"
 LINKS = r'(?:in|of|with|are|is|painted|colou?red|made of|:)'
-MOVES = [('hover', r'hover(?:s|ing)?|bob(?:s|bing)?|float(?:s|ing)?|levitat\w*'), ('open', r'open(?:s|ing|able)?|flips? (?:up|open|back)|hinged?|hinges|lifts? (?:up\w*|open)|raises?|swings? open|springs? open|rotat\w* open'), ('thrust', r'thrust(?:s|ing)?|stab(?:s|bing)?|jab(?:s|bing)?|lunges?|lunging'),
+MOVES = [('hover', r'hover(?:s|ing)?|bob(?:s|bing)?|float(?:s|ing)?|levitat\w*'), ('open', r'open(?:s|ing|able|ed)?|sliding lid|pops? up|flips? (?:up|open|back)|hinged?|hinges|lifts? (?:up\w*|open)|raises?|swings? open|springs? open|rotat\w* open'), ('thrust', r'thrust(?:s|ing)?|stab(?:s|bing)?|jab(?:s|bing)?|lunges?|lunging'),
          ('swing', r'swing(?:s|ing)?|swung|swept|flick(?:s|ing)?|slash(?:es|ing)?|chop(?:s|ping)?|cleav\w*|arc(?:s|ing)?|sweep(?:s|ing)?'), ('spin', r'spin(?:s|ning)?|spun|rotat\w*(?! open)|twirl\w*|revolv\w*|turns?|turning'),
          ('sway', r'sway\w*|wobbl\w*|tilt(?:s|ing)?(?! (?:open|back|up))|rocks? (?:gently|slowly|back|from|side)|rocking')]
 # Motions and light that no model has. He hears that they are missing.
@@ -171,16 +171,16 @@ def whole(order, design, catalog):
 
 def counted(text, words):
     """How many of them he asked for: a number, None for "some", 1 for "a"."""
-    if m := re.search(rf'\b(\d+) (?:(?!and\b|with\b|or\b|by\b|meters?\b|metres?\b|cm\b|m\b)[a-z-]+,? ){{0,5}}?(?:{words})\b', text):
+    if m := re.search(rf'\b(\d+) (?:(?!and\b|with\b|or\b|by\b|an?\b|the\b|of\b|in\b|on\b|at\b|for\b|around\b|near\b|beside\b|above\b|under\b|meters?\b|metres?\b|cm\b|m\b)[a-z-]+,? ){{0,5}}?(?:{words})\b', text):
         return int(m[1])
     return None
 
 
 MOODS = dict(forest=r'forest|woodland|woods|jungle', desert=r'desert|dunes?|oasis|sahara', snow=r'snow\w*|winter\w*|frozen|icy|arctic', night=r'night\w*|midnight|moonlit|after dark')
 # A kind he named by its own word
-ONLY = dict(dagger=r'daggers?|knife|knives|dirks?|stilettos?|kris', twin=r'twin|double|2 bladed|both ends', rapier=r'rapiers?|foils?|epees?|fencing|musketeer\w*|duel\w*', katana=r'katanas?|samurai|ninja\w*|japanese')
+ONLY = dict(dagger=r'daggers?|knife|knives|dirks?|stilettos?|kris', twin=r'twin|double|dual|2 bladed|both (?:ends|blades)', rapier=r'rapiers?|foils?|epees?|fencing|musketeer\w*|duel\w*', katana=r'katanas?|samurai|ninja\w*|japanese')
 ALONE = ('pond', 'well', 'fountain', 'stall', 'gazebo', 'windmill', 'clocktower', 'trough', 'campfire', 'statue', 'bridge', 'arch', 'sign', 'cart', 'tent', 'bench', 'boat', 'cauldron')
-KINDS = dict(pond=dict(frozen=r'frozen|icy|ice'), sign=dict(notice=r'(?:notice|bulletin|quest|message|job) ?boards?'), orb=dict(stand=r'stand|holder|claw'), drone=dict(quad=r'rotors?|propellers?|quad\w*', dome=r'dome|round|saucer|dis[ck]'), sword=dict(rapier=r'rapiers?|foils?|epees?', dagger=r'daggers?', twin=r'twin bladed|double bladed|2 bladed|double ended'), barrel=dict(lid=r'lid'),
+KINDS = dict(pond=dict(frozen=r'frozen|icy|ice'), sign=dict(notice=r'(?:notice|bulletin|quest|message|job) ?boards?'), orb=dict(stand=r'stand|holder|claw'), drone=dict(quad=r'rotors?|propellers?|quad\w*', dome=r'dome|round|saucer|dis[ck]'), sword=dict(rapier=r'rapiers?|foils?|epees?', dagger=r'daggers?', twin=r'twin blade[ds]?|double blade[ds]?|dual blade[ds]?|both blades|2 bladed|double ended'), barrel=dict(lid=r'lid'),
              lantern=dict(paper=r'paper', post=r'post|street'), axe=dict(double=r'double bladed|twin bladed|double headed'), tree=dict(cactus=r'cact\w+', pine=r'pines?|firs?|spruces?', birch=r'birch\w*', willow=r'willows?', palm=r'palms?', cypress=r'cypress\w*|poplars?', oak=r'oaks?|maples?'))
 
 
@@ -258,7 +258,7 @@ def trimmed(order, design):
     """Takes out what he never spoke of, and gems that belong on the chest. A square may have more in it."""
     items, text = design.get('items', []), plain(order)
     chest = next((i for i in items if i.get('model') == 'chest'), None)
-    if chest and re.search(r'\b(?:gem\w*|jewel\w*|crystals?)\b', text) and re.search(r'\b(?:gem\w*|jewel\w*|crystals?)\b[^,.;]{0,24}\b(?:front|lid|sides?|corners?|studded|inlaid|set)\b|\b(?:decorated|adorned) with\b|\b(?:studded|inlaid|set|encrusted|decorated|adorned)\b', text):
+    if chest and re.search(r'\b(?:gem\w*|jewel\w*|crystals?)\b', text) and re.search(r'\b(?:gem\w*|jewel\w*|crystals?)\b[^,.;]{0,24}\b(?:front|lid|sides?|corners?|studded|inlaid|set)\b|\b(?:decorated|adorned) with\b|\b(?:studded|inlaid|set|encrusted|decorated|adorned|(?:be)?jewel(?:l)?ed|bejewelled)\b', text):
         n = counted(text, r'(?:gems?|gemstones?|jewels?)')
         chest['options'] = {**(chest.get('options') or {}), 'front': f'gems{n}' if n in (2, 4, 5) else 'gems'}
     if design.get('arrange') == 'square' or len(items) < 2:
@@ -277,6 +277,8 @@ def subject(order, design, catalog, again):
     """What he wants has to be in it: not a staff for a crystal, and not the nearest model for something that is none."""
     text = plain(order)
     models = {i.get('model') for i in design.get('items', [])}
+    if models & {'sword', 'axe', 'spear', 'hammer', 'bow', 'scythe', 'staff'} and re.search(r'\b(?:weapon|blade)\b', text) and not design.get('new'):
+        return                                # a "dual blade weapon" has no other name
     names = ' '.join(str(n.get('name', '')).lower() for n in design.get('new', []))
     every = [(end, model, word) for _, end, model, word in said(text)]
     if not every and not design.get('new') and design.get('arrange') != 'square' and not again:
@@ -357,6 +359,19 @@ def measure(order, design, catalog):
             one['size'] = {side: metres}
         else:
             raise ValueError(f'He said {m[0]}. Set that as size in metres ({metres:g}), or as across for a whole place.')
+
+
+def central(order, design):
+    """"Willows around a pond": what the others stand around is in the middle."""
+    items = design.get('items', [])
+    if len(items) < 2 or design.get('arrange') == 'square':
+        return
+    text = plain(order)
+    for start, _, model, _ in said(text):
+        if re.search(r'\b(?:around|round|surrounding|encircling|circling) (?:an? |the )?(?:[a-z]+ ){0,3}$', text[:start]):
+            for item in items:
+                if item.get('model') == model and item.get('count', 1) == 1:
+                    item['place'], design['arrange'] = 'centre', 'ring'
 
 
 def spaced(order, design, catalog):

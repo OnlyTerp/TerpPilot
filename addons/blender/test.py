@@ -236,6 +236,15 @@ said, design = wish("A dagger that turns slowly in place like a showcase pedesta
 assert [i["model"] for i in design["items"]] == ["sword"]
 said, design = wish("A flame-red shortsword with etched runes", one(model="flame_shortsword"))
 assert design["items"][0]["model"] == "sword" and design["items"][0]["options"]["runes"] is True and design["items"][0]["colors"]["blade"] == "c83a32", design
+said, design = wish("Four pine trees around a stone well for Godot", dict(items=[dict(model="tree", kind="pine", count=4), dict(model="well")], arrange="grove"))
+assert design["arrange"] == "ring" and design["items"][1]["place"] == "centre", design
+said, design = wish("Make a dual blade fantasy weapon for Godot", one(model="sword", kind="twin"))
+assert design["items"][0]["model"] == "sword"
+parts = ["box 804020 0 0 0 1 .6 .5"]
+said, design = wish("Make an airship gondola prop for Godot", dict(items=[dict(model="airship_gondola")], new=[dict(name="airship_gondola", parts=parts)]))
+assert not design["items"] and design["new"]
+said, design = wish("An axe-like fantasy sword", dict(one(model="sword"), new=[dict(name="axe_head", parts=parts)]))
+assert "new" not in design, "a loose part beside the sword is no axe"
 said, design = wish("A single greatsword, 1.4 meters long", one(model="sword", kind="twin"))
 assert design["items"][0]["kind"] == "broad"
 said, design = wish("A square with a stone well for Godot", dict(items=[dict(model="well", count=4)], arrange="square"))
@@ -287,7 +296,7 @@ assert said == "Nothing added: too heavy. There is no picture, because it could 
 said, _ = wish("Build an oak tree and save it as STL")
 assert "STL" in said and "FBX, GLB or OBJ" in said and not seen
 said, _ = wish("Build a robot for Godot", "run python", "no", "never")
-assert said.startswith("Nothing added: Answer with one JSON object")
+assert said.startswith("Nothing added: your AI found no way to build that.")
 said, _ = wish("Build an oak tree", dict(decline=True))
 assert "new Blender asset" in said
 state["catalog"] = None

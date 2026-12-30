@@ -3279,7 +3279,15 @@ def laid(design, palette):
     all_ = [(prop, spec) for k, item in enumerate(items) for prop, spec in several(item, rng, palette, 100 * k + design.get('seed', 1))]
     all_ += fresh(design, rng, palette)
     out = []
-    if len(all_) == 1:
+    if how == 'ring' and len(all_) > 1 and (middle := next((q for q in all_ if q[1].get('place') == 'centre'), None)):
+        rest = [q for q in all_ if q is not middle]      # the others stand around it
+        wide = max(max(reach(prop)) for prop, _ in rest)
+        far = max(max(reach(middle[0])) + wide * 1.25, wide * 1.12 / math.sin(math.pi / max(3, len(rest))), design.get('apart', 0) / 2 / math.sin(math.pi / max(3, len(rest))))
+        out = [(middle[0], 0, 0, 0, middle[1])]
+        for i, (prop, spec) in enumerate(rest):
+            a = math.pi / 4 + TAU * i / len(rest)
+            out.append((prop, far * math.cos(a), far * math.sin(a), inward(far * math.cos(a), far * math.sin(a)), spec))
+    elif len(all_) == 1:
         out = [(all_[0][0], 0, 0, 0, all_[0][1])]
     elif how == 'row' or how == 'single':
         x, last = 0, None
