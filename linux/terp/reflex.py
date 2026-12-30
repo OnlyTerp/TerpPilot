@@ -1632,6 +1632,19 @@ def launch_question(text: str) -> bool:
     return False
 
 
+_NODS = frozenset(("ok", "okay"))
+
+
+def in_dialog(text: str, screen) -> list[Step] | None:
+    """"Cancel", or "OK": the button with exactly this name, in the dialog that is open. None if there is no dialog, or not one such button."""
+    if screen is None or getattr(screen, "dialog", None) is None or screen.partial:
+        return None
+    want = clean(text)
+    want = "ok" if want in _NODS else want
+    hits = [r for r in screen.rows if r.kind == "button" and r.enabled and not r.web and ("ok" if clean(r.label) in _NODS else clean(r.label)) == want]
+    return [Step(s) for s in _click(hits[0])] if want and len(hits) == 1 else None
+
+
 def match(text: str, screen=None, desktop=None, context: dict | None = None) -> list[Step] | None:
     """What to do for these words, all of it, or None when a model has to."""
     ctx = dict(context or {})
@@ -1655,6 +1668,8 @@ def match(text: str, screen=None, desktop=None, context: dict | None = None) -> 
         return [got]
     if words.is_stop(text) or words.is_goodbye(text):
         return None                                 # whoever listens knows these before asking here
+    if ctx.get("nods") and clean(text) in _NODS:
+        return in_dialog(text, screen)
     if (last := ctx.get("last")) and (fixed := corrected(text, last)):
         at = _Look(screen, desktop, ctx)
         got = _find(fixed[0], at)

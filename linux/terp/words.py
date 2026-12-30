@@ -90,6 +90,16 @@ def is_stop(text: str) -> bool:
     return bool(mandarin_stop(text) or _STOP.fullmatch(clean(text))) or _foreign_stop(text)
 
 
+# Of the words for stop, those that also stand on a button.
+_CANCEL = re.compile(r"(?:please )?(cancel|abbrechen|cancelar|cancela|annulla|annule|取消)(?: please)?")
+
+
+def cancels(text: str) -> str:
+    """The name of the button, if these words are nothing but that."""
+    m = _CANCEL.fullmatch(clean(text)) if "?" not in text else None
+    return m[1] if m else ""
+
+
 _ENOUGH = re.compile(r"(?:(?:ok|okay|alright|all right|yeah|yep|terp ?pilot|terp|right|perfect|nice|cool|and|just|you can|please) )*(?:stop (?:the )?scroll(?:ing)?|stop there|(?:right )?there|that's (?:good|enough|fine|it|perfect)|"
                      r"enough|hold it|hold up|pause|pause it|pause (?:the )?scroll(?:ing)?|wait|good|quit scrolling|don't scroll)(?: (?:please|now|there|terp ?pilot|terp|for now|thanks|thank you))*")
 

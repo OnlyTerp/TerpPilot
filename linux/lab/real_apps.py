@@ -723,7 +723,7 @@ def _(b):
     yield lambda: (seen, b.titles()), ([True], ["Report.pdf"])
     b.do("print this", "key ctrl+p\nlook", 'done shows "Copies" "Here is the print window."')
     seen.append(b.until(lambda: b.title == "Print"))
-    b.do("press cancel")
+    b.pilot.run("cancel", work=lambda: b.pilot.answer_dialog("cancel"))                  # as app.py does it when there is nothing to stop
 
 
 # ---- a terminal ----

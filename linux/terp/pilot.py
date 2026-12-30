@@ -399,6 +399,7 @@ class Pilot:
         self._draft: tuple[Screen, int, str, str] | None = None     # the last thing done, if that was writing in a box. Only that can be erased without a model
         self._marked = False
         self._last_goal = ""
+        self._told_at = float("-inf")
         self._last_timer: tuple[str, float] | None = None
         self._open_question = self._replying = False                # the last job ended with a question of ours, and this one may be the answer
         self._local_question = self._local_goal = False
@@ -541,6 +542,7 @@ class Pilot:
             self._local_question = self._open_question and self._local_goal
             self._number_question = (self._number_goal, self._number_epoch) if self._open_question and self._number_goal else None
             self._site_question = None
+        self._told_at = time.monotonic()
         ms = int(1000 * (time.monotonic() - self.started - self.waited))
         return Told(status, say, list(self.steps), ms, self.used_model, aloud and bool(say), undo, voice, withheld=self._withheld)
 
@@ -663,6 +665,12 @@ class Pilot:
                 with self.lock:
                     self._last_goal = goal
                     self._last_timer = timer if epoch == self._open_epoch and not self.halted else None
+
+    def answer_dialog(self, name: str) -> Told:
+        """The one button with this name in the dialog that is in front. Without one, nothing happens. Runs as the `work` of a request."""
+        self.screen = s = self._front()
+        found = self.reflex.in_dialog(name, s) if self.reflex and s is not None and not isinstance(s, (Whole, Veil)) and self._reads(s) else None
+        return (self._short(found, []) or self._finish("fail", f"I couldn't press {name}.")) if found else self._finish("stopped")
 
     def _after_report(self, result: Told, app: str) -> Told:
         # Same job and Stop event, but only the owner's final clause goes
@@ -1141,7 +1149,9 @@ class Pilot:
             return list(self.screen.rows) if s is not None and self._reads(s) else []          # not s: a part of it may only be drawn, and then it was put into other hands
         context = dict(rolling=self.rolling, sought=self._sought is not None and self.screen is not None and self._sought[3].key == self.screen.key, look=look)
         if not self.guest:
-            context.update(last=self._last_goal, lang=self.lang(), routines=self._routines_for(text), from_voice=from_voice)
+            # An "OK" out loud, right after Terp has said something, is meant for Terp and not for a dialog.
+            context.update(last=self._last_goal, lang=self.lang(), routines=self._routines_for(text), from_voice=from_voice,
+                           nods=self._direct and not self._replying and not (from_voice and time.monotonic() - self._told_at < 10))
         with self.lock:
             if self._choice and not self.guest:
                 context["choice"] = len(self._choice[0])

@@ -43,6 +43,7 @@ Nothing outside your own home folder is changed, except for the system packages 
 | Tap Ctrl+Alt+L | Starts listening. Tap again to end |
 | Hold Ctrl+Alt+L | Listens while you hold it, on desktops that tell when a key is let go |
 | "Stop", or the Stop button | Ends whatever it is doing |
+| "Cancel" or "OK" while a dialog is open | Presses that button, if Terp has nothing to stop. While it does or asks something, "cancel" ends that, as always. An "OK" within ten seconds after Terp said something is taken as an answer to Terp |
 | The icon next to the clock | Talk, type, open the window, settings, quit |
 | `terppilot` | Starts it, or shows its window |
 
@@ -233,7 +234,7 @@ The first table was measured on 25 December 2026, on the version before its firs
 
 **Everyday jobs in real apps**, 30 December 2026, on a shared cloud machine with 4 cores and Ubuntu 24.04, on hidden desktops. Short commands as a person says them, and where a model would be asked, scripted steps instead of a model. The saved file, the folder or the window decided, not what Terp said. 57 jobs in 15 apps: Files, Thunar, LibreOffice Writer and Calc, Mousepad, Text Editor, Evince, Xfce Terminal, Galculator, KeePassXC, Transmission, VLC, Audacity, Image Viewer, Archive Manager, and an app that starts slowly.
 
-| | Before the repairs, Openbox | After, Openbox ([record](../../results/2026-12-30-linux-real-apps.json)) | After, Xfwm4 | After, Sway |
+| | Before the repairs, Openbox | After, Openbox | After, Xfwm4 | After, Sway |
 |---|---|---|---|---|
 | Right | 29 of 57 | **57 of 57** | 57 of 57 | 49 of 52 |
 | Said "done" and it was not | 4 | 0 | 0 | 0 |
@@ -242,6 +243,7 @@ The first table was measured on 25 December 2026, on the version before its firs
 | The whole run | 238 s | 127 s | 134 s | 142 s |
 
 - **These numbers are too high for apps and jobs it has never seen.** Terp was repaired with these same jobs.
+- **Every job of the run on Openbox**, with what was expected and what came of it, is in [this record](../../results/2026-12-30-linux-real-apps.json).
 - **Not one lucky run.** With the last repairs in, Openbox had 57 of 57 twice in a row and Xfwm4 three times. The runs before had found two faults that only showed now and then.
 - **They say nothing about how good a model is.** The steps were written down beforehand.
 - **On Sway** KeePassXC, VLC and Audacity were left out. What failed there: the first window of Transmission, which has no title and does not come to the front (twice), and "restore" for a window that Sway had put in its tiles.
