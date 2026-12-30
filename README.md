@@ -98,6 +98,7 @@ Ask me what it should run on, then keep going until the health check passes.
 |---|---|---|
 | **Work in your apps** | "Add an order for Ada, two brass gears, high priority." "I'll do the first one, you do the rest." "Like every post about cats on this page." "Check this before I send it." | [Your apps](docs/APPS.md) |
 | **Run agents and message yours** | "Have an agent compare these three laptops while I keep working." "Ask Hermes to draft a test plan." "Start a T3 Code thread to review my changes." | [Agents](docs/TEAM.md) |
+| **Make a game or a site** | "The jump feels floaty, fix it." "Run it again." "That's worse, go back." It hands what is wrong to your coding agent with a picture and the errors | [Run it, fix it, run it again](docs/CODING.md#run-it-fix-it-run-it-again) |
 | **Write code by voice** | "Run the tests." "What did I change?" "Go to line forty two." Add-ons that are off until you switch them on | [Coding by voice](docs/CODING.md) |
 | **Draw and explain** | "Explain how a candlestick chart works, draw it." "Circle the subscribe button." "Show me how to turn on dark mode here." | [Drawing and teaching](docs/DRAW.md) |
 | **Remember and repeat** | "When I say stream mode, open OBS and Discord." "Watch me do this: send the weekly report." "Make a lesson out of that." "Wake me at half past six." | [Routines and reminders](docs/ROUTINES.md) |

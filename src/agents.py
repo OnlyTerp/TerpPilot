@@ -5261,7 +5261,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             team["got" if text else "lost"][key] = text or lost or "wrote nothing back"
             over = len(team["got"]) + len(team["lost"]) == len(team["names"])
         if over:
-            self.pool.submit(self.differ, team)
+            self.pool.submit(team.get("then") or self.differ, team)         # then: whoever asked goes on with the answer himself, see playtest.py
 
     def differ(self, team, shut=frozenset()):
         hidden = lambda: {k for k in team["names"] if self.veiled(team["convs"][k])}
