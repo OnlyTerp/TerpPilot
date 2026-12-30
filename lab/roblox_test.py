@@ -580,6 +580,12 @@ class Whole(Ground):
         self.assertIn("Both things", said)
         self.assertEqual((len(self.asked), len(self.run.edits)), (3, 1))        # the first version is out again, so one undo is enough
 
+    def test_a_word_left_over_is_not_done(self):
+        self.answers = [LIST, LIST, DOOR]
+        said = self.say(WISH.rstrip(".") + ", but only every Sunday.")
+        self.assertIn("I did not check: sunday", said)
+        self.assertFalse(said.done, "one word of his was never looked at")
+
     def test_no_yes_no_code_and_nothing_put_in(self):
         self.answers = [LIST, DOOR]
         self.host.approve = lambda what, item="": self.cards.append((what, item)) or "Build" not in what
