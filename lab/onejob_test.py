@@ -207,15 +207,14 @@ class Editor(ledger_test.Lab):
 
     def test_editor_exposes_only_the_focused_menu_entry_on_the_page(self):
         knobs = pilot.knobs
-        page = ledger_test.rig.Page(dict(role="MenuItem", label="File"))
+        page = ledger_test.rig.Page(dict(role="MenuItem", label="File", el=ledger_test.Fake(CurrentName="File")))
         top = page.rows[1]
         first = ledger_test.Fake(CurrentName="New Text File Ctrl+N", CurrentIsEnabled=True, CurrentIsOffscreen=False)
-        folder = ledger_test.Fake(CurrentName="Open Folder... Ctrl+K Ctrl+O", CurrentIsEnabled=True, CurrentIsOffscreen=False)
-        page.doc = object()
+        folder = ledger_test.Fake(CurrentName="Open Folder... Ctrl+K Ctrl+O", CurrentIsEnabled=True, CurrentIsOffscreen=True)
         menu = ledger_test.Fake(CurrentName="File", CurrentIsOffscreen=False)
         page.tap = lambda *xy: page.rows.update({2: dict(top, id=2, label=first.CurrentName, el=first)})
         def children(root, role):
-            if root is page.doc and role == knobs.MENU:
+            if root is top["el"] and role == knobs.MENU:
                 return [menu] if 2 in page.rows else []
             return [first, folder] if root is menu and role == knobs.MENUITEM else []
         with patch.object(knobs, "tops", return_value=[]), patch.object(knobs, "opener", return_value=True), \

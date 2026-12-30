@@ -1535,23 +1535,27 @@ def page_menu(page, path, r, check=lambda: None):
     had, before = {x["id"] for x in page.steady().body}, tops(page.at["pid"])
     x, y = page.point(r)
 
-    def named_menu():
-        menus = [m for m in elements(page.doc, MENU) if not m.CurrentIsOffscreen and flat(m.CurrentName) == flat(r["label"])]
+    def named_menu(parent):
+        menus = [m for m in elements(parent, MENU) if not m.CurrentIsOffscreen and flat(m.CurrentName) == flat(parent.CurrentName)]
         if len(menus) > 1:
-            raise ValueError(f"more than one menu says {r['label']!r}")
+            raise ValueError(f"more than one menu says {parent.CurrentName!r}")
         return menus[0] if menus else None
 
     def popped(wait, parent=None):
         last, end = None, time.perf_counter() + wait
         while time.perf_counter() < end:
             check()
-            if parent is not None:
-                # Only the focused entry may be a page row. VS Code puts the whole menu
-                # beside its button under the same name, not inside the button.
-                root = named_menu() if parent is r["el"] and page.doc else None
-                menu = [(e.CurrentName or "", bool(e.CurrentIsEnabled), e) for e in elements(root or parent, MENUITEM) if not e.CurrentIsOffscreen]
+            if parent is not None and (root := named_menu(parent)):
+                # VS Code marks every entry but the focused one offscreen. Use only
+                # the visible named submenu of this button, not the whole document.
+                menu = [(e.CurrentName or "", bool(e.CurrentIsEnabled), e) for e in elements(root, MENUITEM)]
                 if menu:
-                    return menu
+                    labels = [(label, enabled) for label, enabled, _ in menu]
+                    if labels == last:
+                        return menu
+                    last = labels
+                    time.sleep(.12)             # during the opening animation Invoke succeeds but nothing happens
+                    continue
             rows = [x for x in page.steady().body if x["id"] not in had and x["role"] in PICK and x["label"]]
             rows = [x for x in rows if x["role"] == "MenuItem"] or rows
             if rows and [x["id"] for x in rows] == last:
@@ -1570,7 +1574,7 @@ def page_menu(page, path, r, check=lambda: None):
         return []
     button = opener(r["el"]) if r["role"] in ("Button", "SplitButton", "MenuItem", "Hyperlink") else None
     parent = r["el"] if button and r["role"] == "MenuItem" else None
-    if parent is not None and page.doc and named_menu():
+    if parent is not None and named_menu(parent):
         raise ValueError(f"the menu {r['label']!r} is already open; choose from its entries")
     if button:
         page.tap(x, y)
