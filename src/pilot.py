@@ -7002,26 +7002,30 @@ class TerpPilot:
 
     def form_failure(self, say):
         """Give a stopping point without saying the form was submitted."""
-        if self.stuck and self.stuck[0].get("do") in ("set", "click") and (self.filled or self.stuck[0]["do"] == "set"):
-            say = plain.stuck(*self.stuck, 0)
-        if not self.window:
-            return say
-        if not say or say.startswith("I found no way"):
+        if say.startswith("I found no way"):
+            say = ""                            # not evidence that nothing changed
+        if self.stuck and (not say or self.stuck[0].get("do") in ("set", "click") and (self.filled or self.stuck[0]["do"] == "set")):
+            say = plain.stuck(*self.stuck, 0 if self.filled else len(self.steps))
+        if not say and self.window:
             window = self.window
             before = self.looked.get(window.at["window_id"], window)
             if horizon.current_rows(window):
-                say = truth.form_blocker(self.goal, window, before, self.touched) or say
+                say = truth.form_blocker(self.goal, window, before, self.touched)
             elif self.filled:
                 say = "I couldn't read the rest of the form."
-        return truth.form_progress(self.trail, say) if self.filled and say else say
+        if self.filled:
+            return truth.form_progress(self.trail, say or "What should I do next?")
+        if say:
+            return say
+        if self.steps:
+            return self.honest() or self.unsure("")
+        return "What should I do next?" if self.before else "Which app or control do you mean?"
 
     def unsure(self, lack):
         """The same when there is nothing special about the last press: what he should see by now and does not, and what is new there."""
         press, window = self.pressed, self.window
         if not self.steps:
-            if self.stuck:
-                return plain.stuck(*self.stuck, 0)
-            return self.form_failure("") or ("What should I do next?" if self.before else "Which app or control do you mean?")
+            return self.form_failure("")
         new = list(press.new(window).values()) if press and window and press.window == window.at["window_id"] else []
         return plain.unseen(press and f"{press.did} {press.name}", lack, [t for t in new if re.search(r"[^\W\d]{2}", t)][:2] if len(new) < 15 else ())
 

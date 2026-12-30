@@ -144,6 +144,10 @@ check("a partial form: tell him where it stopped", f.v["seats"] == "3" and not f
 f, r, m = job("Set Note to lavender and open the next page", put(5, "lavender"), '{"do":"fail","say":"Next is missing."}')
 check("a later failure reports the field, not its contents", f.v["note"] == "lavender" and "Note" in r["say"]
       and "Next" in r["say"] and "lavender" not in r["say"] and r["status"] != "done", r)
+f, r, m = job("Set Note to lavender and open the next page", put(5, "lavender"), '{"do":"fail","say":"I found no way to do that, so I changed nothing."}')
+check("a generic refusal cannot deny a completed edit even with no visible form error",
+      f.v["note"] == "lavender" and "Note" in r["say"] and "lavender" not in r["say"] and "found no way" not in r["say"]
+      and "changed nothing" not in r["say"] and r["status"] != "done", r)
 f, r, m = job("Tick Take out the bins", '{"do":"fail","say":"I found no way to do that."}')
 check("no step taken: name the missing change, not a retry of the whole job",
       not f.v["bins"] and "Take out the bins" in r["say"] and "off" in r["say"] and "found no way" not in r["say"], r)

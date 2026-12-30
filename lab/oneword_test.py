@@ -97,7 +97,8 @@ def pretend():
     r, w, b = run("Save it", ['click 2\ndone shows "Saved" "Saved."'], lambda w, id: w.labels.__setitem__(0, "Two guests, one table"))
     check("else he hears what is missing and what is there", r["status"] == "unverified" and '"Saved"' in r["say"] and "Two guests, one table" in r["say"], r["say"])
     r, w, b = run("Fill in the name and save", ['set 1 "Ada"\nclick 2\ndone shows "Saved" "Saved."'], fails=(2,))
-    check("a step that did not go is named, and what went before it", r["status"] == "unverified" and "I couldn't press Save" in r["say"] and "One step done" in r["say"], r["say"])
+    check("both the completed field and the failed button, never the private value", r["status"] == "unverified"
+          and "I couldn't press Save" in r["say"] and "filled in Name" in r["say"] and "Ada" not in r["say"], r["say"])
     r, w, b = run("Press the blue one", ['click 77\ndone shows "Blue" "Pressed."'])
     check("nothing was done, and he hears that", r["status"] in ("unverified", "ask") and not w.pressed and not r["steps"], r)
     check("a missing control is not a claim that nothing changed", "changed nothing" not in r["say"] and "no way" not in r["say"], r["say"])
