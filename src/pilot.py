@@ -72,6 +72,7 @@ import reflex
 import saves
 import sent
 import settled
+import sentproof
 import signals
 import small
 import tastes
@@ -3390,6 +3391,13 @@ class TerpPilot:
                         outline_hwnd = dialog
         if what and page and do == "click" and not painted and not background:
             getattr(window, "reach", bool)(row)     # raises if something lies over it: then there is nothing to ask him yet
+        if page and (send := sentproof.interface(step, window, row)):
+            if self.guest or background or painted or before_press or menu_offer or step.get("careful"):
+                raise Stop("Use the mail, chat or calendar step so I can verify the result.")
+            if gate:
+                step, row = verified(step, row)
+            check(final=True)
+            return self.serve(send, window)       # reads the whole draft and asks for this one send
         if what:
             time.sleep(.06)
             native_row = row and not page and not painted and not getattr(window, "term", None)
@@ -4385,7 +4393,7 @@ class TerpPilot:
                     self.brought = [x for x in self.brought if x[1] != back[:6000]][-63:] + [(time.time(), back[:6000])]
                 self.unseen = self.unseen or getattr(extra, "UNSEEN", False)
             self.left = " ".join(x for x in (step["do"] == "tweak" and self.left, back) if x) if isinstance(back, str) and (step["do"] in ("pick", "tweak") or step["do"] == "agent" and step.get("act") in ("brief", "check")) else ""
-        except (Halt, Unsure, BoardChanged, DirectionChanged, DragCorrected, bars.Said, Barred):
+        except (Halt, Unsure, BoardChanged, DirectionChanged, DragCorrected, bars.Said, Barred, settled.Unsettled):
             raise
         except No:
             self.bars.heed(doing)
@@ -4833,6 +4841,7 @@ class TerpPilot:
         self.came = []                      # what the steps of this request brought back so far
         self.read_together = None
         self.report = ""                    # what an add-on counted itself: that is told, not what the brain expected
+        self.delivery = ""                  # set only after a durable outgoing receipt, never by planner text
         self.trail, self.goal, self.taken, self.ahead = [], goal, None, []
         self.provisional = None
         self.glanced = None                 # the window that the rules for short commands have just read for this request, and in which they did nothing
@@ -5696,6 +5705,9 @@ class TerpPilot:
             if self.report and not (later or game and game.followup.pending) and status in ("done", "unproven", "stopped", "declined"):
                 after = status == "done" and self.steps and not self.host.owner(self.steps[-1]["do"])      # something else came after it
                 say, extra["report"] = f"{self.report} {say}" if after else self.report, True
+            if status in ("done", "answer") and (missing := sentproof.unsupported(say, self.window, self.delivery)):
+                status, say = "unproven", missing
+                extra.pop("proof", None)
             if self.past.report and status != "stopped" and not (later or game and game.followup.pending):
                 ok, back = self.past.report
                 status, say = ("ask" if back.endswith("?") else "answer") if status == "done" and not ok else status, back if all(s["do"] == "undo" for s in self.steps) else f"{back} {say}"
@@ -6775,6 +6787,7 @@ class TerpPilot:
                     return finish("stopped", "")
                 except settled.Unsettled as e:
                     self.drop()
+                    self.report = ""            # an earlier step cannot speak for this one
                     return finish(e.status, str(e))
                 except PermissionError as e:
                     self.emit("repair", code=step_code(e), why=str(e))
@@ -7955,7 +7968,7 @@ class TerpPilot:
                     dict(do="tab", window=hit.value[0], id=hit.value[1]) if hit.kind == "far tab" else dict(hit.value, do="timer") if hit.kind == "timer" else
                     dict(dict(do="pc"), **(hit.value if isinstance(hit.value, dict) else dict(act=hit.value))))
             if hit.kind == "click":
-                if self.risk(step, page):
+                if self.risk(step, page) or web and sentproof.interface(step, page, hit.value):
                     return None                 # this one has to be asked about, with everything around it
                 seen = hit.value.get("seen") or hit.value.get("letters")
                 spot = self.aim(hit.value, page) if web and not seen else None
@@ -8214,6 +8227,8 @@ class TerpPilot:
                     return end("unproven", self.kept.say(), quick=False)
                 if self.kept and self.kept.state == "no":
                     ran[-1] += f" ({self.kept.say()})"
+        except settled.Unsettled as e:
+            return end(e.status, str(e), quick=False)
         except PermissionError as e:
             return end(*self.sorry(e))
         except Halt:

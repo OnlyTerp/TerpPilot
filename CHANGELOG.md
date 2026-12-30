@@ -2,6 +2,9 @@
 
 Every release, the newest first. To get it, say "update yourself", or close TerpPilot and run `update.cmd` (before 0.5.0 only that): your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
+## Next release
+
+- **Check what went out.** For web mail, chats and calendar entries, TerpPilot looks for the message or saved entry. If it cannot tell, it says so and does not try again on its own. Try this: "Did that go out?"
 ## 0.5.4
 
 ### New

@@ -22,7 +22,7 @@ LEFT = dict(pay="pay for anything", publish="publish anything", push="push anyth
 WORK = {"cells", "doc", "gsheet", "gdoc", "pdf", "pick", "git", "hub", "build", "media", "tool", "code", "editor", "engine", "roblox", "blender", "mail", "event", "chat", "fill", "terminal", "loop", "retouch"}
 FILES = {"file", "tidy", "copy", "paste", "shot", "screenshot", "record", "undo"}
 READS = {"git": {"", "status", "branch", "branches", "log", "who", "stashes", "conflicts", "projects", "diff"}, "hub": {"", "waiting", "list", "checks", "read"}, "build": {"wait", "status", "failed", "error"},
-         "mail": {"find", "read"}, "chat": {"read", "unread", "find"}, "event": {"read", "find"}, "editor": {"references", "definition"}}
+         "mail": {"find", "read", "receipt"}, "chat": {"read", "unread", "find"}, "event": {"read", "find"}, "editor": {"references", "definition"}}
 EITHER_WAY = re.compile(r"(?i)\b(?:if (?:it|that|this|they|the|any|something|anything)\b.*\b(?:fails?|breaks?|broken|red|not|doesn.?t|isn.?t|can.?t|errors?)|otherwise|either way|anyway|regardless|no matter|in any case|even if)\b")
 
 
