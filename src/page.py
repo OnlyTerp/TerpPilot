@@ -1606,7 +1606,9 @@ class Page(Window):
             some = [some.GetElement(n) for n in range(min(some.Length, 200))]
             if any("busy=true" in (e.GetCurrentPropertyValue(30102) or "") or e.CurrentControlType == 50012 for e in some):       # what a part says of itself; a progress bar
                 return False
-            return rests > 1.2 or any(e.CurrentControlType not in (50006, 50026, 50030) and (e.CurrentAriaRole or "").casefold() != "heading" and (e.CurrentName or "").strip() for e in some)       # 500..: a picture, a group, the page itself
+            words_ = rests > 1.2 or any(e.CurrentControlType not in (50006, 50026, 50030) and (e.CurrentAriaRole or "").casefold() != "heading" and (e.CurrentName or "").strip() for e in some)       # 500..: a picture, a group, the page itself
+            # The frame can be filled between the reading and this look: then nothing is busy any more, and what was read is still the frame.
+            return words_ and (not self.begun[1] or changes.mark(self.at["window_id"]) == self.begun[1])
         except comtypes.COMError:               # it changed just now
             return False
 
