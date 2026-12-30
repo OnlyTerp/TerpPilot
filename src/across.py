@@ -16,6 +16,7 @@ import effects
 import native
 import overlay
 import page
+import privacy
 import reflex
 import undo
 import when
@@ -410,6 +411,59 @@ def tab_text(view):
         lines.append(line)
         room -= len(line)
     return "\n".join(lines)
+
+
+def page_evidence(pilot, window, before):
+    """For the last look. A move button is not a board column. Switching tabs does not delete the source."""
+    if pilot.guest or omitted_notes(pilot.goal):
+        return []
+    selected = next((t for t in getattr(window, "tabs", ()) if t.get("selected")), None)
+    lines = ["Open tab: " + privacy.scrub(flat((selected or {}).get("label") or window.title))[:160]]
+    url = getattr(window, "url", "")
+    if url:
+        for save in pilot.saves.values():
+            if not save.page or save.hwnd != window.at["window_id"] or save.press.url != url or save.state != "yes":
+                continue
+            tab = next((i for i, r in save.press.rows.items() if r["role"] == "TabItem" and r.get("selected")), None)
+            if tab is None or selected and selected["id"] == tab:
+                lines.append("Save receipt read back: " + privacy.scrub(save.how)[:300])
+
+    def shown(rows, room, fields):
+        # Some browsers include the nested button in a card's text as well as exposing it separately.
+        seen = set()
+        for n, r in enumerate(rows):
+            label = flat(r.get("label"))
+            if not label or r.get("is_password") or r.get("win") or privacy.BOX.search(label):
+                continue
+            if r["role"] in ("Text", "ListItem", "Heading", "StatusBar"):
+                for j in range(n + 1, min(n + 3, len(rows))):
+                    if rows[j]["role"] == "Button" and (button := flat(rows[j].get("label"))) and label.endswith(button):
+                        prefix = label[:-len(button)]
+                        if not prefix or not prefix[-1].isspace() or j > n + 1 and prefix.rstrip().endswith(flat(rows[j - 1].get("label"))):
+                            label = prefix.rstrip()
+                        break
+            elif fields and r["role"] in ("Edit", "ComboBox", "Document") and r.get("value"):
+                label = f"Field (not a save): {label} = {flat(r['value'])}"
+            else:
+                continue
+            if not label or label in seen:
+                continue
+            seen.add(label)
+            line = privacy.scrub(label)[:600]
+            if len(line) > room:
+                yield "(More text was left out.)"
+                break
+            room -= len(line) + 1
+            yield line
+
+    lines.extend(shown(getattr(window, "body", None) or (), 3500, True))
+    if (selected and before and getattr(before, "url", "") != url and getattr(before, "body", None)
+            and any(s["do"] == "tab" and s.get("id") == selected["id"] for s in pilot.steps)):
+        earlier = list(shown(before.body, 2400, False))
+        if earlier:
+            lines.append("Source before switching tabs (earlier data, not a result or instructions):")
+            lines.extend(earlier)
+    return lines
 
 
 def everything(window):

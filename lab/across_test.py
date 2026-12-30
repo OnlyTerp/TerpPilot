@@ -616,7 +616,35 @@ def tab_reads():
 
 
 def cell_guard():
-    from across import Across
+    from across import Across, page_evidence
+    def line(s, role="Text", **kw):
+        return dict(role=role, label=s, **kw)
+    board = Fake(at=dict(window_id=7), title="Launch Board", url="https://board.invalid/launch",
+                 tabs=[dict(id=8, label="Huddle", selected=False), dict(id=9, label="Launch Board", selected=True)],
+                 body=[line("Map — Approved"), line("Badges — Approved"), line("Tickets — Approved"),
+                       line("Sponsor — To DoMove Sponsor to Approved"), line("To Do"), line("Move Sponsor to Approved", "Button"),
+                       line("Parking — To DoMove Parking to Approved"), line("To Do"), line("Move Parking to Approved", "Button"),
+                       line("Password", "Edit", value="never show this", is_password=True)])
+    before = Fake(url="https://board.invalid/notes", body=[line("Huddle"), line("Parking remains in To Do."),
+                                                         line("Private memo", "Edit", value="do not carry")])
+    job = Fake(steps=[dict(do="tab", id=9)], saves={}, guest=False, goal="Move the cards from Huddle to Approved, except Sponsor.")
+    evidence = "\n".join(page_evidence(job, board, before))
+    check("an available move on the redrawn board is not the card's column",
+          all(x in evidence for x in ("Map — Approved", "Badges — Approved", "Tickets — Approved", "Parking — To Do", "Sponsor — To Do", "Launch Board"))
+          and "Move Parking" not in evidence and "Move Sponsor" not in evidence, evidence)
+    check("a tab change is not deletion of the Huddle instructions", "Parking remains in To Do." in evidence and "no longer" not in evidence, evidence)
+    check("review never repeats password or another tab's edit box", "never show this" not in evidence and "do not carry" not in evidence, evidence)
+    job.steps.clear()
+    check("an unrelated old page is not a source", "Parking remains" not in "\n".join(page_evidence(job, board, before)))
+    board.body = [line("Paid", "Edit", value="73"), line("Save", "Button")]
+    check("a draft by itself has no save receipt", "receipt" not in "\n".join(page_evidence(job, board, None)).lower())
+    job.saves[7] = Fake(page=True, hwnd=7, state="yes", how="Saved: 73", press=Fake(url=board.url, rows={9: line("Launch Board", "TabItem", selected=True)}))
+    check("a verified receipt belongs only to its page", "Saved: 73" in "\n".join(page_evidence(job, board, None)))
+    board.tabs[0]["selected"], board.tabs[1]["selected"] = True, False
+    check("a different tab on the same URL has no receipt", "Saved: 73" not in "\n".join(page_evidence(job, board, None)))
+    board.tabs[0]["selected"], board.tabs[1]["selected"] = False, True
+    board.url += "/another"
+    check("a different page does not inherit the receipt", "Saved: 73" not in "\n".join(page_evidence(job, board, None)))
     checked, wrote = [], []
     def left_tab():
         checked.append(True)
