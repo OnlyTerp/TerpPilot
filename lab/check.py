@@ -264,7 +264,7 @@ ELSEWHERE["longday"] = "Chrome, Electron and a hidden desktop: `longday.py short
 TESTS.insert(8, "access_test.py"); STRICT.add("access"); ELSEWHERE["screenreader"] = "a hidden desktop"
 MISTAKES = "UndefinedName UndefinedLocal UndefinedExport ImportStarUsage DuplicateArgument IfTuple AssertTuple IsLiteral MultiValueRepeatedKeyLiteral RaiseNotImplemented ReturnOutsideFunction".split()
 TESTS.append("meter_test.py")
-TESTS.append("office_odd_test.py")
+TESTS.append("office_odd_test.py"); TESTS.append("drafting_test.py")
 TESTS.append("fault_test.py"); STRICT.add("fault")          # where it went wrong, and never a word of what it was about
 TESTS.append("gallery_test.py")
 TESTS.append("whendeep_test.py")

@@ -1,0 +1,280 @@
+"""New slides and papers from notes, without Office and without a model.
+
+    python lab/drafting_test.py
+
+The model is a list of answers written here, the program that shows the draft is a stand-in, and the files are real ones. It says that nothing gets into a draft
+that the notes do not have, that the files hang together, and that a change and its undo touch only drafts. How the pages look has to be seen by a person.
+"""
+from here import LAB, ROOT
+import json, posixpath, sys, tempfile, types
+from pathlib import Path
+from unittest.mock import patch
+from xml.etree import ElementTree
+sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
+import native, office, office_stand as stand, pc, undo
+import brand, critic, deckfile, drafting, pack, pageproof, paperfile, story
+
+good, DEVICE = [], types.SimpleNamespace(at=dict(window_id=77, pid=0))
+
+
+def check(name, ok, seen=""):
+    good.append(bool(ok)); print("PASS" if ok else "FAIL", name, "" if ok else f"| {seen!r}"[:600], flush=True)
+def said(f):
+    try: return f()
+    except pc.Trouble as e: return f"NO: {e}"
+
+
+NOTES = """Phones for Harbor Point Dental, Dana Ruiz
+41 missed calls a week, counted in January
+$1,480 a month, 36 months
+go live 3/14, no setup fee if signed by feb 20
+repair would cost 9300 up front
+Support: TBD
+do not promise weekend visits"""
+
+
+def deck(**more):
+    return dict(dict(name="Phones", mood="calm", pages=[
+        dict(page="title", title="New phones at Harbor Point Dental by March 14", sub="For Dana Ruiz"),
+        dict(page="number", title="The front desk loses calls all week", number="41", label="missed calls a week in January", points=[["Price", "$1,480 a month for 36 months"], ["Repair", "$9,300 up front"]]),
+        dict(page="next", title="Sign by February 20 and there is no setup fee", steps=[["Sign the contract", "Dana Ruiz", "February 20"]])], open=["What support costs"]), **more)
+
+
+class Brain:
+    """Answers in turn. The last one is given again."""
+    sees = True
+    def __init__(self, *answers): self.answers, self.heard = list(answers), []
+    def ask(self, text, on_text=None, picture=None, prepare=None, **_):
+        if prepare and not prepare(self): return None
+        self.heard.append(text)
+        a = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        return dict(final=a if isinstance(a, str) else json.dumps(a))
+
+
+def facts():
+    n = story.Notes(NOTES)
+    for text, bad in [("New phones by March 14", []), ("1480 a month", []), ("$1.48k a month", []), ("$1,840 a month", ["1,840"]), ("Live on April 14", ["April"]), ("Signed by Friday", ["Friday"]), ("Repair costs $9,300", []),
+                      ("Call Marcus about it", ["Marcus"]), ("Sign with Dana Ruiz", []), ("19 missed calls", ["19"]), ("Twelve phones", ["twelve"]), ("41 missed calls", []), ("It may work", []), ("Ready in May", ["May"]), ("Live in Q3", ["Q3"]), ("It costs €1,480 a month", ["€"])]:
+        got = n.strange(text)
+        check(f"{text!r} against the notes", [x.casefold() for x in got] == [x.casefold() for x in bad], got)
+    check("things on a page may be counted", not n.strange("Four clinics", 4) and n.strange("Four clinics", 2))
+    s = story.settle(deck(), "slides")
+    check("a sound story passes", not story.false(s, n) and not story.lost(s, n), (story.false(s, n), story.lost(s, n)))
+    check("what is open must be named", story.lost(story.settle(deck(open=[]), "slides"), n) == ["Support"])
+    for title, dull in [("Delivery", True), ("Next steps", True), ("New phones are ready by March 14", False)]:
+        s = deck(); s["pages"][1]["title"] = title
+        check(f"{title!r} as a title", any("is a heading" in x for x in story.poor(story.settle(s, "slides"), n)) == dull)
+    s = deck(); s["pages"][2]["steps"][0][0] = "Price to be confirmed"
+    check("no blanks on a page", any("is a blank" in x for x in story.poor(story.settle(s, "slides"), n)))
+    s = deck(); s["pages"].insert(1, dict(page="quote", words="We love these phones", by="Dana Ruiz"))
+    check("a quote must be word for word", "page 2" in story.false(story.settle(s, "slides"), n))
+    s = deck(); s["pages"].insert(1, dict(page="chart", title="Calls are lost every week", labels=["Jan", "Feb"], values=[41, 44]))
+    check("a chart has only numbers of the notes", "44" in story.false(story.settle(s, "slides"), n)["page 2"])
+    check("a promise that turned round is found", story.turned(story.settle(deck(open=["We promise weekend visits"]), "slides"), n) != [] )
+
+
+def writing():
+    n = story.Notes(NOTES)
+    wrong = deck(); wrong["pages"][1]["points"] = [["Saving", "$5,000 a year"]]
+    b = Brain(wrong, deck())
+    s = story.written(lambda q: b.ask(q)["final"], n, "slides", "slides please", 5)
+    check("an invented number goes back to the writer, by name", len(b.heard) == 2 and "5,000" in b.heard[1] and "5,000" not in json.dumps(s), b.heard[1:])
+    b = Brain(wrong)
+    s = story.written(lambda q: b.ask(q)["final"], n, "slides", "slides please", 5)
+    check("a writer who insists loses it, and the rest stays", len(b.heard) == 3 and "5,000" not in json.dumps(s) and s["pages"][1]["number"] == "41", s)
+    b = Brain("Sorry, no.", "```json\n" + json.dumps(deck()) + "\n```")
+    check("no JSON is asked for once more", story.written(lambda q: b.ask(q)["final"], n, "slides")["pages"] and len(b.heard) == 2)
+    b = Brain("no")
+    check("a writer who never answers makes no file", said(lambda: story.written(lambda q: b.ask(q)["final"], n, "slides")).startswith("NO:"))
+    thin = story.Notes("Client: Birch Art\nPrice: $80\nTerms: TBD")
+    check("two facts carry two pages, not five", thin.carry() == 2 and "At most 2 pages" in story.rules("slides", thin, 5, (), False, False), thin.carry())
+    s = story.closed(story.settle(deck(), "slides"))
+    check("open points stand once, beside the next steps", s["pages"][-1]["open"] == ["What support costs"] and len(s["pages"]) == 3 and drafting.opened(s)["pages"][-1].get("open") is None)
+    worse = deck(); worse["pages"][0]["title"] = "New phones at Harbor Point Dental by April 1"
+    old = story.settle(deck(), "slides")
+    b = Brain(worse)
+    check("a change that brings in a new date is not taken", story.mended(lambda q: b.ask(q)["final"], old, n, "punchier") == old)
+    for kind in ("slides", "offer", "checklist"):
+        s = story.plain(n, kind)
+        check(f"{kind} without a model: only his own words, and what is missing", not story.false(s, n) and s["open"] == ["Support"], (s, story.false(s, n)))
+    b = Brain('{"unfounded":[{"words":"The front desk loses calls all week","why":"only counted"},{"words":"not in the text at all","why":"x"}]}')
+    check("only doubts about words that are there count", len(story.doubted(lambda q: b.ask(q)["final"], old, n)) == 1)
+
+
+def sound(path):
+    """What Office would call damaged: broken XML, links to nowhere, parts without a type, ids given twice."""
+    p, wrong = pack.Pack(path), []
+    for name, raw in p.parts.items():
+        if name.endswith((".xml", ".rels")):
+            ElementTree.fromstring(raw)
+        if name.endswith(".rels"):
+            folder, file = posixpath.split(name)
+            part = posixpath.join(posixpath.dirname(folder), file.removesuffix(".rels")).lstrip("/")
+            wrong += [f"{part} -> {to}" for kind, to in p.links(part).values() if "://" not in to and to not in p.parts]
+        elif name not in p.types and name.rpartition(".")[2] not in p.usual or name.endswith(".xml") and name not in p.types:
+            wrong.append(f"no type: {name}")
+    for name in p.parts:
+        if name.startswith("ppt/slides/") and name.endswith(".xml"):
+            text = p.parts[name].decode()
+            ids = [x for x in __import__("re").findall(r'<p:cNvPr id="(\d+)"', text)]
+            wrong += [f"{name}: id twice"] * (len(ids) != len(set(ids)))
+            wrong += [f"{name}: {r}" for r in __import__("re").findall(r'r:(?:id|embed)="(rId\d+)"', text) if r not in p.links(name)]
+    return wrong
+
+
+ALL = dict(kind="slides", name="All", mood="calm", seed=0, open=[], by="Dana Ruiz", date="", pages=[
+    dict(page="title", title="Every kind of page is here once", sub="For the test"), dict(page="points", title="Three reasons prove it", points=[["One", "first"], ["Two", "second"], "Three"]),
+    dict(page="points", title="Five facts stand in rows", points=[[f"Fact {i}", "what it means"] for i in range(5)]), dict(page="number", title="It costs less", number="$1,480", label="a month", points=[["No", "fee"]]),
+    dict(page="compare", title="Renting beats repair", better="right", left=dict(name="Repair", points=["$9,300"]), right=dict(name="Rent", points=["$1,480"])), dict(page="timeline", title="Four dates count", steps=[["May 1", "Start"], ["May 2", "Go"], ["May 3", "End"]]),
+    dict(page="process", title="Three steps do it", steps=[["Survey", "count"], ["Install", "put"], ["Check", "call"]]), dict(page="table", title="North costs most", head=["Clinic", "Price"], rows=[["North", "$790"], ["Total", "$790"]], total=True, note="Without tax"),
+    dict(page="chart", title="Calls doubled", kind="column", unit="$", labels=["Jan", "Feb"], values=[12, 24.5], mark=1, note="More & more <each> month"), dict(page="quote", title="", words="I drove over instead.", by="A patient"),
+    dict(page="next", title="We need a yes", steps=[["Sign", "Dana", "May 1"]], open=["The price"])])
+
+
+def decks():
+    with tempfile.TemporaryDirectory() as t:
+        t = Path(t)
+        for mood in story.MOODS:
+            for seed in (0, 1):
+                look = deckfile.Look(mood, seed)
+                on = {r: look.rgb(r) for r in ("ink", "accent", "muted", "on", "deep", "paper", "tint")}
+                pairs = [("ink", "paper"), ("accent", "paper"), ("muted", "paper"), ("on", "deep"), ("ink", "tint"), ("muted", "tint")]
+                check(f"{mood} {seed}: everything can be read", all(deckfile.contrast(on[a], on[b]) >= 4.5 for a, b in pairs), [(a, b, round(deckfile.contrast(on[a], on[b]), 1)) for a, b in pairs])
+        words = deckfile.write(ALL, t / "a.pptx")
+        check("a deck of every kind hangs together", not sound(t / "a.pptx"), sound(t / "a.pptx"))
+        p = pack.Pack(t / "a.pptx")
+        slides = [p.parts[f"ppt/slides/slide{i}.xml"].decode() for i in range(1, 12)]
+        check("each title is a real title", all('type="title"' in s for s in slides))
+        check("colours come from the theme, not from the slide", not any("srgbClr" in s for s in slides))
+        check("table, chart and its numbers can be edited", "<a:tbl>" in slides[7] and any(n.endswith(".xlsx") for n in p.parts) and "<c:v>24.5</c:v>" in p.parts["ppt/charts/chart9.xml"].decode())
+        check("the words of every page are told for the check", "Without tax" in words[7] and "Jan" in words[8] and "The price" in words[10], words)
+        got = None
+        try: deckfile.write(dict(ALL, pages=[ALL["pages"][0], dict(page="points", title="Too much", points=[["Word " * 9, "long words " * 60]] * 3)]), t / "b.pptx")
+        except deckfile.Tight as e: got = e.pages
+        check("a page that is too full says which one", got and list(got) == [2] and not (t / "b.pptx").exists(), got)
+        # his own template: what is not a slide stays as it is
+        deckfile.write(dict(ALL, mood="warm", pages=[dict(p, say="Say this.") for p in ALL["pages"]]), t / "Our template.pptx")
+        before = pack.Pack(t / "Our template.pptx").parts
+        deckfile.write(ALL, t / "c.pptx", template=t / "Our template.pptx")
+        after = pack.Pack(t / "c.pptx").parts
+        kept = [n for n in before if n.startswith(("ppt/slideMasters/", "ppt/slideLayouts/", "ppt/theme/theme1"))]
+        check("master, layouts and theme of a template stay byte for byte", kept and all(before[n] == after.get(n) for n in kept))
+        check("none of its old slides are left", not sound(t / "c.pptx") and not any(n.startswith("ppt/notesSlides") for n in after) and sum(n.startswith("ppt/slides/slide") for n in after) == 11, sound(t / "c.pptx"))
+        look = deckfile.Look("calm", 0, ("C8102E",))
+        brand.repainted(t / "a.pptx", t / "d.pptx", look)
+        check("other colours change the theme and no slide", pack.Pack(t / "d.pptx").parts["ppt/slides/slide2.xml"] == p.parts["ppt/slides/slide2.xml"] and b"C8102E" in pack.Pack(t / "d.pptx").parts["ppt/theme/theme1.xml"])
+
+
+def papers():
+    from PIL import Image
+    base = dict(mood="calm", seed=0, by="", date="", open=["The price of lights"], sub="Offer for the Okafors", intro="A new deck.")
+    offer = dict(base, kind="offer", name="Offer", title="A new cedar deck from May 6", blocks=[dict(b="facts", facts=[["Price", "$8,400"], ["Start", "May 6"]]), dict(b="table", title="What it costs", head=["Item", "Price"], rows=[["Labor", "$4,200"], ["Total", "$8,400"]], total=True),
+                 dict(b="points", head="Terms", points=["Half up front", "Not in rain"])])
+    check_list = dict(base, kind="checklist", name="List", title="Ready for the trip", blocks=[dict(b="checks", head="Before", checks=[["Order the bus", "Mr. Hale"], "Water"])])
+    letter = dict(base, kind="letter", name="Letter", title="Water in the storage room", **{"from": ["Mara"], "to": ["Mr. Osei"]}, greeting="Dear Mr. Osei,", body=["The roof leaks.", dict(b="points", points=["Photos"])], closing="Kind regards,", sign=["Mara"])
+    with tempfile.TemporaryDirectory() as t:
+        t = Path(t); Image.new("RGB", (400, 100), "#0b7067").save(t / "logo.png")
+        for s in (offer, check_list, letter):
+            words = paperfile.write(s, t / "a.docx", logo=t / "logo.png")
+            check(f"{s['kind']} hangs together", not sound(t / "a.docx"), sound(t / "a.docx"))
+            check(f"{s['kind']}: what is open stands once at the end", sum("price of lights" in w for w in words) == 1)
+        paperfile.write(check_list, t / "a.docx")
+        body = pack.Pack(t / "a.docx").parts["word/document.xml"].decode()
+        check("boxes can be ticked", body.count("<w14:checkbox>") == 2)
+        paperfile.write(offer, t / "letterhead.docx", logo=t / "logo.png")
+        before = pack.Pack(t / "letterhead.docx").parts
+        paperfile.write(letter, t / "b.docx", template=t / "letterhead.docx")
+        after = pack.Pack(t / "b.docx").parts
+        check("a letterhead keeps its header, footer and styles", all(before[n] == after[n] for n in ("word/header1.xml", "word/footer1.xml", "word/styles.xml")) and b"headerReference" in after["word/document.xml"] and b"cedar" not in after["word/document.xml"] and not sound(t / "b.docx"))
+
+
+def look():
+    from PIL import Image
+    with tempfile.TemporaryDirectory() as t, patch.object(brand.Path, "home", staticmethod(lambda: Path(t) / "nobody")), patch.dict("os.environ", APPDATA=str(Path(t) / "nobody")):
+        t = Path(t)
+        check("nothing there, nothing claimed", brand.find(str(t), True) == brand.Brand())
+        im = Image.new("RGB", (200, 80), "white"); im.paste("#c8102e", (0, 0, 120, 80)); im.save(t / "acme logo.png")
+        b = brand.find(str(t), True)
+        check("a logo gives its colours", b.logo and b.colours and b.colours[0][0] in "BCD" and "logo" in b.told, b)
+        deckfile.write(dict(ALL, mood="warm"), t / "Spring talk.pptx")
+        check("an earlier deck gives its master", brand.find(str(t), True).template == str(t / "Spring talk.pptx"))
+        b = brand.find(str(t), False)
+        check("on paper it gives only colours and fonts", b.template is None and b.colours[0] == deckfile.Look("warm").theme["accent1"] and b.fonts[0] == "Georgia", b)
+        deckfile.write(ALL, t / "Company template.pptx")
+        check("a template goes first", brand.find(str(t), True, "use #123456").template.endswith("Company template.pptx"))
+        (t / "Company template.pptx").write_bytes(b"no zip")
+        check("a damaged template is passed over", not str(brand.find(str(t), True).template).endswith("Company template.pptx"))
+        check("a named colour counts", brand.find(None, True, "in #1f5fbf please").colours == ("1F5FBF",))
+        got = deckfile.Look("calm", 0, ("FFE600",))
+        check("a yellow of his is darkened until it can be read", deckfile.contrast(got.rgb("accent"), got.rgb("paper")) >= 4.5, got.rgb("accent"))
+
+
+def whole():
+    """The order from his words to the file and back, with the real step, the real files and the real undo."""
+    source = stand.Paper(); source.Content.Text = NOTES.replace("\n", "\r") + "\r"
+    front = [office.Word(source)]
+    native.kind = lambda h: "OpusApp"
+    office.DOORS["OpusApp"] = lambda line, h: front[0]
+    host, shown = types.SimpleNamespace(asked=[], private=lambda: None, log=lambda *a, **k: None, terppilot=types.SimpleNamespace(window=DEVICE, past=undo.Past(), check=lambda: None, brain=object())), []
+    x = types.SimpleNamespace(o=office.Office(host))
+    minds = dict(read=Brain(deck()), fast=Brain('{"unfounded":[]}'))
+    host.brain = lambda kind="fast": minds[kind]
+
+    class Doc:
+        def __init__(self, path): self.FullName, self.Saved, self.gone = str(path), True, False
+        def Close(self): self.gone = True
+    def opened(app, path, slides):
+        shown.append(Doc(path)); return shown[-1]
+    def order(words):
+        host.terppilot.goal = words; host.terppilot.past.begin()
+        step = x.o.quick(office.reflex.plain(words), DEVICE)
+        return said(lambda: x.o.serve(step, DEVICE) or x.o.last) if step else None
+    grades = '{"pages":[{"page":1,"grade":4,"fault":"","change":""}]}'
+    from PIL import Image
+    with tempfile.TemporaryDirectory() as t, patch.object(pageproof, "DRAFTS", Path(t).resolve() / "drafts"), patch.object(pageproof, "opened", opened), \
+            patch.object(drafting.Desk, "proof", lambda self, made, path, words, one: (b"", [.8])), patch.object(critic, "drawn", lambda raw: [Image.new("RGB", (320, 180))] * 3):
+        folder = pageproof.DRAFTS
+        files = lambda: sorted(p.name for p in folder.glob("*")) if folder.exists() else []
+        minds["fast"] = Brain('{"unfounded":[]}', grades)
+        got = order("turn this into five slides")
+        check("five asked for, three made, and he is told, with what is open", "Made 3 slides" in got and "asked for 5" in got and "What support costs" in got and len(files()) == 1, got)
+        check("the one who judges the pages never hears the plan", not any("Harbor" in q for q in minds["fast"].heard if "art director" in q) and any("art director" in q for q in minds["fast"].heard))
+        check("the notes stay as they were", source.Content.Text == NOTES.replace("\n", "\r") + "\r" and not host.asked)
+        # the draft is in front now
+        first = shown[-1]
+        front[0] = office.PowerPoint(stand.bag(HWND=5, Presentation=first, Application=None))
+        new = deck(mood="calm"); new["pages"][1]["title"] = "Calls get lost at the front desk"; new["pages"][0]["title"] = "Another first page for Dana Ruiz"
+        minds["read"], minds["fast"] = Brain(new), Brain('{"unfounded":[]}', grades)
+        got = order("make slide 2 punchier")
+        second = shown[-1]
+        s = x.o.drafts[second.FullName.casefold()].story
+        check("one slide changes and no other", "Changed slide 2" in got and s["pages"][1]["title"].startswith("Calls get lost") and s["pages"][0]["title"].startswith("New phones"), (got, s["pages"][:2]))
+        check("the one before is closed and stays on the disk", first.gone and len(files()) == 2)
+        back = undo.take(host.terppilot, {})
+        check("undo brings it back and takes the new one away", back[0] and second.gone and shown[-1].FullName == first.FullName and files() == [Path(first.FullName).name], (back, files()))
+        front[0] = office.PowerPoint(stand.bag(HWND=5, Presentation=shown[-1], Application=None))
+        minds["read"], minds["fast"] = Brain(deck()), Brain(grades)
+        order("make it more serious")
+        check("more serious is another look too", x.o.drafts[shown[-1].FullName.casefold()].story["mood"] == "serious")
+        shown[-1].Saved = False
+        back = undo.take(host.terppilot, {})
+        check("undo leaves a draft alone that he has worked in", not back[0] and Path(shown[-1].FullName).exists(), back)
+        host.terppilot.goal = "what is on slide 2"
+        check("a question about it changes nothing", "ask directly" in said(lambda: x.o.serve(dict(do="doc", draft="change", slide=2), DEVICE)))
+        front[0] = office.Word(source)
+        host.terppilot.goal = "send my notes to Dana"
+        check("the planner alone cannot order a draft", "ask directly" in said(lambda: x.o.serve(dict(do="doc", draft="slides"), DEVICE)))
+        n = len(files())
+        minds["read"] = Brain("no")
+        check("no words, no file", order("turn this into minutes").startswith("NO:") and len(files()) == n)
+        with patch.object(drafting.Desk, "proof", side_effect=pageproof.Unfit("text runs off page 2")):
+            minds["read"], minds["fast"] = Brain(deck()), Brain('{"unfounded":[]}')
+            check("pages that never fit are not handed over", order("turn this into five slides").startswith("NO:") and len(files()) == n, files())
+    x.o.close()
+
+
+for part in (facts, writing, decks, papers, look, whole):
+    try: part()
+    except Exception as e:
+        import traceback; traceback.print_exc(); check(f"{part.__name__} ran to its end", False, e)
+print(f"{sum(good)}/{len(good)}"); sys.stdout.flush(); raise SystemExit(not all(good))

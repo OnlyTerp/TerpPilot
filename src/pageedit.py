@@ -109,7 +109,8 @@ def change(app, title):
             yield
 
 
-def text_plan(app, act, title):
+def text_plan(app, act, title, words=None):
+    """words: {(page, the old ones): the new ones}, from the model. Without them "shorter" only takes wordy phrases out."""
     if hasattr(app, "sheet"):
         raise Trouble("bring the document or slides to the front")
     headings = act == "headings"
@@ -117,7 +118,7 @@ def text_plan(app, act, title):
     slides = pages(app) if deck else []
     selected = [] if deck or headings else app.marked()
     spots = list(passages(app, slides) if deck else paragraphs(app, selected))
-    targets = [s for s in spots if s.heading == headings]
+    targets = spots if words else [s for s in spots if s.heading == headings]
     if len(targets) < (2 if headings else 1):
         raise Trouble("use at least two named headings" if headings else "select some body text first")
     def snapshot():
@@ -131,15 +132,15 @@ def text_plan(app, act, title):
     changes = []
     for spot in targets:
         old = read(spot)
-        new = first if headings else briefing.concise(old)
+        new = first if headings else words.get((spot.page, old), old) if words else briefing.concise(old)
         if old != new:
             changes.append((spot, old, new))
     if not changes:
-        raise Trouble("the headings already match" if headings else "I could not shorten that safely without dropping details")
+        raise Trouble("the headings already match" if headings else "I found nothing to change there without losing facts" if words else "I could not shorten that safely without dropping details")
     question = None
     if not headings:
         preview = "; ".join(f"{a} → {b}" for _, a, b in changes)
-        question = office.Ask(f"Shorten {len(changes)} passages in this file", preview, (identity(app), before, preview))
+        question = office.Ask(f"{'Change' if words else 'Shorten'} {len(changes)} passages in this file", preview, (identity(app), before, preview))
 
     def write(s, value):
         if headings:
@@ -184,7 +185,7 @@ def text_plan(app, act, title):
                 return snapshot() == before or deck and restore()
             return deck and restore()
         kept = None if deck else app.kept()
-        message = "Matched the headings to the first one." if headings else "Shortened the wording and kept the details."
+        message = "Matched the headings to the first one." if headings else f"Changed {len(changes)} passages." if words else "Shortened the wording and kept the details."
         return briefing.Result(app, "the headings" if headings else "the wording", message, back)
     return question, go
 
@@ -450,7 +451,7 @@ def transfer(app, act, n, title):
     return question, go
 
 
-def plan(app, act, slide, title):
+def plan(app, act, slide, title, words=None):
     if act in ("chart", "table"):
         return transfer(app, act, slide, title)
-    return text_plan(app, act, title)
+    return text_plan(app, act, title, words)

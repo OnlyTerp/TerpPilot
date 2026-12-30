@@ -1,4 +1,4 @@
-"""Editable reports made from the front table or document. Source files are read only."""
+"""What he wants made of the table or the notes in front, and the facts that a table gives. drafting.py makes it. Source files are read only."""
 import collections
 import re
 
@@ -12,6 +12,8 @@ from pc import Trouble
 # and destination instead of asking every word in a project name to be known.
 OFFER = vocab("offer proposal quotation quote bid estimate tender")
 DECK = vocab("slides slide deck presentation powerpoint")
+PAPERS = {"letter": vocab("letter"), "report": vocab("report"), "minutes": vocab("minutes"), "checklist": vocab("checklist checklists")}
+HERE = vocab("this these it notes note here document text table sheet page selection draft them")
 HEADINGS = vocab("heading headings headers titles subheadings")
 MATCH = vocab("match same consistent uniform uniformly alike identical standardize standardise unify normalize "
               "normalise harmonize harmonise consistently align aligned consistency uniformity")
@@ -29,10 +31,31 @@ BLOCK = vocab("not don't dont never can't cannot except instead exclude unless c
               "pay buy sign push merge run execute download attach forward link links")
 COUNT = re.compile(r"\b(?:\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|first|second|third|fourth|fifth)\b")
 POSITION = re.compile(r"\b(?:slide (?:number )?([1-9]|one|two|three|four|five|six|seven|eight|nine)|(first|second|third|fourth|fifth) slide)\b")
-MENTION = re.compile(r"\b(?:" + "|".join(sorted(OFFER | DECK | HEADINGS | SHORTEN | {"cut", "boil", "wordy", "fewer"})) + r")\b")
+MENTION = re.compile(r"\b(?:" + "|".join(sorted(OFFER | DECK | HEADINGS | SHORTEN | set().union(*PAPERS.values()) | {"cut", "boil", "wordy", "fewer"})) + r")\b")
+THING = r"(?:(?:the|this|that|my|these) )?(?:(?:whole|entire|new) )?(?:slides?|deck|presentation|offer|proposal|letter|report|minutes|checklist|draft|thing|text|wording|everything|it|this|that)"
+WHERE = r"(?:slide (?:number )?(?P<n>\d\d?|" + "|".join(office.reflex.NUMBERS) + r")|the (?P<nth>first|second|third|fourth|fifth|last) slide)"
+TONE = (r"(?:(?:a (?:bit|little|lot)|much|even|slightly|way) )?(?:(?:more|less) (?:serious|formal|casual|friendly|playful|fun|personal|professional|direct|confident|concise|wordy|technical|text|words|bold|sober|colou?rful|warm|punch|detailed|crowded)"
+        r"|punchier|shorter|simpler|clearer|bolder|warmer|friendlier|calmer|stronger|tighter|snappier|lighter)")
+OURS = r"(?:in|with|to|use|into|using) (?:our|my|the company) (?:(?:own|company|brand|corporate|house) )?(?:colou?rs?|brand(?:ing)?|look|style|template|logo|design|fonts?)"
+CHANGES = [re.compile(x) for x in (
+    rf"(?:make|get|turn|give|put|keep|do|rewrite|redo|set) (?:{THING}|{WHERE})(?: (?:be|sound|look|feel|read))? {TONE}(?: and {TONE})?(?: please)?", rf"{TONE}(?: and {TONE})?(?: (?:on|in|for) (?:{WHERE}|{THING}))?(?: please)?",
+    rf"(?:put|make|do|redo|show|get|set|turn|change) {THING} {OURS}(?: please)?", rf"(?:make|do|redo) {THING} (?:look )?(?:like|match) (?:our|my) (?:\w+ )?(?:template|brand|colou?rs?|style)(?: please)?", rf"{OURS}(?: please)?",
+    rf"(?:add|write|give me|make|put in) (?:(?:some|short|brief|the|me) )*(?:speaker|speaking|presenter) notes(?: (?:to|for|on|under) (?:{WHERE}|(?:each|every|all)(?: of)?(?: the)? slides?|{THING}))?(?: please)?")]
+
+
+def change(text):
+    """An order about the draft in front: "less text", "make slide 3 punchier", "in our colours". Which slide, if he named one."""
+    m = next(filter(None, (p.fullmatch(text) for p in CHANGES)), None)
+    if not m or not m.groupdict().get("n") and re.search(r"\b(?:shorter|tighter|less wordy|more concise)\b", text):        # that has a way of its own in a document
+        return None
+    n, nth = m.groupdict().get("n"), m.groupdict().get("nth")
+    n = -1 if nth == "last" else ("first", "second", "third", "fourth", "fifth").index(nth) + 1 if nth else int(n) if n and n.isdigit() else office.reflex.NUMBERS.get(n)
+    return {"draft": "change", **({"slide": n} if n else {})}
 
 
 def request(text):
+    if order := change(text):
+        return order
     if not MENTION.search(text):
         return None
     # The user may describe what *they* will do. Never infer permission for
@@ -63,13 +86,22 @@ def request(text):
         if command and words & MATCH and whole and not words & {"only", "bigger", "smaller", "color", "colour"}:
             return {"draft": "headings"}
         return None
-    if (words & {"slides", "deck", "presentation"} and (words & CREATE or text.startswith(("five slides", "5 slides")))
-            and counts in (["five"], ["5"]) and not words & {"pager", "page", "pages"}):
-        return {"draft": "slides"}
+    several = [n for n in counts if n not in ("one", "1") and not re.search(rf"\b{n} (?:minutes?|hours?|pages?)\b", text)]
+    if words & {"slides", "deck", "presentation"} and not words & {"pager", "page", "pages"} and not words & SHORTEN - {"summarize", "condense"}:
+        n = number(several[0]) if several else None
+        if len(several) == 1 and n and 2 <= n <= 15 and (words & CREATE or re.match(r"\w+ slides\b", text)):
+            return {"draft": "slides", "count": n}
+        if not counts and words & CREATE and words & HERE and not words & {"existing", "theme", "background"}:
+            return {"draft": "slides"}
+        return None
     if words & OFFER and words & CREATE and not words & DECK and not words & {"sheet", "spreadsheet"}:
         page = re.search(r"\b(?:one|1|single) (?:page|pager)\b", text)
         if page and not set(counts) - {"one", "1"} or not counts and "notes" in words and not words & SHORTEN:
             return {"draft": "offer"}
+    if words & CREATE and words & HERE and not words & DECK and not kinds and not several:
+        paper = [k for k, names in PAPERS.items() if words & names]
+        if len(paper) == 1 and re.search(rf"\b(?:into|to|as|a|an|the|make|write|draft|create|prepare) (?:\w+ ){{0,3}}{paper[0]}\b", text) and not re.search(rf"\b(?:this|that|my|the) {paper[0]}\b(?! (?:from|out|of|to))", text):
+            return {"draft": paper[0]}
     compact = words & SHORTEN or re.search(r"\b(?:cut (?:\w+ ){0,3}(?:down|back)|boil (?:\w+ ){0,2}down|less wordy|fewer words)\b", text)
     if (compact and not counts and not kinds and not words & HEADINGS
             and not words & {"price", "fee", "budget", "deadline", "size", "width", "height", "font", "duration", "time", "video", "image", "picture"}
@@ -79,17 +111,25 @@ def request(text):
         return {"draft": "shorter"}
 
 
+def number(word):
+    return int(word) if word.isdigit() else office.reflex.NUMBERS.get(word)
+
+
+NOUNS = dict(PAPERS, slides=DECK, offer=OFFER, summary=vocab("summary summarize summarise recap"), change=vocab(""))
+ASKING = re.compile(r"(?:what|who|when|where|why|how|which|is|are|was|were|does|did|do i|read|tell me|show me|find|count)\b")
+
+
 def asked(goal, act):
+    """Did he want this? A new draft and a new version of one are files of their own, so any wording that names the thing and a way to make it will do. The planner's word alone never does."""
     text = office.reflex.plain(goal)
-    return (request(text) or {}).get("draft") == act or workbook.request(text) == act or (
-        act == "summary" and re.search(r"\b(?:summary|summari[sz]e|recap)\b", text))
+    if (request(text) or {}).get("draft") == act or workbook.request(text) == act:
+        return True
+    words = set(text.split())
+    if act not in NOUNS or words & BLOCK:
+        return False
+    return not ASKING.match(text) if act == "change" else bool(words & NOUNS[act] and words & (CREATE | NOUNS["summary"]))
 
 
-Plan = collections.namedtuple("Plan", "parts warning")
-MISSING = re.compile(r"(?i)\b(?:tbd|tba|tbc|unknown|missing|pending|unconfirmed|unspecified|to be (?:set|determined|confirmed|decided)|not (?:set|known|provided|given|specified|available|confirmed))\b|_{2,}|\?{2,}")
-COST = re.compile(r"(?i)\b(?:price|pricing|amount|cost|budget|bid|deposit|quote|rate|fee|fees|total|compensation|salary|pay|payment)\b|[$€£¥]|\b(?:usd|eur|gbp|dollars|euros)\b")
-AMOUNT = re.compile(r"(?i)\d|\b(?:free|no charge|included|none|zero|one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand)\b")
-LABEL = re.compile(r"^([^:]{1,45}):(?:\s+|$)(.*)")
 BRIEF = {"in order to": "to", "at this point in time": "now", "at the present time": "now", "due to the fact that": "because", "in the event that": "if",
          "for the purpose of": "for", "a total of": "", "in the amount of": "", "has the ability to": "can", "as a result of": "because of", "prior to": "before",
          "please note that": "", "please be advised that": "", "it is important to note that": "",
@@ -109,66 +149,6 @@ def concise(text):
     if out and out[0].islower() and text[0].isupper():
         out = out[:1].upper() + out[1:]
     return out if out.strip() and len(out) < len(text) else text
-
-
-def price_line(head, body):
-    label = r"(?i)\b(?:price|pricing|cost|fee|rate|fees|quote|bid|salary|compensation|total)\b"
-    return re.search(label, head) or re.search(label, body) and re.search(r"(?i)\d|\b(?:free|no charge)\b", body)
-
-
-def notes(lines, kind):
-    """Keep the original labels, amounts, qualifications and order. Never fill a gap with model prose."""
-    slides = kind == "slides"
-    entries = [workbook.clean(s) for line in lines for s in line.splitlines() if s.strip()]
-    if slides and len(entries) < 5:
-        entries = [s for line in entries for s in re.split(r"(?<=[.!?;])\s+", line)]
-    if not entries or slides and len(entries) < 5:
-        raise Trouble("select five points for the slides" if slides else "select the notes for the offer")
-    if len(entries) > 24 or sum(map(len, entries)) > 4000:
-        raise Trouble("select a shorter passage so all the details fit")
-    parts, missing = [], []
-    for line in entries:
-        match = LABEL.fullmatch(line)
-        head, body = (match[1].strip(), match[2]) if match else ("", line)
-        numeric = (COST.search(head) and not re.search(r"(?i)\b(?:terms|method|schedule|conditions)\b", head)
-                   or head.casefold() in ("quantity", "units", "count") or re.search(r"[$€£¥]\s*$", body))
-        if not body or body in ("?", "-", "—") or MISSING.search(body) or numeric and not AMOUNT.search(body):
-            missing.append(head or "details")
-            body = (body + " " if body else "") + "[not provided]"
-        parts.append((head, body))
-    # "Save $80" is a saving, not an offer price. Only a price label or an
-    # explicit statement about the price can supply that term.
-    if not slides and not any(price_line(h, b) for h, b in parts):
-        missing.append("price")
-        parts.append(("Price", "[not provided]"))
-    if slides:
-        groups = []
-        for i in range(5):
-            group = parts[i * len(parts) // 5:(i + 1) * len(parts) // 5]
-            head, body = group[0]
-            if not head:
-                # Don't repeat a quantity or turn a fragment into an assertion.
-                lead, sep, rest = body.partition(" — ")
-                if sep and rest and len(lead) <= 45:
-                    head, body = lead, rest
-                else:
-                    head = "Notes"
-            rest = [f"{h}: {b}" if h else b for h, b in group[1:]]
-            groups.append((head, " ".join([body, *rest])))
-        parts = groups
-    warning = "Missing: " + ", ".join(dict.fromkeys(missing)) + "." if missing else ""
-    return Plan(parts, warning)
-
-
-def grounded(source, parts):
-    import facts
-    text = " ".join(v for pair in parts for v in pair)
-    measure = re.compile(r"[-+−]?[£$€¥]?\d+(?:[.,:/-]\d+)*%?")
-    if set(measure.findall(text)) - set(measure.findall(source)) or facts.measured(text).keys() - facts.measured(source).keys():
-        raise Trouble("a number in the draft is not in the selected notes")
-    must, _, extra = facts.turned(source, text, "summary")
-    if must or extra:
-        raise Trouble("the draft changes a fact from the notes")
 
 
 def short(text, limit=175):
@@ -224,197 +204,4 @@ def extracts(app):
     return sections
 
 
-Result = collections.namedtuple("Result", "app label message back expected", defaults=[None])
-
-
-def appearance(source, out):
-    """Start with the user's default template. Use the source's named styles for a Writer offer."""
-    if isinstance(source, office.Writer):
-        origin = source.doc.getStyleFamilies().getByName("ParagraphStyles")
-        target = out.doc.getStyleFamilies().getByName("ParagraphStyles")
-        for name in ("Title", "Heading 2", "Text body"):
-            old, new = origin.getByName(name), target.getByName(name)
-            for prop in ("CharFontName", "CharHeight", "CharWeight", "CharColor"):
-                value = getattr(old, prop)
-                if value != getattr(new, prop):
-                    setattr(new, prop, value)
-    elif isinstance(source, office.Word):
-        for name in ("title", "heading 2", "text"):
-            key = office.Word.STYLES[name]
-            old, new = source.doc.Styles.Item(key).Font, out.doc.Styles.Item(key).Font
-            for prop in ("Name", "Size", "Bold", "Italic", "Color"):
-                value = getattr(old, prop)
-                if value != getattr(new, prop):
-                    setattr(new, prop, value)
-
-
-def terms(out, rows):
-    if isinstance(out, office.Writer):
-        body = out.doc.getText()
-        table = out.doc.createInstance("com.sun.star.text.TextTable")
-        table.initialize(len(rows), 2)
-        body.insertTextContent(body.getEnd(), table, False)
-        for n, pair in enumerate(rows, 1):
-            for col, value in zip("AB", pair):
-                cell = table.getCellByName(f"{col}{n}")
-                cell.setString(value)
-                cur = cell.createTextCursor()
-                cur.gotoEnd(True)
-                cur.ParaStyleName = "Text body"
-                if col == "A":
-                    cur.CharWeight = 150.0
-                if cell.getString() != value:
-                    raise Trouble("Writer changed a value in the table")
-    else:
-        here = out.doc.Content.End - 1
-        table = out.doc.Tables.Add(out.doc.Range(here, here), len(rows), 2)
-        for n, pair in enumerate(rows, 1):
-            for col, value in enumerate(pair, 1):
-                cell = table.Cell(n, col).Range
-                cell.Text = value
-                if col == 1:
-                    cell.Font.Bold = True
-                if cell.Text.rstrip("\r\x07") != value:
-                    raise Trouble("Word changed a value in the table")
-
-
-def offer(source, out, parts, title):
-    if any(s.strip() for s in out.text()):
-        raise Trouble("the default template already has text. Choose a blank one with your styles")
-    with out.turn(title):
-        appearance(source, out)
-        out.add("Offer", "title", "end")
-        table = []
-        for head, body in parts:
-            if COST.search(head) or price_line(head, body) or re.search(r"(?i)\b(?:delivery|date|timing|terms|deadline|deposit|quantity|schedule|duration|validity)\b", head):
-                table.append((head or "Details", body))
-            else:
-                if head:
-                    out.add(head, "heading 2", "end")
-                out.add(body, "text", "end")
-        out.add("Terms", "heading 2", "end")
-        terms(out, table)
-    kept = out.kept()
-    return lambda: out.back(title, kept)
-
-
-def summary(out, parts, title):
-    with out.turn(title):
-        out.add("Summary", "title", "end")
-        for head, text in parts:
-            out.add(head, "heading 2", "end")
-            out.add(text, "text", "end")
-        if out.text() != ["Summary"] + [v for pair in parts for v in pair]:
-            raise Trouble("the document did not keep the report as written")
-    kept = out.kept()
-    return lambda: out.back(title, kept)
-
-
-def impress(out, parts, title):
-    pages, frame = out.doc.getDrawPages(), out.ctl.getFrame()
-    commands = out.made.createInstance("com.sun.star.frame.DispatchHelper")
-    # insertNewByIndex bypasses native undo. Insert pages through the new draft's own frame
-    # so one undo restores the untouched starter slide, including its original layout.
-    starter = pages.getByIndex(0)
-    if pages.getCount() != 1 or any(starter.getByIndex(j).getString() for j in range(starter.getCount())):
-        raise Trouble("choose a blank presentation template with just one starter slide")
-    with out.turn(title):
-        for i, pair in enumerate(parts, 1):
-            commands.executeDispatch(frame, ".uno:InsertPage", "", 0, [])
-            slide = out.ctl.getCurrentPage()
-            if slide.Number != i + 1:
-                raise Trouble("Impress did not insert a new slide")
-            slide.Layout = 1                  # the template's title and content placeholders
-            fields = {slide.getByIndex(j).getShapeType().split(".")[-1]: slide.getByIndex(j) for j in range(slide.getCount())}
-            for field, text in zip(("TitleTextShape", "OutlinerShape"), pair):
-                if field not in fields:
-                    raise Trouble("choose a template with title and content placeholders")
-                shape = fields[field]
-                shape.setString(text)
-                if shape.getString() != text:
-                    raise Trouble("Impress did not keep the slide text")
-        out.ctl.setCurrentPage(starter)
-        if out.ctl.getCurrentPage().Number != 1 or any(starter.getByIndex(j).getString() for j in range(starter.getCount())):
-            raise Trouble("the starter slide changed")
-        commands.executeDispatch(frame, ".uno:DeletePage", "", 0, [])
-        if pages.getCount() != len(parts):
-            raise Trouble("Impress did not keep the five slides")
-    return lambda: out.back(title) and pages.getCount() == 1
-
-
-def powerpoint(prog, parts):
-    prog.Visible = True
-    deck = prog.Presentations.Add()
-    prog.StartNewUndoEntry()
-    for i, (head, body) in enumerate(parts, 1):
-        slide = deck.Slides.Add(i, 2)         # ppLayoutText
-        slide.Shapes.Title.TextFrame.TextRange.Text = head
-        slide.Shapes.Placeholders.Item(2).TextFrame.TextRange.Text = body
-
-    def contents():
-        return [(deck.Slides.Item(n).Shapes.Title.TextFrame.TextRange.Text,
-                 deck.Slides.Item(n).Shapes.Placeholders.Item(2).TextFrame.TextRange.Text) for n in range(1, deck.Slides.Count + 1)]
-    if contents() != parts:
-        raise Trouble("PowerPoint did not keep all five slides")
-    prog.StartNewUndoEntry()
-    def back():
-        if prog.ActiveWindow.HWND != deck.Windows.Item(1).HWND or contents() != parts:
-            return False
-        prog.CommandBars.ExecuteMso("Undo")
-        return deck.Slides.Count == 0
-    return deck, back
-
-
-def written(sections, slides):
-    """Planner text is literal data. Reject rather than silently cutting its conclusion."""
-    if not isinstance(sections, list) or not (5 if slides else 1) <= len(sections) <= 5:
-        raise Trouble("write five sections for slides or one to five for a summary")
-    for pair in sections:
-        if not isinstance(pair, list) or len(pair) != 2 or any(
-                not isinstance(s, str) or not s.strip() or len(s) > limit or not s.isprintable()
-                for s, limit in zip(pair, (45, 175))):
-            raise Trouble("each section needs a short heading (45 characters) and one paragraph (175 characters)")
-    return [tuple(pair) for pair in sections]
-
-
-def create(app, act, title, sections, offline):
-    slides, note = act == "slides", ""
-    if hasattr(app, "sheet"):
-        box = workbook.selection(app)
-        parts = figures(workbook.Table(box, app.values(box)))
-    elif offline and act == "summary":
-        parts = extracts(app)
-        note = "Offline: I used extracts from the document. "
-    else:
-        marked = app.marked()
-        lines = list(map(app.words, marked)) if marked else app.text()
-        if act == "summary":
-            parts = written(sections, False)
-            grounded("\n".join(lines), parts)
-        else:
-            parts, note = notes(lines, act)
-            if sections is not None and written(sections, slides) != parts:
-                raise Trouble("let me take the words directly from the notes")
-    if slides and len(parts) != 5:
-        raise Trouble("select enough material for five distinct slides")
-    if isinstance(app, office.Libre):
-        desktop = app.made.createInstance("com.sun.star.frame.Desktop")
-        kind = "simpress" if slides else "swriter"
-        doc = desktop.loadComponentFromURL(f"private:factory/{kind}", "_blank", 0, [])
-        out = (office.Impress if slides else office.Writer)(app.made, doc, doc.getCurrentController())
-        if slides:
-            back = impress(out, parts, title)
-    elif slides:
-        prog = office.late.Dispatch("PowerPoint.Application")
-        deck, back = powerpoint(prog, parts)
-        out = office.PowerPoint(deck.Windows.Item(1))
-    else:
-        prog = office.late.Dispatch("Word.Application")
-        doc = prog.Documents.Add()
-        prog.Visible = True
-        out = office.Word(doc.ActiveWindow)
-    if not slides:
-        back = offer(app, out, parts, title) if act == "offer" else summary(out, parts, title)
-    expected = parts if slides else [[act.title(), *(s for pair in parts for s in pair if s)]]
-    message = {"offer": "Made a one-page offer.", "summary": "Made a summary.", "slides": "Made five slides."}[act]
-    return Result(out, "the new draft", f"{message} {note}".strip(), back, expected)
+Result = collections.namedtuple("Result", "app label message back")
