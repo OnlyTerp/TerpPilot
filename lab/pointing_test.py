@@ -169,6 +169,32 @@ def seen_first():
     g.reply(image, dict(end="That should be it. See whether they are gone.", unsure=True)); check("not certain is not good", ends == [("That should be it. See whether they are gone.", False)], ends)
 
 
+def second_look():
+    """An icon without words is looked at once more before he sees a pointer on it."""
+    def start():
+        g, out = lesson(); g.sees = lambda: True; asked = []; g.spare = Bag(ask=lambda make: asked.append(make)); g.busy = threading.RLock()
+        return g, out, asked
+    g, out, asked = start(); says(g, dict(on=1, act="click", say="Click the square."))
+    check("not shown before the second look", g.step is None and not any(out.drawn) and len(asked) == 1, (out.drawn, len(asked)))
+    key, text, picture = asked[0](Bag(target=Bag(sees=True), briefed=1))
+    check("it sees a cut-out with the frame, and the line", "Click the square." in text and '{"inside"' in text and cv2.imdecode(np.frombuffer(base64.b64decode(picture), np.uint8), 1).shape[1] < 1200, text)
+    out.asked.clear(); g.hear(key, dict(inside="a ring", **{"is": "no"}))
+    check("no: nothing is pointed at, and the brain hears what is there", g.step is None and not any(out.drawn) and "a ring" in out.asked[-1], (out.drawn, out.asked))
+    says(g, dict(on=2, act="click", say="Click the square.")); g.hear(("proof", g.proving[0]), {"inside": "a square", "is": "yes"})
+    check("the right one is then shown, and it is sure", g.step and g.step.row["id"] == 2 and out.said[-1] == "Click the square.", out.said)
+    g, out, asked = start(); says(g, dict(on=1, act="click", say="Click the square.")); g.hear(("proof", g.proving[0]), {"inside": "a ring", "is": "no"})
+    says(g, dict(on=1, act="click", say="Click the square.")); g.hear(("proof", g.proving[0]), {"inside": "a ring", "is": "no"})
+    check("if it insists, he hears that it is not sure", g.step and out.said[-1].startswith("I'm not sure"), out.said)
+    g, out, asked = start(); says(g, dict(on=1, act="click", say="Click the ring.")); g.watch(); check("while it is looked at, nothing", g.step is None)
+    g.proving = (*g.proving[:3], g.proving[3] - 60); g.watch(); check("no answer: shown, and not sure", g.step and out.said[-1].startswith("I'm not sure"), out.said)
+    g, out, asked = start(); says(g, dict(on=3, act="click", say="Open Object.")); check("what has its words is shown at once", g.step and not asked)
+    row = lambda i, role, label, at: dict(id=i, role=role, label=label, value="", at=at, box=at, seen=True, enabled=True)
+    g, out, asked = start(); g.sight.rows.update({7: row(7, "Text", "Scale X", (300, 100, 350, 112)), 8: row(8, "Text", "1.000", (380, 100, 410, 112))}); says(g, dict(on=7, act="type", text="2", say="Type 2 in Scale X."))
+    check("what is typed goes into the box beside the name", g.step and g.step.row["id"] == 8, g.step and g.step.row)
+    g, out, asked = start(); g.past = [guide.Step(dict(on=1, act="click", say="Click the ring."))]; g.past[0].row = g.sight.rows[1]; g.n, g.ahead = 2, {2: guide.Step(dict(on=1, act="click", say="Click Create in the box that opens."))}; g.ahead[2].name = guide.wording(g.sight.rows[1]); g.since = time.perf_counter(); g.arrive(time.perf_counter())
+    check("a number made up for what is not there yet is not used", g.step is None and not g.proving and 2 not in g.ahead, (g.step, g.proving, g.ahead))
+
+
 def circles():
     """The same button again and again is no way."""
     g, out = lesson()
@@ -259,6 +285,6 @@ def slowly():
 
 
 if __name__ == "__main__":
-    for part in (routes, places, asked_about, pictures, names, endings, seen_first, circles, same_number, menus, hands, slowly):
+    for part in (routes, places, asked_about, pictures, names, endings, seen_first, second_look, circles, same_number, menus, hands, slowly):
         part()
     print(f"{len(bad)} failed" if bad else "all good"); sys.exit(bool(bad))

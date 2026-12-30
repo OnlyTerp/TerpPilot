@@ -79,6 +79,9 @@ Rules:
 SEEN = """This window paints itself, so what is in it was read from its picture. The picture comes with this: what has no words has its number beside it there, in the same colour as its frame. Give the number as "on", with "act" as always. For what has no number, give "at":[x,y] instead: its middle, in pixels of this picture. An Icon you give must look like what you name; go by its shape and its place, and if two could be it, take "unsure":true. A small dot or arrow at the edge of a field is a thing of its own: for the field itself, take the number of its wide part. Shortcuts are good here: "act":"key","keys":"ctrl+b" for one that this program is known for.
 """
 ABOUT = """He asks what one control does. His mouse is on {what}. Answer with one JSON line only: {"tell":"..."}. In it, one or two short spoken sentences, under 30 words: its name, what it does in this program, and when he would use it. Go by its name, its picture and what you know of this very program; a small box of text beside it is what the program itself says about it. If that does not tell you, say that you are not sure, and what it looks like. Never guess as if you knew. Nothing is pressed."""
+PROOF = """A guide points at the thing in the pink frame in this cut-out of a program window{app} and says: {say}
+Look only at what is inside the pink frame. Is it the very thing that the line is about, by its shape or its words? Something right beside it does not count. Answer with one JSON line only: {"inside":"what is drawn there, 2 to 6 words","is":"yes|no|unclear"}"""
+PROOF_WAIT = 6                          # seconds. Then it is pointed at without that second look, and he is told that it is not certain
 LOST = """He says that he is lost and asks what now. Nothing is done yet. In tell: what he is looking at, in plain words, by what the window shows now: a mode he got into, a box that is open, the page he is on. Then the one step that gets him back to the usual view, or out of what is open without changing anything."""
 WARN = dict(deletes="Careful, this really deletes it.", buys="Careful, this spends real money.", sends="Careful, this really sends it.",
             security="Careful, this changes your security.")
@@ -459,6 +462,7 @@ class Step:
         self.hint, self.why, self.warn, self.end = line_of(get("hint")), line_of(get("why")), get("warn"), get("end")
         self.name = self.row = self.pressed = self.last = None
         self.sure = self.hinted = self.settled = self.fresh = self.tabbed = False
+        self.proof = False                      # has it been looked at once more, see prove()
         self.proved = False                     # did the window show what the brain said it would, once this was done
         self.born = 0                           # which step the question was about that brought this one
         self.pick, self.lent = None, 0          # pick: the entry to choose once the list is open. lent: when the lead was done with it for him
@@ -488,6 +492,7 @@ class Lesson:
         self.what, self.skipped, self.owes, self.retried = "", [], False, False
         self.vainly = Counter()                 # how often each control was pressed without the goal coming any nearer
         self.checked = 0                        # the step after which it was looked at in a picture whether the goal is really reached
+        self.proving, self.refused = None, set()            # the step whose picture is being looked at before it is shown: (step, row, aside, since). And what a second look has refused
         self.argued = 0                         # the step whose line named another control than its number, and which was asked about again
         self.vain = 0                           # the step about which an answer brought nothing, while another answer had foreseen it
         self.hot = self.noise = self.hidden = False
@@ -635,6 +640,8 @@ class Lesson:
             return self.finish("", True)
         if self.over or self.about:
             return
+        if self.proving and now - self.proving[3] > PROOF_WAIT:
+            self.proof(self.proving[0], {})
         front = getattr(self.host.desktop, "front", None)
         if front and front not in (mine, self.video.get("beside")) and u.IsWindow(w.HWND(front)) and u.GetWindow(front, 4) != mine:
             return self.elsewhere(front, now)
@@ -785,6 +792,7 @@ class Lesson:
 
     def did(self, s, seen=True):
         """On to the next one. Its control may be there already, or on its way."""
+        self.proving = None
         self.wipe()
         now = time.perf_counter()
         self.host.push(t="guide", do="step", n=self.no, say=s.say, done=True)
@@ -820,6 +828,8 @@ class Lesson:
 
     def arrive(self, now):
         """No step is showing. Take the one that was foreseen if its control is really there; meanwhile ask."""
+        if self.proving:
+            return
         s = self.ahead.get(self.n)
         while s and self.filled(s):
             self.past.append(s)
@@ -833,8 +843,8 @@ class Lesson:
             s, self.what = None, (f"{self.what} That was the last step you planned; then you wanted to say: {json.dumps(end, ensure_ascii=False)} Much leaves no sign in a list of controls. Unless the window shows that it did not work, end now, "
                                   'with "unsure":true and what he can check. Never have him press something a second time only to make sure: a switch would be off again.')
         row = self.find(s) if s else None
-        if row and meant(s, row, self.sight.rows)[0] is not row:
-            row = s = self.ahead.pop(self.n) and None
+        if row and (meant(s, row, self.sight.rows) != (row, False) or isinstance(s.on, int) and self.past and self.past[-1].row and self.past[-1].row["id"] == s.on and not row["label"]):
+            row = s = self.ahead.pop(self.n) and None           # it had no number yet, so the brain made one up
         if row or s and s.act in ("do", "scroll", "key") and s.on is None:
             sure = s.sure
             self.show(s, row)
@@ -853,7 +863,7 @@ class Lesson:
 
     def other(self, s, verdict):
         """Something happened that is not simply this step. The brain looks at where he is; if the step still stands, he hears nothing."""
-        touch = self.touch(s)
+        self.proving, touch = None, self.touch(s)
         s.was = dict(self.here, touch=touch or s.was["touch"])
         s.replans += 1
         if s.replans > 6:                       # a page that keeps changing by itself
@@ -893,7 +903,7 @@ class Lesson:
             return
         s = self.step
         was = f" I was pointing at {self.words(s)}." if s else ""
-        self.hidden, self.turn, self.step = False, self.turn + 1, None
+        self.hidden, self.turn, self.step, self.proving = False, self.turn + 1, None, None
         self.ahead.clear()
         self.enter(there.at["window_id"], getattr(there, "app", ""))
         self.what = "He is in another window now, the one below." + was
@@ -966,6 +976,8 @@ class Lesson:
 
     def hear(self, key, raw):
         """Coordinates belong only to this answer's picture, never to a predicted future step."""
+        if self.open and key and key[0] == "proof":
+            return self.proof(key[1], raw or {})
         if not self.open or key and key[0] != self.turn:
             return
         if raw and raw.get("stuck") and key != self.asked:
@@ -1148,6 +1160,10 @@ class Lesson:
         """One target, one line."""
         if s.act == "choose" and row and row["role"] not in ("ComboBox", "Edit", "Spinner"):       # a button that opens a list
             s.act, s.pick, s.text = "click", s.text, None
+        row = self.field(s, row)
+        if not s.proof and self.doubtful(s, row):
+            return self.prove(s, row, aside)
+        self.proving = None
         old = self.step
         if row and s is self.given:             # by its name alone: what to do with it goes by what it is
             s.act = dict(Edit="type", Document="type", Spinner="type", ComboBox="choose").get(row["role"], "click")
@@ -1159,7 +1175,7 @@ class Lesson:
             return
         s.was = dict(self.here, touch=s.touch or dict(focus=False, value="", name="", on=None, picked=None, opened=None))
         s.last, s.seen, s.say = s.was["touch"]["value"], [x for x in s.seen if not self.sight.holds(x)], self.careful(s)
-        if s.unsure and row and not s.warn:
+        if s.unsure and (row or s.at) and not s.warn:
             s.say = "I'm not sure, but I think it's this. " + s.say
         self.step = s
         self.draw(s)
@@ -1172,6 +1188,70 @@ class Lesson:
         if self.wish:
             self.wish = False
             self.lend(s)
+
+    def field(self, s, row):
+        """To type goes into the box, not on the name that stands before it."""
+        if not row or not row.get("seen") or s.act not in ("type", "choose") or row["role"] != "Text":
+            return row
+        x0, y0, x1, y1 = row["at"]
+        level = [r for r in self.sight.rows.values() if r["at"][1] < (y0 + y1) / 2 < r["at"][3] and r["at"][0] >= x1 and (r["role"] == "Edit" or re.fullmatch(r"[-+.,\d]+ ?\S{0,3}", r["label"] or ""))]
+        best = min(level, key=lambda r: r["at"][0], default=None)
+        return best if best and best["at"][0] - x1 < 3 * (y1 - y0) + 40 else row
+
+    # ---- a second look at what has no words ----------------------------------------
+    def doubtful(self, s, row):
+        """A place or an icon that was picked from a picture. A model takes the one beside it for it now and then: that is asked about before he sees it."""
+        return bool(s.at and s.pictured or row and row.get("seen") and not row["label"]) and s.act != "scroll" and not self.of and self.spare is not None and self.sees()
+
+    def prove(self, s, row, aside=""):
+        if self.proving and self.proving[0] is s:
+            return
+        self.proving = (s, row, aside, time.perf_counter())
+        self.spare.ask(lambda mind: self.second_look(mind, s, row))
+
+    def second_look(self, mind, s, row):
+        import cv2, numpy as np
+        key = ("proof", s)
+        with self.busy:
+            if not self.open or not self.proving or self.proving[0] is not s:
+                return None, None, None
+            if not getattr(mind.target, "sees", False):
+                self.post("line", (key, dict(over=True)))
+                return key, None, None
+            if row:
+                image, box = self.sight.sight.read, row["box"]
+            elif shot := self.shot(1500):
+                image = cv2.imdecode(np.frombuffer(base64.b64decode(shot), np.uint8), 1)
+                x, y, wide, high = (v * image.shape[1 - i % 2] / 1000 for i, v in enumerate(s.at))
+                box = [round(v) for v in (x, y, x + wide, y + high)]
+            else:
+                self.post("line", (key, dict(over=True)))
+                return key, None, None
+            x, y = ((box[i] + box[i + 2]) // 2 for i in (0, 1))
+            left, top = max(0, x - max(110, box[2] - box[0])), max(0, y - max(60, box[3] - box[1]))
+            part = image[top:y + max(60, box[3] - box[1]), left:x + max(110, box[2] - box[0])].copy()
+            cv2.rectangle(part, (box[0] - left - 3, box[1] - top - 3), (box[2] - left + 3, box[3] - top + 3), (255, 0, 255), 2)
+            part = cv2.resize(part, None, fx=4, fy=4, interpolation=cv2.INTER_CUBIC) if part.shape[1] < 400 else part
+            mind.briefed = None                 # the rules come again with its next question about a step
+            return key, PROOF.replace("{app}", f" ({self.sight.title[:60]})" if self.sight.title else "").replace("{say}", json.dumps(s.say, ensure_ascii=False)), base64.b64encode(cv2.imencode(".png", part)[1]).decode()
+
+    def proof(self, s, raw):
+        """What the second look says. No: the brain chooses again, once, and hears what is there."""
+        if not self.proving or self.proving[0] is not s:
+            return
+        (_, row, aside, _), self.proving, s.proof = self.proving, None, True
+        mark = (row["role"], tuple(row["at"])) if row else tuple(s.at)
+        if str(raw.get("is")).casefold() == "no" and self.argued != self.n:
+            self.argued = self.n
+            self.refused.add(mark)
+            self.ahead.pop(self.n, None)
+            self.host.log("guide", do="refused", n=self.n)
+            what = f"number {row['id']}" if row and row["id"] is not None else "the place you gave"
+            return self.ask(f'{self.what} Your line was {json.dumps(s.say, ensure_ascii=False)}, but {what} is something else: {json.dumps(str(raw.get("inside"))[:80], ensure_ascii=False)}. Give the right one, or its middle as "at", or say in the line that you cannot see it here and what leads to it.')
+        s.unsure = s.unsure or str(raw.get("is")).casefold() != "yes" or mark in self.refused
+        self.show(s, row, aside)
+        if self.step is s and self.ahead.get(self.n) is s:
+            self.ask(self.what)                 # it was only foreseen, so the brain has a look at the window as well
 
     def careful(self, s):
         """Something he can lose gets a plain warning, whether the brain thought of it or not."""
