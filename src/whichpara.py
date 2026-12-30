@@ -93,15 +93,15 @@ def begins(x, most=9):
     return " ".join(words[:most]) + ("\u2026" if len(words) > most else "")
 
 
-def hint(goal, pieces, styles=None):
-    """The line for the brain, or nothing."""
+def hint(goal, pieces, styles=None, whole=False):
+    """The line for the brain, or nothing. whole: with all its words, because the brain has only seen the beginning of a long text."""
     import json
     out = []
     for words, x, other in meant(goal, pieces, styles):
         if x is None:
             out.append(f'There is no "{words}": the text has {len(counted(pieces, styles))}, without its title and headings. Tell him so and change nothing.')
         else:
-            out.append(f'"{words}" is the one that begins {json.dumps(begins(x), ensure_ascii=False)}' + (" (its title and headings are no paragraphs, so do not count them)" if other else "") + ".")
+            out.append(f'"{words}" is the one that {"reads" if whole and len(x) <= 3000 else "begins"} {json.dumps(x if whole and len(x) <= 3000 else begins(x), ensure_ascii=False)}' + (" (its title and headings are no paragraphs, so do not count them)" if other else "") + ".")
     if not out:
         return ""
     return "\nParagraphs, counted for you: " + " ".join(out) + ' Change that one alone, and say in the end how it begins. If it cannot be taken back with "undo that", ask first and name its first words.'
@@ -115,7 +115,7 @@ def boxed(window):
 
 def at(goal, window):
     """The line for the brain about the window in front."""
-    return hint(goal, split(row["value"])) if places(goal) and (row := boxed(window)) else ""
+    return hint(goal, split(row["value"]), whole=True) if places(goal) and (row := boxed(window)) else ""
 
 
 def slip(goal, old, new):

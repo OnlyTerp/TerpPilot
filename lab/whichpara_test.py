@@ -55,7 +55,7 @@ class Counting(unittest.TestCase):
     def test_what_the_brain_is_told(self):
         window = Fake(rows={1: dict(role="Document", value=NOTE, focused=True), 2: dict(role="Edit", value="", label="Find")})
         line = whichpara.at("make the second paragraph shorter", window)
-        self.assertIn('begins "Two of the benches had to be taken out,\u2026"', line)
+        self.assertIn(f'reads "{TWO}"', line)            # the box itself is told with its first 300 letters only
         self.assertEqual(whichpara.at("make it shorter", window), "")
 
 
