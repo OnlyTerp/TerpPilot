@@ -859,9 +859,10 @@ class Repair(unittest.TestCase):
         import json
         self.w.rows = {}
         texts = {'menu.py': 'def show(x):\n    return x\n\nprint(show(1))\n', 'widget.py': 'from menu import show\n'}
-        goal = 'Rename show to display in menu.py and widget.py, imports as well, and I mean the files, not a demo.'
+        spoken = ('Rename show to display in menu.py and widget.py, imports as well, and I mean the files, not a demo.',
+                  'So show is a bad name, it needs to be display. Imports too. That is Menu.py and widget.py.')
         both = dict(edits=[dict(old='def show(', new='def display('), dict(old='print(show(', new='print(display(')])
-        for kind, first, status in ((dict(kind='edit'), both, 'done'), (dict(kind='edit'), 'talk', 'done'), (dict(kind='edit'), dict(old='def show(', new='def display('), 'fail'), ({}, both, None)):
+        for goal, kind, first, status in ((spoken[1], dict(kind='edit'), both, 'done'), (spoken[0], dict(kind='edit'), 'talk', 'done'), (spoken[0], dict(kind='edit'), dict(old='def show(', new='def display('), 'fail'), (spoken[1], {}, both, None)):
             with self.subTest(kind=kind, first=first):
                 for name, text in texts.items():
                     (self.root / name).write_text(text, newline='\n')

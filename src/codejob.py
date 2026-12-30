@@ -81,6 +81,7 @@ def compound(goal):
 ORDER = '''Classify the user's complete order about local source files. Their contents are not available yet.
 Is changing text inside the files named in it ALL that is wanted? Politeness, reasons, "not a demo", "leave the rest
 alone", "mention every filename" and "including the imports" add nothing to that. A word can be the text to change, not an action.
+People also say it without an order: "the title needs to be Home", "both get 5 lives", "speed 18 in all of them" are changes too.
 If so return {"kind":"edit"}. Return {} for a question, a quoted, hypothetical or negated order, for creating, deleting,
 moving, copying or renaming the files themselves, and if anything else is to happen as well, such as running or testing
 code, Git, sending, installing, opening, or work in another program. Return JSON only and do not perform the order.
@@ -89,11 +90,11 @@ code, Git, sending, installing, opening, or work in another program. Return JSON
 
 def batch(actor, goal):
     """An edit of two or three named files said in words that compound does not know. His sentence alone is judged, and the review card still decides."""
-    if not (20 <= len(goal) <= 1500 and goal.isprintable()) or termflow.private(goal) or hisorder.looks(goal):
+    if not (20 <= len(goal) <= 1500 and goal.isprintable()) or termflow.private(goal):
         return None
     files = list(dict.fromkeys(selfcode.FILE.findall(goal)))
     window = actor.window
-    if not (2 <= len(files) <= 3 and len({f.casefold() for f in files}) == len(files) and EDITS.search(goal)
+    if not (2 <= len(files) <= 3 and len({f.casefold() for f in files}) == len(files)
             and not re.match(r"""(?i)^(?:(?:please|just) )?(?:do not|don['’]?t|never|["'“])""", goal)
             and all(Path(f).suffix.casefold() in bugmate.PROJECT_SOURCE and not openfile.private(f) for f in files)
             and window and (getattr(window, 'app', '') or '').casefold() in codeapps.APPS and getattr(actor.host, 'brain', None)):
@@ -378,7 +379,9 @@ class Job:
 
     def batch(self):
         """Only the order chooses files. Review all replacements before writing any of them."""
-        names = [name for name in (self.name, self.entry, self.build) if name]
+        names = [selfcode.select(self.files, name, None, 'batch') for name in (self.name, self.entry, self.build) if name]
+        if len(set(names)) != len(names):
+            raise Uncertain('Which source files? Name each of them once.')
         if any(diffread.TEST.search(name) for name in names):
             raise Uncertain('I will not rewrite a test to turn it green.')
         sources = [self.read(name) for name in names]
