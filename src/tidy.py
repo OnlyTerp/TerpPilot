@@ -25,7 +25,7 @@ import page
 from pc import Trouble, barred, older, patient
 
 P = c.c_void_p
-PLAIN = set("txt md csv tsv json log srt vtt html htm rtf xml ini cfg toml yaml yml tex py js ts lua css ps1 bat sql c h cpp cs java go rs".split())
+PLAIN = set("txt md csv tsv json log srt vtt html htm rtf xml ini cfg toml yaml yml tex py js ts lua css ps1 bat sql c h cpp cs java go rs ics vcf".split())
 PACKED = {"docx": r"word/(?:document|header\d*|footnotes)\.xml", "pptx": r"ppt/slides/slide\d+\.xml", "xlsx": r"xl/(?:sharedStrings|worksheets/sheet\d+)\.xml", "odt": r"content\.xml", "ods": r"content\.xml", "odp": r"content\.xml"}
 WINDOWS = {"pdf": ("{6C337B26-3E38-4F98-813B-FBA18BAB64F5}", "{b824b49d-22ac-4161-ac8a-9916e8fa3f7f}", 3), "doc": ("{f07f3920-7b8c-11cf-9be8-00aa004b9986}", "{00000109-0000-0000-C000-000000000046}", 5),
            "rtf": ("{e2403e98-663b-4df6-b234-687789db8560}", "{00000109-0000-0000-C000-000000000046}", 5)}         # read by a part of Windows itself: which one, how it takes a file, and where that is in its table

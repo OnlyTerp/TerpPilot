@@ -89,10 +89,10 @@ SPELT = {"vs code": "VS Code", "youtube": "YouTube", "obs": "OBS", "chatgpt": "C
 KEEP = {"csrss", "wininit", "winlogon", "lsass", "services", "smss", "dwm", "system", "svchost", "explorer", "fontdrvhost", "sihost"}      # ending one of these takes Windows down with it
 KINDS = {"video": "mp4 mkv mov avi webm m4v flv wmv", "picture": "png jpg jpeg jfif webp gif heic heif bmp tif tiff svg avif dng nef cr2 arw", "pdf": "pdf",
          "document": "docx doc docm pdf txt md markdown rtf odt ott json jsonl yaml yml xml", "spreadsheet": "xlsx xls xlsm xlsb csv tsv ods ots", "presentation": "pptx ppt pptm key odp otp",
-         "code": "py pyw js jsx ts tsx mjs cjs gd gdshader lua luau cs cpp c h hpp java kt rs go rb php swift html css sql sh ps1",
+         "calendar": "ics ical ifb vcs", "code": "py pyw js jsx ts tsx mjs cjs gd gdshader lua luau cs cpp c h hpp java kt rs go rb php swift html css sql sh ps1",
          "audio": "mp3 wav flac m4a ogg aac opus", "archive": "zip rar 7z tar gz", "app": "exe msi msix", "folder": "", "file": ""}
 KINDS = {name: set(x.split()) for name, x in KINDS.items()}
-CALLED = {"photo": "picture", "image": "picture", "screenshot": "picture", "recording": "video", "clip": "video", "movie": "video", "doc": "document", "word doc": "document", "text file": "document", "text": "document", "note": "document", "sheet": "spreadsheet", "song": "audio",
+CALLED = {"photo": "picture", "image": "picture", "screenshot": "picture", "recording": "video", "clip": "video", "movie": "video", "doc": "document", "word doc": "document", "text file": "document", "text": "document", "note": "document", "calendar file": "calendar", "sheet": "spreadsheet", "song": "audio",
           "zip": "archive", "zip file": "archive", "slide": "presentation", "powerpoint": "presentation", "download": "file", "installer": "app", "pdf file": "pdf", "video file": "video"}
 BIN, BIN_POLICY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket", r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer"         # how he has set his Recycle Bin
 SKIP = tidy.SKIP
