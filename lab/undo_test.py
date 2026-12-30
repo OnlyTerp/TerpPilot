@@ -97,8 +97,11 @@ def his_move():
 check("he put it back himself: nothing happens, and nothing is claimed", his_move)
 S.terppilot.past = undo.Past()
 check("delete a file, undo that: out of the Recycle Bin again", lambda: files("delete the first one", sysdo(act="file", n=1, how="delete")) and "Downloads/photo.png" not in names() and go("undo that") and names() == start and (D / "Downloads/photo.png").read_text() == "Downloads/photo.png")
+def which_one():
+    asked.clear(); r = files("delete that", sysdo(act="file", n=1, how="delete")); return r["status"] == "ask" and "?" in r["say"] and names() == start and not asked or print("     ", r)
+check("\"delete that\" after a list of three: it asks which one, and deletes none", which_one)
 def taken():                    # while the bin is looked through, somebody takes something else out of it
-    files("delete that", sysdo(act="file", n=1, how="delete")); real, once = Path.read_bytes, [1]; other = ROOT / "other.txt"; other.write_text("x"); system.recycle(str(other)); note = system.binned(str(other))
+    files("delete the first one", sysdo(act="file", n=1, how="delete")); real, once = Path.read_bytes, [1]; other = ROOT / "other.txt"; other.write_text("x"); system.recycle(str(other)); note = system.binned(str(other))
     def read(p):
         if p == note and once: once.clear(); raise FileNotFoundError(p)
         return real(p)
@@ -111,7 +114,7 @@ def many():
 check("130 files that an agent deleted come back, all of them", many)
 def switched_off():                    # then Windows would destroy it without a word
     real, system.past_bin = system.past_bin, lambda paths: "the Recycle Bin is switched off for C:"; asked.clear()
-    try: r = files("delete that", sysdo(act="file", n=1, how="delete")); return names() == start and not asked or print("     ", asked, r)
+    try: r = files("delete the first one", sysdo(act="file", n=1, how="delete")); return names() == start and not asked or print("     ", asked, r)
     finally: system.past_bin = real
 check("the bin is switched off: it stays, and nobody is asked for a yes that would mean for good", switched_off)
 def copied():

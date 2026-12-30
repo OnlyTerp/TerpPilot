@@ -7400,7 +7400,7 @@ class TerpPilot:
                     expect = truth.direct(goal, self.steps, first_look.get(self.window.at["window_id"]))
                 last = self.steps[-1]["do"] if self.steps else ""
                 told = last and not self.waited and self.host and getattr(self.host.owner(last), "outcome", "")     # "open that mail and sum it up": he heard the answer, and nothing he had to agree to was done
-                if (not expect or self.report and last in ("mail", "event") and self.served == len(self.steps)) and (self.served and (told or self.served == len(self.steps) or last == "pick") or self.report and self.host.owner(last)):      # what a file window or a list made of it was read back as well
+                if not expect and (self.served and (told or self.served == len(self.steps) or last == "pick") or self.report and self.host.owner(last)):      # what a file window or a list made of it was read back as well
                     say, back = last in ("pick", "tweak", "agent") and self.left or ending.get("say", ""), " ".join(self.told)       # "it is still coming", "you see it before it goes out" count more than the "done" written before that was known
                     if not back or not words.wants_words(goal):
                         return finish("done", say or (back if len(back) < 240 else "") or self.plainly(), proof=["read back"], quick=not say and not back)
@@ -7545,7 +7545,9 @@ class TerpPilot:
                             and self.pressed.busy(self.window)
                             and not (not self.guest and hasattr(self.window, "tap") and self.pressed.arrived(self.window)))
 
-            if self.awaited and desktop and not game and (kind == "look" or trouble and STARTING.search(trouble)):
+            opening = self.awaited and self.awaited.get("opening")
+            if (self.awaited and desktop and not game and (not opening or local and not (reminder or mode or scope.omitted))
+                    and (kind == "look" or trouble and STARTING.search(trouble) or kind is None and opening)):
                 try:
                     if came_up := self.arrives(desktop, cancelled_wait, wait_notice):
                         self.told.append(came_up)
@@ -8720,12 +8722,26 @@ class TerpPilot:
             if stopped():
                 raise Halt()
             for x in desktop.windows(0):
-                new = x["window_id"] not in a["before"] or a["before"][x["window_id"]] != x["title"]
-                if not new or native.LATE.search(x["title"]) or not (a["stem"] in x["title"].casefold() if a["stem"] else not native.passing(x["window_id"], x["title"])):
+                h, title = x["window_id"], x["title"]
+                new = a["before"].get(h) != title
+                opening = a.get("opening")
+                if opening:
+                    raised = opening.target == (h, x["pid"])
+                    if not (new or raised) or not opening.fits(h, x["pid"], x["app_name"], title):
+                        continue
+                    if not native.u.IsWindow(h) or terminal.owner(h) != x["pid"]:
+                        continue
+                    window = desktop.known(h) if raised else desktop.front_of(x)
+                    if not window or not native.u.IsWindow(h) or terminal.owner(h) != x["pid"]:
+                        if desktop.front == h:
+                            desktop.front = None
+                        continue
+                elif new and not native.LATE.search(title) and (a["stem"] in title.casefold() if a["stem"] else not native.passing(h, title)):
+                    window = desktop.front_of(x)
+                else:
                     continue
-                self.awaited = None
-                self.window = desktop.front_of(x)
-                return f"{a['name']} is open now: {json.dumps(x['title'][:100], ensure_ascii=False)}"
+                self.awaited, self.window = None, window
+                return f"{a['name']} is open now." if opening else f"{a['name']} is open now: {json.dumps(title[:100], ensure_ascii=False)}"
             if not spoke and time.monotonic() > a["at"] + 8:
                 spoke = True
                 notice(f"Waiting for {a['name'][:60]}")

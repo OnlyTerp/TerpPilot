@@ -826,18 +826,12 @@ class Timers:
         self.listed = {self.name(new): old or [[t["at"], t["on"]]] for t, new, old in zip(rows, out, was) if old or t.get("on") and new["at"] != t["at"]}     # a new one: one line can have moved to where another was
         return out
 
-    def quiet(self, t):
-        """This one rang for nothing: what it waited for is there."""
-        with self.lock:
-            self.ringing = [x for x in self.ringing if x is not t and (x["what"], x["at"]) != (t["what"], t["at"])]
-            self.put(self.list)
-
     def answer(self, snooze=0):
         """He has heard it: what rang. snooze: in so many seconds it rings once more."""
         with self.lock:
             rang, self.ringing = self.ringing, []
             if rang:
-                self.put(self.list + [dict(at=time.time() + snooze, what=t["what"], **{k: t[k] for k in ("kind", "mail") if t.get(k)}) for t in rang if snooze])
+                self.put(self.list + [dict(at=time.time() + snooze, what=t["what"], **({"kind": t["kind"]} if t.get("kind") else {})) for t in rang if snooze])
         return rang
 
     def again(self, t):
