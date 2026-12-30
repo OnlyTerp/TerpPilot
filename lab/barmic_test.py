@@ -39,14 +39,100 @@ class Bar:
         if SHOTS: self.p.evaluate("document.body.style.background='#8b98a8'"); self.p.screenshot(path=str(Path(SHOTS) / f"{name}.png")); self.p.evaluate("document.body.style.background=''")
 
 
+def speakers(chrome):
+    """The two pages share only their own origin. No microphone, hardware, or sound."""
+    context = chrome.new_context(viewport=dict(width=520, height=680))
+    context.route("**/*", lambda r: r.fulfill(path=PAGE.with_name("panel.html") if "/panel" in r.request.url else PAGE, content_type="text/html"))
+    context.add_init_script(FAKE + """
+    window.list=['default','communications','desk','desk','usb',''];window.playedOutputs=[];
+    navigator.mediaDevices.getUserMedia=async()=>{throw Error('no microphone')};
+    navigator.mediaDevices.enumerateDevices=async()=>[{kind:'audioinput',deviceId:'mic'},...list.map(deviceId=>({kind:'audiooutput',deviceId,label:deviceId==='usb'?'Headset':'Desk'}))];
+    window.plug=ids=>{list=ids;navigator.mediaDevices.dispatchEvent(new Event('devicechange'))};
+    window.Audio=class{constructor(src){this.src=src}async setSinkId(id){this.sinkId=id}pause(){this.on=false}async play(){this.on=true;playedOutputs.push(this.sinkId||'')}};
+    AudioContext.prototype.setSinkId=async function(id){if(id==='slow')await new Promise(r=>window.release=r);if(id==='bad')throw Error();Object.defineProperty(this,'sinkId',{value:id,configurable:true});window.bound=id};
+    """)
+    panel, bar = context.new_page(), context.new_page()
+    panel.goto("http://127.0.0.1/panel?preview#settings"); bar.goto("http://127.0.0.1/?k=x")
+    pick = panel.get_by_role("combobox", name="Audio output", exact=True)
+    panel.wait_for_function("document.querySelector('select.output')?.value===''&&document.querySelector('select.output option[value=usb]')", timeout=4000)
+    check("only named outputs and the Windows default, once each", pick.evaluate("s=>[...s.options].map(o=>o.value)") == ["", "desk", "usb"])
+    # A maximised Settings window and the default bottom-centred bar on a short display.
+    panel.set_viewport_size(dict(width=1280, height=752))
+    panel.evaluate("on({t:'settings',size:200})")
+    output_bottom = pick.evaluate("s=>s.parentElement.getBoundingClientRect().bottom")
+    check("the speaker and Test sound both clear the 200% bar without scrolling", 0 < output_bottom <= 752 - 22 - 2 * 56, output_bottom)
+    panel.evaluate("on({t:'settings',size:100})")
+    panel.set_viewport_size(dict(width=520, height=680))
+    bar.evaluate("""async()=>{await sound();window.connections=0;const b=ctx.speakers;
+        b.connect=()=>connections++;b.disconnect=()=>connections=0;pc={sound:new Audio()};switchOutput();await pc.sound.routing}""")
+    pick.select_option("usb"); bar.wait_for_function("window.bound==='usb'&&pc.sound.on&&pc.sound.sinkId==='usb'&&connections===1")
+    pick.focus(); panel.keyboard.press("Tab")
+    check("Tab goes from the speaker to Test sound", panel.evaluate("document.activeElement.textContent") == "Test sound")
+    panel.evaluate("ws=new WebSocket();1"); panel.keyboard.press("Enter")
+    check("Test sound asks for a Windows sample without sending a device id", panel.evaluate("OUT.at(-1)") == {"t": "choose", "do": "hear"})
+    panel.evaluate("sample({wav:'AQ=='})")
+    check("both the call and the preview use the headset", panel.evaluate("playedOutputs.join()") == "usb" and bar.evaluate("playedOutputs.join()") == ",usb")
+    panel.evaluate("on({t:'key',name:'Ctrl + Alt + J'})")
+    panel.wait_for_function("document.querySelector('select.output')?.value==='usb'")
+    check("a settings refresh keeps the keyboard on Test sound", panel.evaluate("document.activeElement.textContent==='Test sound'"))
+    panel.keyboard.press("Enter")
+    check("Enter still asks for another sample", panel.evaluate("OUT.filter(m=>m.do==='hear').length") == 2)
+    panel.evaluate("trialAudio.onerror()")
+    note = panel.locator(".outputs + p")
+    check("a playback error after play started explains the silence", note.is_visible() and "Could not play" in note.inner_text())
+    panel.evaluate("sample({wav:'AQ=='})")
+    check("a successful retry clears the error", note.is_hidden())
+    panel.reload(); panel.wait_for_function("document.querySelector('select.output')?.value==='usb'")
+    for p in (bar, panel): p.evaluate("plug(['desk'])")
+    panel.wait_for_function("document.querySelector('select.output')?.title.includes('unavailable')")
+    bar.evaluate("ctx.routing"); check("unplugging does not send voices to the room", pick.input_value() == "usb" and bar.evaluate("!connections&&!pc.sound.on"))
+    bar.evaluate("""async()=>{ctx.decodeAudioData=async()=>ctx.createBuffer(1,4800,48000);
+        aloud({n:41,wav:'AQ=='});await line;await replay({n:42})}""")
+    receipts = bar.evaluate("OUT.filter(m=>m.t==='spoke'||m.t==='hears')")
+    check("disconnected speech and replay do not claim playback", receipts == [
+        dict(t="spoke", n=41, failed=True), dict(t="hears", n=42, do="over", failed=True)], receipts)
+    bar.evaluate("plug(['usb','desk'])"); bar.wait_for_function("connections===1&&pc.sound.on")
+    check("reconnecting resumes on the saved device", bar.evaluate("bound==='usb'&&playedOutputs.at(-1)==='usb'"))
+    bar.evaluate("aloud({n:43,wav:'AQ=='});line")
+    check("an audible route gets both playback receipts", bar.evaluate("OUT.filter(m=>m.n===43)") == [
+        dict(t="spoke", n=43), dict(t="spoke", n=43, over=True)])
+    bar.evaluate("ctx.decodeAudioData=async()=>ctx.createBuffer(1,48000,48000);aloud({n:44,wav:'AQ=='});1")
+    bar.wait_for_function("OUT.some(m=>m.n===44)")
+    bar.evaluate("plug(['desk']);line")
+    check("losing the output during a sentence never acknowledges its end",
+          bar.evaluate("OUT.filter(m=>m.n===44).at(-1)") == dict(t="spoke", n=44, failed=True))
+    bar.evaluate("plug(['usb','desk']);ctx.routing")
+    bar.evaluate("list.push('slow','bad');localStorage.terpOutput='bad';routeAudio(ctx)")
+    check("an output that Windows refuses stays quiet", bar.evaluate("!connections"))
+    bar.evaluate("localStorage.terpOutput='slow';switchOutput();1"); bar.wait_for_function("!!window.release", timeout=4000)
+    bar.evaluate("aloud({n:45,wav:'AQ=='});1"); bar.wait_for_function("play?.n===45")
+    bar.evaluate("hold();release();ctx.routing")
+    check("a slow switch cannot talk over someone who has cut in", not bar.evaluate("OUT.some(m=>m.n===45)"))
+    bar.evaluate("goOn();line")
+    check("the held sentence plays after they finish", bar.evaluate("OUT.filter(m=>m.n===45)") == [
+        dict(t="spoke", n=45), dict(t="spoke", n=45, over=True)])
+    bar.evaluate("window.release=null;switchOutput();1"); bar.wait_for_function("!!window.release", timeout=4000)
+    bar.evaluate("pc=null;localStorage.terpOutput='';switchOutput();release();ctx.routing")
+    check("the latest choice wins even when a previous switch was slow", bar.evaluate("bound===''&&connections===1"))
+    panel.evaluate("set.silent=true;sample({wav:'AQ=='})")
+    check("Silent stops previews too", panel.evaluate("playedOutputs.length") == 0)
+    context.close()
+
+
 def blocked(chrome):
     b = Bar(chrome).ready(); b.js("STATUS='denied';WRONG='NotAllowedError';1"); b.say(t="toggle"); b.wait("$('main').textContent==='Settings'"); b.picture("blocked"); got = b.seen()
     check("blocked by Windows: what, how to type instead, and a button to the settings", got == ["Windows blocked the microphone. Allow it in Settings, then try again.", "Or press Ctrl + Alt + K and type", "Settings"], got)
     check("all of it can be read without a mouse", b.whole(), b.seen()); b.later(60); check("it is still there a minute later", b.seen() == got, b.seen())
     check("a screen reader hears it, with the way to type", "Allow it in Settings" in (t := b.js("$('aloud').textContent")) and "Ctrl + Alt + K" in t, t)
     b.js("$('main').click()"); check("the button asks for that page by its name, and starts no call", b.js("OUT.filter(m=>m.t==='microphone').length+ASKED.length") == 1 and b.js("!pc&&!opening"), b.js("ASKED"))
-    b.say(t="write"); b.p.wait_for_timeout(150); b.p.keyboard.press("Tab"); b.p.wait_for_timeout(50); check("with the keyboard alone: the box, then Tab to the button", b.js("document.activeElement.id+$('main').textContent") == "mainSettings", b.js("document.activeElement.id+$('main').textContent"))
-    b.js("$('box').focus()"); b.p.keyboard.type("open YouTube"); check("once he has typed something it is Send", b.js("$('main').textContent") == "Send"); b.js("$('box').value='';write(false)")
+    b.say(t="write").say(t="history", rows=[dict(goal="open YouTube")]); b.p.wait_for_timeout(150)
+    check("typing instead: Send is there from the start", b.seen()[2] == "Send", b.seen())
+    b.p.keyboard.press("Tab"); b.p.wait_for_timeout(50)
+    check("with the keyboard alone: Tab still reaches Settings beside Send", b.js("document.activeElement.textContent") == "Settings" and b.seen()[2] == "Send", b.seen())
+    b.js("$('box').focus()"); b.p.keyboard.press("ArrowUp"); b.picture("typed-history")
+    check("an earlier request still shows Send", b.js("$('box').value") == "open YouTube" and b.seen()[2] == "Send", b.seen())
+    b.p.keyboard.press("ArrowDown"); b.p.keyboard.type("what time is it"); b.p.locator("#main").click()
+    check("the button sends his words once, without opening Settings", b.js("OUT.filter(m=>m.t==='type').map(m=>m.text)") == ["what time is it"] and b.js("OUT.filter(m=>m.t==='microphone').length+ASKED.length") == 1, b.seen())
     b.p.wait_for_timeout(1200); b.js("STATUS='granted';WRONG='';1"); check("allowed: it says so by itself, with the key that is his", b.wait("$('line').innerText.includes('allowed now')") and b.seen()[1:] == ["Press Ctrl + Alt + J and talk", "Talk"], b.seen()); b.picture("allowed")
     check("and the microphone did not open by itself", b.js("!pc&&!mic&&!opening")); b.say(t="toggle"); check("the key works then", b.wait("pc&&mic"), b.wrong); check("nothing went wrong in the page", not b.wrong, b.wrong); b.p.close()
     b = Bar(chrome).ready(); b.js("STATUS='denied';WRONG='NotAllowedError';1"); b.say(t="toggle"); b.wait("ill()"); b.js("full=true;1"); b.later(60); check("over a film it does not stay", b.js("$('wrap').hidden"), b.seen()); b.p.close()
@@ -164,6 +250,93 @@ def spoken(chrome):
         b.say(t="hold", what="Post", head="Sign in to GitHub", item=""); b.p.wait_for_timeout(200); check("  a question that waits for a yes is never one of these lines", b.seen()[0] == "Sign in to GitHub", b.seen()); check("  nothing went wrong in the page", not b.wrong, b.wrong); b.p.close()
 
 
+def first_call(chrome):
+    b = Bar(chrome).ready()
+    b.p.set_viewport_size(dict(width=1140, height=1140))
+    b.js("Object.defineProperties(screen,{availWidth:{value:1280},availHeight:{value:682}});1")
+    b.say(t="access", size=150, mode="", shut=False, answer="usual", pace=2)
+    b.js("pc={};mood='listening';rest();1")
+    b.say(t="heard", text="Play that", final=False)
+    def position():
+        return b.js("""(()=>{const r=$('line').getBoundingClientRect(),c=$('cap').getBoundingClientRect();
+            return Math.round(r.top+r.height/2-c.top-c.height/2)})()""")
+    b.p.wait_for_timeout(320)
+    heard = position()
+    b.say(t="job", text="Play that").say(t="thinking", web=True)
+    first = position()
+    b.say(t="result", status="done", text="Done: Playing it.", ms=800)
+    b.say(t="job", text="Pause that").say(t="thinking", web=True)
+    second = position()
+    check("first call: a short transcript and both waits stay centred", max(map(abs, (heard, first, second))) <= 1, (heard, first, second))
+    b.p.close()
+
+
+def edges(chrome):
+    """The second display is to the left. Move the bar without changing its size or its message."""
+    b = Bar(chrome).ready()
+    b.p.set_viewport_size(dict(width=1140, height=1140))
+    b.js("""Object.defineProperties(screen,{availWidth:{value:1280},availHeight:{value:682},availLeft:{value:-1280}})
+        window.moveBar=x=>Object.defineProperty(window,'screenX',{value:x-innerWidth/2,configurable:true});moveBar(-310);1""")
+    b.say(t="access", size=150, mode="", shut=False, answer="usual", pace=2)
+    b.say(t="job", text="Move the report").say(t="result", status="done", text="Done: Moved the report to Documents.", ms=1300, undo=4)
+    b.p.wait_for_timeout(350)
+    fits = """id=>{const r=$(id).getBoundingClientRect();return r.width>0&&screenX+r.left>=screen.availLeft&&screenX+r.right<=screen.availLeft+screen.availWidth}"""
+    check("Undo fits beside a 150% bar at the right edge of a second monitor", b.p.evaluate(fits, "undo"))
+    b.js("moveBar(-970);1")
+    check("Undo follows the bar to the opposite edge", b.wait(f"({fits})('undo')", 1000))
+    b.say(t="drawn", on=True)
+    b.js("moveBar(-310);1")
+    check("Clear drawing follows a move too", b.wait(f"({fits})('wipe')", 1000))
+    b.p.close()
+
+
+def team(chrome):
+    b = Bar(chrome).ready()
+    row = dict(id="b", name="Blue", title="Compare prices", state="done", took=2000, tone="#5c9dff")
+    b.say(t="job", text="Compare the two prices").say(t="crew", rows=[row], over=True, result=dict(columns=["Price"], rows=[["12"]]), text="Compared prices", took=2000)
+    b.say(t="result", status="done", text="Compared prices", ms=2000)
+    check("the finished comparison stays with its answer", b.p.locator("#team").is_visible() and b.seen()[2] == "Show the table", b.seen())
+    b.say(t="job", text="Turn the volume down").say(t="result", status="done", text="Volume lowered", ms=25)
+    check("a quick new answer does not offer the old table", b.p.locator("#team").is_hidden() and b.seen()[2] == "Talk", b.seen())
+    b.say(t="job", text="Read prices").say(t="crew", rows=[dict(row, state="working")])
+    b.js("S.onclose()")
+    check("a lost connection removes unfinished work from the bar", b.p.locator("#team").is_hidden(), b.seen())
+    b.p.close()
+
+
+def practice(chrome):
+    """Leave room for the real bar, even at the largest type and after a resize."""
+    p = chrome.new_page(reduced_motion="reduce")
+    p.add_init_script("window.shell={on:f=>window.bench=f}")
+    p.goto(PAGE.with_name("practice.html").as_uri() + "?preview")
+    words = dict(title="Practice", name="Practice", safe="Nothing here is real.", friend="Sam", send="Send", empty="Message to Sam",
+                 talk="Chat with Sam", sent="Sent", reply="Hey!", type="Type instead", again="Practise once more", heard="You said",
+                 real="Practice is over. What you say now is real. Say one of these, or click it:",
+                 did=["Talked", "Corrected", "Approved", "Stopped"], old=[[0, "Are you there?"]])
+    for width, height, size in ((920, 720, 100), (920, 720, 150), (920, 720, 200), (380, 440, 200)):
+        p.set_viewport_size(dict(width=width, height=height))
+        bar = 36 + round(56 * size / 100)
+        p.evaluate("h=>bench({do:'bar',h})", bar)
+        p.evaluate("m=>preview(m)", dict(words=words, step="fix", lead="Changed your mind? Say", say="“no, make that hello Sam”", draft="Hello there", type=True, size=size))
+        p.wait_for_timeout(300)
+        label = f"Practice at {size}% in {width} by {height}"
+        check(label + ": the chat, draft and Send stay above the bar", p.evaluate("""h=>{
+            const box=i=>$(i).getBoundingClientRect();
+            return box('talk').height>=32 && box('field').height>0 && box('send').bottom<=Math.min(box('chat').bottom,innerHeight-h)+1
+                && box('field').bottom<=box('chat').bottom && box('type').bottom<=box('chat').top
+        }""", bar))
+        p.evaluate("m=>preview(m)", dict(step="over", say="That is how it works", three=["Open YouTube", "What time is it?", "Show the desktop"], size=size))
+        check(label + ": the warning that practice is over is visible", p.evaluate("""h=>{
+            const r=$('real').getBoundingClientRect(), note=$('real').firstChild.getBoundingClientRect();
+            return note.height>0 && note.bottom<=Math.min(r.bottom,innerHeight-h)+1
+        }""", bar))
+        for _ in range(4): p.keyboard.press("Tab")
+        check(label + ": Tab reaches Practise once more above the bar", p.evaluate("""h=>{
+            const r=$('again').getBoundingClientRect();return document.activeElement===$('again') && r.top>=0 && r.bottom<=innerHeight-h+1
+        }""", bar))
+    p.close()
+
+
 def window(chrome):
     """The part of main.js that opens a page of Windows, with a made-up Windows."""
     names, act = re.search(r"^const WINDOWS = .*$", MAIN, re.M)[0], re.search(r"^  settings: (\(w, m\) => .*),$", MAIN, re.M)[1]; p = chrome.new_page()
@@ -175,6 +348,6 @@ def window(chrome):
 if __name__ == "__main__":
     with sync_playwright() as play:
         exe = os.environ.get("TERPPILOT_CHROMIUM"); chrome = play.chromium.launch(**(dict(executable_path=exe) if exe else dict(channel="chrome")), args=["--autoplay-policy=no-user-gesture-required", "--mute-audio"])
-        for part in (spoken,) if ONLY else (blocked, held, silent, waiting, refused, early, stuck, twice, reader, spoken, window): part(chrome)
+        for part in (spoken,) if ONLY else (speakers, blocked, held, silent, waiting, refused, early, stuck, twice, reader, spoken, first_call, edges, team, practice, window): part(chrome)
         chrome.close()
     print(f"{good} good, {bad} bad"); sys.exit(bool(bad))

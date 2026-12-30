@@ -28,6 +28,8 @@ class Clip:
         while not c.e.sound.empty() and time.time() < end: time.sleep(.01)
         time.sleep(.2); return c.got
 got = Clip(["Send the invoice.", "", "Send the invoice to Karen."]).play((1, .1), (.6, 0), (.5, .1)); check("two words that are nothing alone are read behind the rest", [t for t, in got] == ["Send the invoice.", "to Karen."], got)
+for long in (.3, .7, 1.3):
+    c = Clip(["Bye."]); c.play((long, .1)); check(f"{long} s of voice: so many frames are counted", abs(c.e.spoke - long * 16000 / 512) < 3, c.e.spoke)
 got = Clip(["Send the invoice.", "", "Send the invoice to Karen."], asked=True).play((1, .1), (.8, 0), (.5, .1)); check("not while a question is open", [t for t, in got] == ["Send the invoice."], got)
 for said, open_ in (("Stop.", False), ("No.", False), ("Yes.", True), ("Yes.", False), ("Yes, I told you.", True), ("Stop, I told you.", False), ("That's enough.", False), ("Never mind.", False), ("Bye.", False)):
     c = Clip([said], asked=open_); got = c.play((.7, .1), (.6, .012)); check(f"{said} is handed on as it was read, whatever goes on softly behind it", got and got[0][0] == said and c.asked[0] < 1.4 * 16000, (got, c.asked))

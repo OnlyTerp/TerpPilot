@@ -6,9 +6,10 @@ What is not announced: a part that only slides to another place. Fresh.recent al
 import ctypes as c
 import queue
 import threading
-import time
 from ctypes import wintypes as w
 
+import letgo
+from letgo import clock as time
 import native
 
 u = c.WinDLL("user32", use_last_error=True)         # of its own: other parts give the same functions other types
@@ -79,7 +80,7 @@ class Changes:
                 up.wait(2)
         pid, out, answer = owner(hwnd), c.c_size_t(), threading.Event()
         # an answer from the window first: then whatever it was in the middle of is announced
-        if not pid or not u.SendMessageTimeoutW(hwnd, 0, 0, 0, 2, 1500, c.byref(out)):
+        if not pid or not letgo.ask(u.SendMessageTimeoutW, hwnd, 0, 0, 0, 2, 1500, c.byref(out)):
             return None
         self.asks.put((pid, answer))
         u.PostThreadMessageW(self.id, 0x8000, 0, 0)
@@ -132,18 +133,19 @@ class Fresh:
         if self.sleeping(self.at["window_id"]):
             with native.lit():                  # covered Chrome can report the old button even on a new reading, until it draws again
                 time.sleep(.2)
-        return time.perf_counter(), changes.mark(self.at["window_id"]) if hasattr(self, "tap") or native.kind(self.at["window_id"]) in self.TELL else None, frame_of(self.at["window_id"])
+        self.seen_from = time.perf_counter()
+        return self.seen_from, changes.mark(self.at["window_id"]) if hasattr(self, "tap") or native.kind(self.at["window_id"]) in self.TELL else None, frame_of(self.at["window_id"])
 
     def keep(self, begun):
         """This reading, begun at that moment, is the one to go by. One made from the picture is not kept, nor one that something was done to meanwhile."""
         known = self.keeps.of(self.at["window_id"])
-        known.last = None if self.blind or self.canvas or known.stirred > begun[0] else (*begun, time.perf_counter(), {k: getattr(self, k) for k in self.kept} | dict(rows=dict(self.rows)))
+        known.last = None if self.blind or self.canvas or known.stirred > begun[0] else (*begun, time.perf_counter(), {k: getattr(self, k) for k in self.kept} | dict(rows=dict(self.rows), seen_from=begun[0]))
 
     def recent(self, old=4):
         """The same as read(), but a window that announced no change since it was last read is not read again.
         A part that only slides somewhere else is not announced. So not soon after something was done here, and never for long."""
         if not self.still(old):
-            with self.keeps.of(self.at["window_id"]).busy:      # perhaps somebody is just reading it
+            with letgo.held(self.keeps.of(self.at["window_id"]).busy):      # perhaps somebody is just reading it
                 if not self.still(old):
                     return self.read()
         return self

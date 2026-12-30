@@ -5,6 +5,7 @@
     python lab/aside.py lab/reader_test.py claude               the same with the real planner and models: is the answer right, when is its first sentence there
 """
 from here import LAB, ROOT, SCRATCH
+from unittest.mock import patch
 import os, re, sys, threading, time, types, urllib.request
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 from reader_pages import BOOK, LOG, OUT, P, serve, show, shut
@@ -49,16 +50,95 @@ class Host:
     def words(s): return " | ".join(t for _, t in s.spoken)
 
 
+def comment_scroll():
+    """A page gets longer and rebuilds its text while the reader is below the fold."""
+    F = types.SimpleNamespace
+    roll = F(CurrentVerticallyScrollable=True, CurrentVerticalViewSize=25, CurrentVerticalScrollPercent=30)
+    def scroll(x, y):
+        roll.CurrentVerticalScrollPercent = y
+    roll.SetScrollPercent = scroll
+    def find(*_):
+        if roll.CurrentVerticalScrollPercent == 30:
+            return F(Length=0)
+        roll.CurrentVerticalViewSize = 10
+        raise reader.comtypes.COMError(-1, "document rebuilt", None)
+    doc = F(FindAll=find)
+    window = F(tap=None, doc=doc, steady=lambda: window)
+    s = reader.Reader(Host())
+    with patch.object(reader.page, "scrolling", return_value=roll), patch.object(reader.page, "client"):
+        try:
+            s.under(window, s.turn)
+        except reader.comtypes.COMError:
+            return roll.CurrentVerticalViewSize == 10 and roll.CurrentVerticalScrollPercent == 10
+    return False
+
+
 def plain():
     H = Host(); S = reader.Reader(H); win = types.SimpleNamespace(at=dict(window_id=0)); ask = lambda t: (S.quick(reflex.plain(t), win) or {}).get("about", "page" if S.quick(reflex.plain(t), win) else None)
     for text, want in (("What is this error and how do I fix it?", "error"), ("What's this error?", "error"), ("Hey Terp, what does this error mean", "error"), ("How do I fix this error", "error"), ("explain this error to me", "error"), ("why am I getting this error", "error"),
-                       ("Sum this up", "sum"), ("Can you sum this page up for me please", "sum"), ("Summarize this PDF", "sum"), ("tldr", "sum"), ("give me the short version of this page", "sum"), ("give me the short version", None), ("sum it up", None), ("Sum up this whole article for me", "sum"), ("summarize this email thread", "sum"),
+                       ("Sum this up", "sum"), ("Can you sum this page up for me please", "sum"), ("Summarize this PDF", "sum"), ("tldr", "sum"), ("give me the short version of this page", "sum"), ("sum it up", None), ("Sum up this whole article for me", "sum"), ("summarize this email thread", "sum"),
                        ("What changed since I last looked?", "change"), ("What's new since I was last here?", "change"), ("what's changed on this page since I last checked", "change"), ("Did anything change on this page?", "change"), ("What changed here", "change"), ("Has anything changed", "change"), ("What changed", None), ("What happened since I left?", None),
                        ("Explain the part I marked", "marked"), ("what does the text I highlighted mean", "marked"), ("sum up the part that I've selected", "marked"), ("explain the highlighted sentence", "marked"),
                        ("What does this contract say about pets?", "page"), ("How big is the deposit in this PDF?", "page"), ("when can I cancel according to this lease", "page"), ("Does the document mention a late fee", "page"),
                        ("What's wrong here", None), ("What should I eat", None), ("Explain how a rocket works", None), ("What's new on X", None), ("Open the summary tab", None), ("what is in the news", None), ("Circle this error", None), ("Delete this error", None), ("Send this summary to Ada", None),
                        ("What did he say in this video", None), ("Write a summary of this and post it", None), ("Click on this page", None), ("Sum up my day", None), ("Highlight this sentence", None), ("Is my name on this site", None), ("What does this email say?", "page"), ("How do I add a table in this document", None), ("Can you delete the second line in this document", None), ("Do a search in this page", None), ("What should I change in this contract", None), ("What did you change in this file", None), ("Why is the button red on this page", None), ("Does the site have a dark mode", None)):
         check(f"{text} -> {want}", lambda: ask(text) == want)
+    web = types.SimpleNamespace(at=dict(window_id=0), tap=None); H.talk = lambda: ["he: give me the short version"]
+    check("the short version, on a page: of the page", lambda: S.quick("give me the short version", web) == dict(do="page", ask="give me the short version", about="sum") and S.quick("give me the short version", win) is None)
+    for question in ("Is this shit a rug?", "Does this token look like a rug pull?", "Compare these two coins",
+                     "Which of these two tokens has the bigger market cap?", "How far is this down from the all time high?"):
+        check(f"{question} reads this page, without going out to search", lambda: (S.quick(reflex.plain(question), web) or {}).get("do") == "page")
+    for question in ("Compare these two documents", "is this a rug for my kitchen", "compare these two coins then buy one", "open the ATH chart"):
+        check(f"{question} isn't just a market question", lambda: S.quick(reflex.plain(question), web) is None)
+    def audience(question, listings, hasty=False):
+        listing = types.SimpleNamespace(tap=None, hasty=hasty, steady=lambda: types.SimpleNamespace(doc=object()))
+        with patch.object(reader.page, "main_part", return_value=object()), patch.object(reader, "whole", return_value=listings):
+            return S.quick(reflex.plain(question), listing)
+    shows = "Morning news\n800 viewers\nThe lake\n1.7K viewers"
+    check("a live audience question goes to the page reader",
+          lambda: audience("whats everyone watching the most rn", shows) == dict(do="page", ask="whats everyone watching the most rn"))
+    check("a list with listener counts can answer the same question for music",
+          lambda: audience("What are people listening to the most?", shows.replace("viewers", "listeners")))
+    for question, listings in (("what is everybody watching most", "Our vacation"), ("what are people watching most", "Only one\n600 viewers"),
+                               ("who is everyone watching most then open it", shows), ("what are people watching most in the sidebar", shows),
+                               ("what are people watching most", shows.replace("viewers", "listeners"))):
+        check(f"leave {question} for the planner on {listings!r}", lambda: not audience(question, listings))
+    check("no page reading for unfinished speech", lambda: not audience("what are people watching most", shows, hasty=True))
+    def drawdown():
+        page = reader.Read("Example coin", "24h change 8.12%\nAll-Time High\n$3.49 84.2%\nAll-Time Low\n$0.13 324.1%")
+        with patch.object(S, "read", return_value=page):
+            S.serve(S.quick("how far is this down from the all time high", web), web)
+        return "84.2%" in S.outcome and "8.12%" not in S.outcome and "324" not in S.outcome
+    check("the drop from the high, not today's change or the gain from the low", drawdown)
+    def activity(stale=False, chart_only=False, unrelated=False):
+        daily = reader.Read("Coin", "1h +2%\n24h Txns\n650\n24h Vol\n$7K\nBuys\n550\nSells\n100")
+        hour = reader.Read("Coin", "1h Txns\n57\n1h Vol\n$190\nBuys\n19\nSells\n38")
+        rows = [dict(id=i, role="Button" if i < 6 else "Text", label=x) for i, x in enumerate(("1h", "Chart", "5m", "1h", "6h", "24h", "24h Txns"))]
+        if chart_only:
+            del rows[2:6]
+        log = []
+        window = types.SimpleNamespace(tap=None, body=rows, url="https://example.org/coin", find=lambda *a, **kw: rows[-1])
+        window.read = lambda: window
+        H.terppilot = types.SimpleNamespace(act=lambda step, page: log.append(step["id"]), check=lambda: None)
+        question = "were there more sells than buys in the past hour"
+        H.order = H.goal = "read this page" if unrelated else question
+        H.said = H.goal + " user: " + question
+        with patch.object(S, "read", side_effect=lambda w: hour if log and not stale else daily):
+            S.serve(S.quick(question, window), window)
+        return (log == ([] if chart_only or unrelated else [3]) and ("more sells" in S.outcome.lower() and "19" in S.outcome and "38" in S.outcome
+                if not stale and not chart_only and not unrelated else "550" not in S.outcome and "can't" in S.outcome))
+    check("the hour for trades, not the chart or the daily totals", activity)
+    check("no hourly claim when the day is still showing", lambda: activity(stale=True))
+    check("leave a chart interval alone when there is no activity selector", lambda: activity(chart_only=True))
+    check("an earlier question in the history isn't permission to click", lambda: activity(unrelated=True))
+    del H.terppilot, H.order, H.goal
+    H.said = ""
+    H.talk = lambda: ["he: how do tides work", "you: " + "The moon pulls at the sea. " * 12, "he: give me the short version"]; check("the short version of a long answer is for the planner", lambda: S.quick("give me the short version", web) is None); del H.talk
+    page_ = types.SimpleNamespace(title="Red panda", near="", pages=0); H.talk = lambda: ["he: find me a song"]
+    told = lambda ask, about: "find me a song" in S.question(page_, ask, about, "Red pandas eat bamboo.", False, [], False, False)
+    check("what was said before does not steer the short version of a page", lambda: not told("give me the short version", "sum") and not told("what does this say in english", "") and told("does it say who sings it", "")); del H.talk
+    check("what a page in another language says", lambda: ask("What does this say in English?") == "page" and ask("what does this page say in german") == "page")
+    check("a failed comment read returns to the same place even after the page grows", comment_scroll)
     check('"how do I fix it" as the very first words is a request, not the rest of one', lambda: not S.doing("how do i fix it") and not S.doing("how can i fix this"))
     for text in ("What does this page say and send it to Ada", "What does this email say, reply that I'm coming", "Can I buy it from this page", "What changed since I last looked and post it on X", "What does this email say and then make a reminder"):
         check(f"{text} -> the planner, there is more to do", lambda: ask(text) is None)
@@ -209,6 +289,10 @@ def read(t):
     check('"sum this up" with something marked is about that', lambda: ask(w, about="sum", ask="sum this up") and "He marked this:" in prompt() and ask(w, about="sum", ask="sum this page up") and "He marked this:" not in prompt())
     w = t.visit("/canvas"); check("a page that is one picture is looked at", lambda: ask(w, about="error", ask="what is this error") and H.mind.asked[-1][1])
     w = t.visit("/chart"); H.mind.text = ["NOT THERE: It does not say when.", "Sales were best in May."]; check("not in the text, but there is a picture on the page: it looks", lambda: ask(w, ask="when were sales best") and len(H.mind.asked) == 2 and H.mind.asked[1][1] and "It does not say" not in H.words() and "May" in H.words()); H.mind.text = "Fine. That is all."
+    H.mind.text = "Fine. That is all."
+    w = t.visit("/video"); check("a question about something else does not move the page", lambda: ask(w, ask="where does the walk go") and "fog horn" not in prompt() and t.js("scrollY") == 0)
+    check("comments that come only once somebody scrolls there", lambda: ask(w, ask="what are people saying about it") and "fog horn" in prompt(), 5000)
+    check("and the page is back where it was", lambda: abs(t.js("scrollY")) < 5)
     w = t.at(t.log); check("a log of 3000 lines in an older window", lambda: ask(w, about="error", ask="what is this error") and "address already in use 0.0.0.0:5432" in prompt(), 1500)
     w = t.at(t.box); check("an error box", lambda: ask(w, about="error", ask="what is this error") and "0x80070005: access is denied" in prompt() and not H.mind.asked[-1][1])
 

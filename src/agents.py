@@ -83,7 +83,7 @@ STATUS = re.compile(r"(?:(?:hey|so|okay|ok|and) )?(?:what (?:are|re) (?:all )?(?
                     r"(?:do|does) any(?:one)?(?: of)? my agents need me|(?:which|what) agents? (?:are|is|needs?) (?:done|finished|working|running|waiting|me)|"
                     r"(?:are|is) any(?: of)? my agents (?:done|finished|waiting(?: (?:on|for) me)?))")
 # "for me" is taken off the end before it gets here
-WAITING = re.compile(r"(?:(?:hey|so|okay|ok|and) )?(?:who(?:s| is| are) (?:all )?(?:waiting|blocked|stuck)(?: (?:on|for) me)?(?: right now| now)?|who (?:all )?needs (?:me|my (?:help|answer|input))(?: right now| now)?|"
+WAITING = re.compile(r"(?:(?:hey|so|okay|ok|and) )?(?:who(?:s| is| are) (?:all )?(?:waiting|blocked|stuck)(?: (?:on|for) me)?(?: right now| now)?|who (?:all )?needs? (?:me|my (?:help|answer|input))(?: right now| now)?|"
                      r"(?:is|are) (?:anyone|anybody|any agents?) waiting(?: (?:on|for) me)?|does (?:anyone|anybody|any agent) need (?:me|my (?:help|answer|input))|"
                      r"what(?:s| is) (?:still )?(?:waiting|queued)|(?:what|which) agents? (?:is|are) (?:blocked|stuck))")
 REST = re.compile(r"(?:(?:okay|ok|and|now|yes|yeah|sure) )*(?:(?:read|tell|give|say)(?: me| out)? )?(?:whats |what is |what was )?the (?:rest|whole answer|full answer)(?: of (?:it|that|the answer|what (?:it|they|he|she) said))?|"
@@ -584,6 +584,34 @@ What the agent says about its own work is only a claim: write "{who} says" in fr
 """
 
 
+def programs_above(pids):
+    """The numbers of all programs above each of these, as psutil's parents() finds them. On Windows that takes a list of all programs for every single parent; here one does for all."""
+    import habits                               # here, so the start does not wait for it
+    found, began = {pid: set() for pid in pids}, {}
+    for pid in pids:                            # before the list: then whatever is older than these is still the one that stands in it
+        try:
+            began[pid] = psutil.Process(pid).create_time()
+        except psutil.Error:
+            pass
+    up = {pid: parent for pid, parent, _ in habits.programs()}
+    for pid, born in began.items():
+        above = found[pid]
+        try:
+            while pid:                          # 0 is Windows itself, with nothing above it
+                pid = up[pid]
+                try:
+                    before = psutil.Process(pid).create_time()
+                except psutil.NoSuchProcess:
+                    break                       # it has ended, and what was above it is not known
+                if before > born or pid in above:
+                    break                       # a parent is never younger: its number was given out again
+                above.add(pid)
+                born = before
+        except (psutil.Error, KeyError):        # not all of it can be seen, so nothing is said about it
+            above.clear()
+    return found
+
+
 class Shut(pc.Trouble):
     """The app he means is not open. What he wants to say there can wait."""
 
@@ -712,6 +740,8 @@ _RETRACT = re.compile(
     r"\b(?:no wait|never ?mind|scratch that|(?:cancel|forget|disregard|belay|stop) (?:that|this|it|the request)|"
     r"(?:don ?t|do not)(?: (?:do|run|send|start) (?:that|this|it|anything)(?: yet)?)?|"
     r"hold (?:on|off)|hang on|not yet|not now|actually no)(?: please)?$")
+# "Review the tests later": it would be sent at once. "Add a button I can press later" is the task itself, and so is "the loop first and worry about speed later"
+_LATER = re.compile(r"(?!.*\b(?:first\b.*\band|worry|care|bother|fuss)\b.*\blater\b)(?!.*\b(?:can|could|will|would|ll|so (?:i|we|that)|which)\b.*\blater\b)(?:.*\w )?(?<!for )(?<!until )(?<!till )(?<!sooner or )(?:later(?: on| today)?|when i (?:say so|tell you(?: to)?))")
 _APPROVAL = re.compile(
     r"\b(?:(?:say|answer|click|choose|press|reply|select) (?:um |uh )?(?:yes|allow|approve|accept|confirm)"
     r"|(?:approve|allow|confirm|accept|grant) (?:(?:my|that|this|the|your) )?(?:permission(?:s| request| prompt)?|request|prompt|approval|it|that|this))\b")
@@ -719,6 +749,7 @@ _HOLD = {
     "secret": "That sounds like a private value; say the task without the value.",
     "address": "I heard more than one destination; say one agent’s name followed by its task.",
     "control": "I heard a stop or an answer; say the agent’s name and a task to send instead.",
+    "later": "I can only pass it on now; say it again when it is time, or without the “later” or “when I say so”.",
     "approval": "I can’t answer approvals; please answer in the agent’s app.",
     "project": "I couldn’t tell which project; end the task with “in” and the project name.",
     "opening": "I couldn’t tell if you meant OMP; say “Hey OMP” before the task.",
@@ -762,12 +793,24 @@ def _private_value(text):
     return state == text or privacy.sure(text) != text or privacy.secret(state)
 
 
-def _addressed(raw):
-    """Return (app, act, body, chat, project) only for an explicit address."""
+def _addressed(raw, *, single=False):
+    """Return (app, act, body, chat or second app, project) only for an explicit address."""
     if not isinstance(raw, str) or len(raw) > 4000 or "\n" in raw or "\r" in raw:
         return
     if addressed._TERP.match(raw):
         return
+    # Only a shared greeting with a clear end can distribute one literal task.
+    # Validate it in each app's grammar before either one is contacted.
+    if not single and (both := addressed.TO_BOTH.fullmatch(raw.strip())):
+        left, right = (_addressed(f"Hey {both[side]}, {both['task']}", single=True) for side in ("first", "second"))
+        app = addressed.wake_target(raw)
+        for one in (left, right):
+            if one and one[1] == "clarify":
+                return app, "clarify", one[2], "", ""
+        if (not left or not right or left[0] == right[0] or left[1:] != right[1:] or left[1] != "ask"
+                or any(left[3:]) or addressed.REPLY.fullmatch(left[2])):
+            return app, "clarify", "address", "", ""
+        return left[0], "both", left[2], right[0], ""
     line = _DIRECT_WAKE.sub("", raw.strip())
     # Treat the wake address as one unit before classifying status, Stop or a task.
     if re.match(r"(?i)^hey\b", raw.strip()):
@@ -875,6 +918,8 @@ def _addressed(raw):
             or _RETRACT.search(plain) or re.search(r"(?i)[,;.!?]\s*(?:no|wait|stop|cancel|nope)(?: please)?[.!? ]*$", literal_free)
             or tongue.only_answer(body) or is_stop(body))):
         return app, "clarify", "control", "", ""
+    if _LATER.fullmatch(intent):
+        return app, "clarify", "later", "", ""
     if correction := _REPLACE.fullmatch(body) or _SLOT.fullmatch(body):
         body = correction["verb"] + " " + correction["new"]
     if app == "t3" and re.match(r"(?i)(?:please )?(?:add|register) (?:the |a )?(?:project |workspace )?folder\b", body):
@@ -1089,7 +1134,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         if "tern" not in lists:
             return
         kept, others = [], lambda app: lists[app]["rows"] if app in lists else []
-        links = []
+        links, sessions, over = [], [r for r in others("claude") if r.get("_pid")], None
         for t in lists["tern"]["rows"]:
             matches = []
             if t.get("by") == "omp" and t.get("_file"):
@@ -1098,12 +1143,9 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 history = os.path.normcase(os.path.normpath(t["_file"]))
                 matches = [r for r in others("omp") if r.get("_file") and os.path.normcase(os.path.normpath(r["_file"])) == history]
             elif t.get("by") == "claude" and t.get("_pid"):
-                for r in others("claude"):
-                    try:
-                        if r.get("_pid") and (t["_pid"] == r["_pid"] or any(p.pid == t["_pid"] for p in psutil.Process(r["_pid"]).parents())):
-                            matches.append(r)
-                    except psutil.Error:
-                        pass
+                if over is None and any(t["_pid"] != r["_pid"] for r in sessions):
+                    over = programs_above({r["_pid"] for r in sessions})        # for this look only: at the next one a number can belong to another program
+                matches = [r for r in sessions if t["_pid"] == r["_pid"] or t["_pid"] in over[r["_pid"]]]
             links.append((t, matches[0] if len(matches) == 1 else None))
         count = Counter(id(r) for _, r in links if r)
         for t, same in links:
@@ -2610,6 +2652,12 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             return step if step and step.selected else _Direct(self, parsed[0], "which_choice")
         elif parsed:
             app, act, body, title, project = parsed
+            if act == "both":
+                if valid:
+                    return _Direct(self, pending[1]["app"], "which_choice")
+                step = _Direct(self, app, act, body)
+                step.other, step.other_adapter = title, self.hub.apps.get(title)
+                return step
             return _Direct(self, app, act, body, title=title, project=project)
         if not valid:
             return
@@ -2652,6 +2700,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             return _Direct(self, app, "clarify")
 
     def _direct_which(self, step, choices, kind, stopped, runtime=None):
+        if getattr(step, "shared", False):
+            raise pc.Trouble(f"I found several destinations in {APPS[step['app']]}; ask that agent separately by {kind} name.")
         label = self._chat_label if kind == "chat" else lambda r: approval_label(r["title"])
         labels = [label(r) for r in choices[:4]]
         all_labels = [label(r).casefold() for r in choices]
@@ -2763,6 +2813,32 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 return dict(status="ask", say="That came in before I asked. Which one do you want?")
             if act == "clarify":
                 return dict(status="ask", say=_HOLD[step["text"] or "choice"])
+            if act == "both":
+                with self.lock:
+                    if stopped() or hub.apps.get(step.other) is not step.other_adapter:
+                        return dict(status="stopped", say="")
+                    first, second = (_Direct(self, target, "ask", step["text"]) for target in (app, step.other))
+                for child in (first, second):
+                    child.shared = True
+                    child.entered, child.generation = step.entered, step.generation
+                    if self.private(child["app"]) or not child.adapter:
+                        raise pc.Trouble(f"I can’t reach {APPS[child['app']]} here; ask the other agent separately.")
+
+                def hand(child):
+                    return self.direct_run(child, cancelled=cancelled, prepare=prepare, progress=progress)
+                one = hand(first)
+                if one["status"] == "stopped" or stopped():
+                    return dict(status="stopped", say="")
+                if one["status"] != "done":
+                    return dict(one, say=f"{one['say']} I didn’t try {APPS[second['app']]}.")
+                two = hand(second)
+                if two["status"] == "stopped" or stopped():
+                    return dict(status="stopped", say="")
+                if two["status"] == "done":
+                    states = [getattr(child, "receipt_state", None) for child in (first, second)]
+                    if all(state in ("landed", "queued") for state in states):
+                        step.receipt_state = "queued" if "queued" in states else "landed"
+                return dict(two, say=one["say"] + " " + two["say"])
             if app not in hub.apps or self.private(app):
                 raise pc.Trouble(f"I can't reach {APPS[app]} here.")
             self._may_share(step["text"])

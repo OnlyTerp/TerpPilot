@@ -23,7 +23,28 @@ In Paint it draws things and plain shapes, not whole diagrams: say "Open Paint a
 
 ## Explain it to me
 
-"Explain how a candlestick chart works, draw it." It talks and draws at the same time, step by step. Cut in with a question whenever you like.
+"Explain how a heat pump works, draw it." It talks and draws at the same time, step by step. Cut in with a question whenever you like.
+
+<p align="center"><img src="media/explain.png" alt="Photosynthesis: sunlight, carbon dioxide and water go into a leaf, sugar and oxygen come out" width="760"></p>
+
+The picture takes the form that fits the question:
+
+| Ask | You get |
+|---|---|
+| "How does the heart pump blood?" "What are the parts of a cell?" | The thing itself, drawn large, with its parts named |
+| "Why is the sky blue?" "Explain photosynthesis." | A scene: things in their places, and what goes from one to the other |
+| "How does a vaccine work?" "Explain the water cycle." | Steps in a row, or in a circle when it starts again |
+| "What is a DNS lookup?" | Who asks whom, from top to bottom |
+| "How does a mortgage pay down?" "Explain supply and demand." | Bars, curves or shares, with the point that matters marked |
+| "Draw a plan of my living room, 5 by 4 metres." | The room from above, to scale, with a door that opens |
+| "Draw me a train trip through Italy." | A map with the way drawn in |
+| "Explain the offside rule." "Show me what a fork in chess is." | A pitch, or a board with the moves |
+| "Draw why a lamp lights up." "How does a neural network learn?" | A circuit, or a network |
+| "Make a timeline of the space race." "Draw me tea or coffee, side by side." | A timeline, or two sides point by point |
+
+White is what is there. Lime is what to follow: what moves, or the answer. Red and blue stand for a real difference, such as hot and cold. The one line in handwriting at the bottom is the one to remember.
+
+The AI model only says what is in the picture. Places, sizes and spacing are worked out on your PC, so also a small local model gets words that never overlap. What it says can still be wrong or thin: a model of 4B often is, so ask a bigger one for what matters.
 
 ## Show me how
 
@@ -55,6 +76,6 @@ What you missed is kept on your PC. Another day, say "test me on what I missed".
 
 ## Good to know
 
-- Diagrams are the hardest thing it does. With a small local model they can come out odd or empty: give hard questions a bigger one, see [LOCAL.md](LOCAL.md#fine-tuning-the-settings).
+- Whole diagrams are the hardest thing it does. With a small local model they can come out odd or empty: give hard questions a bigger one, see [LOCAL.md](LOCAL.md#fine-tuning-the-settings).
 - Drawing over the screen needs TerpPilot's own window (Electron). If setup could not get it and TerpPilot opened in Edge, that part is missing.
 - Streaming? Switch off "Show in recordings and streams" in Settings. That hides the bar and all drawings from OBS and screen shares. You still see them.

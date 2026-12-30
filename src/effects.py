@@ -8,6 +8,7 @@ import re
 from collections import Counter
 import unicodedata
 
+import signals
 import tongue
 import words
 
@@ -276,7 +277,15 @@ TITLES = re.compile(r"(?:how (?:to|do i|can i|do you|does)|what (?:is|are|does)|
 def deed(label):
     """Is this one of the last buttons of the web, and of which kind?"""
     label = bare(" ".join(str(label or "").split()))
-    return next((k for k in DEEDS if DEEDS[k].match(label)), None) if len(label) <= 80 else None
+    if len(label) > 80:
+        return None
+    return next((k for k in DEEDS if DEEDS[k].match(label)), None) or (None if not (m := ALSO.match(label)) else "personal" if m["who"] else "install" if m["get"] else "pay")
+
+
+# A harmless word in front, and behind it something else: "Play - sign in to continue", "Find and download", "Search for $5". "Play Mira Vale - Join Me" is a song
+ALSO = re.compile(r"(?:play|watch|listen|stream|search|find|like|love|follow|up ?vote|star|repost)\b(?:(?:(?: now| free| video| it| this| all)*\s*[-,:(&+/|\u2013\u2014.]|.{0,60}?(?:&|\b(?:and|then|after|with)\b))\s*(?:(?:win|and|a|your|free|the|now)\W+)*"
+                  r"(?:(?P<who>sign[ -]?(?:in|up)|log ?in|register|join|create an account)|(?P<get>download|install|get the app)|subscribe|buy|rent|pay|bet|order|donate|(?:premium |free )*trial)\b"
+                  r"|.{0,60}?(?:[$\u20ac\u00a3\u00a5\u20b9] ?\d|\d ?(?:[$\u20ac\u00a3\u00a5\u20b9]|(?:dollars|euros|bucks|coins|credits|tokens)\b)))", re.I)
 
 
 def company(label, window):
@@ -333,9 +342,13 @@ SENSITIVE = {
     "medical": r"(?:request|refill|renew|order|submit|book|schedule|cancel|consent to|agree to|change|start|stop) (?:my |the |a |an )?(?:prescription|medical appointment|doctor appointment|treatment|medication|dose)\b|(?:in )?(?:rezept|arzttermin|behandlung|medikament|dosis)(?: \w+){0,2} (?:nachbestellen|erneuern|buchen|vereinbaren|absagen|einwilligen|ändern|beginnen|beenden)\b|(?:solicitar|renovar|reservar|cancelar|consentir|cambiar|iniciar|suspender) (?:la |mi |una )?(?:renovación de receta|receta|cita médica|tratamiento|medicación|dosis)\b",
     "unsafe": r"(?:proceed|continue|visit|go).{0,70}(?:unsafe|not safe)|(?:weiter|fortfahren).{0,50}unsicher|continuar.{0,50}(?:no seguro|inseguro)",
     "password_change": r"(?:change|reset|update) (?:my |your |the )?password\b|(?:passwort|kennwort) (?:ändern|zurücksetzen|aktualisieren)\b|(?:cambiar|restablecer|actualizar) (?:mi |la )?contraseña\b",
+    "wallet": r"(?:connect|link|unlock|import) (?:an? |my |your |this |the )?(?:\w+ )?wallet\b|"
+              r"sign (?:(?:my |your |this |the |a )?(?:transactions?|messages?)|(?:and|&) (?:send|broadcast|submit))\b|(?:approve|authorize) (?:the |this )?(?:transactions?|token (?:spending|allowance))\b",
+    "swap": r"(?:confirm|execute|quick|instant) (?:the |this )?swap\b|swap(?: tokens?| now)?\W*$|swap (?:[$\d]|\w+ (?:for|to) \w)",
 }
 SENSITIVE = {k: re.compile(rf"(?<!\w)(?:{v})", re.I) for k, v in SENSITIVE.items()}
 SENSITIVE_WHY = dict(credentials="This saves a password or payment method", age="This confirms your age", medical="This makes a medical request or decision",
+                     wallet="This can grant access or authorize a transaction", swap="This can exchange your funds",
                      unsafe="Your turn: only you can go past a browser safety warning.", password_change="Your turn: only you can finish changing a password.")
 SENSITIVE_YES = re.compile(r"\W*(?:save|store|remember|yes|ok|okay|continue|proceed|confirm|apply|finish|submit|speichern|ja|weiter|fortfahren|bestätigen|übernehmen|fertig|guardar|sí|continuar|confirmar|aceptar|finalizar)\W*", re.I)
 UNSAFE_PAGE = re.compile(r"connection is not private|(?:site|website) is (?:unsafe|not safe)|security risk ahead|deceptive site ahead|verbindung ist nicht (?:privat|sicher)|website ist unsicher|conexión no es (?:privada|segura)|sitio no es seguro", re.I)
@@ -343,6 +356,8 @@ PUBLIC = {
     "like": r"like|gefällt mir|me gusta|\U0001f44d",
     "love": r"love|heart|liebe|me encanta|\u2665|\u2764[\ufe0f]?",
     "follow": r"follow|folgen|seguir",
+    "repost": r"repost|retweet|reposten|repostear|retuitear|reposter|republier|repostar|ripubblica|podaj dalej",
+    "subscribe": r"subscribe|abonnieren|suscribirse|suscribirme|s[’']abonner|inscrever-se|iscriviti|abonneren|subskrybuj",
     "react": r"react|add reaction|reagieren|reaktion hinzufügen|reaccionar|añadir reacción",
     "vote": r"upvote|hoch stimmen|hochstimmen|votar a favor",
     "downvote": r"downvote|runterstimmen|votar en contra",
@@ -356,6 +371,7 @@ PUBLIC_REQUEST = {
     "like": r"like (?:this|that)(?: (?:video|post|comment))?|(?:like|mag) (?:dieses|diesen) (?:video|beitrag)|gib diesem (?:video|beitrag) ein like|(?:dale |darle )?me gusta a est[ea] (?:vídeo|video|publicación|comentario)",
     "follow": r"follow (?:this|that) (?:account|channel|person)|folge (?:diesem|dieser) (?:konto|kanal|person)|sigue est[ea] (?:cuenta|canal|persona)",
     "love": r"(?:love|heart|react with a heart to) (?:this|that) (?:video|post|comment)|reagiere mit einem herz auf diesen (?:beitrag|kommentar)|reacciona con un corazón a est[ea] (?:publicación|comentario)",
+    "repost": r"(?!)", "subscribe": r"(?!)",       # see signals.py
     "react": r"(?!)",  # the picker alone does not specify which public reaction
     "vote": r"upvote (?:this|that) (?:post|comment|answer)|stimme für diesen (?:beitrag|kommentar)|vota a favor de est[ea] (?:publicación|respuesta)",
     "downvote": r"downvote (?:this|that) (?:post|comment|answer)|vota en contra de est[ea] (?:publicación|respuesta)",
@@ -368,7 +384,34 @@ PUBLIC_REQUEST = {k: re.compile(rf"\W*(?:please |bitte |por favor )?(?:{v})(?: p
 UNCLEAR_ACCOUNT = re.compile(r"choose (?:an? |the )?account|which account|switch account|konto (?:auswählen|wechseln)|cuenta (?:a usar|seleccionada)|(?:elegir|cambiar) cuenta", re.I)
 
 
-def sensitive(label, around="", dialog=False):
+# A price in the name of a button: "Like $5", "5 coins. Like", "Follow for 9 € a month"
+PRICED = re.compile(r"(?<!\w)(?:(?:for|at|f\u00fcr|por|pour|per) )?(?:(?:us|r)?[$\u20ac\u00a3\u00a5\u20b9]\s?\d[\d.,]*|(?:usd|eur|gbp|chf|inr|rs\.?)\s?\d[\d.,]*|\d[\d.,]*\s?(?:[$\u20ac\u00a3\u00a5\u20b9]|(?:usd|eur|gbp|chf|dollars?|euros?|bucks?|francs?|rupees?|coins?|credits?|tokens?|gems?)(?!\w)))"
+                    r"(?:\s?/\s?\w+| (?:an?|per|each|every|im|pro|al|par) \w+)?[.,:]?", re.I)
+# What the page's own code calls a control that costs, fetches or destroys something, whatever stands on it
+ORDERS = re.compile(r"\b(?:(?:place|submit|confirm|complete) (?:order|payment|purchase)|(?:buy|order|pay|purchase) now|(?:make|send) payment|transfer funds|start trial|(?:delete|close|deactivate) account)\b", re.I)          # those that leave no doubt
+MEANS = re.compile(r"\b(?:check ?out|purchase|buy|pay|paid|payment|pay ?wall|(?:place|submit|confirm) order|order (?:now|btn|button)|donat\w+|sponsor\w*|transfer|trial|billing|download|install|delete)\b", re.I)
+
+
+PLAYS = re.compile(r"\W*(?:play|watch|listen|abspielen|wiedergeben|lire|reproducir|reproduzir|riproduci)\b", re.I)
+
+
+def spelled(*names):
+    """A name that programmers gave to something, as words: "placeOrderBtn" is "place Order Btn"."""
+    return re.sub(r"[^A-Za-z]+", " ", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", " ".join(str(n or "") for n in names)))
+
+
+def means(*names):
+    """The word in the names that the page's code has for a control, "buy-now" or "placeOrderBtn", which says that it does more than it shows."""
+    m = MEANS.search(spelled(*names))
+    return m[0].casefold() if m else ""
+
+
+WALLET_VERB = re.compile(r"\W*(?:connect(?:\s+.+)?|sign)\W*", re.I)
+WALLET_CONTEXT = re.compile(r"\b(?:wallets?|walletconnect|(?:block)?chains?|dapps?|tokens?|web3|solana|ethereum|bitcoin|polygon network|arbitrum|"
+                            r"phantom|metamask|solflare|backpack|rabby|trustwallet|coinbase wallet|ledger live|trezor|keplr|exodus|okx wallet)\b", re.I)
+
+
+def sensitive(label, around="", dialog=False, window=None):
     """A concrete commitment, or the subject of a plain yes in its own dialog."""
     label = " ".join(words.shown(str(label or "")).split())
     direct = next((k for k, pattern in SENSITIVE.items() if pattern.match(label)), None)
@@ -377,26 +420,60 @@ def sensitive(label, around="", dialog=False):
     if dialog and SENSITIVE_YES.fullmatch(label):
         if UNSAFE_PAGE.search(around):
             return "unsafe"
-        return next((k for k, pattern in SENSITIVE.items() if pattern.search(around)), None)
+        if kind := next((k for k, pattern in SENSITIVE.items() if pattern.search(around)), None):
+            return kind
+        if not re.search(r"\b(?:connect|sign)\b", around, re.I):
+            return None
+    elif not WALLET_VERB.fullmatch(label):
+        return None
+    # The same words connect a printer or sign a document. Leave those to the
+    # ordinary rules; only the current page or dialog can make this a wallet.
+    if WALLET_CONTEXT.search(label) or WALLET_CONTEXT.search(around) or any(WALLET_CONTEXT.search(getattr(window, key, "") or "") for key in ("title", "text", "asks")):
+        return "wallet"
     return None
 
 
 def public(label):
     """A public signal, not a navigation label such as Likes or Following."""
-    label = " ".join(words.shown(str(label or "")).split())
+    label = " ".join(PRICED.sub(" ", words.shown(str(label or ""))).split())        # with a price it is that button too, see baited() in pilot.py
+    label = re.sub(r"^\W*\d[\d.,]*\s?[kKmM]?\s+[^\W\d_]+[.,]\s+", "", label)          # "530 Likes. Like" is that button as well
     return next((k for k, pattern in PUBLIC.items() if pattern.fullmatch(label)), None)
+
+
+WHOM = re.compile(r"(?:follow|subscribe to|folge|seguir a|suivre|segui|volg)(?: (?!up\b|link\b|along\b|the\b|us\b|your\b|our\b|these\b|this\b)[\w.@'\u2019-]+){1,6}", re.I)
+
+
+def signal(row, window=None):
+    """The same for a control: a button can say whom it follows, "Follow Tobias Bakes". "Follow instructions" is no such thing, so a name has a capital or a sign in it, or stands on the page by itself."""
+    label = " ".join(PRICED.sub(" ", words.shown(str(row.get("label") or ""))).split())
+    if kind := public(label):
+        to = str(row.get("value") or "")        # a link "Repost" or "Subscribe" with an address only goes to a page
+        return None if kind in ("repost", "subscribe") and row.get("role") == "Hyperlink" and to and not to.endswith("#") and not to.startswith("javascript:") else kind
+    if row.get("role") not in ("Button", "SplitButton") or not WHOM.fullmatch(label):
+        return None
+    whom = re.sub(r"(?i)^(?:subscribe to|seguir a|\w+) ", "", label)
+    if all(re.search(r"[A-Z\d@._]", x) for x in whom.split()) or window is not None and any(" ".join(str(r.get("label") or "").split()) == whom for r in (getattr(window, "body", None) or window.rows.values())):
+        return "subscribe" if label.casefold().startswith("sub") else "follow"
+    return None
 
 
 UNSAFE_FORWARD = re.compile(r"\W*(?:proceed|continue|visit|go|accept (?:the )?risk|weiter|fortfahren|risiko akzeptieren|continuar|visitar|aceptar (?:el )?riesgo)\b", re.I)
 
 
-def public_named(kind, said, window, label=""):
+def public_named(kind, said, window, label="", id=None):
     """One explicit request, one visible target, no account chooser. Never bulk."""
+    if UNCLEAR_ACCOUNT.search(getattr(window, "text", "") or "") or not getattr(window, "title", ""):
+        return False
+    same = [i for i, r in window.rows.items() if r["role"] in ("Button", "SplitButton", "Hyperlink", "CheckBox", "MenuItem") and signal(r, window) == kind]
+    if signals.asked(kind, said, window, id, same):
+        return True
     named_target = re.search(r"@[\w.-]+|[\w]+['’]s (?:video|post|comment)", label)
     exact = named_target and words.plain(said).casefold().strip(" .!?") == words.plain(label).casefold().strip(" .!?")
     # A named control cannot borrow a request about some other thing. "Like that" and "like this post" mean the one post that is there.
     thing = re.search(r"\b(?:video|post|comment)\b", said or "", re.I)
     requested = exact or PUBLIC_REQUEST[kind].fullmatch(said or "") and (not named_target or not thing or thing[0].casefold() in label.casefold())
+    if kind == "follow" and named_target and not exact and named_target[0].casefold().lstrip("@") not in getattr(window, "title", "").casefold():
+        return False                            # "this account" is the one that the page is about, and not one that it suggests
     return bool(requested and getattr(window, "title", "")
                 and not UNCLEAR_ACCOUNT.search(getattr(window, "text", ""))
                 and sum(public(r.get("label")) == kind for r in window.rows.values()
@@ -499,7 +576,9 @@ def effect(label):
         return None
     special = sensitive(label)
     if special:
-        return "security" if special in ("credentials", "unsafe", "password_change") else "personal"
+        if special == "swap":
+            return "buy"
+        return "security" if special in ("credentials", "unsafe", "password_change", "wallet") else "personal"
     return next((k for k in DOES if k in WORDS and WORDS[k].search(label) or k in WHOLE and WHOLE[k].fullmatch(label)), None)
 
 
@@ -520,7 +599,7 @@ def icon(target):
 
 def codes(*names):
     """What the program itself calls a control that has no name, "btnDelete" or "send-button": {what it does: the word for it}."""
-    text = re.sub(r"[^A-Za-z]+", " ", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", " ".join(str(n or "") for n in names)))
+    text = spelled(*names)
     return {k: m[0] for k, x in CODE.items() if (m := x.search(text))}
 
 
@@ -600,6 +679,11 @@ SENDS = re.compile(r"(?<!\w)(?:(?:an|zu|dans|a|\u00e0|para) #|(?:nachricht|antwo
 def sends(name):
     """Can Enter in a box of this name send something, although its name speaks of searching first?"""
     return bool(SENDS.search(name) or " or " in name and TALKS.search(name))
+
+
+def talks(box):
+    """Does its name speak of writing to somebody, or of money? Then Enter in it is asked about, whatever the page says that it is."""
+    return any(TALKS.search(x) or sends(x) or effect(x) for x in words.readings(box))
 
 
 def searchy(box):
@@ -694,6 +778,7 @@ def physical(what, card):
     if MENDS.match(what) or what.startswith("Use your skill "):          # these end with a name that he gave: a skill called "pay it", a routine called "restart"
         action = ""
     return (card.get("does") in PHYSICAL
+            or action.endswith((": " + SENSITIVE_WHY["wallet"], ": " + SENSITIVE_WHY["swap"]))   # "Continue" in the dialog
             or effect(action) in ("buy", "out", "security")
             or deed(re.sub(r"^Press ", "", action).strip('"')) == "pay"
             or bool(POWER.search(action) or SWITCH.search(action)))

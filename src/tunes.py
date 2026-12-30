@@ -12,6 +12,7 @@ from urllib.parse import quote, unquote, urlsplit
 import native
 import page as pages
 import pc
+import phrasing
 import privacy
 import reflex
 import sent
@@ -30,7 +31,7 @@ PLACES = {"spotify": Place("Spotify", re.compile(r"(?i)(?:^|\W )spotify(?: [-\u2
 APP = "spotify.exe"
 AT = r"(?: (?:on|in|from|with|using|over|en|auf|sur|em|no|su) (?:the |my )?(?P<{}>youtube music|you ?tube|spotify)(?: app)?)".format
 ASK = re.compile(rf"(?:play|put on){AT('first')} (?P<that>.+)|(?:play|put on|throw on|start playing|listen to|blast)(?: me| us)? (?P<what>.+?){AT('last')}?|(?:put|throw) (?P<it>some .+?) on{AT('end')}?")
-SOME = re.compile(r"^(?:some|something|a little|a bit of|a little bit of)(?: (?:good|nice|more|random))?(?: (?=\w)|$)")
+SOME = re.compile(r"^(?:some|something|a little bit of|a little|a bit of)(?: (?:good|nice|more|random))?(?: (?=\w)|$)")
 KIND = r"(?:music|songs?|tunes?|beats|tracks?|radio|playlists?|mix(?:tape)?|soundtrack|albums?|instrumentals?)"
 GENRE = (r"(?:jazz|lo ?fi|hip ?hop|r (?:n )?b|rnb|edm|techno|trance|reggae(?:ton)?|dubstep|drum and bass|phonk|synthwave|chillhop|classical|bossa nova|k ?pop|j ?pop|blues|afrobeats?|ambient|"
          r"(?:classic|punk|indie|soft|hard|yacht) rock|(?:smooth|cool) jazz|(?:death|heavy|black) metal|(?:deep|tech) house|christmas|mozart|bach|beethoven|chopin)")
@@ -50,7 +51,7 @@ LATER = re.compile(r"(?<! by) (?:later(?: on)?|in the (?:morning|evening|afterno
 START = re.compile(r"(?:play|start) (?:the|this|that|my)? ?(?:\w+ )?(?:music|song|track|mix|album|playlist|soundtrack|video) from the (?:very )?(?:start|beginning|top)")
 HERE = re.compile(r"\b(?:page|screen|site|website|tab|here|there)\b")        # "play some music on this page" is about that page
 ANY = re.compile(rf"(?:a |some )?(?:random )?{KIND}|the music|(?:something|anything)(?: (?:nice|good))?")
-ELSE = re.compile(r"(?:(?:play|put on|try) )?(?P<song>(?:another|a different|some other) (?:song|track|tune|mix|playlist|music)|(?:something|anything) (?:else|different))|(?:(?:play|try) )?(?:another|a different) one|not this (?:one|song|track)|(?:i )?don't like (?:this|that) (?:song|track|music)")
+ELSE = re.compile(r"(?:(?:play|put on|try|give me|gimme) )?(?P<song>(?:another|a different|some other) (?:song|track|tune|mix|playlist|music)|(?:something|anything) (?:else|different))|(?:(?:play|try) )?(?:another|a different) one|not this (?:one|song|track)|(?:i )?don't like (?:this|that) (?:song|track|music)")
 
 # ---- the pages ------------------------------------------------------------------
 PLAYS = re.compile(r"(?i)(?:play|reproducir|reproduce|abspielen:?|lire|\u00e9couter|riproduci|reproduzir|tocar|ouvir) (?P<a>\S.*)|(?P<b>\S.*) (?:abspielen|wiedergeben)")
@@ -83,6 +84,9 @@ def wish(text):
     if ANY.fullmatch(what):
         return dict(what="", **where)
     some = SOME.match(what)
+    if some and (mild := phrasing.SWEARS.sub("", " " + what[some.end():]).strip()) != what[some.end():] and re.fullmatch(rf"(?:[\w']+ ){{0,3}}{GENRE}(?: {KIND})?", mild):
+        what = f"some {mild}"                   # "some fucking jazz". The Damn Yankees keep their name
+        some = SOME.match(what)
     # "put on some coffee" and "blast some emails to the team" are about something else, "play some coffee" is not
     rough = some and not LOOSE.search(what[some.end():]) and (what.startswith("something") or re.match("(?:start )?play", text))
     if BACK.search(what) or LATER.search(what) or CARDS.fullmatch(what) or NOT.search(what) or GAME.search(what) and not re.search(rf"\b{KIND}\b", what) or re.fullmatch(rf"the {KIND}", what) and what != "the radio" or not (on or SURE.fullmatch(what) or some and SURE.fullmatch(what[some.end():]) or rough):
@@ -232,9 +236,9 @@ class Tunes:
         tabs = bool(page.tabs)
         if not tabs:
             self.search(page, what, some, 12 if spot.up else 4)      # an app that has just been started takes its time
-        row = self.first(page, name, had, 5)
+        row = self.first(page, name, had, 5, what, some)
         if not row and len(page.body) < 3 and spot.raised(page):
-            row = self.first(page, name, had, 5)
+            row = self.first(page, name, had, 5, what, some)
         if not row and host(page.url).startswith("consent."):
             raise Trouble(f"{place.name} asks about cookies first, and that is for you to answer")
         if not pages.u.IsWindow(pages.w.HWND(page.at["window_id"])):
@@ -251,7 +255,7 @@ class Tunes:
             if not left:
                 raise Miss(f"{place.name} was changing all the time")
             time.sleep(.25)
-            row = self.first(page, name, had, 0) or row
+            row = self.first(page, name, had, 0, what, some) or row
         title = self.title(row)
         loud, stops = tabs and page.sounding(), self.stops(page)
         before = self.hush()
@@ -309,8 +313,8 @@ class Tunes:
         m = PLAYS.fullmatch(row["label"]) if row["role"] == "Button" else None
         return flat(m and (m["a"] or m["b"]) or LASTS.sub("", row["label"]))
 
-    def first(self, page, name, had, wait):
-        """The first one he has not had yet. A wide advert can fill all that is visible, so after a moment it looks further down."""
+    def first(self, page, name, had, wait, what="", some=True):
+        """The first one he has not had yet, or the one that fits best what he named. A wide advert can fill all that is visible, so after a moment it looks further down."""
         found, down = [], [time.perf_counter() + 2.5]
 
         def look():
@@ -318,6 +322,9 @@ class Tunes:
             if not new and time.perf_counter() > down[0]:
                 down[0] += 1
                 page.wheel("down")
+            if new and what and not some:       # not somebody else's cover, though the site puts it first
+                import playit
+                new = [playit.best([playit.Thing("", self.title(r), "", r, playit.seconds(r["label"])) for r in new], what).row]
             found[:] = new[:1]
             return found
         self.until(look, wait)

@@ -172,7 +172,7 @@ def stopped_in_cell():
     cell = (1, 0)
     for cut, signal in (("Fi", page.Stop), ("First", page.Stop), ("First\n", page.Stop), ("Fi", Halt)):
         g = gdocs.Gdocs(Fake(terppilot=Fake(halted=False)))
-        w = Fake(at={"window_id": 1}, body=[], fox=False, stir=lambda: None, hears=lambda: True, was_stop=None, text="", stopped=False)
+        w = Fake(at={"window_id": 1}, body=[], fox=False, stir=lambda: None, hears=lambda: True, was_stop=None, text="", stopped=False, lit=lambda *a: False, made_it=lambda *a: True)
         w.quit = lambda: w.stopped
         w.had_stop = lambda: page.Page.had_stop(w)
         w.chars = lambda *args, **kw: page.Page.chars(w, *args, **kw)

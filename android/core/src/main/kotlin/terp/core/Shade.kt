@@ -234,7 +234,10 @@ object Shade {
     private const val CARD = "expandableNotificationRow"
     private const val SOURCE = "app_name_text"
     private val feet = setOf("header_label", "btn_clear_all", "manage_text", "dismiss_text", "clear_all", "history")
-    private val template = Regex("title|text|big_text|message_text|message_name|conversation_text|header_text\\w*|inbox_text\\d+|chronometer")
+    private val template = Regex("title|text|big_text|message_text|message_name|conversation_text|header_text\\w*|inbox_text\\d+|chronometer|action0|reply_icon_action")
+
+    private fun Closed.coverApp(app: AppInfo, title: String = ""): Line? =
+        coverLine(app.name, app.pack, title) ?: app.other.takeIf { it.isNotBlank() }?.let { coverLine(it, app.pack, title) }
 
     /**
      * The open panel shows the words of every app. Those of a private app are taken out before a brain can get them.
@@ -244,12 +247,17 @@ object Shade {
         if (page.pack != SYSTEM || page.rows.none { it.code == CARD || it.code == SOURCE || template.matches(it.code) }) return page
         val strict = closed.read()?.isNotEmpty() ?: true
         val sources = installed().groupBy { Words.joined(it.name) }
-        fun private(source: String?): Boolean {
-            val apps = source?.let { sources[Words.joined(it)] }.orEmpty()
-            return if (apps.isEmpty()) strict else apps.any { closed.coverLine(it.name, it.pack, "") != null }
+        fun private(source: String, uncertain: Boolean = false): Boolean {
+            // Android may omit password managers from the installed list. A folded notification
+            // may even start with its title. Never drop a known vault label in either case.
+            if (uncertain && strict || Vaults.app("", source)) return true
+            val apps = sources[Words.joined(source)].orEmpty()
+            return if (apps.isEmpty()) strict else apps.any { closed.coverApp(it) != null }
         }
-        // "Messages, •, now, Mia, At the park" names its app. "Priya, •, now, Meet at nine" begins with the title.
-        fun source(label: String) = label.flat.split(", ").let { if (it.getOrNull(1) == "•" && it.size < 5) null else it[0] }
+        fun privateCard(label: String): Boolean {
+            val parts = label.flat.split(", ")
+            return private(parts.first(), uncertain = parts.getOrNull(1) == "•" && parts.size < 5)
+        }
         fun Box.holds(other: Box) = this != Box.NONE && other != Box.NONE && other.left >= left && other.top >= top && other.right <= right && other.bottom <= bottom
 
         var hidden = 0
@@ -260,7 +268,7 @@ object Shade {
         val rows = page.rows.filter { row ->
             if (gone?.holds(row.box) == true) return@filter false
             when {
-                row.code == CARD -> private(source(row.label)).also {
+                row.code == CARD -> privateCard(row.label).also {
                     if (it) hidden++
                     gone = row.box.takeIf { _ -> it }
                     shown = row.box.takeUnless { _ -> it }
@@ -289,7 +297,7 @@ object Shade {
             val app = sources[name]?.singleOrNull() ?: continue
             if (app.pack == SYSTEM || app.pack == "android" || Gate.own(app.pack)) continue
             if (!all && from == null && !mail.containsMatchIn(name) && !mail.containsMatchIn(app.pack)) continue
-            val reason = closed.coverLine(app.name, app.pack, n.title) ?: if (n.app == app.name) null else closed.coverLine(n.app, app.pack, n.title)
+            val reason = closed.coverApp(app, n.title) ?: if (n.app == app.name) null else closed.coverLine(n.app, app.pack, n.title)
             if (reason != null) {
                 if (reason == Closed.PRIVATE_LINE && from == null) privateCount++
                 continue

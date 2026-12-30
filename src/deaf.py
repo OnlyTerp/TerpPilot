@@ -18,8 +18,10 @@ from pathlib import Path
 import chords
 import gaming
 import knobs
+import letgo
 import native
 import privacy
+import physical
 import terminal
 import tk
 from gaming import owner
@@ -354,9 +356,10 @@ def front(me, window, tool, args):
     """A real key or a real press, for a program that hears nothing else. Never while he types, and his window and his mouse are back straight after. me: the planner."""
     hwnd, mouse, press = window.at["window_id"], w.POINT(), tool == "click"
 
+    progress = None
+
     def go():
-        if len(args.get("text", "")) > 300:
-            raise ValueError("this program takes letters only while it is in front, and so many would keep him from his own window for seconds, so nothing was typed. He can bring it up and dictate there, or paste it")
+        nonlocal progress
         if native.untouched() < .5:
             was = Watch(hwnd)
             quiet(me.check)
@@ -378,15 +381,33 @@ def front(me, window, tool, args):
                 if not tk.on_top(hwnd, (left + round(args["x"]), top + round(args["y"]))):
                     raise ValueError("another window lies over that place, so nothing was pressed. That window has to be moved or closed first")
             me.check()
-            r = me.hands.call(tool, **args, delivery_mode="foreground")
-        if press:
-            u.SetCursorPos(mouse.x, mouse.y)
+            with physical.Session(hwnd, me.check) as hand:
+                if press:
+                    hand.click(left + round(args["x"]), top + round(args["y"]))
+                    hand.move(mouse.x, mouse.y)
+                elif tool == "type_text":
+                    try:
+                        progress = hand.text(args["text"])
+                    except BaseException:
+                        progress = hand.progress
+                        if progress is not None:
+                            me.report = "\n".join(filter(None, (getattr(me, "report", ""), progress.describe())))
+                        raise
+                elif tool in ("press_key", "hotkey"):
+                    parsed = chords.read(args.get("key") or "+".join(args["keys"]))
+                    if not parsed:
+                        raise ValueError("that foreground key is not supported, so nothing was sent")
+                    modifiers, code = chords.number(*parsed, hwnd)
+                    hand.chord([chords.HELD[key][0] for key in ("ctrl", "alt", "shift", "win") if key in modifiers] + [code])
+                else:
+                    raise ValueError("that action has no confirmed foreground delivery")
         me.focus_ms += focus.ms
         if not focus.back:
             me.emit("focus", lost=True)
-        if not r["ok"]:
-            raise ValueError(r["text"])
-    return outcome(me.knob(watched, hwnd, "mouse" if press else "keys", "front", go))
+    result = outcome(me.knob(watched, hwnd, "mouse" if press else "keys", "front", go))
+    if progress is not None:
+        result["data"] = dict(result.get("data") or {}, input=vars(progress))
+    return result
 
 
 def unsent(r):
@@ -415,6 +436,53 @@ def deliver(me, window, tool, args):
         gaming.keys_free()
         return front(me, window, tool, args)
     return r
+
+
+# ---- longer texts ----------------------------------------------------------------
+MOVED = "the cursor went to another box while I was typing, so I stopped. Look how far the text came"
+
+
+def box(hwnd):
+    """The box for longer texts that has the cursor in this window, if it is one of Windows' own kind. In a dialog the line break is a key that presses a button, so not there."""
+    at = chords.focus(hwnd)
+    if not at:                                  # he is in another window. With two boxes nobody knows which one is meant
+        at = chords.only(hwnd) if sum("EDIT" in native.kind(h).upper() and bool(u.IsWindowVisible(h)) for h in knobs.children(hwnd)) == 1 else None
+    if not at or native.kind(hwnd) == "#32770" or not re.fullmatch(r"(?i)edit|richedit\w*", native.kind(at)) or not u.IsWindowEnabled(at):
+        return None
+    return at if u.GetWindowLongW(at, -16) & 0x824 == 4 else None          # several lines, no password, and not only to read
+
+
+def into(hwnd, at, words, check=lambda: None):
+    """Each letter is handed over and taken before the next one goes, the line break as well. The driver sends that one as a key, and Windows puts what it makes of a key behind the letters that still wait:
+    the new line came up to twenty letters late. On a slow PC pieces of the text came twice that way. A stop holds within sixteen letters. False: this box takes nothing that way, and nothing was typed."""
+    def state():
+        return knobs.send(at, 0xE, wait=5000), knobs.send(at, 0xB0, wait=5000)
+
+    def hand(units):
+        out = c.c_size_t()
+        return all(u.SendMessageTimeoutW(at, 0x102, x, 1, 2, 5000, c.byref(out)) for x in units)
+    letters = words.replace("\r\n", "\r").replace("\n", "\r")
+    if not letters:
+        return True
+    if closed := gaming.closed(hwnd):
+        raise ValueError(closed)
+    if not chords.awake(at):
+        raise ValueError(chords.BUSY)
+    was, some = state(), 1                      # the first one alone shows whether it takes them
+    n = 0
+    while n < len(letters):
+        check()
+        if not u.IsWindowEnabled(hwnd):
+            raise ValueError("a dialog of this program has opened while I was typing, so I stopped. Look how far the text came")
+        if chords.focus(hwnd) not in (None, at):
+            raise ValueError(MOVED)
+        raw = letters[n:n + some].encode("utf-16-le")
+        if not letgo.ask(hand, [raw[i] | raw[i + 1] << 8 for i in range(0, len(raw), 2)]):
+            raise ValueError("the program stopped answering in the middle of the text. Look how far it came before you do it again")
+        if not n and state() == was:
+            return False
+        n, some = n + some, 16
+    return True
 
 
 def outcome(r):

@@ -10,8 +10,9 @@ import os
 import re
 import subprocess
 import threading
-import time
 import unicodedata
+import winreg
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import envelope
@@ -21,6 +22,7 @@ import gaming
 import gecko
 import handover
 import java
+from letgo import clock as time
 import native
 import page
 import privacy
@@ -92,6 +94,24 @@ def arguments(pid):
         return []
 
 
+def profile_words(pid):
+    """Which of his browsers this one is, for one more start of it."""
+    his = arguments(pid)
+    return [x for i, x in enumerate(his) if PROFILE.fullmatch(x) or i and PROFILE.fullmatch(his[i - 1]) and "=" not in his[i - 1] and not x.startswith("-")]
+
+
+def usual():
+    """The program that Windows opens an address with, or "" where it does not say."""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice") as k:
+            name = winreg.QueryValueEx(k, "ProgId")[0]
+        with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, name + r"\shell\open\command") as k:
+            exe = re.match(r'\s*(?:"([^"]+)"|(\S+))', winreg.QueryValueEx(k, "")[0])
+        return Path(exe[1] or exe[2]).name.casefold()
+    except (OSError, TypeError, AttributeError):
+        return ""
+
+
 def profile_args(argv):
     """Keep only explicit profile choices. Accept both --option=value and --option value."""
     choices = []
@@ -136,6 +156,11 @@ class Desktop:
         self.more = None            # anything else worth knowing, added by the call
         if os.environ.get("TERPPILOT_VOICE_COMPANION") != "1":
             threading.Thread(target=self.watch, daemon=True).start()
+
+    @staticmethod
+    def media_playing(window):
+        import deck
+        return deck.playing(window)
 
     def start(self, command):
         """Hand a program or an address to Windows. An address opens in the browser somebody uses every day, so a test that lost its practice browser stops here."""
@@ -397,13 +422,17 @@ class Desktop:
 
     def privately(self, url, pid):
         """Opens an address in a private window of this browser. Windows itself would take the normal one, and there it stays in the history."""
-        exe = privacy.file(pid)
-        word = PRIVATELY.get(privacy.program(pid).casefold())
+        exe, word = privacy.file(pid), PRIVATELY.get(privacy.program(pid).casefold())
         if not word or re.search(r"(?i)\btor browser\b", exe):
             raise Stop("a private window is in front, and this browser cannot be told to open a page there. I did not open it in the normal one, where it would stay in the history. Open a new tab there yourself, or go to a normal window first")
-        his = arguments(pid)
-        same = [x for i, x in enumerate(his) if PROFILE.fullmatch(x) or i and PROFILE.fullmatch(his[i - 1]) and "=" not in his[i - 1] and not x.startswith("-")]
-        self.start(f'"{exe}" ' + subprocess.list2cmdline([*same, word, url]))
+        self.start(f'"{exe}" ' + subprocess.list2cmdline([*profile_words(pid), word, url]))
+
+    def here(self, url, current):
+        """Opens an address in the browser he is in, also when Windows would take another one."""
+        app = str(getattr(current, "app", "") or "").casefold() if hasattr(current, "visit") else ""
+        if app in PRIVATELY and app != usual() and (exe := privacy.file(pid := owner(current.at["window_id"]))) and Path(exe).name.casefold() == app and not re.search(r"(?i)\btor browser\b", exe):
+            return self.start(f'"{exe}" ' + subprocess.list2cmdline([*profile_words(pid), url]))
+        self.opener(url)
 
     def starting(self, since):
         """Is something that began after that still at work? An app that has not been open for days comes from a hard disk in 20 to 40 seconds, and reads all that time.
@@ -461,7 +490,7 @@ class Desktop:
         import deck
         deck.leave(current)
         since, begun = time.time(), time.perf_counter()
-        self.privately(parts.geturl(), veil[1]) if veil else self.opener(parts.geturl())
+        self.privately(parts.geturl(), veil[1]) if veil else self.here(parts.geturl(), current)
         for _ in self.waits(since):
             time.sleep(.05)
             if quit() and not over:

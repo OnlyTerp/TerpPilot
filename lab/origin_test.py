@@ -71,14 +71,14 @@ class Origin(Joined):
         s=self.s
         s.alone=False
         original=s.went_on
-        def inject(head):
+        def inject(head,step=None):
             s.since, s.turn, s.taken=[],app.words.clean(heard),0
             s.raw=heard
             s.claim=None
             s.ear=time.perf_counter()+.3
             s.passed_on(dict(text=handed,talk=[('user',heard)]))
             self.assertEqual(head.added,handed)
-            return original(head)
+            return original(head,step)
         s.went_on=inject
         self.turn(self.raw)
 

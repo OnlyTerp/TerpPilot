@@ -14,6 +14,8 @@ import winreg
 from collections import namedtuple
 from ctypes import wintypes as w
 
+import door
+import letgo
 import stage
 
 u, k = c.WinDLL("user32", use_last_error=True), c.WinDLL("kernel32", use_last_error=True)
@@ -21,6 +23,7 @@ PROC = c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
 u.SendMessageTimeoutW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, c.POINTER(c.c_size_t)]
 u.EnumChildWindows.argtypes = [w.HWND, PROC, w.LPARAM]
 u.GetForegroundWindow.restype = u.GetLastActivePopup.restype = w.HWND
+u.ChildWindowFromPointEx.argtypes, u.ChildWindowFromPointEx.restype = [w.HWND, w.POINT, w.UINT], w.HWND
 u.GetLastActivePopup.argtypes = u.IsWindowEnabled.argtypes = [w.HWND]
 for f in (u.SetForegroundWindow, u.IsWindow, u.GetWindowThreadProcessId):
     f.argtypes = [w.HWND] + ([c.POINTER(w.DWORD)] if f is u.GetWindowThreadProcessId else [])
@@ -333,7 +336,8 @@ class keep_focus:
             if (self.identity(self.before) != self.original or u.GetWindowLongW(w.HWND(self.before), -20) & 0x08000000
                     or u.GetForegroundWindow() != front):
                 break
-            self.bring(pid=self.original[1], window_id=self.before)
+            with letgo.through():               # also after a stop: it is his keyboard
+                self.bring(pid=self.original[1], window_id=self.before)
             time.sleep(.02)
             front = u.GetForegroundWindow()
             self.back = front == self.before
@@ -375,6 +379,8 @@ def shut(exe):
 
 def launch(command):
     """Start an installed app from its Start menu entry, the way a click on it would."""
+    if door.left():
+        raise OSError("you said stop, so nothing was started")
     shell = c.WinDLL("shell32", use_last_error=True)
     if re.search(r"(?i)(?:^|\s)https?://", command) and (os.environ.get("TERPPILOT_LAB") or os.path.basename(os.path.dirname(os.path.abspath(sys.argv[0]))) == "lab"):
         raise OSError(f"a test wanted to open {command[:80]} in the browser of whoever uses this PC. Give its Desktop an opener of its own")
@@ -471,6 +477,17 @@ def at(x, y):
     """The window that can be seen at this spot of the screen."""
     u.WindowFromPoint.restype, u.GetAncestor.restype = w.HWND, w.HWND
     return u.GetAncestor(w.HWND(u.WindowFromPoint(w.POINT(x, y)) or 0), 2)
+
+
+def inmost(hwnd, x, y):
+    """The smallest part of this window that lies at this spot of the screen, also when other windows cover it."""
+    while True:
+        p = w.POINT(x, y)
+        u.ScreenToClient(w.HWND(hwnd), c.byref(p))
+        part = u.ChildWindowFromPointEx(w.HWND(hwnd), p, 1)         # 1: not the hidden ones
+        if not part or part == hwnd:
+            return hwnd
+        hwnd = part
 
 
 def under_mouse(window_id):
@@ -591,6 +608,11 @@ def title(hwnd):
 def home(hwnd):
     """The window that this one belongs to, as a dialog belongs to its program."""
     return c.WINFUNCTYPE(w.HWND, w.HWND, w.UINT)(("GetWindow", u))(hwnd, 4)
+
+
+def over(hwnd):
+    """The window right above this one, also one that nobody sees."""
+    return c.WINFUNCTYPE(w.HWND, w.HWND, w.UINT)(("GetWindow", u))(hwnd, 3)
 
 
 def popups(hwnd):

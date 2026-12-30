@@ -92,6 +92,14 @@ class SearchScope(unittest.TestCase):
                 self.assertEqual(self.request(request, [GO]), "ask")
                 self.assertFalse(self.out + self.page.did)
 
+    def test_the_list_he_writes_into_is_not_what_is_searched(self):
+        found = pilot.reflex.local_search
+        for text in ("Find out what a chain costs at Pedalhaus. Write all of it into my list in Notepad and save it.", "Look up the opening hours of the pool. Add them to my calendar."):
+            self.assertFalse(found(text), text)
+        for text in ("Find my tax letter. It is in my documents.", "Search for invoice 2231. It must be in my files somewhere.", "Find out what my notes say about bread. Write it into Notepad.",
+                     "Search my mails for the ticket. Then open it.", "Search for the invoice in my files. Write its total into Notepad."):
+            self.assertTrue(found(text), text)
+
     def test_mailbox_not_current_site(self):
         for goal in ("Search Gmail for Orchid", "Search Outlook for Orchid",
                      "Search Apple Mail for Orchid", "Search Google for Orchid in Outlook"):

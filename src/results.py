@@ -1,6 +1,6 @@
 """A page of results, understood without a model: shops, stays, flights, jobs, second-hand ads. "What's the cheapest one with free delivery", "open the best rated under 100".
 
-    cards(rows)        the things in the list, or None when it is not clear what belongs together. Pure: rows as in Page.body, or all of the page (every())
+    cards(rows)        the things in the list, or None when it is not clear what belongs together. Pure: rows as in Page.body, or all of the page
     merge(a, b, ...)   the things of several screens or pages as one list, none of them twice
     pick(), chosen()   the best by price, rating ..., and those that fit what he said. answer() says it, and always how many it looked at
     Results            the add-on: reads the page, says it, and opens one
@@ -68,7 +68,10 @@ class Item:
 SIGN = r"(?:(?:US|CA|AU|NZ|HK|MX|[CASR]) ?\$|[$€£¥₹₩₽₺₴₪฿]|\b(?:USD|EUR|GBP|CHF|CAD|AUD|JPY|INR|SEK|NOK|DKK|PLN|CZK)\b|zł|Kč|\bkr\b\.?|\bFr\.)"
 FIGURE = r"\d{1,2}(?:,\d{2})+,\d{3}(?!\d)(?:\.\d{1,2}(?!\d))?|\d{1,3}(?:(?:[\u00a0\u202f.,'’]|(?<![$£]\d)(?<![$£]\d\d)(?<![$£]\d{3})(?<![$£] \d)(?<![$£] \d\d)(?<![$£] \d{3}) (?!\d{3} ?(?:k?g|mg|gr|ml|cl|l|oz|lbs?|[cm]m|pcs?|st)\b))\d{3})+(?!\d)(?:[.,]\d{1,2}(?!\d))?|\d+(?:[.,]\d{1,2}(?!\d))?"
 BIG = r"[kKM]\b(?![²2])|m\b(?![²2])| ?(?:million|mill?\.|Mio\b\.?)"         # "$45K", "$1.25M"
-MONEY = re.compile(rf"(?P<s>{SIGN})[ \u00a0\u202f]?(?P<n>{FIGURE})(?:[.,][-–—]+)?(?P<k>{BIG})?|(?<![\d.,])(?P<n2>{FIGURE})(?:[.,][-–—]+)?(?P<k2>{BIG})?[ \u00a0\u202f]?(?P<s2>{SIGN})(?!\d)")
+# A complete amount after the currency can disambiguate "4K USD 299".
+# Do not steal a count from "45K USD 99 reviews" or a number on the next line.
+FINAL_AMOUNT = rf"[ \u00a0\u202f](?:{FIGURE})[^\S\r\n]*(?=\r?\n|$)"
+MONEY = re.compile(rf"(?P<s>{SIGN})[ \u00a0\u202f]?(?P<n>{FIGURE})(?:[.,][-–—]+)?(?P<k>{BIG})?|(?<![\d.,])(?P<n2>{FIGURE})(?:[.,][-–—]+)?(?P<k2>{BIG})?[ \u00a0\u202f]?(?P<s2>{SIGN})(?!\d)(?(k2)(?!{FINAL_AMOUNT}))")
 SAME = {"US$": "$", "USD": "$", "EUR": "€", "GBP": "£", "JPY": "¥", "INR": "₹", "CA$": "C$", "CAD": "C$", "AU$": "A$", "AUD": "A$", "PLN": "zł", "CZK": "Kč", "SEK": "kr", "NOK": "kr", "DKK": "kr", "kr.": "kr", "Fr.": "CHF"}
 SPOKEN = {"dollar": {"$", "C$", "A$", "NZ$", "HK$", "S$", "MX$"}, "buck": {"$", "C$", "A$", "NZ$"}, "euro": {"€"}, "pound": {"£"}, "quid": {"£"}, "yen": {"¥"}, "rupee": {"₹"}, "franc": {"CHF"}, "crown": {"kr", "Kč"}, "kroner": {"kr"}, "zloty": {"zł"}}
 WORD = {"$": "dollars", "€": "euros", "£": "pounds", "¥": "yen", "₹": "rupees", "CHF": "francs"}
@@ -375,6 +378,9 @@ def says(label):
     return bool(MONEY.search(label) or TAKES.search(label) or any(rule.search(label) for rule in RATED[:5]))
 
 
+LEADS_ON = re.compile(r"(?i)\W*(?:view|see|open|show|go|learn|read|visit|explore|discover|click|shop|buy|order|reserve|book|more|details|ansehen|mehr|zum|zur|voir|ver|vai|vedi)\b")
+
+
 def named(rows, title):
     """(its name, the row that carries it)"""
     link = title if title is not None and title["role"] != "Text" and proper(title["label"]) else None
@@ -384,6 +390,9 @@ def named(rows, title):
     wraps = lambda x: len({r["label"] for r in rows if r["role"] == "Text" and pages.inside(r["at"], x["at"]) and letters(r["label"]) not in letters(x["label"])}) > 1
     if link and wraps(link):
         link = None
+    if not link:                                # or it is only its name, and what stands inside is all about something else than the name: "Dennis B&K" around "Pizza restaurant", on a map
+        apart = lambda x: not any(r["role"] == "Text" and len(letters(r["label"])) > 2 and pages.inside(r["at"], x["at"]) and letters(r["label"]) in letters(x["label"]) for r in rows)
+        link = next((r for r in rows if leads(r) and proper(r["label"]) and not says(r["label"]) and not NOISE.fullmatch(r["label"]) and not LEADS_ON.match(r["label"]) and wraps(r) and apart(r)), None)
     if not link:
         here = [r for r in rows if leads(r) and proper(r["label"]) and not says(r["label"]) and not NOISE.fullmatch(r["label"]) and not wraps(r)]
         link = max(here, key=lambda r: len(r["label"]), default=None)
@@ -662,7 +671,7 @@ def unpaged(rows):
 
 def cards(rows, view=None):
     """The things in the biggest list on this page, in the order of the page: [Item]. None if there is none, or it is not clear what belongs together.
-    rows: Page.body, or every() for all of the page. view: (left, top, right, bottom) of what can be seen; left out, it is as large as the rows. () means that nothing is cut off."""
+    rows: Page.body, or all the rows from every(). view: (left, top, right, bottom) of what can be seen; left out, it is as large as the rows. () means that nothing is cut off."""
     # readable() folds nonbreaking spaces too. Preserve grouped prices first,
     # without running a price expression on an unbounded page label.
     def grouped(row):
@@ -1052,9 +1061,11 @@ def meant(said):
 
 # ---- on the page ---------------------------------------------------------------
 def every(page):
-    """All rows of the page, also those one would have to scroll to, with the boxes of lists in them: Page.body leaves those out."""
+    """Rows including those off screen, and whether they belong to a main landmark."""
     a = pages.client()
-    return pages.rows_of(page.doc.FindAllBuildCache(4, a.kinds, a.wanted), pages.Known.of(page.at["window_id"]), True)
+    main = pages.main_part(page.doc)
+    found = (main or page.doc).FindAllBuildCache(4, a.kinds, a.wanted)
+    return pages.rows_of(found, pages.Known.of(page.at["window_id"]), True), bool(main)
 
 
 class Results:
@@ -1080,11 +1091,16 @@ class Results:
         self.host.terppilot.check()
         for tries in range(2):
             try:
-                items = cards(every(page), ())
+                rows, scoped = every(page)
+                items = cards(rows, ())
                 if items:
                     return items, True
+                if scoped:
+                    raise Unsure("it is not clear what the results in the main list are")
                 break
             except pages.comtypes.COMError:     # it changed while it was read
+                if tries:
+                    raise Unsure("the list changed while I was reading it")
                 time.sleep(.1)
         items = cards(page.steady().body, pages.box_of(page.doc))
         if not items or not any(not i.cut for i in items):

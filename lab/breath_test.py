@@ -122,7 +122,7 @@ for last in ("", "Stop", "Cancel"):
 
 for first, literal in (("Go to Apple Music", False), ("Message Sam that", True)):
     s, now, last = listener(), time.perf_counter(), "And shut it down."
-    s.going = Fake(begun=False, text=first, added="", ended=now - 2)
+    s.going = Fake(begun=False, text=first, added="", began=0.0, ended=now - 2)
     s.turn_here(last, now - 1, now)
     s.ears.talking = False
     s.turn_over(*s.piece, s.epoch)
@@ -131,16 +131,16 @@ for first, literal in (("Go to Apple Music", False), ("Message Sam that", True))
     else:
         check("the close waits for the open to finish", not s.going.added and s.jobs.qsize() == 1 and s.jobs.get_nowait()[1] == last, s.going)
     s = listener()
-    s.alone, s.going = False, Fake(text=first, added="", ended=now - 2)
+    s.alone, s.going = False, Fake(text=first, added="", began=0.0, ended=now - 2)
     check("voice service continuation after " + first, s.adds(last, now - 1, now) == literal and s.going.added == (last if literal else ""), s.going)
     for fragment in ("I want you", "And shut it."):
         s = listener()
-        s.alone, s.going = False, Fake(text=first, added="", ended=now - 2)
+        s.alone, s.going = False, Fake(text=first, added="", began=0.0, ended=now - 2)
         attached = s.adds(fragment, now - 1, now)
         check(fragment + " belongs only to a message, not " + first if not literal else first + " keeps " + fragment,
               attached == literal and s.going.added == (fragment if literal else ""), s.going)
         s = listener()
-        s.going = Fake(begun=False, text=first, added="", ended=now - 2)
+        s.going = Fake(begun=False, text=first, added="", began=0.0, ended=now - 2)
         s.turn_here(fragment, now - 1, now)
         s.ears.talking = False
         s.turn_over(*s.piece, s.epoch)
@@ -239,7 +239,7 @@ def service_stop():
     check("stopping an active service job discards the older lead too", not s.piece[0] and s.terppilot.halted, s.piece)
 
     s, now = call(), time.perf_counter()
-    s.going = Fake(text="Message Sam that", added="", ended=now - 1)
+    s.going = Fake(text="Message Sam that", added="", began=0.0, ended=now - 1)
     s.here("And shut it.", now - .6, now)
     check("the service keeps a literal fragment in the message",
           s.going.added == "And shut it." and not s.piece[0] and s.jobs.empty(), s.going)
@@ -253,7 +253,7 @@ for first, lead, last in (("Message Sam that", "I want you", "to shut it down"),
     s, now, stopped = listener(), time.perf_counter(), []
     s.stop = lambda **kw: stopped.append(True)
     s.active = None if lead.endswith(".") else first   # also before work on the message begins
-    s.going = Fake(begun=bool(s.active), text=first, added="", ended=now - 4.4)
+    s.going = Fake(begun=bool(s.active), text=first, added="", began=0.0, ended=now - 4.4)
     s.turn_here(lead, now - 2.1, now - 1)
     s.turn_here(last, now - .8, now)      # only the first phrase began near enough to the message
     s.ears.talking = False
@@ -462,5 +462,50 @@ delivering("playback")
 delivering("handoff")
 
 c = call(think=.05); c.s.ears.sure = .1; at = says(c, "The total looks wrong."); time.sleep(.9); check("the sound says that more is coming", not c.closed(), c.log); c.s.state = "over"
+
+# ---- goodbye right behind a request: that leaves first and is done without the call. What ran already ends, as ever ----
+def leaving(piece="", ago=.6, at_work="", asked=99., question=False, meanwhile=None):
+    """The jobs that went out before the call ended, whether the work goes on, and how long the microphone stayed open."""
+    s, now, ends = listener(), time.perf_counter(), []
+    s.ears.talking, s.call, s.address_sent, s.leaving = False, 1, None, None
+    s.asked, s.active = (now - asked,) * 2, at_work or None
+    s.pending = dict(question="Send it?") if question else None
+    s.end = lambda why="", call=None, kept=False: ends.append((kept, time.perf_counter() - now))
+    out = []
+    s.jobs.put = lambda job: out.append(job[1])          # the worker takes it at once
+    if piece: s.piece = (piece, now - ago)
+    if meanwhile: s.lane.acquire(); threading.Timer(.1, meanwhile, (s,)).start(); s.lane.release()
+    s.goodbye("goodbye"); s.goodbye("goodbye")           # the voice service writes it down as well
+    till = time.perf_counter() + 5
+    while not ends and time.perf_counter() < till: time.sleep(.01)
+    time.sleep(.05)
+    return out, [kept for kept, _ in ends], bool(ends) and ends[0][1] < 1
+for text in ("Open the notes.", "Make a list of all the pictures without a caption."):
+    check(f"goodbye right behind {text!r}: it leaves, then the call ends", (r := leaving(text)) == ([text], [True], True), r)
+check("goodbye right behind a request that was handed over a moment ago", (r := leaving(at_work="open the notes", asked=1)) == ([], [True], True), r)
+check("goodbye while work of a minute ago runs: that ends with the call", (r := leaving(at_work="sort the pictures", asked=60)) == ([], [False], True), r)
+check("goodbye behind a new request while older work runs: as ever", (r := leaving("Open the notes.", at_work="sort the pictures", asked=60)) == ([], [False], True), r)
+check("goodbye behind a remark: nothing goes out", (r := leaving("That was nice.")) == ([], [False], True), r)
+check("goodbye behind a request of long ago", (r := leaving("Open the notes.", ago=30)) == ([], [False], True), r)
+check("goodbye while he is asked for a yes: it is not given and nothing goes on", (r := leaving("Open the notes.", question=True)) == ([], [False], True), r)
+def never(s): s.epoch += 1                               # what every Stop does
+with patch.object(turns_test.Session, "turn_over", lambda s, *a: None):         # the request is still on its way when he says stop
+    check("a stop behind the goodbye still counts", (r := leaving("Open the notes.", meanwhile=never)) == ([], [False], True), r)
+    r = leaving("Open the notes."); check("and one that cannot leave does not keep the microphone open", r[0] == [] and len(r[1]) == 1, r)
+
+# ---- a goodbye that the model made of a bit of somebody else's sentence ends no call, and a soft one of his does ----
+def parting(text, voiced, level, mode="", near=.08):
+    s, now, seen = listener(), time.perf_counter(), []
+    s.near, s.mode, s.ears.level, s.ears.peak, s.ears.spoke, s.ears.talking = near, mode, level, level, voiced, False
+    s.goodbye = lambda text, *a: seen.append("ends")
+    s.log = lambda kind, **k: seen.append("dropped") if kind == "far" else None
+    s.dictation = Fake(on=mode == "dictate", model=None, add=lambda text: seen.append("written"))
+    s.turn_here(text, now - .5, now)
+    return seen
+for text, voiced, level, want in (("Bye.", 9, .004, "dropped"), ("Bye.", 35, .005, "dropped"), ("Bye.", 45, .07, "dropped"), ("Goodbye.", 8, .01, "dropped"),
+                                  ("Bye.", 9, .08, "ends"), ("Bye.", 9, .03, "ends"), ("Bye.", 13, .004, "ends"), ("Goodbye.", 16, .004, "ends"), ("Bye for now.", 35, .08, "ends"), ("Hang up.", 8, .004, "ends")):
+    check(f"{text} with {voiced} frames of voice at {level}: {want}", (r := parting(text, voiced, level)) == [want], r)
+check("before he has said anything nobody knows how loud he is, so a short one counts", (r := parting("Bye.", 9, .004, near=0)) == ["ends"], r)
+check("a word that he dictates is written, however it sounds", (r := parting("Bye.", 9, .004, "dictate")) == ["written"], r)
 
 print(f"{sum(good)} of {len(good)}", "breath: all good" if all(good) else "good"); sys.stdout.flush(); __import__("os")._exit(not all(good))

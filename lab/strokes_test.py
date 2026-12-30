@@ -114,7 +114,7 @@ def desktop():
     threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", lc.PORT + 1000), Serve).serve_forever, daemon=True).start()
     h = Hands("strokes"); h.call("set_agent_cursor_enabled", enabled=False)
     S, real = strokes.Strokes(Host()), []
-    for name in ("move", "button"): setattr(strokes.Layer, name, staticmethod(lambda *a: real.append(a)))      # the only two ways to his mouse; Windows does not say on this desktop where it is
+    for name in ("move", "button"): setattr(strokes.physical.Session, name, staticmethod(lambda *a: real.append(a)))      # the only two ways to his mouse; Windows does not say on this desktop where it is
     try:
         g, tab = lab(f"http://127.0.0.1:{lc.PORT + 1000}/", h)
         js = lambda x: json.loads(tab.js(f"JSON.stringify({x})"))
@@ -550,7 +550,7 @@ def rules():
         s, sent, up, over = object.__new__(strokes.Strokes), [], [], [top]; real, win, free = strokes.Real, strokes.u, strokes.gaming.keys_free
         s.host = N(said="use my mouse", desktop=N(front_of=lambda x: (up.append(x["window_id"]), over.__setitem__(0, opens))))
         s.halt, s.meant, s.held, s.find, s.rect = False, lambda *a: None, lambda *a: "", lambda w, p: (tuple(p), None), lambda w: N(left=0, top=0, right=500, bottom=500)
-        strokes.Real, strokes.gaming.keys_free = lambda: N(stroke=lambda *a: sent.append(a)), lambda: None
+        strokes.Real, strokes.gaming.keys_free = lambda **kw: N(stroke=lambda *a: sent.append(a)), lambda: None
         strokes.u = N(WindowFromPoint=lambda p: over[0] if p.x < 500 else 99, GetAncestor=lambda h, n: h)
         try: s.drag(dict(points=points, real=True), N(at=dict(pid=1, window_id=7), app="paper.exe")); why = ""
         except Trouble as e: why = str(e)
@@ -559,10 +559,19 @@ def rules():
     two = [(100, 100), (200, 200)]; r = hand(5, 7, two); check("his mouse, and the window lies behind another: it comes to the front first", r == (1, [7], ""), r)
     r = hand(5, 5, two); check("still covered: his mouse is left alone", r[0] == 0 and "another window" in r[2], r)
     r = hand(7, 7, two), hand(7, 7, [(100, 100), (900, 100)]); check("in front, also with an end outside of the window: at once", r == ((1, [], ""),) * 2, r)
+    def looked_at(do, trace):
+        """What do gives while the picture of the window has a trace on the way from (100, 100) to (200, 200), one far from it, or none."""
+        was, now = strokes.picture, np.zeros((500, 600, 3), np.uint8); now[dict(way=slice(140, 150), far=slice(450, 460)).get(trace, slice(0, 0)), 150:170] = 255
+        strokes.picture = lambda h: (now, (0, 0))
+        try: return do()
+        finally: strokes.picture = was
+    def differs(changes=True):
+        def same(): same.now = strokes.picture(0)[0]; return not changes
+        same.look = np.zeros((500, 600, 3), np.uint8); return same
     def dragged(changes):
         s = object.__new__(strokes.Strokes); s.host, s.halt = N(said=""), False
         s.meant, s.held, s.find, s.rect = lambda *a: None, lambda *a: "", lambda w, p: (tuple(p), None), lambda w: N(left=0, top=0, right=500, bottom=500)
-        s.unchanged = lambda window: lambda: not changes
+        s.unchanged = lambda window: differs(changes)
         try: return s.drag({"points": two}, N(at=dict(pid=1, window_id=0), app="mixer.exe", hands=N(call=lambda *a, **k: dict(ok=True))))
         except Trouble as e: return str(e)
     def stopped(asked=None, start=None, body=(), onto=False, lost=False, slow=0):
@@ -594,8 +603,9 @@ def rules():
         r = stopped("Drag Pay there", "Pay", [(0, 0, 800, 600)], onto); check(f"{way}, and the page is full: let go outside of it", r[0] == [(-9, 100)], r)
         r = stopped("Drop that on Bin", onto=onto, lost=True); check(f"{way}, broken off by the browser: one yes is good for one try", len(r[0]) == 1, r)
     r = stopped(lost=True); check("without a yes it is tried again", len(r[0]) == 3, r); r = stopped("Drop that on Bin", slow=.3); check("a page that is behind gets the time to see that it has left the bin", r[0] == [(100, 100)] and r[1] > .5, r)
-    r = dragged(True); check("a normal window took the drag", r is None, r)
-    r = dragged(False); check("a normal window did nothing with it: it says so", "nothing in the window changed" in str(r), r)
+    r = looked_at(lambda: dragged(True), "way"); check("a normal window took the drag", r is None, r)
+    for trace in ("far", ""): r = looked_at(lambda: dragged(True), trace); check(f"something painted was dragged, and what changed is {'elsewhere' if trace else 'nothing to be seen'}: neither done nor failed", str(r).startswith("I dragged it, but I can't see whether it landed.") and "Do not drag it again" in r, r)
+    r = looked_at(lambda: dragged(False), ""); check("a normal window did nothing with it: it says so", "nothing in the window changed" in str(r), r)
     def screened(drag_answer=None, shots=True):
         """A driver like 0.85.0, which refuses a drag unless the window's latest read had a screenshot, and drops the frame when it moved."""
         box, state, calls, notes = [N(left=10, top=20, right=410, bottom=320)], {}, [], []
@@ -616,10 +626,10 @@ def rules():
             return dict(ok=True, text="", data={})
         s = object.__new__(strokes.Strokes); s.host, s.halt = N(said="", log=lambda *a, **k: notes.append(a), push=lambda *a, **k: notes.append(a)), False
         s.asked, s.meant, s.held = lambda *a: None, lambda *a: None, lambda *a: ""
-        s.find, s.rect, s.unchanged = lambda w, p: (tuple(p), None), lambda w: box[0], lambda w: lambda: False
+        s.find, s.rect, s.unchanged = lambda w, p: (tuple(p), None), lambda w: box[0], lambda w: differs()
         w = N(at=dict(pid=1, window_id=0), app="mixer.exe", hands=N(call=call))
         def go():
-            try: return s.drag({"points": [(100, 100), (200, 200)]}, w), calls, notes, s, w
+            try: return looked_at(lambda: s.drag({"points": [(100, 100), (200, 200)]}, w), "way"), calls, notes, s, w
             except Trouble as e: return str(e), calls, notes, s, w
         return go, box
     go, box = screened(); r, calls, notes, s, w = go()
@@ -642,6 +652,206 @@ def rules():
     check("a no-frame refusal quotes the driver, not a real mouse", "No screenshot frame for window 0" in str(got) and "real mouse" not in str(got), got)
     go, box = screened(drag_answer=lambda a: dict(ok=False, text="background drag is not deliverable to a WPF target", data={"code": "background_unavailable"}, ms=1)); got, calls, notes, s, w = go()
     check("only a driver that says background delivery is unavailable gets the real-mouse hint", "background drag is not deliverable" in str(got) and "real mouse" in str(got), got)
+    def landing(before, after, step=None, trace="way"):
+        state = {"rows": [dict(r) for r in before]}
+        calls = []
+        def call(tool, **a):
+            calls.append((tool, dict(a)))
+            if tool == "get_window_state": return dict(ok=True, text="", data={"frame_scale": 1}, image="X")
+            if tool == "drag":
+                state["rows"] = [dict(r) for r in after]
+                return dict(ok=True, text="", data={})
+            return dict(ok=True, text="", data={})
+        w = N(at=dict(pid=1, window_id=0), app="mixer.exe", hands=N(call=call, life=0, session=""))
+        def read():
+            w.rows = {i: dict(r) for i, r in enumerate(state["rows"])}
+            w.text = ""
+            return w
+        w.read = read
+        read()
+        s = object.__new__(strokes.Strokes); s.host, s.halt = N(said=""), False
+        s.asked = s.meant = s.held = lambda *a: None
+        s.find, s.rect, s.unchanged = lambda w, p: (tuple(p), None), lambda w: N(left=0, top=0, right=600, bottom=500), lambda w: differs()
+        try:
+            return looked_at(lambda: s.drag(step or {"points": [(140, 130), (400, 200)]}, w), trace), calls
+        except Trouble as e:
+            return str(e), calls
+    card = dict(role="Pane", label="Card", automation_id="card", at=(100, 100, 180, 160))
+    bin_ = dict(role="Pane", label="Bin", automation_id="bin", at=(360, 160, 480, 260))
+    r, calls = landing([card, bin_], [dict(card, at=(360, 170, 440, 230)), bin_])
+    check("a control that landed on the target is done", r is None, r)
+    r, calls = landing([card, bin_], [dict(card, at=(89, 331, 169, 391)), bin_])
+    check("a control that landed far from the target is told, not done", "did not land there" in str(r) and "129" in str(r), r)
+    r, calls = landing([card, bin_], [dict(card, at=(360, 170, 440, 230)), bin_], {"points": [(130, 120), (400, 200)]})
+    check("  and the grab point offset is allowed for", r is None, r)
+    r, calls = landing([card, bin_], [card, bin_])
+    check("a control that did not move at all is told, not done", "did not land there" in str(r), r)
+    tray = dict(role="Pane", label="Tray", automation_id="tray", at=(0, 0, 600, 500))
+    r, calls = landing([tray, bin_], [tray, bin_])
+    check("a painted thing inside one control is not judged by the control's own place", r is None, r)
+    r, calls = landing([tray, bin_], [tray, bin_], trace="far")
+    check("  and with no trace of it on its way nobody knows", "can't see whether it landed" in str(r), r)
+    import pilot
+    def asked_for(trace, *answers):
+        """A whole request with a scripted brain, on a window that paints what is dragged. How it ends, how often it was dragged, and what the brain heard."""
+        class Brain:
+            long, name, short, slow, asking, dropped = 10 ** 9, "m", False, False, False, False
+            def __init__(self): self.heard, self.left = [], list(answers)
+            def ask(self, text, on_text=None, picture=None): self.heard.append(text); on_text("".join(json.dumps(x) + "\n" for x in (self.left.pop(0) if self.left else [dict(do="fail", say="No more.")]))); return {}
+            def gone(self): return False
+            def drop(self): return True
+        w = N(at=dict(pid=1, window_id=0), app="mixer.exe", title="", rows={0: dict(tray, label=tray["label"])}, text="Tray", describe=lambda: "A window.", stir=lambda: None, tree=""); w.read = lambda: w; w.holds = lambda x: w.sees; w.sees = False; pulls = []
+        def call(tool, **a):
+            if tool == "drag": pulls.append(1); w.sees = trace == "shows"
+            return dict(ok=True, text="", ms=1, image=None, data={"frame_scale": 1})
+        w.hands = N(call=call); s = object.__new__(strokes.Strokes); L = pilot.TerpPilot(w.hands, Brain(), lambda *a: True)
+        s.asked = s.meant = s.held = lambda *a: None; s.leaving = lambda w: None
+        s.find, s.rect, s.unchanged = lambda w, p: (tuple(p), None), lambda w: N(left=0, top=0, right=600, bottom=500), lambda w: differs()
+        s.host = L.host = N(said="", terppilot=L, addons=dict(strokes=s), owner=lambda do: s if do == "drag" else None, log=lambda *a, **k: None, push=lambda **k: None, noted=lambda *a: None, prompt=lambda *a, **k: "", goal="")
+        L.reflex = lambda *a, **k: None
+        return looked_at(lambda: L.run("Move the card into the bin", w, 6, N(describe=lambda w: "", current=lambda: w, seen={}, numbers={}, windows=lambda: []), []), trace if trace != "shows" else "far"), len(pulls), L.brain.heard
+    pull, end = dict(do="drag", points=[[100, 100], [200, 200]]), dict(do="done", say="The card is in the bin.")
+    ended, n, heard = asked_for("way", [pull, end]); check("seen to come along: done", ended["status"] == "done" and n == 1, (ended, n, heard[1:]))
+    ended, n, heard = asked_for("far", [pull, end], [end], [end], [end]); check("not seen, and the brain only says it is done: he hears that nobody can see it", ended["status"] != "done" and "can't see whether it landed" in ended["say"] and "in the bin" not in ended["say"] and n == 1, (ended, n, heard[1:]))
+    check("  and the brain was told before it could end", len(heard) > 1 and "can't see whether it landed" in heard[1] and "ask him" in heard[1], heard[1:])
+    ended, n, heard = asked_for("far", [pull, end], [pull, end], [dict(do="ask", say="Did it land?")]); check("the brain drags it once more: that does not happen", n == 1 and ended["status"] == "ask" and "not dragged a second time" in heard[2], (ended, n, heard[1:]))
+    ended, n, heard = asked_for("shows", [pull, end], [dict(end, expect=[dict(shows="1 card in the bin")])]); check("the brain looks, and the window says so: done", ended["status"] == "done" and n == 1, (ended, n, heard[1:]))
+    zone = dict(role="Pane", label="Zone", automation_id="zone", at=(360, 160, 480, 260))
+    r, calls = landing([card, zone], [zone])
+    check("a control that disappeared without a delete target is not called done", "can no longer see" in str(r), r)
+    r, calls = landing([card, bin_], [bin_])
+    check("a control dropped on a Bin target may disappear", r is None, r)
+    def bare(boxes):
+        calls = []
+        w = N(at=dict(window_id=0), rows={})
+        s = object.__new__(strokes.Strokes); s.host, s.halt = N(said=""), False
+        it = iter(boxes)
+        was = strokes.knobs.rect, strokes.u.IsWindow
+        strokes.knobs.rect = lambda h: next(it)
+        strokes.u.IsWindow = lambda h: True
+        try:
+            return ("ok", s.landed_native(w, None, (140, 130), (400, 200), None, child=777), calls)
+        except Trouble as e:
+            return str(e), calls
+        finally:
+            strokes.knobs.rect, strokes.u.IsWindow = was
+    r = bare([(100, 100, 180, 160), (360, 170, 440, 230)])
+    check("a bare control that landed on the target is done", r == ("ok", True, []), r)
+    r = bare([(100, 100, 180, 160), (89, 331, 169, 391)])
+    check("a bare control that landed far away is told, not done", "did not land there" in str(r) and "129" in str(r), r)
+    r = bare([(0, 0, 600, 500), (89, 331, 169, 391)])
+    check("a painted thing inside one child window is not judged by that window's own place", r == ("ok", False, []), r)
+    sent, posts = [], []
+    was = strokes.u.ScreenToClient, strokes.u.SendMessageTimeoutW, strokes.u.PostMessageW, strokes.knobs.under
+    strokes.knobs.under = lambda hwnd, x, y: 777
+    strokes.u.ScreenToClient = lambda hwnd, at: (sent.append(("s2c", hwnd)), 1)[1]
+    strokes.u.PostMessageW = lambda hwnd, msg, wp, lp: posts.append((msg, wp, lp)) or 1
+    def fake_send(hwnd, msg, wp, lp, flags, timeout, out):
+        x, y = c.c_short(lp & 0xFFFF).value, c.c_short((lp >> 16) & 0xFFFF).value
+        sent.append(("msg", hwnd, msg, wp, x, y))
+        return 0 if fail_at is not None and len([m for m in sent if m[0] == "msg"]) >= fail_at else 1
+    fail_at = None
+    strokes.u.SendMessageTimeoutW = fake_send
+    try:
+        s = object.__new__(strokes.Strokes); s.host, s.halt = N(said=""), False
+        probe = []
+        s.child_stroke(777, [(100, 100), (300, 200)], "left", lambda: probe.append(len([m for m in sent if m[0] == "msg"])))
+        msgs = [m for m in sent if m[0] == "msg"]
+        check("a normal-window drag sends press, 20 moves, the last once more, then lets go", [m[2] for m in msgs] == [0x200, 0x201] + [0x200] * 21 + [0x202], msgs)
+        check("  the repeated last move is straight before the release", msgs[-2][2] == 0x200 and msgs[-1][2] == 0x202 and msgs[-2][4:] == (300, 200) and msgs[-1][4:] == (300, 200), msgs[-3:])
+        check("  each message asks again where the control is now", len([c for c in sent if c[0] == "s2c"]) == len(msgs), sent[:5])
+        check("  the way is looked at about halfway, before the release", probe == [12], probe)
+        fail_at = 3
+        posts.clear()
+        sent.clear()
+        try:
+            s.child_stroke(777, [(100, 100), (300, 200)], "left")
+            got = None
+        except Trouble as e:
+            got = str(e)
+        check("  a window that stops answering is told, not hung on, and the button is let go", "did not take the drag" in str(got) and any(p[0] == 0x202 for p in posts), (got, posts))
+        fail_at = None
+        sent.clear()
+        posts.clear()
+        boxes = iter([(100, 100, 180, 160), (89, 331, 169, 391), (360, 170, 440, 230)])
+        rect_was = strokes.knobs.rect
+        strokes.knobs.rect = lambda h: next(boxes)
+        try:
+            s.child_stroke(777, [(140, 130), (400, 200)], "left")
+        finally:
+            strokes.knobs.rect = rect_was
+        msgs = [m for m in sent if m[0] == "msg"]
+        check("a moving control that slipped under the real pointer is sent to the end again before release", [m[2] for m in msgs] == [0x200, 0x201] + [0x200] * 22 + [0x202] and msgs[-2][4:] == (400, 200), [m[2] for m in msgs])
+        sent.clear(); sleeps = []
+        orig_kind, orig_time = strokes.native.kind, strokes.time
+        strokes.native.kind = lambda h: "SysListView32"
+        strokes.time = N(sleep=lambda t: sleeps.append(t), perf_counter=orig_time.perf_counter)
+        try:
+            def paced(kind, *probe): sleeps.clear(); strokes.native.kind = lambda h: kind; s.child_stroke(777, [(140, 130), (400, 200)], "left", *probe); return len(sleeps)
+            got = [paced("SysListView32", lambda: True), paced("Own", lambda: True), paced("Own", lambda: False), paced("Own")]
+        finally:
+            strokes.native.kind, strokes.time = orig_kind, orig_time
+        check("a list keeps the old pace. Another control is dragged quickly, if it is seen to come along half way, and at the old pace from there if not, or if nobody looks", got == [20, 0, 11, 20] and set(sleeps) == {.012}, got)
+    finally:
+        fail_at = None
+        strokes.u.ScreenToClient, strokes.u.SendMessageTimeoutW, strokes.u.PostMessageW, strokes.knobs.under = was
+    def twice(answer):
+        state, calls = {"child": (100, 100, 180, 160)}, {"drive": 0, "probe": 0, "drag": 0}
+        w = N(at=dict(window_id=777), rows={}, read=lambda: w, hands=N(call=lambda tool, **a: (calls.__setitem__("drag", calls["drag"] + 1), dict(ok=True, text="", data={}))[1]))
+        s = object.__new__(strokes.Strokes); s.host, s.halt = N(said=""), False
+        s.asked = s.meant = s.held = lambda *a: None
+        s.find, s.rect = lambda w, p: (tuple(p), None), lambda w: N(left=0, top=0, right=600, bottom=500)
+        s.unchanged = lambda w: lambda: True
+        def framed(w):
+            calls["drive"] += 1
+            return N(left=0, top=0, right=600, bottom=500), 1.0
+        s.framed = framed
+        def child_stroke(leaf, points, button, probe=None):
+            calls["probe"] += 1
+            if answer:
+                state["child"] = (360, 170, 440, 230)
+                probe()
+                state["child"] = (100, 100, 180, 160)     # the app put it back
+            else:
+                probe()                                    # nothing happened at all
+        s.child_stroke = child_stroke
+        was = strokes.knobs.under, strokes.knobs.rect, strokes.u.IsWindow
+        strokes.knobs.under = lambda hwnd, x, y: 888 if x < 300 else hwnd
+        strokes.knobs.rect = lambda h: state["child"]
+        strokes.u.IsWindow = lambda h: True
+        try:
+            try:
+                return s.drag({"points": [(140, 130), (400, 200)]}, w), calls
+            except Trouble as e:
+                return str(e), calls
+        finally:
+            strokes.knobs.under, strokes.knobs.rect, strokes.u.IsWindow = was
+    got, calls = twice(True)
+    check("a window that moved it and put it back is told, and it is not dragged a second time", "put it back" in str(got) and "did not land there" in str(got) and calls == {"drive": 0, "probe": 1, "drag": 0}, (got, calls))
+    def comes_along(moves):
+        """Half way, the picture shows it further on. moves: is it a control of its own, whose place says so too?"""
+        s, at, seen = object.__new__(strokes.Strokes), [(100, 100, 180, 160)], []; s.host, s.halt = N(said=""), False; s.asked = s.meant = s.held = lambda *a: None
+        s.find, s.rect, s.unchanged, s.landed_native = lambda w, p: (tuple(p), None), lambda w: N(left=0, top=0, right=600, bottom=500), lambda w: differs(), lambda *a: True
+        def stroke(leaf, points, button, probe): at[0] = (230, 135, 310, 195) if moves else at[0]; seen.append(probe())
+        s.child_stroke = stroke; was = strokes.knobs.under, strokes.knobs.rect, strokes.u.IsWindow
+        strokes.knobs.under, strokes.knobs.rect, strokes.u.IsWindow = lambda hwnd, x, y: 888, lambda h: at[0], lambda h: True
+        try: looked_at(lambda: s.drag({"points": [(140, 130), (400, 200)]}, N(at=dict(window_id=777), rows={})), "way")
+        finally: strokes.knobs.under, strokes.knobs.rect, strokes.u.IsWindow = was
+        return seen
+    check("only a control whose place can be read is dragged quickly: something painted half way could be let go there", (comes_along(True), comes_along(False)) == ([True], [False]), (comes_along(True), comes_along(False)))
+    got, calls = twice(False)
+    check("a window that did nothing at all still gets the driver fallback", "nothing in the window changed" in str(got) and calls["drive"] == 1 and calls["drag"] == 1, (got, calls))
+    def looks(new, words="a"):
+        """unchanged() for a normal window: what it says after the picture and the words became these, and how often it read the words"""
+        was, arr, reads = strokes.picture, np.zeros((60, 80, 3), np.uint8), []
+        window = N(at=dict(window_id=777), text="a", rows={}); window.read = lambda: reads.append(1) or window
+        try:
+            strokes.picture = lambda h: (arr, (0, 0)); same = strokes.Strokes.unchanged(None, window); strokes.picture = lambda h: (new, (0, 0)); window.text = words
+            return same(), len(reads)
+        finally: strokes.picture = was
+    plain = np.zeros((60, 80, 3), np.uint8); other = plain.copy(); other[10, 10:30] = 255
+    check("a normal window that looks different has changed, and its words need not be read once more for that", looks(other) == (False, 1), looks(other))
+    check("  and it has when only its words are different", looks(plain, "b") == (False, 2), looks(plain, "b"))
     S, W = strokes.Strokes(Host()), type("P", (), dict(url="https://excalidraw.com/", tap=1, rows={}, body=[], at=dict(window_id=0)))()
     for said, ok in (("use my mouse to drag it", 1), ("take my mouse and draw a circle", 1), ("my mouse is broken", 0), ("click the mouse settings", 0)): check(f"may it take his mouse: {said}", bool(strokes.MINE.search(said)) == bool(ok))
     for said, want in (("move to a blank area", "pan"), ("go to an empty spot on the board", "pan"), ("find a blank space", "pan"), ("zoom out a bit", "zoom"), ("zoom in", "zoom"), ("undo that", "undo"), ("redo", "redo"), ("undo the follow", None), ("zoom in on the problem with me", None), ("draw a box", None), ("move to the next tab", None)):

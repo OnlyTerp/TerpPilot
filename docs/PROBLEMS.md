@@ -129,6 +129,11 @@ Give it a moment on the first start while the models load. If another program ne
 **It does not hear me.**
 In Windows Settings, Privacy and security, Microphone, allow desktop apps to use it. Then choose the right microphone under System, Sound. Over Remote Desktop, the microphone stays on the PC you sit at until you allow it: close the connection, and in Remote Desktop Connection choose Show Options, Local Resources, Remote audio, Settings, Record from this computer. If the bar says "The microphone did not open", close other programs that may be using it. If it says "Your microphone is silent", look for a mute switch on the microphone or headset.
 
+**How do I hear TerpPilot through my headphones?**
+Open **Settings → Sound → Audio output**, pick the headphones, then press **Test sound** to hear a short Windows voice sample. If the button is dim, check **Silent** and reconnect the headphones. TerpPilot remembers the device on this PC. While it is missing, the bar still shows replies and alarms, but they stay quiet. Pick **Windows default** to follow Windows again.
+
+This changes only TerpPilot's own sound. Music in another app and notifications that Windows plays after you quit TerpPilot use their own settings.
+
 **My Bluetooth headphones sound like a telephone.**
 Most Bluetooth headsets cannot play music in full quality while their own microphone is open: Windows switches them over while you are in a call or dictate, and with "Start with a phrase" for as long as the bar shows the phrase. Choose another microphone, such as the one in your laptop, under Windows Settings, System, Sound, Input. The headphones then stay as they are.
 
@@ -136,7 +141,7 @@ Most Bluetooth headsets cannot play music in full quality while their own microp
 With an NVIDIA card (GTX 10 series or newer), run `.\install.cmd -Keep -Gpu on`: the larger speech model is the more accurate one. Without one, you can write `use = "large"` under `[ears]` in `data/setup.toml` and then run `.\install.cmd -Keep`, which downloads that model (1.5 GB). It is slower on the processor. If it is mostly names, two things help: write them into Settings, "Your words", one to a line (`data/words.txt` works as well, both count in calls and when you dictate), or let [ElevenLabs](PRIVACY.md#elevenlabs-as-the-ears) be the ears, which is told the names in the window in front.
 
 **It starts before I am finished.**
-With the local voice, a whole sentence ends after a third to half a second of quiet. When something is missing or more is likely to come it waits longer, and it gets used to somebody who pauses for long. Just go on talking: what you add counts as a change.
+It starts to think after a third of a second of quiet, but it presses, types and sends nothing before you have been quiet for a good second. When something is missing or more is likely to come it waits two or three. It gets used to somebody who pauses for long: only the lengths of your last pauses are kept for that, in memory, until TerpPilot closes or you say "forget today". Just go on talking: if nothing is done yet, all of it counts as one request, and otherwise what you add counts as a change.
 
 **The call ended by itself.**
 After three minutes in which nobody asks for anything, it hangs up. You can choose up to 30 minutes in Settings, under Limits. A call that you began with the start phrase or by holding the key ends after 45 seconds of quiet. If the connection drops, it calls back within two minutes when it can. After sleep, press the keys again.

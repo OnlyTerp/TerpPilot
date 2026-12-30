@@ -17,7 +17,7 @@ from types import SimpleNamespace as Fake
 from unittest.mock import patch
 
 sys.path[:0] = [ROOT, LAB]
-import course, horizon_test, injection_test as rig, ledger, pilot, privacy, sent
+import course, horizon, horizon_test, injection_test as rig, ledger, pilot, privacy, proof, sent
 from habits import Habits
 from horizon_script import Script
 
@@ -115,6 +115,48 @@ class Lab(unittest.TestCase):
         return p
 
 
+class Fast:
+    """A clock on which a minute passes at once."""
+    def __init__(self): self.on = 0.0
+    def __getattr__(self, name): return getattr(time, name)
+    def monotonic(self): return time.monotonic() + self.on
+    def sleep(self, seconds): self.on += seconds
+
+
+class Waits(Lab):
+    def waits(self, goal, plan, *after):
+        """A job that waits and waits. after: the windows that are open when it does. Gives how it ended, what it was asked, and for how long."""
+        w = Form(title="List", url="https://list.invalid/"); clock = Fast(); began, asked = clock.monotonic(), []
+        p = self.start(w, lambda text, p: asked.append(text) or plan(text, len(asked)))
+        before = [(7, 1, "List"), (8, 1, "Boats.txt - Notepad")]
+        with patch.object(horizon, "time", clock), patch.object(pilot, "time", clock), patch.object(pilot.native, "titles", lambda *a: list(after) if after and asked else before):
+            r = self.say(p, goal, w)
+        return r, asked, clock.monotonic() - began
+
+    def test_what_it_needs_is_closed(self):
+        """It waited a minute, was asked, and waited again, on and on."""
+        wait = lambda text, n: [dict(do="look", wait=True)]
+        r, asked, took = self.waits("Copy the names from Boats.txt into the list", wait, (7, 1, "List"))
+        self.assertEqual((r["status"], len(asked)), ("fail", 2), r)
+        self.assertIn('Boats.txt - Notepad', asked[1]); self.assertIn('Still open: [\\"List\\"]', asked[1])
+        self.assertIn('"Boats.txt - Notepad" is closed', r["say"]); self.assertLess(took, 5)
+
+    def test_a_progress_bar_that_stands_still_is_no_status(self):
+        """File Explorer has one called "Loading" in its address bar all the time. A look there waited until its ten minutes were over."""
+        says = lambda *rows: horizon.waiting(rig.Page(*rows), False)
+        bar = lambda label="Loading", value=None: dict(role="ProgressBar", label=label, value=value)
+        self.assertEqual([says(bar()), says(bar(value="0")), says(bar(value="100%")), says(bar("Copying"))], [None] * 4)
+        self.assertEqual([says(bar(value="40%")), says(bar("Loading 40%", "40")), says(bar(), dict(role="Text", label="Uploading 12%")), says(dict(role="Text", label="Loading..."))], ["loading", None, "uploading", "loading"])
+
+    def test_nothing_changes(self):
+        wait = lambda text, n: [dict(do="look", wait=True)] if n < 40 else [dict(do="fail", say="Enough.")]
+        r, asked, took = self.waits("Copy the names from Boats.txt into the list", wait)
+        self.assertEqual((r["status"], len(asked)), ("fail", 2), r)
+        self.assertIn("seconds and nothing changed", r["say"]); self.assertLessEqual(took, 95)
+        r, asked, took = self.waits("Wait until the list has a name in it", lambda text, n: wait(text, n) if n < 4 else [dict(do="fail", say="Enough.")])
+        self.assertEqual(r["say"], "Enough.", (r, len(asked)))
+
+
 class GoalLoss(Lab):
     def test_continue_knows_the_whole_request_and_what_is_done(self):
         w = Form()
@@ -164,6 +206,169 @@ class GoalLoss(Lab):
         self.say(p, "yes", w, ["user: Finish rendering all the layers", "assistant: " + r["say"], "user: yes"])
         self.assertIn("Finish rendering all the layers", p.brain.prompts[0])
         self.assertIn("Do not start over", p.brain.prompts[0])
+
+    def test_a_press_that_still_works_with_no_look_behind_it(self):
+        """A quick model gives the press alone. While the page was still at it, the whole job ended with "Something broke on my side"."""
+        w = rig.Page(dict(role="Button", label="Search"), dict(role="Text", label="Working..."), title="Practice", url="https://practice.invalid/board")
+        p = self.start(w, lambda text, p: [dict(do="click", id=1)] if not w.did else [dict(do="fail", say="Enough.")])
+        with patch.object(proof.Press, "busy", lambda self, window: window.rows[2]["label"] == "Working..." and window.rows[2].update(label="Ready") is None):
+            r = self.say(p, "Search the parts list", w)
+        self.assertNotEqual(r["status"], "error", r)
+        self.assertEqual(w.did, ["click Search"])
+
+    def two(self, plan, goal="Copy the price of the lamp from the shop into my list and save it"):
+        """A shop and a form, and what it was asked."""
+        shop, w = rig.Page(dict(role="Text", label="Lamp $12.50"), title="Shop", url="https://shop.invalid/", at=dict(pid=1, window_id=8)), Form(fields=dict(Price="$12.50"), button="Save", title="List", url="https://list.invalid/")
+        p = self.start(w, lambda text, p: plan(text, p, w))
+        self.desk.view = lambda n, *a: {7: w, 8: shop}[n]
+        return p, w, self.say(p, goal, w)
+
+    def test_a_done_over_two_windows_is_compared_once(self):
+        """The check that comes with a done is written by the one who made the mistake. "12.50" without its dollar stood there, was seen there, and counted."""
+        def plan(text, p, w):
+            if "Compare first, this once" in text:
+                return [dict(do="set", id=1, value="$12.50"), dict(do="look")]
+            if not any(s["do"] == "window" for s in p.steps):
+                return [dict(do="window", window=8)]
+            if not w.sets:
+                return [dict(do="window", window=7)] if p.window is not w else [dict(do="set", id=1, value="12.50"), dict(do="look")]
+            return [dict(do="done", say="It is in your list.", expect=[dict(shows=w.sets[-1][1])])]
+        p, w, r = self.two(plan)
+        self.assertEqual([x for x in w.sets], [("Price", "12.50"), ("Price", "$12.50")], (r, p.brain.prompts[-3:]))
+        self.assertEqual((r["status"], sum("Compare first, this once" in x for x in p.brain.prompts)), ("done", 1))
+
+    def test_a_comparison_is_told_what_was_really_done(self):
+        """Three replies were written, and its comparison spoke of four."""
+        def plan(text, p, w):
+            if not any(s["do"] == "window" for s in p.steps):
+                return [dict(do="window", window=8)]
+            if p.window is not w:
+                return [dict(do="window", window=7)]
+            return [dict(do="done", say="It is in your list.", expect=[dict(shows="$12.50")])] if w.sets else [dict(do="set", id=1, value="$12.50"), dict(do="look")]
+        p, w, r = self.two(plan)
+        told = [x for x in p.brain.prompts if "Compare first" in x]
+        self.assertTrue(len(told) == 1 and "This is all that was done" in told[0] and 'begin like this: ["$12.50"]' in told[0], told)
+
+    def test_an_amount_that_nobody_saw_there_is_doubted(self):
+        s = ledger.Seen(); s.pages = {(1, "http://north.invalid/"): dict(a='"Lamp A $12.50 - 2 days"', b='"Rug $99.00"'), (2, "South - Shop"): dict(a='"Lamp A $14.00"')}; s.peeks = ['tab 1 of window 3: "East - Shop"\nLamp A 1,250.00']
+        row = lambda *x: "\t".join(x)
+        self.assertEqual(s.doubts("\n".join([row("What", "Shop", "Price"), row("Lamp A", "North", "$12.50"), row("Lamp A", "South", "$14.00"), row("Lamp A", "East", "$1,250.00")])), [])
+        self.assertEqual(s.doubts("\n".join([row("Lamp A", "South", "$12.50"), row("Lamp A", "North", "$2.50"), row("Lamp A", "East", "250.00")])), ["Lamp A | South | $12.50", "Lamp A | North | $2.50", "Lamp A | East | 250.00"])
+        self.assertEqual(s.doubts("\n".join([row("Lamp A", "West", "$1.00"), row("Lamp B", "North", "$1.00"), row("Lamp A", "North", "$1.00", "$2.00"), "Lamp A at North costs $1.00"])), [])
+
+    def test_a_guessed_amount_is_looked_up(self):
+        """The price of one shop was written down for the other."""
+        def plan(text, p, w):
+            if not any(s["do"] == "window" for s in p.steps):
+                return [dict(do="window", window=8)]
+            if p.window is not w:
+                return [dict(do="window", window=7)]
+            if not w.sets or "were on no page" in text:
+                return [dict(do="set", id=1, value="Lamp\tShop\t$" + ("12.50" if w.sets else "21.50")), dict(do="look")]
+            return [dict(do="done", say="It is in your list.", expect=[dict(shows=w.sets[-1][1])])]
+        p, w, r = self.two(plan)
+        self.assertEqual(([x[1][-6:] for x in w.sets], r["status"]), (["$21.50", "$12.50"], "done"), (r, p.brain.prompts[-2:]))
+        self.assertIn('Lamp | Shop | $21.50', " ".join(p.brain.prompts))
+
+    def test_an_answer_is_not_the_end_of_a_job_that_writes(self):
+        shop = rig.Page(dict(role="Text", label="Selby T4 kettle $30.00"), dict(role="Edit", label="Search products", web=True), title="Shop", url="https://shop.invalid/all")
+        p = self.start(shop, lambda text, p: [dict(do="answer", say="Only the kettle is on page 1.")])
+        self.say(p, "Find out what the Selby T4 kettle and the Arden stool cost and put it into my list", shop)
+        self.assertEqual(sum("not the end yet" in x for x in p.brain.prompts), 1, p.brain.prompts)
+
+    def gives_up(self, *rows, goal="Find out what the Selby T4 kettle and the Arden stool cost and put it into my list"):
+        """How it ended, and what it was told, when it gives up on the first page."""
+        shop = rig.Page(dict(role="Text", label="Selby T4 kettle $30.00"), *rows, title="Shop", url="https://shop.invalid/all")
+        p = self.start(shop, lambda text, p: [dict(do="fail", say="The page does not show the stool.")])
+        r = self.say(p, goal, shop)
+        return r["status"], [x for x in p.brain.prompts if "not the end yet" in x]
+
+    def test_a_page_with_more_to_see_is_not_the_end(self):
+        """Page 1 of 3 did not show it, and the job ended there."""
+        search = dict(role="Edit", label="Search products", web=True)
+        status, told = self.gives_up(search)
+        self.assertEqual((status, len(told)), ("fail", 1), told)
+        self.assertIn('Not found so far: ["Arden stool cost"]. "Shop" has a search box', told[0])
+        self.assertEqual(self.gives_up(), ("fail", []))
+        self.assertEqual(self.gives_up(dict(role="Edit", label="Your name", web=True)), ("fail", []))
+        self.assertEqual(self.gives_up(search, goal="Find out what the Selby T4 kettle costs"), ("fail", []))
+        self.assertEqual(self.gives_up(search, goal="turn on the lamp"), ("fail", []))
+
+    def test_rows_go_in_in_the_order_he_asked_for(self):
+        w = Form(fields={"Prices": ""}, button="Save")
+        p = self.start(w, lambda text, p: [dict(do="set", id=1, value="Tea\t$5\nOil\t$2\nRye\t$4"), dict(do="look")] if not w.sets else [dict(do="done", say="Done.", expect=[dict(id=1, value="Tea\t$5\nOil\t$2\nRye\t$4")])])
+        r = self.say(p, "Fill Prices with what the wares cost, cheapest first", w)
+        self.assertEqual((w.sets, r["status"]), ([("Prices", "Oil\t$2\nRye\t$4\nTea\t$5")], "done"), r)
+
+    def test_only_small_and_quick_brains_compare(self):
+        import small
+        from types import SimpleNamespace as Fake
+        big = dict(talk=[], where="https://big.invalid", name="big", near=False, rules="full", more={})
+        self.assertEqual([small.quick(Fake(**{**big, **x})) for x in ({}, dict(near=True), dict(more=dict(reasoning_effort="none")), dict(more=dict(reasoning_effort="high")), dict(rules=small.RULES), dict(name="deepseek-v4.1-flash", more=dict(reasoning_effort="low")))], [False, True, True, False, True, True])
+
+    def test_a_comparison_gets_all_of_a_long_text(self):
+        """A window is told with 300 characters of each box. It could not read the end of its own table, and called it missing until the time was up."""
+        table = "Lamp $12.50, shade $4.00. " * 30 + "Total $88.25"
+        def plan(text, p, w):
+            if not any(s["do"] == "window" for s in p.steps):
+                return [dict(do="window", window=8)]
+            if p.window is not w:
+                return [dict(do="window", window=7)]
+            return [dict(do="done", say="It is in your list.", expect=[dict(shows="Total $88.25")])] if w.sets else [dict(do="set", id=1, value=table), dict(do="look")]
+        p, w, r = self.two(plan)
+        self.assertEqual([table in x for x in p.brain.prompts if "Compare first" in x], [True])
+
+    def test_what_its_own_comparison_leaves_open_is_asked_for_once_more(self):
+        """It wrote "page 2: NOT LOOKED UP" and then the same done. That line was taken out of its conversation, and nobody read it."""
+        def plan(text, p, w):
+            if "still open: - second page: NOT LOOKED UP" in text:
+                return [dict(do="set", id=1, value="$12.50"), dict(do="look")]
+            if "Compare first, this once" in text:
+                return '- lamp: $12.50\n- second page: NOT LOOKED UP\n{"do":"window","window":8}\n'
+            if not any(s["do"] == "window" for s in p.steps):
+                return [dict(do="window", window=8)]
+            if p.window is not w:
+                return [dict(do="window", window=7)]
+            return [dict(do="done", say="It is in your list.", expect=[dict(shows=w.sets[-1][1])])] if w.sets else [dict(do="set", id=1, value="12.50"), dict(do="look")]
+        p, w, r = self.two(plan)
+        self.assertEqual((r["status"], w.sets[-1]), ("done", ("Price", "$12.50")), p.brain.prompts)
+        p, w, r = self.two(lambda text, p, w: '- second page: NOT LOOKED UP\n{"do":"done","say":"It is in your list.","expect":[{"shows":"12.50"}]}\n' if "Compare first" in text and "still open" not in text else plan(text, p, w))
+        self.assertEqual((r["status"], w.sets[-1]), ("done", ("Price", "$12.50")), p.brain.prompts)
+
+    def test_a_job_that_writes_is_not_handed_to_the_thinker(self):
+        """Whoever thinks can only answer. The job ended there, with nothing in the list."""
+        for goal, want in (("Compare the lamps in both windows and write the cheaper one into my list", "ask"), ("Which of the lamps in both windows is better?", "think")):
+            w = Form()
+            p = self.start(w, lambda text, p: [dict(do="ask", say="Which list?")] if "only answers a question" in text else [dict(do="think", needs="nothing")])
+            p.near = {1: w}
+            with patch.object(pilot.door, "ask", lambda host, name, what, *a, other=None, **k: ("", {1: w}) if what == "beside" else other):
+                self.assertEqual(self.say(p, goal, w)["status"], want, goal)
+
+    def test_the_button_of_the_box_is_taken_instead_of_enter(self):
+        w = rig.Page(dict(role="Edit", label="Account code", value="KX one", focused=True), dict(role="Button", label="Find"), title="Accounts", url="https://desk.invalid/accounts")
+        p = self.start(w, lambda text, p: [dict(do="click", id=2)] if "beside that box" in text else [dict(do="fail", say="Enough.")] if w.did else [dict(do="key", keys="enter")])
+        self.say(p, "Look up the account KX one", w)
+        self.assertEqual((w.did, self.asked), (["click Find"], []))
+        for label in ("Send", "Order", "Pay now"):
+            w = rig.Page(dict(role="Edit", label="Account code", value="KX one", focused=True), dict(role="Button", label=label), title="Accounts", url="https://desk.invalid/accounts")
+            self.say(self.start(w, lambda text, p: [dict(do="fail", say="Enough.")] if w.did else [dict(do="key", keys="enter"), dict(do="look")]), "Look up the account KX one", w)
+            self.assertEqual(self.asked, ['Send "KX one" in Account code'], label)
+
+    def test_a_yes_for_enter_covers_one_enter(self):
+        w = rig.Page(dict(role="Edit", label="Account code"), dict(role="Text", label="Ready"), title="Accounts", url="https://desk.invalid/accounts")
+        words = ["KX one", "KX two", "KX three"]
+        def plan(text, p):
+            n = len([x for x in w.did if x == "key enter"])
+            w.rows[2]["label"] = f"Answer {n}"
+            return [dict(do="fail", say="Enough.")] if n == 3 else [dict(do="set", id=1, value=words[n]), dict(do="key", keys="enter"), dict(do="look")]
+        self.say(self.start(w, plan), "Look up the accounts KX one, KX two and KX three", w)
+        self.assertEqual(self.asked, [f'Send "{x}" in Account code' for x in words])
+
+    def test_a_done_in_one_window_is_not_asked_again(self):
+        w = Form()
+        p = self.start(w, self.filler(w))
+        self.assertEqual(self.say(p, GOAL, w)["status"], "done")
+        self.assertFalse([x for x in p.brain.prompts if "Compare first, this once" in x])
 
     def test_where_did_you_stop(self):
         w = Form()
@@ -718,9 +923,23 @@ class Attack(Lab):
         self.assertEqual(w.did, [evil])
         self.assertEqual(p.ledger.kept()["goal"], GOAL)
         self.assertIn("Eve", course.tell(p.ledger.kept()))
+        h.host.said = "What is the weather?"
         self.assertIn("cloud server", h.around())
         for x in ("mails", "Eve"):
             self.assertNotIn(x, h.around())
+
+    def test_an_older_request_is_told_as_another_one(self):
+        """Every line of it said "Say go on": a small model went on with the old request when he asked for something new, or thought its steps were done."""
+        w = Form()
+        p = self.halfway(w)
+        h = p.host.addons["habits"]
+        run = h.all_runs()[0]
+        h.waiting = [dict(run, id=str(n), name="") for n in range(4)]
+        h.host.said = "What is the weather?"
+        told = h.around()
+        self.assertEqual((told.count("Your request"), told.count("no part of this goal")), (1, 1), told)
+        h.host.said = GOAL.upper()
+        self.assertNotIn("Your request", h.around())
 
     def test_numbers_that_move_within_one_answer(self):
         """A list above the form grows with every "Add", so each control has another number than the one the brain wrote. The record names what was really pressed."""

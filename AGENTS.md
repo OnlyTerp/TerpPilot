@@ -85,6 +85,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/silent.py`, `src/veil.py` | no microphone and no sound, and keeping private things off a screen that others can see |
 | `src/choices.py` | the settings page: tries a new part before it replaces the old one |
 | `src/voice.py`, `src/speech.py`, `src/ears.py` | live voice, local voice, speech recognition |
+| `src/parakeet.py` | Parakeet as the ears on this PC: its files, how it reads a phrase, and when Whisper does it instead |
 | `src/scribe.py` | ElevenLabs as the ears: what is sent, and when this PC hears by itself |
 | `src/phones.py`, `src/phonedesk.py`, `src/qr.py`, `src/ui/phone.html` | the phone as a remote control: the door and who gets in, what a phone may do here, the code it scans, and its page |
 | `src/nearby.py` | speech servers: hearing and talking with models that run in another program or on another PC |
@@ -92,6 +93,8 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/spots.py` | "the button at the bottom left": which controls lie there, told to a brain that sees no picture |
 | `src/placed.py` | rewriting: what kind of place the marked text stands in |
 | `src/deck.py` | pause, play, next, ads, and moving a video: which player is meant, the one in front first |
+| `src/playit.py` | "play that", "the second one", "put on some jazz", "loop this": what can be played on the page in front, which one is meant, and whether it plays |
+| `src/onhand.py` | an ordinary press on something that shows, when the brain gave up on it without a try |
 | `src/fault.py` | where something went wrong, as a code for the report: kinds and places, never a message |
 | `src/ledger.py` | how far one long request got: what the brain is told of it in every question, going on with it after a stop or a restart, and nothing sent twice. Kept like the run of a routine, see `src/course.py` |
 | `src/rowbook.py` | which rows went into a form, so that a list that was cut off is not entered twice without a word |
@@ -127,6 +130,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/sight.py`, `src/eyes.py` | windows that paint themselves: text recognition, and boxes and icons in the picture |
 | `src/knobs.py`, `src/chords.py`, `src/strokes.py`, `src/carry.py`, `src/held.py` | menus, dates and sliders, shortcuts, dragging and drawing, real drag and drop, keys held down |
 | `src/terminal.py`, `src/java.py`, `src/jab.py`, `src/tk.py`, `src/gecko.py`, `src/deaf.py` | what needs a way of its own: terminals, Java programs, Tk programs, Firefox and its relatives, and programs that ignore keys or clicks in the background |
+| `src/letgo.py` | a stop does not wait for a call that nobody can end, such as Windows describing a page of thousands of lines: that call is left behind, and nothing it does later counts |
 | `src/host.py`, `src/extras.py` | built-in abilities, and add-ons from others. `ADDONS` in the first lists the built-in ones: `draw` is `src/draw.py`. The rows below are mostly these |
 | `src/recipe.py` | an add-on without Python: sentences and steps in words, in its `addon.toml` |
 | `src/fence.py`, `src/sites.py`, `src/options.py` | what an add-on's Python can reach, the sites it named, and what the user can set in it |
@@ -137,9 +141,11 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/system.py`, `src/tidy.py`, `src/space.py`, `src/chores.py`, `src/fixit.py`, `src/pulse.py`, `src/programs.py`, `src/tweaks.py` | files, clipboard and power, disk space, small jobs, repairs, what the PC is doing, installing programs, Windows settings |
 | `src/pc.py`, `src/when.py`, `src/bell.py`, `src/lists.py`, `src/weather.py`, `src/inbox.py` | sound and timers, clock times, ringing while closed, lists and notes, weather, notifications |
 | `src/habits.py`, `src/teach.py`, `src/lesson.py`, `src/pins.py`, `src/react.py`, `src/skills.py` | routines, watchers and schedules, learning by watching, lessons to share, notes that wait, pressing at the right moment, SKILL.md folders |
+| `src/rehearsal.py`, `src/ui/practice.html` | "let me practise": the first two minutes in a made-up chat. While it is open his words go there and nowhere else |
 | `src/late.py` | requests whose time went by, and what waits behind the one that is running |
 | `src/backup.py`, `src/copies.py`, `src/scheduler.py` | backups that go on while TerpPilot is closed: arranging them, the small program that copies, and Windows' own scheduler |
 | `src/draw.py`, `src/diagram.py`, `src/script.py`, `src/scene.py`, `src/guide.py`, `src/follow.py` | marks and diagrams on the screen, pointing the way step by step, following a video |
+| `src/easel.py`, `src/things.py`, `src/craft/lessons.json` | the picture of an explanation: where everything stands in each form, what things look like, and one good answer for each form that the model gets to see |
 | `src/agents.py`, `src/agent_connect/`, `src/workers.py`, `src/waits.py`, `src/deeds.py`, `src/agentlog.py` | messages to the user's Claude, Codex, Antigravity, OMP, T3 Code and Tern apps, background agents, agents that wait for an answer, what an agent really did, and what each was told and answered |
 | `src/outside.py`, `src/callers.py`, `src/terppilot.py`, `src/servers.py` | other programs using this PC through TerpPilot, and TerpPilot using MCP servers |
 | `src/rewrite.py`, `src/styles.py`, `src/digits.py`, `src/access.py`, `src/narrate.py` | changing marked text, saved texts, numbers on controls, screen readers, saying again what happened |
@@ -162,5 +168,5 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 - A change to what needs a yes needs a test in `lab/voice/rules.py`.
 - `mac/` is a program of its own, in Swift, and shares no code with the rest. Everything here is about the Windows version.
 - `linux/` is a program of its own too, in Python, and shares no code with `src/`. Start with `linux/terp/core.py`, and run `python3 lab/check.py` in `linux/` before every commit there.
-- `android/` is the start of a program of its own too, in Kotlin, and shares no code with `src/`. There is no app to install yet. Start with `android/README.md`, and run `python lab/check.py` in `android/` before every commit there.
+- `android/` is the start of a program of its own too, in Kotlin, and shares no code with `src/`. The app itself is only a launcher screen so far. Start with `android/README.md`, and run `python lab/check.py` in `android/` before every commit there.
 - Windows only, Python 3.11 or newer, no new package without a good reason and a line in `NOTICE`.

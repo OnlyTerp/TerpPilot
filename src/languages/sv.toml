@@ -1,6 +1,12 @@
 # Swedish. The comment at the top of ../languages.toml explains every list, and README.md beside this file what only some languages need.
 
 [sv]
+windows_all = ["alla öppna fönster"]
+windows_except = ["utom", "förutom", "utan", "hoppa över"]
+windows_not = ["inte", "ej", "aldrig", "ingen"]
+windows_but = ["men"]
+windows_many = ["båda", "alla", "dessa", "flera", "bägge"]
+windows_places = ["fönster", "fönstren", "butiker", "butikerna", "sidor", "sidorna", "flikar", "flikarna", "webbplatser", "webbplatserna"]
 local_sources = ["i min mejl", "i mina mejl", "i min e-post", "i min inkorg", "i mina anteckningar", "i inkorgen"]
 local_verbs = ["sök", "söka", "leta", "hitta"]
 search_lessons = ["googla hur jag söker {source}", "googla hur man söker {source}"]
@@ -312,7 +318,6 @@ snooze = ["(snooza|snooze) [larmet|alarmet]", "(väck|väcka|påminn|påminna) m
 "On it." = "Jag fixar det."
 "Working on it." = "Jag håller på."
 "Bear with me." = "Ett litet ögonblick till."
-"Nearly there." = "Snart klart."
 "Let me check." = "Jag ska kolla."
 "Looking it up." = "Jag letar upp det."
 "One sec, checking." = "En sekund, jag kollar."
@@ -337,6 +342,8 @@ snooze = ["(snooza|snooze) [larmet|alarmet]", "(väck|väcka|påminn|påminna) m
 "Stopped before I changed anything." = "Stoppat innan något hann ändras."
 "Stopped in the middle of a step, so part of it may be there." = "Stoppat mitt i ett steg, så en del av det kan vara gjort."
 "Stopped in the middle of a step, so part of it may be there. Say undo that and I take it back." = "Stoppat mitt i ett steg, så en del av det kan vara gjort. Säg ångra det så tar jag tillbaka det."
+"That came too late, it is already done." = "Det kom för sent, det är redan gjort."
+"That came too late, it is already done. Say undo that and I take it back." = "Det kom för sent, det är redan gjort. Säg ångra det så tar jag tillbaka det."
 "I did not do it: {}. Nothing was sent or changed." = "Jag gjorde det inte: {}. Inget har skickats eller ändrats."
 "Okay, I left that page alone." = "Okej, jag öppnade inte den sidan."
 "I did not do it: {}. What I had done before that stays." = "Jag gjorde det inte: {}. Det jag hade gjort innan dess finns kvar."
@@ -719,6 +726,7 @@ blank = "lucka"
 "Rename 1 file" = "Byta namn på 1 fil"
 "Rename {} to {}" = "Byta namn på {} till {}"
 "Move {} to {}" = "Flytta {} till {}"
+"Copy the token address" = "Kopiera tokenadressen"
 "Copy {} to {}" = "Kopiera {} till {}"
 "Transfer to {} ({} to move, {} to copy)" = "Överföra till {} (flytta {}, kopiera {})"
 "Move" = "Flytta"
@@ -1013,6 +1021,30 @@ over = ["(avsluta|stoppa) (provet|testet|quizet)", "inga fler frågor"]
 
 # what the bar says in the first minutes
 [sv.bar]
+"Practice" = "Övning"
+"Searching {}" = "Söker {}"
+"Writing" = "Skriver"
+"Saving" = "Sparar"
+"Reading" = "Läser"
+"{} at work" = "{} i arbete"
+"asks you" = "frågar dig"
+"waits" = "väntar"
+"checks" = "kontrollerar"
+"done" = "klar"
+"did not work" = "gick inte"
+"stopped" = "stoppad"
+"{} of {} done" = "{} av {} klara"
+"Not done: {}" = "Gick inte: {}"
+"Your mouse was yours" = "Musen var din hela tiden"
+"1 more question waits" = "1 fråga till väntar"
+"{} more questions wait" = "{} frågor till väntar"
+"The others go on" = "De andra fortsätter"
+"Show me" = "Visa mig"
+"Show each one" = "Visa var och en"
+"Show the table" = "Visa tabellen"
+"Nobody is at work" = "Ingen arbetar nu"
+"{} at once: {}." = "{} på en gång: {}."
+"step {} of {}" = "steg {} av {}"
 "Handed off" = "Överlämnad"
 "Sent" = "Skickad"
 "Checking" = "Kontrollerar"
@@ -1020,6 +1052,7 @@ over = ["(avsluta|stoppa) (provet|testet|quizet)", "inga fler frågor"]
 "Hermes Agent" = "Hermes Agent"
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Jag kunde inte bekräfta resultatet"
+"Check Audio output in Settings" = "Kontrollera ljudutgången i inställningarna"
 "Switch it on there, then press Talk" = "Slå på det där och tryck sedan på Prata"
 "That did not start. Try once more" = "Det startade inte. Försök en gång till"
 "Your plan's voice is used up. Choose another one" = "Din plans röst är slut. Välj en annan"
@@ -1191,3 +1224,20 @@ easy = "Något lätt att börja med: “{}”."
 "which of these is best?" = "vilken av de här är bäst?"
 "explain the formula in this cell" = "förklara formeln i den här cellen"
 "write hi, but don't send it" = "skriv hej, men skicka det inte"
+
+[sv.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Blå", "Blåa"]
+coral = ["Korall"]
+green = ["Grön", "Gröna"]
+violet = ["Violett", "Lila"]
+amber = ["Bärnsten"]
+teal = ["Turkos", "Turkosa"]
+one = ["den", "det", "de", "med", "för", "till", "pekare"]
+use = ["(använd|ta) {n} [på en gång|samtidigt|händer|pekare]"]
+alone = ["gör det (själv|ensam)", "utan hjälp"]
+who = ["vem (jobbar|arbetar|gör vad) [nu]", "vad gör (de|alla) [tillsammans]"]
+what = ["vad gör {x}", "hur långt har {x} kommit"]
+stop = ["(stoppa|avbryt) {x}"]
+show = ["visa [mig ]{x}", "var är {x}"]
+pause = ["pausa alla", "alla paus", "paus för alla"]
+go = ["alla (fortsätt|vidare)", "fortsätt alla"]

@@ -112,6 +112,18 @@ def job(goal, *said, careful=True, yes=False):
 click, done = lambda i: json.dumps(dict(do="click", id=i)) + "\n", lambda say="Done.", **x: json.dumps(dict(do="done", expect=[x] if x else [], say=say))
 put = lambda i, v: json.dumps(dict(do="set", id=i, value=v)) + "\n"
 
+for goal, act, field, want in [
+        ("Set Note to lavender", put(5, "lavender"), "note", "lavender"),
+        ("Tick Take out the bins", click(3), "bins", True)]:
+    f, r, m = job(goal, act + done(), done())
+    check("what the control shows without a check from the model: " + goal, f.v[field] == want and r["status"] == "done", r)
+three = Fake(rows={i: dict(role="CheckBox", label=f"Task {i}", selected=False) for i in (1, 2, 3)})
+check("one step for several boxes has no single check, and does not break the request off", truth.direct("Tick the first two", [dict(do="each", id=[1, 2])], three) == [])
+f, r, m = job("Set Note to lavender", put(5, "rose") + done(), done())
+check("it changed, but not to his words", r["status"] != "done", r)
+f, r, m = job("Set Note to lavender and send it", put(5, "lavender") + done(), done())
+check("a value is not a send", r["status"] != "done", r)
+
 # ---- a box with three states. The driver leaves "selected" out while it is half ticked. half -> all -> none -> half
 class Three(Form):
     turns = dict(half="all", all="none", none="half")
@@ -383,6 +395,45 @@ f, r, m = job("Write new into the note and save it.", put(5, "new") + keys + don
 check("a shortcut that did nothing is not called saved: the button is pressed", f.v["said"] == "Saved: new" and r["status"] == "done" and "nobody knows whether this program saves" in m.asked[1], (f.v, r))
 f, r, m = job("Write new into the note and save it.", put(5, "new") + keys + done("It is saved.", id=5, value="new"), done("It is saved.", id=5, value="new"))
 check("and he does not hear that it is saved", r["status"] == "unproven" and r["say"] == "I set Note to new. I pressed ctrl+s, but nothing in the window changed, so I cannot tell whether it worked.", r)
+
+class Editor(Form):
+    def rows(s):
+        rows = super().rows()
+        rows[5]["role"] = "Document"
+        return rows
+
+def edit_document(goal, change_after=False):
+    f = Editor()
+    m = Model(True, put(5, "corrected") + click(6) + done("I saved it.", id=5, value="corrected"),
+              done("I corrected the text.", id=5, value="corrected"))
+    agent = pilot.TerpPilot(f, m, lambda *a: False)
+    r = agent.run(goal, pilot.Window(f, 1, 1), 5)
+    edited, offered = f.v["note"], agent.past.offer(agent.past.job)
+    if change_after:
+        f.v["note"] = "his newer version"
+    report = pilot.undo.take(agent, dict(do="undo"))
+    return edited, f.v["said"], offered, f.v["note"], report, r
+
+for request in ("Correct the spelling without touching anything else.", "Correct it but don't save.",
+                'Change "same" to "save".', "Write the words press save."):
+    edited, disk, offered, restored, report, r = edit_document(request)
+    check("an edit is not a request to save: " + request,
+          (edited, disk, offered, restored) == ("corrected", "Ready", True, "old")
+          and r["status"] == "done" and "saved" not in r["say"], (edited, disk, offered, restored, report, r))
+edited, disk, offered, restored, report, r = edit_document("Fix it and save the document.")
+check("undo after an explicit save restores the editor, not the saved copy",
+      (edited, disk, offered, restored) == ("corrected", "Saved: corrected", True, "old")
+      and report and report[0] and "disk" in report[1], (edited, disk, offered, restored, report, r))
+check("a later change still belongs to him after a save", edit_document("Correct it and save.", True)[3] == "his newer version")
+
+f = Editor()
+agent = pilot.TerpPilot(f, Model(True, put(5, "corrected") + done("Corrected.", id=5, value="corrected")), lambda *a: False)
+agent.run("Correct the spelling.", pilot.Window(f, 1, 1), 5)
+agent.brain = Model(True, click(6) + done("Saved.", shows="Saved: corrected"))
+agent.run("Save it.", pilot.Window(f, 1, 1), 5)
+report = pilot.undo.take(agent, dict(do="undo"))
+check("save it as the next request still permits undo in the editor",
+      f.v["note"] == "old" and f.v["said"] == "Saved: corrected" and report and report[0] and "disk" in report[1], (f.v, report))
 
 class Dead(Form):
     """Save does nothing here. "New note" empties the box. With asks, Save puts a question into the window first, and "Replace" is the answer."""

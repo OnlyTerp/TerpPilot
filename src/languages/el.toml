@@ -1,6 +1,12 @@
 # Greek. The comment at the top of ../languages.toml explains every list, README.md the ones that are only here.
 # Capitals have no accents in Greek, so words of three letters, which keep theirs, stand here in both ways: "όχι" and "ΟΧΙ".
 [el]
+windows_all = ["όλα τα ανοιχτά παράθυρα", "όλα τα ανοικτά παράθυρα"]
+windows_except = ["εκτός από", "εκτός", "χωρίς", "παράλειψε"]
+windows_not = ["μην", "μη", "δεν", "όχι", "ούτε", "ποτέ"]
+windows_but = ["αλλά"]
+windows_many = ["αμφότερα", "αμφότερες", "όλα", "όλες", "αυτά", "αυτές", "κάθε", "πολλά", "πολλές", "τρεις"]
+windows_places = ["παράθυρα", "καταστήματα", "μαγαζιά", "σελίδες", "καρτέλες", "ιστότοπους", "ιστοσελίδες"]
 local_sources = ["στα email μου", "στις σημειώσεις μου", "στα εισερχόμενά μου", "στα μηνύματά μου"]
 before = ["πρώτα", "πριν", "προηγουμένως"]
 name = "Ελληνικά"
@@ -368,7 +374,6 @@ snooze = ["αναβολή [ξυπνητηριού]", "(ξύπνα|ξύπνησέ
 "On it." = "Αμέσως."
 "Working on it." = "Το κάνω τώρα."
 "Bear with me." = "Μισό λεπτό."
-"Nearly there." = "Σχεδόν τελείωσα."
 "Let me check." = "Για να δω."
 "Looking it up." = "Το ψάχνω."
 "One sec, checking." = "Ένα λεπτό, το κοιτάζω."
@@ -393,6 +398,8 @@ snooze = ["αναβολή [ξυπνητηριού]", "(ξύπνα|ξύπνησέ
 "Stopped before I changed anything." = "Σταμάτησα πριν αλλάξω κάτι."
 "Stopped in the middle of a step, so part of it may be there." = "Σταμάτησα στη μέση ενός βήματος, οπότε ίσως έγινε ένα μέρος του."
 "Stopped in the middle of a step, so part of it may be there. Say undo that and I take it back." = "Σταμάτησα στη μέση ενός βήματος, οπότε ίσως έγινε ένα μέρος του. Πες αναίρεση και το παίρνω πίσω."
+"That came too late, it is already done." = "Αυτό ήρθε πολύ αργά, έχει ήδη γίνει."
+"That came too late, it is already done. Say undo that and I take it back." = "Αυτό ήρθε πολύ αργά, έχει ήδη γίνει. Πες αναίρεση και το παίρνω πίσω."
 "I did not do it: {}. Nothing was sent or changed." = "Δεν το έκανα: {}. Δεν στάλθηκε ούτε άλλαξε τίποτα."
 "Okay, I left that page alone." = "Εντάξει, δεν άνοιξα αυτή τη σελίδα."
 "I did not do it: {}. What I had done before that stays." = "Δεν το έκανα: {}. Όσα είχα κάνει πριν μένουν."
@@ -775,6 +782,7 @@ blank = "κενό"
 "Rename 1 file" = "Μετονομασία 1 αρχείου"
 "Rename {} to {}" = "Μετονομασία {} σε {}"
 "Move {} to {}" = "Μετακίνηση {} σε {}"
+"Copy the token address" = "Αντιγραφή της διεύθυνσης του token"
 "Copy {} to {}" = "Αντιγραφή {} σε {}"
 "Transfer to {} ({} to move, {} to copy)" = "Μεταφορά σε {} (για μετακίνηση: {}, για αντιγραφή: {})"
 "Move" = "Μετακίνηση"
@@ -1066,6 +1074,30 @@ over = ["(τέλειωσε|σταμάτα) (το τεστ|το κουίζ)", "ό
 
 # what the bar says in the first minutes
 [el.bar]
+"Practice" = "Εξάσκηση"
+"Searching {}" = "Αναζητώ {}"
+"Writing" = "Γράφω"
+"Saving" = "Αποθηκεύω"
+"Reading" = "Διαβάζω"
+"{} at work" = "{} δουλεύουν"
+"asks you" = "σε ρωτά"
+"waits" = "περιμένει"
+"checks" = "ελέγχει"
+"done" = "έτοιμο"
+"did not work" = "δεν πέτυχε"
+"stopped" = "σταμάτησε"
+"{} of {} done" = "{} από {} έτοιμα"
+"Not done: {}" = "Δεν πέτυχαν: {}"
+"Your mouse was yours" = "Το ποντίκι ήταν μόνο δικό σου"
+"1 more question waits" = "Περιμένει άλλη 1 ερώτηση"
+"{} more questions wait" = "Περιμένουν άλλες {} ερωτήσεις"
+"The others go on" = "Οι άλλοι συνεχίζουν"
+"Show me" = "Δείξε μου"
+"Show each one" = "Δείξε τον καθένα"
+"Show the table" = "Δείξε τον πίνακα"
+"Nobody is at work" = "Κανείς δεν δουλεύει τώρα"
+"{} at once: {}." = "{} μαζί: {}."
+"step {} of {}" = "βήμα {} από {}"
 "Handed off" = "Παραδόθηκε"
 "Sent" = "Στάλθηκε"
 "Checking" = "Ελέγχω"
@@ -1073,6 +1105,7 @@ over = ["(τέλειωσε|σταμάτα) (το τεστ|το κουίζ)", "ό
 "Hermes Agent" = "Hermes Agent"
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Δεν μπόρεσα να επαληθεύσω το αποτέλεσμα"
+"Check Audio output in Settings" = "Ελέγξτε την έξοδο ήχου στις ρυθμίσεις"
 "Switch it on there, then press Talk" = "Ενεργοποίησέ το εκεί και μετά πάτα Μίλα"
 "That did not start. Try once more" = "Δεν ξεκίνησε. Δοκίμασε άλλη μια φορά"
 "Your plan's voice is used up. Choose another one" = "Η φωνή του πλάνου σου εξαντλήθηκε. Διάλεξε άλλη"
@@ -1244,3 +1277,20 @@ easy = "Κάτι εύκολο για αρχή: «{}»."
 "which of these is best?" = "ποιο από αυτά είναι το καλύτερο;"
 "explain the formula in this cell" = "εξήγησε τον τύπο σε αυτό το κελί"
 "write hi, but don't send it" = "γράψε γεια, αλλά μην το στείλεις"
+
+[el.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Μπλε"]
+coral = ["Κοραλί"]
+green = ["Πράσινο", "Πράσινος", "Πράσινη"]
+violet = ["Βιολετί", "Μοβ"]
+amber = ["Κεχριμπάρι"]
+teal = ["Τιρκουάζ"]
+one = ["το", "τον", "την", "αυτόν με", "αυτό με", "με", "για", "δείκτης"]
+use = ["(χρησιμοποίησε|πάρε) {n} [μαζί|ταυτόχρονα|χέρια|δείκτες]"]
+alone = ["κάν' το (μόνος|μόνη) σου", "κάνε το (μόνος|μόνη) σου", "χωρίς βοήθεια"]
+who = ["ποιος (δουλεύει|κάνει τι) [τώρα]", "τι κάνουν όλοι"]
+what = ["τι κάνει {x}", "πού βρίσκεται {x}"]
+stop = ["(σταμάτα|σταμάτησε|ακύρωσε) {x}"]
+show = ["(δείξε|δείξε μου) {x}", "πού είναι {x}"]
+pause = ["(παύση σε όλους|όλοι παύση|παύση για όλους)"]
+go = ["(συνεχίστε όλοι|όλοι συνεχίστε|όλοι μπροστά)"]

@@ -198,9 +198,10 @@ async def case(kind):
     s.alone = True
     s.jobs = Drain()
     s.before = s.back_again = s.rings = s.rests = s.log = s.full = s.takes = s.called_off = noop
+    s.room = None
     s.address_open = s.address_sent = s.address_doubt = None
     s.looking_at, s.after_the_last = contextlib.nullcontext, noop
-    s.takes_back = s.overtaken = s.taking_request = s.part = s.his_part = s.waiting = s.followed = s.moded = s.beside = s.rung = s.ends = s.in_line = s.in_front = off
+    s.takes_back = s.left_out = s.overtaken = s.taking_request = s.part = s.his_part = s.waiting = s.followed = s.moded = s.beside = s.rung = s.ends = s.in_line = s.in_front = s.practised = off
     s.push = push
     s.forget()
 

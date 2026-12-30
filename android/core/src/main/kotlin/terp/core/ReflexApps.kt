@@ -15,13 +15,25 @@ object ReflexApps {
     // "Inside Out" and "Within Temptation" are titles. "Jazz within Tidal" names a player.
     private val insidePlayer = pattern("""\S $INSIDE \S""")
     // A step for directions only carries a place and one way to travel.
-    private val takingTransit = pattern("""\S taking (?:(?:a|the) )?(?:public transport(?:ation)?|bus|train|subway|metro|tram|ferry)\b""")
-    private val routeLimit = pattern("""\S (?:inside|within|avoid|avoiding|through|past|leaving|departing|arriving|every|fastest|quickest|shortest|scenic)\b|\b(?:walking|cycling|biking|driving|transit|now|today|tonight)$""")
+    private val travelOption = pattern("""\S (?:riding|taking) (?:(?:a|the|my) )?(?:bike|bicycle)\b|\S taking (?:(?:a|the) )?(?:public transport(?:ation)?|bus|train|subway|metro|tram|ferry)\b""")
+    private const val TRAVEL = "(?:walking|cycling|biking|driving|transit)"
+    private val routeLimit = pattern(
+        """\S (?:inside|within|avoid|avoiding|through|past|leaving|departing|arriving|every|fastest|quickest|shortest|scenic)\b|""" +
+            """\b(?:$TRAVEL|now|today|tonight)$|\b(?:$TRAVEL|bike|bicycle|cycle|walk|drive) (?:route|mode|directions)$"""
+    )
+    private const val MAP_PREFIX = "(?:use (?:google )?maps to )?"
     // Consume extra spaces in the command suffix without flattening a quoted place.
     private const val MAP_SUFFIX = " +(?:with|using|in|on) +(?:(?:a|the) +map|(?:google +)?maps)"
     private val place = pattern("(?:show(?: me)?|find|locate) (.+?)$MAP_SUFFIX")
-    private val walkHome = pattern("(?:(?:get(?: me)?|give me|show(?: me)?) )?walking directions home(?:$MAP_SUFFIX)?")
-    private val route = pattern("(?:(?:get |give me |show me )?(?:(walking|driving|cycling|transit) )?directions|navigate|drive|walk|bike|cycle) to (.+?)(?:$MAP_SUFFIX)?")
+    private val directionsHome = pattern("$MAP_PREFIX(?:(?:get(?: me)?|give me|show(?: me)?) )?(walking|cycling|driving|transit) directions home(?:$MAP_SUFFIX)?")
+    private fun travelMode(mode: String) = when (mode.lowercase()) {
+        "walking", "walk" -> "walk"
+        "cycling", "bike", "cycle" -> "bike"
+        "transit" -> "transit"
+        else -> "drive"
+    }
+
+    private val route = pattern("$MAP_PREFIX(?:(?:get |give me |show me )?(?:(walking|driving|cycling|transit) )?directions|navigate|drive|(walk|bike|cycle)) to (.+?)(?:$MAP_SUFFIX)?")
     // "Cycle to" can mean switching controls. Keep quoted names and explicit Maps requests literal.
     private val cycleControl = pattern(
         """(?:.+ )?(?:settings?|timers?|alarms?|alarm ?clocks?|stop ?watch|modes?|themes?|tabs?|apps?|brightness|volume|""" +
@@ -90,14 +102,16 @@ object ReflexApps {
             return app("play", "query" to query, "player" to player.lowercase().replace("you tube", "youtube"))
         }
         if (hidden.containsMatchIn(mapText)) return null
-        if (walkHome.matches(mapText)) return Step("do" to "navigate", "to" to "home", "how" to "walk")
+        directionsHome.matchEntire(mapText)?.let {
+            return Step("do" to "navigate", "to" to "home", "how" to travelMode(it.groupValues[1]))
+        }
         route.matchEntire(mapText)?.let {
-            val (mode, raw) = it.destructured
+            val (mode, verb, raw) = it.destructured
             val name = destination(raw) ?: return null
             if (name == raw) {
                 if (mapText.equals("cycle to $raw", ignoreCase = true) &&
                     (cycleControl.matches(raw) || ReflexTimes.timeOrDuration(raw.lowercase()))) return null
-                if (routeLimit.containsMatchIn(raw) || takingTransit.containsMatchIn(raw)) return null
+                if (routeLimit.containsMatchIn(raw) || travelOption.containsMatchIn(raw)) return null
                 // Keep explicit map searches for destinations like "the museum in Paris".
                 // A qualifier cannot be safely interpreted as a navigation option.
                 if (qualifier.containsMatchIn(raw)) {
@@ -105,12 +119,7 @@ object ReflexApps {
                     return null
                 }
             }
-            val how = when (mode.ifBlank { text.substringBefore(' ') }.lowercase()) {
-                "walking", "walk" -> "walk"
-                "cycling", "bike", "cycle" -> "bike"
-                "transit" -> "transit"
-                else -> "drive"
-            }
+            val how = travelMode(mode.ifBlank { verb })
             return Step("do" to "navigate", "to" to name, "how" to how)
         }
         place.matchEntire(mapText)?.let {

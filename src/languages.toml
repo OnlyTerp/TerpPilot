@@ -63,6 +63,8 @@
 #             told: what is in the list "watch" and can also be a plain question, "tell me the time". Without one of the words in "event", or another one of "watch", he is asked first
 #             yes_send, yes_delete: a yes that says to what, "schick es ab", is none to a question about the opposite. A file of its own needs only what effects.py does not know from buttons and drop does not have
 #             keep: he wants something remembered, "merk dir". lesson: he shows how something is done, "schau mir zu". drop: a note is to go, "lösch die Notiz". Without them only the English words count
+#   crew      several at work at once. blue ... teal: how each is called in this language, every form, and the first is the name that stands on its pointer. one: small words around a name, "the one with the hotel".
+#             use, alone, who, what, stop, show, pause, go: whole sentences, {n} is how many and {x} which of them. These only count while several are at work, or beside a request
 #   wrong     may be left out. What a page says when a press or a form did not work. A list that is being worked through counts that one as not done.
 #             These hold whatever language is chosen. Whole phrases where a word alone can stand in any text
 
@@ -494,6 +496,12 @@ wait = ["(aspetta|aspetti) [un attimo|un momento|un secondo|un po']", "(fammi|la
 over = ["(termina|terminare|ferma|fermare|finisci|finire) (il test|il quiz)", "basta [domande|per oggi|così]", "niente più domande"]
 
 [es]
+windows_all = ["todas las ventanas abiertas"]
+windows_except = ["excepto", "salvo", "menos", "excluye", "sin", "omite"]
+windows_not = ["no", "nunca", "ni", "tampoco"]
+windows_but = ["pero"]
+windows_many = ["ambas", "ambos", "todas", "todos", "estas", "estos", "esas", "esos", "cada", "varias", "varios"]
+windows_places = ["ventanas", "tiendas", "páginas", "pestañas", "sitios", "webs", "comercios"]
 name = "Español"
 english = "Spanish"
 windows = 0x0A
@@ -542,6 +550,7 @@ amid = ["por favor", "porfa"]
 some = ["algo de", "un poco de", "unos", "unas"]
 through = ["continúa", "sigue", "puedes seguir", "puedes continuar", "seguir", "continuar", "adelante", "listo", "ya está", "hecho", "ya he terminado", "he terminado", "ya terminé", "ya estoy", "ya estoy dentro", "estoy dentro", "ya he entrado", "ya entré", "ya he iniciado sesión", "terminado"]
 here = ["aquí", "en este", "en esta", "dentro de este", "dentro de esta"]
+edit_scope = ["en", "aquí", "por todas partes"]
 unsung = ["mi", "mis", "siguiente", "anterior", "próximo", "próxima", "último", "última", "pausa", "me gusta", "like", "comentario", "subtítulos", "vídeo", "video", "vídeos", "videos", "pantalla", "modo", "volumen", "sonido", "velocidad", "calidad", "alarma", "despertador", "temporizador", "de los nervios", "de mal humor", "nervioso", "nerviosa"]
 wrong = ["error", "errores", "incorrecto", "incorrecta", "falló", "ha fallado", "fallido", "inténtalo (de nuevo|más tarde|otra vez)", "intenta (de nuevo|más tarde)", "vuelve a intentarlo", "vuelva a intentarlo", "demasiados", "demasiadas", "demasiado rápido", "límite", "inválido", "inválida", "no válido", "no válida", "obligatorio", "obligatoria", "requerido", "requerida", "debe", "debes", "no se (puede|pudo|ha podido)", "no puedes", "no pudimos", "no (permitido|encontrado|encontrada|disponible)", "bloqueado", "falló al", "algo salió mal", "algo ha salido mal", "inténtelo de nuevo", "demasiados intentos", "demasiadas veces", "demasiadas solicitudes", "no es válido", "no es válida", "no está permitido", "no se encontró", "ya existe", "ya está (registrado|registrada|en uso)", "ya ha sido (registrado|registrada|invitado|invitada)"]
 
@@ -576,7 +585,7 @@ more = { "un" = 1, "una" = 1, "veinticinco" = 25, "treinta" = 30, "cuarenta" = 4
 "scroll right" = ["(desplázate|desplaza|desplazar) (a|hacia) la derecha"]
 "scroll left" = ["(desplázate|desplaza|desplazar) (a|hacia) la izquierda"]
 "select all" = ["(selecciona|seleccione|seleccionar) todo"]
-"change {x} to {words} in this text" = ["(cambia|cambiar|sustituye|sustituir|reemplaza|reemplazar) {x} por {words} en este texto"]
+"change {x} to {words} in this text" = ["(cambia|cambiar|sustituye|sustituir|reemplaza|reemplazar) {x} por {words} (en este texto|en el texto|en este documento|en el documento|aquí)"]
 "replace {x} with {words}" = ["(cambia|cambiar|cámbialo|cámbiala|sustituye|sustituir|reemplaza|reemplazar) {x} por {words}"]
 "copy that" = ["(copia|copie|copiar) (eso|esto)", "cópialo"]
 "paste" = ["(pega|pegue|pegar) (eso|esto) [aquí]", "(pégalo|pegar) [aquí]"]
@@ -901,7 +910,6 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "On it." = "Voy."
 "Working on it." = "Estoy en ello."
 "Bear with me." = "Dame un momento."
-"Nearly there." = "Ya casi está."
 "Still on it, one step is done." = "Sigo en ello, un paso está hecho."
 "Still on it, {} steps are done." = "Sigo en ello, {} pasos están hechos."
 "Let me check." = "Déjame mirar."
@@ -930,6 +938,8 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "Stopped before I changed anything." = "Parado antes de cambiar nada."
 "Stopped in the middle of a step, so part of it may be there." = "Parado a mitad de un paso, así que puede haber quedado una parte."
 "Stopped in the middle of a step, so part of it may be there. Say undo that and I take it back." = "Parado a mitad de un paso, así que puede haber quedado una parte. Di deshazlo y lo quito."
+"That came too late, it is already done." = "Ha llegado tarde, ya está hecho."
+"That came too late, it is already done. Say undo that and I take it back." = "Ha llegado tarde, ya está hecho. Di deshazlo y lo quito."
 "I did not do it: {}. Nothing was sent or changed." = "No lo he hecho: {}. No se ha enviado ni cambiado nada."
 "Okay, I left that page alone." = "Vale, no he abierto esa página."
 "I did not do it: {}. What I had done before that stays." = "No lo he hecho: {}. Lo que hice antes se queda."
@@ -1152,6 +1162,7 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "{} things are late: {}. Should I do that now?" = "{} cosas van con retraso: {}. ¿Lo hago?"
 
 [es.cards]          # what it asks a yes for, said with the question at the end and shown on the bar
+"Copy the token address" = "Copiar la dirección del token"
 "Do {} once more" = "Hacer {} otra vez"
 "Do {} once more, although it was done before the job stopped" = "Hacer {} otra vez, aunque ya se hizo antes de que se parara el trabajo"
 "Do {} once more, although it was done before the job stopped ({})" = "Hacer {} otra vez, aunque ya se hizo antes de que se parara el trabajo ({})"
@@ -1473,6 +1484,12 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "the agent" = "el agente"
 
 [de]
+windows_all = ["alle offenen fenster", "alle geöffneten fenster"]
+windows_except = ["außer", "bis auf", "ohne", "ausgenommen", "überspringe"]
+windows_not = ["nicht", "nie", "kein", "keine", "keinen", "keines", "weder", "noch"]
+windows_but = ["aber", "sondern"]
+windows_many = ["beide", "beiden", "beides", "alle", "allen", "diese", "diesen", "jene", "jenen", "mehrere", "mehreren", "sämtliche", "sämtlichen"]
+windows_places = ["fenster", "fenstern", "shops", "läden", "geschäfte", "geschäften", "seiten", "tabs", "registerkarten", "websites", "webseiten"]
 name = "Deutsch"
 english = "German"
 windows = 0x07
@@ -1521,6 +1538,7 @@ amid = ["bitte", "mal", "eben", "kurz", "doch"]
 some = ["etwas", "ein paar", "ein bisschen"]
 through = ["weiter", "mach weiter", "du kannst weitermachen", "weitermachen", "fertig", "ich bin fertig", "ich bin so weit", "erledigt", "hab's erledigt", "hab's gemacht", "hab ich", "hab ich gemacht", "ich bin drin", "ich bin eingeloggt", "ich bin angemeldet", "eingeloggt", "angemeldet", "geht weiter", "jetzt weiter", "passt", "so fertig"]
 here = ["hier", "auf dieser", "auf diesem", "in diesem", "in dieser"]
+edit_scope = ["in", "im", "hier", "überall"]
 unsung = ["mein", "meine", "meinen", "nächste", "nächsten", "nächstes", "letzte", "letzten", "letztes", "vorherige", "vorherigen", "neueste", "neuesten", "neues", "pause", "like", "kommentar", "untertitel", "video", "videos", "ton", "vollbild", "wecker", "timer"]
 wrong = ["fehler", "falsch", "fehlgeschlagen", "gescheitert", "versuche es (erneut|später|noch einmal)", "versuch es (erneut|später|noch einmal)", "bitte (erneut|später|noch einmal)", "zu (viele|schnell|oft)", "limit", "ungültig", "ungültige", "ungültiger", "ungültiges", "erforderlich", "pflichtfeld", "muss", "müssen", "darf nicht", "kann nicht", "konnte nicht", "konnten nicht", "können nicht", "nicht (erlaubt|gültig|gefunden|möglich|vollständig|verfügbar)", "gesperrt", "schiefgegangen", "schiefgelaufen", "versuchen sie es erneut", "erneut versuchen", "versuchen sie es noch einmal", "existiert (bereits|schon)", "(bereits|schon) (registriert|vorhanden|vergeben|eingeladen|in verwendung)"]
 
@@ -1555,7 +1573,7 @@ more = { "ein" = 1, "eine" = 1, "einen" = 1, "fünfundzwanzig" = 25, "dreißig" 
 "scroll right" = ["(scroll|scrolle) nach rechts", "nach rechts scrollen"]
 "scroll left" = ["(scroll|scrolle) nach links", "nach links scrollen"]
 "select all" = ["alles (markieren|auswählen)", "(markier|markiere) alles", "wähle alles aus"]
-"change {x} to {words} in this text" = ["(ändere|ändern|ändre|verändere) {x} (in|zu|auf) {words} in diesem text"]
+"change {x} to {words} in this text" = ["(ändere|ändern|ändre|verändere) {x} (in|zu|auf) {words} (in diesem text|im text|in diesem dokument|im dokument|hier)", "(ersetze|ersetzen|tausche|tauschen) {x} (durch|mit|gegen) {words} (in diesem text|im text|in diesem dokument|im dokument|hier)"]
 "replace {x} with {words}" = ["(ersetze|ersetzen|tausche|tauschen) {x} (durch|mit|gegen) {words}"]
 "copy that" = ["(kopier|kopiere) (das|es)", "das kopieren"]
 "paste" = ["(füg|füge) (das|es) [hier ]ein", "[hier ]einfügen"]
@@ -1879,7 +1897,6 @@ every = ["jeden {d}", "{d}s"]
 "On it." = "Mach ich."
 "Working on it." = "Ich bin dran."
 "Bear with me." = "Einen Moment noch."
-"Nearly there." = "Gleich fertig."
 "Still on it, one step is done." = "Ich bin noch dran, ein Schritt ist fertig."
 "Still on it, {} steps are done." = "Ich bin noch dran, {} Schritte sind fertig."
 "Let me check." = "Ich schaue nach."
@@ -1908,6 +1925,8 @@ every = ["jeden {d}", "{d}s"]
 "Stopped before I changed anything." = "Gestoppt, bevor sich etwas geändert hat."
 "Stopped in the middle of a step, so part of it may be there." = "Mitten in einem Schritt gestoppt, ein Teil davon kann also schon da sein."
 "Stopped in the middle of a step, so part of it may be there. Say undo that and I take it back." = "Mitten in einem Schritt gestoppt, ein Teil davon kann also schon da sein. Sag mach das rückgängig, dann nehme ich es zurück."
+"That came too late, it is already done." = "Das kam zu spät, es ist schon passiert."
+"That came too late, it is already done. Say undo that and I take it back." = "Das kam zu spät, es ist schon passiert. Sag mach das rückgängig, dann nehme ich es zurück."
 "I did not do it: {}. Nothing was sent or changed." = "Ich habe es nicht getan: {}. Nichts wurde gesendet oder geändert."
 "Okay, I left that page alone." = "Okay, ich habe die Seite nicht geöffnet."
 "I did not do it: {}. What I had done before that stays." = "Ich habe es nicht getan: {}. Was ich davor gemacht habe, bleibt."
@@ -2130,6 +2149,7 @@ every = ["jeden {d}", "{d}s"]
 "{} things are late: {}. Should I do that now?" = "{} Dinge sind überfällig: {}. Soll ich das tun?"
 
 [de.cards]
+"Copy the token address" = "Die Token-Adresse kopieren"
 "Do {} once more" = "{} noch einmal machen"
 "Do {} once more, although it was done before the job stopped" = "{} noch einmal machen, obwohl es vor dem Stopp des Jobs schon getan wurde"
 "Do {} once more, although it was done before the job stopped ({})" = "{} noch einmal machen, obwohl es vor dem Stopp des Jobs schon getan wurde ({})"
@@ -2450,6 +2470,12 @@ every = ["jeden {d}", "{d}s"]
 "the agent" = "dem Agenten"
 
 [fr]
+windows_all = ["toutes les fenêtres ouvertes"]
+windows_except = ["sauf", "excepté", "sans", "à part", "ignore", "exclure"]
+windows_not = ["pas", "ne", "non", "jamais", "ni", "aucune", "plus"]
+windows_but = ["mais"]
+windows_many = ["toutes", "tous", "ces", "chaque", "plusieurs"]
+windows_places = ["fenêtres", "boutiques", "magasins", "pages", "onglets", "sites"]
 name = "Français"
 english = "French"
 windows = 0x0C
@@ -2498,6 +2524,7 @@ amid = ["s'il te plaît", "s'il vous plaît", "stp"]
 some = ["du", "de la", "de l'", "des", "un peu de", "de", "d'"]
 through = ["continue", "tu peux continuer", "continuer", "vas-y", "c'est bon", "c'est fait", "c'est fini", "j'ai fini", "j'ai terminé", "terminé", "fini", "ça y est", "je suis connecté", "je suis connectée", "je suis dedans", "j'y suis"]
 here = ["ici", "sur ce", "sur cette", "dans ce", "dans cette"]
+edit_scope = ["dans", "ici", "partout"]
 unsung = ["mon", "ma", "mes", "suivant", "suivante", "précédent", "précédente", "prochain", "prochaine", "dernier", "dernière", "pause", "j'aime", "like", "commentaire", "sous-titres", "vidéo", "vidéos", "écran", "mode", "volume", "vitesse", "qualité", "alarme", "réveil", "minuteur", "timer", "chrono", "play", "en un", "en une", "en deux"]
 wrong = ["erreur", "erreurs", "incorrect", "incorrecte", "échec", "échoué", "a échoué", "réessayez", "réessaie", "réessayer", "trop (de|vite|souvent|rapide)", "limite", "invalide", "invalides", "non valide", "obligatoire", "requis", "requise", "doit", "doivent", "devez", "impossible", "ne peut pas", "ne peuvent pas", "n'a pas pu", "n'avons pas pu", "pas (autorisé|valide|trouvé|disponible)", "introuvable", "bloqué", "ont échoué", "un problème est survenu", "trop de tentatives", "trop de demandes", "trop de requêtes", "n'est pas valide", "impossible de", "impossible d", "n'ont pas pu", "non autorisé", "existe déjà", "déjà (utilisé|utilisée|enregistré|enregistrée|inscrit|inscrite|pris|invité|invitée)"]
 
@@ -2532,7 +2559,7 @@ more = { "une" = 1, "vingt-cinq" = 25, "trente" = 30, "quarante" = 40, "cinquant
 "scroll right" = ["(défile|fais défiler) (vers la|à) droite"]
 "scroll left" = ["(défile|fais défiler) (vers la|à) gauche"]
 "select all" = ["(sélectionne|sélectionnez|sélectionner) tout", "tout sélectionner"]
-"change {x} to {words} in this text" = ["(change|changer|remplace|remplacer) {x} (en|par|pour) {words} dans ce texte"]
+"change {x} to {words} in this text" = ["(change|changer|remplace|remplacer) {x} (en|par|pour) {words} (dans ce texte|dans le texte|dans ce document|dans le document|ici)"]
 "replace {x} with {words}" = ["(remplace|remplacer|change|changer) {x} par {words}"]
 "copy that" = ["(copie|copiez|copier) (ça|cela)", "copie-le"]
 "paste" = ["(colle|collez|coller) (ça|cela) [ici]", "(colle-le|coller) [ici]"]
@@ -2857,7 +2884,6 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "On it." = "J'y vais."
 "Working on it." = "J'y travaille."
 "Bear with me." = "Encore un instant."
-"Nearly there." = "J'y suis presque."
 "Still on it, one step is done." = "J'y suis encore, une étape est faite."
 "Still on it, {} steps are done." = "J'y suis encore, {} étapes sont faites."
 "Let me check." = "Je regarde."
@@ -2886,6 +2912,8 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "Stopped before I changed anything." = "Arrêté avant de changer quoi que ce soit."
 "Stopped in the middle of a step, so part of it may be there." = "Arrêté au milieu d'une étape, il peut donc en rester une partie."
 "Stopped in the middle of a step, so part of it may be there. Say undo that and I take it back." = "Arrêté au milieu d'une étape, il peut donc en rester une partie. Dis annule ça et je l'enlève."
+"That came too late, it is already done." = "C'est arrivé trop tard, c'est déjà fait."
+"That came too late, it is already done. Say undo that and I take it back." = "C'est arrivé trop tard, c'est déjà fait. Dis annule ça et je l'enlève."
 "I did not do it: {}. Nothing was sent or changed." = "Je ne l'ai pas fait : {}. Rien n'a été envoyé ni changé."
 "Okay, I left that page alone." = "D'accord, je n'ai pas ouvert cette page."
 "I did not do it: {}. What I had done before that stays." = "Je ne l'ai pas fait : {}. Ce que j'ai fait avant reste."
@@ -3108,6 +3136,7 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "{} things are late: {}. Should I do that now?" = "{} choses sont en retard : {}. Je le fais ?"
 
 [fr.cards]
+"Copy the token address" = "Copier l'adresse du jeton"
 "Do {} once more" = "Faire {} encore une fois"
 "Do {} once more, although it was done before the job stopped" = "Faire {} encore une fois, même si ça a déjà été fait avant l'arrêt du travail"
 "Do {} once more, although it was done before the job stopped ({})" = "Faire {} encore une fois, même si ça a déjà été fait avant l'arrêt du travail ({})"
@@ -3428,6 +3457,12 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "the agent" = "l'agent"
 
 [pt]
+windows_all = ["todas as janelas abertas"]
+windows_except = ["exceto", "menos", "salvo", "sem", "ignore"]
+windows_not = ["não", "nunca", "nem"]
+windows_but = ["mas"]
+windows_many = ["ambas", "ambos", "todas", "todos", "estas", "estes", "essas", "esses", "cada", "várias", "vários", "duas"]
+windows_places = ["janelas", "lojas", "páginas", "abas", "separadores", "sites"]
 name = "Português"
 english = "Portuguese"
 windows = 0x16
@@ -3837,7 +3872,6 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "On it." = "Já vou."
 "Working on it." = "Estou fazendo."
 "Bear with me." = "Só mais um momento."
-"Nearly there." = "Quase lá."
 "Still on it, one step is done." = "Ainda estou nisso, um passo está feito."
 "Still on it, {} steps are done." = "Ainda estou nisso, {} passos estão feitos."
 "Let me check." = "Deixa eu ver."
@@ -3866,6 +3900,8 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "Stopped before I changed anything." = "Parei antes de mudar qualquer coisa."
 "Stopped in the middle of a step, so part of it may be there." = "Parei no meio de um passo, então pode ter ficado uma parte."
 "Stopped in the middle of a step, so part of it may be there. Say undo that and I take it back." = "Parei no meio de um passo, então pode ter ficado uma parte. Diga desfaz isso e eu tiro."
+"That came too late, it is already done." = "Chegou tarde demais, já está feito."
+"That came too late, it is already done. Say undo that and I take it back." = "Chegou tarde demais, já está feito. Diga desfaz isso e eu tiro."
 "I did not do it: {}. Nothing was sent or changed." = "Não fiz: {}. Nada foi enviado nem mudado."
 "Okay, I left that page alone." = "Certo, não abri essa página."
 "I did not do it: {}. What I had done before that stays." = "Não fiz: {}. O que fiz antes fica."
@@ -4088,6 +4124,7 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "{} things are late: {}. Should I do that now?" = "{} coisas estão atrasadas: {}. Posso fazer?"
 
 [pt.cards]
+"Copy the token address" = "Copiar o endereço do token"
 "Do {} once more" = "Fazer {} mais uma vez"
 "Do {} once more, although it was done before the job stopped" = "Fazer {} mais uma vez, embora já tenha sido feito antes de o trabalho parar"
 "Do {} once more, although it was done before the job stopped ({})" = "Fazer {} mais uma vez, embora já tenha sido feito antes de o trabalho parar ({})"
@@ -4408,6 +4445,12 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "the agent" = "o agente"
 
 [it]
+windows_all = ["tutte le finestre aperte"]
+windows_except = ["tranne", "eccetto", "escluso", "senza", "ignora"]
+windows_not = ["non", "mai", "né", "nessuna"]
+windows_but = ["ma"]
+windows_many = ["entrambe", "entrambi", "tutte", "tutti", "queste", "questi", "quelle", "quelli", "ogni", "varie", "vari", "più"]
+windows_places = ["finestre", "negozi", "pagine", "schede", "siti"]
 name = "Italiano"
 english = "Italian"
 windows = 0x10
@@ -4814,7 +4857,6 @@ every = ["ogni {d}", "tutti i {d}"]
 "On it." = "Ci penso io."
 "Working on it." = "Ci sto lavorando."
 "Bear with me." = "Ancora un attimo."
-"Nearly there." = "Ci sono quasi."
 "Still on it, one step is done." = "Ci sto ancora lavorando, un passo è fatto."
 "Still on it, {} steps are done." = "Ci sto ancora lavorando, {} passi sono fatti."
 "Let me check." = "Controllo."
@@ -4843,6 +4885,8 @@ every = ["ogni {d}", "tutti i {d}"]
 "Stopped before I changed anything." = "Fermato prima di cambiare qualcosa."
 "Stopped in the middle of a step, so part of it may be there." = "Fermato a metà di un passo, quindi può esserne rimasta una parte."
 "Stopped in the middle of a step, so part of it may be there. Say undo that and I take it back." = "Fermato a metà di un passo, quindi può esserne rimasta una parte. Di' annulla e la tolgo."
+"That came too late, it is already done." = "È arrivato troppo tardi, è già fatto."
+"That came too late, it is already done. Say undo that and I take it back." = "È arrivato troppo tardi, è già fatto. Di' annulla e la tolgo."
 "I did not do it: {}. Nothing was sent or changed." = "Non l'ho fatto: {}. Niente è stato inviato o cambiato."
 "Okay, I left that page alone." = "Va bene, non ho aperto quella pagina."
 "I did not do it: {}. What I had done before that stays." = "Non l'ho fatto: {}. Quello che ho fatto prima resta."
@@ -5065,6 +5109,7 @@ every = ["ogni {d}", "tutti i {d}"]
 "{} things are late: {}. Should I do that now?" = "{} cose sono in ritardo: {}. Lo faccio?"
 
 [it.cards]
+"Copy the token address" = "Copiare l'indirizzo del token"
 "Do {} once more" = "Fare {} un'altra volta"
 "Do {} once more, although it was done before the job stopped" = "Fare {} un'altra volta, anche se era già stato fatto prima che il lavoro si fermasse"
 "Do {} once more, although it was done before the job stopped ({})" = "Fare {} un'altra volta, anche se era già stato fatto prima che il lavoro si fermasse ({})"
@@ -5389,6 +5434,30 @@ every = ["ogni {d}", "tutti i {d}"]
 # What it suggests, its first hello and "what can you do?" are in hello. A line of the first minutes without a translation fails lab/tongue_test.py. The bar is 380 points wide and has two lines, so keep them short.
 
 [es.bar]
+"Practice" = "Práctica"
+"Searching {}" = "Buscando {}"
+"Writing" = "Escribiendo"
+"Saving" = "Guardando"
+"Reading" = "Leyendo"
+"{} at work" = "{} trabajando"
+"asks you" = "te pregunta"
+"waits" = "espera"
+"checks" = "comprueba"
+"done" = "listo"
+"did not work" = "no salió"
+"stopped" = "parado"
+"{} of {} done" = "{} de {} listos"
+"Not done: {}" = "Sin hacer: {}"
+"Your mouse was yours" = "Tu ratón fue solo tuyo"
+"1 more question waits" = "1 pregunta más espera"
+"{} more questions wait" = "{} preguntas más esperan"
+"The others go on" = "Los demás siguen"
+"Show me" = "Muéstrame"
+"Show each one" = "Mostrar cada uno"
+"Show the table" = "Ver la tabla"
+"Nobody is at work" = "Nadie está trabajando"
+"{} at once: {}." = "{} a la vez: {}."
+"step {} of {}" = "paso {} de {}"
 "Handed off" = "Encargado"
 "Sent" = "Enviado"
 "Checking" = "Comprobando"
@@ -5396,6 +5465,7 @@ every = ["ogni {d}", "tutti i {d}"]
 "Hermes Agent" = "Hermes Agent"
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "No pude verificar el resultado"
+"Check Audio output in Settings" = "Revisa la salida de audio en Ajustes"
 "Switch it on there, then press Talk" = "Actívalo allí y pulsa Hablar"
 "That did not start. Try once more" = "No ha arrancado. Prueba otra vez"
 "Your plan's voice is used up. Choose another one" = "La voz de tu plan está agotada. Elige otra"
@@ -5528,6 +5598,30 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Otra vez"
 
 [de.bar]
+"Practice" = "Übung"
+"Searching {}" = "Suche {}"
+"Writing" = "Schreibe"
+"Saving" = "Speichere"
+"Reading" = "Lese"
+"{} at work" = "{} bei der Arbeit"
+"asks you" = "fragt dich"
+"waits" = "wartet"
+"checks" = "prüft"
+"done" = "fertig"
+"did not work" = "hat nicht geklappt"
+"stopped" = "gestoppt"
+"{} of {} done" = "{} von {} fertig"
+"Not done: {}" = "Nicht geschafft: {}"
+"Your mouse was yours" = "Deine Maus gehörte dir"
+"1 more question waits" = "1 weitere Frage wartet"
+"{} more questions wait" = "{} weitere Fragen warten"
+"The others go on" = "Die anderen machen weiter"
+"Show me" = "Zeig es mir"
+"Show each one" = "Alle einzeln zeigen"
+"Show the table" = "Tabelle zeigen"
+"Nobody is at work" = "Niemand arbeitet gerade"
+"{} at once: {}." = "{} auf einmal: {}."
+"step {} of {}" = "Schritt {} von {}"
 "Handed off" = "Übergeben"
 "Sent" = "Gesendet"
 "Checking" = "Wird geprüft"
@@ -5535,6 +5629,7 @@ every = ["ogni {d}", "tutti i {d}"]
 "Hermes Agent" = "Hermes Agent"
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Ich konnte das Ergebnis nicht überprüfen"
+"Check Audio output in Settings" = "Audioausgabe in den Einstellungen prüfen"
 "Switch it on there, then press Talk" = "Schalte es dort ein und drück dann Sprechen"
 "That did not start. Try once more" = "Das ist nicht gestartet. Versuch es noch einmal"
 "Your plan's voice is used up. Choose another one" = "Die Stimme deines Plans ist aufgebraucht. Wähl eine andere"
@@ -5659,6 +5754,30 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Noch einmal"
 
 [fr.bar]
+"Practice" = "Entraînement"
+"Searching {}" = "Recherche {}"
+"Writing" = "Écriture"
+"Saving" = "Enregistrement"
+"Reading" = "Lecture"
+"{} at work" = "{} au travail"
+"asks you" = "te demande"
+"waits" = "attend"
+"checks" = "vérifie"
+"done" = "terminé"
+"did not work" = "n'a pas marché"
+"stopped" = "arrêté"
+"{} of {} done" = "{} sur {} terminés"
+"Not done: {}" = "Pas fait : {}"
+"Your mouse was yours" = "Ta souris est restée à toi"
+"1 more question waits" = "1 autre question attend"
+"{} more questions wait" = "{} autres questions attendent"
+"The others go on" = "Les autres continuent"
+"Show me" = "Montre-moi"
+"Show each one" = "Montrer chacun"
+"Show the table" = "Voir le tableau"
+"Nobody is at work" = "Personne ne travaille"
+"{} at once: {}." = "{} à la fois : {}."
+"step {} of {}" = "étape {} sur {}"
 "Handed off" = "Confié"
 "Sent" = "Envoyé"
 "Checking" = "Vérification"
@@ -5666,6 +5785,7 @@ every = ["ogni {d}", "tutti i {d}"]
 "Hermes Agent" = "Hermes Agent"
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Je n’ai pas pu vérifier le résultat"
+"Check Audio output in Settings" = "Vérifiez la sortie audio dans les réglages"
 "Switch it on there, then press Talk" = "Active-le là-bas, puis clique sur Parler"
 "That did not start. Try once more" = "Ça n'a pas démarré. Réessaie"
 "Your plan's voice is used up. Choose another one" = "La voix de ton forfait est épuisée. Choisis-en une autre"
@@ -5790,6 +5910,30 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Réessayer"
 
 [pt.bar]
+"Practice" = "Prática"
+"Searching {}" = "Procurando {}"
+"Writing" = "Escrevendo"
+"Saving" = "Salvando"
+"Reading" = "Lendo"
+"{} at work" = "{} a trabalhar"
+"asks you" = "pergunta-te"
+"waits" = "espera"
+"checks" = "verifica"
+"done" = "pronto"
+"did not work" = "não deu certo"
+"stopped" = "parado"
+"{} of {} done" = "{} de {} prontos"
+"Not done: {}" = "Por fazer: {}"
+"Your mouse was yours" = "O teu rato foi só teu"
+"1 more question waits" = "Mais 1 pergunta espera"
+"{} more questions wait" = "Mais {} perguntas esperam"
+"The others go on" = "Os outros continuam"
+"Show me" = "Mostra-me"
+"Show each one" = "Mostrar cada um"
+"Show the table" = "Ver a tabela"
+"Nobody is at work" = "Ninguém está a trabalhar"
+"{} at once: {}." = "{} ao mesmo tempo: {}."
+"step {} of {}" = "passo {} de {}"
 "Handed off" = "Encaminhado"
 "Sent" = "Enviado"
 "Checking" = "Verificando"
@@ -5797,6 +5941,7 @@ every = ["ogni {d}", "tutti i {d}"]
 "Hermes Agent" = "Hermes Agent"
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Não consegui verificar o resultado"
+"Check Audio output in Settings" = "Verifique a saída de áudio nos ajustes"
 "Switch it on there, then press Talk" = "Ative ali e clique em Falar"
 "That did not start. Try once more" = "Isso não iniciou. Tente de novo"
 "Your plan's voice is used up. Choose another one" = "A voz do seu plano acabou. Escolha outra"
@@ -5921,6 +6066,30 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Tentar de novo"
 
 [it.bar]
+"Practice" = "Esercitazione"
+"Searching {}" = "Cerco {}"
+"Writing" = "Scrivo"
+"Saving" = "Salvo"
+"Reading" = "Leggo"
+"{} at work" = "{} al lavoro"
+"asks you" = "ti chiede"
+"waits" = "aspetta"
+"checks" = "controlla"
+"done" = "fatto"
+"did not work" = "non è riuscito"
+"stopped" = "fermato"
+"{} of {} done" = "{} di {} fatti"
+"Not done: {}" = "Non fatti: {}"
+"Your mouse was yours" = "Il mouse è rimasto tuo"
+"1 more question waits" = "1 altra domanda aspetta"
+"{} more questions wait" = "Altre {} domande aspettano"
+"The others go on" = "Gli altri continuano"
+"Show me" = "Mostrami"
+"Show each one" = "Mostra uno per uno"
+"Show the table" = "Mostra la tabella"
+"Nobody is at work" = "Nessuno sta lavorando"
+"{} at once: {}." = "{} insieme: {}."
+"step {} of {}" = "passo {} di {}"
 "Handed off" = "Affidato"
 "Sent" = "Inviato"
 "Checking" = "Verifica in corso"
@@ -5928,6 +6097,7 @@ every = ["ogni {d}", "tutti i {d}"]
 "Hermes Agent" = "Hermes Agent"
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Non ho potuto verificare il risultato"
+"Check Audio output in Settings" = "Controlla l’uscita audio nelle impostazioni"
 "Switch it on there, then press Talk" = "Attivalo lì, poi premi Parla"
 "That did not start. Try once more" = "Non è partito. Riprova"
 "Your plan's voice is used up. Choose another one" = "La voce del tuo piano è esaurita. Scegline un'altra"
@@ -6050,3 +6220,88 @@ every = ["ogni {d}", "tutti i {d}"]
 "Downloading {}. English until then." = "Scarico {}. Fino ad allora, in inglese."
 "That did not work. Check the internet connection." = "Non ha funzionato. Controlla la connessione a internet."
 "Try again" = "Riprova"
+
+[es.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Azul"]
+coral = ["Coral"]
+green = ["Verde"]
+violet = ["Violeta"]
+amber = ["Ámbar"]
+teal = ["Turquesa"]
+one = ["el", "la", "los", "las", "el de", "la de", "el del", "los de", "uno", "una", "que hace", "puntero", "con", "para"]
+use = ["(usa|utiliza|usad) {n} [a la vez|manos|punteros]"]
+alone = ["hazlo [tú ](solo|sola)", "(hazlo|que lo haga) uno solo", "hazlo sin ayuda"]
+who = ["quién (está|están) (trabajando|haciendo qué)", "quién trabaja", "(qué|quiénes) están haciendo [todos]"]
+what = ["qué (hace|está haciendo) {x}", "(cómo|por dónde) va {x}"]
+stop = ["(para|detén|parad|cancela|termina) [a ]{x}"]
+show = ["(muéstrame|enséñame|muestra) [a ]{x}", "dónde está {x}"]
+pause = ["(pausa|pausad|para un momento) a todos", "pausa para todos", "todos en pausa"]
+go = ["(seguid|sigan|continuad|continúen) todos", "que sigan todos", "todos adelante"]
+
+[de.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Blau", "Blaue", "Blauen", "Blauer"]
+coral = ["Koralle"]
+green = ["Grün", "Grüne", "Grünen", "Grüner"]
+violet = ["Violett", "Violette", "Violetten", "Lila"]
+amber = ["Bernstein"]
+teal = ["Türkis", "Türkise", "Türkisen"]
+one = ["der", "die", "das", "den", "dem", "mit", "für", "vom", "von", "zeiger", "bei"]
+use = ["(nimm|benutz|benutze|verwende) {n} [auf einmal|gleichzeitig|zeiger|hände]", "mach es mit {n}", "zu {n}"]
+alone = ["mach (es|das) (allein|alleine|selbst)", "allein", "ohne helfer"]
+who = ["wer (arbeitet|ist gerade dran|macht was) [gerade|alles]", "was machen (alle|sie) [gerade]"]
+what = ["was macht {x} [gerade]", "wie weit ist {x}"]
+stop = ["(stopp|stoppe|halt|halte|beende) {x} [an]", "{x} (stoppen|anhalten|beenden)"]
+show = ["(zeig|zeige) [mir ]{x}", "wo ist {x}"]
+pause = ["(alle|alles) [kurz ](pause|anhalten|pausieren)", "pause für alle", "(halt|haltet) alle an"]
+go = ["(alle|alles) (weiter|weitermachen)", "macht alle weiter"]
+
+[fr.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Bleu", "Bleue"]
+coral = ["Corail"]
+green = ["Vert", "Verte"]
+violet = ["Violet", "Violette"]
+amber = ["Ambre"]
+teal = ["Turquoise"]
+one = ["le", "la", "les", "celui de", "celle de", "celui du", "celui de la", "celui qui fait", "pointeur", "avec", "pour"]
+use = ["(utilise|prends|mets) {n} [à la fois|en même temps|mains|pointeurs]", "mets-en {n}"]
+alone = ["fais-le (tout seul|toute seule|seul|seule)", "fais ça (tout seul|seul)", "sans aide"]
+who = ["qui (travaille|est au travail|fait quoi)", "(que|qu'est-ce que) (font-ils|vous faites) [tous]"]
+what = ["que fait {x}", "qu'est-ce que fait {x}", "où en est {x}"]
+stop = ["(arrête|stoppe|annule|termine) {x}"]
+show = ["(montre|montre-moi) {x}", "où est {x}"]
+pause = ["(mets|mettez) tout le monde en pause", "(tout le monde|tous) en pause", "pause pour tous"]
+go = ["(tout le monde|tous) (continue|continuent|reprend)", "continuez tous", "reprenez tous"]
+
+[pt.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Azul"]
+coral = ["Coral"]
+green = ["Verde"]
+violet = ["Violeta"]
+amber = ["Âmbar"]
+teal = ["Turquesa"]
+one = ["o", "a", "os", "as", "o do", "o da", "a do", "o de", "que faz", "ponteiro", "com", "para"]
+use = ["(usa|use|utiliza) {n} [ao mesmo tempo|mãos|ponteiros|de uma vez]"]
+alone = ["(faz|faça|faz isso|faça isso) (sozinho|sozinha)", "sem ajuda"]
+who = ["quem (está|estão) (trabalhando|a trabalhar)", "quem trabalha", "o que [é que ]todos estão (fazendo|a fazer)"]
+what = ["o que [é que ][o ]{x} está (fazendo|a fazer)", "o que está [o ]{x} a fazer", "o que faz [o ]{x}", "como vai [o ]{x}"]
+stop = ["(para|pare|cancela|cancele|termina) [com ]{x}"]
+show = ["(mostra|mostre|mostra-me|me mostra) {x}", "onde está {x}"]
+pause = ["(pausa|pause|pausem) (todos|toda a gente|todo mundo)", "todos em pausa"]
+go = ["(continuem|continua|seguem) todos", "todos continuam", "podem todos continuar"]
+
+[it.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Blu"]
+coral = ["Corallo"]
+green = ["Verde"]
+violet = ["Viola"]
+amber = ["Ambra"]
+teal = ["Turchese"]
+one = ["il", "lo", "la", "i", "gli", "le", "quello di", "quello del", "quello dell'", "quella di", "quello con", "puntatore", "con", "per"]
+use = ["(usa|usane|usate) {n} [insieme|alla volta|mani|puntatori]"]
+alone = ["(fallo|fai) da (solo|sola)", "senza aiuto"]
+who = ["chi (lavora|sta lavorando|fa cosa)", "(che cosa|cosa) (fanno|stanno facendo) [tutti]"]
+what = ["(che cosa|cosa|che) (fa|sta facendo) {x}", "a che punto è {x}"]
+stop = ["(ferma|blocca|annulla|interrompi) {x}"]
+show = ["(mostrami|fammi vedere|mostra) {x}", "dov'è {x}"]
+pause = ["(metti|mettete) tutti in pausa", "tutti in pausa", "pausa per tutti"]
+go = ["(continuate|riprendete|proseguite) tutti", "tutti avanti"]

@@ -210,6 +210,8 @@ class Warm:
     hurry = ""                                  # said behind a request for steps, to one that likes to think first
     patience = None                             # seconds a question may stay open after it was dropped, before the program behind it is ended, see lease.py. None: it finishes in its own time
     late = False                                # its last answer was complete, but the program behind it has not said so yet
+    wanted = False                              # somebody waits to ask, so what tidy() still has to do comes behind that
+    again = staticmethod(lambda: None)          # for a brain that sees by itself that there is more for tidy() to do. meter.py listens there
     home = False                                # does it run on his own hardware? Then it was told what it can do in short, and hears the rest when that is needed, see host.py
     knows = ""                                  # what the program behind it tells the model about him, though nobody here did
     spent = staticmethod(lambda read, cached, wrote, more=True: None)       # how many tokens an answer took. meter.py listens there
@@ -465,6 +467,7 @@ class Side:
     def __init__(self, id):
         self.id, self.owed = id, []                 # owed: what was said in the others since, and this one has not been told yet
         self.used, self.news, self.busy, self.read = None, None, False, False        # news: what comes in for a question that somebody waits for; read: its last answer was read to its end
+        self.new = False                            # made ahead of time, and his hooks for its beginning have not run yet
 
     ready = property(lambda self: not (self.busy or self.owed))
 
@@ -557,6 +560,8 @@ class CodexBrain(Numbered):
                             side.read = False           # a hook of his sent it on writing behind its answer
                             side.owed.insert(0, item("user", self.PAST % "its first part"))
                     self.news.notify_all()
+                if side and what == "turn/completed":
+                    self.again()
         except (OSError, ValueError):
             pass
         finally:
@@ -599,19 +604,28 @@ class CodexBrain(Numbered):
             raise RuntimeError(str(m["error"])[:600])
         return m["result"] or {}
 
-    late = property(lambda self: self.several and not all(s.ready for s in self.sides))
+    late = property(lambda self: self.several and (len(self.sides) < self.MOST or not all(s.ready and not s.new for s in self.sides)))
 
-    def tidy(self):
-        """Behind an answer: every thread that is not at work is told what it missed, and if all are at work there is a new one, so that one is always ready."""
+    def prime(self, side):
+        """His hooks for the beginning of a conversation run when a thread gets its first question, and take up to four seconds. So a new one gets a word nobody waits for."""
+        side.busy, side.new = True, False
         try:
-            for s in self.sides:
-                if s.owed and not s.busy:
-                    self.rpc("thread/inject_items", dict(threadId=s.id, items=s.owed))
-                    s.owed = []
-            if self.several and len(self.sides) < self.MOST and not any(s.ready for s in self.sides):
+            self.rpc("turn/start", dict(threadId=side.id, effort=self.effort, input=[dict(type="text", text="Warm up. Reply with the word ok only.")]))
+        except line.NoReplay:
+            raise
+        except RuntimeError:                    # the plan is used up, or the line is down. The next question will say so itself
+            side.busy = False
+
+    def tidy(self, ahead=True):
+        """Behind an answer: every thread that is not at work is told what it missed, and if all are at work there is a new one, so that one is always ready. ahead: nobody waits for it now, so there are as many as there may be.
+        They are made one at a time and only while another one is free, or his first question after the start waits for all of them. One that comes meanwhile goes first. What is left is done when a thread is through, see again()."""
+        try:
+            self.catch_up(ahead)
+            while self.several and len(self.sides) < self.MOST and (self.spare() if ahead else not any(s.ready for s in self.sides)):       # he corrects himself twice in two seconds, and each time another one is needed
                 s = self.new_side()
-                self.past and self.rpc("thread/inject_items", dict(threadId=s.id, items=self.past))
+                s.owed, s.new = list(self.past), True
                 self.sides = [*self.sides, s]
+                self.catch_up(ahead)
         except line.NoReplay:
             self.kill()
             raise
@@ -620,6 +634,20 @@ class CodexBrain(Numbered):
                 raise
             self.several, self.sides = False, self.sides[:1]
             self.sides[0].owed = []
+
+    def spare(self):
+        """Is one free for him, nobody waiting for it, and none at work? Two beginnings at once make each other slow."""
+        return not self.wanted and not any(s.busy for s in self.sides) and any(s.ready and not s.new for s in self.sides)
+
+    def catch_up(self, ahead):
+        for s in self.sides:
+            if ahead and self.wanted:
+                return
+            if s.owed and not s.busy:
+                self.rpc("thread/inject_items", dict(threadId=s.id, items=s.owed))
+                s.owed = []
+            if ahead and s.new and not s.busy and self.spare():
+                self.prime(s)
 
     def tell(self, asked, *said, but=None, note=None):
         """A question and what came of it. The thread it was put to knows that, and may need a note instead."""
@@ -657,14 +685,14 @@ class CodexBrain(Numbered):
         search = Lookup() if "webSearch" in self.fine else None
         picture = "data:image/png;base64," + picture if picture and self.sees else None
         asked = [*([dict(type="input_image", image_url=picture, detail="high")] if picture else []), dict(type="input_text", text=text)]
-        while not (side := next((s for s in self.sides if s.ready), None)):
-            self.tidy()
+        while not (side := min((s for s in self.sides if s.ready), key=lambda s: s.new, default=None)):
+            self.tidy(False)
             self.until(lambda: given_up() or not all(s.busy for s in self.sides))
             if given_up():                      # never put, but whoever gave it up counts on it being known
                 self.tell(asked, item("user", self.CUT))
                 return t.done(search="none" if search else None)
         self.sides = [side, *(s for s in self.sides if s is not side)]
-        side.news, side.busy, side.read = collections.deque(), True, False
+        side.news, side.busy, side.read, side.new = collections.deque(), True, False, False
         try:
             try:
                 turn = self.rpc("turn/start", dict(threadId=side.id, effort=self.effort, input=[*([dict(type="image", url=picture)] if picture else []), dict(type="text", text=text)])).get("turn") or {}
@@ -1329,6 +1357,7 @@ class OpenBrain(Web):
             return
         o, sent, used, why = self.lib, sum(self.size(m, 0) for m in self.talk), None, None
         hidden = Hidden(lambda text: None if self.cancelled() else t.add(text))
+        calls = {}                              # steps that it hands over as calls of a tool, by their number
         wrote, looked, mused = "", 0, False     # everything it writes, its thoughts as well
         before = self.went
         def dispatched():
@@ -1336,9 +1365,10 @@ class OpenBrain(Web):
         reply = None
         try:
             create = self.client.chat.completions.create
+            more = {**self.more, "reasoning_effort": "none"} if self.tries.once and "reasoning_effort" in self.more else self.more        # it thought and then said nothing: now without the thinking, where the server knows that word
             request = dict(model=self.name, messages=copy.deepcopy(self.talk), stream=True,
                            **(dict(stream_options=dict(include_usage=True)) if self.counts else {}),
-                           **self.more, **(dict(response_format=self.form) if self.form else {}))
+                           **more, **(dict(response_format=self.form) if self.form else {}))
             reply = interruptible(self.readers, lambda: create(**request), self.cancelled, dispatched)
             for kind, chunk in reply:
                 if kind == "opened":
@@ -1352,6 +1382,9 @@ class OpenBrain(Web):
                     if getattr(c.delta, "refusal", None):
                         raise Refused(c.delta.refusal[:600], self.name)
                     hidden.add(c.delta.content or "")
+                    for call in getattr(c.delta, "tool_calls", None) or ():
+                        what, into = getattr(call, "function", None), calls.setdefault(getattr(call, "index", None) or 0, ["", ""])
+                        into[0], into[1] = into[0] + (getattr(what, "name", None) or ""), into[1] + (getattr(what, "arguments", None) or "")
                     if self.cancelled():
                         break
                     thought = getattr(c.delta, "reasoning_content", None) or getattr(c.delta, "reasoning", None)
@@ -1397,8 +1430,10 @@ class OpenBrain(Web):
             raise RuntimeError("connection closed in the middle of the answer")
         if used:
             self.spent(read, old, getattr(used, "completion_tokens", None) or 0)
+        if called := [x for _, x in sorted(calls.items()) if x[0]]:
+            hidden.add("\n" + "\n".join(map(as_step, *zip(*called))) + "\n")
         hidden.end()
-        quiet = self.more.get("reasoning_effort") == "none"
+        quiet = more.get("reasoning_effort") == "none"
         if not self.form and quiet and mused:       # noticed at warm-up, in time for the first request
             self.slipped()
         elif self.form and (not small.KEPT.match("".join(t.out)) or self.muses and not mused and not quiet):
@@ -1414,8 +1449,9 @@ class OpenBrain(Web):
         if why == "length":                     # half an answer is none, even when it was written down completely
             raise Down(f"{self.name} ran out of room before it finished answering." + (" Give it a longer context, 32,000 tokens or more." if self.near else " Ask me for a smaller part of it."))
         if not t.out:
-            if self.slow and why == "stop" and not wrote and not self.dropped and not self.tries.once:
-                self.tries.once = True          # a local model ended cleanly without a single token. Nothing has run, so ask once more
+            if why in ("stop", "tool_calls") and not self.dropped and not self.tries.once:
+                self.tries.once = True          # the model ended cleanly and said nothing, or only thought. Nothing has run, so ask once more
+                print(f"{self.name} gave an empty answer ({'after thinking' if mused else 'calls of tools that say nothing' if calls else 'not a word'}), asked once more", flush=True)
                 return True
             raise Down(f"{self.name} gave no answer. Ask me once more.")
 
@@ -1447,6 +1483,19 @@ class OpenBrain(Web):
             if begun and line.BROKEN.search(str(e)):        # a line further on broke: asked again by whoever waits for it
                 raise e
         raise broke(e, self.called, self.name, self.kept, self.near, begun=begun) from e
+
+
+def as_step(name, given):
+    """No tool is ever offered, and some models call one all the same: "click" with an id, where they were asked for a line with the step. It was taken for no answer at all.
+    It becomes that line and is read, checked and asked about like any other."""
+    try:
+        given = json.loads(given or "{}")
+    except ValueError:
+        return ""                               # cut off, and half a step is none
+    step = {"do": name, **(given if isinstance(given, dict) else {})}
+    if step["do"] in ("do", "json", "step", "steps", "function"):
+        return ""                               # it named the form instead of a step
+    return json.dumps({k: int(v) if k in ("id", "window", "tab") and isinstance(v, str) and re.fullmatch(r"\d{1,6}", v) else v for k, v in step.items()}, ensure_ascii=False)
 
 
 class Hidden:

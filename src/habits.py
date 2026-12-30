@@ -116,6 +116,16 @@ THERE = re.compile(r"\bon (?:the|this|that|my) (?:web ?)?(?:page|site|website|sc
 UNSURE = "Windows did not show me that its own list has the change, so if you close me it may still ring at the old time"
 
 
+# The many ways to ask about a timer or an alarm, in the words of the rules above
+_RINGS = r"(?=.*\b(?:alarm|timer|reminder)s?\b)"
+WORDED = [(re.compile(rule), word) for rule, word in (
+    (rf"^gimme ", "give me "), (rf"\b(?:shitty|stupid|dumb) (?=(?:\w+ )?(?:timer|alarm|reminder)\b)", ""), (rf"^(?:kill|get rid of|scrap) {_RINGS}", "cancel "),
+    (r"^(pause (?:.+ )?timer) for (?:a|one) (?:second|sec|moment|minute|min|bit|while)$", r"\1"), (r"^carry on (?=(?:the|my) (?:.+ )?timer$)", "carry on with "),
+    (r"^how (?:long|much time|many minutes) (?:does|has|is|are|do) ((?:.+ )?timer) (?:have |got |has )?(?:got )?left$", r"how long is left on \1"),
+    (r"^(?:how (?:much time|many minutes) (?:is|are) (?:there )?left|(?:what's |what is |whats )?(?:the )?time (?:left|remaining)) on ((?:.+ )?timer)$", r"how long is left on \1"),
+    (r"^(?:(?:do i have|have i got|are there|is there) (?:any |an )?alarms?(?: set| on| running)?|any alarms(?: set| on)?|(?:tell|read|give) me (?:all )?(?:my|the) alarms|check (?:all )?my alarms|what alarms do i have (?:set|on))$", "what alarms do i have"))]
+
+
 def key(text):
     return " ".join(words.clean(str(text)))
 
@@ -657,10 +667,13 @@ After these, end with done and no expect.'''
         self.show()
 
     def quick(self, text, window=None):
-        return self.rehearsal(text) or self.taking(text) or self.short(reflex.plain(text)) or self.about(text) or self.long(text)
+        there = THERE.search(said := key(text)) and re.search(r"\b(?:timer|alarm|reminder)s?\b", said)
+        return self.rehearsal(text) or self.taking(text) or (None if there else self.short(reflex.plain(text))) or self.about(text) or self.long(text)
 
     def short(self, text):
-        said = re.sub(r"^(?:switch|shut) off (?=.*\b(?:alarm|timer|reminder)s?\b)", "turn off ", re.sub(r"^(?:turn|switch|shut) (.*\b(?:alarm|timer|reminder)s?) off$", r"turn off \1", key(text)))
+        said = re.sub(r"^(?:switch|shut) off (?=.*\b(?:alarm|timer|reminder)s?\b)", "turn off ", re.sub(r"^(?:turn|switch|shut) (.*\b(?:alarm|timer|reminder)s?) off$", r"turn off \1", key(words.calm(text))))
+        for rule, word in WORDED:
+            said = rule.sub(word, said)
         if self.timers and (m := AHEAD.fullmatch(said)):
             return dict(do="habit", act="timers", ahead=True, what=m["a"] or "")
         if WHAT.fullmatch(said):
@@ -733,9 +746,17 @@ After these, end with done and no expect.'''
                 out.append("Scheduled: " + "; ".join(f"{short(x['request'], 60)}, {self.when(x)}" for x in s["schedules"][:15]))
             if CLOSED.search(self.host.said or ""):
                 out.append("The schedule step also works while you are closed, if he says so as he did now: it sees to that itself. Leave those words out of the request")
+            same, older = lambda text: " ".join(str(text or "").casefold().split()), {}
             for run in self.all_runs():
                 if course.open(run) and not run.get("private") and not (self.leading and run.get("led")):
-                    out.append(course.led(course.look(run), False) if run.get("led") else course.tell(run, run is s["course"] and self.on_way()))
+                    if run.get("led"):
+                        older.setdefault(same(run.get("goal")), run)        # asked for five times, it is still one request, and the newest comes first
+                    else:
+                        out.append(course.tell(run, run is s["course"] and self.on_way()))
+            older.pop(same(self.host.said), None)       # asked for anew: what was done then is not done now
+            if older:
+                out.append("Other requests of his that stopped earlier. They are no part of this goal, leave them alone unless he asks for them: " +
+                           " ".join(course.led(course.look(run), False) for run in list(older.values())[:3]))
             if self.lesson.open():
                 out.append("He is teaching you a routine step by step. Do each request as usual; it is noted by itself, so save nothing")
             missed = [t for at, t in s["missed"] if time.time() - at < 12 * 3600]

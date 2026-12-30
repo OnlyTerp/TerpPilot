@@ -43,6 +43,7 @@ class Standalone(unittest.TestCase):
         self.ps.pid_exists.side_effect = self.alive.__contains__
         self.ps.Process.return_value.resume.side_effect = self.resume
         self.enterContext(patch.dict(sys.modules, {"win32job": self.jobs, "psutil": self.ps}))
+        self.enterContext(patch.object(t3, "psutil", self.ps))
         win = Mock(wraps=os, name="Windows OS")
         win.name, win.path = "nt", os.path
         win.environ = {"T3CODE_PORT": "9000", "ELECTRON_RUN_AS_NODE": "1", "VITE_HOST": "inherited", "PATH": "fixture"}

@@ -246,9 +246,10 @@ def swap(old, new):
 
 
 @contextlib.contextmanager
-def alone(base):
-    """Only one backup at a time puts a file in place there. It is held for one file and not for the whole run, so nobody waits long."""
-    h = k.CreateMutexW(None, False, f"Local\\TerpPilot copies {zlib.crc32(json.dumps(os.path.normcase(base)).encode()):08x}")
+def alone(where):
+    """Only one backup at a time touches this file or folder. It is held for one file and not for the whole run, so nobody waits long."""
+    key = os.path.normcase(os.path.normpath(where))
+    h = k.CreateMutexW(None, False, f"Local\\TerpPilot copies {zlib.crc32(json.dumps(key).encode()):08x}")
     try:
         if k.WaitForSingleObject(h, 60_000) not in (0, 0x80):          # 0x80: the one before was ended in the middle of it
             raise Away("another backup to the same place did not let go of it")
@@ -294,10 +295,12 @@ def swept(part):
 def copy(src, dst, base, name, part):
     """One file: whole or not at all. What stood there before goes to the earlier versions. False if already copied, None if a newer destination won the race."""
     part = long(os.path.join(base, part))
-    with swept(part):
+    with alone(part), swept(part):                  # two runs of one plan share its half-file name: only one uses it at a time
         for _ in range(2):
             before = os.stat(long(src))
-            if (there := look(dst)) and same_copy(src, dst, before, there):
+            with alone(dst):
+                same = (there := look(dst)) and same_copy(src, dst, before, there)
+            if same:
                 return False
             if os.path.lexists(part):
                 os.chmod(part, stat.S_IWRITE)
@@ -308,7 +311,7 @@ def copy(src, dst, base, name, part):
                 break
         else:
             raise OSError(0, "it was being written to")
-        with alone(base):                           # two backups with a folder in common can run at the same hour: the second must not put the first one's new copy over the version before
+        with alone(dst), alone(base):               # two backups with a folder in common can run at the same hour: the second must not put the first one's new copy over the version before, and reading it must not stop the first moving it aside
             if (there := look(dst)) and (newer(after, there) or same_copy(src, dst, after, there)):
                 os.chmod(part, stat.S_IWRITE)
                 os.remove(part)
@@ -336,7 +339,11 @@ def run(plan, tell=lambda **more: None):
             dst = os.path.join(base, name, rel)
             try:
                 there = look(dst)
-                same = there and same_copy(os.path.join(top, rel), dst, s, there)
+                same = False
+                if there and like(s, there):        # only then does same_copy read the copy, and another backup must not be moving it aside
+                    with alone(dst):
+                        if fresh := look(dst):
+                            same = same_copy(os.path.join(top, rel), dst, s, fresh)
             except OSError as e:
                 left.append((os.path.join(top, rel), why(e)))
                 continue

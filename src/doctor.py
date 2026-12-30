@@ -336,7 +336,7 @@ def mind(role, m, ask):
         return
     made = []
     try:
-        lines = "\n".join(f"Row {i}: nothing to see here, this only fills the space that a real request takes." for i in range(700 if m["use"] == "local" else 5))
+        lines = "\n".join(f"Row {i}: nothing to see here, this only fills the space that a real request takes." for i in range(700 if m["use"] == "local" and not os.environ.get("TERPPILOT_BRIEF") else 5))          # renew.py sets that
 
         def talk():
             for last in False, True:
@@ -397,7 +397,7 @@ if other:
     tongue.use(sys.argv[4])
     other = tongue.pick != "en"
 t = time.perf_counter()
-model = ears.load(sys.argv[2], sys.argv[3], other)
+model = ears.load(sys.argv[2], sys.argv[3], other, *[dict(engine=x) for x in sys.argv[5:] if x])
 took = [time.perf_counter() - t]
 for _ in range(2 * hasattr(model.model, "encode")):         # how long he waits for each sentence. The first one takes longer
     t = time.perf_counter()
@@ -423,7 +423,7 @@ def speech_keys(s):
 
 
 def ears(s):
-    want = s["ears"]["use"]
+    want, engine = s["ears"]["use"], "parakeet" if s["ears"].get("engine") == "parakeet" and s["ears"]["use"] != "server" else ""
     if want == "off" or s["voice"]["use"] == "none":
         return
     if want == "elevenlabs":
@@ -442,7 +442,7 @@ def ears(s):
         import tongue
         language = planes.settings().get("language")
         language = language if language in (*tongue.ALL, "any") else "en"
-        r = subprocess.run([sys.executable, "-P", "-c", LISTEN, str(HERE), want, s["ears"]["device"], language], capture_output=True, encoding="utf-8", errors="replace", timeout=300, creationflags=0x08000000)
+        r = subprocess.run([sys.executable, "-P", "-c", LISTEN, str(HERE), want, s["ears"]["device"], language, engine], capture_output=True, encoding="utf-8", errors="replace", timeout=300, creationflags=0x08000000)
         if r.returncode and "Traceback" not in r.stderr:
             card = s["ears"]["device"] != "cpu"
             row("Speech recognition on this PC", False, f"it crashed, {r.returncode & 0xFFFFFFFF:#x}", "Run in the TerpPilot folder: .\\install.cmd -Keep -Gpu off. Then the processor does the hearing" if card else
@@ -456,11 +456,13 @@ def ears(s):
             row("Your speech server", where == "server", f"{parts.told(s)['ears']}, answers in {took:.1f} s" if where == "server" else f"nothing at {s['ears']['address']} writes down what it hears", "Start the server, or choose other ears in the settings"
                 + ("" if where == "nowhere" else ". Until then this PC hears by itself"), needed=where == "nowhere" and s["voice"]["use"] == "local")
             return
-        row("Speech recognition on this PC", True, f"{'on the graphics card' if where == 'cuda' else 'on the processor'}, loads in {took:.1f} s" + (f", writes a sentence down in {each[0]:.1f} s" if each else ""))
+        if engine and why:                      # it says why when it had to take the other one
+            row("Parakeet hears you", False, why[:160], "Run in the TerpPilot folder: .venv\\Scripts\\python src\\configure.py --engine parakeet. Until then Whisper does it", needed=False)
+        row("Speech recognition on this PC", True, f"{'Parakeet, ' if engine and not why else ''}{'on the graphics card' if where == 'cuda' else 'on the processor'}, loads in {took:.1f} s" + (f", writes a sentence down in {each[0]:.1f} s" if each else ""))
         if each and each[0] > SLOW:
             row("Quick enough to hear you", False, f"each sentence takes {each[0]:.1f} s", "Close programs that keep this PC busy" + ("" if want == "tiny" or where == "cuda" else
                 '. If it stays like this: write use = "tiny" under [ears] in data/setup.toml, then run .\\install.cmd -Keep. That model is twice as quick and makes more mistakes'), needed=False)
-        if where != "cuda" and s["ears"]["device"] != "cpu" and shutil.which("nvidia-smi") and not parts.at_home(s["brain"]):       # a model at home needs the card more
+        if where != "cuda" and not engine and s["ears"]["device"] != "cpu" and shutil.which("nvidia-smi") and not parts.at_home(s["brain"]):       # a model at home needs the card more
             import configure
             if list(HERE.parent.glob(".venv/Lib/site-packages/nvidia/cudnn")):          # what it needs is here, so fetching it again changes nothing
                 row("Your NVIDIA card does not do the hearing", False, why[:160], "Close what fills the card, and get its newest driver from nvidia.com. Cards before the GTX 10 series cannot do it, and then all is well as it is", needed=False)

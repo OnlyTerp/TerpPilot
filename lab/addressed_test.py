@@ -25,7 +25,7 @@ class Joined(Direct):
         self.h.terppilot = s.terppilot = recording(halted=False, guest=False, run=Mock(side_effect=AssertionError("planner")))
         s.epoch, s.state, s.alone, s.goals = 1, "live", True, -1
         s.lane, s.jobs = threading.RLock(), queue.Queue()
-        s.wrote = s.onset = time.perf_counter()
+        s.wrote = s.onset = s.heard_from = time.perf_counter()
         s.asked = (s.wrote, s.wrote)
         s.mode, s.active, s.pending, s.outcome, s.going = "", None, None, None, None
         s.piece, s.recent, s.answered, s.breaths = ("",0), [], 0, []
@@ -448,6 +448,11 @@ class Joined(Direct):
         stages = [e for e in self.h.pushed if e.get("do") in ("progress","status")]
         self.assertEqual([e["step"] for e in stages], ["Finding chat","Sending","Sent"])
         self.assertEqual(len({e["id"] for e in stages}), 1)
+
+    def test_two_names_in_one_address(self):
+        self.turn("Hey Hermes and OMP, check the password field.")
+        self.assertEqual(self.sink, [(name, "new", "check the password field.") for name in ("hermes", "omp")])
+        self.s.terppilot.run.assert_not_called()
 
     def test_named_reply_does_not_answer_a_card(self):
         ad = self.apps["hermes"]

@@ -2,6 +2,12 @@
 # An article is an ending here, so [bg] the has only the words that stand in front of a name. "да" is a yes and also the "to" of "искам да ...": what ends with that is in no, never in yes.
 
 [bg]
+windows_all = ["всички отворени прозорци"]
+windows_except = ["освен", "без", "с изключение на", "пропусни"]
+windows_not = ["не", "нито", "никога"]
+windows_but = ["но"]
+windows_many = ["двата", "двете", "всички", "тези", "всяка", "няколко", "два"]
+windows_places = ["прозореца", "прозорци", "прозорците", "магазина", "магазини", "магазините", "страници", "страниците", "раздела", "разделите", "раздели", "сайта", "сайтове", "сайтовете"]
 sender_prefix = ["имейл от"]
 before = ["първо", "преди това", "най-напред"]
 name = "Български"
@@ -525,7 +531,6 @@ snooze = ["(отложи|отложиш) [малко ](алармата|буди
 "On it." = "Заемам се."
 "Working on it." = "Работя по въпроса."
 "Bear with me." = "Само момент."
-"Nearly there." = "Почти готово."
 "Let me check." = "Сега ще проверя."
 "Looking it up." = "Търся."
 "One sec, checking." = "Секунда, проверявам."
@@ -550,6 +555,8 @@ snooze = ["(отложи|отложиш) [малко ](алармата|буди
 "Stopped before I changed anything." = "Спрях, преди да променя каквото и да било."
 "Stopped in the middle of a step, so part of it may be there." = "Спрях по средата на стъпка, така че част от нея може вече да е направена."
 "Stopped in the middle of a step, so part of it may be there. Say undo that and I take it back." = "Спрях по средата на стъпка, така че част от нея може вече да е направена. Кажи „отмени последното“ и ще я върна."
+"That came too late, it is already done." = "Това дойде твърде късно, вече е направено."
+"That came too late, it is already done. Say undo that and I take it back." = "Това дойде твърде късно, вече е направено. Кажи „отмени последното“ и ще я върна."
 "I did not do it: {}. Nothing was sent or changed." = "Не го направих: {}. Нищо не е изпратено или променено."
 "Okay, I left that page alone." = "Добре, не отворих тази страница."
 "I did not do it: {}. What I had done before that stays." = "Не го направих: {}. Направеното преди това остава."
@@ -932,6 +939,7 @@ blank = "празно място"
 "Rename 1 file" = "Преименуване на 1 файл"
 "Rename {} to {}" = "Преименуване на {} на {}"
 "Move {} to {}" = "Преместване на {} в {}"
+"Copy the token address" = "Копиране на адреса на токена"
 "Copy {} to {}" = "Копиране на {} в {}"
 "Transfer to {} ({} to move, {} to copy)" = "Прехвърляне в {} (за преместване: {}, за копиране: {})"
 "Move" = "Преместване"
@@ -1223,6 +1231,30 @@ over = ["(приключи|спри) теста", "стига въпроси", "
 
 # what the bar says in the first minutes
 [bg.bar]
+"Practice" = "Упражнение"
+"Searching {}" = "Търся {}"
+"Writing" = "Пиша"
+"Saving" = "Запазвам"
+"Reading" = "Чета"
+"{} at work" = "Работят: {}"
+"asks you" = "пита те"
+"waits" = "чака"
+"checks" = "проверява"
+"done" = "готово"
+"did not work" = "не стана"
+"stopped" = "спрян"
+"{} of {} done" = "{} от {} готови"
+"Not done: {}" = "Не стана: {}"
+"Your mouse was yours" = "Мишката беше само твоя"
+"1 more question waits" = "Чака още 1 въпрос"
+"{} more questions wait" = "Чакат още въпроси: {}"
+"The others go on" = "Другите продължават"
+"Show me" = "Покажи ми"
+"Show each one" = "Покажи всеки"
+"Show the table" = "Покажи таблицата"
+"Nobody is at work" = "Никой не работи сега"
+"{} at once: {}." = "{} наведнъж: {}."
+"step {} of {}" = "стъпка {} от {}"
 "Handed off" = "Предадено"
 "Sent" = "Изпратено"
 "Checking" = "Проверявам"
@@ -1230,6 +1262,7 @@ over = ["(приключи|спри) теста", "стига въпроси", "
 "Hermes Agent" = "Hermes Agent"
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Не успях да проверя резултата"
+"Check Audio output in Settings" = "Проверете аудиоизхода в настройките"
 "Switch it on there, then press Talk" = "Включи го там, после натисни Говори"
 "That did not start. Try once more" = "Това не тръгна. Опитай още веднъж"
 "Your plan's voice is used up. Choose another one" = "Гласът от твоя план е изчерпан. Избери друг"
@@ -1401,3 +1434,20 @@ easy = "Нещо лесно за начало: „{}“."
 "which of these is best?" = "кое от тях е най-доброто?"
 "explain the formula in this cell" = "обясни формулата в тази клетка"
 "write hi, but don't send it" = "напиши здравей, но не го изпращай"
+
+[bg.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Синия", "Син", "Синият"]
+coral = ["Коралов", "Кораловия", "Кораловият"]
+green = ["Зелен", "Зеления", "Зеленият"]
+violet = ["Виолетов", "Виолетовия", "Виолетовият"]
+amber = ["Кехлибарен", "Кехлибарения"]
+teal = ["Тюркоазен", "Тюркоазения"]
+one = ["този", "онзи", "с", "за", "на", "показалец"]
+use = ["(използвай|вземи) {n} [наведнъж|едновременно|ръце|показалеца]"]
+alone = ["направи го (сам|сама)", "без помощници"]
+who = ["кой (работи|какво прави) [сега]", "какво правят всички"]
+what = ["какво прави {x}", "докъде е {x}"]
+stop = ["(спри|прекрати|отмени) {x}"]
+show = ["покажи [ми ]{x}", "къде е {x}"]
+pause = ["(постави всички на пауза|всички на пауза|пауза за всички)"]
+go = ["всички (продължавайте|напред)", "продължавайте всички"]

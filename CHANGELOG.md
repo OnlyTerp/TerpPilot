@@ -2,6 +2,139 @@
 
 Every release, the newest first. To get it, say "update yourself", or close TerpPilot and run `update.cmd` (before 0.5.0 only that): your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
+## 0.5.3
+
+### New
+
+- **Play that.** What you ask it to play now plays at once, without waiting for your AI, which could refuse. "It" is the one TerpPilot has just named, or else the first real result: no advert, no Short. A name or a place in the list works too, on YouTube, YouTube Music, SoundCloud, Twitch, Dailymotion and pages with videos. If a site does not let it play, it says so. "Loop this" and "put on something else" work as well. A Play button that signs you in, downloads something, costs money or stands in an advert is not pressed without your yes. Open a page of YouTube results. Try this: "Yeah, play that."
+- **Look at several windows at once.** Try this: "Compare the prices in these three shops." Name the shops you want it to look at. The bar shows their names and a pointer appears briefly in each window. Say "Stop" to stop them all.
+- **Search several windows at once.** Try this: "Search North Books and City Library for Atlas and tell me what each found." If a page asks you to sign in, the search stops there and the others carry on.
+- **Practise first.** Try this: "Let me practise." A window opens with a chat in it, and you talk as you always will: "write hello there", "no, make that hello Sam", "send it", "yes", "stop". You see each thing happen, on the real bar and the real card. While it is open, nothing you say or type reaches another app. If the microphone is silent, it says so and one press lets you type instead. At the end it shows three things to try for real. It needs no AI model.
+- **Explanations worth a screenshot.** The picture now takes the form of the subject: a heart with its chambers, a room to scale, a map, a pitch, a chess board, a circuit, curves and timelines instead of boxes in a row. Words are larger and never lie over each other, also with a small local model. Try this: "How does a heat pump work? Draw it." "Draw a plan of my living room, 5 by 4 metres." "Explain the offside rule." [What you can ask for](docs/DRAW.md#explain-it-to-me).
+- **Choose where you hear TerpPilot on Windows.** Other apps keep their own speakers. If you unplug your headphones, TerpPilot's voice and rings stay quiet until you reconnect them or choose another output. Try this: "In Settings under Sound, choose your headphones in Audio output and press Test sound."
+- **Stop to think in the middle of a sentence.** It thinks along, but presses, types and sends nothing before you have been quiet for a good second, longer when your words promise more. Go on, and all of it is one request. Short commands, stop, yes and no are as quick as before. Take a breath of a second in the middle of it. Try this: "Send the invoice to Karen."
+- **It hears you better without a graphics card.** Parakeet, another speech model for this PC, gets about half as many words wrong as the usual one, also from across the room or with an accent, and is ready sooner. Off until you choose it under **Settings**, **Ears**: it downloads 670 MB. Then go to the other side of the room. Try this: "Add milk and eggs to my shopping list." [The numbers](docs/LOCAL.md#fewer-mistakes-on-any-pc).
+
+### Fixed
+
+- "Play that shit" plays it even when TerpPilot hears "play that should" or "play that ship", and also when your AI says that it can't play songs. TerpPilot then looks for the title itself. Try this: "Yeah, play that shit."
+- An order you give just as TerpPilot begins to talk is no longer lost. Its echo canceller made you sound far away, so it took you for somebody else in the room. Try this: ask "What version of Windows am I running?" and say "Open Chrome" over the answer.
+- "See, this is what I mean" no longer ends the conversation when TerpPilot hears "See you" at its start. "See you" by itself still does, a second later.
+- Ask for a song and you get it on YouTube, not only a tip in words. TerpPilot says what it found and asks whether to play it. Try this: "Find me a good song by Miles Davis on YouTube", and then "Yeah."
+- Go to another program while TerpPilot types into a box in Chrome: the whole text still arrives in its own box, and what you type stays in yours. It used to break off without a word. If you open another tab, the address field or another window of the same browser, it stops there, and you hear how much of the text is in the box; it used to type on into the new tab. Try this: "Write a long thank-you note here", then click into Notepad.
+- A long text typed into Notepad arrives whole and once. Line breaks used to land a few letters late, and a text of more than 4,000 letters got a piece of itself twice. Try this in an empty Notepad: "Write me a long story about a lighthouse."
+- “Search this site for green tea” uses the site's own search box instead of sending a new query elsewhere.
+- “What version of Windows am I running?” now tells you the version and build from this PC, not a list of open windows.
+- Try this in File Explorer: “Move these files into Finished.” An undoable local move needs no second yes. Replacing a file still does.
+- In File Explorer, select files and say “Delete these files.” TerpPilot asks once, checks the Recycle Bin and can put the files back with “Undo.”
+- When a page marks its main list, asking which item has the most reviews no longer counts the suggestions beside it.
+- "Stop talking" turns quiet mode on again and "stop listening" ends the conversation. Both were taken for a stop and answered with "No matching TerpPilot work is running". A job that runs goes on. Try this: "Stop talking", and then "You can talk again."
+- "Play the one that's by Miles Davis" and "play Miles Davis Spotify" no longer search for all of these words. "Which tab is the invoice on?" finds the tab, and "you can talk to Sam now" no longer ends quiet mode. Try this in quiet mode: "You can talk to me again."
+- If your AI has no web search, a public market quote or currency conversion can open in your browser instead. Try this: "What's the price of gold today?"
+- When you ask for one field or tick, TerpPilot looks at it again even if your AI forgot to check. Try this: "Set Quantity to 3."
+- A map drawn beside a form no longer stops TerpPilot choosing a travel mode. Try this in Directions: "Choose walking."
+- Editing an open document leaves it unsaved unless you ask to save. After a save, “Undo that” can still restore the text in the editor without changing the file on disk. Try this: “Fix the spelling in this note.”
+- In File Explorer, “Make a folder in here called Old Clips” creates and selects it without asking to send the name. “Undo that” removes the new folder only if it is still empty.
+- After reading or scrolling a page, "show more" keeps scrolling on that page. Try this: "Scroll down", then "More."
+- A site's search dialog no longer needs a yes just to look up your words. A message or a form with other details still does. Try this: "Search this site for spare parts."
+- Timers, alarms, reminders, sums, the weather, the clock, quiet mode and your agents understand many more ways of asking, slang and swearing included, at once and without your AI. Try this: "Gimme a ten minute timer for the pasta", "Don't let me forget to call Sam in half an hour", "What the hell is 15 percent of 80?" or "Get the timer going again."
+- Many more ways to ask for the next tab, the volume, a jump in a video, the brightness and Windows settings are done at once, without waiting for your AI. Try this: "Turn that shit up", "kill this tab", or "jump to two minutes and thirty seconds".
+- “Go back to” a site returns to its open tab. “Lower it” changes the volume straight away only while something is playing.
+- Searches and web addresses work again in Chrome with the new address bar. A box on the page that looks just like the address bar does not count. Try this on Wikipedia: "Search for red pandas."
+- A stop with a swear word in it is a stop: "stop that shit", "cut that out", "stop fucking everything", "knock that off", "hands off my mouse". Before, these went to your AI as a new request while the job went on. Try this while it works: "Quit that shit."
+- "Play the second video later", "play that when I say so" and "play this on my phone" no longer look for something to play right away. "Watch my sessions" or "watch the download" looks for no video, and "play the second one, not the first" plays the second one. Try this on a page of videos.
+- A task for another agent that ends in "later" or "when I say so" is no longer sent at once. It says that it can only pass it on now. Try this: "Hey Hermes, draft a test plan later."
+- "Which tab is showing the invoice?" and "which tab is noisy?" find that tab. "Scroll to the top later" no longer looks for the word "later" on the page. Try this with a few tabs open.
+- Try this: "Copy the contract address." On a token page, TerpPilot copies the full address with its original capitals or leaves your clipboard alone if it cannot tell which one. "Scroll to trades" looks for the transactions, not the traders. Connecting a wallet or signing a transaction needs your hand on the approval card, even when the button is a link. "Connect" on a printer is not a wallet request.
+- Try this: "Connect my wallet." When the same button appears twice, the approval card is for the top one. Nothing is pressed until you approve it by hand.
+- Ask "Is this a rug?" for a cautious read of the figures on the page, "Compare these two coins" for the first two in a ranking, or "How far down from the all-time high?"
+- Try this: "Are there more buys or sells in the last hour?" TerpPilot checks the hour on the trade counts, not the chart.
+- Try this: "Scroll to the bottom." If a feed loads more results as you get there, TerpPilot tells you there's more below instead of announcing the end.
+- Try this: "Sort my pictures by month." Only photos are sorted, not everything in Pictures. A request to move a file to Downloads no longer waits for a download. Clicking a button called Delete no longer presses the Delete key when the button is missing.
+- Close a window while TerpPilot is thinking about your request and it leaves the window behind it alone. It used to try the same request there instead.
+- Ask it to change grey to orange in this document and it writes only orange. It used to put the words “in this document” into your text as well.
+- Say "Cancel that" right after setting a timer to cancel just that one. A plain "Stop" still leaves timers alone.
+- If Windows blocks the microphone, you can still type. Settings stays beside Send instead of taking its place. Try this: press Ctrl+Alt+K, then the up arrow to bring back your last request.
+- More ways to ask for a file or a search work without waiting for the AI. Try this: "What’s the newest file in Downloads?" or "Find memory leak in GitHub issues."
+- A quiet end to your start phrase followed by a louder request is less likely to lose the phrase. It also waits if you pause before a place name or in the middle of a word. Try this: "Hey Terp, what time is it in ... Seattle?"
+- "What are people saying about it?" reads the comments under a video, also when you have not scrolled down to them yet. It used to know only the word "Comments". Your place on the page stays. Try this on any YouTube video.
+- When your AI is busy the moment TerpPilot starts, it starts all the same. Short commands work at once, a line says that your AI is busy, and the rest works by itself as soon as it answers. It used to say "Could not start".
+- When your AI says that it cannot do something on a web page, you hear that once. It used to ask again, wait, and say the same a second time.
+- "Show me the lyrics" searches for them right away while a song plays, with its title and who sings it, and without a question. From any other page, such as a mail or your bank, it asks first, as before. Try this on a music video.
+- "Open a new tab and go to Reddit" opens it in the browser you are in, also when Windows uses another one for links.
+- On Google Maps a place is called by its name. "Which one has the best rating?" used to answer "Pizza restaurant".
+- "What does this say in English?" on a page in another language tells you what the page says, and not only the word that your mouse happens to lie on.
+- When something is not on a web page, you hear that after about 5 seconds. On a page without an end it used to look for 15.
+- "Turn on subtitles" and "turn off the subtitles" press the player's own button at once. It used to go through the settings of the player, for 8 seconds and more. Try this on a YouTube video.
+- "Give me the short version" on a page starts to read it right away. If TerpPilot has just told you something long, it still means that.
+- "Go to his channel" is done when the channel is there. It used to wait and think once more, because the address was not the one it had guessed.
+- Skipping ahead in a video that plays never leaves it paused.
+- "Open the first one" on a page of results no longer asks whether you mean the file you have just downloaded.
+- "Nearly there" is no longer among the words you hear while you wait. Often it was not true.
+- "Scroll down to the threats" goes to that section, not to its line in the table of contents at the top. Try this on a long Wikipedia page.
+- "Download this for me" takes the installer for your PC. It used to ask whether you want the one for Windows or the source code, or which processor you have. Try this on the page of a free program.
+- "Make a shopping list from this in Notepad" starts at once. It used to ask which note it should read.
+- "Open the first one" means the first result on the page in front of you, also right after a download. It used to go for the file.
+- The warning that your microphone sends only silence no longer comes up when the microphone works. A microphone with noise removal sends real silence between your words, and that was taken for a fault. Try this: say "Hey Terp" after a quiet minute, and look at the bar.
+- With ChatGPT and hooks of your own in Codex, the answer no longer takes up to eight seconds when you correct yourself or go on speaking. Try this: "Open my mail, no, open the calendar, no, the notes."
+- When you ask for one like, upvote, follow, star, repost or subscription yourself, it is done without a second question, as long as it is clear which one you mean. Try this: "Like that picture" or "Upvote the first post." If a price stands on the button or your card is mentioned beside it, or its link leads to a till, it still asks.
+- With ChatGPT and hooks of your own in Codex, your first request right after the start no longer waits until two more conversations are ready. Try this right after a restart: "Open my mail."
+- When you ask for one like, upvote, follow, star, repost or subscription yourself, it is done without a second question, as long as it is clear which one you mean. Try this: "Like that picture" or "Upvote the first post."
+- After you type a request into the bar, your keyboard is back in the window you were in the moment you press Enter. It could end up in a window that nobody sees, and what you typed next was lost until you clicked somewhere. Try this in Notepad: press Ctrl+Alt+K, type "What time is it?", press Enter and go on writing. While you type, a window that is only needed on the way stays behind yours.
+- If your AI gives up on something as simple as opening a link that is right there, TerpPilot opens it itself. Anything that sends, buys, deletes, publishes, signs in or needs your yes is left alone, as before. Try this on a news page: "Open the story about the storm."
+- A file whose ending Windows hides is renamed once, not several times. Try this with a text file selected: "Rename this to Summer.txt."
+- "Stop" ends a request at once, also in the middle of reading a very long page, a big PDF or a program that does not answer, and while it types a long text. Before, it could take a second or more, and more letters could follow. If something was half done, such as some of the files renamed, that is told in one line after it. Try this on a long page: "Read all of this and sum it up", and then "stop".
+- A "Stop" that it did not hear clearly no longer goes unnoticed while it types or clicks. It stands still at once, in the middle of a long text too, and asks "Stop it?". Say "no" or "go on" and it goes on where it was. If you say nothing, it stops.
+- When you take a request away from an agent in the same breath and the new name was not understood, nothing is sent and it asks who should get it. Try this: "Hey Hermes, check the build. No wait, ask OMP instead." A correction of the task itself still goes along, such as "No wait, the settings page."
+- Behind "Hey Terp" and the names of your agents you can stop to think as you can in a call, when your words say that more is coming. Try this: "Hey Terp, send the invoice to", think for two seconds, "Karen." A sentence that sounds finished, such as "Write the word lantern", still goes off at once.
+- With a File Explorer window open, a job in 0.5.2 could wait for up to five minutes without a reason. It took a bar that File Explorer always has, but does not show, for a window that is still loading. Try this: "Move the newest download to my Documents folder."
+- A text of more than 400 letters in Notepad and similar programs can be changed again, and Reply is pressed for a mail that was unread a moment ago. Both ended with "the target changed since it was read". Try this: "Answer the newest unread mail as a draft."
+- In a table made from several pages, a quick model is asked to look up each amount that did not stand on the page it is written down for. And a job that is to write something no longer ends with a half answer from the first page. Try this: "Compare the price of this lamp in these three shops and put it into my list."
+- When you ask for a draft, pressing "Save draft" needs no yes any more. Everything that sends, publishes or replaces a text that was there still asks, and if a page sends it all the same, you are told. Try this: "Answer the newest mail as a draft."
+- "Don't save it!" while it works now holds the step at hand at once. Before, that step could still go out before the correction arrived. Nothing is saved from that moment, and it goes on with the rest. The same goes for "don't send it" and "don't delete that", also in German, Spanish, French, Italian and Portuguese. If it was done already, it says so, and offers to take it back where it can. "Now save it" allows it again. Try this while it works: "Don't save it!"
+- It no longer gives up after the first page of results when something you named is not on it and the page can be turned or searched. Try this in a shop: "Find the prices of these three lamps and put them into my list."
+- A job in File Explorer no longer stands still for minutes after a step. Try this with a folder open: "Rename the first file to Old plan, then tell me what is in this folder."
+- A file that is renamed in File Explorer no longer gets its ending twice, as in "letter.txt.txt". Try this with a text file selected: "Rename this to letter.txt."
+- When a window or a file that a job needs is closed, it says so at once, and no job waits for more than a minute and a half while nothing changes, unless you asked it to wait. Try this: ask it to copy something from one window into another, and close the first one.
+- When you say in which order a list is to stand, its rows go in in that order, also when the model mixed them up. Try this: "Put the prices of these lamps into Notepad, cheapest first."
+- Typing several lines into Notepad no longer asks whether a new line can send them. Try this: "Type a shopping list into Notepad."
+- A heading on a web page and the text below it are no longer read as one line, so a name no longer gets a word from the heading. Try this on a page with a list: "Put the first name on this page into my notes."
+- Some models, such as DeepSeek when it thinks first, sent their steps in a form that TerpPilot did not read, and the job ended with "gave no answer". Try this with such a model: "Find the price of the lamp and put it into my list."
+- After a job over several windows, a small or quick model now gets the list of what was really done before it may say that it is finished. So it no longer counts a draft that it never wrote. Large models are no longer asked to compare first, and finish sooner.
+- A new name for a file or a folder in File Explorer is no longer asked about as if it were sent to somebody. It still asks when the file would become a program, or when the new name was read somewhere and you did not say it. Try this with a file selected: "Rename this to Summer plan."
+- On a web page with only a line or two on it, such as "Thank you" or a sign-in, the first step no longer waits three seconds. An empty page and one that is still loading are waited for as before. Try this on a short page: "What does this page say?"
+- Try this on a page of results: "Which is cheapest?" A monitor marked "4K USD 299" costs 299 dollars. In "45K USD 99 reviews", the reviews still don't count as the price.
+- Jobs over several windows come out right more often with a model on your own PC. It keeps what it read in one window when it goes on in the next, no longer walks the same windows in a circle, and leaves requests that stopped earlier alone. Try this with two shops and Notepad open: "Compare the prices of these two lamps and write the cheaper one into Notepad."
+- "Write it into Notepad" no longer ends with "Which note should I use?" when two Notepad windows are open. That question is still asked before it reads notes and cannot tell which ones you mean.
+- Pressing Enter in a page's own search field no longer asks for your yes, whatever that field is called. In a chat, a comment, an order, or a box that does not say what it is for, it still does. Try this on a shop's page: "Look up part KX 45."
+- If a page has a Find or Go button beside a box, it presses that instead of Enter, so looking something up there needs no yes. Try this: "Look up account KX 45."
+- A television or people talking in the room no longer end the call so easily: a "bye" made out of a scrap of somebody else's sentence is dropped. If a very soft "bye" of yours is not taken, say "hang up".
+- Behind the start phrase, a request whose last words are spoken softly is no longer cut off in the middle, and its end is no longer heard a second time as a request of its own. It waits up to a second longer when your voice drops. A stop, a yes and a no are as fast as before.
+- Try this: "Open the notes. Goodbye." What you ask for right before your goodbye is now still done, and then the call ends. Before, the goodbye took it back. Work that has been running for longer still ends with the call.
+- Try this in a program that ignores background input: "Write this here." Long text is no longer refused at 300 characters. Foreground input checks its delivery, stops when you take over, and reports how much text was read back rather than assuming every letter arrived.
+- A backup that runs at the same moment as another backup to the same folder no longer says a file could not be copied or mixes up which file goes where, and keeps the version before.
+- Several times of day or numbers said in one sentence no longer make it stand still for seconds or longer in Arabic, Thai and Vietnamese. While it did, it could not even hear "stop". The first command in Arabic or Vietnamese can also come some seconds sooner.
+- With several programs connected (MCP servers), one that hangs no longer holds up every search in the others for 45 seconds. It goes on after three and says which one is missing.
+- A window with hundreds of lines and several buttons of the same name, such as a long log or chat, is read without the pause of up to a second before each step.
+- This PC's own voice takes far less of the processor while it reads out a long answer that is still being written.
+- With the voice on your PC, it hears the whole sentence once more when you go on after a pause, so fewer words get lost. It gets used to how long you pause, for the day and in memory only. Try this: "Forget today" empties that as well.
+- When a list moved, or a line turned into another one, right before a press, the press could go to the wrong line. Now it looks once more at the button and the words beside it, and leaves it alone if they are not the ones you meant. Try this: "open the second invoice" in a list that keeps getting new lines.
+- Before it deletes, sends or buys something, the whole window is read again: the same line, the same selection and the same words have to be there. If the page moves while the button is going down, it lets go somewhere else, and nothing is pressed.
+- "Update yourself" asks a slow model on your own PC a short question before it switches, no longer one of 13,000 tokens. Before, that took minutes, and some updates were refused although nothing was wrong with them. A model that was still being loaded when it was asked gets a second try. It works from the first update that starts in this version.
+- An explanation that is drawn while it is told goes on after you cut in with a question. Before, it could stand still for good. It waits for your question and the answer first, then goes on with the next line.
+
+### Known gaps
+
+- Practice is in English only.
+- To search several shops at once, open each in its own window, not in separate tabs of the same window.
+- A job over several windows asks your model once more before it says that it is done, so it can end a few seconds later.
+
+### Thanks
+
+- [joeynyc](https://github.com/joeynyc) for thirteen contributions: spoken numbers, connected programs, long windows, long spoken answers, updates with a slow model, drawn explanations, iPhone photos, long PDF forms, agents in Tern, dead addresses, a crashed T3 Code, and dictation and long talk on slow PCs.
+- [giBiLatoR](https://github.com/giBiLatoR) for the choice of speakers, the 4K price, and fifteen contributions to the Android core and its first launcher screen.
+- [robby-seventeen](https://github.com/robby-seventeen) for safer remote commands on Linux.
+
 ## 0.5.2
 
 You can now talk to Hermes, T3 Code and OMP without touching anything: switch on **Start with a phrase** once, then say "Hey Hermes" and what you want. A request with a pause after the name now usually arrives whole, and soft last words are lost less often. It listens for "stop" and for corrections while it works, and if it is unsure who should get something, it asks first.

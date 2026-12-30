@@ -46,7 +46,7 @@ class Listening(unittest.TestCase):
         from listening import Health
         h = Health()
         self.assertEqual(h.check(True, 0), "")
-        for n in range(1, 14):
+        for n in range(1, 14):                  # not one sound since it began
             h.feed(bytes(32000), n)
             said = h.check(True, n)
             if n == 12:
@@ -62,6 +62,14 @@ class Listening(unittest.TestCase):
         self.assertEqual(h.check(True, 100), "")
         self.assertEqual(h.check(True, 104), "")
         self.assertIn("stopped arriving", h.check(True, 106))
+
+    def test_a_noise_filter_is_no_muted_microphone(self):
+        """He was heard, and then his noise filter sends exact silence for as long as he only listens."""
+        from listening import Health
+        h = Health(); h.check(True, 0)
+        for n in range(1, 200):
+            h.feed(b"\x01\x00" if n in (3, 90) else bytes(32000), n)
+            self.assertEqual(h.check(True, n), "", n)
 
     def test_fault_is_said_once_and_ducking_ends_when_capture_ends(self):
         from listening import Listening as Monitor
@@ -123,12 +131,12 @@ class Listening(unittest.TestCase):
             s.speaking = False
             s.sound(b"\x01\x00" * 512)              # the microphone has sound again
             self.assertEqual(m.said, "", "sound again resets the warning at once")
-            for step in range(301, 431):             # muted again: 13 s later it may be said once more
+            for step in range(301, 431):             # he was heard, so silence is his noise filter: not said again
                 clock[0] = step / 10
                 s.sound(bytes(1024))
                 if step % 5 == 0:
                     m.poll()
-            self.assertEqual(len(s.voice.words), 2, s.voice.words)
+            self.assertEqual(len(s.voice.words), 1, s.voice.words)
 
             s.limits()
             self.assertEqual(ends, ["Nobody spoke, so I hung up."])

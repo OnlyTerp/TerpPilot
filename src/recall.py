@@ -8,6 +8,7 @@ import threading
 import time
 
 import addressed
+import likely
 import mends
 import words
 
@@ -94,6 +95,9 @@ _BARE = re.compile(rf"(?i)\W*(?:(?:hey|hay|he|hi|hello|a|ay|aye|eh|ey|8|okay|ok|
 _TOWARDS = re.compile(r"(?i)\W*(?:(?:send|give|schick|gib)\b|(?:to|an)\s|i['’]?m (?:in|an?|on)\b)")
 # "No, wait" as the speech model writes it now and then. Only while the message is still here
 _NO_WAY = re.compile(r"(?i)\W*(?:no|now|know)\W+(?:way|wait|weight|bye)(?:\W+(?:to|too|don['’]?t|do not|no|wait))*\W*")
+_NO_THEN = re.compile(r"(?i)\W*(?:(?:oh|um|uh|sorry|actually)\W+)*(?:(?:no|now|know)\W+(?:way|wait|weight)|wait\W+no|no\b(?=\s*[,.;:!\u2013\u2014-]))\W*")
+_ASKS_WHO = re.compile(r"(?i)(?:ask|tell|use|give it to|send it to|i mean[t]?)(?:\W+(?:o|oh|on|in|for))?\W*")
+_SWITCHES = "askomp", "askompinstead", "tellomp", "useomp", "askhermes", "askhermesinstead", "tellhermes", "askt3kode", "askt3kodeinstead", "tellt3kode"
 _NO_FIRST = re.compile(r"(?i)\W*(?:no|nope|nein|non|não|nao)\b")
 _PAUSE = re.compile(r"[\s.,;!\u2026]+$")
 _ASKED = re.compile(rf"(?i)(?<!\w){_ANY}(?!\w)")
@@ -122,6 +126,69 @@ def correction(text, origin=""):
 
 def marked(text):
     return bool(_MARKS.intersection(re.sub(r"[^\w'’]+", " ", text.lower()).replace("’", "'").split()))
+
+
+def garbled(text):
+    """"No wait, ask OMP instead", of which the end did not get through, or came out as "Asco": he takes it away from somebody, and who gets it was not understood.
+    "No wait, the settings page" is no such thing. That is about the task."""
+    m = _NO_THEN.match(text)
+    rest = m and text[m.end():]
+    if not rest or len(words.clean(rest)) > 4 or re.search(r"(?i)\b(?:the|a|an|my|your|this|that|it|him|her|them)\b", rest):
+        return False
+    said = re.sub(r"\W", "", rest.lower()).replace("c", "k")
+    return bool(_ASKS_WHO.fullmatch(rest)) or any(difflib.SequenceMatcher(None, said, x).ratio() > .75 for x in _SWITCHES)
+
+
+# "No wait", "wait no", "actually no", "scratch that" at the end of a request: something of it no longer holds. "No wait time is needed" and "no, wait for the build" are about the task
+_BUT_NO = re.compile(r"(?i)\W*(?:(?:oh|um|uh|sorry)\W+)*(?:(?:no|now|know)\W+(?:wait|weight)|no\W+way|wait\W+no|actually\W+no|scratch that)\b(?!\s+(?:time|times|list|state|states|for|until|till)\b)[\s,.;:!\u2026\u2013\u2014-]*")
+_SWITCH = likely.Sounds([f"{verb} {name}{end}" for verb in ("ask", "tell", "go ask", "give it to", "send it to") for name in ("OMP", "Hermes", "T3 Code", "tree code", "tea three code", "Codex", "Claude") for end in (" instead", "")])
+_BROKEN = re.compile(r"\w[-–—]\W*$")
+_INSTEAD = re.compile(r"(?i)[\s,]*\binstead\W*$")
+_FIRST = re.compile(r"(?i)^\W*(?:(?:just|please|then|now|um|uh|oh|sorry|i mean|let's|lets)\W+)*")
+# What makes it certain that the words change the task: they name a thing, a place or a time, or they are an order of their own
+_THING = re.compile(r"(?i)\b(?:the|an?|my|your|our|his|their|this|that|these|those|it|them|first|second|third|fourth|last|next|previous|other|ones?|all|both|only|not|without|every|each)\b|^(?:on|in|at|by|from|with|for|until|before|after|as|about)\s+\w|\d")
+_ORDER = re.compile(r"(?i)^(?:(?:also|first|only|don't|do not)\s+)*(?:run|write|add|fix|make|build|test|deploy|review|draft|create|remove|delete|rename|move|put|set|keep|skip|leave|start|change|turn|open|close|show|list|find|look|read|explain|summari[sz]e|sort|"
+                    r"translate|call|commit|push|merge|revert|update|upgrade|install|refactor|clean|check|compare|count|print|save|use|try|include|exclude|wait|begin|finish|drop|replace|convert|export|import|search|plan|mock|port|log|cut|shorten|split|join|paint|color|colour|name|go with|go for|go back)\s+\w")
+_ASKS = re.compile(r"(?i)^(?:ask|asked|asks|as[ck]o\w*|tell|told|give|send|use|us|as|go|hand)\b")
+_ASKS_ONE = re.compile(r"(?i)^(?:ask|asked|asks|as[ck]o\w*|tell|told)\b")
+_HANDS = re.compile(r"(?i)(?:give|get|send|hand|pass) (?:it|that|this) (?:over )?to (?!(?:the|an?|my|our|me|him|them|us)\b)[\w'-]+(?: [\w'-]+)?")
+NEAR = .25                # how near these sounds are to "ask OMP instead" and the like. Measured with 14 voices: of 470 spoken corrections none is
+# The same without a full stop, or half understood: "check the bill no wait as T3 code instead". Only what sounds like another name counts there
+_RUN_ON = re.compile(r"(?i)\b(?:(?:no|know)\W+(?:wait|weight|way|wake|waste)|wait\W+no|actually,?\W+(?:no|know|now)|(?:scratch|crash|stretch|fresh) that)\b[\s,.;:!…–—-]*(?:till\s+)?(?P<rest>\S.*\binstead\W*)$")
+_SOMEBODY = re.compile(r"(?i)(?:ask|tell) (?:me|him|her|them|us)(?: to \w+ .+| (?:first|before|when|if|about|for) .*)?")
+
+
+def changes_task(rest):
+    """Behind a "no wait": is it certain that these words change what is to be done, "the settings page", "use blue instead", and do not name who gets it?
+    A name of these is often misheard, "just go and pee instead", so whatever is not certain is not: he is asked, and nothing is sent."""
+    instead, said = bool(_INSTEAD.search(rest)), _FIRST.sub("", _INSTEAD.sub("", rest)).strip(" .,;:!?\u2026-")
+    if not words.clean(said) or _BROKEN.search(rest):       # it breaks off
+        return False
+    if _SOMEBODY.fullmatch(said) and not _ASKED.search(said):
+        return True
+    if _ASKS_ONE.match(said) or instead and (_HANDS.fullmatch(said) or _ASKED.search(said)):
+        return False
+    many = len(words.clean(said))
+    if many < 8 and float(_SWITCH.near(likely.sound(f"{said} instead" if instead else said)).min()) <= NEAR and (_ASKS.match(said) or not (_ORDER.match(said) if instead else _THING.search(said))):
+        return False
+    if _THING.search(said) or _ORDER.match(said):
+        return True
+    return not instead and many < 4 and not _ASKS.match(said)        # "Spanish", "blue"
+
+
+def names_another(rest):
+    """Do these words name who should get it instead, however they were written down?"""
+    said = _FIRST.sub("", _INSTEAD.sub("", rest)).strip(" .,;:!?")
+    return bool(_HANDS.fullmatch(said) or len(words.clean(said)) < 8 and (_ASKED.search(said) or not _SOMEBODY.fullmatch(said) and float(_SWITCH.near(likely.sound(f"{said} instead")).min()) <= NEAR))
+
+
+def without(body):
+    """The task without the words at its end that only take it away from somebody."""
+    for m in re.finditer(r"[.!?\u2026]+\s+|\s*[,;\u2013\u2014]\s+", body):
+        rest = body[m.end():]
+        if _NO_WAY.fullmatch(rest) or garbled(rest):
+            return body[:m.start()] + (m[0].strip() if m[0].strip()[0] in ".!?\u2026" else "")
+    return body
 
 
 def other_task(text):
@@ -157,7 +224,7 @@ def meant(text, unsent=False, origin=""):
             return "back"                       # "No, not ...": the name is still to come
     elif (app := other(text)) and app != origin:
         return app
-    if _WHO.fullmatch(text) or (m := _I_MEANT.fullmatch(text)) and sounds(m["rest"]) and not _ASKED.search(m["rest"]):
+    if _WHO.fullmatch(text) or unsent and garbled(text) or (m := _I_MEANT.fullmatch(text)) and sounds(m["rest"]) and not _ASKED.search(m["rest"]):
         return "who"
     if _WAITS.fullmatch(text) or _TELL.fullmatch(text) or unsent and _NO_WAY.fullmatch(text):
         return "back"
@@ -547,6 +614,7 @@ class Recall:
         body, out = self.banned
         if body == f.body and app in out:       # not for this request, however it came to that
             return self.soon(f"I have not sent it, because you said not {name}. Say the whole request again if {name} should get it.")
+        f.body = without(f.body)
         if not f.exact:                         # a chat or project of the one app is not one of the other
             return self.soon(addressed.opened(self.s, "Hey " + name))
         self.send(f"Hey {name}, {'start a new chat to ' if f.act == 'new' else ''}{f.body}")
@@ -634,7 +702,7 @@ def of(session):
 
 def within(goal):
     """"Hey OMP, draft a test plan. No, I meant Hermes" in one breath: the request without its end, and what the end does to it. None if it is an ordinary request."""
-    if words.quotes(goal):
+    if words.quotes(goal) and not (_BROKEN.search(goal) and not words.quotes(re.split(r"(?<=[.!?…])\s+", goal)[0])):       # "No wait, ask a-" breaks off, and is nothing that somebody should be told
         return
     from agents import _addressed
     whole = _addressed(goal)
@@ -648,6 +716,10 @@ def within(goal):
                 what = then
             else:
                 more = ""
+        if not what and garbled(rest):
+            what = "who"
+        if what in ("", "else", "who") and (no := _BUT_NO.match(rest)) and words.clean(rest[no.end():]):
+            what, more = ("" if what == "who" else what, more) if changes_task(rest[no.end():]) else ("who", "")
         if what in (*APPS, "who") or what == "back" and m[0].strip()[0] in ".!?\u2026":
             front = goal[:m.start()] + (m[0].strip() if m[0].strip()[0] in ".!?\u2026" else "")
             got = asked(front)
@@ -655,6 +727,8 @@ def within(goal):
                 return f"{front} {more}" if len(words.clean(more)) > 2 else front, got, what
         if m[0].strip()[0] in ".!?\u2026" and _NO_WAY.fullmatch(rest) and (got := asked(goal[:m.start()] + ".")):
             return goal[:m.start()] + ".", got, "back"
+    if (m := _RUN_ON.search(goal)) and names_another(m["rest"]) and not changes_task(m["rest"]) and (got := asked(goal[:m.start()].rstrip(" ,.;:") + ".")):
+        return goal[:m.start()].rstrip(" ,.;:") + ".", got, "who"
     if whole and whole[0] in APPS and whole[1] in ("ask", "new") and _NO_WAIT.match(whole[2]):
         return goal, whole, "else"              # there is no task yet
 

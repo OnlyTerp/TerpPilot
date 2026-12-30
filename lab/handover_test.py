@@ -184,7 +184,7 @@ def sheet():
 
 def resumed():
     """Run the queued continuations on the session's worker. The last one must still get its turn."""
-    import app, handover as h, queue
+    import app, bars, handover as h, queue
     from unittest.mock import patch
 
     jobs, replies, noted, ran = queue.Queue(), [], [], []
@@ -202,7 +202,7 @@ def resumed():
         return page
     s = Fake(jobs=Fake(put=jobs.put, get=jobs.get_nowait), epoch=1, state="idle", dictation=Fake(on=False), going=None,
              host=Fake(addons={}, shown=0, noted=lambda goal, answer: noted.append(answer["steps"])),
-             desktop=Fake(known=known), terppilot=Fake(run=run, halted=False), lane=threading.RLock(), goals=-100, wrote=0, only_shown=False,
+             desktop=Fake(known=known), terppilot=Fake(run=run, halted=False, bars=bars.Bars()), lane=threading.RLock(), goals=-100, wrote=0, only_shown=False,
              push=noop, tell=noop, rests=noop, log=noop, done_quietly=noop, aside=lambda: False, offers=lambda *a: {})
     s.speech_cut, s.voice_app = 0, None
     s.chess_revision, s.chess_report = 0, ""

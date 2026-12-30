@@ -47,10 +47,37 @@ class Hey(agent_wake_test.Proof):
                 self.assertFalse(self.speak(hey, wake.HELD + 20))
                 self.assertLessEqual(len(self.looks), 2)
 
+    def test_soft_ending_cannot_turn_a_stop_or_no_into_yes(self):
+        for early, final, expected in (("Yes.", "Stop.", "Stop."), ("Yes.", "No.", "No."),
+                                       ("No.", "Stop.", "Stop."), ("Stop.", "Yes.", "Stop."),
+                                       ("No.", "Yes.", "No."), ("Stop.", "", "Stop.")):
+            with self.subTest(early=early, final=final):
+                w, handed = self.w, []
+                w.fresh()
+                w.mode, w.first, w.since = "said", False, wake.time.monotonic()
+                w.hand = lambda text: handed.append(text)
+                self.text = early
+                self.frames(12, True)
+                self.frames(wake.EARLY)
+                self.assertEqual(w.former, early)
+                self.text = final
+                for _ in range(wake.DONE - wake.EARLY):
+                    w.goes_on(np.full(wake.FRAME, .015, dtype=np.float32))
+                self.assertEqual(handed, [expected])
+
     def test_noise_costs_no_look(self):
         for loud in (3, 7):
             self.assertFalse(self.speak(loud, 100, 0))
             self.assertEqual(self.looks, [])
+
+    def test_quiet_end_of_name_before_a_louder_request(self):
+        """The voice detector stays on through a soft sound between words. The next word is not another speaker."""
+        self.w.talks = lambda frame: float(frame[0] > 0)
+        self.w.hears = lambda sound: float(sound.max()) > .075 and np.any(np.isclose(sound, .08))
+        for level, count in ((.08, 9), (.006, 14), (.105, 12), (0, wake.REST)):
+            for _ in range(count):
+                self.w.waits(np.full(wake.FRAME, level, np.float32))
+        self.assertEqual(self.w.mode, "said")
 
     def test_ordinary_talk_is_looked_at_once(self):
         self.assertFalse(self.speak(20, 15, 200))

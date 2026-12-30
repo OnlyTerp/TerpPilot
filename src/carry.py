@@ -10,6 +10,7 @@ this program's own copy of it those answer with the place that is meant, for the
 """
 import ctypes as c
 import os
+import re
 import threading
 import time
 from collections import deque
@@ -540,6 +541,69 @@ def wrapped(paths):
 shell.ILCreateFromPathW.restype, shell.ILCreateFromPathW.argtypes, shell.ILFree.argtypes = c.c_void_p, [w.LPCWSTR], [c.c_void_p]
 
 
+def is_paper(window_id):
+    """Does a text field that is nearly all of this window have the cursor, one of Windows' own with many lines, where Enter begins a new one? That is an editor such as Notepad.
+    The box of a chat is a small one below what was said, and a dialog's gives Enter to its button."""
+    i = Input(c.sizeof(Input))
+    if not isinstance(window_id, int) or not u.GetGUIThreadInfo(u.GetWindowThreadProcessId(window_id, None), c.byref(i)) or not i.focus or not re.match(r"(?i)edit$|richedit", kind(i.focus)):
+        return False
+    u.GetWindowLongW.argtypes, u.GetClientRect.argtypes, u.GetWindowRect.argtypes = [w.HWND, c.c_int], [w.HWND, c.POINTER(w.RECT)], [w.HWND, c.POINTER(w.RECT)]
+    box, all_, style = w.RECT(), w.RECT(), u.GetWindowLongW(i.focus, -16)
+    u.GetWindowRect(i.focus, c.byref(box)), u.GetClientRect(window_id, c.byref(all_))
+    return bool(style & 0x4 and not style & 0x800 and kind(window_id) != "#32770" and (box.right - box.left) * (box.bottom - box.top) > .8 * all_.right * all_.bottom > 0)      # many lines, not only for reading; no dialog
+
+
+def renaming(window_id):
+    """The name that a file or a folder has now, while File Explorer shows the box to give it another one and that box has the cursor, and what stands in the box. None: no such box, or several are renamed
+    at once. It goes by where the box is, inside the list of the files or the tree of the folders. The address and the search field are elsewhere, whatever they are called."""
+    i = Input(c.sizeof(Input))
+    if not u.GetGUIThreadInfo(u.GetWindowThreadProcessId(window_id, None), c.byref(i)) or not i.focus or kind(i.focus) != "Edit":
+        return None
+    u.GetParent.restype, u.GetParent.argtypes = w.HWND, [w.HWND]
+    up = i.focus
+    while (up := u.GetParent(up)) and up != window_id and kind(up) not in ("SHELLDLL_DefView", "SysTreeView32"):
+        pass
+    if not up or up == window_id:
+        return None
+    a = pages.client()
+    try:
+        there = a.ElementFromHandle(up).FindAll(4, a.CreatePropertyCondition(30079, True))          # what is selected
+        there = [e for e in map(there.GetElement, range(there.Length)) if e.CurrentControlType in (50007, 50024, 50029)]        # an item of a list, a tree or a table
+        return (there[0].CurrentName or "", a.ElementFromHandle(i.focus).GetCurrentPropertyValue(pages.VALUE) or "") if len(there) == 1 else None
+    except comtypes.COMError:                   # it closed just now
+        return None
+
+
+def new_name(window_id, text, whole):
+    """The name to type into the box where File Explorer takes another one, without an ending that stands there already. Windows hides the endings, or keeps the one behind the marked part of the name:
+    "letter.txt" became "letter.txt.txt". whole: it takes the place of all that stands in the box, not only of the marked part. Gives that name, and the ending that Windows hides here."""
+    if not (names := renaming(window_id)):
+        return text, ""
+    old, box = names
+    behind, i, got = "", Input(c.sizeof(Input)), c.c_size_t()
+    if not whole and u.GetGUIThreadInfo(u.GetWindowThreadProcessId(window_id, None), c.byref(i)) and i.focus:
+        if u.SendMessageTimeoutW(i.focus, 0xB0, 0, 0, 2, 500, c.byref(got)):           # which part is marked
+            behind = box[got.value >> 16 & 0xffff:]
+    real = [os.path.basename(p) for h, _, paths in folders() if h == window_id for p in paths]
+    real = [x for x in real if x.casefold() == old.casefold() or x.casefold().startswith(old.casefold() + ".") and "." not in x[len(old) + 1:] and os.path.splitext(x)[1]]
+    hidden = real[0][len(old):] if len(real) == 1 else ""
+    ending = behind + hidden
+    return text[:-len(ending)] if ending.startswith(".") and text.casefold().endswith(ending.casefold()) and len(text) > len(ending) else text, hidden
+
+
+def real_names(window_id, shown):
+    """The files in this folder window that are called more than the list shows, because Windows hides their endings. shown: what the list says. Not on another PC, which may take long to answer."""
+    path = shows(window_id, "")[0]
+    if not path or path.startswith("\\\\"):
+        return []
+    try:
+        with os.scandir(path) as there:
+            names = [x.name for x, _ in zip(there, range(5000))]
+    except OSError:
+        return []
+    return [x for x in names if x not in shown and "." in x[1:] and x.rpartition(".")[0] in shown]
+
+
 def folders(quick=False):
     """The folder windows that are open, every tab: the window, the folder it shows, and the things picked out in it, by path.
     quick: without what is picked out, which takes a second for 1,500 things, and without a look at the folder, which can lie on a server that does not answer."""
@@ -587,7 +651,7 @@ def tab(h):
     return hits[0] if len(hits) == 1 else None
 
 
-def shows(h, name):
+def shows(h, name, *, selection=False, select=""):
     """What he sees in that folder window: (the folder, []), or for search results, Home, This PC and the like ("", [the one thing on the disk that the entry of this name stands for])."""
     import pythoncom
     out = []
@@ -595,7 +659,32 @@ def shows(h, name):
     def look():
         if not (x := tab(h)):
             return "", []
-        path = str(x.Document.Folder.Self.Path)
+        doc = x.Document
+        path = str(doc.Folder.Self.Path)
+        if select:
+            # Select only in the same tab and folder, after Explorer has
+            # noticed the new entry. Do not steal focus or open the item.
+            same = lambda p, q: os.path.normcase(p) == os.path.normcase(q)
+            if not same(path, os.path.dirname(select)):
+                return path, []
+            item = doc.Folder.ParseName(os.path.basename(select))
+            if not item or not same(item.Path, select):
+                return path, []
+            # ParseName sees the disk before the view can select the item.
+            # Stop if the user has selected something else in the meantime.
+            before = [str(i.Path) for i in doc.SelectedItems()]
+            end = time.monotonic() + .8
+            while same(doc.Folder.Self.Path, path) and time.monotonic() < end:
+                doc.SelectItem(item, 1 | 4 | 8 | 16)
+                after = [str(i.Path) for i in doc.SelectedItems()]
+                if after != before or len(after) == 1 and same(after[0], select):
+                    return path, after
+                time.sleep(.04)
+                if (after := [str(i.Path) for i in doc.SelectedItems()]) != before:
+                    return path, after
+            return path, []
+        if selection:
+            return path, [str(i.Path) for i in doc.SelectedItems()]
         return (path, []) if os.path.isdir(path) else ("", real(x.Document.Folder.Items(), name) if name else [])
 
     def go():

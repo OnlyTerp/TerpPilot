@@ -298,7 +298,7 @@ def after_a_press():
         def ask(self, text, on_text=None, picture=None): self.asked.append(text); on_text(self.answers.pop(0) + "\n"); return dict(final="", text="")
         def drop(self): return True
         def gone(self): return False
-    real, F = native.u, types.SimpleNamespace; native.u = F(IsWindow=lambda h: 1, IsWindowVisible=lambda h: 1, IsWindowEnabled=lambda h: True)
+    real, F = native.u, types.SimpleNamespace; native.u = F(IsWindow=lambda h: 1, IsWindowVisible=lambda h: 1, IsWindowEnabled=lambda h: True, EnumWindows=lambda *a: 1)
     try:
         for name, told in (("Submit", True), ("Show more", False)):
             rows = made(column((E, "Name*"), (E, "Town*", dict(value="x")), (B, name))); at = rows[-1]["id"]

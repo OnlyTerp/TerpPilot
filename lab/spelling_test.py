@@ -18,7 +18,7 @@ def check(name, got, want=True):
 
 SPELLED = {         # as listeners write it down -> what is typed
     "Spell T E R P": "terp", "Spell T-E-R-P.": "terp", "Spell T. E. R. P.": "terp", "Spell T.E.R.P.": "terp", "Spell T, E, R, P.": "terp", "Spell TERP.": "terp", "spell t e r p": "terp", "Spell: T E R P": "terp", "Spell, T-E-R-P": "terp", "Spell T - E - R - P": "terp",
-    "Spell T\u2014E\u2014R\u2014P": "terp", "Spell T-E-RP": "terp", "Spell T... E... R... P...": "terp", "SPELL T E R P": "terp", "Can you spell T E R P please?": "terp", "Okay, spell T-E-R-P for me": None,
+    "Spell T\u2014E\u2014R\u2014P": "terp", "Spell T-E-RP": "terp", "Spell T... E... R... P...": "terp", "SPELL T E R P": "terp", "Can you spell T E R P please?": "terp", "Okay, spell T-E-R-P for me": "terp",
     "Spell alpha bravo seven": "ab7", "Spell Alpha, Bravo, 7.": "ab7", "spell Alfa Bravo 7": "ab7", "Spell Alpha-Bravo-7": "ab7", "Spell Juliett Oscar Hotel November": "john", "spell x-ray yankee zulu": "xyz", "Spell X-Ray, Yankee, Zulu.": "xyz", "spell whisky whiskey xray": "wwx",
     "spell capital j o h n dot smith at sign example dot com": "John.smith@example.com", "Spell capital J-O-H-N dot Smith at sign example.com": "John.smith@example.com", "Spell Capital J, O, H, N, dot Smith, at sign, example dot com.": "John.smith@example.com",
     "spell j o h n dot smith at example dot com": "john.smith@example.com", "Spell J-O-H-N.smith@example.com": "john.smith@example.com", "Spell john.smith@example.com.": "john.smith@example.com", "spell john at sign example dot com": "john@example.com", "Spell john at example.com": "john@example.com",

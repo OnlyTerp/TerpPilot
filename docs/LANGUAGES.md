@@ -67,6 +67,7 @@ The words for sending, posting, buying, deleting, installing, signing out and th
   ```
 
   Write `cpu` instead of `gpu` without an NVIDIA card.
+- **[Parakeet](LOCAL.md#fewer-mistakes-on-any-pc)** hears German, Spanish, French and 21 more languages of Europe, besides English, with one model. The start phrase, **Detect** and languages it does not know still need the model above.
 - **A speech server** needs a model that knows your language. TerpPilot cannot check that.
 - **ElevenLabs** is told which language you chose.
 

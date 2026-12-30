@@ -190,8 +190,8 @@ class Pilot(
             return Outcome(status, say, aloud, shownLines.toList(), reversible, now() - began, usedModel, english = english)
         }
 
-        fun finish(status: Status, line: Line): Outcome {
-            if (status == Status.ASK && later.added.isEmpty()) unanswered = Unanswered(line.key, goal, epoch, now())
+        fun finish(status: Status, line: Line, askedGoal: String = goal): Outcome {
+            if (status == Status.ASK && later.added.isEmpty()) unanswered = Unanswered(line.key, askedGoal, epoch, now())
             val shown = says(line)
             // "I stay out of passwords" is no secret, but what is kept is searched for that word. So it is shown, and goes nowhere else.
             val own = containsSecret(line.key.english) && line.args.none { containsSecret(it.toString()) }
@@ -281,6 +281,8 @@ class Pilot(
                 Line.Key.CLARIFY_VOLUME -> if (!Answers.phoneVolume(goal)) null
                     else Gate.numberAmount(last.goal)?.takeIf { it in 0..100 }?.let { phone("volume", "to" to it) }
                 Line.Key.TORCH_WHICH -> Answers.switched(goal)?.let { phone(if (it) "flashlight on" else "flashlight off") }
+                Line.Key.WHICH_CITY -> if (Trust.answer(goal) != null || Reflexes.read(goal, null, emptyList()) != null) null
+                    else ReflexWorldTime.reply(last.goal, goal)
                 // Only the name of a control. "No" and "Back" stay what they are, "none" is no name, and "open Maps" opens Maps, whatever a page calls its buttons.
                 Line.Key.CLARIFY_WHICH_ONE -> if (shows.containsMatchIn(last.goal) || Trust.answer(goal) != null || noName.matches(goal.trim()) ||
                     Reflexes.read(goal, null, runInterruptible { phone.apps() }) != null) null
@@ -352,7 +354,8 @@ class Pilot(
             }
             val parts = Reflexes.split(goal).takeIf { it.size > 1 || !Reflexes.hasJoin(goal) }
                 ?: Reflexes.split(goal, runCatching { runInterruptible { phone.apps() } }.getOrDefault(emptyList()))
-            val moves = asking?.let { answered(it) }?.let(::listOf) ?: parts.map { part ->
+            val reply = asking?.let { answered(it) }
+            val moves = reply?.let(::listOf) ?: parts.map { part ->
                 Reflexes.read(part, null, emptyList())?.let { move ->
                     if (move is Move.Do && move.steps.singleOrNull()?.act == "settings") {
                         // The app in front can have a page of its own with that name.
@@ -380,7 +383,9 @@ class Pilot(
                 is Move.Refuse -> return move.line?.let { finish(Status.FAIL, it) } ?: finish(Status.FAIL, move.words)
                 Move.Undo -> undo()
                 is Move.Tell -> {
-                    move.line?.takeIf { it.key in questions }?.let { return finish(Status.ASK, it) }
+                    move.line?.takeIf { it.key in questions }?.let { line ->
+                        return finish(Status.ASK, line, asking?.takeIf { reply != null && it.key == line.key }?.goal ?: goal)
+                    }
                     addReply(Services.Reply(move.words, move.line))
                 }
                 is Move.State -> addReply(services.reply(Step("do" to "state", "kind" to move.name), look().screen))
@@ -618,8 +623,14 @@ class Pilot(
             if (edits.isEmpty()) throw Trouble(Line(Line.Key.NOTHING_TO_UNDO))
             val restore = edits.asReversed().toList()
             seal()
+            val initial = look().seen
+            val verified = mutableSetOf<Int>()
             for (edit in restore) {
-                val page = look().seen
+                if (verified.add(edit.after.id) && (!edit.screen.samePage(initial) || initial?.row(edit.after.id) != edit.after))
+                    throw Trouble(Line(Line.Key.UNDO_CHANGED))
+            }
+            for ((index, edit) in restore.withIndex()) {
+                val page = if (index == 0) initial else look().seen
                 if (!edit.screen.samePage(page) || page?.row(edit.after.id) != edit.after)
                     throw Trouble(Line(Line.Key.UNDO_CHANGED))
                 shown = page
@@ -1087,6 +1098,7 @@ class Pilot(
 
         fun recordEdit(step: Step, old: Row, page: Seen, after: Seen?) {
             lastPress = null
+            if (!reversible || serviceUndo) seal()
             val same = after?.takeIf { it.samePage(page) && !it.partial }?.row(old.id)?.takeIf { it.kind == old.kind && it.label == old.label }
             val current = same ?: after?.let { twin(old, page, it) }
             if (current == null || current.secret || current.code != old.code) {
@@ -1094,8 +1106,10 @@ class Pilot(
                 throw Unsure(Line(Line.Key.CHECK_WHAT_CHANGED))
             }
             val reverse = if (old.kind.holdsText) {
-                if (step.act == "set" && !Words.stands(current.value, wanted(step, old)))
+                if (step.act == "set" && !Words.stands(current.value, wanted(step, old))) {
+                    seal()
                     throw Unsure(Line(Line.Key.CHECK_WHAT_WRITTEN))
+                }
                 typed = Gate.Typed(current.label, current.value).also { written += it.copy(before = old.value) }
                 Step("do" to "set", "id" to old.id, "value" to old.value)
             } else {
@@ -1107,7 +1121,6 @@ class Pilot(
                 Step("do" to "click", "id" to current.id)
             }
             if (old == current) return
-            if (!reversible || serviceUndo) seal()
             edits.add(Edit(after!!.copy(rows = emptyList(), selection = null), current, reverse))
             reversible = true
         }
@@ -1217,7 +1230,8 @@ class Pilot(
                         }
                     }
                 } catch (e: Trouble) {
-                    if (e is Blocked || approved) throw e
+                    // A lock ends this request, even if the phone unlocks before another model turn.
+                    if (e is Blocked || approved || e.line?.key == Line.Key.UNLOCK_FIRST) throw e
                     if (repairs++ >= 2) return unproven()
                     emit(Event.Repair(if (failedProof) "The check failed." else "A step did not work."))
                     val why = e.message ?: uncertainLine.toString()

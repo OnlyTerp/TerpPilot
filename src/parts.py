@@ -7,6 +7,7 @@ import http.client
 import ipaddress
 import math
 import os
+import platform
 import re
 import tomllib
 from pathlib import Path
@@ -19,10 +20,10 @@ FILE = Path(os.environ.get("TERPPILOT_SETUP") or HERE.parent / "data" / "setup.t
 BRAINS = ("claude", "chatgpt", "api", "local")
 MODELS = dict(claude=("claude-sonnet-5-6", "claude-opus-5-6"), chatgpt=("gpt-6.2-sol", "gpt-6.3-astra"), anthropic=("claude-sonnet-5-6", "claude-opus-5-6"))      # who plans, who thinks
 MIND = dict(use=str, model=str, effort=str, maker=str, address=str, key=str, context=int, sees=bool, rules=str, extra=dict, plan_only=bool)
-FIELDS = dict(brain=MIND, thinker=dict(MIND, same_api_model=bool), spare=MIND, voice=dict(use=str, name=str, engine=str, speed=int, loud=int, address=str, model=str, speaker=str, spare=bool, key=str), ears=dict(use=str, device=str, address=str, model=str, key=str, names_at=str), addons=dict(use=list, leave_out=list, extra=list))
+FIELDS = dict(brain=MIND, thinker=dict(MIND, same_api_model=bool), spare=MIND, voice=dict(use=str, name=str, engine=str, speed=int, loud=int, address=str, model=str, speaker=str, spare=bool, key=str), ears=dict(use=str, engine=str, device=str, address=str, model=str, key=str, names_at=str), addons=dict(use=list, leave_out=list, extra=list))
 SERVER = ("command", "args", "keys")
 CHOICES = {("brain", "rules"): ("auto", "short", "full"), ("brain", "use"): BRAINS, ("thinker", "use"): BRAINS, ("spare", "use"): BRAINS, ("brain", "maker"): ("anthropic", "openai"), ("thinker", "maker"): ("anthropic", "openai"), ("spare", "maker"): ("anthropic", "openai"),
-           ("voice", "use"): ("chatgpt", "local", "none"), ("voice", "engine"): ("auto", "windows", "kokoro", "piper", "server"), ("ears", "use"): ("auto", "elevenlabs", "large", "small", "tiny", "server", "off"), ("ears", "device"): ("auto", "gpu", "cpu")}
+           ("voice", "use"): ("chatgpt", "local", "none"), ("voice", "engine"): ("auto", "windows", "kokoro", "piper", "server"), ("ears", "use"): ("auto", "elevenlabs", "large", "small", "tiny", "server", "off"), ("ears", "device"): ("auto", "gpu", "cpu"), ("ears", "engine"): ("whisper", "parakeet")}
 
 HELPS = dict(claude="claude-haiku-5-5", anthropic="claude-haiku-5-5")       # the usual model of a [helper], where one is known
 FIELDS["helper"] = MIND
@@ -569,7 +570,7 @@ def told(setup=None, whose="your"):
     server = lambda m: f"{whose} speech server, {'on this PC' if at_home(m) else 'on another PC'}" + (f": {m['model']}" if m.get("model") else "")
     return dict(brain=one(s["brain"]), thinker=one(s["thinker"]), **(dict(helper=one(s["helper"])) if s.get("helper") else {}), **(dict(spare=one(s["spare"])) if s.get("spare") else {}),
                 voice=dict(chatgpt=f"ChatGPT live voice, on {whose} plan", local=server(s["voice"]) if s["voice"].get("engine") == "server" else f"speech on {whose} own PC", none="off, typing only")[s["voice"]["use"]],
-                ears=server(s["ears"]) if s["ears"]["use"] == "server" else dict(auto="the best this PC can run", elevenlabs=f"ElevenLabs Scribe v3 Live, with {whose} own key", large="the large model", small="the small model", tiny="the smallest model", off="off")[s["ears"]["use"]])
+                ears=server(s["ears"]) if s["ears"]["use"] == "server" else "Parakeet, on this PC" if s["ears"].get("engine") == "parakeet" and s["ears"]["use"] not in ("elevenlabs", "off") else dict(auto="the best this PC can run", elevenlabs=f"ElevenLabs Scribe v3 Live, with {whose} own key", large="the large model", small="the small model", tiny="the smallest model", off="off")[s["ears"]["use"]])
 
 
 def about(setup=None, short=False):
@@ -583,6 +584,18 @@ def about(setup=None, short=False):
             "Its brain can be a Claude plan, a ChatGPT plan, any model with an API key, or a local model through Ollama, LM Studio, llama.cpp or vLLM. Its voice can be ChatGPT's, one on the PC itself, or a speech server of their own, which can hear as well. With all of it on the PC, nothing leaves the PC. "
             "It works in apps and browsers in the background, draws on the screen, messages other AI agents and runs its own, and other agents can use it through MCP. It asks before it sends, posts, buys or deletes. "
             f"This copy runs on: planning {t['brain']}; hard thinking {t['thinker']};{small} voice {t['voice']}; speech recognition {t['ears']}." + takes_over(t))
+
+
+def installer(goal, text):
+    """For the planner, where a download is in question."""
+    if not re.search(r"(?i)download|install|herunterlad|descarg|t\u00e9l\u00e9charg|scarica|baixar", f"{goal} {text}"):
+        return ""
+    return f"\nThis PC has Windows on {chip()}. When he wants a program, download its finished installer for exactly that, without asking which one. Only he can ask for another system, a portable copy or the source code."
+
+
+def chip():
+    """As download pages call it. A Python for Intel on an ARM PC sees the PC all the same: Windows notes it beside."""
+    return "ARM64" if "ARM64" in (os.environ.get("PROCESSOR_ARCHITEW6432"), os.environ.get("PROCESSOR_ARCHITECTURE"), platform.machine()) or "ARM" in os.environ.get("PROCESSOR_IDENTIFIER", "").upper() else "Intel or AMD, 64-bit (x64)"
 
 
 def takes_over(t):

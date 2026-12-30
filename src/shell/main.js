@@ -4,6 +4,7 @@
    capsule    a clear stage that never changes size; the page grows and shrinks inside it, so nothing can flicker, jump or be cut off
    overlays   one per monitor, hidden until something is drawn, never in the way of a click
    panel      a normal window
+   lesson     the practice window. The bar stands in it for as long as it is open
    All places are in DIP (Electron's units); what the server sends and gets is in physical pixels. */
 const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, nativeTheme, screen, session, shell, systemPreferences } = require('electron')
 const fs = require('fs'), path = require('path')
@@ -15,7 +16,7 @@ const STAGE = { w: 760, h: 760 }, ROOM = 760, PAD = 64, ABOVE = 22, EDGE = 8    
 const BLANK = '#00000000', DARK = '#0c0e0a', ICON = path.join(__dirname, 'icon.ico')
 
 let key = '', socket = null, tray = null, capsule = null, panel = null, leaving = false, captured = flag('show-in-captures', '1') !== '0'
-let overlays = [], muted = false
+let overlays = [], muted = false, lesson = null, seat = false        // seat: does the bar stand in the practice window
 const born = process.getCreationTime(), marks = {}
 const mark = name => { marks[name] ??= Math.round(Date.now() - born) }
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.max(lo, v)))
@@ -119,6 +120,7 @@ function put(a) {
 }
 const hits = (r, q) => r.x < q.x + q.w && q.x < r.x + r.w && r.y < q.y + q.h && q.y < r.y + r.h
 function spot() {           // where it belongs now: home, or the nearest place that leaves the box it must avoid free
+  if (seat && lesson && lesson.isVisible() && !lesson.isMinimized()) { const b = lesson.getContentBounds(), a = { x: b.x + b.width / 2, y: b.y + b.height - SEAT }; return inside(a, nearest(a).workArea) }
   const d = nearest(home), w = d.workArea, on = home.x >= w.x && home.x <= w.x + w.width && home.y >= w.y && home.y <= w.y + w.height
   const a = inside(home, on ? w : d.bounds)          // it grows beside the taskbar, not over it, unless he put it there
   if (!block || !hits(around(a), block)) return a
@@ -223,7 +225,7 @@ function feel() {
 }
 function endDrag() {
   if (!drag) return
-  clearInterval(drag); drag = null; block = null
+  clearInterval(drag); drag = null; block = null; seat = false          // he wants it somewhere else, so it stays there
   home = inside(at); put(home); (saved.last ??= {}).capsule = corner(home); remember('capsule', { x: Math.round(home.x), y: Math.round(home.y) }); full()
 }
 function openCapsule() {
@@ -254,12 +256,25 @@ function room() {
     if (was !== o.told) { o.told = was; o.w.webContents.send('shell', m) }
   }
 }
-let writes = false
-function typing(on) {
+/* setFocusable hands the keyboard to the next window down, whatever that is: the taskbar, or one that nobody sees and that types nowhere, such as Cua Driver's own pointer.
+   So for this moment the bar goes right above the window he is in. Only the program can see which one that is: it says so with the shortcut, and else it is asked. */
+let writes = false, his = null, again = false, named = -1e9, turn = 0, asked = null
+const front = m => { his = m.window || null; again = !!m.again; named = Date.now(); asked && asked() }
+const whose = () => new Promise(done => { asked = () => { asked = null; done() }; say({ t: 'front' }); setTimeout(done, 150) })
+function above() {
+  capsule.setAlwaysOnTop(false)
+  try { return !!his && (capsule.moveAbove(`window:${his}:0`), true) } catch { return false }       // that one is closed by now
+}
+async function typing(on) {
   if (!capsule || on === writes) return writes
   writes = on
-  capsule.setAlwaysOnTop(false)       // setFocusable hands the keyboard to the next window down; for this moment that is the one he is in, not the taskbar
-  capsule.setFocusable(on); capsule.setSkipTaskbar(true); capsule.setAlwaysOnTop(true, 'screen-saver')
+  const mine = ++turn, had = !on && capsule.isFocused()
+  // Enter and Esc: at once, to where he came from. He went elsewhere himself: only the program knows where to, and he must not be pulled back
+  if (!(had ? !again && above() : on && Date.now() - named < 500)) {
+    his = null; await whose()
+    if (mine !== turn || !capsule) return writes
+  }
+  above(); capsule.setFocusable(on); capsule.setSkipTaskbar(true); capsule.setAlwaysOnTop(true, 'screen-saver')
   if (on) capsule.focus()
   return on && capsule.isFocused()
 }
@@ -294,7 +309,7 @@ function overlay(n, on) {
 }
 function up() {
   say({ t: 'shell up', pid: process.pid, ms: marks, windows: {
-    capsule: handle(capsule), panel: handle(panel),
+    capsule: handle(capsule), panel: handle(panel), practice: handle(lesson),
     overlays: overlays.map(o => ({ screen: o.screen, hwnd: handle(o.w), x: o.box.x, y: o.box.y, w: o.box.width, h: o.box.height, scale: o.scale })) } })
 }
 
@@ -346,6 +361,24 @@ function openPanel(page = '') {
   panel.on('closed', () => { panel = null })
 }
 
+/* ---- the practice window ---- */
+const SEAT = 18             // so far over its lower edge the bar stands
+function bench() {          // the page leaves room for the bar, as high as it is now
+  if (lesson && !lesson.isDestroyed()) lesson.webContents.send('shell', { do: 'bar', h: seat ? Math.round(box.h) + 2 * SEAT : SEAT })
+}
+function openPractice() {
+  if (lesson) { if (lesson.isMinimized()) lesson.restore(); lesson.show(); return }
+  const a = nearest(at || place()).workArea, width = Math.min(920, a.width), height = Math.min(720, a.height)
+  lesson = make('practice', { x: Math.round(a.x + (a.width - width) / 2), y: Math.round(a.y + (a.height - height) / 2), width, height, minWidth: Math.min(380, a.width), minHeight: Math.min(440, a.height),
+    titleBarStyle: 'hidden', titleBarOverlay: { color: BLANK, symbolColor: '#a0a69a', height: 44 }, backgroundColor: DARK }, url('/practice'))
+  const w = lesson, moved = () => { if (seat) settle(false) }
+  w.webContents.on('did-finish-load', bench)
+  w.once('ready-to-show', () => { if (w.isDestroyed()) return; seat = true; w.show(); settle(true); bench(); capsule && capsule.moveTop(); up() })
+  for (const e of ['move', 'resize', 'maximize', 'unmaximize']) w.on(e, moved)
+  for (const e of ['minimize', 'restore']) w.on(e, () => seat && settle(true))
+  w.on('closed', () => { if (lesson === w) { lesson = null; seat = false; settle(true) } })
+}
+
 /* ---- tray ---- */
 function menu() {
   tray.setContextMenu(Menu.buildFromTemplate([
@@ -369,7 +402,7 @@ const DO = {
     if (!m.length) { room(); return look() }         // nothing shown at all
     // the first one is the capsule, the others hang around it: together they have to fit on the screen (what stands beside it takes the side with room by itself)
     const w_ = Math.max(...m.filter(r => r.x < m[0].x + m[0].w && r.x + r.w > m[0].x).map(r => r.w)), h = m[0].y + m[0].h - Math.min(...m.map(r => r.y))
-    if (Math.abs(w_ - box.w) > .5 || Math.abs(h - box.h) > .5) { box = { w: w_, h }; if (!glide) settle(!!block) }
+    if (Math.abs(w_ - box.w) > .5 || Math.abs(h - box.h) > .5) { box = { w: w_, h }; if (!glide) settle(!!block); bench() }
     room(); look()
   },
   grow: (w, m) => { if (w === capsule) growStage(m); else if (w === panel) growPanel(m) },
@@ -400,11 +433,13 @@ const ORDER = {
   'show-overlay': m => overlay(m.screen, true), 'hide-overlay': m => { for (const o of overlays) if (!o.busy && (m.screen ?? o.screen) === o.screen) overlay(o.screen, false) },     // not when its page has just drawn something new
  
   'open-panel': m => openPanel(m.page), 'close-panel': () => panel && panel.hide(),
+  'open-practice': openPractice, 'close-practice': () => lesson && lesson.destroy(),
   'capture': m => { captured = m.on !== false; for (const w of BrowserWindow.getAllWindows()) w.setContentProtection(!captured) },      // on: he can record it
   'look': () => { if (looking && Date.now() - looked > 1500 && Date.now() - beat < 9000) odd('the bar had stopped looking for the mouse'); beat = Date.now(); if (looking) look() },           // from the program every few seconds, so that it cannot stay that way
   'clicked': m => capsule && !capsule.isDestroyed() && clicked(m),
   'let-go': letGo,
   'full': m => { film = m.box || null; full() },
+  front,
   'reader': m => app.setAccessibilitySupportEnabled(!!m.on),        // beside a screen reader the pages tell Windows what is on them, without waiting to be found
   'avoid': m => avoid(m), 'avoid-end': () => avoid(null), 'quit': () => leave('asked')
 }
@@ -470,6 +505,6 @@ Promise.all([secret, app.whenReady()]).then(([line]) => {
   let wait
   const changed = () => { clearTimeout(wait); wait = setTimeout(() => { if (leaving || !capsule) return; home = place(); block = null; settle(false); fitPanel(); mend(); full() }, 300) }
   for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, changed)
-  if (TEST) require('./test/hooks.js')({ ORDER, DO, say, setCursor: f => { cursor = f }, stop: () => clearTimeout(looking), win: n => n === 'capsule' ? capsule : n === 'panel' ? panel : overlays[+n.slice(8)]?.w, state: () => ({ solid, held, drag: !!drag, at, home, block, box, marks, menu: !!tray, silent: !!capsule?.webContents.isAudioMuted() }), changed })
+  if (TEST) require('./test/hooks.js')({ ORDER, DO, say, setCursor: f => { cursor = f }, stop: () => clearTimeout(looking), win: n => n === 'capsule' ? capsule : n === 'panel' ? panel : n === 'practice' ? lesson : overlays[+n.slice(8)]?.w, state: () => ({ solid, held, drag: !!drag, at, home, block, box, marks, menu: !!tray, silent: !!capsule?.webContents.isAudioMuted() }), changed })
   setTimeout(openTray, 400)
 }).catch(e => { console.error(String(e)); app.exit(3) })

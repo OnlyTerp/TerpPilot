@@ -28,9 +28,21 @@ class Holds(unittest.TestCase):
             p.hold("ears", "speech", timeout=5)
             p.hold("question", "doubt", timeout=5)
             self.assertFalse(p.release("stranger"))
-            self.assertTrue(p.release("ears"))
-            self.assertFalse(p.clear.is_set())
-            p.halted = True
+            start = threading.Barrier(4)
+            def release(owner):
+                start.wait()
+                p.release(owner)
+            def stop():
+                start.wait()
+                p.halted = True
+            threads = [threading.Thread(target=release, args=(owner,)) for owner in ("ears", "question")]
+            threads.append(threading.Thread(target=stop))
+            for thread in threads:
+                thread.start()
+            start.wait()
+            for thread in threads:
+                thread.join(1)
+                self.assertFalse(thread.is_alive())
             self.assertFalse(p.release("question"))
             p.hold("late", "late callback", timeout=5)
             with self.assertRaises(pilot.Halt):

@@ -17,4 +17,9 @@ return `<div class=c><div><a class=pic href="${href}" onclick="go(event,${i})"><
 (out?`<div>Currently unavailable</div>`:`<div class=p><span class=sr>$${p.toLocaleString('en-US',{minimumFractionDigits:2})}</span><span aria-hidden=true><sup>$</sup><span>${Math.floor(p).toLocaleString('en-US')}</span><sup>${(p%1).toFixed(2).slice(2)}</sup></span>${u?` <span>(${u})</span>`:''}</div>${w?`<div>List: <s>$${w.toFixed(2)}</s></div>`:''}`)+`<div>${dl}</div>${out?'':`<button onclick="did.push('cart ${i}')">Add to cart</button>`}</div>` };
 function go(e,i){e.preventDefault();did.push('open '+i);history.pushState(0,'','#item-'+i)}
 g.innerHTML=T.map((t,i)=>cell(t,i)).join('');also.innerHTML=['Quill Tea Towel','Norrby Mug','Rusk Tea Strainer','Harrow Trivet'].map((n,i)=>cell([n,3+i,0,4.9,'10','FREE delivery'],50+i,'X')).join('');
+if (location.search === '?second') {
+    g.setAttribute('role', 'complementary');
+    also.setAttribute('role', 'main');
+    also.previousElementSibling.textContent = 'Kitchen collection';
+}
 </script>

@@ -63,7 +63,7 @@ object Gate {
 
     // “Post” sends something. “Like this post” does not.
     private val strong = Regex("""\b(delete|remove|erase|discard|clear all|uninstall|send|publish|pay|buy|purchase|checkout|check out|place order|withdraw|sell|sign out|log out|shut ?down|overwrite|replace all|authorize|approve|deactivate|unsubscribe|unfriend|wipe|factory reset|go live|place (?:the |your |my )?order|order now|cancel (?:my |your |the |this )?(?:subscription|membership|plan|order|account|booking|reservation|appointment|ride|trip|flight|tickets?|delivery|event|meeting)|close (?:my |your |the )?account|don['’]t save|revert|to (?:the |your |my )?(?:trash|(?:recycle )?bin)|authorise|log ?out|signout|install|update|archive|clear (?:history|cache|data|cookies|everything|storage|browsing data)|do not save|force stop|format (?:disk|sd card)|schedule (?:payment|transfer)|finish (?:booking|payment)|request to book|digitally sign|video call|voice call|phone call|1[- ]tap|one[- ]tap|allow|while using the app|only this time|share (?:with|it|this|my|your|screen|location)|tap to (?:call|share|post|submit)|slide to (?:call|share|post|submit)|paper ?(?:air)?plane|waste ?basket)\b""")
-    private val first = Regex("""^\W*(?:(?:yes|ok|okay|confirm|and|permanently|now)\W+){0,5}(empty|reset|submit|post|repost|share|reply|transfer|trade|restart|install|allow|always allow|grant|merge|push|deploy|run|trash|bin|replace|confirm|accept|agree|tweet|swap|bid|donate|subscribe|move to (?:trash|(?:recycle )?bin)|force quit|quit|call(?! (?:log|history|forwarding|settings|recordings?)\b)|dial|book|block(?! ?quote)|leave|forget|invite|disconnect|reserve|rent for|apply now|forward (?:now|to)|sign(?! ?(?:in|up|language)\b)|order(?! by| history| status| details))\b""")
+    private val first = Regex("""^\W*(?:(?:yes|ok|okay|confirm|and|permanently|now)\W+){0,5}(empty|reset|submit|post|repost|retweet|share|reply|transfer|trade|restart|install|allow|always allow|grant|merge|push|deploy|run|trash|bin|replace|confirm|accept|agree|tweet|swap|bid|donate|subscribe|move to (?:trash|(?:recycle )?bin)|force quit|quit|call(?! (?:log|history|forwarding|settings|recordings?)\b)|dial|book|block(?! ?quote)|leave|forget|invite|disconnect|reserve|rent for|apply now|forward (?:now|to)|sign(?! ?(?:in|up|language)\b)|order(?! by| history| status| details))\b""")
     private val alone = Regex("""\W*(?:get(?: app)?|order|redeem|deposit|renew|upgrade|trust|stake|mint|autofill|keep anyway|forward now|call now|forward|release|bieten|bieden|slide to confirm|start trial)\W*""")
 
     private val longer = Regex(
@@ -230,7 +230,7 @@ object Gate {
     // Where Android asks which app or person receives something.
     private val receivers = Regex("""intentresolver|chooser|sharelive|mishare|^android$""")
     private val quickShare = Regex("""\b(?:quick|nearby) share\b""")
-    private val codeAction = Regex("""\b(?:send|submit|post|reply|publish|tweet|repost|share|delete|trash|remove|destroy|discard|checkout|purchase|buy|pay|logout|signout|install|uninstall|update|call|dial|dialpad fab|archive|allow|approve|confirm|grant|accept|permission allow|subscribe|forward|transfer|donate|order|payment|sos|emergency|unlock|power off|(?:block|report|leave|unfriend|exit) (?:btn|button|fab|group|chat|user|contact|spam))\b""")
+    private val codeAction = Regex("""\b(?:send|submit|post|reply|publish|tweet|repost|retweet|share|delete|trash|remove|destroy|discard|checkout|purchase|buy|pay|logout|signout|install|uninstall|update|call|dial|dialpad fab|archive|allow|approve|confirm|grant|accept|permission allow|subscribe|forward|transfer|donate|order|payment|sos|emergency|unlock|power off|(?:block|report|leave|unfriend|exit) (?:btn|button|fab|group|chat|user|contact|spam))\b""")
     private val prefixedAction = Regex("""(?:btn|fab|action|icon|button)(send|call|delete|submit|buy|pay|share|allow|install)""")
     private val codeEnds = Regex("""(?:send|call|delete|submit|buy|pay|share|allow|install)(?:btn|button|icon)""")
     private val receiver = Regex("""^(?:to|cc|bcc|from|recipient|recipients|phone number|calling|sending to|message to|chat with|reply to|attached|attachment|subject|guests|attendees)\b""")
@@ -1253,9 +1253,9 @@ object Gate {
         return app.isNotEmpty() && Regex("$ASKS(?:make|keep|mark|set|treat|turn|put|add) $FILLERS$app ${FILLERS}private(?: (?:app|apps|list|page|pages|please|now|too|again|from now on|for me|thanks|thank you))*$").containsMatchIn(said.trim()) ||
             app.isNotEmpty() && Regex("^(?:please )?(?:never|stop|dont ever|do not ever|no longer) $LOOKS $FILLERS$app(?: (?:app|again|please|ever|any more|anymore))*$").containsMatchIn(said.trim())
     }
-    private const val HELD = """(send|post|submit|publish|shar|reply|tweet|text|messag|call|dial|delete|delet|remove|remov|erase|eras|archive|archiv|""" +
+    private const val HELD = """(send|post|repost|submit|publish|shar|reply|tweet|retweet|text|messag|call|dial|delete|delet|remove|remov|erase|eras|archive|archiv|""" +
         """buy|order|pay|purchase|purchas|install|uninstall|update|updat|allow|grant|save|sav|clos|quit|forget|remember|open|cancel|change|chang|""" +
-        """forward|upload|book|reserv|subscrib)"""
+        """forward|upload|book|reserv|subscrib|dismiss)"""
     private val hold = Regex("""\b(?:(?:don['’]?t|do not|never|without|avoid|not to|no)\b(?: \w+){0,3}?(?: (?:actually|really|ever|already))?|(?:and|but|must|should|to) not|neither(?! \w+ed\b)|stop before(?: you)?|hold off(?: on)?) $HELD""")
     private val PLAIN = HELD.replaceFirst("(", "(?:") + "e?\\b"
     // Other words for the same, right after the no.
@@ -1270,7 +1270,7 @@ object Gate {
         """\b(?:with no|without)(?: (?!$HELD)\w+){1,2} (?:and|then)(?= $PLAIN)""")
     /** "I'll send it myself". */
     private val myself = Regex("""\bi(?:['’]?ll| will| want to| would like to|['’]?d rather) $HELD\w* (?:it|that|this|them|those|these|her|him) myself\b""")
-    private val unsent = Regex("""\b(?:(?:don['’]?t|do not) want (?:\w+ ){1,3}?(?:to be )?|(?:should|must)(?: not|n['’]?t) be )sent\b|\b(?:leave|keep) (?:it|this|that) as (?:a )?draft\b""")
+    private val unsent = Regex("""\b(?:(?:don['’]?t|do not) want (?:\w+ ){1,3}?(?:to be )?|(?:should|must)(?: not|n['’]?t) be )sent\b|\b(?:leave|keep) (?:it|this|that) (?:as (?:a )?draft|unsent)\b|\bdraft only\b""")
     private val named = setOf("the", "a", "an", "my", "your", "his", "her", "our", "their", "any", "this", "that", "these", "those", "last", "new", "old")
     /** [deed]: "don't message her" and not "don't read my messages". */
     private class Held(val verb: String, val deed: Boolean)
@@ -1356,7 +1356,7 @@ object Gate {
         if (not != to && to in there(s.rows.filter { it.kind != Kind.AREA }) && not !in there(s.rows) && !s.partial && riskPrompt(step, s) != null) "$what to $to" else found.value
     }
     private val related = listOf(
-        setOf("send", "post", "submit", "publish", "share", "reply", "tweet", "text", "message", "resend", "forward"),
+        setOf("send", "post", "repost", "submit", "publish", "share", "reply", "tweet", "retweet", "text", "message", "resend", "forward"),
         setOf("delete", "remove", "erase", "trash", "discard", "wipe", "purge", "clear", "uninstall", "forget"),
         setOf("upload"), setOf("book", "reserve"), setOf("call", "dial"), setOf("buy", "order", "pay", "purchase", "checkout", "subscribe", "bid"),
         setOf("allow", "grant", "approve", "accept", "agree", "authorize"), setOf("close", "quit"),
@@ -1366,6 +1366,7 @@ object Gate {
     private val ruledOutKeys = mapOf(
         "send" to Line.Key.RULED_OUT_SEND, "post" to Line.Key.RULED_OUT_POST, "submit" to Line.Key.RULED_OUT_SUBMIT,
         "publish" to Line.Key.RULED_OUT_PUBLISH, "share" to Line.Key.RULED_OUT_SHARE, "reply" to Line.Key.RULED_OUT_REPLY,
+        "repost" to Line.Key.RULED_OUT_POST, "retweet" to Line.Key.RULED_OUT_TWEET,
         "tweet" to Line.Key.RULED_OUT_TWEET, "text" to Line.Key.RULED_OUT_TEXT, "message" to Line.Key.RULED_OUT_MESSAGE,
         "call" to Line.Key.RULED_OUT_CALL, "dial" to Line.Key.RULED_OUT_DIAL, "delete" to Line.Key.RULED_OUT_DELETE,
         "remove" to Line.Key.RULED_OUT_REMOVE, "erase" to Line.Key.RULED_OUT_ERASE, "archive" to Line.Key.RULED_OUT_ARCHIVE,
@@ -1376,12 +1377,13 @@ object Gate {
         "forget" to Line.Key.RULED_OUT_FORGET, "remember" to Line.Key.RULED_OUT_REMEMBER, "open" to Line.Key.RULED_OUT_OPEN,
         "cancel" to Line.Key.RULED_OUT_CANCEL, "change" to Line.Key.RULED_OUT_CHANGE,
         "forward" to Line.Key.RULED_OUT_SEND, "upload" to Line.Key.RULED_OUT_SHARE, "book" to Line.Key.RULED_OUT_ORDER,
-        "reserve" to Line.Key.RULED_OUT_ORDER, "subscribe" to Line.Key.RULED_OUT_BUY,
+        "reserve" to Line.Key.RULED_OUT_ORDER, "subscribe" to Line.Key.RULED_OUT_BUY, "dismiss" to Line.Key.RULED_OUT_REMOVE,
     )
     /** These rule out only themselves: "don't forward it" still wants the answer, and "don't forget to delete it" wants it deleted. */
-    private val itself = mapOf("forget" to setOf("forget"), "forward" to setOf("forward"), "subscrib" to setOf("subscribe"))
+    private val itself = mapOf("forget" to setOf("forget"), "forward" to setOf("forward"), "subscrib" to setOf("subscribe"),
+        "dismiss" to setOf("dismiss", "clear"))
 
-    private val draftRequest = Regex("""^(?:please )?(?:draft\b|(?:write|create|prepare|make) (?:me )?(?:a )?draft\b)""")
+    private val draftRequest = Regex("""(?:^|(?:,? (?:and then|and|then)|,) )(?:(?:hey terp|please|just|can you|could you|would you|will you|i want you to|i need you to)[, ]+)*(?:(?:draft|compose)\b|(?:write|create|prepare|make) (?:me )?(?:a )?draft\b)""")
     // What was added while it ran stands behind " . ". There "send it" alone is enough.
     private val sendDraft = Regex("""\b(?:and|then) (?:send|post|publish|submit)(?: it| the draft)?[.!]?(?:$| \. )|""" +
         """ \. (?:(?:ok|okay|yes|now|please|just|and|then|go ahead and|you can)[, ]+)*(?:send|post|publish|submit)(?: (?:it|that|this|the draft))?(?: (?:now|please|to \p{L}+))*[.!]?(?:$| \. )""")

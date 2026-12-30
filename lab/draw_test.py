@@ -114,6 +114,7 @@ def look(names):
 
 class Stand:
     """A small host: serves overlay.html and its socket the way app.py does, and shows it in a browser without a window."""
+    engaged = True                              # its voice is never cut off
 
     def __init__(self, screen, hands=None, voice=True):
         import asyncio

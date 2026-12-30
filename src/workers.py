@@ -1661,7 +1661,7 @@ After a start say in a few words that an agent is on it, never that the job is d
             self.push(do="trouble", id=x.id, text=plain.why(e))
 
     WHO = r"(?:(?:the|my|your|all|of|other) )*(?:agents?|workers?|swarm)"
-    ASKS = re.compile(rf"(?:(?:what|how) (?:are|is|re|s)|whats|hows|are|is) {WHO} (?:working on|doing|up to|at|coming along|going|done|done yet|finished|still working|still running)(?: right now| now)?|(?:any news from|status of|check on|check in on) {WHO}|agent status")
+    ASKS = re.compile(rf"(?:(?:what|how) (?:are|is|re|s)|whats|hows|are|is) {WHO} (?:working on|doing|up to|at|coming along|going|done|done yet|finished|still working|still running)(?: right now| now)?|(?:any news from|(?:(?:whats|what is) the )?status of|check on|check in on) {WHO}|agent status")
     STOPS = re.compile(rf"(?:please )?(?:stop|cancel|kill|end|shut down) {WHO}(?: please| now)?")
     USED = re.compile(rf"how (?:much|many (?:tokens|steps|minutes)) (?:have|did|do) {WHO} (?:used?|spent|burn(?:ed)?|cost|taken?)(?: so far| up| today| now)?|what (?:have|did|do) {WHO} (?:used?|cost)(?: me)?(?: so far| today)?")
     END = r"(?:doing|up to|at|coming along|going|done|done yet|finished|ready|ready yet|still working|still running)(?: right now| now)?"

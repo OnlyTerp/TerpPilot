@@ -210,6 +210,13 @@ class Recovery(unittest.TestCase):
         spec.loader.exec_module(rules)
         self.assertTrue(rules.research_web_needs_its_own_yes())
 
+    def test_a_plain_no_on_a_web_page_is_not_asked_again(self):
+        page, program = Fake(tap=None), Fake()
+        no, way = dict(do="fail", say="I can't play this from YouTube."), dict(do="fail", say="I don't know which menu has this.")
+        self.assertFalse(unstick.unclear(no, page))
+        self.assertTrue(unstick.unclear(no, program))
+        self.assertTrue(unstick.unclear(way, page))
+
     def test_missing_user_choice_is_asked_not_researched(self):
         w = Practice("Arrange the layout")
         b = Script(lambda _: [dict(do="ask", say="Which layout do you want?")])

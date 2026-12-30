@@ -2,6 +2,12 @@
 # Verbs are here twice: "åbn" is the order, "åbne" stands behind "kan du". "åben" is how the ears often write the first one.
 
 [da]
+windows_all = ["alle åbne vinduer"]
+windows_except = ["undtagen", "bortset fra", "uden", "spring over"]
+windows_not = ["ikke", "aldrig", "ingen"]
+windows_but = ["men"]
+windows_many = ["begge", "alle", "disse", "flere"]
+windows_places = ["vinduer", "vinduerne", "butikker", "butikkerne", "sider", "siderne", "faner", "fanerne", "websteder", "hjemmesider"]
 local_sources = ["i min mail", "i mine mails", "i mine egne mails", "i min e-mail", "i mine e-mails", "i min indbakke", "i mine noter", "mine mails igennem"]
 local_verbs = ["søg", "søge", "find", "gennemgå", "gå mine mails igennem"]
 search_lessons = ["google hvordan jeg søger {source}", "google hvordan man søger {source}"]
@@ -319,7 +325,6 @@ snooze = ["snooze [alarmen]", "(udsæt|udsætte) (alarmen|vækningen|påmindelse
 "On it." = "Det klarer jeg."
 "Working on it." = "Jeg er i gang."
 "Bear with me." = "Lige et øjeblik endnu."
-"Nearly there." = "Næsten færdig."
 "Let me check." = "Jeg kigger lige."
 "Looking it up." = "Jeg slår det op."
 "One sec, checking." = "To sekunder, jeg tjekker."
@@ -344,6 +349,8 @@ snooze = ["snooze [alarmen]", "(udsæt|udsætte) (alarmen|vækningen|påmindelse
 "Stopped before I changed anything." = "Stoppet, før jeg ændrede noget."
 "Stopped in the middle of a step, so part of it may be there." = "Stoppet midt i et trin, så noget af det kan være sket."
 "Stopped in the middle of a step, so part of it may be there. Say undo that and I take it back." = "Stoppet midt i et trin, så noget af det kan være sket. Sig fortryd det, så ruller jeg det tilbage."
+"That came too late, it is already done." = "Det kom for sent, det er allerede gjort."
+"That came too late, it is already done. Say undo that and I take it back." = "Det kom for sent, det er allerede gjort. Sig fortryd det, så ruller jeg det tilbage."
 "I did not do it: {}. Nothing was sent or changed." = "Jeg gjorde det ikke: {}. Intet er sendt eller ændret."
 "Okay, I left that page alone." = "Okay, jeg åbnede ikke siden."
 "I did not do it: {}. What I had done before that stays." = "Jeg gjorde det ikke: {}. Det, jeg nåede inden da, bliver stående."
@@ -726,6 +733,7 @@ blank = "tomt felt"
 "Rename 1 file" = "Omdøbe 1 fil"
 "Rename {} to {}" = "Omdøbe {} til {}"
 "Move {} to {}" = "Flytte {} til {}"
+"Copy the token address" = "Kopiere tokenets adresse"
 "Copy {} to {}" = "Kopiere {} til {}"
 "Transfer to {} ({} to move, {} to copy)" = "Overføre til {} (flytte {}, kopiere {})"
 "Move" = "Flyt"
@@ -1022,6 +1030,30 @@ over = ["(afslut|stop) (prøven|testen|quizzen)", "ikke flere spørgsmål"]
 
 # what the bar says in the first minutes
 [da.bar]
+"Practice" = "Øvelse"
+"Searching {}" = "Søger {}"
+"Writing" = "Skriver"
+"Saving" = "Gemmer"
+"Reading" = "Læser"
+"{} at work" = "{} i gang"
+"asks you" = "spørger dig"
+"waits" = "venter"
+"checks" = "tjekker"
+"done" = "færdig"
+"did not work" = "lykkedes ikke"
+"stopped" = "stoppet"
+"{} of {} done" = "{} af {} færdige"
+"Not done: {}" = "Ikke lykkedes: {}"
+"Your mouse was yours" = "Din mus var din egen"
+"1 more question waits" = "1 spørgsmål mere venter"
+"{} more questions wait" = "{} spørgsmål mere venter"
+"The others go on" = "De andre fortsætter"
+"Show me" = "Vis mig"
+"Show each one" = "Vis hver enkelt"
+"Show the table" = "Vis tabellen"
+"Nobody is at work" = "Ingen er i gang"
+"{} at once: {}." = "{} på én gang: {}."
+"step {} of {}" = "trin {} af {}"
 "Handed off" = "Videregivet"
 "Sent" = "Sendt"
 "Checking" = "Tjekker"
@@ -1029,6 +1061,7 @@ over = ["(afslut|stop) (prøven|testen|quizzen)", "ikke flere spørgsmål"]
 "Hermes Agent" = "Hermes Agent"
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Jeg kunne ikke bekræfte resultatet"
+"Check Audio output in Settings" = "Tjek lydudgangen i indstillingerne"
 "Switch it on there, then press Talk" = "Slå det til der, og tryk så på Tal"
 "That did not start. Try once more" = "Det startede ikke. Prøv en gang til"
 "Your plan's voice is used up. Choose another one" = "Dit abonnements stemme er brugt op. Vælg en anden"
@@ -1200,3 +1233,20 @@ easy = "Noget let at begynde med: “{}”."
 "which of these is best?" = "hvilken af dem er bedst?"
 "explain the formula in this cell" = "forklar formlen i denne celle"
 "write hi, but don't send it" = "skriv hej, men send det ikke"
+
+[da.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Blå"]
+coral = ["Koral"]
+green = ["Grøn", "Grønne"]
+violet = ["Violet", "Lilla"]
+amber = ["Rav"]
+teal = ["Turkis"]
+one = ["den", "det", "de", "med", "til", "for", "markør"]
+use = ["brug {n} [på én gang|ad gangen|samtidig|hænder|markører]"]
+alone = ["gør det (alene|selv)", "uden hjælp"]
+who = ["hvem (arbejder|laver hvad|er i gang) [nu]", "hvad laver de [alle sammen]"]
+what = ["hvad laver {x}", "hvor langt er {x}"]
+stop = ["(stop|afbryd|annuller) {x}"]
+show = ["vis [mig ]{x}", "hvor er {x}"]
+pause = ["(sæt|sæt lige) alle på pause", "alle på pause", "pause til alle"]
+go = ["alle (fortsæt|videre)", "fortsæt alle sammen"]

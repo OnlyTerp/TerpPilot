@@ -65,4 +65,37 @@ for a, b, want in (("make it 42", "make it forty", False), ("make it 42", "make 
                    ("order 2 desks and 5 lamps", "order two decks and five lamps", True), ("order 3 lamps", "stop order three", False), ("order 3 lamps", "stop order three lamps", True), ("send it to Dan", "send it to Anna", True), ("remind me at 7", "remind me at seven pm", True)):
     check(f"{'all' if want else 'not all'} of {a!r}: {b!r}", words.caught_up(words.clean(a), words.clean(b))[1] == want)
 
+# ---- it begins to talk while he gives an order --------------------------------------------------------------------------------------------------------
+import threading, time                   # noqa: E402  the real session, only for this
+from turns_test import Fake, session, SAYS      # noqa: E402
+
+
+def softened(text, peak=.08, pending=False):
+    """The echo canceller took most of his voice away, because TerpPilot began to talk just then. The first sound was still as loud as he is (.08)."""
+    s, now = session(), time.perf_counter(); s.push, s.log, s.near, s.speaking, s.saying = lambda **k: None, lambda *a, **k: None, .08, True, SAYS
+    s.voice = Fake(hush=lambda: False, say=lambda t: None, know=lambda t: None, go_on=lambda: None); s.pending = dict(at=now - 9, put=now - 9, shown=0, yes=None, done=threading.Event()) if pending else None
+    s.ears = Fake(level=.02, peak=peak, talking=False); return bool(s.takes_turn(text, now - .4, now)), s.pending and s.pending["yes"]
+
+
+for t in ("Open Chrome.", "Go to Twitter.", "Play that.", "Scroll down."): check(f"his order as it begins to talk: {t}", softened(t)[0])
+for t, peak in (("Open Chrome.", .02), ("The biggest order is from free and there.", .08), ("The mayor said the work would begin in spring.", .08), ("Should I do it?", .08), ("Do it.", .08), ("Mm-hmm.", .08)): check(f"none of his, peak {peak}: {t}", not softened(t, peak)[0])
+for t in ("Yes, do it.", "Open Chrome."): check(f"never a yes: {t}", softened(t, pending=True)[1] is None)
+
+# ---- "See, this is ..." is heard as "See you." -------------------------------------------------------------------------------------------------------
+def leaves(text, goes_on, after=.3, voiced=20):
+    """Does it hang up? goes_on: he talks on, that many seconds behind these words."""
+    s, now, out = session(), time.perf_counter(), []; s.push, s.log, s.near, s.speaking, s.saying, s.call = lambda **k: None, lambda *a, **k: None, .08, False, "", 1
+    s.voice = Fake(hush=lambda: False, say=lambda t: None, know=lambda t: None, go_on=lambda: None); s.leave = lambda *a, **k: out.append(1); s.ears = Fake(level=.08, peak=.08, talking=False, since=now - .5, spoke=20)
+    s.takes_turn(text, now - .5, now)
+    if goes_on: time.sleep(.1); s.ears.since, s.ears.spoke, s.ears.talking = now + after, voiced, True
+    end = time.time() + 2.5
+    while not out and time.time() < end: time.sleep(.02)
+    return bool(out)
+
+
+for t in ("See you.", "See ya."): check(f"he goes on: no goodbye: {t}", not leaves(t, True))
+for t in ("See you.", "Goodbye.", "See you later."): check(f"a goodbye: {t}", leaves(t, False))
+check("a goodbye stays one, whoever talks on", leaves("Goodbye.", True) and leaves("See you later.", True) and leaves("Hang up.", True))
+check("a click behind it is no going on, nor somebody much later", leaves("See you.", True, voiced=3) and leaves("See you.", True, after=1.4))
+
 print("all good" if not bad else f"{bad} failed"); sys.exit(bool(bad))

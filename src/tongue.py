@@ -186,6 +186,53 @@ class Several:
         return bool(bits) and len(bits) in ends
 
 
+def ends(phrases, digits=False):
+    """The same as either(), for one place in a text: where the phrases end that begin there, the longest first. digits: a number of one or two of them as well, and before the words."""
+    every = {plain(x) for x in phrases} - {""}
+    sizes = sorted({len(x) for x in every}, reverse=True)
+    def of(said, at):
+        rest = len(said) - at
+        return [at + n for n in (2, 1) if digits and n <= rest and said[at:at + n].isdecimal()] + [at + n for n in sizes if n <= rest and said[at:at + n] in every]
+    return of
+
+
+class Timed:
+    """A rule with a time of day in it. As one pattern it tried every way to divide "acht zehn acht zehn": twice as many with each number, and minutes for ten of them."""
+
+    def __init__(self, front, back, clock):
+        self.front, self.back, self.clock = Late(front), Late(back), clock
+
+    def fullmatch(self, said):
+        a = self.front.match(said)
+        while a:
+            for end in self.clock.runs(said, a.end()):
+                if b := self.back.fullmatch(said, end):
+                    return Found(said, a, b)
+            a = a.end() and self.front.match(said, 0, a.end() - 1)          # "maak me even", then "maak me"
+        return None
+
+
+class Found:
+    """What a Timed rule found, to be asked like a match: the slots in front of the time, the time, and those behind it."""
+
+    def __init__(self, said, a, b):
+        self.said = said
+        self.spans = {**{k: a.span(k) for k in a.groupdict()}, "when": (a.end(), b.start()), **{k: b.span(k) for k in b.groupdict()}}
+        self.lastindex = [*self.spans][-1]
+
+    def span(self, slot):
+        return self.spans[slot]
+
+    def start(self, slot):
+        return self.spans[slot][0]
+
+    def end(self, slot=None):
+        return self.spans[slot][1] if slot else len(self.said)
+
+    def groupdict(self):
+        return {k: self.said[a:b] for k, (a, b) in self.spans.items()}
+
+
 class Clause(str):
     """The translated command with the spelling of this one clause, before punctuation was stripped."""
 
@@ -280,7 +327,7 @@ class Words:
         searched = [name for name in reflex.HOMES if name not in OWN]
         slots = dict(n=rf"(?P<n>\d+|{either(self.numbers)})", x=rf"(?P<x>\S+(?: \S+){{0,{14 if self.packed else 4}}})", words=r"(?P<words>\S.*)",
                      site=rf"(?P<site>{reflex.WHERE}|{either(k for k, v in self.names.items() if v.casefold() in searched)}|{either(searched)})",
-                     items=r"(?P<items>\S+(?: \S+){0,19}?)", when=rf"(?P<when>{self.clock.words})" if self.clock else "(?!)")
+                     items=r"(?P<items>\S+(?: \S+){0,19}?)", when="{when}" if self.clock else "(?!)")
         self.amid = re.compile(rf" (?:{either(d.get('amid', []))})(?: (?:{row(d.get('amid', []))}))*(?= )")
         self.trail = re.compile(rf" (?:{either(d.get('amid', []))})$")
         self.nicely = re.compile(rf"\b(?:{either(x for x in d.get('amid', []) if len(x) > 2 and x not in ('mal', 'eben', 'kurz', 'doch', 'bitte'))})\b(?= (?!de |di |do ))")        # not "Mal sehen", which is a film, and not the song "Por favor de Pitbull"
@@ -290,6 +337,7 @@ class Words:
         alone, within = ([x for x in d.get("refers", []) if x.startswith("=") is whole] for whole in (True, False))
         self.refers = re.compile(rf"(?:{either(alone)})$|(?:.* )?(?:{either(within)})(?: |(?<=')|$)")
         self.here = re.compile(rf"(?:{either(d.get('here', []))})(?: |$)")
+        self.edit_scope = re.compile(rf"(?:^| )(?:{either(d.get('edit_scope', []))})(?: |$)")
         self.brings = {name: re.compile(r"\b(?:" + "|".join(".*".join(re.escape(plain(b)) + r"\w*" * b.endswith("*") for b in x.split("...")) for x in d["brings"][name]) + r")\b") for name in d.get("brings", ())}
         self.fixed, self.open = {}, []          # whole sentences, and those with something in them to fill in
         endings = []
@@ -313,7 +361,8 @@ class Words:
             # What stands behind a gap first, or the gap takes it.
             order = sorted(ways, key=len, reverse=True) if self.own else ways
             for rest in order:
-                rule = Late(f"(?:{'|'.join(ways[rest])}){rest}")
+                front, timed, back = f"(?:{'|'.join(ways[rest])}){rest}".partition("{when}")
+                rule = Timed(front, back, self.clock) if timed else Late(front)
                 # Avoid compiling unrelated rules on the first spoken command.
                 # A slot at the start or a short literal may match any prefix.
                 rule.heads = starts[rest] if all(len(x) == 2 for x in starts[rest]) else None
@@ -423,7 +472,7 @@ class Words:
             for slot, got in m.groupdict().items():
                 a, b = (first + i for i in m.span(slot))
                 if slot == "when":
-                    all_of_it = self.clock.whole.match(said, m.start(slot)).end() <= m.end(slot)      # "a las 9" with "de la noche" behind it is not
+                    all_of_it = self.clock.whole(said, m.start(slot)) <= m.end(slot)      # "a las 9" with "de la noche" behind it is not
                     if self.of == "ja" and got.endswith("時") and said.startswith(" 間", m.end(slot)):
                         return None             # never split 時間 (hours) at 時. In 2時に間食, 間 starts the reminder instead
                     reminder = self.of == "es" and english.startswith("remind me ")
@@ -476,6 +525,14 @@ class Words:
                     return None                 # "Google ist heute langsam", and "Google öffnen" is no search either
                 elif notes and (self.join.match(got) or self.second(got) or any(self.many.match(x) or self.does.match(x) for x in map(plain, text[where[a]:].split(",")[1:])) or self.apart.search(", ".join(plain(x) for x in text[where[a]:].split(",")))):
                     return None                 # "en una hora y media llamar a Paco", "... für die Nudeln und 5 Minuten für die Soße", "... pour les pâtes, non, douze", "... se piove": a second one, another time or a condition
+                if slot == "words" and english.startswith(("replace ", "change ")):
+                    quote = next((q for q in reflex.LITERAL.finditer(text) if q.start() < where[a] < q.end()), None)
+                    if quote:
+                        # A more specific rule may have eaten the end of his literal as a place.
+                        fill[slot] = '"' + quote[0][1:-1] + '"' if plain(quote[0]) == got else None
+                        continue
+                    if self.edit_scope.search(got):
+                        return None             # a narrower scope or more than one occurrence: let the planner read it
                 if not got or self.more.search(got):
                     return None                 # he is not done
                 fill[slot] = text[where[a]:where[b] if b < len(where) else None].rstrip(" .,!?;:\u2026\"\u00bb\u201c\u201d")      # as he wrote it: "C++" stays that
@@ -596,25 +653,63 @@ class Clock:
             for k, how in (("every", d["every"]), ("on", d["on"])):
                 self.days.update({plain(p.replace("{d}", n)): f"{k} {day}" for p in how for n in names.split("|")})
         self.part = {p: k for k in ("am", "pm", "evening") for p in some(d[k])}
-        self.numbers, word = numbers, dict(h=either(w for w, n in numbers.items() if n < 24), m=either(w for w, n in numbers.items() if n < 60))
+        self.numbers, counts = numbers, dict(h=[w for w, n in numbers.items() if n < 24], m=[w for w, n in numbers.items() if n < 60])
+        word = {k: either(x) for k, x in counts.items()}
         self.first = re.compile(rf"({either([*self.days, *self.part])})(?: |$)")
         self.loose = re.compile(rf"(?:^| )(?:\d\d?|{word['h']}) (?:\d\d?|{word['m']})$")
         self.at = re.compile(rf"(?:{'|'.join(re.escape(x) for x in sorted(some(d['at']), key=len, reverse=True))})(?: |(?<=')|$)")
-        self.clocks = [(re.compile(self.rule(p, word) + r"(?: |$)"), plus)
-                       for plus, p in sorted(((k, p) for k, ps in d["clock"].items() for p in ps), key=lambda x: -len(x[1]))]
-
-        one = "|".join([either([*self.days, *self.part]), *(re.sub(r"\(\?P<\w>", "(?:", rule.pattern.removesuffix("(?: |$)")) for rule, _ in self.clocks), *(re.escape(x) for x in sorted(some(d["at"]), key=len, reverse=True))])
-        several = rf"(?:{one})(?:(?: |(?<='))(?:{one}))"                  # as many of these as stand there: "mañana a las siete y media llamar a Ana"
-        self.words = several + "{0,9}"              # "zero uno" is one time or two, so a long number said in digits doubled the work with every pair. Of more than ten, whole says that it is none
-        self.whole = re.compile(rf"(?:{several}*)(?= |$)")
+        clocks = [(self.bits(p), plus) for plus, p in sorted(((k, p) for k, ps in d["clock"].items() for p in ps), key=lambda x: -len(x[1]))]
+        self.clocks = [(re.compile("".join(rf"(?P<{b}>\d\d?|{word[b]})" if i % 2 else re.escape(b) for i, b in enumerate(bits)) + r"(?: |$)"), plus) for bits, plus in clocks]
+        count = {k: ends(x, digits=True) for k, x in counts.items()}
+        # What a time is made of, in the order in which it is tried: a day or a part of it, a clock, an "at"
+        self.pieces = [[ends([*self.days, *self.part])], *([count[b] if i % 2 else b for i, b in enumerate(bits) if b] for bits, _ in clocks), [ends(d["at"])]]
         # what still belongs to the time, though it stands among the words behind it: "de amanhã ...", "... 15 de marzo ...", "... demain", "... le 15"
         self.left = re.compile(rf"(?:{either([*self.days, *d.get('left', [])])})(?: |$)|(?:.*\d (?:\w+ )?)?(?:{either(d.get('months', []))})\b|.* (?:{either([*self.days, *self.part])}|\d\d?)$")
 
     @staticmethod
-    def rule(p, word):
-        """One way to say the time, compared like everything else: without accents, and letter by letter where no spaces stand."""
+    def bits(p):
+        """One way to say the time, compared like everything else: without accents, and letter by letter where no spaces stand. Every second bit is an h or an m, for a number."""
         bits = re.split(r"\{([hm])\}", " ".join(tidy(p).replace("-", " ").split()))
-        return "".join(rf"(?P<{b}>\d\d?|{word[b]})" if i % 2 else literal(b, i == 0, i == len(bits) - 1) for i, b in enumerate(bits))
+        return [b if i % 2 else re.sub(r"\\(.)", r"\1", literal(b, i == 0, i == len(bits) - 1)) for i, b in enumerate(bits)]
+
+    def piece(self, said, at):
+        """Where one piece of a time can end that begins here."""
+        found, seen = {}, {}
+        for bits in self.pieces:
+            places = [at]
+            for bit in bits:
+                if isinstance(bit, str):
+                    places = [a + len(bit) for a in places if said.startswith(bit, a)]
+                else:
+                    for a in places:
+                        if (bit, a) not in seen:            # most ways to say the time begin with the same number
+                            seen[bit, a] = bit(said, a)
+                    places = [b for a in places for b in seen[bit, a]]
+                if not places:
+                    break
+            else:
+                found.update(dict.fromkeys(places))
+        return list(found)
+
+    @functools.lru_cache(200)
+    def runs(self, said, at, most=10):
+        """Where a time can end that begins here, of up to ten pieces: "mañana a las siete y media llamar a Ana". In the order of a pattern that takes as many as it can and then gives back,
+        so the first end that fits is the one to take. It goes on from each place only once: what it finds behind it does not depend on how it came there, "dieciocho" or "diez y ocho"."""
+        found, left, todo = {}, {}, [(at, most)]
+        while todo:
+            at, more = todo.pop()
+            if not more:
+                found[at] = None
+            elif left.get(at, 0) < more:            # again only if more pieces may follow now than the last time
+                left[at] = more
+                for end in reversed(self.piece(said, at)):          # the last one put there is the next to be taken
+                    todo.append((end, 0))
+                    todo += [(end, more - 1)] * (said[end - 1] == "'" and more > 1) + [(end + 1, more - 1)] * (said[end:end + 1] == " " and more > 1)
+        return tuple(found)
+
+    def whole(self, said, at):
+        """Where the time ends if any number of pieces may stand there. Of more than ten that is behind what a rule takes, and then it is none."""
+        return next(end for end in self.runs(said, at, float("inf")) if said[end:end + 1] in ("", " "))
 
     def read(self, said, *, require_at=False):
         """In English, or nothing if there is anything else in it, or no time of day."""
@@ -1245,6 +1340,10 @@ def named(table, text):
         return None
     said = plain(text)
     return listed(code, table).get(said) or listed(code, table).get(known(code).bare(said))
+
+
+def colour(name):
+    return ALL[code]["crew"][name][0] if code != "en" and name in ALL[code].get("crew", {}) else name.capitalize()
 
 
 # ---- what it says ----------------------------------------------------------

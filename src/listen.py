@@ -20,6 +20,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import numpy as np
 
+import door
 import page                                 # first: it decides how COM runs in this program
 import access
 import comtypes
@@ -822,11 +823,11 @@ More: jump in the video, read on or from a part.'''
     def jump(self, step, window):
         self.video(window)
         there = staying(window)                 # to look for the part he means can take a while
+        player = Player(window)
+        ran = player.look() and not player.ad and player.playing
         to = str(step.get("to") or "")
         at = seconds(to)
         if not to and step.get("by") is not None:
-            player = Player(window)
-
             def still():
                 on = player.look() and not player.ad and player.press(False)       # its clock is only sure while it stands still
                 now = player.at if player.look() and not player.ad else self.position(window)
@@ -846,6 +847,8 @@ More: jump in the video, read on or from a part.'''
                 raise Trouble(f"I went through the whole video and found nothing about {re.sub(r'^(?:where|when) (?:he|she|they|it) (?:talks?|says?|gets?)(?: about| to)? |^about ', '', to)}")
             at = max(0, seconds(m[0]) - 1)
         steadily(lambda: self.seek(window, at, there))         # to a moment, so a second time does no harm
+        if ran and player.look() and not player.ad and not player.playing:       # a press beside that line stops the video, and one that was opened anew may wait for his
+            player.press(True)
         step["at"] = clock(at)
 
     def seek(self, window, at, still=None):
@@ -957,6 +960,8 @@ More: jump in the video, read on or from a part.'''
 
     def begin(self, book, at, end=None):
         """Reads from this sentence on. end: only as far as that."""
+        if self.halted or door.left():
+            return                              # he said stop while the page was still being opened
         book.at = book.last = at
         book.span = (at, end) if end is not None else None
         self.until, self.cut = end, False

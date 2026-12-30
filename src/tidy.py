@@ -256,14 +256,18 @@ def off_limits(folder, usual=()):
 
 
 def exif(path):
-    """What the camera wrote into a picture. A HEIC from a phone holds the same notes somewhere in the middle."""
+    """What the camera wrote into a picture. A HEIC from a phone holds the same notes somewhere in it, mostly in front of the picture."""
     from PIL import Image, JpegImagePlugin
     if os.path.splitext(path)[1].casefold() in (".heic", ".heif"):
-        with open(path, "rb") as f:
-            m, notes = CAMERA.search(f.read(50_000_000)), Image.Exif()
-            if m:
-                f.seek(m.start())
-                notes.load(f.read(65_536))
+        with open(path, "rb") as f:             # piece by piece, and no further than the first notes: a folder of photos is gigabytes
+            notes, seen, left = Image.Exif(), b"", 50_000_000
+            while piece := f.read(min(left, 1 << 18 if seen else 65_536)):
+                left -= len(piece)
+                seen = seen[-9:] + piece        # what CAMERA looks for is ten bytes long, and can begin in one piece and end in the next
+                if m := CAMERA.search(seen):    # a file can hold more than one set, and its own index may name a later one. The first counts
+                    f.seek(m.start() - len(seen), os.SEEK_CUR)
+                    notes.load(f.read(65_536))
+                    break
             return notes
     try:
         im = Image.open(path, formats=OPENS)

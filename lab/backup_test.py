@@ -1,6 +1,6 @@
 """backup.py, copies.py, scheduler.py: backups by Windows' own scheduler. Practice folders, and a folder of its own in the scheduler that is gone afterwards. No window, no model, no sound.
 
-    python lab/backup_test.py [part ...]      parts: words called files verify halves plan kept windows app closed wake
+    python lab/backup_test.py [part ...]      parts: words called files verify halves plan kept overlaps windows app closed wake
 """
 import ctypes, datetime as dt, hashlib, json, os, random, shutil, stat, subprocess, sys, tempfile, threading, time
 from pathlib import Path
@@ -564,6 +564,78 @@ def halves():
     copies.long, copies.k = was
 
 
+def overlaps():
+    """Two backups writing the same file at the same moment, in two threads and in two processes. Delays are injected at the moment one moves the copy aside, and the other opens it, so the overlap is forced instead of hoped for."""
+    top = OUT / "overlaps"; src, to, dst = top / "src", top / "to", top / "to/Documents/a.bin"; old = top / "to" / copies.EARLIER / "Documents/a.bin"
+    src.mkdir(parents=True); stamp = 1730000000
+    def reset():
+        shutil.rmtree(to, ignore_errors=True); dst.parent.mkdir(parents=True, exist_ok=True)
+        src.joinpath("a.bin").write_bytes(b"NEW!"); os.utime(src / "a.bin", (stamp, stamp))
+        dst.write_bytes(b"OLD!"); os.utime(dst, (stamp, stamp))
+    ps = [plan(src, to, id=i) for i in (1, 2)]
+    real_open, real_replace = open, os.replace; dst_long = os.path.normcase(copies.long(str(dst)))
+    delay, ready = 0.01, {}
+    def hook_open(path, mode="r", *a, **k):
+        f = real_open(path, mode, *a, **k)
+        if threading.current_thread().name == "B" and os.path.normcase(str(path)) == dst_long:
+            data = f.read(4); f.seek(0)
+            if data == b"OLD!":
+                time.sleep(2 * delay)
+        return f
+    def hook_replace(a, b):
+        if threading.current_thread().name == "A" and os.path.normcase(str(a)) == dst_long:
+            ready["a"].set(); time.sleep(delay)
+        return real_replace(a, b)
+    def runA():
+        return copies.run(ps[0])
+    def runB():
+        ready["a"].wait(10); return copies.run(ps[1])
+    had_open = "open" in copies.__dict__
+    copies.open, copies.os.replace = hook_open, hook_replace
+    try:
+        bad = None
+        for i in range(300):
+            reset(); ready["a"] = threading.Event(); got = {}
+            ta, tb = threading.Thread(target=lambda: got.setdefault("A", runA()), name="A"), threading.Thread(target=lambda: got.setdefault("B", runB()), name="B")
+            ta.start(); tb.start(); ta.join(30); tb.join(30)
+            ra, rb = got.get("A") or {}, got.get("B") or {}
+            ok = ra.get("missing") == 0 and rb.get("missing") == 0 and ra.get("changed", 0) + ra.get("same", 0) + rb.get("changed", 0) + rb.get("same", 0) == 2 and dst.read_bytes() == b"NEW!" and old.is_file() and old.read_bytes() == b"OLD!"
+            if not ok: bad = (i, ra, rb, dst.read_bytes() if dst.exists() else None, old.read_bytes() if old.exists() else None); break
+        check("300 forced overlaps of two backups writing one file in two threads: every file whole, its own, and the version before kept", bad is None, bad)
+        # The same overlap, forced across two processes.
+        runner = OUT / "overlaps/runner.py"
+        runner.write_text("import os, sys, time\nsys.path.insert(0, os.environ['COPIES_SRC'])\nimport copies\nrole, plan, dst, mark, delay = sys.argv[1], sys.argv[2], os.path.normcase(copies.long(sys.argv[3])), sys.argv[4], float(sys.argv[5])\nreal_open, real_replace = open, copies.os.replace\n"
+                          "def hook_open(path, mode='r', *a, **k):\n    f = real_open(path, mode, *a, **k)\n    if role == 'B' and os.path.normcase(str(path)) == dst:\n        data = f.read(4); f.seek(0)\n        if data == b'OLD!': time.sleep(2 * delay)\n    return f\n"
+                          "def hook_replace(a, b):\n    if role == 'A' and os.path.normcase(str(a)) == dst:\n        open(mark, 'w').close(); time.sleep(delay)\n    return real_replace(a, b)\n"
+                          "if role == 'B':\n    end = time.time() + 10\n    while not os.path.exists(mark) and time.time() < end: time.sleep(.002)\ncopies.open, copies.os.replace = hook_open, hook_replace\nsys.exit(copies.main(plan))\n", "utf-8")
+        bad = None
+        for i in range(3):
+            reset(); mark = top / "marker"
+            for p in (mark, top / "1.result.json", top / "2.result.json"): p.unlink(missing_ok=True)
+            for k, p in enumerate(ps): (top / f"{k + 1}.json").write_text(json.dumps(p), "utf-8")
+            env = dict(os.environ, COPIES_SRC=str(Path(copies.__file__).resolve().parent))
+            pb = subprocess.Popen([sys.executable, str(runner), "B", str(top / "2.json"), str(dst), str(mark), "0.15"], env=env)
+            pa = subprocess.Popen([sys.executable, str(runner), "A", str(top / "1.json"), str(dst), str(mark), "0.15"], env=env)
+            codes = [pa.wait(30), pb.wait(30)]
+            ok = codes == [0, 0] and dst.read_bytes() == b"NEW!" and old.is_file() and old.read_bytes() == b"OLD!" and not list(to.glob("unfinished*"))
+            if not ok: bad = (i, codes, json.loads((top / "1.result.json").read_text("utf-8")) if (top / "1.result.json").exists() else None, dst.read_bytes() if dst.exists() else None); break
+        check("3 forced overlaps of two backups writing one file in two processes: every file whole, its own, and the version before kept", bad is None, bad)
+    finally:
+        copies.os.replace = real_replace
+        if had_open: copies.open = real_open
+        else: copies.__dict__.pop("open", None)
+    # A disk full halfway through the copy aside: the half copy goes, the old copy stays, and the next run finishes.
+    reset(); real_copy = copies.k.CopyFileExW
+    def fills(a, b, *rest):
+        with open(b, "wb") as f: f.write(b"half")
+        raise ctypes.WinError(112)
+    copies.k.CopyFileExW = fills
+    try: full = refuses(lambda: copies.run(ps[0]), "the drive was full", copies.Away)
+    finally: copies.k.CopyFileExW = real_copy
+    check("a disk full halfway through the copy aside: no half file stays, and the old one is untouched", full and dst.read_bytes() == b"OLD!" and not list(to.glob("unfinished*")), list(to.rglob("*")))
+    got = copies.run(ps[0]); check("and the next run puts the whole file in place", got["changed"] == 1 and dst.read_bytes() == b"NEW!" and old.read_bytes() == b"OLD!", got)
+
+
 def kept():
     """What must not get lost: the version before, a plan, and what he has to hear."""
     import bell
@@ -734,9 +806,9 @@ def wake():
 
 
 if __name__ == "__main__":
-    if os.environ.get("GITHUB_ACTIONS") and not PARTS: PARTS = {"words", "called", "files", "verify", "halves", "plan", "kept", "wake"}; print("left out: windows app closed   nobody is signed in there, and Windows runs these only for somebody who is")
+    if os.environ.get("GITHUB_ACTIONS") and not PARTS: PARTS = {"words", "called", "files", "verify", "halves", "plan", "kept", "overlaps", "wake"}; print("left out: windows app closed   nobody is signed in there, and Windows runs these only for somebody who is")
     try:
-        for name, part in dict(words=words, called=called, files=files, verify=verify, halves=halves, plan=plans, kept=kept, windows=windows, app=app_, closed=closed, wake=wake).items():
+        for name, part in dict(words=words, called=called, files=files, verify=verify, halves=halves, plan=plans, kept=kept, overlaps=overlaps, windows=windows, app=app_, closed=closed, wake=wake).items():
             if not PARTS or name in PARTS: part()
     finally:
         (OUT / "f/src/loop").exists() and os.rmdir(OUT / "f/src/loop")          # only the link

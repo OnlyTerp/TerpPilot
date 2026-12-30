@@ -98,6 +98,18 @@ class Whose:
         ring = float(np.sqrt(np.mean((p.shape - np.mean(self.rings, 0)) ** 2))) / RINGS if len(self.rings) >= FEW and p.shape is not None else 0
         return soft ** 2 + high ** 2 + ring ** 2
 
+    def one_voice(self):
+        """Do the two latest phrases sound like the same person, however loud each was? No, if too little of them was heard to tell."""
+        with self.lock:
+            both = list(self.phrases)[-2:]
+            if len(both) < 2 or both[1].ended - both[0].ended > 20:
+                return False
+            [p.look() for p in both]
+            a, b = both
+            if min(a.voiced, b.voiced) < 6 or abs(math.log(a.pitch / b.pitch)) > HIGHER * .8:
+                return False
+            return a.shape is None or b.shape is None or float(np.sqrt(np.mean((a.shape - b.shape) ** 2))) < RINGS
+
     def away(self, p):
         return abs(math.log(p.pitch / np.median(self.high)))
 

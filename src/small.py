@@ -32,6 +32,10 @@ class Which(Exception):
         return cls(f"Several {what} have the same name. Which row or section do you mean?")
 
 
+class Left(Which):
+    """He went somewhere else in the middle of a text. The words say how far it came, and with that the request ends."""
+
+
 # ---- the instructions ------------------------------------------------------
 RULES = """You control the apps on the user's Windows PC. You get a goal and the window as it is now. You answer with steps only: one JSON object per line. They run at once, from top to bottom.
 
@@ -166,6 +170,12 @@ def size(address, model):
                     return found                # llama.cpp says so while it loads: asked again next time as well
         KNOWN[address, model] = found
     return KNOWN[address, model]
+
+
+def quick(brain):
+    """Is it one of those that make more slips than they notice: on this PC, small by what its server or its name says, asked not to think first, or a DeepSeek, which left out a mail while it thought? A stand-in in a test counts as one."""
+    said = KNOWN.get((getattr(brain, "where", None), getattr(brain, "name", None)))
+    return not hasattr(brain, "talk") or bool(getattr(brain, "near", False) or said and said < 2 * SMALL or "deepseek" in str(getattr(brain, "name", "")).casefold() or str(getattr(brain, "rules", "")).startswith(RULES) or (getattr(brain, "more", None) or {}).get("reasoning_effort") == "none")
 
 
 def rules(system, m):

@@ -37,7 +37,7 @@ url = "https://www.google.com/maps/dir/?api=1&destination={}"
 
 [[find]]
 say = ["walking directions"]
-asks = ["walking directions to {}"]
+asks = ["walking directions to {}", "directions for walking to {}"]
 url = "https://www.google.com/maps/dir/?api=1&travelmode=walking&destination={}"
 
 [[find]]

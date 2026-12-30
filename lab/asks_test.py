@@ -51,6 +51,7 @@ class Web(Native):
         super().__init__(*what, says=says, **more); self.rows = rows(*what); self.said, self.dialog, self.focus, self.code, self.url = says, dialog, focus, code, "https://practice.test/"
     def tap(self, *a): pass
     def cursor(self): return self.rows.get(self.focus)
+    def seeks(self, box=None): return False
     def value_of(self, r): return r.get("value") or ""
     body = property(lambda self: list(self.rows.values()))
     def signature(self, step): return page.Page.signature(self, step)
@@ -227,9 +228,10 @@ w = Native(B("New"), B("Next")); r = act(w, press(2), twice=lambda: setattr(w, "
 w = Native(B("Extra"), B("New"), B("Next")); r = act(w, press(1), meant=("Button", "New")); check("yes, then the press", "the brain meant New, which has another number by now: New is judged, not what has its number", r[0] == "did", r)
 w = Native(B("Delete"), B("New")); r = act(w, press(2), meant=("Button", "Delete")); check("yes, then the press", "the same with Delete: he is asked", [x[0] for x in r[1]] == ["Delete"], r)
 from unittest.mock import patch
-with patch.object(native, "button_scope", side_effect=[scope, None]):
+gone = []
+with patch.object(native, "button_scope", side_effect=lambda hwnd: None if gone else scope):
     w = Native(B("Delete"), B("New"))
-    r = act(w, press(2), meant=("Button", "Delete"))
+    r = act(w, press(2), during=lambda: gone.append(1), meant=("Button", "Delete"))
     check("yes, then the press", "the approved window disappeared", len(r[1]) == 1 and r[0] != "did" and not r[2], r)
 def dropped(during=lambda w: None, guest=None):
     """An entry let go on Delete: what he was asked, by whom, and whether it was refused. The card says which entry."""

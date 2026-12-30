@@ -3,6 +3,8 @@
 const E = require('events'), Module = require('module'), path = require('path'), fs = require('fs')
 const all = [], socks = [], log = []
 let displays = [{ id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 }, scaleFactor: 1 }]
+/* The windows of the PC, the top one first, by number: 7 is the driver's pointer, which nobody sees, and it lies over the one he is in. fronts: who had the keyboard, one after the other */
+const desk = { pile: ['bar', 7, 21, 22], front: 21, fronts: [], go: h => { if (h === desk.front) return; const had = desk.front; desk.front = h; desk.fronts.push(h); if (had === 'bar') all[0].emit('blur') } }
 class Win extends E {
   constructor(o) { super(); Object.assign(this, { o, b: { x: o.x, y: o.y, width: o.width, height: o.height }, vis: false, dead: false, sent: [], loads: [], through: null }); all.push(this)
     this.webContents = Object.assign(new E(), { setAudioMuted() {}, setWindowOpenHandler() {}, send: (c, m) => this.sent.push(m), sendInputEvent: e => this.sent.push(e), isAudioMuted: () => false }); this.webContents.win = this }
@@ -10,8 +12,13 @@ class Win extends E {
   static fromWebContents(p) { return p.win }
   live() { if (this.dead) throw new TypeError('Object has been destroyed') }
   setContentProtection() { this.live() } loadURL(u) { this.live(); this.loads.push(u); return Promise.resolve() } isDestroyed() { return this.dead } getNativeWindowHandle() { return Buffer.alloc(8, 1) }
-  setAlwaysOnTop() { this.live() } setIgnoreMouseEvents(v) { this.live(); this.through = v } showInactive() { this.live(); this.vis = true } show() { this.live(); this.vis = true } hide() { this.live(); this.vis = false } isVisible() { return this.vis } moveTop() { this.live() }
-  getBounds() { this.live(); return { ...this.b } } setBounds(b) { this.live(); this.b = { ...b } } setFocusable() {} setSkipTaskbar() {} focus() {} isFocused() { return true } isMaximized() { return false } isMinimized() { return false }
+  setAlwaysOnTop(on) { this.live(); if (this === all[0]) desk.pile = ['bar', ...desk.pile.filter(x => x !== 'bar')] } setIgnoreMouseEvents(v) { this.live(); this.through = v } showInactive() { this.live(); this.vis = true } show() { this.live(); this.vis = true } hide() { this.live(); this.vis = false } isVisible() { return this.vis } moveTop() { this.live() }
+  getBounds() { this.live(); return { ...this.b } } setBounds(b) { this.live(); this.b = { ...b } } setSkipTaskbar() {} isFocused() { return desk.front === 'bar' }
+  /* As Electron does it on Windows: the keyboard goes to the next window down that Windows calls visible, whatever that is */
+  setFocusable() { if (this === all[0]) desk.go(desk.pile[desk.pile.indexOf('bar') + 1]) }
+  focus() { desk.go('bar') }
+  moveAbove(id) { const n = +/^window:(\d+):0$/.exec(id)[1]; if (!desk.pile.includes(n)) throw new Error('Invalid media source id'); desk.pile = desk.pile.filter(x => x !== 'bar'); desk.pile.splice(desk.pile.indexOf(n), 0, 'bar') }
+  isMaximized() { return false } isMinimized() { return false }
   destroy() { if (!this.dead) { this.dead = true; this.emit('closed') } }
 }
 const dist = (d, p) => Math.hypot(Math.max(d.bounds.x - p.x, 0, p.x - d.bounds.x - d.bounds.width + 1), Math.max(d.bounds.y - p.y, 0, p.y - d.bounds.y - d.bounds.height + 1))
@@ -27,7 +34,8 @@ const load = Module._load; Module._load = (n, ...a) => n === 'electron' ? electr
 process.getCreationTime = () => Date.now()
 global.WebSocket = class { constructor(u) { this.url = u; this.readyState = 0; this.out = []; socks.push(this); setTimeout(() => { this.readyState = 1; this.onopen() }, 1) } send(t) { this.out.push(JSON.parse(t)) } close() { this.readyState = 3; this.onclose() } }
 const later = ms => new Promise(r => setTimeout(r, ms)); process.kill = (p, s) => { log.push('killed');  }
-const x = { all, socks, log, S, app, later, screens: d => { displays = d }, order: m => socks.at(-1).onmessage({ data: JSON.stringify({ t: 'shell', ...m }) }), said: () => socks.flatMap(s => s.out), middle: w => [w.b.x + 380, w.b.y + 760 - 64],
+const x = { all, desk, socks, log, S, app, later, screens: d => { displays = d }, order: m => socks.at(-1).onmessage({ data: JSON.stringify({ t: 'shell', ...m }) }), said: () => socks.flatMap(s => s.out), middle: w => [w.b.x + 380, w.b.y + 760 - 64],
+  typing: on => ipc.typing({ sender: all[0].webContents, senderFrame: { origin: 'http://127.0.0.1:47999' } }, on),
   tell: (w, kind, data) => ipc.emit('shell', { sender: w.webContents, senderFrame: { origin: 'http://127.0.0.1:47999' } }, kind, data) }
 /* "hold" in shell.json: another program has the file open. 0: only at the first look, 1: until the bar is up, 2: all the time */
 const FILE = path.join(process.argv.find(a => a.startsWith('--data=')).slice(7), 'shell.json'), read = fs.readFileSync

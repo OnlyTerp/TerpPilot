@@ -7,6 +7,7 @@
     python src/configure.py --brain api --address https://openrouter.ai/api/v1 --key OPENROUTER_API_KEY --model NAME
     python src/configure.py --servers                         which model servers answer, and what they have
     python src/configure.py --speaker kokoro                  a more natural voice on this PC, or piper. Says what it downloads, and asks first
+    python src/configure.py --engine parakeet                 hears with fewer mistakes, 670 MB more. Says what it downloads, and asks first. whisper: back to the usual one
     python src/configure.py --ears gpu --languages            the speech models, and the one that understands more than English (cpu without an NVIDIA card)
 
 When it asks, what this PC has already comes first: a sign-in, a model server, a key. --yes without --brain never looks: that is always Claude, and the live voice, so
@@ -48,7 +49,7 @@ SERVICES = dict(OPENROUTER="https://openrouter.ai/api/v1", GROQ="https://api.gro
                 DEEPSEEK="https://api.deepseek.com/v1", GEMINI="https://generativelanguage.googleapis.com/v1beta/openai", AIMLAPI="https://api.aimlapi.com/v1",
                 XAI="https://api.grok.com/v1", TRUSTEDROUTER="https://api.trustedrouter.com/v1")      # by the name of the key
 WEIGHT = {"distil-large-v3": "1.5 GB", "small.en": "480 MB", "base.en": "145 MB", "tiny.en": "75 MB",
-          "large-v3-turbo": "1.6 GB", "small": "480 MB", "tiny": "75 MB"}
+          "large-v3-turbo": "1.6 GB", "small": "480 MB", "tiny": "75 MB", "parakeet": "670 MB"}
 DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))           # a company's proxy cannot reach this PC itself, nor a server at home
 ODD = OSError, ValueError, LookupError, TypeError, AttributeError, RecursionError, http.client.HTTPException          # what asking a server can end in: nobody there, or something else that lives at this address, or it is no address
 
@@ -1381,7 +1382,8 @@ def ears(device, said, languages=False):
         own["device"] = "cpu" if device == "cpu" else "auto"
     if own != had.get("ears", {}):
         write({**had, "ears": own}, not had or parts.FILE.read_text("utf-8-sig") != written(had), original=original)           # setup calls this right after it wrote the file: his older one has to stay in setup.before.toml
-    want = parts.read()["ears"]["use"]
+    now = parts.read()["ears"]
+    want = now["use"]
     names = dict(large=["distil-large-v3"], small=["small.en"], tiny=["tiny.en"], off=[]).get(want) or (["distil-large-v3", "base.en"] if device == "gpu" else ["base.en"])
     if want == "off":
         names = []
@@ -1394,12 +1396,41 @@ def ears(device, said, languages=False):
             print(f"    {n}, {WEIGHT[n]}", end=" ", flush=True)
             download_model(n)
             print("is here")
+        if now.get("engine") == "parakeet" and want != "off":           # beside Whisper, which stays for the start phrase and for when this one does not work
+            import parakeet
+            print(f"    Parakeet, {WEIGHT['parakeet']}", end=" ", flush=True)
+            parakeet.fetch()
+            print("is here")
     except Exception as e:                      # a library, the network or the disk: he can do the same about all of them
         if isinstance(e, (ImportError, FileNotFoundError)) and not Path(os.environ.get("SystemRoot", r"C:\Windows"), "System32/msvcp140_1.dll").is_file():          # nothing was even asked of the network
             stop("Speech recognition needs Microsoft's Visual C++ runtime, and it is not on this PC. Install https://aka.ms/vs/17/release/vc_redist.x64.exe, then run install.cmd -Keep.")
         if why := parts.unsealed(e):
             stop(f"That did not work: {why}\n    Then run install.cmd -Keep. It goes on where it stopped.")
         stop(f"That did not work: {str(e).strip().splitlines()[0][:200] if str(e).strip() else type(e).__name__}\n    Check the internet connection and run install.cmd -Keep. It goes on where it stopped.")
+
+
+def engine(which, yes):
+    """Another model for the ears, or the usual one again. Nothing is fetched before he has read what it is and said yes, and the setup only names it once it works here."""
+    original, had = setup_snapshot(), before()
+    own = {k: v for k, v in had.get("ears", {}).items() if k != "engine"}
+    if own.get("use") in ("server", "elevenlabs", "off"):
+        stop(f"Your ears are set to {own['use']} now. Choose this PC's own ears in the settings first.")
+    if which == "parakeet":
+        import parakeet
+        if not parakeet.kept():
+            print(f"\n    Parakeet writes down what you say, on this PC, in 25 languages. No sound leaves it. It needs no graphics card, about 1 GB of memory while a call runs, and a processor that is not too old.\n"
+                  f"    Made by Moondream and NVIDIA (CC BY 4.0), from huggingface.co/{parakeet.REPO} ({WEIGHT['parakeet']}). Whisper stays for the start phrase, and takes over if this does not work")
+            if not yes and not re.fullmatch(YES, input("    Download it and use it? y or n [n]: ")):
+                stop("Nothing was downloaded.")
+        os.environ.update(HF_HUB_DISABLE_SYMLINKS_WARNING="1", HF_HUB_DISABLE_TELEMETRY="1", HF_HUB_VERBOSITY="error", **parts.way_out("huggingface.co"))
+        try:
+            parakeet.fetch()
+            parakeet.load()
+        except Exception as e:
+            stop(f"That did not work: {parts.unsealed(e) or (str(e).strip().splitlines() or [type(e).__name__])[0][:200]}\n    Your ears stay as they were. Run the same command again: it goes on where it stopped.")
+        own["engine"] = which
+    write({**had, "ears": own}, original=original)
+    print(f"    {'Parakeet' if which == 'parakeet' else 'Whisper'} hears you from the next call on")
 
 
 SPEAKERS = dict(        # package, its licence, its size, where the voice comes from, the voice's licence, its files and how many MB
@@ -1484,6 +1515,7 @@ def main():
     for n in "brain voice model address key maker ears".split():
         p.add_argument("--" + n, default="", choices=dict(brain=["", *parts.BRAINS], voice=["", "chatgpt", "local", "none"], ears=["", "gpu", "cpu"]).get(n))
     p.add_argument("--speaker", default="", choices=["", *SPEAKERS])
+    p.add_argument("--engine", default="", choices=["", "parakeet", "whisper"])
     p.add_argument("--welcome", action="store_true", help="Show the first-install account picker")
     for n in ("yes", "uses", "servers", "device", "languages"):
         p.add_argument("--" + n, action="store_true")
@@ -1494,6 +1526,8 @@ def main():
         return ears(a.ears, a.device, a.languages)
     if a.speaker:
         return speaker(a.speaker, a.yes)
+    if a.engine:
+        return engine(a.engine, a.yes)
     if a.servers:
         return print("\n".join(f"{n}  {at}  {'it wants a key' if isinstance(have, Locked) else ', '.join(have) or 'no models yet'}" for n, at, have in servers()) or "No model server answers on this PC.")
     try:

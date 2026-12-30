@@ -31,12 +31,15 @@ import words
 RATE, FRAME = 16000, 512                # 32 ms at a time
 READ, OVER = 4, 8                       # quiet frames until the model starts, and until the phrase is over
 CONFIRM = 22                           # 704 ms, the usual short sentence pause
+FEW = 28                                # loud frames of the longest "Cancel that."
+STOPS = (-5.7, "Stop.", "stop"), (-10.0, "Cancel that."), (-7.5, "No, wait.")      # what a stop has to fit the sound by, see fits_stop()
 A_WORD = 5                              # and a short "Stop."
 SURE = 9                                # loud frames until it is somebody talking and not a click
 SO_FAR = 14, 26, 44, 66                 # after so many loud frames the first words are looked at, if somebody wants them
 BEHIND = 48                             # after a second and a half far below his loudest word it is not he who still talks, but a television or a full room. After one second a reader was cut off behind a stressed word
 SOFT = 36                               # so many frames below half his loudness are still the end of his sentence, if a voice is in them without a break: his last word or two are often said far more softly. Then it is somebody else
 LEAD = 12                               # frames from before he was noticed: behind a fan or music a soft first sound is noticed late
+UNNOTICED = .5                          # seconds a second reading may take: a step that cannot be taken back waits longer than that anyway
 KEPT = 30                               # so many seconds of what he says are kept while the speech model is still being loaded
 LONGEST = 7 * RATE + (LEAD - 8) * FRAME # longer than this is not a short command
 
@@ -108,11 +111,25 @@ def exact():
 def load(use="auto", device="auto", other=False, want=None, tell=None):
     """auto: the large model on a graphics card, a small one without. Only models that are already on this PC are used; nothing is downloaded here.
     other: he does not speak English, or not only. "translate": what somebody else says is put into English.
-    server: the one that want, or else the setup, names. It is asked once, so that it is ready, or this PC's own model is."""
+    server: the one that want, or else the setup, names. It is asked once, so that it is ready, or this PC's own model is.
+    want: his [ears] table. It may name another engine than Whisper, and then the rest says which Whisper stands beside it."""
     if use == "server":
         far = nearby.Hears(want or parts.now()["ears"], lambda: load("auto", device, other), tell)
         far.write(np.zeros(RATE, np.float32), "", lambda mine: ([], ""))
         return far
+    if (want or {}).get("engine") == "parakeet":
+        import parakeet                                     # only who chose it pays for it
+        if tongue.code not in parakeet.KNOWS:
+            return load(use, device, other)
+        try:
+            model = parakeet.load(hands_free(), lambda more: load(use, device, more))
+            model.many = other
+        except Exception as e:                              # it is not here, or broken: Whisper hears him, as before
+            model = load(use, device, other)
+            model.why = str(e)[:300]
+            if tell:
+                tell(f"{model.why[:1].upper()}{model.why[1:]}. Whisper listens instead", "Parakeet")
+        return model
     os.environ.setdefault("HF_HUB_OFFLINE", "1")            # only models that are already here
     with light.LOCK:                                        # not while it is hidden
         found = importlib.util.find_spec("torch")
@@ -211,7 +228,8 @@ def take(model, sound, enough=lambda said: False):
     """What the model writes down, in the language he speaks, and which one that is. enough: words that need not be read again, even if they are there twice."""
     if isinstance(model, nearby.Hears):
         return there(model, sound)
-    write = lambda language: model.transcribe(sound, language=language, beam_size=1, without_timestamps=True, condition_on_previous_text=False, temperature=0)
+    how = dict(orders=True) if enough is only_stop and hasattr(model, "own") else {}        # Parakeet is told when it is not dictation
+    write = lambda language: model.transcribe(sound, language=language, beam_size=1, without_timestamps=True, condition_on_previous_text=False, temperature=0, **how)
     if not getattr(model, "many", False):
         if short := getattr(model, "short", None):
             short.on = True
@@ -248,8 +266,8 @@ def there(model, sound, likely=None):
 
 
 def own(model):
-    """The model for what listens all the time, like the start phrase: the one on this PC, also when a server is his ears. None: there is none."""
-    return model.own(stays=True) if isinstance(model, nearby.Hears) else model
+    """The model for what listens all the time, like the start phrase: this PC's Whisper, also when a server or Parakeet hears him. None: there is none."""
+    return model.own(stays=True) if hasattr(model, "own") else model
 
 
 def read(model, sound, likely=None, *, prompt=False):
@@ -291,6 +309,20 @@ def read(model, sound, likely=None, *, prompt=False):
 def vague(model):
     """What the model wrote for the sound that this thread read last, when read() gave nothing because it was too unsure of it."""
     return getattr(getattr(model, "kept", None), "wrote", None) or ""
+
+
+def fits_stop(model, wrote):
+    """Does the sound that was read last fit a stop as well as what was written down? "Stop" of a quiet voice is often "So" or "Go." to the model. Measured with base.en and small.en: 15 voices, 410 short phrases,
+    also soft and in noise. Each stop that was misread is above these limits, and all other phrases are below."""
+    try:
+        own = model.judge.weigh(wrote.split())[0] if wrote.split() else -9.0
+        for limit, *said in STOPS:
+            best = max(model.judge.weigh(x.split())[0] for x in said)
+            if best > limit and best > own - 4.6:
+                return True
+    except Exception:                           # another kind of model, which cannot say
+        pass
+    return False
 
 
 def clean(said):
@@ -371,6 +403,8 @@ def voices():
 
 
 class Ears:
+    spoke = 0                                   # in how many frames of the phrase there was a voice
+
     def __init__(self, heard, model=None, whole=False, begins=lambda: None, nothing=lambda: None, watch=lambda: False, partly=lambda text: None, want=None, ending=None, tell=None, waited=None):
         """want: another [ears] table than the one in force. tell(text, bad): how a speech server is doing, if he has one. whole: there is nobody else to listen, so long sentences count as well. begins: somebody is really talking now. nothing: there were no words in it.
         watch: is it worth knowing what he says before he has said it all? Then partly gets the words so far, a few times in the first two seconds.
@@ -379,6 +413,8 @@ class Ears:
         self.heard, self.model, self.sound, self.failed = heard, model, queue.Queue(), None
         self.begins, self.nothing, self.watch, self.partly = begins, nothing, watch, partly
         self.unsure = lambda said: False        # do these words count although the model is not sure of them
+        self.acting = lambda: False             # is something being done that a stop would end
+        self.stoplike = ""                      # what was written for the latest phrase, if a stop fits its sound as well
         self.vague = ""                         # what it wrote for the latest phrase, if it was too unsure of that
         self.unheard = None                    # optionally told of speech with no trusted words: when it began, and whether it was more than a word
         self.approving = lambda: False
@@ -399,6 +435,8 @@ class Ears:
         self.want, self.tell = want or parts.now()["ears"], tell
         self.up = threading.Event()             # set once it listens, or cannot
         self.talking, self.since = False, 0.0   # is somebody speaking right now, and since when
+        self.took = 0.0                         # seconds the model needed for the latest phrase
+        self.said = collections.deque()         # the sound of his latest phrases, when each began and ended, for once_more(). In memory only, and never more than one long sentence
         self.level, self.peak = 1.0, 0.0        # how loud the phrase is, or was, and the loudest moment in it; 1 while it is too early to say
         self.other = tongue.pick != "en"
         threading.Thread(target=self.listen, daemon=True).start()
@@ -418,6 +456,22 @@ class Ears:
         old, self.sound, self.model, self.failed = self.sound, queue.Queue(), None, None
         old.put(None)
         threading.Thread(target=self.listen, daemon=True).start()
+
+    def once_more(self, began):
+        """All he said since then, the pauses in it cut out, read once more as one sentence. Pieces of a sentence are heard worse than all of it: "to Karen" alone is often nothing.
+        "" if there is only one phrase, if he would have to wait for it on this PC, or if somebody else would have to read it: that one had the sound already."""
+        model, parts = self.model, [x for x in list(self.said) if x[1] > began - .05]
+        if len(parts) < 2 or not model or self.far or isinstance(model, nearby.Hears) or self.took > UNNOTICED or parts[0][1] > began + .05:
+            return ""
+        try:
+            return read(model, np.concatenate([x[0] for x in parts]), self.names)
+        except Exception:                       # the pieces still count, and listen() finds out what is wrong with the model
+            return ""
+
+    def keep(self, sound, began, ended):
+        self.said.append((sound, began, ended))
+        while len(self.said) > 1 and sum(len(x[0]) for x in self.said) > self.longest:
+            self.said.popleft()
 
     def feed(self, data, at=None):
         """at: when it came from the microphone, if somebody else had it first."""
@@ -455,6 +509,7 @@ class Ears:
 
     def close(self):
         """Other ears take over. The model goes, and gives back its memory on the graphics card."""
+        self.said.clear()
         self.sound.put((0.0, None))
 
     def listen(self):
@@ -488,10 +543,13 @@ class Ears:
         def words_in(what, names=None):
             nonlocal again, model
             while model:
+                asked = time.perf_counter()
                 try:
                     if names and isinstance(model, nearby.Hears) and model.names and not self.here():
                         return read(model, what, names, prompt=True)       # only in a call, never from the wait for the start phrase or the dictation
-                    return read(model, what, names)
+                    text = read(model, what, names)
+                    self.took = time.perf_counter() - asked
+                    return text
                 except Exception as e:
                     self.failed, again = repr(e)[:300], again - 1
                     nearby.shut(model)
@@ -511,6 +569,7 @@ class Ears:
         around, room = collections.deque(maxlen=90), 0.0       # how loud it was while nobody was heard, and that before this phrase
         first_read, split, anew = "", 0, 0       # what was read of this phrase before his voice became soft; where that was; and how much of a voice came after it
         prior, beside, low, hushed, unread, softly = None, 1.0, False, 0, 0, False     # the phrase before, and how loud it was if that was just now; a soft voice in this frame; how long there was not even that; how much of it came after the words were read; it is his soft ending that is waited for
+        took = saved = 0.0                      # seconds: how long the last reading took, and how far ahead it is because some were left out
 
         def tell(who, *what):
             if came <= self.hung_up or self.sound is not sound:   # he hung up or changed ears while the model was still reading
@@ -526,7 +585,9 @@ class Ears:
             else:
                 self.far.begin(phrase, self.names.hints if self.names else lambda: ())
         while model:
+            start = time.perf_counter()
             got = sound.get()
+            saved = max(0.0, saved - (time.perf_counter() - start))
             if got is None or got[1] is None:
                 self.talking = False
                 nearby.shut(model)
@@ -543,6 +604,7 @@ class Ears:
                 before.clear()
                 # Keep only the room's level history. Without a voice model the first word needs it for comparison.
                 phrase, rest, loud, behind, self.talking, prior = [], rest[:0], 0, 0, False, None
+                self.said.clear()
                 voiced.clear()
                 continue
             rest = np.concatenate((rest, new))
@@ -567,9 +629,9 @@ class Ears:
                     loud = loud + 1 if talking else 0
                     if loud >= 2:
                         self.talking, self.since = True, at
-                        self.peak = near
+                        self.peak, self.spoke = near, loud
                         phrase, quiet, text, began, top, self.level, levels, closer = list(before), 0, "", at - 2 * FRAME / RATE, held, 1.0, [], 0
-                        burst, near_at, over = 0, -99, OVER
+                        burst, near_at, over, cut = 0, -99, OVER, 0
                         room = usual(around) if len(around) > LEAD else 0.0
                         first_read = ""
                         hushed, unread, softly, beside = 0, 0, False, min((loudness for ended, loudness in voiced if began - ended < 8), default=1.0)
@@ -580,6 +642,7 @@ class Ears:
                             ask_far()
                     continue
                 phrase.append(frame)
+                self.spoke += voice > .5 if talks else talking
                 if self.far and talking and quiet >= READ:      # "Open Ku-bek": he had only paused, so all of it is sent anew. Before, the small gap handed it to the other model
                     ask_far()
                 elif self.far:
@@ -597,6 +660,7 @@ class Ears:
                         tell(self.heard, first_read, began, at - len(phrase) * FRAME / RATE)
                     loud, text, began, top, levels, closer = closer, "", at - (len(phrase) - 4) * FRAME / RATE, 0.0, [], 0
                     burst, near_at, beside, first_read = 0, -99, 0.0, ""
+                    self.spoke = loud
                     voiced.append((at, 0.0))
                     if self.far:
                         ask_far()
@@ -612,10 +676,22 @@ class Ears:
                     self.level = usual(levels)
                 if talking and loud == SURE:
                     tell(self.begins)
-                if talking and loud in SO_FAR and self.watch() and not getattr(model, "slow", False) and time.perf_counter() - at < .4:      # on a slow PC the last look took longer than he needed to go on talking: another would only make the whole sentence later
+                if talking and loud in SO_FAR and self.watch() and not getattr(model, "slow", False) and time.perf_counter() + saved - at < .4:      # on a slow PC the last look took longer than he needed to go on talking: another would only make the whole sentence later. Time that was saved does not go into more looks either
+                    asked = time.perf_counter()
                     tell(self.partly, words_in(np.concatenate(phrase)))
+                    took = time.perf_counter() - asked
                 full = self.whole and len(phrase) * FRAME > self.longest        # he talks and talks: what there is goes on its way, and the rest follows
-                if full or quiet == READ:       # too long for a short command: nothing, and not just its first half
+                if full or not quiet:
+                    saved += took if cut else 0
+                    cut, till = len(phrase) if full else 0, at
+                elif quiet == READ:
+                    cut, till = len(phrase), at
+                # On a slow PC more sound came in during the last reading. It comes first: if he went on, this reading would be thrown away. What is read stays the same.
+                # Not with "any" language: there each reading may change the language of the next. Nor with ElevenLabs, which reads along by itself.
+                # Nor behind a soft ending: that reading may find a stop of its own there, and then the phrase before it goes on its way at once
+                if cut and (full or quiet == OVER or len(rest) + len(new) * sound.qsize() < FRAME or self.far or first_read or tongue.pick == "any"):       # too long for a short command: nothing, and not just its first half
+                    phrase, more, cut, asked = phrase[:cut], phrase[cut:], 0, time.perf_counter()
+                    calm = quiet - len(more)
                     self.sure = None
                     if self.ending and not full:
                         tell(lambda: setattr(self, "sure", float(self.ending(np.concatenate(phrase)))))
@@ -636,6 +712,10 @@ class Ears:
                         if self.tell:
                             tell(self.tell, f"{missing}. This PC listens by itself meanwhile" if missing else "ElevenLabs listens again", missing and "ElevenLabs")
                     text = clean(said) if self.best else mine if mine is not None else words_in(np.concatenate(phrase), self.names) if fits else ""
+                    self.stoplike = ""
+                    if fits and loud <= FEW and self.acting() and not words.is_stop(text) and (not self.best or not getattr(getattr(model, "judge", None), "slow", True)):
+                        wrote = words_in(np.concatenate(phrase), self.names) if self.best else text       # only this PC's own model can be asked about the sound
+                        self.stoplike = (text or vague(model) or "(like a stop)") if fits_stop(model, wrote or vague(model)) else ""
                     if (text or loud >= SURE and fits) and self.address and not self.best and not self.approving():
                         try:
                             was, (text, perhaps) = text, self.address(model, np.concatenate(phrase), text)
@@ -647,12 +727,17 @@ class Ears:
                     self.vague = "" if text or self.best or not fits else vague(model)
                     if self.vague and not self.approving() and self.unsure(self.vague):
                         text, self.vague = self.vague, ""
+                    if self.best and not text and fits and loud >= A_WORD and self.acting():       # ElevenLabs made nothing of it, and it may have been a stop: then this PC listens as well
+                        alone = words_in(np.concatenate(phrase), self.names)
+                        text, self.vague = (alone, "") if words.is_stop(alone) else ("", alone or vague(model))
+                    if self.stoplike and not text:
+                        self.vague = self.stoplike
                     if text and self.when and (POINTS.search(text) or tongue.has("points", text)):
                         length = len(phrase) * FRAME / RATE
-                        start = at - length
+                        start = till - length
                         by_it = not self.best and text == mine or not self.best and mine is None              # the model on this PC wrote this down itself, so it knows when each word was said
-                        tell(self.when, self.timed(model, text, start, length, quiet * FRAME / RATE) if by_it else spread(text, start + min(.2, length / 4), start + length - quiet * FRAME / RATE))
-                    if text and burst and quiet == READ and len(phrase) - burst < 48:     # a short "stop" right on top of its own voice: read by itself as well
+                        tell(self.when, self.timed(model, text, start, length, calm * FRAME / RATE) if by_it else spread(text, start + min(.2, length / 4), start + length - calm * FRAME / RATE))
+                    if text and burst and calm == READ and len(phrase) - burst < 48:     # a short "stop" right on top of its own voice: read by itself as well
                         last = words_in(np.concatenate(phrase[max(0, burst - 5):]))
                         if words.quiets(last):
                             text += " " + last
@@ -670,6 +755,7 @@ class Ears:
                     # A first read of "Yes, cancel that" can be just "Yes".
                     # Keep the phrase for another read if speech resumes.
                     over = CONFIRM if text and self.approving() and words.verdict(text) is True else OVER
+                    phrase, took = phrase + more, time.perf_counter() - asked
                 if self.whole and not full and quiet >= over and unread and hushed < READ and not self.watch() and not self.approving() and not turns.settled(text):
                     anew, split = 0, len(phrase) - OVER + READ
                     softly, quiet, first_read = True, hushed, text or first_read                # his voice went on, only softer, after what was read: that is read with the rest, once it is over. While the program itself talks, a soft voice behind his is its own
@@ -679,12 +765,14 @@ class Ears:
                 if full or quiet >= over:
                     before.clear()
                     before.extend(phrase[-(OVER - READ):] if quiet >= OVER else ())     # not in what was read: if he goes on softly, his next word began here
+                    self.level = usual(levels) if levels else top       # before anybody asks how far away that was
                     if not text and (loud >= SURE or self.vague and loud >= A_WORD) and self.unheard:
                         tell(self.unheard, began, loud >= SURE)
-                    said, sound_of, phrase, loud, self.level = text, phrase, [], 0, usual(levels) if levels else top
+                    said, sound_of, phrase, loud = text, phrase, [], 0
                     whose, ended = self.whose if said else None, at - quiet * FRAME / RATE
                     if said and self.whole:
                         prior = np.concatenate(sound_of), said, ended
+                        self.keep(prior[0], began, ended)
                         voiced.append((ended, self.level))
                     if whose:
                         tell(whose.heard, sound_of, said, began, ended, self.level)

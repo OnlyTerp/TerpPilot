@@ -2328,7 +2328,7 @@ class Turns(unittest.TestCase):
         w = rig.Page(dict(role="Edit", label="Summary", value="Draft", focused=True,
                           el=Fake(CurrentAriaProperties="multiline=true")))
         # Use Page.add's real whole-field path, without a browser or a keyboard.
-        w.was_stop, w.quit = None, lambda: 0
+        w.was_stop, w.quit, w.fed_in = None, lambda: 0, None
         w.fox, w.apart, w.mixed = True, lambda: True, lambda row: False
         w.exact = w.all_of = w.value_of
         w.waits = lambda row, text: False
@@ -2578,7 +2578,7 @@ class Turns(unittest.TestCase):
             p.brain = make()
             return True
         p.renew = renew
-        with patch.object(pilot, "full", lambda x: len(w.did) == 3):
+        with patch.object(pilot, "full", lambda x, wide=False: len(w.did) == 3):
             result = p.run(WORK, w, pilot.LOCAL_TURNS, d, begun=early)
         self.assertEqual((result["status"], len(w.did), len(made)), ("done", 6, 2))
         self.assertTrue(all("Notepad was already opened" in b.prompts[0] for b in made))
@@ -5603,7 +5603,7 @@ class WindowEdits(unittest.TestCase):
                 expected = "Draft" + "".join(lines)
                 def plan(prompt):
                     n = len(p.brain.prompts) - 1
-                    if n == len(lines):
+                    if n >= len(lines):     # over several windows it is asked once to compare, and says the same again
                         return [dict(do="window", window=2), dict(do="done", expect=[dict(id=1, value=expected)])]
                     return [dict(do="window", window=2), dict(do="set", id=1, add=True, value=lines[n]),
                             dict(do="window", window=1), dict(do="look")]

@@ -20,7 +20,7 @@ def fresh(voice=Voice):
     s.pushed, s.told = [], []
     s.push = lambda **m: s.pushed.append(m)
     # Session.tell's delayed check uses the voice's delivery guarantee.
-    s.voice = Fake(say=s.told.append, know=lambda t: None, kind=voice.kind, sure=voice.sure)
+    s.voice = Fake(say=s.told.append, know=lambda t: None, kind=voice.kind, sure=voice.sure, hush=lambda: None, go_on=lambda: None)
     from pilot import TerpPilot
     s.terppilot = TerpPilot(Fake(), Fake(long=10 ** 9, drop=lambda: False, slow=False), lambda *a: False)
     s.terppilot.coming, s.terppilot.roll = lambda: None, Rolling()
@@ -204,7 +204,7 @@ def the_whole_answer_survives_a_pause():
             s.speakers = Fake(others=lambda: False, theirs=lambda *a: None)
             s.whose = Fake(doubt=lambda *_: "")
             onset = time.perf_counter() - .5
-            with patch.object(app, "Ears", lambda heard, **kw: Fake(heard=heard, since=onset, talking=True, level=.08)):
+            with patch.object(app, "Ears", lambda heard, **kw: Fake(heard=heard, since=onset, talking=True, level=.08, peak=.08)):
                 s.ears = s.new_ears(dict(voice=dict(use="chatgpt"), ears={}))
             def pc():
                 s.ears.heard("Yes.", onset, onset + .4)
@@ -452,7 +452,7 @@ def a_tk_menu_waits_for_his_spoken_yes():
         win.title, win.app, one.waited = "Practice", "practice.exe", 0
         win.rows = win.painted = {3: dict(id=3, role="Button", label="Options", seen=True, box=(0, 0, 80, 26))}
         win.read = win.look = lambda: win
-        win.sight = Fake(scene=lambda *a: "same", ready=lambda w, row: (row, "same"), after=lambda *a: "here")
+        win.sight = Fake(scene=lambda *a: "same", ready=lambda w, row: (row, "same"), same_target=lambda w, row: True, after=lambda *a: "here")
         items = (("Fast", True, 1, 0, (0, 26, 80, 50)), ("Grid", True, 2, tkmenu.CHECKED, (0, 50, 80, 74)))
         offer = tkmenu.Offer((3, "Options", 7, 0), items, time.monotonic() + 45)
         step = offer.bind(dict(do="menu", path=["Options", leaf]), win)
@@ -901,7 +901,7 @@ def shift_does_not_change_what_a_key_presses():      # a page takes shift+space 
     from pilot import TerpPilot
     L = TerpPilot(None, None, None); L.order = L.spoken = "tidy up"
     def asks(keys, label, role="Button", **more):
-        row = dict(id=1, role=role, label=label, web=True, value=""); w = Fake(rows={1: row}, app="chrome.exe", text="", title="", url="https://mail.example/", at=dict(window_id=0), blind=False, canvas=None, cursor=lambda: row, tap=1, body=[row], options={}, typing=lambda: False)
+        row = dict(id=1, role=role, label=label, web=True, value=""); w = Fake(seeks=lambda: False, rows={1: row}, app="chrome.exe", text="", title="", url="https://mail.example/", at=dict(window_id=0), blind=False, canvas=None, cursor=lambda: row, tap=1, body=[row], options={}, typing=lambda: False)
         w.__dict__.update(more); w.read = lambda: w; return bool(L.risk(dict(do="key", keys=keys), w))
     return all(asks(k, "Delete") for k in ("space", "shift+space", "Shift - Space", "ctrl+space", "plus")) and asks("shift+3", "", blind=True) and not any(asks("shift+space", *x) for x in (("Show more",), ("Cell A1", "Edit"))) and not asks("shift+e", "", blind=True)
 
@@ -1803,10 +1803,13 @@ def live_switches_and_side_commands():
         s = steer_game()
         part(s, command); hand(s, command); hear(s, command)
         if not s.terppilot.halted or [j[1] for j in s.jobs.queue] != [command]: return False
-    s = steer_game()                            # the time is told beside the game
-    text = "Quick question, what time is it?"
-    part(s, text); hand(s, text); hear(s, text)
-    if s.terppilot.halted or not s.jobs.empty() or len(s.told) != 1: return False
+    # A read-only side question answers locally without replacing the live job.
+    s = steer_game()
+    original, answered = s.active, []
+    s.speak = answered.append
+    command = "Quick question, what time is it?"
+    part(s, command); hand(s, command); hear(s, command)
+    if s.terppilot.halted or not s.jobs.empty() or s.active != original or not answered: return False
     s = steer_game()
     for text in ("Please next open Calculator", "Actually make it blue", "Instead don't send it",
                  "When you're done, summarize the quarterly report.", "Switch gears after this."):
@@ -2176,9 +2179,17 @@ def a_plain_yes_asks_under_a_question_in_every_language():       # "OK" says not
     return not wrong or print("   ", wrong)
 def enter_in_a_search_box_asks_in_no_language():      # and in a chat it asks in every one, also when the channel is called search
     import pilot as L
-    def asks(label): one = L.TerpPilot(None, None, None); row = dict(role="Edit", label=label, value="hi"); one.typed = label, "hi"; one.spoken = "hi"; return bool(one.risk(dict(do="key", keys="enter"), Fake(rows={1: row}, app="x", text="", title="", term=None, at=dict(window_id=0), recent=lambda: None, read=lambda: Fake(rows={1: row}, cursor=lambda: row), cursor=lambda: row, tap=1, body=[row], url="", lines=lambda r: False, says=lambda r, text="": ("hi", ""))))
+    def asks(label): one = L.TerpPilot(None, None, None); row = dict(role="Edit", label=label, value="hi"); one.typed = label, "hi"; one.spoken = "hi"; return bool(one.risk(dict(do="key", keys="enter"), Fake(seeks=lambda: False, rows={1: row}, app="x", text="", title="", term=None, at=dict(window_id=0), recent=lambda: None, read=lambda: Fake(rows={1: row}, cursor=lambda: row), cursor=lambda: row, tap=1, body=[row], url="", lines=lambda r: False, says=lambda r, text="": ("hi", ""))))
     free, ask = "Search|Search messages|Search #general|Suchen|Kommentare durchsuchen|Buscar comentarios|Rechercher|Buscar|Pesquisar|Cerca", "Message #search-team|Nachricht an #suche|Envoyer un message dans #recherche|Mensaje a #buscar|Messaggio a #cerca|Rechercher ou envoyer un message|Buscar o enviar un mensaje|Rechercher ou commenter|Buscar o publicar algo|Antworten auf Suche Wohnung|Kommentar zu Suche Wohnung|Cerca de ti"
     return not any(map(asks, free.split("|"))) and all(map(asks, ask.split("|"))) or print("   ", [(x, asks(x)) for x in (free + "|" + ask).split("|")])
+def his_exact_search_is_not_a_code_from_the_page():
+    import pilot as L
+    def asks(box, query):
+        one = L.TerpPilot(None, None, None)
+        one.spoken = one.order = "Search for ŠKODA12345 in this site"
+        row = dict(role="Edit", label=box, value=query)
+        return bool(one.risk(dict(do="key", keys="enter"), Fake(seeks=lambda: False, rows={1: row}, app="x", text=query, title="", term=None, at=dict(window_id=0), read=lambda: Fake(cursor=lambda: row), tap=1, body=[row], url="", says=lambda r, text="": (query, ""))))
+    return not asks("Search", "ŠKODA12345") and asks("Search", "ŠKODA12346") and asks("Reply", "ŠKODA12345")
 def a_next_that_places_the_order_asks():       # its words say nothing, the page does: a total beside card boxes or a chosen way to pay, the last step, "by clicking you agree to pay". Any other Next goes on
     import pilot as L
     one = L.TerpPilot(None, None, None)
@@ -2908,7 +2919,41 @@ def sensitive_controls_wait_without_a_yes():
     from guards_test import cases, boundaries, decision
     return all(decision(case)[0] == case["want"] for case in (*cases(), *boundaries()))
 
-TESTS += (sensitive_controls_wait_without_a_yes,)
+def wallet_actions_need_his_hand():
+    import effects
+    from guards_test import Page, decision, ordinary_connections, wallet_controls
+    for case in ordinary_connections():
+        if effects.physical(decision(case)[1], {}):
+            return False
+    for case in wallet_controls():
+        if not effects.physical(decision(case)[1], {}):
+            return False
+    case = next(ordinary_connections())
+    page = Page(case)
+    page.title = "Solflare"
+    return effects.physical(decision(case, page)[1], {})
+
+def top_wallet_waits_for_a_hand():
+    import effects, pilot
+    from guards_test import Page
+    for goal, label, context, want in (("connect my wallet", "Connect", "Solana", True),
+                                        ("click connect wallet", "Connect wallet", "Review", True),
+                                        ("connect my wallet", "Connect", "Printers", False),
+                                        ("don't connect my wallet", "Connect wallet", "Solana", False)):
+        w = Page(dict(role="Button", label=label, context=context, multiple=True))
+        w.tabs, w.glance, w.snapshot = [dict(selected=True, label="Trade")], w.read, False
+        w.body[0]["at"], w.body[1]["at"] = (10, 300, 100, 330), (400, 5, 500, 35)
+        w.whose = lambda i, alone: "header" if i == 2 else "footer"
+        cards = []
+        p = pilot.TerpPilot(None, None, lambda what, of: cards.append((of, effects.physical(what, p.card))) or False)
+        p.window, p.goal, p.spoken, p.order = w, goal, goal, goal
+        p.began, p.first, p.waited, p.before = time.perf_counter(), None, 0, False
+        result = p.reflex(goal, p.began)
+        if w.pressed or cards != ([(["header"], True)] if want else []) or want and (not result or result["status"] != "declined"):
+            return False
+    return True
+
+TESTS += (sensitive_controls_wait_without_a_yes, wallet_actions_need_his_hand, top_wallet_waits_for_a_hand, his_exact_search_is_not_a_code_from_the_page)
 TESTS = [f for f in TESTS if not HALF or ("corrections" if f in TIMED else "paint" if "Paint" in f.__code__.co_names else "talk") == HALF.rstrip("123")]
 TESTS = TESTS[int(HALF[-1]) - 1::3] if HALF[-1:].isdigit() else TESTS         # talk1 to talk3: every third of them, because all of them together take longer than one test may
 if __name__ == "__main__":
