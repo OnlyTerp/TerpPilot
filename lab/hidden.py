@@ -24,7 +24,7 @@ LOOKS = {"session_stop": ["sent_test.py", "session"],
          "dictate": ["dictate_test.py", "edits"]}      # the boxes, without the speech model
 
 # What these need stands in ELSEWHERE. Second: is it the usual desktop, because File Explorer and an injected key know no other one?
-GUEST = {"camera": (["camera_test.py"], False), "media": (["media_test.py"], False), "crew_overlay": (["crew_overlay_test.py"], False), "glance_bar": (["glance_bar_test.py"], False), "web_refused": (["web_refused_test.py", "browser"], False),
+GUEST = {"jobs_real": (["jobs_real_test.py"], True), "yours_real": (["yours_real_test.py"], True), "camera": (["camera_test.py"], False), "media": (["media_test.py"], False), "crew_overlay": (["crew_overlay_test.py"], False), "glance_bar": (["glance_bar_test.py"], False), "web_refused": (["web_refused_test.py", "browser"], False),
          "guide_words": (["guide_words_test.py"], False), "practice_window": (["practice_window_test.py"], False), "ending": (["ending_test.py"], True), "rename": (["rename_test.py"], True), "explorer": (["explorer_test.py"], True),
          "activity_native": (["activity_native_test.py"], True), "ink_native": (["ink_native.py", str(check.SRC / "shell/node_modules/electron/dist/electron.exe"), "ink"], True), "stopnow_live": (["stopnow_live.py", "--times", "3"], True)}
 

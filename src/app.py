@@ -104,6 +104,7 @@ import pc
 import rehearsal
 import plain
 import privacy
+import problems
 import recall
 import receipts
 import reflex
@@ -139,7 +140,7 @@ from likely import Around
 from hands import Ready as Hands
 from pilot import LOCAL_TURNS, Halt, TerpPilot, Stop, full, opened_app
 from memory import Memory
-from voice import ABOUT, CAN, EARS, helps, RUNS_ON, SLOWLY, VOICES, Voice, plainly
+from voice import ABOUT, CAN, EARS, RUNS_ON, SLOWLY, VOICES, Voice, plainly
 
 EDGE = [Path(os.environ.get(v, "")) / "Microsoft/Edge/Application/msedge.exe" for v in ("ProgramFiles(x86)", "ProgramFiles")]
 KEPT = {"agent", "work", "habit", "settings", "key", "access", "news", "veil"}       # what a panel that opens later still needs to know
@@ -377,6 +378,7 @@ FREE = {"look", "scroll", "roll", "pace", "window", "peek", "tab", "next tab", "
 SOUNDS = re.compile(r"\b(?:play(?:s|ing|list)?|resume|unpause|music|songs?|tracks?|sounds?|volume|(?:un)?mute|loud(?:er)?|quiet(?:er)?|turn (?:it|this|that) (?:up|down)|videos?|listen|streams?|spotify|youtube)\b")
 
 STOP_SOUND = likely.Sounds(["stop"])
+FORGETS_NOTE = re.compile(r"(?:(?:no|oh|actually|please|okay) )*forget (?:it|that|that note|that one|that again|what i (?:just )?(?:said|told you))(?: (?:again|please))?")
 ANSWERS = .4            # seconds after "Stop it?" was asked until a "No" can be the answer to it. An earlier one is about the job
 NO_MORE = 1.2           # seconds of quiet behind that "No"
 SAYS_AGAIN = 4          # seconds for "Say that again?" and until he has begun to
@@ -3529,9 +3531,11 @@ class Session:
                     self.delivering = None
 
     def speech_window(self):
-        """Desktop may track the shell itself when there is no work window."""
+        """Desktop may track the shell itself when there is no work window, or the driver's pointer, and one he made small is not what he looks at."""
         hwnd = getattr(getattr(self, "desktop", None), "front", None)
-        return (hwnd, window_owner(hwnd)) if hwnd and not went.bare(hwnd) else None
+        if not hwnd or went.bare(hwnd) or native.u.IsIconic(native.w.HWND(hwnd)) or native.u.GetWindowLongW(native.w.HWND(hwnd), -20) & 0x08000000:
+            return None
+        return hwnd, window_owner(hwnd)
 
     class _VoiceHistory(list):
         """The utterance's own window and end time travel with it through the queue."""
@@ -3678,7 +3682,7 @@ class Session:
             answer = tongue.say(answer)
         else:
             import sums
-            answer = sums.answer(text, bare=False)
+            answer = sums.answer(text, bare=False) or door.ask(self.host, "jobs", "asked" if preview else "aside", text)
         if not answer or self.pending and not self.no_news(self.pending, text):
             return False
         if preview:
@@ -4054,6 +4058,18 @@ class Session:
         threading.Thread(target=self.unwanted, args=(deed.job,), daemon=True).start()
         return True
 
+    def forgets_note(self, text):
+        """"Forget that", soon after "remember that my page goes live on March 3": the note, with nothing at work that it could be about. Only what he had noted last, and only if nothing was changed since."""
+        if self.mode or self.pending or not FORGETS_NOTE.fullmatch(" ".join(words.clean(text))):
+            return False
+        past = undo.past(self)
+        newest = lambda: next(iter(past.jobs()), [None])[0] if past else None
+        deed = newest()
+        if not deed or not getattr(deed, "noted", False) or deed.job in past.names or time.time() - deed.at > 180:
+            return False
+        threading.Thread(target=self.written, args=("undo that", lambda: newest() is deed), daemon=True).start()
+        return True
+
     def stop_front(self, text, began):
         """Only an idle, final, local 'stop it' is a request to the window. Never steal a cancellation."""
         if not terminal.STOP_IT.fullmatch(text):
@@ -4102,7 +4118,7 @@ class Session:
             rest = ""
         done = self.off[0] > began              # the voice service's words were faster
         if rest is None or not (done or self.running(text)):
-            if self.countdown and not done and not self.at_work() and not self.quoting(began) and self.cancel_countdown(text):
+            if (self.countdown or FORGETS_NOTE.fullmatch(" ".join(words.clean(text)))) and not done and not self.at_work() and not self.quoting(began) and (self.cancel_countdown(text) or self.forgets_note(text)):
                 return ""
             return None
         if self.piece[0] and self.waiting() and not self.alone:
@@ -5927,7 +5943,7 @@ class Session:
                     self.discard_piece()
                 if door.ask(self.host, "captions", "on"):
                     return door.ask(self.host, "captions", "off")
-                if self.cancel_countdown(text):
+                if self.cancel_countdown(text) or self.forgets_note(text):
                     return
                 if not self.mode and terminal.STOP_IT.fullmatch(text):
                     request = Errand()
@@ -7294,6 +7310,7 @@ class Server:
             self.push(t="shell", do="activity", state=m["t"])
         if silent.on and m["t"] in ("result", "note", "saying", "tip", "teach", "habit", "turn"):
             m.update({k: silent.typed(m[k]) for k in ("text", "by") if m.get(k)})
+        problems.equip(m)
         if m["t"] in ("result", "mode", "ring", "note"):
             m.update({k: tongue.say(m[k]) for k in ("text", "sub") if m.get(k)})
         if m["t"] != "captions":                # what others say is kept nowhere but in captions.py
@@ -7364,7 +7381,8 @@ class Server:
         front = native.u.GetForegroundWindow()
         if front != bar:
             self.came = front
-            self.origin = (front, window_owner(front)) if front and not went.bare(front) else None
+            here = front if not front or went.bare(front) or fits(front) else getattr(desk, "front", None)        # the driver's pointer is no window he works in, and none that "was closed"
+            self.origin = (here, window_owner(here)) if here and not went.bare(here) and fits(here) else None
         for hwnd in (self.came, getattr(desk, "front", None), getattr(desk, "prior", None)):
             if fits(hwnd):
                 return hwnd
@@ -7875,7 +7893,7 @@ class Server:
                     await ws.send_json(dict(t="answer", of=d.get("of"), sdp=await run(None, s.start, d["sdp"], d.get("voice"))))
                 except Exception as e:
                     who, why = accounts.whose(str(e)), plainly(e)
-                    self.push(t="failed", of=d.get("of"), why=why[:300], **(dict(fix=who) if who else helps(why)))
+                    self.push(t="failed", of=d.get("of"), why=why[:300], **(dict(fix=who) if who else problems.button(why)))
             elif d["t"] == "ear":           # the user's microphone went loud or quiet
                 now = time.perf_counter()
                 if d.get("on"):
@@ -8248,7 +8266,7 @@ class Server:
             text = str(d["text"]).strip()[:4000]
             submitted = dict(submitted=s.epoch, entered=time.perf_counter_ns()) if hasattr(s, "epoch") else {}
             origin = getattr(self, "origin", None)
-            if origin and getattr(getattr(s, "desktop", None), "allowed", None) and s.desktop.allowed(origin[1]):
+            if origin and not native.u.IsIconic(native.w.HWND(origin[0])) and getattr(getattr(s, "desktop", None), "allowed", None) and s.desktop.allowed(origin[1]):
                 submitted["origin"] = origin
 
             def submit():
@@ -8456,7 +8474,7 @@ class Server:
         trying = bool(os.environ.get("TERPPILOT_TRYING"))          # a new version that is only being tried is up when all of it is
         while trying and not self.closed.is_set() and (m := parts.now()["brain"])["use"] == "api" and not parts.key(m["key"]):         # it goes on by itself once he has set it, or chosen something else
             self.waits = f"Your key is missing. Set {m['key']} in Windows."
-            self.push(t="broken", head="Your key is missing", why=f"Click New there, name it {m['key']}", waiting=True, fix="key")
+            self.push(t="broken", head="Your key is missing", why=f"Click New there, name it {m['key']}", waiting=True, **problems.button("Your key is missing"))
             self.pause(2)
             self.first.clear()                  # that was asked for what he had chosen before
         gone = [] if self.closed.is_set() else self.answer(missing)         # it starts all the same: short commands need nobody, and the rest joins by itself. See offline.py
@@ -8509,9 +8527,9 @@ class Server:
             self.push(**dict(card or dict(t="ring"), text=card["text"] if hid and card else tongue.say("You have a reminder.") if hid else " ".join(x for x, _ in early)))
         kept = getattr(self.session, "timers", None), getattr(getattr(self.session, "host", None), "addons", {}).get("habits")
         lost = ". ".join(x.rstrip(".") for x in (self.lost, *(getattr(part, "missing", "") for part in kept)) if x)         # in one note: the bar shows only the last one
-        notes = [x for x in (lost, accounts.billed() and accounts.BILLED, getattr(getattr(self.session, "spare", None), "news", ""), *getattr(getattr(self.session, "host", None), "unsaid", ())) if x]         # and what could not start
+        notes = [x for x in (door.ask(self.session.host, "jobs", "cut", right=door.text), lost, accounts.billed() and accounts.BILLED, getattr(getattr(self.session, "spare", None), "news", ""), *getattr(getattr(self.session, "host", None), "unsaid", ())) if x]         # and what could not start
         for text in notes:
-            self.push(t="note", text=text, **(dict(page="settings/brain") if text == accounts.BILLED else {}))
+            self.push(t="note", text=text)
         if wanting and not lacking:             # else the bar has a button for that already
             self.callers.submit(self.voiceless, wanting[0][1], 8 if notes else 0)
 
@@ -8540,9 +8558,9 @@ def unstarted(e):
     if not isinstance(e, RuntimeError):         # what Python says is for whoever mends it
         return dict(why="Something in me broke. If it stays, quit me and run install.cmd", more=f"{type(e).__name__}: {text}"[:300], again=True)
     if text.startswith("Claude is signed out"):
-        return dict(head="Claude is signed out", why="Sign in once, then try again", fix="claude", again=True)
+        return dict(head="Claude is signed out", why="Sign in once, then try again", again=True, **problems.button(text))
     if text in (chatgpt.OUT, chatgpt.BILLED):
-        return dict(head="ChatGPT is signed out" if text == chatgpt.OUT else "Codex runs on an API key", why="Sign in once, then try again", fix="chatgpt", again=True)
+        return dict(head="ChatGPT is signed out" if text == chatgpt.OUT else "Codex runs on an API key", why="Sign in once, then try again", again=True, **problems.button(text))
     if text.startswith(("My brain stopped", "The brain took too long")):
         return dict(why="The model took too long" if "too long" in text else "The model gave no answer", again=True)
     return dict(why=text[:300])

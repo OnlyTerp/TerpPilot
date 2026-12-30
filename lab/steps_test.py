@@ -36,7 +36,8 @@ def who(text):
     finally: steps.late = late
 
 
-check("with no steps open nobody of the others wants these words either, so none is lost", not any(map(who, SHORT)), {x: who(x) for x in SHORT})
+FREE = {x: "jobs" if "doing" in x else None for x in SHORT}          # "what was I doing?" is about all his jobs then
+check("with no steps open nobody of the others wants these words either, so none is lost", {x: who(x) for x in SHORT} == FREE, {x: who(x) for x in SHORT})
 
 
 def said(text, want):
@@ -56,6 +57,6 @@ check("afterwards they are ours again", until(lambda: not s.pending) and r == [F
 # ---- out of the logs, and gone with "delete everything"
 said("skip the step", "Wash that cup"); logs = "".join(p.read_text("utf-8", "replace") for p in (S.OUT / "data").rglob("*") if p.is_file()); check("no step stands in a file of ours", "tidy the kitchen" in logs and "Wash that cup" not in logs and "Fill the sink" not in logs)
 shutil.rmtree(s.host.data / "addons-data"); check("everything deleted, which takes that folder away: the list goes as well", who("Done.") is None and steps.real.plan is None, steps.real.plan)
-said("Break this down, I can't start: tidy the kitchen", "Put one cup"); said("stop the steps", "put away"); check("and then the words are free again", not any(map(who, SHORT)))
+said("Break this down, I can't start: tidy the kitchen", "Put one cup"); said("stop the steps", "put away"); check("and then the words are free again", {x: who(x) for x in SHORT} == FREE)
 check("no thread died", not S.died, S.died); s.close(); S.clear_up()
 print("FAILED: " + ", ".join(S.failed) if S.failed else "steps: all good", flush=True); os._exit(bool(S.failed))

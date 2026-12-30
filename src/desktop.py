@@ -153,6 +153,7 @@ class Desktop:
         self.spoke, self.ahead, self.next = 0.0, threading.Lock(), 0.0      # when he last did; one reader ahead at a time, and not before then
         self.went, self.gone, self.looks = went.Went(), None, threading.Lock()      # did he go there himself; and the last window he went to, for the dictation
         self.up, self.since, self.ours = None, 0.0, False       # what is in front right now, since when, and did a step for him bring it up
+        self.used, self.uses = {}, 0            # in which order he went to the windows. Windows forgets that for those that are made small
         self.taken, self.prior, self.sent = None, None, (None, 0.0)     # what look() made of self.front; the window he worked in before that one; and the last one that was brought up for him, and when
         self.begun, self.said = 0.0, -9.0       # when he began to say something, and when he was last heard
         self.more = None            # anything else worth knowing, added by the call
@@ -204,12 +205,20 @@ class Desktop:
                 self.up, self.since, self.ours = hwnd, now, bool(self.front) and not self.idle() and owner(hwnd) == owner(self.front)
             if self.front != self.taken:
                 self.sent = self.front, now
+                self.use(self.front)
             if by_hand:
                 self.gone = hwnd
             if hwnd not in (self.front, self.behind) and not (went.bare(hwnd) and self.shows_up(self.front)) and (by_hand or self.meant(hwnd, now)):
                 self.prior, self.front = None if hwnd == self.prior else self.front, hwnd
+                self.use(hwnd)
             self.taken = self.front
             return hwnd
+
+    def use(self, hwnd):
+        self.used.pop(hwnd, None)
+        self.used[hwnd] = self.uses = self.uses + 1
+        while len(self.used) > 200:
+            self.used.pop(next(iter(self.used)))
 
     def meant(self, hwnd, now):
         """May what he says now be about this window, although he did not go there with his own hand? He has to have had the time to see it, and may not have begun to speak before it came."""
@@ -330,7 +339,7 @@ class Desktop:
         found = [x for x in listed
                  if x["title"] != "Program Manager" and x["app_name"].casefold() not in HIDDEN
                  and (x["is_on_screen"] or x["minimized"]) and x["bounds"]["width"] > 60 and self.allowed(x["pid"])]
-        found.sort(key=lambda x: (x["window_id"] != self.front, x["minimized"], native.elsewhere(x["window_id"]), -(x["z_index"] or 0)))         # of two windows of a program the one on this desktop
+        found.sort(key=lambda x: (x["window_id"] != self.front, x["minimized"], native.elsewhere(x["window_id"]), -self.used.get(x["window_id"], 0) if x["minimized"] else 0, -(x["z_index"] or 0)))         # of two windows of a program the one on this desktop
         with self.counting:             # a layout opens several apps at once, and no two windows may get the same number
             for x in found:
                 self.numbers.setdefault(x["window_id"], len(self.numbers) + 1)
@@ -718,6 +727,12 @@ class Desktop:
                 (want in (plain(x["app_name"]), plain(x["title"])) or plain(x["title"]).endswith(" " + want))]
         return hits[0] if len(hits) == 1 else None
 
+    def showing(self, name):
+        """The open windows of that app, the one he used last first."""
+        want = plain(name)
+        return [x for x in self.windows() if (want in (plain(x["app_name"]), plain(x["title"])) or want in OWN.get(x["app_name"].casefold(), "").split("|") or plain(x["title"]).endswith(" " + want))
+                and (not native.LATE.search(x["title"]) or native.LATE.search(want))] if want else []         # Discord Updater is not Discord yet
+
     def titled(self, name):
         """The one open window called just that, in any alphabet, unless he is in it. A browser's title is only the page in front, so those do not count."""
         full = lambda x: " ".join(words.clean(x)).replace("'", "")
@@ -731,25 +746,29 @@ class Desktop:
         """An ownerless main window hidden by its app, not a tool, dialog or browser tab."""
         if not want or want in SHARED or self.only is not None:
             return None
-        names = {f"{want}.exe", *(exe for exe, aliases in OWN.items() if want in aliases.split("|"))}
-        names -= BROWSERS | HIDDEN
-        pids = {p.pid: p.info["name"] for p in psutil.process_iter(["name"]) if
-                (p.info["name"] or "").casefold() in names and self.allowed(p.pid)}
-        if not pids:
+        names = {f"{want}.exe", *(exe for exe, aliases in OWN.items() if want in aliases.split("|"))} - BROWSERS - HIDDEN
+        if not names:
             return None
-        u, found, pid = native.u, [], native.w.DWORD()
+        labels = {want, *(label for exe in names for label in OWN.get(exe, '').split('|') if label)}
+        u, candidates, pid = native.u, [], native.w.DWORD()
 
         def visit(h, _):
-            u.GetWindowThreadProcessId(h, native.c.byref(pid))
-            if pid.value in pids and not u.IsWindowVisible(h) and u.IsWindowEnabled(h) and not native.home(h):
-                style, extra, title = u.GetWindowLongW(h, -16), u.GetWindowLongW(h, -20), native.title(h)
-                labels = {want, *OWN.get(pids[pid.value].casefold(), '').split('|')} - {''}
-                if (any(f' {label} ' in f' {plain(title)} ' for label in labels)
-                        and style & 0xC00000 == 0xC00000 and not extra & 0x08000080
-                        and native.kind(h) != "#32770" and not native.passing(h, title)):
-                    found.append(dict(pid=pid.value, window_id=h, title=title, app_name=pids[pid.value]))
+            if (not u.IsWindowVisible(h) and u.GetWindowLongW(h, -16) & 0xC00000 == 0xC00000
+                    and not u.GetWindowLongW(h, -20) & 0x08000080 and u.IsWindowEnabled(h) and not native.home(h)):
+                title = native.title(h)
+                if title and any(f' {label} ' in f' {plain(title)} ' for label in labels) and native.kind(h) != "#32770" and not native.passing(h, title):
+                    u.GetWindowThreadProcessId(h, native.c.byref(pid))
+                    candidates.append((h, pid.value, title))
             return True
         u.EnumWindows(native.PROC(visit), 0)
+        found = []
+        for h, p, title in candidates:
+            try:
+                app = psutil.Process(p).name()
+            except psutil.Error:
+                continue
+            if app.casefold() in names and self.allowed(p):
+                found.append(dict(pid=p, window_id=h, title=title, app_name=app))
         if len(found) > 1:
             raise AppChanged(f"More than one {want} window is hidden. Which one do you want?")
         if found and not gaming.closed(found[0]["window_id"]) and not handover.above(found[0]["pid"]):
@@ -850,14 +869,16 @@ class Desktop:
             return self.folder(want.removeprefix("my ").removesuffix(" folder"), go_on)
         if own:
             return self.front_of(own)
-        running = [x for x in self.windows() if want in (plain(x["app_name"]), plain(x["title"])) or
-                   want in OWN.get(x["app_name"].casefold(), "").split("|") or plain(x["title"]).endswith(" " + want)]
+        running = self.showing(name)
         go_on()
-        if running := [x for x in running if not native.LATE.search(x["title"]) or native.LATE.search(want)]:          # Discord Updater is not Discord yet
+        if running:
             return self.front_of(running[0])
         if hidden := self.tucked(want):
             go_on()
-            hwnd = hidden["window_id"]
+            hwnd, pid = hidden["window_id"], native.w.DWORD()
+            native.u.GetWindowThreadProcessId(hwnd, native.c.byref(pid))
+            if pid.value != hidden["pid"] or native.title(hwnd) != hidden["title"]:
+                raise AppChanged(f"The {name} window changed. Please choose it again.")
             native.u.ShowWindowAsync(native.w.HWND(hwnd), 9)
             end = time.perf_counter() + 2
             while time.perf_counter() < end:
@@ -866,7 +887,7 @@ class Desktop:
                     seen = next((x for x in self.windows(0) if x["window_id"] == hwnd and x["pid"] == hidden["pid"]), None)
                     if seen:
                         window = self.front_of(seen)
-                        if native.u.GetForegroundWindow() == hwnd or not native.covered(hwnd):
+                        if native.u.GetForegroundWindow() == hwnd:
                             return window
                         break
                 time.sleep(.04)

@@ -31,6 +31,7 @@ STRICT = {"envelope", "waits", "rules", "asks", "ends", "injection", "doors", "p
 TESTS.append("wake_test.py")
 TESTS.append("phrase_pause_test.py")
 TESTS.append("seenself_test.py")
+TESTS.append("dayvoice_test.py")
 TESTS.append("parakeet_test.py")
 TESTS.append("physical_test.py"); STRICT.add("physical")
 TESTS.append("voice/rules.py physical")          # all languages can take most of a test on a slow PC
@@ -63,6 +64,7 @@ TESTS.insert(9, "account_test.py"); STRICT.add("account")
 TESTS[9:9] = ["mailweb_test.py words", "mailapp_test.py", "teamchat_test.py words"]
 TESTS.append("kept_messages_test.py"); STRICT.add("kept_messages")
 TESTS.append("timers_test.py")
+TESTS.insert(9, "calendar_proof_test.py"); STRICT.add("calendar_proof")          # an order for his calendar or his mail is done when it stands there
 TESTS.insert(9, "livetab_test.py"); STRICT.add("livetab")          # with "window" it opens a real Chrome
 TESTS.insert(17, "bulkrows_test.py")
 TESTS.insert(9, "sent_test.py"); STRICT.add("sent")
@@ -806,6 +808,7 @@ def run(test, tmp, limit=170, cost=None):
 
 
 TESTS.append("speechguards_test.py")
+TESTS += ["jobs_test.py", "problems_test.py"]; ELSEWHERE |= {"jobs_real": "a Windows guest: it starts the whole program and kills it", "yours_real": "Chrome and Windows Security on a Windows guest"}
 STRICT.add("speechguards")
 TESTS.append("codex_planner_test.py")
 STRICT.add("codex_planner")
@@ -849,6 +852,7 @@ TESTS.append("spoken_files_test.py")
 STRICT.add("agent_whole_request")
 TESTS.append("his_day_test.py")
 TESTS.append("codevalue_test.py")
+TESTS.append("deskwork_test.py")
 for suite in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):          # not "name": that is a function here
     TESTS.append(suite + "_test.py")
     STRICT.add(suite)

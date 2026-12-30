@@ -21,6 +21,7 @@ LONG = 1000                     # letters. Nobody says one of these in more
 
 SAID = dict(
     de={
+        "what was i doing": ["was habe ich [denn|gerade|zuletzt|eben|vorhin] gemacht", "wobei war ich [denn|gerade|eben|zuletzt]", "was wollte ich [gerade|eben] machen"],
         "where did you stop": ["wo (bist du|sind sie|sind wir|seid ihr|warst du|waren sie|waren wir) [gerade|denn|zuletzt|eben] (stehen geblieben|stehengeblieben|stecken geblieben|steckengeblieben|hängen geblieben|hängengeblieben)", "wo (hast du|haben sie|haben wir) [denn|zuletzt|gerade] (aufgehört|angehalten|abgebrochen)",
                                "(bei|an) (welchem schritt|welcher stelle) (bist du|sind sie|sind wir|hast du|haben sie|haben wir) [gerade] (stehen geblieben|stehengeblieben|hängen geblieben|hängengeblieben|aufgehört|angehalten)", "wie weit (bist du|sind sie|sind wir) gekommen"],
         "where did you stop with {r}": ["wo (bist du|sind sie|sind wir) (bei|mit|in) {r} (stehen geblieben|stehengeblieben|hängen geblieben|hängengeblieben)", "wo (hast du|haben sie|haben wir) (bei|mit|in) {r} aufgehört", "wie weit (bist du|sind sie|sind wir) (bei|mit|in) {r} [gekommen]"],
@@ -53,6 +54,7 @@ SAID = dict(
         "ask me before you go on": ["(frag|frage|fragen sie) mich [erst|zuerst|vorher] (bevor|ehe) (du weitermachst|sie weitermachen|du fortfährst|sie fortfahren|es weitergeht|du weiter machst|sie weiter machen)", "(frag|frage|fragen sie) mich (vor dem weitermachen|ob du weitermachen sollst|ob sie weitermachen sollen)", "(frag|frage|fragen sie) (erst|vorher|zuerst) [mich] (bevor|ehe) (du weitermachst|sie weitermachen)"],
     },
     es={
+        "what was i doing": ["qué estaba haciendo [yo|antes]", "en qué estaba [yo|trabajando]"],
         "where did you stop": ["[en|por|hasta] (dónde|qué paso) (te quedaste|se quedó|te has quedado|se ha quedado|nos quedamos|lo dejaste|lo dejó|lo dejamos|lo has dejado|paraste|te paraste|has parado|te detuviste|se detuvo|te atascaste)", "hasta (dónde|qué paso) (llegaste|llegó|has llegado|ha llegado|llegamos)", "por dónde (íbamos|ibas|iba)"],
         "where did you stop with {r}": ["[en|por|hasta] (dónde|qué paso) (te quedaste|se quedó|te has quedado|nos quedamos|lo dejaste|paraste) (con|en|de) {r}", "hasta dónde (llegaste|llegó|has llegado|llegamos) (con|en) {r}"],
         "try again": ["(inténtalo|inténtelo|intenta|intente|prueba|pruebe|pruébalo) (otra vez|de nuevo|nuevamente|una vez más)", "(vuelve|vuelva|volver) a (intentarlo|probar|probarlo|intentar)", "(intentarlo|probar) (otra vez|de nuevo|nuevamente)", "(reinténtalo|reintenta|reintente|reintentar)"],
@@ -83,6 +85,7 @@ SAID = dict(
         "ask me before you go on": ["(pregúntame|pregúnteme|preguntarme|consúltame|consúlteme|avísame|avíseme) [primero] antes de (seguir|continuar|proseguir)", "(pregúntame|pregúnteme) [primero] antes de que (sigas|siga|continúes|continúe)", "(pregúntame|pregúnteme) si (puedes|puede|debes|debe) (seguir|continuar)"],
     },
     fr={
+        "what was i doing": ["(qu'est ce que je|que) faisais [je|déjà]", "j'étais en train de faire quoi"],
         "where did you stop": ["[jusqu'où|où|à quelle étape] (est ce que tu t'es arrêté|est ce que vous vous êtes arrêté|t'es tu arrêté|vous êtes vous arrêté|tu t'es arrêté|vous vous êtes arrêté|tu t'es arrêtée)", "(où|à quelle étape) (en es tu|en étais tu|en êtes vous|en étiez vous|en sommes nous|en étions nous|en était on|tu en es|tu en étais|vous en êtes|on en est|on en était|est ce que tu en es|est ce qu'on en était)", "on en (était|est) (où|à quelle étape)", "tu (t'es arrêté|t'es arrêtée|en es|en étais) (où|à quelle étape)", "vous (vous êtes arrêté|en êtes|en étiez) (où|à quelle étape)", "jusqu'où (es tu allé|êtes vous allé|tu es allé|vous êtes allé)"],
         "where did you stop with {r}": ["(où|à quelle étape) (en es tu|en étais tu|en êtes vous|en étiez vous|en sommes nous|en était on|t'es tu arrêté|tu t'es arrêté|vous vous êtes arrêté|est ce que tu t'es arrêté|tu en es|tu en étais) (avec|dans|de) {r}"],
         "try again": ["(réessaie|réessaye|réessayer|réessayez|retente|retentez|retenter|recommence cette étape|recommencez cette étape)", "(essaie|essaye|essayez|essayer|tente|tentez) [le] (encore|à nouveau|de nouveau|encore une fois|une nouvelle fois)"],
@@ -113,6 +116,7 @@ SAID = dict(
         "ask me before you go on": ["(demande|demandez|demander) moi [d'abord] avant de (continuer|poursuivre)", "me demander avant de (continuer|poursuivre)", "(demande|demandez) moi [d'abord] avant que (tu continues|vous continuiez)", "(demande|demandez) moi si (tu peux|vous pouvez|tu dois|vous devez) continuer"],
     },
     pt={
+        "what was i doing": ["[o] que [é que] [eu] (estava|tava) (fazendo|a fazer)"],
         "where did you stop": ["[em|até] (onde|que passo|que etapa|qual passo|qual etapa) [é que] [você|vocês|tu|a gente] (parou|paraste|parámos|paramos|ficou|ficaste|ficámos|ficamos|chegou|chegaste|travou)"],
         "where did you stop with {r}": ["[em|até] (onde|que passo|que etapa|qual passo|qual etapa) [é que] [você|vocês|tu|a gente] (parou|paraste|parámos|paramos|ficou|ficaste|ficamos|ficámos|chegou|chegaste) (com|em|na|no|da|do) {r}"],
         "try again": ["(tenta|tente|tentar) (de novo|outra vez|novamente|mais uma vez)", "(tenta|tente|volta a|volte a|tentar) (tentar|fazer isso) [de novo|outra vez]", "(volta a|volte a) tentar"],
@@ -143,6 +147,7 @@ SAID = dict(
         "ask me before you go on": ["(pergunta me|pergunte me|me pergunta|me pergunte|perguntar me|me perguntar) [primeiro] antes de [você] (continuar|continuares|prosseguir|seguir|seguires|avançar)", "(pergunta me|pergunte me|me pergunta|me pergunte) se (podes|pode|deves|deve) continuar"],
     },
     it={
+        "what was i doing": ["[che|che cosa|cosa] stavo facendo"],
         "where did you stop": ["(dove|a che punto|a quale passo|a che passo|a quale passaggio|a che passaggio) (ti sei fermato|ti sei fermata|si è fermato|si è fermata|ci siamo fermati|sei rimasto|sei rimasta|eri rimasto|eri rimasta|è rimasto|siamo rimasti|eravamo rimasti|sei arrivato|sei arrivata|è arrivato|ti eri fermato|ti sei bloccato)", "(fin dove|fino a dove) (sei arrivato|sei arrivata|è arrivato|siamo arrivati)", "dov'eri (rimasto|rimasta|arrivato)", "dov'eravamo (rimasti|arrivati)", "dove eri rimasto"],
         "where did you stop with {r}": ["(dove|a che punto|a quale passo) (ti sei fermato|ti sei fermata|si è fermato|si è fermata|ci siamo fermati|sei rimasto|siamo rimasti|eravamo rimasti|sei arrivato|sei arrivata|sei|siamo) (con|in|nella|nel|di) {r}"],
         "try again": ["(riprova|riprovi|riprovare|riprovaci|ritenta|ritenti|ritentare)", "(prova|provi|provare|provaci|ci provi|tenta) (di nuovo|ancora|ancora una volta|un'altra volta|nuovamente)"],
