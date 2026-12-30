@@ -18,7 +18,6 @@ TURNS = ("do", "mute")
 FRONT = r"(?P<front>(?:(?:hey|okay|ok|no|nope|oh|ah|uh|um|ugh|oops|whoops|well|so|sorry|please|terp ?pilot|terp|wait|now|actually|just|can you|could you)[\s,.!]+)*)"
 UN = r"(?P<un>and|an|a|on|in|un|on a|i|i'm|i am|um|uhm|am|one|end|en|hon|own|and i|and a)"
 LOST = re.compile(rf"(?i){FRONT}(?:{UN}[\s,.-]+(?P<verb>{'|'.join(TURNS)})|(?P<ado>ado|undue))(?P<rest>\b(?!['\u2019-]).*)", re.S)
-NOT = re.compile(rf"(?i){FRONT}(?:and|an|a|on|own|down|done|and don|don|oh|or)[\s,.-]+(?P<rest>(?:delete|send|post|publish|submit|buy|order|pay|remove|erase|forward|share|install|uninstall|confirm|accept|merge|deploy)\b.*)", re.S)       # "don't" is lost as easily, and then the rest is the opposite
 MORE = re.compile(r"(?i)\b(?:too|also|as well|instead|then|and|but|for (?:me|him|her|us|them)|like|when|if|every|a lot|to|afterwards?|after|next|once|while|until)\b(?! (?:the )?(?:last|first)\b)")         # "and do that for me", "I like it when ...": it goes on, so it was no "undo that"
 WHERE = re.compile(r"(?i)\b(?P<what>(?:un)?mute (?:(?:my|the) )?(?:mic|mike|microphone|sound|audio|music|headset)|(?:start|stop|pause|resume) (?:the )?(?:recording|stream(?:ing)?)) and (?P<app>obs|discord|zoom|teams|slack|spotify|chrome|roblox|steam)\b(?=\W*$)")
 # Whole commands that change nothing for good, for words that are none of anybody's: "ticket", "cancel the time", "market as unread"
@@ -39,7 +38,7 @@ FITS = 5.5              # so much less likely than what was written may the "un"
 ODD = 12.0              # and so much where nobody would say what was written: "on mute the music", "I mute my mic"
 BARE = re.compile(r"(?:(?:it|that|this|me|(?:(?:my|the) )?(?:mic|mike|microphone|sound|audio|volume|music)|the last (?:one|thing|step|change)|all of (?:it|that)|what you (?:just )?did|(?:that |it )?(?:go back|(?:that|it) (?:was|is) wrong|that's wrong))(?: |$))?(?:(?:now|please|again|(?:in|on|and) (?:obs|discord|zoom|teams|slack|spotify|chrome))(?: |$))*")         # said like that it is an order and no remark: "I mute the TV during ads" is one
 SURE = 16.0             # so much if something was just done, or he had it muted: some voices say "undo that" just as others say "and do that"
-AMID = 5.0              # and only so much in the middle of a sentence, or if what has just happened speaks against it
+AMID = 5.0              # he is in the middle of a sentence, or what has just happened speaks against it: only what nobody would say, "on mute it", is looked at
 SNAP, SNAPS = .34, (7.0, 3.5)        # how far a whole command may sound from what was written, and how much less likely it may be: "ticket" is nothing to say, "start it" may be meant
 
 
@@ -66,7 +65,7 @@ def undone(text):
     odd = un not in ("and", "i", "i'm", "i am", "in", "one", "um", "uhm")
     if MORE.search(m["rest"]) and not odd:
         return None
-    if un in ("i", "i'm", "i am") and not BARE.fullmatch(" ".join(words.clean(m["rest"]))):
+    if not odd and verb == "mute" and not BARE.fullmatch(" ".join(words.clean(m["rest"]))):
         return None
     said = "un" + verb
     return f"{before}{m['front']}{said if m['front'] else said.capitalize()}{m['rest']}", verb, " ".join(words.clean(m["rest"])), ODD if odd else FITS
@@ -97,18 +96,17 @@ def mend(text, judge=None, state=lambda verb, what: None):
     if place := WHERE.search(text):
         inside = f"{text[:place.start('app')].rstrip()[:-3]}in {text[place.start('app'):]}"
         text = inside if not weigh or weigh(inside) > weigh(text) - FITS else text
-    if weigh and (lost := NOT.fullmatch(text)) and len(words.clean(lost["rest"])) < 7:
-        new = f"{lost['front']}{'don' if lost['front'] else 'Don'}'t {lost['rest']}"
-        return new if weigh(new) > weigh(text) - FITS else text             # only towards what does nothing
     if found := undone(text):
         new, verb, what, most = found
         there = state(verb, what)
+        if there == AMID and most == FITS:
+            return text                         # "open the mixer ... and mute my mic"
         if verb == "do" and (there != SURE or "again" in what):
             return text                         # nothing was done that could be undone, or "and do it again"
         if not weigh:
             return new if there == SURE and BARE.fullmatch(what) else text
         there = None if there == SURE and not BARE.fullmatch(what) else there       # "and do the paste right now": then the sound has to say it plainly
-        return new if weigh(new) > weigh(text) - (max(there, most) if there and there > AMID else there or most) else text
+        return new if weigh(new) > weigh(text) - max(there or 0, most) else text
     if weigh and not LOST.fullmatch(text) and (near := known(text)):
         own, tries = weigh(text), sorted(((weigh(like(k, text)), k) for k in near), reverse=True)
         best, new = tries[0]
