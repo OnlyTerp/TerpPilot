@@ -112,7 +112,7 @@ ask "..."  the goal is ambiguous, or something it needs is missing. Ask one shor
 fail "..."  this window cannot do it. Say why in one sentence.⟧
 
 Rules:
-- Do the whole goal in one answer when you can.⟦¦ When a step opens a dialog, do not look: go on by the names of its controls, set "File name" "a.txt", click "Save". A wrong one shows you the dialog.⟧ Use look only when you must read something you cannot predict, such as new row ids.⟦ After look you get the new window and continue.¦⟧
+- One answer when possible: all independent edits, then done with checks.⟦¦ Continue in a dialog by name: set "File name" "a.txt", click "Save". A wrong name shows the dialog.⟧ Look only for new facts like row ids, not to verify.⟦ Then continue.¦⟧
 - Form control ids stay valid. Adding, deleting or reordering rows invalidates row ids: look before using a row again. Buttons and fields keep working.
 - Selecting a row usually loads just that row into the form. Check earlier edits by their text in the list. Change only what the goal asks for, and use the control that saves. In an open document or note (a text editor), save only when he asks.
 - Never click a drop-down open: use set with one of its options.
@@ -802,7 +802,7 @@ class Window(Fresh):
         if "gone" in check:
             return not proof.stands_in(check["gone"], seen) and not (self.busy() if new is not None else in_a_row(self, str(check["gone"])))
         row = self.rows.get(check.get("id"))
-        if row is None:
+        if row is None or "field" in check and (row.get("label") != check["field"] or row["role"] not in ("Edit", "ComboBox") or row.get("is_password")):
             return False
         if "selected" in check:
             return small.lit(row) is bool(check["selected"])
@@ -6258,6 +6258,13 @@ class TerpPilot:
                     elif kind == "look" and ending.get("wait") and not horizon.waiting(self.window, False):
                         self.told.append("Open windows refreshed. A missing window is not open; don't wait for it.")
                 reading, together = None, ""
+            # An explicit edit followed by a look just to check it. Use the
+            # ordinary done path, including fresh reads, missing work and Stop.
+            if (kind == "look" and ending == {"do": "look"} and calls == 1 and self.window and self.steps
+                    and not (trouble or more or behind or self.waited or self.guest or mode or game or batch or self.near or self.saves or self.unseen)
+                    and all(s["do"] == "set" for s in self.steps)
+                    and (checks := truth.direct(goal, self.steps, first_look.get(self.window.at["window_id"])))):
+                kind, ending = "done", dict(do="done", expect=checks, say="Done.")
             if kind == "more" and not trouble:
                 of = ending.get("of")
                 manual = self.more(*(of if isinstance(of, list) else [of])[:2])
