@@ -64,6 +64,14 @@ public final class MacDesktop: Desktop, @unchecked Sendable {
     }
 
     public func until(_ stop: @escaping () -> Bool) { brief.withLock { stopped = stop } }
+    func switchSpace(_ request: NamedSpace) throws {
+        guard only == nil, AXIsProcessTrusted() else { throw Trouble("Switching Spaces needs Accessibility access.") }
+        try MissionControl.select(request) {
+            try self.check()
+            guard let front = NSWorkspace.shared.frontmostApplication,
+                  !Self.offLimits(front.bundleIdentifier ?? "") else { throw Halt() }
+        }
+    }
     private func check() throws { if brief.withLock({ stopped })() { throw Halt() } }
     private func hold(_ gate: DispatchSemaphore, _ most: Double, _ late: String) throws {
         let end = Date().addingTimeInterval(most)

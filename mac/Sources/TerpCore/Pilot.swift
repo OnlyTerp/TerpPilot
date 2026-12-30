@@ -791,6 +791,23 @@ public final class Pilot: @unchecked Sendable {
             return finish(.ask, "No move is queued. To play, give the exact move.")
         }
         if !guest && !quick { lock.withLock { askedForMove = false } }
+        // Resolve named Spaces before splitting "Brave Browser & Safari" into two actions.
+        if let target = NamedSpace.request(goal, running: desktop.isRunning) {
+            if quick { return nil }
+            guard interactive, Self.followTarget == nil,
+                  !target.name.isEmpty, let switcher = desktop as? SpaceSwitching else {
+                return finish(.ask, "Which Mission Control Space should I switch to? Say its exact name.")
+            }
+            dropNumbers(); endGuide(); stopRolling(); sought = nil
+            do {
+                try check()
+                try switcher.switchSpace(target)
+                try check()
+                steps.append("Selected the named Mission Control Space")
+                return finish(.done, "Switched Spaces.")
+            } catch is Halt { return finish(.stopped, "", aloud: false) }
+            catch { return finish(.fail, plainly(error)) }
+        }
         if ChessMatch.requiresApproval(goal, in: screen) {
             if quick { return nil }
             if !guest {

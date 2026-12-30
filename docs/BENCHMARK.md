@@ -179,6 +179,8 @@ The 48 jobs are public, and TerpPilot was repaired because of what they showed. 
 python lab\bench.py claude claude-sonnet-5-6 set=second
 ```
 
+On Linux it is `python3 lab/bench.py claude claude-sonnet-5-6 set=second`, in the `linux/` folder.
+
 - They are in `lab/second.txt`, packed, so that nobody reads them by accident. It is text, not a program, and not a secret: `python lab\bench_sums.py open lab\second.txt` shows them.
 - A run says how many were right, and not which. The record is packed too, and can be checked like any other.
 - They always run all together. The version in the record (`787b6bab+caed533c`) belongs to exactly these jobs, so a changed set shows.
