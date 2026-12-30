@@ -115,6 +115,7 @@ def branches(folder):
 
 CUES = set("function method class component hook file module script page page's branch table type enum constant variable service worker".split())
 PLAIN = CUES | set("button system manager service controller server client model view container wrapper helper handler provider factory window image input error event state value count index table leave".split())       # as the last word of a name they say nothing by themselves
+DULL = words.COMMON | set("should must not no yes now then than just only also too very really maybe but so if when where who why how all any some more most less much many same other one two three first second third last new old good bad off out over under into about after before again because think thing things".split())      # a name made of these alone is hardly ever what he means
 CUT = re.compile(r"[^\W_]+(?:['\u2019][^\W_]+)*|\.(?=\w)|[^\w\s]")
 TESTY = re.compile(r"(?i)(?:^|[/._-])(?:tests?|specs?)(?:[/._-]|$)")
 
@@ -212,7 +213,7 @@ class Repo:
             forms = [match.Name([x.lstrip("0") or "0" if x.isdigit() else x for w in line.split() for x in match.cut(w)] or [line.casefold()])]
             if odd.search(line):                # spelled letters, and what the ears make of words that only programmers say
                 forms += [q for q, _ in match.spoken(line)[:4]]
-            for q in forms:
+            for q in () if len(low) > 1 and all(w in DULL for w in low) else forms:
                 for kind, of in kinds:
                     for i in of.flat.get(q.flat, ())[:6]:
                         name = of.names[i]
@@ -225,7 +226,7 @@ class Repo:
                         exact.append((kind, name, match.close(q, of.forms[i])))
             if exact:
                 told(piece, exact, .97)
-            elif len(low) in (2, 3, 4) and not all(w in words.COMMON or w.isdigit() for w in low):
+            elif len(low) in (2, 3, 4) and not all(w in DULL or w.isdigit() for w in low):
                 later.append((piece, line))
             elif len(low) == 1 and not end and (len(low[0]) > 8 and low[0] not in words.COMMON or any(c.isupper() for c in bare[0][1:])):
                 later.append((piece, line))
@@ -234,7 +235,9 @@ class Repo:
                 break
             if any(taken[piece[0][0][1]:piece[-1][0][2]]):
                 continue
-            near = [(kind, name, fits) for kind, of in kinds for fits, name in of.ask(line)[:2] if fits >= SURE]
+            whole, number = len(line.replace(" ", "")), bool(re.search(r"\d", line))
+            fair = lambda bits: (len(bits) > 1 or len("".join(bits)) > .8 * whole) and (not number or any(x.isdigit() for x in bits)) and not all(x in DULL for x in bits)        # "dash feels" is not FEEL, and "5 seconds" is a time
+            near = [(kind, name, fits) for kind, of in kinds for fits, name in of.ask(line)[:3] if fits >= SURE and fair(match.cut(name))]
             if near:
                 top = max(f for *_, f in near)
                 told(piece, [x for x in near if x[2] > top - .04], top)
