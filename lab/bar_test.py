@@ -53,6 +53,9 @@ def moves(server, js, push):
         there = next(r[0] for i, r in enumerate(rows) if all(abs(h - last) <= 1 for h in hs[i:])); up = 1 if last > first else -1
         check(f"{name}: {round(first)} to {round(last)} high, smoothly" if steps else name, (len(way) >= steps if steps else not way) and abs(last - first) > 5 and there <= 260 and max(r[2] for r in rows) - min(r[2] for r in rows) <= 1 and all((b - a) * up >= -.5 for a, b in zip(hs, hs[1:])) and all(abs(r[3] - last) < .5 for r in rows[1:]),
               f"{len(way)} heights between, there after {there} ms, largest step {max(abs(b - a) for a, b in zip(hs, hs[1:])):.0f}")
+    # Windows Server can start with motion reduced. Exercise both settings explicitly.
+    motion = [dict(name="prefers-reduced-motion", value="no-preference")]
+    ask(server, window="capsule", media=motion)
     js(RESTS); time.sleep(.5); hold = json.dumps(MAIL)
     for name, code in (("the mouse comes near", "near_(true)"), ("it goes away", "over=false;paint()"), ("a job", "on({t:'job',text:'Find the cheapest train from Utrecht to Berlin on Friday morning and put it in my calendar'})"), ("the mouse comes near while it works", "near_(true)"),
                        ("a question", f"on({hold})"), ("answered", "on({t:'held',yes:true})"), ("done", "over=false;on({t:'result',status:'done',text:'Done: Sent.',ms:900});say('','','quiet')")): one(name, code); time.sleep(.15)
@@ -72,7 +75,7 @@ def moves(server, js, push):
         lies(True); check("  moved a little, it is one", len(went(server, t=kind)) == n + 1, went(server, t=kind)[n:]); push(t="held", yes=False); push(t="rung", text="")
     js(RESTS[:-1] + "pc=null;mood='idle';window.calls=0;window.real=call;call=()=>{calls++};1"); push(t="job", text="Send it"); time.sleep(.4); push(t="result", status="done", text="Done: Sent.", ms=900); js("0"); x, y = spot("main"); lies(); early = js("$('main').textContent+calls")
     time.sleep(.7); lies(); check("the work ends as he clicks on Stop: Talk there opens no call, a moment later it does", early == "Talk0" and js("calls") == 1, (early, js("calls"))); js("call=real;1")
-    js(RESTS); ask(server, cursor=dict(x=5, y=5)); time.sleep(.4); ask(server, window="capsule", media=[dict(name="prefers-reduced-motion", value="reduce")]); one("less movement asked for in Windows: one step", "near_(true)", 0); ask(server, window="capsule", media=[]); js(RESTS); time.sleep(.4)
+    js(RESTS); ask(server, cursor=dict(x=5, y=5)); time.sleep(.4); ask(server, window="capsule", media=[dict(name="prefers-reduced-motion", value="reduce")]); one("less movement asked for in Windows: one step", "near_(true)", 0); ask(server, window="capsule", media=motion); js(RESTS); time.sleep(.4)
     rows = film(f"on({hold})"); check("a question over the small mark: one height from the first frame on, no overshoot", len({r[3] for r in rows[1:]}) == 1, sorted({r[3] for r in rows[1:]})); js(RESTS); time.sleep(.4)
     left = "(()=>{const r=$('%s').getBoundingClientRect();return [r.left,r.right,r.top,r.bottom].map(Math.round)})()"
     js("over=true;on({t:'job',text:'Put the garage appointment of next Thursday in my calendar'});1"); time.sleep(.4); stop, words = js(left % "main"), js("$('line').innerText"); js("since-=12000;1"); time.sleep(.5); check("the seconds come: the words stay as they are", js("$('time').textContent!==''&&$('line').innerText") == words, words)
@@ -84,6 +87,7 @@ def moves(server, js, push):
     still = js("(async()=>{let n=0;const o=new MutationObserver(l=>n+=l.length);o.observe($('stage'),{subtree:true,childList:true,attributes:true,characterData:true});await new Promise(r=>setTimeout(r,1500));o.disconnect();return n})()"); check("nothing goes on, one dot of an agent: nothing on the page is touched", still == 0, still); js("crew.clear();crews();1")
     js("write(true);1"); time.sleep(.4); one("a second line typed", "$('box').value='one\\ntwo\\nthree';$('box').oninput()", 3); on = [m["on"] for m in went(server, t="drafting")][-1:]; js("$('box').value='';write(false);1"); push(t="ready", learned=9); js(RESTS); time.sleep(.4); on += [m["on"] for m in went(server, t="drafting")][-1:]
     check("  the app knows that words stand there unsent, so an update of itself waits, and that they are gone", on == [True, False], on)
+    ask(server, window="capsule", media=[])
 
 
 def went(server, **f): return [m for _, m in list(server.seen.queue) if all(m.get(k) == v for k, v in f.items())]
@@ -134,19 +138,19 @@ def clearing(server, js, push):
 
 def cues(js, push):
     """The short sounds for eyes that are elsewhere: it needs him, it is done, it did not work. Counted, never heard."""
-    js("""window.beforeCues=[ctx,tones,sound,over,A,pc,gone];window.cues=[];tones=(c,n)=>cues.push(Object.keys(NOTES).find(k=>NOTES[k]===n));sound=()=>Promise.resolve();gone=true;over=false;pc=null;ctx=null;1""")
+    js("""window.beforeCues=[ctx,tones,sound,over,A,pc,gone,sounded];window.cues=[];tones=(c,n)=>cues.push(Object.keys(NOTES).find(k=>NOTES[k]===n));sound=()=>Promise.resolve();gone=true;over=false;pc=null;ctx=null;sounded=false;1""")
     def got(*messages, wait=.3):
         js("cues=[];1")
         for m in messages: push(**m)
         time.sleep(wait); return js("cues")
     ask = dict(t="hold", what="Post", item="Hi", who="", of="a"); done = dict(t="result", status="done", text="Done: Posted.", ms=9000, unsaid=True)
-    check("no call was open yet: no sound, and nothing opens the loudspeakers for one", got(ask) == [] and js("ctx===null")); push(t="held", yes=False); js("cued='';ctx={suspend(){}};1")
+    check("no call was open yet: no sound, and nothing opens the loudspeakers for one", got(ask) == [] and js("ctx===null")); push(t="held", yes=False); js("cued='';sounded=true;1")
     check("a question sounds once, also when it is shown again", got(ask, ask, dict(ask, quick=True), dict(ask, again=True)) == ["ask"], js("cues")); push(t="held", yes=True)
     check("done after a while, and done at once", (got(done), got(dict(done, ms=900))) == (["done"], []), js("cues")); check("it did not work, and it cannot tell", got(dict(done, status="error")) == got(dict(done, status="unproven")) == ["fail"], js("cues")); check("it asks which one he means", got(dict(done, status="ask", ms=900)) == ["ask"], js("cues"))
     check("what is said aloud, and what he stopped, has none", got(dict(done, unsaid=False)) == got(dict(done, status="stopped")) == [], js("cues"))
     js("quiet=true;1"); check("none with Silent on", got(dict(ask, of="b"), done) == []); push(t="held", yes=False); js("quiet=false;A={...A,mode:'text'};1"); check("none beside a screen reader", got(dict(ask, of="c")) == []); push(t="held", yes=False); js("A=window.beforeCues[4];1")
     js("own=true;1"); check("none into a dictation", got(dict(ask, of="d"), wait=.6) == []); js("own=false;1"); time.sleep(.4); check("the question sounds after it", js("cues") == ["ask"], js("cues")); push(t="held", yes=False)
-    js("clearTimeout(due);[ctx,tones,sound,over,A,pc,gone]=window.beforeCues;delete window.beforeCues;say('','','quiet');1")
+    js("clearTimeout(due);[ctx,tones,sound,over,A,pc,gone,sounded]=window.beforeCues;delete window.beforeCues;say('','','quiet');1")
 
 
 def stuck(js, push, server):
@@ -235,7 +239,7 @@ def main():
         push(t="held", yes=False); push(t="result", status="declined", text="Left it.", ms=900)
         # an agent: box, answer, dot, card, a line back
         js("say('','','quiet');1"); push(t="agent", do="sent", app="Grok Bot", id="g1", name="Research", ok=True, why="", waiting=True, text="Hi, this is a test")
-        check("asked: a box says so", js("$('chips').textContent") == "Researchanswering", js("$('chips').textContent")); shot("agent-waiting")
+        check("asked: a box names the agent and says it is still waiting", js("!!$('chips').querySelector('.state.waiting') && $('chips').textContent==='Researchwaiting for reply'"), js("$('chips').textContent")); shot("agent-waiting")
         got = js("(()=>{const a=crew.get('Grok Bot/g1'),was=a.name;a.name='Fix the flaky upload test';crews();const n=$('chips').querySelector('b'),r=[n.textContent,n.scrollWidth<=n.clientWidth];a.name=was;crews();return r})()"); check("a name that fits stands there whole", got == ["Fix the flaky upload test", True], got)
         push(t="agent", do="answer", app="Grok Bot", id="g1", name="Research", text="Pulling it now", more=True); time.sleep(.2); check("an agent that is on it has not answered yet, and its words can be read", js("JSON.stringify([crew.get('Grok Bot/g1').state,crew.get('Grok Bot/g1').step,crew.get('Grok Bot/g1').log.at(-1).text])") == '["waiting","on it","Pulling it now"]', js("JSON.stringify(crew.get('Grok Bot/g1'))"))
         push(t="agent", do="answer", app="Grok Bot", id="g1", name="Research", text="**Hi Rob**, <img src=x onerror=alert(1)> it came through.")
