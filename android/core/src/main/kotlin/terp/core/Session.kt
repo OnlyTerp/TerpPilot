@@ -224,8 +224,11 @@ class Session(
                 if (ready && verdict == true && asked.seen && settings.all == preferences) answer(asked.shown, true)
                 else if (verdict != true && add(words)) return
                 else if (verdict == false) answer(asked.shown, false)
-                else if (verdict == true && asked.read) state = state.copy(answer = says(Line(Line.Key.SAY_YES_LAST_PAGE)))
-                else if (!asked.read) speak(asked.shown, asked)
+                else {
+                    // Without a voice on this phone no spoken yes can ever count, so never leave the user without a word.
+                    if (verdict == true) state = state.copy(answer = says(Line(if (asked.seen) Line.Key.YES_BY_BUTTON else Line.Key.SAY_YES_LAST_PAGE)))
+                    if (!asked.read) speak(asked.shown, asked)
+                }
             }
             else -> add(words)
         }
