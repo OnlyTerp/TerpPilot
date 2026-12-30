@@ -418,6 +418,7 @@ def research():
         setup = dict(brain=dict(use=use, maker=maker))
         s.limited, s.searcher, s.pictures, s.alone = state == "offline", None, 0, False
         s.host, s.draws = Fake(), lambda _: False
+        s.think_ahead = lambda: True
         s.terppilot = Fake(halted=False, gone=lambda: False, window=Fake(describe=lambda: "private-window"), came=["private-result"])
         s.memory = Fake(general=lambda *a: events.append("notes") or ['private-note'])
         s.push = lambda **k: events.append("web" if k["web"] else "thinking")
