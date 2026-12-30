@@ -6,7 +6,6 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
-- More ways to ask for the next tab, volume, playback, screen brightness and Windows settings. Say “turn that up”, “kill this tab” or “jump to two minutes and thirty seconds”.
 - **Play that.** What you ask it to play now plays at once, without waiting for your AI, which could refuse. "It" is the one TerpPilot has just named, or else the first real result: no advert, no Short. A name or a place in the list works too, on YouTube, YouTube Music, SoundCloud, Twitch, Dailymotion and pages with videos. If a site does not let it play, it says so. "Loop this" and "put on something else" work as well. Open a page of YouTube results. Try this: "Yeah, play that."
 - **Look at several windows at once.** Try this: "Compare the prices in these three shops." Name the shops you want it to look at. The bar shows their names and a pointer appears briefly in each window. Say "Stop" to stop them all.
 - **Search several windows at once.** Try this: "Search North Books and City Library for Atlas and tell me what each found." If a page asks you to sign in, the search stops there and the others carry on.
@@ -18,6 +17,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- Many more ways to ask for the next tab, the volume, a jump in a video, the brightness and Windows settings are done at once, without waiting for your AI. Try this: "Turn that shit up", "kill this tab", or "jump to two minutes and thirty seconds".
 - A stop with a swear word in it is a stop: "stop that shit", "cut that out", "stop fucking everything", "knock that off", "hands off my mouse". Before, these went to your AI as a new request while the job went on. Try this while it works: "Quit that shit."
 - "Play the second video later", "play that when I say so" and "play this on my phone" no longer look for something to play right away. "Watch my sessions" or "watch the download" looks for no video, and "play the second one, not the first" plays the second one. Try this on a page of videos.
 - A task for another agent that ends in "later" or "when I say so" is no longer sent at once. It says that it can only pass it on now. Try this: "Hey Hermes, draft a test plan later."
@@ -48,6 +48,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - "Open the first one" means the first result on the page in front of you, also right after a download. It used to go for the file.
 - The warning that your microphone sends only silence no longer comes up when the microphone works. A microphone with noise removal sends real silence between your words, and that was taken for a fault. Try this: say "Hey Terp" after a quiet minute, and look at the bar.
 - With ChatGPT and hooks of your own in Codex, the answer no longer takes up to eight seconds when you correct yourself or go on speaking. Try this: "Open my mail, no, open the calendar, no, the notes."
+- With ChatGPT and hooks of your own in Codex, your first request right after the start no longer waits until two more conversations are ready. Try this right after a restart: "Open my mail."
 - When you ask for one like, upvote, follow, star, repost or subscription yourself, it is done without a second question, as long as it is clear which one you mean. Try this: "Like that picture" or "Upvote the first post."
 - After you type a request into the bar, your keyboard is back in the window you were in the moment you press Enter. It could end up in a window that nobody sees, and what you typed next was lost until you clicked somewhere. Try this in Notepad: press Ctrl+Alt+K, type "What time is it?", press Enter and go on writing. While you type, a window that is only needed on the way stays behind yours.
 - If your AI gives up on something as simple as opening a link that is right there, TerpPilot opens it itself. Anything that sends, buys, deletes, publishes, signs in or needs your yes is left alone, as before. Try this on a news page: "Open the story about the storm."
