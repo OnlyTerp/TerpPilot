@@ -35,7 +35,7 @@ class Untold(unittest.TestCase):
     def test_the_list_is_whole(self):
         taken, shown = kinds()
         self.assertGreater(len(taken), 60)
-        self.assertEqual(set(door.OURS), taken - shown - {"playit"})        # that one only plays what it is given a name of
+        self.assertEqual(set(door.OURS), taken - shown)
 
     def served(self, kind):
         got = []
