@@ -112,8 +112,11 @@ def not_yet(ending, pilot, sent_on):
                     or re.search(r"(?i)\b(?:open|read|find) (?:it|that|the .+)", first) and re.match(r"(?i)is there (?:another|a different)\b", other)
                     or re.match(r"(?i)would you rather check\b", other)):
                 return ""
-        return ("do not ask him whether to go on: take the next step he already asked for, keeping his exact values and spelling. This is not his approval or a choice for him. "
-                "If the file is open, use window with the number of the one matching title, then read it. If a result is uncertain, check it first (file list or read); "
+        why = "do not ask him whether to go on: take the next step he already asked for, keeping his exact values and spelling. This is not his approval or a choice for him. "
+        if pilot.steps and pilot.steps[-1]["do"] == "set":
+            return (why + "Skip fields that already show their values. Fill only the remaining visible fields he named, together, copying the text literally "
+                    "(even numbers written as words) unless a field requires another format. Check all of them. Ask if a choice or approval is needed")
+        return (why + "If the file is open, use window with the number of the one matching title, then read it. If a result is uncertain, check it first (file list or read); "
                 "do not repeat a write, switch inputs or overwrite on a guess. If a choice or approval is needed, ask")
     if len(sent_on) > 2:
         return ""
