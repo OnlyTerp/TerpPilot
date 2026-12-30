@@ -24,6 +24,7 @@ class MainActivity : Activity() {
     private val main by lazy { mainExecutor.asCoroutineDispatcher() }
     private val scope by lazy { CoroutineScope(SupervisorJob() + main) }
     private lateinit var session: Session
+    private lateinit var agents: AgentPage
     private lateinit var field: EditText
     private lateinit var result: TextView
     @Volatile internal var inFront = false
@@ -45,6 +46,7 @@ class MainActivity : Activity() {
         session = Session(scope, null, null, History(memory), settings, says = ::say) { ask, emit ->
             Pilot(phone, phone, { null }, { null }, ask, emit, says = ::say)
         }
+        agents = AgentPage(this, scope)
         val scroll = findViewById<ScrollView>(R.id.page)
         val compose = findViewById<View>(R.id.compose)
         val review = findViewById<View>(R.id.review)
@@ -82,6 +84,7 @@ class MainActivity : Activity() {
                 val working = view.mode == State.Mode.WORKING
                 field.isEnabled = !working
                 speak.isEnabled = !working
+                findViewById<Button>(R.id.agents).isEnabled = !working
                 submit.setText(if (working) R.string.stop else R.string.submit)
                 compose.visibility = if (prompt == null) View.VISIBLE else View.GONE
                 review.visibility = if (prompt == null) View.GONE else View.VISIBLE
@@ -154,18 +157,26 @@ class MainActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) inFront = resumed else loseFocus()
+        agents.focus(inFront)
     }
 
     override fun onResume() {
         super.onResume()
         resumed = true
         inFront = hasWindowFocus()
+        agents.focus(inFront)
     }
 
     override fun onPause() {
         resumed = false
+        agents.focus(false)
         loseFocus()
         super.onPause()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 25) agents.notices(grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED)
     }
 
     override fun onRetainNonConfigurationInstance() = field.text.toString()

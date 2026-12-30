@@ -4,7 +4,7 @@ What holds for every phone:
 - Off until he turns it on. While it is off no port is open. The port is open on one private address of this PC, for its own network only, never in one that Windows calls public, and only with TLS.
 - He lets each phone in himself, on the PC, after both have shown the same number. A code alone opens nothing.
 - A phone never says yes. What needs a yes is asked on the PC, and there is no way to answer it from here but no.
-- It sees what came of its own requests, and nothing else: no settings, no history, no other phone.
+- The browser sees only its own requests. A separate, agent-only pairing sees the team's status, not the PC's cards.
 - Nothing works while the PC is locked. A phone that he removes is out at that moment, also in the middle of a request.
 """
 import asyncio
@@ -235,6 +235,7 @@ class Phones:
         self.asked, self.shut_in, self.ears, self.busy = "", True, False, collections.Counter()       # asked: the number on his card while that question is open
         self.slow, self.quick = ThreadPoolExecutor(4, "phone"), ThreadPoolExecutor(4, "phone quick")        # one question, one request and two recordings; and what must never wait behind them
         self.phones = self.read()
+        self.crew = None
 
     # ---- the phones he let in ----------------------------------------------------
     def read(self):
@@ -244,18 +245,18 @@ class Phones:
             for x in kept[:MOST]:
                 if not all(isinstance(x[k], str) and x[k] for k in ("id", "name", "key")) or not re.fullmatch("[0-9a-f]{64}", x["key"]) or not all(type(x[k]) in (int, float) and 0 < x[k] < now + 86400 for k in ("since", "seen")):
                     raise ValueError
-                out[x["id"]] = self.phone(x["id"], x["name"], x["key"], x["since"], x["seen"])
+                out[x["id"]] = self.phone(x["id"], x["name"], x["key"], x["since"], x["seen"], x.get("agents") is True)
             return out
         except (OSError, ValueError, TypeError, KeyError, RecursionError):
             return {}
 
     @staticmethod
-    def phone(id, name, key, since, seen):
-        return Fields(id=id, name=name, key=key, since=since, seen=seen, kept=seen, n=time.time_ns() // 1000, polls=0, job=None, came=False)      # n goes on from the clock, so one from before a restart never fits
+    def phone(id, name, key, since, seen, agents=False):
+        return Fields(id=id, name=name, key=key, since=since, seen=seen, kept=seen, n=time.time_ns() // 1000, polls=0, job=None, came=False, agents=agents)
 
     def write(self):
         with self.lock:
-            keep(self.file, json.dumps([{k: getattr(p, k) for k in ("id", "name", "key", "since", "seen")} for p in self.phones.values()], indent=1, ensure_ascii=False))
+            keep(self.file, json.dumps([{k: getattr(p, k) for k in ("id", "name", "key", "since", "seen", "agents")} for p in self.phones.values()], indent=1, ensure_ascii=False))
 
     def list(self):
         with self.lock:
@@ -310,6 +311,8 @@ class Phones:
                     raise Trouble(f"{self.file.name} cannot be deleted")
             finally:
                 drop(self.pem)
+                drop(self.file.with_name("phonecrew.json"))
+                self.crew = None
         self.told()
 
     # ---- a new one -----------------------------------------------------------------
@@ -348,17 +351,21 @@ class Phones:
             if self.asked or self.code is not c or time.time() > c.until or c.tries >= TRIES:
                 raise No(403, "That code is used up. Make a new one on the PC.")
             self.code, name = None, called(d.get("name") or "")
+            agents = request.path == "/pair-agents"
+            if agents:
+                name = "Agents: " + name[:14]
             others = {p.name for p in self.phones.values()}
             name = next(x for x in itertools.chain([name], (f"{name[:22]} {n}" for n in itertools.count(2))) if x not in others)
             self.asked = number = f"{secrets.randbelow(1000):03d}"
-            self.pairing = p = Fields(name=name, number=number, ticket=secrets.token_urlsafe(32), state="waiting", until=float("inf"))
+            self.pairing = p = Fields(name=name, agents=agents, number=number, ticket=secrets.token_urlsafe(32), state="waiting", until=float("inf"))
         self.slow.submit(self.let, p)
         return dict(number=number, ticket=p.ticket)
 
     def let(self, p):
         yes = False
         try:
-            yes = self.desk.let(p.name, p.number) is True
+            ask = self.desk.let_agents if p.agents else self.desk.let
+            yes = ask(p.name, p.number) is True
         except Exception as e:
             logging.warning("phones: the question broke: %s", type(e).__name__)
         with self.lock:                         # if it was switched off meanwhile, nobody holds p any more and the yes is for nothing
@@ -394,7 +401,7 @@ class Phones:
                 self.pairing = None
                 return dict(state="no", why="The PC said no." if p.state == "no" else f"{MOST} phones are paired already.")
             token, id, now = secrets.token_urlsafe(32), secrets.token_hex(4), time.time()
-            self.phones[id] = self.phone(id, p.name, hashed(token), now, now)
+            self.phones[id] = self.phone(id, p.name, hashed(token), now, now, p.agents)
             try:
                 self.write()
             except Trouble:
@@ -647,6 +654,16 @@ class Phones:
             q = job and job.phone is phone and job.question
         return dict(ok=bool(q and of is not None and same(of, q["of"]) and await self.ask_desk(phone, self.desk.no, q["of"])))
 
+    async def team(self, phone, request):
+        from phonecrew import Board
+        data = await self.fields(phone, request, 16384)
+        await self.unlocked(phone)
+        if self.crew is None:
+            self.crew = Board(self)
+        with self.turn("crew " + phone.id, 1):
+            return await self.once(phone, "crew", 2, self.slow, self.crew.handle, phone, data)
+
+    # The native app has a separate capability, never an upgrade of a browser cookie.
     async def leaves(self, phone, request):
         self.remove(phone.id)
         return self.cookie(web.json_response({}), "")
@@ -688,16 +705,24 @@ class Phones:
             return self.page()
         if request.headers.get("X-TerpPilot") != "1" or request.method != "GET" and request.headers.getall("Origin", []) != [f"https://{here}"]:
             raise No(403, "Only TerpPilot's own page may do that.")
+        if way == ("POST", "/pair-agents"):
+            return await self.pairs(None, request)
         if way in self.STRANGERS:
             return await self.STRANGERS[way](self, None, request)
         line = self.lines.get(request.transport and request.transport.get_extra_info("peername")) or Fields()
         line.ours = False                       # it may have been removed since its last request
         phone = self.known(request)
         line.ours = True
-        if way not in self.WAYS:
+        if way == ("POST", "/crew"):
+            if not phone.agents:
+                raise No(403, "Pair the Android app separately on the PC.")
+            action = Phones.team
+        elif way not in self.WAYS or phone.agents and way != ("POST", "/leave"):
             raise No(404, "There is nothing here.")
+        else:
+            action = self.WAYS[way]
         longer = self.used(phone)
-        r = await self.WAYS[way](self, phone, request)
+        r = await action(self, phone, request)
         if longer and self.phones.get(phone.id) is phone:
             r = self.cookie(r if isinstance(r, web.Response) else web.json_response(r), request.cookies[COOKIE])
         return r

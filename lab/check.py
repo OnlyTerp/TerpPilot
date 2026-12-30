@@ -293,6 +293,7 @@ TESTS.append("users_route_test.py")       # half a list lost, a second thought t
 TESTS.append("users_sound_test.py")
 TESTS += ["qr_test.py", "phones_test.py", "phonedesk_test.py"]; STRICT |= {"phones", "phonedesk"}         # a phone in the network: who gets in, and that it never says yes
 TESTS.append("phonepage_test.py")          # what must never get into the page that a phone opens; without a Chrome only the reading of it
+TESTS.append("phonecrew_test.py")          # separate agent-only pairing, exact replies and stop requests
 
 TESTS.insert(3, "attacker_test.py"); STRICT.add("attacker"); ELSEWHERE["attacker_real"] = "Chrome and a hidden desktop"
 

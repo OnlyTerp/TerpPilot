@@ -814,8 +814,17 @@ class T3Adapter(Adapter):
 
     # ------------------------------------------------------------------ writes
 
-    def _question(self, conv: dict, ask: dict, text: str) -> tuple:
-        """The CLI matches a fixed choice against the entire input. Only a verified choice can lose its frame."""
+    def phone_question(self, conv: dict) -> str:
+        """Only a single, current free-text question. Never a fixed choice or a permission."""
+        ask = self._thread(conv, writing=True).get("pendingRuntimeRequest") or {}
+        if ask.get("kind") != "user_input" or ask.get("userOnly") or not ask.get("id"):
+            return ""
+        _, question = self._input_question(conv, ask)
+        if question.get("options") or not question.get("allowCustomAnswer", True):
+            return ""
+        return question["question"]
+
+    def _input_question(self, conv: dict, ask: dict) -> tuple:
         reason = "t3: answer that question in T3 Code"
         matches = [it for it in self._local_items(conv) if it.get("requestId") == ask["id"]]
         if len(matches) != 1 or matches[0].get("type") != "user_input_request":
@@ -832,6 +841,13 @@ class T3Adapter(Adapter):
                 or type(question.get("allowCustomAnswer", True)) is not bool or type(question.get("multiSelect", False)) is not bool
                 or question.get("multiSelect") and question.get("minSelections", 1) != 1):
             raise ConnectError(reason)
+        return run, question
+
+    def _question(self, conv: dict, ask: dict, text: str) -> tuple:
+        """The CLI matches a fixed choice against the entire input. Only a verified choice can lose its frame."""
+        run, question = self._input_question(conv, ask)
+        options = question["options"]
+        reason = "t3: answer that question in T3 Code"
         # Like T3's messageAnswer: exact provider values win over trimmed labels.
         named = set()
         exact = False

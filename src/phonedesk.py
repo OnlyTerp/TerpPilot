@@ -45,7 +45,19 @@ class Desk:
         self.closed, self.asking = False, set()                 # the questions about new phones that are open
 
     # ---- a new phone --------------------------------------------------------
-    def let(self, name, number):
+    @staticmethod
+    def agent_words(text):
+        return privacy.scrub(text)
+
+    @property
+    def agent_names(self):
+        from agents import APPS
+        return APPS
+
+    def let_agents(self, name, number):
+        return self.let(name, number, agents=True)
+
+    def let(self, name, number, *, agents=False):
         """He is asked on the card whether this phone may come in. Only a click or the approval key counts: whoever is in the room could say yes, and the number has to be compared."""
         s, gone = self.s, threading.Event()
         if s is None or self.closed or self.locked():
@@ -57,7 +69,9 @@ class Desk:
             gone.set()
         late.start()
         try:
-            return s.wanted(f'Let the phone "{called(name)}" give me orders', f"It shows {str(number)[:3]}. Press Allow only if your own phone shows that number now", gone=gone, press=True) is True and not self.closed and not gone.is_set()
+            what = (f'Let "{called(name)}" read agent questions, reply and request stops'
+                    if agents else f'Let the phone "{called(name)}" give me orders')
+            return s.wanted(what, f"It shows {str(number)[:3]}. Press Allow only if your own phone shows that number now", gone=gone, press=True) is True and not self.closed and not gone.is_set() and not self.locked()
         finally:
             late.cancel()
             self.asking.discard(gone)
