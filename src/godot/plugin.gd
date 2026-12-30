@@ -112,13 +112,47 @@ func do_run(a: Dictionary) -> Dictionary:
 		EditorInterface.stop_playing_scene()
 		await get_tree().create_timer(0.3).timeout
 	breaks.clear()
+	# Godot's ordinary pre-play autosave also writes unrelated dirty tabs.
+	# Keep the preference unchanged outside the synchronous play call.
+	var settings := EditorInterface.get_editor_settings()
+	var option := "run/auto_save/save_before_running"
+	var separate := settings.has_setting(option) and bool(settings.get_setting(option))
+	if separate:
+		var root := EditorInterface.get_edited_scene_root()
+		var target: String = a.get("scene", "")
+		if target.is_empty() and not a.get("current", false):
+			target = ProjectSettings.get_setting("application/run/main_scene", "")
+			if target.begins_with("uid://"):
+				target = ResourceUID.get_id_path(ResourceUID.text_to_id(target))
+		# Do not rewrite a clean scene just to observe a bug. Script edits
+		# live in CodeEdit rather than the scene's undo history.
+		if not a.get("checked", false) and root and (target.is_empty() or target == root.scene_file_path) and _has_edits(root):
+			var result := do_save_scene({})
+			if result.has("wrong"):
+				return result
+		settings.set_setting(option, false)
 	if a.get("scene", ""):
 		EditorInterface.play_custom_scene(a.scene)
 	elif a.get("current", false):
 		EditorInterface.play_current_scene()
 	else:
 		EditorInterface.play_main_scene()
+	if separate:
+		settings.set_setting(option, true)
 	return {playing = EditorInterface.is_playing_scene()}
+
+
+func _has_edits(root: Node) -> bool:
+	var manager := get_undo_redo()
+	var history := manager.get_history_undo_redo(manager.get_object_history_id(root))
+	if history and (history.has_undo() or history.has_redo()):
+		return true
+	var ed := EditorInterface.get_script_editor()
+	var tab := ed.get_current_editor()
+	if tab and tab.get_base_editor() is CodeEdit:
+		var code: CodeEdit = tab.get_base_editor()
+		return code.get_version() != code.get_saved_version()
+	return false
 
 
 func do_stop(_a: Dictionary) -> Dictionary:
@@ -137,9 +171,7 @@ func _node(path: String) -> Node:
 	return root.get_node_or_null(NodePath(path)) if root else null
 
 
-func _walk(n: Node, root: Node, out: Array) -> void:
-	if out.size() >= MOST:
-		return
+func _describe(n: Node, root: Node) -> Dictionary:
 	var d := {path = str(root.get_path_to(n)), kind = n.get_class(), uid = str(n.get_instance_id())}
 	if n is Node2D or n is Control or n is Node3D:
 		d.where = _told(n.global_position)
@@ -164,7 +196,25 @@ func _walk(n: Node, root: Node, out: Array) -> void:
 	if "shape" in n and "disabled" in n:
 		d.shape = "" if n.shape == null else n.shape.get_class()
 		d.off = n.disabled
-	out.append(d)
+	return d
+
+
+func do_exact(a: Dictionary) -> Dictionary:
+	var root := EditorInterface.get_edited_scene_root()
+	if not root or root.scene_file_path != a.scene or not a.name or "*" in a.name or "?" in a.name:
+		return {wrong = "Select the exact node first"}
+	var hits := root.find_children(a.name, "Node", true, true)
+	if root.name == a.name:
+		hits.append(root)
+	if hits.size() != 1 or hits[0].name != a.name:
+		return {wrong = "Select the exact node first"}
+	return _describe(hits[0], root)
+
+
+func _walk(n: Node, root: Node, out: Array) -> void:
+	if out.size() >= MOST:
+		return
+	out.append(_describe(n, root))
 	for c in n.get_children():
 		if c.owner == root or n != root and c.owner == n or c.owner and c.owner.scene_file_path:
 			_walk(c, root, out)
@@ -721,10 +771,83 @@ func do_open(a: Dictionary) -> Dictionary:
 
 
 func do_save(_a: Dictionary) -> Dictionary:
-	if EditorInterface.get_edited_scene_root() and EditorInterface.get_edited_scene_root().scene_file_path == "":
+	var root := EditorInterface.get_edited_scene_root()
+	if root and root.scene_file_path == "":
 		return {wrong = "this scene has no name yet. Press Ctrl+S and give it one"}
 	EditorInterface.save_all_scenes()
 	return {}
+
+
+# Never instantiate a project's scripts to inspect the file. PackedScene stores
+# Node3D position in its transform; properties at their defaults may be omitted.
+func _stored(state: SceneState, path: String, key: String) -> Variant:
+	for i in state.get_node_count():
+		if str(state.get_node_path(i)) != path:
+			continue
+		for j in state.get_node_property_count(i):
+			var prop := state.get_node_property_name(i, j)
+			if prop == key:
+				return _told(state.get_node_property_value(i, j))
+			if prop == &"transform" and key in ["position", "scale"]:
+				var transform = state.get_node_property_value(i, j)
+				if transform is Transform3D:
+					return _told(transform.origin if key == "position" else transform.basis.get_scale())
+		break
+	return null
+
+
+func do_save_checked(a: Dictionary) -> Dictionary:
+	var root := EditorInterface.get_edited_scene_root()
+	if not root or not a.scene or root.scene_file_path != a.scene:
+		return {wrong = "The active scene changed before saving"}
+	for edit in a.checks:
+		var n := _node(edit.node)
+		if not n or str(n.get_instance_id()) != edit.uid or not _same(_told(n.get(edit.property)), edit.to):
+			return {wrong = "The edited node or value changed before saving"}
+	if a.script:
+		var doc := do_buffer({})
+		if doc.is_empty() or doc.file != a.script.file or doc.document != a.script.document or doc.text.sha256_text() != a.script.digest:
+			return {wrong = "The reviewed script changed before saving"}
+	var result := do_save_scene(a)
+	if result.has("wrong"):
+		return result
+	if a.script and FileAccess.get_file_as_string(a.script.file).replace("\r\n", "\n").sha256_text() != a.script.digest:
+		return {wrong = "The saved script does not match the reviewed edit"}
+	var disk := ResourceLoader.load(a.scene, "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
+	if not disk:
+		return {wrong = "Godot could not reopen the saved scene"}
+	var live: PackedScene
+	for edit in a.checks:
+		var stored = _stored(disk.get_state(), edit.node, edit.property)
+		if stored == null:
+			if not live:
+				live = PackedScene.new()
+				if live.pack(root) != OK:
+					return {wrong = "Godot could not check the saved defaults"}
+			if _stored(live.get_state(), edit.node, edit.property) == null:
+				continue
+		if not _same(stored, edit.to):
+			return {wrong = "%s on %s did not match on disk" % [edit.property, edit.node]}
+	return {scene = a.scene, verified = true}
+
+
+func do_save_scene(a: Dictionary) -> Dictionary:
+	var root := EditorInterface.get_edited_scene_root()
+	if not root:
+		return {wrong = "no scene is open"}
+	if root.scene_file_path == "":
+		return {wrong = "this scene has no name yet. Press Ctrl+S and give it one"}
+	# A scene save can also flush open external scripts. Never silently
+	# include another tab's unsaved changes in a scoped save.
+	for tab in EditorInterface.get_script_editor().get_open_script_editors():
+		var code := tab.get_base_editor() as CodeEdit
+		if code and code.get_version() != code.get_saved_version():
+			if not a.get("script") or str(code.get_instance_id()) != a.script.document:
+				return {wrong = "An open script has unsaved work. Save it or set it aside first"}
+	var err := EditorInterface.save_scene()
+	if err != OK:
+		return {wrong = "Godot could not save the scene: " + error_string(err)}
+	return {scene = root.scene_file_path}
 
 
 func do_scan(_a: Dictionary) -> Dictionary:
