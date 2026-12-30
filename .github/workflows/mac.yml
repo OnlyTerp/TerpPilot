@@ -21,37 +21,16 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Public v0.5.3 with identical fixture surfaces
-        run: |
-          mkdir "$RUNNER_TEMP/base"
-          git fetch --depth=1 --no-tags https://github.com/OnlyTerp/TerpPilot.git a90e313dbc3d5bd339059c86f8a44f3b6e907296
-          git archive a90e313dbc3d5bd339059c86f8a44f3b6e907296 mac | tar -x -C "$RUNNER_TEMP/base"
-          cp mac/Tests/TerpCoreTests/{EngineTests,LayoutsKnackTests,DictationTests,MacNextScore}.swift "$RUNNER_TEMP/base/mac/Tests/TerpCoreTests/"
       - uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/base/mac/.build
-          key: fresh-a90e313-${{ hashFiles('mac/Tests/TerpCoreTests/EngineTests.swift','mac/Tests/TerpCoreTests/LayoutsKnackTests.swift','mac/Tests/TerpCoreTests/DictationTests.swift','mac/Tests/TerpCoreTests/MacNextScore.swift') }}
-      - name: Public requests
-        run: |
-          cd "$RUNNER_TEMP/base/mac"
-          python3 "$GITHUB_WORKSPACE/mac/Support/macfresh_replay.py" base MacNextScore
-      - uses: actions/upload-artifact@v5
-        if: always()
-        with:
-          name: public
-          path: ${{ runner.temp }}/score
-          retention-days: 2
-      - uses: actions/cache@v4
-        if: always()
         with:
           path: mac/.build
           key: fresh-next-${{ hashFiles('mac/Package.swift','mac/Sources/**','mac/Tests/**') }}
-      - name: Candidate requests
-        if: always()
+      - name: Trial, approvals and hostile page regression checks
         working-directory: mac
         env:
+          SPACE_TRIAL: 1
           WINDOWS_CASES: ${{ github.workspace }}/mac/Support/macfresh_windows.json
-        run: python3 Support/macfresh_replay.py next 'MacNextScore|MacFreshWindows'
+        run: swift test --no-parallel --filter 'MacFresh|NamedSpaceTests'
       - uses: actions/upload-artifact@v5
         if: always()
         with:
