@@ -91,6 +91,20 @@ class Listening(unittest.TestCase):
             m.poll()
             self.assertFalse(volume[-1])
 
+    def test_quieter_while_he_asks_behind_the_phrase_only_if_he_wants_it(self):
+        import gaming
+        from listening import Listening as Monitor
+        s = Fake(state="idle", dictation=Fake(on=False), wake=Fake(mode="", listens=lambda: True), ears=Fake(talking=False),
+                 ear=0, heard_from=0, push=lambda **m: None, speak=lambda t: None, log=lambda *a, **k: None)
+        m, seen = Monitor(s, now=lambda: 0.0), []
+        m.duck = Fake(set=seen.append)
+        with patch.object(app.silent, "on", False):
+            for wanted, mode in ((False, "said"), (True, ""), (True, "said"), (True, "")):
+                s.wake.mode = mode
+                with patch.dict(gaming.asks, lull=wanted):
+                    m.poll()
+        self.assertEqual([bool(x) for x in seen], [False, False, True, False])
+
     def test_real_session_muted_microphone_says_once_and_quiet_hangs_up(self):
         import soak_test as soak
         from listening import Listening as Monitor

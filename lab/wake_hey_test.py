@@ -137,6 +137,14 @@ class Written(unittest.TestCase):
         p.silent = lambda t: silent if bare(t) == "Hey Terp" else silent_heard
         return p.hears(np.zeros(16000, np.float32))
 
+    def test_hermes_needs_a_greeting_or_words_like_the_address(self):
+        p = wake.Phrase.__new__(wake.Phrase)
+        p.slow, p.wide = True, 1000
+        p.fits = lambda *a: ("hermes", "Hey Hermes", -6.)
+        for said, want in (("integrate the changes", ""), ("Hey, homies", "hermes"), ("Pay Hermes", "hermes")):
+            with self.subTest(said):
+                self.assertEqual(p.named(None, None, said), want)
+
     def test_his_phrase_written_as_another_word(self):
         for row in self.WAS:
             with self.subTest(row[0]):

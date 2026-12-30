@@ -148,6 +148,7 @@ ELSEWHERE["drops"] = "Chrome and a hidden desktop"
 ELSEWHERE["yourown"] = "a hidden desktop"
 TESTS.insert(8, "speakers_test.py plain"); TESTS.insert(8, "ownwords_test.py plain"); STRICT.add("ownwords")
 TESTS.insert(9, "donation_test.py plain"); STRICT.add("donation")
+TESTS.append("hiswords_test.py"); STRICT.add("hiswords")         # his words while a video talks, and none of the video's
 TESTS.insert(8, "captions_test.py")
 TESTS.append("cost_test.py")            # how much text a request is: whoever makes it longer hears of it
 TESTS.append("fasttask_test.py"); STRICT.add("fasttask")
