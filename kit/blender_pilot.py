@@ -480,7 +480,7 @@ def validate_design(design, engine):
             if key == 'blade':
                 numeric(value, .05, 5, 'blade')
             else:
-                require(value in {'design': ('plain', 'cross', 'stripe', 'quarters'), 'load': ('hay', 'apples', 'pumpkins', ''), 'front': ('plain', 'gems', 'gems2', 'gems4', 'gems5', 'star', 'moon', 'cross')}.get(key, (True, False)), f'Unknown value for {key}.')
+                require(value in {'design': ('plain', 'cross', 'stripe', 'quarters'), 'load': ('hay', 'apples', 'pumpkins', ''), 'front': ('plain', 'gems', 'gems1', 'gems2', 'gems4', 'gems5', 'star', 'moon', 'cross')}.get(key, (True, False)), f'Unknown value for {key}.')
         acting(item, name)
         require('on' not in item or item['on'] == 'all' and len(items) + len(new) > 1 or any(i.get('model') == item['on'] and 'on' not in i for i in items), f'{name}: on is the model it stands on, and that has to be an item too.')
         require('open' not in item.get('action', []) or name in props.OPENS, f'A {name} has nothing that opens.')

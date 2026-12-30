@@ -245,6 +245,12 @@ said, design = wish("Make an airship gondola prop for Godot", dict(items=[dict(m
 assert not design["items"] and design["new"]
 said, design = wish("An axe-like fantasy sword", dict(one(model="sword"), new=[dict(name="axe_head", parts=parts)]))
 assert "new" not in design, "a loose part beside the sword is no axe"
+said, design = wish("Eleven fir trees with snowy white tops and deep navy trunks", one(model="tree", kind="pine", count=11, colors=dict(leaves="eef3f8")))
+assert "leaves" not in design["items"][0]["colors"] and design["items"][0]["options"]["snow"] is True, design
+said, design = wish("A chest carved from dark gray stone with a glowing green gem on the front", one(model="chest", options=dict(glow=True)))
+assert design["items"][0]["options"]["front"] == "gems1" and design["items"][0]["colors"]["gem"].endswith("e"), design
+said, design = wish("Three birch trees with golden leaves", one(model="tree", count=3))
+assert design["items"][0]["colors"]["leaves"] == "e3ab3c"
 said, design = wish("A single greatsword, 1.4 meters long", one(model="sword", kind="twin"))
 assert design["items"][0]["kind"] == "broad"
 said, design = wish("A square with a stone well for Godot", dict(items=[dict(model="well", count=4)], arrange="square"))

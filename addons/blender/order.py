@@ -103,9 +103,14 @@ def paint(order, design, catalog):
     for item in design.get('items', []):
         parts = catalog.get(item.get('model'), {}).get('colors', [])
         colors = item.get('colors') if isinstance(item.get('colors'), dict) else {}
-        for part, words in wanted.items():
+        mine = wanted
+        if item.get('model') == 'chest' and item.get('kind') == 'stone' and 'stone' in wanted:
+            mine = {**wanted, 'wood': wanted['stone']}
+        for part, words in mine.items():
             if part in parts:
                 right = code(words)
+                if part in ('leaves', 'flowers', 'bark'):
+                    right = right[:6]         # golden leaves are no metal
                 about = next(w for p, w in PARTS if p == part)
                 if re.search(rf'{words}[ -](?:\w+[ -])?glow\w*[ -](?:{about})\b|\bglow\w*[ -]{words}[ -](?:{about})\b', text):
                     right = right[:6] + 'e'
@@ -152,7 +157,7 @@ def whole(order, design, catalog):
             items[0]['colors'] = have
         return
     others = '|'.join(words for part, words in PARTS if part not in catalog.get(items[0].get('model') if items else '', {}).get('colors', []))
-    nouns = rf"(?:{others})|{UNMODELED.pattern}"     # "blue floating runes" under a cart is no blue cart
+    nouns = rf"(?:{others})|tops?|tips?|caps?|peaks?|{UNMODELED.pattern}"     # "blue floating runes" under a cart is no blue cart
     loose = [c for c in loose if not re.search(rf'\b{c} (?:[a-z-]+ )?(?:{nouns})\b', text)]
     loose = [c for c in loose if c not in ('oak', 'rust', 'slate', 'gold', 'iron', 'steel', 'amber', 'jade', 'honey')]
     if len(items) != 1 or design.get('new') or len(set(loose)) != 1:
@@ -180,7 +185,7 @@ MOODS = dict(forest=r'forest|woodland|woods|jungle', desert=r'desert|dunes?|oasi
 # A kind he named by its own word
 ONLY = dict(dagger=r'daggers?|knife|knives|dirks?|stilettos?|kris', twin=r'twin|double|dual|2 bladed|both (?:ends|blades)', rapier=r'rapiers?|foils?|epees?|fencing|musketeer\w*|duel\w*', katana=r'katanas?|samurai|ninja\w*|japanese')
 ALONE = ('pond', 'well', 'fountain', 'stall', 'gazebo', 'windmill', 'clocktower', 'trough', 'campfire', 'statue', 'bridge', 'arch', 'sign', 'cart', 'tent', 'bench', 'boat', 'cauldron')
-KINDS = dict(pond=dict(frozen=r'frozen|icy|ice'), sign=dict(notice=r'(?:notice|bulletin|quest|message|job) ?boards?'), orb=dict(stand=r'stand|holder|claw'), drone=dict(quad=r'rotors?|propellers?|quad\w*', dome=r'dome|round|saucer|dis[ck]'), sword=dict(rapier=r'rapiers?|foils?|epees?', dagger=r'daggers?', twin=r'twin blade[ds]?|double blade[ds]?|dual blade[ds]?|both blades|2 bladed|double ended'), barrel=dict(lid=r'lid'),
+KINDS = dict(pond=dict(frozen=r'frozen|icy|ice'), sign=dict(notice=r'(?:notice|bulletin|quest|message|job) ?boards?'), orb=dict(stand=r'stand|holder|claw|pedestal', floating=r'rings?|orbit\w*|shards|armillary', plain=r'sphere|ball|orbs?'), drone=dict(quad=r'rotors?|propellers?|quad\w*', dome=r'dome|round|saucer|dis[ck]'), sword=dict(rapier=r'rapiers?|foils?|epees?', dagger=r'daggers?', twin=r'twin blade[ds]?|double blade[ds]?|dual blade[ds]?|both blades|2 bladed|double ended'), barrel=dict(lid=r'lid'),
              lantern=dict(paper=r'paper', post=r'post|street'), axe=dict(double=r'double bladed|twin bladed|double headed'), tree=dict(cactus=r'cact\w+', pine=r'pines?|firs?|spruces?', birch=r'birch\w*', willow=r'willows?', palm=r'palms?', cypress=r'cypress\w*|poplars?', oak=r'oaks?|maples?'))
 
 
@@ -196,10 +201,20 @@ def named(order, design):
         if item.get('model') == 'tree' and re.search(r'\b(?:snow\w*|frost\w*)\b', text) and item.get('kind') == 'pine':
             item.setdefault('options', {})['snow'] = True      # snow on green, not white trees
             leaves = (item.get('colors') or {}).get('leaves')
-            if isinstance(leaves, str) and family(leaves) in ('white', 'gray') and not linked(order).get('leaves'):
+            if isinstance(leaves, str) and (family(leaves) in ('white', 'gray') or min(bytes.fromhex(leaves[:6])) > 170) and not linked(order).get('leaves'):
                 item['colors'] = {k: v for k, v in item['colors'].items() if k != 'leaves'}
                 if not item['colors']:
                     del item['colors']
+        if item.get('model') == 'axe':
+            if item.get('kind') == 'double' and not re.search(r'\b(?:double|twin|dual|both|2|battle ?axe|labrys)\b', text):
+                item['kind'] = 'single'
+                item.pop('size', None)
+            if not re.search(r'\b(?:gem\w*|jewel\w*|crystal\w*|magic\w*|enchant\w*|ornate)\b', text):
+                item['options'] = {**(item.get('options') or {}), 'jewel': False}
+        if item.get('model') == 'clocktower' and re.search(r'\bwood\w* (?:bell|clock) ?tower', text):
+            item['colors'] = {**(item.get('colors') or {}), 'walls': 'b07c4c', 'stone': '8d6844'}
+        if item.get('model') == 'house' and re.search(r'\b(?:clay|adobe|mud ?brick|sandstone)\b', text):
+            item['colors'] = {**(item.get('colors') or {}), 'beams': 'b98a5e'}      # no dark timber in a clay wall
         if item.get('model') == 'sword' and item.get('kind') in ONLY and not re.search(rf"\b(?:{ONLY[item['kind']]})\b", text):
             item['kind'] = 'broad' if re.search(r'\b(?:short|great|broad|bastard) ?swords?\b', text) else 'long'      # a dagger only if he says so
             item.pop('size', None)
@@ -260,7 +275,9 @@ def trimmed(order, design):
     chest = next((i for i in items if i.get('model') == 'chest'), None)
     if chest and re.search(r'\b(?:gem\w*|jewel\w*|crystals?)\b', text) and re.search(r'\b(?:gem\w*|jewel\w*|crystals?)\b[^,.;]{0,24}\b(?:front|lid|sides?|corners?|studded|inlaid|set)\b|\b(?:decorated|adorned) with\b|\b(?:studded|inlaid|set|encrusted|decorated|adorned|(?:be)?jewel(?:l)?ed|bejewelled)\b', text):
         n = counted(text, r'(?:gems?|gemstones?|jewels?)')
-        chest['options'] = {**(chest.get('options') or {}), 'front': f'gems{n}' if n in (2, 4, 5) else 'gems'}
+        chest['options'] = {**(chest.get('options') or {}), 'front': f'gems{n}' if n in (1, 2, 4, 5) else 'gems1' if re.search(r'\ban? (?:(?!set|row)[a-z]+ ){0,3}(?:gem|jewel|gemstone|crystal)\b', text) else 'gems'}
+        if re.search(r'\bglow\w* (?:[a-z]+ ){0,2}(?:gem|jewel|crystal)', text) and not re.search(r'\b(?:interior|inside|within|coins?)\b', text):
+            chest['options'].pop('glow', None)         # the gem glows, not the chest
     if design.get('arrange') == 'square' or len(items) < 2:
         return
     named = {model for *_, model, _ in said(text)}

@@ -213,7 +213,7 @@ def understood(text, order, catalog, again=False):
     subject(order, design, catalog, again)
     check(order, design, catalog, again)
     measure(order, design, catalog)
-    if design.get('arrange') == 'square' and re.search(r'\b(?:village|town|hamlet|settlement)\b', order, re.I):
+    if design.get('arrange') == 'square' and re.search(r'\b(?:village|town|hamlet|settlement) (?:\w+ ){0,2}(?:square|plaza|cent(?:er|re)|market\w*|scene)\b|\ban? (?:[\w-]+ ){0,3}(?:village|hamlet|town|settlement)\b', order, re.I):
         design['homes'] = True
     paint(order, design, catalog)
     whole(order, design, catalog)

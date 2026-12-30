@@ -788,8 +788,9 @@ def chest(p, s):
             lid.blob((wide * w, .3 * d, .09 * s.h), (x * w, y, z), leafy(s.colors['moss'], s.h * .8, s.h), 1, .1)
     if s.front.startswith('gems'):
         n = int(s.front[4:] or 3)
-        for i, x in enumerate(-.36 + .72 * i / (n - 1) for i in range(n)):
-            code = (s.colors['gem'] or s.gems[i % len(s.gems)])[:6] + 'g'
+        for i, x in enumerate(-.36 + .72 * i / (n - 1) for i in range(n)) if n > 1 else [(0, 0)]:
+            code = s.colors['gem'] or s.gems[i % len(s.gems)]
+            code = code if code[6:] == 'e' else code[:6] + 'g'
             b.lathe([(.05 * w, 0), (.05 * w, .012 * w)], metal, (x * w, -d * (.478 if abs(x) < .06 else .47), foot + high * .25), 8, (90, 0, 0))
             b.lathe([(.04 * w, .008 * w), (.028 * w, .03 * w), (0, .036 * w)], code, (x * w, -d * (.478 if abs(x) < .06 else .47), foot + high * .25), 8, (90, 0, 0))
     elif s.front in ('star', 'moon', 'cross'):
@@ -2329,7 +2330,10 @@ def arch(p, s):
 
 def orb(p, s):
     """A ball of light or crystal in a claw of metal, or alone."""
-    t, code, h = p.piece('Orb', (0, 0, s.h * (.5 if s.kind == 'floating' else .64))), s.colors['stone'], s.h
+    t, code, h = p.piece('Orb', (0, 0, s.h * (.64 if s.kind == 'stand' else .5))), s.colors['stone'], s.h
+    if s.kind == 'plain':                     # the ball alone, with a brighter heart that shows in some of the facets
+        t.blob((s.w, s.w, h), (0, 0, h / 2), lambda f: (code, lit(code, .16), dim(code, .1), lit(code, .3))[int(abs(f.normal.x * 5 + f.normal.z * 7)) % 4], 2, 0, 0)
+        return
     if s.kind == 'floating':
         r, z = s.w * .33, h / 2
         shades = [code, lit(code, .22), dim(code, .12), lit(code, .4)]
@@ -2955,7 +2959,7 @@ MODELS = dict(
     windmill=kinds(windmill, dict(walls='f0e6d0', roof='b8513a', beams='6b4530', stone='9a9ca6', door='8a5a36', windows='ffd36be', sails='f7f1e2', trim='4d5261m'), tower=((8, 6, 9), {})),
     clocktower=kinds(clocktower, dict(walls='d9c3a0', roof='4a6d8c', beams='6b4530', stone='9a9ca6', door='8a5a36', windows='ffd36be', trim='d9a441m'), square=((3.2, 3.2, 10), {})),
     arch=kinds(arch, dict(stone='a3a3aa', moss='6f9d42'), stone=((3.6, .9, 3.6), {})),
-    orb=kinds(orb, dict(stone='8a4df0e', metal='d9a441m'), stand=((.5, .5, .62), {}), floating=((.8, .8, .7), {})),
+    orb=kinds(orb, dict(stone='8a4df0e', metal='d9a441m'), stand=((.5, .5, .62), {}), floating=((.8, .8, .7), {}), plain=((.4, .4, .4), dict(stone='8a4df0g'))),
     pedestal=kinds(pedestal, dict(stone='a9abb5', trim='b0733am'), round=((.8, .8, 1), {}), sundial=((.8, .8, 1), {})),
     rune=kinds(rune, dict(stone='8b8f9c', runes='6fd6ffe', moss='6f9d42'), slab=((.8, .32, 1.5), {})),
     sign=kinds(sign, dict(wood='9b6a3c'), arrows=((1.1, .16, 1.9), {}), board=((1.1, .16, 1.6), {}), notice=((1.7, .4, 2.1), {})),
