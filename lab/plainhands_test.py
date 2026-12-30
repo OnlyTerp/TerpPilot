@@ -94,6 +94,14 @@ office = object.__new__(libre.Office); office.words = types.SimpleNamespace(getB
 office.bar = lambda: Menu(entry(".uno:FormatMenu", Menu(entry(".uno:Cells"), entry("", None, 1), entry(".uno:Text", Menu(entry(".uno:Bold"))), entry(".uno:Other"))))
 check("a menu of LibreOffice is read without opening it", office.find(["Format"]) == (None, [["Format", "Cells"], ["Format", "Text"], ["Format", "Text Box"]]), office.find(["Format"]))
 check("  and the command at the end of a path is found", office.find(["Format", "Cells..."])[0] == ".uno:Cells" and office.find(["Format", "Text", "Bold"])[0] == ".uno:Bold")
+check("shortcut written in the request, but not in the menu", error(office.find, ["F&ormat", "Cells... (Ctrl+1)"]) == "no error: ('.uno:Cells', None)")
+words.update({".uno:ExportAsMenu": "E~xport As", ".uno:ExportToPDF": "Export as ~PDF...", ".uno:Direct": "Export Directly as PDF"})
+format_menu = office.bar
+office.bar = lambda: Menu(entry(".uno:PickList", Menu(entry(".uno:ExportAsMenu", Menu(entry(".uno:Direct"), entry(".uno:ExportToPDF"))))))
+words[".uno:PickList"] = "~File"
+check("the PDF dialog under Export As, never Export Directly", error(office.find, ["File", "Export as PDF..."]) == "no error: ('.uno:ExportToPDF', None)")
+check("no arbitrary search under submenus for a different command", "not in" in error(office.find, ["File", "Export Directly as PDF"]))
+office.bar = format_menu
 check("  a name that is not in there is no command", "banana" in error(office.find, ["Format", "Banana"]), error(office.find, ["Format", "Banana"])); check("  nor what is behind an entry that has nothing behind it", "no menu behind" in error(office.find, ["Format", "Cells", "More"]))
 all_ = [dict(element_index=0, role="MenuItem", label="File"), dict(element_index=1, role="MenuItem", label="", parent_index=0), dict(element_index=2, role="MenuItem", label="", parent_index=1), dict(element_index=3, role="Button", label="Bold"), dict(element_index=4, role="Button", label="")]
 check("closed entries without a name are left out, a button without one is not", [e["element_index"] for e in libre.named(all_)] == [0, 3, 4])
