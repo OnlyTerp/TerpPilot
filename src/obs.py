@@ -1294,6 +1294,14 @@ class Obs:
         return " ".join(out)
 
     # ---- his words --------------------------------------------------------------------
+    def breaks(self, text):
+        """Is "be right back" said to his viewers? While he is live it is for OBS, and otherwise only TerpPilot waits."""
+        way = self.reach() if " ".join(reflex.plain(text).split()) in ("be right back", "brb") else None
+        try:
+            return bool(way and way.ask("GetStreamStatus")["outputActive"])
+        except Trouble:
+            return False
+
     def quick(self, text, window=None):
         t = " ".join(text.split())
         if t in ("be right back", "brb") and self.reach():

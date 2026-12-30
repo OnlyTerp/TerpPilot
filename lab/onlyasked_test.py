@@ -132,7 +132,7 @@ Didn't I ask you to delete that line? Delete it.
 Was the row added? If it wasn't, add it.
 How hard is it to add a footer? Go ahead and add one.
 Are you able to translate this into German?""".splitlines()
-STEPS = [dict(do="doc", change="Monday", to="Tuesday"), dict(do="mail", act="send", to="Sam", text="hi"), dict(do="file", act="move", path="a.txt", to="b.txt"), dict(do="list", act="remove", list="shopping", items=["milk"])]
+STEPS = [dict(do="doc", change="Monday", to="Tuesday"), dict(do="mail", act="send", to="Sam", text="hi"), dict(do="file", act="copy", path="a.txt", to="b.txt"), dict(do="list", act="remove", list="shopping", items=["milk"])]
 bad, count = [], [0, 0]
 
 

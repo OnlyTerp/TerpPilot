@@ -1,9 +1,11 @@
 """Attach through the draft's own controls. A chooser closing is not evidence of an upload."""
 import hashlib
 import re
+import time
 from collections import Counter
 from email.utils import getaddresses
 
+import door
 import mailfiles
 import mailstore
 import sentproof
@@ -201,9 +203,10 @@ class Surface:
 class Delivery:
     def __init__(self, surface, draft, batch, previous=None):
         self.surface, self.draft, self.batch, self.previous = surface, draft, batch, previous
-        self.web = surface.web
+        self.web, self.since = surface.web, time.perf_counter()
 
     def verify(self, files):
+        door.still_wanted(self.web.terppilot, self.since)
         self.batch.check()
         if self.surface.draft() != self.draft or not self.surface.holds(files):
             raise Trouble('The draft or its files changed. Check them and ask again; nothing was sent.')
@@ -233,6 +236,7 @@ class Delivery:
                 self.surface.remove(old.pop())
                 self.ready(old)
             for i, file in enumerate(self.batch.files):
+                door.still_wanted(self.web.terppilot, self.since)
                 if self.surface.draft() != self.draft or not self.surface.holds(self.batch.files[:i]):
                     raise Trouble('The draft changed. Ask again before attaching another file.')
                 file.check()
