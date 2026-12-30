@@ -14,7 +14,7 @@ import html
 import re
 import time
 
-import comtypes
+from knobs import COMError
 
 import points
 
@@ -40,7 +40,7 @@ def drawn(page, box):
         if el.FindFirst(4, a.CreatePropertyCondition(30003, 50007)):
             return True
         return bool(el.FindFirst(4, a.CreateNotCondition(a.CreateOrCondition(a.CreatePropertyCondition(LEVEL, 80050), a.CreatePropertyCondition(LEVEL, 0)))))
-    except (comtypes.COMError, ValueError, AttributeError):
+    except (COMError, ValueError, AttributeError):
         return False
 
 
@@ -185,7 +185,7 @@ def mend(page, box, value):
         return False
     try:
         old = read(page, box)
-    except (comtypes.COMError, ValueError, AttributeError):
+    except (COMError, ValueError, AttributeError):
         raise stop(CHANGE + "that text has a list or a heading, and I cannot read it well enough to keep them")
     steps, want = plan(old, value)
     if not steps:
@@ -205,7 +205,7 @@ def mend(page, box, value):
         while time.perf_counter() < end:
             try:
                 lines = read(page, box)
-            except comtypes.COMError:
+            except COMError:
                 lines = None
             if lines is not None and was is not None and alike(lines, was):
                 return lines
