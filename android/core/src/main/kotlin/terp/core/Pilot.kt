@@ -972,7 +972,7 @@ class Pilot(
                             override suspend fun picture(keep: Boolean) = captured
                         }
                         val result = if (step.act == "app" && step.string("kind") == "play" && step.string("player") == "spotify")
-                            services.playSpotify(phone, step, source)
+                            services.playSpotify(phone, step, source, closed)
                         else services.reply(step, source)
                         if (privateList) privateText = result
                         else if (result.english.isNotBlank()) { addReply(result); known.add(result.english); replied = step.act in own }

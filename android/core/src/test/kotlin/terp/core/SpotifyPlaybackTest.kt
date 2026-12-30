@@ -85,6 +85,26 @@ class SpotifyPlaybackTest {
         }
     }
 
+    @Test fun aPrivatePlayerIsNotReadAfterHandoff() = runBlocking {
+        val phone = FakePhone()
+        val spotify = player()
+        val closed = Closed(MemoryStore())
+        phone.onServe = {
+            closed.add(Closed.Shut("Spotify", spotify.pack))
+            front = spotify
+            "Launched."
+        }
+        val pilot = Pilot(phone, phone, { null }, { null }, { false }, closed = closed)
+        assertEquals(Status.UNPROVEN, pilot.run("Play Example Radio on Spotify").status)
+        assertEquals(1, phone.served.size)
+        assertEquals(0, spotify.reads)
+    }
+
+    @Test fun anAdInTheWindowTitleAlsoBlocksConfirmation() = runBlocking {
+        val phone = player().apply { title = "Advertisement • Spotify" }
+        assertEquals(SpotifyPlayback.UNKNOWN, phone.spotifyPlayback(query) { true })
+    }
+
     @Test fun aServiceClaimAloneCannotProveSpotifyPlayedTheTitle() = runBlocking {
         val phone = player()
         phone.onServe = { "Playing." }

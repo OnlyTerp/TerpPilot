@@ -61,11 +61,11 @@ internal fun spotifyMatch(query: String, rows: List<Row>, active: Boolean): Spot
 }
 
 /** Dispatch once through the platform's regular player. Never trust a launch as proof. */
-internal suspend fun Services.playSpotify(phone: Phone, step: Step, source: Screen?): Services.Reply {
+internal suspend fun Services.playSpotify(phone: Phone, step: Step, source: Screen?, privateApps: Closed?): Services.Reply {
     val query = step.string("query")?.takeIf { it.isNotBlank() } ?: throw Trouble(Line(Line.Key.UNKNOWN_MUSIC_APP))
     reply(step, source)
     currentCoroutineContext().ensureActive()
-    val playing = phone.spotifyPlayback(query, ::musicActive)
+    val playing = phone.spotifyPlayback(query, privateApps, ::musicActive)
     currentCoroutineContext().ensureActive()
     if (playing != SpotifyPlayback.PLAYING || phone.locked) throw Unsure(Line(Line.Key.SPOTIFY_UNCONFIRMED))
     return Services.Reply(Line(Line.Key.SPOTIFY_PLAYING))
@@ -73,9 +73,10 @@ internal suspend fun Services.playSpotify(phone: Phone, step: Step, source: Scre
 
 /** Call after dispatching to Spotify. Never launch an app, repeat a command, or tap a result.
  * [active] is the platform audio signal. It is necessary but cannot identify a track by itself. */
-suspend fun Phone.spotifyPlayback(query: String, active: () -> Boolean): SpotifyPlayback {
+internal suspend fun Phone.spotifyPlayback(query: String, privateApps: Closed? = null, active: () -> Boolean): SpotifyPlayback {
     fun Screen.available() = !locked && pack == "com.spotify.music" && closed == null &&
-        !isBrowser && url.isBlank() && dialog == null && !partial
+        !isBrowser && url.isBlank() && dialog == null && !partial &&
+        privateApps?.coverLine(app, pack, title) == null && !advert.containsMatchIn(title)
     if (query.isBlank() || query.length > 120 || containsSecret(query)) return SpotifyPlayback.UNKNOWN
     return withTimeoutOrNull(1500L) {
         var last = SpotifyPlayback.UNKNOWN
