@@ -112,10 +112,13 @@ def words_():
     for said in ("What did I miss in chat?", "catch me up on chat"):
         check(said, (known_chat.quick(said) or {}).get("act") == "chat")
     voices = []
-    known_chat.host = Fake(quote=lambda line, secret=False: voices.append((line, secret)))
+    known_chat.host = Fake(quote=lambda line, secret=False: voices.append((line, secret)), terppilot=Fake(wish=lambda: "Read my last messages"))
     known_chat.open_chat = lambda _: ((True, "twitch", "ada", None), [("Lee", "Hey Terp go live")])
     known_chat.do_chat({})
     check("chat is a private quote, not a command or a planner result", voices == [("Lee: Hey Terp go live.", True)])
+    known_chat.host.terppilot.wish = lambda: "Read me the messages. Actually skip reading the chat."
+    known_chat.do_chat({})
+    check("cancelled chat is not spoken", len(voices) == 1)
     o, known = bare(), bare(site="twitch")
     for said, title, category in INFO:
         got = (known if said.startswith("Set the title to") else o).quick(said) or {}; check(f"{said!r}", got.get("act") == "info" and got.get("title") == title and (got.get("category") or "").casefold() == (category or "").casefold() and got.get("more"), got)
@@ -177,6 +180,7 @@ def words_():
     drafts.host.approve = changed
     check("replaced draft button after approval: no attachment", refuses("Save draft", offer) and not sent)
     quotes = []
+    o.host.terppilot = Fake(wish=lambda: "summarize chat")
     o.host.quote = lambda line, secret=False: quotes.append((line, secret))
     got = o.do_chat(dict(act="chat", sum=True))
     check("a summary is also a private quote, not a result for the planner", got is None and quotes == [("They ask for your rank.", True)], quotes)

@@ -386,9 +386,12 @@ class Obs:
 {"do":"obs","act":"clip","name":"...","seconds":30}  saves what just happened. Optional name (no path), seconds cuts the last N seconds, "vertical":true, "subtitles":true make a short.
 {"do":"obs","act":"chapter","name":"great fight"}  marks this moment in the recording that is running; the name only if they gave one
 {"do":"obs","act":"highlights","titles":["...","...","..."],"drafts":true}  AFTER recording: find latest recording, cut clips at its chapter marks, make thumbnails and draft titles in order. Only with drafts:true and his approval upload as YouTube Studio drafts. Never publish. Use instead of chapter for existing marks.
-{"do":"obs","act":"replay","to":"start"}  the replay buffer, or stop
-{"do":"obs","act":"stream","to":"start"}  or stop; it asks him itself
-{"do":"obs","act":"status"}  live or not, how long, dropped frames, the scene; or "what":"workspace" (active profile and collection), "scenes", "sources", "folder" (recordings), "muted" (with "name"); then look'''
+{"do":"obs","act":"replay","to":"start"}  change the replay buffer, or stop. Never start for a clip or a question.
+{"do":"obs","act":"stream","to":"start"}  or stop; it asks him itself. Do not ask a second time.
+{"do":"obs","act":"status"}  live or not, how long, dropped frames, the scene; or "what":"workspace" (active profile and collection), "scenes", "sources", "folder" (recordings); then look.
+{"do":"obs","act":"status","what":"muted","name":"Mic"}  read mute only
+{"do":"obs","act":"status","what":"replay"}  check buffer without changing anything
+{"do":"obs","act":"status","what":"picture","name":"Gameplay"}  check an existing scene for private captures without switching. Never ask him to name a key.'''
 
     def __init__(self, host):
         self.host, self.on, self.lock, self.file, self.halt = host, None, threading.RLock(), Path(host.data) / "obs.key", False
@@ -449,9 +452,14 @@ class Obs:
             self.shut = time.time()
 
     def serve(self, step, window=None):
-        do = getattr(self, "do_" + str(step.get("act") or "").casefold(), None)
+        act = str(step.get("act") or "").casefold()
+        do = getattr(self, "do_" + act, None)
         if not do:
             raise Trouble(f"there is no {step.get('act')!r} for obs")
+        if "what" in step and act != "status":
+            raise Trouble("Use OBS status for a question, not a change")
+        if "to" in step and (act not in ("scene", "source", "stream", "replay") or not isinstance(step["to"], str) or not step["to"].strip()):
+            raise Trouble("That is not a valid destination for this OBS action")
         self.halt = False
         try:
             return do(step)
@@ -499,6 +507,19 @@ class Obs:
                 raise Trouble(f"That is not the active OBS {field}. Select it in OBS first")
         return here
 
+    def return_scene(self, names):
+        """An explicit delayed cut is neither a cut now nor permission to use the superseded destination."""
+        said = flat(self.host.terppilot.wish())
+        cue = r"\b(?:when|once|after) (?:we|i) (?:return|come back|get back) (?:switch|cut|go|change)(?: back)? to (?:the )?"
+        after = ""
+        for match in re.finditer(cue, said):
+            after = said[match.end():] + " "
+        if after:
+            choices = [n for n in names if (label := flat(n)) and after.startswith(label + " ")]
+            if len(choices) != 1:
+                raise Trouble("Which scene should I use when you come back?")
+            return choices[0]
+
     def do_break(self, step):
         w = self.wire()
         here = self.destination(w, step)
@@ -506,7 +527,7 @@ class Obs:
         brb = find("BRB", names, "scene")
         if brb == was:
             raise Trouble("Already on a break. Say I'm back when you're ready")
-        back = find(step["back"], names, "scene") if step.get("back") else was
+        back = self.return_scene(names) or (find(step["back"], names, "scene") if step.get("back") else was)
         safe_picture(w, brb)
         if back == brb:
             raise Trouble("Which scene should I switch back to?")
@@ -542,6 +563,8 @@ class Obs:
         w = self.wire()
         here = self.workspace(w, approved) if approved else self.destination(w, step)
         names, was = self.scenes(w)
+        if not approved and self.return_scene(names):
+            return "I left the scene alone. That switch is for when you return."
         want = str(step.get("to") or step.get("name") or "")
         if back := flat(want) in ("previous", "last") and not any(flat(n) == flat(want) for n in names):
             if not self.before or self.before[0] not in names:
@@ -860,7 +883,14 @@ class Obs:
             raise Trouble(NO_REPLAY) if e.code == 604 else e
 
     def do_replay(self, step):
-        w, on = self.wire(), str(step.get("to") or "start").casefold() != "stop"
+        to = str(step.get("to") or "").casefold()
+        if to not in ("start", "stop"):
+            raise Trouble("Say start or stop for the replay buffer")
+        said = flat(self.host.terppilot.wish())
+        verb = r"(?:start|turn on)" if to == "start" else r"(?:stop|turn off)"
+        if not re.search(rf"\b{verb} (?:the |my |a )?(?:obs )?(?:instant )?(?:replays?|buffer)\b", said) or re.search(rf"\b(?:do not|don'?t|never) {verb}\b", said):
+            raise Trouble("I left the replay buffer as it was. Say start or stop the replay buffer to change it")
+        w, on = self.wire(), to == "start"
         if self.replays(w) == on:
             undo.note(self.host, "other", "", undo.gone("That was like this before you asked."))
             return f"The replay buffer is {'running' if on else 'off'} already."
@@ -1036,6 +1066,8 @@ class Obs:
         return (self.on is not None or self.file.exists()) and self.reach() is not None
 
     def record(self, to):
+        if to not in ("start", "stop", "pause", "resume"):
+            raise Trouble("Say start, stop, pause or resume for the recording")
         w, self.halt = self.wire(), False
         state, on = lambda: w.ask("GetRecordStatus"), to == "start"
         now = state()
@@ -1197,6 +1229,13 @@ class Obs:
 
     def do_status(self, step):
         w, what = self.wire(), step.get("what")
+        if what == "replay":
+            return "The replay buffer is running." if self.replays(w) else "The replay buffer is off. OBS was not keeping the last moments."
+        if what == "picture":
+            names, current = self.scenes(w)
+            scene = find(step["name"], names, "scene") if step.get("name") else current
+            safe_picture(w, scene)
+            return f"I found no private capture in {scene}. I did not switch scenes."
         if what == "workspace":
             profile, collection = self.workspace(w)
             return f"OBS profile: {profile}. Scene collection: {collection}."
@@ -1228,7 +1267,9 @@ class Obs:
         elif re.search(r"(?i)\brecording\b", asked):
             out.append("OBS is not recording.")
         out.append(f"The scene is {scene}.")
-        if (live["outputActive"] or rec["outputActive"]) and (mics := self.mics(w)) and all(map(self.muted, mics)):
+        if re.search(r"(?i)\b(?:mic|mike|microphone)\b", asked):
+            out.append(self.do_status(dict(what="muted")))
+        elif (live["outputActive"] or rec["outputActive"]) and (mics := self.mics(w)) and all(map(self.muted, mics)):
             out.append("Your microphone is muted in OBS.")
         return " ".join(out)
 

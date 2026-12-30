@@ -1,5 +1,7 @@
 """F114. Test the OBS controller with in-memory replies only, no OBS or audio."""
 import importlib.util
+import copy
+import random
 from pathlib import Path
 import sys
 from types import SimpleNamespace as Box
@@ -30,6 +32,7 @@ class Studio:
         self.writes, self.stuck, self.reject = [], None, None
         self.active, self.paused, self.joins = True, True, 0
         self.profile, self.collection = "Stage", "Home"
+        self.replaying = False
 
     def connect(self, port, password, knock):
         self.joins += 1
@@ -39,6 +42,14 @@ class Studio:
         return line
 
     def ask(self, kind, **d):
+        if kind == "GetReplayBufferStatus":
+            return dict(outputActive=self.replaying)
+        if kind in ("StartReplayBuffer", "StopReplayBuffer"):
+            self.writes.append(kind)
+            self.replaying = kind.startswith("Start")
+            return {}
+        if kind == "GetSceneItemList":
+            return dict(sceneItems=[])
         if kind == "GetProfileList":
             return dict(currentProfileName=self.profile)
         if kind == "GetSceneCollectionList":
@@ -50,7 +61,7 @@ class Studio:
         if kind == "GetRecordStatus":
             return dict(outputActive=self.active, outputPaused=self.paused, outputDuration=9000)
         if kind == "GetSceneList":
-            return dict(currentProgramSceneName="Studio")
+            return dict(currentProgramSceneName="Studio", scenes=[dict(sceneName="Studio")])
         if kind == "GetSpecialInputs":
             return dict(mic1=next(iter(self.inputs), None))
         if kind == "GetInputList":
@@ -299,6 +310,76 @@ class Restore(unittest.TestCase):
         self.assertEqual([False, True, False], [v[1] for v in self.inputs.values()])
         with self.assertRaises(obs.Trouble):
             self.controller.serve(dict(act="return"))
+
+    def test_read_only_requests_and_malformed_modes_leave_obs_unchanged(self):
+        self.controller.wire()
+        self.host.said = "check my replay buffer and microphone in OBS"
+        rng = random.Random(4786)
+        acts = [name[3:] for name in dir(self.controller) if name.startswith("do_")]
+        for active in (False, True):
+            self.studio.replaying = active
+            before = copy.deepcopy(vars(self.studio))
+            for what in ("workspace", "folder", "muted", "scenes", "sources", "replay", "picture", ""):
+                answer = self.controller.serve(dict(act="status", what=what, name="Desk" if what == "muted" else "Studio"))
+                if what == "replay":
+                    self.assertIn("running" if active else "off", answer)
+                self.assertEqual(before, vars(self.studio), what)
+            for act in acts:
+                for to in ("status", "read", "check", "", None, False, 7, {}, [], *[str(rng.random()) for _ in range(12)]):
+                    with self.subTest(act=act, to=to, replay=active):
+                        with self.assertRaises(obs.Trouble):
+                            self.controller.serve(dict(act=act, to=to, name="Desk", text="Score", percent=20))
+                        self.assertEqual(before, vars(self.studio))
+            for to in ("status", "read", "check", "", None, False, 7, {}, []):
+                with self.assertRaises(obs.Trouble):
+                    self.controller.record(to)
+                self.assertEqual(before, vars(self.studio))
+            for act in acts:
+                if act != "status":
+                    with self.assertRaises(obs.Trouble):
+                        self.controller.serve(dict(act=act, what="status"))
+                    self.assertEqual(before, vars(self.studio))
+            with self.assertRaises(obs.Trouble):
+                self.controller.serve(dict(act="replay"))
+            self.assertEqual(before, vars(self.studio))
+        self.host.said = "stop the replay buffer"
+        self.controller.serve(dict(act="replay", to="stop"))
+        self.assertEqual(["StopReplayBuffer"], self.studio.writes)
+        for said in ("Clip it, but do not start the replay buffer", "Is the replay buffer on?", "clip that and save it"):
+            self.host.said = said
+            with self.assertRaises(obs.Trouble):
+                self.controller.serve(dict(act="replay", to="start"))
+        self.assertEqual(["StopReplayBuffer"], self.studio.writes)
+
+    def test_replay_query_is_not_a_start(self):
+        self.host.said = "is my replay buffer on"
+        with self.assertRaises(obs.Trouble):
+            self.controller.serve(dict(act="replay", to="status"))
+        self.assertFalse(self.studio.replaying)
+        self.assertEqual([], self.studio.writes)
+
+    def test_scene_requested_for_return_is_not_an_immediate_cut(self):
+        scene = ["Lobby"]
+        original = self.controller.wire().ask
+
+        def ask(kind, **d):
+            if kind == "GetSceneList":
+                return dict(currentProgramSceneName=scene[0], scenes=[dict(sceneName=n) for n in ("Lobby", "Be Right Back", "Desk", "Match")])
+            if kind == "SetCurrentProgramScene":
+                scene[0] = d["sceneName"]
+                self.studio.writes.append(scene[0])
+                return {}
+            return original(kind, **d)
+        self.controller.on.ask = ask
+        self.host.said = "Take a break and return to Desk. Actually when I return switch to Match instead of Desk"
+        self.controller.serve(dict(act="scene", to="Desk"))
+        self.assertEqual([], self.studio.writes)
+        self.controller.serve(dict(act="break", back="Desk"))
+        self.assertEqual("Be Right Back", scene[0])
+        self.host.said = "I am back"
+        self.controller.serve(dict(act="return"))
+        self.assertEqual("Match", scene[0])
+        self.assertNotIn("Desk", self.studio.writes)
 
     def test_clip_name_cannot_redirect_or_clobber(self):
         for name in ("../demo", "D:\\secret", "CON", "foo:bar", "."):

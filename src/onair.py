@@ -649,6 +649,9 @@ Getting ready: use OBS scene, unmute, info, panel and quiet as requested. Do NOT
         return f"Your {SITES[site].called} chat is open."
 
     def do_chat(self, step):
+        wish = self.host.terppilot.wish()
+        if re.search(r"(?i)\b(?:skip|cancel|stop|don['’]?t|do not) (?:read(?:ing)?|summariz(?:e|ing))(?: out)? (?:the |my )?(?:chat|messages)\b", wish):
+            return "I left chat alone."
         (*whose, _), got = self.open_chat(step)
         if not got:
             return f"Nobody has written in {self.where(*whose)} yet."
