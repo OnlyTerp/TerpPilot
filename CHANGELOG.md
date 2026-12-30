@@ -19,6 +19,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 - "Play that shit" plays it even when TerpPilot hears "play that should" or "play that ship", and also when your AI says that it can't play songs. TerpPilot then looks for the title itself. Try this: "Yeah, play that shit."
 - An order you give just as TerpPilot begins to talk is no longer lost. Its echo canceller made you sound far away, so it took you for somebody else in the room. Try this: ask "What version of Windows am I running?" and say "Open Chrome" over the answer.
+- "Find me a good Miles Davis song and play it" also works when YouTube fills the first screen with the artist and the songs begin below it. It used to say that YouTube shows nothing.
+- "Put on whoever has the most viewers" is compared on the page again. It could open a channel that Twitch recommends at the edge. Try this on a Twitch category: "Put on whoever has the most viewers."
 - "See, this is what I mean" no longer ends the conversation when TerpPilot hears "See you" at its start. "See you" by itself still does, a second later.
 - Ask for a song and you get it on YouTube, not only a tip in words. TerpPilot says what it found and asks whether to play it. Try this: "Find me a good song by Miles Davis on YouTube", and then "Yeah."
 - Go to another program while TerpPilot types into a box in Chrome: the whole text still arrives in its own box, and what you type stays in yours. It used to break off without a word. If you open another tab, the address field or another window of the same browser, it stops there, and you hear how much of the text is in the box; it used to type on into the new tab. Try this: "Write a long thank-you note here", then click into Notepad.
