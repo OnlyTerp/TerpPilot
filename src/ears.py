@@ -538,7 +538,8 @@ class Ears:
                     except Exception as e:
                         failed = repr(e)[:300]          # the model on this PC does it alone
                         try:
-                            self.tell(f"{str(e)[:1].upper()}{str(e)[1:]}. This PC listens by itself", "ElevenLabs")
+                            reason = "There is no ElevenLabs key" if "no ElevenLabs key" in str(e) else "ElevenLabs couldn't start"
+                            self.tell(reason + (". This PC listens by itself" if want.get("spare", True) else ". Local fallback is off. Type instead."), "ElevenLabs")
                         except Exception:       # nobody to tell: that is no reason to be without ears
                             pass
                 model = model or load(kind, want["device"], self.other, want, self.tell)
@@ -731,7 +732,12 @@ class Ears:
                     if self.far and self.far.trouble() != missing:
                         missing = self.far.trouble()
                         if self.tell:
-                            tell(self.tell, f"{missing}. This PC listens by itself meanwhile" if missing else "ElevenLabs listens again", missing and "ElevenLabs")
+                            meanwhile = "This PC listens by itself meanwhile" if want.get("spare", True) else "Local fallback is off. Type instead."
+                            tell(self.tell, f"{missing}. {meanwhile}" if missing else "ElevenLabs listens again", missing and "ElevenLabs")
+                    if want["use"] == "elevenlabs" and said is None and not want.get("spare", True) and not self.here():
+                        # Local-only capture (hold, dictation) is independent of a service failure.
+                        said = ""
+                        self.best = True
                     text = clean(said) if self.best else mine if mine is not None else words_in(np.concatenate(phrase), self.names) if fits else ""
                     self.stoplike = ""
                     if fits and loud <= FEW and self.acting() and not words.is_stop(text) and (not self.best or not getattr(getattr(model, "judge", None), "slow", True)):

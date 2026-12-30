@@ -236,7 +236,7 @@ class LocalVoice(Silent):
                 except Exception as e:
                     if halt and halt.is_set():
                         continue
-                    if mine is not engine or isinstance(engine, Engine):
+                    if mine is not engine or isinstance(engine, (Engine, Server)):
                         raise
                     self.on_event("note", f"{engine.title} failed, so Windows' own voice talks now: {e!r}"[:300])
                     engine, self.least = Engine(), 0
@@ -251,8 +251,9 @@ class LocalVoice(Silent):
                         self.times.sound(n, line, wav)
                         self.push(t="speak", n=n, gap=gap, wav=base64.b64encode(wav).decode())
             except Exception as e:
-                engine = None                   # a new one for the next sentence
-                self.on_event("note", f"could not say that: {e!r}"[:300])
+                if not isinstance(engine, Server):       # a server has its own recovery loop
+                    engine = None
+                    self.on_event("note", f"could not say that: {e!r}"[:300])
                 self.failed(n)
 
     def failed(self, n):
@@ -577,7 +578,7 @@ class Server(Reader):
     def __init__(self, want, tell=None, *, halt=None):
         self.says, self.name = nearby.Says(want, halt=halt), want.get("name", "")
         self.title, self.spare = f"{want.get('speaker') or want.get('model') or 'a voice'} on the speech server {self.says.host}", None
-        self.watch = nearby.Watch(self.says.host, lambda: self.says.ask("Ready.", nearby.FIRST), tell)
+        self.watch = nearby.Watch(self.says.host, lambda: self.says.ask("Ready.", 10), tell, want.get("spare", True))
     english = property(lambda self: tongue.code == "en")       # which languages it has nobody knows. He chose it, so it has his
 
     def windows(self):
@@ -590,10 +591,10 @@ class Server(Reader):
         self.loud, self.says.want = want.get("loud", 100), want
 
     def speaks(self, code):
-        return not self.watch.why or self.windows().speaks(code)
+        return not self.watch.why or self.watch.spare and self.windows().speaks(code)
 
     def sound(self, text, *, halt=None):
-        return self.says.ask(text, halt=halt)
+        return self.says.ask(text, max(nearby.LIVE, len(text) / 100), halt=halt)
 
     def wav(self, line, whole=False, *, halt=None):
         if not self.watch.why:
@@ -603,11 +604,13 @@ class Server(Reader):
                 if halt and halt.is_set():      # the line is still good. Do not say the cancelled sentence with Windows either
                     raise
                 self.watch.fell(e)
+        if not self.watch.spare:
+            raise nearby.Failed(self.watch.why)
         self.windows().speaks(tongue.code)
         return self.windows().wav(line, whole)
 
     def close(self):
-        self.watch.end.set()
+        self.watch.close()
         self.says.close()
 
 

@@ -56,8 +56,8 @@
 # use = "local"                 # needs a model. The other settings are the same as for [brain]
 
 
-# A second model for when the first one cannot be reached or its limit is used up. The request goes on with it, and the usual one comes back by itself.
-# Without this part, TerpPilot waits up to ten minutes for the usual one. It can be anything that [brain] can be. What you ask then goes there: docs/PRIVACY.md
+# An optional second model. When the first one cannot answer, say "use my spare brain" and confirm where your requests will go.
+# Ask again once it is ready. The usual model comes back by itself. The spare can be anything that [brain] can be: docs/PRIVACY.md
 # [spare]
 # use = "local"                 # its server has to be running: TerpPilot does not start it
 # address = "http://127.0.0.1:11434/v1"
@@ -70,7 +70,7 @@
 
 [voice]
 # use = "chatgpt"               # live voice on your ChatGPT plan
-# spare = false                 # when ChatGPT cannot be reached or its limit is used up, a call runs on this PC's own voice and ears. This switches that off
+# spare = false                 # do not use this PC's own voice if ChatGPT or your speech server cannot answer
 # use = "local"                 # Windows' own voice, and this PC's ears. No sound leaves the PC
 # use = "none"                  # typing only
 # name = "Zira"                 # which voice, for "local". Without it, the most natural one that Windows has
@@ -89,6 +89,7 @@
 
 
 [ears]                          # hears short commands on this PC
+# spare = false                 # do not use local ears in place of ElevenLabs or your speech server if it fails
 # use = "auto"                  # the large model with a graphics card, a small one without
 # use = "small"                 # or "large", "tiny", "off". The local voice needs ears, so not "off" with it
 # use = "elevenlabs"            # Scribe v3 Live, told what is on the screen. What you say, and names from the window in front, go to ElevenLabs.

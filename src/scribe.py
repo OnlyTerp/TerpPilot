@@ -84,11 +84,11 @@ class Scribe:
         if getattr(e, "status", 0) in (401, 403):
             self.failed = "ElevenLabs: auth_error"
         if self.failed.removeprefix("ElevenLabs: ") in REFUSED:
-            self.rest_until = time.monotonic() + 300
+            self.rest_until = time.monotonic() + 30
 
     def trouble(self):
-        """What to tell him, or nothing. One sentence that came too late is no trouble: this PC heard it as well."""
-        return REFUSED.get((self.failed or "").removeprefix("ElevenLabs: ")) or ("ElevenLabs does not answer" if self.missed > 1 else "")
+        """Tell him on the first missed sentence, before the next request."""
+        return REFUSED.get((self.failed or "").removeprefix("ElevenLabs: ")) or ("ElevenLabs does not answer" if self.missed else "")
 
     # ---- called by the ears, never waits except in end() ----
     def begin(self, frames, names=lambda: ()):

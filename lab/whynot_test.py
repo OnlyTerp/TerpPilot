@@ -182,7 +182,8 @@ check("for a report: out of credit ran out, a long question did not", sent.wrong
 check("nor is a network that wants a sign-in", sent.wrong(brain.Down(whynot.of_service("proxy", "OpenAI"))) == "It broke off" and sent.wrong(RuntimeError("Not signed in")) == "It is signed out")
 check("Ollama without a key: its cloud wants him to sign in", whynot.of_service("out", "Ollama", "m", home=True).startswith("Ollama is signed out on this PC") and "the key" in whynot.of_service("out", "Ollama", "m", "K", home=True))
 def told(info):
-    b = object.__new__(brain.CodexBrain); vars(b).update(sides=(s := brain.Side(1),), several=False, news=threading.Condition(), effort="low", number=1)
+    b = object.__new__(brain.CodexBrain); vars(b).update(sides=(s := brain.Side(1),), several=False, news=threading.Condition(), effort="low")
+    b.begin()
     def rpc(*a): s.news.append(dict(method="turn/completed", params=dict(turn=dict(status="failed", error=dict(message="x", codexErrorInfo=info))))); return {}
     b.rpc = rpc; b.here.number = 1               # ask() says that before it calls answer()
     try: b.answer("Hi", None, None)
@@ -191,7 +192,7 @@ check("a full service is no refusal", not isinstance(e := told("policyCapacityUn
 check("a refusal still is one", all(isinstance(told(x), brain.Refused) for x in ("cyberPolicy", "safetyBlocked")))
 
 # ---- the live voice --------------------------------------------------------------
-for text, want in (("thread/realtime/start: unexpected status 429 Too Many Requests", "voice is used up"), ("thread/realtime/start: You\u2019ve hit your usage limit. Try again at 3:45 PM.", "It is back 3:45 PM"), ("the codex app is not installed", "Codex is missing. Choose another voice"),
+for text, want in (("thread/realtime/start: unexpected status 429 Too Many Requests", "limiting the live voice"), ("thread/realtime/start: You\u2019ve hit your usage limit. Try again at 3:45 PM.", "It is back 3:45 PM"), ("the codex app is not installed", "Codex is missing. Choose another voice"),
                    ("account/read: no answer", "The voice did not start. Press Talk"), ("the voice service did not answer", "The voice did not start"), ("the voice is not connected", "not ready yet"), ("the voice service stopped", "The voice did not start. Press Talk"),
                    ("thread/realtime/start: " + MARK, "The voice did not start. Press Talk"), ("thread/start: unexpected status 503 Service Unavailable", "Press Talk again in a few minutes"), (chatgpt.BILLED, "each call costs"),
                    ("initialize: " + MARK, "The voice did not start. Press Talk"), ("thread/realtime/error: " + MARK, "The voice did not start. Press Talk"), ("thread/realtime/start: unexpected status 403 Forbidden", "choose another voice"), ("thread/realtime/start: Your workspace is out of credits", "choose another voice")):

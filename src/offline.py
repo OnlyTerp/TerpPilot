@@ -11,14 +11,40 @@ import time
 import accounts
 import brain as brains
 import choices
+import fallback
 import line
 import parts
 import spare
 import whynot
 
-LOOK, MOST = 4, 60                 # seconds between two looks; and at most, once something answered there and it was still no use
+LOOK, MOST = 2, 30                 # seconds before trying again; doubled up to MOST
 ANYWAY = 20                        # seconds in which a button lets him try all the same: longer, and Talk would be gone for that
-GLANCE = 1.5                       # so long a request waits to hear whether it has come back this very moment
+GLANCE = 1.15                      # leave time for the bar and the start of speech
+SLOW = "The model has not answered yet. I'll keep checking. Short commands still work."
+
+
+def problem(e, role="brain", model=None):
+    """Use the service's words only for classification. Never quote its response or a credential."""
+    m = model or parts.now()[role]
+    name = parts.where(m)[0]
+    if why := line.reason(e):
+        return why, ""
+    if isinstance(e, line.Away):
+        return ("" if str(e) == str(line.Away(parts.where(m))) else str(e)), ""
+    status = getattr(e, "status_code", 0) or 0
+    text = whynot.chain(e)
+    kind = "out" if status == 401 else whynot.kind(text, status)
+    if kind == "certificate":
+        return whynot.of_service(kind, name, home=parts.at_home(m)), ""
+    if isinstance(e, brains.Down):
+        return str(e), m["use"] if kind == "out" and name in whynot.PROGRAM else ""
+    if name in whynot.PROGRAM and kind and (why := whynot.of_plan(kind, name, text)):
+        return why, m["use"] if kind == "out" else ""
+    if status:
+        return whynot.from_service(e, name, m.get("model"), m.get("key"))[0], ""
+    if line.BROKEN.search(text) or isinstance(e, OSError):
+        return "", ""
+    return brains.plainly(e), ""
 
 
 def wants(m, known=None):
@@ -94,7 +120,9 @@ class Absent(brains.Warm):
         self.limited = limited
 
     def ask(self, text, on_text=None, picture=None):
-        raise brains.Down("There is no model yet.")
+        error = brains.Down("There is no model yet.")
+        error.waiting = self.limited
+        raise error
 
     def gone(self):
         return False
@@ -112,7 +140,8 @@ class Limited:
         self.s, self.brain, self.mine = session, Absent(self), None         # mine: his own TerpPilot. Another program's can stand in its place for a while
         self.over, self.nudge, self.back, self.news = threading.Event(), threading.Event(), threading.Event(), threading.Condition()
         self.coming, self.looks, self.failed = False, 0, 0      # is the planner starting; how often it was looked; how often something answered and it was still no use
-        self.vain = 0.0                 # until when a spare that did not work is not tried again: each time says so on the bar
+        self.asked = False              # offer a fresh request; never queue his words or a previous approval
+        self.shown = bool(why)
         self.offered = None             # the button to try anyway, while it is on the bar
         self.why, self.fix = why, fix   # what is wrong besides the connection, and whose sign-in would help
         self.failed = bool(why)         # it was asked at the start already
@@ -124,17 +153,30 @@ class Limited:
     # ---- what he is told --------------------------------------------------
     def text(self):
         """The answer to a request that needs the model."""
+        text = self.explain()
+        if parts.now().get("spare") and not spare.setup("brain") and self.s.spare.could("brain", brains.Down(text), asked=True):
+            return text + " To use your spare model instead, say “use my spare brain”."
+        now = parts.now()
+        if now["brain"]["use"] != "none":
+            other = next((m for m in fallback.known(now, plans=False) if parts.where(m) != parts.where(now["brain"])), None)
+            if other:
+                return text + f" You can switch to {fallback.name(other)} in Settings under Brain."
+        return text
+
+    def explain(self):
         m = parts.now()["brain"]
         if m["use"] == "none":
             return "That needs something that thinks for me: your ChatGPT or Claude plan, a key, or a model of your own. Click Connect. Short commands work without it."
-        if busy := whynot.soon(self.why):
+        if not self.shown and self.asked and not self.looks:
+            return SLOW
+        if (busy := whynot.soon(self.why)) and "Ask me again in about" not in self.why and "seconds." not in self.why:
             return f"{busy}, so only short commands work now. I keep trying, and the rest works again by itself."
         if self.fix in accounts.NAMES:
             return f"That needs your {accounts.NAMES[self.fix]} plan. {self.why} {'Click Sign in: it gets that first. ' if 'missing' in self.why else ''}Short commands work without it."
         if self.fix == "key":
             return f"That needs your key. Click Set key, then New, and name it {m['key']}. Short commands work without it."
         if self.why:
-            return f"{self.why} Until then only short commands work."
+            return f"{self.why} Short commands still work."
         if name := home(m):
             return f"{name} does not answer, so only short commands work now. {start_server(name)}. I reconnect automatically."
         if m["use"] == "local":
@@ -186,46 +228,58 @@ class Limited:
             self.news.notify_all()
 
     def watch(self):
-        if self.why:                            # it said a moment ago that it is too much: not the same question at once again
-            self.over.wait(LOOK)
-        while not self.over.is_set() and self.absent():
-            self.nudge.clear()                  # before the look: who asks from now on gets another one
-            if parts.now()["brain"]["use"] == "none":
-                self.nudge.wait(MOST)           # nothing to look for. choices.py wakes this when he has connected something
-                continue
-            usual, joined = line.reaches(*place("brain")[1:]), False
-            there = usual or time.monotonic() >= self.vain and spares(self.s, "brain")
-            self.set(coming=there)
-            if not there and self.why:          # it was there and is gone again: what was wrong with it is no longer what is wrong
-                self.trouble("", "")
-            if there and not self.over.is_set():
+        with line.changes(self.nudge):
+            if self.failed:
+                self.nudge.wait(LOOK)
+            delay = LOOK
+            while not self.over.is_set() and self.absent():
+                self.nudge.clear()
+                if parts.now()["brain"]["use"] == "none":
+                    self.nudge.wait(MOST)
+                    continue
+                self.set(coming=True)
                 try:
-                    joined = self.join(usual)
-                except Exception as e:          # it has to go on looking whatever happens
-                    self.trouble("", "", e)
-            self.set(coming=False, looks=self.looks + 1, failed=0 if joined or not there else self.failed + 1)
-            if joined:
-                break
-            if whynot.soon(self.why):           # it is there, and has too much to do: his asking does not make it any less
-                self.over.wait(LOOK)
-            self.nudge.wait(LOOK if self.fix else min(MOST, LOOK * max(1, self.failed)))
+                    joined = self.join()
+                except Exception as e:
+                    joined = self.trouble(*problem(e), e)
+                self.set(coming=False, looks=self.looks + 1, failed=0 if joined else self.failed + 1)
+                if joined:
+                    break
+                if not self.nudge.wait(delay):
+                    delay = min(MOST, delay * 2)
+                else:
+                    delay = LOOK
         if not self.over.is_set():
             self.done()
 
-    def join(self, usual=True):
-        """Something answers there, or if not usual, where the spare is. Starts the real planner and puts it in its place. Gives whether that is settled."""
+    def join(self):
+        """One probe, with no request of his attached. A late answer cannot replace a new choice."""
         s, setup, addons = self.s, parts.now(), self.s.host.addons
-        who = setup["brain"]["use"]
-        if usual and (lacking := wants(setup["brain"])):
-            return self.trouble(*lacking)
+        seat = spare.setup("brain")
+        model = (seat or setup)["brain"]
+        def failed(why, fix, e=None):
+            if self.nudge.is_set() or self.over.is_set() or parts.now() is not setup or spare.setup("brain") != seat:
+                return False
+            if seat:
+                s.spare.fails("brain", brains.Down(why or "It isn't answering."))
+                return False                    # keep checking the primary, not the failed spare
+            return self.trouble(why, fix, e)
+        errors = []
+        if model["use"] == "api" and (lacking := wants(model)):
+            return failed(*lacking)
+        if not line.reaches(*parts.where(model)[1:], wait=GLANCE, errors=errors):
+            reasons = {line.reason(e) for e in errors}
+            return failed(reasons.pop() if len(reasons) == 1 else "", "")
+        if model["use"] != "api" and (lacking := wants(model)):
+            return failed(*lacking)
+        if self.over.is_set() or not self.absent():
+            return False
         try:
-            fresh = s.new_brain() if time.monotonic() < self.vain else s.spare.first(unless(() if usual else (place("brain"),), "brain", s.new_brain))
+            fresh = s.new_brain()
         except Exception as e:
-            if s.spare.bad > time.monotonic() > self.vain:
-                self.vain = time.monotonic() + spare.MOST
-            return self.trouble("" if isinstance(e, line.Away) and str(e) == str(line.Away(place("brain"))) else brains.plainly(e), "", e)          # a hotel's sign-in or a wrong clock has words of its own
+            return failed(*problem(e, model=model), e)
         with self.mine.busy:
-            late = parts.now() is not setup or s.host.addons is not addons          # he chose something else on the settings page meanwhile
+            late = parts.now() is not setup or s.host.addons is not addons or spare.setup("brain") != seat
             mine = not self.over.is_set() and not late and self.absent()
             if mine:
                 self.mine.brain, s.goals, self.mine.sent = fresh, 0, 0
@@ -235,10 +289,12 @@ class Limited:
 
     def trouble(self, why, fix, e=None):
         """It answers, and still does not work. He is told once what it is."""
+        if self.over.is_set() or not self.absent():
+            return False
         if e:
-            self.s.log("note", text=f"no brain yet: {e!r}"[:300])
-        new = (why, fix) != (self.why, self.fix)
-        self.why, self.fix = why, fix
+            self.s.log("note", text=f"no brain yet: {whynot.note(e)}")
+        new = not self.shown or (why, fix) != (self.why, self.fix)
+        self.why, self.fix, self.shown = why, fix, True
         if new:
             self.s.push(**self.card())
         return False
@@ -247,18 +303,30 @@ class Limited:
         """The planner is there, or he picked another one. What else could not start is tried now."""
         s, mine, stands = self.s, parts.now()["brain"], spare.setup("brain")
         name = parts.where(stands["brain"] if stands else mine)[0]
+        if s.limited is not self:
+            return
         s.limited = None
-        s.push(t="limited", on=False, text="Your spare model has taken over" if stands else "Everything works again", sub=f"Until {parts.called(mine['model'])} works again" if stands else "", fix="")
+        if self.shown or self.asked:
+            text = "Your spare model is ready" if stands else "The model is ready again"
+            if self.asked:
+                text += ". Ask me again if you still want that."
+            s.push(t="limited", on=False, text=text, sub=f"Until {parts.called(mine['model'])} works again" if stands else "", fix="")
+            if self.asked and not s.active:
+                s.speak(text)
         s.log("note", text=f"the brain is there: {name}")
         self.back.set()
         for what, do in (("searcher", lambda: s.searcher or s.warm_search()), ("thinker", self.thinker), ("voice", self.voice)):
             try:
                 do()
             except Exception as e:              # each of them is tried again when it is needed
-                s.log("note", text=f"no {what} yet: {e!r}"[:200])
+                s.log("note", text=f"no {what} yet: {whynot.note(e)}")
 
     def thinker(self):
         s, setup = self.s, parts.now()
+        if getattr(s, "background", False):
+            if not s.thinker and not (s.waking and s.waking.is_alive()):
+                s.warm_thinker()
+            return
         new = None if s.thinker else s.new_thinker()
         if new and (s.thinker or parts.now() is not setup or self.over.is_set() or s.spare.closed.is_set()):       # a request was faster, he chose another one, or the program was closed: close() does not know this one any more
             new.close()
@@ -270,44 +338,22 @@ class Limited:
         s = self.s
         with s.door:
             if place("voice") and s.state != "live" and getattr(s.voice, "p", 1) is None:
-                s.voice.connect()
+                s.voiced()
 
     # ---- a request that needs it ------------------------------------------
     def follow(self, stopped):
         """The planner that can go on with a request, if it is there by now. Else what he is told, at once: his next short command must not stand in line behind this one."""
-        if not self.failed:
-            seen, end, told = self.looks, time.monotonic() + GLANCE, False
-            self.nudge.set()
-            with self.news:
-                while self.absent() and not stopped() and not self.over.is_set() and (self.coming or self.looks == seen and time.monotonic() < end):
-                    if self.coming and not told and time.monotonic() > end:
-                        self.s.push(t="step", text="The model is just starting", ok=True)
-                        told = True
-                    self.news.wait(.05)
-        self.nudge.set()
-        if stopped():
-            return None
-        if self.absent():
-            self.offer()
-            raise brains.Down(self.text())
-        return self.mine.brain
-
-    def keeps(self, job, wait):
-        """Something he had planned, due while nobody can do it: it runs as soon as somebody can, for so many seconds. Once, and nothing of it has run yet."""
-        back = job[3]
-        if back.held is not None:
-            return False
-        with back.mutex:                        # as if its turn had not come: whoever gives it up ends nothing else with it
-            back.begun, back.held = False, True
-
-        def hold():
-            self.back.wait(wait)
-            back.held = False
-            if not self.over.is_set():
-                self.s.jobs.put(job)
-        threading.Thread(target=hold, daemon=True).start()
-        self.s.push(t="result", status="error", text="That was planned for now and needs the model. I do it if that is back within ten minutes.", ms=0)
-        return True
+        end = time.monotonic() + GLANCE
+        with self.news:
+            while not self.failed and self.absent() and not stopped() and not self.over.is_set() and time.monotonic() < end:
+                self.news.wait(.04)
+            if stopped():
+                return None
+            if not self.absent():
+                return self.mine.brain
+            self.asked = True
+        self.offer()
+        raise brains.Down(self.text())
 
     def close(self):
         self.over.set()

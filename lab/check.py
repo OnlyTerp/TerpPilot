@@ -149,6 +149,7 @@ TESTS.insert(12, "chores_test.py"); STRICT.add("chores")
 TESTS.append("assets_test.py"); STRICT.add("assets")
 TESTS.insert(13, "paperwork_test.py"); STRICT.add("paperwork")
 TESTS.append("offline_test.py")
+TESTS.append("offline_start_test.py")
 TESTS.append("spare_voice_test.py"); STRICT.add("spare_voice")          # who may say yes in a call that this PC's own voice took over
 TESTS.insert(20, "java_test.py plain"); ELSEWHERE["tk"] = "a hidden desktop"
 

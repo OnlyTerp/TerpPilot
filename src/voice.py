@@ -159,6 +159,8 @@ def plainly(e):
         return BILLED
     if used_up(e):
         back = whynot.when(text)
+        if whynot.kind(text) != "limit":
+            return "ChatGPT is limiting the live voice. Press Talk again " + (f"at {back}" if back else "later")
         return USED + (f". It is back {back}" if back else "")
     if "codex app is not installed" in text:
         return GONE

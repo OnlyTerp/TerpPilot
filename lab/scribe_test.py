@@ -131,7 +131,7 @@ check("a key that works, with a greeting or without", works("greets") == works("
 check("a key that does not, refused at the door or behind it", [works(w) for w in ("refused", "no key")] == ["ElevenLabs does not accept the key"] * 2, [works(w) for w in ("refused", "no key")])
 check("nobody there", works("good", scribe.Scribe("test-key", "ws://127.0.0.1:9/")) == "ElevenLabs does not answer", works("good", scribe.Scribe("test-key", "ws://127.0.0.1:9/")))
 s = new(); mode["way"] = "greets"; s.works(); mode["way"] = "good"; check("and his first words come over that same line", once(s) == "Click Kubek." and [x[0] for x in seen].count("open") == 1, seen)
-s = new(); mode["way"] = "cut"; once(s); one = s.trouble(); once(s); two = s.trouble(); mode["way"] = "good"; once(s); check("one lost sentence is no trouble, two are, and then it is over", (one, two, s.trouble()) == ("", "ElevenLabs does not answer", ""), (one, two, s.trouble()))
+s = new(); mode["way"] = "cut"; once(s); one = s.trouble(); once(s); two = s.trouble(); mode["way"] = "good"; once(s); check("the first lost sentence is explained, and recovery clears it", (one, two, s.trouble()) == ("ElevenLabs does not answer", "ElevenLabs does not answer", ""), (one, two, s.trouble()))
 
 import words
 for a, b, want in (("Click Kubek.", "Click back", True), ("Click Kubek.", "Click Kubek", False), ("Open Kubek.", "Open G", True), ("Open YouTube for me.", "Open up YouTube for me", True), ("Click Kubek.", "Stop", False), ("Send it.", "Don't send it", False),
@@ -164,6 +164,11 @@ other.clear(); tongue.use("es"); e.other = True; e.change(); seen.clear(); check
 tongue.use("en"); e.other = False; e.change(); tone = broken
 told = []; e.tell = lambda text, bad: told.append((text, bad)); mode["way"] = "silent"; check("ears: no answer, this PC's model", (g := say()) == [("local words", False)], g)
 say(); mode["way"] = "good"; say(); check("ears: he is told once that it does not answer, and once that it does", told == [("ElevenLabs does not answer. This PC listens by itself meanwhile", "ElevenLabs"), ("ElevenLabs listens again", "")], told)
+e.want.update(use="elevenlabs", spare=False)
+mode["way"] = "cut"
+check("ears: no local words when fallback is off", not say() and "fallback is off" in told[-1][0], told)
+mode["way"] = "good"
+check("ears: after recovery, only the service's words", say() == [("Click Kubek.", True)])
 far = e.far; line = far.line[0]; e.close(); end = time.time() + 5
 while time.time() < end and (far.loop.is_running() or e.model): time.sleep(.05)
 check("ears: other ears take over, and the line to ElevenLabs is closed", e.far is None and line.closed and not far.loop.is_running(), (e.far, line.closed))

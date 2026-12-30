@@ -22,7 +22,7 @@ It looks at your setup and at what is really on the disk, and says for each part
 
 TerpPilot starts without its models too, and each one joins by itself once it answers. With a local brain and Claude for hard questions, only the hard questions have to wait.
 
-[Short commands](COMMANDS.md#at-once-without-an-ai-model) need no model. If the internet goes while TerpPilot runs, something that needs a model waits up to ten minutes for it, and is then given up. If TerpPilot was started without internet, it says at once that only short commands work: ask again once it is back. Speaking to it takes a speech model on this PC.
+[Short commands](COMMANDS.md#at-once-without-an-ai-model) work as soon as the bar is ready. Speaking without internet takes a speech model on this PC. If the brain cannot answer, TerpPilot tells you what it knows, keeps checking in the background and tells you when you can ask again. It does not save the request to run it later. The same goes if the connection breaks during a request: check what already happened before asking again.
 
 ## Before you go
 
@@ -34,7 +34,7 @@ TerpPilot starts without its models too, and each one joins by itself once it an
 
 On the plane, it is quickest to start your model server first and TerpPilot after it.
 
-You want to stay with Claude or ChatGPT? The short commands and dictation go on without internet. For the rest, name a model on this PC as your [spare](LOCAL.md#a-second-model-that-takes-over). It is surest to start TerpPilot while you still have internet, and to leave it running.
+You want to stay with Claude or ChatGPT? The short commands and local dictation go on without internet. For the rest, name a model on this PC as your [spare](LOCAL.md#a-second-model-that-takes-over). To stop a speech service from falling back to this PC if it fails, put `spare = false` under `[voice]` or `[ears]` respectively in `data/setup.toml`.
 
 ## What does not work
 

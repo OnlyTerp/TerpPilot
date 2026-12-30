@@ -55,7 +55,9 @@ def setup(*, said=SPARE, **more): return parts.read(said=dict(voice=dict(use="no
 def day(**k):
     """The app, with these parts, on a day when all is well."""
     UP.clear(); HOW.clear(); ASKED.clear(); soak.seen.clear(); ALIVE.clear(); spare.USED.clear(); meter.book.plans.clear(); soak.how(); parts.NOW = setup(**k)
-    return app.Session(soak.push, set(), soak.OUT / "data/calls")
+    s = app.Session(soak.push, set(), soak.OUT / "data/calls")
+    s.wanted = lambda *a, **k: True
+    return s
 def asked(use, word=""): return [t for u, t, _ in ASKED if u == use and "Warm up" not in t and word in t]
 def told(): return [x for x in texts("step") + texts("note") if "takes over" in x]
 def soon(o): o.at = 0                           # as if the time until the next look had gone by
@@ -99,10 +101,10 @@ def away():
 def limit():
     s = day(); HOW["claude"] = dict(wrong=LIMIT); r = soak.ask(s); check("the plan is used up: the spare answers", r[1] == "From local.", r); check("the bar says until when", len(told()) == 1 and "resets 3pm" in told()[0], told())
     o = spare.OUT["brain"]; now = time.time(); meter.book.plan("Claude", [("these 5 hours", 100, now + 3000), ("this week", 40, now + 90000), ("this week, opus", 100, now + 80000)]); o.plan()
-    check("it looks again when the plan starts anew, not before", abs(o.at - now - 3005) < 5, o.at - now); meter.book.plan("Claude", [("this week", 100, now + 90000)]); o.plan(); check("and now and then when that is days away", abs(o.at - now - spare.RECHECK) < 5, o.at - now)
+    check("even a distant reset is checked within thirty seconds", 0 < o.at - time.time() <= 30, o.at - now)
     meter.book.plans.clear(); o.wait = spare.TRY; waits = []
     for _ in range(6): o.plan(); waits.append(round(o.at - time.time()))
-    check("nobody knows until when: less and less often", waits == [120, 240, 480, 960, 1800, 1800], waits); s.close()
+    check("nobody knows until when: less often, but never more than thirty seconds", 0 < waits[0] < waits[1] and max(waits) <= 30, waits); s.close()
     s = day(said=None); HOW["claude"] = dict(wrong=LIMIT); r = soak.ask(s); check("without a spare it is as before", r[0] == "error" and "resets 3pm" in r[1] and not told() and not spare.OUT, r); return s
 
 
@@ -123,7 +125,7 @@ def think():
 
 
 def back():
-    s = day(); UP[CLAUDE] = False; HOW["claude"] = dict(wrong=OFFLINE); soak.ask(s); o = spare.OUT["brain"]; until(lambda: o.at); check("it is looked for sparingly", 20 < o.at - time.time() <= spare.LOOK, o.at - time.time())
+    s = day(); UP[CLAUDE] = False; HOW["claude"] = dict(wrong=OFFLINE); soak.ask(s); o = spare.OUT["brain"]; until(lambda: o.at); check("it is looked for soon", 0 < o.at - time.time() <= 5, o.at - time.time())
     n = len(ASKED); soon(o); until(lambda: o.at); check("still away: nothing is asked, it only knocks", len(ASKED) == n and spare.OUT and o.wait == 4 * spare.LOOK, o.wait); UP[CLAUDE] = True; soon(o); until(lambda: o.at); check("something answers there and it is still no use: the spare stays", spare.OUT and s.terppilot.brain.use == "local")
     HOW["claude"] = {}; go = threading.Event(); HOW["local"] = dict(waits=go); r = soak.later(s); until(lambda: len(asked("local")) == 2); soon(o); time.sleep(2.5); check("it answers again: a running request is finished first", s.terppilot.brain.use == "local" and bool(spare.OUT)); go.set(); r = r(10)
     check("then the usual one is back", r and r[1] == "From local." and until(lambda: s.terppilot.brain.use == "claude") and soak.ask(s)[1] == "From claude.", r); check("he is told, once", until(lambda: [x for x in texts("note") if x == "Claude Sonnet 5.6 works again and takes over from your spare"], 5) and len(told()) == 2, told())
@@ -201,8 +203,12 @@ def small_():
 
 
 def start():
-    soak.how(); UP.clear(); HOW.clear(); parts.NOW = setup(); soak.seen.clear(); ASKED.clear(); HOW["claude"] = dict(wrong=LIMIT); s = app.Session(soak.push, set(), soak.OUT / "data/calls"); check("the plan is used up before it starts: it starts with the spare", soak.ask(s)[1] == "From local.")
-    check("and has it ready for the bar, for after the start", "resets 3pm" in s.spare.news and "takes over" in s.spare.news and not told(), (s.spare.news, told())); s.close(); parts.NOW = setup(said=None)
+    soak.how(); UP.clear(); HOW.clear(); parts.NOW = setup(); soak.seen.clear(); ASKED.clear(); HOW["claude"] = dict(wrong=LIMIT)
+    s = app.Session(soak.push, set(), soak.OUT / "data/calls", background=True)
+    s.limited.begin()               # Server.prepare does this just after posting ready
+    r = soak.ask(s)
+    check("the plan is used up before it starts: spare offered, never used automatically", "resets 3pm" in r[1] and "spare brain" in r[1] and not asked("local") and not spare.OUT, r)
+    s.close(); parts.NOW = setup(said=None)
     try: app.Session(soak.push, set(), soak.OUT / "data/calls"); said = ""
     except RuntimeError as e: said = str(e)
     check("without a spare it does not start, and says why, as before", "resets 3pm" in said, said)

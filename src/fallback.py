@@ -69,14 +69,15 @@ def rank(m):
     return 4 if m["use"] == "api" else 2 if m["use"] in accounts.NAMES else 3 if parts.cloud(m) else 0 if parts.at_home(m) else 1
 
 
-def known(setup):
+def known(setup, *, plans=True):
     """The brains he has set up: those he once chose on the settings page, the one that thinks, and the two plans."""
     try:
         had = json.loads(parts.FILE.with_name("choices.json").read_text("utf-8")).values()
     except (OSError, ValueError, AttributeError):
         had = ()
     out = []
-    for m in (*had, setup["thinker"], dict(use="claude"), dict(use="chatgpt")):
+    extra = (dict(use="claude"), dict(use="chatgpt")) if plans else ()
+    for m in (*had, setup["thinker"], *extra):
         try:
             m = parts.mind(dict(m), 0, parts.FILE)
             # This offer explicitly promises a subscription, even for a
