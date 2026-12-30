@@ -5362,6 +5362,8 @@ class TerpPilot:
         receipts = []
 
         def with_receipts(status, say, extra):
+            if status in ("done", "answer") and not self.guest:
+                say = made.of(self).with_summary(say)
             if not receipts:
                 return say
             extra["saved_reminders"] = " ".join(receipts)

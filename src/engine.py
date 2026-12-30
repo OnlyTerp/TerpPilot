@@ -497,7 +497,7 @@ class Engine(gameparts.Parts):
 {"do":"engine","act":"add","kind":"Camera2D","to":"Player","name":"Cam","count":1}  a node class; "shape":"circle" for a collision shape; "text" for a label
 {"do":"engine","act":"add","kind":"Lantern","scene":true,"to":"World","name":"Light"}  instantiate Lantern.tscn without opening it. Then set position on Light and other properties by child path, e.g. {"do":"engine","act":"set","on":"Light/Audio","of":"stream","to":"click.wav"}
 {"do":"engine","act":"add","kind":"Post-123456.glb","scene":true,"to":"Props","name":"Post","ground":true,"beside":"Barrel","size":{"height":1.5}}  a model: the exact file name Blender gave, or one of his files. ground: its foot at the height of the ground. beside: next to that node without touching it. size (height, width, depth or longest, in metres) only if he said one and the file does not have it. It answers with the measured size
-For a selected Blender model use ONE {"do":"engine","act":"add","kind":"Post-123456.glb","scene":true,"name":"Post","ground":true,"beside":"Barrel"} with the filename returned by export selection. No size here: the export already sized it. In that SAME add include "solid":true for collision, "walk":"Walking_A" for an animation on W (use its exported name), "kit":true and "count":10 for a kit, only as requested. Automatic mesh LODs. Then {"do":"engine","act":"save"} to save the level.
+After Blender export selection for a level use {"do":"engine","act":"place_model"} alone. It uses his words and the checked model for the size, neighbour, count, collision and walk on W, then saves the level. Tell him the resulting size and whether it's solid. Not for a file-only export.
 Files for animate, when, set stream or a model may still lie in his folders or be marked in File Explorer: give the exact file name, a copy goes into the project by itself. No import step before.
 {"do":"engine","act":"animate","file":"run.png","animation":"run","fps":10,"to":"Player","name":"Runner"}  (fps as he said it, else leave it out and tell him the speed) cuts a sprite sheet into frames that play in a NEW AnimatedSprite2D. The grid is read off the picture: give "columns","rows" only if he said them. "first":4 (from 1 on), "count":8, or "frames":[1,2,3,2] in the order he wants; pingpong:true forward and back; loop:false for once. "into":"Sprite" puts it into an AnimatedSprite2D that is there
 {"do":"engine","act":"when","on":"Oil","event":"pressed","play":"sizzle.ogg","volume_db":-6,"loop":false}  a sound each time something happens, all in this one step: event is pressed (a button), jump or land (a character), touched (an area; "by":"Player"), or a signal of that node such as timeout or one of its script; event start without on: when the scene starts. "action":"dash" instead of on and event for a key of the input map. play: a file, or a list for a random one each time. "of":"Pan" uses a sound player that is there, else one is made. "peak":-3 instead of volume_db sets the loudest point. An animation of a sprite on a signal: "of":"Door","animation":"open"
@@ -550,6 +550,9 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         if window is None or len(text) > 400:
             return None
         front = str(getattr(window, "app", "") or "").casefold().startswith(("godot", "unity.exe", "unrealeditor"))
+        if self.recent_model and self.model_reply(text) and not getattr(window, "hasty", False):
+            if self.same_model(self.near(window), window):
+                return dict(do="engine", act="adjust_model")
         if front and window.app.casefold().startswith("godot") and (scene_script(text) or scene_setting(text)):
             return None                         # inspect the scene and its script together, not one literal in the .tscn
         if front and window.app.casefold().startswith("godot") and codepatch.script(text) and (e := self.at(window)) and e.ready():
@@ -693,7 +696,9 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         window = getattr(self.host.terppilot, "window", None)
         e = self.at(window) if window is not None else None
         order, far = getattr(self.host, "order", "") or self.host.asked, ""
-        if not e and window is not None and made.crosses(order) and (e := self.near(window)) and e.engine == "godot" and e.ready():
+        selected = window and (getattr(window, "app", "") or "").casefold() == "blender.exe" and (
+            any(x.get("model") == "Godot" for x in self.job()) or re.search(r"(?i)\b(?:level|scene|game|next to|beside|along|path|walk\w*|godot|by (?:my |the |that )?\w+)\b", order))
+        if not e and window is not None and (selected or made.crosses(order)) and (e := self.near(window)) and e.engine == "godot" and e.ready():
             far = "His game is open in Godot, behind this window. The engine steps below work from here, too: do not go there first.\n"
         elif not e:
             return ""
@@ -740,7 +745,9 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             out.append('For this node path correction: run, error with "go":true to open the exact line, stop, then {"do":"engine","act":"repair"}. It verifies the debugger and asks him before changing the script. Never change an Inspector value instead.')
         elif script := scene_script(order):
             out.append(f'Open {scene}, read {script}, stop any playtest, then use {{"do":"engine","act":"edit"}}. This opens the attached script and offers a checked replacement for approval. Do not edit the input map to handle keys in code. Save and test if approved.')
-        if e.ready() and made.crosses(order):
+        if selected:
+            out.append("Use the Blender selection for a new model in this level. Never substitute a blank node or another file.")
+        elif e.ready() and made.crosses(order):
             out += self.media(e) + self.blender()
         return far + "\n".join(out)
 
@@ -1513,6 +1520,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         self.keep(e, d, "the new nodes")
         told = []
         self.changed(e, look)
+        self.recent_model = None
         for s, (request, place, note), group in zip(steps, plans, groups, strict=True):
             if len(group["made"]) != request["count"]:
                 raise Trouble("Godot did not add the requested nodes")
@@ -1525,12 +1533,13 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             if model := request.get("model"):
                 if not group.get("placed"):
                     raise Trouble("The Godot helper did not confirm placing this model. Update it before trying again")
-                details = "static collision" if model["solid"] else "kit pieces" if model["kit"] else ""
-                if model["walk"]:
-                    details += (" and " if details else "") + model["walk"] + " on W"
-                note += " On the ground" + (f" with {details}" if details else "") + "."
                 for path, box in zip(group["made"], group["placed"], strict=True):
-                    self.job().note("node", path, size=f"{box[4]:.3g} m tall", does=details)
+                    row = self.job().note("node", path, scene=look["scene"], dimensions=box[3:], solid=model["solid"], plays=model["walk"])
+                    self.model_summary(row)
+                note += " On the ground. " + row["size"] + ", " + row["does"] + "."
+                if len(plans) == 1 and group.get("uid"):
+                    row.update(editor=(e.pid, str(e.folder)), uid=group["uid"], step=d["step"], history=d["history"])
+                    self.recent_model = row
             elif len(plans) == 1 and request["count"] == 1 and (request["scene"].casefold().endswith((".glb", ".gltf")) or s.get("ground") or s.get("beside") or s.get("size")):
                 try:
                     b = self.settle(e, group["made"][0], s)
@@ -1924,7 +1933,21 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             raise Trouble("Godot did not confirm saving the current scene")
         self.job().unsaved = ""
         undo.note(self.host, "other", "I saved the scenes in Godot" if all_scenes else "I saved the current scene in Godot")
-        return "Saved." if all_scenes else f"Saved {Path(saved['scene']).name}."
+        if all_scenes:
+            return "Saved."
+        summary = ""
+        models = [x for x in self.job() if x.get("dimensions") and x.get("scene") == saved["scene"]]
+        if models:
+            row = models[-1]
+            if len(models) == 1:
+                summary = f" {row['name']}: {row['size']}, {row['does']}."
+            elif all(item["of"] == row["of"] and item["does"] == row["does"] for item in models):
+                heights = [item["dimensions"][1] for item in models]
+                low, high = min(heights), max(heights)
+                size = f"{high:.3g}" if abs(high - low) < .001 else f"{low:.3g} to {high:.3g}"
+                summary = f" {len(models)} pieces, {size} m tall, {row['does']}."
+        self.job().summary = summary.strip()
+        return f"Saved {Path(saved['scene']).name}." + summary
 
     # ---- running, and what went wrong ---------------------------------------------
     picking = None

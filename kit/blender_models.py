@@ -4,6 +4,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import secrets
 import struct
 import tempfile
@@ -13,6 +14,27 @@ from mathutils import Matrix, Vector
 
 
 STUD = .28                     # metres; Studio Importer's Scale Unit = Studs
+
+# Starting dimensions in a human-scale world. Use the actual object name,
+# never a size or identity supplied by a planning step. Unknowns keep units.
+PROPS = {
+    'taxi': ('longest', 4.6), 'car': ('longest', 4.5), 'truck': ('longest', 5.5),
+    'tree': ('height', 3.6), 'chair': ('height', .95), 'sofa': ('width', 2.1),
+    'bed': ('longest', 2.1), 'bench': ('width', 1.6), 'table': ('height', .78),
+    'crate': ('height', 1), 'barrel': ('height', .9), 'rock': ('height', 1.2),
+    'house': ('height', 5), 'wall': ('height', 2.6), 'fence': ('height', 1.2),
+}
+OTHER = {'sword': ('longest', 1.1), 'axe': ('longest', 1), 'lantern': ('height', .4)}
+ALIASES = dict(cab='taxi', armchair='chair', couch='sofa', pine='tree', oak='tree', boulder='rock', wizard='mage')
+
+
+def kind(name):
+    words = re.findall('[a-z]+', re.sub('([a-z])([A-Z])', r'\1 \2', name).casefold())
+    for word in reversed(words):
+        key = ALIASES.get(word.rstrip('s'), word.rstrip('s'))
+        if key in PROPS or key in OTHER or key in ('mage', 'barbarian', 'knight', 'hero', 'character'):
+            return key
+    return ''
 
 
 def transform(cmd, low, high, unit):
@@ -40,6 +62,8 @@ def motion(rig, clip):
     hits = [a for n, a in actions.items() if n.casefold() == clip.casefold()]
     if not hits and clip.casefold() == 'walk':
         hits = [a for n, a in actions.items() if n.casefold().startswith('walk')]
+        if data and data.action in hits:
+            return [data.action]                    # the walk being previewed in Blender
     if len(hits) != 1:
         raise ValueError(f'No unique {clip} on this rig. Name the exact action.')
     return hits
@@ -93,7 +117,7 @@ def package(path, names, clips, limit, rig_name):
 
 def export(ctx, cmd, helper):
     require = helper.require
-    helper.exact(cmd, 'action target axis value kit atlas clip forward expected', 'Selected model')
+    helper.exact(cmd, 'action target axis value kit atlas clip forward expected exact_name', 'Selected model')
     require(cmd['target'] in ('roblox', 'godot') and cmd['axis'] in ('height', 'width', 'depth', 'longest')
             and cmd['forward'] in ('-Y', '+Y') and isinstance(cmd['clip'], str) and type(cmd['value']) in (int, float)
             and 0 <= cmd['value'] <= 10000 and type(cmd['kit']) is bool and type(cmd['atlas']) is bool, 'Choose one model size and destination.')
@@ -114,9 +138,21 @@ def export(ctx, cmd, helper):
     if rig:
         title = os.path.commonprefix([o.name for o in sources]).rstrip(' _-.') or rig.name
         title = ''.join(c if c.isalnum() or c in '_-' else '-' for c in title)[:40]
+    model = kind(title)
     if expected := cmd.get('expected'):
-        require(title.casefold() == expected.replace(' ', '-').casefold() and (rig or len(sources) == 1),
+        requested = kind(expected)
+        match = title.casefold() == expected.replace(' ', '-').casefold()
+        if expected.isalpha() and not cmd.get('exact_name'):
+            match |= bool(requested and requested == model or rig and expected == 'character')
+        if cmd['kit']:
+            match &= all(kind(o.name) == model for o in sources)
+        require(match and (rig or cmd['kit'] or len(sources) == 1 or all(kind(o.name) == model and model for o in sources)),
                 'Select only the named model in Blender first. I did not change the selection.')
+    human = rig and (model in ('mage', 'barbarian', 'knight', 'hero', 'character') or cmd['clip'].casefold() == 'walk')
+    default = ('height', 1.8) if human else PROPS.get(model) or OTHER.get(model)
+    auto = not cmd['value'] and default
+    if auto:
+        cmd = dict(cmd, axis=default[0], value=default[1])
     folder = helper.exports()
     with tempfile.TemporaryDirectory(dir=folder) as temp, helper.studio(ctx) as stage:
         stage.unit_settings.scale_length = 1
@@ -195,6 +231,10 @@ def export(ctx, cmd, helper):
         os.link(path, final)
     w, d, h = (high - low) * (STUD if roblox else 1)
     note = f'Copy of {title}, {h:.4g} metres tall, {w:.4g} wide, {d:.4g} deep. Y up, -Z forward, bottom centre. '
+    if auto:
+        note += 'Sized for a 1.8 metre player. '
+    if not rig and model in PROPS:
+        note += 'Static prop. '
     if clips:
         note += 'Rig with ' + ', '.join(a.name for a in clips) + '. '
     if roblox:

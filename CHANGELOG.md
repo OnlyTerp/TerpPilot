@@ -6,7 +6,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
-- **Take a Blender selection into Godot.** Face it towards Blender’s -Y and select its visible meshes. Try: “Put this selected taxi in my Godot level beside the house, 4 metres long, solid so I can’t walk through it, and save.” For Roblox, “Export this for Roblox” makes a glTF file in studs; it doesn’t open Studio.
+- **Take a Blender selection into Godot.** Face it towards Blender’s -Y and select its visible meshes. Try: “Put the taxi in my level next to the house.” It fits the car to the player’s scale and makes it solid. With it still selected, try “Smaller.” For Roblox, “Give me that for Roblox” makes a glTF file in studs; it doesn’t open Studio.
 
 - **Edit a set in Blender.** Select the parts first, then ask for one shared material, numbered names or three coloured GLB copies. An opening door or lid needs its pivot already on the hinge. Try this: “Give all the selected crates the same worn wood.” [More Blender jobs](docs/APPS.md#game-props-in-blender)
 
