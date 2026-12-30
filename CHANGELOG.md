@@ -56,6 +56,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Price alerts.** Keep the chart and its price showing. TerpPilot watches the displayed price without a model and tells you once when it crosses the level. Try this: "Ping me when SOLUSDT breaks 150." (on a SOLUSDT chart) Say "Stop watching" to cancel.
 - **Game files in Explorer.** Select animation frames first. Try this: "Turn these into a sprite sheet." Also resize textures, check Roblox sizes, cut out a plain background, title a screenshot, match numbered names, zip a folder or find a sound by name in project files. With FFmpeg you can make OGG copies and trim sounds into loops. You see the list before a batch. Originals stay put; say "Undo that" to remove copies.
 - **Your own game, site or program.** Say what is wrong with it. You see what goes to your coding agent and say yes, then it is run again and you hear what changed. Try this: "The jump feels floaty, fix it." Then: "That's worse, go back." [More](docs/CODING.md#run-it-fix-it-run-it-again)
+- **Start a project.** With OMP or Codex connected, a landing page, a small game or a script begins in a folder of its own. You check the folder and the message first, and decide whether to run what your agent wrote. Try this: "Make me a landing page for my taco truck." [How it works](docs/CODING.md#start-a-project)
+- **Your own game, site or program.** Say what is wrong with it. The first time you see what goes to your coding agent and say yes; then it is run again and you hear what changed. Try this: "The jump feels floaty, fix it." Then: "That's worse, go back." [More](docs/CODING.md#run-it-fix-it-run-it-again)
 - **Roblox Studio.** Play, stop, find the line that broke, edit selected parts. Publishing asks first. Try this: "Play." Then "Stop the test." [Connect Studio](docs/CODING.md#roblox-studio)
 - **Godot.** Run the game, hear why it crashed, add nodes, change values and export. It asks once before it puts a small helper into your project. Try this: "Why does he walk right through the enemies?" [More](docs/GODOT.md)
 - **Blender game props.** Edit the open mesh, check it and export FBX or GLB, once [the add-on is on in both programs](docs/APPS.md#game-props-in-blender). Try this: "Blender, make it low-poly."
@@ -86,10 +88,12 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Writing in one browser window goes on undisturbed while TerpPilot presses something in another.
 - **Forms.** It waits for suggestions that load late, closes a cookie banner that is in the way, does several fields, ticks and drop-downs in one go, and says which step it could not finish. Try this: "Set the city to Boston and check Free delivery."
 - It asks before it presses "Use my location", once for each site.
+- On code sites it asks before it closes, reopens or changes an issue or a pull request, unless that is exactly what you said.
 - **Files the way you say them.** "Delete demo recording" finds `demo-recording.mp4`, and "all the pictures" finds all of them. Deleting still asks, with the names.
 - **Long lists** go on where they stopped, and "Undo that" takes back a whole list of likes.
 - "No wait, ask OMP instead" is no longer sent to the first agent when it is misheard. It asks who should get it.
 - "Look up the totals on this page and add them in the spreadsheet" is done. It used to ask which folder to search.
+- A message to OMP no longer ends in "I couldn't verify the result in OMP" while OMP is at work on it. If OMP was connected before, run `disconnect omp` and `connect omp` once.
 - "Unmute", said alone in a call, switches on your microphone there and no longer the sound of your PC.
 - Menus in VLC and IDLE, file pickers in Paint and VLC, line breaks in Notepad++, cards dropped on a board, marks on links and pages of Windows' settings work more reliably.
 - Sliders and lists in Windows' Settings move, and it checks that they did. Try this: "Set the mouse pointer speed to 7."

@@ -12,7 +12,7 @@ Your own game, site or program is running, or its editor or terminal is in front
 - "That's worse, go back." "That's better, keep it."
 - "Run the game." "Run it again." "Stop the game." "Why did it crash?"
 
-**What happens.** TerpPilot gathers what your coding agent needs: your own words, a picture of the window, the newest error your program printed, the file it names and the folder. You see all of that on one card. After your yes the agent works in that folder, TerpPilot waits, runs the program again and tells you in a sentence what was changed. If it does not even start any more, you hear that instead.
+**What happens.** TerpPilot gathers what your coding agent needs: your own words, a picture of the window, the newest error your program printed, the file it names and the folder. The first time in a project you see all of that on one card. After your yes, and until TerpPilot is closed, your own "fix it" or "still crashes" starts the same agent in the same folder without another card; another agent, another command, words that TerpPilot had to work out, and anything about deleting, pushing or publishing ask again. The agent works in that folder, TerpPilot waits, runs the program again and tells you in a sentence what was changed. If it does not even start any more, you hear that instead.
 
 **Which agent.** The one you name. Otherwise the chat that is open in that folder, in Claude Code, Codex, OMP or another app it knows. Otherwise one that is installed and works without a window: Claude Code, Codex, Cursor, Gemini CLI, OpenCode, OMP or Aider. "Use Codex for this project" settles it. One that is started this way may read and change files in that folder; where the agent has a switch for it, it can run no commands, and Codex and Cursor run theirs in their own sandbox. It uses your plan or key there.
 
@@ -39,6 +39,14 @@ For a phone layout, put the preview at phone width first. The comparison uses th
 Making a game in Godot, Unity or Unreal? That needs no add-on: [Making games by voice](GODOT.md).
 
 Twelve add-ons for people who write code. All are off until you switch them on. An early version: they were tested against pretend windows and made-up output, and nobody has yet worked with them for a day in real editors and terminals. Speak English to them: other languages were not tried, and `code`, `terminal` and `trace` go by English words. When one does something odd, [open an issue](https://github.com/OnlyTerp/TerpPilot/issues/new/choose).
+
+## Start a project
+
+With **Agents** on and OMP or Codex connected, try “Make me a landing page for my taco truck” or “Start a little platformer in Godot.” TerpPilot picks an unused name under **Projects** in your home folder. Check the folder, agent and first message before you say yes. No existing folder is reused. The agent can still ask you for permission in its own app.
+
+After the answer, a separate yes lets the project's code run on your PC. Only run code you trust. TerpPilot checks for a game window or a local page that answers, then tries to put it beside the Agents panel. It knows `index.html`, npm `dev` and `start`, `server.js`, web apps in `app.py` or `main.py`, and `project.godot`. It checks one folder down too. It doesn't install packages for you.
+
+“Where was I?” checks your recent project if nothing else is in front. In another app, say “Where did we leave off on my last coding project?” Try “Open my last project and get it running” or “Why won't my last project start?” With the project in front, “run it again” goes to the playtest controls. Forgetting the project in TerpPilot leaves your files alone.
 
 ## Switch them on
 

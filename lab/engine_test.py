@@ -106,6 +106,9 @@ def ask(text, window=front, chosen=None):
 
 
 def back(): return undo.take(Fake(past=past, goal="", told=[], host=host, serve=None, check=lambda: None, emit=lambda *a, **k: None, halted=False), {})
+def tried(f, **k):
+    try: return f(**k)
+    except pc.Trouble as e: return e
 val = lambda node, name: god.nodes[node]["v"][name]["now"]
 # ---- his words, and what is not about the game
 for text in ["Open YouTube.", "Open my email.", "Play some music.", "Set a timer for ten minutes.", "Rename this file to notes.", "Close this window.", "Make this window bigger", "Turn off the lights", "Move it to the left monitor", "Send this to Sam.", "Delete this line.", "Select all.", "Add an order for Ada", "What's wrong with my printer?", "Show me my downloads.", "Turn the volume down.", "Tell Sam the game is ready.", "Set the alarm to seven.", "Set the timer to ten minutes.", "Rename the folder to holiday.", "Copy that.", "Turn that thing off.", "Stop it."]:
@@ -127,6 +130,12 @@ check("hidden, and shown again", ask("Hide this for now.", chosen=["Player"])[1]
 check("a colour", ask("Make this guy green.", chosen=["Enemy"])[1] == "Enemy is green now." and val("Enemy", "modulate")[1] > val("Enemy", "modulate")[0])
 check("the player's speed while something else is selected", ask("Set the player's speed to 250.", chosen=["Door"])[1] and val("Player", "speed") == 250)
 step, told = ask("Set the speed to 10.", chosen=["Door"]); check("two could be meant: nothing is changed", val("Player", "speed") == 250 and val("Enemy", "speed") == 60, told)
+check("a sentence with two parts stays whole, and one about something else does not", E.whole("Set the spawn timer to two seconds and make it autostart.", front) and not E.whole("Set a timer for ten minutes and play some music.", front) and not E.whole("Hide this.", front))
+# ---- the same, as a model writes it
+do = lambda **s: (past.begin(), E.serve(dict(s, do="engine"), front))[1]
+check("a model's names: wait_time, a node by its path, a list, a colour in numbers", do(act="set", of="wait_time", on="SpawnTimer", to=3) and val("SpawnTimer", "wait_time") == 3 and do(act="set", of="position", on="Door", to=[1, 2]) and val("Door", "position") == [1, 2]
+      and do(act="set", of="modulate", on="Door", to=dict(color=[1, 0, 0])) and val("Door", "modulate") == [1, 0, 0] and do(act="add", kind="Camera2D", to="Player", name="Cam") and "Player/Cam" in god.nodes)
+check("a value of the wrong kind changes nothing", [x for x in (dict(of="speed", on="Player", to="fast"), dict(of="visible", on="Player", to=3), dict(of="position", on="Player", to=[1, 2, 3])) if not isinstance(tried(do, act="set", **x), pc.Trouble)] == [])
 # ---- nodes
 check("a class by its everyday name, under what is selected", ask("Add a camera to this.", chosen=["Player"])[1].startswith("Added Camera2D under Player") and god.nodes["Player/Camera2D"]["kind"] == "Camera2D")
 check("its name in the same sentence", ask("Give it a timer and call it attack timer.", chosen=["Enemy"])[1] and god.nodes["Enemy/AttackTimer"]["kind"] == "Timer")

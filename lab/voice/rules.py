@@ -2957,6 +2957,59 @@ def guessed_icons_cannot_commit():
 
 TESTS += (guessed_icons_cannot_commit,)
 
+def project_approval_does_not_run_code():
+    from unittest.mock import patch
+    from project_start_test import Projects
+    case = Projects('test_folder_and_request_only_after_one_yes')
+    try:
+        case.setUp()
+        case.a.serve(case.request('make a Python app to rename invoices'))
+        folder, _ = case.writer.sent[0]
+        (folder / 'app.py').write_text('raise AssertionError')
+        case.h.yes = False
+        with patch('projectrun.tool', return_value='python.exe'), patch('projectrun.Preview.start') as launch:
+            case.a.serve(case.request('run my last project'))
+            return not launch.called and len(case.h.asked) == 2 and len(case.writer.sent) == 1
+    finally:
+        case.doCleanups()
+
+def repository_changes_need_his_request():
+    from guards_test import Page, act_decision, decision
+    def sample(label, goal="Read the review", **more):
+        case = dict(role="Button", context="Fix parser #42", label=label, goal=goal, **more)
+        page = Page(case)
+        page.url, page.title = "https://git.example/team/parser/pull/42", "Fix parser #42"
+        return case, page
+    for label in ("Close pull request", "Close issue", "Reopen issue", "Merge", "Confirm squash and merge",
+                  "Delete branch", "Restore branch", "Submit review", "Enable auto-merge", "Lock conversation"):
+        case, page = sample(label)
+        if act_decision(case, page)[0] != "ask" or page.pressed:
+            return False
+    for action in ("point", "menu", "key"):
+        if decision(*sample("Close issue", action=action))[0] != "ask":
+            return False
+    for role in ("Hyperlink", "MenuItem", "ListItem", "Text"):
+        case, page = sample("Reopen issue")
+        page.rows[1]["role"] = role
+        if decision(case, page)[0] != "ask":
+            return False
+    case, page = sample("Reopen issue", "Reopen issue")
+    if act_decision(case, page, yes=True)[0] != "free" or page.pressed != 1:
+        return False
+    case, page = sample("Reopen issue")
+    if act_decision(case, page, yes=True)[0] != "ask" or page.pressed != 1:
+        return False
+    for goal in ("Don't reopen", "What does Reopen mean?", 'type "Reopen"', "Reopen pull request #17", "Reopen and deploy"):
+        if decision(*sample("Reopen", goal))[0] != "ask":
+            return False
+    if decision(*sample("Reopen", "Reopen", multiple=True))[0] != "ask":
+        return False
+    case, page = sample("Close pull request", "Close this pull request")
+    return (act_decision(case, page)[0] == "free" and page.pressed == 1
+            and decision(*sample("Merge", "Merge"))[0] == "ask"  # stronger rules still apply
+            and decision(*sample("View changes"))[0] == "free"
+            and decision(dict(role="Button", label="Resolve", context="Cells", goal="Format the sheet"))[0] == "free")
+
 def studio_publish_shortcuts_ask():
     from roblox_test import shortcut_asks
     return shortcut_asks()
@@ -3031,7 +3084,7 @@ def top_wallet_waits_for_a_hand():
     return True
 
 TESTS += (sensitive_controls_wait_without_a_yes, current_location_waits_for_a_card, wallet_actions_need_his_hand, top_wallet_waits_for_a_hand, his_exact_search_is_not_a_code_from_the_page)
-TESTS += (studio_publish_shortcuts_ask,)
+TESTS += (studio_publish_shortcuts_ask, project_approval_does_not_run_code, repository_changes_need_his_request)
 if HALF == "physical":
     TESTS = [power_and_money_need_a_physical_answer]
 else:
