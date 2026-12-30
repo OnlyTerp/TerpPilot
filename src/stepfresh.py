@@ -148,7 +148,7 @@ class Step:
         """He is asked a second time, because the window changed. In a normal window: do the same words stand beside the control as at first?"""
         return self.page or self.painted or self.window is not first.window or self.near(self.then, self.step.get("id")) == self.near(first.then, first.step.get("id"))
 
-    landed = tabbed = None
+    reading = landed = since_tab = None
 
     def landing(self):
         """After Tab, remember only the next field in the old reading, and only if it really got the cursor."""
@@ -156,6 +156,7 @@ class Step:
         import page
         if self.painted or self.full:
             return
+        self.reading = self.window.rows
         self.roused()
         after = self.row is None
         try:
@@ -167,7 +168,6 @@ class Step:
                         r = parts[0][1]             # the first part of a date or time box gets the cursor
                     if r["role"] in ("Edit", "ComboBox", "Spinner") and r.get("enabled") and not r.get("is_password") and r["el"].CurrentHasKeyboardFocus:
                         self.landed = dict(r)
-                        self.reading = self.window.rows
                     return
         except (page.comtypes.COMError, KeyError, ValueError, OSError, AttributeError):
             return
@@ -175,10 +175,10 @@ class Step:
     def after_tab(self, previous):
         """Only a following line of text can use that new focus. Enter still needs its own reading."""
         text = self.step.get("text")
-        if (previous.landed and self.page and self.mine and not self.full and self.step["do"] == "type" and "id" not in self.step
-                and isinstance(text, str) and text.isprintable() and previous.reading is self.window.rows
-                and previous.window is self.window and previous.scope == self.scope and previous.then.url == self.then.url):
-            self.tabbed = self.row = previous.landed
+        if (self.page and self.mine and not self.full and self.step["do"] == "type" and "id" not in self.step
+                and isinstance(text, str) and text.isprintable() and previous.reading is self.window.rows and previous.window is self.window):
+            # If the page swallowed Tab, the old field still agrees with itself. Never type there by default.
+            self.row = previous.landed if previous.scope == self.scope and previous.then.url == self.then.url else None
             self.since_tab = previous.then.seen_from
 
     def arrived(self, now):
@@ -204,15 +204,16 @@ class Step:
             self.refuse("the window or its dialog changed since it was read; look again")
         if self.painted or getattr(window, "term", None):
             return id                               # sight.py compares the picture, and a terminal its line
-        touched = self.activity and self.activity.mark(window.at["window_id"])[1] > getattr(window, "seen_from", 0)
         now, beside_too = self.at(window, id), self.full
-        if self.tabbed:
+        if self.since_tab is not None:
+            if self.full or not self.row or window.url != self.then.url or not now or now["id"] != self.row["id"]:
+                self.refuse()
             self.roused()
-            if (self.full or window.url != self.then.url or not now or now["id"] != self.tabbed["id"]
-                    or self.activity and self.activity.mark(window.at["window_id"])[1] > self.since_tab
+            if (self.activity and self.activity.mark(window.at["window_id"])[1] > self.since_tab
                     or not self.agrees(now) or self.live(now) is not True):
                 self.refuse()
             return id
+        touched = self.activity and self.activity.mark(window.at["window_id"])[1] > getattr(window, "seen_from", 0)
         if not self.full and not touched:
             if now is None and self.titled(False):
                 return id
@@ -309,7 +310,7 @@ class Step:
                         return None
                 if own:
                     get, had = now.GetCachedPropertyValue, r["el"].GetCachedPropertyValue
-                    if self.tabbed and not get(page.FOCUS):
+                    if self.since_tab is not None and not get(page.FOCUS):
                         return False
                     if r.get("enabled") and not now.CachedIsEnabled or bool(get(page.PASSWORD)) != bool(r.get("is_password")):
                         return False

@@ -218,15 +218,19 @@ class Site(unittest.TestCase):
                           GetCachedPropertyValue={page.CANFOCUS: True, page.FOCUS: here, page.PASSWORD: password}.get)
                 el.BuildUpdatedCache = lambda wanted: el
                 return dict(id=id, role=role, label=name, enabled=True, focused=False, el=el, is_password=password, at=(0, 0, 50, 10))
-            rows = {1: field(1, "Category", landed and not start), 2: field(2, "Order", landed and start)}
+            rows = {1: field(1, "Category", landed and not start or change == "stayed"), 2: field(2, "Order", landed and start)}
             rows[1]["focused"] = start
+            if change == "date":
+                rows[1] = field(1, "Date", False)
+                rows[2] = dict(field(2, "Day", True), role="Spinner", part="d", at=(0, 0, 20, 10))
+                rows[3] = dict(field(3, "Month", False), role="Spinner", part="m", at=(22, 0, 40, 10))
             window = Fake(tap=True, blind=False, canvas=None, at={"window_id": 1}, rows=rows, body=list(rows.values()),
                           title="Browse", url="x", seen_from=1, keeps=Fake(of=lambda hwnd: Fake(stirred=2)))
             tab = stepfresh.Step(window, dict(do="key", keys="tab"))
             tab.landing()
             gate = stepfresh.Step(window, step or dict(do="type", text="Books"))
             gate.after_tab(tab)
-            target = 2 if start else 1
+            target = 2 if change == "date" or start and change != "stayed" else 1
             window.rows = {i: dict(r, focused=i == target) for i, r in rows.items()}
             window.read = lambda: window
             if change == "another":
@@ -245,7 +249,8 @@ class Site(unittest.TestCase):
         self.assertIsNone(follow())
         self.assertIsNone(follow(start=True))
         self.assertIsNone(follow(role="Edit"))
-        for wrong in (dict(landed=False), dict(password=True), dict(role="Button"), dict(step=dict(do="key", keys="enter")),
+        self.assertIsNone(follow(role="Edit", change="date", step=dict(do="type", text="12")))
+        for wrong in (dict(landed=False), dict(start=True, landed=False, change="stayed"), dict(password=True), dict(role="Button"), dict(step=dict(do="key", keys="enter")),
                       dict(step=dict(do="type", text="Books\n")), *(dict(change=x) for x in ("another", "late", "user", "page", "approval"))):
             with self.subTest(wrong=wrong), self.assertRaises(stepfresh.Stale):
                 follow(**wrong)
