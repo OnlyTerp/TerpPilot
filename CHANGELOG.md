@@ -18,6 +18,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### Fixed
 
 - When a page marks its main list, asking which item has the most reviews no longer counts the suggestions beside it.
+- "Stop talking" turns quiet mode on again and "stop listening" ends the conversation. Both were taken for a stop and answered with "No matching TerpPilot work is running". A job that runs goes on. Try this: "Stop talking", and then "You can talk again."
+- "Play the one that's by Miles Davis" and "play Miles Davis Spotify" no longer search for all of these words. "Which tab is the invoice on?" finds the tab, and "you can talk to Sam now" no longer ends quiet mode. Try this in quiet mode: "You can talk to me again."
 - If your AI has no web search, a public market quote can open in your browser instead. Try this: "What's the price of gold today?"
 - When you ask for one field or tick, TerpPilot looks at it again even if your AI forgot to check. Try this: "Set Quantity to 3."
 - After reading or scrolling a page, "show more" keeps scrolling on that page. Try this: "Scroll down", then "More."
