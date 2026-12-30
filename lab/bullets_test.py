@@ -191,7 +191,9 @@ def more(P, tab, box, shows, flow, said):
                 now = tab.js("readme.value"); check(f"Readme, {how}: he clicks at letter {spot} of the same box {'before' if moment != 'chord' else 'after'} the sign is marked: not a letter is taken away, and he is told", not left and now.startswith("Dear Ada, my own words") and "\n1. milk\n2. eggs\n" in now and "another line" in why, (left, now, why))
     # or into another box, right after the sign was marked: there the last letter of his would go
     for how, put in (("at once", lambda r, t: P.add(r, t)), ("while it is written", lambda r, t: flow(r, t, True))):
-        tab.js("readme.value='Dear Ada';plain.value='DRAFT'"); real, left = P.chord, [1]
+        tab.js("readme.value='Dear Ada';plain.value='DRAFT'"); end = time.time() + 5
+        while P.value_of(box("Readme")) != "Dear Ada" and time.time() < end: time.sleep(.02)          # until Chrome tells it, the text of the one before stands there, and that ends in a sign that waits
+        real, left = P.chord, [1]
         def goes(keys):
             real(keys)
             if left and keys == "shift+home": left.pop(); tab.js("plain.focus();plain.setSelectionRange(5,5)"); time.sleep(.08)

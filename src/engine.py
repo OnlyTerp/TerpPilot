@@ -1449,7 +1449,7 @@ class Engine:
                     shutil.copyfileobj(a, b)
                 sort = next((k for k in ("scene", "picture", "sound", "model", "font", "script") if out.suffix.casefold() in SORTS[k]), "other file")
                 count[sort] = count.get(sort, 0) + 1
-            os.replace(half, to)
+            pc.patient(lambda: os.replace(half, to))          # a virus scanner still reads what was just written there
         except (OSError, zipfile.BadZipFile) as x:
             raise Trouble(f"copying {path.name} did not work: {getattr(x, 'strerror', '') or 'the file is broken'}")
         finally:
