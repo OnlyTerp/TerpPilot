@@ -319,7 +319,7 @@ def begin(me, window):
     """Before the first step of a request."""
     try:
         me.asked_by = None if me.guest and not hasattr(window, "at") else Watch(me, window)
-    except (OSError, AttributeError):           # a test without windows
+    except (OSError, AttributeError, TypeError):          # a test without windows, or with a name for one
         me.asked_by = None
 
 

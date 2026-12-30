@@ -8409,7 +8409,7 @@ class TerpPilot:
                     self.open = True
                     return end("ask", str(e), quick=False)
                 except (Stop, pc.Trouble) as e:
-                    if (isinstance(extra, pointing.Pick) or len(self.steps) > had and not isinstance(e, Unsure) or self.waited > asked and not pc.goes_on(e)          # Unsure: it only pressed "copy", say, and nothing was marked
+                    if (isinstance(extra, pointing.Pick) or len(self.steps) > had and not getattr(e, "untouched", False) or self.waited > asked and not pc.goes_on(e)
                             or self.past.count != changed or self.told or not unmatched(e, extra)):
                         raise
                     self.stuck = None

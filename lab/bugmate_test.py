@@ -375,7 +375,7 @@ class Repair(unittest.TestCase):
         self.w.app = 'python.exe'
         proc = Fake(cmdline=lambda: ['python', 'order.py'], cwd=lambda: str(self.root), name=lambda: 'python.exe',
                     create_time=lambda: 111.0, exe=lambda: sys.executable)
-        with patch.object(knobs, 'children', return_value=[5, 7]), patch.object(terminal.native, 'kind', side_effect=lambda h: {5:'Static', 7:'Edit', 8:'#32770'}[h]), \
+        with patch.object(knobs, 'children', return_value=[5, 7]), patch.object(terminal.native, 'kind', side_effect=lambda h: {5:'Static', 7:'Edit', 8:'#32770'}.get(h, '')), \
              patch.object(knobs, 'text_of', return_value=self.error) as label, patch.object(frontterm.psutil, 'Process', return_value=proc):
             self.w.read = lambda: self.fail('A native label does not need desktop automation')
             reply = self.ask('what does this error mean')
