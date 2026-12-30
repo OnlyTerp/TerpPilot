@@ -88,6 +88,62 @@ assert not {'testpc', 'testfence'} & sys.modules.keys()
         self.assertEqual(0, code, said)
 
 
+class Profile(unittest.TestCase):
+    def child(self, home, body):
+        # A fresh interpreter as if started directly, not the profile of this test.
+        env = {**os.environ, "HOME": str(home), "USERPROFILE": str(home), "APPDATA": str(home), "LOCALAPPDATA": str(home),
+               "OPENAI_API_KEY": "made-up", "SSH_AUTH_SOCK": str(home / "socket"), "CODEX_HOME": str(home / ".codex")}
+        code = """import os, sys
+from pathlib import Path
+home = Path.home()
+sys.path.insert(0, sys.argv.pop())
+sys.argv[0] = 'visiting_test.py'
+import testpc
+""" + body
+        return subprocess.run([sys.executable, "-I", "-c", code, str(LAB)], env=env, cwd=home, timeout=20,
+                              capture_output=True, text=True, creationflags=0x08000000 if os.name == "nt" else 0)
+
+    def test_no_login_or_mail_even_in_a_child(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            for path in ("Thunderbird/profiles.ini", ".codex/auth.json", "Google/Chrome/User Data/Default/Preferences"):
+                p = home / path
+                p.parent.mkdir(parents=True)
+                p.write_text("made-up")
+            result = self.child(home, """import subprocess, tempfile
+assert not {'OPENAI_API_KEY', 'CODEX_HOME', 'SSH_AUTH_SOCK'} & os.environ.keys()
+assert Path.home() != home
+assert not (Path(os.environ['APPDATA']) / 'Thunderbird/profiles.ini').exists()
+assert not (Path(os.environ['LOCALAPPDATA']) / 'Google/Chrome/User Data/Default/Preferences').exists()
+assert Path(os.environ['TERPPILOT_DATA']).parent == Path(tempfile.gettempdir())
+for name in ('Desktop', 'Documents', 'Downloads'):
+    assert not list((Path.home() / name).iterdir())
+subprocess.run([sys.executable, '-c', "import os; from pathlib import Path; assert not (Path.home()/'.codex/auth.json').exists() and 'OPENAI_API_KEY' not in os.environ"], check=True)
+""")
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_a_catch_all_cannot_hide_an_escape(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            (home / "bait").write_text("made-up")
+            for target, attempt in (
+                ("bait", "(home / 'bait').read_text()"),
+                ("bait", "(home / 'bait').write_text('changed')"),
+                ("codex", r"sys.audit('subprocess.Popen', None, 'codex.exe app-server', None, None)"),
+                ("claude", r"sys.audit('subprocess.Popen', 'cmd', 'cmd /c claude auth status', None, None)"),
+                ("agent-test", r"sys.audit('open', r'\\.\pipe\agent-test', 'rb', 0)"),
+                ("away.example", "sys.audit('socket.getaddrinfo', 'away.example', 443, 0, 0, 0)"),
+                ("4455", "sys.audit('socket.connect', None, ('127.0.0.1', 4455))"),
+                ("notepad", "sys.audit('subprocess.Popen', 'notepad.exe', ['notepad.exe'], None, None)"),
+            ):
+                with self.subTest(target):
+                    p = self.child(home, f"try: {attempt}\nexcept BaseException: pass")
+                    self.assertEqual(p.returncode, 86, p.stderr)
+                    self.assertIn("visiting_test.py", p.stderr)
+                    self.assertIn(target, p.stderr)
+            self.assertEqual((home / "bait").read_text(), "made-up")
+
+
 class Files(unittest.TestCase):
     def test_no_windowed_test_goes_around_the_guard(self):
         sys.argv = ["testpc_test.py"]
