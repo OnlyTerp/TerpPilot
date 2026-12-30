@@ -13,6 +13,7 @@ import re
 import subprocess
 import threading
 import time
+import weakref
 from pathlib import Path
 
 import door
@@ -87,12 +88,22 @@ class Busy(Trouble):
     """A small file could not be read or written just now, because another program holds it or the disk is full. A moment later it may work."""
 
 
-KEEPS = {}                      # small file -> its lock: two that write the same one at once share its .new, and one takes it away from under the other. Each has its own: a lesson saved on a drive that has to wake up must not hold up an alarm, which is written down before it rings
+KEEPS, KEEP_LOCK = weakref.WeakValueDictionary(), threading.Lock()
+
+
+def writing(path):
+    """Only writers of the same .new wait for each other. The last one out releases the file name too."""
+    key = os.path.normcase(path)
+    with KEEP_LOCK:
+        lock = KEEPS.get(key)
+        if lock is None:
+            KEEPS[key] = lock = threading.Lock()
+        return lock
 
 
 def keep(path, text, *, before_replace=None):
     """Writes a small file as a whole or not at all: the old one stays until the new one is complete."""
-    with KEEPS.setdefault(os.path.normcase(path), threading.Lock()):
+    with writing(path):
         new = path.with_name(path.name + ".new")
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -584,6 +595,18 @@ for f, args, out in ((k.CreateWaitableTimerW, [ctypes.c_void_p, w.BOOL, w.LPCWST
     f.argtypes, f.restype = args, out
 
 
+class WakeEvent(int):
+    """Drop the owner's reference only after its last wait. A concurrent SetEvent still owns its argument."""
+    def __new__(cls):
+        handle = k.CreateEventW(None, False, False, None)
+        if not handle:
+            raise ctypes.WinError(ctypes.get_last_error())
+        return super().__new__(cls, handle)
+
+    def __del__(self, close=k.CloseHandle):
+        close(self)
+
+
 class Alarm:
     """A moment on the clock that Windows wakes us at. Waiting for it costs nothing, and it also holds when the PC slept meanwhile or its clock was set."""
 
@@ -667,7 +690,7 @@ class Timers:
                 self.unread = True
                 self.missing = ". ".join(filter(None, (self.missing, str(e))))
         self._saved = tuple(self.list)         # a timer that only runs in memory can be cancelled even while writes fail
-        self.poke, self.alarm, self.waker = k.CreateEventW(None, False, False, None), Alarm(), Alarm(True) if bell else None
+        self.poke, self.alarm, self.waker = WakeEvent(), Alarm(), Alarm(True) if bell else None
         self.thread = threading.Thread(target=self.watch, daemon=True, name="timers")
         if not waits:                           # else whoever waits for answers starts it
             self.thread.start()
@@ -900,6 +923,18 @@ class Timers:
         return {self.name(dict(at=x)) for x in [x for x, _ in had if abs(x - last) < .0005] or [x for x, d in had if d == day] or [last]}
 
     def watch(self):
+        try:
+            self._watch()
+        finally:
+            self.release()
+
+    def release(self):
+        self.poke = None
+        self.alarm.close()
+        if self.waker:
+            self.waker.close()
+
+    def _watch(self):
         due, tries = list(self.ringing), 0      # these rang, and nobody answered before this program was closed. tries: how often Windows did not take the list
         left, ahead = list(self.list), lambda rows: {self.name(dict(at=at)): (at + self.AFTER, "Time " + t["what"] if t["what"].startswith("to ") else t["what"][:1].upper() + t["what"][1:],
                               clock(at, False) if t.get("kind") else f"Time's up. It was set for {clock(at, False)}.", "alarm" if t.get("kind") == "alarm" else True) for t in rows for at in when.ahead(t)}
@@ -941,7 +976,12 @@ class Timers:
             self.bell.keep(ahead(self.list))
 
     def close(self):
+        if self.closed:
+            return
         self.closed = True
-        k.SetEvent(self.poke)
-        if self.thread.is_alive():
-            self.thread.join(2)
+        if self.thread.ident is None:          # the session failed before it could start the thread
+            self.release()
+        elif self.thread.is_alive():
+            if poke := self.poke:
+                k.SetEvent(poke)
+            self.thread.join(2)                # if it is still ringing the thread releases its own handles later

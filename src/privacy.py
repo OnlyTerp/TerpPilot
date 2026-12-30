@@ -46,6 +46,7 @@ FILES.append(("phones.json", "which phones you paired", True))
 FILES.append(("phone.pem", "the certificate of the page for your phone, while that switch is on", False))
 FILES.append(("trouble.txt", "what went wrong in the window of the bar, and where a part of me broke off", True))
 FILES += [("rows.log", "which rows went into a form lately, as fingerprints", True), ("rows.key", "the key those fingerprints are made with", True)]
+FILES += [("deliveries.db", "outgoing fingerprints and delivery receipts", True)]
 FILES.append(("addons-removed", "add-ons you removed or replaced", False))
 FILES.append(("trouble.txt", "what went wrong in the window of the bar", True))
 FILES.append(("hermes_chats.json", "local references to Hermes chats", True))
@@ -245,9 +246,10 @@ class Names:
             if self.list or self.hides("", old[0], old[1]):
                 import page                     # here, because it needs this file
                 self.sites[hwnd] = old = title.value, page.address(hwnd) or old[1]
-        if (hwnd, pid.value) not in self.programs:
-            self.programs[hwnd, pid.value] = program(pid.value)
-        return self.hides(self.programs[hwnd, pid.value], title.value, old[1] if old[0] == title.value else "")
+        app = self.programs.get((hwnd, pid.value))
+        if app is None:
+            self.programs[hwnd, pid.value] = app = program(pid.value)
+        return self.hides(app, title.value, old[1] if old[0] == title.value else "")
 
     def add(self, name):
         name = " ".join(str(name or "").split())[:60]
@@ -313,7 +315,7 @@ def discard(paths, since):
     held = []
     for path in paths:
         try:
-            with pc.KEEPS.get(os.path.normcase(path.with_suffix("")), threading.Lock()):     # let an active pc.keep finish
+            with pc.writing(path.with_suffix("")):     # let an active pc.keep finish
                 if not since or path.lstat().st_mtime >= since:
                     path.unlink()
         except FileNotFoundError:
@@ -750,6 +752,11 @@ class Privacy:
             rowbook.forget(data, since)
         except Trouble:
             held.append(rowbook.BOOK)
+        import sentproof
+        try:
+            sentproof.forget(data, since)
+        except Trouble:
+            held.append(sentproof.BOOK)
         if s.file:                              # Windows does not let go of a file that is open
             path = self.writing()
             s.file.close()

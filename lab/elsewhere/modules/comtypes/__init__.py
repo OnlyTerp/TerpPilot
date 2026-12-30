@@ -4,6 +4,7 @@ import windows
 from windows import COMError, HRESULT          # noqa: F401  taken from here
 
 COINIT_MULTITHREADED, COINIT_APARTMENTTHREADED, CLSCTX_INPROC_SERVER, CLSCTX_LOCAL_SERVER, CLSCTX_ALL = 0, 2, 1, 4, 23
+BSTR = c.c_wchar_p
 
 
 class GUID(c.Structure):

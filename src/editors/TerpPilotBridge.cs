@@ -18,12 +18,19 @@ namespace TerpPilot
     static class Bridge
     {
         [Serializable]
-        sealed class Request
+        class Edit
         {
 #pragma warning disable 0649 // Deserialized by Unity
-            public string id, root, op, name, other, kind, field;
-            public long until;
+            public string op, name, other, kind, field, source, mode, text;
             public float x, y, z, value;
+            [NonSerialized] public GameObject target, from;
+        }
+        [Serializable]
+        sealed class Request : Edit
+        {
+            public string id, root;
+            public long until;
+            public Edit[] steps;
 #pragma warning restore 0649
         }
         [Serializable]
@@ -114,11 +121,101 @@ namespace TerpPilot
             return String.Equals(actual.Replace(" ", "").Replace("_", "").Replace("-", ""), wanted, StringComparison.OrdinalIgnoreCase);
         }
 
-        static GameObject ObjectIn(Scene scene, string name, bool unused = false)
+        static string Kind(GameObject o)
         {
-            var hits = name == "@" ? Selection.gameObjects.Where(o => o.scene == scene) :
-                scene.GetRootGameObjects().SelectMany(o => o.GetComponentsInChildren<Transform>(true))
-                    .Where(t => Matches(t.name, name)).Select(t => t.gameObject);
+            var light = o.GetComponent(typeof(Light)) as Light;
+            if (light != null) return light.type == LightType.Point ? "pointlight" : light.type == LightType.Spot ? "spotlight" : "light";
+            if (o.GetComponent(typeof(Camera)) != null) return "camera";
+            if (o.GetComponent(typeof(SpriteRenderer)) != null) return "sprite";
+            var mesh = o.GetComponent(typeof(MeshFilter)) as MeshFilter;
+            return mesh == null || mesh.sharedMesh == null ? "" : mesh.sharedMesh.name.ToLowerInvariant();
+        }
+
+        static bool Tinted(GameObject o, string tint)
+        {
+            var light = o.GetComponent(typeof(Light)) as Light;
+            var sprite = o.GetComponent(typeof(SpriteRenderer)) as SpriteRenderer;
+            Color c;
+            if (light != null) c = light.color;
+            else if (sprite != null) c = sprite.color;
+            else
+            {
+                var renderers = o.GetComponents<Renderer>();
+                if (renderers.Length != 1 || renderers[0].sharedMaterials.Length != 1) return false;
+                var m = renderers[0].sharedMaterial;
+                if (m == null || (!m.HasProperty("_Color") && !m.HasProperty("_BaseColor"))) return false;
+                c = m.color;
+            }
+            if (tint == "red") return c.r > 2 * Math.Max(c.g, c.b);
+            if (tint == "green") return c.g > 2 * Math.Max(c.r, c.b);
+            return tint == "blue" && c.b > 2 * Math.Max(c.r, c.g);
+        }
+
+        static bool IsLabel(Component c)
+        {
+            return c != null && (c is TextMesh || c.GetType().FullName == "UnityEngine.UI.Text" ||
+                c.GetType().FullName == "TMPro.TextMeshProUGUI" || c.GetType().FullName == "TMPro.TextMeshPro");
+        }
+
+        static SerializedProperty LabelOf(GameObject obj)
+        {
+            var labels = obj.GetComponents<Component>().Where(IsLabel).ToArray();
+            Require(labels.Length == 1, "Name one text component.");
+            var serialized = new SerializedObject(labels[0]);
+            var text = serialized.FindProperty("m_Text") ?? serialized.FindProperty("m_text");
+            Require(text != null, "Unsupported text component.");
+            return text;
+        }
+
+        static bool Called(GameObject obj, string wanted)
+        {
+            var name = obj.name.Replace(" ", "").Replace("_", "").Replace("-", "");
+            if (!wanted.StartsWith(name, StringComparison.OrdinalIgnoreCase) && !wanted.EndsWith(name, StringComparison.OrdinalIgnoreCase)) return false;
+            string kind = Kind(obj);
+            if (kind != "" && (Matches(name + kind, wanted) || Matches(kind + name, wanted))) return true;
+            if (kind.EndsWith("light") && (Matches(name + "light", wanted) || Matches("light" + name, wanted))) return true;
+            if (obj.GetComponents<Component>().Any(IsLabel) &&
+                (Matches(name + "label", wanted) || Matches("label" + name, wanted) ||
+                Matches(name + "text", wanted) || Matches("text" + name, wanted))) return true;
+            if (obj.GetComponent(typeof(ParticleSystem)) == null) return false;
+            return Matches(name + "particles", wanted) || Matches("particles" + name, wanted) ||
+                Matches(name + "particlesystem", wanted) || Matches("particlesystem" + name, wanted) ||
+                Matches(name + "particleeffect", wanted) || Matches("particleeffect" + name, wanted);
+        }
+
+        static GameObject ObjectIn(Scene scene, string name, bool unused = false, GameObject other = null)
+        {
+            Require(!String.IsNullOrEmpty(name), "Say which object.");
+            var all = scene.GetRootGameObjects().SelectMany(o => o.GetComponentsInChildren<Transform>(true)).Select(t => t.gameObject);
+            var hits = name == "@" ? Selection.gameObjects.Where(o => o.scene == scene) : all.Where(o => Matches(o.name, name) || (!unused && Called(o, name)));
+            if (!unused && name.StartsWith("#"))
+            {
+                var parts = name.Substring(1).Split('|');
+                var d = parts[0].Split(':');
+                if (d[0] == "other")
+                {
+                    string kind = other != null ? Kind(other) : "";
+                    bool anyLight = d[1] == "light" && kind.EndsWith("light");
+                    Require(kind != "" && (d[1] == "one" || d[1] == "" || kind == d[1] || anyLight), "Which other object?");
+                    hits = all.Where(o => o != other && (anyLight ? Kind(o).EndsWith("light") : Kind(o) == kind));
+                }
+                else
+                {
+                    Require(d.Length == 3, "Unknown description.");
+                    hits = all.Where(o => (d[1] == "object" || d[1] == "one" || Kind(o) == d[1] ||
+                        (d[1] == "light" && o.GetComponent(typeof(Light)) != null) ||
+                        (d[1] == "mesh" && o.GetComponent(typeof(MeshFilter)) != null)) && (d[2] == "" || Tinted(o, d[2])));
+                    if (d[0] != "")
+                    {
+                        var candidates = hits.ToArray();
+                        Require(candidates.Length > 0, "No matching object.");
+                        Func<GameObject,float> coordinate = o => d[0] == "left" || d[0] == "right" ? o.transform.position.x : o.transform.position.y;
+                        float edge = d[0] == "left" || d[0] == "bottom" ? candidates.Min(coordinate) : candidates.Max(coordinate);
+                        hits = candidates.Where(o => Mathf.Approximately(coordinate(o), edge));
+                    }
+                    if (parts.Length == 2) hits = hits.Where(o => Matches(o.name, parts[1]));
+                }
+            }
             var found = hits.Take(2).ToArray();
             Require(unused ? found.Length == 0 : found.Length == 1, unused ? "That object name is taken." : "Name one unique object or select just one.");
             return unused ? null : found[0];
@@ -167,19 +264,71 @@ namespace TerpPilot
                     return "Open scene: " + path;
                 case "build": return Build(scene);
                 case "inspectTexture": case "texture": return Texture(r);
-                case "add": case "spawn": return Create(scene, r);
+                case "get": return Property(ObjectIn(scene, r.name), r);
+                case "select":
+                    var target = ObjectIn(scene, r.name);
+                    Selection.activeGameObject = target;
+                    Require(Selection.activeGameObject == target, "Selection didn't change.");
+                    return "Selected " + target.name;
+                case "prefab":
+                    var original = ObjectIn(scene, r.name);
+                    var file = Fresh(String.IsNullOrEmpty(r.other) ? original.name : r.other, ".prefab");
+                    Require(PrefabUtility.SaveAsPrefabAsset(original, file) != null && AssetDatabase.LoadAssetAtPath<GameObject>(file) != null, "Prefab not saved.");
+                    return "Saved " + file;
             }
-            var obj = ObjectIn(scene, r.name);
+            Edit[] edits = r.op == "batch" ? r.steps : new Edit[] {r};
+            Require(edits != null && edits.Length >= 1 && edits.Length <= 6, "Too many changes at once.");
+            // Descriptions refer to the scene as it was when he asked. A first
+            // move or material change can change which cube is leftmost or red.
+            foreach (var edit in edits)
+            {
+                if (edit.name != null && edit.name.StartsWith("#")) edit.target = ObjectIn(scene, edit.name);
+                if (edit.source != null && edit.source.StartsWith("#") && !edit.source.StartsWith("#other:"))
+                    edit.from = ObjectIn(scene, edit.source);
+            }
+            var selected = Selection.objects;
+            Undo.IncrementCurrentGroup();
+            int group = Undo.GetCurrentGroup();
+            try
+            {
+                Undo.SetCurrentGroupName("TerpPilot");
+                GameObject previous = null;
+                var answers = new string[edits.Length];
+                for (int i = 0; i < edits.Length; ++i)
+                {
+                    var change = edits[i];
+                    if (change.op == "key" && r.op == "key") answers[i] = Binding(change);
+                    else if (change.op == "add" || change.op == "spawn")
+                    {
+                        previous = Create(scene, change);
+                        answers[i] = "Created " + previous.name;
+                    }
+                    else
+                    {
+                        if (previous == null || change.name != "@") previous = change.target ?? ObjectIn(scene, change.name);
+                        if (!String.IsNullOrEmpty(change.source) && change.from == null)
+                            change.from = ObjectIn(scene, change.source, false, previous);
+                        answers[i] = Change(scene, previous, change);
+                    }
+                }
+                Undo.FlushUndoRecordObjects();
+                Undo.CollapseUndoOperations(group);
+                return String.Join(". ", answers);
+            }
+            catch
+            {
+                Undo.FlushUndoRecordObjects();
+                Undo.RevertAllDownToGroup(group);
+                Selection.objects = selected;
+                throw;
+            }
+            finally { Undo.IncrementCurrentGroup(); }
+        }
+
+        static string Change(Scene scene, GameObject obj, Edit r)
+        {
             switch (r.op)
             {
-                case "select":
-                    Selection.activeGameObject = obj;
-                    Require(Selection.activeGameObject == obj, "Selection didn't change.");
-                    return "Selected " + obj.name;
-                case "prefab":
-                    var file = Fresh(String.IsNullOrEmpty(r.other) ? obj.name : r.other, ".prefab");
-                    Require(PrefabUtility.SaveAsPrefabAsset(obj, file) != null && AssetDatabase.LoadAssetAtPath<GameObject>(file) != null, "Prefab not saved.");
-                    return "Saved " + file;
                 case "rename":
                     ObjectIn(scene, Name(r.other), true);
                     Undo.RecordObject(obj, "Rename " + obj.name);
@@ -193,9 +342,62 @@ namespace TerpPilot
                     Undo.AddComponent(obj, part);
                     Require(obj.GetComponent(part) != null, "Could not add that component.");
                     return obj.name + " has a " + part.Name;
-                case "get": case "set": case "transform": return Property(obj, r);
+                case "material":
+                    var renderer = One<Renderer>(obj);
+                    Require(renderer.sharedMaterials.Length == 1, "Name a renderer with one material slot.");
+                    Material mat;
+                    if (String.IsNullOrEmpty(r.source))
+                        mat = AssetDatabase.LoadAssetAtPath<Material>(Asset(Name(r.other), "Material", ".mat"));
+                    else
+                    {
+                        var source = One<Renderer>(r.from);
+                        Require(source.sharedMaterials.Length == 1, "The source has more than one material.");
+                        mat = source.sharedMaterial;
+                    }
+                    Require(mat != null, "Missing material.");
+                    Undo.RecordObject(renderer, "Assign material");
+                    renderer.sharedMaterial = mat;
+                    Changed(renderer);
+                    Require(renderer.sharedMaterial == mat, "Check the material slot.");
+                    return obj.name + " material: " + renderer.sharedMaterial.name;
+                case "text":
+                    if (!String.IsNullOrEmpty(r.source)) r.text = LabelOf(r.from).stringValue;
+                    Require(!String.IsNullOrEmpty(r.text) && r.text.Length <= 160, "Use a short label.");
+                    var text = LabelOf(obj);
+                    var serialized = text.serializedObject;
+                    text.stringValue = r.text;
+                    serialized.ApplyModifiedProperties();
+                    serialized.Update();
+                    Require(text.stringValue == r.text, "Check the label in the Inspector.");
+                    return obj.name + " text: " + text.stringValue;
+                case "set": case "transform": return Property(obj, r);
                 default: throw new InvalidOperationException("Unknown editor operation.");
             }
+        }
+
+        // Legacy Input Manager. Never edit a package asset, a duplicate axis, or an analog axis.
+        static string Binding(Edit r)
+        {
+            Require(Regex.IsMatch(r.other ?? "", @"\A([A-Z]|Space|Enter|Tab|Escape)\z"), "Unsupported key.");
+            var settings = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/InputManager.asset");
+            Require(settings.Length == 1, "Open a project using Input Manager.");
+            var so = new SerializedObject(settings[0]);
+            var axes = so.FindProperty("m_Axes");
+            SerializedProperty positive = null;
+            for (int i = 0; i < axes.arraySize; ++i)
+            {
+                var item = axes.GetArrayElementAtIndex(i);
+                if (!Matches(item.FindPropertyRelative("m_Name").stringValue, r.name)) continue;
+                Require(positive == null && item.FindPropertyRelative("type").intValue == 0, "Name a unique keyboard axis.");
+                positive = item.FindPropertyRelative("positiveButton");
+            }
+            Require(positive != null, "No such keyboard axis.");
+            string key = r.other == "Enter" ? "return" : r.other.ToLowerInvariant();
+            positive.stringValue = key;
+            so.ApplyModifiedProperties();
+            so.Update();
+            Require(positive.stringValue == key, "Check Input Manager.");
+            return r.name + " positive button: " + positive.stringValue;
         }
 
         static void Changed(UnityEngine.Object target)
@@ -215,11 +417,12 @@ namespace TerpPilot
                 case "camera": return typeof(Camera);
                 case "light": return typeof(Light);
                 case "audiosource": return typeof(AudioSource);
+                case "particlesystem": return typeof(ParticleSystem);
                 default: throw new InvalidOperationException("Unsupported component.");
             }
         }
 
-        static string Create(Scene scene, Request r)
+        static GameObject Create(Scene scene, Edit r)
         {
             string name = Name(String.IsNullOrEmpty(r.other) ? r.name : r.other);
             ObjectIn(scene, name, true);
@@ -232,6 +435,7 @@ namespace TerpPilot
             else switch (r.kind)
             {
                 case "empty": obj = new GameObject(name); break;
+                case "particlesystem": obj = new GameObject(name, typeof(ParticleSystem)); break;
                 case "camera": obj = new GameObject(name, typeof(Camera)); break;
                 case "light": case "pointlight": obj = new GameObject(name, typeof(Light)); break;
                 case "cube": obj = GameObject.CreatePrimitive(PrimitiveType.Cube); break;
@@ -248,7 +452,7 @@ namespace TerpPilot
             Changed(obj);
             Selection.activeGameObject = obj;
             Require(obj.name == name, "Could not verify the new name.");
-            return "Created " + obj.name;
+            return obj;
         }
 
         static T One<T>(GameObject obj) where T : Component
@@ -258,11 +462,15 @@ namespace TerpPilot
             return parts[0];
         }
 
-        static string Scalar<T>(GameObject obj, Request r, Func<T,float> get, Action<T,float> set, float min, float max, bool flag = false) where T : Component
+        static string Scalar<T>(GameObject obj, Edit r, Func<T,float> get, Action<T,float> set, float min, float max, bool flag = false) where T : Component
         {
             var part = One<T>(obj);
             if (r.op != "get")
             {
+                Require(!flag || String.IsNullOrEmpty(r.mode), "On or off only.");
+                if (!String.IsNullOrEmpty(r.source)) r.value = get(One<T>(r.from));
+                else if (r.mode == "times") r.value *= get(part);
+                else if (r.mode == "by") r.value += get(part);
                 Require(r.op == "set" && r.value >= min && r.value <= max && (!flag || r.value == 0 || r.value == 1), "Invalid value for " + r.field);
                 Undo.RecordObject(part, "Set " + r.field);
                 set(part, r.value);
@@ -272,7 +480,7 @@ namespace TerpPilot
             return obj.name + " " + r.field + ": " + (flag ? (get(part) == 1 ? "on" : "off") : get(part).ToString(CultureInfo.InvariantCulture));
         }
 
-        static string Property(GameObject o, Request r)
+        static string Property(GameObject o, Edit r)
         {
             switch (r.field)
             {
@@ -286,6 +494,11 @@ namespace TerpPilot
                 case "range": return Scalar<Light>(o, r, p => p.range, (p,v) => p.range = v, .01f, 1000000);
                 case "volume": return Scalar<AudioSource>(o, r, p => p.volume, (p,v) => p.volume = v, 0, 1);
                 case "pitch": return Scalar<AudioSource>(o, r, p => p.pitch, (p,v) => p.pitch = v, -3, 3);
+                case "speed": return Scalar<ParticleSystem>(o, r, p => p.main.simulationSpeed, (p,v) => { var main = p.main; main.simulationSpeed = v; }, 0, 100);
+                case "amount": return Scalar<ParticleSystem>(o, r, p => p.main.maxParticles, (p,v) => { var main = p.main; main.maxParticles = (int)v; }, 1, 1000000);
+                case "lifetime":
+                    Require(One<ParticleSystem>(o).main.startLifetime.mode == ParticleSystemCurveMode.Constant, "Use a constant lifetime first.");
+                    return Scalar<ParticleSystem>(o, r, p => p.main.startLifetime.constant, (p,v) => { var main = p.main; main.startLifetime = v; }, .001f, 10000);
                 case "position": case "offset": case "scale": case "rotation": break;
                 default: throw new InvalidOperationException("Unknown property.");
             }
@@ -294,7 +507,13 @@ namespace TerpPilot
             if (r.op != "get")
             {
                 var v = new Vector3(r.x, r.y, r.z);
-                if (r.field == "offset") v += t.position;
+                if (!String.IsNullOrEmpty(r.source))
+                {
+                    var source = r.from.transform;
+                    v = scale ? source.localScale : rotate ? source.eulerAngles : source.position;
+                }
+                else if (scale && r.mode == "times") v = t.localScale * r.value;
+                else if (r.field == "offset") v += t.position;
                 Require(r.op == "transform" && v.sqrMagnitude <= 3e12f, "Invalid coordinates.");
                 Undo.RecordObject(t, "Move " + o.name);
                 if (scale) t.localScale = v;

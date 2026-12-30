@@ -144,6 +144,9 @@ def desktop():
         r, ms, _ = run(S, {"do": "drag", "from": "Alpha", "to": "Charlie", "edge": "after"}, g); check("a list put in another order", order() == ["Bravo", "Charlie", "Alpha", "Delta"], f"{order()}, {ms} ms | {r}")
         r, ms, _ = run(S, {"do": "drag", "from": "Delta", "to": "Bravo", "edge": "before"}, g); check("and upwards", order() == ["Delta", "Bravo", "Charlie", "Alpha"], f"{order()}, {ms} ms | {r}")
         r, ms, _ = run(S, {"do": "drag", "select": "brown fox jumps"}, g); check("text marked", js("getSelection().toString()") == "brown fox jumps", f"{js('getSelection().toString()')!r}, {ms} ms | {r}")
+        js("(document.body.insertAdjacentHTML('beforeend','<p id=deep style=\"position:absolute;left:20px;top:4000px\">A lighthouse stands far below everything else.</p>'),getSelection().removeAllRanges(),1)")
+        r, ms, _ = run(S, {"do": "drag", "select": "lighthouse stands far"}, g); check("text marked far below what shows", r is None and js("getSelection().toString()") == "lighthouse stands far", f"{js('getSelection().toString()')!r}, {ms} ms | {r}")
+        js("(deep.remove(),getSelection().removeAllRanges(),scrollTo(0,0),1)"); time.sleep(.4); g.read()
         b = js("(()=>{const r=pad.getBoundingClientRect();return [r.left,r.top,r.width,r.height,devicePixelRatio]})()"); d = g.doc.CurrentBoundingRectangle; R = w.RECT(); c.windll.dwmapi.DwmGetWindowAttribute(w.HWND(g.at["window_id"]), 9, c.byref(R), 16)
         at = lambda x, y: [1000 * (d.left + (b[0] + x) * b[4] - R.left) / (R.right - R.left), 1000 * (d.top + (b[1] + y) * b[4] - R.top) / (R.bottom - R.top)]
         ring = [at(320 + 120 * math.cos(a / 9), 210 + 120 * math.sin(a / 9)) for a in range(58)]
@@ -924,6 +927,23 @@ def rules():
         finally: strokes.knobs.under, strokes.knobs.rect, strokes.u.IsWindow = was
         return seen
     check("only a control whose place can be read is dragged quickly: something painted half way could be let go there", (comes_along(True), comes_along(False)) == ([True], [False]), (comes_along(True), comes_along(False)))
+    def marks(*places):
+        """Text to mark whose place the browser tells like this, one answer after the other. Where the drag began, or what he hears."""
+        places, words, pulled = list(places), "brown fox", []
+        class Range:
+            def GetBoundingRectangles(self): return places.pop(0) if len(places) > 1 else places[0]
+            def ScrollIntoView(self, top): pass
+            def GetText(self, most): return words if pulled else ""
+            def FindText(self, *a): return self
+            def Select(self): pass
+        one = Range(); text = N(DocumentRange=one, GetSelection=lambda: N(Length=1, GetElement=lambda n: one)); text.QueryInterface = lambda kind: text
+        s = object.__new__(strokes.Strokes); s.halt, s.background, s.pen = False, lambda w: None, lambda w: N(stroke=lambda points, *a, **k: pulled.append(points[0]))
+        try: return s.select(N(steady=lambda: None, doc=N(GetCurrentPattern=lambda n: text)), words) or pulled
+        except Trouble as e: return str(e)
+    here, moving = (100., 200., 80., 20.), (100., 900., 80., 20.)
+    check("text whose place the browser tells a moment later is marked", marks((), (), (), here) == [(101., 210.)], marks((), (), (), here))
+    check("  and only once the page has stopped moving", marks((), (), moving, here) == [(101., 210.)], marks((), (), moving, here))
+    check("  text that never shows is told, not dragged at", marks(()) == "that text is not on the screen", marks(()))
     got, calls = twice(False)
     check("a window that did nothing at all still gets the driver fallback", "nothing in the window changed" in str(got) and calls["drive"] == 1 and calls["drag"] == 1, (got, calls))
     def looks(new, words="a"):

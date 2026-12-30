@@ -19,6 +19,10 @@ SKIP = {".git", "node_modules", ".venv", "venv", "__pycache__", ".pytest_cache",
 FILE = re.compile(r"(?<![\w/\\.:-])(?:[\w.-]+[\\/])*[\w-][\w.-]*\.(?:py|pyw|js|jsx|ts|tsx|mjs|cjs|html|css|scss|json|toml|ya?ml|md|txt|csv|sql|rs|go|java|kt|cs|c|h|cpp|hpp|lua|luau|rb|php|sh|ps1|bat|ini|cfg|xml|svg)\b(?![\\/])")
 
 
+class Clash(pc.Trouble):
+    """merge-tree produced a tree with unmerged entries, rather than failing to run."""
+
+
 def git(folder, *what):
     """What git says, or None where there is no git. It never waits for its lock: the agent may be at work in there.
     The folder's own settings can name programs for git to start, and an agent can write them: none of those runs."""
@@ -31,16 +35,28 @@ def git(folder, *what):
             raise pc.Trouble(f"git took too long in {folder}")
         except OSError:
             return None
+        if what[0] == "merge-tree" and r.returncode == 1 and re.match(rb"[0-9a-f]{40,64}\r?\n", r.stdout):
+            raise Clash("The branches conflict.")
         return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
-    if what[0] != "diff":
+    if what[0] not in ("diff", "worktree", "merge-tree", "status", "commit-tree", "update-ref"):
         return run(*what)
     # A diff also starts the filters of the folder, and those of a repository inside it. There is no switch for all of them, so each is emptied by its name.
-    off = []
-    for key in {k for k in (run("config", "--list", "--name-only", "-z") or "").split("\0") if k.startswith("filter.")}:
+    off = ["-c", "submodule.recurse=false", "-c", "gc.auto=0", "-c", "maintenance.auto=false",
+           "-c", "commit.gpgSign=false", "-c", "core.alternateRefsCommand="]
+    settings = run("config", "--list", "--name-only", "-z")
+    if settings is None:
+        raise pc.Trouble("I could not verify the project's Git settings.")
+    for key in {k for k in settings.split("\0") if k.startswith(("filter.", "merge.", "hook."))}:
         if "=" in key or "\ufffd" in key:           # it could not be named on the command line
             raise pc.Trouble(f"the git settings in {folder} are not safe to use")
-        if key.endswith((".clean", ".smudge", ".process", ".required")):
+        if key.startswith("filter.") and key.endswith((".clean", ".smudge", ".process", ".required")):
             off += ["-c", f"{key}={'false' if key.endswith('.required') else ''}"]
+        if key.startswith("hook.") and key.endswith(".command"):
+            off += ["-c", key.removesuffix(".command") + ".enabled=false"]
+        if what[0] == "merge-tree" and key.startswith("merge.") and key.endswith(".driver"):
+            off += ["-c", key + "="]
+    if what[0] != "diff":
+        return run(*off, *what)
     return run(*off, "diff", "--ignore-submodules=dirty", "--submodule=short", *what[1:])       # else git starts a second diff inside a submodule, without any of this
 
 

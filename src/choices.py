@@ -99,7 +99,7 @@ PARTS = dict(tunes=("Music", "Finds music and plays it, without leaving what you
              handover=("Your part", "Waits while you sign in or type a code, then goes on by itself"))
 PARTS["mailweb"] = "Mail and calendar", "Finds, answers, passes on and clears mail in Thunderbird, Gmail or Outlook, says who waits for you, and adds to your calendar. Asks before anything is sent, deleted or ended"
 PARTS["playtest"] = "Your own game or app", "Runs what you are making, hands what is wrong to your coding agent with a picture and the errors, runs it again, and can go back. Asks before anything is sent"
-PARTS["teamchat"] = "Slack, Discord and Teams", "Tells you what you missed and who waits for you, and leaves it unread. Writes to the right person, channel or thread, and names both before it sends"
+PARTS["teamchat"] = "Slack, Discord, Teams and WhatsApp Web", "Tells you what you missed and leaves it unread. Names the person, channel or thread before sending and checks the result. On WhatsApp Web it sends only in the open chat"
 PARTS["ease"] = "Easier to see, hear and type", "Magnifier, Narrator, contrast, Sticky Keys, the pointer and more of Windows' own, on and off when you say so"
 PARTS["meter"] = "Usage", "Answers how much you used, and sets limits when you say so"      # not in the list above: every lane writes there
 PARTS["pointat"] = "What you point at", "\"Copy this\", \"delete these three\", \"put this there\": it knows where your mouse was at each word. Kept for half a minute, only during a call"
