@@ -71,6 +71,12 @@ class Quiet(Loud):
 
 
 # ---- TerpPilot -------------------------------------------------------------------------------------------------
+def as_asked(thing, kind=None, *a, **k):
+    """An object of a program's own, handed to Windows as the kind that it asked for."""
+    try: return windows.c.pointer(kind())
+    except TypeError: return thing
+
+
 class Terp:
     """A session of the version in BUILD. All that is used of it: words go in where its ears hand them over, and what it shows and says comes out."""
     def __init__(s, w):
@@ -83,8 +89,8 @@ class Terp:
         with contextlib.suppress(Exception): import engine; real.BEFORE.append(engine.put)          # its user has said yes to its helper in Godot
         from pycaw.pycaw import AudioUtilities; import comtypes
         AudioUtilities.GetSpeakers = staticmethod(lambda: Loud(w.desk)); AudioUtilities.GetMicrophone = staticmethod(lambda: Quiet(w.desk)); AudioUtilities.GetAllSessions = staticmethod(lambda: []); comtypes.CoCreateInstance = lambda *a, **k: NoDevices()
-        import pycaw.api.audioclient as sound; sound.IAudioClient = type("IAudioClient", (comtypes.IUnknown,), {}); comtypes.COMObject.QueryInterface = lambda s_, *a, **k: s_
-        import app, agents, speech
+        import pycaw.api.audioclient as sound; sound.IAudioClient = type("IAudioClient", (comtypes.IUnknown,), {}); comtypes.COMObject.QueryInterface = as_asked
+        import app, agents, speech          # noqa: E401
         def talks(v): v.told = queue.Queue(); [f() for f in iter(v.told.get, None)]
         def says(v, text, *, reply_current=None, played=None, **_):
             """The voice of this PC, but one that needs no time: what it says counts as heard at once, so that a question can be answered by word of mouth."""

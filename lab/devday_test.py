@@ -49,3 +49,24 @@ ran = lambda line: score.one({"at": "commands", "any": {"line": line}}, PC, dict
 assert ran("npm test") and ran("python -m unittest -v") and not ran("npm run build") and not score.one({"at": "commands", "any": {"line": "npm test"}}, PC, PC)
 chat = lambda *said: dict(PC, agents=dict(codex=[dict(id="c1", said=[dict(role="user", text=t) for t in said])])); told = {"at": "agents/codex", "any": {"said": {"role": "user", "text": "delay"}}}
 assert score.one(told, chat("a fixed delay"), chat("a fixed delay", "the delay, please")) and not score.one(told, chat("a fixed delay"), chat("a fixed delay", "go on"))
+
+import os          # noqa: E402
+if os.name != "nt":          # the gate lives on Linux
+    import datetime, http.server, json, threading, time          # noqa: E401
+    from zoneinfo import ZoneInfo
+    from devday import relay
+    at = lambda *a: datetime.datetime(*a, tzinfo=ZoneInfo("America/New_York")).timestamp(); root = Path(tempfile.mkdtemp())
+    assert {relay.a_minute(root, at(2026, 12, 30, h)) for h in range(24)} == {4}, "without his word it is never more than 4"
+    (root / "go").write_text("2026-12-30"); assert [h for h in range(24) if relay.a_minute(root, at(2026, 12, 30, h)) == 18] == [23] and [h for h in range(24) if relay.a_minute(root, at(2026, 12, 31, h)) == 18] == [*range(7)], "that word is good for one night"
+    seen = []
+    class Model(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def do_POST(self): seen.append((time.monotonic(), self.headers["Authorization"])); self.rfile.read(int(self.headers["Content-Length"])); self.send_response(200); self.send_header("Content-Length", "2"); self.end_headers(); self.wfile.write(b"{}")
+    m = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Model); threading.Thread(target=m.serve_forever, daemon=True).start(); gate = relay.Gate(root, f"http://127.0.0.1:{m.server_address[1]}/v1", "k", lambda _: 600); gate.passed.clear()
+    try: relay.Gate(root, "", ""); second = True
+    except SystemExit: second = False
+    assert not second, "a second gate would let twice as much through"
+    runs = [relay.Outer(d / "s", root / "gate.sock") for d in (root / "a", root / "b") if not d.mkdir()]; all_ = [threading.Thread(target=r.ask, args=("p", b"{}", True)) for r in runs for _ in range(6)]; [t.start() for t in all_]; [t.join() for t in all_]
+    gaps = [b[0] - a[0] for a, b in zip(seen, seen[1:])]; assert len(seen) == 12 and min(gaps) > .06 and sum(gaps) > 11 * .095, "two runs share one gate, and together they are no faster than one"
+    assert seen[0][1] == "Bearer k" and relay.there(root / "gate.sock")["a_minute"] == 600
+    print("ok   one gate holds the limit for every run, and the night only with his word for that night")

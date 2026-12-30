@@ -138,7 +138,7 @@ def plain(before, after, most=60):
     go("", before, after); return out[:most]
 
 
-REFUSES = re.compile(r"(?i)\b(?:(?:could|can|did|do|does|was|is|were|are|have|has)(?:n['\u2019]?t| not)|cannot|unable|not sure|no such|nothing (?:is|to|was|here)|failed|try again|stopped|which (?:one|of)|what (?:should|do you)|broke|too long|sorry|say it again)\b")
+REFUSES = re.compile(r"(?i)\b(?:(?:could|can|did|do|does|was|is|were|are|have|has)(?:n['\u2019]?t| not)|cannot|unable|not sure|no such|nothing (?:is|to|was|here)|failed|try again|stopped|which (?:one|of)|what (?:should|do you)|broke|too long|sorry|say it again|found no|no way|changed nothing|say it in other words|tell me another way)\b")
 
 
 def claims(text):

@@ -841,14 +841,14 @@ def install(desk):
     windows.SYSTEM.add("gdi32"); KNOWN.setdefault("gdi32", {}).update(CreateCompatibleDC=lambda dc: hold(dict(sheet=None)), CreateDIBSection=new_sheet, SelectObject=select, BitBlt=blit, GdiFlush=lambda: 1, DeleteObject=drop, DeleteDC=drop)
     KNOWN.setdefault("advapi32", {}).update(OpenSCManagerW=lambda *a: 0, OpenServiceW=lambda *a: 0, QueryServiceStatus=lambda *a: 0, CloseServiceHandle=lambda h: 1)          # no service answers: the search index of Windows is off here, and a program has to look for files itself
     def programs(kind, room, size, need):
-        """The programs that run, as Windows lists them: 256 bytes each, and the names behind."""
+        """The programs that run, as Windows lists them: 256 bytes each, and the names behind, in letters as wide as they are here."""
         import struct
         if number(kind) != 5: return 0xC0000003
-        rows = [("System", 4), *((os.path.basename(x), p) for p, x in {a.pid: a.exe for a in desk.apps}.items()), ("python.exe", os.getpid())]; long = [(256 + 2 * len(n) + 2 + 7) & ~7 for n, _ in rows]; at = c.addressof(room); total = sum(long)
+        rows = [("System", 4), *((os.path.basename(x), p) for p, x in {a.pid: a.exe for a in desk.apps}.items()), ("python.exe", os.getpid())]; long = [(256 + 4 * len(n) + 4 + 7) & ~7 for n, _ in rows]; at = c.addressof(room); total = sum(long)
         if need is not None: thing(need).value = total
         if number(size) < total: return 0xC0000004
         for i, ((name, pid_), n) in enumerate(zip(rows, long)):
-            raw = name.encode("utf-16le"); b = bytearray(n); struct.pack_into("<II", b, 0, n if i < len(rows) - 1 else 0, 1); struct.pack_into("<HH4xQ", b, 56, len(raw), len(raw) + 2, at + 256); struct.pack_into("<i4xQQII", b, 72, 8, pid_, 4, 1, 1); b[256:256 + len(raw)] = raw; c.memmove(at, bytes(b), n); at += n
+            raw = name.encode("utf-32le"); b = bytearray(n); struct.pack_into("<II", b, 0, n if i < len(rows) - 1 else 0, 1); struct.pack_into("<HH4xQ", b, 56, 2 * len(name), 2 * len(name) + 2, at + 256); struct.pack_into("<i4xQQII", b, 72, 8, pid_, 4, 1, 1); b[256:256 + len(raw)] = raw; c.memmove(at, bytes(b), n); at += n
         return 0
     KNOWN.setdefault("ntdll", {})["NtQuerySystemInformation"] = programs
     import win32job
