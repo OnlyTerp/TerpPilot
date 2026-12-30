@@ -136,8 +136,8 @@ def history(lines):
                     for ply in range(1, covered + 1, 2))
 
 
-def answer_text(reply, streamed):
-    """Only a single bounded answer, identical on every channel. Never a step."""
+def answer(reply, streamed):
+    """One unambiguous suggestion, never a step to dispatch."""
     import json
 
     def unique(pairs):
@@ -156,13 +156,8 @@ def answer_text(reply, streamed):
         return None
     if not isinstance(item, dict) or set(item) != {"do", "say"} or item["do"] != "answer":
         return None
-    return item["say"] if isinstance(item["say"], str) else None
-
-
-def answer(reply, streamed):
-    """One unambiguous suggestion, never a step to dispatch."""
-    move = answer_text(reply, streamed)
-    if not move or not re.fullmatch(r"[a-h][1-8][a-h][1-8][qrbn]?", move) or move[:2] == move[2:4]:
+    move = item["say"]
+    if not isinstance(move, str) or not re.fullmatch(r"[a-h][1-8][a-h][1-8][qrbn]?", move) or move[:2] == move[2:4]:
         return None
     if len(move) == 5 and move[1] + move[3] not in ("78", "21"):
         return None
