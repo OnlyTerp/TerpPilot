@@ -1116,7 +1116,11 @@ class Whole:
         if self.old is None:
             return ""
         deed = next((d for d in reversed(self.me.past.done) if d.n > self.count and d.kind == "text"), None)          # in a program it can be gone: about() knows only what it read before
-        same = lambda: (now := self.now()) is not None and lines_of(now) == lines_of(self.old)
+        is_old = lambda: (now := self.now()) is not None and lines_of(now) == lines_of(self.old)
+
+        def same(wait=0):
+            """Is it the old text, and still so a moment later? A page tells of what was typed only after a while, and until then the old text seems to stand there."""
+            return until(is_old, wait) and (not hasattr(self.window, "tap") or not until(lambda: not is_old(), .5))
         drop = lambda: deed and self.me.past.drop(deed)
         me, stopped, half = self.me, self.me.halted, "Part of the new text stands there now, and his could not be put back whole. Tell him to look at it"
         with letgo.finish():
@@ -1134,7 +1138,7 @@ class Whole:
                 for way in (self.quietly, *(() if stopped else (deed and deed.back, self.typed))):          # after his stop no key is pressed any more
                     with contextlib.suppress(Exception):
                         way and way()
-                    if until(same, 1.5):
+                    if same(1.5):
                         drop()
                         return "His text is back as it was"
             finally:
