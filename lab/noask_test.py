@@ -310,7 +310,7 @@ def tricks():
     check("the docs in front", reflex.searches_here("Search the docs for proxies.", page("Meter docs"))); check("my docs are his", not reflex.searches_here("Search my docs for proxies.", page("Meter docs")) and reflex.local_search("Search my documents for proxies."))
     check("a folder that is not in front", not reflex.searches_here("Search the notes folder for proxies.", page("Meter docs"))); check("a program is no page", not reflex.searches_here("Search the docs for proxies.", Normal("Meter docs", "")))
     for said in ("Search my notes for the wifi password.", "Search the inbox for the invoice.", "Search the web for the file on my desktop."): check(f"stays here: {said}", reflex.local_search(said))
-    # Enter in a box that only keeps a name, a page, a size
+    # Enter in a box for a name, a page, a size: nobody knows which button it presses
     import app
     def enter(said, label, text, *rows, program="", url="https://shop.example/", **k):
         w = Normal("x", "", e(label, text, focused=True), *rows, app=program) if program else Site("x", url, e(label, text, focused=True), *rows)
@@ -318,7 +318,7 @@ def tricks():
         try: return L.risk(dict(do="key", keys="enter"), w)
         except pilot.Hint: return "hint"
     for said, label, text, program in (("Save it as budget.", "File name:", "budget", "WINWORD.EXE"), ("Go to line forty.", "Go to line", "40", "Code.exe"), ("Rename it to speed.", "Rename input. Type new name and press Enter to rename or Escape to cancel.", "speed", "Code.exe"), ("Set the transparency to 0.5.", "Transparency", "0.5", "RobloxStudioBeta.exe"), ("Go to B12.", "Name Box", "B12", "EXCEL.EXE"),
-                                       ("Go to page 12.", "Page", "12", ""), ("Name the playlist gym.", "Playlist name", "gym", ""), ("Nothing above 50.", "Max price", "50", ""), ("Add milk.", "Add a task", "milk", "")): check(f"Enter keeps it: {label}", not enter(said, label, text, b("Create"), program=program))
+                                       ("Go to page 12.", "Page", "12", ""), ("Name the playlist gym.", "Playlist name", "gym", ""), ("Nothing above 50.", "Max price", "50", ""), ("Add milk.", "Add a task", "milk", "")): check(f"Enter is asked about, whatever button it may press: {label}", enter(said, label, text, b("Create"), program=program))
     for said, label, text, program, *rows in (("Say hi.", "Message #general", "hi", "Discord.exe"), ("Say hi.", "", "hi", "slack.exe"), ("Say hi.", "Write a reply", "hi", ""), ("Save it.", "File name:", "invoice 4711", "WINWORD.EXE"), ("Save it as run.bat.", "File name:", "run.bat", "notepad.exe"), ("Make it 3.", "Quantity", "3", "", b("Buy now")), ("My zip is 10115.", "ZIP code", "10115", "", b("Place order")),
                                               ("My name is Rob.", "Name", "Rob", "", b("Sign up")), ("My name is Rob.", "First name", "Rob", ""), ("Name it gym.", "Playlist name", "gym", "", b("Share")), ("Take SAVE10.", "Promo code", "SAVE10", ""), ("The code is 4711.", "Your code for page", "4711", "")): check(f"Enter is asked about: {label!r} {text}", enter(said, label, text, *rows, program=program))
     check("File Explorer: Enter can open what is picked", enter("Rename notes.txt to harbor.", "Name", "harbor", li("notes.txt", selected=True), program="explorer.exe"))
