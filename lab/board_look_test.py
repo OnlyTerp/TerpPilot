@@ -1,7 +1,7 @@
 """The board in its real window, with made-up agents: does it leave the keyboard alone, how fast is it there, what does it cost with twenty, and pictures of it. No models, no agents, no call.
     TERPPILOT_LAB=board python lab/aside.py lab/board_look_test.py"""
 from here import LAB, ROOT, SCRATCH
-import json, os, shutil, subprocess, sys, time
+import os, shutil, subprocess, sys, time
 from pathlib import Path
 sys.path[:0] = [ROOT, LAB]
 import psutil
