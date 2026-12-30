@@ -7,6 +7,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### New
 
 - **Android preview.** The listening bar has a sample request. Cancel and Done end the example. The preview uses no microphone and cannot act on your phone. Try this: "Tap the sample to see all the words, then tap again to fold it back to one line."
+- **It knows you after a week.** Your charts, your browser, who is in which app, the page from yesterday, your usual and your editing setup stay known after a restart. It asks once at most, and you see and delete all of it under Memory. Try this: "Remember that my charts are on dexscreener.com/solana", and then "Open my charts."
 
 ### Fixed
 

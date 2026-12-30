@@ -16,7 +16,7 @@ Ask it any time: **"What leaves this PC?"** and **"What do you have on me?"**
 | The title of the window in front, during a call | stays | OpenAI | with a request, Anthropic | OpenAI, and Anthropic with a request | with a request, the service of your key |
 | What it says to you, and what it asks before a yes | stays | OpenAI | stays | OpenAI | stays |
 | A picture of the window, when a request needs one | stays | stays | Anthropic | Anthropic | the service of your key |
-| A selection of what you told it to remember, and the names your sticky notes wait for when you talk about notes | stays | OpenAI, when a call opens | Anthropic, with a request | both | the service of your key, with a request |
+| A selection of what you told it to remember, the addresses of your pages and who is in which app only with a request about them, and the names your sticky notes wait for when you talk about notes | stays | OpenAI, when a call opens | Anthropic, with a request | both | the service of your key, with a request |
 | The last ten spoken lines at most, up to 300 characters each, from the newest log containing speech that changed in the past 12 hours | stays | OpenAI, when a call opens | stays | OpenAI, when a call opens | stays |
 | With Agents enabled, chat names and reminders about chats waiting for you. If one reply is waiting, this can include a short excerpt. | stays | OpenAI, when a call opens | stays | OpenAI, when a call opens | stays |
 
@@ -130,10 +130,10 @@ Plain files in the `data` folder, for you to open, change or delete.
 
 | File | What it is | "Delete everything" |
 |---|---|---|
-| `calls/` | One log per call, and one per day for what you typed: what you said, what it said, did, what it asked you and your answer, and how long it took. "What did I say yes to today?" is read from here. **Deleted after 30 days** | deletes it |
+| `calls/` | One log per call, and one per day for what you typed: what you said, what it said, did, what it asked you and your answer, how long it took, and the address and title of the web page you were on, so that "the coin from yesterday" finds it. No page of a private window or of a site on your list. "What did I say yes to today?" is read from here. **Deleted after 30 days** | deletes it |
 | `agents.jsonl`, `agents.old.jsonl` | Which other program asked for what, and what it calls itself. No window contents. **Lines go after 30 days**, or sooner if there are very many: each of the two files holds about 2 MB | deletes it |
 | `rows.log`, `rows.key` | When it puts a list into a form: which rows went in, so that after a crash the card can say how many of them went in earlier. Never what is in a row or which site it was, only fingerprints of both, made with a random key of this PC, the time, and whether it was taken. Whoever has both files could test a guess, but not read them. Nothing from a private window. **Lines go after 14 days** | deletes both |
-| `memory.md` | What you told it to remember | deletes it |
+| `memory.md` | What you told it to remember, also by an answer or a correction, such as where you write to Sam | deletes it |
 | `dictation.toml` | Your saved texts, and how dictation writes in each program. Plain text: passwords, keys and card numbers are refused | deletes it |
 | `memory/` | What it learned from how you ask: which buttons, boxes, choices, menus and apps worked for which words, with what you said to put into them the last time, and your last corrections. Text you did not say yourself is not kept there. The settings page shows all of it under Memory. `pins.json` holds your sticky notes and what they wait for: a name, an error, or the address of a page. `noticed.json` holds which plain requests you made, such as opening your calendar, and at which minute, so that TerpPilot can [offer what you do again and again](ROUTINES.md#what-it-noticed). What you make private later goes too. **They go after 30 days** while this part is on, and at once when you say "stop noticing". An offer you settled leaves a mark there without words and without a time, so that it does not come back | deletes it |
 | `lists/` | Your lists and quick notes: a text file for each, one thing per line | deletes it |
