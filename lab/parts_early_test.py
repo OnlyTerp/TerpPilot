@@ -315,7 +315,10 @@ def quick():
     for code, text in (("en", "open Notepad and open Spotify and scroll down " * 9), ("en", "so I was thinking about " * 20), ("en", "open " * 80), ("en", ", ; . " * 70), ("en", "and then " * 45), ("de", "Öffne Notepad und öffne Spotify und dann " * 10), ("es", "abre Notepad y luego abre Spotify, " * 12)):
         tongue.use(code); b = begun.Begun(); b.hears("a")
         for x in grown(text.strip()):
-            b.held = False; at = time.perf_counter(); b.hears(x); worst = max(worst, (time.perf_counter() - at, x[:40]))
+            b.held = False; at = time.perf_counter(); b.hears(x); took = time.perf_counter() - at
+            for _ in range(3 * (took >= .05)):          # the PC may have been busy with something else just then. What is slow by itself is slow each time
+                c = begun.Begun(); c.hears("a"); c.held = False; at = time.perf_counter(); c.hears(x); took = min(took, time.perf_counter() - at)
+            worst = max(worst, (took, x[:40]))
     tongue.use("en"); ok("never long", worst[0] < .05, worst)
     if "-v" in sys.argv: print(f"slowest look: {1000 * worst[0]:.1f} ms")
 

@@ -778,6 +778,13 @@ blank = "فراغ"
 "{} steps done." = "الخطوات المنتهية: {}."
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "لا يمكن الوصول إلى ChatGPT، لذلك تستخدم هذه المكالمة صوت هذا الكمبيوتر نفسه."
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "نفد الصوت المباشر في خطتك حاليا، لذلك تستخدم هذه المكالمة صوت هذا الكمبيوتر نفسه."
+"Think ahead while I speak" = "التفكير مسبقًا أثناء حديثي"
+"The AI can see unfinished requests, including words you take back." = "يمكن للذكاء الاصطناعي رؤية الطلبات غير المكتملة، بما فيها الكلمات التي تتراجع عنها."
+"Automatic" = "تلقائي"
+"On" = "تشغيل"
+"Off" = "إيقاف"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "في الوضع التلقائي يقرأ الذكاء الاصطناعي الطلبات الطويلة عند التوقف، كما كان من قبل. اختر «إيقاف» لينتظر حتى تنتهي."
+"Let the AI read even short requests while you speak, including words you take back?" = "هل تسمح للذكاء الاصطناعي بقراءة الطلبات القصيرة أيضًا أثناء حديثك، بما فيها الكلمات التي تتراجع عنها؟"
 
 [ar.cards]
 "Add \"{}\" to your calendar in {}" = "إضافة \"{}\" إلى تقويمك في {}"
@@ -1208,6 +1215,13 @@ over = ["(أنه|أوقف) الاختبار", "لا مزيد من الأسئلة
 
 # what the bar says in the first minutes
 [ar.bar]
+"Connect ChatGPT or Claude" = "وصّل ChatGPT أو Claude"
+"For longer tasks, now or later" = "للمهام الأطول، الآن أو لاحقًا"
+"Call disconnected" = "انقطعت المكالمة"
+"Connected again" = "عاد الاتصال"
+"Please repeat anything I missed" = "كرّر ما فاتني من فضلك"
+"Please repeat anything I missed when connected" = "كرّر ما فاتني عند عودة الاتصال من فضلك"
+"Microphone stopped. Please say that again." = "توقف الميكروفون. قل ذلك مرة أخرى من فضلك."
 "Connect" = "توصيل"
 "Click Type, then press Enter" = "انقر اكتب ثم اضغط Enter"
 "Practice" = "تدريب"

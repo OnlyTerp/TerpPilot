@@ -195,10 +195,17 @@ class Runs:
         ids = self.shown_jobs or [course.identity(x) for x in self.unfinished()]
         if not 1 <= number <= len(ids):
             raise Trouble("there is no unfinished job with that number; ask what is unfinished")
+        if not ids[number - 1]:
+            raise Trouble("that one is no request of yours; ask what you were doing")
         run = next((x for x in self.unfinished() if course.identity(x) == ids[number - 1]), None)
         if run is None:
             raise Trouble("that job is finished, forgotten or expired; ask what is unfinished")
         return run
+
+    def elsewheres(self, choice):
+        """Is this number a row of the whole list that another part has? See jobs.py."""
+        n = choice.get("number", 0)
+        return 0 < n <= len(self.shown_jobs) and not self.shown_jobs[n - 1]
 
     def chosen_job(self, choice):
         if "number" in choice:
@@ -264,6 +271,8 @@ class Runs:
             return False
         said = " ".join(words.clean(self.heard(raw)))
         choice = course.unfinished(said)
+        if choice and self.elsewheres(choice):
+            return False
         if choice and choice["act"] == "resume":
             run = self.chosen_job(choice)
             if not run.get("led"):
@@ -296,6 +305,8 @@ class Runs:
         original, raw = raw, self.heard(raw)
         said = " ".join(words.clean(raw))
         choice = course.unfinished(said)
+        if choice and self.elsewheres(choice):
+            return None
         if choice and (choice["act"] == "unfinished" or not course.tentative(original)):
             if choice["act"] == "unfinished":
                 return self.sure("course", how="unfinished")
@@ -435,14 +446,9 @@ class Runs:
         """Where the run stands, for the panel."""
         run = self.state["course"]
         s, going = course.look(run), self.on_way()
-        jobs = [dict(id=course.identity(x), goal=x.get("goal") or x.get("name") or "Your request",
-                     when=x["when"], why=x.get("why") or {"stopped": "You stopped it", "paused": "Paused", "late": "Ran out of time"}.get(x.get("how"), "TerpPilot closed before it finished"),
-                     steps=[dict(text=t, state=y or "todo") for t, y in zip(x["steps"], x["state"])],
-                     going=x is run and (going or self.leading), led=bool(x.get("led")))
-                for x in self.unfinished()]
         if not s:
-            return self.host.push(t="habit", do="course", steps=[], jobs=jobs)
-        self.host.push(t="habit", do="course", name=s["name"], steps=[dict(text=x, state=y or "todo") for x, y in zip(s["steps"], s["state"])], at=s["at"], how=s["how"], why=s["why"], going=going, can=course.can(run, going), jobs=jobs)
+            return self.host.push(t="habit", do="course", steps=[])
+        self.host.push(t="habit", do="course", name=s["name"], steps=[dict(text=x, state=y or "todo") for x, y in zip(s["steps"], s["state"])], at=s["at"], how=s["how"], why=s["why"], going=going, can=course.can(run, going), job="run/" + course.identity(run))
 
     def go(self, name, asks, turn, todo, run, phone=False, target=None, windows=None):
         """Every step is a request of its own, so each one is read back, and asked about if it sends or deletes something. phone: it was started there, so no step of it counts as his own word."""

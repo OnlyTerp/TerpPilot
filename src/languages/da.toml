@@ -658,6 +658,13 @@ blank = "tomt felt"
 "{} steps done." = "{} trin er færdige."
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "ChatGPT kan ikke nås, så dette opkald bruger pc'ens egen stemme."
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Dit abonnements livestemme er brugt op for nu, så dette opkald bruger pc'ens egen stemme."
+"Think ahead while I speak" = "Tænk forud, mens jeg taler"
+"The AI can see unfinished requests, including words you take back." = "AI'en kan se ufærdige ønsker, også ord, du tager tilbage."
+"Automatic" = "Automatisk"
+"On" = "Til"
+"Off" = "Fra"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "Automatisk lader AI'en læse længere ønsker ved en pause, som før. Vælg Fra for at vente, til du er færdig."
+"Let the AI read even short requests while you speak, including words you take back?" = "Skal AI'en også læse korte ønsker, mens du taler, også ord, du tager tilbage?"
 
 [da.cards]
 "Add \"{}\" to your calendar in {}" = "Tilføje \"{}\" til din kalender i {}"
@@ -1089,6 +1096,13 @@ over = ["(afslut|stop) (prøven|testen|quizzen)", "ikke flere spørgsmål"]
 
 # what the bar says in the first minutes
 [da.bar]
+"Connect ChatGPT or Claude" = "Forbind ChatGPT eller Claude"
+"For longer tasks, now or later" = "Til længere opgaver, nu eller senere"
+"Call disconnected" = "Opkaldet blev afbrudt"
+"Connected again" = "Forbundet igen"
+"Please repeat anything I missed" = "Gentag det, jeg gik glip af"
+"Please repeat anything I missed when connected" = "Gentag det, jeg gik glip af, når der er forbindelse"
+"Microphone stopped. Please say that again." = "Mikrofonen stoppede. Sig det igen."
 "Connect" = "Forbind"
 "Click Type, then press Enter" = "Klik på Skriv, og tryk på Enter"
 "Practice" = "Øvelse"

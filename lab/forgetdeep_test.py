@@ -226,7 +226,7 @@ s = used("all", spoke=None, more=True); ring = dict(at=NOON - 5, what="Rings", r
 check("before, there is something of everything on the list", {top(n) for n in before} == goes | stays | OWN, (goes | stays) ^ {top(n) for n in before})
 doc = Path(ROOT).parent / "docs/PRIVACY.md"; rows = {n: r.rstrip("| ").rsplit("|", 1)[1].split()[0].strip(",:") for r in doc.read_text("utf-8").splitlines() if r.startswith("| `") for n in re.findall(r"`([^`]+?)/?`", r.split("|")[1])}
 check("what PRIVACY.md says of each file is what the list does", [n for n, _, g in privacy.FILES if rows.get(n) != ("deletes" if g else "stays")] == [], {n: rows.get(n) for n, *_ in privacy.FILES})
-source = {n for f in Path(ROOT).glob("*.py") for n in re.findall(r"""(?<!\w)(?:host\.data|self\.data|s\.data|\bdata)\)? / "([^"]+)\"""", f.read_text("utf-8"))}
+source = {n for f in Path(ROOT).glob("*.py") for n in re.findall(r"""(?<!\w)(?:host\.data|self\.data|s\.data|\bdata)\)? / ["']([^"']+)["']""", f.read_text("utf-8"))}
 check("every file of data/ that the source names is on the list", len(source) > 35 and source - OWN <= {n for n, *_ in privacy.FILES}, source - {n for n, *_ in privacy.FILES})
 hold = open(s.data / "addons-data/deep/er/Grüße 日本.json", "rb"); told = fails(lambda: say(s, "Delete everything you have on me")); hold.close(); now = all_of(s.data); after = {top(n) for n in now}
 check("deleting everything stops what was running and ends an open lesson", "stop" in s.seen and "lesson" in s.seen and not s.host.addons["habits"].state["course"])

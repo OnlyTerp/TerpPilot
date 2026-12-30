@@ -250,7 +250,7 @@ class Hands:
         shut = tool not in ("bring_to_front", "list_windows") and gaming.closed(at, look=tool == "get_window_state" and args.get("include_accessibility_tree") is False)
         if shut:                                # not read, not pictured, not touched
             return dict(ok=False, text=shut, data={}, ms=0, image=None, private=True)
-        if tool in ("type_text", "press_key", "hotkey") and (terminal.WINDOW.match(kind(at)) or kind(at) == terminal.MINTTY):
+        if tool in ("type_text", "press_key", "hotkey") and (terminal.WINDOW.match(kind(at)) or kind(at) == terminal.MINTTY or args.get("terminal_pids") and args.get("terminal_cursor")):
             return terminal.hands(self.pass_on, tool, args)
         if java.WINDOW.match(kind(at)):
             return java.hands(self.pass_on, tool, args)

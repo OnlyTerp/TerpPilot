@@ -16,7 +16,7 @@ def said(*parts, words=None):
     ears.read = lambda model, sound, names=None: reads.append((now[0], len(sound) // FRAME)) or (f"Hey Terp, words {len(reads)}." if words is None else words[now[0] > 20 + wake.EARLY and len(words) > 1])       # words: what the model makes of it up to his first pause, and of more of the room
     s = Fake(ears=Fake(model="m", feed=lambda d: None), names=None, state="over", voice=Fake(kind="chatgpt"), push=lambda **k: None, brief=lambda: None, survive=lambda *a: bad.append(repr(a)))
     w = wake.Wake.__new__(wake.Wake); w.s, w.mode, w.told, w.at = s, "", "Hey Terp", 0.0; w.fresh(); w.hand = lambda text: handed.append((now[0], text)) or True
-    w.judge = Fake(phrase=w.told, address="")
+    w.judge = Fake(phrase=w.told, address="", rest=lambda sound: "")
     w.kept, w.levels = [np.full(FRAME, VOICE, np.float32)] * 30, []; w.top = VOICE; w.woke()
     for level, many in parts:
         for _ in range(many): now[0] += 1; w.goes_on(np.full(FRAME, level, np.float32))
@@ -80,7 +80,7 @@ def behind(*parts, room=0.0):
     reads, handed, fed = [], [], []; ears.voices = lambda: lambda frame: float(np.abs(frame).max() > .001 + room)
     marks = iter(range(1, 10 ** 6)); read = set()
     def look(model, sound, names=None): reads.append(len(sound) // FRAME); read.update(np.round(sound[::FRAME] * 32767).astype(int).tolist()); return "open the notes"
-    ears.read = look; w = wake.Wake.__new__(wake.Wake); w.sound = queue.Queue(); w.hung_up = -1.0; w.request = Fake()
+    ears.read = look; w = wake.Wake.__new__(wake.Wake); w.sound = queue.Queue(); w.hung_up = -1.0; w.request = Fake(); w.judge = Fake(rest=lambda sound: "")
     w.s = Fake(ears=Fake(model="m", feed=lambda data, at=None: fed.append(np.frombuffer(data, np.int16))), names=None, state="live", push=lambda **k: None, voice=Fake(kind="local"), address_sent=None); w.told, w.at, w.pressed = "", 1.0, 0.0
     w.fresh(); w.mode, w.called, w.address, w.first, w.since, w.top = "said", "Hey Terp", "", True, 0.0, VOICE; w.hand = lambda text: handed.append(text) or True
     for level, many in parts:
@@ -102,7 +102,7 @@ def request(short, whole, *parts):
     loud = sum(many for level, many in parts if level == VOICE)
     handed, fed = [], []; ears.voices = lambda: lambda frame: float(np.abs(frame).max() > .001)
     ears.read = lambda model, sound, names=None: "Hey Hermes, " + (whole if len(sound) // FRAME >= loud + SOFTS - 2 else short)
-    w = wake.Wake.__new__(wake.Wake); w.sound = queue.Queue(); w.hung_up = -1.0; w.request = Fake()
+    w = wake.Wake.__new__(wake.Wake); w.sound = queue.Queue(); w.hung_up = -1.0; w.request = Fake(); w.judge = Fake(rest=lambda sound: "")
     w.s = Fake(ears=Fake(model="m", feed=lambda data, at=None: fed.append(np.frombuffer(data, np.int16))), names=None, state="live", push=lambda **k: None, log=lambda *a, **k: None, voice=Fake(kind="local"), address_sent=None)
     w.told, w.at, w.pressed, w.judge = "Hey Hermes", 1.0, 0.0, Fake(alone=False, lead=1, request=lambda *a: "")
     w.fresh(); w.mode, w.called, w.address, w.first, w.since, w.top = "said", "Hey Hermes", "hermes", True, 0.0, VOICE; w.hand = lambda text: handed.append(text) or True

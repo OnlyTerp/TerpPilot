@@ -286,11 +286,11 @@ const STEPS=[208,264,320,380],WORDS=380;
 let stacked=false;const HANDS=240;       // HANDS: as wide as the row of buttons is in a call
 /* What went wrong, and the button for just that. It stands there as long as those words do. to: his Windows' page for the microphone, a page of the settings, or 'type' */
 let aid={why:'',to:''},retry=false,heals=false,detail='';
-const withAid=(why,to)=>{aid={why,to};return why},helps=()=>aid.to&&!live()&&!busy&&text[0]&&(aid.why===text[0]||aid.why.startsWith(text[0]+'. '))?aid.to:'',helper=to=>to==='type'?'Type':to==='crew'?'Show the table':'Settings';
+const withAid=(why,to)=>{aid={why,to};return why},helps=()=>aid.to&&!live()&&!busy&&text[0]&&(aid.why===text[0]||aid.why.startsWith(text[0]+'. '))?aid.to:'',helper=to=>({type:'Type',crew:'Show the table',claude:'Sign in',chatgpt:'Sign in'})[to]||(to==='windows'||/^settings/.test(to)?'Settings':'Show');
 /* What happened on the first line and what helps under it, if each has room beside its button */
 function parted(why,button='Talk'){const m=/^(.+?)\. (.+?)\.?$/.exec(why),room=WORDS-108-wide(button,15);return m&&wide(m[1],15)<=room&&wide(m[2],13)<=room?[m[1],m[2]]:[why,'']}
 function happened(why,as=''){if(ails(why)||lines.length)return say(why,'',as);say(...parted(why,fix?'Sign in':aid.to&&aid.why===why?helper(aid.to):'Talk'),as)}
-function assist(){const to=helps();aid={why:'',to:''};if(to==='type')return write(true);send(to==='windows'?{t:'microphone'}:{t:'panel',page:to});if(to==='windows')say(text[0],'Switch it on there, then press Talk',kind);else paint()}
+function assist(){const to=helps();aid={why:'',to:''};if(to==='type')return write(true);send(to==='windows'?{t:'microphone'}:to==='claude'||to==='chatgpt'?{t:'signin',who:to}:{t:'panel',page:to});if(to==='windows')say(text[0],'Switch it on there, then press Talk',kind);else paint()}
 /* Pressed once is enough. If it takes long, he can press again */
 const stopping=()=>!!busy&&flash==='stopped'&&text[0]==='Stopping'&&now()-last<4000;
 /* The same words written once more would be laid out once more */
@@ -556,7 +556,7 @@ function on(m){counted(m);
  case'stopping':withdrawType();clearGlance();flash='stopped';say('Stopping');break;
  case'ring':if(!m.on){chime();say(m.text);break}if(!ringer||ringer.text!==m.text){asking=now();comes();host.front()}ringer={at:0,n:ringer&&ringer.text===m.text?ringer.n:m.quiet?1:0,skipped:0,text:m.text,alarm:m.alarm,end:now()+1000*m.loud};$('bell').textContent=m.text;if(!A.mode)$('aloud').textContent=m.text;else if(!live()||A.mode==='text')tellReader(m.text,true);strike();paint();break;
  case'rung':ringer=null;if(m.text&&!holding&&!busy)say(m.text,'','quiet');else paint();break;
- case'note':if(!holding&&!busy){trail=blank();late={text:m.text,at:now()};if(m.page)withAid(m.text,m.page);say(m.text,'','quiet')}break;
+ case'note':if(!holding&&!busy){trail=blank();late={text:m.text,at:now()};if(m.page||m.fix)withAid(m.text,m.page||m.fix);say(m.text,'','quiet')}break;
  case'hold':{const here=has(),made=!!m.head,p=m.many||made?null:/^Press ([^"]+?): ([^"][\s\S]*)$/.exec(m.what),q=m.many||made?'':p?p[2]:quoted(m.what);     // what it does, to whom and where under the question; what goes out, all of it, in the box
   withdrawType();
   const h=(m.who?m.who+': ':'')+(made?m.head:m.many?m.what+'?':p?'Press '+p[1]+'?':head(m.what,m.told?'\u2026':'this')),lines=m.lines||[],first=x=>/^(?:To|Cc|Bcc|Subject|Title)\b/i.test(x);
@@ -571,7 +571,7 @@ function on(m){counted(m);
  case'dwell':if(holding&&m.of===of_){dwell=m.dwell;rested()}break;
  case'press':if(holding){hand=m.how||true;aim(keys)}break;
  case'held':if(!holding)break;holding=false;mark();if(ringer)asking=now(),comes();{const k=keys;keys=false;if(way==='hold')on({t:'mode',to:way,here:apart});else if(next)say(...next);else if(m.yes)say(text[0].replace(/\?$/,''),'',busy?'':'quiet',busy&&time),A.mode&&clearTimeout(reading);else say(m.gone?'Answered over there':'Left it','','quiet');if(k)typing?$('box').focus():back()}break;
- case'result':if(owed&&(m.status==='error'||m.status==='fail')){fix=owed.fix;shown=now()}if(m.status==='stopped'){clearGlance();clearTeam()}trail.over=true;busy='';from=turn;{const choice=m.status==='ask'&&direct?.ask,unspoken=m.unsaid&&(m.status==='ask'||m.status==='answer');
+ case'result':if(m.page||m.fix)withAid(m.text,m.page||m.fix);if(owed&&(m.status==='error'||m.status==='fail')){fix=owed.fix;shown=now()}if(m.status==='stopped'){clearGlance();clearTeam()}trail.over=true;busy='';from=turn;{const choice=m.status==='ask'&&direct?.ask,unspoken=m.unsaid&&(m.status==='ask'||m.status==='answer');
   if(!m.practice)answer={ask:wanted,choice,unspoken,text:m.text.replace(/^Done: /,''),at:now()};
   const s=(m.ms/1000).toFixed(1)+' s';flash=m.status==='stopped'?'stopped':'';if(flash)setTimeout(()=>{flash='';paint()},1800);
   if(m.status==='done'&&/^Done: /.test(m.text))say(cap(m.text.slice(6)),'','quiet',s);else if(m.status==='turn')rest();else if(!live()||choice||unspoken||m.status==='stopped')say(m.text,m.status==='ask'&&!live()&&writeKey?writeKey+' to answer':m.by||'','it');else if(m.status==='done'&&m.unsaid)say(m.text,m.by||'','quiet',s);else if(doubts(m))say(m.ms&&wanted||m.text,doubts(m),'quiet',s),clearTimeout(reading);else{time=s;last=now();paint()}}if(team?.over&&now()-team.at<4000)closing(m.text.replace(/^Done: /,''));outcome(m);endCue(m);offers(m);if(eyes)watch();break;
@@ -1039,7 +1039,11 @@ function wakeChecked(c,stream){
 const recorder=`registerProcessor('capture',class extends AudioWorkletProcessor{
  constructor(options){super();this.channels=options.channelCount;this.used=0}
  process([input]){
-  if(!input.length)return true;
+  // A source can end between wire packets. The unused end of a fresh packet is already silent.
+  if(!input.length){
+   if(this.used){this.port.postMessage(this.packet,[this.packet.buffer]);this.used=0}
+   return true
+  }
   for(let i=0;i<input[0].length;i++){
    if(!this.used)this.packet=new Int16Array(512*this.channels);
    for(let k=0;k<this.channels;k++)this.packet[k*512+this.used]=Math.max(-1,Math.min(1,input[k][i]))*32767;
@@ -1056,13 +1060,15 @@ async function capture(c,source,channels,got){
   }got(b)};
   source.connect(n);n.connect(c.destination);return
  }
+ // Registering a worklet changes render threads. Keep the capture clock stopped until
+ // the source is connected, otherwise the first render quantum can pass without a reader.
  const url=URL.createObjectURL(new Blob([recorder],{type:'text/javascript'}));
- try{await c.audioWorklet.addModule(url)}finally{URL.revokeObjectURL(url)}
+ try{await Promise.all([c.suspend(),c.audioWorklet.addModule(url)])}finally{URL.revokeObjectURL(url)}
  if(c.state==='closed')return;
  const n=new AudioWorkletNode(c,'capture',{channelCount:channels,channelCountMode:'explicit',numberOfOutputs:0});
  n.port.onmessage=e=>{if(c.state!=='closed')got(e.data)};
  n.onprocessorerror=()=>{if(c===near)fail('Microphone stopped. Please say that again.')};
- source.connect(n)
+ source.connect(n);await c.resume()
 }
 function tap(stream){const c=new AudioContext({sampleRate:16000,sinkId:{type:'none'}});try{
  capture(c,c.createMediaStreamSource(stream),1,b=>{if(c!==near||mic!==stream||ws?.readyState!==1)return;

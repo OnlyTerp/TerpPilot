@@ -631,6 +631,13 @@ blank = "aukko"
 "{} steps done." = "Valmiita vaiheita on {}."
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "ChatGPT ei vastaa, joten tämä puhelu käyttää tietokoneen omaa ääntä."
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Tilauksesi live-ääni on toistaiseksi käytetty, joten tämä puhelu käyttää tietokoneen omaa ääntä."
+"Think ahead while I speak" = "Ajattele etukäteen, kun puhun"
+"The AI can see unfinished requests, including words you take back." = "Tekoäly voi nähdä keskeneräiset pyynnöt, myös sanat, jotka perut."
+"Automatic" = "Automaattinen"
+"On" = "Päällä"
+"Off" = "Pois"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "Automaattisella tekoäly lukee pidemmät pyynnöt tauon aikana, kuten ennenkin. Valitse Pois, niin se odottaa, että lopetat."
+"Let the AI read even short requests while you speak, including words you take back?" = "Saako tekoäly lukea lyhyetkin pyynnöt, kun puhut, myös sanat, jotka perut?"
 
 [fi.wants]
 yes_send = ["lähetä"]
@@ -1108,6 +1115,13 @@ over = ["(lopeta|päätä) (koe|testi|visa)", "ei enää kysymyksiä"]
 
 # what the bar says in the first minutes
 [fi.bar]
+"Connect ChatGPT or Claude" = "Yhdistä ChatGPT tai Claude"
+"For longer tasks, now or later" = "Pidempiä tehtäviä varten, nyt tai myöhemmin"
+"Call disconnected" = "Puhelu katkesi"
+"Connected again" = "Yhteys palasi"
+"Please repeat anything I missed" = "Toista, mitä minulta jäi kuulematta"
+"Please repeat anything I missed when connected" = "Kun yhteys palaa, toista, mitä minulta jäi kuulematta"
+"Microphone stopped. Please say that again." = "Mikrofoni pysähtyi. Sano se uudelleen."
 "Connect" = "Yhdistä"
 "Click Type, then press Enter" = "Klikkaa Kirjoita ja paina Enteriä"
 "Practice" = "Harjoittelu"

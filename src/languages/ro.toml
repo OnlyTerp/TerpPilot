@@ -678,6 +678,13 @@ blank = "spațiu gol"
 "{} steps done." = "Pași gata: {}."
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "ChatGPT nu poate fi contactat, așa că acest apel folosește vocea proprie a acestui PC."
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Vocea live din planul tău s-a consumat deocamdată, așa că acest apel folosește vocea proprie a acestui PC."
+"Think ahead while I speak" = "Gândește înainte în timp ce vorbesc"
+"The AI can see unfinished requests, including words you take back." = "AI-ul poate vedea cereri neterminate, inclusiv cuvintele pe care le retragi."
+"Automatic" = "Automat"
+"On" = "Pornit"
+"Off" = "Oprit"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "Pe Automat, AI-ul citește cererile mai lungi într-o pauză, ca înainte. Alege Oprit ca să aștepte până termini."
+"Let the AI read even short requests while you speak, including words you take back?" = "Lași AI-ul să citească și cererile scurte în timp ce vorbești, inclusiv cuvintele pe care le retragi?"
 
 [ro.presses]
 on = ["(continuă|continuați|continua|următorul|înainte|mai departe)", "(gata|finalizare|finalizează|aplică|aplicați|începe|pornește|salvează|salvați|am înțeles|înțeleg|sunt sigur|sunt sigură)"]         # buttons that only go on, or say yes without saying to what
@@ -1216,6 +1223,13 @@ over = ["(termină|încheie) (testul|quizul)", "gata cu întrebările"]
 
 # what the bar says in the first minutes
 [ro.bar]
+"Connect ChatGPT or Claude" = "Conectează ChatGPT sau Claude"
+"For longer tasks, now or later" = "Pentru sarcini mai lungi, acum sau mai târziu"
+"Call disconnected" = "Apel deconectat"
+"Connected again" = "Conectat din nou"
+"Please repeat anything I missed" = "Repetă ce am pierdut"
+"Please repeat anything I missed when connected" = "După conectare, repetă ce am pierdut"
+"Microphone stopped. Please say that again." = "Microfonul s-a oprit. Spune din nou, te rog."
 "Connect" = "Conectează"
 "Click Type, then press Enter" = "Apasă Scrie, apoi Enter"
 "Practice" = "Exercițiu"

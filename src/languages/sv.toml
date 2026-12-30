@@ -651,6 +651,13 @@ blank = "lucka"
 "{} steps done." = "{} steg är klara."
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "ChatGPT går inte att nå, så det här samtalet använder datorns egen röst."
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Din plans liveröst är slut för tillfället, så det här samtalet använder datorns egen röst."
+"Think ahead while I speak" = "Tänk i förväg medan jag talar"
+"The AI can see unfinished requests, including words you take back." = "AI:n kan se ofärdiga önskemål, även ord som du tar tillbaka."
+"Automatic" = "Automatiskt"
+"On" = "På"
+"Off" = "Av"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "Med Automatiskt läser AI:n längre önskemål vid en paus, som förut. Välj Av för att vänta tills du är klar."
+"Let the AI read even short requests while you speak, including words you take back?" = "Ska AI:n läsa även korta önskemål medan du talar, också ord som du tar tillbaka?"
 
 [sv.cards]
 "Add \"{}\" to your calendar in {}" = "Lägga till \"{}\" i din kalender i {}"
@@ -1080,6 +1087,13 @@ over = ["(avsluta|stoppa) (provet|testet|quizet)", "inga fler frågor"]
 
 # what the bar says in the first minutes
 [sv.bar]
+"Connect ChatGPT or Claude" = "Anslut ChatGPT eller Claude"
+"For longer tasks, now or later" = "För längre uppgifter, nu eller senare"
+"Call disconnected" = "Samtalet bröts"
+"Connected again" = "Ansluten igen"
+"Please repeat anything I missed" = "Upprepa det jag missade"
+"Please repeat anything I missed when connected" = "Upprepa det jag missade när vi är anslutna"
+"Microphone stopped. Please say that again." = "Mikrofonen stannade. Säg det igen."
 "Connect" = "Anslut"
 "Click Type, then press Enter" = "Klicka på Skriv och tryck på Enter"
 "Practice" = "Övning"

@@ -47,7 +47,7 @@ class Delivery(unittest.TestCase):
             clock.now += seconds
             self.assertLess(clock.now, 25)
         clock.sleep = advance
-        with patch.object(pilot, "time", clock), patch.object(proof, "time", clock):
+        with patch.object(pilot, "time", clock), patch.object(proof, "time", clock), patch.object(pilot, "wait_for_change", lambda window, check: advance(.05)):          # between two looks it waits for the window, which does not change here
             missing = pilot.TerpPilot.shows(job, current, [dict(changed=1)])
         self.assertEqual(not missing, expected)
         self.assertEqual(p.answered, expected and working)
@@ -158,7 +158,7 @@ class Delivery(unittest.TestCase):
                 clock.sleep = advance
                 job = Fake(window=w, pressed=p, guest=None, goal="Send OK", names={}, anew={}, check=lambda: None,
                            prior={1: pilot.looks(p.rows[1])})
-                with patch.object(pilot, "time", clock), patch.object(proof, "time", clock):
+                with patch.object(pilot, "time", clock), patch.object(proof, "time", clock), patch.object(pilot, "wait_for_change", lambda window, check: advance(.05)):
                     missing = pilot.TerpPilot.shows(job, w, [dict(changed=1)])
                 self.assertEqual(bool(missing), restored)
                 if restored:

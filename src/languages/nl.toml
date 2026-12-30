@@ -653,6 +653,13 @@ blank = "leeg vak"
 "{} steps done." = "{} stappen zijn klaar."
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "ChatGPT is niet bereikbaar, dus dit gesprek gebruikt de eigen stem van deze pc."
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "De live stem van je abonnement is voorlopig op, dus dit gesprek gebruikt de eigen stem van deze pc."
+"Think ahead while I speak" = "Vooruitdenken terwijl ik praat"
+"The AI can see unfinished requests, including words you take back." = "De AI kan onvoltooide verzoeken zien, ook woorden die je terugneemt."
+"Automatic" = "Automatisch"
+"On" = "Aan"
+"Off" = "Uit"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "Bij Automatisch leest de AI langere verzoeken tijdens een pauze, net als eerst. Kies Uit om te wachten tot je klaar bent."
+"Let the AI read even short requests while you speak, including words you take back?" = "Mag de AI ook korte verzoeken lezen terwijl je praat, met de woorden die je terugneemt?"
 
 [nl.cards]
 "Add \"{}\" to your calendar in {}" = "\"{}\" in je agenda in {} zetten"
@@ -1084,6 +1091,13 @@ over = ["stop (de toets|de quiz)", "geen vragen meer", "genoeg vragen"]
 
 # what the bar says in the first minutes
 [nl.bar]
+"Connect ChatGPT or Claude" = "Verbind ChatGPT of Claude"
+"For longer tasks, now or later" = "Voor langere taken, nu of later"
+"Call disconnected" = "Gesprek verbroken"
+"Connected again" = "Weer verbonden"
+"Please repeat anything I missed" = "Herhaal wat ik gemist heb"
+"Please repeat anything I missed when connected" = "Herhaal na het verbinden wat ik gemist heb"
+"Microphone stopped. Please say that again." = "De microfoon stopte. Zeg dat nog eens."
 "Connect" = "Verbinden"
 "Click Type, then press Enter" = "Klik op Typen en druk op Enter"
 "Practice" = "Oefenen"

@@ -659,6 +659,13 @@ blank = "buit"
 "{} steps done." = "{} passos estan fets."
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "No es pot arribar a ChatGPT, així que aquesta trucada fa servir la veu pròpia d'aquest ordinador."
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "La veu en directe del teu pla s'ha esgotat de moment, així que aquesta trucada fa servir la veu pròpia d'aquest ordinador."
+"Think ahead while I speak" = "Pensar per endavant mentre parlo"
+"The AI can see unfinished requests, including words you take back." = "La IA pot veure peticions sense acabar, també les paraules que retires."
+"Automatic" = "Automàtic"
+"On" = "Activat"
+"Off" = "Desactivat"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "En automàtic, la IA llegeix les peticions llargues en una pausa, com abans. Tria Desactivat perquè esperi que acabis."
+"Let the AI read even short requests while you speak, including words you take back?" = "Vols que la IA llegeixi també les peticions curtes mentre parles, incloses les paraules que retires?"
 
 [ca.cards]
 "Add \"{}\" to your calendar in {}" = "Afegir \"{}\" al teu calendari a {}"
@@ -1093,6 +1100,13 @@ over = ["(acaba|atura) (el test|la prova)", "prou preguntes", "no més preguntes
 
 # what the bar says in the first minutes
 [ca.bar]
+"Connect ChatGPT or Claude" = "Connecta ChatGPT o Claude"
+"For longer tasks, now or later" = "Per a tasques més llargues, ara o més tard"
+"Call disconnected" = "Trucada desconnectada"
+"Connected again" = "Connectat de nou"
+"Please repeat anything I missed" = "Repeteix el que m'hagi perdut"
+"Please repeat anything I missed when connected" = "Quan hi hagi connexió, repeteix el que m'hagi perdut"
+"Microphone stopped. Please say that again." = "El micròfon s'ha aturat. Torna-ho a dir, si us plau."
 "Connect" = "Connecta"
 "Click Type, then press Enter" = "Fes clic a Escriu i prem Retorn"
 "Practice" = "Pràctica"

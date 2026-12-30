@@ -433,6 +433,19 @@ def windows_settings(window):
     return any(native.kind(h) == "Windows.UI.Core.CoreWindow" and hands.program(gaming.owner(h)).casefold() == "systemsettings.exe" for h in children(window.at["window_id"]))
 
 
+SECURITY = {"windows security", "windows-sicherheit", "seguridad de windows", "s\u00e9curit\u00e9 windows", "seguran\u00e7a do windows", "sicurezza di windows"}
+
+
+def windows_security(window):
+    """Is this the app Windows Security? In some versions its frame belongs to another program, and then the frame's title says it: seen on Windows Server 2025."""
+    if hasattr(window, "tap"):
+        return False
+    if str(getattr(window, "app", "") or "").casefold() == "sechealthui.exe":
+        return True
+    hwnd = (getattr(window, "at", None) or {}).get("window_id")
+    return str(getattr(window, "title", "") or "").strip().casefold() in SECURITY and isinstance(hwnd, int) and native.kind(hwnd) == "ApplicationFrameWindow"
+
+
 def picked(el):
     """What a drop-down of a newer app stands at."""
     p = pattern(el, 10001, uia()[1].IUIAutomationSelectionPattern)
