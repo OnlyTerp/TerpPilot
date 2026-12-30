@@ -58,6 +58,7 @@ from letgo import clock as time
 import line
 import native
 import onejob
+import made
 import asking
 import onhand
 import outcome
@@ -4722,9 +4723,10 @@ class TerpPilot:
             if step["do"] == "pick":
                 self.saves = {}                 # a file window: it has looked for the file itself
             getattr(window, "stir", int)()
+            made.heard(self, step, back)
             if isinstance(back, str) and back and back is not self.inner:         # what a step inside this one said, he has heard
                 heard = getattr(back, "brain", "") or back
-                if do == "sys" and step.get("act") == "find" and not self.guest and (lie := getattr(extra, "found", None)) and onejob.several(self.goal):       # for a script or a file step it needs more than "in audio"
+                if step["do"] == "sys" and step.get("act") == "find" and not self.guest and (lie := getattr(extra, "found", None)) and onejob.several(self.goal):       # for a script or a file step it needs more than "in audio"
                     heard += f" Whole path{'s' * (len(lie) > 1)}: {', '.join(str(x).replace(chr(92), '/') for x in lie[:5])}"
                 self.told.append(heard[:6000])
                 if hasattr(extra, "real"):           # what an add-on found counts as read before: no address carries it away without a yes
@@ -5195,6 +5197,7 @@ class TerpPilot:
             self.spoken, self.order = goal + " " + spoken, goal
         self.goal_split = 0                 # where a continuation after a step begins, even if order includes it
         self.unseen = False                 # an answer came back that may say no, and the brain has not read it yet
+        made.begin(self, bool(joined))
         self.came = []                      # what the steps of this request brought back so far
         self.read_together = None
         self.report = ""                    # what an add-on counted itself: that is told, not what the brain expected
@@ -5770,7 +5773,7 @@ class TerpPilot:
         repairs = calls = readings = 0          # readings: how often the brain read up on an ability
         recovery = unstick.Ladder() if not (self.guest or mode or game or reminder or scope.omitted) else None
         recovery_limit = min(turns + 8, horizon.MOST)
-        prompt += self.ledger.told()
+        prompt += self.ledger.told() + made.told(self)
         if goal and progress and (mode or game):        # an ordinary request is done in two or three turns, and every word more slows it down
             prompt += progress.remind(goal, game, first=True)
         if returning:
@@ -6245,7 +6248,7 @@ class TerpPilot:
                 acted = acted or bool(self.steps)
                 turns = calls + horizon.PATIENCE
                 guard = watched()
-                prompt = resume_prompt(view) + self.ledger.told()
+                prompt = resume_prompt(view) + self.ledger.told() + made.told(self)
             except (Stop, small.Which, No, Unheard):
                 calls += job.calls
                 return finish("unverified", "I couldn't confirm the move." if game else "The status changed or timed out.")
@@ -7395,6 +7398,9 @@ class TerpPilot:
             if glance and not trouble and not more and len(self.steps) == had:
                 ending = ending or glance
             kind = (ending or {}).get("do")
+            if kind in ("answer", "done") and not trouble and local and calls < turns and self.steps and not (game or mode) and (why := made.missing(ending, self, sent_on)):
+                sent_on.append(len(self.steps))
+                trouble, kind, fault = why, None, False
             if kind in ("answer", "done") and not trouble and not ending.get("expect") and not (self.doubt and self.doubt.status == "unproven") and settled.ends(self, kind, unsettled == calls):
                 return finish(kind, ending.get("say") or "")          # it has nothing to show against what the step itself says. Where nobody saw it, it may still look
             switch_reading = reading if kind == "window" and not (acted or self.steps or more or misheard) else None
@@ -7977,7 +7983,7 @@ class TerpPilot:
                       (f"Reason: {problem_code}.\n" if problem_code else "") +
                       (brought(told) + "\n" if told else "") + (manual + "\n" if manual else ""))
             prompt = (unheard + f"Steps that already ran (do not repeat them blindly):\n{ran() or 'none'}\n\n{now}{text}\n" +
-                      (progress.remind(goal, game, deeds=self.deeds) if progress and (mode or game or fresh or calls > 3) else f"Continue with {'that' if more else 'the same'} goal.") + self.ledger.told(calls + 1) + (recovery.remind() if recovery else ""))
+                      (progress.remind(goal, game, deeds=self.deeds) if progress and (mode or game or fresh or calls > 3) else f"Continue with {'that' if more else 'the same'} goal.") + self.ledger.told(calls + 1) + made.told(self) + (recovery.remind() if recovery else ""))
         if recovery and recovery.active:
             return give_up()
         if progress and calls >= progress.limit:       # a page that never stands still, a chat for one, looks like progress for ever

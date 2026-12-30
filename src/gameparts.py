@@ -1,0 +1,433 @@
+"""What comes into a game from somewhere else, and what it does there: a sheet that is cut into frames, a sound that is heard when something happens, a model at the right size on the ground.
+
+    bring      the one file he means, from this project, from what this job made, from what he has marked in File Explorer, or from his own folders. A copy goes into the project, the original stays
+    grid       how a sprite sheet is cut, read off the picture: nobody has to know the number of columns, and a guessed one is not taken
+    do_when    a sound or an animation on an event of the game: a button, a touch, a key, a jump, or a signal of his own scripts
+    settle     size, ground and neighbour of a model, measured in the scene
+"""
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import wave
+from pathlib import Path
+
+import enginewords as say
+import made
+import native
+import pc
+import privacy
+import undo
+from pc import Trouble
+
+LARGEST = 400_000_000
+ONES = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split())}
+FOLDERS = dict(sound=("audio", "sounds", "sound", "sfx"), picture=("art", "sprites", "images", "textures", "graphics"), model=("models", "meshes", "props"))
+PRESSED = {"press", "pressed", "click", "clicked", "clicks", "tap", "tapped", "presses"}
+TOUCHED = {"touch", "touched", "touches", "enter", "entered", "enters", "collect", "collected", "collects", "pickup", "picked up", "hit", "hits", "body entered", "body_entered"}
+STARTS = {"start", "starts", "begin", "begins", "ready", "game starts", "scene starts", "game start", "scene start", "autoplay"}
+BODY = {"jump": "jumps", "jumps": "jumps", "jumped": "jumps", "land": "lands", "lands": "lands", "landed": "lands"}
+SCRIPT = '''extends AudioStreamPlayer
+## Plays when something happens in the game. Set what in the Inspector.
+
+## The body this belongs to.
+@export var body: NodePath = ^".."
+## What the body does.
+@export_enum("nothing", "jumps", "lands") var when := 0
+## Or an action of the Input Map that is pressed.
+@export var action := ""
+## Or an area that something enters, and the name of who has to enter it. Empty: anybody.
+@export var area: NodePath
+@export var by := ""
+
+var _stood := false
+var _known := false
+
+
+func _ready() -> void:
+	if not area.is_empty():
+		get_node(area).body_entered.connect(func(who: Node) -> void:
+			if by == "" or who.name == by:
+				play())
+
+
+func _physics_process(_delta: float) -> void:
+	if action != "" and Input.is_action_just_pressed(action):
+		play()
+	if when == 0:
+		return
+	var it := get_node(body)
+	var stands: bool = it.is_on_floor()
+	if _known and stands != _stood:
+		if when == 2 and stands or when == 1 and not stands and it.velocity.dot(it.up_direction) > 0.0:
+			play()
+	_stood = stands
+	_known = true
+'''
+
+
+def said_numbers(text):
+    """The whole numbers in his words, "six" as well as 6."""
+    out = {int(x) for x in re.findall(r"(?<![\w.])\d{1,4}(?![\w.]*\d)", text)}
+    return out | {ONES[w] for w in re.findall(r"[a-z]+", text.casefold()) if w in ONES}
+
+
+def grid(path):
+    """(columns, rows, the last frame that is not empty) of a sheet, by the empty lines between its frames. Nothing if the picture does not show it."""
+    import numpy as np
+    from PIL import Image
+    with Image.open(path) as im:
+        if im.width * im.height > 64_000_000:
+            return None
+        a = np.asarray(im.convert("RGBA")).astype(int)
+    ink = a[..., 3] > 16 if (a[..., 3] <= 16).any() else (abs(a[..., :3] - a[0, 0, :3]).max(2) > 12)
+    if not ink.any():
+        return None
+
+    def cuts(line, size):
+        """The largest number of equal parts whose borders all run through nothing."""
+        for n in range(min(64, size // 8), 1, -1):
+            if size % n == 0:
+                part = size // n
+                full = [bool(line[i * part:(i + 1) * part].any()) for i in range(n)]
+                if not any(line[i * part - 1] or line[i * part] for i in range(1, n)) and full[0] and sum(full) * 2 >= n and all(full[:sum(full)]):
+                    return n
+        return 1
+    rows = cuts(ink.any(1), a.shape[0])
+    cols = cuts(ink.any(0), a.shape[1])
+    if (cols, rows) == (1, 1):
+        return None
+    w, h = a.shape[1] // cols, a.shape[0] // rows
+    last = max((r * cols + c + 1 for r in range(rows) for c in range(cols) if ink[r * h:(r + 1) * h, c * w:(c + 1) * w].any()), default=0)
+    return cols, rows, last
+
+
+def loudest(path):
+    """The peak of a recording in dBFS."""
+    import numpy as np
+    try:
+        with wave.open(str(path)) as f:
+            if f.getsampwidth() == 2 and f.getnframes() < 60_000_000:
+                x = np.frombuffer(f.readframes(f.getnframes()), "<i2")
+                return 20 * float(np.log10(max(1, np.abs(x.astype(int)).max()) / 32768)) if len(x) else None
+    except (wave.Error, EOFError, OSError):
+        pass
+    if not shutil.which("ffmpeg"):
+        return None
+    raw = subprocess.run(["ffmpeg", "-v", "info", "-nostdin", "-i", str(path), "-af", "volumedetect", "-f", "null", "-"], capture_output=True, text=True, errors="replace", timeout=30, creationflags=0x08000000 if os.name == "nt" else 0, stdin=subprocess.DEVNULL).stderr
+    m = re.search(r"max_volume: (-?[\d.]+) dB", raw)
+    return float(m[1]) if m else None
+
+
+class Parts:
+    """Of Engine in engine.py."""
+
+    # ---- a file ------------------------------------------------------------------
+    def words_(self):
+        """All that he said for this job."""
+        return " ".join(x for x in (getattr(self.host, "order", ""), getattr(self.host, "goal", ""), getattr(self.host, "asked", "")) if isinstance(x, str))
+
+    def job(self):
+        return made.of(self.host.terppilot)
+
+    def marked(self):
+        """What he has selected in the open File Explorer windows."""
+        import carry
+        out = []
+        try:
+            windows = self.host.desktop.windows()
+        except Exception:
+            return []
+        for x in windows:
+            if str(x.get("app_name", "")).casefold() == "explorer.exe" and native.kind(x["window_id"]) == "CabinetWClass" and not privacy.names.shut(x["window_id"]):
+                out += [Path(p) for p in carry.shows(x["window_id"], "", selection=True)[1]]
+        return out
+
+    def bring(self, e, name, sort):
+        """The path in the project of the file he means. One from outside is copied in, next to others of its kind."""
+        import engine
+        ends, name = engine.SORTS[sort], str(name or "").strip().replace("\\", "/")
+        every = engine.files(e.folder)
+        known = lambda path: path.casefold().endswith(ends)
+        inside = name.removeprefix("res://").casefold()
+        here = [f for f in every if known(f) and (f if "/" in inside else f.rsplit("/", 1)[-1]).casefold() == inside]
+        if len(here) == 1:
+            return "res://" + here[0]
+        if len(here) > 1:
+            raise Trouble(f"there are several: {', '.join(here[:4])}. Give the whole path")
+        leaf = inside.rsplit("/", 1)[-1]
+        exact = lambda paths: list(dict.fromkeys(p for p in paths if known(p.name) and p.name.casefold() == leaf and p.is_file()))
+        rows = self.job().file(leaf)
+        hits = [Path(x["path"]) for x in rows if known(x["path"]) and Path(x["path"]).is_file()]
+        hits = hits[-1:] if hits and len({x.get("of") for x in rows}) == 1 else hits
+        if not hits:
+            marked = [p for p in self.marked() if known(p.name) and p.is_file()]
+            hits = exact(marked) or ([p for p in marked if set(made.cut(Path(leaf).stem)) & set(made.cut(p.stem))] or marked if len(marked) == 1 and not Path(leaf).suffix else [])
+        if not hits:
+            import system
+            part = (getattr(self.host, "addons", None) or {}).get("system")
+            hits = exact(Path(x) for x in list(getattr(part, "found", None) or ())[:30])
+            if not hits:
+                roots = [Path(p) for k in ("downloads", "desktop", "documents", "pictures", "music") for p in system.places().get(k, [])]
+                if "/" in name and not name.startswith("res:"):
+                    bits = name.split("/")
+                    hits = [p for r in roots if r.name.casefold() == bits[0].casefold() and (p := r.joinpath(*bits[1:])).is_file() and known(p.name) and p.resolve().is_relative_to(r.resolve())]
+                hits = hits or exact(p for r in roots if r.is_dir() for p in self.near_top(r))
+        if not hits:
+            stem = set(made.cut(Path(leaf).stem))
+            like = [f for f in every if known(f) and stem & set(made.cut(Path(f).stem))]
+            if len(like) == 1 and not Path(leaf).suffix:
+                return "res://" + like[0]
+            raise Trouble(f"I find no {sort} called {leaf} in the project, in what this job made or in his folders." + (f" In the project: {', '.join(like[:5])}." if like else "") + " Look with sys find, and use the exact name")
+        if len({hashlib.sha256(p.read_bytes()).digest() for p in hits[:6]}) > 1:
+            raise Trouble(f"there are {len(hits)} files called {leaf}: {', '.join(p.parent.name for p in hits[:4])}. Which one?")
+        return self.copied(e, hits[0], sort, every)
+
+    @staticmethod
+    def near_top(root, most=3000):
+        """The files of a folder of his and of the folders in it, no deeper than three."""
+        todo, seen = [(root, 0)], 0
+        while todo and seen < most:
+            at, deep = todo.pop(0)
+            try:
+                for x in os.scandir(at):
+                    seen += 1
+                    if x.name.startswith(".") or x.is_symlink():
+                        continue
+                    if x.is_dir(follow_symlinks=False):
+                        if deep < 3 and not os.path.exists(os.path.join(x.path, "project.godot")):
+                            todo.append((Path(x.path), deep + 1))
+                    else:
+                        yield Path(x.path)
+            except OSError:
+                continue
+
+    def copied(self, e, path, sort, every):
+        import engine
+        if path.stat().st_size > LARGEST:
+            raise Trouble(f"{path.name} is too large to copy")
+        raw = path.read_bytes()
+        same = [f for f in every if f.rsplit("/", 1)[-1].casefold() == path.name.casefold() or os.path.splitext(f)[1] == path.suffix and re.sub(r"\W+", "", Path(f).stem.casefold()) == re.sub(r"\W+", "", path.stem.casefold())]
+        for f in same:
+            if (e.folder / f).read_bytes() == raw:
+                return "res://" + f
+        beside = {}
+        for f in every:
+            if f.casefold().endswith(engine.SORTS[sort]) and not f.startswith("addons/"):
+                beside[os.path.dirname(f)] = beside.get(os.path.dirname(f), 0) + 1
+        tops = {x.name.casefold(): x.name for x in e.folder.iterdir() if x.is_dir()}
+        folder = max(beside, key=beside.get) if beside else next((tops[n] for n in (*FOLDERS.get(sort, ()), "assets") if n in tops), FOLDERS.get(sort, ("assets",))[0])
+        to = e.folder / folder / path.name
+        n = 2
+        while to.exists():
+            to, n = to.with_name(f"{path.stem}_{n}{path.suffix}"), n + 1
+        if self.halt:
+            raise Trouble("you stopped me, and I took nothing in")
+        fresh = not to.parent.exists()
+        to.parent.mkdir(parents=True, exist_ok=True)
+        with open(to, "xb") as f:
+            f.write(raw)
+        undo.made(self.host, to.parent if fresh else to, f"{to.name} in the project")
+        inside = "res://" + to.relative_to(e.folder).as_posix()
+        if not e.ask("scan", 30, wait_for=inside, any=True).get("imported"):
+            raise Trouble(f"{to.name} is in the project now, but Godot could not read it")
+        self.job().used(path)
+        self.job().note("file", inside, path=str(to), of=path.name)
+        self.job().used(inside)
+        self.took = f" I put a copy of {path.name} into {folder or 'the project'}."
+        return inside
+
+    took = ""                                   # what bring() copied in, for the answer of this step
+
+    # ---- whose node ----------------------------------------------------------------
+    def linked(self, look, node):
+        """Did he name this node, select it, or did this job make it? In a job of several steps nothing else is changed. Gives why not, or nothing."""
+        goal = self.words_()
+        if not made.crosses(goal):
+            return ""
+        path, title = node["path"], self.title(node, look)
+        mine = {x["name"] for x in self.job() if x["kind"] == "node"}
+        if any(path == m or path.startswith(m + "/") for m in mine):
+            return ""
+        have = made.spoken_of(goal)
+        name = [w for w in made.cut(title) if not w.isdigit()] or [title.casefold()]
+        if any(w and w <= set(made.cut(title)) for w in made.spared(goal)):
+            return f"he wants {title} left alone"
+        up = [w for part in path.split("/") for w in made.cut(part) if not w.isdigit()]
+        if set(name) & have or path != "." and set(up) & have or path in look["chosen"]:
+            return ""
+        kind = " ".join(made.cut(re.sub(r"[23]D$", "", node["kind"])))
+        alike = [n for n in look["nodes"] if n["kind"] == node["kind"]]
+        if len(alike) == 1 and (set(kind.split()) & have or "AudioStreamPlayer" in node["kind"] and have & {"sound", "sfx", "speaker", "music", "audio", "voice", "play", "plays"}):
+            return ""
+        return f"he did not name {title}, and this job did not make it"
+
+    def only_his(self, look, nodes):
+        for n in nodes:
+            if why := self.linked(look, n):
+                raise Trouble(f"{why}, so it stays as it is. Change what he named, or something this job made; add a new node if there is none for it")
+
+    # ---- a sheet ---------------------------------------------------------------------
+    def cells(self, e, path, s):
+        """(columns, rows, last frame with something on it, a remark). His own numbers count, else the picture, never a guess."""
+        cols, rows = s.get("columns"), s.get("rows")
+        try:
+            seen = grid(e.folder / path.removeprefix("res://"))
+        except (OSError, ValueError):
+            seen = None
+        numbers, order = said_numbers(self.words_()), self.words_()
+        whole = all(type(v) is int and 1 <= v <= 1024 for v in (cols, rows))
+        his = whole and cols in numbers and (rows in numbers or rows == 1)
+        if his or whole and not seen:
+            if whole and not his and not re.search(r"(?i)\b(?:row|strip|grid|columns?|across|sheet of)\b", order):
+                raise Trouble("the picture has no gaps between its frames, so I cannot read the grid off it. How many columns and rows of frames are on that sheet?")
+            return cols, rows, seen[2] if seen and seen[:2] == (cols, rows) else cols * rows, ""
+        if not seen:
+            raise Trouble("How many columns and rows of frames are on that sheet?")
+        return *seen, "" if (cols, rows) == seen[:2] else f" The sheet has {seen[0]} columns and {seen[1]} rows."
+
+    # ---- when something happens ------------------------------------------------------
+    def level(self, e, s, paths):
+        if s.get("peak") is not None:
+            if type(s["peak"]) not in (int, float) or not -60 <= s["peak"] <= 0:
+                raise Trouble("peak is a level in dB, from -60 to 0")
+            tops = [loudest(e.folder / p.removeprefix("res://")) for p in paths]
+            if not tops or None in tops:
+                raise Trouble("I could not measure how loud that recording is. Set volume_db instead")
+            return round(s["peak"] - max(tops), 1)
+        v = s.get("volume_db", s.get("volume"))
+        if v is None:
+            return None
+        if type(v) not in (int, float) or not -80 <= v <= 24:
+            raise Trouble("volume_db is a number from -80 to 24, 0 is as recorded")
+        return v
+
+    def do_when(self, e, s):
+        """{"act":"when","on":"Oil","event":"pressed","play":"sizzle.ogg","volume_db":-6}"""
+        e = self.helped(e)
+        look = self.look(e)
+        if not look["nodes"]:
+            raise Trouble("no scene is open to put it in")
+        by = {n["path"]: n for n in look["nodes"]}
+        event = " ".join(str(s.get("event") or "").casefold().replace("_", " ").split())
+        on = self.which(s["on"], look) if s.get("on") else None
+        plays = s.get("play") or s.get("sound") or []
+        plays = plays if isinstance(plays, list) else [plays]
+        if not 0 <= len(plays) <= 32:
+            raise Trouble("play is one sound or a list of them")
+        target = self.which(s["of"], look) if s.get("of") else None
+        if target and "AudioStreamPlayer" not in target["kind"] and "AnimatedSprite" not in target["kind"] and target["kind"] != "AnimationPlayer":
+            raise Trouble(f"{self.title(target, look)} is a {target['kind']} and plays nothing. Leave \"of\" out, and a new sound player is made")
+        if target and "AudioStreamPlayer" in target["kind"] or not target:
+            if not plays and not target:
+                raise Trouble('which sound? {"act":"when","on":...,"event":...,"play":"sound.ogg"}')
+        if target:
+            self.only_his(look, [target])
+        paths = [self.bring(e, p, "sound") for p in plays]
+        volume = self.level(e, s, paths)
+        action = str(s.get("action") or "")
+        script, exports, signal = "", {}, ""
+        if event in STARTS and not action:
+            on, told = None, "the scene starts"
+            if target and "AudioStreamPlayer" not in target["kind"]:
+                raise Trouble('an animation that plays from the start is what "animate" makes. Set autoplay on that sprite')
+        elif action or event in ("key", "action"):
+            hits = [a for a in look["actions"] if a.casefold() == action.casefold()]
+            if not hits and not action.startswith("ui_"):
+                raise Trouble(f"there is no input action {action or event}. There is {', '.join(look['actions']) or 'none'}; {{\"act\":\"key\"}} makes one")
+            exports, told = dict(action=hits[0] if hits else action), f"{action} is pressed"
+        elif not on:
+            raise Trouble('say "on": the node it happens to, and "event"')
+        elif event in BODY:
+            if "CharacterBody" not in on["kind"]:
+                bodies = [n for n in look["nodes"] if "CharacterBody" in n["kind"]]
+                raise Trouble(f"{self.title(on, look)} is no character that can jump." + (f" {self.title(bodies[0], look)} is one." if bodies else ""))
+            exports, told = dict(when=1 if BODY[event] == "jumps" else 2), f"{self.title(on, look)} {BODY[event]}"
+        else:
+            signal = "pressed" if event in PRESSED else "body_entered" if event in TOUCHED else event.replace(" ", "_")
+            own = e.ask("signals", node=on["path"])["signals"]
+            if signal not in own or event in TOUCHED and event.replace(" ", "_") in own:
+                signal = event.replace(" ", "_") if event.replace(" ", "_") in own else signal
+            if signal not in own:
+                raise Trouble(f"{self.title(on, look)} has no {signal}. It has {', '.join(own[:14])}")
+            told = f"{self.title(on, look)} {'is pressed' if signal == 'pressed' else 'is touched' if signal == 'body_entered' else 'gives ' + signal}"
+            who = str(s.get("by") or "")
+            if signal == "body_entered" and not who:
+                bodies = [n for n in look["nodes"] if "CharacterBody" in n["kind"]]
+                who = bodies[0]["path"].rsplit("/", 1)[-1] if len(bodies) == 1 and bodies[0]["path"] != "." else ""
+            if signal == "body_entered" and who:
+                exports, told = dict(by=who, area=True), f"{who} touches {self.title(on, look)}"
+        animation = str(s.get("animation") or "")
+        if exports:
+            if target and target.get("script"):
+                raise Trouble(f"{self.title(target, look)} has a script of its own. Leave \"of\" out for a new sound player")
+            if target and target["kind"] != "AudioStreamPlayer":
+                raise Trouble("On a key, a jump or a touch by one body I can start a sound of an AudioStreamPlayer. For an animation or a player in space change the script of the body: file read, then file change")
+            script = self.event_script(e)
+        under = target or (by.get(on["path"]) if event in BODY else self.which(s["to"], look) if s.get("to") else look["nodes"][0])
+        name = say.named(str(s.get("name") or "")) and self.nice(s["name"]) if s.get("name") else self.nice(Path(paths[0]).stem if paths else "Sound")
+        d = e.ask("when", node=on["path"] if on else "", signal="" if exports else signal, start=event in STARTS and not action, target=target["path"] if target else "", uid=target.get("uid", "") if target else "", under=under["path"], name=name,
+                  streams=paths, volume=volume, animation=animation, script=script, exports=exports, loop=s.get("loop"))
+        self.keep(e, d, f"what happens when {told}")
+        self.changed(e, look)
+        path = d["target"]
+        self.it = [path]
+        self.job().note("node", path, plays=", ".join(p.rsplit("/", 1)[-1] for p in paths) or None, does=f"plays when {told}")
+        for p in paths:
+            self.job().used(p)
+        what = f"{'one of ' if len(paths) > 1 else ''}{', '.join(p.rsplit('/', 1)[-1] for p in paths)}" if paths else animation or path
+        return f"{path} plays {what}{f' at {volume:g} dB' if volume is not None else ''}{' in a loop' if s.get('loop') else ''} each time {told}." + self.taken_in()
+
+    def taken_in(self):
+        said, self.took = self.took, ""
+        return said
+
+    @staticmethod
+    def nice(text):
+        import engine
+        return engine.pascal(engine.flat(str(text))) or "Sound"
+
+    def event_script(self, e):
+        """One script for all of them, written once."""
+        import engine
+        every = engine.files(e.folder)
+        folder = next((os.path.dirname(f) for f in every if f.endswith(".gd") and not f.startswith("addons/")), "")
+        for n in range(1, 20):
+            inside = (folder + "/" if folder else "") + f"plays_when{'' if n == 1 else n}.gd"
+            to = e.folder / inside
+            if not to.exists():
+                with open(to, "x", encoding="utf-8", newline="\n") as f:
+                    f.write(SCRIPT)
+                undo.made(self.host, to, f"{to.name} in the project")
+                return "res://" + inside
+            if engine.read(to) == SCRIPT:
+                return "res://" + inside
+        raise Trouble("there are too many scripts of that name")
+
+    # ---- a model in its place -----------------------------------------------------------
+    def settle(self, e, path, s):
+        """Size, ground, neighbour. Gives what it measures afterwards."""
+        size = s.get("size") if isinstance(s.get("size"), dict) else {}
+        want = {k: v for k, v in size.items() if k in ("height", "width", "depth", "longest")}
+        if size and len(want) != 1 or any(type(v) not in (int, float) or not 0 < v <= 10_000 for v in want.values()):
+            raise Trouble('size takes one of height, width, depth or longest in metres: "size":{"height":1.5}')
+        if want and not any(abs(v - x) < 1e-6 for v in want.values() for x in self.sizes_said()):
+            raise Trouble("he gave no such size. Leave size out, or ask him")
+        beside = s.get("beside")
+        look = self.look(e)
+        at = self.which(beside, look)["path"] if beside else ""
+        spot = s.get("position")
+        if spot is not None and (not isinstance(spot, list) or len(spot) not in (2, 3) or any(type(v) not in (int, float) for v in spot)):
+            raise Trouble("position takes two or three numbers")
+        return e.ask("settle", node=path, size=want, ground=s.get("ground") is True, beside=at, position=spot)
+
+    def sizes_said(self):
+        text = self.words_().casefold()
+        text = re.sub(r"\b(" + "|".join(ONES) + r")\b", lambda m: str(ONES[m[0]]), text)
+        text = re.sub(r"\ban? (?:metre|meter)", "1 meter", re.sub(r"\bhalf an? ", "0.5 ", re.sub(r"(\d+) and a half", lambda m: m[1] + ".5", re.sub(r"(\d+) point (\d+)", r"\1.\2", text))))
+        return [float(m[1]) / (100 if m[2].startswith("c") else 1) for m in re.finditer(r"(?<![\w.])(\d+(?:\.\d+)?) ?-?(cm|centimet(?:er|re)s?|m|met(?:er|re)s?|units?)\b", text)]
+
+    def changed(self, e, look):
+        """The scene differs from its file now."""
+        self.job().unsaved = str(look.get("scene") or "the open scene").rsplit("/", 1)[-1]

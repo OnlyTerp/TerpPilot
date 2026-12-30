@@ -8,7 +8,7 @@ import threading
 import time
 import zipfile
 
-from .spoken import check_copy, copy_request, parse
+from .spoken import check_copy, copy_request, hued, parse
 from .sculpt import build, wish
 
 PACK = 'TerpPilot for Blender.zip'
@@ -20,9 +20,9 @@ class Addon:
     DO = {"blender"}
     PROOF = "Blender answered"
     PROMPT = '''
-    {"do":"blender","words":"move this up 2 meters"}  One edit in the Blender window in front, as one of these sentences, word for word: select Barrel; select this (under the mouse); move this up 2 meters (down, left, right, forward, back; mm, cm, meters, units; or: move this 2 meters on x); rotate this 90 degrees around z; scale this by 1.5 (or: on z); extrude the top face 0.5 meters; extrude this face 0.5 meters; bevel this by 5 mm with 3 segments (or these edges); mirror this on x; make this matte red (glossy, metallic; one plain color); make this low poly (half the triangles); unwrap this (smart UV unwrap); apply scale; put the origin at the bottom (or center); fix the origin and scale for unity; rename this to Crate; check this mesh (counts triangles too); point the camera at this; render a preview; export this as fbx for roblox (glb; unity, godot); undo everything.
-    Height, uniform applied scale, color and GLB without changing the selected mesh: ONE step {"do":"blender","words":"export a green copy 1.5 meters tall as glb in Props"} (his final values; omit "in Props" unless a new folder was named).
-    A smaller or bigger one without a number is 1.25 or 0.8. One step for each edit, only what he asked for. It reports by itself: end with done and no expect. Never type scripts or keys for these jobs. If none of them fits, say so and stop.
+    {"do":"blender","words":"move this up 2 meters"}  One edit in the Blender window in front, as one of these sentences, word for word: select Barrel; select this (under the mouse); move this up 2 meters (down, left, right, forward, back; mm, cm, meters, units; or: move this 2 meters on x); rotate this 90 degrees around z; scale this by 1.5 (or: on z); extrude the top face 0.5 meters; extrude this face 0.5 meters; bevel this by 5 mm with 3 segments (or these edges); mirror this on x; make this matte red (glossy, metallic; also "dark slate"); make this low poly; unwrap this; apply scale; put the origin at the bottom (or center); fix the origin and scale for unity; rename this to Crate; check this mesh (counts triangles too); point the camera at this; render a preview; export this as fbx for roblox (glb; unity, godot); undo everything.
+    Into a game, nothing changes in Blender, ONE step per object: {"do":"blender","words":"export a dark slate copy of SeaRock 1.5 meters tall as glb"} (tall, wide, deep, across; or "0.5 times its size"). Any object by name; "list the objects" names them. Leave out a colour or size he did not say: it keeps its own. "in Props" only for a new folder he named.
+    A smaller or bigger one without a number is 1.25 or 0.8. Only what he asked for. It reports by itself: end with done, no expect. No scripts, no keys. None fits: say so.
     '''
 
     def __init__(self, host):
@@ -46,7 +46,8 @@ class Addon:
         if 'mark' in step:
             command = dict(action='undo', mark=step['mark'])
         else:
-            order = self.host.order.partition(' user: ')[0]
+            first, *earlier = self.host.order.split(' user: ')
+            order, all_ = first, ' '.join([*earlier, first])           # what he said before counts where he points back to it or answers a question, and then his last word stands last
             command = parse(order)
             if not command and not copy_request(order) and (spec := wish(order)):
                 say, mark = build(self, window, order, spec)
@@ -56,12 +57,12 @@ class Addon:
                 command = parse(re.sub(r'\s*\([^()]*\)', '', str(step.get('words') or '')))
                 if command and copy_request(order) and command['action'] != 'gamecopy':
                     raise RuntimeError('Export the sized copy in one step without editing the original.')
-                if command and command['action'] == 'material' and not re.search(rf"\b{command['color']}\b", order, re.I):
+                if command and command['action'] == 'material' and not (re.search(rf"\b{command['color']}\b", order, re.I) if 'rgb' not in command else hued(command['color'], all_)):
                     raise RuntimeError('Say the material color directly. I will not substitute a different color.')
         if not command:
             raise RuntimeError('Say one Blender edit at a time, including its amount and axis.')
         if command['action'] == 'gamecopy':
-            check_copy(order, command)
+            check_copy(all_, command)
         reply = self.exchange(window.at, command)
         if reply.get('error'):
             raise RuntimeError(reply['error'])

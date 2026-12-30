@@ -190,7 +190,7 @@ class Gives(ledger_test.Lab):
             p = self.start(w, lambda text, p: plans[min(len(p.brain.prompts), len(plans)) - 1])
             p.host.addons["filework"] = filework.Filework(p.host)
             p.host.owner = lambda do: self if do == "file" else None
-            p.serve = lambda step, window: p.steps.append(dict(step))
+            p.serve = lambda step, window: p.steps.append(dict(step)) or DONE
             return self.say(p, goal, w), p.brain.prompts
         no = [dict(do="fail", say="I can't run that from here. You need a terminal for it.")]
         r, prompts = ends("rebase my branch onto main", no, [dict(do="file", act="run", path="Documents/shop", command="git rebase main"), dict(do="look")], [dict(do="fail", say="I can't finish the rebase, two files clash.")])
