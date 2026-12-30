@@ -4323,8 +4323,9 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         finally:
             self.host.forget(owner)
         still()
-        if not got and wants:
-            raise pc.Trouble("I could not change it. The message is still as it was")
+        if not got and wants:                   # his message does not go away with the change that did not work
+            self.host.say("I could not change it. This is the message as it was.")
+            return old["got"], []
         if not got:
             self.host.say("I could not put it in order, so these are your own words.")
             return text, []
