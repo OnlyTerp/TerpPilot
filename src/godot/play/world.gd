@@ -40,6 +40,7 @@ var keys_all := 0
 var extra_jump := false
 var wave := 0
 var wave_left := 0
+var wave_age := 0.0
 var next_in := 0.0
 var beaten_all := 0
 var gate := 0
@@ -77,6 +78,7 @@ func load_level(index: int):
 	extra_jump = false
 	wave = 0
 	wave_left = 0
+	wave_age = 99.0
 	next_in = 1.0
 	beaten_all = 0
 	gate = 0
@@ -434,7 +436,9 @@ func wave_step(delta: float):
 	if not waves:
 		return
 	var living := things.filter(func(x): return x.role == "foe" and not x.gone).size()
-	if wave_left <= 0 and living == 0 and wave < int(waves.waves):
+	wave_age += delta
+	if wave_left <= 0 and (living == 0 or wave_age > 14) and wave < int(waves.waves):
+		wave_age = 0.0
 		wave += 1
 		wave_left = int(waves.count)
 		next_in = .9
@@ -449,6 +453,7 @@ func wave_step(delta: float):
 			if waves.has(key):
 				foe.set(key, waves[key])
 		foe.role = "foe"
+		foe.speed *= 1 + .18 * (wave - 1)            # every wave is faster than the one before
 		foe.position = door_way(things.size())
 		map.add_child(foe)
 		foe.setup(self, things.size())

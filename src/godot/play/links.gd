@@ -40,8 +40,11 @@ func at(c) -> Vector2:
 func hint() -> String:
 	return "Drag from dot to dot   ·   Z undo   ·   R again"
 
+func left_over() -> int:
+	return dots.size() + 3 - moves
+
 func counters() -> Array:
-	return ["Moves %d" % moves]
+	return ["Moves left %d" % maxi(0, left_over())] if game.options.get("limit") else ["Moves %d" % moves]
 
 func owner_of(c: Vector2i) -> String:
 	for letter in lines:

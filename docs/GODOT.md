@@ -11,17 +11,27 @@ With a project open in Godot 4, say what you want to play. Try:
 - “Build a 3D game where a little boat sails across a lake, collects lanterns and steers around rocks.”
 - “Make a clicker game where I bake cookies, buy an oven and hire elves.”
 - “Make a puzzle game where a penguin slides across the ice and collects fish.”
+- “Make a top-down farm game where I feed chickens, water crops and sell eggs at a market stall.”
 
 It shows what it is going to build and asks. After your yes it builds the game in a new folder, plays it from the title to the end in a separate Godot window off the screen, and only then puts it into your project. Open the scene it names and press **F6**.
 
 Then change it: “Make the jumps higher.” “Add a boss at the end.” “Make it night.” “Add three more coins.” “Five lives.” Each change is played through again and asks first. “Undo that” brings the version before back. If you worked on the game yourself since, your version stays and the changed one goes beside it.
 
-**What it can make.** Platformers (across, up a tower, or running by itself), top-down games, mazes, mowing a field, races, 3D worlds, 3D islands and first-person mazes. Falling and flying shooters, invaders, brick breaker, pong, snake, road crossing, flappy. Pushing, sliding, memory, match three, number tiles, lights, mirrors and falling blocks. Clicker, whack, stacking, quiz, repeat after me, connect four, tic tac toe, tower defence, fishing, farming and rhythm. Every game has a title screen, settings, pause, sounds and music.
+**What it can make**
+
+- **Walking about:** platformers (across, up a tower, or running by itself), top-down games, dungeons with rooms, mazes, mowing a field, races.
+- **In 3D:** worlds, islands to jump across, downhill runs, mazes, races, fishing off a pier, and mazes in first person.
+- **On one screen:** falling and flying shooters, invaders, brick breaker, pong, snake, road crossing, flappy, whack, stacking, rhythm, tower defence, fishing and farming.
+- **Puzzles:** pushing crates, sliding on ice, pipes, connecting dots, mirrors, memory, match three, number tiles, lights, falling blocks, sorting on a conveyor belt, quizzes, connect four and tic tac toe.
+- **Clickers** with things to buy, customers and a prestige button.
+
+Ask for extras in the same sentence: a boss, checkpoints, keys and locked doors, a shop, things to do like feeding or mining, a minimap, a hint key, a fuel gauge, rain or snow, day and night, a stopwatch, a high score list, or a hat for the hero. Every game has a title screen, settings, pause, sounds and music.
 
 **What it leaves out it tells you.** “Pirate Cat can be played. Everything but this: the grappling hook.” For a rule it has no ready piece for, it may write a small script from a short list of allowed words. The rule stays only if it was seen working in the test.
 
 **Good to know**
 
+- An unusual wish often comes out with something missing. You hear what it is before you play.
 - The pictures are simple figures drawn by the program, and the sounds are made by it too. There are no downloads.
 - The scenes and scripts are ordinary Godot files. Levels are separate scenes, and names, numbers and figures are in the Inspector.
 - The test shows that the game can be won, lost and started again. It cannot tell you whether it is fun.

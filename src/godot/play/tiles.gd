@@ -194,7 +194,7 @@ func _draw():
 			match style:
 				"slide":
 					if v:
-						Art.plate(self, r, Art.paint(["teal", "sky", "gold", "orange", "pink"][(v - 1) / n % 5]), 14, 3)
+						Art.plate(self, r, Art.paint(["red", "orange", "yellow", "green", "teal", "sky", "purple", "pink", "gold", "white", "grey"][(v - 1) % 11]), 14, 3)
 						if look:
 							Art.figure(self, look, "white", r.get_center() - Vector2(0, tile() * .12), tile() * .2)
 						Art.words(self, str(v), Vector2(r.position.x, r.get_center().y + (tile() * .36 if look else 17.0)), 30 if look else 48, Art.INK, r.size.x)

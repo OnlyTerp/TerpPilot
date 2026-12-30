@@ -204,7 +204,7 @@ func step(delta: float):
 	elif shoots:
 		face = signf(me.x - now.x) if me.x != now.x else face
 	position = now
-	if shoots and not used:
+	if shoots and (not used or role == "boss"):
 		wait -= delta * world.game.pace
 		if wait <= 0 and far < 620:
 			wait = shoots
@@ -216,12 +216,20 @@ func fire():
 		to = Vector2(signf(world.me.at.x - now.x), 0)
 	var fan := [0.0]
 	if role == "boss":
-		fan = [-.3, 0.0, .3] if hp * 2 > health else [-.5, -.25, 0.0, .25, .5]
+		fan = [-.2, .2] if hp * 2 > health else [-.35, 0.0, .35]
 	for turn in fan:
 		world.shoot(now + to * size, to.rotated(turn) * 210, false, self)
 	world.game.tell("shoot", label)
 
 func boss_step(delta: float):
+	if not used and now.distance_to(world.me.at) < 520:
+		# The last fight begins with all hearts
+		used = true
+		wait = maxf(wait, 1.6)
+		if world.game.lives > 0:
+			world.game.hp = maxi(world.game.hp, world.game.lives)
+		world.game.toast("%s!" % label.capitalize())
+		world.game.sound.play("open", .6)
 	var angry := 1.0 if hp * 2 > health else 1.5
 	age += delta * (angry - 1)
 	if world.flat:

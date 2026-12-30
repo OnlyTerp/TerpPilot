@@ -109,7 +109,7 @@ def trail(plan, level, dice, ease):
         stops.append(None)
         for i, thing in enumerate(row):
             wide = 320 if thing and thing['role'] in ('foe', 'hazard') else dice.randint(200, 250)
-            y -= round((66 + dice.randint(0, 12)) * ease)
+            y -= round((66 + dice.randint(0, 12)) * max(.92, ease))
             x = 480 + side * dice.randint(75, 125)
             side = -side
             does = 'still'
@@ -118,7 +118,7 @@ def trail(plan, level, dice, ease):
                 extra.append(does) if level and len(extra) < 2 else None
             floors.append((x, y, wide if does == 'still' else 170, tall, does))
             stops.append(thing)
-        floors.append((480, y - round(70 * ease), 700 if boss else 380, tall, 'still'))
+        floors.append((480, y - round(70 * max(.92, ease)), 700 if boss else 380, tall, 'still'))
     else:
         x, y = 0, 390
         floors.append((0, y, 400, tall, 'still'))
@@ -234,7 +234,7 @@ def field(plan, level, dice, ease):
     scene = Scene(plan['folder'])
     shape, ground, goal = plan['shape'], plan['ground'], plan['goal']
     foes = mixed(spread(plan, {'foe', 'hazard'}))
-    boss = [t for t in plan['things'] if t['role'] == 'boss'] if level == plan['levels'] - 1 else []
+    boss = [t for t in plan['things'] if t['role'] == 'boss'] if level == plan['levels'] - 1 or not foes and not plan['waves'] and not plan['timer'] else []
     rest = mixed(spread(plan, {'pickup'})) + mixed(spread(plan, {'friend', 'shop', 'post', 'hide', 'chore', 'stall', 'zone'} if shape in ('open', 'wide') else {'friend', 'shop', 'post', 'hide', 'chore', 'stall'}))
     three = plan['view'] != '2d'
     logs = []

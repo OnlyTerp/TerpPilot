@@ -69,8 +69,11 @@ func wall(c: Vector2i) -> bool:
 func hint() -> String:
 	return "Arrows %s   ·   Z undo   ·   R again" % ("slide" if ice else "push")
 
+func left_over() -> int:
+	return answers[game.level % answers.size()].length() * 3 / 2 + 8 - moves
+
 func counters() -> Array:
-	return ["Moves %d" % moves]
+	return ["Moves left %d" % maxi(0, left_over())] if game.options.get("limit") else ["Moves %d" % moves]
 
 func help():
 	var way: String = answers[game.level % answers.size()]

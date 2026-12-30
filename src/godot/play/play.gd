@@ -206,6 +206,17 @@ func screens() -> bool:
 				await end("the volume does not change")
 				return false
 			tap(KEY_RIGHT)
+			var tempo = game.tempo
+			for item in game.hud.items:
+				if item.text.begins_with("Speed"):
+					point(item.get_global_rect().get_center())
+					await step(2)
+					if game.tempo == tempo:
+						await end("the speed setting does nothing")
+						return false
+					for i in 2:
+						point(item.get_global_rect().get_center())
+						await step(2)
 			await photo("settings")
 		elif name == "Levels":
 			await photo("levels")
@@ -359,7 +370,7 @@ func move():
 		board()
 	try_extras()
 	await step(1)
-	for what in ["extra", "swoop", "chase", "shoot", "angry", "wind", "buy", "cover", "gate", "wave", "post", "combo", "build", "boss", "bite", "hook", "place", "chore", "sell", "prestige", "visitor", "hint", "bomb"]:
+	for what in ["extra", "swoop", "chase", "shoot", "angry", "wind", "buy", "cover", "gate", "wave", "post", "combo", "build", "boss", "bite", "hook", "place", "chore", "sell", "prestige", "visitor", "hint", "bomb", "bumper"]:
 		if seen.has(what) and not photos.has(what) and photos.size() < 12:
 			await photo(what)
 
@@ -786,6 +797,7 @@ func board():
 		"links.gd": bot_links()
 		"pipes.gd": bot_pipes()
 		"sort.gd": bot_sort()
+		"pinball.gd": bot_pinball()
 		"beat.gd": bot_beat()
 
 func bot_shower():
@@ -1191,6 +1203,28 @@ func bot_beams():
 		if world.mirrors[c] != int(want.get("%d,%d" % [c.x, c.y], world.mirrors[c])):
 			point(world.at(c))
 			return
+
+func bot_pinball():
+	if world.waiting:
+		only([])
+		if every(20):
+			tap(KEY_SPACE)
+		return
+	if danger:
+		only([])
+		return
+	var keys := []
+	for i in 2:
+		var pivot: Vector2 = world.LEFT_ if i == 0 else world.RIGHT_
+		var soon: Vector2 = world.ball + world.v / 30
+		var near := Geometry2D.get_closest_point_to_segment(soon, pivot, world.tip(i))
+		if world.v.y > 0 and near.distance_to(soon) < 24 and near.distance_to(pivot) > 14:
+			keys.append([LEFT, RIGHT][i])
+	if keys:
+		only(keys)
+		memory.wait = ticks + 9
+	elif ticks > memory.get("wait", 0):
+		only([])
 
 func bot_sort():
 	if world.items.is_empty() or not every(10):

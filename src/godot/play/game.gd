@@ -45,6 +45,7 @@ var left := 0.0
 var safe := 0.0
 var shield := 0
 var pace := 1.0
+var tempo := 1.0            # the speed from the settings
 var why := ""
 var shaking := 0.0
 var strength := 0.0
@@ -123,7 +124,7 @@ func load_level():
 	night = 0
 	if level == 0:
 		watch = 0
-	pace = 1.0 + .06 * level
+	pace = (1.0 + .06 * level) * tempo
 	dark = .78 if options.get("dark") else 0.0
 	combo = 0
 	combo_left = 0
@@ -172,6 +173,10 @@ func follow_rule(rule: Dictionary):
 		"shield": shield += 1
 		"fast", "slow", "big", "small", "high": boosts[rule.then] = clock + rule.get("seconds", 5.0)
 	told.emit("rule", "%s %s" % [rule.get("when"), rule.get("then")])
+
+func set_tempo(value: float):
+	pace *= value / tempo
+	tempo = value
 
 func boost(name: String) -> bool:
 	return boosts.get(name, -1.0) > clock
@@ -247,7 +252,8 @@ func done():
 	if state != "play":
 		return
 	sound.play("win")
-	burst(spot(), "gold", 40)
+	for tint in ["gold", "pink", "sky"]:
+		burst(spot(), tint, 20)
 	opened = maxi(opened, mini(level + 2, level_count))
 	tell("level")
 	if level + 1 < level_count:
@@ -355,6 +361,9 @@ func _physics_process(delta):
 				lapse[i] = turn
 				follow_rule(rules[i])
 	world.tick(delta)
+	if state == "play" and options.get("limit") and world.has_method("left_over") and world.left_over() < 0:
+		lose("last move")
+		return
 	for extra in extras():
 		if state == "play":
 			extra.tick(delta)

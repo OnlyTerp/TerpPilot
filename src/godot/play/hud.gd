@@ -99,9 +99,12 @@ func show_state(state: String):
 			var back: String = "pause" if game.before == "pause" else "title"
 			var tune := button("Music: %s" % ("on" if game.sound.music else "off"), Rect2(360, 274, 240, 46), func(): pass)
 			tune.pressed.connect(func(): game.sound.music = not game.sound.music; game.sound.set_volume(game.sound.volume); tune.text = "Music: %s" % ("on" if game.sound.music else "off"))
-			var full := button("Full screen", Rect2(360, 328, 240, 46), func(): pass)
+			var word := func() -> String: return {.75: "slow", 1.0: "normal", 1.3: "fast"}.get(game.tempo, "normal")
+			var speed := button("Speed: %s" % word.call(), Rect2(360, 320, 240, 42), func(): pass)
+			speed.pressed.connect(func(): game.set_tempo({.75: 1.0, 1.0: 1.3, 1.3: .75}[game.tempo]); speed.text = "Speed: %s" % word.call())
+			var full := button("Full screen", Rect2(360, 368, 240, 42), func(): pass)
 			full.pressed.connect(func(): get_window().mode = Window.MODE_WINDOWED if get_window().mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN)
-			button("Back", Rect2(360, 382, 240, 46), func(): game.show_state(back))
+			button("Back", Rect2(360, 416, 240, 42), func(): game.show_state(back))
 			volume.grab_focus()
 		"credits":
 			button("Back", Rect2(360, 382, 240, 46), title)
@@ -258,11 +261,16 @@ func _paint():
 		Art.words(bar, "Time ran out" if game.why == "time" else ("The %s got you" % game.why if game.why else "Try once more"), Vector2(270, 210), 20, Art.PAPER, 420)
 		Art.words(bar, "Score %d" % game.score, Vector2(270, 246), 22, Art.PAPER, 420)
 	elif game.state == "won":
+		for i in 70:                # confetti
+			var at := Vector2((i * 137) % 960 + 14 * sin(time * 2 + i), fposmod(i * 83 + time * (90 + i % 50), 560) - 10)
+			bar.draw_set_transform(at, time * 3 + i, Vector2(1, .5))
+			bar.draw_rect(Rect2(-5, -5, 10, 10), [Art.GOLD, Art.TINT.pink, Art.TINT.sky, Art.TINT.green][i % 4])
+		bar.draw_set_transform(Vector2.ZERO)
 		Art.hero(bar, game.hero, Vector2(480, 214 + 5 * sin(time * 6)), 30, time)
 		Art.words(bar, "Score %d" % game.score + ("     Best %d" % game.best if game.options.get("best") else "") + ("     Time %.1f" % game.watch if game.options.get("watch") else ""), Vector2(270, 284), 22, Art.PAPER, 420)
 		var end: Dictionary = game.options.get("ending", {})
 		if end:
-			Art.figure(bar, end.look, end.tint, Vector2(480, 66 - 6 * sin(time * 2)), 46, time)
+			Art.figure(bar, end.look, end.tint, Vector2(800, 270 - 8 * sin(time * 2)), 104, time)
 			Art.plate(bar, Rect2(170, 446, 620, 44), Color(Art.INK, .9), 12, 0)
 			Art.words(bar, end.text, Vector2(170, 475), 20, Art.PAPER, 620)
 	elif game.state == "settings":

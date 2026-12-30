@@ -35,8 +35,11 @@ func setup(index: int):
 func hint() -> String:
 	return "Click a mirror to turn it, or arrows and Space"
 
+func left_over() -> int:
+	return mirrors.size() + 6 - turns
+
 func counters() -> Array:
-	return ["Turns %d" % turns]
+	return ["Moves left %d" % maxi(0, left_over())] if game.options.get("limit") else ["Turns %d" % turns]
 
 func help():
 	for part in answers[game.level % answers.size()].split(";"):

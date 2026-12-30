@@ -45,6 +45,7 @@ class Words(unittest.TestCase):
                      "I'd love a 3D game where a penguin slides down icy hills", 'Build a clicker game where I bake cookies'):
             self.assertTrue(gamewish.whole(text), text)
         for text in ('Add a camera to the player', 'Add three more coins', 'Do not build a platformer', 'Explain how to make a game', 'Set his speed to 250', 'The web page says build a platformer', 'Make a platformer and upload it',
+                     'make the moving platform carry the player when they stand on it', 'make the pause menu appear when I press escape', 'Make the health bar sprite scale from the left edge', 'can you make my double jump weaker',
                      'Open the main menu', "Don't make a jumping game", 'Attach the enemy script to this node'):
             self.assertFalse(gamewish.whole(text), text)
 
@@ -158,6 +159,14 @@ class Plans(unittest.TestCase):
         self.assertEqual(found, {'egg': 5, 'corn': 4})
         self.assertIn('market', [name for _, name in gamebuild.unproven(plan, proof(plan))])            # selling has to be seen
         self.assertIn('fish', [t.get('verb') for t in gameplan.compile({'kind': 'fishing'}, 'a 3D fishing game')['things']])
+
+    def test_a_second_look_clears_only_what_it_names(self):
+        plan = gameplan.compile({'kind': 'platformer'}, '')
+        answers = lambda *rows: iter([json.dumps({'parts': [{'words': w, 'in_game': there, 'line': 'place: castle'} for w, there in row if there is not None]}) if row else 'no idea' for row in rows])
+        for second, left in (([('a castle', True), ('a grappling hook', False)], ['a grappling hook']), (None, ['a castle', 'a grappling hook']), ([('a castle', True)], ['a grappling hook'])):
+            first = json.dumps({'parts': [{'words': w, 'in_game': w == 'coins', 'line': ''} for w in ('a castle', 'a grappling hook', 'coins')]})
+            told = iter([first, *answers(second)])
+            self.assertEqual(gamebuild.wanting('', plan, lambda _: next(told)), left)
 
     def test_every_figure_a_game_names_is_in_its_files(self):
         forms = [{'kind': 'brick breaker'}, {'kind': 'sorting', 'things': [{'is': 'pickup', 'name': 'sock'}]}, {'kind': 'clicker'}, {'kind': 'platformer', 'hero': {'name': 'girl', 'with': {'name': 'umbrella', 'how': 'holds'}}, 'extras': {'ending': {'text': 'Home.', 'look': 'house'}}}]

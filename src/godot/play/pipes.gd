@@ -36,8 +36,11 @@ func setup(index: int):
 func hint() -> String:
 	return "Click a pipe to turn it, or arrows and Space   ·   R again"
 
+func left_over() -> int:
+	return answers[game.level % answers.size()].count(";") * 4 + 10 - turns
+
 func counters() -> Array:
-	return ["Turns %d" % turns]
+	return ["Moves left %d" % maxi(0, left_over())] if game.options.get("limit") else ["Turns %d" % turns]
 
 func help():
 	for part in answers[game.level % answers.size()].split(";"):

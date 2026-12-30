@@ -222,7 +222,7 @@ def singular(word):
     return word
 
 
-PHRASES = {'boost pad': 'arrow', 'speed pad': 'arrow', 'lily pad': 'leaf', 'lilypad': 'leaf', 'ice block': 'icecube', 'ice cube': 'icecube', 'fuel can': 'battery', 'gas can': 'battery', 'oil can': 'battery', 'jerry can': 'battery', 'soda can': 'cup', 'flower pot': 'plant', 'honey pot': 'honey', 'treasure map': 'book', 'ice cream': 'candy', 'fire fly': 'fly', 'black hole': 'hole', 'space ship': 'rocket'}
+PHRASES = {'boost pad': 'arrow', 'speed pad': 'arrow', 'lily pad': 'leaf', 'lilypad': 'leaf', 'oil slick': 'hole', 'slick': 'hole', 'ice block': 'icecube', 'ice cube': 'icecube', 'fuel can': 'battery', 'gas can': 'battery', 'oil can': 'battery', 'jerry can': 'battery', 'soda can': 'cup', 'flower pot': 'plant', 'honey pot': 'honey', 'treasure map': 'book', 'ice cream': 'candy', 'fire fly': 'fly', 'black hole': 'hole', 'space ship': 'rocket'}
 
 
 def known(words):
@@ -254,4 +254,7 @@ def look(like, name='', tint='', fallback='star'):
     last = re.findall(r'[a-z]+', str(name).casefold())[-1:]
     vague = last and last[0] in VAGUE and known(like)            # "the boss" says nothing about how it looks
     figure = vague or next((f for p, f in PHRASES.items() if p in ' '.join(singular(w) for w in re.findall(r'[a-z]+', str(name).casefold()))), None) or known(' '.join(last)) or known(like) or known(name) or next(iter(difflib.get_close_matches(str(like).casefold(), LOOKS, 1, .82)), None) or fallback
-    return figure, color(tint, LOOKS[figure][0])
+    hue = color(tint, LOOKS[figure][0])
+    if len(re.findall(rf'\b{hue}\b', LOOKS[figure][1])) > 1:
+        hue = LOOKS[figure][0]              # its spots would vanish in that colour
+    return figure, hue

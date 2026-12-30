@@ -139,6 +139,8 @@ def unproven(plan, proof):
         out.append((('thing', plan.parts['pest']['name']), plan.parts['pest']['name']))
     if plan.parts.get('danger') and not did('hurt', plan.parts['danger']['name']):
         out.append((('thing', plan.parts['danger']['name']), plan.parts['danger']['name']))
+    if plan['kind'] == 'pinball' and not did('bumper'):
+        out.append((('option', 'bumper'), 'the bumpers'))
     if plan['kind'] == 'sort' and plan.parts['style'] == 'recipe' and not did('order'):
         out.append((('option', 'order'), 'the orders'))
     if o.get('story') and not did('skip text'):
@@ -249,7 +251,10 @@ def settle(plan, order, trial, check=lambda: None, compile_=gameplan.compile, mo
             made.plan, made.files, made.proof = plan, files, proof
             return made
         form = plan.form
-        if why and turn == most - 2:            # one more: the bare frame of this kind, which is known to work
+        boss = next((t for t in plan['things'] if t['role'] == 'boss' and t['name'] == str(proof.get('why') or '')), None)
+        if why and boss and not form.get('mild') and turn < most - 2:
+            form['mild'] = True                 # a boss that can be beaten is better than none
+        elif why and turn == most - 2:            # one more: the bare frame of this kind, which is known to work
             for t in list(gameplan.rows(form.get('things'))):
                 made.left.append(his_words(plan, str(t.get('name'))) or str(t.get('name')))
             form = {k: form[k] for k in ('title', 'kind', 'theme', 'hero', 'goal') if k in form}
@@ -270,8 +275,6 @@ def settle(plan, order, trial, check=lambda: None, compile_=gameplan.compile, mo
             out = next((t for t in pieces if t['name'] == culprit), None) or next((t for t in pieces if t['role'] == 'hazard'), None) or (pieces[0] if pieces else None)
             if plan['floors']:
                 form = without(form, ('floor', plan['floors'][-1]), '')
-            elif out and out['role'] == 'boss' and not form.get('mild'):
-                form['mild'] = True             # a boss that can be beaten is better than none
             elif out:
                 form = without(form, ('thing', out['name']), '')
                 made.left.append(his_words(plan, out['name']) or out['name'])
@@ -290,7 +293,15 @@ def wanting(order, plan, ask):
         found = gameplan.judged(ask(gameplan.judge_prompt(order, plan, ['it is about to be built'])))
     except ValueError:
         found = None
-    return [w for w in dict.fromkeys(plan.new if found is None else found) if not gameplan.sure(w, plan)]
+    missing = [w for w in dict.fromkeys(plan.new if found is None else found) if not gameplan.sure(w, plan)]
+    if missing and found is not None:
+        # A second look at these alone: names, places and other words for the same thing are often taken for missing ones
+        try:
+            there = gameplan.granted(ask(gameplan.second_prompt(order, plan, missing)))
+        except ValueError:
+            there = []
+        missing = [w for w in missing if not any(gameplan.alike(w, t) for t in there)]        # what it does not mention stays missing
+    return missing
 
 
 def invent(made, order, ask, trial, wishes, check=lambda: None):
