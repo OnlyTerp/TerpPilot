@@ -8,7 +8,8 @@
       .keep(changes)        takes these over into the real files. Gives Kept, with the way back
       .drop()               throws the copy away
 
-The kernel does it, with namespaces and overlayfs, and without any rights that the user does not have. Some distributions forbid that: then there is no copy, and why_not says so.
+The kernel does it, with namespaces and overlayfs, and without any rights that the user does not have. Ubuntu lets only programs that it knows do that, and one of these is bubblewrap: where TerpPilot itself
+may not, it asks the bubblewrap that Ubuntu ships, which keeps the command under Ubuntu's own rules. A system that allows neither has no copy, and why_not says so.
 """
 from __future__ import annotations
 
@@ -32,12 +33,15 @@ from .core import Halt, Trouble, Unsure, folder
 from .services.commands import shell
 
 INSIDE = Path(__file__).with_name("layer_inside.py")
+BWRAP = "/usr/bin/bwrap"                # only the one of the distribution: its rules are for this file
 SECONDS, ROOM = 10, 2 << 30             # what a trial may take: longer, or more on the disk, and it is given up
 EMPTY = ("/tmp", "/var/tmp", "/dev/shm")
 # A command that speaks of these places means something that is not in the copy.
 ELSEWHERE = re.compile(r"(?<![\w.~-])/(?:tmp|var/tmp|run|dev/(?!null\b|zero\b|u?random\b|full\b|std(?:in|out|err)\b|fd\b)|proc|sys)(?![\w.-])|\$\{?(?:TMPDIR|XDG_RUNTIME_DIR)\b")
 KINDS = ("new", "changed", "gone", "moved", "mode")
 _why: str | None = None
+_by_bwrap = False                       # which of the two ways this PC has. why_not finds out
+_bare: dict[str, bool] = {}             # disks that bubblewrap can lay nothing over
 
 
 @dataclass(frozen=True)
@@ -187,27 +191,90 @@ def wipe(at: str | Path) -> None:
 
 def why_not() -> str:
     """Asked of the kernel itself, and only once: what a distribution allows is written down nowhere that all of them share."""
-    global _why
+    global _why, _by_bwrap
     if _why is None:
-        own = str(folder("cache"))
-        d = ""
-        try:
-            d = tempfile.mkdtemp(prefix=".terppilot-", dir=own if own.startswith(home() + "/") else home())
-            os.mkdir(f"{d}/c")
-            for n in ("a", "c/x"):
-                open(f"{d}/{n}", "w").close()
-            with Layer([d]) as lay:                 # a folder that is deleted and made again is what needs the most of the file system
-                got = lay.run("rm a && : > b && rm -r c && mkdir c && : > c/y", cwd=d, limit=5)
-                fine = got.whole and {(c.kind, os.path.relpath(c.path, os.path.realpath(d))) for c in lay.changes()} == {("gone", "a"), ("new", "b"), ("gone", "c/x"), ("new", "c/y")}
-                _why = "" if fine else "a copy of your files does not work right here"
-        except Trouble as e:
-            _why = str(e)
-        except OSError as e:
-            _why = f"there is no room for a copy ({e.strerror})"
-        finally:
-            if d:
-                shutil.rmtree(d, ignore_errors=True)
+        _by_bwrap = False
+        _why = _try()
+        if _why and bubblewrap():
+            _by_bwrap = True
+            if _try():
+                _by_bwrap = False       # what is said is why it does not go the plain way
+            else:
+                _why = ""
     return _why or _hangs()
+
+
+def bubblewrap() -> bool:
+    """Is it here, and new enough to lay one folder over another? That came with 0.11, and one that is setuid must not do it."""
+    try:
+        return not os.stat(BWRAP).st_mode & stat.S_ISUID and "--overlay-src" in subprocess.run([BWRAP, "--help"], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def _try() -> str:
+    """Makes a copy and changes something in it. "" if that went as it should."""
+    own = str(folder("cache"))
+    d = ""
+    try:
+        d = tempfile.mkdtemp(prefix=".terppilot-", dir=own if own.startswith(home() + "/") else home())
+        os.mkdir(f"{d}/c")
+        for n in ("a", "c/x"):
+            open(f"{d}/{n}", "w").close()
+        with Layer([d]) as lay:                 # a folder that is deleted and made again is what needs the most of the file system
+            got = lay.run("rm a && : > b && rm -r c && mkdir c && : > c/y", cwd=d, limit=5)
+            fine = got.whole and {(c.kind, os.path.relpath(c.path, os.path.realpath(d))) for c in lay.changes()} == {("gone", "a"), ("new", "b"), ("gone", "c/x"), ("new", "c/y")}
+            return "" if fine else "a copy of your files does not work right here"
+    except Trouble as e:
+        return str(e)
+    except OSError as e:
+        return f"there is no room for a copy ({e.strerror})"
+    finally:
+        if d:
+            shutil.rmtree(d, ignore_errors=True)
+
+
+def _wrapped(job: dict) -> list[str]:
+    """The same copy as layer_inside.py makes, in the words of bubblewrap. What comes later lies over what came before."""
+    trial, share = job["trial"], job["share"]
+    room = str(os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") // 4)
+    out = ["--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-uts", *["--unshare-net"] * trial, "--as-pid-1", "--die-with-parent", "--ro-bind", "/", "/"]
+    if not trial:
+        out += ["--dev-bind", "/dev", "/dev"]
+    mounts = [m for m, _ in _mounted()]
+    for r, (upper, work) in zip(job["roots"], job["layers"]):
+        if r not in job["bare"]:
+            out += ["--overlay-src", r, "--overlay", upper, work, r]
+            for m in dict.fromkeys(mounts):
+                if m.startswith(r.rstrip("/") + "/") and m not in job["roots"]:
+                    out += ["--ro-bind-try", m, m]
+    if trial:
+        out += ["--perms", "0755", "--size", "65536", "--tmpfs", "/dev"]
+        for n in ("null", "zero", "full", "random", "urandom"):
+            out += ["--dev-bind", f"/dev/{n}", f"/dev/{n}"]
+        for n, to in (("fd", "/proc/self/fd"), ("stdin", "/proc/self/fd/0"), ("stdout", "/proc/self/fd/1"), ("stderr", "/proc/self/fd/2")):
+            out += ["--symlink", to, f"/dev/{n}"]
+    for m in job["empty"]:
+        if os.path.isdir(m) and not os.path.islink(m):
+            out += ["--perms", "0700" if m.startswith("/run/user/") else "1777", "--size", room, "--tmpfs", m]
+        elif os.path.exists(m) and not os.path.islink(m):
+            out += ["--dev-bind", "/dev/null", m]
+    for src, at in share:
+        out += ["--bind", src, at]
+    return [*out, "--proc", "/proc", "--chdir", "/", "--"]
+
+
+def _lays(root: str) -> bool:
+    """Can a copy be laid over this disk? Many a USB stick has a file system that cannot. It is there to be read then."""
+    if root not in _bare:
+        with tempfile.TemporaryDirectory(prefix=f"terppilot-{os.getuid()}-", dir="/var/tmp") as d:
+            for n in ("up", "work"):
+                os.mkdir(f"{d}/{n}")
+            try:
+                _bare[root] = subprocess.run([BWRAP, "--ro-bind", "/", "/", "--overlay-src", root, "--overlay", f"{d}/up", f"{d}/work", root, "--", "/bin/true"], stdin=subprocess.DEVNULL, capture_output=True, timeout=5).returncode != 0
+            except (OSError, subprocess.TimeoutExpired):
+                _bare[root] = True
+    return not _bare[root]
 
 
 class Layer:
@@ -223,6 +290,7 @@ class Layer:
                 os.mkdir(p, 0o700)
             self.layers.append(pair)
         self.p: subprocess.Popen | None = None
+        self.first = -1                             # with bubblewrap: a handle on the first process in there. When that one ends, all of them do
         self.began = os.stat(self.at).st_ctime_ns               # by the clock of the files: whatever is younger than this was changed by somebody else
 
     def _where(self) -> str:
@@ -251,13 +319,21 @@ class Layer:
         run = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
         job = dict(trial=trial, at=str(self.at), hold=hold, roots=self.roots, layers=self.layers, empty=[*EMPTY, run, *hide], share=share, limits=limits, cwd=str(cwd), args=args, env=env)
         tell, says = os.pipe()
+        who, tells = os.pipe()
         try:
-            self.p = subprocess.Popen([sys.executable, "-I", "-S", str(INSIDE), str(says)], stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT if out == subprocess.PIPE else out, pass_fds=[says], start_new_session=True, env={"PATH": os.defpath, "LC_ALL": "C.UTF-8"})
+            if _by_bwrap:
+                job.update(made=True, bare=[r for r in self.roots[1:] if not _lays(r)])
+                start = [BWRAP, "--info-fd", str(tells), *_wrapped(job), sys.executable, "-I", "-S", "-c", INSIDE.read_text("utf-8"), str(says)]     # its text, as the file may lie where it cannot be seen from in there
+            else:
+                start = [sys.executable, "-I", "-S", str(INSIDE), str(says)]
+            self.p = subprocess.Popen(start, stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT if out == subprocess.PIPE else out, pass_fds=[says, tells], start_new_session=True, env={"PATH": os.defpath, "LC_ALL": "C.UTF-8"})
         except OSError as e:
             os.close(tell)
+            os.close(who)
             raise Trouble(f"the copy could not be made ({e.strerror})") from None
         finally:
             os.close(says)
+            os.close(tells)
         try:
             self.p.stdin.write(json.dumps(job).encode())
             self.p.stdin.close()
@@ -267,6 +343,12 @@ class Layer:
         while not first.endswith(b"\n") and select.select([tell], [], [], 10)[0] and (c := os.read(tell, 1)):
             first += c
         said = json.loads(first) if first.endswith(b"\n") else {"why": "it did not answer"}
+        if _by_bwrap and (m := re.search(rb'"child-pid": (\d+)', os.read(who, 4096) if select.select([who], [], [], 0)[0] else b"")):
+            try:
+                self.first = os.pidfd_open(int(m[1]))
+            except OSError:
+                pass                    # it is over already
+        os.close(who)
         self.bare = tuple(said.get("bare", ()))
         if not said.get("up"):
             self._end()
@@ -275,9 +357,16 @@ class Layer:
         return tell
 
     def _end(self) -> None:
-        p = self.p
+        p, first, self.first = self.p, self.first, -1
         if p is None:
             return
+        if first >= 0:                  # bubblewrap waits until the last one in there is gone, but only if it is not ended itself
+            try:
+                signal.pidfd_send_signal(first, signal.SIGKILL)
+                p.wait(3)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            os.close(first)
         for how, wait in ((signal.SIGTERM, 1), (signal.SIGKILL, 2)):
             if p.poll() is None:
                 try:

@@ -1,6 +1,7 @@
 """layer.py on the kernel that is here: a command in the copy changes nothing outside, reaches nobody, and leaves nothing behind.
 
-Needs an ordinary user whose system allows namespaces. As root, in most containers, and on Ubuntu from 24.04 it is left out, and says why."""
+Everything is asked of both ways to a copy: the one that TerpPilot makes itself, and the one of bubblewrap, for Ubuntu. Needs an ordinary user whose system allows namespaces, or bubblewrap 0.11.
+As root, and in most containers, it is left out, and says why."""
 import os
 import pwd
 import socket
@@ -17,8 +18,8 @@ from terp.core import Halt, Trouble
 from terp.layer import Layer
 
 
-@pytest.fixture
-def home(monkeypatch):
+@pytest.fixture(params=["itself", "bubblewrap"])
+def home(request, monkeypatch):
     real = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
     if not os.access(real, os.W_OK) or (real + "/").startswith(("/tmp/", "/var/tmp/")):
         pytest.skip("this user has no home folder to try it in")
@@ -30,10 +31,16 @@ def home(monkeypatch):
     for x in ("TERPPILOT_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"):
         monkeypatch.delenv(x, raising=False)
     monkeypatch.setenv("HOME", str(at))
-    monkeypatch.setattr(layer, "_why", None)
+    by = request.param == "bubblewrap"
+    if by and not layer.bubblewrap():
+        pytest.skip("no bubblewrap here that can do it")
+    monkeypatch.setattr(layer, "_by_bwrap", by)
+    monkeypatch.setattr(layer, "_bare", {})
     try:
-        if why := layer.why_not():
+        if why := layer._try():
+            assert not os.environ.get("TERP_COPIES") and any(x in why for x in ("EPERM", "EACCES", "as root", "did not answer")), why
             pytest.skip(f"no copies here: {why}")
+        monkeypatch.setattr(layer, "_why", "")
         yield at
     finally:
         layer.wipe(top)

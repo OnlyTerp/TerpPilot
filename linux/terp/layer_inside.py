@@ -127,6 +127,8 @@ def main() -> None:
     if not uid:
         fail("not as root")
     libc.prctl(1, signal.SIGKILL, 0, 0, 0)                                      # it does not outlive TerpPilot
+    if job.get("made"):                                                         # by bubblewrap, on a system that lets only that one do it. This is the first process in there already
+        return tend(job, trial, job["bare"])
     ok(libc.unshare(NEWUSER | NEWNS | NEWPID | NEWIPC | NEWUTS | (NEWNET if trial else 0)), "unshare")
     for name, text in (("setgroups", "deny"), ("uid_map", f"{uid} {uid} 1"), ("gid_map", f"{gid} {gid} 1")):
         try:
@@ -201,6 +203,11 @@ def inside(job: dict, trial: bool) -> None:
         mount(f"/proc/self/fd/{src}", at, flags=BIND | REC)
         os.close(src)
     mount("proc", "/proc", "proc", NOSUID | NODEV | 8)                          # without this one, other programs of the user stand in it
+    tend(job, trial, bare)
+
+
+def tend(job: dict, trial: bool, bare: list[str]) -> None:
+    """Starts the command and looks after it, in a copy that is there."""
     for what, most in job.get("limits", {}).items():
         try:
             resource.setrlimit(getattr(resource, "RLIMIT_" + what), (most, most))
