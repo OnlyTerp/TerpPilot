@@ -37,7 +37,7 @@ OURS = {" ".join(words.clean(k)) for k in KNOWN + RIVALS}
 SPOKEN = {w for k in OURS for w in k.split()} | {"un" + v for v in TURNS} | set(TURNS)
 FITS = 5.5              # so much less likely than what was written may the "un" be: the word "and" that was really said is mostly 10 to 20 away. Measured with generated voices
 ODD = 12.0              # and so much where nobody would say what was written: "on mute the music", "I mute my mic"
-BARE = re.compile(r"(?:(?:it|that|this|me|(?:(?:my|the) )?(?:mic|mike|microphone|sound|audio|volume|music)|the last (?:one|thing|step|change)|all of (?:it|that))(?: |$))?(?:(?:now|please|again|(?:in|on|and) (?:obs|discord|zoom|teams|slack|spotify|chrome))(?: |$))*")         # said like that it is an order and no remark: "I mute the TV during ads" is one
+BARE = re.compile(r"(?:(?:it|that|this|me|(?:(?:my|the) )?(?:mic|mike|microphone|sound|audio|volume|music)|the last (?:one|thing|step|change)|all of (?:it|that)|what you (?:just )?did|(?:that |it )?(?:go back|(?:that|it) (?:was|is) wrong|that's wrong))(?: |$))?(?:(?:now|please|again|(?:in|on|and) (?:obs|discord|zoom|teams|slack|spotify|chrome))(?: |$))*")         # said like that it is an order and no remark: "I mute the TV during ads" is one
 SURE = 16.0             # so much if something was just done, or he had it muted: some voices say "undo that" just as others say "and do that"
 AMID = 5.0              # and only so much in the middle of a sentence, or if what has just happened speaks against it
 SNAP, SNAPS = .34, (7.0, 3.5)        # how far a whole command may sound from what was written, and how much less likely it may be: "ticket" is nothing to say, "start it" may be meant
@@ -64,7 +64,7 @@ def undone(text):
         return None
     un, verb = (m["un"] or "ado").lower(), (m["verb"] or "do").lower()
     odd = un not in ("and", "i", "i'm", "i am", "in", "one", "um", "uhm")
-    if MORE.search(m["rest"]) and not odd or verb == "do" and not re.match(r"\s+\w", m["rest"]):
+    if MORE.search(m["rest"]) and not odd:
         return None
     if un in ("i", "i'm", "i am") and not BARE.fullmatch(" ".join(words.clean(m["rest"]))):
         return None
@@ -103,8 +103,8 @@ def mend(text, judge=None, state=lambda verb, what: None):
     if found := undone(text):
         new, verb, what, most = found
         there = state(verb, what)
-        if verb == "do" and there != SURE:
-            return text                         # nothing was done that could be undone
+        if verb == "do" and (there != SURE or "again" in what):
+            return text                         # nothing was done that could be undone, or "and do it again"
         if not weigh:
             return new if there == SURE and BARE.fullmatch(what) else text
         there = None if there == SURE and not BARE.fullmatch(what) else there       # "and do the paste right now": then the sound has to say it plainly

@@ -28,11 +28,11 @@ def judge(far, own=-3.0):
 
 near = lambda text, far, state=twins.SURE: twins.mend(*judge(far)(text), lambda verb, what: state)
 for wrote, meant in {"And do that.": "Undo that.", "Hey Terp and do that.": "Hey Terp undo that.", "and do the rename": "Undo the rename", "On mute.": "Unmute.", "On mute my mic.": "Unmute my mic.", "I mute my mic and OBS.": "Unmute my mic in OBS.",
-                     "Ado the rename.": "Undo the rename.", "A mute Discord for me.": "Unmute Discord for me.", "Oops, and do that now.": "Oops, undo that now.", "That's not right. And do it.": "That's not right. Undo it."}.items():
+                     "Ado the rename.": "Undo the rename.", "And do.": "Undo.", "And do that, go back.": "Undo that, go back.", "A mute Discord for me.": "Unmute Discord for me.", "Oops, and do that now.": "Oops, undo that now.", "That's not right. And do it.": "That's not right. Undo it."}.items():
     got = near(wrote, 4); check(f"{wrote!r}, and the sound fits the other as well: {meant!r}", got.lower() == meant.lower(), got)
 for wrote in ("And mute the mic.", "And mute it.", "I mute my mic."):
     got = near(wrote, 11, None); check(f"{wrote!r} that was really said stays", got == wrote, got)
-for wrote in ("And do that for me.", "And do that too.", "I mute the TV during ads.", "I do the dishes now.", "I like it when you do that.", "And pin it to the top.", "And then we do that.", "I'm like, wow.", "And do.", "Open the settings. And check it."):
+for wrote in ("And do that for me.", "And do that too.", "And do it again.", "I mute the TV during ads.", "I do the dishes now.", "I like it when you do that.", "And pin it to the top.", "And then we do that.", "I'm like, wow.", "Open the settings. And check it."):
     got = near(wrote, 0); check(f"{wrote!r} is no such command, however it sounds", got == wrote, got)
 check("something was just done, so a little less will do", near("And do that.", 14) == "Undo that.")
 check("nothing was done: there is nothing to undo", near("And do that.", 0, None) == "And do that." and near("And do that.", 0, twins.AMID) == "And do that.")
