@@ -1,7 +1,7 @@
 name: android
 on:
   push:
-    branches: [main, next, omp/next-phonemate]
+    branches: [main, next]
     paths: ['android/**', .github/workflows/android.yml]
   pull_request:
     paths: ['android/**', .github/workflows/android.yml]
@@ -24,30 +24,4 @@ jobs:
       - name: The Java that is on this machine already
         run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
       - name: Private words, build and tests
-        if: github.ref != 'refs/heads/omp/next-phonemate'
         run: python3 lab/check.py
-      - name: PhoneMate preview and isolated PC
-        if: github.ref == 'refs/heads/omp/next-phonemate'
-        run: |
-          grep -E '^(aiohttp|cryptography)[<>=]' ../requirements.txt > "$RUNNER_TEMP/phone.txt"
-          python3 -m pip install -r "$RUNNER_TEMP/phone.txt"
-          python3 ../lab/phonecrew_test.py Android -v
-          ./gradlew :app:assembleDebug :app:assembleRelease
-          python3 -c "from lab.check import check_private,check_app; assert not (bad:=check_private()+check_app()), bad"
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all-android.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: PhoneMate on Android 14
-        if: github.ref == 'refs/heads/omp/next-phonemate'
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          arch: x86_64
-          profile: pixel_5
-          disable-animations: true
-          script: python3 -u android/lab/crew_walk.py
-      - uses: actions/upload-artifact@v4
-        if: always() && github.ref == 'refs/heads/omp/next-phonemate'
-        with:
-          name: phonemate
-          path: android/phone-pictures
