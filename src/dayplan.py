@@ -51,7 +51,7 @@ ZONE_FIRST = re.compile(rf"^(?:in )?({'|'.join(ZONES)}) (?:local )?time(?: zone)
 ACTIONS = dict(move=r'move|reschedule|shift|push|postpone|slide|change|bump|switch|delay|bring|put|take|make|set|relocate|transfer|defer',
                invite=r'invite|add|loop|include|bring|invitation|send|join',
                cancel=r'cancel|delete|remove|drop|call off|scrap|take|strike|ditch|cut|scratch|pull|erase|axe',
-               clear=r'clear|free (?:up|my|the|this)|empty|wipe|cancel|remove|delete|drop|scrap|block off|open up')
+               clear=r'clear|free (?:up|my|the)|empty|wipe|cancel|remove|delete|drop|scrap|block off|open up')
 SPOKEN_CLOCK = re.compile(rf"\b({agenda._T})\b")
 
 
