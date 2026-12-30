@@ -103,8 +103,8 @@ def chosen(text):
 
 class Jobs:
     DO, PAGE = {"jobs"}, ("jobs",)
-    PROMPT = '{"do":"jobs"}  "what was I doing?", "what is still open?": all that runs, waits or stopped'
-    SHORT = '''jobs: {"do":"jobs"} "what was I doing?"'''
+    PROMPT = '{"do":"jobs"}  all he gave you to do: "are you done?", "what\'s open?"'
+    SHORT = '''jobs: {"do":"jobs"} all he gave you to do: "are you done?"'''
 
     def __init__(self, host):
         self.host, self.pressed, self.stores = host, threading.Lock(), {}
@@ -254,6 +254,11 @@ class Jobs:
         """After any other request a bare number is about that one, and no longer about this list."""
         if self.shown[0] and not self.asked(goal) and not any(isinstance(x, dict) and x.get("do") == "jobs" for x in r.get("steps") or ()):
             self.shown = [], -99.0
+
+    def around(self):
+        """For the planner, with every request while there are any: only how many. Without it, it said that it had no record of what he had asked for."""
+        n = len(self.rows())
+        return f"What he gave you to do: {n} on your list. What you were doing, did, finished or have open for him, and one of them by its number: the jobs step, which reads the list to him. Never from memory, from a document or as a habit list. What he did himself in a program, a tab, a file, a print or an order is no such job." if n else ""
 
     def aside(self, text):
         """The list as one line, while something else is being done. Nothing is started or ended for it."""

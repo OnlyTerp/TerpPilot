@@ -29,7 +29,7 @@ class Script:
     kill = drop = staticmethod(lambda *a: True)
     def ask(self, text, on_text=None, picture=None):
         self.told = text; ids = re.findall(rf"\[(\d+)\] \w+ {re.escape(json.dumps(self.press)[:-1])}", text) if self.press else []; self.press = None
-        on_text("".join(json.dumps(s) + "\n" for s in (list(self.steps) or [dict(do="click", id=int(ids[-1])), dict(do="look")] if ids else [dict(do="fail", say="I can't do that.")]))); self.steps = ()
+        on_text("".join(json.dumps(s) + "\n" for s in (list(self.steps) or ([dict(do="click", id=int(ids[-1])), dict(do="look")] if ids else [dict(do="fail", say="I can't do that.")])))); self.steps = ()
 
 
 hands = Hands("yours"); hands.call("set_agent_cursor_enabled", enabled=False); asked = []
