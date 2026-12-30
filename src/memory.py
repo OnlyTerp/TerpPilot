@@ -325,7 +325,7 @@ class Memory:
             self.changed.append((add, drop, time.time(), old, took, added))
             mark = step["mark"] = len(self.changed) - 1
         said = "Everything I knew about you is back." if bare else "Forgot all of it again." if whole else f"Forgot that again: {'; '.join(add)}." if add else f"Remembered that again: {'; '.join(drop)}."
-        undo.note(self.host, "note", said[:200], (lambda: self.back(dict(mark=mark)) and None) if add or drop or bare or whole else undo.gone("I knew that before you said it, so there is nothing to forget."))
+        undo.note(self.host, "note", said[:200], (lambda: self.back(dict(mark=mark)) and None) if add or drop or bare or whole else undo.gone("I knew that before you said it, so there is nothing to forget."), noted=bool(add) and not (drop or bare or whole))
         self.show()
 
     def back(self, step):

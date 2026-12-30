@@ -355,5 +355,6 @@ More: [Privacy](PRIVACY.md).
 - "Never look at Chase." "What's private?"
 - "What leaves this PC?" "What do you have on me?"
 - "Forget the last ten minutes." "Delete everything you have on me."
+- "Forget that." Right after "Remember that ...": it forgets the note you have just given.
 
 Something went wrong? Say so: "That was wrong, you should have clicked home." It writes that down with what it had just done, in `data/feedback.md` on your PC.
