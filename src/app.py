@@ -2789,7 +2789,9 @@ class Session:
             if close and self.far() and words.quiets(words.last(left)):
                 left = words.last(left)                 # its own words came back too garbled to know them, but the end was loud, and that was he
             over = close and (words.is_enough(left) or words.says_no(left) or words.mode(left) in ("hush", "hold"))      # a word or two of his in the middle of its own
-            if not left or self.far() and not (over or words.is_stop(left) or self.pending and words.verdict(left) is False):
+            # As it begins to talk, the echo canceller takes most of his voice away, so all but the first sound seems to come from afar. An order with none of its own words in it is his all the same
+            his = close and not self.pending and words.clean(left) == words.clean(text) and (words.has_order(left) or reflex.shaped(reflex.gist(left)))
+            if not left or self.far() and not (over or his or words.is_stop(left) or self.pending and words.verdict(left) is False):
                 return
             text = text if self.pending else left       # a yes is never put together from pieces
         text = text if self.mode == "dictate" else addressed.plain(words.names(text))        # before anything looks at it: "hold on a second, Terra Pilot". What he dictates stays as it is
