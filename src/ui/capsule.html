@@ -418,7 +418,7 @@ function steps(near){const box=$('trail'),rows=trailed(near);if(rows.length&&!bo
  box.replaceChildren(...rows.map(([as,t,tag,bad])=>{const li=document.createElement('li'),a=document.createElement('span');li.className=as;a.textContent=t;li.append(a);if(tag){const e=document.createElement('em');e.textContent=tag;if(bad)e.className='bad';li.append(e)}return li}))}
 /* While he types: the work that is going on, or else the last answer, until it is old */
 function above(){const fresh=answer&&now()-answer.at<120000,note=quiet&&late&&now()-late.at<120000&&!(answer&&answer.at>late.at),       // nobody says a note or some news aloud, so with Silent on it shows over the box as well
-  [a,b]=!typing||holding?[]:earlyType?[T(text[0]),typeHint()]:!ready?text[1]?text.map(T):['',T(text[0])]:busy?[wanted===text[0]?'':wanted,text[0]]:note?['',late.text]:fresh?[answer.ask,answer.text]:deaf&&!knew&&!quiet&&how!=='none'?[afar?'No microphone here':'',T(unheard())]:[],box=$('told');
+  [a,b]=!typing||holding?[]:earlyType?[T(text[0]),typeHint()]:!ready?text[1]?text.map(T):['',T(text[0])]:busy?[wanted===text[0]?'':wanted,text[0]]:way==='practice'?['',T('Practice')]:note?['',late.text]:fresh?[answer.ask,answer.text]:deaf&&!knew&&!quiet&&how!=='none'?[afar?'No microphone here':'',T(unheard())]:[],box=$('told');
  box.hidden=!b;[a,b].forEach((t,i)=>{if(box.children[i].textContent!==(t||''))box.children[i].textContent=t||''})}
 /* A long path goes on in the next line after a slash. What he copies stays the same */
 function folders(){const s=$('sub'),all=s.textContent.split(/(?<=[\\/])(?=[^\\/\s])/);if(all.length>1)s.replaceChildren(...all.flatMap((t,i)=>i?[document.createElement('wbr'),t]:[t]))}
@@ -554,8 +554,10 @@ function on(m){counted(m);
  case'dwell':if(holding&&m.of===of_){dwell=m.dwell;rested()}break;
  case'press':if(holding){hand=m.how||true;aim(keys)}break;
  case'held':if(!holding)break;holding=false;mark();if(ringer)asking=now(),comes();{const k=keys;keys=false;if(way==='hold')on({t:'mode',to:way,here:apart});else if(next)say(...next);else if(m.yes)say(text[0].replace(/\?$/,''),'',busy?'':'quiet',busy&&time),A.mode&&clearTimeout(reading);else say(m.gone?'Answered over there':'Left it','','quiet');if(k)typing?$('box').focus():back()}break;
- case'result':if(m.status==='stopped'){clearGlance();clearTeam()}trail.over=true;busy='';from=turn;answer={ask:wanted,choice:m.status==='ask'&&direct?.ask,unspoken:m.unsaid&&(m.status==='ask'||m.status==='answer'),text:m.text.replace(/^Done: /,''),at:now()};{const s=(m.ms/1000).toFixed(1)+' s';flash=m.status==='stopped'?'stopped':'';if(flash)setTimeout(()=>{flash='';paint()},1800);
-  if(m.status==='done'&&/^Done: /.test(m.text))say(cap(m.text.slice(6)),'','quiet',s);else if(m.status==='turn')rest();else if(!live()||answer.choice||answer.unspoken||m.status==='stopped')say(m.text,m.status==='ask'&&!live()&&writeKey?writeKey+' to answer':m.by||'','it');else if(m.status==='done'&&m.unsaid)say(m.text,m.by||'','quiet',s);else if(doubts(m))say(m.ms&&wanted||m.text,doubts(m),'quiet',s),clearTimeout(reading);else{time=s;last=now();paint()}}if(team?.over&&now()-team.at<4000)closing(m.text.replace(/^Done: /,''));outcome(m);endCue(m);offers(m);if(eyes)watch();break;
+ case'result':if(m.status==='stopped'){clearGlance();clearTeam()}trail.over=true;busy='';from=turn;{const choice=m.status==='ask'&&direct?.ask,unspoken=m.unsaid&&(m.status==='ask'||m.status==='answer');
+  if(!m.practice)answer={ask:wanted,choice,unspoken,text:m.text.replace(/^Done: /,''),at:now()};
+  const s=(m.ms/1000).toFixed(1)+' s';flash=m.status==='stopped'?'stopped':'';if(flash)setTimeout(()=>{flash='';paint()},1800);
+  if(m.status==='done'&&/^Done: /.test(m.text))say(cap(m.text.slice(6)),'','quiet',s);else if(m.status==='turn')rest();else if(!live()||choice||unspoken||m.status==='stopped')say(m.text,m.status==='ask'&&!live()&&writeKey?writeKey+' to answer':m.by||'','it');else if(m.status==='done'&&m.unsaid)say(m.text,m.by||'','quiet',s);else if(doubts(m))say(m.ms&&wanted||m.text,doubts(m),'quiet',s),clearTimeout(reading);else{time=s;last=now();paint()}}if(team?.over&&now()-team.at<4000)closing(m.text.replace(/^Done: /,''));outcome(m);endCue(m);offers(m);if(eyes)watch();break;
  case'ended':if(m.why)hang(m.why,m.kept);break;
  case'work':if(m.do==='card')worker(m);break;
  case'agent':agent(m);break;
