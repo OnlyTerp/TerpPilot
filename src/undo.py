@@ -86,7 +86,7 @@ CONTRACT = {kind: how for how, kinds in dict(
 
 
 QUIET["jobs"] = {"", "list"}
-CONTRACT |= dict(roblox="final", callnotes="final", jobs="final")       # a job that goes on or is forgotten has no way back
+CONTRACT |= dict(roblox="final", callnotes="final", jobs="final")
 
 
 class Left(Exception):
