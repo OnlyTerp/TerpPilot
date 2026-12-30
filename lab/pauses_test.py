@@ -365,7 +365,7 @@ if __name__ == "__main__":
     parts = [rule, promises, fast_steps, nothing_on_half, free_at_once, read_as_one, softly, his_own_pauses, pauses, two_orders, after_the_first_step, breaks_off, open_question, after_the_end, odd_timing, other_spelling, noise, stops, no_later]
     if not sys.argv[1:] or "privacy_cases" in sys.argv[1:]:
         privacy_cases()
-    todo = [f for f in parts if not sys.argv[1:] or f.__name__ in sys.argv[1:]]
+    todo = [f for f in parts if not sys.argv[1:] or "turns" in sys.argv[1:] or f.__name__ in sys.argv[1:]]
     for f in (promises, pauses):            # the first one speaks other languages, and there is one for the whole program
         if f in todo: f(); todo.remove(f)
     crew = [threading.Thread(target=f) for f in todo]; [t.start() for t in crew]; [t.join() for t in crew]
