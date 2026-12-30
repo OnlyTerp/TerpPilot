@@ -57,6 +57,7 @@ BUT = re.compile(r"(?i)(?:,\s*|\b(?:but|and)\s+|\s)(?:except(?: for)?|apart from
 CHANGED = re.compile(r"(?i)^\W*(?:(?:uh|um|oh|ah|hmm|but|and|okay|ok|hey|terp ?pilot|terp)\W+)*(?:no(?:pe)?\b(?! (?:problem|worries|need))|wait\b|actually\b|sorry\b|hold on\b|scratch\b|make that\b|i mean\w*\b|i meant\b|rather\b|on second thought\b|instead\b|forget\b|never ?mind\b|correction\b)|\b(?:instead|after all)\W*$")
 INSIDE = re.compile(r"(?i)[,.;\u2014-]*\s+(?=(?:oh |ah |uh |um )?(?:no,|no wait|nope,|wait,|actually,|sorry,|scratch that|make that|i meant?\b|on second thought|no (?:leave|keep|not|don['\u2019]?t|the|call|make|use|put|do)\b))")
 NAMED = re.compile(r"(?i)\b(?:(?:call|name)(?: (?:it|that|them|this|the \w+(?: \w+)?))?|called|named|titled|rename (?:it|that|this|.{1,60}?) (?:to|as)|(?:save|export|store)\b[^,.;]{0,60}? as)\s+(?P<name>\"[^\"]+\"|\u201c[^\u201d]+\u201d|'[^']+'|[\w][\w.\- ]*?)(?=\s*(?:$|[,.;!?](?:\s|$)|\b(?:and|then|in|on|to|with|but|inside|under|next)\b))")
+FILE = re.compile(r"(?i)\.(?:txt|md|csv|json|docx?|xlsx?|pptx?|od[tsp]|pdf|png|jpe?g|gif|svg|gd|tscn|py|js|ts|html?|css|zip|wav|mp3|ogg|mp4|blend|glb|gltf|fbx|cs|cpp|lua|luau|toml|ya?ml|ini|xml|sql|log)$")
 OTHER = re.compile(r"(?i)\b(?:do not|don['\u2019]?t|never|without|not)\s+(?:even |you )?(?!(?:touch|chang|mov|renam|delet|remov|edit|alter|modify|overwrit|replac|clear|tidy|convert|format|includ|tak))\w")         # "don't send it": no file shows whether that was kept
 LEAD = re.compile(r"(?i)\W*(?:(?:oh|ah|uh|um|but|and|no|nope|wait|actually|sorry|hold on|scratch that|i mean|okay|ok|hey|please|terp ?pilot|terp|then|also)\W*)+|(?:in|on|under|inside|from|for) [^,.;]{1,60}")
 SMALL = set("the a an my your our this that these those it its them they one ones file files folder folders for of in on to from with all any other others rest thing things else is are was were be stay stays please alone just only first last new old row rows column columns sheet scene line lines there here what".split())
@@ -131,7 +132,7 @@ def clauses(text, since=None):
             continue                            # "No." and "In the second sheet," belong to what comes after them
         if re.search(r"\w", part):
             late = since is not None and start >= since          # said later, while it was at work or right after
-            out.append((part, late or bool(CHANGED.search(covered(part))) and bool(out), late))
+            out.append((part, late or bool(out) and (bool(CHANGED.search(covered(part))) or out[-1][1] and bool(DONT.search(covered(out[-1][0]))) and not re.search(r"[.!?]\s*$", text[:start].rstrip())), late))        # "no, don't call it Alpha, call it Beta"
         start = b
     return out
 
@@ -312,7 +313,9 @@ def folders(pilot, window):
     if not isinstance(at.get("window_id"), int) or not app or sent.BOOK.shut(at["window_id"]):
         return []
     out = []
-    if folder := door.ask(pilot.host, "engine", "folder_of", window, wait=1, other="", broke="", right=door.text):
+    if (at_ := filed(pilot, window)) and at_[0]:
+        out = [Path(at_[0]).parent]
+    if not out and (folder := door.ask(pilot.host, "engine", "folder_of", window, wait=1, other="", broke="", right=door.text)):
         out = [Path(folder)]
     if not out:
         import skills
@@ -321,6 +324,36 @@ def folders(pilot, window):
             ups = [up for at_ in [*stands(window), *names_paths(window, app)][:20] for up in skills.top(at_)]
         out = [next((p for p in ups if (p / ".git").exists()), ups[0])] if ups else []
     return [p for p in out if p.is_dir() and p not in (Path.home(), Path(p.anchor))]
+
+
+def filed(pilot, window):
+    """(file, has it changes that are not in the file yet) of an open document, or None."""
+    got = door.ask(pilot.host, "office", "filed", window, wait=2, other=None, broke=None) if window is not None and pilot.host else None
+    return got if type(got) is tuple and len(got) == 2 else None
+
+
+def anywhere(name, more=()):
+    """Where a file of this name lies: in the folders of the job, or in his own ones. (the paths, was all of it seen)"""
+    until, whole, hits = time.perf_counter() + .8, True, []
+    for root in dict.fromkeys([*more, *(Path.home() / x for x in PLACES.values())]):
+        left = [(root, 0)]
+        while left:
+            at, deep = left.pop()
+            try:
+                with os.scandir(at) as there:
+                    for x in there:
+                        if x.name.casefold() == name.casefold() and x.is_file():
+                            hits.append(x.path)
+                        elif x.is_dir(follow_symlinks=False) and x.name.casefold() not in SKIP and not x.name.startswith("."):
+                            if deep < 4:
+                                left.append((x.path, deep + 1))
+                            else:
+                                whole = False
+            except OSError:
+                continue
+            if time.perf_counter() > until:
+                return hits, False
+    return hits, whole
 
 
 def stands(window):
@@ -490,17 +523,7 @@ class Wish:
                        ("\nEverything else in this folder is as it was before the job." if folder.whole else "") +
                        (f"\nunchanged: {', '.join(sorted(rest)[:80])}" + (f" and {len(rest) - 80} more" if len(rest) > 80 else "") if rest else "") +
                        ("\nnew in git: " + "; ".join(git) if git else ""))
-        seen = dict(pilot.looked or {})
-        now = pilot.window
-        if now is not None:
-            seen.setdefault(now.at["window_id"], None)
-        for n, (at, was) in enumerate(list(seen.items())[-4:]):
-            if sent.BOOK.shut(at):
-                continue
-            if now is None or at != now.at["window_id"]:
-                window = pilot.asks_desktop.known(at) if getattr(pilot, "asks_desktop", None) else None
-            else:
-                window = now
+        for at, was, window in self.windows(pilot):
             if window is None:
                 out.append(f"WINDOW {json.dumps(str(getattr(was, 'title', '') or 'without a name')[:100], ensure_ascii=False)} is closed now")
                 continue
@@ -508,7 +531,8 @@ class Wish:
                 window.read()
             if program_now := program(pilot, window):
                 new, old = lines_new(self.programs.get(at) or [], program_now)
-                out.append(f"DOCUMENT in {json.dumps(str(window.title)[:100], ensure_ascii=False)}, read by the program itself. It may not be saved to its file yet.\n" + "\n".join(program_now)[:6000] +
+                file = filed(pilot, window)
+                out.append(f"DOCUMENT in {json.dumps(str(window.title)[:100], ensure_ascii=False)}, read by the program itself" + (f", {'with changes that are not saved in its file' if file[1] else 'all of it saved in its file'} {Path(file[0]).name}" if file else ", which may not be saved yet") + ".\n" + "\n".join(program_now)[:6000] +
                            ("\nnew since the job began: " + (" / ".join(new)[:1500] or "nothing") + "\nno longer there: " + (" / ".join(old)[:1500] or "nothing") + "\nEverything else in it is as it was before the job." if self.programs.get(at) else ""))
                 continue
             lines = shows(window)
@@ -531,6 +555,42 @@ class Wish:
             if p not in bad and own and any(own <= tokens(k.rpartition("/")[2]) for f in self.folders.values() for k in f.had):
                 p.state, p.why = True, "its files are as they were"
         return back
+
+    def windows(self, pilot):
+        """The windows of this job that are still open: [(number, as it was before, the window)]"""
+        seen, now, desk, out = dict(pilot.looked or {}), pilot.window, getattr(pilot, "asks_desktop", None), []
+        if now is not None:
+            seen.setdefault(now.at["window_id"], None)
+        for at in self.programs:
+            seen.setdefault(at, None)           # from the first half of a job that goes on
+        for at, was in list(seen.items())[-5:]:
+            if isinstance(at, int) and not sent.BOOK.shut(at):
+                out.append((at, was, now if now is not None and at == now.at["window_id"] else desk.known(at) if desk else None))
+        return out
+
+    def owed(self, pilot):
+        """What code alone sees missing: a file that he named and that is not there, and a change that stands only in the open program and in no file. [(what, False, what is left to do)]"""
+        out, open_, text = [], [], self.said()
+        if any(p.kind == "not" and re.search(r"(?i)\bsav", p.text) and not p.later for p in self.points):
+            return []
+        for at, _, window in self.windows(pilot):
+            if window is not None and at in self.programs and (got := filed(pilot, window)) and got[1] and lines_new(self.programs.get(at) or [], program(pilot, window)) != ([], []):
+                open_.append((got[0], str(window.title)[:80]))
+        for p in self.points:
+            if p.kind != "name" or p.later or not FILE.search(p.what) or re.search(r"[\\/:*?<>|]", p.what):
+                continue
+            hits, whole = anywhere(p.what, self.folders)
+            if not hits and whole:
+                todo = f"there is no file {p.what} yet. Make it, in the folder he said"
+                if fits := [x for x in open_ if Path(x[0] or p.what).suffix.casefold() == Path(p.what).suffix.casefold()]:
+                    todo += f". The open {fits[0][1]} has changes that are in no file: if that is it, save it under that name and leave the file it came from as it was"
+                    open_.remove(fits[0])
+                out.append((f"the file {p.what}", False, todo))
+        for path, title in open_:               # "update rooms_2024" is about the file, and so is everything that he wants saved or sent
+            stem = names(Path(path).stem)
+            if path and stem and (stem <= tokens(text) or re.search(r"(?i)\b(?:sav(?:e|ed|ing)|send|mail|attach|export|commit)\b", text)):
+                out.append((f"{Path(path).name} saved", False, f"the change stands only in the open {title}. Save it there, in the format it has"))
+        return out
 
     def ask(self, pilot, state, did, limit=SECONDS):
         """One question: is it so? Gives [(his wish in a few words, so, why)] and what changed besides, or None if there was no answer."""
@@ -696,10 +756,24 @@ def finish(pilot, wish, done, go_on):
         wish.heard(pilot.goal)
     back, question = wish.keep(pilot), wish.careful or done["status"] in ("unproven", "unverified", "fail") or len(done["steps"]) > 4
     broken = [p for p in wish.keeps if p.state is False]
-    if not question and not broken and not back:
+    if not question and not broken and not back and not wish.owed(pilot):
         return done
     pilot.emit("note", text=tongue.say("Checking all of it"))
-    for left in range(ROUNDS, -1, -1):
+    for turn in range(ROUNDS + 1):
+        owed = wish.owed(pilot)                 # a file that is not there is seen without a question, and made before one is asked
+        while owed and wish.rounds < ROUNDS and not turn:
+            wish.rounds, had = wish.rounds + 1, len(pilot.steps)
+            last = go_on(Round(pilot, open_(owed, ())))
+            if last and (last["status"] in ("stopped", "declined", "ask") or pilot.halted):
+                return joined(first, last)
+            if last and last["status"] != "error":
+                done = joined(first, last)
+                wish.heard(pilot.goal)
+                back += wish.keep(pilot)
+                broken = [p for p in wish.keeps if p.state is False]
+            owed = wish.owed(pilot)
+            if len(pilot.steps) == had:
+                break
         state, changes = wish.there(pilot)
         usual = (done.get("total_ms") or 0) / 1000 / (done.get("calls") or 1)          # a model on his own PC needs longer for each answer, and so it does for this one
         new = wish.ask(pilot, state, did(pilot), min(max(SECONDS, 3 * usual), 60))
@@ -709,13 +783,15 @@ def finish(pilot, wish, done, go_on):
         parts, besides = answer or ([], [])
         for p in wish.keeps:                    # and so it does here: nothing happened to what he wanted left alone
             parts = [(w, True, "") if p.state and so is None and names(p.what) and names(p.what) <= tokens(w) else (w, so, t) for w, so, t in parts]
+        for what, _, todo in owed:
+            parts = [x for x in parts if not names(what) - {"saved"} <= tokens(x[0])] + [(what, False, todo)]
         for p in broken:                        # the disk says so, whatever was answered
             parts = [x for x in parts if not names(p.what) <= tokens(x[0])] + [(p.what, False, f"{p.why}. Put it back as it was")]
         if not done.get("calls") and not wish.rounds and not any(x[1] for x in parts):        # a quick order took it for something else, and no brain has seen the job
             parts = [(w, False, t) for w, _, t in parts]
         missing = [x for x in parts if x[1] is False]
         pilot.emit("repair", code="last_look", why=json.dumps([[w, so] for w, so, _ in parts], ensure_ascii=False)[:600])
-        if not missing and not besides or not left or done["status"] == "stopped":
+        if not missing and not besides or wish.rounds >= ROUNDS or done["status"] == "stopped":
             break
         wish.rounds, had = wish.rounds + 1, len(pilot.steps)
         last = go_on(Round(pilot, open_(missing, besides)))
