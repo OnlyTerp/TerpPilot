@@ -4015,6 +4015,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if m := USES.fullmatch(t):
             return dict(do="sys", act="pc", about={"processor": "cpu", "ram": "memory", "graphics card": "gpu", "graphics": "gpu"}.get(x := m[1] or m[2] or m[3], x))
         if (m := OUTPUT.fullmatch(t)) and not (NO_SPEAKER.fullmatch(to := m[1] or m[2]) or reflex.loudness(t) or reflex.number(to.removesuffix(" percent")) is not None):
+            if words.PUTS_OFF.search(to) or re.search(r" (?:he|she|they|we|i) (?:said|asked|wrote|told (?:me|us|him|her|them))$", to):
+                return None                     # a later or reported switch, not the rest of a device name
             return dict(do="sys", act="output", to=to)
         if level := reflex.brightness(t):
             return dict(do="sys", **level)

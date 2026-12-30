@@ -699,6 +699,12 @@ def guarded_controls(s):
     for text, first in (("Type everything I say until I say done", ""), ("Type what I say: When I get home, call Sam.", "When I get home, call Sam.")):
         did, _, _ = say(s, text)
         check(text, "mode dictate" in did and words.behind(text) == first, (did, words.behind(text)))
+    for text in ("Can you switch the sound to my headphones after lunch?", "switch the sound to my headphones, he said.",
+                 "switch the sound to my headphones tomorrow, not now."):
+        did, _, _ = say(s, text)
+        check(text, not did, STEP)
+    _, asked, _ = say(s, "switch the sound to my USB headphones")
+    check("a named output still switches", not asked and STEP == [dict(do="sys", act="output", to="usb headphones")], STEP)
     # A destination is not permission to open a new homepage instead of going back.
     for text in ("go back to Google", "go back to the YouTube page", "scroll to the topic", "look for updates"):
         did, _, _ = say(s, text, key("Refresh the page."))
