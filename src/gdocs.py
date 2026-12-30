@@ -902,7 +902,13 @@ For other questions about the text use page."""
         if len(rows) * len(rows[0]) > MOST:
             raise Trouble(f"select fewer rows. I can write {MOST} cells at once")
         dest = called((top, left, top + len(rows) - 1, left + len(rows[0]) - 1))
-        if not self.host.approve(f"Write {dest} in Google Sheets and let Google save it", f"{act} for {called(box)}" + (f": {old} to {rows[0][0]}" if old else "")):
+        source = called(box)
+        if act == "repair":
+            detail = f"Repair formula in {source}: {old} → {rows[0][0]}"
+        else:
+            detail = {"names": "Clean up names in {}", "month": "Monthly totals for {}",
+                      "late": "Flag overdue rows in {}", "chart": "Chart for {}"}[act].format(source)
+        if not self.host.approve(f"Write {dest} in Google Sheets and let Google save it", detail):
             raise Declined("the user said no, so nothing was changed")
         self.here(window, key)
         if self.begin(window)["was"] != on["was"]:

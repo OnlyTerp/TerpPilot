@@ -1158,6 +1158,15 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "{} things are late: {}. Should I do that now?" = "{} cosas van con retraso: {}. ¿Lo hago?"
 
 [es.cards]          # what it asks a yes for, said with the question at the end and shown on the bar
+"Write {} in Google Sheets and let Google save it" = "Escribir en {} de Hojas de cálculo de Google y dejar que Google lo guarde"
+"Remove the Excel chart I added" = "Quitar el gráfico de Excel que añadí"
+"Append {} rows to {}" = "Añadir {} filas al final de {}"
+"Make PDF {}" = "Crear el PDF {}"
+"Remove the appended invoice rows" = "Quitar las filas de facturas que se añadieron"
+"Let TerpPilot look in {} through Roblox Studio for an hour" = "Permitir que TerpPilot consulte {} a través de Roblox Studio durante una hora"
+"Change {} with {} objects selected in Roblox Studio" = "Modificar {} con {} objetos seleccionados en Roblox Studio"
+"Undo the last edit in {} in Studio" = "Deshacer la última modificación de {} en Studio"
+"{} from {} files in {}, keeping originals" = "{} a partir de {} archivos de {}, conservando los originales"
 "Copy the token address" = "Copiar la dirección del token"
 "Do {} once more" = "Hacer {} otra vez"
 "Do {} once more, although it was done before the job stopped" = "Hacer {} otra vez, aunque ya se hizo antes de que se parara el trabajo"
@@ -1396,6 +1405,12 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "Do these {} now" = "Hacer estos {} ahora"
 
 [es.about]           # what stands below such a question, if this program wrote it. Never his own words: those stay to the letter
+"Read Studio's place list, test state, selection and Output. Read the error line for a fix." = "Leer la lista de lugares, el estado de la prueba, la selección y la salida de Studio. Leer la línea del error para corregirlo."
+"Repair formula in {}: {} → {}" = "Corregir la fórmula en {}: {} → {}"
+"Clean up names in {}" = "Limpiar los nombres en {}"
+"Monthly totals for {}" = "Totales mensuales de {}"
+"Flag overdue rows in {}" = "Marcar las filas vencidas en {}"
+"Chart for {}" = "Gráfico de {}"
 "Hermes can use its own tools in this folder." = "Hermes puede usar sus propias herramientas en esta carpeta."
 "Work already done will remain" = "Se conservará el trabajo ya hecho"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "También se oye a los demás en una llamada. Se queda en la memoria y desaparece cuando lo paras. Mientras hablas conmigo, la voz que usas recibe la frase con esa palabra"
@@ -2141,6 +2156,15 @@ every = ["jeden {d}", "{d}s"]
 "{} things are late: {}. Should I do that now?" = "{} Dinge sind überfällig: {}. Soll ich das tun?"
 
 [de.cards]
+"Write {} in Google Sheets and let Google save it" = "In {} in Google Tabellen schreiben und Google die Änderung speichern lassen"
+"Remove the Excel chart I added" = "Das von mir eingefügte Excel-Diagramm entfernen"
+"Append {} rows to {}" = "{} Zeilen an {} anhängen"
+"Make PDF {}" = "PDF {} erstellen"
+"Remove the appended invoice rows" = "Die angehängten Rechnungszeilen entfernen"
+"Let TerpPilot look in {} through Roblox Studio for an hour" = "TerpPilot eine Stunde lang über Roblox Studio Einblick in {} gewähren"
+"Change {} with {} objects selected in Roblox Studio" = "{} mit {} ausgewählten Objekten in Roblox Studio ändern"
+"Undo the last edit in {} in Studio" = "Die letzte Änderung an {} in Studio rückgängig machen"
+"{} from {} files in {}, keeping originals" = "{} aus {} Dateien in {} erstellen und die Originale behalten"
 "Copy the token address" = "Die Token-Adresse kopieren"
 "Do {} once more" = "{} noch einmal machen"
 "Do {} once more, although it was done before the job stopped" = "{} noch einmal machen, obwohl es vor dem Stopp des Jobs schon getan wurde"
@@ -2378,6 +2402,12 @@ every = ["jeden {d}", "{d}s"]
 "Do these {} now" = "Diese {} jetzt machen"
 
 [de.about]
+"Read Studio's place list, test state, selection and Output. Read the error line for a fix." = "Ortsliste, Teststatus, Auswahl und Ausgabe von Studio lesen. Zur Fehlerbehebung die Fehlerzeile lesen."
+"Repair formula in {}: {} → {}" = "Formel in {} korrigieren: {} → {}"
+"Clean up names in {}" = "Namen in {} bereinigen"
+"Monthly totals for {}" = "Monatssummen für {}"
+"Flag overdue rows in {}" = "Überfällige Zeilen in {} markieren"
+"Chart for {}" = "Diagramm für {}"
 "Hermes can use its own tools in this folder." = "Hermes kann in diesem Ordner eigene Werkzeuge verwenden."
 "Work already done will remain" = "Bereits erledigte Arbeit bleibt erhalten"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "Andere in einem Anruf werden auch gehört. Es bleibt im Arbeitsspeicher und ist weg, wenn du es beendest. Während du mit mir sprichst, bekommt die Stimme, die du benutzt, den Satz mit diesem Wort"
@@ -3124,6 +3154,15 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "{} things are late: {}. Should I do that now?" = "{} choses sont en retard : {}. Je le fais ?"
 
 [fr.cards]
+"Write {} in Google Sheets and let Google save it" = "Écrire dans {} sur Google Sheets et laisser Google enregistrer la modification"
+"Remove the Excel chart I added" = "Supprimer le graphique Excel que j’ai ajouté"
+"Append {} rows to {}" = "Ajouter {} lignes à la fin de {}"
+"Make PDF {}" = "Créer le PDF {}"
+"Remove the appended invoice rows" = "Supprimer les lignes de factures ajoutées"
+"Let TerpPilot look in {} through Roblox Studio for an hour" = "Autoriser TerpPilot à consulter {} dans Roblox Studio pendant une heure"
+"Change {} with {} objects selected in Roblox Studio" = "Modifier {} avec {} objets sélectionnés dans Roblox Studio"
+"Undo the last edit in {} in Studio" = "Annuler la dernière modification de {} dans Studio"
+"{} from {} files in {}, keeping originals" = "Créer {} à partir de {} fichiers dans {} en gardant les originaux"
 "Copy the token address" = "Copier l'adresse du jeton"
 "Do {} once more" = "Faire {} encore une fois"
 "Do {} once more, although it was done before the job stopped" = "Faire {} encore une fois, même si ça a déjà été fait avant l'arrêt du travail"
@@ -3361,6 +3400,12 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "Do these {} now" = "Faire ces {} maintenant"
 
 [fr.about]
+"Read Studio's place list, test state, selection and Output. Read the error line for a fix." = "Lire la liste des lieux, l’état du test, la sélection et la sortie de Studio. Lire la ligne de l’erreur pour la corriger."
+"Repair formula in {}: {} → {}" = "Corriger la formule dans {} : {} → {}"
+"Clean up names in {}" = "Nettoyer les noms dans {}"
+"Monthly totals for {}" = "Totaux mensuels pour {}"
+"Flag overdue rows in {}" = "Marquer les lignes en retard dans {}"
+"Chart for {}" = "Graphique pour {}"
 "Hermes can use its own tools in this folder." = "Hermes peut utiliser ses propres outils dans ce dossier."
 "Work already done will remain" = "Le travail déjà effectué sera conservé"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "Les autres personnes d'un appel sont entendues aussi. Cela reste en mémoire et disparaît quand tu l'arrêtes. Pendant que tu me parles, la voix que tu utilises reçoit la phrase avec ce mot"
@@ -4108,6 +4153,15 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "{} things are late: {}. Should I do that now?" = "{} coisas estão atrasadas: {}. Posso fazer?"
 
 [pt.cards]
+"Write {} in Google Sheets and let Google save it" = "Escrever em {} no Google Sheets e deixar o Google guardar a alteração"
+"Remove the Excel chart I added" = "Remover o gráfico do Excel que adicionei"
+"Append {} rows to {}" = "Acrescentar {} linhas no fim de {}"
+"Make PDF {}" = "Criar o PDF {}"
+"Remove the appended invoice rows" = "Remover as linhas de faturas acrescentadas"
+"Let TerpPilot look in {} through Roblox Studio for an hour" = "Permitir que o TerpPilot consulte {} através do Roblox Studio durante uma hora"
+"Change {} with {} objects selected in Roblox Studio" = "Alterar {} com {} objetos selecionados no Roblox Studio"
+"Undo the last edit in {} in Studio" = "Anular a última alteração de {} no Studio"
+"{} from {} files in {}, keeping originals" = "Criar {} a partir de {} ficheiros em {}, mantendo os originais"
 "Copy the token address" = "Copiar o endereço do token"
 "Do {} once more" = "Fazer {} mais uma vez"
 "Do {} once more, although it was done before the job stopped" = "Fazer {} mais uma vez, embora já tenha sido feito antes de o trabalho parar"
@@ -4345,6 +4399,12 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "Do these {} now" = "Fazer estes {} agora"
 
 [pt.about]
+"Read Studio's place list, test state, selection and Output. Read the error line for a fix." = "Ler a lista de locais, o estado do teste, a seleção e a saída do Studio. Ler a linha do erro para o corrigir."
+"Repair formula in {}: {} → {}" = "Corrigir a fórmula em {}: {} → {}"
+"Clean up names in {}" = "Limpar os nomes em {}"
+"Monthly totals for {}" = "Totais mensais de {}"
+"Flag overdue rows in {}" = "Marcar as linhas vencidas em {}"
+"Chart for {}" = "Gráfico de {}"
 "Hermes can use its own tools in this folder." = "O Hermes pode usar as próprias ferramentas nesta pasta."
 "Work already done will remain" = "O trabalho já feito será mantido"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "As outras pessoas numa chamada também são ouvidas. Fica na memória e some quando você para. Enquanto você fala comigo, a voz que você usa recebe a frase com essa palavra"
@@ -5089,6 +5149,15 @@ every = ["ogni {d}", "tutti i {d}"]
 "{} things are late: {}. Should I do that now?" = "{} cose sono in ritardo: {}. Lo faccio?"
 
 [it.cards]
+"Write {} in Google Sheets and let Google save it" = "Scrivere in {} su Fogli Google e lasciare che Google salvi la modifica"
+"Remove the Excel chart I added" = "Rimuovere il grafico Excel che ho aggiunto"
+"Append {} rows to {}" = "Aggiungere {} righe in fondo a {}"
+"Make PDF {}" = "Creare il PDF {}"
+"Remove the appended invoice rows" = "Rimuovere le righe delle fatture aggiunte"
+"Let TerpPilot look in {} through Roblox Studio for an hour" = "Permettere a TerpPilot di consultare {} tramite Roblox Studio per un’ora"
+"Change {} with {} objects selected in Roblox Studio" = "Modificare {} con {} oggetti selezionati in Roblox Studio"
+"Undo the last edit in {} in Studio" = "Annullare l’ultima modifica a {} in Studio"
+"{} from {} files in {}, keeping originals" = "Creare {} da {} file in {} conservando gli originali"
 "Copy the token address" = "Copiare l'indirizzo del token"
 "Do {} once more" = "Fare {} un'altra volta"
 "Do {} once more, although it was done before the job stopped" = "Fare {} un'altra volta, anche se era già stato fatto prima che il lavoro si fermasse"
@@ -5326,6 +5395,12 @@ every = ["ogni {d}", "tutti i {d}"]
 "Do these {} now" = "Fare questi {} adesso"
 
 [it.about]
+"Read Studio's place list, test state, selection and Output. Read the error line for a fix." = "Leggere l’elenco dei luoghi, lo stato del test, la selezione e l’output di Studio. Leggere la riga dell’errore per correggerlo."
+"Repair formula in {}: {} → {}" = "Correggere la formula in {}: {} → {}"
+"Clean up names in {}" = "Ripulire i nomi in {}"
+"Monthly totals for {}" = "Totali mensili per {}"
+"Flag overdue rows in {}" = "Segnare le righe scadute in {}"
+"Chart for {}" = "Grafico per {}"
 "Hermes can use its own tools in this folder." = "Hermes può usare i propri strumenti in questa cartella."
 "Work already done will remain" = "Il lavoro già svolto verrà conservato"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "Si sentono anche le altre persone in una chiamata. Resta in memoria e sparisce quando lo fermi. Mentre parli con me, la voce che usi riceve la frase con quella parola"
