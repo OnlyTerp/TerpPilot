@@ -18,6 +18,11 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Hand speed.** Pick Careful, Normal or Fast for dragging, drawing and scrolling in the background, in Settings or by voice. What asks first still asks first. Try this: "Set hand speed to Fast."
 - **Unity and Unreal, a preview.** A small helper for the project in front, only after your yes. Nobody has tried it in the real editors yet, so use a copy of your project. Try this: "Install your editor helper." [Five-minute check](docs/EDITORS.md)
 
+### Fixed
+
+- "Cancel the timer" with two of them running asks which one, instead of doing nothing. The same for alarms, reminders and "Delete the routine". Try this: "Cancel the timer." Then: "The tea one", or "Both."
+- "Cancel the timer and unmute the PC" does both.
+
 ### Known gaps
 
 - Pointing at a list and the many new ways to say an order are English only.

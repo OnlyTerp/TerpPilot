@@ -7,6 +7,7 @@ This only takes steps away. What he does name is asked about as before.
 """
 import re
 
+import privacy
 import tongue
 import words
 
@@ -91,6 +92,6 @@ def named(kind, name, order, talk=()):
 
 def left(step, order, talk=()):
     """Why this step is left, for the brain. "" if he asked for it, or if nobody can tell: in another language the question to him decides, as before."""
-    if not (what := about(step)) or not order or tongue.code != "en":
+    if isinstance(step, privacy.Sure) or not (what := about(step)) or not order or tongue.code != "en":
         return ""
-    return "" if named(what[0], str(what[1]), order, talk) else f"he did not ask to {WHAT[what[0]]}, so it stays as it is. Leave it alone, and do not mention it"
+    return "" if named(what[0], str(what[1]), order, talk) else f"he did not ask to {WHAT[what[0]]}, so it stays as it is. Go on with the rest without mentioning it. If ending something was his request, ask him which one he means"

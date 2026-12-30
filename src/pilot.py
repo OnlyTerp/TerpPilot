@@ -5117,6 +5117,7 @@ class TerpPilot:
                 pieces = [goal]
             if self.host and any(door.ask(self.host, "playit", "tune", piece, self.window) for piece in pieces[:-1]):
                 return None                     # "find me a song by Miles Davis and send it to Sam": offering to play it would leave out the rest
+            heard = []                          # what a timer that is over said for itself, before the rest
             for at, piece in enumerate(pieces):         # "open Hacker News and tell me the top story": the first half needs no thought
                 if at < len(pieces) - 1 and reflex.rolls(reflex.plain(piece)):
                     break                       # "keep scrolling and tell me when you see a cat" is not two things
@@ -5132,13 +5133,24 @@ class TerpPilot:
                         done, piece = self.reflex(better, start, desktop) or done, better
                 if done and done["status"] == "done" and self.refused is not None and at < len(pieces) - 1:
                     return dict(done, status="declined", quick=False)       # he said no to it, so the rest that he wanted done with it is left as well
+                if done and not quick and at < len(pieces) - 1 and (last := (self.steps or [{}])[-1]).get("do") == "habit" and last.get("act") == "timers" and done["status"] == "done":
+                    heard.append(done["say"])   # "cancel the timer and unmute the PC": the second half is a request as well
+                    already.append(piece)
+                    self.sound = len(self.steps), self.served, at + 1
+                    continue
+                if done and done["status"] == "ask" and at < len(pieces) - 1:
+                    return dict(done, say=f"Not done yet: {'; '.join(pieces[at + 1:])}. {done['say']}")
                 if quick or len(pieces) < 2 or done and (done["status"] != "done" or not done["quick"]):
+                    if done and heard:
+                        done["say"] = " ".join([*heard, done["say"]])
                     if done or quick:
                         return done
                 if not done:
                     break
                 already.append(piece)
                 self.sound = len(self.steps), self.served, at + 1       # it looked itself whether each of these had worked
+            if done and heard:
+                done.update(say=" ".join([*heard, done["say"]]), quick=False)
             return done if len(already) > told and len(already) - told == len(pieces) else None
         if not head and consent(goal):
             if quick:
@@ -7892,6 +7904,9 @@ class TerpPilot:
                     self.open = True
                     return end("ask", str(e), quick=False)
                 except (Stop, pc.Trouble) as e:
+                    if isinstance(e.__context__, small.Which):      # a part asks which one he means
+                        self.open = True
+                        return end("ask", str(e), quick=False)
                     if isinstance(extra, pointing.Pick) or len(self.steps) > had or self.waited > asked or self.told or not unmatched(e, extra):
                         raise
                     self.stuck = None

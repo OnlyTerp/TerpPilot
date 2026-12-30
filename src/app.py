@@ -4124,6 +4124,21 @@ class Session:
         threading.Thread(target=self.unwanted, args=(deed.job,), daemon=True).start()
         return True
 
+    def left_alone(self, text, began):
+        """"Never mind" to "The tea one or the 20-minute one?", or "cancel it" when what rang is quiet already: he hears that nothing else ended."""
+        if self.mode or self.active or self.pending or not self.jobs.empty():
+            return False
+        line = door.ask(self.host, "habits", "withdrawn", text)
+        if not line and 0 < began - self.silenced[0] < 60 and " ".join(words.clean(text)) in ("cancel it", "cancel that") and not self.countdown:
+            line = "That one is over already." + " The others are still set." * bool(self.timers and self.timers.all)
+        if not line:
+            return False
+        if self.state == "live":
+            self.speak(line)
+        else:
+            self.push(t="note", text=line)
+        return True
+
     def forgets_note(self, text):
         """"Forget that", soon after "remember that my page goes live on March 3": the note, with nothing at work that it could be about. Only what he had noted last, and only if nothing was changed since."""
         if self.mode or self.pending or not FORGETS_NOTE.fullmatch(" ".join(words.clean(text))):
@@ -4171,8 +4186,10 @@ class Session:
                     return None                # "kill my camera for a sec": something of his, so it is a request. So is "stop waiting for my agents", which are not at work here
             if words.stop_keys(named[0]) & {"timer", "alarm", "reminder"} and self.timers and self.timers.all:
                 clock = door.ask(self.host, "habits", "quick", text)
-                if isinstance(clock, dict) and clock.get("act") == "timers" and clock.get("cancel"):
-                    return None                # its owner binds the exact timer and asks before removing a repeating schedule
+                if isinstance(clock, dict) and (clock.get("act") == "timers" and clock.get("cancel") or clock.get("act") == "which"):
+                    return None                # its owner binds the exact timer, or asks which one, and asks before removing a repeating schedule
+                if not self.pending and not (doing and words.stop_matches(named[0], doing)):
+                    return None                # "the pasta timer", and none is called that; or there is more in the sentence: a request, and no work of mine
             return self.stop_named(text, *named)
         rest = self.cancellation(text, self.active or self.his_part() or self.off[1], bool(self.pending))
         # A dismissal must not sit in the queue behind the drawing it is meant to end.
@@ -4184,6 +4201,8 @@ class Session:
             rest = ""
         done = self.off[0] > began              # the voice service's words were faster
         if rest is None or not (done or self.running(text)):
+            if rest is not None and not done and self.left_alone(text, began):
+                return ""
             if (self.countdown or FORGETS_NOTE.fullmatch(" ".join(words.clean(text)))) and not done and not self.at_work() and not self.quoting(began) and (self.cancel_countdown(text) or self.forgets_note(text)):
                 return ""
             return None
@@ -4253,7 +4272,12 @@ class Session:
         if notice:
             self.speak(notice)
         elif not stopped and not (p and p["done"].is_set()) and not (time.perf_counter() - self.off[0] < ECHO and words.stop_matches(target, self.off[1]) is not False):          # the slower listener comes with the stop that is done
-            self.speak("No matching TerpPilot work is running.")
+            kinds = [k for k in ("timer", "alarm", "reminder") if k in keys]
+            line = f"No {kinds[0]} is set." if kinds and not (self.timers and self.timers.all) else "No matching TerpPilot work is running."
+            if self.state == "live":
+                self.speak(line)
+            else:                               # typed, and no call: nobody would hear that
+                self.push(t="note", text=line)
         return rest
 
     def quoting(self, began):
@@ -6029,7 +6053,7 @@ class Session:
                     self.stops_held()
                 if door.ask(self.host, "captions", "on"):
                     return door.ask(self.host, "captions", "off")
-                if self.cancel_countdown(text) or self.forgets_note(text):
+                if self.left_alone(text, time.perf_counter()) or self.cancel_countdown(text) or self.forgets_note(text):
                     return
                 if not self.mode and terminal.STOP_IT.fullmatch(text):
                     request = Errand()
