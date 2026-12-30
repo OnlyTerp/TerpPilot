@@ -457,7 +457,7 @@ def validate_design(design, engine):
         numeric(design['across'], 2, 200, 'across')
     total = 0
     for item in items:
-        exact(item, 'model kind count size vary exact colors options action degrees travel seconds lift place on axis', 'An item')
+        exact(item, 'model kind count size vary exact colors options action degrees travel seconds lift place on axis build', 'An item')
         name = item.get('model')
         require(name in props.MODELS, f'There is no model {name!r}. Use new for it, or one of {", ".join(props.MODELS)}.')
         kinds, options = props.MODELS[name], item.get('options', {})
@@ -466,6 +466,7 @@ def validate_design(design, engine):
         require(type(count) is int and 1 <= count <= 40, 'count is 1 to 40.')
         total += count
         sized(item.get('size', {}), name)
+        require(item.get('build', 'chunky') in ('chunky', 'slender'), 'build is chunky or slender.')
         ranged(item)
         parts = next(iter(kinds.values()))['colors']
         require(isinstance(item.get('colors', {}), dict) and set(item.get('colors', {})) <= set(parts), f'{name} takes colors for {", ".join(parts)}.')
@@ -479,9 +480,9 @@ def validate_design(design, engine):
             else:
                 require(value in {'design': ('plain', 'cross', 'stripe', 'quarters'), 'load': ('hay', 'apples', 'pumpkins', ''), 'front': ('plain', 'gems', 'star', 'moon', 'cross')}.get(key, (True, False)), f'Unknown value for {key}.')
         acting(item, name)
-        require('on' not in item or any(i.get('model') == item['on'] and 'on' not in i for i in items), f'{name}: on is the model it stands on, and that has to be an item too.')
+        require('on' not in item or item['on'] == 'all' and len(items) + len(new) > 1 or any(i.get('model') == item['on'] and 'on' not in i for i in items), f'{name}: on is the model it stands on, and that has to be an item too.')
         require('open' not in item.get('action', []) or name in props.OPENS, f'A {name} has nothing that opens.')
-        if name == 'crate' and 'open' in item.get('action', []):
+        if name in ('crate', 'barrel') and 'open' in item.get('action', []):
             item['kind'] = 'lid'
         if name == 'fence' and 'open' in item.get('action', []):
             item.setdefault('options', {})['gate'] = True
@@ -811,7 +812,8 @@ def pictures(scene, points, side=400, views=4, close=()):
     cam.data.lens = 70
     scene.collection.objects.link(cam)
     scene.camera = cam
-    rise = .72 if hi.z - lo.z < .5 * max(hi.x - lo.x, hi.y - lo.y) and len(points) > 60 else .38
+    alone = sum(o.type == 'MESH' and not o.parent for o in scene.objects) < 3      # the floor is one
+    rise = .72 if not alone or hi.z - lo.z < .5 * max(hi.x - lo.x, hi.y - lo.y) and len(points) > 60 else .38
     cols = 2 if views > 1 else 1
     sheet = bpy.data.images.new('Four sides', width=cols * side, height=cols * side)
     pixels = array('f', [0]) * (cols * cols * side * side * 4)

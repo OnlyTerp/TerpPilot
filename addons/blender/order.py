@@ -8,7 +8,7 @@ COLORS = dict(red='c83a32', blue='3a6fc8', green='4f9a44', yellow='edc233', oran
               grey='8b919c', brown='7b4f34', emerald='1fa36a', crimson='ad2038', copper='c9793fm', turquoise='3fb8b4', violet='8a5fd6',
               amber='f0a22c', ruby='b8203b', brass='d2a23fm', iron='5a5f6dm', cream='f2e6c8', beige='dcc7a0', navy='27406f', maroon='7a2833',
               lavender='b9a5e2', mint='a4dcc0', honey='c98f3e', sandy='dcc08a', scarlet='d3302a', olive='7d8440', cyan='5fd6e8', magenta='d0469f',
-              charcoal='3b3e49', ivory='f3ecd8', indigo='4b4aa8', peach='f3b48e', rust='a8522e', slate='66707f', lime='9ccf3c', jade='2f9c74', coral='f0725c', sage='a3b899', ochre='c8922e', mustard='d9a52b', tan='c9a574', plum='6e3b6b', aqua='6cd0d8', sky='87c3ea')
+              charcoal='3b3e49', ivory='f3ecd8', indigo='4b4aa8', peach='f3b48e', rust='a8522e', slate='66707f', lime='9ccf3c', jade='2f9c74', coral='f0725c', sage='a3b899', ochre='c8922e', mustard='d9a52b', tan='c9a574', pearl='f1ede6', plum='6e3b6b', aqua='6cd0d8', sky='87c3ea')
 SHADES = {'deep': -.3, 'dark': -.35, 'rich': -.12, 'pale': .45, 'light': .35, 'bright': .0, 'soft': .3, 'pastel': .42, 'dusty': .2, 'mossy': -.1, 'muted': .1}
 HUE = '|'.join(COLORS)
 # "red", "deep brown", "honey-brown"
@@ -35,16 +35,20 @@ THINGS = [('tree', r'trees?|cact(?:us(?:es)?|i)|pines?|oaks?|firs?|spruces?|birc
           ('well', r'wells?'), ('fountain', r'fountains?'), ('stall', r'(?:market )?stalls?|(?:market )?awnings?|market stands?'), ('platform', r'platforms?|floating islands?|hover ?pads?'),
           ('bench', r'bench(?:es)?'), ('table', r'tables?'), ('planter', r'planters?|flower ?beds?|flower ?pots?|flower boxes|gardens?'), ('bridge', r'bridges?'), ('windmill', r'windmills?'),
           ('clocktower', r'clock ?towers?|bell ?towers?'), ('arch', r'arch(?:es|ways?)?|gateways?'), ('orb', r'orbs?|crystal balls?'), ('pedestal', r'pedestals?|plinths?|pillars?|columns?'),
-          ('rune', r'rune ?stones?|runestones?|monoliths?|obelisks?'), ('sign', r'sign ?posts?|signs?'), ('cart', r'carts?|wagons?|wheelbarrows?'), ('campfire', r'camp ?fires?|bonfires?'),
+          ('rune', r'rune ?stones?|runestones?|monoliths?|obelisks?'), ('sign', r'sign ?posts?|signs?|(?:notice|bulletin|quest|message|job) ?boards?'), ('cart', r'carts?|wagons?|wheelbarrows?'), ('campfire', r'camp ?fires?|bonfires?'),
           ('mushroom', r'mushrooms?|toadstools?'), ('staff', r'staffs?|staves|wands?'), ('statue', r'statues?'),
-          ('chair', r'chairs?|thrones?|stools?'), ('cauldron', r'cauldrons?|kettles?'), ('book', r'books?|spellbooks?|tomes?|grimoires?'), ('boat', r'boats?|rowboats?|canoes?|dinghys?'),
+          ('gazebo', r'gazebos?|pavilions?|bandstands?'), ('tent', r'tents?'), ('chair', r'chairs?|thrones?|stools?'), ('cauldron', r'cauldrons?|kettles?'), ('book', r'books?|spellbooks?|tomes?|grimoires?'), ('boat', r'boats?|rowboats?|canoes?|dinghys?'),
           ('drone', r'drones?'), ('bell', r'bells?'), ('anchor', r'anchors?'), ('bow', r'(?:long|cross)?bows?'), ('scythe', r'scythes?'), ('hourglass', r'hourglass(?:es)?'), ('spyglass', r'spyglass(?:es)?|telescopes?'), ('crown', r'crowns?')]
+# Things without a model that people ask for around the others. They have to be built, or he hears that they are missing.
+UNMODELED = re.compile(r'\b(ponds?|stages?|hay ?bales?|banners?|flags?|ladders?|scarecrows?|totems?|turrets?|cannons?|catapults?|swing ?sets?|sandbox(?:es)?|snowm[ae]n|skulls?|gargoyles?|obelisks?|'
+                    r'lighthouses?|ships?|docks?|pier|fish(?:es)?|cats?|dogs?|horses?|dragons?|robots?|golems?|cars?|trucks?|rockets?|clocks?|mirrors?|candles?|vases?|umbrellas?|kites?|sundials?)\b')
 # "in dark teal", not "in Unity"
 LINKS = r'(?:in|of|with|are|is|painted|colou?red|made of|:)'
 MOVES = [('hover', r'hover(?:s|ing)?|bob(?:s|bing)?|float(?:s|ing)?|levitat\w*'), ('open', r'open(?:s|ing|able)?|flips? (?:up|open|back)|hinged?|hinges|lifts? up|swings? open|springs? open'), ('thrust', r'thrust(?:s|ing)?|stab(?:s|bing)?|jab(?:s|bing)?|lunges?|lunging'),
-         ('swing', r'swing(?:s|ing)?|slash(?:es|ing)?|chop(?:s|ping)?|cleav\w*|arc|sweep(?:s|ing)?'), ('spin', r'spin(?:s|ning)?|rotat\w*|twirl\w*|revolv\w*|turns?|turning'),
+         ('swing', r'swing(?:s|ing)?|swung|swept|flick(?:s|ing)?|slash(?:es|ing)?|chop(?:s|ping)?|cleav\w*|arc|sweep(?:s|ing)?'), ('spin', r'spin(?:s|ning)?|spun|rotat\w*|twirl\w*|revolv\w*|turns?|turning'),
          ('sway', r'sway\w*|wobbl\w*|tilts?|tilting|rocks? (?:gently|slowly|back|from|side)|rocking')]
 # Motions and light that no model has. He hears that they are missing.
+WHEN = re.compile(r'\b(?:when|once|whenever) (?:i |it |you |the player )?(?:is |gets? )?(?:triggered|activated|swung|used|click\w*|press\w*|tap\w*|touch\w*|pick\w*|test\w*|thrown)\b')
 BEYOND = re.compile(r'\b(extend(?:s|ing)?|retracts?|retracting|flicker(?:s|ing)?|puls(?:es|ing|ating)|blink(?:s|ing)?|toggles?|unfolds?|folds?|shatters?|explodes?|crackl(?:es|ing)|bounc(?:es|ing)|ripples?|drips?|shoots?|fires|figure eight|patrols?)\b')
 NUMBER = r'\d+(?:\.\d+)?'
 
@@ -92,6 +96,9 @@ def paint(order, design, catalog):
     """His color goes to the part he named, and does not run over to another one."""
     wanted = linked(order)
     text = order.lower()
+    if (hilt := re.search(rf'\b({NAME})[ -]hilt\b|\bhilt (?:in|of) ({NAME})\b', text)):
+        for part in ('grip', 'guard', 'pommel'):
+            wanted.setdefault(part, hilt[1] or hilt[2])      # the hilt is all three
     for item in design.get('items', []):
         parts = catalog.get(item.get('model'), {}).get('colors', [])
         colors = item.get('colors') if isinstance(item.get('colors'), dict) else {}
@@ -111,6 +118,7 @@ def paint(order, design, catalog):
 
 def plain(order):
     """His sentence with digits, and Roblox studs in metres."""
+    order = re.sub(r'(?i)\b(?:oak|pine|birch|fir|willow|cypress|palm|maple)[ -](?=(?:brown|green|wood\w*|planks?|boards?|timber|colou?r\w*|tones?|stain\w*|finish|panels?|staves|barrels?|chests?|crates?|tables?|bench\w*)\b)', 'wooden ', order)
     text = re.sub(r'\bmushroom trees?\b', 'mushrooms', numbers(re.sub(r'(?<=\w)-(?=\w)', ' ', order.lower())))
     return re.sub(rf'\b({NUMBER}) studs?\b', lambda m: f'{float(m[1]) * .28:.4g} meters', text)
 
@@ -124,7 +132,7 @@ def counted(text, words):
 
 MOODS = dict(forest=r'forest|woodland|woods|jungle', desert=r'desert|dunes?|oasis|sahara', snow=r'snow\w*|winter\w*|frozen|icy|arctic', night=r'night\w*|midnight|moonlit|after dark')
 # A kind he named by its own word
-KINDS = dict(orb=dict(stand=r'stand|holder|claw'), drone=dict(dome=r'dome|round|saucer'), sword=dict(twin=r'twin bladed|double bladed|two bladed|double ended'),
+KINDS = dict(sign=dict(notice=r'(?:notice|bulletin|quest|message|job) ?boards?'), orb=dict(stand=r'stand|holder|claw'), drone=dict(dome=r'dome|round|saucer'), sword=dict(rapier=r'rapiers?|foils?|epees?', dagger=r'daggers?', twin=r'twin bladed|double bladed|two bladed|double ended'), barrel=dict(lid=r'lid'),
              lantern=dict(paper=r'paper', post=r'post|street'), axe=dict(double=r'double bladed|twin bladed|double headed'), tree=dict(cactus=r'cact\w+'))
 
 
@@ -136,7 +144,27 @@ def named(order, design):
     for item in design.get('items', []):
         for kind, words in KINDS.get(item.get('model'), {}).items():
             if re.search(rf'\b(?:{words})\b', text):
-                item['kind'] = kind
+                if item.get('kind') != kind:
+                    item['kind'] = kind
+                    if item.get('model') != 'tree':
+                        item.pop('size', None)     # it was meant for another kind. A size he said comes back later
+                if kind == 'dagger' and re.search(r'\b(?:curved|crescent|sickle\w*|hooked)\b', text):
+                    item.setdefault('options', {})['hooked'] = True
+
+
+BUILD = dict(chunky=r'chunky|stubby|squat|stocky|stout|hefty|bulky|fat', slender=r'slender|slim|skinny|thin|spindly|lanky|willowy')
+
+
+def shaped(order, design):
+    """A chunky axe, slender trees: the word stands before the thing it is about."""
+    text = plain(order)
+    for start, _, model, _ in said(text):
+        before = re.split(r'[,.;]? (?:and|with|on|in|of|for) ', text[max(0, start - 60):start])[-1]
+        for item in design.get('items', []):
+            if item.get('model') == model and 'build' not in item:
+                found = [b for b, words in BUILD.items() if re.search(rf'\b(?:{words})\b', before)]
+                if len(found) == 1 and len(item.get('size') or {}) < 2:
+                    item['build'] = found[0]
 
 
 def said(text):
@@ -183,7 +211,7 @@ def subject(order, design, catalog, again):
             raise ValueError(f"He asked for {word}: that is the model {model} in items, with the kinds {', '.join(catalog[model]['kinds'])}. Do not build it under new.")
 
 
-def check(order, design, catalog):
+def check(order, design, catalog, again=False):
     """Says what is missing, so that the brain can mend it."""
     text = plain(order)
     for words, n in ((r'(?:a )?(?:matching )?(?:pair|couple|duo) of(?: twin)?', '2'), (r'(?:a )?(?:trio|triplet) of', '3'), (r'(?:a )?quartet of', '4'), (r'a dozen', '12')):
@@ -192,6 +220,9 @@ def check(order, design, catalog):
     for item in design.get('items', []):
         have[item.get('model')] = have.get(item.get('model'), 0) + (item.get('count') or 1)
     fresh = ' '.join(str(n.get('name', '')).lower() for n in design.get('new', []))
+    for word in UNMODELED.findall(text):
+        if word.rstrip('s') not in fresh and not again and not any(word in (i.get('kind') or '') for i in design.get('items', [])) and not re.search(rf'\b{word}[ -](?:shaped|like|style|themed|tower|brown|blue|green)', text):
+            raise ValueError(f'There is no model for {word}. If he wants one in it, build it from solids under new and keep the rest. If he does not, give the same answer again.')
     owned, free = dict(THINGS), excused(text, set(have))
     for model, words in THINGS:
         found = re.search(rf'\b(?:{words})\b', text)
@@ -259,6 +290,9 @@ def moving(order, design, catalog):
             fits = [t for t in fits if t.get('model') not in ('house', 'fence')]
         if fits:
             fits[0].setdefault('action', []).append(act)
+    flying = [i for i in design.get('items', []) if 'hover' in (i.get('action') or []) and 'on' not in i]
+    if len(flying) == 1 and len(things) > 1 and design.get('arrange') != 'square' and re.search(r'\b(?:above|over) (?:it|them|the|a|its)\b', text):
+        flying[0]['on'] = 'all'               # over the middle of everything else
     if re.search(r'end over end|somersault|cartwheel|tumbl', text):
         for thing in things:
             if 'spin' in (thing.get('action') or []):

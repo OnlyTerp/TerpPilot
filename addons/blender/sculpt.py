@@ -2,7 +2,7 @@
 import json
 import re
 
-from .order import BEYOND, THINGS, check, measure, moving, named, paint, subject, trimmed
+from .order import BEYOND, THINGS, UNMODELED, WHEN, check, excused, measure, moving, named, paint, plain, shaped, subject, trimmed
 from .spoken import LEAD, numbers
 
 FORMATS = r'fbx|glb|gltf|obj'
@@ -31,10 +31,12 @@ If the user does not ask for a new 3D thing, answer {"decline": true}.
 
 Roblox measures in studs: 1 stud is 0.28 metres.
 
+Every thing he names has to be in items or in new. What you cannot do at all goes into "missing": ["a moat"], he is told.
+
 The request: '''
 
 
-VERB = (r"(?:make|create|build|model|sculpt|design|craft|generate|draw|give me|get me|put together|assemble|lay out|set up|produce|forge|whip (?:me )?up|mock up|add|construct|place|"
+VERB = (r"(?:make|create|build|model|sculpt|design|craft|generate|draw|give me|get me|put together|assemble|lay out|set up|produce|forge|whip (?:me )?up|mock up|let(?:'s| us) (?:make|build|create|do|have)|throw together|cook up|spawn|show me|how about|add|construct|place|"
         r"i(?:'d| would)? (?:really |just )?(?:need|want|like|love)|(?:can|could|may) (?:i|we) (?:get|have)|we need)")
 # "For my Unity tavern scene, could you make ..." and "I'm building a game in Godot; please model ..."
 BEFORE = re.compile(rf"(?i)^.{{3,160}}?[,;:.!] *(?=(?:(?:so|and|now|please|kindly|can you|could you|would you|will you)[, ]+)*{VERB}\b)")
@@ -145,7 +147,7 @@ def understood(text, order, catalog, again=False):
     things = design.get('items', []), design.get('new', [])
     if not all(isinstance(q, list) and all(isinstance(i, dict) for i in q) for q in things) or not any(things):
         raise ValueError('Put at least one thing into items or new. The answer was empty.')
-    for key in set(design) - set('items new arrange across ground paving seed fill mood roofs walls'.split()):
+    for key in set(design) - set('items new arrange across ground paving seed fill mood roofs walls missing'.split()):
         del design[key]
     if isinstance(design.get('paving'), str):
         design['paving'] = design['paving'].lower().lstrip('#')
@@ -189,11 +191,12 @@ def understood(text, order, catalog, again=False):
         if not design['new']:
             del design['new']
     subject(order, design, catalog, again)
-    check(order, design, catalog)
+    check(order, design, catalog, again)
     measure(order, design, catalog)
     if design.get('arrange') == 'square' and re.search(r'\b(?:village|town|hamlet|settlement)\b', order, re.I):
         design['homes'] = True
     paint(order, design, catalog)
+    shaped(order, design)
     moving(order, design, catalog)
     return design
 
@@ -228,6 +231,7 @@ def build(addon, window, order, spec):
         try:
             plan = brain.ask(question)['text']
             design = understood(plan, order, catalog, bool(why))
+            lost = design.pop('missing', None) or []
             drafted = send('draft', ticket=ticket, design=design, engine=spec['engine'])
             if drafted.get('problem'):
                 raise ValueError(drafted['problem'])
@@ -254,7 +258,13 @@ def build(addon, window, order, spec):
                 continue
         done = send('install', ticket=ticket, export=spec['export'])
         missing = ' and '.join(dict.fromkeys(BEYOND.findall(order.lower())))
-        return ' '.join(filter(None, [done['say'], f'I left out "{missing}": that is up to your engine.' if missing else '', f'New, look at it: the {names} is not from the library.' if names else '', shown])), done.get('mark')
+        gone = [w for w in (lost if isinstance(lost, list) else [lost]) if isinstance(w, str) and len(w) < 60]
+        have = {i.get('model') for i in design.get('items', [])}
+        gone += [w for w in UNMODELED.findall(plain(order)) if w.rstrip('s') not in json.dumps(design).lower() and w not in ' '.join(gone) and not have & excused(plain(order), have)]
+        still = not any(t.get('action') for t in design.get('items', []) + design.get('new', []))
+        if still and (asked := WHEN.search(order.lower())) and not missing:
+            missing = asked[0]
+        return ' '.join(filter(None, [done['say'], f'I left out "{missing}": that is up to your engine.' if missing else '', f'Not in it: {", ".join(dict.fromkeys(gone))}.' if gone else '', f'New, look at it: the {names} is not from the library.' if names else '', shown])), done.get('mark')
     raise RuntimeError(f'Nothing added: {why.rstrip(".")}. {shown or "There is no picture, because it could not be built."}')
 
 

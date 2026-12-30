@@ -185,7 +185,7 @@ assert abs(design["items"][0]["size"]["height"] - 5.6) < .01 and "action" not in
 
 # Loose talk around the JSON, and things a model makes up, do no harm
 said, design = wish("A spindly oak tree", 'Sure!\n{"items": [{"model": "tree", "kind": "bare", "colors": {"bark": "m", "roof": "ffffff"}, "run": "x", "size": {"height": .4}}], "file": "C:/x"} Done.')
-assert design == dict(items=[dict(model="tree", kind="oak", size=dict(height=.4))])
+assert design == dict(items=[dict(model="tree", kind="oak", size=dict(height=.4), build="slender")])
 
 said, _ = wish("A treasure chest that opens and flickers", one(model="chest"))
 assert 'I left out "flickers"' in said
@@ -199,6 +199,23 @@ said, design = wish("A village square with a tavern and a stable in soft blues",
 assert design["items"] == [dict(model="house", count=2)] and "mood" not in design, "a stable does not stab, and blue is not night"
 said, design = wish("A village square with a well at night", dict(items=[dict(model="well")], arrange="square", mood="night"))
 assert design["mood"] == "night"
+said, design = wish("A treasure chest painted warm oak brown", dict(items=[dict(model="chest"), dict(model="tree", kind="oak")]))
+assert design["items"] == [dict(model="chest")], "oak brown is a color"
+said, design = wish("A slender sword that flicks side to side when swung", one(model="sword"))
+assert design["items"][0]["action"] == ["swing"]
+said, design = wish("A curved dagger for Roblox", one(model="sword", kind="curved"))
+assert design["items"][0]["kind"] == "dagger"
+said, design = wish("A chest with a slowly rotating lantern hovering above it", dict(items=[dict(model="chest"), dict(model="lantern", action=["hover", "spin"])]))
+assert design["items"][1]["on"] == "all"
+said, _ = wish("A lantern that explodes loudly when I click it", one(model="lantern"))
+assert 'I left out "explodes"' in said
+said, _ = wish("A lantern that does something when I click it", one(model="lantern"))
+assert 'I left out "when i click"' in said
+square = dict(items=[dict(model="well")], arrange="square")
+said, design = wish("A village square with a well and a pond", square, square)
+assert "build it from solids" in asked[1] and "Not in it: pond." in said, "what is missing is said"
+said, _ = wish("A village square with a well and a moat", dict(square, missing=["a moat"]))
+assert "Not in it: a moat." in said
 twice = dict(one(model="tree"), new=[dict(name="oak", parts=["box 804020 0 0 0 1 .6 .5"]), dict(name="squirrel", parts=["box 804020 0 0 0 1 .6 .5"])])
 said, design = wish("An oak tree for my game", twice)
 assert "new" not in design and not host.asked
