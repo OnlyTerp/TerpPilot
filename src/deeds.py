@@ -19,6 +19,10 @@ SKIP = {".git", "node_modules", ".venv", "venv", "__pycache__", ".pytest_cache",
 FILE = re.compile(r"(?<![\w/\\.:-])(?:[\w.-]+[\\/])*[\w-][\w.-]*\.(?:py|pyw|js|jsx|ts|tsx|mjs|cjs|html|css|scss|json|toml|ya?ml|md|txt|csv|sql|rs|go|java|kt|cs|c|h|cpp|hpp|lua|luau|rb|php|sh|ps1|bat|ini|cfg|xml|svg)\b(?![\\/])")
 
 
+class Clash(pc.Trouble):
+    """merge-tree produced a tree with unmerged entries, rather than failing to run."""
+
+
 def git(folder, *what):
     """What git says, or None where there is no git. It never waits for its lock: the agent may be at work in there.
     The folder's own settings can name programs for git to start, and an agent can write them: none of those runs."""
@@ -31,16 +35,28 @@ def git(folder, *what):
             raise pc.Trouble(f"git took too long in {folder}")
         except OSError:
             return None
+        if what[0] == "merge-tree" and r.returncode == 1 and re.match(rb"[0-9a-f]{40,64}\r?\n", r.stdout):
+            raise Clash("The branches conflict.")
         return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
-    if what[0] != "diff":
+    if what[0] not in ("diff", "worktree", "merge-tree", "status", "commit-tree", "update-ref"):
         return run(*what)
     # A diff also starts the filters of the folder, and those of a repository inside it. There is no switch for all of them, so each is emptied by its name.
-    off = []
-    for key in {k for k in (run("config", "--list", "--name-only", "-z") or "").split("\0") if k.startswith("filter.")}:
+    off = ["-c", "submodule.recurse=false", "-c", "gc.auto=0", "-c", "maintenance.auto=false",
+           "-c", "commit.gpgSign=false", "-c", "core.alternateRefsCommand="]
+    settings = run("config", "--list", "--name-only", "-z")
+    if settings is None:
+        raise pc.Trouble("I could not verify the project's Git settings.")
+    for key in {k for k in settings.split("\0") if k.startswith(("filter.", "merge.", "hook."))}:
         if "=" in key or "\ufffd" in key:           # it could not be named on the command line
             raise pc.Trouble(f"the git settings in {folder} are not safe to use")
-        if key.endswith((".clean", ".smudge", ".process", ".required")):
+        if key.startswith("filter.") and key.endswith((".clean", ".smudge", ".process", ".required")):
             off += ["-c", f"{key}={'false' if key.endswith('.required') else ''}"]
+        if key.startswith("hook.") and key.endswith(".command"):
+            off += ["-c", key.removesuffix(".command") + ".enabled=false"]
+        if what[0] == "merge-tree" and key.startswith("merge.") and key.endswith(".driver"):
+            off += ["-c", key + "="]
+    if what[0] != "diff":
+        return run(*off, *what)
     return run(*off, "diff", "--ignore-submodules=dirty", "--submodule=short", *what[1:])       # else git starts a second diff inside a submodule, without any of this
 
 
@@ -253,6 +269,71 @@ def tally(text):
         bad = sum(int(b) for _, b in rows)
         return bad, bad + sum(int(a) for a, _ in rows), named(r"^test (\S+) \.\.\. FAILED")
     return None
+
+
+def review(host, folder, did, msgs, window, jump):
+    """One read by the enabled, shipped add-on. No agent-supplied path, prose or test names."""
+    import extras
+    import workers
+    part = getattr(host, "addons", {}).get("review")
+    if not isinstance(part, extras.Extra) or part.folder != extras.PLACES[0] / "review" or extras.linked(part.folder):
+        return
+    only = tuple(islice((name for name in did["files"] if not workers.private(folder / name)), 128))
+    if not only or not re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", did["base"]):
+        return
+    step = dict(do="review", act="brief", folder=str(folder), agent_base=did["base"], only=only,
+                partial=len(only) < len(did["files"]), jump=jump)
+    try:
+        answer = part.serve(step, window)
+    except (OSError, RuntimeError):
+        return                         # keep the native answer if disabled, changed, or unreadable
+    if not isinstance(answer, str) or not answer.startswith("Since the chat began"):
+        return
+    if evidence := review_tests(getattr(host, "workers", None), folder, did["files"], msgs):
+        return answer.rpartition(". ")[0] + ". " + evidence
+    return answer
+
+
+def review_tests(team, folder, names, msgs):
+    """Prefer a recorded exit on the same copy. A command transcript is only an attributed claim."""
+    from agent_connect.core import when
+    if not (team and team.all or any(m["role"] == "command" for m in msgs)):
+        return
+    now = {name: stamp(folder / name) for name in names}
+    last = max(now.values(), default=0)
+
+    def explicit(output):
+        return not re.search(r"(?i)\b(?:skipped|xfail\w*|ignored)\b", output) and re.search(r"(?m)\b[1-9]\d* passed\b|^OK\s*$|^\S pass [1-9]\d*$", output)
+
+    for check in reversed(team.all if team else ()):
+        if not (check.looks and check.state == "done" and check.named == folder and check.begun > last and check.looks.get("seen") == now):
+            continue
+        for command, code, output in reversed(check.runs):
+            if not re.search(r"\bin[\\/]", command) or not (result := tally(output)):
+                continue
+            failed, ran, _ = result
+            if code is None:
+                return "The test run on a copy did not finish."
+            if code:
+                return "The test run on a copy failed."
+            if ran and not failed and explicit(output):
+                return f"On a copy, {ran} test{'s' * (ran != 1)} passed."
+            return "The test command on a copy exited zero; the result is unclear."
+    for m in reversed(msgs):
+        if m["role"] != "command":
+            continue
+        output = m["text"][-12000:]
+        if not (result := tally(output)):
+            continue
+        failed, ran, _ = result
+        if not ran or failed > ran or re.search(r"(?i)\b(?:skipped|xfail\w*|ignored)\b", output):
+            break
+        if not failed and not explicit(output):
+            break
+        outcome = f"{failed} of {ran} tests failed" if failed else f"{ran} test{'s' * (ran != 1)} passed"
+        at = when(m.get("at"))
+        age = ", before the latest edit" if at and at < last else ", not independently verified"
+        return f"The agent says {outcome}{age}."
 
 
 def counted(t):

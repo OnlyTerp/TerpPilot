@@ -24,7 +24,7 @@ def word(name):
     Nothing when these words mean none, or could mean two: "the second one from the left"."""
     text = re.sub(r"\ball the way\b|\bright (?=above|below|underneath|over|here)", "", str(name or "over").casefold())
     all_, sure, weak = re.findall(r"\d+[a-z]*|[a-z]+", text), [], []
-    if {"both", "all", "every", "each", "not", "or", "and"} & set(all_):
+    if {"both", "all", "every", "each", "not", "or", "and", "git", "branch", "branches"} & set(all_):
         return None
     for i, x in enumerate(all_):
         n = ORDER.index(x) + 1 if x in ORDER else 2 if x == "secondary" else int(m[1]) if (m := re.fullmatch(r"(\d+)(?:st|nd|rd|th)", x)) else 0
@@ -59,7 +59,7 @@ def another(name):
     want = word(name)
     if want in here:
         return False
-    if want not in alone or "another" in words or any(word(x) not in alone for x in words if not x.isdecimal()):
+    if want not in alone or {"another", "git", "branch", "branches"} & set(words) or any(word(x) not in alone for x in words if not x.isdecimal()):
         return True
     # A numbered screen is distinct from a specification like "my 7 inch monitor".
     number = r"(?!0*1\b)\d+|zero|seven|eight|nine|ten|eleven|twelve"

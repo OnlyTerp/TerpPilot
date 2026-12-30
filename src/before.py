@@ -135,6 +135,7 @@ def short(title):
 
 class Before:
     DO = {"before"}
+    PROOF = "the choice is kept"
     WHOLE, PROMPT = True, ""     # his words as they are: names have a capital
 
     def __init__(self, host):

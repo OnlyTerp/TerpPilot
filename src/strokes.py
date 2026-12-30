@@ -23,6 +23,7 @@ import numpy as np
 
 import page as pages                                                     # before comtypes: it sets how that starts
 import comtypes
+import access
 import borrow
 import carry
 import diagram
@@ -43,6 +44,7 @@ import undo
 import words
 from borrow import Clip, QUIET
 from brain import Refused
+from outcome import Outcome
 from pilot import BoardChanged, DragCorrected, Halt, HIS, RIGHT, RISKY_KEYS, RISKY_LINK, Stop, called, in_view, risky, runs, secret, whole
 from native import k, kind, popups, stretch, u, untouched, w
 from pc import Declined, Trouble
@@ -99,6 +101,21 @@ for f, args, back in ((u.GetWindowDC, [w.HWND], w.HDC), (u.ReleaseDC, [w.HWND, w
                       (g.DeleteObject, [w.HGDIOBJ], w.BOOL), (g.DeleteDC, [w.HDC], w.BOOL),
                       (k.GetCurrentThread, [], w.HANDLE), (k.SetThreadPriority, [w.HANDLE, c.c_int], w.BOOL)):
     f.argtypes, f.restype = args, back
+
+
+def board(window):
+    """Is this window a board or a page to draw on?"""
+    if window is None:
+        return False
+    app = (getattr(window, "app", "") or "").casefold()
+    if hasattr(window, "tap"):                  # in a browser the address says it, and a page about Miro is none
+        return bool(CANVAS.search(getattr(window, "url", "") or ""))
+    return app in PAINTERS or app.startswith("gimp-") or bool(BOARDS.search(getattr(window, "title", "") or ""))
+
+
+def on_it(window, goal):
+    """He wants it on the board in front of him, and not over the screen."""
+    return bool(BOARD.search(goal or "")) and not OVER.search(goal or "") and board(window)
 
 
 def rolling(hwnd):
@@ -266,7 +283,7 @@ class Pen:
                 self.move(*at, flag, hold)
                 if trip and trip.on():
                     at, mine = path[-1], False
-                    return trip.carry(path[n:], hold, aim=aim)
+                    return trip.carry(path[n:], hold, rest=.03 if aim and aim.fast else .09, aim=aim)
                 due += ms / 1000 / steps
                 time.sleep(max(0, due - time.perf_counter()))
             while aim and (to := aim(at)):
@@ -338,6 +355,8 @@ class Aim:
     aside: for a thing that did not even come along (lies): let go where it was pressed, that would be a click on it.
     own: where the thing itself lay. That it looks pressed there is no news of a target beside it."""
 
+    fast = False
+
     def __init__(self, hwnd, start, place, inner, lift=None, own=None):
         self.hwnd, self.start, self.place, self.inner, self.raises, self.goal, self.own = hwnd, start, place, inner, lift, place(), own
         self.begin()
@@ -346,6 +365,7 @@ class Aim:
 
     def begin(self):
         self.lies, self.slow, self.there, self.first, self.turn, self.last, self.seen, self.carried, self.gone, self.lift = True, 0.0, 0.0, 0.0, 0, None, False, False, 0.0, self.raises
+        self.nudged = 0.0
 
     def look(self, at, own=None):
         """The window around this place. own: a part of it that is left blank."""
@@ -404,6 +424,8 @@ class Aim:
             self.last, self.since = look, now
         calm, all_ = now - self.since, now - self.there
         if trip:                                # who takes it says so by itself. But a list can be deaf while its things still slide
+            if self.fast and trip.takes and calm >= .02 and math.dist(at, self.goal) <= .8:
+                return None                     # Windows still checks the effect again at release
             if not self.seen and self.since > self.there:
                 self.seen, self.slow = True, max(self.slow, all_)
             return None if all_ > (.09 if self.seen else .2) and calm > .06 + min(.7, self.slow) or all_ > 1.5 + self.slow else at
@@ -415,8 +437,12 @@ class Aim:
                 self.gone = now
             elif all_ > 1.5 or self.gone and now - self.gone > .35 + all_ / 2:  # it left its place, and nothing is to be seen there: it lies under something, or the page has a way of its own
                 return None if at == self.goal else self.goal
-            on = round(all_ / .05) % 2          # a page that was behind gets the whole way as one movement, and many need a second one to begin
-            return tuple(p + on * q / 2 for p, q in zip(self.goal, self.inner))
+            # A busy page can get the whole drag as one move and need another to begin.
+            # Alternate from where the pointer is, even if every look takes 100 ms.
+            if now - self.nudged < .05:
+                return at
+            self.nudged = now
+            return self.goal if far > .8 else tuple(p + q / 2 for p, q in zip(self.goal, self.inner))
         if self.turn == 0:                      # come to rest: a little further, to see whether it follows
             if calm > .03 or all_ > 1 + self.slow:
                 self.turn, self.rest, self.asked = 1, look, now
@@ -481,7 +507,7 @@ class Real:
             going()
             completed = True
         except DragCorrected:
-            if down and not taken(current):
+            if down and not taken(do.at if isinstance(do, physical.Session) else current):
                 do.move(*path[0], target=True)
             raise
         finally:
@@ -505,7 +531,7 @@ def drawn(new, big):
     return any(p[cv2.CC_STAT_WIDTH] > 30 * big or p[cv2.CC_STAT_HEIGHT] > 90 * big for p in parts)
 
 
-def picture(hwnd):
+def picture(hwnd, *, quick=False):
     """The window as it looks, also behind other windows. Rows of blue, green, red."""
     r = w.RECT()
     u.GetWindowRect(hwnd, c.byref(r))
@@ -516,7 +542,18 @@ def picture(hwnd):
     sheet = g.CreateDIBSection(dc, head, 0, c.byref(bits), None, 0)
     old = g.SelectObject(mine, sheet)
     try:
-        if not u.PrintWindow(hwnd, mine, 2):
+        # GDI windows can paint directly into this DC without waiting for the
+        # compositor. A GPU surface may give back just a border and a blank
+        # client area; then ask for full content as usual.
+        direct = False
+        if not bits or wide <= 0 or high <= 0:
+            raise Trouble("I cannot see this window")
+        if quick and u.PrintWindow(hwnd, mine, 0):
+            g.GdiFlush()
+            pixels = np.frombuffer((c.c_ubyte * (wide * high * 4)).from_address(bits.value), np.uint8).reshape(high, wide, 4)
+            sample = pixels[high//6:high*5//6:8, wide//6:wide*5//6:8, :3]
+            direct = bool(sample.size and (sample != sample[0, 0]).any())
+        if not direct and not u.PrintWindow(hwnd, mine, 2):
             raise Trouble("I cannot see this window")
         return np.frombuffer(c.string_at(bits, wide * high * 4), np.uint8).reshape(high, wide, 4)[:, :, :3], (r.left, r.top)
     finally:
@@ -1092,6 +1129,10 @@ This time it goes onto a white page in Paint, not onto the screen: white means b
 INTO = re.compile(r"\b(?:in|on|into|onto|inside|with|using)(?: of)? (?:the |my )?(?:ms |microsoft )?paint\b(?! ?brush)", re.I)
 OPENS = re.compile(r"\b(?:open|start|launch|run|pull up|bring up|get)(?: up)?(?: me)? (?:the |my )?(?:ms |microsoft )?paint\b(?! ?brush)", re.I)
 OVER = re.compile(r"\b(?:on|over|across) (?:the|my) (?:screen|desktop)\b", re.I)
+# "Draw it on the board" is the board he has open. TerpPilot's own one lies over the screen and is gone with the next word
+BOARD = re.compile(r"\b(?:on|onto|in|into|to|across) (?:the|my|this|that|our) (?:(?:white|black|drawing |digital )?board|canvas|drawing|page|sheet)\b|\b(?:in|on) (?:here|excalidraw|tldraw|miro|figma|whiteboard|krita|gimp|inkscape)\b", re.I)
+BOARDS = re.compile(r"excalidraw|tldraw|whiteboard|\bmiro\b|jamboard|\bfigjam\b|draw\.io|diagrams\.net", re.I)
+PAINTERS = {"mspaint.exe", "krita.exe", "inkscape.exe", "gimp.exe", "paintdotnet.exe", "photoshop.exe", "excalidraw.exe", "onenote.exe"}
 UNDO, REDO = 0xE12B, 0xE12C                                             # Edit, Undo and Redo, by Paint's own numbers
 
 
@@ -1184,6 +1225,7 @@ HAZY = "I dragged it, but I can't see whether it landed."
 
 class Strokes:
     DO = {"drag", "sketch"}
+    PROOF = "the window, or what it says of itself, is as it should be"         # a silent end: it has looked, see unproven for the rest
     unproven, hazy = "", None           # what he is told of the last step, if nobody could see whether it worked; the drag that did: the job, the window and where it began
     UNSEEN = True                       # what serve gives back can say that nothing came of it, so the brain reads that first
     OPEN = {"drag"}                     # other programs may use this one as well
@@ -1232,6 +1274,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             if session.going is head and not session.pending:
                 text = head.added
                 if head.drag_change or text and words.corrects(text) and words.goes_on(head.text, text):
+                    head.drag_change = head.drag_change or time.perf_counter() + 1.2
                     self.dragging = None         # allow the guarded move back before letting go
                     raise DragCorrected("you changed the move")
 
@@ -1423,6 +1466,51 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                     (l - 9 if start[0] - l < r - start[0] else r + 9, start[1]))        # all of it is full: outside of the page
 
     # ---- dragging
+    def real_drag(self, window, points, button, same, source, target, child, child_was, target_hint, control):
+        """Only after an inert drag. A changed endpoint or delayed effect cancels the handoff."""
+        import deaf
+        me, hwnd = self.host.terppilot, window.at["window_id"]
+        identity = native.keep_focus.identity(hwnd)
+        if me.guest or not identity[1] or window.at.get("pid", identity[1]) != identity[1] or not deaf.available(hwnd):
+            raise Trouble("I cannot use the real mouse in this window.")
+        self.going()
+        if not MINE.search(self.host.said or "") and not self.ask("Move your own mouse for this"):
+            raise Declined("I left your mouse alone")
+        fast = access.wants["hand_speed"] == "fast"
+
+        def safe():
+            self.going()
+            if (native.keep_focus.identity(hwnd) != identity or not deaf.available(hwnd) or
+                    any(u.GetAncestor(u.WindowFromPoint(w.POINT(round(x), round(y))), 2) != hwnd for x, y in points)):
+                raise Trouble("The window moved or was covered, so I left your mouse alone.")
+
+        def act(hand):
+            safe()
+            window.read()
+            if self.meant(window, *points) or any(
+                picked and not any(self._box(hit) == self._box(picked) for hit in self._alike(window.rows.values(), picked))
+                for picked in (source, target)
+            ):
+                raise Trouble("The drag target changed, so I stopped.")
+            now, place = picture(hwnd, quick=fast)
+            if (place != same.origin or now.shape != same.look.shape or
+                    any(self.ink_at(same.look, now, place, p) for p in points)):
+                raise Trouble("The endpoints changed before I could drag, so I stopped.")
+            safe()
+            Real(hand).stroke(points, 160 if fast else 400, button, self.going, safe)
+
+        result = deaf.lend(me, window, "mouse", act)
+        if not result["ok"]:
+            raise Trouble(result["text"])
+        self.going()
+        if same():
+            raise Trouble("The real drag didn't change the window.")
+        if not self.landed_native(window, source, *points, target, child, child_was, target_hint):
+            if (same.place != same.origin or same.now.shape != same.look.shape or
+                    not self.ink_at(same.look, same.now, same.origin, points[-1])):
+                return self.hazy_drop(window, points)
+        deaf.remember(hwnd, control, "front")
+
     def drag(self, step, window, asked=False):
         guard = getattr(step, "before_drag", None)
         page, target, far = hasattr(window, "tap"), None, None
@@ -1470,9 +1558,12 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                 raise BoardChanged("Another window covered that square.")
             self.going()
         checks = {"before_down": before_down} if guard else {}
-        if step.get("real"):
+        explicit = step.get("real") and not (guard or asked or page or step.get("points") or step.get("hold"))
+        if step.get("real") and not explicit:
             if not MINE.search(self.host.said or "") and not self.ask("Move your own mouse for this"):
                 raise Declined("I left your mouse alone")
+            import deaf
+            deaf.idle(self.going)
             gaming.keys_free()                  # it may lie over the window this is meant for
             r, root = self.rect(window), lambda h: u.GetAncestor(h, 3)          # 3: a small window that belongs to it counts as the window itself
             spots = points[:1] + [p for p in points[-1:] if r.left <= p[0] < r.right and r.top <= p[1] < r.bottom]        # an end outside of it is meant
@@ -1483,7 +1574,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                 if covered():
                     raise Trouble("another window lies over that place, so I left your mouse alone")
             return Real(hwnd=window.at["window_id"]).stroke(points, 400, step.get("button") or "left", self.going, **checks)
-        if native.kind(window.at["window_id"]) == PAINT:
+        if not explicit and native.kind(window.at["window_id"]) == PAINT:
             raise Trouble("Paint takes no strokes from here. Use sketch, with picture for a thing or with scene for plain shapes. No tool or colour has to be picked first")
         if not page:
             if len(points) > 2 or step.get("hold"):
@@ -1491,8 +1582,26 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             steps = getattr(getattr(self.host, "terppilot", None), "steps", None)
             if self.hazy and self.hazy[0] is steps is not None and self.hazy[1] == window.at["window_id"] and math.dist(self.hazy[2], points[0]) < 24:
                 raise Trouble("this was dragged already, and nobody can see whether it landed, so it was not dragged a second time. Look at the window, or ask him")
-            r, same = self.rect(window), self.unchanged(window)
+            # The question and the move must see the same source and destination.
+            # A fresh picture is always needed. A second tree for the very same
+            # snapshot is not. Never take the shortcut for an approval or guard.
+            fast = not (guard or asked) and access.wants["hand_speed"] == "fast"
+            r = self.rect(window)
             hwnd = window.at["window_id"]
+            if fast:
+                import sent
+                if shut := gaming.closed(hwnd):
+                    raise Trouble(shut)
+                if sent.BOOK.shut(hwnd):
+                    raise Trouble("this is a private window, so I did not picture it or drag in it")
+                same = self.unchanged(window, drag=True)
+                if self.meant(window, points[0], points[-1]) or any(
+                    picked and not any(self._box(hit) == self._box(picked) for hit in self._alike(window.rows.values(), picked))
+                    for picked in (row, target)
+                ):
+                    raise Trouble("the window changed before the drag, so nothing was moved")
+            else:
+                same = self.unchanged(window)
             leaf = knobs.under(hwnd, *points[0]) if hwnd else 0
             child = leaf if leaf and leaf != hwnd else None
             child_was = knobs.rect(child) if child and u.IsWindow(w.HWND(child)) else None
@@ -1505,33 +1614,56 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             if source is None and hasattr(window, "rows"):
                 source = next((r for r in self.under(window, points[0]) if self._box(r)), None)
             (ax, ay), (bx, by) = points
+            import deaf
+            control = "drag:" + ((source or {}).get("role") or "canvas")
+            def real():
+                return self.real_drag(window, points, step.get("button") or "left", same, source, target, child, child_was, target_hint, control)
+            if explicit or not (guard or asked) and deaf.preferred(hwnd, control) == "front":
+                return real()
             if not guard and leaf:
-                moved = []
-                def half_way():
-                    """Is it a control of its own that comes along? Then its place can be read before it is let go. Of something painted nobody can tell whether it is there yet, so that gets the old pace."""
-                    if child and child_was:
-                        try:
-                            box = knobs.rect(child)
-                            if math.dist(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), ((child_was[0] + child_was[2]) / 2, (child_was[1] + child_was[3]) / 2)) >= 2:
-                                moved.append(True)
-                                return True
-                        except Exception:
-                            pass
+                moved = False
+
+                def follows(end=False):
+                    """Was the move acted on? Follow the control or the ink, not a clock elsewhere."""
+                    nonlocal moved
+                    if child_was and u.IsWindow(w.HWND(child)):
+                        box = knobs.rect(child)
+                        shift = box[0] - child_was[0], box[1] - child_was[1]
+                        if math.hypot(*shift) >= 2:
+                            moved = True
+                            fraction = 1 if end else .5
+                            return not fast or math.dist(shift, ((bx - ax) * fraction, (by - ay) * fraction)) <= 8
                     base = getattr(same, "look", None)
-                    if base is not None:
-                        try:
-                            now = picture(hwnd)[0]
-                            if now.shape == base.shape:
-                                other = cv2.absdiff(now, base).max(2) > 24
-                                if np.count_nonzero(other) > 12 and np.ptp(np.nonzero(other)[1]) > 4:
-                                    moved.append(True)
-                        except Exception:
-                            pass
+                    if base is None:
+                        return False
+                    try:
+                        now, origin = picture(hwnd, quick=True) if fast else picture(hwnd)
+                    except (OSError, Trouble):
+                        return False
+                    if now.shape == base.shape:
+                        at = points[-1] if end else ((ax + bx) / 2, (ay + by) / 2)
+                        if fast and origin == same.origin and self.ink_at(base, now, origin, at):
+                            moved = True
+                            return True
+                        if not moved:
+                            other = changed(now, base, 24)
+                            moved = np.count_nonzero(other) > 12 and np.ptp(np.nonzero(other)[1]) > 4
                     return False
-                self.child_stroke(leaf, points, step.get("button") or "left", half_way)
+
+                self.child_stroke(leaf, points, step.get("button") or "left", follows, fast=fast)
                 ended = same()
                 if not ended:
-                    return None if self.landed_native(window, source, (ax, ay), (bx, by), target, child, child_was, target_hint) else self.told_apart(window, same, r, points)
+                    if self.landed_native(window, source, (ax, ay), (bx, by), target, child, child_was, target_hint):
+                        return None
+                    if not fast:
+                        return self.told_apart(window, same, r, points)
+                    if same.now.shape != same.look.shape or same.place != same.origin:
+                        return self.hazy_drop(window, points)
+                    if self.ink_at(same.look, same.now, same.origin, points[-1]):
+                        return None
+                    if moved and not self.near_way(changed(same.now, same.look, 24), r, points):
+                        raise Trouble("I dragged it, but the app put it back: it did not land there")
+                    return self.hazy_drop(window, points)
                 if moved:                       # it came along and went back: not a window that ignored the messages; do not move it twice
                     try:
                         here = self.landed_native(window, source, (ax, ay), (bx, by), target, child, child_was, target_hint)
@@ -1542,6 +1674,9 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                     if here:
                         return None
                     raise Trouble("I dragged it, but the app put it back: it did not land there")
+                if asked:
+                    raise Trouble("The approved drag had no visible effect, so I didn't repeat it.")
+                return real()
             if guard:
                 origin = r.left, r.top, r.right, r.bottom
                 before_down()
@@ -1556,11 +1691,14 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                                     to_x=(bx - r.left) * scale, to_y=(by - r.top) * scale, duration_ms=300)
             if not got["ok"]:
                 why = " ".join(str(got.get("text") or "").split())[:240]
-                code = (got.get("data") or {}).get("code", "")
-                real = code == "background_unavailable" or "background" in why.casefold()
-                raise Trouble("this window did not take the drag" + (f": {why}" if why else "") + ("; it may need a real mouse" if real else ""))
+                if hwnd and not (guard or asked) and deaf.unsent(got):
+                    return real()
+                raise Trouble("this window did not take the drag" + (f": {why}" if why else "") +
+                              ("; it may need a real mouse" if deaf.unsent(got) else ""))
             if same():                          # sent is not taken: many programs only listen to a real mouse
-                raise Trouble("I dragged it, but nothing in the window changed. It may only listen to a real mouse; if he says use my mouse, add real")
+                if hwnd and not (guard or asked):
+                    return real()
+                raise Trouble("I dragged it, but nothing in the window changed.")
             if not guard and not self.landed_native(window, source, (ax, ay), (bx, by), target, child, child_was, target_hint):
                 return self.told_apart(window, same, r, points)
             return None
@@ -1625,11 +1763,20 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         pen = self.pen(window)                  # first: it looks at the keys of the app, and that must not come in between
         trip = carry.Trip(window.at["window_id"], self.going, self.show, held=[HOLD[h][0] for h in hold if h != "space"]) if aim else None
         ms = max(140, min(320, long / 2.5)) if aim else max(200, min(500, long / 2)) if len(points) == 2 else max(200, min(2500, long))
+        rest = .03
+        if not before_down and not hold and len(points) == 2 and button == "left" and not (aim and (aim.once or aim.raises)):
+            speed = access.wants["hand_speed"]
+            if speed == "fast":
+                ms, rest = min(ms, max(48, 8 * math.ceil(long / 64))), .012
+                if aim:
+                    aim.fast = True
+            elif speed == "careful":
+                ms = max(ms, 320)
         try:
             if trip:
                 trip.set()
             checks = {"before_down": before_down} if before_down else {}
-            got = pen.stroke(points, ms, button, hold, EASE if len(points) == 2 else EVEN, .03, trip, aim, **checks)
+            got = pen.stroke(points, ms, button, hold, EASE if len(points) == 2 else EVEN, rest, trip, aim, **checks)
         finally:
             if trip:
                 trip.end()
@@ -1828,12 +1975,20 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                 time.sleep(.04)
         return landed
 
-    def unchanged(self, window, focus=False, own=None):
+    def unchanged(self, window, focus=False, own=None, *, drag=False):
         """Looks at the window now. Asked later, it says whether it still looks the same after most of a second. focus: the cursor in another control counts too.
         own: the control that is pressed. If only that one looks different, or the one that had the keyboard, it says "itself"."""
         page = hasattr(window, "tap")
-        marks = lambda: [(r["id"], r["at"], r["label"], r["value"], r["selected"], focus and r["focused"]) for r in window.steady().body] if page else (window.read().text, [(r["role"], r.get("label"), r.get("value"), r.get("selected")) for r in window.rows.values()])
-        before, look, boxes = marks(), picture(window.at["window_id"]), []
+        def marks(reuse=False):
+            if page:
+                return [(r["id"], r["at"], r["label"], r["value"], r["selected"], focus and r["focused"]) for r in window.steady().body]
+            if not reuse:
+                window.read()
+            return window.text, [(r["role"], r.get("label"), r.get("value"), r.get("selected")) for r in window.rows.values()]
+        reuse = drag and hasattr(window, "lately") and window.lately() and not window.turned()
+        hwnd = window.at["window_id"]
+        snap = (lambda: picture(hwnd, quick=True)) if drag else (lambda: picture(hwnd))
+        before, look, boxes = marks(reuse), snap(), []
         # Every fourth point of a page is enough for all but a thin line. Many normal windows do not tell what a line of text says, so there one other digit has to be seen. A blinking cursor is narrow
         moved = lambda d: (np.count_nonzero(d[::4, ::4]) > 12 or drawn(d, native.zoom(window.at["window_id"]))) if page else np.count_nonzero(d) > 12 and np.ptp(np.nonzero(d)[1]) > 4
         if own:
@@ -1844,21 +1999,34 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                 boxes.append(knobs.rect(i.focus))
 
         def same():
-            end, itself = time.perf_counter() + .8, False
-            while time.perf_counter() < end:
-                time.sleep(.04)
-                now = same.now = picture(window.at["window_id"])[0]        # first, because reading the words of a normal window takes ten times as long
+            start = time.perf_counter()
+            due = start + (.085 if drag else .04)
+            if drag:
+                # The first repaint can still be a hover preview. Start looking
+                # up the next named drag during that interval, never a press.
+                # Neither this reading nor a queued instruction proves the drop.
+                planner = self.host.terppilot
+                next_step = planner.coming() if getattr(planner, "window", None) is window else None
+                if next_step and next_step.get("do") == "drag" and isinstance(next_step.get("from", next_step.get("id")), str):
+                    window.read()
+            while True:
+                time.sleep(max(0, due - time.perf_counter()))
+                now, same.place = snap()
+                same.now = now
+                due = time.perf_counter() + .04
                 if now.shape != look[0].shape:
                     return False
-                other = cv2.absdiff(now, look[0]).max(2) > 24
+                other = changed(now, look[0], 24)
                 all_ = moved(other)
+                if drag and not all_ and drawn(other, native.zoom(hwnd)):
+                    return False                # a vertical line is narrow too
                 for x0, y0, x1, y1 in boxes:
                     other[max(0, int((y0 - top) / big - 6)):max(0, int((y1 - top) / big + 10)), max(0, int((x0 - left) / big - 6)):max(0, int((x1 - left) / big + 10))] = False
-                if moved(other) or marks() != before:
+                if (moved(other) if boxes else all_) or marks() != before:
                     return False
-                itself = all_
-            return "itself" if itself else True
-        same.look = look[0]
+                if time.perf_counter() - start >= .8:
+                    return "itself" if all_ else True
+        same.look, same.origin = look
         return same
 
     def under(self, window, at):
@@ -1886,7 +2054,17 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         if to is None:
             raise Trouble("say where the file goes")
         if here:                                # its rows are files and folders
-            what, to = [(window.rows.get(v) or {}).get("label") if isinstance(v, int) and not (own and step.get("file")) else v for own, v in ((True, what), (False, to))]
+            def entry(v):
+                if isinstance(v, int):
+                    return (window.rows.get(v) or {}).get("label")
+                if not isinstance(v, (tuple, list)):
+                    return v
+                at, _ = self.find(window, v)
+                hits = [r["label"] for r in self.under(window, at) if r["role"] == "ListItem" and r.get("label")]
+                if len(hits) != 1:
+                    raise Trouble("I couldn't identify a single Explorer item there.")
+                return hits[0]
+            what, to = what if step.get("file") else entry(what), entry(to)
         paths, place = self.picked(what, window), None
         if not here:
             try:
@@ -2039,7 +2217,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             out.append(r)
         return out
 
-    def child_stroke(self, leaf, points, button="left", probe=None):
+    def child_stroke(self, leaf, points, button="left", probe=None, *, fast=False):
         """Drag inside a normal window by sending its messages to the part under the start point, not by the driver.
         Each move asks ScreenToClient again because a control can move under the pointer. Windows may add a move with the real
         cursor place after a captured control moves, so the last move is sent once more directly before the release."""
@@ -2064,25 +2242,41 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             self.going()
             if not u.SendMessageTimeoutW(hwnd, msg, wp, at(x, y), 2, 300, c.byref(out)):
                 raise Trouble("this window did not take the drag (it did not answer), so it may need a real mouse")
-        slow = probe is None or any(tag in native.kind(leaf).upper() for tag in ("SYSLISTVIEW", "SYSTREEVIEW", "SHELL", "CABINET", "EXPLORE", "DIRECTUI", "DUIVIEW", "SYSHEADER", "LISTBOX"))
+        speed = access.wants["hand_speed"]
+        kind = native.kind(leaf).upper()
+        slow = speed == "careful" or probe is None or any(tag in kind for tag in ("SYSLISTVIEW", "SYSTREEVIEW", "SHELL", "CABINET", "EXPLORE", "DIRECTUI", "DUIVIEW", "SYSHEADER", "LISTBOX"))
+        quick = fast and not slow
+        half = min(10, max(3, math.ceil(math.dist(*points) / 128))) if quick else 10
         pressed = False
         try:
             send(0x200, *last, 0)
             pressed = True
             send(down, *last, flag)
             over = 0
-            for i in range(1, 21):
-                last = (points[0][0] + (points[1][0] - points[0][0]) * i / 20, points[0][1] + (points[1][1] - points[0][1]) * i / 20)
-                began = time.perf_counter()
-                send(0x200, *last, flag)
-                over = over + 1 if time.perf_counter() - began > .012 else 0
-                if over >= 2:
-                    slow = True                    # this program needs the old, slower pace between moves
-                if i == 10 and probe and not probe():
-                    slow = True
-                if slow:
-                    time.sleep(.012)
+            (ax, ay), (bx, by) = points
+            for side in (0, 1):
+                count = 10 if slow else half
+                for i in range(1, count + 1):
+                    t = (side + i / count) / 2
+                    last = ax + (bx - ax) * t, ay + (by - ay) * t
+                    began = time.perf_counter()
+                    send(0x200, *last, flag)
+                    over = over + 1 if time.perf_counter() - began > .012 else 0
+                    if over >= 2:
+                        slow = True
+                    if side == 0 and i == count and probe and not probe():
+                        slow = True
+                    if slow:
+                        time.sleep(.012)
             last = points[1]
+            if quick and not slow:
+                # A synchronous acknowledgement of WM_MOUSEMOVE alone says
+                # nothing about where a canvas last drew the card.
+                until = time.perf_counter() + .18
+                while not probe(end=True) and time.perf_counter() < until:
+                    self.going()
+                    time.sleep(.008)
+                    send(0x200, *last, flag)
             send(0x200, *last, flag)            # once more, directly before the release: no pause for the real cursor to arrive
             if start_box:
                 c0 = ((start_box[0] + start_box[2]) / 2, (start_box[1] + start_box[3]) / 2)
@@ -2114,6 +2308,14 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                     pass
 
     @staticmethod
+    def ink_at(before, after, origin, point):
+        x, y = (round(a - b) for a, b in zip(point, origin))
+        if not (0 <= y < before.shape[0] and 0 <= x < before.shape[1]):
+            return False
+        area = np.s_[max(0, y-12):y+13, max(0, x-12):x+13]
+        return np.count_nonzero(changed(before[area], after[area], 24)) >= 6
+
+    @staticmethod
     def near_way(other, r, points):
         """Is there a change where it was dragged? A clock or a cursor elsewhere in the window is no sign of it."""
         (ax, ay), (bx, by) = points
@@ -2123,8 +2325,11 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
     def told_apart(self, window, same, r, points):
         """Something changed in the window, but what was dragged is only painted, so no control tells where it is. Nothing if it can be seen to have done something on its way. Else neither done nor failed."""
         was, now = getattr(same, "look", None), getattr(same, "now", None)
-        if was is not None and now is not None and now.shape == was.shape and self.near_way(cv2.absdiff(now, was).max(2) > 24, r, points):
+        if was is not None and now is not None and now.shape == was.shape and self.near_way(changed(now, was, 24), r, points):
             return None
+        return self.hazy_drop(window, points)
+
+    def hazy_drop(self, window, points):
         self.unproven, self.hazy = HAZY, (getattr(getattr(self.host, "terppilot", None), "steps", None), window.at["window_id"], points[0])
         return HAZY + " Look at the window for what it should have changed, or ask him. Do not drag it again by yourself"
 
@@ -2177,7 +2382,9 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         tw, th = (target_box[2] - target_box[0], target_box[3] - target_box[1]) if target_box else (0, 0)
         tol = max(24.0, min(60.0, min(sw, sh)), min(60.0, min(tw, th)) if target_box else 0.0)
         in_target = bool(target_box) and target_box[0] - tol <= cx < target_box[2] + tol and target_box[1] - tol <= cy < target_box[3] + tol
-        if math.dist((cx, cy), expect) > tol and not in_target:
+        # A parent panel can cover both ends. It did not accept the drop
+        # merely because the card sprang back *inside that panel*.
+        if math.dist((cx, cy), expect) > tol and (not in_target or math.dist((cx, cy), c0) < 2):
             raise Trouble(f"I dragged it, but it did not land there: it is at ({round(cx)}, {round(cy)}) instead of ({round(expect[0])}, {round(expect[1])})")
         return True
 
@@ -2415,7 +2622,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             pen.press(x, y, "right")
             time.sleep(.12)
             window.steady()
-            return None
+            return Outcome("done", "", "the right click went in")         # its menu is what the brain, or digits.py, looks for next
         tabs = lambda: [t["id"] for t in pages.tabs(window.at["window_id"])] if hasattr(window, "tap") else []
         page, open_, same = hasattr(window, "tap"), tabs(), self.unchanged(window, act == "double", row if act != "double" else None)
         if act == "middle" and row and row["role"] == "TabItem" and not row.get("web") and len(open_) < 2:
@@ -2580,7 +2787,8 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         self.did = f"Selected {len(got)} row{'s' * (len(got) != 1)}" if got else "Selected nothing any more"
         if not ok:
             if not got and not before:
-                return "The rows were pressed, but this window does not tell which ones are selected. Look"
+                self.unproven = "The rows were pressed, but this window does not tell which ones are selected. Look"
+                return self.unproven
             raise Trouble(f"now selected: {', '.join(got)[:200] or 'nothing'}. That is not what was wanted")
 
     # ---- Paint

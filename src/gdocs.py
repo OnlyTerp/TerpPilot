@@ -33,7 +33,7 @@ from across import BROWSERS, COLUMN, GRID, ITEM, ROW, Across, Table, alike, flat
 from cues import JOINS
 from listen import whole
 from pilot import Halt, Stop
-from office import MANY, boxed, called, cut, letters, number
+from office import MANY, boxed, called, cut, letters, new_row, number
 from pc import Declined, Trouble
 
 U, client = page.U, page.client
@@ -268,6 +268,7 @@ def word_count(text):
 class Gdocs:
     WHOLE = True                                # quick gets his words as they are: without its marks, -5 would be 5
     DO, PROMPT = {"gsheet", "gdoc"}, ""         # the planner is told in seen, and only while such a page is in front
+    PROOF = "the sheet or the document was read again"
     SHEET = """The cells are not among the controls. Work in them with these steps only; never click, type or press keys for them:
 {"do":"gsheet","read":"all"}   every row of this sheet, or "A1:D40"; then look.
 {"do":"gsheet","table":"month"}   selected table with headings. month: monthly totals, owes: biggest balance by customer, due: overdue count and amount, late: overdue flags, names: cleaned names, chart: bar column, explain or repair: selected formula.
@@ -940,6 +941,10 @@ For other questions about the text use page."""
         if before is not None and any(v != before for v in was.values()):
             raise Trouble(f"{place} has other contents. I left it alone")
         new = {c: v for c, v in want.items() if not held(v, was[c])}
+        if len(rows) == 1 and len(rows[0]) > 1 and new and points.row(str(getattr(getattr(self.host, "terppilot", None), "goal", "") or "")) == "row":
+            r, cols = at[0] + 1, [c for _, c in want]          # counted from 1 here
+            above = [x for _, x in sorted(self.walk(window, [(r - 1, c) for c in cols]).items())] if r > 1 else None
+            new_row(r, any(was[c] for c in new), above, lambda: (sheet := self.whole(window)) and any(sheet.text(y, c) for y in range(1, r - 1) for c in cols))
         if not new:
             undo.note(self.host, "text", "", undo.gone("That changed nothing, so there is nothing to take back."))
             return f"{place} has that in it already."

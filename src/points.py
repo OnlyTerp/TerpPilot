@@ -127,6 +127,12 @@ def longer(old, new, goal):
     return len(b.split()) > len(a.split()) and a in b and not meant(old, goal)
 
 
+def one_more(before, now):
+    """Is this the same text with just one line more, wherever it stands? The marks do not count."""
+    old, new = ([" ".join(bare(x).split()) for x in lines(t)] for t in (before, now))
+    return len(new) == len(old) + 1 and any(new[:i] + new[i + 1:] == old for i in range(len(new)))
+
+
 def amiss(before, now, goal):
     """before, now: the whole text. Why the change is just the one that he did not mean, or nothing. All other lines have to be as they were: whoever changes more of the text knows what he does.
     Only where the list is made of letters: of one that is drawn the text says nothing."""

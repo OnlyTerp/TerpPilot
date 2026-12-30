@@ -53,6 +53,7 @@ def big(text):
 
 class Addon:
     DO, WHOLE = {"define"}, True                # WHOLE: a capital letter shows that "Robin" is somebody
+    PROOF = "it only looked"
     PROMPT = """
     You can look a word up in Wiktionary. The answer is told to the user by itself:
     {"do":"define","word":"ephemeral","want":"meaning"}      want: "meaning", "synonyms" or "spelling". word: only the word or idiom the user named, four words at most.

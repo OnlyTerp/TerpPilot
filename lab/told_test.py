@@ -4,6 +4,7 @@ add-on was enough, and the bar said that it could not start. The program behind 
     python lab/told_test.py             no model
     python lab/told_test.py real        and once with the real Claude, on your plan: two questions about instructions of 60,000 characters
 """
+import testpc          # also when run as a file
 import hashlib, json, os, subprocess, sys, tempfile, time
 from pathlib import Path
 sys.stdout.reconfigure(encoding="utf-8")

@@ -1,4 +1,5 @@
 """A number in the editor: ask about ties, never match a comment or part of an expression."""
+import testpc          # also when run as a file
 from pathlib import Path
 import sys
 import unittest

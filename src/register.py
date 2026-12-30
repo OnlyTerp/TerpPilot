@@ -9,6 +9,7 @@ from xml.etree.ElementTree import ParseError
 from xml.sax.saxutils import escape
 from zipfile import ZipFile, BadZipFile
 
+import pc
 import tidy
 import undo
 from pc import Trouble
@@ -95,31 +96,26 @@ def replace(path, raw, check):
                 f.write(raw)
                 f.flush()
                 os.fsync(f.fileno())
-            check()
-            if not ctypes.WinDLL('kernel32', use_last_error=True).ReplaceFileW(str(path), part, None, 0, None, None):
-                raise ctypes.WinError(ctypes.get_last_error())
+
+            def swap():
+                check()
+                if os.name != 'nt':
+                    return os.replace(part, path)
+                if not ctypes.WinDLL('kernel32', use_last_error=True).ReplaceFileW(str(path), part, None, 0, None, None):
+                    code = ctypes.get_last_error()
+                    if code == 1175:                    # the old one could not be taken away, and both are as they were
+                        raise PermissionError(code, 'the file is held')
+                    raise ctypes.WinError(code)
+            pc.patient(swap)                            # a virus scanner reads what was written just now
     except OSError as e:
         raise Trouble('Windows could not replace the register. Close it in other programs and check the file') from e
 
 
 def save(host, register, raw, check):
-    from pdfform import digest
     path, old = register.path, register.raw
+    before = undo.mark(path)
     replace(path, raw, check)
-    mark, expected = tidy.file_mark(path), digest(raw)
-
-    def unchanged():
-        if not mark or tidy.file_mark(path) != mark or digest(path.read_bytes()) != expected:
-            raise undo.Left('The sheet changed since, so I left it alone.')
-
-    def back():
-        unchanged()
-        if not host.approve('Remove the appended invoice rows', str(path)):
-            raise PermissionError('invoice rows')
-        replace(path, old, unchanged)
-        if path.read_bytes() != old:
-            raise undo.Left('I could not verify the original sheet.')
-
-    undo.note(host, 'files', 'the invoice rows', back, batch=True)
+    mark = tidy.file_mark(path)
+    undo.written(host, path, old, 'the invoice rows', before=before, ask='Remove the appended invoice rows', batch=True, expected=raw)
     if not mark or path.read_bytes() != raw:
         raise Trouble('the register was replaced but I could not verify it. Check before trying again')

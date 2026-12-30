@@ -46,6 +46,13 @@ def setting():
     try:
         s.set(patience="longer"); check("kept, in force at once, and the voice is told", saved[-1]["patience"] == words.pace == knows[-1] == "longer", (saved[-1:], knows))
         s.set(patience="for ever"); check("and nothing else is taken", saved[-1]["patience"] == words.pace == "longer")
+        speed = unhurried.Unhurried(Fake(push=lambda t, what, to: s.set(**{what: to})))
+        for name in ("fast", "careful", "normal"):
+            step = speed.quick(f"set hand speed to {name}", None)
+            said = speed.serve(step) if step else ""
+            check(f"hand speed: {name}, kept without changing speech or approval", name in said.lower() and saved[-1].get("hand_speed") == name and words.pace == "longer" and not access.manual(None))
+        s.set(hand_speed="skip checks")
+        check("not a hand speed", saved[-1].get("hand_speed") == "normal")
     finally: pc.keep = kept; pace("usual")
 
 

@@ -1,0 +1,15 @@
+manifest = '''schema_version = "1.0.0"
+id = "terppilot"
+version = "0.5.2"
+name = "TerpPilot"
+tagline = "Apply spoken edits to a mesh"
+maintainer = "TerpPilot"
+type = "add-on"
+blender_version_min = "4.2.0"
+license = ["SPDX:Apache-2.0"]
+'''
+
+[files]
+"blender_pilot.py" = "426b0deee76508a01184c813f8b7fead2629c48f6dc1288d994510836c452330"
+"blender_models.py" = "1d614678add71bf7ba43b11e77521b0f3915c2c797bc7cdaa3a1ece22b26d07e"
+"blender_props.py" = "958e53a93b608c474d8a8f7f6639c3663732f998e446ce4b4cbb05f82da7a898"

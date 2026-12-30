@@ -5,6 +5,7 @@
 Two branches each needed a name, and after the merge the second took the place of the first everywhere: three rules about yes and stop were off, and nothing said so.
 lab/check.py knows this for NAMES LIKE THIS and for functions. This one also looks at the other names, at a function and a value of one name, and into __init__.
 """
+import testpc          # also when run as a file
 import ast, sys
 from pathlib import Path
 SRC = Path(__file__).resolve().parents[1] / "src"; sys.stdout.reconfigure(encoding="utf-8")

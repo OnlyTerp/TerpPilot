@@ -97,15 +97,15 @@ r = look(LOCAL + '[voice]\nuse="local"\nengine="kokoro"', tell=["Windows' own vo
 check("Kokoro's files are missing: it talks, and says how to get them", r["Voice"].works == "yes" and r["Voice"].fix.endswith("--speaker kokoro"), r["Voice"])
 r = look(LOCAL + '[voice]\nuse="local"', voice="")
 check("no voice at all", r["Voice"].works == "if" and "Speech" in r["Voice"].fix, r["Voice"])
+r = look('[brain]\nuse="none"\n[voice]\nuse="local"'); check("with nothing connected it says that, and names no model that is not there", r["Planner"].works == "no" and r["Planner"].seen.startswith("nothing is connected"), r["Planner"])
 r = look(LOCAL + '[voice]\nuse="none"\n[ears]\nuse="off"\n[addons]\nleave_out=["weather", "papers"]')
 check("typing only, without weather and documents: nothing is missing", {r[n].works for n in (*planes.NEEDED, "Weather", "Documents")} == {"yes"}, r)
 r = {x["name"]: x for x in planes.look(setup(LOCAL + '[voice]\nuse="local"'), {}, kept=lambda n: 1 / 0, sample=lambda *a: "Zira")}
 check("a part that cannot be looked at is not said to work, and the others are", r["Ears"]["works"] == "if" and r["Planner"]["works"] == "yes", r)
 check("NOBODY OUTSIDE THIS PC WAS ASKED", not OUT, OUT)
 import socket
-try: socket.getaddrinfo("nowhere.invalid", 443)
-except OSError: pass
-check("  control: one that goes out is caught", bool(OUT), OUT)
+socket.getaddrinfo("192.0.2.1", 443, flags=socket.AI_NUMERICHOST)  # a nonlocal address, without even a DNS packet
+check("  control: one that goes out is caught", ("socket.getaddrinfo", "192.0.2.1") in OUT, OUT)
 
 text = (ROOT / "docs/COMMANDS.md").read_text("utf-8"); easy = text.split("## At once")[1].split("## It plans")[0]
 check("the short commands it names stand in the guide among those without a model", all(x in easy for x in planes.SHORT), [x for x in planes.SHORT if x not in easy])
@@ -141,7 +141,7 @@ e = engine("Katja"); check("  also in another language than English", e.speaks("
 WAYS = {"urllib.request", "http.client", "socket", "aiohttp", "requests", "httpx", "webbrowser", "websockets", "ftplib", "smtplib", "imaplib", "huggingface_hub", "openai", "anthropic", "mcp", "yt_dlp"}
 KNOWN = dict(accounts="Claude Code's or Codex' own installer from its maker, after his yes in that window", agenda="the address he pasted, when he asks", app="its own window", brain="the model in his setup", callers="numbers only", choices="this PC, or the service he chooses", configure="setup, started by him", doctor="the proxy, not with everything local",
              fixit="asks Windows instead with everything local", gamefeed="games on this PC", line="the model in his setup", listen="YouTube's captions, not with everything local", mailapp="the address in a newsletter's own header, after he said yes to leaving it", nearby="his speech server", obs="OBS on this PC", parakeet="Hugging Face, when he chooses it", parts="the proxy on the way to Claude",
-             pdfform="turns an address into a path", playtest="asks Windows for a free port, and connects to nobody", phones="his phone, once he switches that on", projectrun="the preview on this PC that it has just started", reach="nobody by itself: the way to an address that one of these names", renew="GitHub, when he asks for a new version", scheduler="TerpPilot on this PC", scribe="ElevenLabs, if he chose it", sites="only what an add-on lists, for the add-on", small="the model server on this PC", terppilot="TerpPilot on this PC", voiceprint="Hugging Face, once, after he said yes to that file", weather="after he knows of it", webspot="the test browser on this PC that he connected")
+             pdfform="turns an address into a path", playtest="asks Windows for a free port, and connects to nobody", phones="his phone, once he switches that on", projectcheck="the same preview, in a browser of its own that reaches nothing else", projectrun="the preview on this PC that it has just started", reach="nobody by itself: the way to an address that one of these names", renew="GitHub, when he asks for a new version", scheduler="TerpPilot on this PC", scribe="ElevenLabs, if he chose it", sites="only what an add-on lists, for the add-on", small="the model server on this PC", terppilot="TerpPilot on this PC", voiceprint="Hugging Face, once, after he said yes to that file", weather="after he knows of it", webspot="the test browser on this PC that he connected")
 def ways(path):
     for n in ast.walk(ast.parse(path.read_text("utf-8"))):
         for name in [a.name for a in n.names] if isinstance(n, ast.Import) else [n.module, *(f"{n.module}.{a.name}" for a in n.names)] if isinstance(n, ast.ImportFrom) and n.module else []:

@@ -11,9 +11,11 @@ from urllib.parse import parse_qsl, quote
 
 import deck
 import disguise
+import door
 import onhand
 import page as pages
 import pagelist
+import pointing
 import phrasing
 import reflex
 import sent
@@ -458,6 +460,7 @@ REPEATS = re.compile(r"(?i)(?:(?:enable|disable|turn (?:on|off)) )?(?:repeat|loo
 
 class Playit:
     DO, WHOLE = {"playit"}, True
+    PROOF, unproven = "the player says how it is", ""          # a silent end: it has looked, and says in unproven where the player told nothing
     PROMPT = ""                                 # it is for his words, and the brain has the play step of tunes.py
 
     def __init__(self, host):
@@ -471,7 +474,7 @@ class Playit:
         return bool(url and MEDIA.search(disguise.split(url).hostname or "") or TITLED.search(str(getattr(window, "title", "") or "") or pages.native.title(window.at["window_id"])) or str(getattr(window, "app", "")).casefold() == tunes.APP)
 
     def quick(self, said, window):
-        if self.choice and time.time() - self.choice[0] < 90 and (step := self.chosen(said)):
+        if self.choice and pointing.active(self.host, "play") and time.time() - self.choice[0] < 90 and (step := self.chosen(said)):
             return step
         web = window is not None and hasattr(window, "tap")
         text, front = tongue.en(said), web and self.media(window)
@@ -614,7 +617,7 @@ class Playit:
     check = property(lambda self: self.host.terppilot.check)
 
     def serve(self, step, window):
-        self.outcome, self.where, choice, self.choice = "", "", self.choice, None
+        self.outcome, self.unproven, self.where, choice, self.choice = "", "", "", self.choice, None
         page, self.window = window if window is not None and hasattr(window, "tap") else None, window
         name, on = " ".join(str(step.get("name") or "").split())[:120], str(step.get("on") or "").casefold()
         try:
@@ -663,8 +666,14 @@ class Playit:
         if not found and not name:              # they begin further down, below the head of a channel
             found = things(self.all(page), page.url)
         full = [x for x in found if x.short == shorts] or ([] if shorts else found)
+        if isinstance(step, pointing.Pick):
+            key = pointing.check(self.host, step, page)
+            hits = [x for x in found if x.key == key and x.title == pointing.current(self.host).names[step.index]]
+            if len(hits) != 1:
+                raise Trouble("That one changed or is no longer on the page.")
+            return hits[0]
         if step.get("key"):
-            return next((x for x in found if x.key == step["key"]), None) or next((x for x in choice[1] if x.key == step["key"]), None) if choice else None
+            return next((x for x in found if x.key == step["key"]), None) if choice else None
         if name:
             def named(pile):
                 fits = self.fits(name, pile)
@@ -746,6 +755,7 @@ class Playit:
             return []
 
     def ask(self):
+        pointing.show(self.host, "play", ((x.key, x.title) for x in self.choice[1]), window=self.window)
         a, b = (x.title[:60] for x in self.choice[1])
         return f"Which one: \u201c{a}\u201d or \u201c{b}\u201d?"
 
@@ -784,12 +794,14 @@ class Playit:
             raise Unsure("that has to be asked about first")
         self.check()
         before, link = page.url, row.get("value") if row["role"] == "Hyperlink" else ""
+        door.before_effect(me)
         self.where, self.last = thing.title[:90], thing
         page.click(row)
         me.window = page
         if link:
             there = lambda: page.steady().url != before and (thing.key[:1] in ("", "?") or thing.key in page.url)
             if not self.until(there, 2.5 if thing.key[:1] != "?" else 5):
+                door.before_effect(me)
                 page.visit(link)                # the press went astray, and the link says where it leads
                 if not self.until(there, 5):
                     raise Trouble(f"{thing.title[:60]!r} did not open")
@@ -892,7 +904,7 @@ class Playit:
             raise No(what)
         page.click(row)
         undo.note(self.host, "other", "That download was started. Delete the file if you do not want it.")
-        self.outcome = f"I pressed {row['label']}."
+        self.outcome = self.unproven = f"I pressed {row['label']}."
 
     def subs(self, page, on):
         """The player's own button for them. One that is not there, or does not say how it is set, is for the brain."""
@@ -946,6 +958,7 @@ class Playit:
                     return bool(pressed)
                 if not pressed and spent > (1.5 if d else 2):
                     play = [r for r in rows(BUTTON + "$") if self.free(page, r)]
+                    door.before_effect(self.host.terppilot)
                     if d and d.press(True) or play and (len(play) == 1 or thing.key in page.url) and not page.click(play[0]):
                         pressed = spent
             except Halt:
@@ -953,7 +966,7 @@ class Playit:
             except (Stop, comtypes.COMError):           # the page is being built
                 pass
             time.sleep(.08)
-        self.outcome = f"{thing.title[:70]} is open. I cannot tell from here whether it plays."
+        self.outcome = self.unproven = f"{thing.title[:70]} is open. I cannot tell from here whether it plays."
         return bool(pressed)
 
     def read_out(self, name, page):
@@ -1005,6 +1018,7 @@ class Playit:
         undo.went(me, desk, was)
         if seek:
             self.choice, self.last = (time.time(), [hit]), hit
+            pointing.show(self.host, "play", [(hit.key, hit.title)], window=there, focus=0, verb="play")
             return f"Here is \u201c{hit.title[:90]}\u201d. {OFFER}"
         return self.start(there, hit)
 

@@ -9,11 +9,12 @@ You don't have to learn these. Say it your way, and say more than one thing at o
 | **Ctrl+Alt+L** | Starts a call and ends it |
 | **Ctrl+Alt+K** | Type instead of talking. Enter sends, Escape closes, arrow up brings back what you asked before |
 | Hold **Ctrl+Alt+D** | Speak, let go, and it is typed where your cursor is. No call needed. Tap it to keep going, tap again to end |
+| **Ctrl+Alt+A** | Shows the board with your [agents](TEAM.md#the-board), and puts it away again. The keyboard stays where it is. With **Shift** as well it goes into the board, and Escape brings it back |
 | **Ctrl+Alt+K**, then **Alt+Y** or **Alt+N** | Goes to a question that is waiting, and answers yes or no |
 | Hold **Ctrl+Alt+L** | Off until you switch on "Hold to talk" in Settings: you are heard only while it is down |
 | **Escape twice** | Stops what it is doing for you, from any window. Agents in the background go on until you say "stop the agents" |
 
-Choose shortcuts under **Settings → Keys**. TerpPilot checks the keyboard layouts loaded when it starts or when you change a key. It avoids combinations used for AltGr characters such as Polish ł (AltGr+L). If another program or keyboard layout needs your shortcut, TerpPilot tries Ctrl+Alt+J for a call, Ctrl+Alt+H to type or Ctrl+Alt+G to dictate. If none is available, use the bar or choose another key.
+Choose shortcuts under **Settings → Keys**. TerpPilot checks the keyboard layouts loaded when it starts or when you change a key. It avoids combinations used for AltGr characters such as Polish ł (AltGr+L). If another program or keyboard layout needs your shortcut, TerpPilot tries Ctrl+Alt+J for a call, Ctrl+Alt+B for the board, Ctrl+Alt+H to type or Ctrl+Alt+G to dictate. If none is available, use the bar or choose another key.
 
 Settings keeps your saved choice and tells you which shortcut works right now. To keep a temporary shortcut, select its letter for calls or typing, or press it when changing the dictation key. During a call, changes to the call and typing keys take effect when you hang up.
 
@@ -171,7 +172,7 @@ Most of these need no AI model. Where a page is not clear, the brain looks at it
 - "Find refund policy on this page." "Zoom in." "Close the popup." "Go to the tab with the invoice." "Which tab is making noise?"
 - "Close the duplicate tabs." "Close all the YouTube tabs." One card lists them, 30 at most, one yes closes them, "undo that" opens them again. It works in the browser window in front. The tab you are in stays open, and so does one that is pinned, plays sound or has text typed in it, as far as the browser shows that. To compare addresses it shows tabs with the same name for a moment. So far tried only with a stand-in for the browser.
 - "Sum this page up." "Explain the part I marked." "What changed since I last looked?"
-- "What is this error and how do I fix it?"
+- "What is this error and how do I fix it?" Then "Fix it": with a small mistake in a file of your project it runs the same command first, changes one place and runs it again. Each of the three asks first, and "undo that" puts the file back.
 - "Where did I see that article about heat pumps?" "Which page did I read on Tuesday about sourdough?" With the add-on **seen**, off until you switch it on in the settings. It looks only when you ask for a page you were on, in the history that Chrome, Edge, Brave and Firefox keep anyway, by title and address and not by what stood on the page, and offers to open the best match. [What it reads](PRIVACY.md#apps-and-sites-it-leaves-alone).
 - "Press Claim the moment it appears." It waits up to five minutes for the button, then presses once. "Play this 2048." It watches the page and presses by itself until you say stop, for five minutes at most.
 - "Press the Generate button when it becomes active, even in 20 minutes." "Press Start within the next hour, as soon as it's no longer greyed out." It waits that long, two hours at most, and five minutes if you give no time. "Press the Generate button in 20 minutes" presses nothing before that. What needs your yes still asks at that moment. Leave the page open in front in its browser window; other windows may lie over it. The PC and its screen stay on meanwhile. "Stop", locking the PC, closing the window, going to another page or asking for something else ends the wait. "What are you waiting for?" does not, and tells you.
@@ -321,6 +322,7 @@ More: [Windows, files and clips](PC.md).
 - "Cut the first ten seconds off my last recording and add subtitles." Needs [ffmpeg](https://ffmpeg.org).
 - "Make three short vertical clips of the best parts with small white subtitles."
 - With [Godot](GODOT.md) in front: "Run it." "Why did it crash?" "Add a camera to this." "Set the speed to 300." "Let me jump with W too." "Export it for Windows."
+- [Unity and Unreal](EDITORS.md) preview, not tried in real editors: "Install your editor helper." In Unity: "Create a cube named Crate." In Unreal: "Spawn a point light named Lamp."
 - With [OBS connected](GAMES.md#on-a-stream): "Switch to the BRB scene." "Mute my mic in OBS." "Clip that." "Am I live?" While it records: "Mark that: great fight."
 - "Read this page to me."
 - "Tell me when they say my name." It follows what your PC plays, a meeting for example, and shows on the bar that it does. "Play that again" repeats the last seconds.
@@ -344,7 +346,9 @@ More: [Windows, files and clips](PC.md).
 | "What can you do?" | names a few things that fit the window in front. "Skip the tips" ends the first hints, "show me around again" brings them back |
 | "Goodbye." | hangs up |
 
-In a voice call with TerpPilot, when a job takes long and nobody has spoken for about 15 seconds, it says which step is finished, and what it has begun if it knows: "I clicked Add." At most three times for one job, each time later, and never into your words, a question, quiet mode, Silent, or while you are live or in a call. A name from a page, a mail or a window title is only said if you said it yourself: otherwise it is "clicked a link". Of a private window, and in a language other than English, it only says how many steps are done. Try it with something that takes a while, and say nothing.
+When you name several fields or buttons in order, the bar shows which part of your request it is on. A part number says which thing you asked for, not how many changes have been confirmed. If the names are ambiguous, it leaves the number off.
+
+In a voice call with TerpPilot, when a job takes long and nobody has spoken for at least 20 seconds, it says which step is finished, and what it has begun if it knows: "I clicked Add." At most three times for one job, each time later, only after another step finished, and never into your words, a question, quiet mode, Silent, or while you are live or in a call. A name from a page, a mail or a window title is only said if you said it yourself: otherwise it is "clicked a link". Of a private window, and in a language other than English, it only says how many steps are done. Try it with something that takes a while, and say nothing.
 
 **Other languages.** Settings, Language: English, 31 others from Arabic to Vietnamese, or Detect. Then "Abre YouTube y baja un poco", "Weck mich morgen um halb acht" and "Mets du lait sur la liste de courses" work at once too. On a new PC whose Windows speaks one of them the bar offers it once. What it asks you a yes for is in your language, and so is what the bar says in the first minutes. Some PCs need another speech model for it, and Settings says so. No native speaker has checked any of it. The settings page and some words on the bar stay English. Dictation writes in the language you chose, but corrections such as "no, make that Thursday" work only in English. **[What works in which language, and what counts as a yes](LANGUAGES.md)**.
 

@@ -196,6 +196,22 @@ def with_players():
         lc.stop(); D.close(); h.close(); pc.player.close()
 
 
+def playlist():
+    add = tunes.Tunes(types.SimpleNamespace(terppilot=types.SimpleNamespace(check=lambda: None)))
+    named = "Dusk Drive playlist"
+    rows = [dict(role="Hyperlink", label=title) for title in
+            ("Dusk Drive playlist explained by DJ 10:12", "Dusk Drive playlist review", "Another playlist by DJ 52:00")]
+    add.songs = lambda page, name: rows
+    first = lambda some: add.first(None, "youtube", [], 0, named, some)
+    check("an explanation and a different playlist are not the music", all(first(some) is None for some in (True, False)))
+    rows.append(dict(role="Hyperlink", label="The best Dusk Drive music, a playlist 1:02:00"))
+    check("another title with all of the name is better than nothing", all(first(some) is rows[-1] for some in (True, False)))
+    rows.append(dict(role="Hyperlink", label="Dusk Drive playlist by DJ 45:11"))
+    check("the requested music below them", all(first(some) is rows[-1] for some in (True, False)))
+    rows[:] = [dict(role="Hyperlink", label="Relaxing piano and rain 3:00:00")]
+    check("a kind of music needs no such title", add.first(None, "youtube", [], 0, "a jazz playlist", True) is rows[0])
+
+
 def resumes():
     """What "play" goes on with after a new song was asked for. Only the players are left out."""
     import deck
@@ -211,6 +227,16 @@ def resumes():
             except pc.Trouble as e: why = str(e)
             if plays: check("Spotify was stopped for a new song, and that plays: resume is no longer for Spotify", told == ["pause", "new one", "forget"] and deck.last[0] == "play" and not why, (told, deck.last, why))
             else: check("  the new one did not start: Spotify goes on, and stays what resume is for", told == ["pause", "new one", "play"] and deck.last[0] == "pause" and "does not play it" in why, (told, deck.last, why))
+        pc.playing = lambda: dict(playing=False, title="Dusk Drive")
+        add = tunes.Tunes(H)
+        add.first = lambda *a: dict(role="Hyperlink", label="Dusk Drive", value="")
+        P.body = [dict(role="Button", label="Pause")]
+        P.sounding = lambda: "started" in told
+        P.tap = lambda *a: told.append("started")
+        why = ""
+        try: add.start("youtube", lambda address: P, "Dusk Drive", False, [], types.SimpleNamespace(up=None, last=(0, 1)))
+        except pc.Trouble as e: why = str(e)
+        check("the tab sounded but Windows says that very song is paused", why and not add.last and not add.where, why)
     finally: pc.playing, pc.media, pc.player.forget = was; tunes.undo.note, tunes.pages, deck.last = real, pages, (None, None, False)
 
 
@@ -232,6 +258,6 @@ def app_():
     check("other programs have no such step", "no step 'play'" in str(__import__("outside").Outside.barred(types.SimpleNamespace(s=types.SimpleNamespace(host=s.host)), dict(do="play", what="jazz")))); check("no thread died", not soak.died, soak.died); s.close()
 
 
-words_alone(); resumes()
+words_alone(); playlist(); resumes()
 app_() if "plain" in sys.argv else with_players()
 print(f"{sum(good)} of {len(good)}"); sys.exit(not all(good))

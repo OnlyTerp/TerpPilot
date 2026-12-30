@@ -85,6 +85,7 @@ def program():
     for name, kind in hosting.ADDONS.items():
         try: h.addons[name] = getattr(importlib.import_module(name), kind)(h)
         except Exception as e: lost[name] = repr(e)[:150]
+    h.addons["appbook"].book                     # its 258 files are read once and kept, as in the program. clear() let go of them before every phrase, and reading them again took two minutes in all
     return h, lost
 
 

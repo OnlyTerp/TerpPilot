@@ -26,14 +26,17 @@ import comtypes                                                         # noqa: 
 import comtypes.client                                                  # noqa: E402
 
 import chords                                                           # noqa: E402
+import codeapps                                                         # noqa: E402
 import effects                                                          # noqa: E402
 import gecko                                                            # noqa: E402
 import handover                                                         # noqa: E402
+import kinds                                                            # noqa: E402
 import knobs                                                            # noqa: E402
 import letgo                                                            # noqa: E402
 from letgo import clock as time                                          # noqa: E402
 import gaming                                                           # noqa: E402
 import native                                                           # noqa: E402
+import openfile                                                         # noqa: E402
 import overlay                                                          # noqa: E402
 import pc
 import privacy                                                          # noqa: E402
@@ -41,7 +44,7 @@ import reflex                                                           # noqa: 
 import webstate                                                         # noqa: E402
 import words                                                            # noqa: E402
 from fresh import Kept, changes, frame_of                               # noqa: E402
-from pilot import FIRST, SEARCHY, STRONG, Private, Stop, Window, reshaped, risky, wording        # noqa: E402
+from pilot import FIRST, READY_SECONDS, SEARCHY, STRONG, Private, Stop, Window, reshaped, risky, wording        # noqa: E402
 from native import u, w                                                 # noqa: E402
 
 comtypes.client.GetModule("UIAutomationCore.dll")
@@ -1806,7 +1809,7 @@ class Page(Window):
             for r in body:                      # where it was when he left, and not where it is now
                 r["focused"] = False
         self.unplaced = sum(r["at"] == (0, 0, 0, 0) for r in body)      # Firefox names the parts of a page before it says where they are, and announces neither
-        self.body = tidy(body)
+        self.body = openfile.without(self, tidy(body))
         if spins := [r for r in self.body if r["role"] == "Spinner"]:
             for r in self.body:
                 try:
@@ -1903,7 +1906,7 @@ class Page(Window):
             if not r["label"] and r["hint"]:
                 line += f" (called {q(r['hint'], 40)})"
             if r["value"] and r["role"] not in ("Hyperlink", "Image", "ListItem"):
-                line += f" = {q(str(r['value']), 300)}"
+                line += " = (a private file: its text stays on this PC)" if r["role"] == "Edit" and openfile.hides(self, r) else f" = {q(str(r['value']), 300)}"
             if r["selected"] is not None:
                 line += " (on)" if r["selected"] else " (off)" if r["role"] in ("CheckBox", "RadioButton", "Button") else ""
             elif r["role"] == "CheckBox":
@@ -1992,6 +1995,35 @@ class Page(Window):
         except (comtypes.COMError, AttributeError):
             pass
         return near or self.above(self.rows[id], self.body), False      # many pages do not say what belongs together
+
+    def own_part(self, id):
+        """The words of the row, the card or the dialog that a control stands in, and is it a dialog. around() takes all that stands above where a browser does not say what belongs together: the balance of the part before as well."""
+        words, dialog = self.around(id)
+        me, big = self.rows[id], native.zoom(self.at["window_id"])
+        n, box = next((n for n, r in enumerate(self.body) if r["id"] == id), None), me.get("at") or ()
+        if dialog or self.blind or not self.doc or n is None or len(box) != 4:
+            return words, dialog
+        level = lambda a: len(a) == 4 and a[1] < box[3] and box[1] < a[3]
+        said = [] if len(words) > 400 or words == self.above(me, self.body) else [words]
+        for r in self.body[n + 1:n + 13]:               # what comes below it is the next part, unless it stands on the same line
+            if not level(r["at"]):
+                break
+            r["role"] == "Text" and said.append(r["label"])
+        x0, y0, x1, y1 = box
+        for r in self.body[max(0, n - 40):n][::-1]:
+            a = r["at"]
+            if r["role"] != "Text" and level(a):
+                continue                                # "Deposit" stands beside it
+            if r["role"] != "Text" or len(a) != 4 or not level(a) and max(y0 - a[3], a[0] - x1, x0 - a[2]) > 40 * big:
+                break
+            said.append(r["label"])
+            try:
+                if r.get("el") and section_heading(r["el"]):
+                    break
+            except comtypes.COMError:                   # the page has just taken it away
+                break
+            x0, y0, x1 = min(x0, a[0]), min(y0, a[1]), max(x1, a[2])
+        return "\n".join(said), False
 
     def card(self, id, same):
         """The words of the biggest part of the page around a control that has no other one of these in it: the card, the row or the post it stands in. Nothing if there is none."""
@@ -2466,10 +2498,10 @@ class Page(Window):
         """After a press: is the next page still on its way, or does this one say that it is loading something?"""
         return bool(self.left) and not self.quit() and (self.left[0] == self.url and not self.left[1] and self.loading() or overlay.waiting(self.body) > self.left[2])
 
-    def awake(self, r, wait=.8):
+    def awake(self, r, wait=READY_SECONDS):
         """A button often lights up a moment after the text before it is typed."""
         end = time.perf_counter() + wait
-        while time.perf_counter() < end:
+        while time.perf_counter() < end and not self.quit():
             try:
                 if r["el"].CurrentIsEnabled:
                     return True
@@ -3642,7 +3674,7 @@ class Page(Window):
         a = client()
         try:
             text = box["el"].GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern)
-            says = lambda e: re.sub(r"^\s*(?:[-*+\u2022\u25e6\u25aa]|\d{1,3}[.)])(?:\s+|$)", "", clean(text.RangeFromChild(e).GetText(-1))).strip()          # an empty point can say its number
+            says = lambda e: re.sub(r"^\s*(?:[-*+\u2022\u25e6\u25aa]|\d{1,3}[.)])(?:\s+|$)", "", clean(text.RangeFromChild(e).GetText(-1)).replace("\ufffc", " ")).strip()          # an empty point can say its number, and Quill has a thing without words in each
             if not here:
                 return [t for e in knobs.elements(box["el"], 50007) if (t := says(e))]
             its = text.GetSelection()
@@ -3657,30 +3689,10 @@ class Page(Window):
             pass
         return None if here else []
 
-    def ready_for_point(self, box, there, to_end):
-        """Words are to become a point of a list that this editor draws. A line break of its own stays inside the point (shift+enter), and a bare enter sends in many chats, so it is not pressed here without being asked for.
-        there: the points now. to_end: the words go to the end of the box. Goes on only where the cursor is in a new, empty point."""
-        if to_end:
-            if not self.aim(box):
-                raise Stop("the text did not take the cursor, so nothing was typed")
-            self.chord("ctrl+end")
-            time.sleep(.15)
-        now = self.drawn(box, here=True)
-        if now and to_end:                          # some begin a new point with shift+enter, too
-            stood = self.all_of(box)
-            self.chord("shift+enter")
-            time.sleep(.15)
-            if self.drawn(box, here=True) == "":
-                return
-            self.key("backspace")
-            time.sleep(.1)
-            if self.all_of(box).rstrip() != stood.rstrip():
-                raise Stop("a line break went into the last point of the list, and it did not go away again. Look at the text")
-        if now is None:
-            raise Stop(f"nothing was typed: the cursor is in no list there, so the words would be no point of one. The last point in this text is {there[-1][:60]!r}. Click on it, press end, press enter, and then type the words")
-        if now:
-            how = "Here enter would send it, so say that it cannot be done" if effects.talks(box["label"]) else "The cursor is in that point. Press end, press enter, and then type the words"
-            raise Stop(f"nothing was typed: the words would only make the point {now[:60]!r} longer, and a line break in the text stays inside it. {how}")
+    def reachable(self, r):
+        """Can the lines of this editor be changed one by one now? That takes its cursor."""
+        if self.apart():
+            raise Stop("nothing was changed: he is in another window of Firefox, and from here that text can only be written anew, which would lose its lists and headings. Tell him to go to the window with the text")
 
     def add(self, r, value):
         """Type after what is already in the box."""
@@ -3693,6 +3705,10 @@ class Page(Window):
             full = self.exact(r) if self.fox else had
             full = full if full.strip() else had
             return full + " " * (waits and not full[-1:].isspace()) + gap(full) + more
+        if r["role"] == "Edit" and had and (gap(had) or value)[:1] == "\n" and not self.monaco(r) and kinds.drawn(self, r):         # a line break typed there stays inside the last point
+            self.reachable(r)
+            if kinds.behind(self, r, value):
+                return
         value, said = gap(had) + value, value
         plain = lambda: not ((had.strip() or seen) and self.mixed(r))       # else it would lose its links and pictures
         if self.apart():
@@ -4125,6 +4141,10 @@ class Page(Window):
             raise Stop(str(e))
         if r["role"] not in ("Edit", "ComboBox", "Spinner", "Slider"):
             raise Stop(f"{r['label']!r} is not something you can type into")
+        if r["role"] == "Edit" and value.strip() and not self.monaco(r) and kinds.drawn(self, r):         # typed anew, its points and headings would become plain lines
+            self.reachable(r)
+            if kinds.mend(self, r, value):
+                return
         flat, many = value, self.lines(r)
         if r["role"] == "Slider":
             return self.put(r, value)
@@ -4134,7 +4154,7 @@ class Page(Window):
             with contextlib.suppress(Stop):
                 return self.anew(r, value)
             self.aimed()
-        if self.monaco(r) and self.app.casefold() in ("code.exe", "code - insiders.exe", "cursor.exe", "windsurf.exe") and self.url.startswith("vscode-file://vscode-app/"):
+        if self.monaco(r) and codeapps.workbench(self.app, self.url):
             return self.set_code(r, value)
         mine = self.aim(r)
         if self.lost(r):
@@ -5248,9 +5268,13 @@ class Page(Window):
             raise Stop("there is nothing to scroll here")
         (x, y), turn = mid or native.free(self.at["window_id"], (box.left, box.top, box.right, box.bottom), .5), self.turner(gone)
         turns = dict(down=-6, up=6, bottom=-60, top=60)[where]
-        for _ in range(abs(turns)):
+        import access
+        gap = access.wheel_gap(.01)
+        for i in range(abs(turns)):
+            if i and gap:
+                letgo.pause(gap)
+            letgo.check()
             turn(x, y, 120 if turns > 0 else -120)
-            letgo.pause(.01)
 
     def turner(self, gone=None):
         """A function that turns the wheel at a spot of this page. In Firefox no longer once he has gone to another tab, or another window lies there: it would move what he is reading."""

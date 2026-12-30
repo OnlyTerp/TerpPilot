@@ -4,6 +4,7 @@
 
 Real are the app, its bar, its windows and this PC's own ears. The model is a stand-in that writes down whether anybody asked it anything. No microphone, no sound, nobody's account.
 """
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 from here import LAB, ROOT, SCRATCH
 import ctypes, http.server, json, os, re, shutil, subprocess, sys, threading, time
 from ctypes import wintypes as w

@@ -75,6 +75,7 @@ def stem(word):
 
 class Addon:
     DO = {"seen"}
+    PROOF = "it only looked"
     PROMPT = """
     Web pages the user was on before today or earlier, from the browsers' own history. By title and address only, not by what stood on the page.
     {"do":"seen","act":"find","words":"heat pumps","when":"on Tuesday"}  names the best three by itself. "when" only if they said a time: today, yesterday, a weekday, last week, 3 days ago or 2026-12-24. End with done and no expect

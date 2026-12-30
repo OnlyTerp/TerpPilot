@@ -1,4 +1,5 @@
 """The real painted-target preparation must not replace a pending target with a newly named one. No desktop."""
+import testpc          # also when run as a file
 import ast
 import sys
 import types

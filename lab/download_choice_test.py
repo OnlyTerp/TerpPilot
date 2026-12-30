@@ -89,6 +89,8 @@ for act in ("open", "move"):
         ("two-arrivals", True, False, [(2, "one.txt"), (2, "two.txt")], []),
         ("two-already", True, True, [(-.8, "one.txt"), (-.2, "two.txt")], []),
         ("already-complete", True, True, [(-.2, "new.txt")], ["new.txt"]),
+        ("browser-renumbered", True, True, [(-.2, "old (2).txt")], []),
+        ("number-in-name", True, True, [(-.2, "chapter (2).txt")], ["chapter (2).txt"]),
         ("older-explicit", False, True, [], ["old.txt"]),
         ("follow-up-failed", False, False, [], []),
         ("follow-up-slow", False, False, [(8, "new.txt")], ["new.txt"]),

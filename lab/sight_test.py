@@ -280,10 +280,76 @@ def close_button():
         check("a coordinate outside the signed range cannot wrap to another target", not view.press(window, row)["ok"] and not hit.called)
 
 
+def checked_field():
+    """The app may clamp a value on Tab. Neither keystrokes nor the pre-Tab text prove the result."""
+    from contextlib import nullcontext
+    from unittest.mock import patch
+    import paintbox, physical
+
+    field = dict(value="3,0 cm", box=(0, 0, 100, 28))
+    page = np.full((28, 100, 3), 255, np.uint8)
+    view = Fake(shot=lambda w: page, read=page, place=((0, 0), 1, 1), corner=(0, 0), k=1, size=1)
+    state = Fake(typed=[], keys=[], copied="3,0", saved="3,0 cm")
+    eyes = Fake(words=lambda picture: [[(state.saved, 10, 10, 30, 12)]])
+    panel = Fake(app="obs64.exe", at=dict(window_id=12), sight=view, eyes=eyes)
+
+    def plain(text):
+        state.typed.append(text)
+        state.copied = text
+        return physical.Progress(len(text), len(text))
+
+    def key(codes):
+        state.keys.append(codes)
+        if codes == [9]:
+            state.saved = "5,0 cm"       # the application limit, not the text it allowed him to type
+
+    hand = Fake(backend=Fake(front=lambda: 12), where=lambda: (50, 14), guard=lambda: None, plain=plain, chord=key,
+                pause=lambda t: None, move=lambda *a, **kw: None, click=lambda *a, **kw: None)
+    clip = Fake(owed=0, copied=lambda press: press() or state.copied)
+    with patch("borrow.Clip", return_value=nullcontext(clip)):
+        for value, original in (("5.5 cm", "3,0"), ("4 cm", "9,0")):
+            state.typed.clear()
+            state.keys.clear()
+            state.copied = original
+            try:
+                paintbox.fill(hand, panel, (50, 14), field, value)
+            except ValueError as e:
+                if original == "3,0":
+                    check("a clamped value is not done and Enter was never sent",
+                          state.typed == ["5,5"] and [9] in state.keys and [13] not in state.keys and str(e) == paintbox.VERIFY)
+                else:
+                    check("a different original value stops before typing", not state.typed and [9] not in state.keys)
+            else:
+                check("a changed or clamped value cannot pass", False)
+
+
 def rules():
     from unittest.mock import patch
     close_button()
     recognition_cache()
+    checked_field()
+    import paintbox
+    width = dict(id=1, role="Edit", label="Width", value="1,0 cm")
+    check("use the displayed decimal mark, not an unrequested unit conversion",
+          paintbox.entry("1,0 cm", "2.50 cm") == ("2,50", "2,50cm") and paintbox.same("2.5 cm", "2,50cm")
+          and not paintbox.same("2.5 cm", "2.5 m") and not paintbox.same("2.5 cm", "2.51 cm"))
+    check("both the property and the complete value are his",
+          paintbox.requested(width, "2.5", "Set Width to 2,5 cm")
+          and not any(paintbox.requested(width, "2.5", goal) for goal in (
+              "Set Width to 2.51", "Set Width to 2.5 m", "Set Height to 2.5", "Set Width to -2.5", "Set Width to 2.5 or 3"))
+          and not paintbox.requested(dict(label="Name", value="Cube"), "Green", "Set Name to Green Hill"))
+    panel = Fake(app="obs64.exe", painted={1: width})
+    agent = TerpPilot(None, None, None)
+    agent.goal = "Set Width to 2.5 cm"
+    order = dict(do="set", value="2.5", id=1)
+    check("a labelled slider can be set without separate click and type", agent.spot(order, panel, width)[1] is width)
+    panel.painted[2] = dict(width, id=2)
+    try:
+        agent.spot(order, panel, width)
+    except pilot.small.Which:
+        check("two widths require clarification", True)
+    else:
+        check("two widths require clarification", False)
     with patch.object(native, "send", return_value=1):  # mock canvas, all client area
         painted_controls()
     for text, step in {'point "the star" 12': dict(do="point", target="the star", id=12), 'point "a 5" at 412,300': dict(do="point", target="a 5", at=[412, 300]),
@@ -547,7 +613,7 @@ class Screens:
         def monitor(h, n, x, y): x._obj.value = y._obj.value = screen; return 0
         def one(h, p): p._obj.x, p._obj.y = self.client[2] - p._obj.x if rtl else self.client[0] + p._obj.x, self.client[1] + p._obj.y; return 1
         def both(h, to, p, n): r = p._obj; w, x = r.right, self.client[0]; return fill(p, x, self.client[1], x + w, self.client[1] + r.bottom)
-        self.u = Fake(SendMessageTimeoutW=lambda h, m, a, b, f, t, out: setattr(out._obj, "value", 1) or 1, GetWindowRect=lambda h, p: fill(p, *box), GetClientRect=lambda h, p: fill(p, 0, 0, self.client[2] - self.client[0], self.client[3] - self.client[1]), ClientToScreen=one, MapWindowPoints=both, MonitorFromWindow=lambda h, n: 1,
+        self.u = Fake(GetWindowTextW=lambda h, name, n: 0, SendMessageTimeoutW=lambda h, m, a, b, f, t, out: setattr(out._obj, "value", 1) or 1, GetWindowRect=lambda h, p: fill(p, *box), GetClientRect=lambda h, p: fill(p, 0, 0, self.client[2] - self.client[0], self.client[3] - self.client[1]), ClientToScreen=one, MapWindowPoints=both, MonitorFromWindow=lambda h, n: 1,
                       GetDpiForWindow=lambda h: self.dpi, GetWindowDpiAwarenessContext=lambda h: 1, GetAwarenessFromDpiAwarenessContext=lambda x: aware, GetWindowDC=lambda h: 1, PrintWindow=draw, ReleaseDC=lambda *a: 1)
         self.g = Fake(CreateCompatibleDC=lambda d: 1, CreateDIBSection=paper, SelectObject=lambda *a: 1, DeleteObject=lambda *a: 1, DeleteDC=lambda *a: 1)
         self.dll = Fake(shcore=Fake(GetDpiForMonitor=monitor), dwmapi=Fake(DwmGetWindowAttribute=lambda h, n, p, s: fill(p, *self.dwm) and 0))

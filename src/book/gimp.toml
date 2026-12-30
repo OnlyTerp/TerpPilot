@@ -14,6 +14,7 @@ sources = [
   "https://raw.githubusercontent.com/GNOME/gimp/GIMP_3_2_0/app/dialogs/file-save-dialog.c",
 ]
 note = "Save writes only GIMP's own xcf file; for png or jpg export. ctrl+e can write straight over the file exported before. ctrl+d duplicates the whole image. Paint and filters work on the selected layer and only inside the selection. Letters alone switch tools: click into a field before typing."
+job = "File > Open; File > Export As, type the name with its ending, Export, and Export once more in the window with the options. Image > Scale Image, Canvas Size, Crop to Content, Flatten Image, Mode. Layer > New Layer, Layer to Image Size, Scale Layer. Colors > Hue-Saturation, Levels. Edit > Fill with FG Color. File > Save keeps the xcf. By a script (file steps, GIMP 3): from gi.repository import Gimp, Gio; image = Gimp.file_load(Gimp.RunMode.NONINTERACTIVE, Gio.File.new_for_path(path)); image.get_layers(), layer.set_visible(False), image.scale(w, h), image.crop(w, h, x, y); Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, Gio.File.new_for_path(out), None). Print sizes and layer names first."
 
 [[do]]
 say = ["show the layers panel", "open the layers panel", "show my layers"]

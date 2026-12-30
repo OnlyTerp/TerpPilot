@@ -1,8 +1,11 @@
 """Spoken requests through the add-on loader. No Blender, windows or user data needed."""
 import json
+import os
 import sys
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, str(next(p / "kit" for p in Path(__file__).resolve().parents if (p / "kit" / "practice.py").is_file())))
 from practice import load
@@ -19,6 +22,14 @@ def exchange(at, command):
     return dict(say="Read from Blender", mark="test" if command["action"] == "move" else "")
 
 
+host.order = "Add a cone."
+with tempfile.TemporaryDirectory() as empty, patch.dict(os.environ, LOCALAPPDATA=empty):       # no helper in this Blender: handed on, not failed
+    try:
+        addon.real.serve(addon.quick("Add a cone.", window), window)
+    except RuntimeError as e:
+        assert e.untouched, e
+    else:
+        raise AssertionError("it has no helper to do that with")
 addon.real.exchange = exchange
 
 
@@ -44,17 +55,69 @@ assert ask("extrude the top face up half a meter")["value"] == .5
 assert ask("bevel these edges by 2 mm")["value"] == .002
 assert ask("bevel this edge")["edges"]
 assert ask("make it blue metal")["color"] == "blue"
-assert ask("export it for Godot")["format"] == "glb"
+assert ask("export it for Godot")["target"] == "godot"
+assert ask("export this for Roblox")["target"] == "roblox"
+host.order = "Take my selected model in Blender into Godot, 3 meters long, no, make it 4.2 meters long."
+assert addon.serve(dict(do="blender", words="export selection for Godot"), window)
+assert (seen[-1]["axis"], seen[-1]["value"]) == ("longest", 4.2)
+for sentence in ("scale this by 2", "export selection for Roblox"):
+    count = len(seen)
+    try:
+        addon.serve(dict(do="blender", words=sentence), window)
+    except RuntimeError:
+        assert len(seen) == count
+    else:
+        raise AssertionError("planned an edit to his source or another destination")
+host.order = "Select the Lantern in Blender, make it 3 meters tall, actually 2 meters tall. Export it for Roblox Studio as one glTF file."
+count = len(seen)
+try:
+    addon.serve(dict(do="blender", words="select Lantern"), window)
+except RuntimeError:
+    assert len(seen) == count
+else:
+    raise AssertionError("a game export cannot start by changing the selection")
 assert ask("export this as an FBX for Unity")["format"] == "fbx"
+assert ask("Export a blue copy 1.5 meters tall as GLB in Props") == dict(action="gamecopy", color="blue", value=1.5, folder="Props")
+assert addon.way_back({"do": "blender"}) is None
+host.order = "Make a red copy 50 cm tall and export the GLB for Godot in Loot."
+assert not addon.quick(host.order, window)
+assert addon.serve(dict(do="blender", words="export a red copy 0.5 meters tall as glb in Loot"), window)
+assert seen[-1] == dict(action="gamecopy", color="red", value=.5, folder="Loot")
+host.order = "Make a gold copy 90 cm tall, actually red and 50 cm tall, and export the GLB for Godot in Loot."
+for sentence in ("scale this by 0.5 on z", "export a red copy 90 cm tall as glb in Loot",
+                 "export a red copy 0.5 meters tall as glb in Other", "export a red copy 5 meters tall as glb in Loot",
+                 "export a gold copy 0.5 meters tall as glb in Loot", "export a red copy 50 cm tall as glb in ../Loot"):
+    count = len(seen)
+    try:
+        addon.serve(dict(do="blender", words=sentence), window)
+    except RuntimeError:
+        assert len(seen) == count
+    else:
+        raise AssertionError(sentence)
+host.order = 'Give these two rocks a dark slate finish and export them as GLB.'
+count = len(seen)
+try:
+    addon.serve(dict(do="blender", words="make this matte red"), window)
+except RuntimeError:
+    assert len(seen) == count
+else:
+    raise AssertionError("substituted an unrequested red material")
 assert ask("what's wrong with this mesh?")["action"] == "inspect"
 assert addon.way_back({"do": "blender"}) == {}
 assert ask("undo all of it in one go")["action"] == "undo"
+assert ask("Blender, undo all the voice edits.") == dict(action="undo")
+assert ask("Create a UV sphere at the 3D cursor.") == dict(action="add", shape="uv sphere")
+assert ask("Add a cone.") == dict(action="add", shape="cone")
+assert ask("Show the front view.") == dict(action="view", side="front")
+assert ask("Switch to top view.") == dict(action="view", side="top")
 assert back.get("mark"), back
 count = len(seen)
 for phrase in ("move it up two", "Blender, make it green", "rename this to Tree"):
     assert not addon.quick(phrase, other) and not addon.quick(phrase, None)
 for phrase in ("delete this", "send the export to Pat", "move it up two then publish", "move it up 2 or 3",
                "select the top face", "select that edge", "select those vertices",
+               "add a cube at the origin", "add a plane and save", "add a cone modifier", "switch to the front camera",
+               "add a script", "show the top view then delete this", "add a sphere to the list",
                "don't rotate this", "scale it by 0", "scale it by -1", "move it on X by nan", "select all",
                "bevel it with 900000 segments", "rename it to ../file", "export this to C:/stuff", "run this Python"):
     assert not addon.quick(phrase, window), phrase
@@ -91,6 +154,78 @@ for order, say in (("tidy up", "delete everything"), ("tidy up", "import os"), (
         assert not seen
     else:
         raise AssertionError(say)
+assert ask("Give the selected crates the same weathered wood")["target"] == "crates"
+assert ask("Get my model below 17k, no, below 9k triangles and keep Face")["limit"] == 9000
+assert ask("Make this shaft 5 percent, actually 8 percent longer from its base")["value"] == 8
+assert ask("Animate the door 90 degrees on local Z from frame 1 to 45, no, frame 30, export GLB")["end"] == 30
+assert ask("Export three versions as GLB, red white and blue, swap white for gold")["colors"] == ["red", "gold", "blue"]
+assert ask("Why is this prop black in the game?")["task"] == "diagnose"
+assert ask("Number selected meshes with prefix Bush, delete nothing")["prefix"] == "Bush"
+assert ask("Animate the gate local Z 30 degrees frames 1 to 20, actually set the end frame to 45 and export GLB")["end"] == 45
+assert ask("Export three GLB colors: black red white, change the red to green")["colors"] == ["black", "green", "white"]
+assert ask("Put the origin at the feet and face forward on -Y instead of +Y")["task"] == "forward"
+assert ask("Animate the hatch on local Y over frames 5 through 32 by 60 degrees and export GLB")["end"] == 32
+assert ask("Swing gate around local Z, start on frame 1, rotate 35 degrees, finish at frame 27 and export GLB")["end"] == 27
+assert ask("Export three GLB versions red pink yellow, replace pink with a silver one")["colors"] == ["red", "silver", "yellow"]
+assert ask("Animate the lid 90 degrees on local X starting at frame 1 and ending at frame 48. Export animated GLB")["end"] == 48
+assert ask("Lengthen the blade by 15%, then change your mind and make it 20% instead")["value"] == 20
+assert ask("Set a strict triangle ceiling of 12,000, then lower that ceiling to 9,000 and leave Face alone")["limit"] == 9000
+assert ask("Export three separate GLB files colored red, green and blue; change your mind about the green file and replace it with yellow instead")["colors"] == ["red", "yellow", "blue"]
+lid = ask("Animate the lid on local X from 45 to 90 degrees, starting at frame 1 and ending at frame 60, then change the final frame to 30 and export GLB")
+assert (lid["initial"], lid["value"], lid["end"]) == (45, 90, 30)
+assert ask("Clean up the selected tile names, use a numbered Grove prefix starting at 1")["prefix"] == "Grove"
+assert ask("Check the selected object for open edges and flipped normals; don't change anything")["action"] == "inspect"
+assert ask("Match the selected mesh to the active reference, copy its material")["task"] == "match"
+assert ask("Get the selected rigged meshes under 10k total triangles and keep the separate head intact")["rig"]
+assert ask("Keep the face and get the selected rigged meshes under 10000 triangles combined")["limit"] == 10000
+assert ask("I want two LOD copies of the tree I picked, don't touch the original")["task"] == "lod"
+assert ask("Create a separate box collision mesh for the selected car, do not change the original")["shape"] == "box"
+assert ask("Set the selected chair to 3 meters tall, apply scale and put pivot at bottom")["target"] == "chair"
+budget = ask("Get the selected rigged Scout meshes under 11000 triangles, then drop it further to under 8500 triangles. Keep that separate head.")
+assert budget["target"] == "scout" and budget["limit"] == 8500
+assert ask("Quick one, bake the base color textures from my selected wand into one atlas sheet")["target"] == "wand"
+assert ask("The selected wand base color textures need baking down to one atlas sheet")["task"] == "atlas"
+assert ask("Run a check on the selected mesh, tell me if it has open edges or flipped normals")["action"] == "inspect"
+assert ask("Set the selected chair to 4 meters tall with scale applied and pivot at base, keep that in mind")["value"] == 4
+for order in ("Make this shaft 5 or 8 percent longer", "Don't give all the selected props blue metal",
+              "Make the selected shaft 10 percent longer then run Python", "Rename selected meshes prefix Bush and delete the rest",
+              "Animate the door 45 degrees on local X from frame 12 to 1 and export GLB",
+              "Get the model under 10k triangles then overwrite the file",
+              "Put the origin at the feet and face forward from -Y to +Y",
+              "Join the selection and get it under 1500 triangles",
+              "Get this under 8000 triangles then 4000",
+              "Animate the lid on X from 55 to 55 degrees, frames 1 to 20, export GLB",
+              "Export three separate GLB files colored red, blue and green and replace it with yellow",
+              "Make this selected shaft 20% longer, then make it 30% wider",
+              "Create three LOD copies of the selected car",
+              "Apply scale and set a bottom pivot on the selected mesh at 2 meters tall and 1 meter wide",
+              "The selected prop is 6 meters tall right now, apply its scale and set the pivot to the bottom",
+              "Bake base color and roughness into one atlas on the selection",
+              "Make a separate convex hull collision mesh for each selected object",
+              "Match the selected prop to the reference material and shape",
+              "Give all selected meshes the same rusty blue metal",
+              "Swing the gate 20 degrees on local Z frames 2 to 45, make it 60 and export GLB",
+              "Number the selected meshes with prefix Bush, leave the tree alone",
+              "Give all selected objects the same worn wood but don't touch the barrel"):
+    assert not addon.quick(order, window), order
+seen.clear()
+for order in ("Why would anyone need to lengthen the selected blade by 5 percent?",
+              "For the selected items, I want a combined game mesh for Unity under 1500 triangles"):
+    host.order = order
+    assert not addon.quick(order, window)
+    try:
+        addon.serve(dict(do="blender", words="make this low poly"), window)
+    except RuntimeError:
+        assert not seen
+    else:
+        raise AssertionError("An unsupported job became a partial change")
+host.order = "tell me about color theory"
+try:
+    addon.serve(dict(do="blender", words="Export three versions as GLB: red white blue"), window)
+except RuntimeError:
+    pass
+else:
+    raise AssertionError("the planner invented a batch")
 assert not host.steps and not host.asked
 print("Blender: spoken units, corrections, scope, no invented steps or code")
 

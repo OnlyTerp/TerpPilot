@@ -95,11 +95,13 @@ PARTS = dict(tunes=("Music", "Finds music and plays it, without leaving what you
              java=("Java programs", "Switches Java's own bridge on when you ask for something in a Java program. Asks first"),
              gaming=("Games and streams", "Quieter games while it talks, and no pop-ups while you are live"),
              veil=("Private while others watch", "While you are live or share your screen: sticky notes are hidden, a reminder does not say what it is about, and it asks before it shows or reads out lists, your day or notifications"),
+             filework=("Text files and commands", "In a job of several steps: reads and changes text files in the folder you named, and runs a command there after your yes"),
              gamefeed=("Your numbers in a game", "Health, money and score from Counter-Strike 2 and Dota 2 themselves"),
              handover=("Your part", "Waits while you sign in or type a code, then goes on by itself"))
 PARTS["mailweb"] = "Mail and calendar", "Finds, answers and clears mail in Thunderbird, Gmail or Outlook, and adds to your calendar. Asks before anything is sent, deleted or ended"
+PARTS["bugmate"] = "Errors in your code", "Says what a failed run in a terminal or an editor means, with file and line. Fixes one plain mistake, runs it again, and can take it back. Asks before each of these"
 PARTS["playtest"] = "Your own game or app", "Runs what you are making, hands what is wrong to your coding agent with a picture and the errors, runs it again, and can go back. Asks before anything is sent"
-PARTS["teamchat"] = "Slack, Discord and Teams", "Tells you what you missed and who waits for you, and leaves it unread. Writes to the right person, channel or thread, and names both before it sends"
+PARTS["teamchat"] = "Slack, Discord, Teams and WhatsApp Web", "Tells you what you missed and leaves it unread. Names the person, channel or thread before sending and checks the result. On WhatsApp Web it sends only in the open chat"
 PARTS["ease"] = "Easier to see, hear and type", "Magnifier, Narrator, contrast, Sticky Keys, the pointer and more of Windows' own, on and off when you say so"
 PARTS["meter"] = "Usage", "Answers how much you used, and sets limits when you say so"      # not in the list above: every lane writes there
 PARTS["pointat"] = "What you point at", "\"Copy this\", \"delete these three\", \"put this there\": it knows where your mouse was at each word. Kept for half a minute, only during a call"
@@ -226,11 +228,13 @@ def remedy(c):
     if "environment variables" in fix:
         return dict(open="keys", text="Open variables")
     if name.startswith("Model server at "):
-        return dict(go="brain", text="Brain settings")   # keep the doctor's instructions for this server
+        return dict(go="brain", text="Open Planning")   # keep the doctor's instructions for this server
     if name.startswith("It has "):
-        return dict(go="brain", text="Brain settings", say="The server answered. Check the model name against the server's list")
+        return dict(go="brain", text="Open Planning", say="The server answered. Check the model name against the server's list")
     if name.startswith(("Brain, ", "Thinker, ", "Fast enough")):
-        return dict(go="thinker", text="Thinker settings") if name.startswith("Thinker") else dict(go="brain", text="Brain settings")
+        return dict(go="thinker", text="Open Hard questions") if name.startswith("Thinker") else dict(go="brain", text="Open Planning")
+    if name == "Something that thinks along":
+        return dict(go="brain", text="Open Planning", say="Whenever you want more, choose something under Planning")
     if "speech server" in name:
         return dict(go="voice" if "voice" in name else "ears", text="Choose another")
     if at := next((at for words, at in (("Microphone", "microphone"), ("Speech", "speech"), ("Proxy", "proxy"), ("Sound", "sound"), ("Storage", "storage")) if re.search(rf"Windows Settings, [^:.]*\b{words}\b", fix)), ""):
@@ -955,8 +959,9 @@ class Choices:
 
     def settle(self):
         """He signed in after the health check: that line of it is right now. The others stay as they were found, until the next check."""
-        h, names = self.health, {f"Signed in to {accounts.NAMES[who]}" for who in accounts.NAMES if self.found.get(who) == "in"}
-        if any(c["name"] in names and not c["ok"] for c in h.get("checks", [])):
+        h, names = self.health, {f"Signed in to {accounts.NAMES[who]}": who for who in accounts.NAMES if self.found.get(who) == "in"}
+        names = {c["name"] for c in h.get("checks", []) if c["name"] in names and not c["ok"] and accounts.required(names[c["name"]]) == "in"}          # an account that bills for each use is signed in as well, and the start does not take it for his plan
+        if names:
             checks = [{**{k: v for k, v in c.items() if k != "do"}, "ok": True, "seen": "since the check", "fix": ""} if c["name"] in names and not c["ok"] else c for c in h["checks"]]
             ok = all(c["ok"] or not c["needed"] for c in checks)
             new = dict(h, ok=ok, checks=checks, report=report(ok, checks))
@@ -974,7 +979,8 @@ class Choices:
         for who, sub in (("claude", "Checks your Claude subscription before use"), ("chatgpt", "Goes to OpenAI, on your plan")):
             if s["brain"]["use"] == who or s["thinker"]["use"] == who or f:
                 how = f and f[who]
-                conflict = welcome.override(who) if who == "claude" else ""
+                conflict = welcome.override(who) if who == "claude" else ""         # its words are for the setup window, which has a button for the rest
+                conflict = conflict and f"Claude Code takes {' and '.join(doctor.instead()) or 'another service'} before your plan. If you do not need that any more, delete it there, then start TerpPilot again"
                 fix = accounts.words(who, how)[0] if how in ("out", "key") else f"{accounts.PROGRAMS[who]} is not on this PC" if how == "missing" else ""
                 out.append(dict(id=who, name=f"{accounts.NAMES[who]} plan", about=conflict or sub, **usual(who, who),
                                 fix="Claude plan unavailable" if conflict else fix))

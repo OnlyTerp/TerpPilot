@@ -42,6 +42,27 @@ def refused(fn, reason):
 original = ctx.active_object
 vertices = [v.co.copy() for v in original.data.vertices]
 initial = set(ctx.scene.objects)
+# A game copy of a selected mesh: nonuniform initial scale, no changes in the source scene.
+original.scale = (2, 1, .5)
+ctx.view_layer.update()
+material = original.active_material
+copy = dict(action='gamecopy', value=1.5, color='green', folder='Props')
+answer = request(**copy)
+path, = (Path(HOME.name) / 'TerpPilot Exports' / 'Props').glob('*.glb')
+assert path.name in answer['say'] and set(ctx.scene.objects) == initial and ctx.active_object == original
+assert original.active_material == material and tuple(original.scale) == (2, 1, .5)
+assert vertices == [v.co for v in original.data.vertices]
+with bridge.studio(ctx) as reopened:
+    assert 'FINISHED' in bpy.ops.import_scene.gltf(filepath=str(path))
+    obj, = [o for o in reopened.objects if o.type == 'MESH']
+    assert max(abs(a-b) for a, b in zip(obj.dimensions, (6, 3, 1.5))) < .001
+    assert tuple(obj.scale) == (1, 1, 1)
+    assert abs(obj.active_material.diffuse_color[1] - .65) < .001
+refused(lambda: request(**copy), 'already')
+refused(lambda: request(**dict(copy, folder='../elsewhere')), 'folder')
+original.scale = (1, 1, 1)
+ctx.view_layer.update()
+print('PASS: isolated game copy, uniform size, baked scale, reopened color, no overwrite')
 refused(lambda: request('begin', wear='sword'), 'matching the name')
 begun = request('begin', wear='')
 token, catalog = begun['ticket'], begun['catalog']

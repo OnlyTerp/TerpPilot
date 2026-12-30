@@ -3,6 +3,7 @@ What it cannot rehearse is what is not here: Brave, Vivaldi, Opera, Firefox.
 
     python lab/aside.py lab/tour_test.py [chrome] [edge]
 """
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 import os, shutil, subprocess, sys, tempfile, threading, time, http.server
 from pathlib import Path
 from types import SimpleNamespace as Fake

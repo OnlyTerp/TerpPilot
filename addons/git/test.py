@@ -640,6 +640,13 @@ def words():
         got = a.quick(text, code)
         ok(f"quick, in an editor: {text}", got and got["act"] == act and not a.quick(text, None), (got, a.quick(text, None)))
     ok("'to' is no part of the name", a.quick("switch branch to main", code)["branch"] == "main")
+    for goal, branch in (("switch me back to the main branch", "main"), ("go back to the main branch", "main"),
+                         ("check out the left branch in git", "left"), ("switch to the right branch in this repo", "right"),
+                         ("switch back to the primary branch in git", "primary")):
+        got = a.quick(goal, code)
+        ok(goal, got == dict(do="git", act="switch", branch=branch, more=True) and not a.quick(goal, None), got)
+    for goal in ("switch me back to the main monitor", "go back to the main screen", "go to the bank branch"):
+        ok(goal, not a.quick(goal, code))
     ok("the branch is handed on, and more may come", a.quick("switch to branch feature slash log in page", code) == dict(do="git", act="switch", branch="feature slash log in page", more=True))
     for text in ("what's my status", "push it", "pull it up", "push the button", "commit to it", "undo that", "undo", "go back", "switch to discord", "switch to a new branch", "switch to the other branch", "open git", "open github", "open the pull request", "review my changes", "run the tests", "get lunch", "what's in the box", "save my changes",
                  "git push and then open github", "who changed the thermostat", "stash the cookies", "check out this video", "check out the nearest coffee shop", "switch to the terminal", "show me the last five emails", "last five messages", "are there any new messages", "what did i copy", "undo the last word", "push the meeting to friday",
