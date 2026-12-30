@@ -112,6 +112,19 @@ class Order(rig.Lab):
         self.say(p, "Fill Name with robot text", w)
         self.assertEqual(w.rows[1]["value"], "my own text")
         self.assertEqual(w.sets, [])
+        self.assertEqual(p.past.jobs("text"), [], "Undo would take back the user's own edit")
+
+    def test_cancelled_highlight_leaves_no_press_in_undo(self):
+        w = Form()
+        p = self.start(w, lambda text, p: [dict(do="click", id=2), dict(do="look")])
+        self.watch(p)
+        def stop(*args, **kwargs):
+            if not kwargs.get("hold"):
+                p.halted = True
+        self.enterContext(patch.object(p, "touch", stop))
+        self.assertEqual(self.say(p, "Submit this form", w)["status"], "stopped")
+        self.assertEqual(w.sent, [])
+        self.assertEqual(p.past.jobs(), [])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
