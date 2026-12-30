@@ -3385,11 +3385,14 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         to = stem + end
         if not stem.strip(". ") or re.search(r'[<>:"/\\|?*\x00-\x1f]', to) or tidy.reserved(stem):
             raise Trouble(f"{(raw or to)!r} cannot be a file name")
-        if not fileproof.rename_matches(self.host, old, to):
+        order = fileproof.ordered(self.host)
+        if order and fileproof.NAME.fullmatch(order.to) and not fileproof.rename_matches(self.host, old, to):
             raise Trouble("That is not the name you asked for.")
-        self.allowed("rename", f"Rename {os.path.basename(old)} to {to}", stem, extension=end)
-        self.halt = False
         target = os.path.join(os.path.dirname(old), to)
+        collision = Path(old) != Path(target) and os.path.lexists(target)
+        notice = f" ({to} already exists)" if collision else ""
+        self.allowed("rename", f"Rename {os.path.basename(old)} to {to}{notice}", stem, extension=end)
+        self.halt = False
         with self.noting(step, "renamed") as did:
             self.carry(old, target, True, did)
         fileproof.renamed(self.host, old, target)

@@ -219,6 +219,7 @@ class Arrival(unittest.TestCase):
         reply = self.quick('Rename pines.txt to rose.txt for me.')
         self.assertEqual((reply['status'], reply['calls'], len(self.r.asked)), ('declined', 0, 1), reply)
         self.assertIn('rose.txt', str(self.r.asked))
+        self.assertIn('already exists', str(self.r.asked))
         self.assertEqual((old.read_bytes(), self.file.read_bytes()), (b'his', b'forest'))
         self.assertFalse(self.w.did)
 
@@ -353,6 +354,16 @@ class Arrival(unittest.TestCase):
                 reply = self.r.L.run(goal, browser, 2, self.desk)
                 self.assertTrue((self.source / arrived).exists(), reply)
                 self.assertEqual(reply['status'] == 'done', arrived == 'letter.txt', reply)
+
+    def test_a_corrected_download_can_finish_when_the_page_does_not_change(self):
+        goal = "Download the report as red.txt... actually, let's name it jade.txt."
+        browser = I.Page(I.button('Download jade.txt'))
+        browser.click = lambda row: (self.source / 'jade.txt').write_bytes(b'fresh')
+        end = dict(do='done', say='Downloaded.')
+        self.r.L.brain.steps = [I.click(1), end, end]
+        reply = self.r.L.run(goal, browser, 3, self.desk)
+        self.assertEqual((self.source / 'jade.txt').read_bytes(), b'fresh')
+        self.assertEqual(reply['status'], 'done', reply)
 
     def test_a_local_sort_still_shows_the_plan_before_moving_anything(self):
         self.r.host.media = Fake(marked=lambda w: ([], self.source))
