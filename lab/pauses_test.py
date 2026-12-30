@@ -29,7 +29,8 @@ class Brain:
             end = time.perf_counter() + (c.pace if n else c.think)
             while time.perf_counter() < end and not b.dropped: time.sleep(.01)
             if b.dropped: break
-            feed((json.dumps(dict(do=b.call.do, way="down", id=(1 if not has[1] else 2 if has[0] else 3))) if n < c.steps else '{"do":"answer","say":"ok"}') + "\n")
+            step = dict(do=c.do, id=(1 if not has[1] else 2 if has[0] else 3), **(dict(value="coffee") if c.do == "set" else dict(way="down")))
+            feed((json.dumps(step) if n < c.steps else '{"do":"answer","say":"ok"}') + "\n")
         return dict(final="", text="")
 
 
@@ -101,10 +102,48 @@ def two_orders():
             c = Call(("Add an order for a lamp.", "Open the calculator for me."), kind, think=1.6).play(1.5, turns=turns); check(f"{kind}: two orders are two, each done once", ids(c) == [1, 3], (c.did, c.log))
 
 
+def fast_steps():
+    c = Call(("Set the item to coffee.", "no, the other one."), "local", think=.05, pace=.9, do="set")
+    s, p = c.s, c.terppilot
+    p.window = w = s.desktop.current()
+    w.rows = {1: dict(role="Edit", label="Draft"), 2: dict(role="Edit", label="Notes"),
+              3: dict(role="Button", label="Send"), 4: dict(role="Button", label="Play"),
+              5: dict(role="Edit", label="Password", is_password=True), 6: dict(role="Button", label="Submit")}
+    h = s.going = app.Head(c.halves[0])
+    h.ended = time.perf_counter() - .4
+    for step in (dict(do="set", id=1, value="coffee"), dict(do="click", id=4), dict(do="open", name="Notes"), dict(do="answer")):
+        check(f"{step} need not wait", s.missing(h, step) == 0)
+    for step in (dict(do="click", id=3), dict(do="click", id=6), dict(do="click", id=99), dict(do="set", id=5),
+                 dict(do="type", id=1, text="foo\n"), dict(do="close"), dict(do="key", keys="enter")):
+        check(f"{step} waits even after drafting", s.missing(h, step) > .4)
+    s.going = None
+    values = {1: "first", 2: "second"}
+    p.past.add("text", "earlier work", lambda: values.clear())
+    act = p.act
+    def change(step, w, *_):
+        act(step, w)
+        i = step["id"]
+        prev, values[i] = values[i], "coffee"
+        p.past.add("text", w.rows[i]["label"], lambda: values.update({i: prev}))
+    p.act = change
+    c.play(.85, long=.4)
+    check("the draft starts early and only its own change goes back before the corrected edit",
+          ids(c) == [1, 2] and c.did[0][0] < .85 and values == {1: "first", 2: "coffee"}
+          and "Put back Draft" in p.brain.asked[-1], (c.did, values, p.brain.asked[-1]))
+    c = Call(("Set the item to coffee.", "no, the other one."), "local", think=.05, pace=.03, do="set")
+    p, w, values = c.terppilot, c.s.desktop.current(), {1: "first", 2: "second", 3: "third"}
+    w.rows = {i: dict(role="Edit", label=name) for i, name in values.items()}
+    act, p.act = p.act, change
+    c.play(.85, long=.4)
+    check("a correction just after completion still retracts the first draft",
+          ids(c) == [1, 3] and values == {1: "first", 2: "second", 3: "coffee"}
+          and "Put back first" in p.brain.asked[-1], (c.did, values, p.brain.asked[-1]))
+
+
 def after_the_first_step():
     """Some of it is done already when he goes on. Nothing is done twice, and the brain is told all of it."""
     for kind in ("chatgpt", "api", "local"):
-        c = Call(("Add an order for Ada Lovelace.", "with two brass gears."), kind, think=.4, steps=3, pace=1.0).play(1.5)
+        c = Call(("Add an order for Ada Lovelace.", "no, the other one."), kind, think=.4, steps=5, pace=1.0).play(1.5)
         check(f"{kind}: he goes on while it works", ids(c)[0] == 1 and set(ids(c)[1:]) == {2} and len(c.terppilot.brain.asked) == 2 and "went on talking" in c.terppilot.brain.asked[1] and "click" in c.terppilot.brain.asked[1].split("already ran")[1][:80], (c.did, c.terppilot.brain.asked, c.log))
 
 
@@ -168,12 +207,14 @@ def noise():
 def nothing_on_half():
     """The brain is faster than he is. What cannot be taken back waits until he has been quiet for a second, and then it is done once, with all of his words."""
     for kind in ("local", "chatgpt"):
-        for gap in (.4, .6, .9):
+        for gap in (.4, .6, .8, .9, 1.0):
             for halves in (("Add an order for a lamp.", "with a green shade."), ("Write to Karen about the party.", "and ask what she brings.")):
                 c = Call(halves, kind, think=.05).play(gap); check(f"{kind}: a quick brain, {gap} s: {halves[0]}", ids(c) == [2] and c.did[0][2] == " ".join(halves), (c.did, c.log))
     for halves in (("Send a message to Karen.", "that I am on my way."), ("Rename the folder to", "old invoices."), ("Copy the address.", "and put it on the map.")):
         c = Call(halves, "local", think=.05).play(1.5); check(f"these words promise more: {halves[0]}", ids(c) == [2] and c.did[0][2] == " ".join(halves), (c.did, c.log))
     c = Call(("Add an order for a lamp.", "Stop."), "local", think=.05).play(.6); check("a stop while it waits: nothing is done", ids(c) == [], (c.did, c.log))
+    c = Call(("Add an order for a lamp please.", "with a blue shade."), "local", think=.05).play(.8)
+    check("even a polite ending leaves time for a correction", ids(c) == [2], c.did)
 
 
 def free_at_once():
@@ -202,7 +243,10 @@ def read_as_one():
         for n, began in ((16000, 1.0), (8000, 3.0), (4000, 5.0)): e.keep(a(n), began, began + 1)
         check("the ears put together what was said since then, and nothing before it", e.once_more(3.0) == "all of it" and got == [12000] and e.once_more(5.0) == "" and e.once_more(2.0) == "", got)
         e.took = .8; check("not on a PC that needs long for it", e.once_more(1.0) == "" and len(got) == 1, got)
-        e.keep(a(27 * 16000 + 9000), 7.0, 34.0); check("no more than one long sentence is kept", len(e.said) == 2 and e.said[0][1] == 5.0, [x[1:] for x in e.said])
+        e.took = .1
+        e.keep(a(29 * 16000 + 9000), 7.0, 36.0)
+        e.keep(a(3200), 36.1, 36.3)
+        check("a short last word still belongs to a 29 second request", e.once_more(7.0) == "all of it" and got[-1] == 29 * 16000 + 12200 and len(e.said) == 2, [x[1:] for x in e.said])
     finally: ears.read = real
 
 
@@ -264,7 +308,7 @@ def promises():
 
 
 if __name__ == "__main__":
-    parts = [rule, promises, nothing_on_half, free_at_once, read_as_one, softly, his_own_pauses, pauses, two_orders, after_the_first_step, breaks_off, open_question, after_the_end, odd_timing, other_spelling, noise, stops, no_later]
+    parts = [rule, promises, fast_steps, nothing_on_half, free_at_once, read_as_one, softly, his_own_pauses, pauses, two_orders, after_the_first_step, breaks_off, open_question, after_the_end, odd_timing, other_spelling, noise, stops, no_later]
     todo = [f for f in parts if not sys.argv[1:] or f.__name__ in sys.argv[1:]]
     for f in (promises, pauses):            # the first one speaks other languages, and there is one for the whole program
         if f in todo: f(); todo.remove(f)
