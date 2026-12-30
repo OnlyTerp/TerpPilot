@@ -725,7 +725,7 @@ TESTS.append("dictabroad_test.py")
 TESTS.append("onward_test.py"); STRICT.add("onward")
 TESTS.append("facts_test.py"); STRICT.add("facts")
 TESTS.append("outline_test.py")
-TESTS.append("points_test.py")
+TESTS += ["points_test.py", "remarks_test.py", "kinds_test.py words"]; ELSEWHERE["kinds"] = "Chrome, Edge or Firefox and a hidden desktop; with \"real\" also the net, for ProseMirror, Quill and Lexical"
 ELSEWHERE["newpoint"] = "Chrome and a hidden desktop"
 TESTS.append("mixed_test.py")
 TESTS.append("writing_safe_test.py"); STRICT.add("writing_safe")

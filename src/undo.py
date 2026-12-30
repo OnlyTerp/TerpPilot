@@ -1258,6 +1258,13 @@ def swap(window, row, part, instead, want, gap, left):
     """In a box of a page: mark my part of the text, or all of it, and type over it what was there before. The rest keeps its looks."""
     import page
     fox = getattr(window, "fox", False)
+    if row["role"] == "Edit" and want.strip() and page.kinds.drawn(window, row):          # its points and headings stay what they are
+        try:
+            window.reachable(row)
+            page.kinds.mend(window, row, want)
+        except page.Stop as e:
+            raise Left(f"I could not put that text back line by line, so I left it: {e}")
+        return
 
     def shows():
         now = full(window, row)

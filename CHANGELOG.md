@@ -60,6 +60,9 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Edit a set in Blender.** Select the parts first, then ask for one shared material, numbered names or three coloured GLB copies. An opening door or lid needs its pivot already on the hinge. Try this: "Give all the selected crates the same worn wood." [More Blender jobs](docs/APPS.md#game-props-in-blender)
 - **Somebody more in the mail.** In Thunderbird, Outlook, Gmail and Outlook on the web, say who gets a copy or who should not get it, in the same breath or once the draft is open. The question before sending names everybody. Try this: "Reply that Thursday works and cc Tom." Then "Take Tom off again."
 - **Files in your email.** Check who gets it, the message and every file before the upload starts. If a file is missing, changes or cannot be verified in the draft, it does not send. Try this: "Attach the newest PDF to this draft and send it."
+- **Lists on web pages stay lists.** In an editor in Chrome, Edge or Firefox, a new or changed line of a list goes in by itself: the other points, headings and bold words stay, and nothing is sent. If an editor does not take it, your text is put back and you hear that. In a mail or a note. Try this: "Add a point to the end of the list: bring the projector."
+- **A comment where you said it.** Ask for a comment in code: if anything else in the code would change, or the comment would stand somewhere else, nothing is written. Try this: "Add a comment above this function that says it leaves out the tax."
+- **A new row in a Google sheet** goes right under the table. On a row that is filled, below a gap or below the totals nothing is written, and you hear why. Try this: "Add a row for insurance, 120."
 - **It says what really happened.** Done means it looked again. What was so already, what failed and what nobody could see is said as that, once and in plain words. If one step fails or cannot be seen, nothing is sent, published or deleted after it. Try this: "Run the tests and push it." (with a test that fails)
 
 ### Fixed
@@ -98,6 +101,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - The helpers for Unity and Unreal were tried with stand-ins for these programs, never in one of them.
 - Questions of programs and saving as another file were tried in LibreOffice, Notepad++ and VS Code. In Microsoft Office they are not tried yet.
 - The work in large Roblox places was tried with a made-up place, never yet in Studio itself. Try it in a copy.
+- Lists on web pages were tried in plain editors and in ProseMirror, Quill and Lexical, not yet in Notion, Gmail or Slack themselves. New rows were tried in a copy of Google Sheets, not in Google's own.
 - Scale and motion of the Blender models were not looked at in Unity and Roblox. Look at them there yourself.
 
 ### Thanks
