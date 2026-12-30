@@ -1,6 +1,6 @@
 """A model server that is busy, restarts, loads its model or is set up a little wrong: a pretend one on this PC says what the real ones say. Costs nothing, opens nothing.
 
-    python lab/busy_test.py [part ...]        parts: busy drop loading wrong room odd claude goes_on awake
+    python lab/busy_test.py [part ...]        parts: busy pictures tools drop loading wrong room odd claude goes_on awake
 """
 import email.utils, json, re, sys, threading, time
 from datetime import datetime, timedelta, timezone
@@ -97,6 +97,53 @@ def busy_(make=local, where=AT, much="that is too much right now"):
     talk = len(b.talk); threading.Timer(.4, b.drop).start(); r = ask(b, after(6)); check("stop ends the wait at once, and nothing more is asked", r.s < .9 and r.n == 1 and r.heard == "", r)
     check("  the question stays only where the pilot was told so", len(b.talk) - talk == (2 if b.keeps else 0), b.talk[talk:]); r = ask(b); check("  and the next one is answered", r.say == "Hello.", r)
     threading.Timer(.4, b.kill).start(); r = ask(b, after(6)); check("ending it does too", r.s < .9 and r.n == 1 and b.gone(), r)
+
+
+def pictures():
+    import base64, cv2, numpy as np
+    im = np.random.default_rng(10).integers(0, 256, (240, 360, 3), dtype=np.uint8)
+    png = base64.b64encode(cv2.imencode(".png", im)[1]).decode()
+    def sent(body):
+        block = body["messages"][-1]["content"][0]
+        return block["source"]["data"] if "source" in block else block["image_url"]["url"].split(",")[1]
+    for make in (local, claude):
+        b = make()
+        for n in (413, 400):
+            no = dict(status=n, said="Request body too large")
+            S.plan[:] = [no]
+            start = len(S.got)
+            reply = b.ask("read the counter", picture=png)
+            seen = [sent(m) for m in S.got[start:]]
+            def jpeg(m):
+                first = m["messages"][-1]["content"][0]
+                return first["source"]["media_type"] == "image/jpeg" if "source" in first else first["image_url"]["url"].startswith("data:image/jpeg;base64,")
+            check(f"{make.__name__} {n}: one smaller retry without moving a single target",
+                  reply["text"] == "Hello." and len(seen) == 2 and len(seen[1]) < len(seen[0]) < len(png)
+                  and all(jpeg(m) for m in S.got[start:])
+                  and all(cv2.imdecode(np.frombuffer(base64.b64decode(x), np.uint8), 1).shape == im.shape for x in seen))
+            S.plan[:] = [no, no]
+            start = len(S.got)
+            try:
+                b.ask("read that again", picture=png)
+            except brain.Down as e:
+                check("two refusals: say why and stop", "picture" in str(e) and "large" in str(e) and len(S.got) == start + 2, e)
+            else:
+                check("two refusals cannot succeed", False)
+            finally:
+                S.plan.clear()
+        b.close()
+        b = make()     # no old turns the model could legitimately drop to make room
+        start = len(S.got)
+        S.plan[:] = [dict(status=413, said="request exceeds maximum context length")]
+        try:
+            b.ask("read toolbar", picture=png)
+        except brain.Down as e:
+            check("a context limit does not cause a picture retry", len(S.got) == start + 1, e)
+        else:
+            check("a context refusal is not an answer", False)
+        finally:
+            S.plan.clear()
+            b.close()
 
 
 def tools():
@@ -260,7 +307,7 @@ def awake():
     busy.OTHER.clear(); S.pings.clear(); ask(local(key="TERP_PRACTICE")); check("a service with a key never", not busy.USED); busy.AHEAD = was
 
 
-PARTS = dict(busy=lambda: (busy_(), quota()), tools=tools, drop=drop, loading=loading, wrong=wrong, room=room, odd=odd, claude=claude_, goes_on=goes_on, awake=awake)
+PARTS = dict(busy=lambda: (busy_(), quota()), pictures=pictures, tools=tools, drop=drop, loading=loading, wrong=wrong, room=room, odd=odd, claude=claude_, goes_on=goes_on, awake=awake)
 for name in sys.argv[1:] or PARTS:
     print("==", name)
     try: PARTS[name]()

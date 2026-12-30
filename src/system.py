@@ -3722,6 +3722,13 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if (not clear or odd(now if how == "rename" else said)) and not self.host.approve(what):
             raise Declined("the user said no, so nothing was changed")
 
+    def do_mark_files(self, step, window):
+        from filemarks import Mark
+        if not isinstance(step, Mark):
+            raise Trouble("Please ask directly in the file window.")
+        paths = step.run(self.host, window, ExplorerFiles.KIND)
+        return f"Selected {listed(p.name for p in paths)}." if len(paths) <= 5 else f"Selected {len(paths)} files."
+
     def do_explorer(self, step, window):
         if (not isinstance(step, ExplorerFiles) or getattr(getattr(self.host, "terppilot", None), "guest", False)
                 or (step.source is None and (not window or window.at["window_id"] != step.h or native.kind(step.h) != "CabinetWClass"))):
@@ -4959,6 +4966,10 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 if note_elsewhere(clause) or vault and not re.search(r" for \S", t[vault.end():]):
                     return None
                 return dict(do="sys", act="find", kind="markdown note")
+        if t.startswith(("select ", "highlight ", "take ", "mark ", "pick ", "on ", "in ", "please ", "can you ", "could you ", "all ", "everything ", "the ")) and pointing.local(self.host):
+            from filemarks import Mark
+            if step := Mark.request(window, getattr(self.host, "hummed", "") or text):
+                return step
         if t.startswith(("delete ", "recycle ", "move ", "copy ", "make ", "create ", "shift ", "put a copy ", "grab ", "take ", "extract ", "unzip ", "unpack ", "rename ", "drag ", "in file explorer", "in windows explorer", "in explorer", "using ")):
             raw = getattr(self.host, "hummed", "") or text
             h = window.at["window_id"] if getattr(window, "app", "").casefold() == "explorer.exe" else None

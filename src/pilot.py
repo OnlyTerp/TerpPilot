@@ -468,6 +468,10 @@ class BoardChanged(Stop):
     """The game or square moved under a pending click. Check for a result first."""
 
 
+class UnreadField(Stop):
+    """A painted field may have changed. Do not retype or go on without readback."""
+
+
 class CountChanged(Stop):
     """The planner's batch evidence no longer permits this press."""
 
@@ -804,7 +808,10 @@ class Window(Fresh):
         if not hasattr(self, "tap") and deaf.way(self.at["window_id"], "mouse") == "front":
             front = (" Menus in this program close when the mouse leaves them, so choose from them in one step with the whole path: " + (brief if self.short else json.dumps)(dict(do="menu", path=["View", "Zoom", "In"])) +
                      ". set replaces what is in a box and confirms it. A key goes to the large view in the middle; for another part, point at an empty place in that part first.")
-        return ("\nWhat was painted was read from its picture." + front + " click works on what has words, set writes into an empty painted Edit, type writes where the cursor is." +
+        import paintbox
+        writing = (" Use the app helper first. For a pictured Edit use set with its number and the complete new name or number, even for a slider; do not click or type separately."
+                   if paintbox.panel(self) else " set writes into an empty painted Edit, type writes where the cursor is.")
+        return ("\nWhat was painted was read from its picture." + front + " click works on what has words." + writing +
                 (f" An Icon has no words: write {point(id=12)}, always with what it does. " +
                  (f"{'The picture comes with this' if self.shown == 'now' else 'You have the picture'}, with the number of each thing without words beside it, or at the end of a line in the same colour. Where a frame has no number, and for anything else in it, give the place of its middle in pixels: {point(at=[412, 300])}." if self.shown else "look sends you the picture.")
                  if self.sees else blind))
@@ -4044,6 +4051,14 @@ class TerpPilot:
             self.unfolded = name or "you clicked"
         done(step if r["ok"] else None)
         self.bars.is_out(out, outer, r["ok"], self.past.count)
+        verified_field = False
+        if painted and do == "set" and row.get("value") and not page:
+            import paintbox
+            if paintbox.panel(window):
+                if not r["ok"]:
+                    raise UnreadField(r["text"][:240] or paintbox.VERIFY)
+                verified_field = True
+                self.served += 1
         if not r["ok"]:
             closing = do == "menu" and step["path"] and small.CLOSE.fullmatch(str(step["path"][-1])) and not page and small.SHUT.match(self.goal)
             raise Stop(r["text"][:240] + (f". The whole window is closed with {json.dumps(dict(do='pc', act='close'))}" if closing else ""))
@@ -4088,7 +4103,7 @@ class TerpPilot:
         if do == "click" and page and row and (row.get("role") in proof.OPENS or row.get("role") == "Button" and not envelope.commits(str(name or ""))):       # whether it opened is seen by the address, see arrived()
             self.leads = press
         dialog = False
-        if watch:                                   # the picture has to change, or nothing came of it
+        if watch and not verified_field:            # a field already read back may have had that value all along
             box = do == "click" and row["role"] == "Edit"       # the cursor may have been in it already; whether typing works is seen then
             if menu_offer:
                 check(final=True)
@@ -4332,6 +4347,14 @@ class TerpPilot:
             return dict(do="point", target=step["target"], careful=step.get("careful"), **where), row
         if row["role"] == "Icon":
             raise Stop("it has no words, so use point, with its number and what it does")
+        if step["do"] == "set" and row["role"] == "Edit" and row["value"]:
+            import paintbox
+            if paintbox.panel(window):
+                labels = [r["label"].casefold().strip(" :") for r in window.painted.values() if r["role"] == "Edit"]
+                if (self.guest or step.get("add") or labels.count(row["label"].casefold().strip(" :")) != 1
+                        or not paintbox.requested(row, str(step["value"]), self.goal)):
+                    raise small.Which("Which visible box and exact value do you want?")
+                return step, row
         if step["do"] == "set" and (row["role"] != "Edit" or row["value"] and (step.get("add") or hasattr(window, "tap") or deaf.way(window.at["window_id"], "mouse") != "front")):
             raise Stop("there is something in it already; click it, then use type" if row["role"] == "Edit" else "that is not a box; click where the text goes, then use type")
         return step, row
@@ -7368,7 +7391,7 @@ class TerpPilot:
                     self.pictured = None
                     self.told.append(f"{e} Check the new picture and continue with the remaining steps. Do not repeat this step unless requested.")
                     ending = dict(do="look")
-                except CountChanged as e:
+                except (CountChanged, UnreadField) as e:
                     return finish("unproven", str(e))
                 except small.Left as e:
                     return finish("stopped", str(e))
