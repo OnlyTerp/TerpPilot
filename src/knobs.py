@@ -1142,8 +1142,8 @@ def choose(page, r, value):
         kids = elements(r["el"], 50007) or ([] if typed or not opened() else page.dropped())
         return [(e.CurrentName or "", e) for e in kids] if kids else offered()
     got, start = [], time.perf_counter()
-    end = start + 2
-    while time.perf_counter() < end:                # a long list comes in pieces: it is there when two looks agree
+    end, extend = start + (.7 if typed else 1.2), typed
+    while True:                                    # a long list comes in pieces: it is there when two looks agree
         try:
             last, got = got, options()
         except COMError:                            # it is being drawn right now
@@ -1154,10 +1154,18 @@ def choose(page, r, value):
             if (not typed or any(flat(g[0]) == flat(value) for g in got)
                     or all(flat(value) in flat(g[0]) for g in got) or time.perf_counter() >= start + .7):
                 break
+        if time.perf_counter() >= end:
+            if got:
+                raise ValueError(f"the choices for {r['label']!r} were still changing")
+            # A plain editable box can accept free text. Wait longer only
+            # if the control itself advertises a popup list.
+            if not extend:
+                break
+            aria = getattr(r["el"], "CurrentAriaProperties", "") or ""
+            if not opened() and not re.search(r"(?i)\b(?:autocomplete=(?:list|both)|haspopup=(?:true|listbox|menu|tree|grid)|expanded=true)\b", aria):
+                break
+            end, extend = start + 2, False
         time.sleep(.025 if got else .06)
-    else:
-        if got:
-            raise ValueError(f"the choices for {r['label']!r} were still changing")
     names = {flat(g[0]) for g in got}
     if typed:
         got = [g for g in got if flat(g[0]) == flat(value)]
