@@ -51,15 +51,17 @@ const change=i=>{const e=E()[i];if(!e)return;editing=i;let s=new Date(e.start),t
   const b=main.querySelector('[aria-label=Save]');if(!G&&e.who.length){b.textContent='Send';b.setAttribute('aria-label','Send')}
   if(view){
     f.guests.value='';
+    const suggestions=el('div',{role:'listbox','aria-label':'Matching contacts'});
+    main.append(suggestions);
     f.guests.oninput=()=>{
-      main.querySelectorAll('[role=option]').forEach(x=>x.remove());
+      suggestions.replaceChildren();
       for(const person of view.contacts.filter(p=>f.guests.value&&p[0].toLowerCase().startsWith(f.guests.value.toLowerCase()))){
         const option=el('div',{role:'option',tabindex:0,on:()=>{
           e.who.push(person);f.guests.value='';f.guests.oninput();
           main.append(el('div',{role:'listitem'},person[0]+' <'+person[1]+'>'));
           if(!G){b.textContent='Send';b.setAttribute('aria-label','Send')}
         }},person[0]+' <'+person[1]+'>');
-        main.append(option)
+        suggestions.append(option)
       }
     }
   }
