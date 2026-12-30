@@ -137,10 +137,10 @@ It counts from the start, but only what you ask it for, not what you do with the
 
 ### What it knows after a week
 
-- **Your pages.** "Remember that my charts are on DexScreener", or on a page: "Remember this page as my wallet tracker." Then "open my charts" works from anywhere, at once.
-- **Your browser.** "No, always in Brave", said after a page came up in another one. It opens there again, and from then on every page does. "Always open my charts in Chrome" is about that one only.
+- **Your pages.** "Remember that my board is on Trello", or on a page: "Remember this page as my bug list." Then "open my board" works from anywhere, at once.
+- **Your browser.** "No, always in Brave", said after a page came up in another one. It opens there again, and from then on every page does. "Always open my board in Chrome" is about that one only.
 - **Your people.** "Message Sam that I'm late." The first time it asks in which app. Name the app yourself once, and it does not ask. "Sam is on Discord now" changes it. Sending still needs your yes.
-- **What you had open.** "The coin from yesterday." An article, a video, a post or any page works too, also from this morning, last night or Monday. It knows only pages you asked it something on, for as long as the logs stay, and asks if there were several.
+- **What you had open.** "The pull request from yesterday." An issue, a repo, a Google doc or sheet, an article, a video, a coin or any page works too, also from this morning, last night or Monday. It knows only pages you asked it something on, for as long as the logs stay, and asks if there were several.
 - **Like last time.** Say that behind any request, and your AI is told what was done the last time you asked for that.
 - **Your usual.** "The usual." The first time it asks what that is. What you ask for next becomes your usual, an ordinary routine.
 - **Your windows.** "Remember this as my editing setup", and later "my editing setup". Apps that are closed are opened, and each window goes to its place.
