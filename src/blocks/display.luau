@@ -8,6 +8,7 @@
 -- color | color | white | its colour
 -- pops | yes no | no | it grows for a moment each time the number goes up
 -- below | 0..100 | 0 | it flashes red when this percent of health or less is left, 0 = never
+-- warns | 0..100 | 0 | health only: it is yellow when this percent or less is left, 0 = never. With `below` it is yellow first and red at the end
 -- fades | 0..120 | 0 | it fades away after this many seconds, 0 = it stays
 -- begins | once signal | once | signal = it shows only when a linked block sets it off
 === build
@@ -56,11 +57,29 @@ local function watch(body)
 end
 player.CharacterAdded:Connect(watch)
 if player.Character then watch(player.Character) end
+--if warns
+local plain = COLOR
+local function level()
+    local human = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+    usual = if human and human.Health <= human.MaxHealth * WARNS / 100 then Color3.fromRGB(255, 214, 60) else plain
+    --if style=bar
+    fill.BackgroundColor3 = usual
+    --else
+    line.TextColor3 = usual
+    --end
+end
+--end
+--if warns and !below
+task.spawn(function() while task.wait(.3) do level() end end)
+--end
 --if below
 task.spawn(function()
     local red = false
     while task.wait(.3) do
         local human = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+        --if warns
+        level()
+        --end
         red = human ~= nil and human.Health <= human.MaxHealth * BELOW / 100 and not red
         --if style=bar
         fill.BackgroundColor3 = if red then Color3.fromRGB(255, 40, 40) else usual

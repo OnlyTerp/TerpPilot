@@ -67,7 +67,7 @@ one('teleporter','Warp',color='blue',sound='whoosh'),one('teleporter','Gateway',
 one('checkpoint','Flagpost',sound='fanfare',message='Checkpoint!',glow='yes'),one('checkpoint','Stage',style='pad',count=3),one('checkpoint','Archpoint',style='arch',lit='gold'),
 one('spawner','Boulders',every=2,hurts=20,width=8),one('spawner','Meteors',what='meteor',every=4,glow='yes',color='orange'),one('spawner','FruitRain',what='fruit',gives='Fruit',every=1),dict(blocks=[KNOB,B('spawner','BallDrop',what='ball')],links=[['RedKnob','BallDrop']]),
 one('tool','Blade',wait=2,trail='yes',sound='slash'),one('tool','Juice',style='potion',uses=2,damage=0,burst='sparkles'),dict(blocks=[KNOB,B('tool','Torch',style='torch',damage=0,color='orange')],links=[['RedKnob','Torch']]),one('tool','Axe',style='axe'),one('tool','Hammer',style='hammer',wait=3),one('tool','Wand',style='wand',color='purple',burst='confetti'),one('tool','Rod',style='rod',damage=0),one('tool','Pie',style='food',damage=0,uses=1),
-one('boost','SpeedPad',style='pad',to=40,seconds=4,shows='yes',burst='sparkles'),one('pickup','Hopper',bounces='yes',motion='spin',count=2),one('display','CyanCount',shows='number',color='cyan'),one('boost','Haste',style='hidden',to=30,inside='yes'),one('boost','Lake',style='water',to=8,inside='yes',color='blue'),one('boost','MoonZone',style='ring',what='gravity',to=30,inside='yes'),one('boost','MedPad',style='pad',what='heal',to=50),dict(blocks=[B('pickup','JumpPotion',style='potion',count=1,gives='Potions'),B('boost','HighJump',what='jump',to=20,seconds=6,shows='yes')],links=[['JumpPotion','HighJump']]),one('boost','Giant',style='pad',what='size',to=200,seconds=5),one('boost','Swamp',style='mud',to=6,inside='yes'),
+one('boost','SpeedPad',style='pad',to=40,seconds=4,shows='yes',burst='sparkles'),one('pickup','Hopper',bounces='yes',motion='spin',count=2),one('display','CyanCount',shows='number',color='cyan'),one('platforms','Planks',made='wood',space=0,sound='click'),one('machine','FastDrill',better='speed'),one('pickup','Tagged',label='Mushroom',count=3),one('display','Pulse',shows='health',style='bar',warns=60,below=25),one('display','Warny',shows='health',style='words',warns=50),one('ability','Floaty',what='doublejump',power=40,floats=2),one('enemy','Big',style='robot',size=3,health=1000,moves='still',damage=25,rage='yes'),one('boost','Haste',style='hidden',to=30,inside='yes'),one('boost','Lake',style='water',to=8,inside='yes',color='blue'),one('boost','MoonZone',style='ring',what='gravity',to=30,inside='yes'),one('boost','MedPad',style='pad',what='heal',to=50),dict(blocks=[B('pickup','JumpPotion',style='potion',count=1,gives='Potions'),B('boost','HighJump',what='jump',to=20,seconds=6,shows='yes')],links=[['JumpPotion','HighJump']]),one('boost','Giant',style='pad',what='size',to=200,seconds=5),one('boost','Swamp',style='mud',to=6,inside='yes'),
 one('npc','Smith',says=['Hello {name}!','Need a sword?'],waves='yes',talks='near',shirt='red'),one('npc','Guide',says=['Jump over the lava.'],mark='yes',gives='Coins',worth=10,once='yes'),one('npc','Farmer',says=['Bring me 3 apples.'],needs='Apples',amount=3,takes='yes',thanks='Thank you {name}, here are coins',gives='Coins',worth=30),one('npc','Wanderer',says=['Nice day'],wanders='yes',size=1.4),
 dict(blocks=[B('tool','Sword'),B('enemy','Zombie',count=2,drops='Coins',worth=5,back=6)]),one('enemy','Boss',style='robot',size=2.5,health=500,wait=2,warns=1,sound='roar',shake='yes',sees=26),one('enemy','Slimey',style='slime',moves='patrol',damage=5),one('enemy','Spook',style='ghost',fades='yes'),dict(blocks=[KNOB,B('enemy','Spider',style='spider',color='purple')],links=[['RedKnob','Spider']]),dict(blocks=[B('tool','Sword',damage=60),B('enemy','King',health=300,rage='yes',style='guard')]),
 one('pet','Kitty',called='Momo',gap=6),one('pet','Drake',style='dragon',color='green',glow='yes',lag=1),dict(blocks=[KNOB,B('pet','Pup',style='dog')],links=[['RedKnob','Pup']]),
@@ -130,7 +130,7 @@ class Words(unittest.TestCase):
         door = plan([B("door", "Gate", color="navy blue", seconds=99999, opens="nearby", width="12 studs", nonsense=3)]).uses[0]
         self.assertEqual((door["color"], door["seconds"], door["opens"], door["width"]), ("blue", 600, "near", 12))
         self.assertNotIn("nonsense", door.set)
-        self.assertEqual(plan([dict(block="door", name="Gate", set=dict(react=dict(sound="chime")))]).uses[0]["sound"], "chime")
+        self.assertEqual(plan([dict(block="door", name="Gate", set=dict(react=dict(sound="chime")))], say="a door with a chime").uses[0]["sound"], "chime")
         lava = plan([B("lava", "Floor")]).uses[0]
         self.assertEqual((lava.kind, lava["style"], lava.name), ("hazard", "lava", "TheFloor"))      # Floor is the name of a part already
 
@@ -179,7 +179,8 @@ class Words(unittest.TestCase):
 
     def test_what_cannot_be_heard_or_driven_here_is_never_done(self):
         for x in (B("door", "Gate", sound="creak"), B("vehicle", "Car"), B("sounds", "Tune", kind="music"), B("platforms", "Ice", kind="slippery"), B("saving", "Keep")):
-            self.assertTrue(b.limits(plan([x])), x)
+            self.assertTrue(b.limits(plan([x], say="the sound of a creaky gate")), x)
+        self.assertEqual(plan([B("door", "Gate", sound="creak")], say="a door").uses[0]["sound"], "none")      # he did not ask for one
         self.assertFalse(b.limits(plan([B("door", "Gate", sound="boom")])))
 
     def test_the_scripts_are_his(self):
@@ -250,6 +251,10 @@ GAMES = {
     "portal behind the chest": dict(blocks=[B("pickup", "Gem", gives="Gems", count=5), B("chest", "GemChest", needs="Gems", amount=5, takes="yes"), B("teleporter", "CaveGate", at="behind GemChest", to="BonusCave"), B("prop", "BonusCave", what="cave", at="after CaveGate"), B("quest", "GemQuest", counts="Gems", target=5, begins="signal")], links=[["GemChest", "CaveGate"], ["Gem", "GemQuest"]]),
     "coins that wait for the door": dict(blocks=[B("pickup", "DoorKey", style="key", gives="Keys", count=4), B("door", "Vault", needs="Keys", takes="yes", seconds=0), B("pickup", "Coin", gives="Coins", at="behind Vault", begins="signal")], links=[["Vault", "Coin"]]),
     "obby with everything on it": dict(blocks=[B("checkpoint", "Early", at="on First"), B("platforms", "First", count=5), B("hazard", "SpinBar", style="bar", moves="spins", at="after First"), B("boost", "FastZone", style="hidden", at="after SpinBar"), B("platforms", "Second", count=4, at="after FastZone"), B("checkpoint", "FinalFlag", at="on Second"), B("zone", "Finish", style="finish", at="on Second")]),
+    "a start flag before the first jump": dict(blocks=[B("checkpoint", "StartFlag", at="on Steps"), B("platforms", "Steps", count=6, climb=1, at="after StartFlag"), B("hazard", "SpinBar", style="bar", moves="spins"), B("checkpoint", "EndFlag", at="on Steps")]),
+    "platforms that vanish": dict(blocks=[B("platforms", "Start", count=3), B("mover", "Ferry"), B("platforms", "Ghosts", kind="blinks", back=3, count=4), B("platforms", "Last", count=2)]),
+    "gems for a craft and a goal": dict(blocks=[B("pickup", "Gem", gives="Gems", count=8, back=0), B("button", "Table", style="bench", needs="Gems", amount=5, takes="yes"), B("boost", "Haste", to=30, seconds=6), B("quest", "Goal", counts="Gems", target=8)], links=[["Table", "Haste"]]),
+    "chests that fill a backpack": dict(blocks=[B("chest", "Box"), B("quest", "Backpack", target=3, text="Backpack")], links=[["Box", "Backpack"]]),
     "quest": dict(blocks=[B("npc", "Elder", says=["Bring me 4 mushrooms"], needs="Mushrooms", amount=4, takes="yes", gives="Coins", worth=50), B("pickup", "Mushroom", style="fruit", gives="Mushrooms", count=6), B("shop", "Store", items=[dict(name="Potion", price=30, does="jump", to=15)])]),
 }
 

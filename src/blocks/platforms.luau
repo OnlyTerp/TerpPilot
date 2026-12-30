@@ -7,27 +7,30 @@
 -- width | 3..16 | 7 | studs
 -- delay | 0..10 | 0.6 | falls: seconds between the step and the fall
 -- back | 1..60 | 4 | falls: seconds until it is back. blinks: seconds it is there, and seconds it is gone
+-- made | metal wood stone glass grass ice | metal | what it is made of
 -- warns | yes no | yes | it shakes or flashes before it goes
 === build
 local heart
-local materials = {plain = "Metal", falls = "WoodPlanks", blinks = "Neon", slippery = "Ice"}
+local materials = {metal = "Metal", wood = "WoodPlanks", stone = "Slate", glass = "Glass", grass = "Grass", ice = "Ice"}
 for i = 1, COUNT do
     local at = SPOTS[i]
-    local p = part(NAME .. i, v3(WIDTH, 1, WIDTH), v3(at[1], at[2], at[3]), COLOR, materials[KIND])
+    local p = part(NAME .. i, v3(WIDTH, 1, WIDTH), v3(at[1], at[2], at[3]), COLOR, if KIND == "slippery" then "Ice" elseif KIND == "blinks" then "Neon" else materials[MADE])
     if KIND == "slippery" then p.CustomPhysicalProperties = PhysicalProperties.new(.9, 0, 0, 100, 1) end
     if KIND == "plain" then part("Edge", v3(WIDTH + .4, .4, WIDTH + .4), v3(at[1], at[2] - .4, at[3]), INK, "Slate", {CanCollide = false}) end
     heart = heart or p
 end
 finish(heart)
 === server
---if kind=falls
+--if kind=falls|plain|slippery
 --use player
 --end
 --if message
 --use tell
 --end
 --use happened
+--if kind=falls
 local TweenService = game:GetService("TweenService")
+--end
 local function solid(p, yes)
     p.CanCollide = yes
     p.Transparency = if yes then 0 else 1
@@ -74,10 +77,24 @@ local function gone(player)                         -- all of them, for a while
     for i = 1, COUNT do solid(block[NAME .. i], true) end
 end
 block.Go.Event:Connect(gone)
+--if kind=plain|slippery
+local last = {}                                     -- the piece each player stood on before
+for i = 1, COUNT do
+    block[NAME .. i].Touched:Connect(function(hit)
+        local player = playerOf(hit)
+        if not player or last[player] == i then return end
+        last[player] = i
+        happened(player)
+        task.wait(2)
+        if last[player] == i then last[player] = nil end
+    end)
+end
+Players.PlayerRemoving:Connect(function(player) last[player] = nil end)
+--end
 --if kind=blinks
 local function blink(i)
     local p = block[NAME .. i]
-    if i % 2 == 0 then task.wait(BACK) end          -- every other one is there while its neighbour is gone
+    if i % 2 == 0 then task.wait((BACK + GONE) / 2) end     -- in turns with its neighbour
     while true do
         --if warns
         task.wait(math.max(0, BACK - .9))
@@ -91,7 +108,7 @@ local function blink(i)
         task.wait(BACK)
         --end
         solid(p, false)
-        task.wait(BACK)
+        task.wait(GONE)
         solid(p, true)
     end
 end

@@ -3,6 +3,7 @@
 -- gives | item | Coins | the number it earns
 -- worth | 1..10000 | 1 | for each drop
 -- every | 0.5..60 | 2 | seconds between two drops
+-- better | worth speed | worth | what an upgrade does: each drop is worth more, or it works faster
 -- upgrades | 0..10 | 3 | how many upgrades can be bought at its button
 -- price | 1..100000 | 5 | of the first upgrade, the next one costs twice, then three times as much
 -- auto | yes no | no | yes = the money comes by itself, without stepping on the collector
@@ -59,7 +60,11 @@ block[NAME .. "Upgrade"].Prompt.Triggered:Connect(function(player)
     if coins < price then return tell(player, `The next upgrade costs {price} {GIVES}`) end
     player:SetAttribute(GIVES, coins - price)
     player:SetAttribute(LEVEL, now + 1)
+    --if better=worth
     tell(player, `Level {now + 1}: each {WHAT} is worth {WORTH * (now + 2)} now`)
+    --else
+    tell(player, `Level {now + 1}: it works faster now`)
+    --end
 end)
 --end
 local function join(player)
@@ -73,15 +78,23 @@ local top = drop.Position
 local belt = block.Belt.Position + Vector3.new(0, 1.3, 0)
 local start, finish = heart.CFrame:PointToWorldSpace(Vector3.new(-12.6, 1.9, -11)), heart.CFrame:PointToWorldSpace(Vector3.new(2.6, 1.9, -11))
 while true do
+    local pace = EVERY
+    --if better=speed
+    for _, player in Players:GetPlayers() do pace = math.min(pace, EVERY / (1 + level(player) * .5)) end
+    --end
     drop.Position = top
     drop.Transparency = 0
-    TweenService:Create(drop, TweenInfo.new(EVERY * .25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {Position = start}):Play()
-    task.wait(EVERY * .25)
-    TweenService:Create(drop, TweenInfo.new(EVERY * .65, Enum.EasingStyle.Linear), {Position = finish}):Play()
-    task.wait(EVERY * .65)
+    TweenService:Create(drop, TweenInfo.new(pace * .25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {Position = start}):Play()
+    task.wait(pace * .25)
+    TweenService:Create(drop, TweenInfo.new(pace * .65, Enum.EasingStyle.Linear), {Position = finish}):Play()
+    task.wait(pace * .65)
     drop.Transparency = 1
     for _, player in Players:GetPlayers() do
+        --if better=worth
         player:SetAttribute(BANK, (player:GetAttribute(BANK) or 0) + WORTH * (level(player) + 1))
+        --else
+        player:SetAttribute(BANK, (player:GetAttribute(BANK) or 0) + WORTH)
+        --end
         --if auto
         collect(player)
         --end
@@ -90,5 +103,5 @@ while true do
     local first = Players:GetPlayers()[1]           -- alone in the game he sees what is waiting for him
     if first then heart.Word.Line.Text = `Collect {first:GetAttribute(BANK)}` end
     --end
-    task.wait(EVERY * .1)
+    task.wait(pace * .1)
 end

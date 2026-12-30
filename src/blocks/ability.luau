@@ -3,6 +3,7 @@
 -- what | doublejump sprint glide dash crouch landing | doublejump | landing = dust puffs up when he lands from high up
 -- key | letter | LeftShift | the key for sprint, dash and crouch. Touch and controller get a button too
 -- power | 1..200 | 30 | doublejump: speed upwards, 50 is as strong as the first jump. sprint: speed, 16 is walking. glide: how fast he sinks. dash: speed. landing: studs he has to fall
+-- floats | 0..5 | 0 | doublejump: seconds he sinks slowly after the second jump, like gliding
 -- stamina | 0..120 | 0 | sprint: seconds until he is out of breath, 0 = never. A bar shows it
 === build
 if WHAT == "sprint" and STAMINA > 0 then
@@ -90,6 +91,14 @@ UserInputService.JumpRequest:Connect(function()
     again = true                                    -- one more until he lands
     root.AssemblyLinearVelocity = Vector3.new(root.AssemblyLinearVelocity.X, POWER, root.AssemblyLinearVelocity.Z)
     used:FireServer(true)
+    --if floats
+    while root.AssemblyLinearVelocity.Y > -4 and again do task.wait() end       -- up first, then he sinks slowly
+    local stop = time() + FLOATS
+    while again and time() < stop do
+        root.AssemblyLinearVelocity = Vector3.new(root.AssemblyLinearVelocity.X, math.max(root.AssemblyLinearVelocity.Y, -4), root.AssemblyLinearVelocity.Z)
+        task.wait()
+    end
+    --end
 end)
 --end
 --if what=glide

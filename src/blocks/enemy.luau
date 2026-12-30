@@ -63,6 +63,7 @@ finish(heart)
 --use tell
 --end
 --use happened
+local REACH = 2.5 * math.max(1, SIZE)               -- a big one reaches further
 local function live(model)
     local place = model:GetPivot()
     local body, root, human, speed, seen
@@ -137,13 +138,13 @@ local function live(model)
             --if fades
             for p in colors do if p ~= root then p.Transparency = .5 + math.sin(time() * 2) * .45 end end
             --end
-            if player and far <= 2.5 then
+            if player and far <= REACH then
                 --if warns
                 paint(true)
                 task.wait(WARNS)                    -- the player can still step away
                 paint(raging)
                 --end
-                if gap(player, root) <= 4 and human.Health > 0 then player.Character:FindFirstChildOfClass("Humanoid"):TakeDamage(DAMAGE) end
+                if gap(player, root) <= REACH + 1.5 and human.Health > 0 then player.Character:FindFirstChildOfClass("Humanoid"):TakeDamage(DAMAGE) end
                 task.wait(WAIT)
             --if moves=chase
             elseif player then

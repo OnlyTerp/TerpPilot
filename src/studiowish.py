@@ -630,7 +630,7 @@ IMPOSSIBLE = re.compile(r"(?i)\b(?:robux|real money|purchas\w*|game ?pass\w*|dev
 
 
 INVENTED = re.compile(r"(?i)\b(?:sample|made[- ]up|fake|placeholder|invented|imaginary)\s+(?:\w+\s+){0,2}?(?:players?|names?|people|users?|scores?|data|entries|rows)\b")
-PURPOSE = re.compile(r"(?i)(?:and )?(?:so|because|since)\b(?: that)?(?: (?:it|they|people|players?|(?:new|other|the|my|some|all) \w+|kids|everyone|everybody|nobody|anyone|you|i|we|there))?(?:(?:'s| is| isn't| are| aren't| was)(?! (?:only|gone|open|closed|solid))| (?:actually |really |always |don't |doesn't |can |can't |will |won't )*(?:feels?|looks?|knows?|sees?|have to|has to|finds?|notices?|understands?|tell|spot|get lost|have a (?:shot|chance|reason))\b).*")
+PURPOSE = re.compile(r"(?i)(?:and )?(?:so|because|since)\b(?: that)?(?: (?:it|they|people|players?|(?:new|other|the|my|some|all) \w+|kids|everyone|everybody|nobody|anyone|you|i|we|there))?(?:(?:'s| is| isn't| are| aren't| was)(?! (?:only|gone|open|closed|solid))| (?:actually |really |always |don't |doesn't |can |can't |will |won't )*(?:feels?|looks?|knows?|sees?|stops? (?:rage-?)?(?:quitting|complaining|leaving|getting|falling|dying|asking|losing)|rage|quits?|enjoys?|remembers?|learns?|have to|has to|finds?|notices?|understands?|tell|spot|get lost|have a (?:shot|chance|reason))\b).*")
 
 
 def understood(text, reply):
