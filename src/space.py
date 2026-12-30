@@ -610,7 +610,11 @@ class Space:
         out.sort(key=lambda x: -x[1])
         where, late = listed(dict.fromkeys(r.name for r in roots)), f" I ran out of time with {some(left, 'size')} left to compare; ask again and I go on." if left else ""
         if not out:
-            return Outcome("nothing", (f"There are no copies, old installers or unpacked zips in {where}." if free else f"I looked at {some(len(every), kind)} in {where}, and none is there twice.") + late)
+            if not every:
+                return Outcome("nothing", f"I found 0 {kind}s in {where} ready to check, so I could not compare any. New downloads may still be arriving.")
+            if left:
+                return Outcome("nothing", "I haven't found a match so far." + late)
+            return Outcome("nothing", f"There are no copies, old installers or unpacked zips in {where}." if free else f"I looked at {some(len(every), kind)} in {where}, and none is there twice.")
         lines, plan, long, spot = [], [], 0, lambda p: f"{os.path.basename(p)} in {os.path.basename(os.path.dirname(p))}"
         for p, n, first, why in out:
             lines.append(f"{spot(p)}, {size(n)}: {why or 'the same as ' + spot(first)}")
