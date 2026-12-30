@@ -219,7 +219,10 @@ try:
         check("program files count toward usage without evicting his biggest video", inventory.root.size == 643 * space.BIG and inventory.files() == [(space.BIG, str(candidate))])
     space.BIG, S.count = 1 << 12, None; put("Videos/holiday.mp4", b"\1" * 8192); [put(f"Videos/{x}", b"\1" * 12288) for i in range(160) for x in (f"game/part {i}.pak", f"steamapps/common/scene {i}.mp4")]
     said, _ = ask("show me the biggest files in my videos"); check("hundreds of bigger ones of a game do not hide his", "3. holiday.mp4 with 8 KB" in said, said); shutil.rmtree(D / "Videos/game"); shutil.rmtree(D / "Videos/steamapps"); (D / "Videos/holiday.mp4").unlink(); space.BIG, S.count = 1 << 20, None
-    H.yes = False; n = len(H.cards); check('"delete the first one" means that file, and asks', refuses(lambda: F.serve(dict(do="sys", act="file", n=1, how="delete"), None), "said no") and H.cards[n][1] == ["film.mkv"], H.cards[n:]); H.yes = True
+    H.yes = False; n = len(H.cards)
+    check('"delete the first one" means that file, and asks', refuses(lambda: F.serve(dict(do="sys", act="file", n=1, how="delete"), None), "said no")
+          and H.cards[n][1] == ["film.mkv"] and "Captures" in H.cards[n][0] and "\\" not in H.cards[n][0], H.cards[n:])
+    H.yes = True
     check("how a folder is called", [space.called(x, r"C:\Users\you") for x in (r"C:\Users\you\Videos\Captures", r"C:\Users\you\AppData\Local\Docker\wsl", r"C:\Users\you\AppData\Local\Packages\5319275A.WhatsAppDesktop_cv1g", r"C:\Windows", r"C:\$Recycle.Bin", "D:" + r"\Games")] == ["Captures in Videos", "the data of Docker", "the data of Whats App Desktop", "Windows itself", "the Recycle Bin", "Games"])
     check("a drive that is not there", refuses(lambda: S.serve({"do": "space", "act": "full", "in": "b drive"}, None), "no drive B") or os.path.isdir("B:\\"))
     slow, rows = threading.Event(), space.rows      # a very full disk: it answers in time, says how far it is, and tells the rest only when it is news

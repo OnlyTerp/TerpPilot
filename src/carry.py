@@ -651,7 +651,7 @@ def tab(h):
     return hits[0] if len(hits) == 1 else None
 
 
-def shows(h, name):
+def shows(h, name, *, selection=False, select=""):
     """What he sees in that folder window: (the folder, []), or for search results, Home, This PC and the like ("", [the one thing on the disk that the entry of this name stands for])."""
     import pythoncom
     out = []
@@ -659,7 +659,32 @@ def shows(h, name):
     def look():
         if not (x := tab(h)):
             return "", []
-        path = str(x.Document.Folder.Self.Path)
+        doc = x.Document
+        path = str(doc.Folder.Self.Path)
+        if select:
+            # Select only in the same tab and folder, after Explorer has
+            # noticed the new entry. Do not steal focus or open the item.
+            same = lambda p, q: os.path.normcase(p) == os.path.normcase(q)
+            if not same(path, os.path.dirname(select)):
+                return path, []
+            item = doc.Folder.ParseName(os.path.basename(select))
+            if not item or not same(item.Path, select):
+                return path, []
+            # ParseName sees the disk before the view can select the item.
+            # Stop if the user has selected something else in the meantime.
+            before = [str(i.Path) for i in doc.SelectedItems()]
+            end = time.monotonic() + .8
+            while same(doc.Folder.Self.Path, path) and time.monotonic() < end:
+                doc.SelectItem(item, 1 | 4 | 8 | 16)
+                after = [str(i.Path) for i in doc.SelectedItems()]
+                if after != before or len(after) == 1 and same(after[0], select):
+                    return path, after
+                time.sleep(.04)
+                if (after := [str(i.Path) for i in doc.SelectedItems()]) != before:
+                    return path, after
+            return path, []
+        if selection:
+            return path, [str(i.Path) for i in doc.SelectedItems()]
         return (path, []) if os.path.isdir(path) else ("", real(x.Document.Folder.Items(), name) if name else [])
 
     def go():

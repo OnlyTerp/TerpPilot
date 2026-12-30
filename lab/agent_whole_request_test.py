@@ -500,6 +500,7 @@ make the car faster and the road longer
 resize the images and save them as png
 fix the scroll and then look at the footer
 write the loop first and worry about speed later
+do the tests first and the docs later
 check the numbers and tell me which ones are off
 delete the temp files and free up some space
 split the page in two and keep the menu on both

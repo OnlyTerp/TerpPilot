@@ -37,6 +37,7 @@ class El:
     def __init__(self, kind, name="", kids=(), url="", cls="", id="", off=False):
         self.CurrentControlType, self.CurrentName, self.kids, self.url, self.CurrentClassName, self.id, self.off, self.up, self.CurrentHasKeyboardFocus = kind, name, list(kids), url, cls, id, off, None, False
         for k in kids: k.up = self
+        self.CurrentAutomationId = id
     def GetCurrentPropertyValue(self, p): return self.url
     def every(self): return [x for k in self.kids for x in (k, *k.every())]
     def FindAll(self, how, rule): hits = [x for x in (self.kids if how == 2 else self.every()) if rule(x)]; return Fake(Length=len(hits), GetElement=hits.__getitem__)
@@ -90,6 +91,70 @@ def trees():
     check("Vivaldi: its address field, and never a field on a page", ask(ui(deck_, at), lambda r: page.field(5)) is at and ask(ui(El(50030, "", [page_], id="webview-container")), lambda r: page.field(5)) is None)
     for name, cls in (("Opera", "AddressTextfieldView"), ("Brave", "BraveOmniboxViewViews"), ("Chrome", "OmniboxViewViews")):
         el = El(50004, url="https://news.test/", cls=cls); check(f"{name}: its address field", ask(El(50032, "News", [doc("News", "https://news.test/", El(50004, cls=cls)), El(50021, "", [el])]), lambda r: page.field(5)) is el)
+    # Chrome's WebUI toolbar. The page gets to copy the whole thing, not only the name of the box.
+    a.reload = rule(page.CLASS, "ReloadButton")
+    def toolbar(*kids):
+        return El(50021, cls="ToolbarView", kids=[El(50033, cls="WebUIToolbarWebView", kids=[El(50021, kids=kids)])])
+    def address(text):
+        return El(50004, "Address and search bar", cls="truncate", id="input", url=text)
+    real, copy = address("news.test"), address("decoy.test")
+    fake = doc("News", "https://news.test/", toolbar(copy, El(50000, cls="ReloadButton", url="Stop")))
+    reload = El(50000, "Reload", url="Stop loading this page")
+    back = El(50000); back.CurrentIsEnabled = False
+    frame = toolbar(real, El(50026, id="reload", kids=[reload]), El(50026, id="back", kids=[El(50026, id="buttonWrapper", kids=[back])]))
+    root = El(50032, kids=[fake, frame])
+    check("Chrome: the address field comes from its own toolbar even if an identical page field comes first", ask(root, lambda _: page.field(5)) is real)
+    def taught(el):
+        import teach
+        steps, watch = [], teach.Watch.__new__(teach.Watch)
+        watch.front, watch.closed, watch.box = lambda: 5, lambda _: False, None
+        watch.focused = lambda _: dict(id=1, role="Edit", label=el.CurrentName, hint=el.id, enabled=True, is_password=False, value="", el=el)
+        watch.about = lambda *_: dict(app="chrome.exe", auto=el.id)
+        watch.lead, watch.add, watch.lines = lambda _: steps.append("go"), lambda do, *args, **kw: steps.append(do), lambda _: False
+        watch.follow(); watch.key("enter")
+        return steps
+    check("Chrome: teaching Enter in the address bar records navigation, not the same key in the page", ask(root, lambda _: (taught(real), taught(copy))) == (["go"], ["key"]))
+    other = El(50004, "Adresse", cls="other", id="other")
+    check("Chrome: the address field need not say what it is", ask(El(50032, kids=[toolbar(other)]), lambda _: page.field(5)) is other)
+    check("Chrome: a second possible address field is one too many", ask(El(50032, kids=[toolbar(other, address(""))]), lambda _: page.field(5)) is None)
+    P.tabs = [1]
+    check("Chrome: the real reload and back buttons say whether it is loading and can go back", ask(root, lambda _: P.loading() and P.dead_end("back")))
+    def lost_focus(_):
+        did = []
+        real.CurrentBoundingRectangle = Fake(left=10, right=90, top=1, bottom=21)
+        P.url, P.title, P.had_stop, P.quit, P.which = "https://news.test/", "News", lambda: False, lambda: False, lambda: 1
+        P.tap = lambda *x, **k: setattr(real, "CurrentHasKeyboardFocus", True)
+        P.chord = lambda keys, stay=None: did.append(keys)
+        def type_(text, stay=None):
+            real.CurrentHasKeyboardFocus, copy.CurrentHasKeyboardFocus = False, True
+            if stay: stay()                     # while it waited for a held key he clicked in the page
+            did.append(text)
+        P.chars = type_
+        try: P.go_there("more.test", lambda: None)
+        except page.NoBar: return did == ["ctrl+a"]
+        return False
+    check("Chrome: if focus moves to the copy before the first letter it gets nothing", ask(root, lost_focus))
+    bare = El(50032, kids=[fake])
+    check("Chrome: no loading signal from a page button", not ask(bare, lambda _: P.loading()))
+    def no_bar(_):
+        P.had_stop = lambda: False
+        try: P.go_there("news.test", lambda: None)
+        except page.NoBar: return True
+        return False
+    check("Chrome: without a toolbar the page's address is neither read nor typed into", ask(bare, lambda _: page.field(5) is None and no_bar(None)))
+    detached = El(50004, cls="OmniboxViewViews"); lost = El(50032, kids=[detached]); detached.up = None
+    check("Chrome: a field which cannot be traced to the window is not its address field", ask(lost, lambda _: page.field(5)) is None)
+    for browser in ("Edge", "Brave"):
+        frame = toolbar(real); frame.CurrentClassName = browser + "ToolbarView"
+        check(f"{browser}: the browser's HTML toolbar rather than the one drawn in the page", ask(El(50032, kids=[fake, frame]), lambda _: page.field(5)) is real)
+    def finding(root):
+        # Ctrl+F shows a FindBarView instead of the browser tree. The page's own visible HWND still exposes its document.
+        a.ElementFromHandle = {5: root, 6: El(50033, kids=[fake])}.get
+        page.panes = lambda _: [6]
+        return page.address(5), page.field(5)
+    find = El(50033, cls="FindBarView", kids=[El(50004, "Find", url="decoy.test")])
+    check("Chrome: while Find has the cursor the address still belongs to the page, and Find is never the bar", ask(El(50032, "News - Google Chrome", [find]), finding) == ("https://news.test/", None))
+    check("Chrome: no page address from an unrelated modal window", ask(El(50032, "News - Google Chrome", [El(50033)]), finding) == ("", None))
     # Opera: the first tab can stand in a group
     corner = El(50019, "GX Corner", cls="TabGx"); bar = El(50018, "", [El(50026, "", [corner], cls="TabGroupViewGx"), El(50019, "News", cls="TabGx")], cls="TabBarGx")
     check("Opera: all of its tabs and not only those of the first group", ask(El(50032, "News", [bar, news2 := doc("News", "https://news.test/")]), tabs_of) is bar)

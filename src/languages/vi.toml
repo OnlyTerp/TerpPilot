@@ -740,6 +740,7 @@ blank = "chỗ trống"
 "Rename 1 file" = "Đổi tên 1 tệp"
 "Rename {} to {}" = "Đổi tên {} thành {}"
 "Move {} to {}" = "Chuyển {} đến {}"
+"Copy the token address" = "Sao chép địa chỉ token"
 "Copy {} to {}" = "Sao chép {} đến {}"
 "Transfer to {} ({} to move, {} to copy)" = "Chuyển vào {} (di chuyển {} mục, sao chép {} mục)"
 "Move" = "Di chuyển"
@@ -1029,6 +1030,7 @@ over = ["(kết thúc|dừng) bài kiểm tra", "không hỏi nữa", "đủ câ
 
 # what the bar says in the first minutes
 [vi.bar]
+"Practice" = "Luyện tập"
 "Searching {}" = "Tìm {}"
 "Writing" = "Đang viết"
 "Saving" = "Đang lưu"

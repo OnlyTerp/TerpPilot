@@ -29,12 +29,14 @@ FIND = [re.compile(x) for x in (
 NEXT = re.compile(r"(?:(?:find|go to|show me|show) )?(?:the )?(next|previous) (?:one|match|place|mention|hit)|(?:find|show me) (?:the )?(next|previous)(?: one)?")
 COOKIES = re.compile(r"(?:(?:reject|decline|refuse|deny|turn down|say no to|get rid of|close|dismiss|clear|remove|no)(?: to)?(?: all)?(?: of)?(?: the| these| this| those| that| their| your)?(?: annoying| stupid| damn| fucking)?(?: optional| tracking)? "
                      r"cookies?(?: (?:banner|notice|popup|pop up|thing|message|wall|window))?)")
-POPUP = re.compile(r"(?:get rid of|close|dismiss|clear|exit)(?: out of)?(?: the| this| that)(?: annoying| stupid| damn| fucking)? (?:popup|pop up|overlay|newsletter(?: thing| popup| pop up)?|banner)")
+POPUP = re.compile(r"(?:get rid of|close|dismiss|clear|exit)(?: out of)?(?: the| this| that)?(?: annoying| stupid| damn| fucking)? (?:popup|pop up|overlay|newsletter(?: thing| popup| pop up)?|banner)")
 ZOOM = re.compile(r"(?:zoom|make (?:the (?:text|page|font|site|website)|this (?:text|page|site|website))(?= bigger| larger| smaller))(?: the page| this page| it)?(?: (?P<a>in|out|bigger|larger|smaller))?(?: (?:a (?:little|bit)(?: more)?|a little bit(?: more)?|some more|more|again))?(?: (?:to|at) (?P<b>[\w ]+?)(?: percent)?)?|"
                   r"(?:reset|undo) (?:the )?zoom|(?P<c>normal|default) zoom")
 TAB = re.compile(r"(?:(?:go|switch|get|jump|take me|bring me)(?: back)?(?: over)? to|open|show(?: me)?|find(?: me)?|bring up|pull up|where is|where'?s|which is) (?:the|that|my) (?:other )?tab (?:with|about|for|of|on|where|that has|that says|that mentions|containing|called|that's|that is)"
-                 r"(?: (?:the|my|a|an|some|that|his|her))? (?P<w>.+)|(?:which|what) tab (?:is|has|mentions|says|shows)(?: (?:the|my|a|an))? (?P<x>.+)")
-SOUND = re.compile(r"(?:playing|making)(?: (?:the|some|a|all the|that))?(?: (?:noise|sound|music|audio|song|video))?|(?:noise|sound|music)")
+                 r"(?: (?:the|my|a|an|some|that|his|her))? (?P<w>.+)|(?:which|what) tab (?:is(?: (?:showing|displaying|about|called))?|has|mentions|says|shows|displays)(?: (?:the|my|a|an))? (?P<x>.+)")
+# "Which tab is the invoice on", "the tab where the invoice is": the end is no word to look for
+PLACED = re.compile(r"(?:which|what) tab is (?:the|my) (?P<x>.+) (?:on|in)|(?:(?:go|switch|get|jump|take me)(?: back)? to|open|show me|find) the tab (?:where (?:the|my) (?P<w>.+) is|(?:the|my) (?P<z>.+) is (?:on|in))")
+SOUND = re.compile(r"(?:playing|making)(?: (?:the|some|a|all the|all that|all this|that|this))?(?: (?:noise|sound|music|audio|song|video))?|noise|sound|music|noisy|loud")
 EDGES = {"top", "bottom", "end", "start", "beginning", "next", "left", "right", "far left", "far right", "very left", "very right"}
 SPREAD, TRIES, LOOK = 25, 60, 20            # seconds an endless page may take, how often it is asked for more, and seconds for looking into tabs
 ZOOMS = (25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500)
@@ -124,8 +126,14 @@ def places(page, text, exact=False):
         parts = re.split(r"(\d+(?:[.,]\d+)+)", row["label"])
         return [word for i, part in enumerate(parts) for word in ([part] if i % 2 else words.clean(part))]
 
-    for what in dict.fromkeys((text, want) if exact else (text, want, want.removesuffix("s"))):
+    # A list of trades is often headed "Transactions" or "Txns". "Trade" is the button to make one.
+    alternatives = () if exact else ("transactions", "txns") if want == "trades" else (want.removesuffix("s"),)
+    for what in dict.fromkeys((text, want, *alternatives)):
         hits = ask(what) if len(what) > 1 else []
+        if what not in (text, want) and " " not in want:
+            hits = [r for r in hits if what in words.clean(r["label"])]     # looking for a singular, not part of another word
+            if want == "trades":
+                hits.sort(key=lambda r: r["role"] == "Text")                 # a section tab before a counter
         if " " in want or want in NOT:                         # "available refunds" is not in "unavailable refunds", "gate 5" not in "Gate 50" and "no lessons" not in "Piano lessons"
             plural = "" if want.split()[-1] in NOT else r"(?:(?<=[^\W\d])s)?"
             same = re.compile(rf"(?:(?<!{first})|(?!{first})){re.escape(what.casefold())}{plural}(?:(?<!{last})|(?!{last}))")
@@ -202,18 +210,20 @@ class Surf:
             return go("zoom", to=m["b"] or {"bigger": "in", "larger": "in", "smaller": "out"}.get(m["a"], m["a"]) or "normal")
         if of := manytabs.meant(text):
             return go("close tabs", of=of, more=True)
-        m = TAB.fullmatch(text)
+        m = PLACED.fullmatch(text) or TAB.fullmatch(text)
         if m:
-            return go("tab", text=m["w"] or m["x"])
+            return go("tab", text=m.groupdict().get("z") or m.groupdict().get("w") or m["x"])
         m = NEXT.fullmatch(text)
         if m and self.last and self.last.window == window.at["window_id"] and time.time() - self.last.when < 180:
             return go("find", text=self.last.text, step=-1 if "previous" in m[0] else 1, **({"exact": True} if self.last.exact else {}))
         sure = next((m for rule in HERE for m in [rule.fullmatch(whole)] if m), None)
-        m = sure or next((m for rule in FIND for m in [rule.fullmatch(text)] if m), None)
+        m = sure or not reflex.ALL_LATER.search(said) and next((m for rule in FIND for m in [rule.fullmatch(text)] if m), None)
         exact = m and (PHRASE.search(m.groupdict().get("how") or "") or re.match("where it says ", m["w"]))          # then "any" and "section" are his words too
         what = re.sub(rf"^(?:the|a|an{'' if exact else '|some|any'}|where it says) ", "", m["w"]) if m else ""
         if not exact or exact[0] in ("text ", "word "):         # "the text formatting section" is a part of the page
             what = re.sub(r" (?:section|part|heading)$", "", what)
+        if not exact and not sure and text.startswith("scroll ") and what in ("topic", "section", "heading", "part", "paragraph"):
+            return None                         # no words saying which part; not a search for the word “section”
         if what and what not in EDGES and what not in reflex.IT and what.split()[-1] not in reflex.UNFINISHED and len(what.split()) <= 6 + bool(exact) and not re.match(r"(?:about|where|when|how|what|who|why)\b", what):
             return go("find", text=what, brief=True, **({} if sure else dict(loose=True)), **({"exact": True} if exact and " " in what else {}))
         return None
@@ -450,7 +460,8 @@ class Surf:
         self.check()
         page.click(same(now), notice=True)
 
-    def whole(self, page):
+    @staticmethod
+    def whole(page):
         """What is on the page, also what one has to scroll to."""
         a = pages.client()
         return pages.rows_of(page.doc.FindAllBuildCache(4, a.kinds, a.wanted), pages.Known.of(page.at["window_id"]), True)

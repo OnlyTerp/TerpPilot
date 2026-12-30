@@ -484,13 +484,29 @@ class Pulse:
         (come, go), run = got["load"]["net"], (got["down"] or ([],))[0]
         return f"{system.size(come)} a second come in and {system.size(go)} go out" + (", and this is downloading: " + "; ".join(self.amount(x) for x in run[:2]) + "." if run else ". Windows does not tell me which program it is.")
 
+    @staticmethod
+    def version():
+        v = sys.getwindowsversion()
+        # ProductName can still say Windows 10 on Windows 11. Server editions
+        # share the same build numbers, so only derive the desktop generation.
+        name = f"Windows {11 if v.build >= 22000 else 10}" if v.product_type == 1 else "Windows Server"
+        release = ""
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion") as key:
+                if v.product_type != 1:
+                    name = winreg.QueryValueEx(key, "ProductName")[0]
+                release = " " + winreg.QueryValueEx(key, "DisplayVersion")[0]
+        except OSError:                     # an older build or no access to the registry
+            pass
+        return f"You're running {name}{release}, build {v.build}."
+
     def answer(self, about, which="", loose=False):
         """What a step asks for, in a sentence, or None when it is about something else."""
         if about in ("microphone", "mic", "camera", "webcam"):
             return self.using("webcam" if about in ("camera", "webcam") else "microphone")
         if about in ("job", "error"):
             return getattr(self, about)(which, loose)
-        return getattr(self, about)() if about in ("doing", "drive", "download", "stuck", "sound", "traffic") else None
+        return getattr(self, about)() if about in ("doing", "drive", "download", "stuck", "sound", "traffic", "version") else None
 
 
 # ---- his words --------------------------------------------------------------------
@@ -500,15 +516,17 @@ ANY, WHO = r"(?:any|some)(?:thing| app| program| window)", r"(?:what|who|which (
 MIC, CAM, DISK = r"(?:my|the) (?:mic|microphone)", r"(?:my|the) (?:camera|webcam)", r"(?:my|the) (?:disk|drive|hard drive|hard disk|ssd)"
 IT, GOES = r"(?:that|the|my|this)", r"(?:doing|going|coming(?: along)?)"
 ASKED = [(re.compile(rf"(?:{p}){NOW}"), about) for p, about in (
+    (rf"(?:what|which) (?:windows (?:version|build)|(?:version|build) of windows) (?:do i have|am i (?:on|running|using)|is installed|is {PC} running)|"
+     r"what(?:'s| is) my windows (?:version|build)|(?:what|which) windows am i (?:on|running|using)", "version"),
     (rf"what(?:'s| is) {PC} (?:doing|up to|busy with|working on)|what(?:'s| is) (?:running|going on|happening) (?:on|in|with) {PC}|what(?:'s| is) keeping {PC} (?:so )?busy|is {PC} (?:busy|doing (?:any|some)thing)", "doing"),
     (rf"why(?:'s| is) {DISK} (?:(?:so|always|being) )*(?:busy|loud|slow|at (?:100|a hundred)(?: percent)?|working so hard)|{WHO} (?:hammering|writing to|reading from) {DISK}", "drive"),
-    (rf"(?:is|are|did|has|have) (?:{IT}|those|these) downloads? (?:still )?(?:done|finish(?:ed)?|completed?|ready|there|through|running|going|downloading)|how far (?:along )?(?:is|are) {IT} downloads?(?: along)?|how(?:'s| is) {IT} download {GOES}|"
+    (rf"is (?:it|this|that) (?:done|still) downloading|did {IT} download go through|check if {IT} download is done|(?:is|are|did|has|have) (?:{IT}|those|these) downloads? (?:still )?(?:done|finish(?:ed)?|completed?|ready|there|through|running|going|downloading)|how far (?:along )?(?:is|are) {IT} downloads?(?: along)?|how(?:'s| is) {IT} download {GOES}|"
      rf"{WHO} (?:being downloaded|downloading)|is {ANY} (?:being downloaded|downloading)", "download"),
     (rf"(?:is|did) {IT} (?P<job>{WORK}) (?:still )?(?:done|finish(?:ed)?|ready|complete|through|running|going)|how far (?:along )?is {IT} (?P<far>{WORK})(?: along)?|how(?:'s| is) {IT} (?P<how>{WORK}) {GOES}", "job"),
-    (r"what (?:was|were) (?:that|the|those) (?:last )?(?:errors?|warnings?|crash|pop ?up)(?: (?:message|window|box|pop ?up))?(?: about)?|what did (?:that|the) (?:last )?(?:error|warning|pop ?up)(?: (?:message|window|box))? say|"
+    (r"read(?: me)? (?:that|the) error(?: message)?|what (?:was|were) (?:that|the|those) (?:last )?(?:errors?|warnings?|crash|pop ?up)(?: (?:message|window|box|pop ?up))?(?: about)?|what did (?:that|the) (?:last )?(?:error|warning|pop ?up)(?: (?:message(?: box)?|window|box|pop ?up))? say|"
      r"what error (?:was that|did i (?:just )?get|(?:just )?came up)|what (?:app |program )?(?:just )?crashed|did (?:any|some)thing (?:just )?crash|why did (?P<app>[\w .+-]{2,30}?) (?:just )?crash", "error"),
     (rf"is {ANY} (?:stuck|frozen|hanging|hung|not responding)|{WHO} (?:stuck|frozen|hanging|not responding)", "stuck"),
-    (rf"{WHO} making (?:that|the|this) (?:sound|noise|music|racket)|what (?:makes|made) (?:that|the|this) (?:sound|noise|racket)|where(?:'s| is) (?:that|the|this) (?:sound|noise|music) coming from|{WHO} playing (?:that |the |this )?(?:sound|noise)", "sound"),
+    (rf"{WHO} (?:making|causing) (?:all )?(?:that|the|this) (?:sound|noise|music|racket)|what(?:'s| is) (?:that|this) (?:sound|noise|racket)|what (?:makes|made) (?:that|the|this) (?:sound|noise|racket)|where(?:'s| is) (?:that|the|this) (?:sound|noise|music) coming from|{WHO} playing (?:that |the |this )?(?:sound|noise|music)", "sound"),
     (rf"{WHO} (?:using|accessing|listening to|recording) {MIC}|is {ANY} (?:using|listening to|accessing|recording) {MIC}", "mic"),
     (rf"{WHO} (?:using|accessing|recording) {CAM}|is {ANY} (?:using|accessing) {CAM}|is {CAM} (?:on|in use|being used|recording)", "camera"),
     (rf"{WHO} (?:using|eating|hogging|taking)(?: up)?(?: all)?(?: of)? (?:my|the) (?:internet|bandwidth|network|wifi|wi fi|connection)", "traffic"))]

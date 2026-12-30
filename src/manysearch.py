@@ -57,7 +57,7 @@ def form(p, w):
         at = w.body.index(box)
         if any(r['role'] == 'Button' for r in w.body[at+1:at+3]) or not w.seeks(box['el']):
             raise pilot.Stop('No safe submit')
-    if button and (not button.get('web') or effects.talks(button['label'])):
+    if button and (not button.get('web') or effects.talks(button['label']) or effects.means(button.get('hint'))):
         raise pilot.Stop('Not a search button')
     shape = (box['label'], box.get('hint'), button and button['label'])
     return shape, box, button

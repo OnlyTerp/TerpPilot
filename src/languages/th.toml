@@ -812,6 +812,7 @@ spares = ["[ยก]เลิก[การ](บล็อก|บล็อค)", "�
 "Rename 1 file" = "เปลี่ยนชื่อ 1 ไฟล์"
 "Rename {} to {}" = "เปลี่ยนชื่อ {} เป็น {}"
 "Move {} to {}" = "ย้าย {} ไปที่ {}"
+"Copy the token address" = "คัดลอกที่อยู่โทเคน"
 "Copy {} to {}" = "คัดลอก {} ไปที่ {}"
 "Transfer to {} ({} to move, {} to copy)" = "โอนไปยัง {} (ย้าย {} รายการ คัดลอก {} รายการ)"
 "Move" = "ย้าย"
@@ -1108,6 +1109,7 @@ over = ["(จบ|หยุด)แบบทดสอบ", "ไม่เอาค�
 
 # what the bar says in the first minutes
 [th.bar]
+"Practice" = "ฝึกใช้งาน"
 "Searching {}" = "กำลังค้นหา {}"
 "Writing" = "กำลังเขียน"
 "Saving" = "กำลังบันทึก"

@@ -769,6 +769,7 @@ blank = "빈칸"
 "Rename 1 file" = "파일 1개의 이름 바꾸기"
 "Rename {} to {}" = "{} 이름 바꾸기, 새 이름: {}"
 "Move {} to {}" = "{} 옮기기, 옮길 곳: {}"
+"Copy the token address" = "토큰 주소 복사하기"
 "Copy {} to {}" = "{} 복사하기, 복사할 곳: {}"
 "Transfer to {} ({} to move, {} to copy)" = "{}에 전송 (이동 {}개, 복사 {}개)"
 "Move" = "이동"
@@ -1064,6 +1065,7 @@ over = ["(테스트|퀴즈) 끝내 줘", "질문은 이제 그만", "문제 그�
 
 # what the bar says in the first minutes
 [ko.bar]
+"Practice" = "연습"
 "Searching {}" = "검색 중: {}"
 "Writing" = "입력 중"
 "Saving" = "저장 중"

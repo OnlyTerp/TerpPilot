@@ -751,6 +751,7 @@ blank = "mezera"
 "Rename 1 file" = "Přejmenovat 1 soubor"
 "Rename {} to {}" = "Přejmenovat {} na {}"
 "Move {} to {}" = "Přesunout {} do {}"
+"Copy the token address" = "Kopírovat adresu tokenu"
 "Copy {} to {}" = "Kopírovat {} do {}"
 "Transfer to {} ({} to move, {} to copy)" = "Přenést do {} (přesunout: {}, zkopírovat: {})"
 "Move" = "Přesunout"
@@ -1064,6 +1065,7 @@ over = ["skonči (test|kvíz)", "konec (testu|kvízu)", "už žádné otázky", 
 
 # what the bar says in the first minutes
 [cs.bar]
+"Practice" = "Procvičování"
 "Searching {}" = "Hledám {}"
 "Writing" = "Píšu"
 "Saving" = "Ukládám"

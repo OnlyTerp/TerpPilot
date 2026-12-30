@@ -5,7 +5,7 @@ Part two shows some forty cards at 100, 150 and 200 percent: nothing cut off, no
     python lab/aside.py lab/card_test.py [real] [looks]
 """
 from here import LAB, ROOT, SCRATCH
-import http.server, os, shutil, subprocess, sys, threading, time, zlib
+import http.server, os, queue, shutil, subprocess, sys, threading, time, zlib
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
@@ -62,7 +62,7 @@ class Serve(http.server.BaseHTTPRequestHandler):
 
 def session(server):
     """The app's own session, without a voice, a microphone or a model."""
-    s = app.Session.__new__(app.Session); s.told = []
+    s = app.Session.__new__(app.Session); s.told, s.jobs = [], queue.Queue()
     s.push, s.log, s.speak, s.mode, s.state, s.pending, s.asking, s.answered = server.push, lambda *a, **k: None, s.told.append, "", "live", None, threading.Lock(), 0.0
     s.own, s.host, s.alone = set(), Fake(clicked=lambda d: None), False
     s.head = s.begun = None
@@ -109,7 +109,7 @@ def real():
         seen, done, why = go("Send", "yes", ("Body", "Noon at the usual place?")); check("another name in the To box by the time he says yes: not sent", done == "" and why, (seen, done, why))
         # by voice
         s.voice, s.epoch, s.active = Fake(hush=lambda: None), 1, None; it.roll = Fake(on=False)
-        s.ears = Fake(sound=object(), since=0., talking=False)
+        s.ears = Fake(sound=object(), since=0., talking=False, level=1.)
         for said, what, want in [("keep it", "Delete", False), ("keep", "Delete", False), ("don't delete", "Delete", False), ("stay signed in", "Sign out", False), ("yes", "Delete", True), ("keep it on the list", "Delete", None), ("delete", "Delete", None)]:
             it.card = effects.card(what, {}, [], label=what); out = []; t = threading.Thread(target=lambda: out.append(s.approve(what)), daemon=True); t.start(); until(lambda: s.pending)
             p = s.pending; p["put"] = time.perf_counter()

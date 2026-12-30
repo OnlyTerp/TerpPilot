@@ -17,6 +17,7 @@ from math import isqrt
 import reflex
 import tongue
 import when
+import words
 from pilot import Unsure
 
 LONG, MOST = 160, 10 ** 15              # letters of a question, and the largest number that is still said
@@ -26,9 +27,13 @@ IMPERIAL, US = ("-GB", "-IE"), "-US"
 SMALL = reflex.NUMBERS | reflex.TENS
 SCALE = dict(hundred=100, thousand=1000, million=10 ** 6, billion=10 ** 9)
 MONTHS = {x: n for n, name in enumerate(when.MONTHS, 1) for x in (name, name[:3])} | {"sept": 9}
-FRONT = re.compile(r"^(?:(?:hey|hi|ok|okay|alright|so|and|um|uh|well|now|please|quick question|terp ?pilot|terp|(?:can|could|would) you(?: please)?(?= (?:tell|calculate|compute|convert|work))|(?:do you|you) know(?= (?:what|how|when))|tell me(?= (?:what|how|when|the)\b)|"
+FRONT = re.compile(r"^(?:(?:yo|bro|hey|hi|ok|okay|alright|so|and|um|uh|well|now|please|quick question|terp ?pilot|terp|(?:can|could|would) you(?: please)?(?= (?:tell|calculate|compute|convert|work))|(?:do you|you) know(?= (?:what|how|when))|tell me(?= (?:what|how|when|the)\b)|"
                    r"i (?:want|need) to know(?= (?:what|how|when)))\b,? ?)+")
-BACK = re.compile(r"(?:,? (?:please|thanks|thank you|for me|real quick|quickly|terp ?pilot|terp))+$")
+BACK = re.compile(r"(?:,? (?:bro|bruh|man|dude|please|thanks|thank you|for me|real quick|quickly|terp ?pilot|terp))+$")
+WORDED = [(re.compile(rule), word) for rule, word in (          # "what the date is in three weeks", "the tip on $45 at 20 percent"
+    (r"^what (a .+ tip (?:on|for) .+|(?:the date|\d[\d.,]* percent of .+)) is(?= in \w|$)", r"what is \1"), (r"^what day ((?:%s)\w* .+) is$" % "|".join(x[:3] for x in when.MONTHS), r"what day is \1"),
+    (r"^(?:what's|what is) the tip (?:on|for) (\S+) at (.+? percent|\S+%)$", r"what is a \2 tip on \1"), (r"(?<=weeks)' time$|(?<=days)' time$|(?<=months)' time$|(?<=week)'s time$", ""),
+    (r"^(how (?:many days|long) (?:until|till|til) [a-z ]+) this year$", r"\1"), (r"^(how long (?:until|till|til) \d.*) today$", r"\1"))]
 ASIDE = re.compile(r"\.\.|\u2026|[-\u2013\u2014,:/*+(=]\s*$|[\"\u201c\u201d]|[.?!;]\s+\S|\d\s*:\s*\d+\s*:")        # not over yet, somebody else's words, or more than one sentence
 WORD = re.compile(r"\d{1,3}(?:,\d{3})+(?!,?\d)(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+|[a-z]+(?:'[a-z]+)?|\*\*|[-+*/^%()$\u20ac\u00a3,=]")
 LIKELY = re.compile(r"\d|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundred|thousand|million|dozen|half|third|quarter|double|twice|how (?:many|long|much time)|today|tomorrow|yesterday|time|week|date|day|weekday|month|year|when|convert an?|an? (?:\w+ ){1,3}in)\b")
@@ -103,7 +108,7 @@ def words_of(text):
     """His sentence in one form: small letters, numbers as digits, no politeness. Nothing when it is not over, or has something in it that is not known here."""
     if len(text) > LONG or re.search(r"(?:\d|\b)[KMGT]b(?:it)?s?\b", text):          # "Gb" is a gigabit
         return None
-    text = " ".join(text.casefold().replace("\u2019", "'").replace("\u2212", "-").split())
+    text = " ".join(words.calm(re.sub(r"(?i)(?<=\w) the (?:fuck|hell|heck)(?=['\u2019]s\b)", "", text)).casefold().replace("\u2019", "'").replace("\u2212", "-").split())
     for a, b in ((r"\b([ap])\.m\b\.?", r"\1m"), (r"(\d)([ap]m)\b", r"\1 \2"), (r"\bfl\.? oz\b\.?", "floz"), (r"\bsq\.? ", "square "), (r"\bkm/h\b", "kmh"), (r"\bm/s\b", "mps"), (r"\u00b0", " degrees "), (r"\u00d7", " * "), (r"\u00f7", " / "),
                  (r"\bo'clock\b", "oclock"), (r"\b(\d{1,2})'(\d{1,2})(?:''|\")?(?= )", r"\1 feet \2 inches"), (r"\bper cent\b", "percent"), (r"(?<=[a-z\d])-(?=[a-z])(?!negative(?:\b|\d))", " ")):
         text = re.sub(a, b, text)
@@ -114,6 +119,8 @@ def words_of(text):
         return None
     text = re.sub(r"[ ?!.=]+$", "", text)
     text = BACK.sub("", FRONT.sub("", text)).strip(" ,")
+    for rule, word in WORDED:
+        text = rule.sub(word, text)
     if re.search(r"\d\s*x\s*\d", text) and not re.search(r"\d x \d", text):         # "4x4" is a car, "1920x1080" a screen
         return None
     if re.sub(WORD, "", re.sub(r"(?<=\d):(?=[0-5]\d\b)", " ", text)).strip():

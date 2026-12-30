@@ -202,6 +202,25 @@ class Stops(unittest.TestCase):
         self.assertFalse(s.terppilot.halted)
         self.assertIn("No matching", s.told[-1])
 
+    def test_quiet_and_goodbye_leave_the_job_and_the_card(self):
+        """"Stop talking" is about its voice and "stop listening" about its ears: the job goes on, and an open card is neither a yes nor gone."""
+        for card in (False, True):
+            for text, what in (("Stop talking.", "hush"), ("Hey TerpPilot, stop talking.", "hush"), ("Stop listening.", "goodbye")):
+                with self.subTest(text=text, card=card):
+                    s, came = session("download the file"), []
+                    s.set_mode = lambda to, *a, **k: came.append(to)
+                    s.goodbye = lambda *a, **k: came.append("goodbye")
+                    if card:
+                        s.pending = p = dict(what='Press "Send"', done=threading.Event(), card={}, yes=False)
+                    now = time.perf_counter()
+                    s.takes_turn(text, now - .1, now)
+                    self.assertEqual(came, [what])
+                    self.assertFalse(s.terppilot.halted)
+                    self.assertFalse(s.told)
+                    if card:
+                        self.assertIs(s.pending, p)
+                        self.assertFalse(p["yes"])
+
     def test_active_task_and_unrelated_approval(self):
         s = session("download the file")
         s.pending = p = dict(what='Press "Send"', done=threading.Event(), card={})

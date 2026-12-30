@@ -289,7 +289,7 @@ def interrupted():
                 stay()
             return nullcontext()
 
-        win = box.window = Fake(fox=fox, at=dict(window_id=1), held=held, stir=lambda: None, hears=lambda: True,
+        win = box.window = Fake(fox=fox, at=dict(window_id=1), held=held, stir=lambda: None, hears=lambda: True, lit=lambda: False, made_it=lambda *a: True,
                                 had_stop=lambda: False, quit=lambda: False, ripe=lambda: None, aimed=lambda: None)
         win.chars = lambda *args, **kw: page.Page.chars(win, *args, **kw)
         fake = Fake(SendMessageTimeoutW=lambda hwnd, msg, unit, *a: sent.append(chr(unit)) or True)
@@ -772,7 +772,8 @@ def streams():
         got, seen = {}, []; pilot.chords.focus = lambda hwnd: (seen.append(1), focus[min(len(seen), len(focus)) - 1])[1]
         flow = steps.Flow(""); flow.pieces = lambda check=None: ((time.sleep(.13), text[i:i + 40])[1] for i in range(0, len(text), 40))
         send = lambda window, tool, **a: (got.update({focus[min(len(seen), len(focus)) - 1]: got.get(focus[min(len(seen), len(focus)) - 1], "") + a["text"]}), dict(ok=True, text="", ms=1))[1]
-        r = pilot.TerpPilot.pour(Fake(check=lambda: None, send=send, first=None, began=0.0, waited=0.0), dict(do="type", text=flow), Fake(at=dict(window_id=5), rows={}), flow); return got, r["ok"]
+        me = Fake(check=lambda: None, send=send, first=None, began=0.0, waited=0.0); me.type_out = lambda *a: pilot.TerpPilot.type_out(me, *a)
+        r = pilot.TerpPilot.pour(me, dict(do="type", text=flow), Fake(at=dict(window_id=5), rows={}), flow); return got, r["ok"]
     try:
         check("a usual window: a text that is still being written goes in piece by piece", typed([7]), ({7: text}, True)); check("  also in one that does not say where its cursor is", typed([None]), ({None: text}, True))
         got, ok = typed([7, 7, 7, 8]); check("he clicks into another box of it meanwhile: nothing lands there, and it is no success", (8 in got, bool(got.get(7)) and text.startswith(got[7]), ok), (False, True, False))
@@ -795,7 +796,7 @@ def pages():
         def take(b, message, a, sent): b.text = b.text[:-1] if message == 0x100 and a == 8 else b.text + "\n" if message == 0x100 and a == 13 else b.text + chr(a) if message == 0x102 and a >= 32 else b.text
         def __getattr__(b, name): return lambda *a: 1
     def typed(text, many=True, stall=0.0, then=None):
-        P = page.Page.__new__(page.Page); P.at, P.fox, P.quit, P.body, P.stir = dict(window_id=5), False, lambda: False, [], lambda: None; b = Browser(stall); real, page.u = page.u, b
+        P = page.Page.__new__(page.Page); P.at, P.fox, P.quit, P.body, P.stir, P.in_front = dict(window_id=5), False, lambda: False, [], lambda: None, lambda: True; b = Browser(stall); real, page.u = page.u, b
         try:
             P.write(text, many)
             if then: P.chord("end"); b.until = time.perf_counter() + .3; then(P)

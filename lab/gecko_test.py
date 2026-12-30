@@ -339,8 +339,8 @@ def stops():
         gecko.elsewhere, gecko.wake, page.field, page.turned = lambda _: False, lambda _: True, lambda *_: bar, lambda *_: lambda: False
         for fox in (True, False):
             for where in ("in the middle of it", "while he holds ctrl before enter"):
-                P, said, did = page.Page.__new__(page.Page), [False], []; page.gecko.ours = lambda _: fox; P.at, P.url, P.title, P.asks, P.body, P.doc = dict(window_id=5), "https://old.test/", "Old", "", [dict(hint="")], None; P.tap, P.chord, P.which, P.quit = lambda *_, **__: None, did.append, lambda: None, lambda: said[0]
-                def chars(x):
+                P, said, did = page.Page.__new__(page.Page), [False], []; page.gecko.ours = lambda _: fox; P.at, P.url, P.title, P.asks, P.body, P.doc = dict(window_id=5), "https://old.test/", "Old", "", [dict(hint="")], None; P.tap, P.chord, P.which, P.quit = lambda *_, **__: None, lambda x, stay=None: did.append(x), lambda: None, lambda: said[0]
+                def chars(x, stay=None):
                     if where[0] == "i": said[0] = True; raise pilot.Stop("he said stop in the middle of the text")
                 def key(x, stay=None):
                     if x == "enter" and stay: said[0] = True; stay()
@@ -586,7 +586,8 @@ def leaves():
         import listen
         tried.clear(); gone.clear(); L = listen.Listen.__new__(listen.Listen)
         def seek(w_, at, still=None): still = still or pilot.staying(two); tried.append(at); still(); gone.append(1); raise page.comtypes.COMError(0, "", None)
-        L.seek, L.video = seek, lambda _: None; film = Fake(fox=True, staying=two.staying, url="https://www.youtube.com/watch?v=abcdefghijk")
+        L.seek, L.video = seek, lambda _: None; film = Fake(fox=True, staying=two.staying, url="https://www.youtube.com/watch?v=abcdefghijk", doc=El(50030))
+        client, page.client = page.client, was[1]       # the player asks for a cache of the buttons on this page before it seeks
         why = said(lambda: L.jump(dict(to="4:10"), film)); check("a moment in a video, the page changes under it, and he goes to another tab then: not tried in that one", "another tab" in why and len(tried) == 2 and len(gone) == 1, (why, tried))
         def found(text, over, fine=None):
             check("  only a time in this transcript can be used", fine and fine("4:10") and not fine("5:00"), over)
@@ -594,6 +595,7 @@ def leaves():
             return "4:10"
         gone.clear(); del L.seek; L.script, L.ask = lambda _: "[4:10] the garden", found; film.hover = lambda *_: tried.append("pointer"); tried.clear()
         why = said(lambda: L.jump(dict(to="the garden"), film)); check("  or while the part he means is looked for: nothing is done there", "another tab" in why and not tried, (why, tried))
+        page.client = client
         B = dictate.Box.__new__(dictate.Box); bars = vars(dictate.Box)["bar"]
         B.hwnd, B.reads, B.session = None, False, Fake(desktop=Fake(front=None))
         P, mine, his = opened(0); did = []
@@ -770,7 +772,7 @@ def sleeping():
 def keys():
     """Firefox makes the letter of enter, tab, escape and backspace by itself, also when the key is handed over to it. With one beside it, enter sent a form twice."""
     was = page.gecko.ours, page.Page.held, page.u.SendMessageTimeoutW, page.Page.stir, page.u.SendNotifyMessageW, page.u.PostMessageW
-    P = page.Page.__new__(page.Page); P.at, P.url, P.body, P.writes_in, P.loading, P.ripe, P.aimed = dict(window_id=5), "", [], lambda: None, lambda: False, lambda: None, lambda: None
+    P = page.Page.__new__(page.Page); P.in_front = lambda: True; P.at, P.url, P.body, P.writes_in, P.loading, P.ripe, P.aimed = dict(window_id=5), "", [], lambda: None, lambda: False, lambda: None, lambda: None
     def held(self, held=(), stay=None, minds=()):
         if stay:
             stay()
@@ -1238,6 +1240,25 @@ def window():
         h.close(); __import__("shutil").rmtree(home, ignore_errors=True)
 
 
+def opened_instead():
+    """He drops a file on a page that takes none, and the browser goes to the file instead. The picture shows that at once, and the window has to be asked where it is now."""
+    import strokes
+    class Tab:
+        at, app, title, url, rows, body, fox, now = dict(window_id=1), "chrome.exe", "Notes", "https://notes.test/", {}, [], False, "https://notes.test/"
+        def steady(self): self.url = self.now; return self
+    for goes in (True, False):
+        tab = Tab(); hand = strokes.Strokes(Fake(terppilot=Fake(guest=None), approve=lambda *a: True))
+        def carried(*a, **k):
+            tab.now = "file:///C:/a.txt" if goes else tab.now
+            return True
+        real = strokes.carry.Trip, strokes.kind; strokes.carry.Trip = lambda *a: Fake(set=lambda: None, carry=carried); strokes.kind = lambda hwnd: "Chrome"
+        hand.picked, hand.find, hand.unchanged = lambda *a: ["C:/a.txt"], lambda *a: ((5, 5), None), lambda *a: lambda: False
+        try: said = hand.files(dict(do="drag", file=1, to="Takes nothing"), tab) or "done"
+        except strokes.Trouble as e: said = str(e)
+        finally: strokes.carry.Trip, strokes.kind = real
+        check("a file that the browser opens instead of taking it is not called done" if goes else "  and one that the page took is", ("browser opened it" in said) == goes, said)
+
+
 if "window" in sys.argv: window()
-else: names(); filling(); came(); patience(); first(); ways(); adding(); keys(); opened_by_it(); lost(); pictured(); wanders(); stops(); at_once(); careful(); closing(); another(); leaves(); covered(); early(); waited(); lets_go(); last_window(); sleeping(); newlines(); behind(); honest(); trees(); real(); calls()
+else: opened_instead(); names(); filling(); came(); patience(); first(); ways(); adding(); keys(); opened_by_it(); lost(); pictured(); wanders(); stops(); at_once(); careful(); closing(); another(); leaves(); covered(); early(); waited(); lets_go(); last_window(); sleeping(); newlines(); behind(); honest(); trees(); real(); calls()
 print(f"{len(bad)} wrong: {bad}" if bad else "gecko: all good"); sys.stdout.flush(); os._exit(bool(bad))
