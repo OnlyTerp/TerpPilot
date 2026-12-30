@@ -141,6 +141,11 @@ def tips():
         h = host(limited); H = hello.Hello(h); H.begin(lambda: level, None); H.closed.set(); H.engine = False; check(f"to try first, step {level + 1}: {want}", H.tip(None) == want, H.tip(None))
     H.engine = True; check("with Godot on this PC it is a game for that", H.tip(None) == "make me a small Godot game", H.tip(None)); H.noted("Make me a small Godot game.", dict(status="fail")); check("  one that did not work is offered again", H.tip(None) == "make me a small Godot game")
     H.noted("Make me a small Godot game.", dict(status="done")); H.level = lambda: 2; check("  done once, practice is next, and the game is not offered again", H.tip(None) == "let me practise" and "game" in H.told_, H.tip(None))
+    h = host(1); h.live, h.s.active, h.s.ears = True, "Open notes.", Fake(level=.02); H = hello.Hello(h); H.level = lambda: 0; needs = dict(status="error", say="That needs something that thinks for me. Click Connect.")
+    quiet = H.helped(needs)["say"]; check("a quiet microphone and half a word: he hears what was understood and what helps, not that he needs an account", "I heard \u201cOpen notes\u201d" in quiet and "closer to the microphone" in quiet and "Connect" not in quiet, quiet)
+    h.s.ears.level = .1; loud = H.helped(needs)["say"]; check("  understood well: what was heard, and the usual answer whole behind it", loud.startswith("I heard \u201cOpen notes\u201d.") and loud.endswith(needs["say"]), loud)
+    h.live = False; check("  typed: nothing was heard", "I heard" not in H.helped(needs)["say"]); h.live = True; h.s.limited = None; check("  with a model that is not said", "I heard" not in H.helped(needs)["say"])
+    h.s.limited = 1; h.s.active = "write me a long poem about the sea and send it"; check("  a real longer request is one", "I heard" not in H.helped(needs)["say"])
     H = hello.Hello(host(1)); some = H.three(None) + H.anywhere() + H.ideas(None); check("without a model nothing is suggested that needs one", all(hello.short(x) or x == hello.BROWSER for x in some), some)
 
 

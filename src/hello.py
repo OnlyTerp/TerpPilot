@@ -470,8 +470,26 @@ class Hello:
                 "typing": "Explained how to type a request", "practice": "Practice window"}.get(step["act"], "Told you what fits here")
 
     # ---- after each request -----------------------------------------------
+    QUIET_VOICE = .035          # how loud a sentence is, see ears.py. A laptop's own microphone across the table stays below it, and then whole words are lost
+
+    def misheard(self, r):
+        """Somebody new says "open Notepad", and "open notes" is understood. Without a model he would only hear that he needs one, which is not what is wrong. So he hears what was understood, and with a quiet voice what helps against that."""
+        s = self.host.s
+        said = " ".join((s.active or "").split())
+        if tongue.code != "en" or not self.host.live or not self.teaching or not self.alone() or r.get("status") not in ("error", "fail") or r.get("steps") or not said or len(said.split()) > 6:
+            return r
+        heard = f"I heard \u201c{said.rstrip('.')}\u201d."
+        if getattr(getattr(s, "ears", None), "level", 1) >= self.QUIET_VOICE:
+            return dict(r, say=f"{heard} {r['say']}")
+        import access
+        key = access.beside.write
+        return dict(r, say=f"{heard} Not what you said? You are very quiet here: come closer to the microphone, or {f'press {key} and type' if key else 'click the keyboard on the bar and type'}.")
+
     def helped(self, r):
         """It had no idea what he meant. Then the question back comes with something that works here."""
+        was, r = r, self.misheard(r)
+        if r is not was:
+            return r
         if r.get("status") not in ("ask", "fail") or r.get("steps") or not LOST.search(r.get("say") or ""):
             return self.easier(r)
         window = self.host.terppilot.window
