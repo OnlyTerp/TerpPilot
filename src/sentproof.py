@@ -65,6 +65,15 @@ def mark(key, *parts):
     return hmac.digest(key, json.dumps(parts, sort_keys=True, default=str).encode(), 'sha256').hex()
 
 
+def child(parent, row):
+    """A second accessible text node inside the control, not the next item on the page."""
+    if row['role'] != 'Text' or not parent.get('at') or not row.get('at'):
+        return False
+    l, t, r, b = parent['at']
+    x, y, u, v = row['at']
+    return l <= x < u <= r and t <= y < v <= b
+
+
 def identifier(value):
     # Opaque ids only. Never a title, address, URL, arbitrary response or UI element token.
     return value if isinstance(value, str) and re.fullmatch(r'[a-zA-Z0-9_+.:=-]{1,256}', value) else ''

@@ -476,6 +476,48 @@ class Receipt(unittest.TestCase):
         self.assertEqual(servers.delivery('chat.postMessage', {}), 'message')
         self.assertEqual(servers.delivery('mail.messages.send', {}), 'message')
 
+    def test_browser_child_text_is_not_another_message_or_event(self):
+        class Chrome(Chat):
+            @property
+            def body(self):
+                out = []
+                for r in super().body:
+                    if r['id'] == 'box':
+                        out.extend([row('attach', 'Button', 'Attach', at=(230, 460, 270, 485)),
+                                    row('plus', 'Text', '+', at=(232, 462, 265, 480))])
+                    if r['id'] == 'main at 1':
+                        out.extend([dict(r, label='Today at 11:20:07 AM', value='https://studio.slack.com/archives/D0145/p173521064000100'),
+                                    dict(r, id='time', role='Text')])
+                    else:
+                        out.append(dict(r, hint='') if r['id'] == 'main text 1' else r)
+                return out
+        w = Chrome()
+        self.chat.serve(ORDER, w)
+        self.assertEqual(sentproof.lookup(self.host).id, 'p173521064000100')
+        import datetime as dt
+        e = dict(title=SUBJECT, start=dt.datetime(2035, 1, 12, 10), end=dt.datetime(2035, 1, 12, 11), whole=False)
+        label = Web(self.host, True, True).entry()
+        rows = [row('parent', 'Button', label, hint='event-540092'), row('child', 'Text', label)]
+        self.assertEqual(mailweb.Mailweb.saved_rows(rows, e), [('540092', label)])
+
+    def test_grouped_discord_posts_have_one_sender_heading(self):
+        class Grouped(Chat):
+            @property
+            def body(self):
+                rows = []
+                for r in super().body:
+                    if r['id'] not in ('main who 2', 'main at 2'):
+                        rows.append(r)
+                    if r['id'].startswith('main text'):
+                        rows.append(dict(r, role='Group', label='Reactions', hint='', id='react-' + r['id']))
+                return rows
+        w = Grouped('discord')
+        self.chat.serve(ORDER, w)
+        before = sentproof.lookup(self.host)
+        self.chat.serve(ORDER, w)
+        self.assertEqual([s[2] for s in w.sent], [TEXT, TEXT])
+        self.assertEqual((before.id, sentproof.lookup(self.host).id), ('100001', '100002'))
+
     def test_no_offline_promotion(self):
         class Disconnected(Chat):
             @property

@@ -1499,7 +1499,9 @@ class Mailweb:
     @staticmethod
     def saved_rows(rows, e):
         result = []
-        for r in rows:
+        for n, r in enumerate(rows):
+            if n and (prev := rows[n - 1])["role"] in ("Button", "Hyperlink", "ListItem", "DataItem") and prev["label"] == r["label"] and sentproof.child(prev, r):
+                continue
             if r["role"] not in ("Button", "Hyperlink", "ListItem", "DataItem", "Text") or not r["label"]:
                 continue
             label = words.shown(r["label"])

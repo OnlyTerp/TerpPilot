@@ -281,27 +281,51 @@ class View:
             yield from whatsapp_rows(self.side(self.box))
             return
         me = self.me() or "You"
-        for m in self.thread() if thread else self.messages:
+        rows = self.side(self.reply if thread else self.box)
+        for m in self.talk(message_rows(rows)):
             if not m.mine or m.who != me:
                 continue
             labels = [r["label"] for r in m.rows]
             pending = any(UNSENT.fullmatch(label) or proof.UNSENT.fullmatch(label) or proof.CUT_OFF.fullmatch(label) for label in labels)
-            text = " ".join(words.shown(r["label"]) for r in m.rows if r["role"] in ("Text", "Hyperlink", "Group")
-                            and r["label"] and not TIME.fullmatch(r["label"]) and r["label"] != m.who
-                            and not NOISE.fullmatch(r["label"]) and not UNSENT.fullmatch(r["label"])
-                            and not (self.app == "discord" and HEAD.fullmatch(r["label"]))
-                            and not (r["role"] == "Group" and r["label"].startswith("Begin Reference,")))
-            yield message_id(m.rows), text, pending
+            # Discord groups consecutive posts by one author under one heading. Each post has its own reactions group.
+            ends = [i + 1 for i, row in enumerate(m.rows) if row['role'] == 'Group' and row['label'] == 'Reactions'] if self.app == 'discord' else []
+            start = 0
+            for end in (*ends[:-1], len(m.rows)):
+                post = m.rows if not start and end == len(m.rows) else m.rows[start:end]
+                start = end
+                text = " ".join(words.shown(r["label"]) for r in post if r["role"] in ("Text", "Hyperlink", "Group")
+                                and r["label"] and not TIME.fullmatch(r["label"]) and r["label"] != m.who
+                                and not NOISE.fullmatch(r["label"]) and not UNSENT.fullmatch(r["label"])
+                                and not (self.app == "discord" and HEAD.fullmatch(r["label"]))
+                                and not (r["role"] == "Group" and r["label"].startswith("Begin Reference,")))
+                yield message_id(post), text, pending
 
 
 UNSENT = re.compile(r"(?i)(?:sending|not sent|queued|scheduled|held|pending|offline|retry|resend|failed|message not delivered|failed to send|couldn.t send|try again)\b.*")
+
+
+def message_rows(rows):
+    """Chrome can expose both a control's name and its visible child as another line."""
+    clean = []
+    for n, row in enumerate(rows):
+        if n and sentproof.child(prev := rows[n - 1], row):
+            if prev['role'] == 'Hyperlink' and TIME.fullmatch(prev['label']) and TIME.fullmatch(row['label']):
+                continue
+            if prev['role'] == 'Button' and prev['label'] in ('Attach', 'Attach files', 'Upload a file or send invites'):
+                continue
+            if prev['role'] == 'Group' and re.fullmatch(r'message-body-\d+', prev.get('hint') or ''):
+                # The Teams parent names all three children; keep the id, not two copies of the content.
+                clean.pop()
+                row = dict(row, hint=prev['hint'])
+        clean.append(row)
+    return clean
 
 
 def message_id(rows):
     for r in rows:
         if m := re.fullmatch(r"(?:message-(?:content|body|username)|chat-messages-\d+|timestamp)-(\d+)|(\d{10}\.\d{6})", r.get("hint") or ""):
             return m[1] or m[2]
-        if r["role"] == "Hyperlink" and TIME.fullmatch(r["label"]) and (m := re.search(r"/archives/\w+/(p\d{16})(?:\?|$)", str(r.get("value") or ""))):
+        if r["role"] == "Hyperlink" and TIME.fullmatch(r["label"]) and (m := re.search(r"/archives/\w+/(p\d{15,16})(?:\?|$)", str(r.get("value") or ""))):
             return m[1]
     return ""
 
