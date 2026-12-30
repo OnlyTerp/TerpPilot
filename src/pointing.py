@@ -279,6 +279,9 @@ def reopened(host, s, said, indices):
     order = re.fullmatch(r"(reopen|bring back|get|pull up|pull|open|show me) (.+)", said)
     if not order or PROTECTED.search(said) or re.search(r"\b(?:and|then|when|tomorrow|later)\b", said):
         return
+    goal = getattr(getattr(host, "terppilot", None), "goal", "")
+    if goal and PROTECTED.search(clean(goal)):
+        return
     topic = BACK.sub("", BACK.sub("", order[2]))
     if topic == order[2] and order[1] not in ("reopen", "bring back"):
         return

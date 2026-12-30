@@ -8081,7 +8081,7 @@ class TerpPilot:
             if desktop and not (hit or self.guest or self.shy or self.open) and (one := manyeyes.that_one(goal, self.replied, desktop)):
                 hit = reflex.Reflex("window", *one)
             hit = hit or reflex.find(goal, page, look if page is not None and not game else lambda: [], desktop)
-            if web and not (hit or game or independent or self.guest or self.shy or self.open) and (view := onhand.view_order(goal)):
+            if web and not (hit or game or independent or self.guest or self.shy or self.open) and (view := onhand.view_order(goal)) and reflex.plain(goal) == reflex.plain(self.goal):
                 hit = onhand.view(view, page, look())
             if game and (hit.kind in gaming.INSIDE if hit else gaming.PRESS.fullmatch(reflex.plain(goal))):
                 return end("declined", gaming.NO)
