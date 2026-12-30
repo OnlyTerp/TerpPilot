@@ -46,7 +46,7 @@ class NoAgent(unittest.TestCase):
         for order in ('Add a commit button to the page', 'fix the merge conflict', 'make the branch menu wider', 'the login page is broken, fix it',
                       'create a function that lists branches'):
             t = playtest.plain(order)
-            self.assertFalse(playtest.GIT_JOB.search(t) and not playtest.FIX.search(t), order)
+            self.assertFalse(playtest.GIT_JOB.match(t) and not (playtest.CODE_JOB.match(t) or playtest.FIX.search(t)), order)
 
     def test_without_an_agent_the_old_way(self):
         with patch.object(playtest.accounts, 'find', lambda name: None):
@@ -100,26 +100,26 @@ class SmallFile(unittest.TestCase):
             return None
 
     def test_read_at_once(self):
-        for name in ('ports.txt', 'todo.md', 'settings.ini', 'rows.csv', 'app.yaml', 'conf/dev.toml'):
+        for name in ('limits.txt', 'todo.md', 'settings.ini', 'rows.csv', 'app.yaml', 'conf/dev.toml'):
             with self.subTest(name=name):
                 self.assertIn('8080', self.read(name, 'port 8080'))
                 self.assertFalse(self.asked)
         with patch('carry.shows', lambda h, name: (str(self.root), [])):
-            self.assertIn('8080', self.read('ports.txt', 'port 8080', 'explorer.exe'))
-            self.assertIsNone(self.read('deep/ports.txt', 'port 8080', 'explorer.exe'))         # not in what he sees
+            self.assertIn('8080', self.read('limits.txt', 'port 8080', 'explorer.exe'))
+            self.assertIsNone(self.read('deep/limits.txt', 'port 8080', 'explorer.exe'))         # not in what he sees
 
     def test_private_or_elsewhere_still_asks(self):
         with tempfile.TemporaryDirectory() as other:
             for name, body, where in (('.env', 'port 8080', None), ('passwords.txt', 'port 8080', None), ('diary.txt', 'port 8080', None), ('notes.txt', 'api_key = abc', None),
-                                      ('key.pem', 'port 8080', None), ('photo.jpg', 'port 8080', None), ('big.txt', 'port 8080 ' * 9000, None), ('ports.txt', 'port 8080', Path(other))):
+                                      ('key.pem', 'port 8080', None), ('photo.jpg', 'port 8080', None), ('big.txt', 'port 8080 ' * 9000, None), ('limits.txt', 'port 8080', Path(other))):
                 with self.subTest(name=name):
                     self.assertIsNone(self.read(name, body, where=where))
                     self.assertEqual(len(self.asked), 1)
-        self.assertIsNone(self.read('ports.txt', 'port 8080', 'chrome.exe') if not setattr(self, 'place', None) else 0)
+        self.assertIsNone(self.read('limits.txt', 'port 8080', 'chrome.exe') if not setattr(self, 'place', None) else 0)
         self.assertEqual(len(self.asked), 1)
         self.place = playtest.Place(str(self.root), 'term', 7)
         self.host.by_phone = True
-        self.assertIsNone(self.read('ports.txt', 'port 8080'))
+        self.assertIsNone(self.read('limits.txt', 'port 8080'))
 
 
 class Scene(unittest.TestCase):

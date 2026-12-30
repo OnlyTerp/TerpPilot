@@ -341,7 +341,7 @@ class Tunes:
     def first(self, page, name, had, wait, what="", some=True):
         """The first one he has not had yet, or the one that fits best what he named. A wide advert can fill all that is visible, so after a moment it looks further down."""
         found, down = [], [time.perf_counter() + 2.5]
-        playlist = name == "youtube" and not (some and SURE.fullmatch(what)) and re.fullmatch(r"(?i)(?:(?:the|my|a) )?(.+) playlist", what)
+        playlist = name == "youtube" and not (some and re.fullmatch(rf"(?i)(?:an? |the )?(?:[\w']+ ){{0,3}}{GENRE}(?: {KIND})*", what)) and re.fullmatch(r"(?i)(?:(?:the|my|a) )?(.+) playlist", what)
         wanted = words.clean(playlist[1]) if playlist else None
 
         def look():

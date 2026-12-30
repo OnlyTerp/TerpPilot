@@ -653,7 +653,8 @@ class Job:
 
 
 # "Delete the git branch old-login" is one line in his terminal. "Add a commit button" is work on the code
-GIT_JOB = re.compile(rf"{LEAD}(?:git \w+|(?:delete|remove|drop|create|make|rename|switch|check ?out|commit|stash|push|pull|merge|rebase|revert|undo|discard|fetch|unstage|stage|list|show|clean up)\b(?: \S+){{0,4}}? (?:git|branch(?:es)?|commits?|stash(?:es)?|staged|untracked|my changes|these changes))\b(?!.*\b(?:button|page|screen|menu|function|feature|code|class|script|file|command)\b)")
+GIT_JOB = re.compile(rf"{LEAD}(?:git \w+|(?:delete|remove|drop|create|make|rename|switch|check ?out|commit|stash|push|pull|merge|rebase|revert|undo|discard|fetch|unstage|stage|list|show|clean up)\b(?: \S+){{0,4}}? (?:git|branch(?:es)?|commits?|stash(?:es)?|staged|untracked|my changes|these changes))\b")
+CODE_JOB = re.compile(r"(?:\w+ ){0,3}(?:a|an|the|some|another) (?:\w+ )?(?:button|page|screen|menu|function|feature|class|script|command|form|dialog|test|endpoint)s?\b")
 
 
 class Playtest:
@@ -1033,7 +1034,7 @@ class Playtest:
         place, words = place or self.where(step, window), words or self.words(step)
         if not words:
             raise Trouble("what should be different in it?")
-        if place.kind == "term" and GIT_JOB.search(t := plain(words)) and not (FIX.search(t) or self.named(step)):
+        if place.kind == "term" and GIT_JOB.match(t := plain(words)) and not (CODE_JOB.match(t) or FIX.search(t) or self.named(step)):
             raise pc.Unmatched("That is a Git command, not a change to the code. Type it in the terminal in front")
         self.touch(place)
         self.tidy()

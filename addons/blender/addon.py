@@ -12,6 +12,11 @@ from .spoken import parse
 SETUP = "In Blender's Preferences, Add-ons, install kit/blender_pilot.py from disk and enable TerpPilot. Keep Blender in front."
 
 
+class NoHelper(RuntimeError):
+    """Nothing was sent, so the planner does the edit with what is on the screen, as before there was a helper."""
+    untouched = True
+
+
 class Addon:
     WHOLE = True
     DO = {"blender"}
@@ -27,12 +32,8 @@ class Addon:
         self.halt = threading.Event()
         self.back = {}
 
-    def connected(self, at):
-        """Without the helper in this Blender the edit is for the planner and the visible controls, as before there was one."""
-        return (Path(os.environ['LOCALAPPDATA']) / 'TerpPilot' / 'Blender' / str(int(at['pid']))).is_dir()
-
     def quick(self, text, window):
-        if not self.by_hand and window and (getattr(window, 'app', '') or '').casefold() == 'blender.exe' and parse(text) and self.connected(window.at):
+        if not self.by_hand and window and (getattr(window, 'app', '') or '').casefold() == 'blender.exe' and parse(text):
             return dict(do='blender', more=True)
 
     def around(self):
@@ -43,7 +44,7 @@ class Addon:
         self.back = {}
         self.halt.clear()
         if self.by_hand:
-            raise RuntimeError('No Blender helper this session. Use visible controls and check the result.')
+            raise NoHelper('No Blender helper this session. Use visible controls and check the result.')
         if not window or (window.app or '').casefold() != 'blender.exe':
             raise RuntimeError('Bring the Blender scene to the front first.')
         # Pilot strips mark from all but its own undo records. The planner may only put his words into one of
@@ -76,7 +77,7 @@ class Addon:
         folder = Path(os.environ['LOCALAPPDATA']) / 'TerpPilot' / 'Blender'
         slot = folder / str(int(at['pid']))
         if not slot.is_dir():
-            raise RuntimeError(SETUP)
+            raise NoHelper('No helper in this Blender. Use visible controls and check the result. ' + SETUP)
         tag = secrets.token_hex(16)
         out, pending, reply = slot / (tag + '.tmp'), slot / 'request', slot / (tag + '.reply')
         expiry = time.monotonic() + 2

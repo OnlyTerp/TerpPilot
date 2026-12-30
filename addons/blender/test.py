@@ -1,7 +1,10 @@
 """Spoken requests through the add-on loader. No Blender, windows or user data needed."""
+import os
 import sys
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, str(next(p / "kit" for p in Path(__file__).resolve().parents if (p / "kit" / "practice.py").is_file())))
 from practice import load
@@ -18,9 +21,15 @@ def exchange(at, command):
     return dict(say="Read from Blender", mark="test" if command["action"] == "move" else "")
 
 
+host.order = "Add a cone."
+with tempfile.TemporaryDirectory() as empty, patch.dict(os.environ, LOCALAPPDATA=empty):       # no helper in this Blender: handed on, not failed
+    try:
+        addon.real.serve(addon.quick("Add a cone.", window), window)
+    except RuntimeError as e:
+        assert e.untouched, e
+    else:
+        raise AssertionError("it has no helper to do that with")
 addon.real.exchange = exchange
-assert not addon.quick("Add a cone.", window)        # no helper in this Blender: the planner does it with what is on the screen
-addon.real.connected = lambda at: True
 
 
 def ask(text):

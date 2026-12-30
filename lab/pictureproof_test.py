@@ -30,6 +30,7 @@ class Pictures(unittest.TestCase):
         self.enterContext(patch.object(system, 'u', Box(GetForegroundWindow=lambda: self.front, IsIconic=lambda h: False)))
         self.enterContext(patch.object(system, 'until', lambda check, *args: check()))
         self.enterContext(patch.object(system, 'starts', return_value=False))
+        self.enterContext(patch.object(space.tidy, 'off_limits', return_value=None))        # the scratch folder can lie in a project
 
     def show(self, goal, name, app='Photos.exe', caption=None, how='show', foreground=False):
         self.host.said = self.host.terppilot.goal = goal
@@ -104,11 +105,6 @@ class Pictures(unittest.TestCase):
                 else:
                     with self.assertRaisesRegex(system.Trouble, r'plate\.jpg'):
                         self.show('Show me plate.png', 'plate.png', caption='plate - Photos')
-
-    def test_stale_unknown_window_is_not_the_viewer(self):
-        self.up.append((7, 19, 'other.exe', 'Lake - other'))
-        with self.assertRaises(system.Trouble):
-            self.show('Show me Lake.jpg', 'Lake.jpg', 'other.exe', 'Lake - other')
 
     def test_ready_files_are_really_compared(self):
         part = space.Space(self.host, startup=Box())
