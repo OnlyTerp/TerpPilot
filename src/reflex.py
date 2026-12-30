@@ -133,7 +133,7 @@ HOMEPAGE = re.compile(r"(?:(?:go|take me|bring me|get me)(?: back)?(?: over)? to
 VERBS = re.compile(rf"^{VERB}\b")
 DANGLING = {"should", "could", "would", "can", "will", "if", "and", "but", "or", "because", "when", "while", "we", "i", "you", "they", "he", "she", "was", "is", "are", "be", "not", "don't", "never", "think", "want", "maybe", "about", "than", "then", "so"}
 CORRECTS = re.compile(r"^(?:(?:oh|uh|um|uhm|er|ah|hm+|well|so|and|or|yeah|no|wait|okay|ok) )*(?:no|nah|nope|wait|actually|i mean|i meant|sorry|never ?mind|not that|instead|rather|don't|oops|whoops|hold on|hang on|my (?:bad|mistake)|on second thoughts?|(?:scratch|cancel|undo|forget|drop) (?:that|it)|make (?:that|it (?=\d|(?:" + "|".join([*NUMBERS, *TENS]) + r")\b)))\b|^.*\binstead(?: (?:please|thanks|thank you))*$")
-UNFINISHED = {"the", "a", "an", "my", "to", "on", "of", "in", "for", "at", "with", "this", "that", "new", "um", "uh", "like"}     # more is coming
+UNFINISHED = {"the", "a", "an", "my", "to", "on", "of", "in", "for", "at", "with", "this", "that", "new", "um", "uh", "uhm", "erm", "er", "hmm", "like"}     # more is coming
 JOINED = re.compile(r"\b(?:and|then|but)\b")
 LISTED = re.compile(r"(?:(?:chat|dms?|conversation|messages) with )(.+)|(?!(?:new|group|voice|video|live|private|direct|next|last|first|other|same|this|that) \w+$)(.+) (?:channel|chat|dms?|conversation|playlist)")
 THINGS = {"file", "folder", "document", "picture", "photo", "image", "video", "screenshot", "recording", "pdf"}      # "open that file" means one of his, not the File menu; "click file" does mean the menu
@@ -412,11 +412,43 @@ LEFT_OFF = re.compile(r"(?i)^(\W*)([a-z][\w']*(?: [\w']+){0,5})(?:,? (?:uh|um|uh
 TAKES_BACK = re.compile(r"(?i)\w(?>[^\w'\"\u201d]*[,.;!?\u2026])[\s.]*(?:(?:oh|uh|um|okay|ok)[\s,]+)*(?:no,? wait|wait,? no|never ?mind|scratch that|forget it|actually,? no|no,? (?:don['\u2019]t|stop)|no\. stop)[\s.!]*$")
 
 
+# "Search Netflix er for Dark". The "ER" near him is a hospital, and "play Hmm" a song
+UMS = re.compile(r"(?i)(?<=\w)(?<!\bsay)(?<!\bsays)(?<!\bsaying)(?:,? (?:uh|um|uhm|erm),?|, (?:er|hm+),?|(?<!\bfor)(?<!\bthe)(?<!\ban)(?<!\ba)(?<!\bplay)(?<!\bopen)(?<!\bcalled) (?-i:er|hm+),?)(?= (?!huh|oh\b|60)\w)")
+# A filler with a comma or dots, or only the pause, looks like the end of a sentence, and "he told me to, um, mute my microphone" fell apart into something he tells and an order. Behind these
+# words no sentence ends, so it is one, and the "don't" or the "should I" in front of the filler still counts. "Like I said, um, close the tab" is an order
+GOES_ON = (r"to|not|never|\w+n['\u2019]t|dont|if|whenever|unless|until|(?<!\bi )(?<!\bi just )(?:says?|said|saying)|(?:\w+['\u2019]s|was|were) like|"
+           r"(?:do|does|did|can|could|would|should|shall|may|must|have|if|when|whenever|before|after|until|unless|because|that) (?:i|we|you|he|she|they)|(?:i|we|you|he|she|they) (?:can|could|would|should|might|may|will|must)")
+SOUND = r"(?:u[hm]+|uhm|erm?|hm+)"
+FILLS = rf"(?:{SOUND}|like|you know(?: what)?|i mean|basically|actually|right|kind of|kinda|sort of|well|so|okay|ok|oh)"
+UMMED = re.compile(rf"\b{SOUND}\b", re.I)
+PAUSE = r"(?:\s*(?:,|\.{2,}|\u2026|\u2014|\u2013)\s*|\s+-\s+|\s+)"
+HIDES = re.compile(rf"(?i)\b({GOES_ON})((?:{PAUSE}{FILLS}\b(?!['\u2019-])){{0,4}}{PAUSE})(?!(?:can|could|would|will) you\b)(?=\w)")          # "I want to... can you open Discord": there he begins again
+# "Search, well, Netflix for Dark", "search Netflix for, you know, Dark", "play, um, you know, some jazz". Without a comma it can be what he looks for: "search for you know who"
+MARK = r"\s*(?:,|\.{2,}|\u2026|\u2014|\u2013)\s*"
+SEEKS = [re.compile(rf"(?i)\b(search)((?:{PAUSE}{FILLS}\b(?!['\u2019-])){{1,4}}{PAUSE})(?=(?:[\w.]+ ){{1,3}}for\b)"),
+         re.compile(rf"(?i)\b(search (?:on )?[\w.]+)((?:{PAUSE}{FILLS}\b(?!['\u2019-])){{1,4}}{PAUSE})(?=for\b)"),
+         re.compile(rf"(?i)\b(search(?: (?:on )?[\w.]+(?: \w+)?)? for|play some)((?:{PAUSE}(?:{SOUND}|like|you know|i mean)\b){{1,4}}{MARK})(?=\w)"),
+         re.compile(rf"(?i)\b(play)((?:{MARK}|\s+(?={SOUND}\b))(?:{SOUND}|like|you know|i mean)\b(?:{PAUSE}(?:{SOUND}|like|you know|i mean)\b){{0,3}}{MARK})(?=\w)")]
+BESIDE_IT = re.compile(r"\b(?:search|google|look up|find|type|write|dictate|spell|play|call(?:ed)?|named?|rename|note|remember|remind|text|message|send|post|reply|tell (?!me\b|you\b)\w+)\b", re.I)          # his words for others: a "you know," in them may be meant
+
+
+def held_on(text):
+    """"Should I, like, close the tab" as "should I close the tab". Only with a pause beside the filler: "I don't like close talkers" stays."""
+    if tongue.code != "en" or len(text) > 500 or tongue.QUOTATION.search(text):
+        return text
+    paused = lambda m: re.search(r"[^\w\s]", m[2])
+    text = LEFT_OFF.sub(r"\1", text)            # "volume to... volume to forty" is no "volume to volume"
+    text = HIDES.sub(lambda m: m[1] + " " if paused(m) and not BESIDE_IT.search(text[:m.start()]) else m[0], text)
+    for rule in SEEKS:
+        text = rule.sub(lambda m: m[1] + " " if paused(m) or UMMED.search(m[2]) else m[0], text)
+    return text
+
+
 def smooth(text):
     """"open, uh, YouTube" without the "uh". In German and Portuguese "um" is a word, and "uh oh" and "I say um too often" stay."""
     if tongue.code == "en" and len(text) < 500:
-        text = LEFT_OFF.sub(r"\1", text)
-    return re.sub(r"(?i)(?<=\w)(?<!\bsay)(?<!\bsays)(?<!\bsaying),? (?:uh|um|uhm|erm),?(?= (?!huh|oh\b|60)\w)", "", text) if tongue.code == "en" else text
+        text = LEFT_OFF.sub(r"\1", held_on(text))
+    return UMS.sub("", text) if tongue.code == "en" else text
 
 
 HIS_WORDS = re.compile(r"(?i)[\"\u201c]|\b(?:search|google|look up|find|type|write|dictate|say|spell|play|call(?:ed)?|named?|rename|note|remember|remind|tell|ask|text|message|send|post|reply|add|put)\b")
@@ -773,7 +805,7 @@ def gist(text):
     The brain still gets every word, because for it "My mom turns 60 tomorrow" may matter."""
     if ambiguous(text):
         return text
-    text = words.steadied(text)
+    text = words.steadied(held_on(text))
     if WHOLE.match(text):
         return text
     # A false start inside a message ("wait— open Spotify") must never discard

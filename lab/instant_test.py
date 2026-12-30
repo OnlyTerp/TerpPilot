@@ -556,6 +556,17 @@ for text, expected in (("p-p-pause", "pause"), ("volume TO, to thirty", "volume 
                        ("set an set an alarm", "set an alarm"), ("top of of page", "top of page"),
                        ("type set an set an alarm", "type set an set an alarm"), ("search for the the", "search for the the")):
     check("stutter or literal: " + text, reflex.once(text) == expected, reflex.once(text))
+for text, same in {"he told me to you know, mute it": "he told me to mute it", "Should I, like, close the tab": "Should I close the tab", "I couldn't... er... close the tab": "I couldn't close the tab", "why did you... you know... open Discord": "why did you open Discord",
+                   "don't, okay, close it": "don't close it", "my mom always says uhm, mute it": "my mom always says mute it", "she was like, um, mute it": "she was like mute it", "He told me to... mute it": "He told me to mute it", "turn it down to, like, thirty": "turn it down to thirty",
+                   "Search Netflix er for Dark": "Search Netflix for Dark", "search, well, YouTube for cats": "search YouTube for cats", "search uh like YouTube for cats": "search YouTube for cats", "search YouTube, so, for cats": "search YouTube for cats",
+                   "search for, you know, running shoes": "search for running shoes", "play, um, you know, some jazz": "play some jazz", "add milk to my er shopping list": "add milk to my shopping list"}.items():
+    check("a filler hides nothing: " + text, reflex.smooth(text) == same, reflex.smooth(text))
+for text in ("Like I said, okay, close the tab", "I don't like close talkers", "I don't know, like, close the tab", "play Uh Huh by Nelly", "play Hmm by Someone", "play Well, Well, Well by John Lennon", "search for er near me", "find the ER near me", "search for Oh, Hello on Broadway", "search for so long and thanks",
+             "type don't, like, worry", "write to Sam that I should, you know, call", 'type "should I, like, close it"', "yes you can. Um... close it", "I don't care. So, close the tab"):
+    check("and these words are meant: " + text, reflex.held_on(text) == text, reflex.held_on(text))
+check("um jammer lammy is still looked for", at_once("search for um jammer lammy") == at_once("search for jammer lammy") != [None])
+for text in ("Erm... pause it", "Um... pause it", "Hmm... pause it"): check("an order behind a sound is one: " + text, reflex.plain(reflex.gist(text)) == "pause it", reflex.plain(reflex.gist(text)))
+check("he looks for the next word", all(words.trails(x) for x in ("search for running shoes er", "play some jazz... erm", "search for shoes, hmm...")) and not any(words.trails(x) for x in ("how far is the ER", "find the er", "open the nearest ER")))
 check("\"click Go Go\" does not press Go", at_once("click Go Go", Shelf) == [None], at_once("click Go Go", Shelf))
 for text in ("s-s-stop", "St- stop", "s... s... stop", "st stop", "c-cancel that", "n-never mind", "stop, um, stop it"): check("a stop that is hard to say is one: " + text, words.is_stop(text))
 for text in ("s-stop and think", "stop um the music", "don't, uh, stop", "s, settings", "Uh, hold on."): check("no stop: " + text, not words.is_stop(text))

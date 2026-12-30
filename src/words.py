@@ -765,7 +765,7 @@ def is_goodbye(text):
     return bool(GOODBYE.match(" ".join(clean(tongue.en(steadied(text))))))
 
 
-TRAILS = re.compile(r"(?:\.\.+|\u2026)\W*$|\b(?:for|some|a|an|the|to|and|or|but|because|if|like|uh|um|uhm|with|of|my|your|our|their|saying|says|called|named|titled)\W*$|"
+TRAILS = re.compile(r"(?:\.\.+|\u2026)\W*$|\b(?:for|some|a|an|the|to|and|or|but|because|if|like|uh|um|uhm|with|of|my|your|our|their|saying|says|called|named|titled)\W*$|(?<!\bthe )(?<!\ban )\b(?:erm|hmm+|(?-i:er))\W*$|"
                     r"\b(?:an?|the|for|to|in|at|on|of|with|from) [a-z]{1,3}[-\u2013\u2014]\W*$|"
                     r"\b(?:what (?:time|day|date) (?:is|was) it|what(?:['\u2019]s| is| was) (?:the )?(?:time|date|weather|temperature|traffic)(?: like)?|how (?:hot|cold|late|early) is it) (?:in|at)\W*$|"
                     r"(?:^|[.,!?;]|\b(?:you|then|and|just|please|now|to|hey|okay|ok)\b)\s*search (?:up|on|in|through|(?:(?:on|in|through) )?(?:youtube|google|twitter|x|reddit|github|twitch|amazon))\W*$|"
