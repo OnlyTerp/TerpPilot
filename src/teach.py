@@ -163,6 +163,23 @@ def side(row, rows, alike=None):
     return [x for x in line(row) if whole(x) not in others][:6]
 
 
+def hit(rows, x, y):
+    """What can be pressed at this point, the smallest of them."""
+    there = [r for r in rows if r["role"] in PRESSED and r["at"][0] <= x < r["at"][2] and r["at"][1] <= y < r["at"][3]]
+    return min(there, key=lambda r: (r["at"][2] - r["at"][0]) * (r["at"][3] - r["at"][1]), default=None)
+
+
+def went(row, was, now, x, y):
+    """He pressed "Delete" next to Theo, and that line is gone before anybody could look: then the one below it, with the same button, stands under his mouse. row: what is there now. was, now: all that the window showed before and shows now.
+    Gives the one from before, if his press took it away: the one there now stood elsewhere, and what is above both has not moved. If that has, he only scrolled."""
+    old = hit(was, x, y)
+    if not old or old["id"] == row["id"] or (old["role"], whole(old["label"])) != (row["role"], whole(row["label"])) or any(r["id"] == old["id"] for r in now) or not any(r["id"] == row["id"] for r in was):
+        return None
+    places = {r["id"]: r["at"] for r in now}
+    above = [r for r in was if r["at"][3] <= old["at"][1] and r["id"] in places]
+    return old if above and all(places[r["id"]] == r["at"] for r in above) else None
+
+
 def rows_in(sight):
     return [*sight.body, *sight.tabs, *sight.extra]
 
@@ -416,14 +433,18 @@ class Watch:
                     break
                 row = self.row(el, hwnd)
                 if row["role"] in PRESSED:
+                    before = self.snap.get(hwnd)
+                    if before and (old := hit(rows_in(before), x, y)) and old["id"] != row["id"] and (now := self.read(hwnd)):
+                        if gone := went(row, rows_in(before), rows_in(now), x, y):
+                            self.snap[hwnd] = before        # what stood next to it is told by that one
+                            return gone
                     return row
                 first = first or row
                 el = a.ControlViewWalker.GetParentElementBuildCache(el, a.wanted)
         except (page.comtypes.COMError, ValueError):
             pass
         sight = self.snap.get(hwnd)             # it is gone already, so as it was a moment ago
-        there = [r for r in rows_in(sight) if r["role"] in PRESSED and r["at"][0] <= x < r["at"][2] and r["at"][1] <= y < r["at"][3]] if sight else []
-        return min(there, key=lambda r: (r["at"][2] - r["at"][0]) * (r["at"][3] - r["at"][1]), default=first)
+        return sight and hit(rows_in(sight), x, y) or first
 
     def about(self, row, hwnd):
         """Everything that helps to find this control again."""
@@ -497,12 +518,14 @@ class Watch:
         """A box he ticked: is it on now? A slow app shows it a moment after the press."""
         for x in list(self.ticks):
             until, d, row, was = x
-            try:
-                d["on"] = row["el"].GetCurrentPropertyValue(page.TOGGLE) == 1
-            except page.comtypes.COMError:
-                d["on"] = was
-            if last and d["on"] == was:
-                d["on"] = not was
+            while True:
+                try:
+                    d["on"] = row["el"].GetCurrentPropertyValue(page.TOGGLE) == 1
+                except page.comtypes.COMError:      # it is gone: the other way round than before
+                    d["on"] = not was
+                if not last or d["on"] != was or time.time() > until:
+                    break
+                time.sleep(.05)                     # "done" right behind the press. The same as before can also mean that it was read after the press, so it gets its time
             if last or d["on"] != was or time.time() > until:
                 self.ticks.remove(x)
 

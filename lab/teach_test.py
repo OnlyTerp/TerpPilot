@@ -226,6 +226,20 @@ def test_later():
         except Trouble: return "stop"
     def b(name, role="Button", hint="", id=1, y=40): return box(id, role, name, 0, y, hint=hint)
     head = box(90, "Text", "Letter from Maya", 0, 0)
+    lines = lambda names, up=0, first=0: [box(80, "Text", "Orders", 0, 0 - up), *(x for n, (i, name) in enumerate(names) for x in (box(i, "Text", name, 0, 40 + 40 * n - up), box(i + 1, "Button", "Delete", 300, 40 + 40 * n - up)))]
+    three = [(10, "Maya"), (20, "Theo"), (30, "Priya")]
+    def whose(now, was=lines(three)):
+        """He presses the second Delete, and by the time anybody looks the page is like this. Next to whom was it?"""
+        W = teach.Watch.__new__(teach.Watch); see = lambda rows: types.SimpleNamespace(body=rows, tabs=[], extra=[], title="", url=""); W.closed, W.steps = lambda h: "", []; W.snap, W.apps, W.host = {1: see(was)}, {1: ("chrome.exe", 1)}, types.SimpleNamespace(hands=None)
+        at_ = next(r for r in was if r["id"] == 21)["at"]; x, y = at_[0] + 2, at_[1] + 2; W.row = lambda el, hwnd: el
+        real = teach.Sight, page.client, teach.gaming.closed, W.snap[1]; teach.gaming.closed = lambda h: False; teach.Sight = lambda *a: types.SimpleNamespace(once=lambda: see(now))
+        page.client = lambda: types.SimpleNamespace(wanted=0, ElementFromPointBuildCache=lambda p, w: Live(teach.hit(now, x, y)))
+        try: return W.about(W.under(x, y, 1), 1)["side"]
+        finally: teach.Sight, page.client, teach.gaming.closed = real[:3]
+    class Live(dict): CachedControlType = 50000
+    ok("his press took the line away: the step is about that line, and not the one that moved up", whose(lines([three[0], three[2]])) == ["Theo"], whose(lines([three[0], three[2]])))
+    ok("  nothing changed: his line", whose(lines(three)) == ["Theo"], whose(lines(three)))
+    ok("  he had scrolled: the line that is there", whose(lines(three, up=40)) == ["Priya"], whose(lines(three, up=40)))
     def swapped(old, new, role="Button", hint="", now=None, **more): return later([b(old, role, hint), head], [b(new, role, hint if now is None else now), head], **more)
     got = {(x, y): swapped(x, y) for x, y in (("Reply", "Reply all"), ("Don't save", "Save"), ("Save", "Don't save"), ("Archive", "Archive all"), ("Share", "Stop share"), ("Page 2", "Page 3"), ("Order 1042", "Order 1043"), ("Pick 9:30 slot", "Pick 10:30 slot"))}
     ok("another thing in the same place is not pressed", not any(got.values()), got)
@@ -294,7 +308,7 @@ def test_page():
     threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", PORT), functools.partial(quiet, directory=LAB)).serve_forever, daemon=True).start()
     at = f"http://127.0.0.1:{PORT}/teach.html"
     hands = Hands("teachlab"); hands.call("set_agent_cursor_enabled", enabled=False)
-    pid, hwnd = lc.reuse(hands, at); d = Desktop(hands, only={pid}); d.front = hwnd; d.opener = lc.tab
+    pid, hwnd = lc.reuse(hands, at); d = Desktop(hands, only={pid}); d.front = hwnd; d.opener = lc.tab; d.here = lambda url, current: lc.tab(url)
     d.front_of = lambda x: (setattr(d, "front", x["window_id"]), d.at(x))[1]
     def js(code):
         tab = lc.Tab(next(p for p in lc.pages() if "teach.html" in p["url"])["webSocketDebuggerUrl"])
@@ -329,8 +343,8 @@ def test_page():
         ok("named afterwards", host.habits.steps("say good morning") == ['Type "good morning" in Write to the team', "Press Enter in Write to the team, after your yes"], host.habits.state["routines"].get("say good morning", {}).get("steps"))
         said = host.run("say good morning"); ok("enter in a chat, after a yes", js("S.said") == ["good morning"] * 2 and len(host.asked) == 1 and "good morning" in host.asked[0][0], (said, host.asked))
 
-        visit(); host.do("watch me do this: clear out Theo"); him.press("Delete", nth=1); host.do("done"); visit("?v=2"); said = host.run("clear out Theo")
-        ok("the step says whose", host.habits.steps("clear out Theo") == ['Press "Delete" next to "Theo Lindqvist", after your yes'], host.habits.steps("clear out Theo"))
+        visit(); host.do("watch me do this: clear out Theo"); him.press("Delete", nth=1); hit = js("S.gone"); host.do("done"); visit("?v=2"); said = host.run("clear out Theo")
+        ok("the step says whose", host.habits.steps("clear out Theo") == ['Press "Delete" next to "Theo Lindqvist", after your yes'], (host.habits.steps("clear out Theo"), "his own press took", hit))
         ok("the Delete next to Theo, wherever that is now", js("S.gone") == ["Theo Lindqvist"] and len(host.asked) == 1, (js("S.gone"), said))
         visit("?v=2&no=1"); said = host.run("clear out Theo"); ok("Theo is not there: nothing is pressed", js("S.gone") == [] and "stopped at step 1" in said, said)
 
