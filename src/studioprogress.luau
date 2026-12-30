@@ -111,7 +111,7 @@ function Progress.start()
     else
         local service = game:GetService('DataStoreService')
         local key = script:GetAttribute('Namespace')
-        pool = Progress.new(service:GetDataStore('TerpPilotGame_' .. key), game.JobId, os.time, task.wait, function()
+        pool = Progress.new(service:GetDataStore('Progress_' .. key), game.JobId, os.time, task.wait, function()
             return math.min(service:GetRequestBudgetForRequestType(Enum.DataStoreRequestType.StandardRead),
                 service:GetRequestBudgetForRequestType(Enum.DataStoreRequestType.StandardWrite))
         end)

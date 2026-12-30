@@ -83,6 +83,7 @@ one('weather','Rain',builds=60),one('weather','Blizzard',kind='snow',faster=2,st
 one('sounds','Hum',kind='hum',where='place',width=20),one('sounds','HighWind',where='high',width=40),
 one('sign','Rules',text='Be kind\nNo running'),one('sign','Pointer',style='arrow',text='Start here',motion='bob'),one('sign','Note',style='note',text='The code is 4821'),one('sign','ShopSign',style='wall',text='Shop',color='red'),
 *[one('prop','My'+w.title(),what=w,count=2 if i%3==0 else 1) for i,w in enumerate("bench lamp campfire tree bush flower rock crystal fence bridge ladder house cave tower waterfall pond fountain statue flag windmill scarecrow barrel arch cloud butterfly ring sofa table wall path mushroom pillar".split())],
+dict(blocks=[B('button','Workbench',style='bench'),B('prop','Camp',what='campfire')],links=[['Workbench','Camp']]),dict(blocks=[B('tool','Sword',damage=100),B('timer','Wave',seconds=8,again='yes',pause=0),B('enemy','Zombie',count=2)],links=[['Wave','Zombie']]),
 one('vehicle','RaceCar',speed=70),one('vehicle','Karts',style='kart',count=2,color='blue'),
 one('effect','Volcano',every=5,sound='boom',shake='yes',burst='smoke'),dict(blocks=[KNOB,B('effect','Bang',flash='yes',blast='yes',dark=1)],links=[['RedKnob','Bang']]),
 one('ability','AirJump',sound='whoosh',power=45),one('ability','Run',what='sprint',power=28,stamina=4),one('ability','Float',what='glide',power=12),one('ability','Dash',what='dash',key='Q',power=80),one('ability','Sneak',what='crouch',key='C'),one('ability','Dust',what='landing',power=15,burst='dust'),
@@ -93,7 +94,7 @@ one('respawn','Back',seconds=4,dark='yes'),one('saving','Keep',keeps='Coins, Win
 OUT = [[B('button','Knob')],[B('zone','Spotted')],[B('timer','Clock',seconds=5)],[B('pickup','Coin',count=3)],[B('chest','Loot',gives='Gems')],[B('mover','Lift',way='up')],[B('door','Entry',opens='touch')],[B('platforms','Crumble',kind='falls')],[B('bouncer','Tramp')],[B('hazard','Acid',style='acid',damage=5)],
  [B('teleporter','Warp')],[B('checkpoint','Flagpost')],[B('tool','Blade')],[B('boost','SpeedPad',style='pad')],[B('npc','Smith')],[B('enemy','Zombie'),B('tool','Sword',damage=100)],[B('shop','Store',items=[dict(name='Pass',price=5,does='link')])],[B('machine','Factory')],[B('quest','Hunt',counts='Gems',target=2)],
  [B('menu','Chooser',entries=[dict(text='Go',does='link')])],[B('teams','Sides',choose='pads')],[B('sky','DayNight',minutes=2)],[B('vehicle','Car')],[B('ability','AirJump')],[B('effect','Rumble',every=4)],[B('respawn','Comeback')]]
-IN = [B('door','Gate'),B('timer','Rush',seconds=9),B('chest','Prize',gives='Stars'),B('mover','Cart'),B('pickup','Drop',count=2),B('platforms','Bridge',kind='falls',space=0),B('hazard','Laser',style='laser',damage=10),B('teleporter','Hop'),B('spawner','Rocks'),B('tool','Torch',style='torch',damage=0),B('boost','HighJump',what='jump',to=20),B('npc','Guide'),
+IN = [B('door','Gate'),B('timer','Rush',seconds=9),B('chest','Prize',gives='Stars'),B('mover','Cart'),B('pickup','Drop',count=2),B('platforms','Bridge',kind='falls',space=0),B('prop','Statue',what='statue'),B('hazard','Laser',style='laser',damage=10),B('teleporter','Hop'),B('spawner','Rocks'),B('tool','Torch',style='torch',damage=0),B('boost','HighJump',what='jump',to=20),B('npc','Guide'),
  B('enemy','Slimey',style='slime'),B('pet','Kitty'),B('quest','Count',target=5),B('display','Banner',shows='text',text='Look out'),B('sky','Dusk',minutes=0,tint='red'),B('weather','Drizzle'),B('sounds','Breeze'),B('vehicle','Kart',style='kart'),B('effect','Bang',flash='yes',sound='boom')]
 
 # A dead player has no body to move, one who sits can't sit again, each bounce starts a clock anew, and there is one sky
@@ -228,6 +229,43 @@ class Pairs(unittest.TestCase):
             for (a, x), bad in zip(jobs, pool.map(lambda j: played(plan([*j[0], j[1]], [[j[0][0]["name"], j[1]["name"]]]), " sets off "), jobs)):
                 with self.subTest(f"{a[0]['name']} -> {x['name']}"):
                     self.assertEqual(bad, [])
+
+
+GAMES = {
+    "coal, iron, drill": dict(blocks=[B("button", "CoalRock", style="rock", text="Mine", gives="Coal", wait=1), B("button", "Smelter", style="furnace", text="Smelt", needs="Coal", takes="yes", gives="Iron"), B("button", "Stall", style="counter", text="Sell", needs="Iron", all="yes", gives="Coins", worth=5),
+                                      B("shop", "DrillShop", items=[dict(name="Faster Drill", price=20, does="speed", to=24)])]),
+    "gems, chest, bonus island": dict(blocks=[B("pickup", "Gem", style="gem", gives="Gems", count=6, glow="yes"), B("chest", "GemChest", needs="Gems", amount=5, takes="yes"), B("teleporter", "IslandGate", to="Island"), B("prop", "Island", what="tower")], links=[["GemChest", "IslandGate"]]),
+    "keys, doors, coins": dict(blocks=[B("pickup", "DoorKey", style="key", gives="Keys", count=4, spread="scatter"), B("door", "VaultA", needs="Keys", takes="yes", opens="use"), B("door", "VaultB", needs="Keys", takes="yes", opens="use", at="next to VaultA"), B("pickup", "Coin", gives="Coins", at="behind VaultA"), B("leaderboard", "Ranks", shows="Coins")]),
+    "survival": dict(blocks=[B("button", "OakTree", style="tree", text="Chop", gives="Wood"), B("button", "CraftTable", style="bench", needs="Wood", amount=3, takes="yes", text="Craft"), B("prop", "Camp", what="campfire"), B("timer", "Wave", seconds=30, again="yes", begins="once"), B("enemy", "Zombie", count=3, speed=5), B("tool", "Sword")],
+                     links=[["CraftTable", "Camp"], ["Wave", "Zombie"]]),
+    "obby": dict(blocks=[B("platforms", "First", count=5), B("platforms", "Second", count=3, kind="falls"), B("mover", "Ferry"), B("platforms", "Last", count=3, at="after Ferry"), B("checkpoint", "Flagpost", at="on Second"), B("hazard", "Lava", at="under First"), B("pickup", "Coin", at="on First"), B("timer", "Clock", seconds=300)]),
+    "tycoon": dict(blocks=[B("machine", "Factory"), B("shop", "UpgradeShop", items=[dict(name="Boots", price=15, does="speed", to=22), dict(name="Trail", price=25, does="trail")]), B("leaderboard", "Ranks"), B("door", "OfficeDoor", needs="Coins", amount=10, takes="yes")]),
+    "quest": dict(blocks=[B("npc", "Elder", says=["Bring me 4 mushrooms"], needs="Mushrooms", amount=4, takes="yes", gives="Coins", worth=50), B("pickup", "Mushroom", style="fruit", gives="Mushrooms", count=6), B("shop", "Store", items=[dict(name="Potion", price=30, does="jump", to=15)])]),
+}
+
+
+@unittest.skipUnless(luau(), "needs TERPPILOT_LUAU")
+class Games(unittest.TestCase):
+    """A whole small game from the first step to the end, and nothing is given to the player."""
+
+    def test_played_through(self):
+        for name, g in GAMES.items():
+            with self.subTest(name):
+                made = b.assembled(plan(g["blocks"], g.get("links", ()), game=True))
+                self.assertEqual([f"{list(d.steps)}: {v}" for d, v in zip(made.wish.demands, made.verdicts) if v] + list(made.faults), [])
+                self.assertIn("nothing given", made.wish.demands[-1].want)
+                self.assertFalse([x for x in made.wish.demands[-1].steps if x.startswith("set ")])
+
+    def test_a_game_that_stops_halfway_is_caught(self):
+        for name, old, new, why in (("coal, iron, drill", "(have - 1) * WORTH", "0", "me.Coins"), ("quest", "+ WORTH)", "+ 0)", "me."), ("obby", "SPOTS[i]", None, "cross First2")):
+            p = b.mended(replace(plan(GAMES[name]["blocks"], GAMES[name].get("links", ()), game=True)))
+            p, _ = b.laid(p)
+            if new is None:                     # the second platform hangs far too high
+                p = replace(p, uses=tuple(replace(u, spots=(u.spots[0], (u.spots[1][0], 60, u.spots[1][2]), *u.spots[2:])) if u.name == "First" else u for u in p.uses))
+            parts = tuple((k, c.replace(old, new) if new and k[0] == "server" else c) for k, c in b.compiled(p))
+            d, _ = w.demand("x", "x", b.Walk(p).run())
+            r = w.Rehearsal(w.Wish("x", p.name, demands=(d,), limits=()), parts, ours=True)
+            self.assertIn(why, r.played(r.tree()[0])[0][0], name)
 
 
 if __name__ == "__main__":

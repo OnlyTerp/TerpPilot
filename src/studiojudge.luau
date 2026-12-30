@@ -674,6 +674,10 @@ local function touch(x, hold)
     elseif zone and solid then
         put(Vector3.new(zone.Position.X, (ground(zone.Position, {zone}) or zone.Position.Y - 3) + 3.05, zone.Position.Z))
     elseif not solid then
+        for _, o in {{0, 0}, {.4, 0}, {-.4, 0}, {0, .4}, {0, -.4}, {.44, .44}, {-.44, .44}, {.44, -.44}, {-.44, -.44}} do
+            local spot = at + Vector3.new(size.X * o[1], 0, size.Z * o[2])      -- a pool with something built over its middle
+            if math.min(size.X, size.Z) < 8 or (ground(spot) or at.Y) <= top + .1 then at = spot break end
+        end
         put(Vector3.new(at.X, math.max(at.Y, (ground(at) or at.Y - 3) + 2.95), at.Z))
     elseif not wall and not cast(Vector3.new(at.X, top + .3, at.Z), Vector3.new(0, 4, 0), {x}) then
         put(Vector3.new(at.X, top + 3.4, at.Z))
@@ -721,16 +725,19 @@ acts = {
         if not at or not alive() then return 'there is no platform or player' end
         local actor = human()
         local since = host.clock()
-        repeat                                  -- a moving one is awaited, one that is gone too
-            at = box(x)
-            local far = body().Position - at
+        while host.clock() - since < 25 and human() == actor and actor.Health > 0 and body() do
+            at = box(x)                         -- up to the edge first; a moving one is awaited there, one that is gone too
+            local far = at - body().Position
             local reach = Vector3.new(math.max(0, math.abs(far.X) - size.X / 2), 0, math.max(0, math.abs(far.Z) - size.Z / 2)).Magnitude
-            if reach < 8.5 and there(x) and fact.solid(x) then break end
-            task.wait(.05)
-        until host.clock() - since > 25 or human() ~= actor
+            local way = Vector3.new(far.X, 0, far.Z).Unit
+            local feet, ahead = body().Position.Y - 3, ground(body().Position + way * 1.1 - Vector3.new(0, 5, 0))
+            local edge = not ahead or ahead < feet - .6
+            if reach < (if edge then 8.5 else 3) and there(x) and fact.solid(x) then break end
+            actor:MoveTo(if edge then body().Position else at)
+            task.wait(.04)
+        end
         if human() ~= actor or actor.Health <= 0 or not body() then return 'the player died' end
         actor:MoveTo(at)
-        task.wait(.1)
         host.key('Space', true)
         task.wait(.1)
         host.key('Space', false)

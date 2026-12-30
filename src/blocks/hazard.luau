@@ -2,8 +2,8 @@
 -- has | look in out react
 -- style | lava acid spikes laser saw bar fire | lava | what it looks like
 -- damage | 0..100 | 100 | health it takes each second, 100 = it kills at once
--- width | 3..70 | 12 | studs to the side
--- long | 1..70 | 12 | studs away from the player
+-- width | 3..160 | 12 | studs to the side
+-- long | 1..160 | 12 | studs away from the player
 -- moves | still spins slides spreads rises | still | spreads = it slowly gets wider, rises = it slowly gets higher
 -- speed | 0.1..20 | 3 | how fast it moves: for spins 3 is one turn in two seconds, for the others studs a second
 -- off | 0..60 | 0 | seconds it is harmless in turns, 0 = always dangerous

@@ -1,7 +1,7 @@
 -- teleporter | a pad or portal that takes players to its exit or to another block
 -- has | look in out gate react
 -- style | pad portal | pad | what it looks like
--- to | name | none | the name of another block to come out at. none = it gets an exit pad of its own
+-- to | name | none | the name of another block to come out at. the exit pad lies on it or beside it. none = the exit pad lies somewhere free
 -- twoway | yes no | no | the exit pad leads back
 === build
 local function gate(name, at)
@@ -20,7 +20,7 @@ local function gate(name, at)
     return floor
 end
 local heart = gate(NAME .. "In", v3(0, 0, 0))
-if TO == "none" then gate(NAME .. "Out", v3(EXIT[1], EXIT[2], EXIT[3])) end
+gate(NAME .. "Out", v3(EXIT[1], EXIT[2], EXIT[3]))
 finish(heart)
 === server
 --use player
@@ -35,12 +35,7 @@ finish(heart)
 --use happened
 local ready = {}
 local function goal(back)
-    if back then return heart.CFrame end
-    --if to=none
-    return block[NAME .. "Out"].CFrame
-    --else
-    return build[TO]:GetPivot()
-    --end
+    return if back then heart.CFrame else block[NAME .. "Out"].CFrame
 end
 local function send(player, back)
     if not player or not rootOf(player) or time() < (ready[player] or 0) then return end

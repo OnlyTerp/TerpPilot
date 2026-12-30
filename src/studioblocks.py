@@ -314,7 +314,7 @@ This is all that will be built, exactly. Every line really happens:
 {told}
 
 First write PLAY and in one or two sentences what a player sees and hears when he tries just what that sentence is about.
-Then compare PLAY with the sentence. Is a thing, behaviour, property, colour, number, condition or moment that he asked for not there, or does something else happen than he said? The right name on a thing that does not do what he said is a miss. Other words for the same are no miss (beaten = dies, walk into = grab, at 5 and then over from 0 = every fifth). Neither are: why he wants it, how it should feel, small talk, how it is made, more than he asked for, and that this one is new while his is in his game.
+Then compare PLAY with the sentence. Is a thing, behaviour, property, colour, number, condition or moment that he asked for not there, or does something else happen than he said? The right name on a thing that does not do what he said is a miss. So is a thing he names that stands nowhere, also when it is only what the rest belongs to: the door for a sign at the door, the obby with its sections for a checkpoint after each section, the farm for a scarecrow in the farm. Other words for the same are no miss (beaten = dies, walk into = grab, at 5 and then over from 0 = every fifth). Neither are: why he wants it, how it should feel, small talk, how it is made, more than he asked for, and that this one is new while his is in his game.
 {hints}Then answer OK, or one line for each miss, at most three:
 MISSING "the whole phrase of his that is not fulfilled, copied" | what happens instead'''
 FIX = '''
@@ -435,8 +435,6 @@ def understood(text, reply, game=False):
     pairs = lambda key: tuple((str(x[0]).strip(), str(x[1]).strip()) for x in data.get(key) or () if isinstance(x, (list, tuple)) and len(x) == 2 and str(x[0]).strip())
     uses = [replace(u, at=re.sub(r"\w+(?=(?:\s+\d+)?$)", lambda m: names.get(m[0].casefold(), m[0]), u.at)) if u.at else u for u in uses]
     title = " ".join(re.findall(r"[A-Za-z0-9]+", str(data.get("name") or ""))[:4])[:32] or "New Part"
-    if title.casefold().replace(" ", "") in [u.name.casefold() for u in uses]:
-        title = (title + " Set")[:32]
     plan = mended(Plan(text, title, tuple(uses), tuple(dict.fromkeys(links)), pairs("code"), pairs("cannot"), game=game))
     if not plan.uses and not plan.code and not plan.cannot:
         wrong.append("there is nothing in it")
@@ -526,11 +524,13 @@ def mended(plan):
     if plan.game:
         kinds = [u.kind for u in uses]
         if "platforms" in kinds:                # an obby has a beginning and an end
-            rows = [u for u in uses if u.kind == "platforms"]
+            rows = [u for u in uses if u.kind == "platforms" or u.kind == "mover" and (not u.at or u.at.startswith("after"))]
+            while rows[0].kind == "mover":
+                rows.append(rows.pop(0))
             for a, b in zip(rows, rows[1:]):
                 if not b.at:
                     uses[uses.index(b)] = replace(b, at=f"after {a.name}")
-            last = rows[-1].name
+            last = [x for x in rows if x.kind == "platforms"][-1].name
             ends = [i for i, u in enumerate(uses) if u.kind == "zone"]
             if not ends:
                 uses.append(fresh("zone", "Finish", here(), style="finish", at=f"on {last}", message="You made it!", gives="Wins"))
@@ -538,7 +538,7 @@ def mended(plan):
                 uses[ends[-1]] = replace(uses[ends[-1]], at=f"on {last}")
             for i, u in enumerate(uses):
                 if u.kind == "checkpoint" and not where(u):
-                    uses[i] = replace(u, at=f"on {rows[len(rows) // 2].name}")
+                    uses[i] = replace(u, at=f"on {[x for x in rows if x.kind == 'platforms'][sum(x.kind == 'platforms' for x in rows) // 2].name}")
                 if u.kind == "hazard" and not where(u) and u["style"] in ("lava", "acid", "spikes"):
                     uses[i] = replace(u, at=f"under {rows[0].name}")
         want = {}
@@ -588,6 +588,8 @@ def settled(plan):
             s["text"] = "Health"
         if u.kind == "display" and s["shows"] in ("number", "players", "speed") and not s["text"]:
             s["text"] = dict(number=s["number"], players="Players", speed="Speed")[s["shows"]]
+        if u.kind == "enemy" and s["begins"] == "signal" and "back" not in u.given:
+            s["back"] = 0                       # they come again with the next wave
         if u.kind == "display" and s["below"] and s["color"] in ("red", "pink", "magenta"):
             s["color"] = "green"                # or nobody would see it flash red
         uses.append(replace(u, set=s))
@@ -726,7 +728,7 @@ def laid(plan, old=None):
     """Gives every block its place. The route of an obby winds through the ground; what belongs to a thing stands by it.
     old: the version that stands there already. What did not get another place or size stays where it is."""
     ground, done, rects = Ground(), {}, {}
-    route = None                                # x, z and direction where the next platform goes
+    route = None                                # x, z, half the size of the last one, and the way: -1 away, 1 back
     by = {u.name.casefold(): u for u in plan.uses}
 
     def settle(u, x, z, y=0, area=None, more=()):
@@ -735,25 +737,28 @@ def laid(plan, old=None):
         rects[u.name.casefold()] = (x, z, wide, deep)
         done[u.name.casefold()] = replace(u, spot=(x, y, z), **dict(more))
 
-    def walk(u):
+    def onward(half, space):
+        """The next place on the route, for something that reaches `half` studs from its middle. Columns go away from the start and back,
+        and never closer to it than the first one, or he could jump straight to the end."""
         nonlocal route
+        if route is None:
+            route = [0, -(11 + half), half, -1]
+            return route[0], route[1]
+        x, z, last, way = route
+        step = last + space + half
+        if way < 0 and z - step - half < -78 or way > 0 and z + step + half > -9:
+            x, way = x + step, -way
+        else:
+            z += way * step
+        route = [x, z, half, way]
+        return x, z
+
+    def walk(u):
         s, spots = u.set, []
-        pitch, half = s["width"] + s["space"], s["width"] / 2
         for i in range(s["count"]):
-            if route is None:
-                route = [0, -(8 + 3 + half), 0, half, 0]          # x, z, y, half of the last one, direction: 0 away, 1 back
-            else:
-                step, y = route[3] + (s["space"] if i or route[3] == half else s["space"]) + half, 2 + i * s["climb"]
-                x, z = route[0], route[1]
-                sign = -1 if route[4] == 0 else 1
-                if abs(z + sign * step) + half > 39 or route[4] == 1 and z + step > 34:
-                    x += step
-                    route[4] = 1 - route[4]
-                else:
-                    z += sign * step
-                route[0], route[1], route[3] = x, z, half
-            spots.append((route[0], 2 + i * s["climb"], route[1]))
-            ground.take(route[0], route[1], s["width"], s["width"])
+            x, z = onward(s["width"] / 2, s["space"])
+            spots.append((x, 2 + i * s["climb"], z))
+            ground.take(x, z, s["width"], s["width"])
         xs, zs = [p[0] for p in spots], [p[2] for p in spots]
         rects[u.name.casefold()] = ((min(xs) + max(xs)) / 2, (min(zs) + max(zs)) / 2, max(xs) - min(xs) + s["width"], max(zs) - min(zs) + s["width"])
         done[u.name.casefold()] = replace(u, spots=tuple(spots))
@@ -769,7 +774,7 @@ def laid(plan, old=None):
             rects[u.name.casefold()] = (x, z, wide, deep)
             done[u.name.casefold()] = replace(u, spot=o.spot, spots=o.spots, exit=o.exit)
     course = any(u.kind in ("checkpoint", "hazard", "zone", "mover", "platforms") and where(u) and by.get(where(u)[1].casefold()) and by[where(u)[1].casefold()].kind == "platforms" for u in plan.uses) or plan.game
-    todo = sorted((u for u in plan.uses if u.name.casefold() not in done), key=lambda u: (u.kind != "platforms", where(u) is not None))
+    todo = sorted((u for u in plan.uses if u.name.casefold() not in done), key=lambda u: (u.kind != "platforms", u.kind == "hazard" and where(u) is not None, u["to"] not in (None, "none") and u.kind == "teleporter", where(u) is not None))
     for _ in range(len(todo) + 1):
         for u in list(todo):
             at = where(u)
@@ -795,11 +800,13 @@ def laid(plan, old=None):
                 if other.kind == "platforms" and way in ("on", "after", "above"):
                     n = len(other.spots)
                     if u.kind == "mover" and way == "after":
-                        x, y, z = other.spots[-1]
-                        gone = u["width"] / 2 + other["width"] / 2 + 4
-                        settle(u, x + (0 if u["way"] != "side" else -u["studs"] / 2), z - gone, y - .5)
-                        if route:
-                            route = [x, z - gone - (u["studs"] if u["way"] == "away" else 0), y, u["width"] / 2, 0]
+                        u = replace(u, set=u.set | (dict(way="up", studs=min(u["studs"], 10)) if u["way"] == "up" else dict(studs=min(u["studs"], 16))))
+                        gone = u["studs"] if u["way"] == "away" else 0        # it rides along the route, or to and fro across it
+                        x, z = onward((u["width"] + gone) / 2, 3.5)
+                        first = z + gone / 2 if gone else z
+                        if route[3] > 0 and gone:           # on the way back the far end comes first
+                            first = z + gone / 2
+                        settle(u, x - (u["studs"] / 2 if u["way"] == "side" else 0), first, other.spots[-1][1] - .5, area=(u["width"], u["width"] + gone, 2))
                         continue
                     if u.kind == "checkpoint":
                         many = min(u["count"], max(1, n - 1))
@@ -835,11 +842,12 @@ def laid(plan, old=None):
                 if way in ("under", "around"):
                     if u.kind == "hazard":
                         u = replace(u, set=u.set | {k: round(max(u[k], v + 10)) if k not in u.given else u[k] for k, v in (("width", min(60, ow)), ("long", min(60, od)))})
-                        if other.kind == "platforms":       # the way to the first one has to stay dry
-                            low = max(oz + od / 2 + 3, 0) if False else oz + od / 2 - 1.5
-                            long = min(70, max(8, u["long"]))
-                            u = replace(u, set=u.set | dict(long=long))
-                            oz = low - long / 2
+                        if other.kind == "platforms":       # under the whole route, and the way to the first one stays dry
+                            all_ = [rects[x.name.casefold()] for x in done.values() if x.kind == "platforms" and x.spots] if plan.game else [rects[at[1].casefold()]]
+                            left, right = min(r[0] - r[2] / 2 for r in all_) - 6, max(r[0] + r[2] / 2 for r in all_) + 6
+                            far, near_ = min(r[1] - r[3] / 2 for r in all_) - 6, max(r[1] + r[3] / 2 for r in all_) - 1
+                            ox, oz = (left + right) / 2, (far + near_) / 2
+                            u = replace(u, set=u.set | dict(width=round(right - left), long=round(near_ - far)))
                     elif u.kind == "prop":
                         u = replace(u, set=u.set | dict(width=min(60, round(max(ow, od) + 6))))
                     elif u.kind in ("zone", "boost"):
@@ -866,10 +874,15 @@ def laid(plan, old=None):
                 if u.kind == "teleporter":
                     x, z = ground.near(0, -16, 10, 10)
                     settle(u, x, z, area=(10, 10, 1))
-                    ex, ez = ground.near(x + 26 if x <= 0 else x - 26, z - 12, 10, 10) if u["to"] == "none" else (x, z)
-                    if u["to"] == "none":
+                    goal, ey = done.get(u["to"].casefold()), 0
+                    if goal and goal.kind == "platforms":
+                        ex, ey, ez = goal.spots[0][0], goal.spots[0][1] + .5, goal.spots[0][2]
+                    elif goal and goal.kind == "prop" and goal["what"] in ("tower", "house", "cave"):
+                        ex, ez, ey = goal.spot[0], goal.spot[2] - (0 if goal["what"] == "tower" else 2), goal.spot[1] + (30.5 if goal["what"] == "tower" else .4)
+                    else:
+                        ex, ez = ground.near(*(goal.spot[0::2] if goal else (x + 26 if x <= 0 else x - 26, z - 12)), 10, 10, front=False)
                         ground.take(ex, ez, 10, 10)
-                    done[u.name.casefold()] = replace(done[u.name.casefold()], exit=(ex - x, 0, ez - z))
+                    done[u.name.casefold()] = replace(done[u.name.casefold()], exit=(ex - x, ey, ez - z))
                 elif u.kind == "checkpoint":
                     spots = []
                     for i in range(u["count"]):
@@ -1129,7 +1142,7 @@ def tell(u, plan):
         bouncer=lambda: f"{look}{dict(trampoline='trampoline', pad='jump pad', mushroom='mushroom', spring='spring')[s['style']]}. Each time a player lands on it, it throws him {s['studs']} studs up" + (f" and forward at speed {s['ahead']}" if s["ahead"] else "") + (". In that moment it squashes flat, a squish, and springs back" if s["squish"] else ""),
         hazard=lambda: f"{c} {dict(lava='lava', acid='acid', spikes='spikes', laser='laser beam', saw='saw blade', bar='turning bar', fire='fire')[s['style']]}, {s['width']} studs wide, that " + ("kills at once" if s["damage"] >= 100 else "hurts nobody" if not s["damage"] else f"takes {s['damage']} health a second") + dict(still="", spins=", spinning", slides=", sliding to and fro", spreads=f", slowly spreading by {s['speed']} studs a second", rises=f", slowly rising by {s['speed']} studs a second")[s["moves"]]
             + (f". It is harmless for {s['off']} seconds and dangerous for {s['on']} in turns, flashing {s['warns']} seconds before" if s["off"] else "") + (f". It starts {when}" if s["begins"] == "signal" else ""),
-        teleporter=lambda: f"{look}glowing {'portal' if s['style'] == 'portal' else 'pad with a ring'} with sparkles swirling over it that takes players to " + ("its exit pad" if s["to"] == "none" else s["to"]) + (" and back" if s["twoway"] else ", one way") + (f", also {when}" if source else ""),
+        teleporter=lambda: f"{look}glowing {'portal' if s['style'] == 'portal' else 'pad with a ring'} with sparkles swirling over it that takes players to " + ("its exit pad" if s["to"] == "none" else "an exit pad at " + s["to"]) + (" and back" if s["twoway"] else ", one way") + (f", also {when}" if source else ""),
         checkpoint=lambda: f"{many(s['count'], 'checkpoint')} ({dict(flag='a flag on a pad', pad='a pad', arch='an arch')[s['style']]}): a player who dies comes back at the last one he reached. When he reaches it, it turns {s['lit']}" + (" and its flag waves" if s["style"] != "pad" else ""),
         spawner=lambda: f"{c} {dict(rock='rocks', ball='balls', crate='crates', fruit='fruit', meteor='burning meteors')[s['what']]} that fall from the sky " + (f"one every {s['every']} seconds" if s["begins"] == "once" else f"one each time {source}") + f", spread over {s['width']} studs, at most {s['most']} at once, each gone after {s['lasts']} seconds" + (f". One that hits a player takes {s['hurts']} health" if s["hurts"] else ""),
         tool=lambda: f"a {c} {s['style']} " + ("that every player has from the start" if s["from"] == "start" else f"that the player gets {when}") + f", with a pause of {s['wait']} seconds between two uses" + (f". A hit takes {s['damage']} health from an enemy" if s["damage"] else "") + (", with a shining trail behind the swing" if s["trail"] else "") + (f". It is used up after {many(s['uses'], 'use')}" if s["uses"] else ""),
@@ -1138,7 +1151,7 @@ def tell(u, plan):
         npc=lambda: f"a {big}friendly figure in {s['shirt']} clothes named {s['label'] or u.name}. " + ("He speaks when a player comes close" if s["talks"] == "near" else "A player talks to him with a key") + ": " + " / ".join(f'"{x}"' for x in s["says"]) + (" ({name} becomes the player's name)" if any("{name}" in x for x in s["says"]) else "") + (". He waves with his arm when a player comes close" if s["waves"] else "") + (". He walks about around his place" if s["wanders"] else "")
             + (". A shining ! is above his head until the player has talked to him" if s["mark"] else "") + (f". He wants {s['amount']} {s['needs']}" + (" and takes them" if s["takes"] else "") + f", then says \"{s['thanks']}\"" if s["needs"] else "") + (f". He also speaks {when}" if source else ""),
         enemy=lambda: f"{s['count']} {big}{(c + ' ') if 'color' in u.given else ''}{s['style']}{'s' if s['count'] > 1 else ''} with {s['health']} health" + (" and a health bar" if s["bar"] else "") + dict(chase=f" that run after players within {s['sees']} studs at speed {s['speed']}", patrol=f" that walk to and fro at speed {s['speed']}", still=" that stand still")[s["moves"]] + (f" and hit for {s['damage']}, with a pause of {s['wait']} seconds after each attack" if s["damage"] else "")
-            + (f". It glows red {s['warns']} seconds before it hits" if s["warns"] else "") + (". Below half its health it turns red and gets faster" if s["rage"] else "") + (". It fades in and out" if s["fades"] else "") + (f". Beating one gives {s['worth']} {s['drops']}" if s["drops"] else "") + (f". A beaten one is back after {s['back']} seconds" if s["back"] else "") + (f". They appear {when}" if s["begins"] == "signal" else ""),
+            + (f". It glows red {s['warns']} seconds before it hits" if s["warns"] else "") + (". Below half its health it turns red and gets faster" if s["rage"] else "") + (". It fades in and out" if s["fades"] else "") + (f". Beating one gives {s['worth']} {s['drops']}" if s["drops"] else "") + (f". A beaten one is back after {s['back']} seconds" if s["back"] else "") + (f". They come {when}, and the beaten ones come again each time" if s["begins"] == "signal" else ""),
         pet=lambda: f"{look}{s['style']} that follows its player, {s['gap']} studs behind" + (f", with a delay of {s['lag']} seconds" if s["lag"] else "") + (f", named {s['called']}" if s["called"] else "") + (", shining" if s["glow"] else "") + ("" if s["begins"] == "once" else f". A player gets it {when}"),
         shop=lambda: "a shop counter with a price above each thing, only for play money: " + ", ".join(f"{x['name']} for {x['price']} {s['coins']}" + (f" (instead of {x['was']}, crossed out)" if x.get("was") else "") + f" ({dict(speed='speed ' + str(x['to']), jump='jumps ' + str(x['to']) + ' studs high', heal=str(x['to']) + ' health back', health=str(x['to']) + ' health in all', trail='a sparkling trail', item=str(x['to']) + ' ' + x.get('item', ''), link='sets off what is linked')[x['does']]})" for x in s["items"]),
         machine=lambda: f"{look}machine that drops a {s['what']} on a belt every {s['every']} seconds. Each earns {s['worth']} {s['gives']}" + (" by itself" if s["auto"] else ", waiting in a collector until the player steps on it") + (f". {many(s['upgrades'], 'upgrade')} at a button, the first for {s['price']} {s['gives']}, make each drop worth more" if s["upgrades"] else ""),
@@ -1152,7 +1165,7 @@ def tell(u, plan):
         weather=lambda: f"{dict(rain='rain', snow='snow', leaves='falling leaves', sand='a sandstorm')[s['kind']]} around every player, strength {s['strength']} of 10" + (f", growing from almost nothing over {s['builds']} seconds" if s["builds"] else "") + (f", falling {s['faster']} times as fast as usual" if s["faster"] > 1 else "") + (f", for {s['lasts']} seconds" if s["lasts"] else "") + ". Under a roof it stops for that player" + (f". It begins {when}" if s["begins"] == "signal" else ""),
         sounds=lambda: ("a place for his own music, silent until he pastes its Roblox sound id" if s["kind"] == "music" else f"a {'soft ' if s['volume'] <= .5 else ''}{s['kind']} sound that goes on") + dict(everywhere=" everywhere", place=f" within {s['width']} studs of its spot", high=f" for a player who is more than {s['width']} studs up")[s["where"]] + (f", fading in and out over {s['fade']} seconds" if s["fade"] else "") + (f", {when}" if s["begins"] == "signal" else ""),
         sign=lambda: f"{look}{dict(board='board on legs', post='sign on a post', wall='flat sign', arrow='sign with an arrow', note='paper note on a stand')[s['style']]} that says \"{s['text']}\"",
-        prop=lambda: (f"{s['count']} {c} {plural(s['what'])}" if s["count"] > 1 else f"{look}{s['what']}") + dict(bench=" to sit on", sofa=" to sit on", ladder=" to climb, from every side", house=" with a room to walk into", cave=" with a room to walk into", waterfall=" that players can walk through", windmill=" with turning sails", flag=" that waves", butterfly=" that fly about, wandering around", campfire=" that burns and gives light", tower=" with stairs to the top", lamp=" that gives light", bridge=" to walk over").get(s["what"], "") + (f", {s['width']} studs across" if s["width"] else ""),
+        prop=lambda: (f"{s['count']} {c} {plural(s['what'])}" if s["count"] > 1 else f"{look}{s['what']}") + dict(bench=" to sit on", sofa=" to sit on", ladder=" to climb, from every side", house=" with a room to walk into", cave=" with a room to walk into", waterfall=" that players can walk through", windmill=" with turning sails", flag=" that waves", butterfly=" that fly about, wandering around", campfire=" that burns and gives light", tower=" with stairs to the top", lamp=" that gives light", bridge=" to walk over").get(s["what"], "") + (f", {s['width']} studs across" if s["width"] else "") + (f". It is not there at first and appears {when}" if s["begins"] == "signal" else ""),
         vehicle=lambda: f"{s['count']} {c} {s['style']}{'s' if s['count'] > 1 else ''} to sit in and drive, up to {s['speed']} studs a second" + (f". A player is put into it {when}" if source else ""),
         effect=lambda: "at its place " + (when if source else "") + (f" every {s['every']} seconds" if s["every"] else "") + (": a bright flash" if s["flash"] else "") + (": a harmless explosion" if s["blast"] else "") + (f": the screen fades to black for {s['dark']} seconds and back" if s["dark"] else ""),
         ability=lambda: dict(doublejump=f"players can jump once more in the air, with {s['power']} speed upwards", sprint=f"holding {s['key']} lets players run at speed {s['power']}" + (f" until they are out of breath after {s['stamina']} seconds, shown by a bar" if s["stamina"] else ""), glide=f"holding Space in the air lets players sink slowly, at speed {s['power']}", dash=f"{s['key']} throws the player forward at speed {s['power']}",
@@ -1302,7 +1315,7 @@ def effect(u):
         return [f"{n}.{dict(spins='turning is yes', slides='moving is yes', spreads='width rises', rises='height rises').get(s['moves'])}"] if s["moves"] != "still" else ["wait 0.4", f"touch {n}Core", "me.health falls"]
     return dict(
         door=lambda: [f"{n}Leaf.open becomes {'no' if s['starts'] == 'open' else 'yes'} within {s['slow'] + 3:g}"], timer=lambda: [f"{n}.number falls"], chest=lambda: [f"{n}.turning is yes"], mover=lambda: [f"{n}.moving is yes"],
-        pickup=lambda: [f"{n}1.there becomes yes"], platforms=lambda: [f"{n}1.y falls within {s['delay'] + 3:g}"] if s["kind"] == "falls" else [f"{n}1.gone becomes yes"], teleporter=lambda: [f"{n}In.there is yes", f"{n if s['to'] == 'none' else s['to']}{'Out' if s['to'] == 'none' else ''}.distance < 12"],
+        prop=lambda: [f"{n}.there becomes yes"], pickup=lambda: [f"{n}1.there becomes yes"], platforms=lambda: [f"{n}1.y falls within {s['delay'] + 3:g}"] if s["kind"] == "falls" else [f"{n}1.gone becomes yes"], teleporter=lambda: [f"{n}In.there is yes", f"{n}Out.distance < 12"],
         spawner=lambda: [f"{n}Thing.count >= 1"], tool=lambda: [f'me.tools contains "{n}"'], npc=lambda: [f'{n}.text contains "{spoken(s["says"][0])}"'], enemy=lambda: [f"{n}1.y rises by at least 20"], pet=lambda: [f"{n}.count is 1", f"{n}.distance < {s['gap'] + 8}"],
         quest=lambda: [f"{n}.there becomes yes"] if s["begins"] == "signal" else [f"me.{n}Has rises"], display=lambda: [f"{n}.there becomes yes"], weather=lambda: [f"{n}.rate > 0", f"{n}.sparks becomes yes"], sounds=lambda: [f"{n}.playing becomes yes"], vehicle=lambda: ["me.sitting is yes"],
         effect=lambda: [f"{n}.times rises", *([f"{n}.glows becomes yes"] if s["flash"] else []), *(["Black.transparency falls"] if s["dark"] else [])])[u.kind]()
@@ -1377,7 +1390,7 @@ def checks(u, plan):
     more = dict(door=door, zone=zone, timer=timer, pickup=pickup, mover=mover, platforms=platforms, bouncer=bouncer, hazard=hazard, teleporter=teleporter, checkpoint=checkpoint, spawner=spawner, tool=tool, boost=boost, npc=npc, enemy=enemy, pet=pet, shop=shop, machine=machine,
                 leaderboard=leaderboard, quest=quest, display=display, menu=menu, teams=teams, sky=sky, weather=weather, sounds=sounds, sign=sign, prop=prop, vehicle=vehicle, effect=lambda *_: [], ability=ability, respawn=respawn, saving=saving, button=button, chest=chest).get(u.kind)
     plays += [x for x in more(u, plan, way) if x]
-    if still:
+    if still and s.get("begins") != "signal":
         plays.append(still)
     return plays
 
@@ -1512,10 +1525,8 @@ def hazard(u, plan, way):
 
 
 def teleporter(u, plan, way):
-    n, to = u.name, u["to"]
-    goal = f"{n}Out" if to == "none" else to
-    far = 14 if to == "none" else 14 + max(footprint(plan.use(next(x.name for x in plan.uses if x.name.casefold() == to.casefold())))) / 2
-    return [[*way, f"{goal}.distance < {far:g}", f"{n}In.distance > 6"], [*way, f"{goal}.distance < 14", "wait 2", "leave", "wait 0.4", f"touch {n}Out", f"{n}In.distance < 12"] if u["twoway"] and to == "none" else [], [f"{n}.glows is yes", f"{n}.sparks is yes"]]
+    n, goal, far = u.name, f"{u.name}Out", 14
+    return [[*way, f"{goal}.distance < {far:g}", f"{n}In.distance > 6"], [*way, f"{goal}.distance < 14", "wait 2", "leave", "wait 0.4", f"touch {n}Out", f"{n}In.distance < 12"] if u["twoway"] else [], [f"{n}.glows is yes", f"{n}.sparks is yes"]]
 
 
 def checkpoint(u, plan, way):
@@ -1791,6 +1802,8 @@ def sign(u, plan, way):
 def prop(u, plan, way):
     s, n = u.set, u.name
     what = s["what"]
+    if s["begins"] == "signal":
+        return []                               # the link that builds it shows both
     out = [[f"{n}.there is yes", f"{n}.height > {dict(path=.05, ring=.1, pond=.2, butterfly=.02).get(what, 1.5) * (u['size'] or 1) * .7:g}"]]
     if what in ("bench", "sofa"):
         out.append([f"use {n}", "me.sitting is yes"])
@@ -1863,7 +1876,9 @@ def places(u, plan):
     (w1, d1, h1), (w2, d2, h2) = footprint(u), footprint(other)
     reach = math.hypot(w1 + w2, d1 + d2) / 2 + 8 + (h1 + h2) / 2
     if other.kind == "platforms" and other["count"] > 1 and other["space"]:
-        return [f"{a}.y > {b}1.y"] if way in ("on", "above") else []
+        return [[f"{a}.y > {b}1.y"]] if way in ("on", "above") else []
+    if u.kind == "platforms" and way == "after":
+        return []                               # the jump to it is what counts
     rows = [f"{a}.there is yes", f"{b}.there is yes", f"{a}.distance from {b} < {reach:g}"]
     if way == "behind":
         rows.append(f"{a}.z < {b}.z")
@@ -1967,14 +1982,22 @@ class Walk:
             other = self.plan.use(b)
             if a == u.name and event == "Did" and b not in self.did:
                 self.steps += ([f"wait {seconds:g}"] if seconds else []) + ([] if other.kind == "enemy" else effect(other))
-                if other.kind in ("door", "platforms", "effect", "chest", "weather", "sounds", "sky", "display", "pet"):
+                if other.kind not in ("enemy", "quest", "timer", "npc"):
                     self.did.append(b)
 
     def course(self):
         """Every jump of an obby, one after the other, with what stands on the way."""
-        rows = [u for u in self.plan.uses if u.kind == "platforms" and u["space"]]
-        rows.sort(key=lambda u: self.plan.uses.index(u))
-        for u in rows:
+        rows = [u for u in self.plan.uses if u.kind == "platforms" and u.spots]
+        chain, after = [], {where(u)[1].casefold(): u for u in self.plan.uses if u.kind in ("platforms", "mover") and where(u) and where(u)[0] == "after"}
+        for u in rows:                          # each one behind the one it follows
+            while u and u not in chain and not (where(u) and where(u)[0] == "after" and u in after.values() and not chain):
+                chain.append(u)
+                u = after.get(u.name.casefold())
+        for u in chain:
+            if u.kind == "mover":
+                self.steps.append(f"cross {u.name}")
+                self.did.append(u.name)
+                continue
             for i in range(1, u["count"] + 1):
                 self.steps.append(f"cross {u.name}{i}")
                 for c in self.plan.uses:
@@ -1984,10 +2007,6 @@ class Walk:
                                 self.steps += [f"{c.name}{k}.color is {c['lit']}", *(["respawn", f"{c.name}{k}.distance < 9"] if k == 1 else [])]
                         self.did.append(c.name)
             self.did.append(u.name)
-            for m in self.plan.uses:
-                if m.kind == "mover" and where(m) and where(m)[0] == "after" and where(m)[1].casefold() == u.name.casefold():
-                    self.steps.append(f"cross {m.name}")
-                    self.did.append(m.name)
         for z in self.plan.uses:
             if rows and z.kind == "zone" and where(z) and where(z)[1].casefold() in [r.name.casefold() for r in rows]:
                 self.steps.append(f"{z.name}.times > 0")
@@ -2041,7 +2060,7 @@ def demands(plan):
     rows = []
     for u in plan.uses:
         for steps in checks(u, plan) + places(u, plan):
-            rows.append((u.quote or u.name, f"{u.name}: {tell(u, plan)}", steps, u.kind in ("prop", "sign") or u.kind == "respawn" and steps[-1].startswith("me.dead")))
+            rows.append((u.quote or u.name, f"{u.name}: {tell(u, plan)}", steps, u.kind == "sign" or u.kind == "prop" and u["begins"] == "once" or u.kind == "respawn" and steps[-1].startswith("me.dead")))
     for a, event, b, seconds in plan.links:
         first, target = moment(plan.use(a), event, plan), plan.use(b)
         if first is not None:
@@ -2172,6 +2191,11 @@ def planned(ask, text, outline="", game=False):
         plan, wrong = understood(text, answer, game)
         if not plan:
             return None, asked
+    if not plan.uses:                           # new code fails far more often than a block that comes close
+        answer = ask(question + FIX.format(answer=answer, faults="- no block is in it. New code often fails. Take the blocks that come closest and set them; new code only for what is left then"))
+        plan = understood(text, answer, game)[0] or plan
+        if not plan.uses:
+            return plan, asked
 
     def gaps(p):
         if p.uses and p.code:                   # models like to order code for what a block does already
@@ -2180,7 +2204,7 @@ def planned(ask, text, outline="", game=False):
         gone = compared(ask, p)
         return p, gone + [x for x in holes(p) if not any(x[0] in q for q, _ in gone)]
     plan, gone = gaps(plan)
-    if gone or wrong and not plan.uses:
+    if gone:
         faults = [f'he said "{q}", but {why or "it is not in it"}. Use a setting or another block for it, new code only if nothing fits' for q, why in gone] + wrong[:5]
         new, _ = understood(text, ask(question + FIX.format(answer=answer, faults="\n".join("- " + x for x in faults))), game)
         if new and new.uses:

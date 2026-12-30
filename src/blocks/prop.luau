@@ -1,6 +1,7 @@
 -- prop | scenery, a thing that stands there: to sit on, climb, cross, walk through or only to look at
--- has | look
+-- has | look in
 -- what | bench lamp campfire tree bush flower rock crystal fence bridge ladder house cave tower waterfall pond fountain statue flag windmill scarecrow barrel arch cloud butterfly ring sofa table wall path mushroom pillar | bench | what it is. house and cave have a room to walk into, tower has stairs, waterfall can be walked through
+-- begins | once signal | once | signal = it is not there until a linked block sets it off: something that is built, crafted or unlocked
 -- count | 1..20 | 1 | how many beside each other
 -- width | 0..60 | 0 | studs across, for fence (a square around that much room), bridge, wall, path, pond; 0 = usual
 === build
@@ -174,3 +175,22 @@ for i = 1, COUNT do
     heart = heart or h
 end
 finish(heart)
+=== server
+--if begins=signal
+-- Not there yet: every piece is kept as it is and only hidden
+local pieces = {}
+for _, p in block:GetDescendants() do
+    if p:IsA("BasePart") then pieces[p] = {see = p.Transparency, solid = p.CanCollide} elseif p:IsA("Light") or p:IsA("ParticleEmitter") or p:IsA("BillboardGui") then pieces[p] = {on = p.Enabled} end
+end
+local function show(yes)
+    for p, was in pieces do
+        if was.on ~= nil then p.Enabled = yes and was.on else
+            p.Transparency = if yes then was.see else 1
+            p.CanCollide = yes and was.solid
+            p.CanTouch = yes
+        end
+    end
+end
+show(false)
+block.Go.Event:Connect(function() show(true) end)
+--end

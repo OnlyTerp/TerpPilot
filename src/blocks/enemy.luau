@@ -16,7 +16,7 @@
 -- drops | item |  | the number the player gets for beating one, like Coins
 -- worth | 0..100000 | 5 | how many of them
 -- back | 0..600 | 8 | seconds until a beaten one is back, 0 = never
--- begins | once signal | once | signal = they only appear when a linked block sets it off
+-- begins | once signal | once | signal = they only appear when a linked block sets it off, and each time after that the beaten ones come again, for waves
 === build
 local heart
 local skins = {zombie = {rgb(118, 168, 92), rgb(70, 84, 120), rgb(58, 60, 74)}, robot = {rgb(176, 188, 204), rgb(96, 112, 138), rgb(60, 68, 84)}, guard = {rgb(236, 190, 150), rgb(64, 74, 100), INK}, ghost = {rgb(228, 238, 255), rgb(228, 238, 255), rgb(206, 220, 250)}}
@@ -166,7 +166,10 @@ local function live(model)
         --end
         happened(killer)
         body:PivotTo(place - Vector3.new(0, 60, 0)) -- out of the way until it is back
-        if BACK == 0 then return end
+        if BACK == 0 then                           -- until the next wave
+            human.Health = HEALTH
+            return
+        end
         task.wait(BACK)
     end
 end
@@ -179,13 +182,17 @@ for i = 1, COUNT do                                 -- they wait below the groun
     places[i] = model:GetPivot()
     model:PivotTo(places[i] - Vector3.new(0, 60, 0))
 end
-local awake = false
+local awake = {}
 block.Go.Event:Connect(function()
-    if awake then return end
-    awake = true
     for i = 1, COUNT do
-        block[NAME .. i]:PivotTo(places[i])
-        task.spawn(live, block[NAME .. i])
+        if not awake[i] then
+            awake[i] = true
+            block[NAME .. i]:PivotTo(places[i])
+            task.spawn(function()
+                live(block[NAME .. i])
+                awake[i] = nil
+            end)
+        end
     end
 end)
 --end
