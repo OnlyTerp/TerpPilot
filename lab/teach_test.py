@@ -228,9 +228,9 @@ def test_later():
     head = box(90, "Text", "Letter from Maya", 0, 0)
     lines = lambda names, up=0, first=0: [box(80, "Text", "Orders", 0, 0 - up), *(x for n, (i, name) in enumerate(names) for x in (box(i, "Text", name, 0, 40 + 40 * n - up), box(i + 1, "Button", "Delete", 300, 40 + 40 * n - up)))]
     three = [(10, "Maya"), (20, "Theo"), (30, "Priya")]
-    def whose(now, was=lines(three)):
+    def whose(now, was=lines(three), again=False):
         """He presses the second Delete, and by the time anybody looks the page is like this. Next to whom was it?"""
-        W = teach.Watch.__new__(teach.Watch); see = lambda rows: types.SimpleNamespace(body=rows, tabs=[], extra=[], title="", url=""); W.closed, W.steps, W.looks_at = lambda h: "", [], {}; W.snap, W.apps, W.host = {1: see(was)}, {1: ("chrome.exe", 1)}, types.SimpleNamespace(hands=None)
+        W = teach.Watch.__new__(teach.Watch); see = lambda rows: types.SimpleNamespace(body=rows, tabs=[], extra=[], title="", url=""); W.closed, W.steps, W.came, W.looks_at = lambda h: "", [], time.time(), {1: [(0., see(was)), (time.time() + 9, see(now))] if again else [(0., see(was))]}; W.snap, W.apps, W.host = {1: see(now if again else was)}, {1: ("chrome.exe", 1)}, types.SimpleNamespace(hands=None)
         at_ = next(r for r in was if r["id"] == 21)["at"]; x, y = at_[0] + 2, at_[1] + 2; W.row = lambda el, hwnd: el
         real = teach.Sight, page.client, teach.gaming.closed, W.snap[1]; teach.gaming.closed = lambda h: False; teach.Sight = lambda *a: types.SimpleNamespace(once=lambda: see(now))
         page.client = lambda: types.SimpleNamespace(wanted=0, ElementFromPointBuildCache=lambda p, w: Live(teach.hit(now, x, y)))
@@ -243,6 +243,7 @@ def test_later():
         return W.ticked(dict(id=1), 1)
     ok("a box that was read again right after his press: how it was before counts", (tick((4.6, False), (5.1, True)), tick((4.2, True), (4.6, False)), tick((5.1, True)), tick()) == (False, False, None, None))
     ok("his press took the line away: the step is about that line, and not the one that moved up", whose(lines([three[0], three[2]])) == ["Theo"], whose(lines([three[0], three[2]])))
+    ok("  the window was read again before anybody asked what he pressed", whose(lines([three[0], three[2]]), again=True) == ["Theo"], whose(lines([three[0], three[2]]), again=True))
     ok("  nothing changed: his line", whose(lines(three)) == ["Theo"], whose(lines(three)))
     ok("  he had scrolled: the line that is there", whose(lines(three, up=40)) == ["Priya"], whose(lines(three, up=40)))
     def swapped(old, new, role="Button", hint="", now=None, **more): return later([b(old, role, hint), head], [b(new, role, hint if now is None else now), head], **more)

@@ -364,10 +364,13 @@ class Watch:
         self.looks_at[hwnd] = [*self.looks_at.get(hwnd, ())[-1:], (time.time(), sight)]
         return sight
 
+    def before(self, hwnd):
+        """The window as it was before his last press: only a look that was over by then can tell. Nothing if there is none."""
+        return next((sight for at, sight in reversed(self.looks_at.get(hwnd, ())) if at < self.came), None)
+
     def ticked(self, row, hwnd):
-        """Was this box ticked before he pressed it? Only a look that was over by then can tell. Nothing if there is none."""
-        before = [sight for at, sight in self.looks_at.get(hwnd, ()) if at < self.came]
-        return next((r["selected"] for r in rows_in(before[-1]) if r["id"] == row["id"]), None) if before else None
+        """Was this box ticked before he pressed it?"""
+        return next((r["selected"] for r in rows_in(before) if r["id"] == row["id"]), None) if (before := self.before(hwnd)) else None
 
     def app(self, hwnd):
         if hwnd not in self.apps:
@@ -441,7 +444,7 @@ class Watch:
                     break
                 row = self.row(el, hwnd)
                 if row["role"] in PRESSED:
-                    before = self.snap.get(hwnd)
+                    before = self.before(hwnd)
                     if before and (old := hit(rows_in(before), x, y)) and old["id"] != row["id"] and (now := self.read(hwnd)):
                         if gone := went(row, rows_in(before), rows_in(now), x, y):
                             self.snap[hwnd] = before        # what stood next to it is told by that one
