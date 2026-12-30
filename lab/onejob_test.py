@@ -242,6 +242,12 @@ class Gives(ledger_test.Lab):
 
 
 class Slow(ledger_test.Lab):
+    def setUp(self):
+        super().setUp()
+        titles = patch.object(pilot.native, "titles", return_value=[])          # not those of the person at this PC
+        titles.start()
+        self.addCleanup(titles.stop)
+
     def test_the_next_look_is_at_the_file_not_the_splash_or_the_old_window(self):
         import system
         sheet = Form(title="deposits.ods — LibreOffice Calc", fields=FIELDS)
