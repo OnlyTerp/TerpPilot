@@ -91,6 +91,13 @@ class Gate(unittest.TestCase):
         got, asked = self.served(dict(do="engine", act="run"), "Run the game")
         self.assertEqual((len(got), asked), (1, []))
 
+    def test_the_one_mail_he_means(self):
+        for said, asks in (("Archive it", False), ("Archive this mail", False), ("Archive the mail from Lena", False), ("Archive the mail from Ada Berger", True), ("Archive all but this one", True), ("Archive every mail but this one", True), ("Write a poem", True)):
+            with self.subTest(said):
+                step = door.Given(do="mail", act="archive")
+                mandate.asks(Fake(order=said), step)
+                self.assertEqual(mandate.doubtful(step, "Lena Hofmann", "lena@x.example", "Thursday"), asks)
+
     def test_steps_inside_a_step(self):
         self.assertEqual(self.served(dict(do="engine", act="each", steps=[dict(act="find"), dict(act="export")]), "Write a poem about rain")[0], [])
 
