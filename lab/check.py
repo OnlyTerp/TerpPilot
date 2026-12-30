@@ -951,7 +951,7 @@ def main(words):
         if quick: reading()
         else:
             compiled()
-            subprocess.run([sys.executable, "-c", "import comtypes.client as c; c.GetModule('UIAutomationCore.dll')"], capture_output=True, creationflags=HIDE)      # written once per PC; two tests that write it at once spoil it
+            subprocess.run([sys.executable, "-c", "import wrappers; wrappers.ready()"], cwd=SRC, capture_output=True, creationflags=HIDE)      # written once per PC; two tests that write it at once spoil it
             picked = share(TESTS, *part) if part else longest(t for t in TESTS if not words or name(t) in words)          # shared out before anything is left out: every machine has to come to the same
             if part: print(f"Share {part[0]} of {part[1]}: {len(picked)} of {len(TESTS)} tests", flush=True)
             if not CHROME and "sheet_test.py startup" in picked: picked.remove("sheet_test.py startup"); print("LOOK  no Chrome here, so lab/sheet_test.py was left out")

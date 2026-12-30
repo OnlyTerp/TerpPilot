@@ -542,6 +542,7 @@ Say "$(if (-not $Yes) { 'No more questions until it is done. ' })$(if ($good) { 
 
 Step 'Python packages. The first time that is a few hundred MB, so it takes some minutes'
 if (-not (Install-Packages @('-r', (Join-Path $Root 'requirements.txt')))) { Stop-Here $Why }
+try { & $Py (Join-Path $Root 'src\wrappers.py') 2>&1 | Out-Null } catch {}         # once, before two programs want it at the same time. If it does not work, the first start makes it
 Note 'done'
 
 if ($cua) {
