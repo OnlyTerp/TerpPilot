@@ -1,8 +1,8 @@
 """A question changes nothing.
 
 "What time is the meeting?", and the brain also wrote a change he had asked for some minutes before into the open file. Where his present words
-only ask, a step that writes, moves, deletes or sends is left, and the brain is told to answer. Is something of his from before still open, it
-says so and asks: his "yes" to that is no question any more, and the step is done.
+only ask, a step that writes, moves, deletes or sends is left, and the brain is told to answer. An order from before is over then: it is neither
+done nor asked about, and he says so if he still wants it.
 
 "Can you make it bold?", "why don't you add a row" and "could you fix that?" only sound like questions. Whatever may be an order counts as one:
 a step too many can be taken back, an order that is not carried out is worse. Only English is known well enough for this.
