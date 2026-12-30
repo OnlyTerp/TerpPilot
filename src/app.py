@@ -696,7 +696,9 @@ class Session:
     def silent_now(self, text):
         """"Be silent from now on", "talk to me again": only where his own words come in, never from a page or another program."""
         to = silent.wish(reflex.smooth(text), self.state == "live" or bool(self.wake and self.wake.spoken))       # said behind his phrase, "be silent" is for the call that is coming up
-        if to is not None:
+        if to == "stream":
+            self.push(t="streamer")
+        elif to is not None:
             self.push(t="silence", on=to)
         return to is not None
 
@@ -6808,6 +6810,7 @@ class Server:
         self.window, self.wanted = None, None                  # the call window, and the size its page asks for
         self.program, self.left = None, False                  # the program behind the windows, and whether it said that it goes
         self.others, self.latest = {}, {}                      # the other pages and what each is for; the newest state, for a page that opens late
+        self.sharing = False
         self.windows, self.came = {}, None      # their handles in Windows, as the Electron program names them; and the window he was in when the text box opened
         self.keys, self.rekey, self.nextkeys = {}, {}, {}
         self.keys_lock = threading.Lock()
@@ -6901,7 +6904,13 @@ class Server:
         if self.test:
             self.seen.put((time.perf_counter(), m))
 
+    def captured(self):
+        return privacy.captured(self.settings, self.sharing)
+
     def push(self, **m):
+        if m["t"] == "veil":
+            self.sharing = bool(m["why"])
+            self.push(t="shell", do="capture", on=self.captured())
         if silent.on and m["t"] in ("result", "note", "saying", "tip", "teach", "habit", "turn"):
             m.update({k: silent.typed(m[k]) for k in ("text", "by") if m.get(k)})
         if m["t"] in ("result", "mode", "ring", "note"):
@@ -6924,6 +6933,8 @@ class Server:
             return self.set(words="\n".join(x for x in (self.settings["words"].strip(), m["word"]) if x))
         if m["t"] == "limit":
             return self.set(**{m["what"]: m["to"]})
+        if m["t"] == "streamer":
+            return self.set(silent=True, record=False)
         if m["t"] == "silence":
             return self.set(silent=m["on"])
         if m["t"] == "unhurried":
@@ -7152,6 +7163,8 @@ class Server:
             if self.session:
                 self.session.language()
             self.offer.show()                   # the bar speaks it too
+        if "record" in new:
+            self.push(t="shell", do="capture", on=self.captured())
         if "silent" in new and silent.use(self.settings):
             self.push(t="silent", on=silent.on, text=silent.told(access.beside.write, bool(s) and any(t.get("kind") == "alarm" for t in s.timers.list)) if silent.on else tongue.say("The microphone and the sounds are back."))
             s and threading.Thread(target=s.silence, daemon=True).start()
@@ -7159,7 +7172,6 @@ class Server:
             self.waits_for()
         gaming.wants.update({k: self.settings[k] for k in gaming.wants})
         gaming.live.update(hand=self.settings["hand"])
-        self.push(t="shell", do="capture", on=bool(self.settings["record"]))
         self.push(t="settings", **self.current_settings())
         if changed:
             access.tell(self.push)
@@ -7598,6 +7610,8 @@ class Server:
     async def other(self, ws, role):
         """The drawing windows, the panel and the Electron program itself."""
         self.others[ws] = role
+        if role == "shell":
+            await ws.send_json(dict(t="shell", do="capture", on=self.captured()))
         if role == "practice":
             return await self.practice(ws)
         beats = asyncio.create_task(self.beat(ws)) if role == "shell" else None         # kept in a name, or it might be cleared away while it runs
@@ -8354,7 +8368,7 @@ def main(server=None, data=DATA, more=(), ready=None):
         pc.keep(data / "port", str(server.port)) if server.port in SPARE else (data / "port").unlink(missing_ok=True)
     except (OSError, pc.Trouble):
         pass
-    up = lambda: shell(server.port, server.key, data / "shell.json", *more, captured=server.settings["record"])
+    up = lambda: shell(server.port, server.key, data / "shell.json", *more, captured=server.captured())
 
     def anew():
         """The windows crashed. Most often that is the graphics driver, so they come back once without the graphics card, for as long as this program runs: the next start tries it again, with a newer driver perhaps."""

@@ -11,6 +11,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Fill several forms together.** Try this: "Fill Ridge Map, City is Oslo, Topic is Rail, check Trails and fill Oak Reader, City is Lyon, Topic is Food, check Margins." Name two to five empty text boxes, then the choices, in each window. TerpPilot asks about the last change in each window separately and never presses Send.
 - **Coin pages.** Open TradingView charts, Birdeye, GeckoTerminal pools and DexScreener pairs by name. Search results split into single letters come back together as one button. Try this: "Show me new Solana pairs under an hour old with at least 20k liquidity on DexScreener."
 - **Check several fields at once.** TerpPilot can read back the changes together without asking its AI again. Try this on a form with two text boxes: "Set City to Oslo and set Topic to Rail."
+- **OBS and stream chat.** Ask for scenes, sources, mute status or the recording folder, add a marker to a recording, or ask to hear Twitch or YouTube chat aloud. Try this with the OBS replay buffer running: "Clip the last 30 seconds." The full replay stays too.
+- **Streamer mode.** TerpPilot hides its windows from capture when it detects a stream or screen share, including portable OBS. Try this before going live: "Turn on streamer mode." That keeps the windows out of captures even before you start, and turns off sound and the microphone. Type "Talk to me again" to bring sound back without showing the windows.
 
 ### Fixed
 
