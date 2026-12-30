@@ -5434,6 +5434,7 @@ every = ["ogni {d}", "tutti i {d}"]
 # What it suggests, its first hello and "what can you do?" are in hello. A line of the first minutes without a translation fails lab/tongue_test.py. The bar is 380 points wide and has two lines, so keep them short.
 
 [es.bar]
+"Practice" = "Práctica"
 "Searching {}" = "Buscando {}"
 "Writing" = "Escribiendo"
 "Saving" = "Guardando"
@@ -5597,6 +5598,7 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Otra vez"
 
 [de.bar]
+"Practice" = "Übung"
 "Searching {}" = "Suche {}"
 "Writing" = "Schreibe"
 "Saving" = "Speichere"
@@ -5752,6 +5754,7 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Noch einmal"
 
 [fr.bar]
+"Practice" = "Entraînement"
 "Searching {}" = "Recherche {}"
 "Writing" = "Écriture"
 "Saving" = "Enregistrement"
@@ -5907,6 +5910,7 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Réessayer"
 
 [pt.bar]
+"Practice" = "Prática"
 "Searching {}" = "Procurando {}"
 "Writing" = "Escrevendo"
 "Saving" = "Salvando"
@@ -6062,6 +6066,7 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Tentar de novo"
 
 [it.bar]
+"Practice" = "Esercitazione"
 "Searching {}" = "Cerco {}"
 "Writing" = "Scrivo"
 "Saving" = "Salvo"

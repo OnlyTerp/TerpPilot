@@ -910,6 +910,7 @@ blank = "пропуск"
 "Rename 1 file" = "Переименовать 1 файл"
 "Rename {} to {}" = "Переименовать {} в {}"
 "Move {} to {}" = "Переместить {} в {}"
+"Copy the token address" = "Скопировать адрес токена"
 "Copy {} to {}" = "Скопировать {} в {}"
 "Transfer to {} ({} to move, {} to copy)" = "Перенести в {} (переместить: {}, скопировать: {})"
 "Move" = "Переместить"
@@ -1237,6 +1238,7 @@ over = ["(закончи|заверши) (тест|викторину)", "хва
 
 # what the bar says in the first minutes
 [ru.bar]
+"Practice" = "Тренировка"
 "Searching {}" = "Ищу {}"
 "Writing" = "Пишу"
 "Saving" = "Сохраняю"

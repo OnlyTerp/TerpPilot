@@ -734,6 +734,7 @@ blank = "buit"
 "Rename 1 file" = "Canviar el nom d'1 fitxer"
 "Rename {} to {}" = "Canviar el nom de {} a {}"
 "Move {} to {}" = "Moure {} a {}"
+"Copy the token address" = "Copiar l’adreça del token"
 "Copy {} to {}" = "Copiar {} a {}"
 "Transfer to {} ({} to move, {} to copy)" = "Transferir a {} ({} per moure, {} per copiar)"
 "Move" = "Moure"
@@ -1033,6 +1034,7 @@ over = ["(acaba|atura) (el test|la prova)", "prou preguntes", "no més preguntes
 
 # what the bar says in the first minutes
 [ca.bar]
+"Practice" = "Pràctica"
 "Searching {}" = "Cercant {}"
 "Writing" = "Escrivint"
 "Saving" = "Desant"
