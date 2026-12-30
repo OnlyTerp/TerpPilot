@@ -3911,8 +3911,9 @@ class Session:
             return named[1]                    # the second listener must not stop the next job
         if named and (self.pending or self.cancellation(text, doing) is None):
             if (not self.pending or self.verdict(self.pending, text) is not False) and (not doing or not words.stop_matches(named[0], doing)):
-                if not named[1] and self.host.quick(words.steady(reflex.gist(text)), None):
-                    return None                # a setting or an add-on's own work belongs to that owner
+                own = self.host.quick(words.steady(reflex.gist(text)), None)
+                if own and (not named[1] or isinstance(own, dict) and own.get("do") in ("call", "callnotes")):
+                    return None                # a setting or an add-on's own work belongs to that owner. "Stop sharing, they've seen enough": those two know a reason behind it from a new order
                 if (not words.stop_ours(named[0]) or "wait" in words.stop_keys(named[0]) and not self.his_part()) and not (doing and words.stop_matches(named[0], doing) is None):
                     return None                # "kill my camera for a sec": something of his, so it is a request. So is "stop waiting for my agents", which are not at work here
             if words.stop_keys(named[0]) & {"timer", "alarm", "reminder"} and self.timers and self.timers.all:
