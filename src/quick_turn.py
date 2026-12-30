@@ -319,8 +319,7 @@ class Job:
         fresh.wait_for_change(self.window, self.check, seconds=.25)
         self.read()
 
-    def ask(self, board, pos, white):
-        prompt, branches = offer(board, pos, white)
+    def ask(self, prompt, branches):
         if not any(branches.values()):
             raise Changed
         self.check()
@@ -346,13 +345,20 @@ class Job:
 
     def play(self, game, board, pos, white):
         while True:
-            prepared = self.ask(board, pos, white)
+            prompt, branches = offer(board, pos, white)
+            prepared = self.ask(prompt, branches)
             self.read()
             if white == pos.white and not prepared:
-                # One malformed answer is not permission to choose for him.
+                # Repeating the same question can reproduce the same prose.
+                # Offer only the legal coordinates this time, never scrape a
+                # move from the explanation or let the model operate the UI.
                 if Board.read(self.window, game) != board:
                     raise Changed
-                prepared = self.ask(board, pos, white)
+                retry = (f"Play {'White' if white else 'Black'}. Moves from start: {' '.join(board.moves) or 'none'}.\n"
+                         "Pick one legal move from this list: " + ' '.join(branches['']) +
+                         '\nThe previous answer was unreadable. Put just the chosen four or five characters in say.'
+                         ' No analysis. Return only the JSON object.')
+                prepared = self.ask(retry, branches)
                 self.read()
             if white != pos.white:
                 before = board

@@ -66,6 +66,21 @@ class QuickTurns(unittest.TestCase):
             self.play(w, **args)
             self.assertEqual(w.did, [])
 
+    def test_prose_is_not_a_move_and_repeating_the_same_question_is_not_a_repair(self):
+        w = Board()
+        w.rows[65]['label'] = 'Your turn'
+        w.rows[66]['label'] = '1.f3 e5 2.g4'
+        # A deterministic model repeats a long explanation on the same input.
+        # Only a new offer can get a usable selection, never extract a move
+        # (even a legal one) from its earlier discussion.
+        def plan(text):
+            if text == p.brain.prompts[0]:
+                return "I was considering d8f6 but I haven't decided yet."
+            return json.dumps(dict(do='answer', say='d8h4'))
+        p, d = planner(w, plan)
+        r = p.run('Play against the computer', w, pilot.LOCAL_TURNS, d)
+        self.assertEqual((r['status'], r['calls'], w.did), ('done', 2, ['Square d8', 'Square h4']), r)
+
     def test_selection_can_follow_a_wrapped_move_list_but_not_another_panel(self):
         for x, expected in ((0, ['Square d8', 'Square h4']), (650, ['Square d8'])):
             w = Board()
