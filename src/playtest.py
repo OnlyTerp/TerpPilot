@@ -69,7 +69,7 @@ HEADLESS = dict(
     gemini=("Gemini", "gemini", lambda x: ["--approval-mode", "auto_edit", "--include-directories", str(x.own), "-p", "Do what is asked for above."], None),
     opencode=("OpenCode", "opencode", lambda x: ["run", "--dir", x.root, "-f", str(x.ask), *(["-f", str(x.pic)] if x.pic else []), "--", "Do what the attached request asks for."], opencode),
     omp=("OMP", "omp", lambda x: ["-p", "--no-session", f"--tools=read,edit,write,grep,glob", f"@{x.ask}", *([f"@{x.pic}"] if x.pic else [])], None),
-    aider=("Aider", "aider", lambda x: ["--message-file", str(x.ask), "--yes-always", "--no-auto-commits", "--no-dirty-commits", "--no-suggest-shell-commands", "--no-check-update", "--no-gitignore", "--no-pretty", "--no-stream",
+    aider=("Aider", "aider", lambda x: ["--message-file", str(x.ask), "--yes-always", "--no-auto-commits", "--no-dirty-commits", "--no-suggest-shell-commands", "--no-check-update", "--no-detect-urls", "--no-gitignore", "--no-pretty", "--no-stream",
                                         "--chat-history-file", str(x.own / "aider.md"), "--input-history-file", str(x.own / "aider.txt"), *x.near], None))
 STDIN = {"claude", "codex", "gemini"}           # these read the request itself there
 HOW_IN = dict(claude="claude", codex="codex login", cursor="cursor-agent login", gemini="gemini", opencode="opencode auth login", omp="omp", aider="aider")
