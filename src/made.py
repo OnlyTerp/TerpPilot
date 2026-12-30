@@ -44,6 +44,13 @@ def opened(names):
 class Made(list):
     """The things of one job, in the order in which they came."""
     unsaved = ""                        # the scene that was changed and not saved since
+    summary = ""                        # a measured result from a part, after a verified save
+
+    def with_summary(self, say):
+        """The planner can add to a part's receipt, not replace it with a guess."""
+        if not self.summary or self.unsaved or self.summary in (say or ""):
+            return say
+        return (self.summary + " " + (say or "")).strip()
 
     def note(self, kind, name, **facts):
         facts = {k: v for k, v in facts.items() if v not in (None, "")}
@@ -92,10 +99,14 @@ def heard(pilot, step, back):
         row = of(pilot).note("file", m[1], path=str(Path.home() / "TerpPilot Exports" / m[1]), of=(re.search(r"(?i)copy of ([\w. -]+?),", str(back)) or ["", ""])[1], size=size and size[0].split(", scale")[0])
         if "Y up, -Z forward, bottom centre." in back:
             row["model"] = "Roblox" if m[1].endswith(".gltf") else "Godot"
+            row["auto"] = "Sized for a 1.8 metre player." in back
+            row["prop"] = "Static prop." in back
             if clips := re.search(r"Rig with ([^.]+)\. ", back):
                 row["plays"] = clips[1]
         if row.get("model") == "Roblox":
             of(pilot).used(m[1])      # a checked export is the end, not a request to open Studio
+            if studs := re.search(r"Roblox Studio: ([\d.]+) studs tall\.", back):
+                of(pilot).summary = f"{m[1]}: {studs[1]} studs tall. Use Studs when importing. Not imported."
 
 
 def told(pilot):
@@ -106,6 +117,8 @@ def told(pilot):
     line = lambda x: f"{x['kind']} {x['name']}" + "".join(f", {k} {x[k]}" for k in ("of", "size", "where", "scene", "plays", "does") if x.get(k)) + (", in no scene yet" if x["kind"] == "file" and not x["used"] and x["name"].casefold().endswith((".glb", ".gltf")) else "")
     loose = next((x["name"] for x in some if x["kind"] == "file" and not x["used"] and x["name"].casefold().endswith((".glb", ".gltf"))), "")
     tip = f' From any window: {{"do":"engine","act":"add","kind":"{loose}","scene":true,"to":...,"name":...}}, nothing has to be found or copied before.' if loose and crosses(getattr(pilot, "goal", "")) else ""
+    if loose and any(x.get("model") == "Godot" and not x["used"] for x in some):
+        tip = ' For placement in his level use {"do":"engine","act":"place_model"} with no other arguments; it saves too.'
     return "\nMade in this job so far, use exactly these names: " + "; ".join(map(line, some)) + "." + tip + (f" {some.unsaved} is not saved." if some.unsaved else "")
 
 
@@ -118,7 +131,8 @@ def missing(ending, pilot, sent_on):
     key = len(pilot.steps)
     if not some or len(sent_on) > 3 or key in sent_on:
         return ""
-    if crosses(goal) and (left := [x["name"] for x in some if x["kind"] == "file" and not x["used"] and x["name"].casefold().endswith((".glb", ".gltf"))]):
+    transfer = any(x.get("model") == "Godot" for x in some) and not re.search(r"(?i)\bexport\b", goal)
+    if (transfer or crosses(goal)) and (left := [x["name"] for x in some if x["kind"] == "file" and not x["used"] and x["name"].casefold().endswith((".glb", ".gltf"))]):
         return f"{', '.join(left)} was made for the game and is in no scene yet. Bring it in with engine add, scene true, under the node he named. If he did not want that, end the same way again"
     if some.unsaved and not re.search(r"(?i)\b(?:do not|don['\u2019]?t|without) sav", goal):
         return f'{some.unsaved} is changed but not saved, so the game does not have it yet: {{"do":"engine","act":"save"}}, then end the same way again'

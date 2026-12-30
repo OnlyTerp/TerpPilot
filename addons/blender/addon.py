@@ -10,7 +10,7 @@ import time
 import tomllib
 import zipfile
 
-from .spoken import check_copy, copy_request, hued, parse, selection_copy
+from .spoken import check_copy, copy_request, hued, parse, selection_copy, transfer
 from .jobs import job, reserved
 from .sculpt import build, wish
 
@@ -31,7 +31,7 @@ class Addon:
     {"do":"blender","words":"move this up 2 meters"} In front, one edit: select Barrel; select this (under mouse); move this 2 meters on x; rotate this 90 degrees around z; scale this by 1.5; extrude the top face 0.5 meters; bevel this by 5 mm with 3 segments; mirror this on x; make this matte red (glossy, metallic); make this low poly; unwrap this; apply scale; put the origin at the bottom; fix the origin and scale for unity; rename this to Crate; check this mesh; point the camera at this; render a preview; export this as fbx for unity; undo everything.
     Also: add a cube (plane, cone, cylinder, UV sphere, ico sphere, torus; at the 3D cursor); switch to front view (back, top, bottom, left, right; not the camera).
     Named object: list the objects; export a dark slate copy of SeaRock 1.5 meters tall as glb (wide, deep, across; 0.5 times its size). Only his colour, size and new folder ("in Props"). Smaller/bigger: 0.8/1.25. No scripts, keys or expect.
-    Selected model, character or kit: ONLY {"do":"blender","words":"export selection for Godot"} or {"do":"blender","words":"export selection for Roblox"}. This takes his final size, sheet, rig and named clip. No select, scale or other Blender step. Roblox ends at the checked glTF file. For Godot use engine add with the returned file then engine save.
+    Selected model, character or kit, even "park the taxi beside the house", "ten trees along the path", "mage walks on W": {"do":"blender","words":"export selection for game"}. This takes the destination, size, sheet, rig and clip from his order and selection. No select, scale or other Blender step. Roblox ends at the checked file. To put the result into his open Godot level use {"do":"engine","act":"place_model"} next, with no arguments. It places and saves.
     One step for each edit, only what he asked for. Without the helper or for other jobs, use visible controls, checking each effect.
     '''
 
@@ -67,8 +67,15 @@ class Addon:
             first, *earlier = self.host.order.split(' user: ')
             order, all_ = first, ' '.join([*earlier, first])           # what he said before counts where he points back to it or answers a question, and then his last word stands last
             words = str(step.get('words') or '')
+            if words == "export selection for game":
+                target = transfer(order)
+                if not target:
+                    raise RuntimeError('Tell me which game the selection is for.')
+                words = 'export selection for ' + target
             command = selection_copy(order, order) or selection_copy(order, words)
-            if not command and re.search(r'(?i)\b(?:godot|roblox)\b', order) and re.search(r'(?i)\b(?:select|selected|selection|pick)\b', order) and re.search(r'(?i)\b(?:export|into|level|project)\b', order) and not copy_request(order):
+            if not command and not copy_request(order) and (
+                    transfer(order) and not (parse(order) or job(order) or wish(order))
+                    or re.search(r'(?i)\b(?:godot|roblox)\b', order) and re.search(r'(?i)\b(?:select|selected|selection|pick)\b', order) and re.search(r'(?i)\b(?:export|into|level|project)\b', order)):
                 raise RuntimeError('Use export selection for Godot or Roblox. Do not edit the source.')
             command = command or parse(order) or job(order)
             if not command and reserved(order) and not copy_request(order):
