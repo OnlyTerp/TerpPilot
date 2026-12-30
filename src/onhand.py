@@ -8,6 +8,7 @@ import reflex
 import tongue
 
 ORDER = re.compile(r"(?:click|press|tap|hit|push|select|choose|pick|open(?: up)?|go(?: over| back)? to|take me to|bring me to|get me to|bring up|pull up|show me|switch to|check)(?: on)? (?:the |my |that |this )?(?P<what>.+)")
+PLAYS = re.compile(r"\b(?:play|put on|throw on|watch|listen to|bump|blast)\b", re.I)            # that is for playit.py
 KIND = re.compile(r" (?:button|link|icon|page|section|option|menu|feed|tab|one|post|story|article|video|result|item|entry|picture|thumbnail)$")
 CARE = re.compile(r"\b(?:sign|log|register|account|password|passkey|join|follow|unfollow|like|unlike|save|block|report|call|download|upload|enable|disable|turn|switch off|permission|accept|agree|allow|cookies?|invite|book|bid|vote|add|cart|basket|subscribe|unsubscribe)\b", re.I)
 SMALL = {"the", "a", "an", "of", "on", "in", "at", "to", "for", "and", "my", "by", "about", "with", "from", "says", "called", "named"}
