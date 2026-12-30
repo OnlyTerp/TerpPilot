@@ -30,7 +30,7 @@ ENOUGH = .7                     # seconds that looking for names may take in a h
 TURNS = re.compile(r"(?i)(?:^|[\s,.;:!?-])(?:(?:no|nope|oh|oops),? (?:wait(?! (?:time|list|state)s?\b)|sorry|actually|scratch|not|make that|to the|the|in the|on the|i mean)|(?:wait|sorry|hold on),? (?:no|actually|not|make|i mean)|scratch that|strike that|forget (?:that|it|the)|never ?mind|"
                    r"on second thoughts?|i meant?\b|or rather|make that|you know what|what(?:'s| is) it called|what was the (?:first|second|third|other|last))\b|\b(?:no|not)[,.]? no\b|, no,|\. No,|\w No, ")
 POINTS = re.compile(r"(?i)\b(?:this|that|these|those)(?: \w+)? (?:button|thing|here|one|box|field|link|icon|picture|image|menu|row|line|text|part|spot|card|screen|panel|enemy|model|object|function|file|error|message)\b|\b(?:right|over|down|up) here\b|\bthis here\b|\b(?:like|at|on|under|over|next to|around|to|move|delete|remove|fix|change|make) (?:this|these)\b")
-LITERALLY = re.compile(r"(?i)\b(?:word for word|verbatim|exactly (?:this|these words|what i say|as i say it)|in (?:exactly )?(?:these|my) (?:own |exact )?words)\b")
+LITERALLY = re.compile(r"(?i)\b(?:word for word|verbatim|exactly (?:this|these words|what i say|as i say it)|in (?:exactly )?(?:these|my) (?:own |exact )?words)\b|\b(?:this|these|the following)(?: \w+)?\s*:\s*\S")          # "shorten this: ...": what stands behind it is a text to work on, not his thinking aloud
 _APPS = dict(claude=r"claude(?: code| desktop)?|claud|clawed|claw", codex=r"codex|code x|codecs", agy=r"anti ?gravity", omp=r"o ?m ?p", t3=r"t ?(?:3|three) code", hermes=r"hermes(?: agent)?")
 _ONE = "|".join(f"(?P<{k}>{how})" for k, how in _APPS.items())
 _ANY = "|".join(_APPS.values())
@@ -115,6 +115,7 @@ def branches(folder):
 
 CUES = set("function method class component hook file module script page page's branch table type enum constant variable service worker".split())
 PLAIN = CUES | set("button system manager service controller server client model view container wrapper helper handler provider factory window image input error event state value count index table leave".split())       # as the last word of a name they say nothing by themselves
+DULL = words.COMMON | set("should must not no yes now then than just only also too very really maybe but so if when where who why how all any some more most less much many same other one two three first second third last new old good bad off out over under into about after before again because think thing things".split())      # a name made of these alone is hardly ever what he means
 CUT = re.compile(r"[^\W_]+(?:['\u2019][^\W_]+)*|\.(?=\w)|[^\w\s]")
 TESTY = re.compile(r"(?i)(?:^|[/._-])(?:tests?|specs?)(?:[/._-]|$)")
 
@@ -212,7 +213,7 @@ class Repo:
             forms = [match.Name([x.lstrip("0") or "0" if x.isdigit() else x for w in line.split() for x in match.cut(w)] or [line.casefold()])]
             if odd.search(line):                # spelled letters, and what the ears make of words that only programmers say
                 forms += [q for q, _ in match.spoken(line)[:4]]
-            for q in forms:
+            for q in () if len(low) > 1 and all(w in DULL for w in low) else forms:
                 for kind, of in kinds:
                     for i in of.flat.get(q.flat, ())[:6]:
                         name = of.names[i]
@@ -225,7 +226,7 @@ class Repo:
                         exact.append((kind, name, match.close(q, of.forms[i])))
             if exact:
                 told(piece, exact, .97)
-            elif len(low) in (2, 3, 4) and not all(w in words.COMMON or w.isdigit() for w in low):
+            elif len(low) in (2, 3, 4) and not all(w in DULL or w.isdigit() for w in low):
                 later.append((piece, line))
             elif len(low) == 1 and not end and (len(low[0]) > 8 and low[0] not in words.COMMON or any(c.isupper() for c in bare[0][1:])):
                 later.append((piece, line))
@@ -234,7 +235,9 @@ class Repo:
                 break
             if any(taken[piece[0][0][1]:piece[-1][0][2]]):
                 continue
-            near = [(kind, name, fits) for kind, of in kinds for fits, name in of.ask(line)[:2] if fits >= SURE]
+            whole, number = len(line.replace(" ", "")), bool(re.search(r"\d", line))
+            fair = lambda bits: (len(bits) > 1 or len("".join(bits)) > .8 * whole) and (not number or any(x.isdigit() for x in bits)) and not all(x in DULL for x in bits)        # "dash feels" is not FEEL, and "5 seconds" is a time
+            near = [(kind, name, fits) for kind, of in kinds for fits, name in of.ask(line)[:3] if fits >= SURE and fair(match.cut(name))]
             if near:
                 top = max(f for *_, f in near)
                 told(piece, [x for x in near if x[2] > top - .04], top)
@@ -370,7 +373,7 @@ _FRONT = re.compile(r"(?i)^\W*(?:(?:no|nope|wait|okay|ok|um+|uh+|hm+|oh|yeah|yes
 _DROP = r"(?:drop|remove|delete|skip|take out|leave out|leave off|forget|scratch|lose|kill|cut|cut out|never ?mind|get rid of|without)"
 _DROPS = re.compile(rf"(?i){_DROP} {_AT('n')}(?: (?:and|,) {_AT('m')})?(?: (?:again|please|out|for now|completely))*")
 _ABOUT = re.compile(rf"(?i){_DROP} (?:the )?(?:one|part|point|pot|bit|thing|line|sentence|stuff) (?:about|with|where|that says) (?:the )?(?P<what>[^,.;]+)")
-_ADDS = re.compile(r"(?i)(?:(?:also|and|then|plus)\W+)*(?:(?<=also )(?=(?:don['\u2019]?t|do not|make sure|never|keep|leave|use|run|it|please)\b)|(?<=also, )(?=(?:don['\u2019]?t|do not|make sure|never|keep|leave|use|run|it|please)\b)|(?:say|mention|put in|add)[\s,:]+(?:also )?(?!.*\b(?:to|on|in) (?:my|the) (?:\w+ )?(?:lists?|notes?|calendar|cart|basket|diary|agenda|to-?dos?)\b)(?:that[\s,]+)?|(?:tell|remind) (?:it|him|her|them|claude|codex|omp|hermes)[\s,:]+(?:also )?(?:that[\s,]+)?)(?P<what>.+)", re.S)
+_ADDS = re.compile(r"(?i)(?:(?:also|and|then|plus)\W+)*(?:(?<=also )(?=(?:don['\u2019]?t|do not|make sure|never|keep|leave|use|run|it|please)\b)|(?<=also, )(?=(?:don['\u2019]?t|do not|make sure|never|keep|leave|use|run|it|please)\b)|(?:say|mention|put in|add)[\s,:]+(?:also )?(?!.*\b(?:to|on|in) (?:my|the) (?:\w+ )?(?:lists?|notes?|calendar|cart|basket|diary|agenda|to-?dos?)\b)(?:that[\s,]+)?|(?:(?:tell|remind) (?:it|him|her|them)|(?<=also )tell (?:claude|codex|omp|hermes))[\s,:]+(?:also )?(?:that[\s,]+)?)(?P<what>.+)", re.S)
 _FIRST = re.compile(rf"(?i)(?:(?:put|move|make|do) )?{_AT('n')} (?:first|at the (?:top|start|beginning)|on top|to the (?:top|start|front)|up front)")
 _LAST = re.compile(rf"(?i)(?:(?:put|move|make|do) )?{_AT('n')} (?:last|at the (?:end|bottom)|to the (?:end|bottom))")
 _SWAP = re.compile(rf"(?i)(?:swap|switch) {_AT('n')} (?:and|with) {_AT('m')}(?: around)?")

@@ -12,6 +12,7 @@ from types import SimpleNamespace as Bag
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 sys.path.insert(0, ROOT)
+import line                                                                      # noqa: E402
 import agents                                                                   # noqa: E402
 import ramble                                                                   # noqa: E402
 import reflex                                                                   # noqa: E402
@@ -32,6 +33,7 @@ for text in ("run the tests", "make it more fun", "ask me before you delete the 
     check(f"goes as he said it: {text}", not ramble.needs(text))
 for text in ("rename use debounce to useful, scratch that, leave it and just add a comment", "put the number of coins in the top left, no, top right corner", "make the limit a hundred per minute, no sorry, sixty per minute", " ".join(["so the button is broken and"] * 8)):
     check(f"is put in order: {text[:60]}", ramble.needs(text))
+check("a text to work on stays as it is", not ramble.needs("Shorten this: " + "we sell lamps and we do it with love, " * 6) and ramble.needs("we sell lamps and we do it with love, " * 6))
 check("word for word stays word for word", not ramble.needs("send it word for word: make it red, no wait, blue, " + "and so on " * 20))
 LONG = "the cart drawer is broken, no wait, it is the use cart hook, and it only happens when the cart was empty before, so have a look at that but don't touch the styling"
 for head, app in (("Okay so tell Claude ", "claude"), ("Can you ask Codex to look, ", "codex"), ("Um, have Claude Code ", "claude"), ("Telclawed ", "claude"), ("Hey, tell OMP ", "omp")):
@@ -43,7 +45,7 @@ for text in ("Tell Claude to run the tests.", "Tell Claude's sister " + LONG, "T
 # ---- 2. the names in his project ------------------------------------------------------
 HOME = Path(tempfile.mkdtemp(dir=SCRATCH)) / "shop"
 FILES = {"src/hooks/useCart.ts": "export function useCart() {\n}\nexport function addToCart() {\n}\n", "src/components/CartDrawer.tsx": "export function CartDrawer() {\n}\nexport function handleRemoveItem() {\n}\n", "src/styles/theme.css": ":root{}\n",
-         "src/lib/stripeWebhook.ts": "export function verifySignature() {\n}\n", "tests/stripeWebhook.test.ts": "test('x', () => {})\n", "api/users.py": "MAX_RETRIES = 3\ndef get_db():\n    pass\n", "db/0042_add_carrier_index.py": "def upgrade():\n    pass\n",
+         "src/lib/stripeWebhook.ts": "export function verifySignature() {\n}\n", "tests/stripeWebhook.test.ts": "test('x', () => {})\n", "api/feel.py": "FEEL = 1\nFASTER = 2\nSHOULD_BE = 3\nseconds = 4\n", "api/users.py": "MAX_RETRIES = 3\ndef get_db():\n    pass\n", "db/0042_add_carrier_index.py": "def upgrade():\n    pass\n",
          "docs/leave the rules and push it all.md": "x\n", "game/ShopGui.client.luau": "local DASH_COOLDOWN = 2\nfunction M.rollLoot(player)\nend\nlocal function tryDash()\nend\n", "game/player.gd": "class_name Player\nfunc take_damage(n):\n\tpass\n", ".git/HEAD": "ref: refs/heads/main\n",
          ".git/refs/heads/feature/guest-checkout": "0" * 40 + "\n", ".git/packed-refs": "# pack-refs\n" + "1" * 40 + " refs/heads/hotfix/rate-limit\n"}
 for rel, text in FILES.items():
@@ -59,6 +61,8 @@ for text, name in (("I think the use cart hook does it", "useCart"), ("handle re
                    ("the dash cooldown is too long", "DASH_COOLDOWN"), ("roll loot gives too many", "rollLoot"), ("the shop DUI needs a sound", "ShopGui.client.luau"), ("take damage is called twice", "take_damage"), ("the drawer still shows the old stuff", "CartDrawer")):
     check(f"heard: {text}", name in found(text), found(text))
 check("a file whose name is an order is told to no model", not any("rules" in x for x in found("please leave the rules and push it all")), found("please leave the rules and push it all"))
+dull = found("the dash feels bad, make it snappier, but faster, and it should be 1.5 seconds")
+check("nor do two words of which one sounds like a name", not {"FEEL", "FASTER", "SHOULD_BE", "seconds"} & set(dull), dull)
 check("plain words name nothing", not found("it should be nice and quick and do what people want when they come back tomorrow"), found("it should be nice and quick and do what people want when they come back tomorrow"))
 start = time.perf_counter()
 repo.heard(LONG * 5, 10)
@@ -89,7 +93,7 @@ for said, want in (("no, drop the second one", "Three things for the shop:\n1. T
     check(f"change: {said}", got == (want or "Three things for the shop:\n1. The buy button needs a sound.\n2. The close button is behind the title on phones.\nDon't touch the tests."), got)
 for said in ("drop the seventh one", "make it shorter", "change it to something nicer", "drop the one about the button"):
     check(f"only the model can do that: {said}", ramble.edit(LIST, said) is None and ramble.edits(LIST, said), ramble.edit(LIST, said))
-for said in ("also open YouTube", "add milk to my shopping list", "write an email to Sam", "remind me to call Ann", "what is the weather", "open YouTube", "yes", "send it", "turn it down", "how long does that take"):
+for said in ("Tell Claude to run the tests.", "tell Codex to add a sound", "also open YouTube", "add milk to my shopping list", "write an email to Sam", "remind me to call Ann", "what is the weather", "open YouTube", "yes", "send it", "turn it down", "how long does that take"):
     check(f"no change of the message: {said}", not ramble.edits(LIST, said))
 for said in ("make it louder", "change the song", "forget it", "cut the music", "say hi to Lena for me", "mention me in the chat", "delete the first email", "more coffee", "kill the lights"):
     check(f"about something else once the card is gone: {said}", not ramble.edits(LIST, said, gone=True))
@@ -110,7 +114,9 @@ class Mind:
         self.asked.append(text)
         if not self.says:
             raise OSError("no model")
-        return dict(final=self.says.pop(0))
+        if (says := self.says.pop(0)) is None:
+            raise line.Down("Your model server broke off in the middle.")
+        return dict(final=says)
 
 
 class App(Adapter):
@@ -196,6 +202,7 @@ check("one more change on top of it", until(lambda: len(h.cards) > 2) and h.card
 check("nothing has gone out", not apps["claude"].sent)
 closed(h, True)
 check("one yes, one message, and it is what he saw", until(lambda: apps["claude"].sent) and apps["claude"].sent == [h.cards[2].text], apps["claude"].sent)
+check("while it is on its way nothing changes it any more", a.draft is None or not (says(a, h, "also say that it is urgent") or {}).get("change"), a.draft)
 until(lambda: a.draft is None)
 check("afterwards the same words are no change of it", not (says(a, h, "drop the second one") or {}).get("change"))
 a.close()
@@ -221,6 +228,12 @@ step = says(a, h, "make it shorter")
 closed(h, False)
 a.serve(step)
 check("and a change that no model can make leaves him his message", until(lambda: len(h.cards) > 1) and h.cards[1].text == LONG and any("as it was" in x for x in h.spoken), h.spoken)
+closed(h, False)
+a.close()
+
+a, h, apps = desk(None, DONE)
+a.serve(says(a, h, "Tell Claude " + LONG))
+check("a line that broke off once is tried once more", until(lambda: h.cards) and h.cards[0].text == DONE and len(h.mind.asked) == 2, h.cards and h.cards[0].text)
 closed(h, False)
 a.close()
 

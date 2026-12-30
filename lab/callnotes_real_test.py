@@ -8,7 +8,7 @@ import json, os, subprocess, sys, tempfile, threading, time, wave
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]; sys.stdout.reconfigure(encoding="utf-8")
-import app, callnotes, host, meetings, parts, pc
+import app, callnotes, host, meetings, parts
 import callnotes_test as base
 OUT = Path(os.environ.get("TERPPILOT_OUT") or tempfile.mkdtemp(prefix="callnotes-")); OUT.mkdir(parents=True, exist_ok=True); until = base.until
 STILL = []

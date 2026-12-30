@@ -83,7 +83,12 @@ def main():
         away(); press(over(), True); check("a click that arrived is no trouble", len(told()) == n, told()[n:])
         time.sleep(.8); there(0x001E001E); down[0] = 1; time.sleep(.15); down[0] = 0; time.sleep(.6); check("nor is one beside the bar", len(told()) == n, told()[n:])
         looks_ = lambda: ask(server, state=True)["solid"]; press(over(), False); check("one that never arrived is told, and the bar stays as it is", told()[n:] == ["a click did not reach the bar"] and u.IsWindowVisible(ctypes.c_void_p(h)), told()[n:])
-        press(over(), False); check("the second in a row: its window is put back, and it is there", u.IsWindowVisible(ctypes.c_void_p(h)) and style() & 8, hex(style())); clicks("  and takes clicks after it"); stop.set(); native.u = u_
+        press(over(), False); check("the second in a row: its window is there", u.IsWindowVisible(ctypes.c_void_p(h)) and style() & 8, hex(style()))
+        for _ in range(6): away(); press(over(), False)
+        # A message that is posted, as here, arrives without this inner window. The click of a hand does not
+        over(); u.FindWindowExW.restype = ctypes.c_void_p; inner = u.FindWindowExW(ctypes.c_void_p(h), None, "Chrome_RenderWidgetHostHWND", None)
+        check("after many of them the part of it that takes the real mouse is still there", inner and u.IsWindowVisible(ctypes.c_void_p(inner)), inner)
+        clicks("  and takes clicks after it"); stop.set(); native.u = u_
         log = (OUT / "data/trouble.txt"); check("all of it is written down", log.exists() and log.read_text("utf-8").count("shell trouble") >= 3, log.exists())
     finally:
         server.push(t="shell", do="quit"); time.sleep(.5); p.poll() is None and p.kill()

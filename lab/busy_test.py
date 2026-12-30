@@ -124,6 +124,33 @@ def quota():
 
 
 def drop():
+    for make in (local, claude):
+        b = make()
+        for count in (1, 2, 3):
+            r = ask(b, *[{"hang up": 1}] * count)
+            check(f"{make.__name__}: {count} disconnects, at most three requests, one answer",
+                  r.n == min(count + 1, 3) and r.heard == ("Hello." if count < 3 else "")
+                  and len(r.told) >= min(count, 2) and "stop" in r.told[0].lower(), r)
+        threading.Timer(.15, b.drop).start()
+        r = ask(b, {"hang up": 1})
+        check("Stop cancels a broken connection before the next request", r.n == 1 and not r.heard and r.s < .6, r)
+        f = Form()
+        p = pilot.TerpPilot(f, b, lambda *a: False)
+        S.plan[:] = [dict(say=['{"do":"cli'], breaks=True), dict(say=['{"do":"click","id":0}\n{"do":"done","expect":[{"id":0,"selected":true}],"say":"Lunch."}\n'])]
+        start = len(S.got)
+        result = p.run("Tick lunch.", pilot.Window(f, 1, 1), 2)
+        check("an unfinished line is discarded, not joined to the next answer",
+              f.clicks == [0] and len(S.got) == start + 2 and result["status"] == "done", (f.clicks, result))
+        S.plan.clear()
+        guarded = line.guard(make(), (AT, "127.0.0.1", server.server_port))
+        p = pilot.TerpPilot(f, guarded, lambda *a: False)
+        p.mend = lambda e: guarded if isinstance(e, line.Away) else None
+        start = len(S.got)
+        S.plan[:] = [dict(say=['{"do":"cli'], breaks=True)] * 3 + [dict(say=['{"do":"click","id":1}\n'])]
+        result = p.run("Tick dinner.", pilot.Window(f, 1, 1), 3)
+        check("a reachable service that drops three streams never gets a fourth try via reconnect",
+              len(S.got) - start == 3 and f.clicks == [0], (len(S.got) - start, f.clicks, result))
+        S.plan.clear()
     b = local(); n = len(b.talk); r = ask(b, dict(say=["click 3\n"], breaks=True)); check("it breaks off in the middle of an answer: never asked again by itself", r.n == 1 and r.heard == "click 3\n" and "broke off in the middle" in r.say, r)
     check("  the question does not stay, and the brain is still good", len(b.talk) == n and not b.gone() and ask(b).say == "Hello.", b.talk)
     where = (AT, "127.0.0.1", server.server_port); g = line.guard(local(), where); S.plan[:] = [dict(say=["click 3\n"], breaks=True)]

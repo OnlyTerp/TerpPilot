@@ -321,7 +321,7 @@ class Take:
 
 class Callnotes:
     DO, PAGE, WHOLE = {"callnotes"}, {"callnotes", "draw bar"}, True           # WHOLE: with the commas, to tell what he wants from what he says around it
-    PROMPT = '{"do":"callnotes","act":"on"}  notes of his call, only if he asks for notes; or pause, resume, off (ends them), just, decided, tasks, recap'
+    PROMPT = '{"do":"callnotes","act":"on"}  notes of his call, only if he asks; or pause, resume, off, just, decided, tasks, recap'
 
     def __init__(self, host):
         self.host, self.home, self.lock = host, host.data / "addons-data" / "callnotes", threading.RLock()
@@ -411,7 +411,7 @@ class Callnotes:
             return go("name", who=who, n=m["n"], other=m["other"])
         if near and (m := ABOUT.fullmatch(t)):
             who, what = m["who"], m["what"] or m["what2"] or m["what3"] or m["what4"]
-            if (not who or who in THEM or who == "i" or self.name(who) or who.startswith(("the ", "that "))) and not re.fullmatch(r"(?:it|that|this|the page|this page|here|there).*", what) and (re.search(r"\b(?:say|said|mention\w*|agreed?|decided?|settled?|landed)\b", t) or self.on and m["what3"] or self.came_up(what)):
+            if (not who or who in THEM or who == "i" or self.name(who) or who.startswith(("the ", "that "))) and not re.fullmatch(r"(?:it|that|this|the page|this page|here|there).*", what) and (re.search(r"\b(?:say|said|mention\w*|agreed?|decided?|settled?|landed)\b", t) or m["what3"] and lately or self.came_up(what)):
                 return go("about", about=what, who="me" if who == "i" else self.name(who) if who else "")
         if self.on:
             if WHO.fullmatch(t):

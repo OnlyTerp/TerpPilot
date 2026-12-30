@@ -1481,7 +1481,7 @@ def by_project():
             question = find("the login page thread")
             got = find(reply)
             check(f"Which one? {reply}", "Which one" in question and got == ("a1" if "lamp" in reply else "b2"), (question, got))
-        check("a project alone without a question is no title", "Trouble" in find("weather notes"))
+        check("a project alone without a question is no title", "Unmatched" in find("weather notes"))
         for reply in ("weather notes", "the one in lamp shop", "the weather notes one", "the login page thread in lamp shop"):
             question = says(lambda: a.serve(quick(a, "open the login page thread", g), g))
             step = quick(a, reply, g)

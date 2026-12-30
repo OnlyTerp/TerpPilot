@@ -1,5 +1,9 @@
 # Your first few minutes
 
+The bar at the bottom of your screen has something to try: **"open Notepad"**. Click **Type** and press Enter, or press **Ctrl+Alt+L** and say it. That needs no account and no AI model. Afterwards the bar offers to connect one, if you have not done that yet.
+
+## Practise first
+
 Say **"let me practise"**, or type it with **Ctrl+Alt+K**. **Practice** in TerpPilot's main window opens it too.
 
 A window opens with a chat in it. Sam, the friend in it, is made up. One sentence at a time stands there in big letters. Say it, and watch TerpPilot do it:
