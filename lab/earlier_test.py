@@ -159,7 +159,7 @@ class Rules(unittest.TestCase):
         self.assertFalse(o.left(dict(do="set", id=1, value="BA214"), None, "Fill in the flight number here"))
 
     def test_leaning(self):
-        for x in ("and now the same for April", "no, the other one", "go on", "April too", "the second one", "make it blue", "what about May", "Send that to Anna", "try again", "yes"):
+        for x in ("and now the same for April", "no, the other one", "go on", "April too", "the second one", "make it blue", "what about May", "Send that to Anna", "try again", "yes", "Use the one in downloads", "Look in the old folder"):
             self.assertTrue(earlier.back(x), x)
         for x in ("Open the list and add milk to it", "Set a timer for ten minutes", "Write a short letter to the landlord", "Save these prices as a table", "What time is the meeting?"):
             self.assertFalse(earlier.back(x), x)

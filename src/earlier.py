@@ -27,7 +27,7 @@ WRITES = re.compile(r"(?i)\b(?:add|put|set|chang\w*|replac\w*|write|rewrit\w*|in
 BACK = re.compile(r"(?i)\b(?:(?:the |do |did )?same|again|also|too|as well|another|others?|else|instead|likewise|ditto|before|earlier|previous(?:ly)?|last (?:time|one|thing)|a (?:minute|moment|while) ago|back|continue|resume|(?:go|carry|move) on|keep going|go ahead|after all|undo|redo|retry|try|"
                   r"once more|never ?mind|(?:what|how) about|both|the (?:first|second|third|fourth|last|next|old|rest|remaining)(?: one)?$|(?:the|that|this|which|\w+(?:st|nd|rd|th|er)) ones?|still|finish)\b")
 POINTS = re.compile(r"(?i)\b(?:it|them|those|he|she|her|him|they|that(?! (?:my|your|our|his|her|their|the|an?|i|i'm|we|you|he|she|it|they|there|says|is|are|has|have)\b)|this(?! \w)|these(?! \w))\b")
-BEGINS = re.compile(r"(?i)^\W*(?:and|or|but|no|not|yes|yeah|yep|actually|wait|sorry|ok(?:ay)?,? (?:do|then)|for|with|in|on|to|from)\b")
+BEGINS = re.compile(r"(?i)^\W*(?:and|or|but|no|not|yes|yeah|yep|actually|wait|sorry|ok(?:ay)?,? (?:do|then)|use|take the|(?:look|search|check) (?:in|under|inside|at)|for|with|in|on|to|from)\b")
 REPEATS = re.compile(r"(?i)\b(?:again|repeat|redo|retry|try|once more|one more|another|undo|restore|back)\b")
 FAR = re.compile(r"(?i)\b(?:before|earlier|previous(?:ly)?|ago|last time|back|again|still|finish|after all|undo|redo|retry|try|once more|resume|continue|old|the first|never ?mind)\b")          # not only the last one
 CLAUSE = re.compile(r"(?i)[.,;:!?]\s|\b(?:and|then)\b")
