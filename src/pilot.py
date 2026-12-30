@@ -36,6 +36,7 @@ import byname
 import disguise
 import door
 import checkout
+import codetyped
 import course
 import chords
 import deskwork
@@ -3663,7 +3664,8 @@ class TerpPilot:
                 entered = re.sub(r"(?:\r\n?|\n)$", "", str(step["text"]))
                 settled.enter(self, window, entered)
             stood = str(box["value"]) if box and self.listy(window, box) else ""
-            r = self.send(window, "type_text", **window.at, text=str(step["text"]), **(terminal_target if terminal_check else {})) if term or terminal_check else self.type_out(window, str(step["text"]))
+            r = self.send(window, "type_text", **window.at, text=str(step["text"]), **(terminal_target if terminal_check else {})) if term or terminal_check else (
+                codetyped.fits(window) and len(str(step["text"])) > 1 and codetyped.put(self, window, str(step["text"])) or self.type_out(window, str(step["text"])))
             if r["ok"] and stood:         # the words are there, but where?
                 def amiss(goal=self.goal):
                     now = next((x for x in window.rows.values() if x["role"] == box["role"] and x.get("label") == box.get("label")), None)
@@ -4229,6 +4231,8 @@ class TerpPilot:
             return False
         if self.guest or getattr(window, "painted", None) and (not box or box.get("seen")) or step["do"] == "set" and (not box or box["role"] not in ("Edit", "Document") or box.get("is_password") or box.get("enabled") is False):
             return False
+        if step["do"] == "type" and codetyped.fits(window):
+            return False                            # it goes in as one piece
         if step["do"] == "type" and (not page or window.blind) and not takes_lines(window):
             return False                            # there a new line can send it, so all of the text has to be known first
         if step.get("late") and (window.value_of(box) if page else box.get("value")):
