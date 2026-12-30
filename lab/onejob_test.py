@@ -104,6 +104,8 @@ class Goes(ledger_test.Lab):
             self.say(p, goal, w)
             self.assertIn("Found it: audio", p.brain.prompts[1])
             self.assertEqual("C:/Users/dev/Desktop/game/audio" in p.brain.prompts[1], there)
+        for goal, name, there in (("change the hall in mia.ics to 3", "mia.ics", True), ("open mia.ics", "mia.ics", False), ("where is mia.ics", "mia.ics", False), ("make the harbor picture brighter", "harbor.png", False)):
+            self.assertEqual(onejob.text_work(goal, ["C:/Users/dev/Documents/" + name]), there, goal)
 
     def test_one_short_order_may_open_what_he_named(self):
         """The same for a request of one part: he says where it is, and it may be opened there. Nothing of it goes to the web."""
