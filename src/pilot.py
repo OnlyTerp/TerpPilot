@@ -5226,6 +5226,7 @@ class TerpPilot:
         self.spoken, self.told, self.left = "" if self.guest else spoken, [], ""       # another program's words are never his
         self.order = "" if self.guest else words.order(goal, talk)
         self.file_results = {}
+        self.fetched = dict(getattr(self, "fetched", None) or {}) if joined else {}         # files that this order itself opened, and when a step last changed them in their window: see office.Office.own
         self.nearby = None
         if (turns is LOCAL_TURNS and not (self.guest or led or went or begun or returning or head or self.shy)
                 and effects.NEAR_ME.fullmatch(goal.strip())):

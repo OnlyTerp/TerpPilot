@@ -191,6 +191,47 @@ class Board(unittest.TestCase):
         self.assertFalse(strokes.on_it(None, "draw a circle on the board"))
 
 
+class SomeSheets(unittest.TestCase):
+    def test_only_the_sheets_he_named(self):
+        names = ("Bread", "Pastries", "Cakes")
+        self.assertEqual(exactfile.picked(names, ["bread", "Cakes "]), ["Bread", "Cakes"])
+        with self.assertRaisesRegex(pc.Trouble, "no sheet 'Cake'. There are Bread, Pastries, Cakes"):
+            exactfile.picked(names, ["Bread", "Cake"])
+        with self.assertRaises(pc.Trouble):
+            exactfile.keep(None, 1, "x.docx", True, ["Bread"])
+
+
+class Fetched(unittest.TestCase):
+    """What a job opened itself and changed belongs on the disk. What he had open is his."""
+    GOAL = "Each action in the minutes goes as a new row in tasks.xlsx, and put each date into calendar.xlsx in the Events sheet"
+
+    def me(self, goal=GOAL, barred=None, **fetched):
+        return types.SimpleNamespace(guest=None, window=None, goal=goal, order=goal, steps=[], saves={}, fetched=fetched, bars=types.SimpleNamespace(barred=lambda kinds: barred))
+
+    def test_nothing_changed_stays_in_the_window_only(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b = Path(d, "tasks.xlsx"), Path(d, "calendar.xlsx")
+            a.write_text("old"); b.write_text("old")
+            now = time.time()
+            me = self.me(**{str(a): now + 9, str(b): None})
+            for_him, for_brain = files_kept.owed(me, now)
+            self.assertIn("tasks.xlsx is changed in the window, but not saved", for_him)
+            self.assertNotIn("calendar", for_him + for_brain)
+            os.utime(a, (now + 10, now + 10))
+            self.assertIsNone(files_kept.owed(me, now))
+            self.assertIsNone(files_kept.owed(self.me(barred="don't save it", **{str(a): now + 99}), now))
+
+    def test_which_file_may_be_saved_unasked(self):
+        import office
+        path = os.path.abspath("tasks.xlsx")
+        app = types.SimpleNamespace(app="Excel", book=types.SimpleNamespace(FullName=path, Path="x", Saved=False))
+        own = lambda me: office.Office.own(types.SimpleNamespace(host=types.SimpleNamespace(terppilot=me), goal=lambda: me.goal), app)
+        self.assertEqual(own(self.me("Add the actions as rows and put the dates into the calendar, all in the Choir folder", **{path: None})), path)
+        self.assertIsNone(own(self.me()), "he had it open himself")
+        self.assertIsNone(own(self.me("Put 5 into B2", **{path: None})), "one change he sees in front of him")
+        self.assertIsNone(own(self.me(barred="don't save", **{path: None})))
+
+
 if __name__ == "__main__":
     assert saves.boxes          # what asks after a saving comes from here as well
     unittest.main()

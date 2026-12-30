@@ -400,10 +400,21 @@ GOES_ON = {"docx", "odt", "xlsx", "ods", "pptx", "odp", "odg"}         # the win
 AS = re.compile(rf"(?i)\b(?:save|export|convert|turn|make|store|print|download)\b.*(?:\bpdf\b|\.(?:{'|'.join(sorted({*KIND, 'pdf', 'png', 'html', 'rtf', 'svg'}))})\b|\b(?:as|under|copy)\b)")
 
 
-def keep(app, h, path, copy):
-    """Has the program itself write the document in this window. Runs on the thread that talks to Office."""
+def picked(names, given):
+    """The sheets he named, as the workbook calls them."""
+    given, names = [str(x).strip() for x in (given if isinstance(given, list) else [given])], list(names)
+    out = [next((n for n in names if n.casefold() == x.casefold()), None) for x in given]
+    if None in out:
+        raise Trouble(f"there is no sheet {given[out.index(None)]!r}. There are {', '.join(names)}")
+    return list(dict.fromkeys(out))
+
+
+def keep(app, h, path, copy, only=None):
+    """Has the program itself write the document in this window. only: these sheets of a workbook, as a PDF; the workbook is not touched for that. Runs on the thread that talks to Office."""
     import office
     end = files_kept.ending(path)
+    if only and end != "pdf":
+        raise Trouble('"only" is for the sheets of a PDF')
     if native.kind(h) == "SALFRAME":
         made = office.late.Dispatch(office.pythoncom.CoCreateInstance(office.LIBRE, None, office.pythoncom.CLSCTX_LOCAL_SERVER, office.pythoncom.IID_IDispatch))
         every = made.createInstance("com.sun.star.frame.Desktop").getComponents().createEnumeration()
@@ -418,19 +429,55 @@ def keep(app, h, path, copy):
         if not kinds or end not in kinds:
             raise Trouble(f"LibreOffice does not write this as .{end}")
         given = dict(FilterName=kinds[end], Overwrite=True, **(dict(FilterOptions=OPTIONS[end]) if end in OPTIONS else {}))
-        props = [office.Libre(made, doc, None).struct("beans.PropertyValue", Name=name, Value=value) for name, value in given.items()]
+        libre = office.Libre(made, doc, None)
+        prop = lambda name, value: libre.struct("beans.PropertyValue", Name=name, Value=value)
+        props = [prop(name, value) for name, value in given.items()]
+        if only:
+            if not doc.supportsService("com.sun.star.sheet.SpreadsheetDocument"):
+                raise Trouble('"only" is for the sheets of a workbook')
+            sheets, area = doc.getSheets(), doc.createInstance("com.sun.star.sheet.SheetCellRanges")
+            for name in picked(sheets.getElementNames(), only):
+                used = sheets.getByName(name).createCursor()
+                used.gotoStartOfUsedArea(False)
+                used.gotoEndOfUsedArea(True)
+                area.addRangeAddress(used.getRangeAddress(), False)
+            data = libre.raw(made, "Bridge_GetValueObject")
+            libre.raw(data, "Set", "[]com.sun.star.beans.PropertyValue", [prop("Selection", area)])
+            props.append(prop("FilterData", data))
         url = Path(path).as_uri()
         doc.storeToURL(url, props) if copy or end not in GOES_ON else doc.storeAsURL(url, props)
         return True
     if app is None:
         raise Trouble("there is no document in front that I can write")
     doc = app.book if app.app == "Excel" else app.doc
-    if end == "pdf":
+    if only and app.app != "Excel":
+        raise Trouble('"only" is for the sheets of a workbook')
+    if only:
+        doc.Worksheets(tuple(picked([doc.Worksheets(n).Name for n in range(1, doc.Worksheets.Count + 1)], only))).Copy()      # into a new workbook of their own, which goes again
+        part = doc.Application.ActiveWorkbook
+        try:
+            if part.FullName == doc.FullName:
+                raise Trouble("Excel did not hand out those sheets, so nothing was written")
+            part.ExportAsFixedFormat(0, str(path))
+        finally:
+            if part.FullName != doc.FullName:
+                part.Close(False)
+    elif end == "pdf":
         doc.ExportAsFixedFormat(0, str(path)) if app.app == "Excel" else doc.ExportAsFixedFormat(str(path), 17)
     elif copy and app.app == "Excel":
         doc.SaveCopyAs(str(path))
     elif not copy and end in ("xlsx", "docx"):
-        doc.SaveAs(str(path), 51) if app.app == "Excel" else doc.SaveAs2(str(path), 16)
+        if app.app == "Excel":
+            if doc.HasVBProject:
+                raise Trouble("this workbook holds macros, and an .xlsx file cannot keep them")
+            alerts = doc.Application.DisplayAlerts
+            doc.Application.DisplayAlerts = False           # the yes for replacing a file was given here already. Excel would ask again and wait behind its own dialog
+            try:
+                doc.SaveAs(str(path), 51)
+            finally:
+                doc.Application.DisplayAlerts = alerts
+        else:
+            doc.SaveAs2(str(path), 16)
     else:
         raise Trouble(f'use "Save as" of {app.app} for this kind')
     return True
@@ -445,7 +492,7 @@ class Exactfile:
 {"do":"write","file":"Talk.pptx","slides":[{"title":"Why","points":["..."],"notes":"..."}]}   also .odp
 file: his own name and ending; without an ending the one of the program he named. in: documents if he said nothing. Use exactly his words and numbers. For a file that is open already, change it there."""
 
-    KEEP = """The document in this window as a file of another name or kind, with no dialog: {"do":"write","file":"Report.pdf","in":"documents"} without rows, text or slides. pdf, docx, odt, xlsx, ods, csv, pptx, odp, html. Without "in" it goes beside the document. "copy":true if the window should stay with the old file. A plain save of the same file is ctrl+s. After it done and no checks."""
+    KEEP = """The document in this window as a file of another name or kind, with no dialog: {"do":"write","file":"Report.pdf","in":"documents"} without rows, text or slides. pdf, docx, odt, xlsx, ods, csv, pptx, odp, html. Without "in" it goes beside the document. Of a workbook only some sheets as a PDF: "only":["Bread","Cakes"]; the workbook stays as it is, nothing has to be hidden. "copy":true if the window should stay with the old file. A plain save of the same file is ctrl+s. After it done and no checks."""
 
     PROOF = "the file was read back"
 
@@ -461,7 +508,7 @@ file: his own name and ending; without an ending the one of the program he named
         # an answer to a question of ours carries on the job he gave before it, so that one still says what he wants
         said = " ".join([self.host.said or "", job, *(x for x in tuple(getattr(me, "talk", ()) or ())[-6:] if isinstance(x, str) and x.startswith("user:"))])
         out = [self.HOW] if WANTS.search(said) else []
-        if AS.search(said) and self.fits(window):
+        if (AS.search(said) or re.search(r"(?i)\bpdfs?\b", said)) and self.fits(window):
             out.append(self.KEEP)
         return "\n".join(out)
 
@@ -485,7 +532,7 @@ file: his own name and ending; without an ending the one of the program he named
         if not filled and end and self.fits(window):
             return self.other(step, window, folder, base, end)
         if end not in KIND:
-            raise Trouble(f"I can write {', '.join('.' + x for x in KIND)}, not {base or 'a file without a name'!r}")
+            raise Trouble(f"I can write {', '.join('.' + x for x in KIND)}, not {base or 'a file without a name'!r}" + (". For a PDF of something new write it as .docx first; when it is open, write the .pdf without any text" if end == "pdf" else ""))
         if not stem.strip(". ") or re.search(r'[<>:"/\\|?*\x00-\x1f]', base) or tidy.reserved(stem):
             raise Trouble(f"{base!r} cannot be a file name")
         if not step.get(KIND[end]) and not (KIND[end] == "rows" and step.get("sheets")):
@@ -548,7 +595,7 @@ file: his own name and ending; without an ending the one of the program he named
 
         def f(app):
             f.begun = True
-            return keep(app, h, path, bool(step.get("copy")))
+            return keep(app, h, path, bool(step.get("copy")), step.get("only"))
         f.begun = False
         part.ask(window, f, 60)
         if no := files_kept.judge([path] if path.exists() else [], base, began):

@@ -296,12 +296,30 @@ def shows(save, check):
     return has is not None and (flat(text) in flat(has) or bool(re.fullmatch(r"[\d.,]+", text.strip())) and flat(text).replace(",", "") in flat(has))
 
 
+def unsaved(me):
+    """The files that this job opened itself and changed in their windows, and that still have the old text on the disk."""
+    out = []
+    for path, changed in (getattr(me, "fetched", None) or {}).items():
+        try:
+            if changed and os.stat(path).st_mtime < changed - .1:
+                out.append(path)
+        except OSError:
+            continue
+    return out
+
+
 def owed(me, since):
     """What he asked for beside the change and nobody has done: the change is only on the screen, or the document is still open. Gives (words for him, words for the brain), or nothing."""
     import native
     import saves
     window, goal = me.window, me.goal or ""
-    if window is None or hasattr(window, "tap") or me.guest or me.bars.barred({"save"}) or not any(s.get("do") in CHANGES for s in me.steps):
+    if me.guest or me.bars.barred({"save"}):
+        return None
+    if left := unsaved(me):
+        names = " and ".join(os.path.basename(p) for p in left)
+        return f"{names} {'is' if len(left) == 1 else 'are'} changed in the window, but not saved.", (f"you opened and changed {names} for this job, and the disk still has the old "
+                f"{'one' if len(left) == 1 else 'ones'}. Bring each to the front and save it there with \"save\":true, and do what else he asked")
+    if window is None or hasattr(window, "tap") or not any(s.get("do") in CHANGES for s in me.steps):
         return None
     name = of_title(native.title(window.at["window_id"]))
     if not name:

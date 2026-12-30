@@ -368,6 +368,21 @@ def saved_content():
         check("a file in the cloud: he hears that only Word says so", "as Word says" in got and "could not look" in got, got)
 
 
+def column_money():
+    """The money of a new line is the money of its column, not that of his country."""
+    euro = '"\u20ac"#,##0.00'
+    x = Excel([["Item", "Amount", "Share"], ["Boat", 540, 0.5], ["Coach", 275, 0.25]])
+    try:
+        for at in ("B2", "B3"): x.sheet.Range(at).NumberFormat = euro
+        for at in ("C2", "C3"): x.sheet.Range(at).NumberFormat = "0.0%"
+        x.do(put=[["Race", 120, "=B4/480"]], at="A4")
+        check("a line under the table looks like the one above it", (x.sheet.Range("B4").NumberFormat, x.sheet.Range("C4").NumberFormat) == (euro, "0.0%"), (x.sheet.Range("B4").NumberFormat, x.sheet.Range("C4").NumberFormat))
+        x.do(put=[["Bus", 80]], at="A5"); x.do(look={"as": "currency", "bold": True}, at="B5")
+        check("as currency: that of the column", x.sheet.Range("B5").NumberFormat == euro and x.sheet.Range("B5").Font.Bold, x.sheet.Range("B5").NumberFormat)
+    finally:
+        x.close()
+
+
 def displayed_amounts():
     x = Excel([["Item", "Charge"], ["Fee", 41.3], ["Rent", 200]], printed={(2, 2): "41.30", (3, 2): "200"})
     x.book.FullName, x.book.Hwnd = "Bills.xlsx", 5
@@ -909,7 +924,7 @@ def invoices():
         x.close()
 
 
-for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, records, handoff, note_edits, named_records, repeated_keys, displayed_amounts, saved_content, report_period, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
+for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, records, handoff, note_edits, named_records, repeated_keys, displayed_amounts, column_money, saved_content, report_period, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
     try: part()
     except Exception as e: check(f"{part.__name__} ran to its end", False, e)
 print(f"{sum(good)}/{len(good)}"); sys.stdout.flush(); raise SystemExit(not all(good))
