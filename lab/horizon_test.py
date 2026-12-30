@@ -414,8 +414,8 @@ class NoteSources(unittest.TestCase):
             w, p, d, reads = self.rig("active")
             got = p.run(text, w, pilot.LOCAL_TURNS, d)
             self.assertEqual((got["status"], got["say"]), ("ask", "What else?"), got)
-            self.assertEqual(len(p.brain.prompts), 1)
-            self.assertEqual(reads, [0, 0, 0] if text == self.request else [])
+            self.assertEqual(len(p.brain.prompts), 2)      # the question, and one more look before he hears it
+            self.assertEqual(reads, [0] * 6 if text == self.request else [])
             d.at.assert_not_called()
 
 

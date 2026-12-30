@@ -371,7 +371,7 @@ class Forms(unittest.TestCase):
             self.lines = ['{"do":"ask","say":"Which one?"}\n']
             with self.subTest(goal=goal):
                 result = self.job(goal=goal)
-                self.assertEqual((result['status'], len(self.brain.prompts)), ('ask', 1), result)
+                self.assertEqual((result['status'], result['say']), ('ask', 'Which one?'), result)
 
     def test_spoken_request_is_heard_to_its_end_and_then_bound(self):
         half = self.goal.split('; ')[0]

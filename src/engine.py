@@ -29,7 +29,7 @@ import native
 import pc
 import privacy
 import undo
-from pc import Declined, Trouble
+from pc import Declined, Trouble, Unmatched
 
 HELPER = Path(__file__).parent / "godot" / "plugin.gd"
 CARD = '[plugin]\n\nname="TerpPilot"\ndescription="Lets TerpPilot work in this editor when you ask it to. Say \\"take your helper out of this project\\" to remove it."\nauthor="TerpPilot"\nversion="1"\nscript="plugin.gd"\n'
@@ -517,12 +517,16 @@ class Engine:
                 raise Trouble("I can read the errors and find files there, and press its shortcuts")
             try:
                 out.append(do(e, s))
-            except Trouble as why:
-                if self.now and not out:        # Godot was started again just now, and what he had selected is not selected any more
-                    raise Trouble(f"my helper is in the project now, but {why}")
-                if out:
-                    raise Trouble(" ".join(out) + f" Then: {why}")
-                raise
+            except Trouble as e_:
+                why = e_
+                if not out and not self.now:
+                    raise
+            else:
+                why = None
+            if why and out:                     # outside of the except: a part of it is done, so this is no name that was only not found
+                raise Trouble(" ".join(out) + f" Then: {why}")
+            if why:                             # Godot was started again just now, and what he had selected is not selected any more
+                raise type(why)(f"my helper is in the project now, but {why}")
             if self.halt:
                 break
             e = self.now or e
@@ -655,14 +659,14 @@ class Engine:
                 if many or len(hits) == 1:
                     return hits if many else hits[0]
                 raise Trouble(f"{len(hits)} nodes are selected. Pick one, or say its name")
-            raise Trouble("nothing is selected in the scene. Click the node first, or say its name")
+            raise Unmatched("nothing is selected in the scene. Click the node first, or say its name")
         if m := re.fullmatch(r"(?P<up>.+?)(?:'s|s') (?P<n>.+)", text):
             if ups := self.named(m["up"], look):
                 if hits := [n for n in self.named(m["n"], look) if any(n["path"].startswith(u["path"] + "/") for u in ups[:1])]:
                     return hits[:1] if many else hits[0]
         hits = self.named(text, look)
         if not hits:
-            raise Trouble(f"there is no {say.named(text) or text} in this scene")
+            raise Unmatched(f"there is no {say.named(text) or text} in this scene")
         depth = hits[0]["path"].count("/")
         hits = [n for n in hits if n["path"].count("/") == depth]
         if many:
@@ -735,18 +739,18 @@ class Engine:
             return known.get(n["path"], [])
         if re.fullmatch(say.THIS, of):
             if not on:
-                raise Trouble("nothing is selected in the scene. Click the node first, or say its name")
+                raise Unmatched("nothing is selected in the scene. Click the node first, or say its name")
             prime = "color" if isinstance(s.get("to"), dict) else s.get("property") or s.get("hint") or next((PRIME[k] for k in [on[0]["kind"]] if k in PRIME), "")
             hits = [(n, *hit) for n in on if (hit := self.value(flat(prime), of_node(n)) if prime else None)]
             if not hits:
-                raise Trouble(f"{self.title(on[0], look)} has nothing like that to set")
+                raise Unmatched(f"{self.title(on[0], look)} has nothing like that to set")
             return hits
         if s.get("property"):
             on = self.which(of, look, many=True)
             hits = [(n, *hit) for n in on if (hit := self.value(flat(s["property"]), of_node(n)))]
             if hits:
                 return hits
-            raise Trouble(f"{self.title(on[0], look)} has no {s['property']}")
+            raise Unmatched(f"{self.title(on[0], look)} has no {s['property']}")
         hits = [(n, *hit) for n in on if (hit := self.value(of, of_node(n)))]
         if hits:
             return hits
@@ -768,8 +772,8 @@ class Engine:
         if len(far) == 1:
             return far
         if far:
-            raise Trouble(f"{listed([self.title(n, look) for n, _, _ in far][:4])} all have a {of}. Say whose, or select it")
-        raise Trouble(f"I find no {of}" + (f" on {self.title(on[0], look)}" if on else " in this scene"))
+            raise Unmatched(f"{listed([self.title(n, look) for n, _, _ in far][:4])} all have a {of}. Say whose, or select it")
+        raise Unmatched(f"I find no {of}" + (f" on {self.title(on[0], look)}" if on else " in this scene"))
 
     def turned(self, e, p, part, s):
         """What the value becomes, as the helper takes it."""
@@ -824,7 +828,7 @@ class Engine:
         if kind == 24:                          # a file: a texture, a sound
             hits = find(str(to), files(e.folder))
             if not hits:
-                raise Trouble(f"there is no file {to} in this project")
+                raise Unmatched(f"there is no file {to} in this project")
             return "res://" + hits[0][1]
         raise Trouble(f"{flat(p['name'])} is nothing I can set by voice. It is in the Inspector")
 
@@ -921,7 +925,7 @@ class Engine:
                 if k == "Button":
                     said.setdefault("text", " ".join(w[:i]).capitalize())
                 return dict(kind=k, name=pascal(one), **said)
-        raise Trouble(f"I know no node and no scene called {t}")
+        raise Unmatched(f"I know no node and no scene called {t}")
 
     def do_add(self, e, s):
         e = self.helped(e)

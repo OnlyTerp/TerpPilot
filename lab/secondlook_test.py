@@ -2,12 +2,15 @@
 
     python lab/secondlook_test.py
 """
+import contextlib
+import io
 import sys
 from types import SimpleNamespace as Fake
 
 from here import LAB, ROOT
 sys.path[:0] = [ROOT, LAB]
 import injection_test as I
+import pc
 import pilot
 from horizon_script import Script
 
@@ -84,6 +87,41 @@ x = job("Archive these files.", [[dict(do="fail", say="There is no archive butto
 check("in the second look a delete is still asked about", "Delete" not in x.did, (x.did, x.asked))
 
 
+
+
+# ---- a quick order that knows no such name ----------------------------------------------
+def quick(error, card=False, noted=False):
+    """An add-on takes the order by itself and does not get anywhere."""
+    w = Shop(dict(label="Archive"), title="Practice", url="https://practice.invalid/app")
+    b = Script(lambda prompt: [dict(do="click", id=1), dict(do="done", expect=[dict(shows="Archive is ready")], say="Archive is done.")])
+    def serve(step, window):
+        if card:
+            r.L.waited += 2
+        if noted:
+            r.L.past.count += 1
+        raise error
+    real = I.TerpPilot.run
+    def run(L, goal, window, turns, desk, *a, **k):
+        L.host.addons["engine"] = Fake(DO={"engine"}, serve=serve, outcome="")
+        type(L.host).quick = lambda s, text, w: dict(do="engine", act="open", name="menu")
+        r.L = L; return real(L, goal, window, pilot.LOCAL_TURNS, desk, *a, **k)
+    I.TerpPilot.run, r = run, I.Rig.__new__(I.Rig)
+    try:
+        with contextlib.redirect_stdout(io.StringIO()): r.__init__(w, [], "archive these files", brain=b)
+    finally: I.TerpPilot.run = real
+    return r, w, b
+
+
+r, w, b = quick(pc.Unmatched("I find no menu in this scene"))
+check("a name that the add-on does not know goes to the brain, with what it said", w.did == ["Archive"] and "I find no menu in this scene" in b.prompts[0], (w.did, r.reply))
+r, w, b = quick(pc.Unmatched("my helper is in the project now, but I find no menu in this scene"), card=True)
+check("also when its helper had to be put in first", w.did == ["Archive"], (w.did, r.reply))
+r, w, b = quick(pc.Trouble("the scene has no such value"))
+check("so does another end that changed nothing", w.did == ["Archive"], (w.did, r.reply))
+r, w, b = quick(pc.Trouble("Added a node. Then: there is no menu in this scene"), noted=True)
+check("a part of it is done: nobody begins again", not w.did and not b.prompts, (w.did, r.reply))
+r, w, b = quick(pc.Declined("I left the project as it is"))
+check("his no to an add-on is the end", not w.did and not b.prompts, (w.did, r.reply))
 
 
 def stopped():

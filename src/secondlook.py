@@ -9,7 +9,9 @@ import json
 import re
 
 import effects
+import horizon
 import native
+import pc
 import truth
 import undo
 import words
@@ -31,10 +33,15 @@ def lasting(pilot):
         return True
     if any(d and (truth.ONCE.search(d) or effects.effect(d.partition(" ")[2])) for d in pilot.deeds):
         return True
-    if pilot.drafts.get("at") or pilot.kept and pilot.kept.state == "asks" or pilot.agreed or pilot.waited:       # waited: a card stood there, also one of an add-on
+    if pilot.drafts.get("at") or pilot.kept and pilot.kept.state == "asks" or pilot.agreed or pilot.waited > pilot.tools_waited + .001:       # waited: a card stood there, also one of an add-on
         return True
     quiet = lambda s: s["do"] in undo.QUIET and undo.QUIET[s["do"]] is not None and (s.get("act") or "") in undo.QUIET[s["do"]]
     return any(s["do"] in OUT and not quiet(s) for s in pilot.steps)
+
+
+def untouched(error, step):
+    """Did an add-on fail at a quick order that changed nothing? Those that write down what they change have then written nothing down; the caller looks at that. What goes out, and a no of his, stay as they are."""
+    return isinstance(error, pc.Trouble) and not isinstance(error, pc.Declined) and step["do"] not in OUT | {"playit"} and undo.CONTRACT.get(step["do"]) in ("notes", "reads")
 
 
 def wanted(pilot, done, approvals):
@@ -44,6 +51,8 @@ def wanted(pilot, done, approvals):
     status, say = done["status"], str(done.get("say") or "")
     if status not in ENDS and not (status == "answer" and CANT.search(say)):
         return False
+    if done["calls"] >= horizon.PATIENCE or any(s["do"] == "type" or s.get("add") for s in done["steps"]):
+        return False                    # it tried for long enough. And what was written behind a text stands there already: once more, and it stands there twice
     if OVER.match(say) or not done.get("calls"):         # what needs no model leaves the rest to the brain by itself, unless it pressed something
         return False
     return not (pilot.window is None or pilot.approval_count != approvals or getattr(pilot.brain, "given", False) or lasting(pilot))
