@@ -2072,6 +2072,8 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             raise Trouble(f"{path.name} has nothing in it that a game can use")
         if sum(size for _, size, _ in some) > 1_000_000_000 or len(some) > 8000:
             raise Trouble(f"{path.name} is too large to copy in one go: {len(some)} files")
+        if not path.resolve().is_relative_to(e.folder.resolve()) and not self.host.approve(f"Copy {path.name} into the project", f"{len(some)} file{'s' * (len(some) != 1)} from {path}"):
+            raise Declined("I copied nothing")
         half = to.with_name(to.name + ".tmp")
         count = {}
         try:
@@ -2121,13 +2123,17 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         mine = next((m for m in re.finditer(r'(?m)^\[preset\.(\d+)\]\s*(?:(?!^\[)[^\n]*\n)*', text) if re.search(rf'(?m)^platform="(?:{re.escape(platform)}|{re.escape(platform)}/X11)"', m[0])), None)
         if mine:
             called = re.search(r'(?m)^name="([^"]*)"', mine[0])[1]
-            path = (re.search(r'(?m)^export_path="([^"]*)"', mine[0]) or ["", ""])[1]
+            path, new = (re.search(r'(?m)^export_path="([^"]*)"', mine[0]) or ["", ""])[1], ""
         else:
             n = 1 + max([int(x) for x in re.findall(r"(?m)^\[preset\.(\d+)\]", text)], default=-1)
             called, path = platform, ""
             more = "binary_format/embed_pck=true\n" if to in ("windows", "linux") else ""
-            presets.write_text(text + ("\n" if text else "") + f'[preset.{n}]\n\nname="{called}"\nplatform="{platform}"\nrunnable=true\ndedicated_server=false\ncustom_features=""\nexport_filter="all_resources"\ninclude_filter=""\nexclude_filter="addons/terppilot/*"\nexport_path=""\n\n[preset.{n}.options]\n\n{more}', "utf-8", newline="\n")
+            new = text + ("\n" if text else "") + f'[preset.{n}]\n\nname="{called}"\nplatform="{platform}"\nrunnable=true\ndedicated_server=false\ncustom_features=""\nexport_filter="all_resources"\ninclude_filter=""\nexclude_filter="addons/terppilot/*"\nexport_path=""\n\n[preset.{n}.options]\n\n{more}'
         out = (e.folder / path).resolve() if path else e.folder / "build" / to / ("index.html" if to == "web" else stem + end)
+        if out.exists() and not self.host.approve(f"Export the game for {platform} over the last one", f"It replaces {out}"):
+            raise Declined("I left the last one as it is")
+        if new:
+            presets.write_text(new, "utf-8", newline="\n")
         out.parent.mkdir(parents=True, exist_ok=True)
         if out.parent.is_relative_to(e.folder) and out.parent != e.folder and not (e.folder / "build/.gdignore").exists() and (e.folder / "build") in (out.parent, *out.parents):
             (e.folder / "build/.gdignore").touch()              # so that Godot does not take the build for a part of the game

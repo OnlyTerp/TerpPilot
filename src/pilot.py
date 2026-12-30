@@ -37,6 +37,7 @@ import byname
 import disguise
 import door
 import checkout
+import mandate
 import course
 import chords
 import daywords
@@ -1073,6 +1074,14 @@ def formula(me, step, window, row=None):
     if sums and pastes(step, window):
         me.host.private()                 # what he copied is no business of the logs
     return sums and f"{effects.reaching(sums)}: {whole(', '.join(sums))}"
+
+
+def sends(step, window, row):
+    """The step of a mail, chat or calendar part that this press is, or nothing. Where that part cannot tell what would go where, nothing is pressed and the brain hears why."""
+    try:
+        return sentproof.interface(step, window, row)
+    except pc.Trouble as e:
+        raise Stop(str(e)) from e
 
 
 def called(row):
@@ -3559,7 +3568,7 @@ class TerpPilot:
                         outline_hwnd = dialog
         if what and page and do == "click" and not painted and not background:
             getattr(window, "reach", bool)(row)     # raises if something lies over it: then there is nothing to ask him yet
-        if page and (send := sentproof.interface(step, window, row)):
+        if page and (send := sends(step, window, row)):
             if self.guest or background or painted or before_press or menu_offer or step.get("careful"):
                 raise Stop("Use the mail, chat or calendar step so I can verify the result.")
             if gate:
@@ -4354,7 +4363,7 @@ class TerpPilot:
             count, listed = re.search(r"(?m)^(\d[\d.,]*) items? selected\b", window.text) if files else None, [r for r in window.rows.values() if r["role"] in ("ListItem", "DataItem") and r.get("label")] if files else []
             count = f"{count[1]} items" * (count[1] != "1") if count else f"{n} items or more" if picked and (n := self.chosen(window, picked, listed)) else f"{len(picked)} items or more" if len(picked) > 1 and (listed[0].get("selected") or listed[-1].get("selected")) else ""        # Explorer tells only of the rows in view, and the choice can go on above or below them
             code = (row.get("hint"), row.get("automation_id"), window.called(row) if do == "click" and hasattr(window, "called") else "")
-            what, _, others = what.rpartition(f". {effects.OTHERS}") if what.endswith((effects.OTHERS, effects.NOT_ASKED)) else (what, "", None)
+            what, _, others = what.rpartition(f". {effects.OTHERS}") if what.endswith((f". {effects.OTHERS}", f". {effects.NOT_ASKED}")) else (what, "", None)
             card = effects.card(what, row, list(window.rows.values()), getattr(window, "title", ""), (self.typed or ("",))[0] or "", *around, do, words.plain(re.sub(r"\t.*$|&(?=\w)|(?:\.{3}|\u2026)$", "", label)), picked, code, count)
             if card.get("does") == effects.DOES["buy"] and "back" not in card and hasattr(window, "tap"):
                 card["lines"] = checkout.notes(window) + card["lines"]
@@ -4640,9 +4649,12 @@ class TerpPilot:
                 raise Stop("A repeating timer has no end. Use separate one-time reminders within the requested span or ask for clarification.")
         if not self.past.busy:
             step.pop("mark", None)              # which change of the notes to take back: only undo says that, never a brain
-            if why := unasked.left(step, self.order, self.talk):
+            if why := unasked.left(step, self.order, getattr(self, "said_before", self.talk)):
                 raise Stop(why)
         extra = self.host and self.host.owner(step["do"])
+        given = isinstance(step, door.Given) and not self.past.busy
+        if given and (why := mandate.left(self, step, extra)):
+            raise Stop(why)
         if not isinstance(extra, extras.Extra):         # what the words of somebody else's add-on mean is its own business
             small.flags(step)
             if isinstance(step.get("act"), str):        # "Mute" is mute
@@ -4654,13 +4666,14 @@ class TerpPilot:
         if call is None:
             raise Stop(f"{step['do']} is not available here")
         self.bars.heed(doing)
-        what = self.wanted(step) or (air := getattr(self.host, "addons", None) and self.host.addons.get("veil")) and air.asks(step)
+        card = given and mandate.asks(self, step, extra)
+        what = self.wanted(step) or card or (air := getattr(self.host, "addons", None) and self.host.addons.get("veil")) and air.asks(step)
         if what:
             t = time.perf_counter()
             self.emit("hold", what=what, selected=[])
             self.bars.weighed = doing
             try:
-                yes = self.approve(what, [])
+                yes = self.approve(what, getattr(what, "lines", []))
             finally:
                 self.bars.weighed = set()
             self.waited += time.perf_counter() - t
@@ -4999,7 +5012,7 @@ class TerpPilot:
         went: this request stopped for something only he could do, and he has done it. See handover.py.
         begun: what of this request was done while he was still talking. See begun.py."""
         self.halted = False
-        self.wait_status, self.talk = "", tuple(talk or ())
+        self.wait_status, self.talk, self.said_before = "", tuple(talk or ()), unasked.heard(talk, goal)
         self.replied = getattr(getattr(talk, "reply", None), "text", "") or next((x.removeprefix("assistant: ") for x in reversed(self.talk) if isinstance(x, str) and x.startswith("assistant: ")), "")     # what he was told last
         after = None
         kept = lambda goal: self.ledger.meant(goal, talk) or self.ledger.joins(goal)
@@ -7735,7 +7748,9 @@ class TerpPilot:
                 stays = bool(press and press.old and not right and not no and press.window == self.window.at["window_id"] and press.stays(self.window))
                 if stays:
                     fresh = []                  # "Rome" stands in the box where it was typed, and Create is still waiting. That something else moved meanwhile makes no proof of it
-                if expect and not missing and (fresh or right or len(self.steps) == len(self.ahead)) and not no and (right or not idle):
+                # What stood there before is enough only where nothing had to be done for it. A press that did not go says that something had to, and then only the state of a control itself shows that it is so
+                fell = bool(self.stuck and self.stuck[0].get("do") not in GOING | READING and not any(isinstance(x, dict) and {"selected", "value"} & set(x) for x in expect))
+                if expect and not missing and (fresh or right or len(self.steps) == len(self.ahead) and not fell) and not no and (right or not idle):
                     return finish("done", ending.get("say", ""), proof=expect)
                 if progress and (progress.batch_target or batch) and (gap := batch_gap()):
                     return finish("unproven", gap[1])
@@ -7745,7 +7760,7 @@ class TerpPilot:
                     return finish("unproven", progress.shown_total + " I couldn't confirm the other checks.")
                 if self.steps and not (missing and self.window) and not no and not press and self.served == len(self.steps) and self.steps[-1]["do"] != "scroll" and not self.honest():
                     return finish("done", ending.get("say", ""), proof=["read back"])       # a file in the Recycle Bin, a window brought up: this program saw to each step itself, and the window in front need not change for it
-                if self.steps and not missing and unproven and not no:      # asked once already; do not pretend
+                if (self.steps or fell) and not missing and unproven and not no:      # asked once already; do not pretend
                     if (self.arrived() and (self.only_goes(goal) or self.reads(goal, ending.get("say", ""))) or self.there(goal)) and not self.honest():
                         return finish("done", ending.get("say", ""), proof=["read back"])
                     return finish("unproven", self.honest() or (settled.ends(self, "done", True) or ("", ""))[1] or self.unsure(""))
@@ -8499,7 +8514,7 @@ class TerpPilot:
                     dict(do="tab", window=hit.value[0], id=hit.value[1]) if hit.kind == "far tab" else dict(hit.value, do="timer") if hit.kind == "timer" else
                     dict(dict(do="pc"), **(hit.value if isinstance(hit.value, dict) else dict(act=hit.value))))
             if hit.kind == "click":
-                if self.risk(step, page) or web and sentproof.interface(step, page, hit.value):
+                if self.risk(step, page) or web and sends(step, page, hit.value):
                     return None                 # this one has to be asked about, with everything around it
                 seen = hit.value.get("seen") or hit.value.get("letters")
                 spot = self.aim(hit.value, page) if web and not seen else None

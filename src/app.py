@@ -502,7 +502,7 @@ PreviousReply = collections.namedtuple("PreviousReply", "at rules text document 
 
 class PlannerTalk(list):
     """A reply can resolve 'that'. Keep it out of the lines used to decide what he ordered or agreed to."""
-    reply = None
+    reply = at = None                       # at: before which line it was said, if the voice wrote it down as well
 
     @staticmethod
     def doubt(goal):
@@ -6022,6 +6022,7 @@ class Session:
             if not text or restricted and who != "user":
                 continue
             if who == "assistant" and previous and text[:360] == previous.text:
+                lines.at = len(lines)
                 continue                        # also transcribed by the voice, or written back into the bar
             lines.append(f"{who}: {text}")
         if self.alone and onejob.several(goal) and (not isinstance(source, queue.Queue) or getattr(source, "said", None)) and not isinstance(source, horizon.Watch):

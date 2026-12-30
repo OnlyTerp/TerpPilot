@@ -42,6 +42,11 @@ class Form:
         return dict(ok=True, text="")
 
 
+def heard(end):
+    """The brain reads more of it than he hears: each one that was not done, by name."""
+    return getattr(end, "brain", "") or end
+
+
 class Room:
     """The step as the planner gives it, as often as wanted within one request."""
     def __init__(s, form, copied=""):
@@ -54,7 +59,7 @@ class Room:
 
     def go(s, rows="clipboard", **more):
         s.form.read()
-        try: return s.bulk.serve(dict(do="each", rows=rows, then=[9], **more), s.form)
+        try: return heard(s.bulk.serve(dict(do="each", rows=rows, then=[9], **more), s.form))
         except Exception as e: return f"{type(e).__name__}: {e}"
 
 
@@ -170,7 +175,7 @@ def two_lists():
                 if item["parts"][0] in off: return "its button is off"
                 b.pressed.append((item["parts"], label)); pressed.append((label, item["parts"][0]))
             b.one = one; bulk.Bulk.press(b, step)
-        b.press = press; return b.serve(dict(do="each", id=1), Fake(rows={1: dict(role="Button", label=label, selected=None)}, tap=1))
+        b.press = press; return heard(b.serve(dict(do="each", id=1), Fake(rows={1: dict(role="Button", label=label, selected=None)}, tap=1)))
     a = go("Like", off=posts[1:2]); c = go("Save")
     check("one that could not be liked is still named after the same ones were saved", "5 of 6" in c and "About dogs" in c.partition("Not done")[2], (a, c))
 

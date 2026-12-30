@@ -16,7 +16,6 @@ import threading
 import time
 import urllib.request
 from email import message_from_bytes, policy
-from pathlib import Path
 from urllib.parse import parse_qsl, quote, unquote, urlsplit
 
 import page                                 # first: it decides how COM runs in this program
@@ -24,8 +23,10 @@ import comtypes
 
 import agenda
 import borrow
+import door
 import mailstore
 import mailweb
+import mandate
 import native
 import parts
 import privacy
@@ -51,6 +52,12 @@ STEPS = ('\nHis mail is in {name}. These steps work in it at once, quicker and s
          '{{"do":"mail","act":"files","to":"Invoices"}} saves what is attached to the open mail in that folder\n'
          + mailstore.MANNER + 'They ask him where a yes is needed, and report by themselves: after all of them but find only {{"do":"done"}}.')
 everybody, many = mailstore.everybody, lambda n: f"{n} email{'s' * (n != 1)}"
+
+
+def shown(app, step, verb, got, always=False):
+    """Asks with the list, unless his own words order it for this one mail. mandate.py sets doubt."""
+    if always or isinstance(step, door.Given) and (len(got) > 1 or mandate.doubtful(step, *(x for m in got for x in (m.name, m.mail, m.subject)))):
+        app.web.ask(f"{verb} {many(len(got))}", lines=[f"{n}. {m.name or m.mail}: {m.subject}" for n, m in enumerate(got, 1)])
 
 
 class Apps:
@@ -214,15 +221,18 @@ class Program:
         who, about, text = draft
         if not who:
             raise Trouble("I cannot read who this goes to, so I did not send it")
+        whole, files = self.whole, self.files_in
         if not text and not self.passes:
             raise Trouble("there is no text in it yet, so I did not send it")
-        self.web.ask(f"Send your email to {mailstore.addressed(who)}", f'"{about or "no subject"}": {text or "nothing of your own"}' + " ... and under it the mail that you pass on" * self.passes)
-        if self.draft() != draft:
+        self.web.ask(f"Send your email to {mailstore.addressed(who)}", f'"{about or "no subject"}": {whole or "nothing of your own"}' + f" ... with {', '.join(files)}" * bool(files))
+        if self.draft() != draft or self.whole != whole:
             raise Trouble("the mail changed while I asked, so it was not sent")
         self.dispatch()
         self.ours = None
         undo.note(self.host, "mail", f"the email to {everybody(who)} is sent and cannot be taken back.")
         return self.web.says(f"Sent to {everybody(who)}.")
+
+    whole, files_in = "", ()                    # all that the draft says, also what stands under his text, and what is attached
 
     def draft_now(self):
         try:
@@ -231,10 +241,6 @@ class Program:
             return None
 
     # ---- what is attached
-    def folder(self, step):
-        to = str(step.get("to") or "").strip() or "downloads"
-        return Path(self.host.system.files.where(to)[0])
-
     @staticmethod
     def free(folder, name):
         """A name that nothing has there yet: nothing is ever written over."""
@@ -363,6 +369,7 @@ class Classic(Program):
         item.Recipients.ResolveAll()
         who = [(str(r.Name), self.address(r.AddressEntry, r.Address)) for r in self.each(item.Recipients)]
         body = str(item.Body or "").replace("\r\n", "\n").strip()
+        self.whole, self.files_in = body, [str(a.FileName) for a in self.each(item.Attachments)] if getattr(item, "Attachments", None) else []
         return who, str(item.Subject or ""), self.ours if self.ours and self.ours in body else body
 
     def put(self, item, text, old=""):
@@ -423,8 +430,7 @@ class Classic(Program):
     # ---- several
     def away(self, step, verb, place, to):
         got, own = self.those(step)
-        if not own:
-            self.web.ask(f"{verb} {many(len(got))}", lines=[f"{n}. {m.name}: {m.subject}" for n, m in enumerate(got, 1)])
+        shown(self, step, verb, got, not own or verb == "Delete")
         for m in got:
             to(self.item(m))
         undo.note(self.host, "mail", f"{many(len(got))} went to {place}, and can be moved back there.")
@@ -444,6 +450,7 @@ class Classic(Program):
 
     def unread(self, step):
         got, _ = self.those(step)
+        shown(self, step, "Mark as unread:", got)
         for m in got:
             item = self.item(m)
             item.UnRead = True
@@ -451,14 +458,14 @@ class Classic(Program):
         return Outcome("done", self.web.says(f"Marked {many(len(got))} as unread."), f"{len(got)} messages marked unread")
 
     def files(self, step):
-        folder, mail = self.folder(step), self.one(step)
+        mail = self.one(step)
         if not isinstance(mail, Mail):
             raise Trouble("several mails fit, so nothing was saved")
-        out = []
-        for a in self.each(self.item(mail).Attachments):
-            if not self.tag(a, "7FFE000B", False):          # PR_ATTACHMENT_HIDDEN: a picture inside the text
-                out.append(self.free(folder, str(a.FileName)))
-                a.SaveAsFile(str(out[-1]))
+        some = [a for a in self.each(self.item(mail).Attachments) if not self.tag(a, "7FFE000B", False)]          # PR_ATTACHMENT_HIDDEN: a picture inside the text
+        folder, out = some and mandate.place(self.host, step.get("to"), [str(a.FileName) for a in some]), []
+        for a in some:
+            out.append(self.free(folder, str(a.FileName)))
+            a.SaveAsFile(str(out[-1]))
         if not out or not all(p.is_file() for p in out):
             raise Trouble("nothing is attached to this mail" if not out else "the files did not arrive in that folder")
         return self.saved(out, folder)
@@ -837,7 +844,7 @@ class Bird(Program):
         body = self.text_of(self.paper(root)).strip()
         cut = re.search(r"(?m)^(?=.*\d[./-]\d+[./-]\d).{8,200}:\s*$", body)          # "On 12/28/2026 10:12 AM, Lena Hofmann wrote:": what is under it is what she wrote
         on = re.search(r"(?m)^ ?-{5,} ?\S.*\S ?-{5,}", body)                        # "-------- Forwarded Message --------"
-        self.passes, cut = bool(on), on or cut
+        self.passes, cut, self.whole = bool(on), on or cut, body
         mine = body[:cut.start()].strip() if cut else body
         return list(dict.fromkeys(who)), self.says(self.part(root, "msgSubject")), mine
 
@@ -908,7 +915,7 @@ class Bird(Program):
         self.ask_it("mailto:" + ",".join(quote(named(p), safe="@") for p in who) + "?" + "&".join(f"{k}={quote(v, safe='')}" for k, v in (("subject", about), ("body", text.replace("\n", "\r\n")))))
         x, root = self.begun(had)
         self.ours = text
-        draft = self.until(lambda: (d := self.draft()) and plain(text) in plain(d[2]) and d, 5)
+        draft = self.until(lambda: (d := self.draft()) and plain(text) in plain(self.whole) and d, 5)
         if not draft or {m.casefold() for _, m in draft[0]} != {p.mail.casefold() for p in who}:
             raise Trouble("the new mail does not show what it should, so I left it there for him")
         return self.written(step, draft)
@@ -952,7 +959,9 @@ class Bird(Program):
         if not own:
             if len(got) > self.SPAN:
                 raise Trouble(f"{len(got)} mails fit, and I take {self.SPAN} at most. Say which ones")
-            self.web.ask(f"{verb} {many(len(got))}", lines=[f"{n}. {m.name or m.mail}: {m.subject}" for n, m in enumerate(got, 1)])
+            shown(self, step, verb, got, True)
+        elif verb != "Delete":                  # that one asked before
+            shown(self, step, verb, got)
         gone = 0
         try:
             if own:
@@ -988,13 +997,14 @@ class Bird(Program):
     def delete(self, step):
         if not any(self.web.senders(step)) and not self.web.of(step)[1]:
             got = self.chosen()
-            self.web.ask(f"Delete {many(len(got))}", lines=[f"{n}. {m.name or m.mail}: {m.subject}" for n, m in enumerate(got, 1)])
+            shown(self, step, "Delete", got, True)
         return self.away(step, "Delete", ("hdrTrashButton",), "Deleted", "the trash")
 
     def unread(self, step):
         x, tab, mail = self.at(step)
         if not mail.id:
             raise Trouble("Thunderbird has not noted this mail yet. Try again in a moment")
+        shown(self, step, "Mark as unread:", [mail])
         stands = lambda read: any(m.id == mail.id and m.read == read for m in self.mails(mail.mail))
         if not mail.read and not self.until(lambda: stands(True), 3):          # one that has just been opened is noted as read a moment later. The key turns it round, so here it would make it read
             raise Trouble("it is unread already")
@@ -1026,14 +1036,14 @@ class Bird(Program):
         return None
 
     def files(self, step):
-        folder = self.folder(step)
         _, tab, mail = self.at(step)
         whole = self.raw(mail) if mail.id else None
         got = [(p.get_filename() or "", p.get_payload(decode=True) or b"") for p in whole.iter_attachments()] if whole else []
         if not whole or any(not data for _, data in got):
-            return self.fetched(tab, folder)
+            return self.fetched(tab, step.get("to"), [name for name, _ in got])
         if not got:
             raise Trouble("nothing is attached to this mail")
+        folder = mandate.place(self.host, step.get("to"), [name for name, _ in got])
         out = []
         for name, data in got:
             out.append(self.free(folder, name))
@@ -1043,12 +1053,13 @@ class Bird(Program):
                 f.write("[ZoneTransfer]\nZoneId=3\n")
         return self.saved(out, folder)
 
-    def fetched(self, tab, folder):
+    def fetched(self, tab, to, names):
         """By Thunderbird's own Save, for a mail that lies only on the server."""
         one, all_ = self.part(tab, "attachmentSaveAllSingle"), self.part(tab, "attachmentSaveAllMultiple")
         e = one if self.seen(one) else all_ if self.seen(all_) else None
         if not e:
             raise Trouble("nothing is attached to this mail")
+        folder = mandate.place(self.host, to, names or ["files that I cannot name yet"])
         had = {x["window_id"] for x in self.windows()}
         before = {p.name for p in folder.iterdir()}
         threading.Thread(target=self.push_aside, args=(e,), daemon=True).start()          # the press only comes back once that window is closed again

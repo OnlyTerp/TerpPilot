@@ -29,8 +29,10 @@ from urllib.parse import quote, unquote_plus, urlencode
 import page                                 # first: it decides how COM runs in this program
 import comtypes
 import agenda
+import door
 import effects
 import envelope
+import mandate
 import mailstore
 import mailapp
 import pilot
@@ -622,7 +624,8 @@ class Mailweb:
             if UNSENT.search(str(getattr(self.terppilot, "goal", "") or "")):           # "send it, no wait, don't send it": whatever a model makes of that
                 if step.get("act") == "send":
                     raise Trouble("he said not to send it, so it is still a draft")
-                step = dict(step, send=False)
+                marks, step = getattr(step, "__dict__", {}), type(step)(step, send=False)
+                marks and step.__dict__.update(marks)          # what mandate.py says about it
             if step.get("act") == "find" and not hasattr(window, "tap") and str(getattr(window, "app", "")).casefold() in mailapp.Bird.EXE:
                 return self.app.bird.find(step)       # a visible Thunderbird message need not be indexed yet
             if program := self.app.of(window) or not (window is not None and hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")) and self.app.running():
@@ -1098,6 +1101,7 @@ class Mailweb:
         inside = [] if some else [r for r in now.body if r["role"] == "ListItem" and re.match(r"(?i).+\.\w{2,5}\b", r["label"] or "") and not any(m["row"]["id"] == r["id"] for m in mails(now))]       # Outlook: each has a menu of its own
         if not some and not inside:
             raise Trouble("nothing is attached to this mail that I can download")
+        folder = mandate.place(self.host, to, names or [m[0] for r in inside if (m := re.search(r"[^\\/:*?\"<>|]+\.\w{2,5}(?=\b)", r["label"]))] or ["files that I cannot name yet"])
         here = lambda: {f.name: f.stat().st_mtime_ns for f in home.iterdir() if f.is_file()}
         had, came = here(), []
         for n, r in enumerate(some or inside):
@@ -1205,6 +1209,8 @@ class Mailweb:
         button = next(iter(buttons(ARCHIVE, window)), None)
         if not button:
             raise Trouble("there is no Archive button here")
+        if isinstance(step, door.Given) and (len(labels) > 1 or mandate.doubtful(step, *labels)):
+            self.ask(f"Archive {many(len(labels))}", lines=[f"{n}. {short(x)}" for n, x in enumerate(labels, 1)])
         window.click(button)
         if not self.wait(window, lambda w: self.marked(w) != labels):          # not whether it still shows: a search finds what is archived as well
             raise Trouble("I pressed Archive, and the mail is still there. Look at it before trying again")
