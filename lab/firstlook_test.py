@@ -51,8 +51,9 @@ try:
             check(f"{name}: read whole{f', in {soon} s' if soon else ''}", want in g.text and (not soon or t < soon), (round(t, 2), g.text))
     CASES.append(("filled between the reading and the look at whether it is all", "<main aria-busy=true><h1>Orders</h1></main>", "Lamp", None)); n = len(CASES) - 1
     for turn in range(3):
-        tab.js(f"location.href = '{at}{n}?{turn}'; 1"); end = time.time() + 5
-        while f"Case {n} " not in native.title(hwnd) and time.time() < end: time.sleep(.01)
+        for to in (0, n):                       # by way of another page: the one of the last turn has the same title
+            tab.js(f"location.href = '{at}{to}?{turn}'; 1"); end = time.time() + 5
+            while f"Case {to} " not in native.title(hwnd) and time.time() < end: time.sleep(.01)
         g = page.Page(h, p.pid, hwnd); g.app = "chrome.exe"; whole, looks = g.is_all, []
         def filled(rests):                      # the worst moment there is: the page was read as a frame, and is filled before anybody asks it whether it is busy
             if not looks: tab.js(f"document.body.innerHTML = `{FULL}`; 1"); time.sleep(.4)
