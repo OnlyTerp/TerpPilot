@@ -6349,6 +6349,8 @@ class TerpPilot:
             if kind == "done" and not trouble:
                 kind = "checked"
                 expect = [dict(x, shows=x["name"]) if isinstance(x, dict) and x.get("name") and x.get("id") is not None and not {"shows", "value", "gone", "changed"} & set(x) else x for x in ending.get("expect") or [] if x]
+                if not expect and self.window and not self.saves:
+                    expect = truth.direct(goal, self.steps, first_look.get(self.window.at["window_id"]))
                 last = self.steps[-1]["do"] if self.steps else ""
                 told = last and not self.waited and self.host and getattr(self.host.owner(last), "outcome", "")     # "open that mail and sum it up": he heard the answer, and nothing he had to agree to was done
                 if not expect and (self.served and (told or self.served == len(self.steps) or last == "pick") or self.report and self.host.owner(last)):      # what a file window or a list made of it was read back as well
