@@ -127,7 +127,7 @@ class Rig:
             time.sleep(float(os.environ.get("GH_TAKES", 0)))
             try: return self.world.run(*args, send=send)
             except Failed as e: raise module.wrong(e.code, e.said)
-        type(gh).run = staticmethod(run); self.on["hub"].real.pace = 0
+        type(gh).run = staticmethod(run); gh.missing = lambda: self.world.gone; self.on["hub"].real.pace = 0
         if hasattr(self.on["hub"].real, "knock"): self.on["hub"].real.knock = lambda url: dict(code=200, took=.3) if "rocket.example" in url else dict(code=0, why="there is no such address")
         def quick(text, w):
             soft = reflex.smooth(text); plain = reflex.plain(soft); host.asked, host.hummed = soft, text

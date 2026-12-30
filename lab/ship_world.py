@@ -60,7 +60,7 @@ class World:
         self.here.mkdir(parents=True); self.bare.mkdir()
         git(self.bare, "init", "--bare", "-q", "-b", "main")
         git(self.here, "init", "-q", "-b", "main")
-        for k, v in {"user.name": "Me", "user.email": "me@example.com", "remote.origin.url": f"https://github.com/{R}.git", "remote.origin.fetch": "+refs/heads/*:refs/remotes/origin/*", f"url.{self.bare.as_uri()}.insteadOf": f"https://github.com/{R}.git", "commit.gpgsign": "false", "core.autocrlf": "false"}.items():
+        for k, v in {"user.name": "Me", "user.email": "me@example.com", "remote.origin.url": f"https://github.com/{R}.git", "remote.origin.fetch": "+refs/heads/*:refs/remotes/origin/*", f"url.{self.bare.as_posix()}.insteadOf": f"https://github.com/{R}.git", "commit.gpgsign": "false", "core.autocrlf": "false"}.items():
             git(self.here, "config", k, v)
         put = lambda name, text: ((self.here / name).parent.mkdir(exist_ok=True), (self.here / name).write_text(text, "utf-8", newline="\n"))
         def commit(text): git(self.here, "add", "-A"); git(self.here, "commit", "-qm", text); return git(self.here, "rev-parse", "HEAD")
