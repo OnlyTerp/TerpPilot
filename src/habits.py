@@ -27,6 +27,7 @@ import psutil
 import gaming
 import late
 import native
+import screenpower
 import veil
 import page                     # before comtypes: it chooses how COM works in this program
 import comtypes
@@ -345,6 +346,9 @@ class Eye:
 
     def read(self, text=True, tabs=True):
         """All of the text, also what is scrolled away: 3 to 10 ms for a page."""
+        if why := screenpower.blocked():
+            raise Trouble(why)
+        screenpower.need()
         a = page.client()
         if shut := gaming.closed(self.hwnd):
             self.title, self.tabs, self.text, self.url = "", [], "", ""
@@ -367,6 +371,8 @@ class Eye:
             said = self.words(doc) if doc else ""
             if self.web and len(said) < 40:             # some apps stack several pages, and the first can be an empty one
                 said = max([said] + [self.words(x) for x in page.pages_in(root, self.hwnd)], key=len)
+            if self.web and not doc and not said:
+                raise Trouble("I can't read the page right now. Check that the screen is on.")
             if not self.web:
                 if not said and (el := root.FindFirst(4, a.CreatePropertyCondition(30040, True))):      # a terminal
                     said = self.words(el)
@@ -1915,6 +1921,8 @@ After these, end with done and no expect.'''
     def check_window(self, eye, group):
         """Read the window once for all that is watched in it. Gives the seconds until it needs another look."""
         now = time.monotonic()
+        if screenpower.blocked():
+            return 1.5
         if not u.IsWindow(w.HWND(eye.hwnd)):
             for x, info in group:
                 self.fire(x) if x["kind"] == "closes" else self.lost(x, "its window was closed")
@@ -2220,6 +2228,11 @@ After these, end with done and no expect.'''
 
     def there(self, x, since, desktop):
         """What he wanted done after it is up now. It can have waited behind a question, and he can have gone to another tab in that window: a "Next" there is not the one he meant."""
+        with screenpower.job():
+            screenpower.need()
+            return self.verify(x, since, desktop)
+
+    def verify(self, x, since, desktop):
         on, hwnd = x["on"], x["on"]["window"]
         no = lambda why: Trouble(f"{why}, so I did not {short(x['then'])}. Say so if you still want it.")
         there = owner(hwnd) == on["pid"] and desktop.known(hwnd)

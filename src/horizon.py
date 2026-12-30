@@ -940,6 +940,8 @@ class Watch:
             if window is None or window.at.get("pid") != self.where[1]:
                 raise LookupError("the window closed")
             window.read()
+            if getattr(self.page, "doc", None) and not getattr(window, "doc", None):
+                raise LookupError("the page stopped describing itself")
             if target(window) != self.where:
                 raise LookupError("the window shows another page")
             if getattr(window, "eyes", None):
@@ -1059,6 +1061,9 @@ class Watch:
             if self.epoch != s.epoch or s.standing is not self:
                 break
             if s.pending or s.dictation.on or getattr(s, "head", None):
+                continue
+            if not self.agents and getattr(s, "screen_blocked", None) and s.screen_blocked():
+                self.poll_at = time.monotonic() + self.delay
                 continue
             before = self.line if self.agents else ""
             was_partial = self.partial
@@ -3716,7 +3721,7 @@ class Progress:
         self.idle = 0 if new or acted else self.idle + 1
         return new
 
-    def still(self, window, stopped, read, wait, game=False, notice=None, pending=None, most=60):
+    def still(self, window, stopped, read, wait, game=False, notice=None, pending=None, most=60, resting=None):
         """A live busy status waits without another model answer. Only time
         spent waiting is charged; changed percentages never renew the budget.
         Empty looks and action loops keep their existing short patience."""
@@ -3736,6 +3741,8 @@ class Progress:
                 f", for up to {max(0, int(self.wait_left))} more seconds." if bounded else ".") + " Say Stop to cancel.")
         try:
             while not stopped():
+                if resting and (wait or signal):
+                    resting()
                 until = time.monotonic() + delay
                 if bounded or not signal:
                     until = min(end, until)

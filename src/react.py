@@ -22,6 +22,7 @@ import handover
 import held
 import lazy
 import native
+import screenpower
 import overlay
 import page as pages
 import pc
@@ -127,15 +128,14 @@ def spot_of(url):
 
 
 @contextlib.contextmanager
-def awake(long, web):
-    """Windows does not count waiting as work, and would let the PC sleep in the middle of it. The screen stays on for a page as well: while it is dark, Chrome neither draws nor says that a button changed."""
-    if long:
-        ctypes.windll.kernel32.SetThreadExecutionState(0x80000003 if web else 0x80000001)
+def awake(long):
+    """A scheduled press still needs the PC, but not the display during the delay."""
+    previous = long and ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
     try:
         yield
     finally:
-        if long:
-            ctypes.windll.kernel32.SetThreadExecutionState(0x80000000)
+        if previous:
+            ctypes.windll.kernel32.SetThreadExecutionState(previous)
 
 
 def signs(text):
@@ -416,7 +416,7 @@ class React:
         self.host, self.outcome, self.took, self.had, self.before = host, "", [], True, None
         self.known, self.mine, self.hit = None, None, {}           # known: what stood on the page when it was last read as a whole, without what is pressed. mine: the number of that. hit: when each was pressed
         self.broad = False                      # all of a kind, and not one that he named
-        self.home, self.seek, self.waits, self.shut = None, None, None, None      # home: the one address that a single press is for. seek: what is called that now, also what cannot be pressed yet. waits: what he is told when he asks. shut: was the PC locked at the last look
+        self.home, self.seek, self.waits = None, None, None      # home: the one address that a single press is for. seek: what is called that now, also what cannot be pressed yet. waits: what he is told when he asks.
         # took: ms from the look that saw it to the press. had: was what he waits to read there at the last look
 
     # ---- words -------------------------------------------------------------
@@ -494,6 +494,8 @@ class React:
     # ---- doing it -----------------------------------------------------------
     def serve(self, step, page):
         self.outcome, self.took, self.had, self.known, self.mine, self.hit = "", [], True, None, None, {}
+        if why := screenpower.blocked():
+            raise Trouble(why)
         if not hasattr(page, "tap"):
             if step.get("act") == "play" or step.get("colour"):
                 raise Trouble("there is no web page in front")
@@ -523,7 +525,7 @@ class React:
         getattr(getattr(self.host, "s", None), "under_way", bool)()
         self.host.shown = time.time() + after + most    # he knows what it waits for, so nobody says "one moment"
         try:
-            with awake(after + most > CALM, not isinstance(page, Pane)):
+            with awake(after + most > CALM):
                 self.outcome = self.play(page, goal, most) if step.get("act") == "play" else self.watch(step, page, most, after)
         except LOST:
             raise Trouble("the page went away while I was watching it")
@@ -858,9 +860,8 @@ class React:
     # ---- a long wait ----------------------------------------------------------
     def ended(self, page, window=False):
         """What ends a wait whatever the page does. window: also when that is closed, where nothing on the page is asked for a while."""
-        was, self.shut = self.shut, native.locked()
-        if self.shut and was is False:          # only when it was locked meanwhile: his phone can ask for something while it is
-            raise Trouble("the PC was locked, so I stopped waiting")
+        if why := screenpower.blocked():
+            raise Trouble(why)
         if window and not pages.u.IsWindow(pages.w.HWND(page.at["window_id"])):
             raise Trouble("the window was closed, so I stopped waiting")
 
@@ -931,7 +932,7 @@ class React:
         web = isinstance(page, pages.Page) and not isinstance(page, Pane)
         what = str(step.get("press") or (f"the {step['numbers']} numbers" if step.get("numbers") else f"the {step['colour']} ones" if step.get("but") or step.get("all") else "it"))
         many, last = int(step.get("times") or 0), 0.0
-        self.seek, self.shut, self.home = None, native.locked(), spot_of(page.url) if web and not each else None
+        self.seek, self.home = None, spot_of(page.url) if web and not each else None
         look, over = self.eye(step, page), set()
         first = {} if each else self.seen(page)
         after = min(after, LONGEST)
@@ -939,8 +940,12 @@ class React:
         when = f"when it says {step['says']}" if step.get("says") else f"when it turns {step['colour']}" if step.get("colour") else "as soon as it can be pressed"
         self.waits = dict(what=what, when=when, each=each, hid=False, after=begun + after if after else 0, end=begun + after + most)
         self.host.push(t="step", text=(f"Waiting to press {what}"[:80] + (f" at {self.o_clock(begun + after)}" if after else f" until {self.o_clock(begun + most)}" if most > ONCE else ""))[:120], ok=True)
-        if after and not self.delay(page, begun + after):
-            return self.sums(what, each, 0, begun, "you asked for something else")
+        if after:
+            screenpower.resting()
+            if not self.delay(page, begun + after):
+                return self.sums(what, each, 0, begun, "you asked for something else")
+        screenpower.need()
+        watching = True
         start = time.perf_counter() if after else begun
         end, checked, looked, count, heard, listened, covered, lost, hid = start + most, start, 0.0, 0, None, 0.0, None, 0, False
         ready, burst, heeded, due, peeked, met = False, 0.0, start, 0.0, start, start            # burst: until when a change after some quiet is followed closely; when it last asked whether it is over; when the next look may be; when a covered browser was last asked to draw, and the page whether others play
@@ -972,6 +977,9 @@ class React:
                 burst = now + .25               # a change comes in several announcements, and the first can be too early to see it
             rests = (now < due if slow else not fresh and (now > burst or now - looked < .05) or burst < now < due) if calm else not fresh and now - looked < .1 and not slow
             if not (asks or peek) and rests:    # the page announces what changes on it, so in between nobody asks
+                if watching and calm:
+                    screenpower.resting()
+                    watching = False
                 time.sleep(.02 if calm else .002)
                 continue
             heard, looked = news, now
@@ -1016,6 +1024,11 @@ class React:
                     continue
                 if len(new) > 1 and not each:
                     raise Trouble(f"there are {len(new)} called {what} now, so I pressed none of them")
+                if not watching:
+                    watching = True
+                    if screenpower.need():      # the old button could have changed while the display was off
+                        heard, due = None, 0.0
+                        continue
                 row = new[0]
                 if not each:
                     self.ended(page, web)

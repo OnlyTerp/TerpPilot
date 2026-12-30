@@ -72,6 +72,7 @@ import privacy
 import proof
 import reflex
 import saves
+import screenpower
 import sent
 import settled
 import sentproof
@@ -2032,6 +2033,8 @@ class TerpPilot:
     def halted(self, value):
         self._halted = value
         if value:
+            if job := getattr(self, "screen_job", None):
+                job.release(close=True)
             if hasattr(self, "_hold_lock"):
                 with self._hold_lock:
                     self._hold_generation += 1
@@ -2128,6 +2131,7 @@ class TerpPilot:
                 raise Halt()
             if not waiting:
                 break
+            screenpower.resting()
             if on_hold:
                 on_hold()
                 on_hold = None
@@ -3127,6 +3131,7 @@ class TerpPilot:
             before_typing=None, before_setting=None, before_press=None, menu_offer=None, discover=False, pair_ready=None, check_direction=None, search=None, background=None, terminal_check=None):
         """anew: he has said yes to this already, and then something changed. part: what scrolls there, if that was looked up just now."""
         self.check()
+        screenpower.need()
         self.person_working(window)
         if getattr(self, "handwritten", None):
             self.keep_his_text(step, window)
@@ -3144,6 +3149,7 @@ class TerpPilot:
         def check(final=False):
             self.check()
             if final:
+                screenpower.need()
                 self.person_working(window)
                 if getattr(self, "handwritten", None):
                     self.keep_his_text(step, window)
@@ -4397,7 +4403,7 @@ class TerpPilot:
                     self.brought = [x for x in self.brought if x[1] != back[:6000]][-63:] + [(time.time(), back[:6000])]
                 self.unseen = self.unseen or getattr(extra, "UNSEEN", False)
             self.left = " ".join(x for x in (step["do"] == "tweak" and self.left, back) if x) if isinstance(back, str) and (step["do"] in ("pick", "tweak") or step["do"] == "agent" and step.get("act") in ("brief", "check")) else ""
-        except (Halt, Unsure, BoardChanged, DirectionChanged, DragCorrected, bars.Said, Barred, settled.Unsettled):
+        except (Halt, screenpower.Unavailable, Unsure, BoardChanged, DirectionChanged, DragCorrected, bars.Said, Barred, settled.Unsettled):
             raise
         except No:
             self.bars.heed(doing)
@@ -4739,14 +4745,22 @@ class TerpPilot:
 
     def _carry_out(self, *given, **more):
         done, self.ledger.job = None, None
+        from hands import Hands
         existing = getattr(self, "activity", None)
         previous_hooks = getattr(self, "input_hooks", None)
+        previous_job = getattr(self, "screen_job", None)
         self.input_marks, self.input_fields, self.handwritten = {}, {}, set()
         with contextlib.ExitStack() as hooks, letgo.during(lambda: self.halted or self.gone()):
+            if isinstance(self.hands, Hands):
+                if why := screenpower.blocked():
+                    return dict(status="fail", say=why, steps=[], calls=0, repairs=0, total_ms=0, focus_ms=0, first_action_ms=None)
+                self.screen_job = hooks.enter_context(screenpower.job())
             self.input_hooks = hooks
             self.activity = hooks.enter_context(activity.Watch()) if existing is None and len(given) > 1 and isinstance(given[1], Fresh) else existing
             try:
                 done = self._work(*given, **more)
+                if job := getattr(self, "screen_job", None):
+                    job.check()
                 if done:
                     self.more_page = None
                     page, steps = self.window, done.get("steps") or ()
@@ -4758,6 +4772,12 @@ class TerpPilot:
                             and getattr(page, "url", "") and hasattr(page, "which") and (doc := page.which())):
                         self.more_page = time.monotonic(), page.at["window_id"], doc, page.url, last.get("way") if scroll else "down"
                 return done
+            except screenpower.Unavailable as e:
+                self.drop()
+                undo.finished(self)
+                done = dict(status="fail", say=str(e), steps=self.steps, calls=0, repairs=0, first_action_ms=self.first,
+                            total_ms=round(1000 * (time.perf_counter() - self.began)), focus_ms=0)
+                return done
             except Halt:                        # he said it while a window was still being looked at
                 self.drop()
                 undo.finished(self)
@@ -4768,7 +4788,7 @@ class TerpPilot:
             finally:
                 self.nearby = None
                 self.ledger.end(done)
-                self.activity, self.input_hooks = existing, previous_hooks
+                self.activity, self.input_hooks, self.screen_job = existing, previous_hooks, previous_job
 
     def _work(self, goal, window, turns=5, desktop=None, talk=(), quick=False, second=None, head=None, late=None, went=None, begun=None, returning=None, *, after=None, voice_app=None, led=None, was_open=None):
         """led: he said go on, and this is the long job that he means. Only what he says now is an order of his: the words of that job are what the brain is told."""
@@ -7387,7 +7407,8 @@ class TerpPilot:
                         observer = horizon.Progress(self.window, goal)
                     view = observer.still(self.window, cancelled_wait, look,
                                           (ending or {}).get("wait") is True or game and observer.idle, game,
-                                          wait_notice, pending_press if pending else None, most=max(1, min(60, VAIN - vain)) if waits and not patient else 60)
+                                          wait_notice, pending_press if pending else None, most=max(1, min(60, VAIN - vain)) if waits and not patient else 60,
+                                          resting=screenpower.resting)
                     if view is None:
                         return finish("stopped", "")
                     if observer.wait_expired:
@@ -8092,6 +8113,8 @@ class TerpPilot:
             return end("stopped", self.report, **(dict(report=True) if self.report else {}))        # rows can have gone in before he said stop
         except MovingPicture as e:
             return end("unproven", str(e), quick=False)
+        except screenpower.Unavailable:
+            raise
         except AppChanged as e:
             self.open, self.name_question = True, "app"
             return end("ask", str(e))
@@ -8470,6 +8493,8 @@ class TerpPilot:
             return end("stopped", "")
         except MovingPicture as e:
             return end("unproven", str(e), quick=False)
+        except screenpower.Unavailable:
+            raise
         except AppChanged as e:
             self.open, self.name_question = True, "app"
             return end("ask", str(e))

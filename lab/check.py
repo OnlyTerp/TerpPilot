@@ -183,6 +183,7 @@ TESTS.append("winlist_test.py")
 TESTS.append("addon_together_test.py")
 TESTS.append("updatecheck_test.py")          # what an update asks his model at home before it switches
 TESTS.append("react_test.py"); STRICT.add("react")
+TESTS.append("screenpower_test.py"); STRICT.add("screenpower")
 TESTS.append("fresh_test.py plain")
 TESTS.append("doctor_test.py")
 TESTS.append("practice_test.py")

@@ -171,7 +171,8 @@ def lets_in():
     s.state, s.timers, s.speakers, s.played = "live", None, Fake(others=lambda: False), lambda *a: False; t, out = begin(s.wanted, "Go on with this call", "x"); until(lambda: s.pending); s.pending["put"] = time.perf_counter(); s.settled("yes", time.perf_counter() + 1); t.join(3)
     check("other questions are answered by voice as before", out == [True], out)
     s.state = "idle"; native.locked = lambda: True; check("nobody is let in while the PC is locked, and nothing begins", d.let("Pixel", "1") is False and "locked" in d.ask("open my mail", "Pixel")["say"] and "locked" in d.picture()); native.locked = lambda: False
-    d.waits = lambda *_: setattr(native, "locked", lambda: True); r = d.ask("open my mail", "Pixel"); del d.waits; native.locked = lambda: None; check("if Windows does not say, it counts as locked", "locked" in d.ask("open my mail", "Pixel")["say"]); native.locked = lambda: False; check("one that stood in line until the PC was locked does not begin", r["status"] == "stopped" and "before it began" in r["say"], r)
+    d.waits = lambda *_: setattr(native, "locked", lambda: True); r = d.ask("open my mail", "Pixel"); del d.waits; native.locked = lambda: None; check("if Windows does not say, it counts as locked", "locked" in d.ask("open my mail", "Pixel")["say"]); native.locked = lambda: False
+    check("a queued request stopped by the lock says why", r["status"] == "stopped" and "Your PC is locked, so I'm waiting" in r["say"], r)
     # The session can lock after the first check, before the worker sees it.
     before = list(s.recent)
     d.waits = lambda *_: setattr(native, "locked", lambda: True)

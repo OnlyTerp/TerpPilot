@@ -25,6 +25,7 @@ import brain as brains
 import effects
 import pilot
 import native
+import screenpower
 import parts
 import pc
 import privacy
@@ -168,6 +169,7 @@ class Job(queue.Queue):
         self.state, self.result, self.done, self.halted, self.at = "in line", None, threading.Event(), False, time.time()
         self.turn, self.until, self.before = threading.Event(), None, None      # its turn is over; a check: until when, and how the window was
         self.refused = False                    # a refusal can also finish as stopped
+        self.screen_job = None
         self.ran, self.news, self.told, self.wants = [], [], threading.Condition(), ""
 
     def put(self, r):
@@ -234,6 +236,7 @@ class Given:
 
     def __init__(self, steps, seen, job):
         self.steps, self.seen, self.job = list(steps), seen, job
+        self.screen_job = screenpower.current()  # ask runs on the planner thread, not the hand
         self.went, self.ran, self.before, self.over = False, False, None, False     # opened something else; ran any step; how the window was at first; has it been read since the last step
 
     def ask(self, text, on_text=None, picture=None):
@@ -290,8 +293,16 @@ class Given:
         end = time.perf_counter() + wait
         try:
             while not test() and time.perf_counter() < end and not self.job.halted:
+                if self.screen_job:
+                    self.screen_job.release()
                 time.sleep(.1)
+                if self.job.halted:
+                    break
+                if self.screen_job:
+                    self.screen_job.need()
                 self.window().read()
+        except screenpower.Unavailable as e:
+            return str(e)
         except Stop:
             return "the window is closed, or cannot be read any more"
 
@@ -365,7 +376,7 @@ class Outside:
             if wrong:
                 return dict(status="fail", say=wrong)
             if native.locked() is not False:
-                return dict(status="fail", say="The PC is locked or unavailable. Nothing was done.")
+                return dict(status="fail", say=screenpower.LOCKED)
             job = Job(caller, verb, d)
             with self.lock:
                 if job.call and self.cancelled.get((me, job.call), 0) > time.monotonic():
@@ -451,6 +462,8 @@ class Outside:
             if job is not self.now:
                 return job.put(dict(status="stopped", say="Stopped before it began."))
             guest, p = self.s.terppilot, self.s.pending
+        if job.screen_job:
+            job.screen_job.release(close=True)
         if guest and guest.guest is self:
             guest.halted = True
             if p and p.get("who") == job.who and p.get("job") and not p.get("lent"):
@@ -501,7 +514,7 @@ class Outside:
             if job.halted:
                 return dict(status="stopped", say="Stopped before it began.")
             if native.locked() is not False:
-                return dict(status="fail", say="The PC is locked or unavailable. Nothing was done.")
+                return dict(status="fail", say=screenpower.LOCKED)
 
         if job.done.is_set():
             return
@@ -536,7 +549,13 @@ class Outside:
             sent.BOOK.begin(job.text, job.who)
             s.push(t="working", text=shown)
         try:
-            r = getattr(self, job.verb)(job, g)
+            with screenpower.job() as g.screen_job:
+                job.screen_job = g.screen_job
+                r = dict(status="stopped") if job.halted else getattr(self, job.verb)(job, g)
+        except pilot.Halt:
+            r = dict(status="stopped")
+        except screenpower.Unavailable as e:
+            r = dict(status="fail", say=str(e))
         except Later:
             s.desktop.more, job.state = more, "in line"
             with self.lock:
@@ -616,7 +635,7 @@ class Outside:
             if job.halted:
                 return dict(status="stopped", say="The user needed the PC, or stopped this. Nothing was changed.")
             if yes and native.locked() is not False:
-                return dict(status="fail", say="The PC is locked or unavailable. Nothing was done.")
+                return dict(status="fail", say=screenpower.LOCKED)
             if yes and key(self.s.data):        # he can have switched all of it off meanwhile
                 if not (c.lasting and trust(self.s.data, c)):       # what stands in the list holds as long as it stands there, and no longer
                     self.here.add(c.key)
@@ -840,6 +859,7 @@ class Outside:
                 break
             if self.line:                       # somebody has real work
                 raise Later
+            screenpower.resting()
             time.sleep(.15)
         r = dict(status="done", holds=yes, say=("Yes." if yes else "No.") if wants else ("Something changed." if yes else "Nothing changed.") if wait else "")
         if d.get("name"):

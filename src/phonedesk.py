@@ -16,6 +16,7 @@ import numpy as np
 
 import ears
 import native
+import screenpower
 import outside
 import privacy
 import handover
@@ -28,7 +29,7 @@ import words
 from pilot import Stop
 
 STARTING = "TerpPilot is still starting. Try again in a moment"
-LOCKED = "The PC is locked. Unlock it first"
+LOCKED = screenpower.LOCKED
 HERE = "If something waits for your yes, give it on the PC. If not, say the whole request, such as: send the mail to Ada"
 NO = "Press No below the question. Without a question there is nothing to answer"
 PRIVATE = "That window is private"
@@ -100,8 +101,12 @@ class Desk:
             self.waits(s, back)
             if back.off or job and job.halted:
                 return dict(status="stopped", say="Stopped before it began.")
+            if self.locked():
+                return dict(status="stopped", say=LOCKED)
             s.log("phone", name=called(name))
             r = s.errand(text.strip(), still=lambda: not self.locked() and not (job and job.halted) and self.begins(s), waits=True, back=back)
+            if r["status"] == "stopped" and self.locked() and not back.begun:
+                return dict(status="stopped", say=LOCKED)
             if r.get("say") and r["status"] != "done" and (s.mode or s.state != "live") and back.begun:         # as for what he types: "the second one" has to mean something
                 s.recent = (s.recent + [("assistant", r["say"])])[-8:]
             return dict(status=str(r["status"]), say=tongue.say(privacy.scrub(str(r.get("say") or ""))))
@@ -202,12 +207,19 @@ class Desk:
 
     def picture(self):
         """The window in front, once: (jpeg, its title), or why not."""
-        from PIL import Image                   # here, because it is the only thing that needs it, and few ask for one
         s = self.s
         if s is None:
             return STARTING
         if self.locked():
             return LOCKED
+        try:
+            with screenpower.job():
+                return self.capture(s)
+        except screenpower.Unavailable as e:
+            return str(e)
+
+    def capture(self, s):
+        from PIL import Image
         try:
             window = s.desktop.current()
             if window is None:

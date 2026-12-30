@@ -90,6 +90,7 @@ import line
 import market
 import meter
 import native
+import screenpower
 import extras
 import turnon
 import offline
@@ -5438,6 +5439,7 @@ class Session:
         Work in the background may ask as well, so one question waits for the one before it. who: the other program that wants it.
         many: a list this one yes is for. All of it is on the card, the first few are said.
         literal_lines: the caller supplied the final labels and data. Still check the display text."""
+        screenpower.resting()
         while not self.asking.acquire(timeout=.2):
             if door.left():
                 return False
@@ -6344,6 +6346,8 @@ class Session:
                     raise brains.Down("That window shows another page by now, so I stopped. Ask me again if you still want it.")
             return fresh
 
+    screen_blocked = staticmethod(screenpower.blocked)
+
     def carry_out(self):
         while True:
             self.jobs.taking = None
@@ -6444,6 +6448,8 @@ class Session:
 
                 def go(settled=None):
                     nonlocal goal, pickup
+                    if isinstance(getattr(self, "hands", None), Hands) and (why := screenpower.blocked()):
+                        return dict(status="fail", say=why, steps=[], calls=0)
                     if early:
                         # This voice shortcut has no head or late callback yet.
                         # A source may follow "use my notes", even after a pause.
@@ -6558,6 +6564,8 @@ class Session:
                                 page = None
                         else:
                             page = ready(self.desktop) if ready else self.desktop.known(about) if about else self.desktop.current()
+                    except screenpower.Unavailable as e:
+                        return dict(status="fail", say=str(e), steps=[], calls=0)
                     except Exception as e:
                         if not went and not isinstance(e, (pc.Trouble, Stop)):
                             raise
@@ -7314,6 +7322,7 @@ class Server:
         self.settings.update(notice=True)                      # may it count what he does often, see notices.py
         self.settings.update(inbox=False, skip="")             # may his notifications be read, and whose never
         self.settings.update(silent=False)                     # no microphone and no sound, see silent.py
+        self.settings.update(keep_screen_on=True)
         self.settings.update(news=True)                        # may it look for a new version of itself, see renew.py
         self.settings.update(coming="")                        # the language he said yes to, while its speech model is still on the way
         self.offer, new = offer.Offer(self), False
@@ -7356,6 +7365,7 @@ class Server:
         gaming.live.update(hand=self.settings["hand"])
         access.use(self.settings)
         silent.use(self.settings)
+        screenpower.enabled = self.settings["keep_screen_on"]
         # how many of the first three things to try are behind him. Somebody who has made calls before needs none of them
         self.learned = 3 if clips or any(Path(logs).glob("*.jsonl")) and not any((self.data / x).exists() for x in ("learned", "hints.json")) else self.lessons()
         self.new = new and not clips and not self.learned and not any(Path(logs).glob("*.jsonl"))         # nothing asked, nothing chosen: only somebody like that is offered another language
@@ -7552,6 +7562,8 @@ class Server:
         return self._set(**new)
 
     def _set(self, **new):
+        if "keep_screen_on" in new and type(new["keep_screen_on"]) is not bool:
+            del new["keep_screen_on"]
         if "silent" in new and type(new["silent"]) is not bool:
             del new["silent"]  # Only an explicit switch can bring the microphone and sound back.
         for setting, field, other, owner in (("callkey", "name", "typekey", "typing"), ("typekey", "write", "callkey", "calls")):
@@ -7609,6 +7621,8 @@ class Server:
             new.setdefault("coming", "")        # what he chooses now counts: the next start does not go back to the one that was on its way
         was = self.settings["phone"]
         self.settings.update({k: v for k, v in new.items() if k in self.settings and type(v) in (str, int, float, bool)})
+        if "keep_screen_on" in new:
+            screenpower.enabled = new["keep_screen_on"]
         changed = access.wants.keys() & new.keys()
         if changed:
             # Make the choice effective before saving or notifying the windows. A speaker check may still be running.

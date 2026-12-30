@@ -8,6 +8,7 @@ from typing import NamedTuple
 import chess_history
 import fresh
 import horizon
+import screenpower
 from letgo import Halt
 
 
@@ -316,6 +317,7 @@ class Job:
             raise Changed
 
     def wait(self):
+        screenpower.resting()
         fresh.wait_for_change(self.window, self.check, seconds=.25)
         self.read()
 

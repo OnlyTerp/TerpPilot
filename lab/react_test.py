@@ -633,7 +633,9 @@ def long_waits():
     got = run(G | {"after": 1200}, (500, be(closed=True)), (720, ready)); check("the window is closed before its time and its page still answers: over", not got.pressed and got.end < 502 and "window was closed" in got.said, (got.said, got.end))
     got = run(even, (719.9, does(locked=True)), (719.95, ready)); check("locked in the same moment: not pressed", not got.pressed and "locked" in got.said, (got.said, got.pressed))
     got = run(even, (719.9, be(url="https://studio.test/account")), (719.95, ready)); check("another page in the same moment: not pressed", not got.pressed and "another page" in got.said, (got.said, got.pressed))
-    got = run(even, (720, ready), locked=True); check("asked for while it is locked, as from his phone: it goes on", got.pressed == [(720, 1)], got.said)
+    for locked in (True, None):
+        got = run(even, (720, ready), locked=locked)
+        check("no look or press without an unlocked desktop", not got.looks and not got.pressed and "locked" in got.said, (got.said, got.pressed))
     got = run(even, (500, be(url="https://studio.test/make?id=7#help")), (720, ready)); check("a place on the same page is the same page", got.pressed == [(720, 1)], got.said)
     got = run(even, (500, be(dead=True)), (720, be(shown=[button(9, True)]))); check("the page loaded itself anew: the button in the same place is the same", got.pressed == [(720, 9)], (got.said, got.pressed))
     got = run(even, (100, be(away=True)), (300, ready), (900, be(away=False))); check("another tab is in front: nothing there, and pressed when he is back", len(got.pressed) == 1 and 900 <= got.pressed[0][0] < 903, (got.said, got.pressed))

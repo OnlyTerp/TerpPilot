@@ -480,7 +480,7 @@ class Phones:
         if was != self.shut_in:
             self.mark()
         if self.shut_in:
-            raise No(423, "The PC is locked. Unlock it first.")
+            raise No(423, "Your PC is locked, so I'm waiting. Unlock it and ask again.")
 
     @contextlib.contextmanager
     def turn(self, what, most):

@@ -11,6 +11,7 @@ from ctypes import wintypes as w
 import letgo
 from letgo import clock as time
 import native
+import screenpower
 
 u = c.WinDLL("user32", use_last_error=True)         # of its own: other parts give the same functions other types
 HEARD = c.WINFUNCTYPE(None, w.HANDLE, w.DWORD, w.HWND, w.LONG, w.LONG, w.DWORD, w.DWORD)
@@ -154,6 +155,7 @@ class Fresh:
         return hasattr(self, "tap") and native.kind(hwnd) == "Chrome_WidgetWin_1" and not native.u.IsIconic(w.HWND(hwnd)) and native.covered(hwnd) and native.buried(hwnd)
 
     def now(self):
+        screenpower.need()
         if self.sleeping(self.at["window_id"]):
             with native.lit():                  # covered Chrome can report the old button even on a new reading, until it draws again
                 time.sleep(.2)
@@ -169,6 +171,10 @@ class Fresh:
     def recent(self, old=4):
         """The same as read(), but a window that announced no change since it was last read is not read again.
         A part that only slides somewhere else is not announced. So not soon after something was done here, and never for long."""
+        woke = screenpower.need()
+        if woke:
+            known = self.keeps.of(self.at["window_id"])
+            known.stirred = max(known.stirred, woke)
         if not self.still(old):
             with letgo.held(self.keeps.of(self.at["window_id"]).busy):      # perhaps somebody is just reading it
                 if not self.still(old):

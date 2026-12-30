@@ -38,6 +38,7 @@ import overlay                                                          # noqa: 
 import pc
 import privacy                                                          # noqa: E402
 import reflex                                                           # noqa: E402
+import screenpower                                                      # noqa: E402
 import webstate                                                         # noqa: E402
 import words                                                            # noqa: E402
 from fresh import Kept, changes, frame_of                               # noqa: E402
@@ -1631,6 +1632,8 @@ class Page(Window):
             while self.fox and self.unplaced and time.perf_counter() < known.since + 1.5 and u.IsWindow(w.HWND(self.at["window_id"])):          # a page that has only just come up
                 time.sleep(.04)
                 self.steady()
+            if not self.doc and not self.asks and screenpower.woke() and browser(self.at["window_id"]):
+                raise screenpower.Unavailable("The screen was off. I woke it, but I still can't read this page. Check the window and ask again.")
             if self.blind and not self.tabs:
                 self.unveil(known)
             if len(self.body) >= THIN:
