@@ -116,6 +116,7 @@ class Text:
 
 class Addon:
     DO, WHOLE = {"bookmark"}, False
+    PROOF = "the place is kept"
     PROMPT = """
     Reads a FILE of the user's out loud, part by part, and keeps the place for good. txt, md, html, docx, odt, epub, not pdf:
     {"do":"bookmark","act":"read","file":"lighthouse.epub"}  their name for it, or the file name in the title of the document in front. Goes on where they were. "from":"start" begins again, "to":"chapter 3" goes to a heading

@@ -63,6 +63,7 @@ def many(n):
 
 class Addon:
     DO, WHOLE = {"mate"}, True          # "wait there" is not "wait"
+    PROOF = "the teammate took it"
     PROMPT = """
     {"do":"mate","act":"get","what":"iron","n":10,"world":"mine"}   the user's Minecraft teammate, a player of its own, gets so many. It works on by itself and tells him the outcome
     {"do":"mate","act":"look"}   what it has, sees and does, for you to read. "how": one sentence for him
