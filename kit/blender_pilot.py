@@ -434,11 +434,14 @@ def acting(spec, where):
 def validate_design(design, engine):
     """A design is data from a model. Everything in it is checked against the library before anything is made."""
     require(engine in LIMITS, 'Unknown game target.')
-    exact(design, 'items new arrange across ground paving seed fill homes', 'The design')
+    exact(design, 'items new arrange across ground paving seed fill homes mood roofs walls', 'The design')
     items, new = design.get('items', []), design.get('new', [])
     require(isinstance(items, list) and isinstance(new, list) and 1 <= len(items) + len(new) <= 24, 'Use 1 to 24 items.')
     require(design.get('arrange', 'single') in ('single', 'row', 'ring', 'grove', 'square'), 'arrange is single, row, ring, grove or square.')
     require(design.get('ground', 'none') in props.SCENERY, f'ground is one of {", ".join(props.SCENERY)}.')
+    require(design.get('mood', '') in ('', *props.MOODS), f'mood is one of {", ".join(props.MOODS)}.')
+    roofs = design.get('roofs', [])
+    require(isinstance(roofs, list) and all(isinstance(c, str) and CODE.fullmatch(c) for c in [*roofs, design.get('walls', 'ffffff')]), 'roofs is a list of colors, walls one color.')
     paving = design.get('paving', 'b9b3aa')
     require(paving and all(isinstance(c, str) and CODE.fullmatch(c) for c in (paving if isinstance(paving, list) else [paving])), 'paving is six hex digits, or a list of them for segments.')
     require(type(design.get('seed', 1)) is int and 0 <= design.get('seed', 1) < 10000 and type(design.get('fill', True)) is type(design.get('homes', True)) is bool, 'seed is a whole number, fill true or false.')
@@ -470,7 +473,7 @@ def validate_design(design, engine):
             if key == 'blade':
                 numeric(value, .05, 5, 'blade')
             else:
-                require(value in {'design': ('plain', 'cross', 'stripe', 'quarters'), 'load': ('hay', 'apples', 'pumpkins', '')}.get(key, (True, False)), f'Unknown value for {key}.')
+                require(value in {'design': ('plain', 'cross', 'stripe', 'quarters'), 'load': ('hay', 'apples', 'pumpkins', ''), 'front': ('plain', 'gems', 'star', 'moon', 'cross')}.get(key, (True, False)), f'Unknown value for {key}.')
         acting(item, name)
         require('on' not in item or any(i.get('model') == item['on'] and 'on' not in i for i in items), f'{name}: on is the model it stands on, and that has to be an item too.')
         require('open' not in item.get('action', []) or name in props.OPENS, f'A {name} has nothing that opens.')
@@ -630,7 +633,7 @@ def assemble(ctx, design, source=None, close=None):
         mod.width, mod.segments, mod.material = min(high - low) * .045, 1, 1
         ctx.view_layer.update()
         return objects
-    palette = props.Palette()
+    palette = props.Palette(design.get('mood', ''))
     for prop, x, y, turn, spec in props.compose(design, palette):
         if spec['model'] == 'new':
             lost = props.loose(prop)

@@ -95,8 +95,9 @@ assert not host.steps and not host.asked
 print("Blender: spoken units, corrections, scope, no invented steps or code")
 
 CATALOG = dict(tree=dict(kinds=dict(oak=[4.4, 4.4, 5], pine=[2.9, 2.9, 5.2], bare=[3, 3, 4]), colors=["leaves", "bark"], options=["snow"], opens=False, held=False),
-               chest=dict(kinds=dict(wood=[1, .64, .72]), colors=["wood", "trim", "lock"], options=["loot"], opens=True, held=False),
+               chest=dict(kinds=dict(wood=[1, .64, .72]), colors=["wood", "trim", "lock"], options=["loot", "front"], opens=True, held=False),
                sword=dict(kinds=dict(long=[.26, .06, 1.15], dagger=[.12, .04, .36]), colors=["blade", "guard", "grip"], options=["blade", "jewel"], opens=False, held=True),
+               lantern=dict(kinds=dict(hand=[.2, .2, .4]), colors=["light"], options=[], opens=False, held=False),
                well=dict(kinds=dict(stone=[1.9, 1.8, 2.6]), colors=["stone", "roof"], options=[], opens=False, held=False),
                house=dict(kinds=dict(cottage=[4.6, 4, 4.4]), colors=["walls", "roof"], options=[], opens=True, held=False),
                gem=dict(kinds=dict(shard=[.2, .2, .5]), colors=["stone"], options=[], opens=False, held=False),
@@ -186,6 +187,12 @@ assert abs(design["items"][0]["size"]["height"] - 5.6) < .01 and "action" not in
 said, design = wish("A spindly oak tree", 'Sure!\n{"items": [{"model": "tree", "kind": "bare", "colors": {"bark": "m", "roof": "ffffff"}, "run": "x", "size": {"height": .4}}], "file": "C:/x"} Done.')
 assert design == dict(items=[dict(model="tree", kind="oak", size=dict(height=.4))])
 
+said, _ = wish("A treasure chest that opens and flickers", one(model="chest"))
+assert 'I left out "flickers"' in said
+said, design = wish("A chest with three gems on the front that opens", dict(items=[dict(model="chest"), dict(model="gem", count=3, on="chest"), dict(model="sword")]))
+assert design["items"] == [dict(model="chest", options=dict(front="gems"), action=["open"])]
+said, design = wish("Make a glowing chest lamp", one(model="chest"))
+assert design["items"] == [dict(model="chest")], "a compound is one thing"
 twice = dict(one(model="tree"), new=[dict(name="oak", parts=["box 804020 0 0 0 1 .6 .5"]), dict(name="squirrel", parts=["box 804020 0 0 0 1 .6 .5"])])
 said, design = wish("An oak tree for my game", twice)
 assert "new" not in design and not host.asked

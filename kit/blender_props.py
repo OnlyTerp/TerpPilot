@@ -29,15 +29,30 @@ def dim(code, t=.2):
     return mix(code, '1c1a3c', t)
 
 
+def toned(plain, green, share):
+    """A mood for the whole asset: greens go one way, everything else a little the other. What glows stays."""
+    def turn(code):
+        r_, g, b = bytes.fromhex(code[:6])
+        if code[6:] == 'e':
+            return code
+        return mix(code, green, .55) if g > r_ + 8 and g > b + 8 else mix(code, plain, share)
+    return turn
+
+
+MOODS = dict(forest=toned('5a4a2c', '2f6b35', .14), desert=toned('e8b878', 'b3a24e', .24), snow=toned('d5e4f5', 'dfeaf2', .24), night=toned('1f2a5c', '16304f', .46))
+
+
 class Palette:
     """All colors of an asset in one small texture, so that an engine draws it with one material."""
     CELLS, PIXELS = 32, 8
 
-    def __init__(self):
-        self.codes = []
+    def __init__(self, mood=''):
+        self.codes, self.mood = [], MOODS.get(mood)
         self.material = bpy.data.materials.new('Palette')
 
     def index(self, code):
+        if self.mood:
+            code = self.mood(code)
         if code not in self.codes:
             if len(self.codes) == self.CELLS ** 2:
                 raise ValueError('Too many colors in one asset.')
@@ -729,6 +744,19 @@ def chest(p, s):
         lid.box(w * .985, .045 * d, brim, (0, y * d * .482, seam), trim, edge=lit(trim, .24))
     for x in (-1, 1):
         lid.box(.035 * w, d * .95, brim, (x * w * .476, 0, seam), trim, edge=lit(trim, .24))
+    if s.front == 'gems':
+        for i, x in enumerate((-.36, 0, .36)):
+            code = s.gems[i % len(s.gems)][:6] + 'g'
+            b.lathe([(.05 * w, 0), (.05 * w, .012 * w)], metal, (x * w, -d * (.478 if i == 1 else .47), foot + high * .25), 8, (90, 0, 0))
+            b.lathe([(.04 * w, .008 * w), (.028 * w, .03 * w), (0, .036 * w)], code, (x * w, -d * (.478 if i == 1 else .47), foot + high * .25), 8, (90, 0, 0))
+    elif s.front in ('star', 'moon', 'cross'):
+        shape = [(math.sin(TAU * i / 10) * (1 if i % 2 == 0 else .45), math.cos(TAU * i / 10) * (1 if i % 2 == 0 else .45)) for i in range(10)]
+        if s.front == 'moon':
+            shape = [(math.cos(a), math.sin(a)) for a in (.9 + 4.5 * i / 9 for i in range(10))] + [(.3 + .72 * math.cos(a), .72 * math.sin(a)) for a in (4.9 - 3.5 * i / 7 for i in range(8))]
+        if s.front == 'cross':
+            shape = [(.3, 1), (.3, .3), (1, .3), (1, -.3), (.3, -.3), (.3, -1), (-.3, -1), (-.3, -.3), (-1, -.3), (-1, .3), (-.3, .3), (-.3, 1)]
+        for x in (-1, 1):
+            b.plate([(x * .36 * w + u * .06 * w, foot + high * .5 + v * .06 * w) for u, v in shape], .03 * d, (0, -.478 * d, 0), metal, bevel=0)
     # lock
     b.box(.17 * w, .05 * d, .2 * s.h, (0, -.5 * d, seam - .22 * s.h), metal, edge=lit(metal, .35))
     b.lathe([(.02 * w, 0), (.02 * w, .012 * d)], '231c22', (0, -.523 * d, seam - .1 * s.h), 8, (90, 0, 0))
@@ -896,11 +924,13 @@ def sword(p, s):
     """long, broad, curved, katana, dagger. The whole length is the height."""
     h, kind = s.h, s.kind
     small = kind == 'dagger'
-    grip = {'long': .215, 'broad': .2, 'curved': .17, 'katana': .27, 'dagger': .4}[kind] * h
+    grip = {'twin': .2, 'long': .215, 'broad': .2, 'curved': .17, 'katana': .27, 'dagger': .4}[kind] * h
     if s.blade:                               # he gave the length of the blade alone
         h = s.blade * h / (h - grip)
         grip = h - s.blade
-    half = s.w / 2 * {'long': .35, 'broad': .5, 'curved': .38, 'katana': .5, 'dagger': .6}[kind]
+    half = s.w / 2 * {'twin': .35, 'long': .35, 'broad': .5, 'curved': .38, 'katana': .5, 'dagger': .6}[kind]
+    if kind == 'twin':
+        return twin(p, s)
     t = p.piece('Sword' if not small else 'Dagger', (0, 0, grip * .5))
     r = grip * (.09 if not small else .095)
     metal, code, leather = s.colors['guard'], s.colors['blade'], s.colors['grip']
@@ -928,6 +958,29 @@ def sword(p, s):
     if s.jewel:
         for y in (-1, 1):
             t.lathe([(tall * .5, 0), (tall * .36, tall * .22), (0, tall * .3)], s.colors['gem'], (0, y * thick * 1.08, grip + tall * .1), 6, (-90 * y, 0, 0))
+
+
+def twin(p, s):
+    """A grip in the middle and a blade at each end."""
+    h, w = s.h, s.w / 2
+    if s.blade:
+        h = s.blade / .4
+    t, half, r, mid = p.piece('Sword', (0, 0, h / 2)), w * .42, .012 * h, h / 2
+    long_blade(t, .1 * h, .5 * h, half, half * .42, s.colors['blade'])
+    for v in t.bm.verts:                      # the lower one is the upper one turned over
+        v.co = Vector((-v.co.x, v.co.y, .5 * h - v.co.z))
+    long_blade(t, .6 * h, h, half, half * .42, s.colors['blade'])
+    wrapped(t, r, .4 * h, .6 * h, s.colors['grip'], 9)
+    metal = s.colors['guard']
+    for y in (-1, 1):
+        z = mid + y * .1 * h
+        for x in (-1, 1):
+            t.tube([(0, 0, z), (x * w * .5, 0, z + y * .004 * h), (x * w * .9, 0, z + y * .02 * h)], [.012 * h, .01 * h, .007 * h], [metal, lit(metal, .2)], 6)
+            t.blob((.026 * h,) * 3, (x * w * .92, 0, z + y * .021 * h), lit(metal, .2), 1, 0, 0)
+        t.plate([(-half * 1.4, z - .014 * h), (half * 1.4, z - .014 * h), (half * 1.4, z + .014 * h), (-half * 1.4, z + .014 * h)], half * 1.1, (0, 0, 0), metal, edge=lit(metal, .3))
+        if s.jewel:
+            for q in (-1, 1):
+                t.lathe([(.01 * h, 0), (.007 * h, .005 * h), (0, .007 * h)], s.colors['gem'], (0, q * half * .54, z), 6, (-90 * q, 0, 0))
 
 
 def shaft(p, t, r, low, high, code, metal):
@@ -974,6 +1027,13 @@ def spear(p, s):
     shaft(p, t, r, r * .5, h - head * .9, wood, trim)
     wrapped(t, r * 1.2, .38 * h, .53 * h, s.colors['grip'], 8)
     t.lathe([(r * 1.1, h - head * 1.2), (r * 1.7, h - head * 1.12), (r * 1.6, h - head * .95), (r * .9, h - head * .82)], [trim, lit(trim, .2), trim], seg=8)
+    if s.kind == 'halberd':                   # an axe blade on one side, a hook on the other
+        z = h - head * 1.02
+        out = [(.62, .3), (.86, .16), (.95, 0), (.86, -.16), (.62, -.3)]
+        t.wedge([(a * w, z + b * head * 1.5) for a, b in out + [(.3, -.12), (.02, -.14), (.02, .14), (.3, .12)]],
+                [(a * w, z + b * head * 1.5) for a, b in [(.52, .22), (.68, .12), (.74, 0), (.68, -.12), (.52, -.22), (.3, -.09), (.05, -.1), (.05, .1), (.3, .09)]], r * 1.4, metal, lit(metal, .45))
+        t.wedge([(a * w, z + b * head) for a, b in ((-.02, .16), (-.3, .12), (-.56, -.12), (-.3, -.04), (-.02, -.14))], [(a * w, z + b * head) for a, b in ((-.05, .1), (-.28, .08), (-.42, -.03), (-.28, 0), (-.05, -.08))], r * 1.4, metal, lit(metal, .4))
+        w *= .45
     line = [(.0, 1), (.2, .8), (.4, .56), (.5, .36), (.42, .2), (.2, .07)]
     thin = [(.0, .82), (.08, .7), (.17, .52), (.22, .36), (.18, .23), (.1, .13)]
     if s.kind == 'trident':
@@ -999,6 +1059,14 @@ def hammer(p, s):
     shaft(p, t, r, r * .5, h * .9, wood, trim)
     wrapped(t, r * 1.18, .16 * h, .36 * h, s.colors['grip'], 7)
     tall, deep, z = .27 * h, min(s.d, .3 * h), .82 * h
+    if s.kind == 'mace':                      # a ball with flanges
+        r2 = w / 2
+        t.blob((r2 * 1.35,) * 3, (0, 0, z), dim(metal, .12), 2, 0, 0)
+        for i in range(8):
+            t.plate([(r * .5, z - r2 * .8), (r2 * .8, z - r2 * .5), (r2, z), (r2 * .8, z + r2 * .5), (r * .5, z + r2 * .8)], .16 * r2, (0, 0, 0), metal, (0, 0, 45 * i), edge=lit(metal, .4))
+        t.lathe([(r * 1.7, z - r2 * .95), (r * 2, z - r2 * .8), (r * 1.3, z - r2 * .6)], [trim, lit(trim, .3)], seg=8)
+        t.lathe([(r * 1.6, z + r2 * .6), (r * 1.2, z + r2 * .85), (0, h)], [trim, lit(trim, .3)], seg=8)
+        return
     if s.kind == 'mallet':
         t.lathe([(tall * .44, -w * .5), (tall * .54, -w * .3), (tall * .54, w * .3), (tall * .44, w * .5)], [wood, lit(wood, .1), wood], (0, 0, z), 10, (0, 90, 0), .02 * h, lit(wood, .25))
         for x in (-1, 1):
@@ -2433,6 +2501,67 @@ def anchor(p, s):
     t.lathe([(.34 * d, 0), (0, .06 * h)], lit(code, .1), (0, 0, .06 * h), 8, (180, 0, 0))
 
 
+def crossbow(p, s):
+    """It lies as it is held, pointing to -y."""
+    t, c, w, d, h = p.piece('Crossbow', (0, s.d * .2, s.h * .3)), s.colors, s.w, s.d, s.h
+    wood, trim = c['wood'], c['trim']
+    top = .72 * h
+    side = [(-.5, .5), (-.5, .74), (.06, .74), (.2, .66), (.36, .72), (.5, .8), (.5, .3), (.34, .36), (.2, .44), (.0, .42)]
+    t.plate([(y * d, z * h) for y, z in side], .1 * w, (0, 0, 0), wood, (0, 0, 90), edge=lit(wood, .22))
+    t.box(.028 * w, d * .56, .05 * h, (0, -.2 * d, top), dim(wood, .35), bevel=0)
+    limb = [(x * w * u, d * (-.42 + .2 * abs(u * 2) ** 1.8), .62 * h) for x, u in [(1, k / 8 - .5) for k in range(9)]]
+    t.tube(limb, [.02 * w + .022 * w * math.sin(math.pi * i / 8) for i in range(9)], lambda k, i: trim if k in (0, 7) else lit(trim, .1), 7)
+    t.box(.16 * w, .1 * d, .3 * h, (0, -.42 * d, .5 * h), trim, edge=lit(trim, .3))
+    nock = (0, .02 * d, top + .05 * h)
+    for x in (0, 8):
+        t.tube([limb[x], nock], .006 * w, 'efe8d8', 5)
+    t.box(.07 * w, .05 * d, .09 * h, (0, .03 * d, top), trim, edge=lit(trim, .3))
+    t.tube([(0, .1 * d, top + .08 * h), (0, -.4 * d, top + .08 * h), (0, -.56 * d, top + .08 * h)], [.012 * w, .012 * w, .012 * w], lit(wood, .4), 6)
+    t.lathe([(.032 * w, 0), (0, .09 * d)], lit(trim, .3), (0, -.55 * d, top + .08 * h), 6, (90, 0, 0))
+    for x in (-1, 1):
+        t.plate([(0, 0), (.09 * d, 0), (.11 * d, .06 * w), (.02 * d, .06 * w)], .006 * w, (x * .012 * w, .01 * d, top + .08 * h), c['cloth'], (0, 0, 90), 0)
+    for i in range(5):                        # the wrapped grip, and the trigger below
+        t.lathe([(.062 * w, 0), (.07 * w, .018 * d), (.062 * w, .036 * d)], c['grip'] if i % 2 else dim(c['grip'], .15), (0, (.33 - .038 * i) * d, .55 * h), 8, (90, 0, 0))
+    t.tube([(0, .1 * d, .44 * h), (0, .13 * d, .24 * h), (0, .09 * d, .1 * h)], [.02 * w, .017 * w, .012 * w], trim, 6)
+    t.ring(.09 * h, .02 * h, (0, -.5 * d, .56 * h), trim, (0, 90, 0), 10, 5)
+
+
+def scythe(p, s):
+    t, c, w, h = p.piece('Scythe', (0, 0, .45 * s.h)), s.colors, s.w, s.h
+    wood, metal = c['handle'], c['blade']
+    x = .28 * w
+    line = [(x, 0, 0), (x + .03 * w, 0, .3 * h), (x - .02 * w, 0, .62 * h), (x + .02 * w, 0, .93 * h)]
+    t.tube(line, [.013 * h, .014 * h, .013 * h, .014 * h], [dim(wood, .12), wood, lit(wood, .06)], 8)
+    for z, k in ((.42, -.01), (.63, -.02)):
+        t.tube([(x + k * w, 0, z * h), (x + (k + .16) * w, 0, (z + .015) * h), (x + (k + .17) * w, 0, (z + .06) * h)], [.01 * h, .01 * h, .012 * h], lit(wood, .1), 6)
+    n = 9
+    outer, inner = [], []
+    for i in range(n):
+        f = i / (n - 1)
+        a = math.pi * (.06 + .56 * f)
+        outer.append((x + .04 * w - w * .78 * math.sin(a) ** 1.05 * (f ** .75), .93 * h + .055 * h - .25 * h * f ** 2.1))
+    for i in range(n - 1):
+        (a, b), k = outer[i], .085 * h * (1 - (i / (n - 1)) ** 2) + .004 * h
+        inner.append((a + .012 * w, b - k))
+    edge = outer + inner[::-1]
+    mid = [(a + (b[0] - a) * .3, z + (b[1] - z) * .3) for (a, z), b in zip(outer[:-1], inner)]
+    low = [(a + (b[0] - a) * .62, z + (b[1] - z) * .62) for (a, z), b in zip(outer[:-1], inner)]
+    t.wedge(edge, mid + [(outer[-1][0] * .96 + inner[-1][0] * .04, outer[-1][1] * .96 + inner[-1][1] * .04)] + low[::-1], .02 * h, metal, lit(metal, .4))
+    t.lathe([(.02 * h, .86 * h), (.026 * h, .88 * h), (.026 * h, .97 * h), (.018 * h, .99 * h)], [c['trim'], c['trim'], lit(c['trim'], .3)], (x + .015 * w, 0, 0), 8)
+
+
+def hourglass(p, s):
+    t, c, r, h = p.piece('Hourglass', (0, 0, s.h / 2)), s.colors, s.w / 2, s.h
+    wood, sand, glass = c['wood'], c['sand'], c['glass']
+    for z in (0, .9):
+        t.lathe([(r * .94, z * h), (r, (z + .02) * h), (r, (z + .08) * h), (r * .94, (z + .1) * h)], [wood, lit(wood, .1), lit(wood, .22)], seg=12)
+    line = [(.62, .09), (.74, .2), (.7, .31), (.36, .43), (.1, .5), (.36, .57), (.7, .69), (.74, .8), (.62, .91)]
+    t.lathe([(a * r, z * h) for a, z in line], lambda k, i: 'ffffffg' if i == 6 and k in (1, 2, 5, 6) else sand if k in (0, 1, 5) else lit(sand, .15) if k == 4 else glass if i % 3 else lit(glass, .2), seg=10)
+    for i in range(3):
+        a = TAU * (i + .25) / 3
+        t.lathe([(.07 * r, .09 * h), (.1 * r, .2 * h), (.055 * r, .35 * h), (.09 * r, .5 * h), (.055 * r, .65 * h), (.1 * r, .8 * h), (.07 * r, .91 * h)], lambda k, i: lit(wood, .12) if k % 2 else wood, (math.cos(a) * r * .83, math.sin(a) * r * .83, 0), 7)
+
+
 def bow(p, s):
     t, c, w, h = p.piece('Bow', (-s.w * .1, 0, s.h / 2)), s.colors, s.w, s.h
     wood, trim = c['wood'], c['trim']
@@ -2574,7 +2703,7 @@ def kinds(make, colors, **each):
                     extra={a: b for a, b in v[1].items() if a not in colors}) for k, v in each.items()}
 
 
-OPTIONS = dict(thick=1, snow=False, extra=False, moss=False, loot=True, degrees=105, one_color=False, glow=False, load='', gate=False, berries=False, blade=0, jewel=True, hooked=False, tassel=False, design='', label=True, gems=('d3324ae', '2fa56b', '3d7be0'),
+OPTIONS = dict(thick=1, snow=False, extra=False, moss=False, loot=True, degrees=105, one_color=False, front='', glow=False, load='', gate=False, berries=False, blade=0, jewel=True, hooked=False, tassel=False, design='', label=True, gems=('d3324ae', '2fa56b', '3d7be0'),
                palette=('e8577a', 'f4f0e6', '8a6be0', 'f0a13a'))
 MODELS = dict(
     tree=kinds(oak, dict(leaves='5f9e3d', bark='7b4f34'),
@@ -2591,12 +2720,12 @@ MODELS = dict(
     barrel=kinds(barrel, dict(wood='a5683a', trim='5a5f6dm'), upright=((.66, .66, .92), {}), tap=((.66, .66, .92), {})),
     sword=kinds(sword, dict(blade=STEEL, guard='d9a441m', grip='6a3b2a', pommel='d9a441m', gem='d3324ag'),
                 long=((.26, .06, 1.15), {}), broad=((.3, .08, 1.05), {}), curved=((.24, .06, 1.05), dict(grip='2c3350')),
-                katana=((.1, .1, 1.1), dict(guard='3a3d49m', grip='2b2b38', pommel='3a3d49m', jewel=False)), dagger=((.12, .04, .36), {})),
+                katana=((.1, .1, 1.1), dict(guard='3a3d49m', grip='2b2b38', pommel='3a3d49m', jewel=False)), dagger=((.12, .04, .36), {}), twin=((.24, .06, 1.7), {})),
     axe=kinds(axe, dict(blade=STEEL, handle='8a5a36', trim='6b707em', grip='4b2f27', gem='3d7be0g'), single=((.42, .08, .95), {}), double=((.62, .08, 1.05), {})),
     spear=kinds(spear, dict(blade=STEEL, handle='8a5a36', trim='d9a441m', grip='4b2f27', cloth='c23b3b'),
-                leaf=((.16, .06, 2.1), dict(tassel=True)), trident=((.34, .06, 2), dict(handle='3f6f8f'))),
+                leaf=((.16, .06, 2.1), dict(tassel=True)), trident=((.34, .06, 2), dict(handle='3f6f8f')), halberd=((.46, .06, 2.1), {})),
     hammer=kinds(hammer, dict(blade='8e99aam', handle='8a5a36', trim='d9a441m', grip='4b2f27', gem='3fb8e8g'),
-                 war=((.46, .24, 1), {}), mallet=((.44, .26, .85), dict(trim='6b707em'))),
+                 war=((.46, .24, 1), {}), mallet=((.44, .26, .85), dict(trim='6b707em')), mace=((.24, .24, .85), {})),
     shield=kinds(shield, dict(face='2f5fa8', pattern='e9e2cf', rim='8d96a6m', boss='d9a441m'),
                  heater=((.72, .16, .92), dict(design='cross')), round=((.85, .16, .85), dict(face='b03a34', design='quarters')), tower=((.7, .16, 1.15), dict(face='3c7a52', design='stripe'))),
     potion=kinds(potion, dict(liquid='d8344c', glass='bfe0eag', cork='b98654', band='c79a4a'),
@@ -2639,7 +2768,9 @@ MODELS = dict(
     drone=kinds(drone, dict(body='d5dce6', trim='3d4456m', light='3fe0ffe'), quad=((.7, .7, .22), {}), dome=((.4, .4, .28), {})),
     bell=kinds(bell, dict(metal='d9a441m'), round=((.5, .5, .62), {})),
     anchor=kinds(anchor, dict(metal='5a5f6dm', wood='8a5a36'), ship=((.9, .12, 1.3), {})),
-    bow=kinds(bow, dict(wood='8a5a36', trim='d9a441m', grip='4b2f27'), recurve=((.42, .05, 1.4), {})),
+    bow=kinds(bow, dict(wood='8a5a36', trim='d9a441m', grip='4b2f27', cloth='c23b3b'), recurve=((.42, .05, 1.4), {}), crossbow=((.72, .8, .24), dict(trim='6b707em'), crossbow)),
+    scythe=kinds(scythe, dict(blade=STEEL, handle='6f4b33', trim='6b707em'), reaper=((1, .08, 1.9), {})),
+    hourglass=kinds(hourglass, dict(wood='8a5a36', sand='e8b85a', glass='cfe8f0g'), brass=((.2, .2, .34), {})),
     spyglass=kinds(spyglass, dict(metal='d2a23fm', grip='6a3b2a', glass='9fd8f0g'), brass=((.09, .09, .5), {})),
     crown=kinds(crown, dict(metal='eab53fm', cloth='a8303c', gem='d3324ag'), royal=((.24, .24, .17), {})),
 )
@@ -2647,11 +2778,11 @@ MODELS = dict(
 
 # What a model can do. open and spin move the piece that is made for it, all else moves the whole prop.
 ACTIONS = ('open', 'spin', 'swing', 'thrust', 'hover', 'sway')
-HELD = ('sword', 'axe', 'hammer', 'spear', 'shield', 'staff', 'torch', 'bow')
+HELD = ('sword', 'axe', 'hammer', 'spear', 'shield', 'staff', 'torch', 'bow', 'scythe')
 OPENS = ('chest', 'crate', 'book', 'house', 'windmill', 'clocktower', 'fence')
 WHOLE = ('house', 'windmill', 'clocktower', 'cart', 'stall')
 SCENERY = ('cobble', 'grass', 'sand', 'snow', 'stone', 'none')
-SWITCHES = dict(tree=('snow',), rock=('moss',), arch=('moss',), rune=('moss',), chest=('loot', 'glow'), fence=('gate',), sword=('jewel', 'blade', 'hooked'),
+SWITCHES = dict(tree=('snow',), rock=('moss',), arch=('moss',), rune=('moss',), chest=('loot', 'glow', 'front'), fence=('gate',), sword=('jewel', 'blade', 'hooked'),
                 axe=('jewel',), hammer=('jewel',), key=('jewel',), shield=('design',), potion=('label',), cart=('load',), planter=('one_color',))
 
 
@@ -2903,6 +3034,9 @@ def compose(design, palette):
             raise ValueError(f"There is no {item['on']} to put the {item['model']} on.")
         for i, (prop, spec) in enumerate(several(item, random.Random(k), palette, 900 + 50 * k)):
             host, x, y, turn, under = hosts[i % len(hosts)]
+            if item.get('count', 1) > len(hosts):     # several on one: side by side
+                a, far = i * 2.4, .5 * max(reach(host)) * math.sqrt((i + .3) / item['count'])
+                x, y = x + far * math.cos(a), y + far * math.sin(a)
             out.append((prop, x, y, turn, dict(spec, lift=span(host)[1].z + under.get('lift', 0) + spec.get('lift', .12 if 'hover' in spec.get('action', []) else 0))))
     return out
 
@@ -2991,7 +3125,9 @@ def square(design, palette, rng):
             middle = draw(lambda s, name=name: s['model'] == name, True)
     if design.get('homes') and not any(s.get('kind') != 'chapel' for _, s in todo if s['model'] == 'house') and (design.get('across') or 20) > 18:
         like = next((s.get('colors') or {} for _, s in todo if s['model'] in BUILDINGS), {})     # he named no houses, but it is a village
-        roof = [mix(like['roof'], c, .25) for c in ('b8513a', '4a6d8c', 'e8d9b0')] if 'roof' in like else ['b8513a', 'a8743a', '4a6d8c', '7d8c3f']
+        roof = design.get('roofs') or ([mix(like['roof'], c, .25) for c in ('b8513a', '4a6d8c', 'e8d9b0')] if 'roof' in like else ['b8513a', 'a8743a', '4a6d8c', '7d8c3f'])
+        if design.get('walls'):
+            like = dict(like, walls=design['walls'])
         same = {k: v for k, v in like.items() if k in ('walls', 'beams', 'stone', 'door')}
         todo += [(build(dict(model='house', seed=seed + 60 + i, colors=dict(same, roof=roof[i % len(roof)])), palette), dict(model='house', filler=True))
                  for i in range(max(0, min(5, int((design.get('across') or 27) / 9)) - sum(s['model'] in BUILDINGS for _, s in todo)))]

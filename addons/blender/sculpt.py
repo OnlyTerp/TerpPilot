@@ -2,7 +2,7 @@
 import json
 import re
 
-from .order import THINGS, check, measure, moving, paint, subject
+from .order import BEYOND, THINGS, check, measure, moving, paint, subject, trimmed
 from .spoken import LEAD, numbers
 
 FORMATS = r'fbx|glb|gltf|obj'
@@ -20,7 +20,7 @@ action: a list from open (the lid of a chest or crate, a door, a gate), spin, sw
 place: "centre" for what stands in the middle of a square. on: the model it stands on or hovers over, another item: {"model": "gem", "on": "pedestal"}.
 
 arrange: single, row, ring, grove (a loose group), or square (a village or town square, plaza, market: houses around a middle, paved, with paths, trees, lamps and small things that are added by themselves).
-across: metres from edge to edge, only for a whole place. ground: cobble (paving and grass), grass, sand, snow, stone or none. paving: a color for the paving, or a list of colors for segments. A set of trees or a single prop has ground none unless he asks.
+across: metres from edge to edge, only for a whole place. ground: cobble (paving and grass), grass, sand, snow, stone or none. paving: a color for the paving, or a list of colors for segments. In a village cottages come by themselves: roofs is a list of colors for them and walls one color, if he describes the colors of the place. mood: forest, desert, snow or night, only if he asks for such a place or time; it tints everything. A set of trees or a single prop has ground none unless he asks.
 
 Library (usual width x depth x height in metres):
 LIBRARY
@@ -81,7 +81,7 @@ def library(catalog):
     for name, m in catalog.items():
         kinds = ', '.join(f"{k} {' x '.join(f'{v:g}' for v in size)}" for k, size in m['kinds'].items())
         lines.append(f"{name}: {kinds}. Colors: {', '.join(m['colors'])}." + (f" Options: {', '.join(m['options'])}." if m['options'] else ''))
-    return '\n'.join(lines) + ('\nOptions are true or false, but: shield design is plain, cross, stripe or quarters; cart load is hay, apples or pumpkins; '
+    return '\n'.join(lines) + ('\nOptions are true or false, but: shield design is plain, cross, stripe or quarters; cart load is hay, apples or pumpkins; chest front is plain, gems, star, moon or cross; '
                                'sword blade is the length of the blade alone in metres (then give no size).')
 
 
@@ -89,7 +89,8 @@ def solids(rows):
     """"+ball 4b5568 0 0 .1 .4 .4 .2" to shape, color, moving and numbers."""
     parts = []
     for row in rows if isinstance(rows, list) else []:
-        fields = str(row).split('{')[0].split()
+        found = re.match(r'\s*(\+?\w+) #?(\w+)((?: -?\d*\.?\d+)+)', str(row))
+        fields = [found[1], found[2], *found[3].split()] if found else []
         if len(fields) not in (8, 11):
             raise ValueError('A part is a shape, a color and 6 or 9 numbers. Bad part: ' + str(row)[:100])
         parts.append([fields[0].lstrip('+').lower(), fields[1].lstrip('#').lower(), fields[0].startswith('+'), *map(float, fields[2:])])
@@ -116,13 +117,15 @@ def tidy(thing, allowed, model=None):
     if thing.get('size') and not isinstance(thing['size'], dict):
         del thing['size']
     if model:
-        colors = {}
-        for part, value in (thing.pop('colors', None) or {}).items():
+        colors, said = {}, thing.pop('colors', None)
+        for part, value in (said if isinstance(said, dict) else {}).items():
             codes = [str(v).lower().lstrip('#') for v in (value if isinstance(value, list) else [value])]
             codes = [c for c in codes if SHINE.fullmatch(c)]
             if part in model['colors'] and codes:
                 colors[part] = codes if len(codes) > 1 else codes[0]
-        options = {k: v for k, v in (thing.pop('options', None) or {}).items() if k in model['options'] and (type(v) is bool) == (k not in ('design', 'load', 'blade'))}
+        said = thing.pop('options', None) or {}
+        said = {k: True for k in said if isinstance(k, str)} if isinstance(said, list) else said if isinstance(said, dict) else {}
+        options = {k: v for k, v in said.items() if k in model['options'] and (type(v) is bool) == (k not in ('design', 'load', 'blade', 'front'))}
         thing.update({k: v for k, v in (('colors', colors), ('options', options)) if v})
 
 
@@ -138,13 +141,18 @@ def understood(text, order, catalog, again=False):
     things = design.get('items', []), design.get('new', [])
     if not all(isinstance(q, list) and all(isinstance(i, dict) for i in q) for q in things) or not any(things):
         raise ValueError('Put at least one thing into items or new. The answer was empty.')
-    for key in set(design) - set('items new arrange across ground paving seed fill'.split()):
+    for key in set(design) - set('items new arrange across ground paving seed fill mood roofs walls'.split()):
         del design[key]
     if isinstance(design.get('paving'), str):
         design['paving'] = design['paving'].lower().lstrip('#')
     if not all(SHINE.fullmatch(str(c)) for c in (design['paving'] if isinstance(design.get('paving'), list) else [design.get('paving') or '000000'])):
         del design['paving']
-    for key in ('across', 'ground', 'paving', 'arrange'):
+    if isinstance(design.get('walls'), list):
+        design['walls'] = (design['walls'] or [''])[0]
+    for key in ('roofs', 'walls'):
+        codes = [str(c).lower().lstrip('#') for c in (design.get(key) if isinstance(design.get(key), list) else [design.get(key)])]
+        design[key] = (codes if key == 'roofs' else codes[0]) if all(SHINE.fullmatch(c) for c in codes) else None
+    for key in ('across', 'ground', 'paving', 'arrange', 'mood', 'roofs', 'walls'):
         if not design.get(key):
             design.pop(key, None)
     for item in things[0]:
@@ -166,6 +174,7 @@ def understood(text, order, catalog, again=False):
     for item in things[0]:                    # his words decide what is dead and what is a crescent
         if item.get('kind') == 'bare' and not re.search(r'(?i)\b(?:bare|dead|leafless|withered|burnt|burned|charred|spooky|haunted|winter)\b', order):
             item['kind'] = 'oak'
+    trimmed(order, design)
     have = '|'.join(words for model, words in THINGS if model in {i.get('model') for i in things[0]})
     if have:                                  # the same thing a second time, or something he never spoke of
         design['new'] = [n for n in things[1] if not re.search(rf'\b(?:{have})\b', str(n.get('name', '')).lower())
@@ -216,7 +225,7 @@ def build(addon, window, order, spec):
             if drafted.get('problem'):
                 raise ValueError(drafted['problem'])
         except (ValueError, TypeError, AttributeError, KeyError) as exc:
-            why = str(exc)
+            why = str(exc) if isinstance(exc, ValueError) else 'The answer had another form than asked for.'
             question = first + '\n\nYour last answer was:\n' + plan[:6000] + '\nThat does not work: ' + why + '\nAnswer with the whole corrected JSON object.'
             continue
         shown = send('picture', ticket=ticket)['say']
@@ -237,7 +246,8 @@ def build(addon, window, order, spec):
                 question = first + '\n\nYour last answer was:\n' + plan[:6000] + '\nSeen in the picture: ' + verdict[:800] + '\nAnswer with the whole corrected JSON object.'
                 continue
         done = send('install', ticket=ticket, export=spec['export'])
-        return ' '.join(filter(None, [done['say'], f'New, look at it: the {names} is not from the library.' if names else '', shown])), done.get('mark')
+        missing = ' and '.join(dict.fromkeys(BEYOND.findall(order.lower())))
+        return ' '.join(filter(None, [done['say'], f'I left out "{missing}": that is up to your engine.' if missing else '', f'New, look at it: the {names} is not from the library.' if names else '', shown])), done.get('mark')
     raise RuntimeError(f'Nothing added: {why.rstrip(".")}. {shown or "There is no picture, because it could not be built."}')
 
 

@@ -39,12 +39,12 @@ Keep one Blender window in front, a 3D viewport open, playback paused and Global
 | | |
 |---|---|
 | Nature | trees (oak, pine, birch, palm, willow, cypress, bare), bushes, grass, flowers, rocks, mushrooms |
-| To hold | swords, daggers, katanas, axes, spears, hammers, shields, staffs, bows, torches |
+| To hold | swords, daggers, katanas, axes, spears, hammers, shields, scythes, maces, crossbows, staffs, bows, torches |
 | To collect | chests, crates, barrels, potions, coins, gems, keys, orbs, crowns, books |
 | Places | cottages, town houses, chapels, towers, windmills, clock towers, wells, fountains, market stalls, bridges, arches, statues, rune stones |
-| Around them | lamp posts, lanterns, benches, tables, chairs, planters, fences with a gate, signs, carts, campfires, platforms, boats, cauldrons, bells, anchors, drones, spyglasses |
+| Around them | lamp posts, lanterns, benches, tables, chairs, planters, fences with a gate, signs, carts, campfires, platforms, boats, cauldrons, bells, anchors, drones, spyglasses, hourglasses |
 
-Things can open, spin, swing, thrust, hover or sway. A color that you give to one part goes to that part only. A square gets paving, paths, trees, lamps and small things by itself.
+Things can open, spin, swing, thrust, hover or sway. A color that you give to one part goes to that part only. A square gets paving, paths, trees, lamps and small things by itself. Ask for a forest, a desert, snow or night, and all colors go that way.
 
 What the library does not have, your AI puts together from simple solids. That is marked "new, look at it". One yes from you lets your AI look at pictures of it, and it is only added when that look is good. This needs a model that sees pictures. The library does not.
 
