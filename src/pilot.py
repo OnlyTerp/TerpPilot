@@ -5552,6 +5552,9 @@ class TerpPilot:
             if reading and reading.plan_rules and reading.goal == goal and not self.steps:
                 lines.plan_rules = reading.plan_rules
                 lines.telling = None
+            # Only the first question of an ordinary request of his, and only the text of this one window: not what else is open, nor what is known about him.
+            lines.quick = (goal, talk, view) if (goal and view and calls == 1 and self.window is not None and not view.startswith("The window in front cannot be read") and not (
+                self.guest or self.steps or self.near or acted or went or begun or returning or led or mode or game or reminder or reading or compares or scope.omitted)) else None
             lines.words, compares = [] if compares else None, False         # what it writes besides its steps, only where it was asked for that
             self.lap("places")
             put = time.perf_counter()
@@ -8036,6 +8039,8 @@ class TerpPilot:
             # race, so check the actual recipient again under the lock.
             if getattr(self, "forgotten_planner", None) == id(self.brain) and self.renew:
                 self.renew()
+            if (asks := getattr(lines, "quick", None)) and (quick := getattr(self.brain, "quick", None)) and not more:
+                quick.race(lines, asks, lambda: self.halted or getattr(lines, "unwanted", False), self.drop)          # both are asked at once, and it can only answer: see quickbrain.py
             with self.busy:             # one answer after the other: the old one ends first, and with some brains it runs on to its end
                 if getattr(self, "forgotten_planner", None) == id(self.brain):
                     raise RuntimeError("I couldn't start a clean conversation. Please try again.")

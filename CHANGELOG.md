@@ -29,6 +29,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Compare shops.** Open each shop in a window of its own. Try this: "Compare board prices in the Adafruit, Vilros and PiShop windows."
 - **Buttons in pictures.** In windows that draw their own controls it tells repeated buttons apart and reads small print up close. Try this: "Click the Open button next to Reports."
 - **Android preview.** The app for testers takes one request at a time, and you tap a button before anything goes to another app. It cannot work in other apps yet. Try this: "Set a ten minute timer for pasta."
+- **A quick second model for questions.** Off unless you set it up: with `quick = true` under `[brain]` and Claude Haiku or another quick model as `[helper]`, questions about the window in front are asked of both, and you hear the first good answer. It can only answer, never click. That window's text then goes to both. Try this: "When do they close?" [What it gets](docs/PRIVACY.md#a-quick-brain-for-questions)
 
 ### Fixed
 

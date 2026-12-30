@@ -244,8 +244,8 @@ for name, text in {"setup.example.toml": find("setup.example.toml").read_text("u
         for value in values:
             one = {**beside, key: value}
             conf = {table: {server: one} if server else one}
-            if table == "brain" and key == "fast" and value:
-                conf["helper"] = dict(use="local", model="x")          # the code takes fast only beside a configured [helper]
+            if table == "brain" and key in ("fast", "quick") and value:
+                conf["helper"] = dict(use="local", model="x")          # the code takes these two only beside a configured [helper]
             try:
                 setup.read(name, conf)
             except setup.Wrong as e:

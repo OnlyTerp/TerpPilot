@@ -27,7 +27,7 @@ CHOICES = {("brain", "rules"): ("auto", "short", "full"), ("brain", "use"): BRAI
 
 HELPS = dict(claude="claude-haiku-5-5", anthropic="claude-haiku-5-5")       # the usual model of a [helper], where one is known
 FIELDS["helper"] = MIND
-FIELDS["brain"] = dict(MIND, fast=bool)
+FIELDS["brain"] = dict(MIND, fast=bool, quick=bool)
 CHOICES |= {("helper", k): v for (table, k), v in CHOICES.items() if table == "thinker"}
 LENT = "tidying up what you dictate, summing up a page, a document or a video, finding a place in one, the weather in your language, what your live chat is about"      # what a helper does, see helper.py
 
@@ -133,6 +133,8 @@ def read(path=None, said=None):
         helper = out["helper"]
         if not helper or helper["use"] not in ("local", "api") or helper.get("maker") == "anthropic":
             raise Wrong(f"{path.name}: fast = true needs an explicitly configured OpenAI-compatible [helper]")
+    if out["brain"].get("quick") and not out["helper"]:
+        raise Wrong(f"{path.name}: quick = true needs a [helper] that says which model answers")
     if out["spare"]:                            # only ever what he wrote there himself: see spare.py
         if not out["spare"].get("use"):
             raise Wrong(f"{path.name}: say what the [spare] is, as use = \"local\", \"claude\", \"chatgpt\" or \"api\"")
@@ -508,6 +510,9 @@ def lent(s):
     there, usual = goes(m), goes(s["brain"])
     fast = (f" Simple text-only screen requests also go to {there or 'the helper on this PC'}, with their window text and context. "
             "You enabled this with fast = true; that helper may charge per use. Hard or unclear requests stay with your usual brain.") if s["brain"].get("fast") else ""
+    if s["brain"].get("quick"):
+        fast += (f" Questions about the window in front go to {there or 'the helper on this PC'} too, with the text of that window and the last lines of the talk. "
+                 "You enabled this with quick = true. It can only answer, and only what it is sure of. Your usual brain gets everything as before.")
     if there:
         return ("" if there in (usual, goes(s["thinker"])) else f" The text for small jobs goes to {there}: {LENT}.") + fast
     return (f" Small jobs are done on this PC, and their text goes to {usual} only when the model here cannot do one or the text is too long for it: {LENT}." if usual else "") + fast

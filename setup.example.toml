@@ -20,6 +20,8 @@
 # Only scrolling, zoom and File/Edit/View/Help menus qualify. Hard, unclear or consequential tasks stay here.
 # The helper must accept reasoning_effort="none". Failure stops the request, never silently tries a paid service.
 # Ask "how much did that cost" afterwards: unknown prices stay unknown; plan allowance is not a cash bill.
+# quick = true                  # opt in: your [helper], any kind, is asked as well when you ask something about the window in front, and the first good answer counts. It never acts
+# It gets your question, the text of that window and the last lines of the talk. The brain above still gets every request.
 
 # With a Claude key:
 #   use = "api"

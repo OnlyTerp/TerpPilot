@@ -28,6 +28,12 @@ A [speech server you chose for the ears](LOCAL.md#4-give-it-a-better-voice-or-ot
 
 Off by default. With `fast = true` under `[brain]`, your explicitly configured OpenAI-compatible `[helper]` also gets simple text-only screen requests, their window text and context. No pictures go to that route. Scrolling, zoom and opening the File, Edit, View or Help menu qualify; unclear, hard and consequential requests stay with the usual brain. The helper is asked not to think first. A failed fast request stops instead of silently moving to another service. This choice may use a paid helper: configuring a key alone never enables it.
 
+### A quick brain for questions
+
+Off by default. With `quick = true` under `[brain]`, your `[helper]` is asked as well when you ask something about the window in front, and you hear whichever good answer comes first. **It gets** your question, the text of that window and the last four lines of the talk, each cut at 300 characters. **It does not get** a picture, your other windows, or what TerpPilot remembers about you. With Claude as the helper that goes to Anthropic, with a model on this PC it stays here. Your usual brain gets every request as before, so both services have that window's text, and both plans or bills count the question. An answer that is unsure, or names a figure that does not stand in the window, is not used.
+
+It can only answer. It never clicks, fills in or sends anything, and it has no say in what needs your yes. **Last request** on the settings page shows for each question which model was asked, where it went and what it was sent.
+
 Ask **"How much did that cost?"** for the last task's model usage. A verified subscription route says **free on your plan**, meaning allowance rather than a separate token bill, not a free subscription. A local server is described as **on your PC**; TerpPilot cannot know whether it forwards requests to a paid upstream service. Unknown prices remain unknown. Voice, background agents and other programs' bills are not included.
 
 ### ElevenLabs as the ears

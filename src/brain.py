@@ -1680,6 +1680,9 @@ def make(role, system, web=False, setup=None):
     one.sees = m.get("sees", True) and role not in setup.get("_text_only", ()) and getattr(one, "sees", True)
     b = sent.watch(line.guard(meter.watch(one, m), where), m, system, web)
     b.runs = m                                  # spare.py looks there whether it was the spare that broke off
+    if role == "brain" and m.get("quick") and not web:
+        import quickbrain
+        quickbrain.before(b, setup)
     return FastPlanner(b, system, setup) if role == "brain" and m.get("fast") and not web else b
 
 
