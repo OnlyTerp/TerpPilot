@@ -3402,7 +3402,7 @@ class Session:
             return True
         if self.alone and not head.begun:
             return self.piece[0] or self.delivering or self.talks_on()       # delivering: what he added is on its way from one to the other
-        if not head.begun and self.wake and self.wake.mode and self.talks_on():
+        if self.wake and self.wake.mode == "said" and self.wake.hears_now()[0]:       # also when a step that can be taken back is done already: what he adds or corrects belongs to this request
             return True
         if self.alone and self.piece[0] and (self.onset - head.ended < within() or words.corrects(self.piece[0])) or not head.begun and now < head.hold:
             return True
@@ -5945,7 +5945,8 @@ class Session:
         self.asked = (time.perf_counter(),) * 2
         if not back.phone:
             self.recent = (self.recent + [("user", text)])[-8:]
-        self.jobs.put((epoch if back.here else self.epoch, text, self.recent[-8:], back))
+        rest = self.onto(text, back.said[1]) if back.said else []       # behind the start phrase, and the beginning is done already
+        self.jobs.put((epoch if back.here else self.epoch, text, self.recent[-8:] + rest, back))
         self.__dict__.get("looked_at", {}).pop(getattr(back, "looked", None), None)
         if wait is None:
             return back.get()
@@ -6250,7 +6251,7 @@ class Session:
                     goal = settled or goal
                     check_words = more and not self.alone and (head or upto == "whole")
                     direct = local_command and not getattr(self.terppilot, "guest", None)
-                    boundary = getattr(self.terppilot, "provisional", None) if steerable and more and self.latest and not errand else None
+                    boundary = getattr(self.terppilot, "provisional", None) if steerable and more and self.latest and (not errand or said) else None
                     if ahead and turns is LOCAL_TURNS and not ours:
                         # This request may need neither the window nor a planner. The first
                         # words in the queue can already have been replaced, even from "".

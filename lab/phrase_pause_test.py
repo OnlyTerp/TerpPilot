@@ -56,6 +56,31 @@ s, done, begun, kept = session(); threading.Timer(3.6, lambda: s.start("v=0", No
 check("the call comes up while it is thought about: it is done all the same", (s.state, done), ("live", ["Look up the price of gold."])); s.end("", s.call)
 s, done, begun, kept = session(); says(s, "Hey Terp, look up the price of gold.", 5.0, "And of silver."); time.sleep(1.5)
 check("long after it is done nothing is joined to it", done[:1], ["Look up the price of gold."])
+# a step that can be taken back does not wait for the end of his sentence, see TerpPilot.reversible(). What he adds or corrects belongs to it all the same, and nothing is done twice
+import undo
+def early(second, thinks, pause=1.4):
+    """The first step, opening a page, is taken after half a second, and the brain is done so long after that. What it was given, what it knew of the beginning then, and what was taken back."""
+    s, _, _, _ = session(); jobs, back = [], []
+    def run(goal, window, turns, desktop, talk, *a, late=None, **k):
+        s.terppilot.halted, s.terppilot.provisional = False, None
+        jobs.append([goal, " ".join(map(str, talk))]); time.sleep(.5); s.terppilot.upcoming = dict(do="open", app="notepad"); more = late(); s.terppilot.upcoming = None
+        end = time.time() + thinks
+        while not more and time.time() < end and more is not None: time.sleep(.02)
+        more = more or late()
+        if more: jobs[-1][0] = more
+        return dict(status="done", say="", steps=[dict(do="open", app="notepad")], calls=1)
+    s.terppilot.run = run; kept, undo.withdraw = undo.withdraw, lambda hands, *at: back.append(at) or "Taken back."
+    try:
+        says(s, "Hey Terp, open the notes of the meeting.", pause, second); until(lambda: not s.active and s.jobs.empty()); time.sleep(.3)
+    finally:
+        undo.withdraw = kept
+    s.end("", s.call); return jobs, back
+jobs, back = early("And add a line about sales.", 3)
+check("the first step is done, and he goes on while it works: the same request", ([x[0] for x in jobs], back), (["Open the notes of the meeting. And add a line about sales."], []))
+jobs, back = early("And add a line about sales.", 0)
+check("it is done before he goes on: the rest is told what is done already", ([x[0] for x in jobs], "carried out already" in jobs[-1][1], back), (["Open the notes of the meeting.", "And add a line about sales."], True, []))
+jobs, back = early("No, the ones from Monday.", 0)
+check("and a correction takes that back, once", ([x[0] for x in jobs], len(back), "Taken back." in jobs[-1][1]), (["Open the notes of the meeting.", "No, the ones from Monday."], 1, True))
 # what it says about a request that has left for an app waits while the end of that may still come: "Hey Hermes, look at the login page and ... find out why it is slow"
 import queue
 import addressed, app
