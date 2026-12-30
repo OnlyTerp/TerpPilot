@@ -42,7 +42,7 @@ LOCKS = ('package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lock')
 
 # ---- which orders ------------------------------------------------------------------
 DOES = re.compile(r"(?i)\b(?:fix|mend|repair|debug|solve|sort out|find out|figure out|look into|explain|walk me through|describe|what happens|why|how (?:does|do|is|come)|where (?:is|do|does|are)|add|make|give|put|build|implement|write|create|change|rename|"
-                  r"replace|split|clean up|refactor|rewrite|speed up|update|upgrade|bump|migrate|switch|convert|undo|revert|take back|roll back|remove|get rid|drop|finish|commit|sort|turn|stop|prevent|handle|support|use|translate|simplify|improve|set|show|let|move|extract|test)\b")
+                  r"replace|split|clean up|refactor|rewrite|speed up|update|upgrade|bump|migrate|switch|convert|undo|revert|take back|roll back|remove|get rid|drop|finish|commit|sort|turn|stop|prevent|handle|support|use|translate|simplify|improve|set|show|let|move|extract|test|needs?|should|must)\b")
 CODE = re.compile(r"(?i)\b(?:code|project|repo(?:sitory)?|branch|commit|diff|tests?|lint(?:er)?|functions?|class(?:es)?|modules?|components?|pages?|screens?|buttons?|header|footer|sidebar|nav(?:bar|igation)?|form|login|sign[- ]?in|sign[- ]?up|api|endpoints?|routes?|server|"
                   r"database|db|tables?|columns?|migrations?|schema|queries|query|packages?|dependency|dependencies|library|dark mode|light mode|theme|css|styles?|layout|preview|build|bug|crash(?:es)?|errors?|slow|refactor|commands?|bot|scenes?|scripts?|level|player|enem(?:y|ies)|"
                   r"settings?|config|variables?|types?|cache|checkout|pay(?:ment)?|cart|basket)\b")
@@ -322,6 +322,7 @@ Rules:
 - He has work of his own that is not committed. Keep every line of it, unless the order is about just that.
 - Follow the rules of the project (AGENTS.md, CONTRIBUTING.md) and the style around the place. Add or change tests with the behaviour. Never weaken, skip or delete a test to make it pass, and never put test values into the code.
 - Small edits. Do not write a file anew when an edit does. <old> has to stand in the file exactly once.
+- <unchecked> is for what nobody can check from here. A part of the order that is missing is no such thing: do it.
 - Never claim that something was tested or looked at. That is told by the program.
 - He hears only your last <done>. So each one is whole by itself, also when you only confirm.
 - A commit takes all that belongs to what he means, such as the styles and the tests of a component, and nothing else.
@@ -353,6 +354,10 @@ def fits(name, globs):
 
 
 COMMON = set('the and for that this with from into have make does what when where which about please just like want need would could should them they then than there here file files code project some only everything something after before keep leave stay same new old also even find out why how works work working'.split())
+
+
+MISSING = re.compile(r"(?i)[^.!?]{0,80}\b(?:still (?:to do|to be done|missing|needs? to be)|(?:is|are|was) not (?:wired|connected|hooked|called|set|used|done|there) (?:up |in )?yet|nothing (?:in \w+ \w+ |else )?(?:yet )?(?:sets|calls|uses|gives|shows|reaches)|"
+                     r"no(?:body| script| code| part| one)[^.!?]{0,40}(?:sets|calls|uses|creates|gives) (?:it|that|them|the)|until (?:then|a caller|that is|somebody)|(?:has|have|needs?|remains?) (?:still )?to be (?:added|written|wired|connected|called))\b[^.!?]{0,80}")
 
 
 class Whole:
@@ -994,6 +999,11 @@ class Whole:
                 return end, text
             if end != 'done':
                 continue
+            if not self.owned and (self.next or self.saved) and (m := MISSING.search(f'{text} {self.unchecked}')):
+                self.owned, self.unchecked = True, ''
+                text = (f'You say yourself that a part is missing: "…{m[0]}…". What his order needs to work is part of the order, also when it lies in another file: whoever plays, visits or calls it has to get it. '
+                        'Do it now, then the whole <done>. If it is truly no part of what he asked, say <done> again.')
+                continue
             if self.next:
                 if not self.looked:
                     text = self.second_look()
@@ -1037,7 +1047,7 @@ class Whole:
             return self.report(text, self.good_now() if self.saved else None)
         return ('unproven' if self.saved else 'fail'), ('I did not get to the end of it. ' + self.proof() if self.saved else 'I read a lot of it and did not get to a change or an answer I can stand by. Nothing was changed.')
 
-    reminded = False
+    reminded = owned = False
 
     def good_now(self):
         return bool(self.after) and all(self.no_worse(k) for k in self.after)
@@ -1382,17 +1392,19 @@ def finish(job, host):
     left = '\n'.join(f'- {x[:1500]}' for x in job.wrong)
     if not host.approve(f'{job.called} did not get all of it right. Shall I go on with it myself?', job.place.name + '\n' + '\n'.join(playtest.first(x, 160) for x in job.wrong[:6])):
         return None
-    status, say, _ = work(playtest.Hands(host, job.gone), Path(job.root), f'{job.wish}\n{job.called} has done a part of this already. What is still wrong or missing:\n{left}', lambda: None)
+    status, say, _ = work(playtest.Hands(host, job.gone), Path(job.root), f'{job.wish}\n{job.called} has done a part of this already. What is still wrong or missing:\n{left}', lambda: None, job.guard.before)
     return status, say
 
 
 # ---- in and out ---------------------------------------------------------------------------------------
-def work(actor, folder, order, correction):
-    """(status, words) of one whole order."""
+def work(actor, folder, order, correction, before=None):
+    """(status, words, questions to the brain) of one whole order. before: how the checks were before somebody else began on it, and he has agreed to them."""
     with tempfile.TemporaryDirectory() as scratch:
         job = None
         try:
             job = Whole(actor, folder, order, correction, scratch)
+            if before is not None:
+                job.before, job.baseline, job.may_run = dict(before), threading.Thread(), bool(before)
             status, say = job.go()
             if status == 'answer':
                 job.mind.told = dict(at=time.time(), folder=folder, order=job.wish, say=say)
@@ -1442,6 +1454,7 @@ def handle(actor, goal, start, desktop, correction):
     if not got:
         return None
     folder, order = got
+    getattr(actor.host, 'private', int)()       # his code stays out of the logs
     step, ms = dict(do='sys', act='find', words=folder.name), round((time.perf_counter() - start) * 1000)
     actor.emit('step', step=step, ok=True, ms=ms, name=None)
     actor.steps.append(dict(step, ms=ms))

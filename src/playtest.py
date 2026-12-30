@@ -1605,7 +1605,10 @@ class Playtest:
                         if actor.said_more():
                             raise
                 if not result or result[0] == 'fail':       # nothing is changed yet, and it is more than one file or one number
-                    result = wholecode.work(actor, Path(place.folder), words, lambda: None)[:2]
+                    lines = order.split(' user: ')            # all that he said for this job, and not only his last answer
+                    if (text := str(step.get('text') or '').strip()) and text not in order:
+                        lines.append(f'(as the planner summed it up, his own words count) {text}')
+                    result = wholecode.work(actor, Path(place.folder), '\nHe added: '.join(lines), lambda: None)[:2]
                 return LocalResult(*result)
         except codejob.WhichProject as e:
             return LocalResult('ask', str(e))
@@ -1719,6 +1722,7 @@ class Playtest:
         for job in [j for j in self.jobs if j.state != "working" and j.began >= since]:
             self.jobs.remove(job)
             shutil.rmtree(job.own, ignore_errors=True)
+        vars(self.host).pop("_whole", None)      # what the last whole order was about, see wholecode.py
         if not since:
             self.notes = {}
             shutil.rmtree(self.home, ignore_errors=True)

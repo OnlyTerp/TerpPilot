@@ -195,6 +195,18 @@ class Shop(unittest.TestCase):
         self.assertEqual('unproven', status)
         self.assertIn('I ran no tests', say)
 
+    def test_a_check_that_hangs_after_the_change_is_a_failure_with_its_words(self):
+        """A game whose test script broke never ends by itself. He would wait a quarter of an hour, and nobody would know why."""
+        project = wholecode.Project(self.actor, self.root, str(self.home))
+        project.commands['test'] = type(project.commands['test'])(**{**vars(project.commands['test']), 'argv': (sys.executable, '-u', '-c', 'import time; print("script error in line 4"); time.sleep(60)')})
+        quick = wholecode.Checked(0, 'OK', 0)
+        quick.seconds = -7.3                    # so that the limit is a second or two
+        got = wholecode.run(project, 'test', lambda: None, quick)
+        self.assertFalse(got.good)
+        self.assertLess(got.seconds, 20)
+        self.assertIn('script error in line 4', got.said())
+        self.assertIn('did not end by itself', got.said())
+
     def test_deleting_has_its_own_question(self):
         self.no = ('Delete',)
         self.order('remove the notes', '<delete file="notes.py"/><done>Gone.</done>', '<done>Gone.</done>', '<done>They stay.</done>', '<done>They stay.</done>')
@@ -331,11 +343,15 @@ class Shop(unittest.TestCase):
         host = Fake(**{**vars(self.actor.host), 'approve': lambda what, *a, **k: asked.append(what) or True})
         self.put('price.py', self.text('price.py').replace('sum(items)', 'sum(items) * 2'))
         self.answers = ['<edit file="price.py"><old>sum(items) * 2</old><new>sum(items)</new></edit><done>Total is right again.</done>', '<done>Total is right again.</done>']
-        job = Fake(called='Codex', place=Fake(name='corner-shop'), wrong=['the total is doubled'], root=str(self.root), wish='tidy total', gone=threading.Event())
+        job = Fake(called='Codex', place=Fake(name='corner-shop'), wrong=['the total is doubled'], root=str(self.root), wish='tidy total', gone=threading.Event(), guard=Fake(before={'test': wholecode.Checked(0, 'OK', 1)}))
         status, say = wholecode.finish(job, host)
         self.assertEqual('done', status, say)
         self.assertTrue(asked[0].startswith('Codex did not get all of it right'))
         self.assertTrue(any(x.startswith('Save') for x in asked))
+        # What the agent broke is no "as before": the tests of before the agent count
+        self.put('price.py', self.text('price.py').replace('sum(items)', 'sum(items) * 2'))
+        self.answers = ['<write file="more.py">x = 1</write><done>There.</done>'] + ['<done>There.</done>'] * 9
+        self.assertEqual('unproven', wholecode.finish(job, host)[0])
         host.approve = lambda *a, **k: False
         self.assertIsNone(wholecode.finish(job, host))
 
