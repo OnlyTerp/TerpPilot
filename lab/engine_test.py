@@ -167,6 +167,30 @@ for text in ("Check why the sprite is blurry at native resolution.", "What's the
 from unittest.mock import patch
 with patch.object(engine.Editor, "ask", side_effect=pc.Trouble("no answer")):
     check("a stale marker isn't a helper", E.quick("Add a camera to this.", front) is None and E.quick("Add a camera to this.", hasty) is None)
+# An old file stamped within the export window is not a build. Nor is a new one with a script error.
+with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, APPDATA=folder), patch.object(engine, "engine_version", return_value="4.5.stable"):
+    project = Path(folder) / "Harbor"
+    project.mkdir()
+    (project / "project.godot").write_text('config/name="Harbor"\n')
+    template = Path(folder) / "Godot/export_templates/4.5.stable/linux_release.x86_64"
+    template.parent.mkdir(parents=True)
+    template.touch()
+    artifact = project / "build/linux/Harbor.x86_64"
+    artifact.parent.mkdir(parents=True)
+    artifact.write_bytes(b"old")
+    for content, log in ((None, ""), (b"broken", "SCRIPT ERROR: Parse Error: expected an expression"), (b"fresh", "Exporting res://error.gd")):
+        def exporting(*args, **kwargs):
+            if content:
+                artifact.write_bytes(content)
+            return Fake(stdout=log, stderr="", returncode=0)
+        past.begin()
+        with patch.object(engine.subprocess, "run", exporting):
+            result = tried(E.do_export, e=Fake(folder=project, exe="godot"), s=dict(to="linux"))
+        if content == b"fresh":
+            check("a new build can contain a file called error", isinstance(result, str) and "Harbor.x86_64" in result, result)
+        else:
+            check("a script failure is not a release" if content else "a recent but untouched export is not a release",
+                  isinstance(result, pc.Trouble) and (not content or "expected an expression" in str(result)), result)
 # ---- values
 before = len(god.steps)
 _, answer = ask("Double Player's speed and move it left by 5.")
@@ -212,6 +236,14 @@ check("scene instance and placement together", "Bonus" in god.nodes and god.node
 if len(god.steps) > before:
     back()
 check("one undo removes the placed instance", "Bonus" not in god.nodes)
+host.asked = "Please put the existing Coin scene under Main, name it Bonus, and move it to 80, 60."
+for wrong in (dict(kind="Timer"), dict(kind="Enemy", scene=True)):
+    past.begin()
+    why = tried(E.serve, step=dict(do="engine", act="add", name="Bonus", **wrong), window=front)
+    check("a named scene cannot be substituted by " + wrong["kind"],
+          isinstance(why, pc.Unmatched) and "Coin" in str(why) and len(god.steps) == before, why)
+    if len(god.steps) > before:
+        back()
 _, answer = ask("I need a sprite and a collision shape on this.", chosen=["Coin"])
 check("two additions share one undo", {"Coin/Sprite2D", "Coin/CollisionShape2D"} <= god.nodes.keys() and len(god.steps) == before + 1, answer)
 if len(god.steps) > before:

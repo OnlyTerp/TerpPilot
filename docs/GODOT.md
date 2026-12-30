@@ -18,6 +18,7 @@ The helper is one readable script. It opens no port, runs nothing that is sent t
 | **What went wrong** | "Why did it crash?" "Read me the error." "Take me to that line." |
 | **Nodes** | "Add a camera to this." "Give it a timer and call it attack timer." "Put a collision shape on that, a circle." "Add three more coins." "Rename this to boss." "Dupe this one." "Get rid of that one." |
 | **Scripts** | "Stick the coin script on this." "Make a new script for this, call it door." |
+| **Missing node** | "Run the game, then fix the $Points path in Start.gd to Tally." With the helper, it checks the debugger line against the open scene and asks before changing the script. This is for a single `$Name.` reference in the root script pointing at a direct child. Save and run again to check it. |
 | **Values** | "Set the speed to 300." "Make it twice as big." "Move it up a bit." "Hide this for now." "Make this guy green." "Set the spawn timer to two and a half seconds and make it autostart." |
 | **Several changes** | "Make the leftmost sprite a bit bigger and move it up 5 pixels." "Double Player's speed and halve Enemy's speed." |
 | **Match** | "Make Gate the same size as the other sprite." "Copy the material from Wall to Gate." "Apply the Copper material to Door." |
