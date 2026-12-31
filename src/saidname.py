@@ -254,7 +254,7 @@ def fits(run, before, after, place):
     stem, end = ending(run)
     said = [b for b in bits(re.sub(r"(?i)\b(?:" + "|".join(SIGNS) + r")\b", " ", stem)) if b]
     flat = "".join(said)
-    if len(flat) < 2:
+    if len(flat) < 2 or re.search(r"(?i)\bslash\b|/", stem):       # "build slash config dot json" is a file in a folder, and not build-config
         return None
     marked = bool(re.search(r"(?i)\w[ _](?:underscore|dash|hyphen) \w|\w_\w", stem) or end)
     slot = kinds_of(before, after)

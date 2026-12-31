@@ -53,7 +53,7 @@ class Meant(unittest.TestCase):
 
     def test_what_is_no_name_stays(self):
         for x in ("Stop.", "Yes.", "No, leave it.", "Open the browser.", "Open the settings.", "Close the window.", "What's the weather tomorrow?", "Play some jazz.", "Turn the volume down.", "Undo that.", "Open Spotify.", "Delete that.",
-                  "The queue at the shop was long, and the tank was empty.", "Open the budget.", "Call Henry."):
+                  "The queue at the shop was long, and the tank was empty.", "Open the budget.", "Call Henry.", "Write it to loot slash table dot json."):
             self.assertEqual(said(x), x)
             self.assertEqual(said(x, CHATS), x)
         self.assertEqual(said("Rename x to y.", Place()), "Rename x to y.")

@@ -319,7 +319,22 @@ class Gives(ledger_test.Lab):
             else:
                 live.before_effect()
                 live.changed = 1.0                                              # his own correction holds the step, as ever
-                self.assertRaises(app.Halt, live.before_effect)
+                self.assertRaises(app.Newer, live.before_effect)
+                self.assertFalse(live.switched)                                 # but the job is not over with it
+
+    def test_a_step_held_back_by_his_words(self):
+        """He said "also take the pool size from there" the moment a step was due: the job ended, and only the last words were a job."""
+        w, more = Form(fields=FIELDS, button="Build"), []
+        p = self.start(w, lambda text, p: [dict(do="sys", act="find", words="demo"), dict(do="look")] if len(p.brain.prompts) < 2 else [dict(do="fail", say="Enough.")])
+        p.host.owner = lambda do: self if do == "sys" else None
+
+        def serve(step, window):
+            more.append(BUILD + " Also make the Size medium.")
+            raise pilot.Newer()
+        p.serve = serve
+        r = p.run(BUILD, w, pilot.LOCAL_TURNS, self.desk, (), late=lambda: more.pop() if more else "")
+        self.assertEqual(r["status"], "fail")
+        self.assertIn("Also make the Size medium", p.brain.prompts[1])
 
     def test_a_short_order_that_grows_into_a_job(self):
         """ "Can you open the shop folder in VS Code?", a breath, and then all the rest: the brain never heard of the file steps, because the first order was a short one."""

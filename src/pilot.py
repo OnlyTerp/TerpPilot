@@ -463,6 +463,10 @@ def cursor(window):
     return (at := chords.focus(window.at["window_id"])) and (at, "", "")
 
 
+class Newer(Halt):
+    """A step was held back because he has just said something else about the same job."""
+
+
 class No(PermissionError):
     """He was asked by an add-on and said no, so nothing more of it is tried."""
 
@@ -7605,7 +7609,10 @@ class TerpPilot:
                     stale, kept = True, self.drop()
                     self.emit("repair", why="The user changed the instructions. Checking the next step again.")
                     continue
-                except Halt:
+                except Halt as e:
+                    if isinstance(e, Newer) and late and not (self.halted or self.gone()) and (heard := late()):
+                        more, kept = heard, self.drop()         # nothing of this step was done, and the job goes on with what he says now
+                        continue
                     return finish("stopped", "")
                 except settled.Unsettled as e:
                     self.drop()

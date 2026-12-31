@@ -148,7 +148,7 @@ from ears import Ears, voices
 from fresh import owner as window_owner
 from likely import Around
 from hands import Ready as Hands
-from pilot import LOCAL_TURNS, Halt, TerpPilot, Stop, full, opened_app
+from pilot import LOCAL_TURNS, Halt, Newer, TerpPilot, Stop, full, opened_app
 from memory import Memory
 from voice import ABOUT, CAN, EARS, RUNS_ON, SLOWLY, VOICES, Voice, plainly
 
@@ -273,7 +273,10 @@ class LiveTask:
                 time.sleep(.005)
         if (self.switched or self.changed > self.through or s.terppilot.live_task is not self
                 or s.epoch != self.epoch or s.terppilot.halted or s.terppilot.gone()):
+            over = self.switched or s.terppilot.live_task is not self or s.epoch != self.epoch or s.terppilot.halted or s.terppilot.gone()
             s.log("note", text=f"a step was held back: {'he said something newer' if self.switched or self.changed > self.through else 'its request is over'}")
+            if not over:
+                raise Newer()                   # the job is not over: it goes on with his new words, see TerpPilot
             self.switched = True
             raise Halt()
 
