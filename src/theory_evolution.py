@@ -98,12 +98,15 @@ def compile_theory_sandbox(code: str) -> tuple[BaseTheory | None, str]:
     safe_b = {
         "__import__": _safe_imp,
         "__build_class__": __build_class__,
-        "abs": abs, "all": all, "any": any, "bool": bool, "float": float, "int": int,
-        "len": len, "list": list, "max": max, "min": min, "range": range, "round": round,
-        "str": str, "sum": sum, "tuple": tuple, "zip": zip, "enumerate": enumerate,
-        "isinstance": isinstance, "object": object, "super": super,
+        "abs": abs, "all": all, "any": any, "bool": bool, "complex": complex, "dict": dict,
+        "enumerate": enumerate, "float": float, "int": int, "isinstance": isinstance,
+        "len": len, "list": list, "max": max, "min": min, "object": object, "pow": pow,
+        "range": range, "reversed": reversed, "round": round, "set": set, "slice": slice,
+        "sorted": sorted, "str": str, "sum": sum, "super": super, "tuple": tuple, "zip": zip,
         "True": True, "False": False, "None": None,
-        "ValueError": ValueError, "TypeError": TypeError,
+        "Exception": Exception, "ValueError": ValueError, "TypeError": TypeError,
+        "IndexError": IndexError, "KeyError": KeyError, "ZeroDivisionError": ZeroDivisionError,
+        "RuntimeError": RuntimeError,
     }
     ns: dict[str, Any] = {
         "__builtins__": safe_b,
@@ -122,7 +125,7 @@ def compile_theory_sandbox(code: str) -> tuple[BaseTheory | None, str]:
         inst = cls()
         if not hasattr(inst, "low") or not hasattr(inst, "high") or not callable(getattr(inst, "step", None)):
             return None, "missing_required_attributes"
-        if len(inst.low) != len(inst.high) or not (1 <= len(inst.low) <= 12):
+        if len(inst.low) != len(inst.high) or not (1 <= len(inst.low) <= 32):
             return None, "invalid_param_bounds"
         if not hasattr(inst, "analytic"):
             inst.analytic = False
@@ -168,24 +171,28 @@ def fuzz_and_bench_theory(
                 return False, "fit_analytic_non_finite", 999.0
 
     test_cases = [
-        (rng.uniform([20, 20], [W - 20, H - 20], (M, N, 2)), rng.uniform(-300, 300, (M, N, 2))),
-        (np.full((M, N, 2), [10.0, 10.0]), np.zeros((M, N, 2))),
-        (np.full((M, N, 2), [W - 1.0, H - 1.0]), np.full((M, N, 2), [500.0, -500.0])),
+        (M, N, rng.uniform([20, 20], [W - 20, H - 20], (M, N, 2)), rng.uniform(-300, 300, (M, N, 2)), False),
+        (2, 10, rng.uniform([20, 20], [W - 20, H - 20], (2, 10, 2)), rng.uniform(-300, 300, (2, 10, 2)), True),  # 1D array t of shape (N,) as in sit()!
+        (1, 1, np.full((1, 1, 2), [100.0, 100.0]), np.full((1, 1, 2), [60.0, -40.0]), False),  # single-entity edge case
+        (M, N, np.full((M, N, 2), [10.0, 10.0]), np.zeros((M, N, 2)), False),
+        (M, N, np.full((M, N, 2), [W - 1.0, H - 1.0]), np.full((M, N, 2), [500.0, -500.0]), False),
     ]
-    me = np.broadcast_to(np.array([W * 0.5, H * 0.5]), (M, N, 2)).copy()
     t0 = time.perf_counter()
     total_calls = 0
-    for x, v in test_cases:
-        for step_i in range(8):
+    for mc, nc, x, v, vec_t in test_cases:
+        me = np.broadcast_to(np.array([W * 0.5, H * 0.5]), (mc, nc, 2)).copy()
+        pc = p[:mc]
+        for step_i in range(6):
+            t_arg: float | np.ndarray = (np.linspace(0.1, 2.5, nc, dtype=np.float64) + step_i * dt) if vec_t else float(step_i * dt)
             try:
                 xn, vn = theory.step(
-                    x, v, me, p, W, H, float(step_i * dt), dt,
+                    x, v, me, pc, W, H, t_arg, dt,
                     edge_mode=("bounce", "bounce"), restitution=np.array([1.0, 1.0]),
                 )
             except Exception as exc:
                 return False, f"runtime_error:{type(exc).__name__}:{exc}", 999.0
-            if xn.shape != (M, N, 2) or vn.shape != (M, N, 2):
-                return False, f"bad_shape:{xn.shape},{vn.shape}", 999.0
+            if xn.shape != (mc, nc, 2) or vn.shape != (mc, nc, 2):
+                return False, f"bad_shape:{xn.shape},{vn.shape}_expected={(mc, nc, 2)}", 999.0
             if not (np.isfinite(xn).all() and np.isfinite(vn).all()):
                 return False, "non_finite_output", 999.0
             x, v = xn, vn
@@ -204,22 +211,28 @@ def _eval_parliament_rmse(
     dt: float,
     *,
     extra_theory: BaseTheory | None = None,
+    extra_theories: list[BaseTheory] | None = None,
     seed: int = 0,
+    horizon_steps: int = 15,
+    step_mult: int = 3,
 ) -> float:
-    """Measure held-out 18-step (0.3s) future prediction error of ShadowParliament on a world trajectory."""
-    parl = ShadowParliament(W, H, dt=dt, seed=seed, cem_particles=28, extra_theories=[extra_theory] if extra_theory else None)
+    """Measure held-out future prediction error of ShadowParliament on a world trajectory."""
+    extras = list(extra_theories) if extra_theories is not None else ([extra_theory] if extra_theory else None)
+    parl = ShadowParliament(W, H, dt=dt, seed=seed, cem_particles=28, extra_theories=extras)
     T = len(tracks)
     split = int(T * 0.60)
-    for t_fit in range(40, split + 1, 20):
-        parl.sit(tracks[:t_fit], me_hist[:t_fit], cem_rounds=3 if t_fit == 40 else 2)
+    for t_fit in range(40, split + 1, 25):
+        parl.sit(tracks[:t_fit], me_hist[:t_fit], cem_rounds=3 if t_fit == 40 else 1)
     errs = []
-    h_steps = 6
-    step_mult = 3
+    h_steps = int(horizon_steps)
+    sm = int(step_mult)
     L = np.array([W, H], dtype=np.float64)
-    for t_eval in range(split, T - h_steps * step_mult - 1, 15):
-        F, weights, _ = parl.predict(tracks[:t_eval], me_hist[t_eval - 1], t_eval * dt, horizon_steps=h_steps, step_mult=step_mult)
-        pred_end = F[int(np.argmax(weights)), -1]
-        actual_end = tracks[t_eval + h_steps * step_mult - 1]
+    for t_eval in range(split, T - h_steps * sm - 1, 20):
+        # Use Mirror rollout along actual future actor path for actor-reactive laws so evaluation measures true physics accuracy!
+        sp_true = me_hist[t_eval : t_eval + h_steps * sm : sm][:h_steps][:, None, :]
+        F_list, weights, _, _ = parl.predict_coupled(tracks[:t_eval], sp_true, t_eval * dt, horizon_steps=h_steps, step_mult=sm, top_k=2)
+        pred_end = F_list[int(np.argmax(weights))][-1, 0]
+        actual_end = tracks[t_eval + h_steps * sm - 1]
         d = np.abs(pred_end - actual_end)
         d = np.minimum(d, np.abs(L - d))
         errs.append(float(np.mean(np.hypot(d[:, 0], d[:, 1]))))
@@ -232,6 +245,7 @@ class TheoryRecord:
     name: str
     code: str
     origin_world_id: str
+    reason: str = ""
     status: str = "candidate"
     baseline_err: float = 0.0
     transfer_err: float = 0.0
@@ -278,9 +292,13 @@ class TheoryEvolutionStore:
         origin_world_id: str,
         transfer_worlds: list[dict[str, Any]],
         normal_worlds: list[dict[str, Any]],
+        reason: str = "",
+        existing_theories: list[BaseTheory] | None = None,
         min_rel_gain: float = 0.20,
         max_normal_harm_rel: float = 0.05,
         max_step_ms: float = 2.0,
+        horizon_steps: int = 15,
+        step_mult: int = 3,
     ) -> TheoryRecord:
         """Run all 4 safety, speed, no-harm, and cross-world transfer gates on a candidate Theory."""
         tid = hashlib.sha256(code.strip().encode("utf-8")).hexdigest()[:12]
@@ -292,22 +310,23 @@ class TheoryEvolutionStore:
 
         inst, err = compile_theory_sandbox(code)
         if inst is None:
-            rec = TheoryRecord(id=tid, name="invalid", code=code, origin_world_id=origin_world_id, status="pruned", reject_reason=err, created_at=now)
+            rec = TheoryRecord(id=tid, name="invalid", code=code, origin_world_id=origin_world_id, reason=reason, status="pruned", reject_reason=err, created_at=now)
             self._records[tid] = rec
             self.save()
             return rec
 
         f_ok, f_err, step_ms = fuzz_and_bench_theory(inst, max_step_ms=max_step_ms)
         if not f_ok:
-            rec = TheoryRecord(id=tid, name=str(inst.name), code=code, origin_world_id=origin_world_id, status="pruned", step_ms=step_ms, reject_reason=f_err, created_at=now)
+            rec = TheoryRecord(id=tid, name=str(inst.name), code=code, origin_world_id=origin_world_id, reason=reason, status="pruned", step_ms=step_ms, reject_reason=f_err, created_at=now)
             self._records[tid] = rec
             self.save()
             return rec
 
+        base_lib = list(existing_theories) if existing_theories else []
         base_errs, trans_errs = [], []
         for idx, tw in enumerate(transfer_worlds):
-            be = _eval_parliament_rmse(tw["tracks"], tw["me"], tw["W"], tw["H"], tw["dt"], extra_theory=None, seed=100 + idx)
-            te = _eval_parliament_rmse(tw["tracks"], tw["me"], tw["W"], tw["H"], tw["dt"], extra_theory=inst, seed=100 + idx)
+            be = _eval_parliament_rmse(tw["tracks"], tw["me"], tw["W"], tw["H"], tw["dt"], extra_theories=base_lib, seed=100 + idx, horizon_steps=horizon_steps, step_mult=step_mult)
+            te = _eval_parliament_rmse(tw["tracks"], tw["me"], tw["W"], tw["H"], tw["dt"], extra_theories=base_lib + [inst], seed=100 + idx, horizon_steps=horizon_steps, step_mult=step_mult)
             base_errs.append(be)
             trans_errs.append(te)
 
@@ -317,8 +336,8 @@ class TheoryEvolutionStore:
 
         norm_base, norm_trans = [], []
         for idx, nw in enumerate(normal_worlds):
-            nb = _eval_parliament_rmse(nw["tracks"], nw["me"], nw["W"], nw["H"], nw["dt"], extra_theory=None, seed=500 + idx)
-            nt = _eval_parliament_rmse(nw["tracks"], nw["me"], nw["W"], nw["H"], nw["dt"], extra_theory=inst, seed=500 + idx)
+            nb = _eval_parliament_rmse(nw["tracks"], nw["me"], nw["W"], nw["H"], nw["dt"], extra_theories=base_lib, seed=500 + idx, horizon_steps=horizon_steps, step_mult=step_mult)
+            nt = _eval_parliament_rmse(nw["tracks"], nw["me"], nw["W"], nw["H"], nw["dt"], extra_theories=base_lib + [inst], seed=500 + idx, horizon_steps=horizon_steps, step_mult=step_mult)
             norm_base.append(nb)
             norm_trans.append(nt)
         mean_nb = float(np.mean(norm_base)) if norm_base else 1.0
@@ -337,6 +356,7 @@ class TheoryEvolutionStore:
             name=str(inst.name),
             code=code,
             origin_world_id=origin_world_id,
+            reason=reason,
             status=status,
             baseline_err=round(mean_base, 3),
             transfer_err=round(mean_trans, 3),

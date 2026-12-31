@@ -2223,6 +2223,7 @@ class LiveAgent:
         rehearse: bool = False,
         rehearse_worlds: int = 1,
         rehearse_rounds: int = 2,
+        rehearse_budget_s: float = 52.0,
         lessons_file: Path | str | None = None,
         theories_file: Path | str | None = None,
     ) -> None:
@@ -2238,6 +2239,7 @@ class LiveAgent:
         self.rehearse = bool(rehearse)
         self.rehearse_worlds = max(1, int(rehearse_worlds))
         self.rehearse_rounds = max(1, int(rehearse_rounds))
+        self.rehearse_budget_s = max(20.0, float(rehearse_budget_s))
         self.lessons_file = Path(lessons_file) if lessons_file else None
         self.theories_file = Path(theories_file) if theories_file else None
         self._learned_block = (
@@ -2625,9 +2627,51 @@ class LiveAgent:
 
         if (not is_tide) and initial_dom.get("start_button") and "start task" in task_prompt.lower():
             # Pre-flight library & strategy synthesis BEFORE clicking Start task (0.0s of live task clock!).
-            # Validated helper functions in `prelude_code` are pre-loaded into EVERY subsequent `deploy_reflex`
-            # call so Turn 1 only passes live coords/UIDs/colors in 2-4 seconds!
+            # When `--rehearse` is enabled, generate the 1 independent PracticeEnv on the fast model IN PARALLEL
+            # with primary Pre-Flight synthesis under a hard wall-clock budget so Start ALWAYS clicks on time!
+            t_pf_start = time.monotonic()
+            pf_budget_deadline = t_pf_start + self.rehearse_budget_s
+            self._trace("preflight_start", {"rehearse": self.rehearse, "budget_s": self.rehearse_budget_s})
+            bg_world_box: dict[str, Any] = {"envs": [], "errs": []}
+            bg_world_thread: threading.Thread | None = None
+            if self.rehearse and self._claude_fast is not None:
+                def _bg_build_worlds() -> None:
+                    def _make_world_asker(_wi: int) -> Any:
+                        def _ask(prompt_w: str) -> str:
+                            rem_w = max(12.0, min(36.0, pf_budget_deadline - time.monotonic() - 8.0))
+                            s_w = ClaudeStreamSession(
+                                model=self.fast_model,
+                                system_prompt="Return ONLY one valid JSON object.",
+                                effort="low",
+                                shared_stats=self.client,
+                            )
+                            try:
+                                return s_w.ask(prompt_w, timeout=rem_w)
+                            finally:
+                                s_w.close()
+                        return _ask
+
+                    try:
+                        envs, errs = _rehearsal.build_practice_worlds(
+                            task_prompt,
+                            world_ask_factory=_make_world_asker,
+                            extract_json_fn=_extract_json_object,
+                            validate_ast_fn=validate_reflex_ast,
+                            safe_builtins_fn=_make_safe_builtins,
+                            n_worlds=self.rehearse_worlds,
+                            max_attempts=1,
+                            deadline=pf_budget_deadline - 8.0,
+                        )
+                        bg_world_box["envs"] = envs
+                        bg_world_box["errs"] = errs
+                    except Exception as exc_bg:
+                        bg_world_box["errs"] = [f"bg:{type(exc_bg).__name__}:{exc_bg}"]
+
+                bg_world_thread = threading.Thread(target=_bg_build_worlds, name="tp-rehearse-world", daemon=True)
+                bg_world_thread.start()
+
             try:
+                pf_to = min(40.0, max(18.0, self.rehearse_budget_s * 0.72)) if self.rehearse else 95.0
                 pf_raw = self._claude_main.ask(
                     "PRE-FLIGHT (clock has not started yet). Read the task carefully and return ONE JSON object:\n"
                     '{"plan": "3-6 concise bullets covering requirements and constraints", '
@@ -2641,49 +2685,43 @@ class LiveAgent:
                     "if reality diverges from expectations.\n"
                     "- For exploratory multi-screen web workflows where controls must be seen first, leave `prelude_code` as `\"\"`.\n\n"
                     f"TASK:\n{task_prompt}",
-                    timeout=95.0,
+                    timeout=pf_to,
                 )
                 pf = _extract_json_object(pf_raw)
                 prelude_plan = str((pf or {}).get("plan") or "").strip()
                 cand = str((pf or {}).get("prelude_code") or "").strip()
                 if cand:
                     prelude_code, prelude_fns, calibrate_smoke_ok = _validate_and_heal_prelude(cand)
-                    if self.rehearse and calibrate_smoke_ok and "solve" in prelude_fns and self._claude_fast is not None and self._claude_main is not None:
-                        def _make_world_asker(_wi: int) -> Any:
-                            def _ask(prompt_w: str) -> str:
-                                s_w = ClaudeStreamSession(
-                                    model=self.fast_model,
-                                    system_prompt="Return ONLY one valid JSON object.",
-                                    effort="low",
-                                    shared_stats=self.client,
-                                )
-                                try:
-                                    return s_w.ask(prompt_w, timeout=65.0)
-                                finally:
-                                    s_w.close()
-                            return _ask
-
-                        r_res = _rehearsal.rehearse_prelude(
-                            task_prompt,
-                            prelude_code,
-                            solver_ask_fn=lambda p: self._claude_main.ask(p, timeout=85.0),  # type: ignore[union-attr]
-                            world_ask_factory=_make_world_asker,
-                            extract_json_fn=_extract_json_object,
-                            validate_ast_fn=validate_reflex_ast,
-                            safe_builtins_fn=_make_safe_builtins,
-                            vision_kit=VisionKit,
-                            n_worlds=self.rehearse_worlds,
-                            max_rounds=self.rehearse_rounds,
-                        )
-                        if r_res.best_code and r_res.best_code != prelude_code:
-                            prelude_code, prelude_fns, calibrate_smoke_ok = _validate_and_heal_prelude(r_res.best_code)
-                        self._trace("preflight_rehearsal_done", {"wins": r_res.best_wins, "total": r_res.total_episodes, "worlds": r_res.worlds_built, "rounds": r_res.rounds_run, "elapsed_s": r_res.elapsed_s})
-                    self._trace("preflight_prelude_ready", {"len": len(prelude_code), "fns": prelude_fns, "calibrate_smoke_ok": calibrate_smoke_ok})
+                    if self.rehearse and calibrate_smoke_ok and "solve" in prelude_fns and self._claude_main is not None:
+                        if bg_world_thread is not None:
+                            bg_world_thread.join(timeout=max(0.5, pf_budget_deadline - time.monotonic() - 12.0))
+                        rem_reh = max(2.0, pf_budget_deadline - time.monotonic())
+                        if bg_world_box.get("envs") and rem_reh >= 2.0:
+                            r_res = _rehearsal.rehearse_prelude(
+                                task_prompt,
+                                prelude_code,
+                                solver_ask_fn=lambda p: self._claude_main.ask(p, timeout=max(10.0, pf_budget_deadline - time.monotonic())),  # type: ignore[union-attr]
+                                extract_json_fn=_extract_json_object,
+                                validate_ast_fn=validate_reflex_ast,
+                                safe_builtins_fn=_make_safe_builtins,
+                                vision_kit=VisionKit,
+                                n_worlds=self.rehearse_worlds,
+                                max_rounds=self.rehearse_rounds,
+                                pre_built_envs=bg_world_box["envs"],
+                                pre_built_errors=bg_world_box["errs"],
+                                max_wall_s=rem_reh,
+                            )
+                            if r_res.best_code and r_res.best_code != prelude_code:
+                                prelude_code, prelude_fns, calibrate_smoke_ok = _validate_and_heal_prelude(r_res.best_code)
+                            self._trace("preflight_rehearsal_done", {"wins": r_res.best_wins, "total": r_res.total_episodes, "worlds": r_res.worlds_built, "rounds": r_res.rounds_run, "elapsed_s": r_res.elapsed_s, "total_pf_s": round(time.monotonic() - t_pf_start, 2)})
+                        else:
+                            self._trace("preflight_rehearsal_skip", {"errs": bg_world_box.get("errs"), "rem_s": round(rem_reh, 2)})
+                    self._trace("preflight_prelude_ready", {"len": len(prelude_code), "fns": prelude_fns, "calibrate_smoke_ok": calibrate_smoke_ok, "total_pf_s": round(time.monotonic() - t_pf_start, 2)})
                     if self.log_file is not None:
                         self.log_file.parent.mkdir(parents=True, exist_ok=True)
                         (self.log_file.parent / "prelude.py").write_text(prelude_code, encoding="utf-8")
             except Exception as exc:
-                self._trace("preflight_prelude_skip", {"reason": str(exc)[:180]})
+                self._trace("preflight_prelude_skip", {"reason": str(exc)[:180], "total_pf_s": round(time.monotonic() - t_pf_start, 2)})
             sb = initial_dom["start_button"]
             self._trace("auto_start_task", {"uid": sb["uid"], "x": sb["x"], "y": sb["y"]})
             self.browser.click_el(sb["uid"])
@@ -3433,6 +3471,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rehearse", action="store_true", help="Run cross-model synthetic self-play rehearsal before Start on visual/canvas tasks.")
     parser.add_argument("--rehearse-worlds", type=int, default=1, help="Independent practice worlds for pre-Start rehearsal (empirical default: 1 teacher).")
     parser.add_argument("--rehearse-rounds", type=int, default=2, help="Max self-play mend rounds before Start.")
+    parser.add_argument("--rehearse-budget", type=float, default=52.0, help="Hard wall-clock budget (s) for parallel Pre-Flight + Rehearsal before Start.")
     parser.add_argument("--lessons-file", type=str, default="", help="Optional JSONL store of transfer-verified general lessons.")
     parser.add_argument("--theories-file", type=str, default="", help="Optional JSONL store of transfer-verified executable ShadowParliament theories.")
     args = parser.parse_args(argv)
@@ -3489,6 +3528,7 @@ def main(argv: list[str] | None = None) -> int:
         rehearse=args.rehearse,
         rehearse_worlds=args.rehearse_worlds,
         rehearse_rounds=args.rehearse_rounds,
+        rehearse_budget_s=args.rehearse_budget,
         lessons_file=Path(args.lessons_file) if args.lessons_file else None,
         theories_file=Path(args.theories_file) if args.theories_file else None,
     )

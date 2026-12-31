@@ -493,6 +493,7 @@ class BaseTheory:
     high: list[float] = []
     analytic: bool = False
     uses_actor: bool = False  # True if dynamics react to the controlled entity `me` (enables Mirror rollouts)
+    uses_peers: bool = False  # True if entities interact pairwise with other entities (enables simultaneous-scene sit)
 
     def fit_analytic(
         self,
@@ -929,8 +930,31 @@ class ShadowParliament:
         except Exception:
             return False
 
+    def _detect_uses_peers(self, th: BaseTheory) -> bool:
+        """Auto-detect whether an arbitrary/evolved theory has entity-to-entity pairwise coupling (<0.1 ms)."""
+        if getattr(th, "uses_peers", False):
+            return True
+        if isinstance(th, (AffineTheory, SpatialFieldTheory, RelationalTheory, CurvatureTheory, PeriodicGateTheory)):
+            return False
+        try:
+            lo = np.asarray(th.low, dtype=np.float64)
+            hi = np.asarray(th.high, dtype=np.float64)
+            p_mid = (0.5 * (lo + hi))[None, :]
+            if np.allclose(p_mid, 0.0):
+                p_mid = (0.25 * lo + 0.75 * hi)[None, :]
+            x1 = np.array([[[0.5 * self.W, 0.5 * self.H], [0.5 * self.W + 28.0, 0.5 * self.H]]], dtype=np.float64)
+            x2 = np.array([[[0.5 * self.W, 0.5 * self.H], [0.15 * self.W, 0.15 * self.H]]], dtype=np.float64)
+            v = np.array([[[40.0, -30.0], [-25.0, 35.0]]], dtype=np.float64)
+            me = np.array([[[0.8 * self.W, 0.8 * self.H], [0.8 * self.W, 0.8 * self.H]]], dtype=np.float64)
+            nx1, nv1 = th.step(x1, v, me, p_mid, self.W, self.H, 0.5, self.dt * 3.0)
+            nx2, nv2 = th.step(x2, v, me, p_mid, self.W, self.H, 0.5, self.dt * 3.0)
+            return bool(np.max(np.abs(nx1[:, 0] - nx2[:, 0])) > 1e-4 or np.max(np.abs(nv1[:, 0] - nv2[:, 0])) > 1e-4)
+        except Exception:
+            return False
+
     def _init_theory_slot(self, th: BaseTheory) -> None:
         th.uses_actor = self._detect_uses_actor(th)
+        th.uses_peers = self._detect_uses_peers(th)
         if th.analytic:
             self.params.append(None)
             self.errors.append(np.array([99.0], dtype=np.float64))
@@ -1003,6 +1027,52 @@ class ShadowParliament:
             np.transpose(np.asarray(me_l, dtype=np.float64), (1, 0, 2)),
             np.asarray(t0_l, dtype=np.float64),
         )
+
+    def _sample_scenes(
+        self,
+        X: np.ndarray,
+        me: np.ndarray,
+        *,
+        n_scenes: int = 4,
+        horizon_ticks: int = 24,
+        stride: int = 2,
+        t_offset_ticks: int = 0,
+    ) -> list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, float]]:
+        """Sample synchronized full-scene trajectories (all N peers at identical timestamps) for pairwise theories."""
+        T, N, _ = X.shape
+        h_est = 4 if self.jitter_px > 1.0 else 2
+        if T < horizon_ticks + 2 * h_est + 3 or N == 0:
+            return []
+        jump_thr = max(25.0, min(self.W, self.H) * 0.085)
+        far = np.abs(np.diff(X, axis=0)).max(axis=2) > jump_thr
+        lo_t = max(h_est, T - 140)
+        hi_t = T - horizon_ticks - 1
+        if hi_t <= lo_t:
+            lo_t = h_est
+        if hi_t <= lo_t:
+            return []
+
+        k_vec = np.arange(-h_est, h_est + 1, dtype=np.float64) * self.dt
+        k_den = max(1e-9, float((k_vec * k_vec).sum()))
+        steps_rel = np.arange(stride, horizon_ticks + 1, stride)
+        bs = np.linspace(lo_t, hi_t - 1, min(n_scenes, max(1, hi_t - lo_t)), dtype=int)
+        scenes: list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, float]] = []
+        for b in bs:
+            b_i = int(b)
+            x0 = np.empty((N, 2), dtype=np.float64)
+            v0 = np.empty((N, 2), dtype=np.float64)
+            for i in range(N):
+                q = X[b_i - h_est : b_i + h_est + 1, i]
+                if far[b_i - h_est : b_i + h_est, i].any():
+                    x0[i] = X[b_i, i]
+                    v0[i] = (X[b_i, i] - X[b_i - 1, i]) / self.dt
+                else:
+                    x0[i] = q.mean(axis=0)
+                    v0[i] = (k_vec[:, None] * q).sum(axis=0) / k_den
+            see = X[b_i + steps_rel]  # (S_steps, N, 2)
+            me_seq = np.broadcast_to(me[b_i + steps_rel][:, None, :], see.shape).copy()
+            scenes.append((x0, v0, see, me_seq, float((t_offset_ticks + b_i) * self.dt)))
+        return scenes
 
     def _rollout_theory(
         self,
@@ -1083,6 +1153,7 @@ class ShadowParliament:
         el = float(np.mean(np.sort(np.minimum(np.hypot(dl[..., 0], dl[..., 1]), 70.0).mean(axis=0))[: max(3, int(x0.shape[0] * 0.8))]))
         self.line_err = el if self.line_err > 90.0 else 0.55 * self.line_err + 0.45 * el
 
+        scenes_cache: list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, float]] | None = None
         for idx, th in enumerate(self.theories):
             if th.analytic:
                 try:
@@ -1090,15 +1161,37 @@ class ShadowParliament:
                 except Exception:
                     p_fit = None
                 if p_fit is None or not np.isfinite(p_fit).all():
+                    # Sparse library gating: silent theories do NOT speak or roll out!
+                    self.params[idx] = None
                     self.errors[idx] = np.array([99.0], dtype=np.float64)
                     continue
-                self.params[idx] = p_fit
-                f = self._rollout_theory(th, p_fit, x0, v0, me_seq, t0, n_steps, dt_step, wall_mask, wall_scale)
-                d = np.abs(f - see[:, None, :, :])
-                d = np.minimum(d, np.abs(L - d))
-                e = np.minimum(np.hypot(d[..., 0], d[..., 1]), 70.0).mean(axis=0)
-                k_trim = max(3, int(e.shape[1] * 0.8))
-                e_m = np.sort(e, axis=1)[:, :k_trim].mean(axis=1)
+                try:
+                    if th.uses_peers:
+                        if scenes_cache is None:
+                            scenes_cache = self._sample_scenes(X_rec, me_rec, n_scenes=4, horizon_ticks=horizon_ticks, stride=stride, t_offset_ticks=t_offset)
+                        if not scenes_cache:
+                            self.params[idx] = None
+                            self.errors[idx] = np.array([99.0], dtype=np.float64)
+                            continue
+                        e_acc = np.zeros(len(p_fit), dtype=np.float64)
+                        for sx0, sv0, ssee, sme, st0 in scenes_cache:
+                            f = self._rollout_theory(th, p_fit, sx0, sv0, sme, st0, len(ssee), dt_step, wall_mask, wall_scale)
+                            d = np.abs(f - ssee[:, None, :, :])
+                            d = np.minimum(d, np.abs(L - d))
+                            e_sc = np.minimum(np.hypot(d[..., 0], d[..., 1]), 70.0).mean(axis=0)  # (M, N)
+                            e_acc += np.median(e_sc, axis=1)
+                        e_m = e_acc / float(len(scenes_cache))
+                    else:
+                        f = self._rollout_theory(th, p_fit, x0, v0, me_seq, t0, n_steps, dt_step, wall_mask, wall_scale)
+                        d = np.abs(f - see[:, None, :, :])
+                        d = np.minimum(d, np.abs(L - d))
+                        e = np.minimum(np.hypot(d[..., 0], d[..., 1]), 70.0).mean(axis=0)
+                        k_trim = max(3, int(e.shape[1] * 0.8))
+                        e_m = np.sort(e, axis=1)[:, :k_trim].mean(axis=1)
+                except Exception:
+                    self.params[idx] = None
+                    self.errors[idx] = np.array([99.0], dtype=np.float64)
+                    continue
                 best_j = int(np.argmin(e_m))
                 e_val = float(e_m[best_j])
                 self.params[idx] = p_fit[best_j : best_j + 1]

@@ -25,6 +25,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-seconds", type=float, default=180.0)
     ap.add_argument("--max-turns", type=int, default=24)
     ap.add_argument("--rehearse", action="store_true")
+    ap.add_argument("--rehearse-budget", type=float, default=48.0)
     ap.add_argument("--lessons-file", default="")
     ap.add_argument("--theories-file", default="")
     ap.add_argument("--headed", action="store_true")
@@ -55,6 +56,7 @@ def main(argv: list[str] | None = None) -> int:
         max_seconds=args.max_seconds,
         log_file=out_dir / "trace.jsonl",
         rehearse=args.rehearse,
+        rehearse_budget_s=args.rehearse_budget,
         lessons_file=args.lessons_file or None,
         theories_file=args.theories_file or None,
     )

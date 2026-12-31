@@ -486,31 +486,21 @@ class RehearsalResult:
     elapsed_s: float = 0.0
 
 
-def rehearse_prelude(
+def build_practice_worlds(
     task_text: str,
-    initial_prelude: str,
     *,
-    solver_ask_fn: Callable[[str], str],
     world_ask_fn: Callable[[str], str] | None = None,
     world_ask_factory: Callable[[int], Callable[[str], str]] | None = None,
     extract_json_fn: Callable[[str], dict[str, Any] | None],
     validate_ast_fn: Callable[..., ast.Module],
     safe_builtins_fn: Callable[..., dict[str, Any]],
-    vision_kit: Any,
     n_worlds: int = 1,
-    seeds_per_world: int = 4,
-    max_rounds: int = 2,
-    max_steps: int = 600,
-) -> RehearsalResult:
-    """Cross-model synthetic self-play rehearsal from `task_text` alone before Start.
-
-    When `world_ask_factory` is supplied, all `n_worlds` independent practice worlds generate in
-    parallel across threads (~2x faster setup); `solver_ask_fn` mends `prelude_code` against
-    failing episodes across all worlds.
-    """
+    max_attempts: int = 2,
+    deadline: float | None = None,
+) -> tuple[list[Any], list[str]]:
+    """Build `n_worlds` independent synthetic `PracticeEnv` classes (can run in parallel with Pre-Flight)."""
     from concurrent.futures import ThreadPoolExecutor
 
-    t0 = time.monotonic()
     nw = max(1, int(n_worlds))
     env_classes: list[Any] = []
     world_errors: list[str] = []
@@ -522,7 +512,9 @@ def rehearse_prelude(
         ask_fn = world_ask_factory(wi) if world_ask_factory is not None else world_ask_fn
         if ask_fn is None:
             return None, [f"w{wi}:no_world_ask_fn"]
-        for _attempt in range(2):
+        for att in range(max(1, int(max_attempts))):
+            if att > 0 and deadline is not None and (deadline - time.monotonic()) < 10.0:
+                break
             try:
                 raw = ask_fn(prompt)
                 obj = extract_json_fn(raw)
@@ -548,6 +540,49 @@ def rehearse_prelude(
             world_errors.extend(errs)
             if cls is not None:
                 env_classes.append(cls)
+    return env_classes, world_errors
+
+
+def rehearse_prelude(
+    task_text: str,
+    initial_prelude: str,
+    *,
+    solver_ask_fn: Callable[[str], str],
+    world_ask_fn: Callable[[str], str] | None = None,
+    world_ask_factory: Callable[[int], Callable[[str], str]] | None = None,
+    extract_json_fn: Callable[[str], dict[str, Any] | None],
+    validate_ast_fn: Callable[..., ast.Module],
+    safe_builtins_fn: Callable[..., dict[str, Any]],
+    vision_kit: Any,
+    n_worlds: int = 1,
+    seeds_per_world: int = 4,
+    max_rounds: int = 2,
+    max_steps: int = 600,
+    pre_built_envs: list[Any] | None = None,
+    pre_built_errors: list[str] | None = None,
+    max_wall_s: float | None = None,
+) -> RehearsalResult:
+    """Cross-model synthetic self-play rehearsal from `task_text` alone before Start.
+
+    Supports `pre_built_envs` (generated concurrently with Pre-Flight for 2x speedup) and a hard
+    `max_wall_s` wall-clock deadline so live execution always starts on time.
+    """
+    t0 = time.monotonic()
+    wall_deadline = (t0 + float(max_wall_s)) if max_wall_s is not None else None
+    if pre_built_envs is not None:
+        env_classes = list(pre_built_envs)
+        world_errors = list(pre_built_errors or [])
+    else:
+        env_classes, world_errors = build_practice_worlds(
+            task_text,
+            world_ask_fn=world_ask_fn,
+            world_ask_factory=world_ask_factory,
+            extract_json_fn=extract_json_fn,
+            validate_ast_fn=validate_ast_fn,
+            safe_builtins_fn=safe_builtins_fn,
+            n_worlds=n_worlds,
+            deadline=wall_deadline,
+        )
 
     if not env_classes:
         return RehearsalResult(
@@ -600,8 +635,10 @@ def rehearse_prelude(
         if wins > best_wins:
             best_wins = wins
             best_code = cur_code
-        # Stop early once solver wins >=85% across all diverse practice worlds or budget exhausted
+        # Stop early once solver wins >=85% across all diverse practice worlds or wall-clock budget exhausted
         if wins >= math.ceil(total_ep * 0.85) or rnd >= int(max_rounds):
+            break
+        if wall_deadline is not None and (wall_deadline - time.monotonic()) < 10.0:
             break
 
         fails = [r for r in all_res if not r["won"]]
