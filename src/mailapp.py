@@ -899,11 +899,11 @@ class Bird(Program):
 
     # ---- writing
     def writing(self):
-        """The window in which a mail is written, if there is just one, and its root."""
+        """The window in which a mail is written, and its root. Of several the one in front, else the one that is worked in: while he is asked or chooses a file, none of them is in front."""
         some = [(x, r) for x in self.windows() if (r := self.root(x)) and self.part(r, "msgSubject")]
         if len(some) > 1:
-            front = [s for s in some if s[0]["window_id"] == native.u.GetForegroundWindow()]
-            some = front or some
+            at = (getattr(getattr(self.terppilot, "window", None), "at", None) or {}).get("window_id")
+            some = next(filter(None, ([s for s in some if s[0]["window_id"] == h] for h in (native.u.GetForegroundWindow(), at))), some)
         if len(some) != 1:
             raise Trouble("several mails are being written. Ask him which one, or bring it to the front" if some else "no mail is being written in Thunderbird")
         return some[0]
