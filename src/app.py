@@ -1419,8 +1419,8 @@ class Session:
             with self.PEN:
                 out = self.file
                 if kind in ("hold", "answer", "step", "result") and (not out or out.closed or hasattr(out, "name")):
-                    if kind == "hold" and not self.journal:
-                        self.journal = receipts.Journal(self.logs)
+                    if kind == "hold" and self.journal is None:
+                        self.journal = receipts.Journal(self.logs) if privacy.retention(self.logs.parent) else False
                     if self.journal:
                         try:
                             self.journal.write(kind, row, line)
@@ -7662,8 +7662,8 @@ class Server:
             kept = json.loads(raw.decode("utf-8-sig")) if raw is not None else {}
             self.settings.update({k: v for k, v in kept.items() if type(v) is type(self.settings.get(k))})       # an older file may hold settings that are gone
             new = "language" not in kept        # every change writes all of the settings, so he has made none
-            if "keep" not in kept:              # logs from before they had an end stay: nobody asked him
-                self.settings["keep"] = 0 if any(Path(logs).glob("*.jsonl")) else privacy.KEEP
+            self.settings["keep"] = privacy.log_days(kept, Path(logs)) or 0
+            if "keep" not in kept:
                 pc.keep(path, json.dumps(dict(kept, keep=self.settings["keep"]), indent=1))
         except (OSError, pc.Trouble):
             self.settings["keep"] = 0           # it cannot be read, and may say that the logs stay

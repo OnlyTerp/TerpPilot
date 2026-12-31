@@ -116,6 +116,7 @@ class LongLife(unittest.TestCase):
         logs.mkdir()
         old = logs / "earlier.jsonl"
         old.write_text("hello\n")
+        (self.data / "settings.json").write_text('{"keep": 30}')
         with patch.object(sent, "BOOK", sent.Book()):
             for i, what in enumerate(("Send the note", "Pay the bill", "Delete the draft")):
                 session = app.Session.__new__(app.Session)
@@ -186,6 +187,7 @@ class LongLife(unittest.TestCase):
 
     def test_an_open_question_never_gets_the_answer_of_another_program(self):
         logs = self.data / "calls"
+        (self.data / "settings.json").write_text('{"keep": 30}')
         one, two = self.writes(logs), self.writes(logs)
         one.LOG_BYTES = two.LOG_BYTES = 1 << 20         # both in the one file for what is typed on a day
         with patch.object(sent, "BOOK", sent.Book()):
@@ -245,42 +247,51 @@ class LongLife(unittest.TestCase):
         self.assertIn("Deleted", rows["Delete"])
         self.assertNotIn("Deleted", rows["Pay"] + rows["Send"])
 
-    def test_confirmations_outlast_the_default_log_retention(self):
-        session = app.Session.__new__(app.Session)
-        session.logs, session.file = self.data / "calls", None
-        session.mode, session.hush, session.secrets = "", False, []
-        now = time.time()
-        with patch.object(sent, "BOOK", sent.Book()):
-            session.log("hold", asked=1, what="Delete the draft", job=True)
-            session.log("answer", asked=1, yes=True, how="voice")
-            session.log("result", status="stopped", say="Stopped", ms=5)
-        self.assertEqual(len(receipts.page(session.logs)), 1)
-        with patch.object(time, "time", return_value=now + 89 * 86400):
-            privacy.tidy(self.data, 30)
-            self.assertEqual([x["ask"] for x in receipts.page(session.logs)], ["Delete the draft"])
-        with patch.object(time, "time", return_value=now + 92 * 86400):
-            privacy.tidy(self.data, 30)
-            self.assertEqual(receipts.read(session.logs), [])
+    def test_separate_confirmation_history_never_outlasts_the_log_setting_or_90_days(self):
+        p = privacy.Privacy.__new__(privacy.Privacy)
+        s = Fake(notes=Fake(all=lambda *_: []), timers=Fake(all=[], ringing=[], unread=False))
+        for keep, limit in ((1, 1), (30, 30), (90, 90), (180, 90)):
+            with self.subTest(keep=keep), patch.object(sent, "BOOK", sent.Book()):
+                data = self.data / str(keep)
+                data.mkdir()
+                (data / "settings.json").write_text(f'{{"keep": {keep}}}')
+                p.host = Fake(data=data, s=s, addons={})
+                logs = data / "calls"
+                self.confirms(self.writes(logs), "Send to Ana")
+                self.assertEqual(p.found(), ["separate confirmation history"])
+                self.assertIn(f"confirmation history goes after {limit} day", p.have())
+                journal = next(logs.glob("*.answers"))
+                talk = logs / "talk.jsonl"
+                talk.write_text("{}\n")
+                now = time.time()
+                for path in (journal, talk):
+                    os.utime(path, (now, now))
+                with patch.object(time, "time", return_value=now + limit * 86400 - 1):
+                    privacy.tidy(data, p.days())
+                    self.assertEqual([x["ask"] for x in receipts.page(logs)], ["Send to Ana"])
+                with patch.object(time, "time", return_value=now + limit * 86400 + 1):
+                    privacy.tidy(data, p.days())
+                    self.assertEqual(receipts.read(logs), [])
+                    self.assertFalse(journal.exists())
+                    self.assertEqual(talk.exists(), keep > limit)
 
-    def test_old_conversation_cannot_outlive_newer_confirmation(self):
-        session = app.Session.__new__(app.Session)
-        session.logs, session.file = self.data / "calls", None
-        session.mode, session.hush, session.secrets = "", False, []
-        session.logs.mkdir()
-        talk = session.logs / "talk.jsonl"
-        talk.write_text('{"kind":"said","text":"hi","at":1}\n', encoding="utf-8")
-        with patch.object(sent, "BOOK", sent.Book()), patch.object(session, "full"), patch.object(session, "room_for_log", side_effect=OSError):
-            session.log("hold", asked=1, what="Pay", job=True)
-            session.log("answer", asked=1, yes=True, how="voice")
-        with patch.object(time, "time", return_value=time.time() + 100 * 86400):
-            privacy.tidy(self.data, 0)  # disabled, or settings unreadable
-            self.assertTrue(talk.exists())
-            self.assertTrue(receipts.read(session.logs)[0]["yes"])
-            privacy.tidy(self.data, 180)
-            self.assertTrue(receipts.read(session.logs)[0]["yes"])
-            privacy.tidy(self.data, 30)
-            self.assertFalse(talk.exists())
-            self.assertEqual(receipts.read(session.logs), [])
+    def test_zero_disables_the_separate_copy_but_not_the_ordinary_log(self):
+        logs, settings = self.data / "calls", self.data / "settings.json"
+        with patch.object(sent, "BOOK", sent.Book()):
+            self.confirms(self.writes(logs), "Pay the bill")
+            journal = next(logs.glob("*.answers"))
+            settings.write_text('{"keep":')
+            privacy.tidy(self.data, privacy.retention(self.data))
+            self.assertTrue(journal.exists(), "unreadable settings are not a request to delete")
+            settings.write_text('{"keep": 0}')
+            session = self.writes(logs)
+            session.LOG_BYTES = 4096
+            self.confirms(session, "Delete the draft")
+            privacy.tidy(self.data, privacy.retention(self.data))
+            self.assertFalse(journal.exists())
+            self.confirms(session, "Send the note", 2)
+        self.assertFalse(list(logs.glob("*.answers")))
+        self.assertCountEqual([r["ask"] for r in receipts.page(logs)], ["Delete the draft", "Send the note"])
 
     def test_idle_orders_wake_only_for_due_work(self):
         session = app.Session.__new__(app.Session)

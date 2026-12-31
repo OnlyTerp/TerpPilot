@@ -6,7 +6,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
-- **What did I say yes to?** History keeps your latest confirmation cards for 90 days, even when ordinary call logs fill up. You can still tell it to forget them. Try this: "What did I say yes to today?"
+- **What did I say yes to?** Even when call logs fill up, History keeps a separate copy of confirmation cards for your log interval, up to 90 days (30 by default). With `keep` set to 0, there's no separate copy and call logs stay until you delete them. Try this: "What did I say yes to today?"
 
 - **Point at the list you just heard.** Jobs, files, windows, rows, links and choices in a form: say which one by number, name or colour, and go on from there. If two fit, it asks by name. Try this: "What was I doing?" Then "Go on with the last one." Or "Open the other one."
 - **Whole jobs.** Say all of it at once: "mend the total in cart.js, run the tests and commit it". It finds the files itself, does one part after the other, tries another way when one does not work, and waits for a program that is slow to open. You can change your mind on the way, also by typing, and your answer to a question goes on with the job. Before it changes a text file it shows you the lines, before it runs something the whole command, and "undo that" puts a file back. Try this: "Open the shop page folder, make the total a number and run the tests." Then "Actually, keep it a string."

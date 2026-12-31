@@ -144,7 +144,7 @@ Plain files in the `data` folder, for you to open, change or delete.
 
 The call logs share a 256 MiB limit. When another entry won't fit, TerpPilot tells you and skips the entry instead of erasing older ones. It can write again when logs expire or you clear some history. This doesn't change how long you asked it to keep your logs. Pictures on the page showing what the brain saw are held only in memory; if one won't fit, the page still says that a picture went.
 
-Confirmation cards have their own daily history in `calls/*.answers`. Even when the call logs fill up, it keeps the question, your answer and the outcome, with the same privacy checks. Each day the oldest files go first, after 90 days or after your longer log setting. Turning off automatic cleanup keeps both the logs and these answers until you clear them. **Forget the last ten minutes** and **Delete everything** also clear the matching confirmations. This history needs free space on the disk.
+Confirmation cards also have a separate daily history in `calls/*.answers`. Even when call logs fill up, it keeps the question, your answer and the outcome, with the same privacy checks. Daily cleanup removes these files after your log interval or 90 days, whichever is shorter (30 days by default), measured from the last change. With `"keep": 0`, this separate history is off and cleanup removes existing separate files. Your ordinary logs can still contain confirmations and stay until you delete them. **Forget the last ten minutes** and **Delete everything** clear matching confirmations in both places. The separate history needs free space on the disk.
 
 | File | What it is | "Delete everything" |
 |---|---|---|
