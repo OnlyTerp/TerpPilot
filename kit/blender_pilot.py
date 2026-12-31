@@ -576,12 +576,13 @@ def validate_design(design, engine):
         if name == 'fence' and 'open' in item.get('action', []):
             item.setdefault('options', {})['gate'] = True
     for thing in new:
-        exact(thing, 'name parts motion count vary size action degrees travel seconds lift axis base join clear', 'A new thing')
+        exact(thing, 'name parts motion count vary size action degrees travel seconds lift axis base base_kind join clear', 'A new thing')
         if 'clear' in thing:
             require(isinstance(thing['clear'], list) and len(thing['clear']) <= 80 and all(type(i) is int and 0 <= i < 80 for i in thing['clear']), 'Identify the transparent solids.')
         require(re.fullmatch(r'[A-Za-z][\w -]{0,39}', str(thing.get('name'))), 'Give the new thing a short name.')
         require(isinstance(thing.get('parts'), list) and 1 <= len(thing['parts']) <= 80, 'Use 1 to 80 solids.')
         require('base' not in thing or thing['base'] in props.BASES, 'Use a listed library base.')
+        require('base_kind' not in thing or 'base' in thing and thing['base_kind'] in props.MODELS[thing['base']], 'Use a listed kind for that base.')
         require(type(thing.get('join', False)) is bool, 'join must be true or false.')
         require(not thing.get('join') or len(thing['parts']) <= 6, 'Use at most six solids for a compact build.')
         require('base' not in thing or len(thing['parts']) <= 12, 'Use at most twelve solids with a base.')

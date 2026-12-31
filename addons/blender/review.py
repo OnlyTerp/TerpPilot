@@ -68,11 +68,62 @@ def solids(thing, labels, skipped):
     if thing['name'] in labels:
         raise ValueError('Give separate designs distinct names. Use count for identical copies.')
     labels[thing['name']] = (names, core)
+    settle_contents(parts)
     return parts
 
 
 def center(row):
     return [row[3], row[4], row[5] + row[8] / 2]
+
+
+def settle_contents(parts):
+    """Fill from the cup's inner floor. Each upper ball rests in the hollow between four below."""
+    if len(parts) > 80:                      # over the helper's limit: reject it there without packing
+        return
+    for cup in parts:
+        if cup[0] != 'cup' or cup[2] or any(cup[9:]):
+            continue
+        x, y, z, width, depth, height = cup[3:9]
+        floor = z + .1 * height
+        inside = [p for p in parts if not p[2] and p[0] in ('ball', 'box', 'cylinder') and not any(p[9:])
+                  and floor <= p[5] + p[8] / 2 <= z + height and math.hypot((p[3] - x) / width, (p[4] - y) / depth) < .44
+                  and max(p[6:9]) < .45 * min(width, depth)]
+        if len(inside) < 4:
+            continue
+        # Repeated pieces, not the fruit of different shapes in a bowl, or a knob on the lid.
+        pile = max(([p for p in inside if p[0] == seed[0] and all(.88 <= a / b <= 1.12 for a, b in zip(p[6:9], seed[6:9]))]
+                    for seed in inside), key=len)
+        if len(pile) < 4:
+            continue
+        n = 2
+        while n * (n + 1) * (2 * n + 1) // 6 < len(pile):
+            n += 1
+        ball = pile[0][0] == 'ball'
+        step = math.sqrt(.5) if ball else 1
+        w, d, h = (sum(p[i] for p in pile) / len(pile) for i in (6, 7, 8))
+        if ball:
+            w = d = h = max(w, d, h)
+        # The narrowest inner ring of the 16-sided cup is .37 radii per unit width.
+        edge = max(w, d) if ball else math.hypot(w, d)
+        scale = min(1, .72 * min(width, depth) / ((n - 1) * math.hypot(w, d) + edge), .9 * height / ((n - 1) * h * step + h))
+        if min(w, d, h) * scale < .002:
+            continue
+        w, d, h = w * scale, d * scale, h * scale
+        # Small highlights move with their original host.
+        attached = []
+        for detail in inside:
+            if max(detail[6:9]) < .4 * min(w, d, h):
+                host = min(pile, key=lambda p: math.dist(center(p), center(detail)))
+                if math.dist(center(host), center(detail)) <= .65 * max(host[6:9]):
+                    attached.append((detail, host, [a - b for a, b in zip(center(detail), center(host))]))
+        slots = ((a, b, layer) for layer in range(n) for a, b in sorted(
+            ((i - (side - 1) / 2, j - (side - 1) / 2) for side in [n - layer] for i in range(side) for j in range(side)),
+            key=lambda xy: math.hypot(*xy)))
+        for p, (a, b, layer) in zip(pile, slots):
+            p[3:9] = [x + a * w, y + b * d, floor + layer * step * h, w, d, h]
+        for detail, host, offset in attached:
+            at = [a + b * scale for a, b in zip(center(host), offset)]
+            detail[3:6] = [*at[:2], at[2] - detail[8] / 2]
 
 
 def index(design, labels):
@@ -116,6 +167,8 @@ def revise(design, labels, edits):
         turn = DIRECTIONS[edit['point']] if 'point' in edit else edit.get('turn', row[9:] or [0, 0, 0])
         if not all(isinstance(v, (tuple, list)) and len(v) == 3 and all(type(n) in (float, int) and abs(n) <= 360 for n in v) for v in (at, size, turn)):
             return None
+        if not all(.002 <= v <= 150 for v in size):
+            return None
         if 'side' in edit:
             axis, sign = {'left': (0, -1), 'right': (0, 1), 'front': (1, -1), 'back': (1, 1)}[edit['side']]
             at[axis] = sign * (abs(at[axis]) or size[axis] / 2)
@@ -127,6 +180,8 @@ def revise(design, labels, edits):
             row[9:] = turn
         if 'color' in edit and re.fullmatch('[0-9a-fA-F]{6}[meg]?', str(edit['color'])):
             row[1] = str(edit['color']).lower()
+    for thing in after['new']:
+        settle_contents(thing['parts'])
     if after != design:
         return after, ids
 

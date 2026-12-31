@@ -201,6 +201,14 @@ KINDS = dict(platform=dict(grass=r'(?:floating |hovering |mossy |grassy )*(?:roc
              bench=dict(stone=r'(?:stone|marble|granite) (?:[a-z]+ )?bench(?:es)?'), scroll=dict(rolled=r'rolled|closed|tied|sealed'), block=dict(ice=r'ice', stone=r'stone'), lantern=dict(paper=r'paper', post=r'post|street'), axe=dict(double=r'(?:double|twin|dual|multi) (?:bladed?|headed|sided|edged)'), tree=dict(cactus=r'cact\w+', redwood=r'redwoods?|sequoias?', pine=r'pines?|firs?|spruces?|cedars?|conifers?', birch=r'birch\w*', willow=r'willows?', palm=r'palms?', cypress=r'cypress\w*|poplars?', oak=r'oaks?|maples?'))
 
 
+def decorated_book(text):
+    """The binding itself, not a gem, sword or wizard elsewhere in the scene."""
+    book = r'(?:books?|notebooks?|journals?|diar(?:y|ies)|tomes?|covers?|bindings?)'
+    style = r'(?:spell|magic(?:al)?|enchanted|wizard(?:s|\'s)?|ornate|bejewelled|bejeweled|jeweled|jewelled|gem studded)'
+    trim = r'(?:gems?|jewels?|gemstones?|gold(?:en)? corners?|metal corners?)'
+    return re.search(rf'\b(?:spellbooks?|grimoires?|{style} (?:[\w-]+ )?{book}|{book} of spells|{book} (?:with|set with|adorned with) (?:[\w-]+ ){{0,3}}{trim})\b', text)
+
+
 def named(order, design):
     """A mood only where he asks for it, and the kind that he names."""
     text = plain(order)
@@ -210,6 +218,10 @@ def named(order, design):
     if design.get('arrange') == 'square' and asked in (['night'], ['snow']):
         design['mood'] = asked[0]             # a place at dusk is dark, also when the brain forgot it
     for item in design.get('items', []):
+        if item.get('model') == 'book' and item.get('kind') != 'open':
+            item['kind'] = 'spellbook' if decorated_book(text) else 'closed'
+        if item.get('kind') in ('throne', 'sundial') and not re.search(rf"\b{item['kind']}s?\b", text):
+            item.pop('kind')
         if item.get('model') == 'chest' and item.get('kind') == 'stone' and not re.search(r'\b(?:stone|rock|marble|granite|moss\w*|slate)\b', text):
             item['kind'] = 'wood'
         if item.get('model') == 'lantern' and item.get('kind') == 'post' and design.get('arrange') != 'square' and not re.search(r'\b(?:posts?|poles?|street|lamps?|lampposts?)\b', text):

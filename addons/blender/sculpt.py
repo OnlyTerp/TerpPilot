@@ -4,7 +4,7 @@ import re
 import time
 
 from .review import connected, plainer, review, solids
-from .order import BEYOND, MOVES, NAME, THINGS, UNMODELED, WHEN, central, check, counted, excused, motion_text, moving, named, paint, plain, shaped, subject, said as named_in, lacking, spaced, told, trimmed, whole
+from .order import BEYOND, MOVES, NAME, THINGS, UNMODELED, WHEN, central, check, counted, decorated_book, excused, motion_text, moving, named, paint, plain, shaped, subject, said as named_in, lacking, spaced, told, trimmed, whole
 from .spoken import LEAD, numbers
 from .truth import HAS, claims, made_of, parts, proof, shape, sizes, subject as subject_of
 
@@ -43,6 +43,7 @@ Never substitute something similar. For ANY object not in the library, design it
 "footL:box 183138 -.09 0 .005 .06 .16 .01",
 "footR:box 183138 .09 0 .005 .06 .16 .01"]}]}
 Each part: unique_id:shape RRGGBB centerX centerY centerZ width depth height then optional turns rx ry rz degrees about its center. Metres. Front -Y, right +X, UP +Z. Shapes: box, ball, cylinder, cup (open top), cone (points UP), stump (narrows above), gem, ring (flat XY; rx=90 stands in XZ), roof, arch (filled).
+Use plain bodies unless asked for decoration. For a vessel of small things use an upright cup and one solid per piece inside it; repeated pieces settle automatically.
 For angled or sideways parts use endpoints instead: id:rod RRGGBB startX startY startZ endX endY endZ diameter. rod=cylinder, beam=square bar, tip=cone pointing FROM start TO end. Bend with successive short rods. Use distinctive proportions, connected overlapping parts, thickness at least .002 m. Put the main connected silhouette first; core is how many parts it takes before details. Add the requested details in contrasting colors. Aim for 8-24 parts. Use count for identical copies, not stacked parts. For motion put + before a moving shape and give "motion":["open" or "spin", axis, degrees, pivot x, y, z].
 If the user does not ask for a new 3D thing, answer {"decline": true}.
 
@@ -315,10 +316,13 @@ def understood(text, order, catalog, again=False, labels=None):
     if len(design.get('items', [])) == len(design.get('new', [])) == 1 and re.search(r'\b(?:wrapped|tied|fastened|wound) around (?:it|the|its)\b', order, re.I):
         item, detail = design['items'][0], design['new'][0]
         base = item['model']
-        if (catalog[base].get('base') and set(item) <= {'model', 'kind', 'count'} and item.get('kind') in (None, next(iter(catalog[base]['kinds'])))
+        if (catalog[base].get('base') and set(item) <= {'model', 'kind', 'count'} and item.get('kind') in (None, next(iter(catalog[base]['kinds'])), 'spellbook')
                 and item.get('count', 1) == detail.get('count', 1) == 1 and not detail.get('base') and len(detail['parts']) <= 12):
             detail['base'] = base
             design.pop('items')
+    for detail in design.get('new', []):
+        if detail.get('base') == 'book' and decorated_book(plain(order)):
+            detail['base_kind'] = 'spellbook'
     attachments(order, design)
     return design
 

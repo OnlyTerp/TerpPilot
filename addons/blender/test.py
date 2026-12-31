@@ -653,7 +653,11 @@ bar, = design["new"][0]["parts"]
 assert bar[6:9] == [.03, .012, .2] and "pin" in said and said.status == "unsure", "invalid thickness must not discard usable endpoint geometry"
 said, design = wish("Make a paint brush", dict(new=[dict(name="paint brush", parts=["shaft:box 855100 0 0 .1 .02 .02 .2", "bristles:box brown 0 0 .01 .04 .03 .08"])]), "OK")
 assert len(design["new"][0]["parts"]) == 1 and "bristles" in said and said.status == "unsure"
-state["catalog"] = dict(CATALOG, book=dict(kinds=dict(closed=[.24,.32,.08]), colors=["pages"], options=[], opens=True, held=False, base=True))
+state["catalog"] = dict(CATALOG, book=dict(kinds=dict(closed=[.24,.32,.08], spellbook=[.24,.32,.08]), colors=["pages"], options=[], opens=True, held=False, base=True))
+said, design = wish("Make a closed book beside a magic sword", dict(items=[dict(model="book", kind="spellbook"), dict(model="sword")]))
+assert design["items"][0]["kind"] == "closed", "the sword's magic must not decorate the book"
+said, design = wish("Make a grimoire", one(model="book", kind="closed"))
+assert design["items"][0]["kind"] == "spellbook"
 diary = dict(new=[dict(name="diary", base="book", parts=["strap:box 199844 .06 0 .04 .03 .33 .09"])])
 said, design = wish("Make a diary with a green strap", dict(decline=True), diary, "OK")
 assert design["new"][0]["base"] == "book" and "book" in said and said.status == "unsure" and seen[-1]["action"] == "install"
@@ -674,6 +678,15 @@ said, design = wish("Make a clear vase with a flower floating on the surface", v
 assert 0 in design["new"][0]["clear"] and 1 not in design["new"][0]["clear"] and "lift" not in design["new"][0] and "action" not in design["new"][0] and "missing" not in said
 said, design = wish("Make a vase that hovers above the ground", vessel, "OK")
 assert design["new"][0]["action"] == ["hover"] and "clear" not in design["new"][0]
+beads = ["jar:cup cceeff .1 -.1 .2 .24 .24 .24", "lid:box 555555 .1 -.1 .325 .25 .25 .01"]
+beads += [f"bead{i}:ball bbaacc .1 -.1 .25 .048 .048 .048" for i in range(13)]
+beads += ["shine:ball ffffff .1 -.12 .25 .004 .004 .004", "knob:ball eeffff .1 -.1 .35 .048 .048 .048"]
+repair = dict(verdict="FIX", fault="a bead is too small", fix=[dict(part="bead2", center=[.1, -.1, .29], size=[.048]*3)])
+said, design = wish("Make a glass jar of beads", dict(new=[dict(name="jar of beads", parts=beads)]), repair, dict(verdict="OK", best="after"))
+rows = design["new"][0]["parts"]
+pile = rows[2:15]
+assert min(row[5] for row in pile) == rows[0][5] + .024, "the beads lie on the inside floor, even after review"
+assert rows[-1][5] == .35 - .024 and rows[-2][5] < .23, "the knob stays on the lid and a bead's highlight follows it"
 for relation in ("on", "around", "in"):
     said, design = wish("Model a collar " + relation + " a drum", dict(new=[dict(name="collar", parts=parts), dict(name="drum", parts=parts)]), "OK")
     assert design["links"] == [[0, relation, 1]]

@@ -2732,6 +2732,8 @@ def book(p, s):
     lid = p.piece('Cover', (-w * .47, 0, .87 * h))
     lid.motion = ('open', 'Y', -min(s.degrees, 170))
     lid.box(w, d, .14 * h, (0, 0, .86 * h), cover, edge=lit(cover, .25))
+    if s.kind != 'spellbook':
+        return
     for x in (-1, 1):
         for y in (-1, 1):
             lid.box(.16 * w, .13 * d, .06 * h, (x * w * .425, y * d * .438, .96 * h), trim, edge=lit(trim, .35))
@@ -3103,7 +3105,7 @@ MODELS = dict(
     statue=kinds(statue, dict(stone='b4b3b8', trim='b98a4am'), hero=((1.2, 1.2, 3), {})),
     chair=kinds(chair, dict(wood='8a5a36', cloth='a8303c', trim='d9a441m', gem='3d7be0g'), chair=((.48, .48, .95), {}), throne=((.95, .85, 1.9), {})),
     cauldron=kinds(cauldron, dict(metal='4a4e5cm', liquid='6fd04ae'), round=((.8, .8, .75), {})),
-    book=kinds(book, dict(cover='7a3340', trim='d9a441m', pages='f3e7c9', gem='3d7be0g', ink='8d7f6c'), closed=((.24, .32, .08), {}), open=((.5, .34, .07), {})),
+    book=kinds(book, dict(cover='7a3340', trim='d9a441m', pages='f3e7c9', gem='3d7be0g', ink='8d7f6c'), closed=((.24, .32, .08), {}), open=((.5, .34, .07), {}), spellbook=((.24, .32, .08), {})),
     boat=kinds(boat, dict(wood='9b6a3c', trim='b8513a'), row=((3, 1.3, .8), {})),
     drone=kinds(drone, dict(body='d5dce6', trim='3d4456m', light='3fe0ffe', rotors='3d4456m'), quad=((.7, .7, .22), {}), dome=((.4, .4, .28), {})),
     bell=kinds(bell, dict(metal='d9a441m'), round=((.5, .5, .62), {})),
@@ -3204,7 +3206,7 @@ def fit(prop, given):
 def assembled(new, palette):
     """Something no model covers, put together from plain solids. rows: shape, color, moving, middle x y, bottom z, size, turn."""
     if 'base' in new:
-        p = build(dict(model=new['base']), palette)
+        p = build(dict(model=new['base'], kind=new.get('base_kind')), palette)
         main = p.pieces[0]
         main.name = new['name'][:40]
     else:
@@ -3215,6 +3217,7 @@ def assembled(new, palette):
     if any(row[2] for row in new['parts']) and not all(row[2] for row in new['parts']):
         pieces[True] = p.piece('Moving part', motion[3:] if motion else (0, 0, 0))
         pieces[True].motion = tuple(motion[:3]) if motion else None
+    vessel = any(row[0] == 'cup' for row in new['parts'])
     for i, (shape, code, moving, x, y, z, w, d, h, *turn) in enumerate(new['parts']):
         if i in new.get('clear', ()):
             code = code[:6] + 't'
@@ -3222,7 +3225,13 @@ def assembled(new, palette):
         if shape == 'box':
             t.box(w, d, h, (0, 0, -h / 2), code, edge=lit(code, .2))
         elif shape == 'ball':
-            t.blob((w, d, h), (0, 0, 0), code, 2, 0, 0)
+            if vessel and w == d == h and not any(turn):
+                # Contact points at the poles, equator and 45 degrees. Random facets leave gaps
+                # that would make snug pull apart an already settled heap.
+                profile = [(w / 2 * math.cos(i * math.pi / 8), w / 2 * math.sin(i * math.pi / 8)) for i in range(-3, 4)]
+                t.lathe([(0, -w / 2), *profile, (0, w / 2)], code, seg=16, phase=0)
+            else:
+                t.blob((w, d, h), (0, 0, 0), code, 2, 0, 0)
         elif shape == 'ring':
             t.ring(.43, .07, (0, 0, 0), code, tall=.5)
         elif shape == 'cup':

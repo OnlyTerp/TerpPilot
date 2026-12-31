@@ -159,6 +159,32 @@ for bad, reason in [(dict(items=[dict(model='car')]), 'no model'), (dict(items=[
     refused(lambda bad=bad: bridge.validate_design(bad, 'godot'), reason)
 print('PASS: a design is checked before anything is made')
 
+# A plain body is also the default when the planner adds a wrap.
+for order, ornate in [('Make a closed book', False), ('Make a spellbook', True)]:
+    design = understood('{"items":[{"model":"book","kind":"closed"}]}', order, catalog)
+    volume = props.compose(design, props.Palette())[0][0]
+    assert (props.span(volume)[1].z > .085) == ornate, 'only a spellbook has a raised jewel'
+    assert ('3d7be0g' in volume.palette.codes) == ornate
+wrapped = props.assembled(dict(name='notebook', base='book', parts=[['box', '111222', False, .08, 0, .079, .01, .32, .003]]), props.Palette())
+assert '3d7be0g' not in wrapped.palette.codes and 'd9a441m' not in wrapped.palette.codes
+
+# Measure the actual mesh, not just the names or the planner's coordinates.
+parts = ['glass:cup cceeff .1 -.1 .2 .24 .24 .24'] + [f'bead{i}:ball eebb55 .1 -.1 .24 .048 .048 .048' for i in range(13)]
+design = understood(json.dumps(dict(new=[dict(name='jar', parts=parts)])), 'Make a jar full of beads', catalog)
+jar = props.compose(design, props.Palette())[0][0]
+balls = []
+for faces in props.bodies(jar.pieces[0].bm):
+    verts = {v for f in faces for v in f.verts}
+    if faces[0][jar.pieces[0].ink] == jar.palette.codes.index('eebb55'):
+        middle = sum((v.co for v in verts), props.Vector()) / len(verts)
+        assert max(math.hypot(v.co.x - .1, v.co.y + .1) for v in verts) <= .24 * .37
+        balls.append((middle, max((v.co - middle).length for v in verts)))
+assert len(balls) == 13 and not props.loose(jar)
+for p, r in balls:
+    assert all((p - q).length >= r + s - .001 for q, s in balls if q is not p)
+    assert abs(p.z - r - .024) < .001 or sum(q.z < p.z - .001 and (p - q).length < r + s + .001 for q, s in balls) >= 3
+print('PASS: plain and jeweled covers; a grounded, supported heap inside the jar')
+
 # Every model in every kind
 count = 0
 for name, model in props.catalog().items():
