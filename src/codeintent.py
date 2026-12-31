@@ -171,6 +171,7 @@ def sound(name, text):
 
 
 LITERAL = re.compile(r'''"([^"\n]*)"|'([^'\n]*)'|`([^`\n]*)`''')
+NOTE = re.compile(r'(?m)(?:#|//|--)[ \t]*(\S.*?)[ \t]*$')
 POLITE = re.compile(r"(?i)\b(?:could|can|would|will|should|may|might) (?:it|this|that|these|they|you|we|i|the)\b|\bhow about\b|\bwhat if\b|, (?:would|could|can|will) you\W*$")
 
 
@@ -201,6 +202,10 @@ def spoken_end(goal, old, new):
             bare = bare[:-1]
         if bare != text:
             new = new.replace(m[0], quote + bare + quote)
+    notes = [m[1] for m in NOTE.finditer(old)]
+    for text in {m[1] for m in NOTE.finditer(new)}:         # the full stop of his sentence does not belong in a comment that had none
+        if text not in notes and text.endswith('.') and notes and not any(t.endswith('.') for t in notes) and re.search(re.escape(text) + r'\s*$', goal, re.I):
+            new = new.replace(text, text[:-1])
     return new
 
 

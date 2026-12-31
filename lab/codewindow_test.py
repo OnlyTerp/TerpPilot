@@ -426,6 +426,9 @@ class Fallback(unittest.TestCase):
                                  ('The hint must be "Come in, would you?"', 'hint = "Come in, would you?"', 'hint = "Come in, would you?"'),
                                  ('The hint should say Hello, traveler.', 'hint = "Hello, traveler"', 'hint = "Hello, traveler"')):
             self.assertEqual(codeintent.spoken_end(goal, 'hint = "Find the keys"', new), right, goal)
+        goal = 'Reword only the comment above c = TextCalendar() to say Legacy module interface.'
+        for old, new, right in (('# Support for old module', '# Legacy module interface.', '# Legacy module interface'), ('# Support.', '# Legacy module interface.', '# Legacy module interface.')):
+            self.assertEqual(codeintent.spoken_end(goal, old, new), right)
         self.assertEqual(codeintent.spoken_end('Could the hint say Really? Thanks.', 'hint = "Sure?"', 'hint = "Really?"'), 'hint = "Really?"')
 
     def test_the_setting_he_named_is_no_question_and_two_that_fit_are(self):
