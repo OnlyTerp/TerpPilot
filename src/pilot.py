@@ -2220,6 +2220,7 @@ class TerpPilot:
         self.sheet = self.pictured = None   # the picture that goes with the next question, and the last one the brain got
         self.chess_question = False        # a bare yes or “play it” is not a named move
         self.open = False                   # the last job ended with a question of ours, so a bare name can be his answer
+        self.over_his = ""
         self.field_question = ""            # only the state, never the field name or its value
         self.web_question = False          # the original order itself was a public lookup
         self.answer_terms = set()          # only until the job ends
@@ -3346,7 +3347,10 @@ class TerpPilot:
         outer, whole, around = self.bars.leaving, undo.Whole(self, step, window), getattr(self, "whole", None)
         self.whole = whole
         try:
-            return TerpPilot._act(self, step, window, *args, **more)
+            result = TerpPilot._act(self, step, window, *args, **more)
+            if whole.covered():
+                self.over_his = "You typed into that box while I was writing, and that may be gone. Look at it."
+            return result
         except bars.Said as e:
             whole.back()
             raise Barred(str(e)) from e
@@ -5474,6 +5478,7 @@ class TerpPilot:
         self.names, self.box_then = None, (None, None)      # what the brain saw for an earlier request says nothing about a step that is taken without it
         self.form, self.heed = proof.Form(), heed.Heed(talk)
         self.spoken, self.told, self.left = "" if self.guest else spoken, [], ""       # another program's words are never his
+        self.over_his = ""                      # what he has to hear when a text of ours went over letters of his
         self.dropped = []                   # what of ALONE stood behind a question or a look, and has not run since
         self.order = "" if self.guest else words.order(goal, talk)
         self.file_results, self.file_trail = {}, {}
@@ -6372,6 +6377,8 @@ class TerpPilot:
         unsettled = 0                   # the reply of the brain in which a step stood that did not simply work
 
         def finish(status, say, *, app_changed=False, **extra):
+            if self.over_his and status not in ("ask", "stopped"):
+                say = f"{say or ''} {self.over_his}".strip()
             later = score = ""
             self.compared = time.monotonic() if reading and status in ("done", "answer") else -1e9
             self.skill_question = status == "ask"

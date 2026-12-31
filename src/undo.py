@@ -1310,6 +1310,10 @@ class Whole:
         if self.old is not None and self.begun is None:
             self.begun = self.inputs()
 
+    def covered(self):
+        """Our text is in. Did he type meanwhile, and nothing of it stands there now?"""
+        return self.old is not None and self.begun is not None and self.inputs() != self.begun and not self.his(self.now())
+
     def inputs(self):
         watch = getattr(self.me, "activity", None)
         return watch.mark(self.window.at["window_id"])[0] if watch else 0
