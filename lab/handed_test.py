@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
 import page, app, pc, pilot, small         # page: before anything else loads comtypes, see app.py
+import mandate; mandate.TABLE["thing"] = {"*": mandate.LOOK}          # a made-up kind of step
 good = bad = 0
 
 
@@ -38,7 +39,7 @@ def job(does, *answers, careful=False):
     part, brain = Part(does), Brain(careful, *answers); L = pilot.TerpPilot(Fake(), brain, lambda *a: False)
     L.host = Fake(addons=dict(thing=part), owner=lambda do: part if do == "thing" else None, title=lambda name: 'The part "Thing"', log=lambda *a, **k: None)
     L.services = dict(pc=lambda step, w: part.had.append(dict(step)))
-    return L.run("do the thing twice", None, 5, Fake(describe=lambda w: "", windows=lambda: [], current=lambda: None, talking=bool)), part.had, brain.asked
+    return L.run("do the thing twice, then mute it", None, 5, Fake(describe=lambda w: "", windows=lambda: [], current=lambda: None, talking=bool)), part.had, brain.asked
 
 
 def handed(step, careful=False):

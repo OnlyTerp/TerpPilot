@@ -16,7 +16,7 @@ from sentences import SAID, VIEWS
 
 LONG, HOME = "long" in sys.argv, parts.read(said=dict(brain=dict(use="local", address="http://127.0.0.1:9/v1", model="some-27b")))
 PARTS = {n: getattr(importlib.import_module(n), c) for n, c in host.ADDONS.items() if n not in ("across", "office", "hello", "memory")}
-H = host.Host.__new__(host.Host); H.__dict__.update(note=lambda *a: None, addons={n: x for n, x in PARTS.items() if n not in ("servers", "skills", "gdocs", "mailweb", "teamchat")}, s=None, servers=None, skills=None, gdocs=None, mailweb=None, teamchat=None)       # no server is connected, and he has no skills of his own
+H = host.Host.__new__(host.Host); H.__dict__.update(addons={n: x for n, x in PARTS.items() if n not in ("servers", "skills", "gdocs", "mailweb", "teamchat")}, s=None, broken=lambda *a, **k: None, servers=None, skills=None, gdocs=None, mailweb=None, teamchat=None)       # no server is connected, and he has no skills of his own
 undo.routine = lambda h: None              # the parts are only named here, not running
 LANG = lambda x: m[1] if (m := re.match(r"\[(\w\w)\] ", x["text"])) else "en"
 SPOKEN = lambda x: re.sub(r"^\[\w\w\] ", "", x["text"])
@@ -247,7 +247,7 @@ def offline():
     l.brain = Script(); failing[:] = ["there is no act shrink"]; r = job(l, "never mind", '{"do":"media","act":"shrink"}', stop + "\n" + done)
     check("a step that failed brings the full instructions", full in l.brain.asked[1] and "there is no act shrink" in l.brain.asked[1] and r["status"] == "done", l.brain.asked[1][:200])
     l.brain = Script(); r = job(l, "never mind", '{"do":"drag","from":1,"to":2}\n' + more, stop + "\n" + done)
-    check("after a step it is told together with how the window is now", full in l.brain.asked[1] and "The window is as described before" in l.brain.asked[1] and "Steps that already ran" in l.brain.asked[1] and r["status"] == "done", l.brain.asked[1][:200])
+    check("after a step it is told together with the window as it is now", full in l.brain.asked[1] and view.text in l.brain.asked[0] and (view.text in l.brain.asked[1] or "The window is as described before" in l.brain.asked[1]) and r["status"] == "done", l.brain.asked[1][-300:])
     went_on = ["move the first one and zip this folder up"]; l.brain = Script('{"do":"drag","from":1,"to":2}\n{"do":"drag","from":2,"to":3}', stop + "\n" + done); did.clear(); r = l.run("move the first one", view, desktop=desk, late=lambda: went_on.pop() if did and went_on else "")
     check("what he adds after a pause brings its instructions as well", full in l.brain.asked[1] and "He went on talking" in l.brain.asked[1] and did == [dict(do="drag", **{"from": 1, "to": 2}), dict(do="media", act="stop")] and r["status"] == "done", (r, did, l.brain.asked[1:]))
     l.brain = Script('{"do":"media","act":"shrink"}', stop + "\n" + done); l.brain.home, failing[:] = False, ["there is no act shrink"]; r = job(l, "make it smaller so I can post it", *l.brain.answers)

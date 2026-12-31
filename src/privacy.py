@@ -37,6 +37,7 @@ FILES = [("calls", "call logs", True), ("agents.jsonl", "what other programs did
          ("window", "the same, without Electron", False), ("news.json", "which version of me is the newest, and when I looked", False), ("changed", "my own files that you had changed, from before an update", False), ("windows.json", "how your Windows settings were before I changed them", False), ("addons", "add-ons he put there", False)]
 FILES.append(("weather.json", "your town, for the weather", True))
 FILES.append(("scratch", "scripts it wrote for a longer job", True))
+FILES.append(("preview", "the browser profile and log for local project previews", True))
 FILES.append(("playtest", "local playtest pictures, inputs and errors, backups of single files and projects from before a fix, and which agent and command you chose", True))  # includes job-source-*
 FILES.append(("deaf.json", "which programs hear keys only in a way of their own", True))
 FILES.append(("games.key", "the key with which your games tell me your numbers", True))

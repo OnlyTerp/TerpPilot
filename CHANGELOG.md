@@ -21,7 +21,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Review a change by ear.** With the add-ons `review` or `hub` on, hear in three sentences what a change does, where to look and what is known about its tests. It gives no verdict and merges nothing. Try this: "What did it change?" Then "Show me the risky part."
 - **Your first job, without an account.** After "open Notepad" the bar offers one whole thing: a small game that really runs, in a folder of your own. It is ready-made, so it works at once and nothing leaves your PC. It opens beside the bar and not under it, and the bar makes itself small while you play. Say what should be different: how fast things move needs no model, the rest does. Try this: "Make me a small game." Then "Make the stars faster."
 - **No coding agent? It writes the page itself.** Ask for a small game or a web page: after your yes your own model writes it, it is loaded once to see that it works, and opens in a window of its own without a way to the internet. Try this: "Make me a landing page for my taco truck."
-- **Setup does not hold you up.** If your model server does not run yet, or does not answer, TerpPilot starts all the same with short commands, and the model joins later. When you click Sign in, the page for it comes to the front.
+- **Setup does not hold you up.** If your model server does not run yet, or does not answer, TerpPilot starts all the same with short commands, and the model joins later. When you click Sign in, the page for it comes to the front. Try this: "Open Notepad."
 - **Edit a selection in [Roblox Studio](docs/CODING.md#roblox-studio).** Try this: "Make these neon and anchor them, then turn collisions off." One undo takes it all back. You can also move parts to a folder, find objects, show panels and ask to test with two players.
 - **Find the scripts behind a feature in Studio.** Try this: "Trace the ReadyUp remote" or "Fix the Shop button on phones." Review a matching edit before it runs, then check startup and Output in an unpublished local copy.
 - **Blender and Godot as they are.** Without any add-on it now presses their menus, tabs and keys. Such programs hear nothing in the background, so it brings them up for a moment. Move the mouse or type, and it leaves both to you. While a game of yours is in front, nothing comes up. Try this: "Add a cylinder in Blender." or "Switch Godot to the 3D view."
@@ -83,6 +83,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- A file can go straight into a folder you name even if it has to be made first. Try this: "Move crew.txt from my desktop to the Winter folder in my documents." Then "Undo that."
+- The board gives way to the keys you chose for calling, typing, dictating or answering. On a web page, "Where am I?" tells you the heading again.
 - **The first start no longer fails when two start at once.** On a new installation TerpPilot could end with "unmatched ']'" if the setup check or a second copy started in the same second. Setup now prepares that part once, and a broken one is made anew by itself.
 - Boxes in web mail: new messages that arrive meanwhile no longer stop it from ticking the one you meant.
 - "Cancel the timer" with two of them running asks which one, instead of doing nothing. The same for alarms, reminders and "Delete the routine". Try this: "Cancel the timer." Then: "The tea one", or "Both."
@@ -109,8 +111,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - A Godot scene in a folder of the project opens in Godot, and "open project.godot" no longer stops at Windows asking which program to use.
 - On a busy PC it waits for a button to light up, a panel to finish loading or a save to come back, without pressing twice. If local speech or your local model keeps falling behind, it suggests one change.
 - Where a press could not be made, it no longer says "done" because the words it looked for stood in the window before.
-- What a mail, a page or a file tells your AI to do is no order of yours. If you only ask something, nothing is changed, sent or started for it, and a new kind of step that you did not ask for is shown to you first. Try this with a mail in front: "What does this mail say?"
-- Whether you ordered a step or only asked is told apart in English, German and Spanish. In other languages it asks you more often.
+- What a mail, a page or a file tells your AI to do is no order of yours. If you only ask something, nothing is changed, sent or started for it. When you order a job, what can be undone goes along with it; sending, deleting, running, installing or changing a setting that you did not ask for is shown to you first, with all that it would do. Files from outside go to no folder where they would start by themselves unless you say yes, and a file that coding agents or tools obey, such as AGENTS.md or one in .github, is always shown to you whole before it is written. Try this with a mail in front: "What does this mail say?"
+- Whether you ordered a step or only asked is told apart in English, German, Spanish, French, Italian and Portuguese. In other languages it asks you more often.
 - An offer that comes up by itself, such as "Switch it on?" with a code editor in front, no longer stands in the way of the key that opens the box to type.
 - "The Guests folder in my documents" is one place again for a copy or a move, also when that folder is new.
 - With code open in VS Code, some requests broke off with an error. They go on now.
@@ -119,7 +121,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - A yes counts only for what the question showed. If another mail is chosen, a file is added to the draft or a script changes while you are asked, nothing is done and you hear why. A script that TerpPilot wrote for a job stands in the question whole, or it does not run.
 - Undo, hours later. After ten minutes or a restart it first shows what would go back and how old it is. A file it wrote goes to the Recycle Bin, and only if you have not changed it. Say no, and the next "Undo that" is about the window in front.
 - Unsubscribe in Thunderbird sends only the word "unsubscribe" and the list's own number for you, never a text that the sender wrote. The question shows all of it.
-- A new file for a company drive or the Public folder asks with the whole path, unless you named that folder.
+- A new file for a company drive, a stick, a shared cloud folder or the Public folder asks with the whole path, unless you named that folder. The same when it presses Save in a file window, except in the folder that the window came up with.
+- The shopping list is no longer mistaken for a folder. Try this: "In the City box put Rome, then move report.pdf to my desktop and add milk to my shopping list."
 
 ### Known gaps
 

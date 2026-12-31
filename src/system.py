@@ -39,6 +39,7 @@ import gaming
 import monitors
 import knobs
 import door
+import mandate
 import native
 import openfile
 import page                                 # sets up COM and the accessibility client the same way everywhere
@@ -3921,7 +3922,11 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 name = self.rename_one(step, paths[0], step.to)
                 return f"Renamed {os.path.basename(paths[0])} to {name}."
             folder = fileproof.destination(self.files, step.to, source)
-            if not folder.is_dir() or tidy.windows_own(folder) or envelope.away(folder, self.host.order):
+            # Like a found file, a directly named one may go into a new child
+            # of a usual folder. transfer asks first and keeps the folder for Undo.
+            if not folder.is_dir() and (step.how == "unzip" or not any(folder.parent in roots for roots in self.files.places.values())):
+                raise Trouble("Please choose a local folder of your own.")
+            if tidy.windows_own(folder) or envelope.away(folder, self.host.order):
                 raise Trouble("Please choose a local folder of your own.")
             if set(step.resolve()) != set(paths):
                 raise Trouble("The files changed, so I left them alone.")
@@ -4041,7 +4046,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         target = os.path.join(os.path.dirname(old), to)
         collision = Path(old) != Path(target) and os.path.lexists(target)
         notice = f" ({to} already exists)" if collision else ""
-        self.allowed("rename", f"Rename {os.path.basename(old)} to {to}{notice}", stem, extension=end)
+        if collision or not mandate.arrives(self.host, old, target):
+            self.allowed("rename", f"Rename {os.path.basename(old)} to {to}{notice}", stem, extension=end)
         self.halt = False
         with self.noting(step, "renamed") as did:
             self.carry(old, target, True, did)
@@ -4051,7 +4057,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     def unpack(self, path, folder):
         self.halt = False
         members = {}
-        to, count = tidy.unzip(path, lambda: self.halt, folder=folder, members=members)
+        to, count = tidy.unzip(path, lambda: self.halt, folder=folder, members=members, before=lambda to, files: mandate.brings(self.host, to, files, to))
         fileproof.record(self.host, "unzip", [to], members=members)
         undo.made(self.host, to, f"the folder {os.path.basename(to)} that I unpacked")
         self.files.dirty |= {os.path.dirname(to), to}
@@ -4081,6 +4087,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         elif not paste and (how == "move" or not usual):        # paste already showed every path on its card
             group = f"all {len(paths)} ({len(self.found)} were named): {whole(names, 200)}" if more else whole(names, 200)
             self.allowed(how, f"{how.capitalize()} {group} to {folder.name or folder}", to if re.match(r"[a-zA-Z]:", to) else re.split(r"[\\/]", to)[0])       # "documents/2026": a new folder in one he named
+        mandate.moves(self.host, folder, paths)
         if not folder.is_dir():
             if not folder.parent.is_dir():
                 raise Trouble(f"there is no folder {to!r}")
@@ -4144,6 +4151,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         """Many names at once. He sees all of them first."""
         show = [f"{os.path.basename(a)} becomes {os.path.basename(b)}" for a, b in pairs]
         self.file_plan(f"Rename {len(pairs)} file{'s' * (len(pairs) != 1)}", [*show, *extra], "renamed")
+        for a, b in pairs:
+            mandate.arrives(self.host, a, b)
         if check:
             check()
         before = {a: fileproof.stamp(a) for a, b in pairs}
