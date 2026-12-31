@@ -80,7 +80,7 @@ function bar(voice = 'chatgpt', firstOffer) {
     events.keydown({target: $('box'), code, key: code, preventDefault: noop})
     events.keyup({code})
   }
-  return { $, run, mics, peers, push, key, enter: () => key('Enter'), later: ms => clock += ms, sent: type => sent.filter(m => !type || m.t === type) }
+  return { $, run, mics, peers, push, key, events, enter: () => key('Enter'), later: ms => clock += ms, sent: type => sent.filter(m => !type || m.t === type) }
 }
 test('opening Practice never mistakes the submitted command for a draft of the first lesson', () => {
   const { $, run, push, enter, sent } = bar()
@@ -155,6 +155,45 @@ test('edits stop automatic sending until the replacement is submitted', () => {
   assert.deepEqual(sent('type'), [])
   enter()
   assert.deepEqual(sent('type'), [{t:'type',text:'Hey OMP, check the tests'}])
+})
+test('what he writes while a question is open goes to the job and never answers it', () => {
+  const b = bar('none')
+  b.run('wire.readyState=1')
+  const press = (key, target = 'ask', more = {}) => { b.events.keydown({ target: b.$(target), code: key, key, preventDefault: noop, ...more }); b.events.keyup({ code: key }) }
+  b.push({ t: 'job', text: 'Make names.csv and total.txt' })
+  b.push({ t: 'hold', what: 'Save it as names.csv in Press', of: 7 })
+  b.run('aim(true)')
+  b.later(5000)
+  press('n')
+  assert.equal(b.$('type').hidden, false)
+  assert.deepEqual(b.sent('answer'), [])
+  b.$('box').value = 'yes, no, put Bo into names.csv'
+  b.$('box').oninput()
+  press('Enter', 'box')
+  assert.deepEqual(b.sent('type'), [{ t: 'type', text: 'yes, no, put Bo into names.csv' }])
+  assert.deepEqual(b.sent('answer'), [])
+  press('Enter')
+  assert.deepEqual(b.sent('answer'), [])
+  b.run('byKey()')
+  press('y', 'ask', { altKey: true })
+  assert.deepEqual(b.sent('answer'), [{ t: 'answer', yes: true, of: 7 }])
+})
+test('a question that comes up in the middle of a word keeps the word', () => {
+  const b = bar('none')
+  b.push({ t: 'job', text: 'Make names.csv' })
+  b.run('write(true)')
+  b.$('box').value = 'put B'
+  b.$('box').oninput()
+  b.push({ t: 'hold', what: 'Save it as names.csv in Press', of: 7 })
+  b.run('aim(true)')
+  b.later(100)
+  b.events.keydown({ target: b.$('ask'), code: 'KeyO', key: 'o', preventDefault: noop })
+  assert.equal(b.$('box').value, 'put B')
+  assert.equal(b.$('type').hidden, false)
+  b.push({ t: 'held', yes: false })
+  assert.equal(b.$('box').value, 'put B')
+  assert.equal(b.$('type').hidden, false)
+  assert.deepEqual(b.sent('answer'), [])
 })
 test('only the replacement still waiting on Enter is sent', () => {
   const { input, enter, push, sent } = warming()

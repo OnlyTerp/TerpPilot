@@ -277,6 +277,31 @@ class Goes(ledger_test.Lab):
                 self.assertEqual(r["status"], status, r)
                 self.assertIn(say, r["say"])
 
+    def test_a_no_with_new_words_is_not_the_end_of_the_job(self):
+        """While the card asked, he wrote what he wants instead, and then pressed No. That ended the whole job, and his words were lost."""
+        goal = "In Documents/Press, write names.csv with the names and write total.txt with the number of them."
+        change = "Actually, put Bo into names.csv instead of Ada."
+        w = Form(fields=FIELDS)
+        names = lambda who: dict(do="file", act="write", path="Documents/Press/names.csv", text=who)
+        def plan(text, p):
+            if change not in p.goal:
+                return [names("Ada"), dict(do="look")]
+            if not (folder / "names.csv").exists():
+                return [names("Bo"), dict(do="file", act="write", path="Documents/Press/total.txt", text="1"), dict(do="look")]
+            return [dict(do="done", say="Done.")]
+        p, folder = self.project(w, plan)
+        cards, new = [], []
+        def approve(what, item="", *a, **k):
+            cards.append((what, item))
+            if len(cards) == 1:
+                new.append(goal + " " + change)
+                return False
+            return True
+        p.approve = p.host.approve = approve
+        r = p.run(goal, w, pilot.LOCAL_TURNS, self.desk, late=lambda: new.pop() if new else "")
+        self.assertEqual((r["status"], (folder / "names.csv").read_text(), (folder / "total.txt").read_text()), ("done", "Bo", "1"), r)
+        self.assertEqual(len(cards), 3)
+
     def test_every_end_takes_its_tools_away(self):
         goal = "In Documents/Press, write names.csv with the names and write total.txt with the number of them."
         for end in ("done", "fail", "stopped", "ask"):

@@ -5514,6 +5514,15 @@ class TerpPilot:
             heard, second = second and second(), None
             return heard or late and late()
 
+        def no_but():
+            """He said no to a step, and what he said besides changes the job: it goes on with that, without the step."""
+            nonlocal late
+            heard = late and late()
+            late = None if heard is None else late
+            if heard:
+                self.told.append("He said no to that step, so it was not done. His new words say what he wants instead. Do not ask for the same again")
+            return heard
+
         def said_more():
             return bool(pending_words())
         self.said_more = said_more
@@ -7508,6 +7517,9 @@ class TerpPilot:
                             if result.status == "declined":     # what the brain wrote behind it took a yes for granted
                                 if self.past.count == stood:    # else the first half of it is done: committed, and not pushed
                                     self.steps.pop()
+                                if more := no_but():
+                                    kept = self.drop()
+                                    continue
                                 self.drop()
                                 return finish(*result.end())
                             if result.status != "done":
@@ -7613,6 +7625,9 @@ class TerpPilot:
                         # retains its observed baseline, never this proposal.
                         self.first_sessions = self.session_report
                         return finish("waiting", "The reply timed out. I didn't send it. I'm still watching your sessions.", expired_reply=True)
+                    if not self.halted and (more := no_but()):
+                        kept, acted = self.drop(), True
+                        continue
                     ending = dict(zip(("do", "say"), self.sorry(e)))
                 except MovingPicture as e:
                     problem_code = step_code(e)

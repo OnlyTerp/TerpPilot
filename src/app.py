@@ -6254,6 +6254,8 @@ class Session:
             return
         if not spoken and self.changes_it(text):
             return
+        if not spoken and (p := self.pending) and self.verdict(p, text) is False:       # written under the question instead of pressed. A yes is never taken from written words
+            return self.answer(False, "typed", p)
         request = Errand()
         request.here = True
         request.entered = entered
