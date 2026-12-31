@@ -31,7 +31,7 @@ class Brain:
 
 class Program:
     """Thunderbird as the steps see it: mails that open, and a calendar file."""
-    NAME, EXE = "Thunderbird", {"thunderbird.exe"}
+    NAME, EXE, REDOES = "Thunderbird", {"thunderbird.exe"}, False
     def __init__(s, web): s.web, s.entries, s.sent, s.deaf = web, [], [], False; s.store = Fake(entries=lambda a, b: [({}, t, x, y) for t, x, y in s.entries], me=lambda: set())
     def there(s): return True
     def calendar_shows(s): return False
