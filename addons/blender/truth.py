@@ -400,7 +400,8 @@ def proof(order, design, catalog, made, wide, gap, faces=0):
         checks += [(item, 0, code(words), f'{words} {p}') for p, words in linked(order).items() for item in design.get('items', []) if p in catalog.get(item.get('model'), {}).get('colors', []) and p not in ('glow', 'gem')]
         if len(design.get('items', [])) == 1 and not design.get('new'):
             from .order import HUE, NAME
-            loose = [c for c in dict.fromkeys(m[0] for m in re.finditer(rf'\b{NAME}\b', re.sub(r'\b(?:tops?|tips?)\b', '', text))) if c not in linked(order).values() and not any(c in w for *_, w in checks) and c not in ('oak', 'rust', 'slate', 'gold', 'iron', 'steel', 'amber', 'jade', 'honey', 'silver', 'copper', 'brass', 'sky')]
+            both = [c for m in re.finditer(rf'\b({NAME}) and ({NAME})\b(?! (?:{HUE}|wood\w*|leather|trim))', text) for c in m.groups()]      # "violet and gold": both are meant
+            loose = [c for c in dict.fromkeys(m[0] for m in re.finditer(rf'\b{NAME}\b', re.sub(r'\b(?:tops?|tips?)\b', '', text))) if c not in linked(order).values() and not any(c in w for *_, w in checks) and (c in both or c not in ('oak', 'rust', 'slate', 'gold', 'iron', 'steel', 'amber', 'jade', 'honey', 'silver', 'copper', 'brass', 'sky'))]
             checks += [(design['items'][0], .02, code(c), c) for c in loose if not re.search(rf'\b(?:{HUE}) {c}\b', text)]
         for item, share, right, words in checks:
             same = [i for i, _, _, w in checks if w == words]          # gold trim on the chest, not on the pedestal too

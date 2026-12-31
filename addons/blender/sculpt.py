@@ -2,7 +2,7 @@
 import json
 import re
 
-from .order import BEYOND, THINGS, UNMODELED, WHEN, central, check, counted, excused,  moving, named, paint, plain, shaped, subject, said as named_in, lacking, spaced, told, trimmed, whole
+from .order import BEYOND, MOVES, NAME, THINGS, UNMODELED, WHEN, central, check, counted, excused,  moving, named, paint, plain, shaped, subject, said as named_in, lacking, spaced, told, trimmed, whole
 from .spoken import LEAD, numbers
 from .truth import HAS, claims, made_of, parts, proof, shape, sizes, subject as subject_of
 
@@ -249,6 +249,9 @@ def understood(text, order, catalog, again=False):
             if item.get('model') == 'drone' and 3 <= n <= 8:
                 item['options'] = {**(item.get('options') or {}), 'rotors': n}
     shaped(order, design)
+    for item in things[0]:                    # a ball alone has one color, the one in rings has two
+        if item.get('model') == 'orb' and item.get('kind') == 'plain' and 'metal' in (item.get('colors') or {}) and len(re.findall(rf'\b{NAME}\b', plain(order))) > 1:
+            item['kind'] = 'floating'
     central(order, design)
     moving(order, design, catalog)
     sizes(order, design, catalog)
@@ -347,7 +350,7 @@ def build(addon, window, order, spec):
         missing = ' and '.join(dict.fromkeys(BEYOND.findall(order.lower())))
         gone = [w for w in (lost if isinstance(lost, list) else [lost]) if isinstance(w, str) and 2 < len(w) < 60 and len(w.split()) < 8 and not re.search(r'(?i)\b(?:export\w*|import\w*|unity|godot|roblox|engine|library|low-poly|style|material|metal|finish|colou?rs?)\b|\bgems\b(?=.*gems\d?$)', w + ' ' + ' '.join(str((i.get('options') or {}).get('front', '')) for i in design.get('items', [])))]
         if design.get('arrange') == 'square':    # paths and paving belong to it
-            gone = [w for w in gone if not re.search(r'(?i)\b(?:paths?|plaza|paving|cobble\w*|roads?|lanes?)\b', w)]
+            gone = [w for w in gone if not re.search(r'(?i)\b(?:paths?|plaza|paving|cobble\w*|roads?|lanes?)\b', w) and not (re.search(r'(?i)\b(?:stream|river|creek|brook|water)\b', w) and any(i.get('model') == 'bridge' for i in design.get('items', [])))]
         have = {i.get('model') for i in design.get('items', [])}
         gone += [w for w in UNMODELED.findall(plain(order)) if w.rstrip('s') not in json.dumps(design).lower() and not (w.startswith('chimney') and 'house' in have) and w not in ' '.join(gone) and not have & excused(plain(order), have)]
         if re.search(r'\b(?:slid(?:es|ing)|lifts? off)\b[^.]*\b(?:lid|cover)|\blid\b[^.]*\bslid(?:es|ing)\b', order.lower()) and have & {'chest', 'crate'} and 'slid' not in ' '.join(gone):
@@ -355,6 +358,8 @@ def build(addon, window, order, spec):
         gone += [w for w in absent if not any(set(re.findall('[a-z]{4,}', w.lower())) & set(re.findall('[a-z]{4,}', g.lower())) for g in [*gone, missing])]
         still = not any(t.get('action') for t in design.get('items', []) + design.get('new', []))
         if still and (asked := WHEN.search(order.lower())) and not missing:
+            missing = asked[0]
+        if still and not missing and design.get('arrange') != 'square' and (asked := next((m for _, words in MOVES for m in [re.search(rf'\b(?:{words})\b', plain(order))] if m), None)):
             missing = asked[0]
         gone += [w for w in parts(order, design, catalog) + shape(order, design) if w.rstrip('s') not in ' '.join(gone + [missing]).lower()]
         return ' '.join(filter(None, [done['say'], f'Not as you said: {"; ".join(wrong)}.' if wrong else '', f'I left out "{missing}": that is up to your engine.' if missing else '', f'Not in it: {", ".join(dict.fromkeys(gone))}.' if gone else '', f'New, look at it: the {names} is not from the library.' if names else '', shown])), done.get('mark')
