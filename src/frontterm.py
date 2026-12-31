@@ -200,13 +200,24 @@ def look(folder, args):
 ONLY_TYPED = re.compile(r"(?i)\b(?:don'?t|do not|without) (?:run|press|enter|execut|send|hit)|\b(?:just|only) (?:type|write|put)\b|^(?:please )?(?:type|write|put)\b(?!.*\b(?:enter|return|run|execute|send|go|show|see|tell|read)\b)")
 
 
+def stands(window, wait=1.2):
+    """(the shell in front, the folder of its empty prompt), or nothing. A shell that has only just come up, or whose last command is still going away, is looked at again for a moment."""
+    until = time.monotonic() + wait
+    while True:
+        try:
+            bound = session(window) or twins(window)
+            if bound and (folder := directory(window, bound)):
+                return bound, folder
+        except (OSError, ValueError, psutil.Error):
+            pass
+        if time.monotonic() > until:
+            return (), None
+        time.sleep(.15)
+
+
 def folder_of(window):
     """The folder of the empty prompt in front, or nothing."""
-    try:
-        bound = session(window) or twins(window)
-        return directory(window, bound) if bound else None
-    except (OSError, ValueError, psutil.Error):
-        return None
+    return stands(window, 0)[1]
 
 
 def twins(window):
@@ -246,8 +257,7 @@ def reads(pilot, window, line):
     if hwnd != native.u.GetForegroundWindow() or gaming.closed(hwnd) or window.app.casefold() in EDITORS and not editor(window.read()):
         return None
     try:
-        bound = session(window) or twins(window)
-        folder = directory(window, bound) if bound else None
+        bound, folder = stands(window)
         got = (shell_version(line, bound) or termread.plan(line, folder)) if folder else None
         if not got:
             return None
