@@ -3131,6 +3131,9 @@ def catalog():
     return out
 
 
+PLAIN = ('a5713f', '9a9ca6', 'e6e4e0', '7d808a', 'c98f63', 'c9b26b', '6a4630')      # wood, stone, clay and leather never shine like the metal that they stand in for
+
+
 def settle(spec):
     """Every setting of one prop, from the few that were chosen."""
     kinds_ = MODELS[spec['model']]
@@ -3140,7 +3143,7 @@ def settle(spec):
     s = SimpleNamespace(**{**OPTIONS, **kind['extra'], **spec.get('options', {})})
     s.kind = name
     # a color without a word on how it shines keeps the shine of that part
-    s.colors = {**kind['colors'], **{k: v if len(v) > 6 else v + kind['colors'][k][6:] for k, v in spec.get('colors', {}).items()}}
+    s.colors = {**kind['colors'], **{k: v if len(v) > 6 or v in PLAIN else v + kind['colors'][k][6:] for k, v in spec.get('colors', {}).items()}}
     s.one_color = s.one_color or 'flowers' in spec.get('colors', {})
     s.degrees = abs(spec.get('degrees') or s.degrees)
     given = spec.get('size', {})

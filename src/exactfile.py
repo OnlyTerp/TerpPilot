@@ -17,6 +17,7 @@ import zipfile
 import effects
 import envelope
 import files_kept
+import mandate
 import native
 import tidy
 import tongue
@@ -501,21 +502,19 @@ file: his own name and ending; without an ending the one of the program he named
 
     outcome = property(lambda self: self.line)
 
-    def homes(self):
-        places = getattr(getattr(getattr(self.host, "system", None), "files", None), "places", {})
-        return [Path(p) for some in places.values() for p in some]
-
     def agreed(self, step, base, path=None):
         """A file that he did not order, because his words ask for none and a page or a mail may have, and formulas that reach out of the file, are his to say."""
         cells = "\n".join(" ".join(str(x).split()) for x in flat_cells(step))
         out = effects.reaches(cells)
         said = str(self.host.terppilot.order or self.host.terppilot.goal or "")
+        homes = envelope.homes(self.host) if path else ()
+        seen = path and envelope.shared(path.parent, said, homes)
+        if mandate.steered(self.host, path or base, "\n".join(map(str, flat_cells(step)))) and not (out or seen):
+            return
         ordered = MAKES.search(tongue.en(said)) and not NOT.search(said)
         what = f"{effects.reaching(out)}: {', '.join(out)[:300]}" if out else f"Make the file {base}" + (f" in {path.parent.name}" if path else "")
         # Some names are orders for a program that finds them there, such as AGENTS.md for a coding agent.
-        import mandate
-        steers = path and mandate.trapdoor(path.parent, [base], self.homes())
-        seen = path and envelope.shared(path.parent, said, self.homes())
+        steers = path and mandate.trapdoor(path.parent, [base], homes)
         if seen:                                # the whole path, because "Team" does not say that it is the company's
             what = f"{what}, in {path.parent}" if out else f"Make the file {base} in {path.parent}, where others can see it"
         if (out or steers or seen or not ordered) and not self.host.approve(what, cells if steers else cells[:2000] + f"\n... and {len(cells) - 2000} more letters" * (len(cells) > 2000)):
@@ -583,7 +582,7 @@ file: his own name and ending; without an ending the one of the program he named
         path = Path(self.where(given) if given else os.path.dirname(beside) if beside else self.where("documents")) / base
         if beside and os.path.normcase(beside) == os.path.normcase(path):
             raise Trouble("that is the file that is open. Save it with ctrl+s")
-        if given and not (beside and os.path.dirname(beside) == str(path.parent)) and envelope.shared(path.parent, str(self.host.terppilot.order or self.host.terppilot.goal or ""), self.homes()) \
+        if given and not (beside and os.path.dirname(beside) == str(path.parent)) and envelope.shared(path.parent, str(self.host.terppilot.order or self.host.terppilot.goal or ""), envelope.homes(self.host)) \
                 and not self.host.approve(f"Save {base} in {path.parent}, where others can see it", str(path)):
             raise Declined("he does not want it there")
         was, began = self.free(path), time.time()
