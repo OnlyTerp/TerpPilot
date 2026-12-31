@@ -18,6 +18,7 @@ import re
 import secrets
 from urllib.parse import urlsplit
 
+import audit
 import course
 import door
 import effects
@@ -199,6 +200,14 @@ class Job:
         self.placed, self.warned, self.away = True, set(), False       # is it where it was when it stopped; what was held back once; was another window in front when he said go on
         self.turns, self.seen, self.coming = 0, 0, {}
         self.private, self.kept, self.why = privacy.secret(goal), False, ""
+        self.revisions, self.audited, self.locked_sent, self.git_head = [goal], 0, 0, None
+
+    def revise(self, goal):
+        """Record a mid-job addition or correction without losing earlier parts."""
+        if goal and goal != self.goal:
+            if not self.revisions or self.revisions[-1] != goal:
+                self.revisions.append(goal)
+            self.goal, self.private = goal, self.private or privacy.secret(goal)
 
     def mark(self, *what):
         """A fingerprint, so that what he wrote does not stand in the file."""
@@ -305,10 +314,15 @@ class Job:
                 x["sure"] = bool(moved) and not (pressed and pressed.no)
 
     # ---- what the brain is told ------------------------------------------------
-    def left(self):
-        """The parts of his request that no checked step speaks of. Only a guess by the words, and that is how it is told."""
+    def left(self, pilot=None, pages=None, ending=None):
+        """The parts of his request without checked evidence. With host state (pilot, pages), checks durable evidence;
+        without them, checks active parsed parts (honouring corrections and take-backs) against checked steps."""
+        plan = audit.parse(self.goal, self.revisions, barred=pilot.bars.said if pilot is not None else ())
+        if pilot is not None and pages is not None:
+            _, open_items = audit.verify(plan, self, pilot, pages, ending)
+            return [short(p.text, 120) for p, _, _ in open_items][:8]
         have = {r for e in self.did if e["ok"] for r in truth.roots(e["what"])}
-        parts = [p.strip(" .!?") for x in truth.NEXT.split(self.goal) for p in truth.CLAUSES.split(x) if p and truth.core(p)]
+        parts = [p.text for p in plan.active if not p.way and truth.core(p.text)]
         return [short(p, 120) for p in parts if not set(truth.core(p)) & have][:8]
 
     def told(self, first, calls):
@@ -424,12 +438,15 @@ class Ledger:
         self.job = Job.of(old) if old and old.get("led") and (run or old.get("goal") == goal) else None
         self.job, self.first = self.job or Job(goal), bool(run)
         self.job.placed = not (run and self.job.where)
+        if self.job.git_head is None and (repo := audit._find_repo(self.pilot)):
+            info = audit._git_info(repo)
+            self.job.git_head = info["head"] if info else None
 
     def heard(self, job):
         """He may have only just begun to speak when the job began, or have said more since. In the file stands what he said, and nothing if that is a secret."""
         goal = self.pilot.goal
         if goal and goal != job.goal:
-            job.goal, job.private = goal, job.private or privacy.secret(goal)
+            job.revise(goal)
 
     # ---- one step ------------------------------------------------------------------
     def before(self, step, row, agrees, meant=None):
@@ -458,7 +475,7 @@ class Ledger:
             at = job.mark(here.get("app"), here.get("site"), step["do"], str(step.get("act") or ""), "" if step["do"] in SENDS else label(step, row))
             to = next((step[k] for k in ("to", "for", "title", "list", "name") if step.get(k)), "")
             had = [["", job.mark({k: v for k, v in sorted(step.items()) if k != "ms"})], *([["to", job.mark(to)]] if to else ())] if step["do"] in SENDS else [list(x) for x in job.draft]
-            before = [x for x in job.sent[:job.old] if x["at"] == at]
+            before = [x for x in job.sent[:max(job.old, job.locked_sent)] if x["at"] == at]
             again = [x for x in before if all(y in x["had"] for y in had)]
             counts = len(before) > 1 and before[-1]["sure"] and not any(x["had"] for x in before) and COUNTS.search(label(step, row))       # "add ten rows", and five are there
             if again and not counts:
@@ -503,6 +520,70 @@ class Ledger:
         """Is a private window part of it?"""
         w = self.pilot.window
         return sent.BOOK.here() or bool(w is not None and sent.BOOK.shut((getattr(w, "at", None) or {}).get("window_id")))
+
+    def audit(self, goal, ending, *, pages, reviews, left_open, asked_open, doubtful, doubted, can_retry, whole_texts, review_text, eligible):
+        """ONE final audit before done, for every brain, extending Job.left() and REVIEW.
+        Returns None (proceed to done), ('retry', prompt, asked_open, doubtful, compares), or ('unproven', message)."""
+        job, p = self.job, self.pilot
+        if not (eligible and job):
+            return None
+        self.heard(job)
+        if goal and goal != job.goal:
+            job.revise(goal)
+        had = job.seen
+        job.absorb(p.steps)
+        if job.seen > had:
+            press = p.pressed
+            moved = bool(press.moved(p.window)) if press and p.window else True
+            job.check(p.window, moved, press)
+
+        plan = audit.parse(job.goal, job.revisions, barred=p.bars.said)
+        going_reading = {"open", "window", "tab", "go", "look", "scroll", "more", "peek"}
+        multi_window = bool(p.near or pages.windows() > 1) and any(s["do"] not in going_reading for s in p.steps)
+
+        # One-part uncorrected requests in one window skip immediately (0 extra calls).
+        if not plan.multi and not multi_window:
+            return None
+
+        confirmed, open_items = audit.verify(plan, job, p, pages, ending) if plan.multi else ([], [])
+        if open_items:
+            if job.audited == 0 and can_retry and any(safe for _, _, safe in open_items):
+                job.audited += 1
+                job.locked_sent = max(job.locked_sent, len(job.sent))
+                reviews.append(len(p.steps))
+                new_doubt = doubted()
+                prompt = audit.build_prompt(
+                    review_text, confirmed, open_items,
+                    doubtful=new_doubt, left_open=left_open,
+                    window_text=whole_texts(p.window), record_text=self.record(),
+                )
+                return ("retry", prompt, left_open, new_doubt, True)
+            return ("unproven", audit.report(confirmed, open_items))
+
+        # All active parts confirmed (or single-part cross-window copy): run the unified REVIEW check for every brain.
+        # Only run cross-window REVIEW when this isn't already a fully verified multi-part job whose last step merely switched windows.
+        switched_done = bool(plan.multi and confirmed and p.steps and p.steps[-1]["do"] in ("window", "open", "tab", "go"))
+        if multi_window and not switched_done and can_retry and len(reviews) < (4 if left_open or doubtful else 2):
+            need = ((new_doubt := doubted()) and new_doubt != doubtful or left_open != asked_open
+                    if reviews and (left_open or doubtful)
+                    else sum(s["do"] not in going_reading for s in p.steps[reviews[-1] if reviews else 0:]) > 3 * len(reviews))
+            if need:
+                reviews.append(len(p.steps))
+                job.locked_sent = max(job.locked_sent, len(job.sent))
+                cur_doubt = doubted()
+                prompt = audit.build_prompt(
+                    review_text, [], [],
+                    doubtful=cur_doubt, left_open=left_open,
+                    window_text=whole_texts(p.window), record_text=self.record(),
+                )
+                return ("retry", prompt, left_open, cur_doubt, True)
+        # If every active part was verified by durable host state and the last step navigated to the target window,
+        # avoid rejecting a valid "switch to X" ending just because X itself did not mutate after coming to front.
+        if switched_done and p.window and not p.unsaved() and not (p.pressed and p.pressed.no) and not p.owing(goal):
+            claims = [x for x in (ending or {}).get("expect") or () if x]
+            if all(p.window.holds(x) for x in claims):
+                return ("done", (ending or {}).get("say") or "")
+        return None
 
     def record(self):
         """What was really done in this job, for the comparison before a done: it counted a reply to Tom among its drafts that it had never written."""

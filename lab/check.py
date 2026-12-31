@@ -113,6 +113,7 @@ TESTS += ["manyeyes_test.py", "manysearch_test.py", "manyhands_test.py", "crew_l
 ELSEWHERE |= {"crew_overlay": "Chrome", "glance_bar": "Chrome"}
 TESTS += ["patience_planner_test.py"]
 TESTS.append("ledger_test.py"); STRICT.add("ledger")          # nothing is sent twice, and no yes is used again
+TESTS.append("audit_test.py"); STRICT.add("audit")            # one final audit before done, for every brain
 ELSEWHERE["activity_native"] = "a Windows guest desktop; it opens its own edit box and injects a key"
 TESTS.append("stopping_test.py")
 TESTS.append("stopnow_test.py"); STRICT.add("stopnow"); ELSEWHERE["stopnow_live"] = "Chrome, Cua Driver, Notepad and Explorer on a disposable guest: it measures how soon a request is over"

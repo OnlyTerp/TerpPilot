@@ -216,7 +216,7 @@ class GoalLoss(Lab):
         self.assertNotEqual(r["status"], "error", r)
         self.assertEqual(w.did, ["click Search"])
 
-    def two(self, plan, goal="Copy the price of the lamp from the shop into my list and save it"):
+    def two(self, plan, goal="Copy the price of the lamp from the shop into my list"):
         """A shop and a form, and what it was asked."""
         shop, w = rig.Page(dict(role="Text", label="Lamp $12.50"), title="Shop", url="https://shop.invalid/", at=dict(pid=1, window_id=8)), Form(fields=dict(Price="$12.50"), button="Save", title="List", url="https://list.invalid/")
         p = self.start(w, lambda text, p: plan(text, p, w))
@@ -369,6 +369,24 @@ class GoalLoss(Lab):
         p = self.start(w, self.filler(w))
         self.assertEqual(self.say(p, GOAL, w)["status"], "done")
         self.assertFalse([x for x in p.brain.prompts if "Compare first, this once" in x])
+
+    def test_audit_catches_missing_save_for_large_brain(self):
+        """A large brain that skips Save in a multi-part request cannot end as done."""
+        shop, w = rig.Page(dict(role="Text", label="Lamp $12.50"), title="Shop", url="https://shop.invalid/", at=dict(pid=1, window_id=8)), Form(fields=dict(Price="$12.50"), button="Save", title="List", url="https://list.invalid/")
+        def plan(text, p):
+            if not any(s["do"] == "window" for s in p.steps):
+                return [dict(do="window", window=8)]
+            if p.window is not w:
+                return [dict(do="window", window=7)]
+            if not w.sets:
+                return [dict(do="set", id=1, value="$12.50"), dict(do="look")]
+            return [dict(do="done", say="Copied and saved.", expect=[dict(shows="$12.50")])]
+        p = self.start(w, plan)
+        p.brain.talk, p.brain.near, p.brain.name, p.brain.where, p.brain.rules, p.brain.more = [], False, "claude", "https://api.invalid", "full", {}
+        self.desk.view = lambda n, *a: {7: w, 8: shop}[n]
+        r = self.say(p, "Copy the price of the lamp from the shop into my list and save it", w)
+        self.assertEqual(r["status"], "unproven", r)
+        self.assertIn("save", r["say"].casefold())
 
     def test_where_did_you_stop(self):
         w = Form()

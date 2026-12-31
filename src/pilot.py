@@ -7322,11 +7322,13 @@ class TerpPilot:
                         self.pressed.open = not self.pressed.no         # it goes on now, but not by pressing the same once more
                 elif gap[1]:
                     return finish("unproven", gap[1])
-            if (kind == "done" and not trouble and progress and not (self.guest or game or mode or settling) and calls < turns and (self.near or pages.windows() > 1) and small.quick(self.brain) and any(s["do"] not in GOING | READING for s in self.steps)
-                    and len(reviews) < (4 if left_open or doubtful else 2) and ((new_doubt := doubted()) and new_doubt != doubtful or left_open != asked_open if reviews and (left_open or doubtful) else sum(s["do"] not in GOING | READING for s in self.steps[reviews[-1] if reviews else 0:]) > 3 * len(reviews))):
-                reviews.append(len(self.steps))
-                asked_open, doubtful = left_open, doubted()
-                trouble, fault, compares = REVIEW + (f". The amounts of these rows were on no page of that place that this program has read, so look each of them up there: {json.dumps(doubtful, ensure_ascii=False)}" if doubtful else "") + (". In your last comparison this was still open: " + " ".join(left_open) if left_open else "") + whole_texts(self.window) + self.ledger.record(), False, True
+            if kind == "done" and not trouble and (checked := self.ledger.audit(
+                    goal, ending, pages=pages, reviews=reviews, left_open=left_open, asked_open=asked_open,
+                    doubtful=doubtful, doubted=doubted, can_retry=calls < turns, whole_texts=whole_texts,
+                    review_text=REVIEW, eligible=bool(progress and not (self.guest or game or mode or settling)))):
+                if checked[0] in ("unproven", "done"):
+                    return finish(checked[0], checked[1], **({"proof": ["audit"]} if checked[0] == "done" else {}))
+                trouble, fault, asked_open, doubtful, compares = checked[1], False, checked[2], checked[3], checked[4]
             if kind == "done" and not trouble and not reminded and calls < turns and (owed := self.owing(goal)):
                 trouble, reminded = f"that is not done: {owed} He said {json.dumps(goal, ensure_ascii=False)}: that is an order, and nothing so far has carried it out. Do it now with its own step, {{'do': 'event', 'title': '...', 'when': '...'}} for something new in his calendar, act move for what is there, {{'do': 'mail', ...}} for a mail, and not by hand, without asking whether he wants it: that step shows him what it is about to do, and reads back what it did. If it cannot be done, fail and say so", True
             if kind == "done" and not trouble and self.saves and self.window:
