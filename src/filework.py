@@ -471,7 +471,7 @@ After list, read and run write look: the answer comes next turn. change and writ
         return {p: p.read_bytes() for p in dict.fromkeys([*own, *self.wrote]) if p.is_file()}
 
     @staticmethod
-    def told(path, raw):
+    def as_shown(path, raw):
         text = raw.decode("utf-8", "replace")
         return f"\n{path.name}:\n{text[:6000]}" + (f"\n... and {len(text) - 6000} more letters that you do not see here" if len(text) > 6000 else "")
 
@@ -486,7 +486,7 @@ After list, read and run write look: the answer comes next turn. change and writ
         irreversible = git in ("push", "commit", "tag", "merge", "rebase", "pull", "switch", "stash", "add", "mv", "init")
         warning = f" I can't undo git {git}." if irreversible else ""
         code = self.script(argv)
-        seen = "".join(self.told(*x) for x in code.items())
+        seen = "".join(self.as_shown(*x) for x in code.items())
         if not self.host.approve(f"Run {shown[:120]} in {folder.name}{warning}", f"{subprocess.list2cmdline(argv)}\nIn {folder}{seen}"):
             raise Declined("he does not want that run")
         pilot.check()
