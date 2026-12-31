@@ -981,9 +981,9 @@ class Mailweb:
                 for x in re.split(r"[,;\n]", mailstore.PEOPLE.sub(",", re.sub(r"(?i)^(?:to|cc|bcc|an) ?: ?", "", text))):
                     x = x.strip(" <>\"'\t|")
                     x = x if "(" in x else x.strip(")")
-                    if not re.search(r"\w", x) or FIELD.fullmatch(x) or len(x.split()) > 3 and x[-1] in ".!?":          # "No messages matched your search."
+                    if not re.search(r"\w", x) or FIELD.fullmatch(x):
                         continue
-                    if len(x) > 80 or len(x.split()) > 8:
+                    if len(x) > 80 or len(x.split()) > 8 or len(x.split()) > 3 and x[-1] in ".!?":          # "No messages matched your search.", or a group "Friends of the Harbor e.V.": he hears that something there is unclear
                         whole = False
                     else:
                         out.append(x)
@@ -1053,7 +1053,7 @@ class Mailweb:
         ticket = sentproof.Ticket(self.host, step, place, target, body, about)
         with ticket.approval():
             if delivery:
-                delivery.approve(True, ticket.warning)
+                delivery.approve(True, ticket.warning + ". I could not read all receivers" * (not whole))
             else:
                 to, all_ = mailstore.addressed(who)
                 self.ask(f"Send your email to {to}" + ticket.warning, "I could not read all receivers. " * (not whole) + all_ + f'"{about or "no subject"}": {text}')
@@ -1464,7 +1464,9 @@ class Mailweb:
         return [m for m in self.search(window, f"from:({name})") if want <= set(words.clean(sender(m["label"])))]
 
     def marked(self, window):
-        """What a press on Delete is about: every mail that is ticked, also those further down, or the one that is open."""
+        """What a press on Delete is about: every mail that is ticked, also those further down, or the one that is open. In a mail program its list says only which folder is open."""
+        if program := self.app.of(window):
+            return [clean(f"{m.name or m.mail}: {m.subject}") for m in program.chosen()]
         if not hasattr(window, "tap") or not base(getattr(window, "url", "") or "") or not window.doc:
             return []
         a, google = page.client(), site(window.url)[0] == "google"

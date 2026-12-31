@@ -479,23 +479,36 @@ BEFORE_KEPT = re.compile(rf"(?i)(?:\b(?:not|never|without)|n['\u2019]t)\s+{TOUCH
 AFTER_KEPT = re.compile(rf"(?i)^(?:\s+[\w-]+){{0,4}}?\s+(?:untouched|unchanged|alone|as (?:is|(?:it|they) (?:is|are|was|were)))\b|^.*?\b(?:that|which) (?:i|we)\b[^,.;]{{0,8}}\bnot {TOUCH}")
 
 
+AS_IN = re.compile(r"(?i)\b(?:as|like|same as|same way as) in (?:the |my )?$")
+OF_IT = re.compile(r"(?i)\b(?:of|from|out of) (?:the |my )?(?:file )?$")          # "write the lines of run.log into warn.txt": the first is read, the second is written
+INTO_IT = re.compile(r"(?i)\b(?:into|to|as|in(?= (?:a|new)\b)) (?:a |the |my )?(?:new )?(?:file )?(?:called |named )?$")
+INTO = re.compile(INTO_IT.pattern[:-1] + FILE.pattern[4:])
+
+
 def named_files(goal):
     """Separate the named outputs, including 'write a.txt and b.txt', from what he wants read."""
     out = {}
     for sentence in re.split(r"[.!?;]\s+", goal):
-        action = ""
+        action, source, at = "", False, 0
         for clause in CUT.split(sentence):
             words = LEAD.sub("", clause).strip()
             if STAYS.match(words) or re.match(r"(?i)^(?:skip|drop|ignore|without|never|except)\b", words):
                 action = ""
                 continue
-            start = 0
+            start, at = 0, sentence.find(clause, at)
             for m in FILE.finditer(clause):
                 before, start = clause[start:m.start()], m.end()
                 if BEFORE_KEPT.search(before) or AFTER_KEPT.match(clause[m.end():]):
                     continue
                 verbs = [(v.start(), kind) for rule, kind in ((INPUT, "read"), (OUTPUT, "write")) for v in rule.finditer(before)]
-                if verbs:
+                if AS_IN.search(before):
+                    out.setdefault(m[0].casefold(), f"read {m[0]}")
+                    continue
+                if OF_IT.search(before) and INTO.search(sentence, at + m.end()):
+                    action, source = "read", True
+                elif source and INTO_IT.search(before):
+                    action, source = "write", False
+                elif verbs:
                     action = max(verbs)[1]
                 elif re.match(r"(?i)^(?:in|for) ", words) and OUTPUT.search(sentence):
                     action = "write"
