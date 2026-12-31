@@ -355,12 +355,25 @@ class Skill:
                 n += 1
                 if n > FILES or SECRET.match(name) or os.path.normcase(os.path.realpath(path)) != os.path.normcase(path):
                     continue
-                rel, size = path.relative_to(self.folder).as_posix(), path.stat().st_size
-                raw = path.read_bytes() if size <= left else str((size, path.stat().st_mtime_ns)).encode()
-                left -= size if size <= left else 0
-                h.update(f"{rel}\0{len(raw)}\0".encode("utf-8", "replace") + raw)
-                if path.suffix.casefold() in TEXT and size <= min(BIG, room):
-                    self.texts["SKILL.md" if rel.casefold() == "skill.md" else rel], room = visible(raw.decode("utf-8-sig", "replace")), room - size
+                rel, info = path.relative_to(self.folder).as_posix(), path.stat()
+                size = info.st_size
+                if size < 0:
+                    raise pc.Trouble(f"the skill {self.called} cannot be read")
+                if size > left:
+                    meta = f"{size}\0{info.st_mtime_ns}".encode("ascii")
+                    h.update(f"meta\0{rel}\0{len(meta)}\0".encode("utf-8", "replace") + meta)
+                    self.others.append(rel)
+                    continue
+                with path.open("rb") as f:
+                    raw = f.read(size + 1)
+                actual = len(raw)
+                if actual != size:
+                    raise pc.Trouble(f"the skill {self.called} changed while being read")
+                left -= actual
+                h.update(f"raw\0{rel}\0{actual}\0".encode("utf-8", "replace") + raw)
+                if path.suffix.casefold() in TEXT and actual <= min(BIG, room):
+                    room -= actual
+                    self.texts["SKILL.md" if rel.casefold() == "skill.md" else rel] = visible(raw.decode("utf-8-sig", "replace"))
                     self.hidden = self.hidden or bool(re.search("[\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u2069\ufe00-\ufe0e\U000e0000-\U000e01ef]", raw.decode("utf-8", "replace")))
                 else:
                     self.others.append(rel)
